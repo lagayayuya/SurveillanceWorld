@@ -583,3 +583,79 @@ def test_the_build_s_export_is_byte_identical_whatever_is_published_or_undone(
         statuses = {s for (s,) in conn.execute("SELECT DISTINCT status FROM contributions")}
     assert {"published", "undone"} <= statuses
     assert exported() == before
+
+
+def test_a_granted_deletion_undone_puts_the_field_back(client, cams, build_id, near_wall,
+                                                       pg_dsn):  # fmt: skip
+    cam, to = near_wall
+    move(client, cam, build_id, to)
+    bands = stored(pg_dsn, cam.camera_id)
+    assert bands is not None
+    ur, _ = verify(client, cam, build_id, who="bob", answer="not_found")
+    ok(client.post("/api/review/suivi/removal", json={"camera": cam.camera_id,
+                   "decision": "grant"}, headers=headers("rvw")))  # fmt: skip
+    assert stored(pg_dsn, cam.camera_id) is None
+    ok(client.post("/api/review/suivi/undo", json={"uuids": [ur]}, headers=headers("rvw")))
+    assert stored(pg_dsn, cam.camera_id) == bands
+    assert ok(sheet(client, cam.camera_id))["bands"] == bands
+    # Published again, the camera is removed again and its field goes.
+    ok(client.post("/api/review/suivi/restore", json={"uuids": [ur]}, headers=headers("rvw")))
+    assert stored(pg_dsn, cam.camera_id) is None and sheet(client, cam.camera_id).status_code == 410
+
+
+def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wall, pg_dsn):
+    """Every legacy read route on published, undone, pending and removed rows of each kind,
+    and the four new journal actions: no 5xx (the rehearsal does it for the old API)."""
+    cam, to = near_wall
+    sent = [
+        send(client, cam, build_id, "shape", answer="multidome", dome_count=3)[0],
+        send(client, cam, build_id, "direction", direction=90)[0],
+        send(client, cam, build_id, "operator", answer="household")[0],
+        send(client, cam, build_id, "height", answer="upper")[0],
+        send(client, cam, build_id, "tilt", answer="slight")[0],
+        send(client, cam, build_id, "name", answer="Gertrude")[0],
+        move(client, cam, build_id, to)[0],
+    ]
+    ua, added = add(client, build_id, live.TO_LL.transform(cam.x + 9, cam.y + 9), name="Neuve")
+    verify(client, cams[1], build_id, answer="not_found")
+    send(client, cams[2], build_id, "remove", who="bob")
+    with validation("review"):
+        up, _ = send(client, cams[1], build_id, "height", who="bob", answer="first")
+    for uid in sent[::2]:
+        ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
+    ok(client.post("/api/review/suivi/undo", json={"uuids": sent[1:2]}, headers=headers("rvw")))
+    ok(client.post("/api/review/suivi/restore", json={"uuids": sent[1:2]},
+                   headers=headers("rvw")))  # fmt: skip
+    ok(client.post("/api/review/suivi/pending", json={"uuid": up, "decision": "publish"},
+                   headers=headers("rvw")))  # fmt: skip
+    ok(client.post("/api/review/suivi/removal", json={"camera": cams[2].camera_id,
+                   "decision": "refuse"}, headers=headers("rvw")))  # fmt: skip
+    ok(client.post("/api/review/suivi/removal", json={"camera": cams[1].camera_id,
+                   "decision": "grant"}, headers=headers("rvw")))  # fmt: skip
+    ids = [cam.camera_id, added, cams[1].camera_id, cams[2].camera_id]
+    lon, lat = lonlat(cam)
+    me, team = headers(), headers("rev")
+    reads = [
+        ("/api/proposals", {"bbox": bbox_around(lon, lat, 0.01)}, {}),
+        *[("/api/proposals", {"camera": c}, {}) for c in ids],
+        *[("/api/history", {"camera": c}, {}) for c in ids],
+        *[(p, {}, me) for p in ("/api/me", "/api/me/contributions", "/api/me/score",
+                                 "/api/me/points", "/api/me/export", "/api/leaderboard")],
+        *[("/api/review/queue", {"filter": w}, team)
+          for w in ("todo", "conflicts", "names", "osm", "all")],
+        *[("/api/review/camera", {"camera": c}, team) for c in ids],
+        *[("/api/review/contributions", {"camera": c}, team) for c in ids],
+        *[(p, {}, team) for p in ("/api/review/contributions", "/api/review/log",
+                                   "/api/review/accounts", "/api/review/hidden",
+                                   "/api/review/me", "/api/review/stats",
+                                   "/api/review/export.csv")],
+        ("/api/review/account", {"id": sessions.account_id("ana")}, team),
+        *[(p, {"camera": c}, {}) for c in ids for p in ("/api/camera", "/api/camera/history")],
+    ]  # fmt: skip
+    answers = {}
+    for path, params, hdrs in reads:
+        r = client.get(path, params=params, headers=hdrs)
+        answers[(path, str(params))] = r.status_code
+        assert r.status_code < 500, (path, params, r.text)
+    assert {s for (p, _), s in answers.items() if p.startswith(("/api/me", "/api/review"))} == {
+        200}, answers  # fmt: skip

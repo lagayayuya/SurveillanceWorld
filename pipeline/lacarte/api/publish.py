@@ -474,7 +474,7 @@ SELECT c.uuid::text, c.kind, c.camera_id, c.osm_type, c.status, c.day, c.on_site
        c.decision_seq,
        EXISTS (SELECT FROM contributions h WHERE h.camera_id = c.camera_id
                AND h.kind = 'operator' AND h.answer = 'household'
-               AND h.status NOT IN ('rejected', 'withdrawn')),
+               AND h.status NOT IN ('rejected', 'withdrawn', 'undone')),
        c.camera_id IN (SELECT camera_id FROM hidden_cameras),
        p.state, p.reason, p.changeset, to_char(p.month, 'YYYY-MM'), c.dome_count
 FROM contributions c

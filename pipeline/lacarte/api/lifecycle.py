@@ -123,8 +123,8 @@ def lock(conn, cameras) -> None:
 
 def refresh(conn, rows: list[tuple]) -> None:
     """The living layer's field again for the cameras of (uuid, camera, kind) rows whose kind
-    draws it."""
-    for cam in sorted({c for _, c, k in rows if k in state.GEOMETRY_KINDS}):
+    draws it, or may remove the camera (a `verify`: a granted deletion undone or restored)."""
+    for cam in sorted({c for _, c, k in rows if k in (*state.GEOMETRY_KINDS, "verify")}):
         state.store_field(conn, cam)
 
 
