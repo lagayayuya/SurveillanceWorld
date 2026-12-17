@@ -181,6 +181,40 @@ redesign: 3.0 alone… »; DECISIONS 2026-10-07, lot 3.0).
   its offset shadow), the ink toast. Its pre-paint is a file (`public/revue-prepaint.js`):
   the page's Content-Security-Policy (`deploy/preview.caddy`) allows no inline script.
 
+### 1.3 Surveillance Go: tokens and kit
+
+The theme of the design « Surveillance Go » (2026-12-17), beside punk while the screens move
+to it; nothing imports it yet.
+
+- **One entry**, `web/src/theme/go/go.css`: `tokens.css`, `fonts.css`, `base.css`,
+  `kit.css`, in that order; each screen adds its own rules after them.
+- **Tokens** (`tokens.css`), light on `:root[data-ui="go"]`, dark on
+  `:root[data-ui="go"][data-mode="dark"]`, as punk's. Eleven colours: `--bg`, `--surface`,
+  `--tile`, `--field`, `--line`, `--text`, `--text-2`, `--text-3` (never a text to read),
+  `--action` (what clicks), `--on-action`, `--cam` (what counts); then one token per other
+  dark | light pair the boards use (rules, tints, veils, the drawn map's green ramp
+  `--map-ramp-1…5`). No colour is written elsewhere. Families `--font-text` (JetBrains Mono),
+  `--font-display` (VT323), `--font-svg`; seven sizes, nothing between: `--size-title` 56,
+  `--size-name` 40, `--size-section` 26, `--size-control` 20, `--size-label` 15 (VT323),
+  `--size-text` 13, `--size-small` 12 px (JetBrains Mono); measures `--bar-h` (40 px, 48 on a
+  phone), `--panel-w` 500 px, `--button-h` (40 px, 44 on a phone), `--touch-min` 44 px.
+- **Fonts** (`fonts.css`), self-hosted (`theme/fonts/`, cut by `web/scripts/fonts.sh`):
+  JetBrains Mono 400 and 700, VT323 with `size-adjust: 125%`, and « VT323 SVG », the same
+  file without it, for SVG `<text>`. ↻ ⋯ ○ are in neither font (the system's face draws them).
+- **`:where(.go)`**: every selector of `base.css` and `kit.css` starts with `:where(.go)`
+  (no specificity added), so that no rule touches a screen outside an element of class
+  `go`. A screen's root class (`.v3`, `.x3`) is matched inside `.go` or on the same element.
+  The phone's overrides sit in the site's phone query (`layout.ts` PHONE_QUERY) as `.go X`,
+  one class more than `X`, as the boards' `.tel9 X`.
+- **The kit** holds a rule only when the boards write it the same way wherever it shows,
+  desktop and phone (or the same on desktop with one same phone override), in two groups of
+  screens at least. What they write differently (the root `.v3`, `.bk`, `.x`, `.ib`,
+  `.brand`, `.seg button`, `details.i`…) each screen carries, scoped to its view.
+- `web/tests/theme-go.test.ts`: the entry's imports, every variable read defined (colours in
+  light and dark), text 4.5:1 on the four grounds in both modes, no colour literal in
+  `base.css` and `kit.css`, the `:where(.go)` prefix, every animation stopped under reduced
+  motion, the faces.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### All screens
@@ -203,3 +237,4 @@ redesign: 3.0 alone… »; DECISIONS 2026-10-07, lot 3.0).
 | Dates written to the day, « sur place » unconditional | the month; « sur place » only when it was on site | DECISIONS 2026-09-30 « Dates of contributions on the map are months… », 2026-10-01 « "Sur place" is said only when it is true… » |
 | The streets nobody films drawn as 20a's white roads with an ink border | from z14 solid grey lines (« Non filmé » in the legend) | DECISIONS 2026-09-30 « Streets z12-14 colour only what is filmed… » (unfilmed segments are grey lines from z14); 2026-10-06 « Punk dark street levels… » (what yields is the unfilmed grey, 3:1 on the earth) |
 | Fonts loaded from a font service | self-hosted Latin subsets of Archivo and Special Elite | CLAUDE.md (no third-party runtime service); DECISIONS 2026-10-05 « Punk fonts, self-hosted latin subsets… » |
+| Surveillance Go: → ↔ ↗ ▾ ▸ ✕ and the box characters drawn by the system's face (the boards' JetBrains Mono lacks them), ‹ › − by JetBrains Mono (their VT323 lacks them) | JetBrains Mono's own glyphs, VT323's own ‹ › − | the boards' embedded fonts are cut to a smaller set than the characters they show; the fonts are cut to every character the boards show (`web/scripts/fonts.sh`) |
