@@ -27,6 +27,16 @@ classique's own layout of them, its ruler and its chips as buttons, removed on 2
   12's too: one column, three figures, the 100 m street drawn, « Voir ces rues sur la carte »,
   « Qui filme ? » folded, the doors; a département's « Où sont-elles ? »; the map's legend of the
   chosen area over the map on a wide screen (`arealegend.ts`). Deviations: §3 « Map sheets v3 ».
+- Without the index (`SITE_INDEX` off, the public default; register.md's opening), the
+  register's département file is neither shipped nor asked (`placedata.ts`), and what it fed
+  is left out: on every sheet « Combien en manque-t-il ? » (with its « + Ajouter une
+  caméra »); on a commune's, the population and the intercommunality in its line, the
+  « pour 1 000 hab. » figure (« non lu »), the rank in its intercommunality (« non lu »), its
+  doors (drones, « Dans le registre »); an arrondissement's commune name from the file; the
+  Paris, Lyon and Marseille sheets drawn from the register alone (`area-parent`: their
+  `?insee=` no longer opens a sheet); on a département's, its line from the file (the tiles'
+  line instead), the « pour 1 000 hab. » under its cameras, its acts' and drones' figures (one
+  figure left), « Où sont-elles ? », « Les N communes, dans le registre → » and its doors.
 - The CNIL box of a private camera filming the street (« Caméra privée tournée vers la voie
   publique : potentiellement non conforme », the complaint link), for a build made with
   `VITE_CNIL_SIGNAL=true` (the private preview's, `deploy/deploy.sh`; 2026-09-27), is
@@ -253,5 +263,6 @@ register's département file (placedata.ts).
 | « + Ajouter une caméra » always drawn | drawn when the map's « ＋ Ajouter » is offered (session known, contributions open); from a commune's or a département's sheet the map goes to the street level where the person is when they shared a position less than 10 minutes old inside it, otherwise in the middle of the area with « Placez la caméra sur la carte » on the add's position step | the add's own rule (participate/index.ts); Ju, 2026-11-11 |
 | The 100 m street's two cameras at 9 m and 61 m | the same while the share fits; moved in towards the ends when it is longer (each stretch half of it) | real data: a share above 80 % does not fit the board's places |
 | No legend on the phone mockups | hidden under 700 px | as the board |
+| Every sheet with « Combien en manque-t-il ? », its doors and register links; the département's three figures and « Où sont-elles ? »; the commune's population and rank | without the index (`SITE_INDEX` off, the public default) none of them: the département's cameras alone, the commune's « pour 1 000 hab. » and rank « non lu » | the index hidden on the public site until it reopens (DECISIONS 2026-12-17); the figures come from the register's file, not shipped then |
 | Lyon's sheet (the list's first commune) not drawn | the commune drawn from the register alone (state `area-parent`): « 9 / arrondissements, rues à portée calculées pour chacun », « Rues à portée : calculées par arrondissement » with each arrondissement a link to its sheet | the tiles split Lyon, Paris and Marseille into arrondissements; Ju, 2026-11-11 (no « non lu » for their streets) |
 | The département's sheet over the map at the communes' level, « Couleur d'une commune », « Le Rhône : contour bleu » | a click on a département frames it whole in the free map (at most z10.5): over its communes when it fits at their zoom (Rhône, Territoire de Belfort on a wide screen), else lower, over the départements' colours, the legend then « Couleur d'un département » (Gironde; most départements on a phone); its outline from `admin-deps`, the same tiles read up to z8 and drawn larger beyond, shown only while a département is open | Ju, 2026-11-11: never crop a département; the départements are in the tiles up to z8 only |

@@ -2,6 +2,21 @@
 
 The register's screens, lots R0 to R3, v2 and the redesign v3.
 
+**Behind one setting (2026-12-17).** The index (the register, its drones view and its graph)
+exists only on a site deployed with `SITE_INDEX=on`; anything else, or nothing, is the public
+default, and none of what this file describes is met there. The one name, read at each layer:
+the web build (`VITE_SITE_INDEX`, set by `deploy/deploy.sh`; `vite.config.ts` defines it once,
+`src/index-flag.ts` alone reads it: without it the register's code, its words in the catalogue
+and `public/data/registre` are left out of the build, the top ticket's « Le registre », the
+sheets' « Combien en manque-t-il ? », register links and doors, the département's acts and
+drones, the privacy page's register section and /revue's « Registre » are not drawn, no
+register file is fetched, and a `/registre…` address becomes `/` on the map); the API
+(`site.env`, written by `deploy/site_env.sh`: the register's routes installed only when on,
+404 otherwise); the deploy (the register's files required, verified, built into the page,
+sent and its search loaded only when on). The Caddy file is the same either way (a register
+path still gets the map's page). The gate builds both: every step on the public build, the
+register's (`registre-*`, `relecture-chromium`) on the one with the index.
+
 ## In force
 
 ### 1.12 The register (lots R0, R1a, R1b, 2026-10-28 and 29; v2 and v2.1, 2026-10-30; R3, 2026-10-31)

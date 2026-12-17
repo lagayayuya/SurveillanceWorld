@@ -273,6 +273,9 @@ le dépôt.
 `deploy/deploy.sh` demande, avant de rien construire ni envoyer, les tuiles de la région
 (`data/build/<région>/tiles`) et son fond de carte (`data/basemap/<région>.pmtiles`), fait
 par le code en place : `uv run lacarte basemap check`, sinon refaites le `strip` (plus haut).
+Le registre, ses drones et son graphe ne sont construits, envoyés et servis qu'avec
+`SITE_INDEX=on` ; sans ce réglage (le défaut, celui du site public), le déploiement n'en
+demande, n'en construit ni n'en sert rien, et le fichier Caddy reste le même.
 
 - **Comptes.** On entre avec son compte OpenStreetMap (OAuth 2.0 avec PKCE, portée
   `openid` ; le jeton est révoqué aussitôt et seul l'identifiant OSM numérique est gardé). Les
