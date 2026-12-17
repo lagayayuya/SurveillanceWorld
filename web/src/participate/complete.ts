@@ -28,6 +28,7 @@ import { call, isNetworkError, type Preview } from "./api";
 import { answerText } from "./mine";
 import type { MoveTarget } from "./move";
 import { metresBetween, type OnSiteRules, onSite, onSiteHelp } from "./onsite";
+import { overMap, placeOnMap } from "./overlay";
 import {
   type Asked,
   answerableFacts,
@@ -175,7 +176,7 @@ export class CompleteMode {
     ).observe(this.panel);
     this.restore = [hideFields(this.map, true)];
     this.marker = this.cameraMarker();
-    document.body.append(this.marker);
+    overMap(this.map, this.marker);
     this.map.on("move", this.onMove);
     debugEvent(`complete start ${cam.id}: ${this.steps.join(",")}`);
     this.show();
@@ -336,9 +337,7 @@ export class CompleteMode {
 
   private placeMarker(): void {
     if (!this.marker) return;
-    const box = this.map.getContainer().getBoundingClientRect();
-    const p = this.map.project(this.cam.lngLat);
-    this.marker.style.transform = `translate(${box.left + p.x}px, ${box.top + p.y}px)`;
+    placeOnMap(this.map, this.marker, this.cam.lngLat);
   }
 
   private async send(body: Partial<Contribution>): Promise<void> {
@@ -486,7 +485,7 @@ export class CompleteMode {
     const target = el("div", "");
     target.id = "aim-target";
     target.setAttribute("aria-hidden", "true");
-    document.body.append(target);
+    overMap(this.map, target);
     this.aim = { target, timer: 0, inflight: null, undo: slideMode(this.map) };
     this.map.jumpTo({
       center: this.cam.lngLat,
@@ -523,9 +522,7 @@ export class CompleteMode {
 
   private aimMoved(): void {
     if (!this.aim) return;
-    const box = this.map.getContainer().getBoundingClientRect();
-    const p = this.map.project(this.map.getCenter());
-    this.aim.target.style.transform = `translate(${box.left + p.x}px, ${box.top + p.y}px)`;
+    placeOnMap(this.map, this.aim.target, this.centre());
     this.set("aim-line", {
       type: "FeatureCollection",
       features: [

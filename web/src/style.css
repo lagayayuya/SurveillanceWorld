@@ -705,7 +705,7 @@ body.moving #queue-count {
 /* Move mode: the camera as a pin. The element's origin is the tip (translated to the
    position every frame); the pictogram stands above a thin stem, clear of the point. */
 #move-pin {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   width: 0;
@@ -999,7 +999,7 @@ body.moving #queue-count {
 /* "Compléter": the camera the questions are about, its pictogram enlarged on a white disc
    (every other pictogram is hidden). The element's origin is the camera's position. */
 #complete-camera {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   width: 0;
@@ -1153,7 +1153,7 @@ body.moving #queue-count {
 }
 /* Direction: a fixed target at the map's centre; the map slides under it. */
 #aim-target {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   width: 0;

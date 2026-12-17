@@ -784,9 +784,12 @@
 }
 
 /* The camera as a pin (4a step 1): 16a's sticker whole, tilted, above a stem whose pink
-   tip, ringed in ink, is the position. The element's origin is the tip. */
+   tip, ringed in ink, is the position. The element's origin is the tip. It, the target,
+   its tags and the warning live in the map's container, absolute, placed from the map's
+   projection (participate/overlay.ts: never fixed from the container's rect, which an
+   iPhone's zoomed page gives short of the visual viewport's offset). */
 :root[data-ui="punk"] #edit-pin {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   z-index: 3;
@@ -840,7 +843,7 @@
 /* The target (4a step 3): a pink ring and the ink's cross, 48 px to touch; dimmer until
    posed. The element's origin is its centre. */
 :root[data-ui="punk"] #edit-target {
-  position: fixed;
+  position: absolute;
   left: -24px;
   top: -24px;
   z-index: 4;
@@ -881,7 +884,7 @@
 }
 /* The bearing beside it on the map: 4a's yellow tag, its arrow towards the target. */
 :root[data-ui="punk"] #edit-tag {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   z-index: 4;
@@ -905,7 +908,7 @@
 /* Why there is no field (the author's point 4 of 2026-10-12): under the target, on the
    tag's yellow paper, a sentence that wraps. */
 :root[data-ui="punk"] #edit-warn {
-  position: fixed;
+  position: absolute;
   left: 0;
   top: 0;
   z-index: 4;

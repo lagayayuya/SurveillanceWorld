@@ -66,6 +66,7 @@ import { ApiError, call, isNetworkError, type Preview } from "./api";
 import { bearing, type CompleteTarget, type OperatorClass } from "./complete";
 import type { Rules } from "./move";
 import { metresBetween, onSite } from "./onsite";
+import { mapWidth, overMap, placeOnMap } from "./overlay";
 import { communeAt, nearestStreet } from "./place";
 import {
   editorAssumed,
@@ -346,7 +347,7 @@ export class ModifyMode {
     this.restore = [dimAround(this.map)];
     this.addLayers();
     this.pin = this.pinElement();
-    document.body.append(this.pin);
+    overMap(this.map, this.pin);
     this.map.on("move", this.onMove);
     new ResizeObserver(
       // Sent (8a): the scene frames the camera itself; the sheet hidden must not move it.
@@ -1337,9 +1338,7 @@ export class ModifyMode {
 
   private placePin(at: [number, number]): void {
     if (!this.pin) return;
-    const box = this.map.getContainer().getBoundingClientRect();
-    const p = this.map.project(at);
-    this.pin.style.transform = `translate(${box.left + p.x}px, ${box.top + p.y}px)`;
+    placeOnMap(this.map, this.pin, at);
     this.pin.dataset.lng = String(at[0]);
     this.pin.dataset.lat = String(at[1]);
   }
@@ -1588,7 +1587,7 @@ export class ModifyMode {
     warn.id = "edit-warn";
     warn.setAttribute("aria-hidden", "true");
     warn.hidden = true;
-    document.body.append(target, tag, warn);
+    overMap(this.map, target, tag, warn);
     this.problem = null;
     this.aim = {
       target,
@@ -1779,17 +1778,14 @@ export class ModifyMode {
   private drawAim(): void {
     const a = this.aim;
     if (!a) return;
-    const box = this.map.getContainer().getBoundingClientRect();
     const at = a.at ?? this.centre();
-    const p = this.map.project(at);
-    const xy = `translate(${box.left + p.x}px, ${box.top + p.y}px)`;
-    a.target.style.transform = xy;
+    const p = placeOnMap(this.map, a.target, at);
     a.target.dataset.posed = String(a.at !== null);
-    // The tag beside the target, on its left near the screen's right edge (4a draws it
-    // on the right).
-    const left = box.left + p.x > window.innerWidth - TAG_ROOM;
+    // The tag beside the target, on its left near the map's right edge (4a draws it on the
+    // right).
+    const left = p.x > mapWidth(this.map) - TAG_ROOM;
     a.tag.dataset.side = left ? "left" : "right";
-    a.tag.style.transform = left ? `${xy} translateX(-100%)` : xy;
+    placeOnMap(this.map, a.tag, at, left ? "translateX(-100%)" : "");
     this.set(
       "edit-line",
       a.at
@@ -1811,11 +1807,10 @@ export class ModifyMode {
   private placeWarn(): void {
     const a = this.aim;
     if (!a || a.warn.hidden) return;
-    const box = this.map.getContainer().getBoundingClientRect();
     const p = this.map.project(a.at ?? this.centre());
     const w = a.warn.offsetWidth;
-    const x = Math.min(Math.max(box.left + p.x - w / 2, 8), window.innerWidth - w - 8);
-    a.warn.style.transform = `translate(${x}px, ${box.top + p.y + WARN_BELOW}px)`;
+    const x = Math.min(Math.max(p.x - w / 2, 8), mapWidth(this.map) - w - 8);
+    a.warn.style.transform = `translate(${x}px, ${p.y + WARN_BELOW}px)`;
   }
 
   /** The target moved: the tags, the status, the field aimed that way once it stops. */
@@ -2099,15 +2094,13 @@ export class ModifyMode {
     const tag = el("div", "", this.bearingText(Math.round(from)));
     tag.id = "edit-tag";
     tag.setAttribute("aria-hidden", "true");
-    document.body.append(tag);
+    overMap(this.map, tag);
     this.turnTag = tag;
     const place = (bearing: number) => {
-      const box = this.map.getContainer().getBoundingClientRect();
-      const p = this.map.project(along(o, bearing, 22));
-      const left = box.left + p.x > window.innerWidth - TAG_ROOM;
-      const xy = `translate(${box.left + p.x}px, ${box.top + p.y}px)`;
+      const at = along(o, bearing, 22);
+      const left = this.map.project(at).x > mapWidth(this.map) - TAG_ROOM;
       tag.dataset.side = left ? "left" : "right";
-      tag.style.transform = left ? `${xy} translateX(-100%)` : xy;
+      placeOnMap(this.map, tag, at, left ? "translateX(-100%)" : "");
     };
     // The tag follows the map (its own ease to the camera, then any move until put away).
     let bearing = from;

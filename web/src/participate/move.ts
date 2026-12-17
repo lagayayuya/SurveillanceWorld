@@ -27,6 +27,7 @@ import {
 } from "./api";
 import { magnet, toLocal, toLonLat } from "./magnet";
 import { metresBetween, onSite, onSiteHelp } from "./onsite";
+import { overMap, placeOnMap } from "./overlay";
 import { type Contribution, type Queue, today } from "./queue";
 import { hideFields, paddingFollower, slideMode } from "./slide";
 
@@ -205,9 +206,7 @@ export class MoveMode {
 
   private drawPin(at: NonNullable<MoveMode["at"]>): void {
     this.at = at;
-    const box = this.map.getContainer().getBoundingClientRect();
-    const q = this.map.project(at.lngLat);
-    this.pin.style.transform = `translate(${box.left + q.x}px, ${box.top + q.y}px)`;
+    placeOnMap(this.map, this.pin, at.lngLat);
     this.pin.dataset.lng = String(at.lngLat[0]);
     this.pin.dataset.lat = String(at.lngLat[1]);
     this.pin.dataset.pulled = String(at.pulled);
@@ -265,7 +264,8 @@ export class MoveMode {
     this.panel = document.createElement("section");
     this.panel.id = "move-panel";
     this.panel.setAttribute("aria-label", t("part.move.title"));
-    document.body.append(this.pin, this.panel);
+    overMap(this.map, this.pin);
+    document.body.append(this.panel);
     this.render();
     // The map's "move" rewrites the status line, which can change the panel's height while
     // a finger slides the map: the padding waits for the finger (paddingFollower).
