@@ -546,6 +546,76 @@ def test_a_build_mismatch_is_a_problem(caddy_server):
     ]
 
 
+# --- the index (SITE_INDEX): the same site file, the probes by setting ------------------------
+
+
+@pytest.mark.parametrize("env", [ENV, PUBLIC], ids=["preview", "public"])
+def test_the_site_file_is_the_same_with_or_without_the_index(env):
+    """A rollback does not restore the Caddy file: one file for both settings (a register
+    path gets the map's page either way, which opens the register only in a build with it)."""
+    plain = site.render(env)
+    assert site.render({**env, "SITE_INDEX": "on"}) == plain
+    assert site.render({**env, "SITE_INDEX": "off"}) == plain
+
+
+def public_site(**answers):
+    """A public site seen anonymously, without the index unless `answers` say otherwise:
+    path -> (status, body); the review behind its password, every header in place."""
+    page = b"<title>map</title>"
+    served = {"/": (200, page), "/index.html": (200, page), "/registre/": (200, page),
+              "/data/registre/index.json": (404, b""),
+              "/api/registre/recherche?q=camera": (404, b""), "/no-such-file": (404, b""),
+              **answers}  # fmt: skip
+
+    def fetch(url, _method):
+        path = url.removeprefix("http://127.0.0.1:1")
+        headers = {**site.HEADERS, "Strict-Transport-Security": "max-age=31536000"}
+        if path in site.REVIEW_PAGES:
+            headers["Content-Security-Policy"] = site.REVIEW_CSP
+        elif site.registre_page(path):
+            headers["Content-Security-Policy"] = site.REGISTRE_CSP
+        if path in [p for _, p in site.REVIEW_PROBES]:
+            return 401, {**headers, "WWW-Authenticate": 'Basic realm="restricted"'}, b""
+        status, body = served.get(path, (200, b"{}"))
+        return status, headers, body
+
+    return fetch
+
+
+def test_the_public_check_without_the_index_wants_none_of_it_served():
+    """Off (the public default): /registre/ the map's page, the register's data and its
+    search 404; with the index, its pages and data open (the probes of before)."""
+    base = "http://127.0.0.1:1"
+    assert site.check(base, mode="public", fetch=public_site(), index=False) == []
+    served = public_site(**{"/data/registre/index.json": (200, b"{}"),
+                            "/api/registre/recherche?q=camera": (200, b"{}"),
+                            "/registre/": (200, b"<title>other</title>")})  # fmt: skip
+    assert site.check(base, mode="public", fetch=served, index=False) == [
+        "/data/registre/index.json: status 200, expected 404 (no index)",
+        "/api/registre/recherche?q=camera: status 200, expected 404 (no index)",
+        "/registre/: not the map's page (no index)",
+    ]
+    # With the index: the register's paths probed open, never 404 asked of them.
+    on = public_site(**{"/data/registre/index.json": (200, b"{}")})
+    assert site.check(base, mode="public", fetch=on, index=True) == []
+    asked = []
+    site.check(base, mode="public", fetch=lambda u, m: asked.append(u) or on(u, m), index=True)
+    assert base + "/registre/commune/69283" in asked
+    assert base + "/api/registre/recherche?q=camera" not in asked
+
+
+@needs_caddy
+def test_the_public_check_without_the_index_sees_a_register_still_served(public_server):
+    """The tests' site holds the register's data and its API answers everything (Echo): a
+    check without the index names both; /registre/ is the map's page as the file serves it."""
+    problems = site.check(public_server, mode="public", resolve=lambda *_: ["unused"],
+                          index=False)  # fmt: skip
+    assert problems == [
+        "/data/registre/index.json: status 200, expected 404 (no index)",
+        "/api/registre/recherche?q=camera: status 200, expected 404 (no index)",
+    ]
+
+
 # Fictitious, shaped as OSM shows them (the key: 32 bytes in base64); never real ones.
 # Sign-in on OSM's test server (OSM_LOGIN_SERVER dev, the default): the live client is
 # needed only with OSM_LOGIN_SERVER=live.
@@ -630,6 +700,109 @@ def test_deploy_refuses_a_register_built_without_the_database_s_corrections():
     text = (ROOT / "deploy" / "deploy.sh").read_text()
     check = text.index("uv run lacarte-registre verifier")
     assert check < text.index("npm --prefix web run build") < text.index("rsync -azL")
+
+
+FAKE_UV = r"""#!/usr/bin/env bash
+echo "uv $*" >> "$FAKE_LOG"
+case "$*" in
+  *"lock acquire"*) echo token ;;
+  *build_id*) echo b1 ;;
+  *"db load"*) d="${@: -1}"; mkdir -p "$d"
+               echo '{"build_id": "b1"}' > "$d/export.json"
+               printf 'a\tb\tc\td\te\tf\n' > "$d/meta.tsv" ;;
+  *"site.py render"*) echo "site" ;;
+esac
+"""
+# The build as Vite makes it: public/ copied, without data/registre unless the index is on
+# (vite.config.ts); FAKE_COPY_ALL: a build that copied it anyway.
+FAKE_NPM = r"""#!/usr/bin/env bash
+echo "npm $* VITE_SITE_INDEX=${VITE_SITE_INDEX-unset}" >> "$FAKE_LOG"
+mkdir -p web/dist && cp -R web/public/. web/dist/
+[ "${VITE_SITE_INDEX:-}" = on ] || [ -n "${FAKE_COPY_ALL:-}" ] || rm -rf web/dist/data/registre
+echo '<html data-index="'"${VITE_SITE_INDEX:-}"'">' > web/dist/index.html
+"""
+FAKE_LOGGER = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$FAKE_LOG"\n'
+
+
+def fake_deploy(tmp_path, index: str | None, register_data: bool = True, **extra):
+    """deploy.sh --dry-run in a copy of the repository's shape, every tool a fake that notes
+    its arguments (uv, npm, rsync, ssh, fetch-assets.sh): what runs and what is built,
+    with or without the index. Its log and the export folder."""
+    root = tmp_path / "repo"
+    (root / "deploy").mkdir(parents=True)
+    for name in ("deploy.sh", "site_env.sh", "osm_env.sh"):
+        shutil.copy(ROOT / "deploy" / name, root / "deploy" / name)
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for name, text in (("uv", FAKE_UV), ("npm", FAKE_NPM), ("rsync", FAKE_LOGGER),
+                       ("ssh", FAKE_LOGGER)):  # fmt: skip
+        (bin_ / name).write_text(text)
+        (bin_ / name).chmod(0o755)
+    (root / "web" / "scripts").mkdir(parents=True)
+    (root / "web" / "scripts" / "fetch-assets.sh").write_text(FAKE_LOGGER)
+    (root / "web" / "scripts" / "fetch-assets.sh").chmod(0o755)
+    (root / "web" / "public" / "data" / "registre").mkdir(parents=True)
+    (root / "web" / "public" / "og.jpg").write_bytes(b"jpg")
+    (root / "web" / "public" / "data" / "registre" / "index.json").write_text("{}")
+    (root / "data" / "build" / "t" / "tiles").mkdir(parents=True)
+    (root / "data" / "build" / "t" / "tiles" / "meta.json").write_text('{"build_id": "b1"}')
+    (root / "data" / "basemap").mkdir(parents=True)
+    (root / "data" / "basemap" / "t.pmtiles").write_bytes(b"PM")
+    if register_data:
+        (root / "data" / "registre" / "site").mkdir(parents=True)
+        (root / "data" / "registre" / "site" / "index.json").write_text("{}")
+        (root / "data" / "registre" / "recherche.tsv.gz").write_bytes(b"gz")
+    export = root / "data" / "build" / "t" / "db"
+    export.mkdir()
+    (export / "registre-recherche.tsv.gz").write_bytes(b"left by a deploy with the index")
+    log = tmp_path / "log"
+    log.touch()
+    env = deploy_env(PATH=f"{bin_}:{os.environ['PATH']}", REGION="t", FAKE_LOG=str(log),
+                     SITE_INDEX=index, **extra)  # fmt: skip
+    r = subprocess.run(["bash", str(root / "deploy" / "deploy.sh"), "--dry-run"], env=env,
+                       capture_output=True, text=True, timeout=120)  # fmt: skip
+    return r, log.read_text(), export, root
+
+
+@pytest.mark.parametrize("index", [None, "off", "yes"])
+def test_deploy_without_the_index_needs_builds_and_sends_none_of_the_register(tmp_path, index):
+    """Off (unset or anything but `on`, the public default): no register file required, no
+    `lacarte-registre verifier` nor `pages`, the web built with VITE_SITE_INDEX=off, no
+    search rows in the export (one a deploy with the index left there removed), nothing of
+    public/data/registre in the build sent."""
+    r, log, export, root = fake_deploy(tmp_path, index, register_data=False)
+    assert r.returncode == 0 and "dry run: nothing changed" in r.stdout, r.stderr + log
+    assert "lacarte-registre" not in log, log
+    assert "npm --prefix web run build VITE_SITE_INDEX=off" in log
+    assert not (export / "registre-recherche.tsv.gz").exists()
+    assert (root / "web" / "dist" / "og.jpg").exists()
+    assert not (root / "web" / "dist" / "data" / "registre").exists()
+
+
+def test_deploy_without_the_index_refuses_a_build_holding_the_register(tmp_path):
+    r, log, _, _ = fake_deploy(tmp_path, None, FAKE_COPY_ALL="1")
+    assert r.returncode == 1, r.stderr
+    assert "refused: web/dist/data/registre in a build without the index" in r.stderr
+    assert "rsync" not in log
+
+
+def test_deploy_with_the_index_does_as_before(tmp_path):
+    """On: the register's files required, verified, its pages built, its rows exported (and
+    loaded by the API's step: db/load_registre.sh, only then)."""
+    r, _, _, _ = fake_deploy(tmp_path / "a", "on", register_data=False)
+    assert r.returncode == 1 and "missing data/registre/site/index.json" in r.stderr, r.stderr
+    r, log, export, root = fake_deploy(tmp_path / "b", "on")
+    assert r.returncode == 0, r.stderr + log
+    lines = log.splitlines()
+    verify = lines.index("uv run lacarte-registre verifier")
+    build = lines.index("npm --prefix web run build VITE_SITE_INDEX=on")
+    pages = next(i for i, x in enumerate(lines) if x.startswith("uv run lacarte-registre pages"))
+    assert verify < build < pages
+    assert (export / "registre-recherche.tsv.gz").read_bytes() == b"gz"
+    assert (root / "web" / "dist" / "data" / "registre" / "index.json").exists()
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    load = text.index("db/load_registre.sh '$API/exports/$STAMP/registre-recherche.tsv.gz'")
+    assert text.rindex("if [ '$SITE_INDEX' = on ]; then", 0, load) > text.index("db/load.sh '$API")
 
 
 def test_deploy_checks_the_basemap_id_before_anything_is_built():
@@ -828,7 +1001,7 @@ def test_the_site_settings_are_refused_when_unsafe(changes, message):
 
 
 def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path, fake_ssh):
-    """Default: no identity. A free-text identity is written in double quotes with
+    """Default: no identity, no index. A free-text identity is written in double quotes with
     systemd's escapes (systemd.exec(5), EnvironmentFile=), read back as given (checked by
     systemd itself in the bootstrap rehearsal). Contributions open or closed are no longer
     written (lot 2: the database's); CONTRIBUTIONS_OPEN, still set, is said ignored."""
@@ -837,16 +1010,19 @@ def test_the_site_env_is_written_600_quoted_for_systemd_and_never_shown(tmp_path
     env = {"DEPLOY_TARGET": "deploy@vps.invalid"}
     r = site_env("write", str(dest), env=env, path=path)
     assert (r.returncode, r.stdout) == (0, "site.env written (values not shown)\n"), r.stderr
-    assert dest.read_text() == 'PUBLISHER_IDENTITY=""\n' and r.stderr == ""
+    assert dest.read_text() == 'PUBLISHER_IDENTITY=""\nSITE_INDEX=off\n' and r.stderr == ""
     assert stat.S_IMODE(dest.stat().st_mode) == 0o600
-    env |= {"CONTRIBUTIONS_OPEN": "no", "PUBLISHER_IDENTITY": IDENTITY}
+    env |= {"CONTRIBUTIONS_OPEN": "no", "PUBLISHER_IDENTITY": IDENTITY, "SITE_INDEX": "on"}
     r = site_env("write", str(dest), env=env, path=path)
     assert r.returncode == 0, r.stderr
     assert "CONTRIBUTIONS_OPEN is ignored" in r.stderr
     assert dest.read_text() == (
         """PUBLISHER_IDENTITY="Jeanne d'Exemple \\"J.\\" \\$HOME \\`id\\` \\\\ 12 rue de l'Essai,"""
-        ' 75000 Ville"\n'
+        ' 75000 Ville"\nSITE_INDEX=on\n'
     )
+    # The index: `on`, or `off` for anything else (a value written as is never reaches it).
+    r = site_env("write", str(dest), env=env | {"SITE_INDEX": "yes\nX=1"}, path=path)
+    assert r.returncode == 0 and dest.read_text().endswith("\nSITE_INDEX=off\n"), r.stderr
     assert IDENTITY not in argv.read_text() and "Jeanne" not in r.stdout + r.stderr
     # What a POSIX shell's double quotes give back is the identity, unchanged.
     value = dest.read_text().splitlines()[0].removeprefix("PUBLISHER_IDENTITY=")
@@ -873,7 +1049,7 @@ def test_deploy_writes_the_site_env_before_the_api_restarts():
     assert 'deploy/site_env.sh write "$API/site.env"' in text
     example = (ROOT / "deploy" / "deploy.env.example").read_text()
     for name in ("SITE_MODE=preview", "SITE_IP=\n", "REVIEW_ACCOUNTS=''",
-                 "PUBLISHER_IDENTITY=\n"):  # fmt: skip
+                 "PUBLISHER_IDENTITY=\n", "SITE_INDEX=off\n"):  # fmt: skip
         assert f"\n{name}" in example, name
     assert "\nCONTRIBUTIONS_OPEN=" not in example
 

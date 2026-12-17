@@ -11,8 +11,12 @@ template, two modes (SITE_MODE, default preview):
         # public: a missing header, a password asked outside the review paths or not on
         # them, www.<host> not redirecting permanently to the host with path and query, an
         # AAAA record for either name, an A record other than SITE_IP when set; both: the
-        # review page without its Content-Security-Policy, another path with one), or when
-        # the build id of the served tiles/meta.json differs from the database's
+        # review page without its Content-Security-Policy, another path with one; public
+        # without the index, SITE_INDEX not `on`: the register's data or search served, or
+        # /registre/ not the map's page), or when the build id of the served
+        # tiles/meta.json differs from the database's
+The site file is the same with or without the index (SITE_INDEX): a register path is the
+map's page either way, which opens the register only in a build with it.
 """
 
 from __future__ import annotations
@@ -104,10 +108,21 @@ OPEN_PROBES = (
     ("GET", "/tiles/meta.json"),
     ("GET", "/api/proposals?bbox=2.2,48.8,2.3,48.9"),
     ("POST", "/api/session"),
+    ("GET", "/no-such-file"),
+)
+# Public mode with the index (SITE_INDEX=on): the register, open as the map is.
+INDEX_PROBES = (
     ("GET", "/registre/"),
     ("GET", "/registre/commune/69283"),
     ("GET", "/data/registre/index.json"),
-    ("GET", "/no-such-file"),
+)
+# Public mode without it (the default): the site file is the same (render ignores
+# SITE_INDEX), so a register path still gets the map's page, which opens the map; its data
+# and its API are not there.
+NO_INDEX_PAGE = "/registre/"
+NO_INDEX_GONE = (
+    ("GET", "/data/registre/index.json"),
+    ("GET", "/api/registre/recherche?q=camera"),
 )
 REVIEW_PROBES = (
     ("GET", "/revue"),
@@ -335,11 +350,13 @@ def check(
     site_ip: str | None = None,
     resolve=addresses,
     fetch=anonymous,
+    index: bool = True,
 ) -> list[str]:
     """Problems seen by someone without the password, and a build mismatch between the
     served tiles and the participation database; empty when all is well. `resolve(host,
     family)` gives the host's addresses, `fetch(url, method)` makes a request (tests pass
-    their own: no network, a local Caddy)."""
+    their own: no network, a local Caddy). `index`: the site holds the index (SITE_INDEX);
+    in public mode its register is then open, otherwise nothing of it is served."""
     base = base.rstrip("/")
     problems = []
     if builds is not None and builds[0] != builds[1]:
@@ -355,8 +372,15 @@ def check(
         if leaks(names):
             problems.append(f"certificate: {leaks(names)}")
     gated = PROBES if mode == "preview" else REVIEW_PROBES
-    for method, path in (*gated, *(OPEN_PROBES if mode == "public" else ())):
+    opened: tuple[tuple[str, str], ...] = ()
+    if mode == "public":
+        opened = (*OPEN_PROBES, *(INDEX_PROBES if index else NO_INDEX_GONE))
+        if not index:
+            opened += (("GET", NO_INDEX_PAGE),)
+    answers = {}
+    for method, path in (*gated, *opened):
         status, raw, body = fetch(base + path, method)
+        answers[path] = (status, body)
         headers = {k.lower(): v for k, v in raw.items()}
         problems += header_problems(mode, path, status, headers)
         if (method, path) in gated:
@@ -364,6 +388,12 @@ def check(
         elif status == 401 or "www-authenticate" in headers:
             # The site itself is open: a password asked here would lock everyone out.
             problems.append(f"{path}: status {status}, a password asked outside /revue")
+    if mode == "public" and not index:
+        for _, path in NO_INDEX_GONE:
+            if answers[path][0] != 404:
+                problems.append(f"{path}: status {answers[path][0]}, expected 404 (no index)")
+        if answers[NO_INDEX_PAGE] != answers["/"] or answers["/"][0] != 200:
+            problems.append(f"{NO_INDEX_PAGE}: not the map's page (no index)")
     return problems
 
 
@@ -374,7 +404,8 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["check"] and len(argv) in (2, 5) and (len(argv) == 2 or argv[2] == "--builds"):
         mode = site_mode(dict(os.environ))
         problems = check(argv[1], (argv[3], argv[4]) if len(argv) == 5 else None, mode,
-                         os.environ.get("SITE_IP") or None)  # fmt: skip
+                         os.environ.get("SITE_IP") or None,
+                         index=os.environ.get("SITE_INDEX") == "on")  # fmt: skip
         for p in problems:
             print(p, file=sys.stderr)
         ok = {"preview": "anonymous view: generic 401 only",

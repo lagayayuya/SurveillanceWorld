@@ -23,6 +23,9 @@
 #      record), and the build id of the served tiles against the database's.
 # The one-time root setup is deploy/bootstrap.sh, run by the author. Nothing about the
 # server is stored here. Back to the release before, tables included: deploy/rollback.sh.
+# The index (the register, its drones and its graph) only with SITE_INDEX=on: then the
+# register's files are required, checked, built into the page and sent, its search's rows
+# loaded, and the API told (site.env); otherwise (the public default) none of it.
 #   deploy/deploy.sh [--dry-run]     (environment: deploy/deploy.env.example)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -51,6 +54,8 @@ elif [ "$SITE_MODE" != preview ]; then
   echo "refused: SITE_MODE is preview or public" >&2
   exit 1
 fi
+# The index: `on`, or `off` for anything else (site_env.sh writes the same for the API).
+export SITE_INDEX="$([ "${SITE_INDEX:-}" = on ] && echo on || echo off)"
 DEPLOY_PATH="${DEPLOY_PATH:-/srv/preview}"
 CADDY_SITE="${CADDY_SITE:-/etc/caddy/sites.d/preview.caddy}"
 API_PORT="${API_PORT:-8791}"
@@ -75,14 +80,18 @@ API="$DEPLOY_PATH/api"
 SITE="$(PREVIEW_ROOT="$DEPLOY_PATH/current" API_PORT="$API_PORT" uv run python deploy/site.py render)"
 
 # The region's tiles and basemap must exist (make build REGION=... and the basemap extract), and
-# the register's files and its search's rows (lacarte-registre construire).
-for f in "data/build/$REGION/tiles/meta.json" "data/basemap/$REGION.pmtiles" \
-  "data/registre/site/index.json" "data/registre/recherche.tsv.gz"; do
+# with the index the register's files and its search's rows (lacarte-registre construire).
+NEEDED=("data/build/$REGION/tiles/meta.json" "data/basemap/$REGION.pmtiles")
+[ "$SITE_INDEX" = on ] &&
+  NEEDED+=("data/registre/site/index.json" "data/registre/recherche.tsv.gz")
+for f in "${NEEDED[@]}"; do
   [ -e "$f" ] || { echo "missing $f" >&2; exit 1; }
 done
 # The register built by `lacarte-registre construire` with the corrections /revue accepted,
 # exported from the database at that build (not --sans-corrections), and not changed since.
-uv run lacarte-registre verifier
+if [ "$SITE_INDEX" = on ]; then
+  uv run lacarte-registre verifier
+fi
 # The basemap made by the current code (its own id, outside the build's: basemap.py), or stop:
 # strip it again (README).
 uv run lacarte basemap check "data/basemap/$REGION.pmtiles"
@@ -104,8 +113,12 @@ if [ -f "data/build/$REGION/contrib_outcome.json" ]; then
   cp "data/build/$REGION/contrib_outcome.json" "$EXPORT/"
 fi
 # The register's search rows (migration 027), loaded with the build's tables
-# (db/load_registre.sh): the same construire as the files verifier checked above.
-cp data/registre/recherche.tsv.gz "$EXPORT/registre-recherche.tsv.gz"
+# (db/load_registre.sh): the same construire as the files verifier checked above. Without
+# the index, none (nor one left by a deploy with it).
+rm -f "$EXPORT/registre-recherche.tsv.gz"
+if [ "$SITE_INDEX" = on ]; then
+  cp data/registre/recherche.tsv.gz "$EXPORT/registre-recherche.tsv.gz"
+fi
 # The hidden cameras this build left out (its extract's list): settle marks them gone from
 # the map with this build (migration 020, /revue's « Retraits »).
 rm -f "$EXPORT/hidden-applied.txt"
@@ -122,18 +135,30 @@ uv run lacarte contrib check-fresh --region "$REGION"
 TEST_LIST="$(uv run python -c 'from lacarte import contrib; print(",".join(contrib.test_authors()))')"
 
 web/scripts/fetch-assets.sh "$REGION"
-# The share tags' absolute addresses (og:url, og:image) from the host (vite.config.ts).
+# The share tags' absolute addresses (og:url, og:image) from the host (vite.config.ts); the
+# index or not (VITE_SITE_INDEX: without it, no register code nor public/data/registre).
+VITE_SITE_INDEX="$SITE_INDEX" \
 VITE_CNIL_SIGNAL=true VITE_CONTACT_EMAIL="$CONTACT_EMAIL" VITE_SITE_URL="https://$PREVIEW_HOST" \
   npm --prefix web run build
-# The register's records' entry pages (their share tags and a page readable without
-# JavaScript, lot R3), put into the map's page as built, which the register opens over:
-# served at /registre/<ref>.
-uv run lacarte-registre pages web/dist/index.html web/dist --site "https://$PREVIEW_HOST"
+if [ "$SITE_INDEX" = on ]; then
+  # The register's records' entry pages (their share tags and a page readable without
+  # JavaScript, lot R3), put into the map's page as built, which the register opens over:
+  # served at /registre/<ref>.
+  uv run lacarte-registre pages web/dist/index.html web/dist --site "https://$PREVIEW_HOST"
+  SKIP_PUBLIC=()
+else
+  # Nothing of the register sent: the build copied none of it (vite.config.ts), or stop.
+  for f in web/dist/data/registre web/dist/registre; do
+    [ ! -e "$f" ] || { echo "refused: $f in a build without the index" >&2; exit 1; }
+  done
+  SKIP_PUBLIC=(-path ./data/registre -prune -o)
+fi
 # Vite copies public/ with the build's time: each copy gets its source's back, or rsync's
 # quick check (size and time) never finds the basemap unchanged and sends it again whole.
-(cd web/public && find -L . -type f) | while IFS= read -r f; do
-  touch -r "web/public/$f" "web/dist/$f"
-done
+(cd web/public && find -L . ${SKIP_PUBLIC[@]+"${SKIP_PUBLIC[@]}"} -type f -print) |
+  while IFS= read -r f; do
+    touch -r "web/public/$f" "web/dist/$f"
+  done
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 RELEASE="$DEPLOY_PATH/releases/$STAMP"
@@ -207,7 +232,9 @@ ssh "$DEPLOY_TARGET" "set -e
   db/migrate.sh '$DB_DSN'
   db/test_authors.sh '$TEST_LIST' '$DB_DSN'
   db/load.sh '$API/exports/$STAMP' '$DB_DSN'
-  db/load_registre.sh '$API/exports/$STAMP/registre-recherche.tsv.gz' '$DB_DSN'
+  if [ '$SITE_INDEX' = on ]; then
+    db/load_registre.sh '$API/exports/$STAMP/registre-recherche.tsv.gz' '$DB_DSN'
+  fi
   db/settle.sh '$API/exports/$STAMP' '$DB_DSN'
   psql -X -q -At -v ON_ERROR_STOP=1 '$DB_DSN' -f db/retention.sql
   cd '$API'

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # The API's site settings, for deploy/deploy.sh: the identity the site shows when one is
-# given. Never prints a value. Whether contributions and sign-ups are open is no longer
-# the deploy's (lot 2): the database's (migration 020), changed in /revue's « Réglages »;
-# CONTRIBUTIONS_OPEN, still set in a deploy's environment, is said to be ignored.
+# given, and whether the site holds the index (SITE_INDEX: `on`, or `off` for anything else
+# or nothing, the public value; the API installs the register's routes only when on, as the
+# deploy builds and ships the register only then). Never prints a value. Whether
+# contributions and sign-ups are open is no longer the deploy's (lot 2): the database's
+# (migration 020), changed in /revue's « Réglages »; CONTRIBUTIONS_OPEN, still set in a
+# deploy's environment, is said to be ignored.
 #   deploy/site_env.sh check         the settings are there and safe to write, or exit 1
 #   deploy/site_env.sh write PATH    check, then write them to PATH on DEPLOY_TARGET (ssh):
 #                                    through ssh's stdin, umask 077, mode 600, the deploy
@@ -14,6 +17,7 @@
 set -euo pipefail
 
 PUBLISHER_IDENTITY="${PUBLISHER_IDENTITY:-}"
+SITE_INDEX="$([ "${SITE_INDEX:-}" = on ] && echo on || echo off)"
 
 check() {
   if [ -n "${CONTRIBUTIONS_OPEN+set}" ]; then
@@ -41,6 +45,7 @@ quoted() {
 
 lines() { # printf is a builtin: the values never reach a command line
   printf 'PUBLISHER_IDENTITY=%s\n' "$(quoted "$PUBLISHER_IDENTITY")"
+  printf 'SITE_INDEX=%s\n' "$SITE_INDEX"
 }
 
 case "${1:-}" in
