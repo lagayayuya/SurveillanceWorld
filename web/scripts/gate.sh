@@ -9,7 +9,11 @@
 #                                    arguments; none: every step)
 # It builds in build/gate/ (ignored by git), never in web/dist nor web/public, which keep
 # the developer's region:
-#   current/web       the working tree's web files (tracked and new, not ignored), built;
+#   current/web       the working tree's web files (tracked and new, not ignored), built as the
+#                     public site is: without the index (SITE_INDEX off: no register, drones
+#                     nor graph); every step runs on it but the register's;
+#   index/web         the same files built with the index (VITE_SITE_INDEX=on), for the
+#                     register's steps alone (index_step below);
 #   logs/<step>.log   each step's output;
 #   status/<step>     each step's summary line (the steps run in two lanes at once, below).
 # The build serves the CI extract (data/build/ci/tiles, the versioned basemap), which must
@@ -78,9 +82,11 @@ put_data() {
   cp "$BASEMAP" "$1/basemap/basemap.pmtiles"
 }
 
-build_current() {
-  local w="$GATE/current/web"
-  rm -rf "$GATE/current" && mkdir -p "$w"
+# build_web NAME INDEX: the working tree's web files built in $GATE/NAME/web, with the index
+# when INDEX is `on` (VITE_SITE_INDEX, vite.config.ts), without it otherwise.
+build_web() {
+  local w="$GATE/$1/web"
+  rm -rf "${GATE:?}/$1" && mkdir -p "$w"
   # What git sees in web/: tracked files that still exist, and new files it does not ignore.
   (cd "$ROOT" && git ls-files -co --exclude-standard -- web) |
     sed -n 's#^web/##p' | grep -v -e '^node_modules$' -e '^public/basemap/' -e '^public/tiles' |
@@ -88,9 +94,13 @@ build_current() {
     (cd "$WEB" && tar -cf - -T -) | (cd "$w" && tar -xf -) || return 1
   [ -f "$w/package.json" ] && [ -f "$w/index.html" ] || return 1
   link_public "$w"
-  (cd "$w" && npm run --silent build -- --logLevel warn) || return 1
+  (cd "$w" && VITE_SITE_INDEX="$2" npm run --silent build -- --logLevel warn) || return 1
   put_data "$w/dist"
 }
+# The public site's build (no index), every step's but the register's.
+build_current() { build_web current off; }
+# The build with the index, the register's steps'.
+build_index() { build_web index on; }
 
 # --- steps ------------------------------------------------------------------------------------
 # The steps run in two lanes at once (the machine had the room: one lane used 2.4 cores of
@@ -114,8 +124,15 @@ selected() {
 # lane NAME: the steps below it run in that lane.
 lane() { LANE="$1"; }
 
-# step NAME DIR COMMAND...: run COMMAND in DIR against the current build, log it, count its
-# "ok" and "FAIL" lines (its summary line in $STATUS/NAME).
+# step NAME DIR COMMAND...: run COMMAND in DIR against the current build (the public one,
+# without the index), log it, count its "ok" and "FAIL" lines (its summary line in
+# $STATUS/NAME). index_step: the same against the build with the index (build/gate/index).
+STEP_DIST=""
+index_step() {
+  STEP_DIST="$GATE/index/web/dist"
+  step "$@"
+  STEP_DIST=""
+}
 step() {
   local name="$1" dir="$2"
   shift 2
@@ -128,7 +145,7 @@ step() {
   [ "$PHASE" = "run:$LANE" ] || return 0
   local log="$LOGS/$name.log" t0=$SECONDS code
   echo "== $name: $*"
-  (cd "$dir" && LACARTE_DIST="$GATE/current/web/dist" "$@") >"$log" 2>&1
+  (cd "$dir" && LACARTE_DIST="${STEP_DIST:-$GATE/current/web/dist}" "$@") >"$log" 2>&1
   code=$?
   local ok fail
   ok=$(grep -c '^ok' "$log")
@@ -211,22 +228,27 @@ steps() {
   done
   lane map
   # v2.1 (2026-10-30): the register's frame, one modal at a time (A9), its tables' edges (A6) and
-  # its back button (A4); its data from web/public/data/registre (a build has none: ignored by git).
+  # its back button (A4), and the map's sheets' « manque » block and doors; its data from
+  # web/public/data/registre (a build has none: ignored by git). On the build with the index.
   for engine in chromium webkit; do
-    step "registre-$engine" "$B" node bench/smoke-registre.mjs --region ci --browser "$engine"
+    index_step "registre-$engine" "$B" node bench/smoke-registre.mjs --region ci --browser "$engine"
   done
   lane contribute
   # v2.3 (2026-10-31): the register's words proofread on 30 fiches at random across the country and
-  # every list (bench/relecture-registre.mjs), its own port; the lane with the room
-  step "relecture-chromium" "$B" node bench/relecture-registre.mjs --browser chromium
+  # every list (bench/relecture-registre.mjs), its own port; the lane with the room. On the build
+  # with the index.
+  index_step "relecture-chromium" "$B" node bench/relecture-registre.mjs --browser chromium
   lane last
   # The tiles prefetched while the map rests (src/prefetch.ts, off in the other benches: a
   # browser driven by tests), on a throttled 4G phone in Chromium: alone, its timing its own.
   step "prefetch" "$B" node bench/latency.mjs --profile phone4g --check
 }
 
-echo "== build: current web (CI extract $built)"
+echo "== build: current web, without the index (CI extract $built)"
 build_current >"$LOGS/build.log" 2>&1 || { tail -20 "$LOGS/build.log"; missing "the current build failed"; }
+echo "== build: current web, with the index"
+build_index >"$LOGS/build-index.log" 2>&1 ||
+  { tail -20 "$LOGS/build-index.log"; missing "the build with the index failed"; }
 
 rm -rf "$STATUS" && mkdir -p "$STATUS"
 if [ -n "${GATE_SERIAL:-}" ]; then

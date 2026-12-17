@@ -10,6 +10,25 @@ export const DIST = process.env.LACARTE_DIST
   ? resolve(process.env.LACARTE_DIST)
   : resolve(WEB, "dist");
 
+/** Whether DIST was built with the index (SITE_INDEX=on: the register, its drones and its graph;
+ * vite.config.ts writes <html data-index="on|off"> into the map's page). The gate builds both
+ * (web/scripts/gate.sh): the public one, without, for every step but the register's. */
+export const INDEX = (() => {
+  const page = resolve(DIST, "index.html");
+  return existsSync(page) && /<html[^>]* data-index="on"/.test(readFileSync(page, "utf8"));
+})();
+
+/** Stop (exit 2) unless DIST is built with the index when `on`, without it otherwise: what the
+ * bench checks holds in that build only. */
+export function requireIndex(on) {
+  if (INDEX === on) return;
+  console.log(
+    `FAIL ${DIST} is built ${INDEX ? "with" : "without"} the index; this bench needs a build ` +
+      `${on ? "with it (VITE_SITE_INDEX=on npm --prefix web run build, or the gate's build/gate/index)" : "without it (the default)"}`,
+  );
+  process.exit(2);
+}
+
 /** `npx` arguments for `vite preview` serving DIST on `port` (and `host`, when given); run
  * them with `cwd: WEB`. */
 export const preview = (port, host = null) => [

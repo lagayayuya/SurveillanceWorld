@@ -17,7 +17,7 @@ import { createReadStream, existsSync, readdirSync, readFileSync, statSync } fro
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { chromium, webkit } from "playwright";
-import { DIST, WEB } from "./dist.mjs";
+import { DIST, requireIndex, WEB } from "./dist.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -31,6 +31,8 @@ if (!existsSync(join(DIST, "index.html")) || !existsSync(join(DATA, "index.json"
   console.log(`FAIL no build in ${DIST} or no register data in ${DATA}`);
   process.exit(2);
 }
+// a build with the index (SITE_INDEX=on: the gate's build/gate/index)
+requireIndex(true);
 
 // --- the server: the build, then web/public; a register path the page -----------------------
 const TYPES = {

@@ -16,8 +16,9 @@
 // on the fly as Caddy's `encode` does, the PMTiles by HTTP Range.
 //   node bench/registre-carte.mjs --dist DIR [--communes 75056,69123] [--runs 3]
 //                                 [--mode clair|sombre] [--out FILE.json]
-// DIR: a build of the web, e.g. a Vite build without the public folder (its basemap is gigabytes):
-//   node -e 'import("vite").then(v=>v.build({publicDir:false,build:{outDir:"/tmp/x",emptyOutDir:true}}))'
+// DIR: a build of the web with the index (SITE_INDEX), e.g. a Vite build without the public folder
+// (its basemap is gigabytes):
+//   VITE_SITE_INDEX=on node -e 'import("vite").then(v=>v.build({publicDir:false,build:{outDir:"/tmp/x",emptyOutDir:true}}))'
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
@@ -36,6 +37,10 @@ const PORT = Number(arg("--port", 4191));
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 if (!existsSync(join(DIST, "index.html"))) {
   console.log(`FAIL no build in ${DIST} (--dist DIR)`);
+  process.exit(2);
+}
+if (!/<html[^>]* data-index="on"/.test(readFileSync(join(DIST, "index.html"), "utf8"))) {
+  console.log(`FAIL ${DIST} is built without the index: VITE_SITE_INDEX=on (header)`);
   process.exit(2);
 }
 

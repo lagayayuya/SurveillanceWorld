@@ -7,7 +7,9 @@
 //   pictogram included); a sorted head's arrow is left out of the measure (the words alone).
 // Pages: Lyon's fiche (its territories) and a buyer's (its contracts, its sellers, its calls for
 // tenders) by default. It needs the register's data (web/public/data), so it runs against a
-// server that has them: the dev server, or a build served with them.
+// server that has them: the dev server, or a build served with them; either with the index
+// (VITE_SITE_INDEX=on npm --prefix web run dev, or such a build): without it a register path is
+// the map's.
 //   node bench/smoke-colonnes-registre.mjs [--base http://localhost:5173] [--pages /registre/…,…]
 // Exits non-zero if a check failed.
 import { chromium } from "playwright";

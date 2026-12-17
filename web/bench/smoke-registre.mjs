@@ -17,13 +17,18 @@
 // /registre path is answered with the page, as Caddy does. The commune: --commune, else Lyon
 // (69123), else the first of the data with arrêtés and contracts. The map's region is the CI
 // extract's (--region ci), as the other benches': the register does not read its tiles.
-// Exits 2 when the build or the register's data are missing, 1 when a check failed.
+// - the map's commune sheet with the index: « Combien en manque-t-il ? » (each authorised count a
+//   number, « non lu » or « non rattaché », never empty), the commune's two doors and its link to
+//   the register (the public build's absence of them: bench/smoke.mjs).
+// The build must have the index (SITE_INDEX=on: the gate's build/gate/index; bench/dist.mjs
+// requireIndex). Exits 2 when the build, its index or the register's data are missing, 1 when a
+// check failed.
 //   node bench/smoke-registre.mjs [--region ci] [--browser chromium|webkit] [--commune INSEE] [--port N]
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { chromium, webkit } from "playwright";
-import { DIST, requireTiles, WEB } from "./dist.mjs";
+import { DIST, requireIndex, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -32,6 +37,7 @@ const engine = arg("--browser", "chromium");
 const PORT = Number(arg("--port", "4631"));
 const APP = `http://127.0.0.1:${PORT}`;
 requireTiles(arg("--region", "ci"));
+requireIndex(true);
 const PUBLIC = resolve(WEB, "public");
 const DATA = resolve(PUBLIC, "data/registre");
 if (!existsSync(join(DIST, "index.html"))) {
@@ -203,6 +209,37 @@ try {
       "A9: a register page opened cold on a first visit: the register alone, the focus in it",
       m.shown.join() === "registre" && m.focus === "registre" && errors.length === 0,
       JSON.stringify({ ...m, errors }),
+    );
+    await context.close();
+  }
+
+  // --- the map's commune sheet with the index (board 12): its « manque » block, its doors -----
+  // (Courbevoie, the CI extract's; its département's file from the register's data.)
+  {
+    const { context, page, errors } = await visit("/?insee=92026");
+    await page.waitForSelector("#sheet .gap", { timeout: 30000 }).catch(() => null);
+    await page.waitForSelector("#sheet .doors", { timeout: 10000 }).catch(() => null);
+    const gap = await page.evaluate(() => ({
+      label: document.querySelector("#sheet .gap")?.getAttribute("aria-label") ?? "",
+      carte: document.querySelector("#sheet .gap .gv")?.textContent ?? "",
+      aut: [...document.querySelectorAll("#sheet .gap-split > div:nth-child(2) li b")].map(
+        (b) => b.textContent,
+      ),
+      doors: [...document.querySelectorAll("#sheet .doors .rdoor")].map((a) =>
+        new URL(a.href).pathname.replace(/\d+/, "N"),
+      ),
+      link: document.querySelector("#sheet .gap a.more")?.getAttribute("href") ?? "",
+    }));
+    check(
+      "the map's commune sheet with the index: « Combien en manque-t-il ? », each authorised count a number or « non lu », never empty; its two doors and its register link",
+      gap.label.length > 0 &&
+        gap.carte !== "" &&
+        gap.aut.length >= 3 &&
+        gap.aut.every((x) => /^[\d\s  ]+$|^non lu$|^non rattaché$/.test(x ?? "")) &&
+        gap.doors.join() === "/registre/commune/N/carte,/registre/commune/N" &&
+        gap.link === "/registre/commune/92026" &&
+        errors.length === 0,
+      JSON.stringify({ ...gap, errors }),
     );
     await context.close();
   }
