@@ -6,6 +6,7 @@
 // Marseille, are their commune's in the register (parentCommune). Pure but for loadDep.
 import { isArrondissement, parentCommune } from "./arrondissements.ts";
 import { type Autorisees, CATEGORIES, type Etat } from "./gapcalc.ts";
+import { SITE_INDEX } from "./index-flag.ts";
 
 export { isArrondissement, parentCommune };
 
@@ -35,8 +36,10 @@ export type DepFile = {
 // --- loading -------------------------------------------------------------------------------------
 const files = new Map<string, Promise<DepFile | null>>();
 const ready = new Map<string, DepFile | null>();
-/** The département's file, or null when the register has none (or it cannot be read). */
+/** The département's file, or null when the register has none (or it cannot be read). Without
+ * the index (index-flag.ts) the site serves no register file: null at once, nothing asked. */
 export function loadDep(code: string): Promise<DepFile | null> {
+  if (!SITE_INDEX) return Promise.resolve(null);
   let p = files.get(code);
   if (!p) {
     p = fetch(
@@ -52,8 +55,10 @@ export function loadDep(code: string): Promise<DepFile | null> {
   }
   return p;
 }
-/** The file when already in (undefined: not asked yet or still on its way). */
-export const depNow = (code: string): DepFile | null | undefined => ready.get(code);
+/** The file when already in (undefined: not asked yet or still on its way; null without the
+ * index: never asked). */
+export const depNow = (code: string): DepFile | null | undefined =>
+  SITE_INDEX ? ready.get(code) : null;
 
 // --- places --------------------------------------------------------------------------------------
 /** « À Lyon », « Au Havre », « Aux Lilas », « À La Rochelle ». */

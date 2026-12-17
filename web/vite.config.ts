@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { licences } from "./scripts/licences.mjs";
 
@@ -18,6 +18,12 @@ const escapeHtml = (s: string) =>
 const site = (process.env.VITE_SITE_URL ?? "").replace(/\/$/, "").toLowerCase();
 if (site && !/^https:\/\/[a-z0-9.-]+$/.test(site))
   throw new Error(`VITE_SITE_URL: https://<host> expected, got "${site}"`);
+// The index (the register, its drones and its graph) built in or left out: SITE_INDEX, given by
+// deploy.sh as VITE_SITE_INDEX; `on` builds it in, anything else leaves it out (the public value).
+// Read here once: the code gets it as the constant __SITE_INDEX__ (`define` below,
+// src/index-flag.ts), the map's page as <html data-index> (%index%, which
+// public/carte-chargement.js reads before the code arrives).
+const INDEX = process.env.VITE_SITE_INDEX === "on";
 const headStrings: Plugin = {
   name: "head-strings",
   transformIndexHtml: (html) => {
@@ -25,11 +31,13 @@ const headStrings: Plugin = {
       site ? block.replace(/%site%/g, site) : "",
     );
     if (sited.includes("%site%")) throw new Error("head-strings: %site% outside <!-- site -->");
-    const out = sited.replace(/%t:([\w.]+)%/g, (_, key: string) => {
-      const value = catalogue[key];
-      if (value === undefined) throw new Error(`head-strings: no "${key}" in fr.json`);
-      return escapeHtml(value);
-    });
+    const out = sited
+      .replace(/%index%/g, INDEX ? "on" : "off")
+      .replace(/%t:([\w.]+)%/g, (_, key: string) => {
+        const value = catalogue[key];
+        if (value === undefined) throw new Error(`head-strings: no "${key}" in fr.json`);
+        return escapeHtml(value);
+      });
     // A malformed key (a dash, a space) would otherwise reach the page as written.
     const left = out.match(/%t:[^%<"]*%?/);
     if (left) throw new Error(`head-strings: "${left[0]}" is not a catalogue key`);
@@ -94,7 +102,13 @@ const registreCatalogue: Plugin = {
 
 // The other way round: the map's and /revue's catalogue (src/i18n.ts imports locales/fr.json, the
 // only module that does) without the register's keys, which they never read (824 keys, 60 kB
-// before compression). Before Vite's own JSON plugin, on the file's text.
+// before compression). Before Vite's own JSON plugin, on the file's text. Without the index, the
+// map's and /revue's own words for it go too: its doors, the sheets' « dans le registre », the
+// département's acts and drones, the privacy page's « Signaler une erreur », /revue's « Registre »
+// (every code path that reads them is the index's alone, src/index-flag.ts). /revue's journal
+// keeps its lines for the register's past decisions (review.feed.registre_*).
+const INDEX_KEYS =
+  /^(gap\.registre_|area\.v3\.door\.|area\.v3\.kf\.dep_(drones|actes)|area\.v3\.tops\.all$|area\.v3\.line_dep$|door\.registre|legal\.privacy\.registre\.|review\.tab\.registre$|review\.registre\.)/;
 const siteCatalogue: Plugin = {
   name: "site-catalogue",
   enforce: "pre",
@@ -103,11 +117,43 @@ const siteCatalogue: Plugin = {
       ? JSON.stringify(
           Object.fromEntries(
             Object.entries(JSON.parse(code) as Record<string, string>).filter(
-              ([k]) => !k.startsWith("registre."),
+              ([k]) => !k.startsWith("registre.") && (INDEX || !INDEX_KEYS.test(k)),
             ),
           ),
         )
       : null,
+};
+
+// The register's files (web/public/data/registre, a link to lacarte-registre's build: 225 000
+// files, 2.9 GB) are copied only into a build with the index. Without it, public/ is copied as
+// Vite copies it (each file followed through its links, fs.copyFileSync) but for that folder,
+// never read.
+const REGISTRE_DATA = "data/registre";
+let outDir = "";
+const publicFiles: Plugin = {
+  name: "public-files",
+  apply: "build",
+  config: () => (INDEX ? undefined : { build: { copyPublicDir: false } }),
+  configResolved: (c) => {
+    outDir = resolve(c.root, c.build.outDir);
+  },
+  writeBundle() {
+    if (INDEX) return;
+    const pub = resolve(import.meta.dirname, "public");
+    const skip = resolve(pub, REGISTRE_DATA);
+    const copy = (from: string, to: string) => {
+      // public/data holds the register's folder alone: left out, it is not made empty
+      const names = readdirSync(from).filter((name) => join(from, name) !== skip);
+      if (!names.length && from !== pub) return;
+      mkdirSync(to, { recursive: true });
+      for (const name of names) {
+        const src = join(from, name);
+        if (statSync(src).isDirectory()) copy(src, join(to, name));
+        else copyFileSync(src, join(to, name));
+      }
+    };
+    if (existsSync(pub)) copy(pub, outDir);
+  },
 };
 
 // Local development only: the participation API (tests/apiserver.py) behind a proxy that
@@ -121,7 +167,15 @@ const api = {
 
 export default defineConfig({
   // The third-party licence notices served at /licences.txt (scripts/licences.mjs).
-  plugins: [headStrings, manifest, licences(catalogue), registreCatalogue, siteCatalogue],
+  plugins: [
+    headStrings,
+    manifest,
+    licences(catalogue),
+    registreCatalogue,
+    siteCatalogue,
+    publicFiles,
+  ],
+  define: { __SITE_INDEX__: JSON.stringify(INDEX) },
   server: { port: 5173, proxy: api },
   preview: { port: 4173, proxy: api },
   // Two pages: the map, which answers the register's paths too (/registre/…, the register over

@@ -1,3 +1,5 @@
+import { SITE_INDEX } from "./index-flag.ts";
+
 // View state beyond the map position (which MapLibre keeps in the hash): the reach estimate
 // and the filters live in the query string, so that a link reproduces what is shown.
 // While the register is open over the map (registre/hote.ts), the page's address is the
@@ -52,8 +54,11 @@ export function mapAtStart(pathname: string, search: string): string {
     ? `/?insee=${insee}`
     : "/";
 }
+// Without the index (index-flag.ts) a register path is unknown: the map at « / », the address
+// replaced (public/carte-chargement.js has done it already on the map's page).
 if (/^\/registre(\/|$)/.test(window.location.pathname)) {
-  setAside(mapAtStart(window.location.pathname, window.location.search));
+  if (SITE_INDEX) setAside(mapAtStart(window.location.pathname, window.location.search));
+  else window.history.replaceState(null, "", "/");
   last = "/";
 }
 

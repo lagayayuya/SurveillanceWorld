@@ -3,7 +3,8 @@
 // not the mockup's). It opens by its own entry (POST /api/review/session: auth.ts); any
 // other session, or none, reads « Connexion à la revue » and its form. Its tabs follow the
 // role GET /api/review/me gives: a reviewer has « File » and « Registre » (lot R1b: the
-// register's reports, registre.ts, ?vue=registre); an administrator also « Comptes »,
+// register's reports, registre.ts, ?vue=registre; in a build with the index only,
+// index-flag.ts); an administrator also « Comptes »,
 // « Retraits », « Réglages », « Statistiques » (lot 4) and « Journal ». Each view has its
 // address and one h1, focused when it opens, the browser's back button between them:
 // « File » (queue.ts: what waits, in which order; ?file=conflicts&q=…), a camera
@@ -18,6 +19,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Protocol } from "pmtiles";
 import { loadSession, logout, pseudonym } from "../account/session";
 import { t } from "../i18n";
+import { loadReviewRegistre, SITE_INDEX } from "../index-flag";
 import { ApiError } from "../participate/api";
 import { followMode, initTheme, themeFonts } from "../theme";
 import { accountsView, accountView } from "./accounts";
@@ -35,7 +37,6 @@ import { hiddenView } from "./hidden";
 import { journalView } from "./journal";
 import { ReviewMap } from "./map";
 import { fetchQueue, type QueueNav, queueView } from "./queue";
-import { registreView } from "./registre";
 import { el, FILTERS, type Filter } from "./rows";
 import { settingsView } from "./settings";
 import { statsView } from "./stats";
@@ -80,7 +81,8 @@ function readQuery(): {
         ? "conflicts"
         : "todo";
   const view = p.get("vue") as AdminView | StaffView | null;
-  const known: readonly string[] = [...ADMIN_VIEWS, ...STAFF_VIEWS];
+  // « Registre » (the register's reports) in a build with the index only (index-flag.ts).
+  const known: readonly string[] = [...ADMIN_VIEWS, ...(SITE_INDEX ? STAFF_VIEWS : [])];
   return {
     filter,
     q: (p.get("q") ?? "").slice(0, 64),
@@ -231,9 +233,16 @@ const camera = new CameraView(app, map, {
 
 // --- the views --------------------------------------------------------------------------
 
-const TABS: { tab: Tab; key: string; params: Record<string, string> }[] = [
+type TabEntry = { tab: Tab; key: string; params: Record<string, string> };
+/** A reviewer's: « File », and « Registre » in a build with the index (index-flag.ts). */
+const STAFF_TABS: TabEntry[] = [
   { tab: "queue", key: "review.tab.queue", params: {} },
-  { tab: "registre", key: "review.tab.registre", params: { vue: "registre" } },
+  ...(SITE_INDEX
+    ? [{ tab: "registre" as const, key: "review.tab.registre", params: { vue: "registre" } }]
+    : []),
+];
+const TABS: TabEntry[] = [
+  ...STAFF_TABS,
   { tab: "comptes", key: "review.tab.accounts", params: { vue: "comptes" } },
   { tab: "retraits", key: "review.tab.hidden", params: { vue: "retraits" } },
   { tab: "reglages", key: "review.tab.settings", params: { vue: "reglages" } },
@@ -242,14 +251,14 @@ const TABS: { tab: Tab; key: string; params: Record<string, string> }[] = [
 ];
 
 /** The head: « Revue », its tabs (a reviewer: « File » and « Registre »; an administrator:
- * the seven), who is signed in and « Se déconnecter ». On a phone the tabs take a row of
+ * the seven; without the index, no « Registre »), who is signed in and « Se déconnecter ». On a phone the tabs take a row of
  * their own, which scrolls sideways when it must. */
 function head(current: Tab): HTMLElement {
   const top = el("header", "", "review-top");
   const brand = el("p", t("review.brand"), "review-brand");
   const tabs = el("nav", "", "review-tabs");
   tabs.setAttribute("aria-label", t("review.nav"));
-  const shown = who?.role === "admin" ? TABS : TABS.slice(0, 2);
+  const shown = who?.role === "admin" ? TABS : STAFF_TABS;
   tabs.classList.toggle("many", shown.length > 1);
   for (const { tab, key, params } of shown) {
     const a = el("a", t(key), "review-tab");
@@ -293,8 +302,10 @@ async function route(note: string | null = null): Promise<void> {
     await camera.show(q.camera);
     return;
   }
-  if (q.view === "registre") {
-    await registreView(app, admin, note);
+  // « Registre », the register's reports: a chunk of its own, in a build with the index only.
+  const registre = q.view === "registre" ? loadReviewRegistre() : null;
+  if (registre) {
+    await (await registre).registreView(app, admin, note);
     return;
   }
   if (q.account || q.view) {

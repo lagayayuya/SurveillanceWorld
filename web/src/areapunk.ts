@@ -8,11 +8,14 @@
 // block and doors. Y, the share of streets within reach (cautious hypothesis, every camera,
 // direction ignored), is always a maximum, rounded down (DECISIONS 2026-10-06, 2026-10-08). The
 // register's figures come from the département's file (placedata.ts); what it does not serve is
-// written « non lu ». A chunk the punk interface alone downloads (area.ts); its paper is the
-// camera sheet's (theme/punk/sheet.css), its own rules theme/punk/area.css.
+// written « non lu ». Without the index (index-flag.ts) no file is read, and what is the register's
+// own is left out: the « manque » block, the doors, the département's acts and drones, « Les N
+// communes, dans le registre ». A chunk the punk interface alone downloads (area.ts); its paper is
+// the camera sheet's (theme/punk/sheet.css), its own rules theme/punk/area.css.
 import { cutout, fitTitle, pinHead } from "./chips";
 import { artDep, dansDep, type Etat, gapBlock, nb, registreLien } from "./gap";
 import { t } from "./i18n";
+import { SITE_INDEX } from "./index-flag";
 import {
   aCommune,
   actesCam,
@@ -420,21 +423,26 @@ function communeBody(
   };
 
   // The « manque » block: the commune's (an arrondissement's commune in the register: its map
-  // count is the register's, its split unknown here).
+  // count is the register's, its split unknown here). With the index only (index-flag.ts), as the
+  // doors.
   const own = unit === code && !parent;
   const carte = own || parent ? n : (stats?.carte ?? null);
-  const gap = gapBlock({
-    lieu: aCommune(parentNom),
-    carte,
-    publiques: own ? num(p, "n_pub") : null,
-    autres: own ? n - num(p, "n_pub") : null,
-    aut: autOf(stats?.cam_aut),
-    etat: etatCam(dep, unit),
-    onAdd: input.onAdd,
-    registre: stats
-      ? registreLien(parentNom, actesCam(dep, unit), `/registre/commune/${unit}`)
-      : null,
-  });
+  const gap: HTMLElement[] = SITE_INDEX
+    ? [
+        gapBlock({
+          lieu: aCommune(parentNom),
+          carte,
+          publiques: own ? num(p, "n_pub") : null,
+          autres: own ? n - num(p, "n_pub") : null,
+          aut: autOf(stats?.cam_aut),
+          etat: etatCam(dep, unit),
+          onAdd: input.onAdd,
+          registre: stats
+            ? registreLien(parentNom, actesCam(dep, unit), `/registre/commune/${unit}`)
+            : null,
+        }),
+      ]
+    : [];
 
   // « Qui filme ? », folded.
   const ops: [string, number][] = p.ops ? JSON.parse(String(p.ops)) : [];
@@ -476,21 +484,21 @@ function communeBody(
       list.append(li);
     }
     box.append(list);
-    const out = [kf, box, gap];
+    const out = [kf, box, ...gap];
     const doors = communeDoors(dep, unit);
     if (doors) out.push(doors);
     return out;
   }
-  const out = [kf, streets(input, state.pub, setPub), gap, whoButton, whoBox];
+  const out = [kf, streets(input, state.pub, setPub), ...gap, whoButton, whoBox];
   const doors = communeDoors(dep, unit);
   if (doors) out.push(doors);
   return out;
 }
 
-/** The two doors: the commune's drones in 3D, its page in the register. */
+/** The two doors: the commune's drones in 3D, its page in the register (with the index only). */
 function communeDoors(dep: DepFile | null, unit: string): HTMLElement | null {
   const s = dep?.stats.communes[unit];
-  if (!s) return null;
+  if (!SITE_INDEX || !s) return null;
   const box = el("div", "doors");
   const drEtat: Etat = (s.couverture_actes?.dr as Etat | undefined) ?? "non_lu";
   const dr = s.dr ?? 0;
@@ -539,15 +547,22 @@ function departementBody(input: PunkAreaInput, dep: DepFile | null): HTMLElement
       t("area.v3.kf.dep_cameras"),
       ratio === null ? undefined : el("em", "", t("area.v3.kf.dep_per1000", { v: tenth(ratio) })),
     ),
-    camLu
-      ? figure(nb(ds.cam ?? 0), t("area.v3.kf.dep_actes_depuis", { n: ds.cam ?? 0, an: an ?? "" }))
-      : figure(nonLu(), t("area.v3.kf.dep_actes")),
-    !drLu
-      ? figure(nonLu(), t("area.v3.kf.dep_drones", { n: 2 }))
-      : drC > 0
-        ? figure(nb(drC), t("area.v3.kf.dep_drones", { n: drC }))
-        : figure(nb(drA), t("area.v3.kf.dep_drones_autorite", { n: drA })),
   );
+  // The register's two figures, its acts and its drones: with the index only (index-flag.ts).
+  if (SITE_INDEX)
+    kf.append(
+      camLu
+        ? figure(
+            nb(ds.cam ?? 0),
+            t("area.v3.kf.dep_actes_depuis", { n: ds.cam ?? 0, an: an ?? "" }),
+          )
+        : figure(nonLu(), t("area.v3.kf.dep_actes")),
+      !drLu
+        ? figure(nonLu(), t("area.v3.kf.dep_drones", { n: 2 }))
+        : drC > 0
+          ? figure(nb(drC), t("area.v3.kf.dep_drones", { n: drC }))
+          : figure(nb(drA), t("area.v3.kf.dep_drones_autorite", { n: drA })),
+    );
 
   const out: HTMLElement[] = [kf];
   // « Où sont-elles ? »
@@ -601,16 +616,20 @@ function departementBody(input: PunkAreaInput, dep: DepFile | null): HTMLElement
           ),
         );
     } else box.append(el("p", "fine", t("area.v3.tops.empty")));
-    const all = el(
-      "a",
-      "sheet-link go",
-      t("area.v3.tops.all", { n: top.communes }),
-    ) as HTMLAnchorElement;
-    all.href = `/registre/communes?dep=${encodeURIComponent(code)}`;
-    box.append(all);
+    if (SITE_INDEX) {
+      const all = el(
+        "a",
+        "sheet-link go",
+        t("area.v3.tops.all", { n: top.communes }),
+      ) as HTMLAnchorElement;
+      all.href = `/registre/communes?dep=${encodeURIComponent(code)}`;
+      box.append(all);
+    }
     out.push(box);
   }
 
+  // The « manque » block and the doors: with the index only (index-flag.ts).
+  if (!SITE_INDEX) return out;
   const nom = dep?.departement.nom ?? String(p.nm);
   out.push(
     gapBlock({

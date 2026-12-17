@@ -1,0 +1,27 @@
+// The index — the register under /registre/, its drones and its graph — built into the site or
+// left out: one setting, SITE_INDEX (deploy/deploy.sh gives the build VITE_SITE_INDEX). `on` builds
+// it in; anything else, or nothing, leaves it out: the public value. vite.config.ts reads it once
+// and writes it into the code as the constant __SITE_INDEX__; this module is the only one that
+// reads that constant. Every surface of the map and of /revue that shows the index reads
+// SITE_INDEX, and the index's code is asked only through the loaders below: with the setting off
+// the bundler sees `false ? import(…) : null` here and drops the import, so that an off build
+// emits none of the register's chunks (its frame, its pages, its drones, its graph), and nothing
+// on the map's page links to it, fetches its files or opens its paths.
+// Outside a build (node's tests) the constant is not defined: off, unless a test defines
+// globalThis.__SITE_INDEX__ before it imports the code (tests/index-flag.test.ts).
+declare const __SITE_INDEX__: boolean | undefined;
+
+export const SITE_INDEX: boolean = typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__;
+
+/** The register over the map (registre/hote.ts: its door, its paths, its frame); null without the
+ * index. */
+export const loadRegistre = () =>
+  typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__ ? import("./registre/hote.ts") : null;
+
+/** The camera sheet's « Combien en manque-t-il ? » (cameragap.ts); null without the index. */
+export const loadCameraGap = () =>
+  typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__ ? import("./cameragap.ts") : null;
+
+/** /revue's « Registre » (review/registre.ts); null without the index. */
+export const loadReviewRegistre = () =>
+  typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__ ? import("./review/registre.ts") : null;

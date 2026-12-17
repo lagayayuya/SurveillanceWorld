@@ -43,8 +43,13 @@
       mode === "sombre" ||
       (mode !== "clair" && matchMedia("(prefers-color-scheme: dark)").matches);
     const line = q.has("osm") || q.get("compte") === "motdepasse" ? "account" : "map";
-  // A register page opens over the map: the register shows at once, not the map's wait.
-  if (/^\/registre(\/|$)/.test(location.pathname)) return;
+    // A register path: in a build with the index (<html data-index="on">, vite.config.ts) its page
+    // opens over the map and shows at once, not the map's wait; without it the path is unknown
+    // here: the address becomes the map's, « / », before the map's code reads it (src/url.ts).
+    if (/^\/registre(\/|$)/.test(location.pathname)) {
+      if (root.dataset.index === "on") return;
+      history.replaceState(null, "", "/");
+    }
     // Waiting: main.ts removes this mark (and the screen) at the end.
     root.dataset.loading = line;
     const wait = line === "account" ? 0 : Math.max(0, 300 - performance.now());

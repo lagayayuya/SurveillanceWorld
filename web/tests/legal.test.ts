@@ -12,7 +12,9 @@ const FR = JSON.parse(
 ) as Record<string, string>;
 const STATES: Shown[] = [true, false].flatMap((open) =>
   [true, false].flatMap((publisher) =>
-    [true, false].map((publish) => ({ open, publisher, publish })),
+    [true, false].flatMap((publish) =>
+      [true, false].map((index) => ({ open, publisher, publish, index })),
+    ),
   ),
 );
 const text = (s: Shown) =>
@@ -46,7 +48,7 @@ test("closed contributions: no word of an account, a contribution's rules or a c
 });
 
 test("open contributions: the account's parts, deletion and the CC0 licence", () => {
-  const all = text({ open: true, publisher: false, publish: false });
+  const all = text({ open: true, publisher: false, publish: false, index: false });
   for (const words of ["Supprimer mon compte", "CC0", "30 jours", "14 jours", "pseudonyme"])
     assert.ok(all.includes(words), words);
 });
@@ -68,14 +70,14 @@ test("the transfer: sign-in through OpenStreetMap in the United Kingdom, nothing
 });
 
 test("the export: everything the site keeps of the account, its secrets only signalled", () => {
-  const all = text({ open: true, publisher: false, publish: false });
+  const all = text({ open: true, publisher: false, publish: false, index: false });
   const said =
     "tout ce que le site garde de votre compte\u00a0; les secrets techniques (empreintes, jetons) y sont seulement signalés";
   assert.ok(all.includes(said));
 });
 
 test("the sources: the basemap's data, style, icons and fonts, ESA WorldCover's attribution verbatim", () => {
-  const all = text({ open: false, publisher: false, publish: false });
+  const all = text({ open: false, publisher: false, publish: false, index: false });
   for (const words of [
     "Natural Earth (domaine public)",
     "CC BY 4.0",
@@ -149,6 +151,17 @@ test("the counters by the hour (the « go » of 17/10): 7 days, then the day 13 
       s.open,
     );
     assert.doesNotMatch(all, /deux nombres par jour/);
+  }
+});
+
+test("the register's « Signaler une erreur » said only in a build with the index (SITE_INDEX)", () => {
+  const h = FR["legal.privacy.registre.h"];
+  assert.ok(h);
+  for (const s of STATES) {
+    const all = text(s);
+    assert.equal(all.includes(h), s.index, JSON.stringify(s));
+    for (let n = 1; n <= 4; n++)
+      assert.equal(all.includes(FR[`legal.privacy.registre.${n}`]), s.index, `${n} ${JSON.stringify(s)}`);
   }
 });
 

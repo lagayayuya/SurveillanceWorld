@@ -12,6 +12,7 @@
 // the API gives one (config.ts), the contact address the deploy gives the build (contact.ts).
 import { siteConfig } from "../config";
 import { t } from "../i18n";
+import { SITE_INDEX } from "../index-flag";
 import { readParam, writeParams } from "../url";
 import { CONTACT } from "./contact";
 import { isSlug, page, type Shown, SLUGS, type Slug, shownSections } from "./pages";
@@ -126,10 +127,15 @@ const onKey = (e: KeyboardEvent): void => {
   closeLegal();
 };
 
-/** What the site shows now (config.ts). */
+/** What the site shows now (config.ts; the index: the build's, index-flag.ts). */
 const shown = (): Shown => {
   const c = siteConfig();
-  return { open: c.contributions, publisher: c.publisher !== null, publish: c.publish };
+  return {
+    open: c.contributions,
+    publisher: c.publisher !== null,
+    publish: c.publish,
+    index: SITE_INDEX,
+  };
 };
 
 /** The page's content in the dialog: its title, the four links, its sections. */

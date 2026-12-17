@@ -3,13 +3,14 @@
 // (`legal.<page>.<section>.h`, `legal.<page>.<section>.<n>`). A section or a paragraph may
 // be shown only when contributions are open (`open`: every part that speaks of accounts),
 // only when they are closed (`closed`), only when the API gives the publisher's identity
-// (`publisher`) or offers publishing to OpenStreetMap (`publish`). Pure data: the tests read
-// it without a page (web/tests/legal.test.ts).
+// (`publisher`) or offers publishing to OpenStreetMap (`publish`), or only in a build with the
+// index (`index`: the register, src/index-flag.ts). Pure data: the tests read it without a page
+// (web/tests/legal.test.ts).
 
 export const SLUGS = ["mentions-legales", "confidentialite", "conditions", "sources"] as const;
 export type Slug = (typeof SLUGS)[number];
 
-export type When = "open" | "closed" | "publisher" | "publish";
+export type When = "open" | "closed" | "publisher" | "publish" | "index";
 export type Paragraph = { key: string; when?: When };
 export type Section = { key: string; when?: When; paragraphs: Paragraph[] };
 export type Page = { slug: Slug; key: string; sections: Section[] };
@@ -54,8 +55,9 @@ export const PAGES: Page[] = [
       section("privacy", "purpose", 2, "open"),
       section("privacy", "recipients", [null, null, null, "publish", null], "open"),
       section("privacy", "duration", 3, "open"),
-      // The register's « Signaler une erreur » (lot R1b): no account, kept open or closed.
-      section("privacy", "registre", 4),
+      // The register's « Signaler une erreur » (lot R1b): no account, kept open or closed; in a
+      // build with the index only (the register's form exists only there).
+      section("privacy", "registre", 4, "index"),
       section("privacy", "rights", ["open", null, null]),
       section("privacy", "cameras", 2),
     ],
@@ -92,7 +94,7 @@ export const isSlug = (s: string | null): s is Slug =>
 export const page = (slug: Slug): Page => PAGES.find((p) => p.slug === slug) as Page;
 
 /** What the site is now: whether each condition holds. */
-export type Shown = { open: boolean; publisher: boolean; publish: boolean };
+export type Shown = { open: boolean; publisher: boolean; publish: boolean; index: boolean };
 
 export function holds(when: When | undefined, s: Shown): boolean {
   if (when === undefined) return true;

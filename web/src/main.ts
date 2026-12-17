@@ -35,6 +35,7 @@ import { historySlot } from "./history";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
 import { addImages, KINDS, type Kind, loadStickers, TAG_PREFIX } from "./icons";
+import { loadCameraGap, loadRegistre, SITE_INDEX } from "./index-flag";
 import { installKeyboard } from "./keyboard";
 import {
   AREA_SELECTED_LAYERS,
@@ -75,13 +76,6 @@ import type { Proposal } from "./participate/proposals";
 import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
-import {
-  brancher as brancherRegistre,
-  OUVERTURE,
-  porteRegistre,
-  prefetchRegistre,
-  REGISTRE,
-} from "./registre/hote";
 import { type CameraProps, headLine, renderPendingSheet, renderSheet } from "./sheet";
 import "./style.css";
 import { basemap, basemapLayers } from "./basemap";
@@ -134,9 +128,14 @@ const welcomeModule = import("./welcome");
 // The legal pages (legal/index.ts, the launch lot), beside it: `?page=` opens one at once.
 const legalModule = import("./legal");
 // The register (registre/hote.ts): a register page's address opens it over the map, its code
-// asked beside the map's.
-const registreAtStart = REGISTRE.test(window.location.pathname);
-prefetchRegistre();
+// asked beside the map's. Only in a build with the index (index-flag.ts, whose loader the bundler
+// drops without it, and every register chunk with it): otherwise nothing of the register is
+// wired below, and a register path is the map's (url.ts).
+const registreModule =
+  loadRegistre()?.then((m) => {
+    m.prefetchRegistre();
+    return m;
+  }) ?? null;
 const landing = readParam("osm") !== null || readParam("compte") !== null;
 // What the API says of the site (config.ts: contributions open or not, publishing, the
 // publisher's identity), known before its squares and sheets are built.
@@ -149,6 +148,8 @@ const machineKit = await machineModule;
 const accountKit = await accountModule;
 const welcomeKit = await welcomeModule;
 const legalKit = await legalModule;
+const registreKit = registreModule ? await registreModule : null;
+const registreAtStart = registreKit?.REGISTRE.test(window.location.pathname) ?? false;
 const sprite = (name: string) => `${base}/basemap/sprites/${name}`;
 const startBasemap = basemap();
 
@@ -410,7 +411,7 @@ if (machineKit && cameraList)
       panel,
       cameraList,
       [account?.square, welcome?.square].filter((x) => x !== undefined),
-      [porteRegistre()],
+      registreKit ? [registreKit.porteRegistre()] : [],
     ),
   );
 // A legal page's address opens it in place of the welcome of a first visit.
@@ -894,9 +895,10 @@ const cameraGap = (id: string, lngLat: [number, number]): HTMLElement => {
     const f = map.queryRenderedFeatures([point.x, point.y], { layers })[0];
     if (!f) return false;
     const onAdd = addFrom();
-    // A page left meanwhile aborts the chunk's load: nothing to say then.
-    void import("./cameragap")
-      .then((m) => m.fillCameraGap(slot, f.properties as AreaProps, { onAdd }))
+    // A page left meanwhile aborts the chunk's load: nothing to say then. (Asked only with the
+    // index: index-flag.ts; without it there is no slot to fill, cameraGap is never called.)
+    void loadCameraGap()
+      ?.then((m) => m.fillCameraGap(slot, f.properties as AreaProps, { onAdd }))
       .catch(() => {});
     return true;
   };
@@ -994,7 +996,7 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
   // framed itself for the sheet, not the panel (Ju, 09/11: the map shifted). A tap is a gesture
   // there too: no position moves the map after it (locate.ts).
   locate.release();
-  if (document.body.classList.contains("registre-panneau")) return;
+  if (SITE_INDEX && document.body.classList.contains("registre-panneau")) return;
   // Tap targets (20 px) overlap where cameras are dense: the one nearest the finger wins,
   // not the first one found.
   const dist = (f: MapGeoJSONFeature) => {
@@ -1306,7 +1308,8 @@ async function openAreaByCode(code: string, how: string): Promise<void> {
   const index = await areaIndex();
   const entry = index[code];
   if (!entry) {
-    if (!boundsOf(index, code)) return;
+    // That sheet is the register's département file's (placedata.ts): none without the index.
+    if (!SITE_INDEX || !boundsOf(index, code)) return;
     const first = Object.keys(index).find((k) => k !== code && parentCommune(k) === code);
     const depCode = first ? index[first][1] : "";
     const dep = await import("./placedata").then(
@@ -1435,7 +1438,11 @@ const sheetOptions = () => {
     // The facts the sheet marks « ? » (chips.ts): « Modifier »'s assumed lines.
     answerable: target ? (participation?.answerable(target) ?? []) : [],
     history: shown ? historyOf(String(shown.id)) : undefined,
-    gap: shown && panel.focus ? cameraGap(String(shown.id), panel.focus.lngLat) : undefined,
+    // « Combien en manque-t-il ? »: the register's figures, with the index only (index-flag.ts).
+    gap:
+      SITE_INDEX && shown && panel.focus
+        ? cameraGap(String(shown.id), panel.focus.lngLat)
+        : undefined,
   };
 };
 // Signed in or out (account/session.ts; at start, the answer may come after a ?cam= link
@@ -1525,12 +1532,15 @@ if (prefetchWanted()) prefetch.install(map);
 // (v2.1 A9): as it opens, the site's own close — the welcome, a legal page, the account's sheet,
 // « Vos contributions ». The map's panels (a camera's or an area's sheet, the filters, an add or a
 // move under way) stay as they are, put away under it (registre.css) and back when it closes.
-addEventListener(OUVERTURE, () => {
-  welcome?.close();
-  legalKit?.closeLegal();
-  document.getElementById("mine")?.remove();
-  // the account's sheet (account/index.ts marks its paper), not a camera's or an area's
-  if (!sheet.hidden && sheet.querySelector("[data-account]")) closeSheet("register");
-});
-brancherRegistre(map);
+// With the index only (index-flag.ts).
+if (registreKit) {
+  addEventListener(registreKit.OUVERTURE, () => {
+    welcome?.close();
+    legalKit?.closeLegal();
+    document.getElementById("mine")?.remove();
+    // the account's sheet (account/index.ts marks its paper), not a camera's or an area's
+    if (!sheet.hidden && sheet.querySelector("[data-account]")) closeSheet("register");
+  });
+  registreKit.brancher(map);
+}
 window.__palette = palette;
