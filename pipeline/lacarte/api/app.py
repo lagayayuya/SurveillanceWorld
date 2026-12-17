@@ -4563,8 +4563,13 @@ def review_setting(body: SettingIn, who: Annotated[Account, Depends(reauthed)]):
 
 
 # --- the register's reports (lot R1b « Signaler une erreur », lacarte.api.registre) --------
+# On a site with the index only (SITE_INDEX=on): otherwise its routes answer 404 and its
+# report is no closed route.
 
-registre.install(sys.modules[__name__])
+if registre.enabled():
+    registre.install(sys.modules[__name__])
+else:
+    CLOSED_ROUTES.discard(registre.REPORT_ROUTE)
 
 # --- Surveillance Go's lifecycle and living layer (migration 028) --------------------------
 

@@ -121,10 +121,17 @@ logged (no query, no address), as the rest of the API.
     sorted, the sort, the page): `cache_entries` and `cache_mb` at most, `cache_ttl_s` each,
     and keyed on the loaded table's version (VERSION_TTL_S): a new load is never mixed with
     the answers of the previous one. A kept answer needs no slot and no query.
+
+Every route above exists only on a site with the index (the register, its drones and its
+graph): SITE_INDEX=on in the API's environment (deploy/site_env.sh writes it to site.env, as
+deploy.sh's own SITE_INDEX); anything else, or nothing, the public value, leaves them out
+(app.py installs them only then): they answer 404, the report is no closed route, and nothing
+asks the register's tables.
 """
 
 import asyncio
 import math
+import os
 import re
 import threading
 import time
@@ -451,6 +458,14 @@ def question(q: str, f: dict[str, list[str]], tri: str, ordre: str, page: int, n
     family's values once and sorted, the sort and the page. Nothing else of the request."""
     return (tuple(_words(q)), *(tuple(sorted(set(f[k]))) for k in FAMILIES), tri, ordre,
             page, n)  # fmt: skip
+
+
+REPORT_ROUTE = ("POST", "/api/registre/signalement")
+
+
+def enabled(env: dict[str, str] | None = None) -> bool:
+    """The site holds the index: SITE_INDEX is `on` (read once, as the app starts)."""
+    return (os.environ if env is None else env).get("SITE_INDEX", "") == "on"
 
 
 def install(api: ModuleType) -> None:

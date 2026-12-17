@@ -23,6 +23,9 @@ os.environ.pop("LACARTE_LOCK_TOKEN", None)
 os.environ["OSM_SYNC_THREAD"] = "off"
 # Nor the retention's (lacarte.api.retention): a test runs lacarte_retention() itself.
 os.environ["RETENTION_THREAD"] = "off"
+# The app every test imports holds the index (the register's routes, lacarte.api.registre):
+# its tests run as a site with it does; tests/test_registre_off.py starts one without.
+os.environ["SITE_INDEX"] = "on"
 # The register's preview images, drawn once for the whole run: every test that builds the
 # extract shows the same ones (apercu.py, kept by fingerprint).
 os.environ["LACARTE_REGISTRE_APERCUS"] = tempfile.mkdtemp(prefix="lacarte-test-apercus-")
