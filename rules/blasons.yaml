@@ -1,0 +1,73 @@
+# The coats of arms (pipeline/lacarte_blasons, `lacarte-blasons`): which Wikimedia Commons
+# files the commune and département panels may show. Conservative: a file is kept only when
+# every test below passes; anything missing, unknown or in doubt is refused, and the panel
+# shows an empty shield. Not in buildinfo's hashed rules: no map build depends on it.
+#
+# The attribution kept for each image is the file's title, its Commons page and its licence,
+# never its author: no natural person is named on the site. The Commons page credits the
+# author, and the licences below accept an attribution by link to such a page ("reasonable
+# to the medium", CC BY 4.0 § 3(a)(2); the 2.x and 3.0 deeds ask the same "reasonable"
+# credit). A render is a reduced, pixelated copy: a modified work, said so on the
+# attribution page; a CC BY-SA file's render carries the same licence.
+version: 1
+
+# Matched on the file's machine-readable licence (Commons extmetadata `License`, lowercased),
+# never on its free text. `v` is the version, `port` a national port ("fr", "de"…). The name
+# and link shown come from here.
+licences:
+  - id: rule:blasons@1:public_domain
+    codes: ["pd", "public domain", "pd-.*"]
+    name: Domaine public
+    url: https://commons.wikimedia.org/wiki/Commons:Public_domain
+    render: same
+    rationale: >-
+      No copyright: the file page says why (a shape too simple to be protected, an old
+      design, a release by its author). Nothing to credit; the link is kept anyway.
+  - id: rule:blasons@1:cc0
+    codes: ["cc0", "cc-zero", "cc0-1\\.0"]
+    name: CC0 1.0
+    url: https://creativecommons.org/publicdomain/zero/1.0/deed.fr
+    render: same
+    rationale: >-
+      A waiver of every right the author could waive: free to reuse without condition.
+  - id: rule:blasons@1:cc_by
+    codes: ["cc-by-(?P<v>[1-4]\\.0|2\\.5)(-(?P<port>[a-z]{2}))?"]
+    name: "CC BY {v}"
+    url: "https://creativecommons.org/licenses/by/{v}/{port}deed.fr"
+    render: same
+    rationale: >-
+      Free reuse and adaptation with credit and an indication of changes: the Commons page
+      linked for each image credits the author, the attribution page says the images are
+      reduced and pixelated.
+  - id: rule:blasons@1:cc_by_sa
+    codes: ["cc-by-sa-(?P<v>[1-4]\\.0|2\\.5)(-(?P<port>[a-z]{2}))?"]
+    name: "CC BY-SA {v}"
+    url: "https://creativecommons.org/licenses/by-sa/{v}/{port}deed.fr"
+    render: same
+    rationale: >-
+      As CC BY, and an adaptation is shared alike: each render is published under its
+      source's CC BY-SA licence, recorded per image (`render`).
+
+# Commons' non-copyright restriction templates (extmetadata `Restrictions`). Only
+# `insignia` is allowed: it marks a coat of arms or an emblem whose use as an official sign
+# may be restricted by law, not the file's copyright, which its licence governs. Showing a
+# commune's arms beside its name, to say which commune a panel is about, uses it as the
+# identification it is meant for, never as the commune's own mark. Any other restriction
+# (trademarked, personality rights…) is a doubt: refused.
+restrictions:
+  id: rule:blasons@1:restrictions
+  allowed: [insignia]
+
+# Titles the attribution would show that name a family, a lord or a person (a commune
+# sometimes takes its lords' arms: « Blason famille fr de … », « … seigneur de … »), or
+# that are a logo, not a coat of arms. The site names no natural person, the file's title
+# included: refused, the panel shows an empty shield. Matched case-insensitively.
+titles:
+  id: rule:blasons@1:titles
+  refuse:
+    - "\\bfamill?(e|y|es)\\b"
+    - "\\bmaison\\b"
+    - "\\bseigneur"
+    - "(?<![-\\w])(vi)?comtes?\\s+(de|d'|du)"
+    - "(?<![-\\w])(ducs?|marquis|barons?|princes?|rois?|dauphins?)\\s+(de|d'|du)"
+    - "\\blogo\\b"

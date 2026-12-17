@@ -1,0 +1,477 @@
+"""lacarte_blasons: the licence filter, Wikidata's and Commons' answers, the pixelation and
+the site folder's check. No network: the shields are drawn here, the answers written by hand
+in the Wikidata and Commons shapes."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+from lacarte_blasons import commons, fetch, licences, pixel, places, site, wikidata
+
+RULES = licences.load()
+
+# ---------------------------------------------------------------------------------------------
+# Drawn sources
+
+
+def shield(w=250, h=280, *, alpha=True, field=(30, 60, 200), charge=(240, 200, 20), noise=0):
+    """A French shield (square top, rounded point), a cross and a roundel, a black outline."""
+    bg = (0, 0, 0, 0) if alpha else (255, 255, 255, 255)
+    im = Image.new("RGBA", (w, h), bg)
+    d = ImageDraw.Draw(im)
+    right = [(w - 3, 2), (w - 3, int(h * 0.6))]
+    for i in range(1, 21):
+        a = i / 20
+        right.append((w - 3 - a * (w / 2 - 3), h * 0.6 + np.sin(a * np.pi / 2) * (h * 0.4 - 3)))
+    poly = [(2, 2)] + right + [(w - 1 - x, y) for x, y in reversed(right[1:-1])]
+    d.polygon(poly, fill=(*field, 255), outline=(0, 0, 0, 255), width=3)
+    d.rectangle((w * 0.45, 20, w * 0.55, h * 0.8), fill=(*charge, 255))
+    d.rectangle((20, h * 0.3, w - 20, h * 0.38), fill=(*charge, 255))
+    d.ellipse((30, 30, 70, 70), fill=(200, 20, 20, 255))
+    a = np.asarray(im).copy()
+    if noise:
+        rng = np.random.default_rng(1)
+        jitter = rng.integers(-noise, noise + 1, a[..., :3].shape)
+        a[..., :3] = np.clip(a[..., :3].astype(int) + jitter, 0, 255)
+    return a
+
+
+def as_png(a: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    Image.fromarray(a, "RGBA").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def rainbow(w=200, h=240) -> np.ndarray:
+    """A source with hundreds of colours: the palette must still be at most seven."""
+    y, x = np.mgrid[0:h, 0:w]
+    a = np.zeros((h, w, 4), np.uint8)
+    a[..., 0] = x * 255 // w
+    a[..., 1] = y * 255 // h
+    a[..., 2] = (x + y) * 255 // (w + h)
+    a[..., 3] = 255
+    return a
+
+
+# ---------------------------------------------------------------------------------------------
+# Licences
+
+
+def meta(code: str, **extra) -> dict:
+    return {"meta": {"License": code, **extra}, "thumburl": "https://upload.example/t.png"}
+
+
+@pytest.mark.parametrize(
+    "code, name",
+    [
+        ("cc-by-sa-4.0", "CC BY-SA 4.0"),
+        ("cc-by-sa-3.0", "CC BY-SA 3.0"),
+        ("cc-by-sa-2.0-fr", "CC BY-SA 2.0 FR"),
+        ("cc-by-2.5", "CC BY 2.5"),
+        ("pd", "Domaine public"),
+        ("cc0", "CC0 1.0"),
+    ],
+)
+def test_free_licences_are_kept_with_the_rules_name_and_link(code, name):
+    v = licences.judge(meta(code, LicenseShortName="whatever the page says"), "File:B.svg", RULES)
+    assert v.kept and v.licence == name and v.licence_url.startswith("https://")
+    assert v.render == name  # a render carries its source's licence
+
+
+@pytest.mark.parametrize(
+    "rec, reason",
+    [
+        (meta("fal"), "licence:fal"),
+        (meta("gfdl"), "licence:gfdl"),
+        (meta("cc-by-nc-sa-4.0"), "licence:cc-by-nc-sa-4.0"),
+        (meta("cc-by-nd-4.0"), "licence:cc-by-nd-4.0"),
+        (meta("attribution"), "licence:attribution"),
+        (meta("cc-by-sa-4.0", NonFree="true"), "non_free"),
+        (meta("cc-by-sa-4.0", Restrictions="trademarked"), "restriction:trademarked"),
+        (meta("pd", Restrictions="insignia|personality"), "restriction:personality"),
+        ({"meta": {"LicenseShortName": "CC BY-SA 4.0"}}, "no_licence"),
+        ({"meta": {}}, "no_licence"),
+        ({}, "no_metadata"),
+        (None, "no_metadata"),
+        ({"missing": True}, "missing_file"),
+    ],
+)
+def test_anything_else_is_refused_with_its_reason(rec, reason):
+    v = licences.judge(rec, "File:Blason ville fr X.svg", RULES)
+    assert not v.kept and v.reason == reason
+
+
+def test_insignia_alone_is_no_reason_to_refuse():
+    assert licences.judge(meta("cc-by-sa-4.0", Restrictions="insignia"), "File:B.svg", RULES).kept
+
+
+@pytest.mark.parametrize(
+    "title, kept",
+    [
+        ("File:Blason famille fr de Pompadour.svg", False),
+        ("File:Blason maison fr de Nevers.svg", False),
+        ("File:Blason comtes de Rodez.svg", False),
+        ("File:Blason X seigneur de Y.svg", False),
+        ("File:Logo de Z.png", False),
+        ("File:Blason Brie-Comte-Robert 77.svg", True),
+        ("File:Blason ville fr Bar-le-Duc (Meuse).svg", True),
+        ("File:Blason Maisons-Alfort 94.svg", True),
+        ("File:Blason de la ville de Vic-le-Comte (Puy-de-Dôme).svg", True),
+    ],
+)
+def test_a_title_naming_a_family_or_a_lord_is_refused(title, kept):
+    assert licences.judge(meta("pd"), title, RULES).kept is kept
+
+
+def test_every_licence_rule_has_an_id_and_a_rationale():
+    import yaml
+
+    from lacarte_blasons import RULES as PATH
+
+    d = yaml.safe_load(PATH.read_text())
+    for f in d["licences"]:
+        assert f["id"].startswith("rule:blasons@") and len(f["rationale"]) > 40
+
+
+# ---------------------------------------------------------------------------------------------
+# Wikidata and Commons answers
+
+
+def binding(item, code, file, *, end=False, typed=True):
+    b = {
+        "item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{item}"},
+        "code": {"type": "literal", "value": code},
+        "img": {
+            "type": "uri",
+            "value": "http://commons.wikimedia.org/wiki/Special:FilePath/" + file,
+        },
+        "commune": {"type": "literal", "value": "true" if typed else "false"},
+    }
+    if end:
+        b["end"] = {"type": "literal", "value": "2016-01-01T00:00:00Z"}
+    return b
+
+
+def test_a_code_held_by_a_former_commune_takes_the_current_ones_arms():
+    res = {
+        "results": {
+            "bindings": [
+                binding("Q5", "01001", "Blason%20ancien.svg", end=True),
+                binding("Q900", "01001", "Blason%20ville%20fr%20Neuve.svg"),
+                binding("Q7", "01002", "B%20b.png"),
+                binding("Q7", "01002", "B%20a.svg"),
+                binding("Q8", "99999", "Other.svg"),
+            ]
+        }
+    }
+    ch = wikidata.choose(wikidata.parse(res), {"01001", "01002", "01003"})
+    assert ch.chosen["01001"].title == "File:Blason ville fr Neuve.svg"
+    assert ch.chosen["01002"].title == "File:B a.svg"  # an SVG first, then by title
+    assert set(ch.chosen) == {"01001", "01002"}
+    assert ch.several_items == 1 and ch.several_images == 1
+
+
+def test_commons_answers_map_back_to_the_asked_titles_without_an_author():
+    asked = ["File:A_b.svg", "File:Old.svg", "File:Gone.svg", "File:Cont.svg"]
+    first = {
+        "continue": {"iicontinue": "x", "continue": "||"},
+        "query": {
+            "normalized": [{"from": "File:A_b.svg", "to": "File:A b.svg"}],
+            "redirects": [{"from": "File:Old.svg", "to": "File:New.svg"}],
+            "pages": [
+                {
+                    "title": "File:A b.svg",
+                    "imageinfo": [
+                        {
+                            "url": "https://upload.example/a.svg",
+                            "thumburl": "https://upload.example/a.png",
+                            "descriptionurl": "https://commons.wikimedia.org/wiki/File:A_b.svg",
+                            "extmetadata": {
+                                "License": {"value": "cc-by-sa-4.0"},
+                                "Artist": {"value": "<a>Somebody</a>"},
+                                "Credit": {"value": "Own work"},
+                            },
+                        }
+                    ],
+                },
+                {"title": "File:New.svg", "imageinfo": [{"extmetadata": {}}]},
+                {"title": "File:Gone.svg", "missing": True},
+                {"title": "File:Cont.svg"},
+            ],
+        },
+    }
+    second = {
+        "query": {
+            "pages": [
+                {
+                    "title": "File:Cont.svg",
+                    "imageinfo": [{"extmetadata": {"License": {"value": "pd"}}}],
+                }
+            ]
+        }
+    }
+    recs = commons.merge(asked, [first, second])
+    assert recs["File:A_b.svg"]["meta"] == {"License": "cc-by-sa-4.0"}
+    assert recs["File:A_b.svg"]["resolved"] == "File:A b.svg"
+    assert recs["File:Old.svg"]["resolved"] == "File:New.svg"
+    assert recs["File:Gone.svg"] == {"missing": True}
+    assert recs["File:Cont.svg"]["meta"] == {"License": "pd"}
+    assert "Somebody" not in json.dumps(recs) and "Artist" not in json.dumps(recs)
+    assert "Artist" not in commons.params(asked)["iiextmetadatafilter"]
+
+
+def test_arrondissements_take_their_citys_code(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    rows = [
+        ("commune", "75101", "75056", 3.0),
+        ("commune", "75102", "75056", 2.0),
+        ("commune", "01004", None, 5.0),
+        ("commune", "01005", None, 0.0),
+        ("departement", "75", None, 5.0),
+        ("departement", "01", None, 5.0),
+    ]
+    t = pa.table(
+        {k: [r[i] for r in rows] for i, k in enumerate(["level", "code", "parent", "camera_count"])}
+    )
+    pq.write_table(t, tmp_path / "areas.parquet")
+    p = places.read(tmp_path)
+    assert p.communes == {"75056": 5.0, "01004": 5.0}
+    assert p.ordered() == [("d", "01"), ("d", "75"), ("c", "01004"), ("c", "75056")]
+
+
+# ---------------------------------------------------------------------------------------------
+# Pixelation
+
+
+def test_the_mask_is_the_designs_shape():
+    assert pixel.SHIELD.shape == (pixel.H, pixel.W)
+    assert pixel.SHIELD.sum(axis=1).max() == 22
+    assert not (pixel.SHIELD & pixel.FRAME).any()
+    rows = np.nonzero(pixel.SHIELD.any(axis=1))[0]
+    assert (rows.min(), rows.max()) == (1, 28)
+    # The frame surrounds the shield: every shield point's four neighbours are shield or frame.
+    s, f = pixel.SHIELD, pixel.FRAME
+    pad = np.pad(s | f, 1)
+    ys, xs = np.nonzero(s)
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        assert pad[ys + 1 + dy, xs + 1 + dx].all()
+
+
+@pytest.mark.parametrize(
+    "src",
+    [shield(), shield(alpha=False), shield(noise=6), rainbow(), shield(400, 180)],
+    ids=["alpha", "white", "noisy", "rainbow", "wide"],
+)
+def test_a_render_is_the_shield_only_with_at_most_seven_colours(src):
+    r = pixel.pixelate(pixel.load(as_png(src)))
+    assert r.shape == (30, 24, 4) and r.dtype == np.uint8
+    assert (r[pixel.SHIELD, 3] == 255).all() and (r[~pixel.SHIELD, 3] == 0).all()
+    assert 1 <= len(pixel.colours(r)) <= pixel.MAX_COLOURS
+    assert site._check_png_bytes(pixel.png(r)) == []
+
+
+def test_flat_colours_stay_flat_and_the_outline_is_peeled_off():
+    r = pixel.pixelate(pixel.load(as_png(shield(noise=6))))
+    cols = pixel.colours(r)
+    assert len(cols) == 3  # field, cross, roundel: no noise, no outline, no blend
+    near = lambda c, ref: max(abs(a - b) for a, b in zip(c, ref, strict=True)) < 12  # noqa: E731
+    assert any(near(c, (30, 60, 200)) for c in cols)
+    assert any(near(c, (240, 200, 20)) for c in cols)
+    assert not any(near(c, (0, 0, 0)) for c in cols)
+
+
+def test_a_thin_charge_survives():
+    a = shield(charge=(240, 200, 20))
+    a[:, 120:131, :3] = (30, 60, 200)  # no vertical bar
+    a[100:108, 20:230, :3] = (240, 200, 20)  # a thin horizontal one: under a cell's height
+    a[shield()[..., 3] == 0] = 0
+    r = pixel.pixelate(pixel.load(as_png(a)))
+    rows_with_gold = {
+        y
+        for y in range(30)
+        for x in range(24)
+        if r[y, x, 3] and r[y, x, 0] > 200 and r[y, x, 1] > 150
+    }
+    assert rows_with_gold  # still visible
+
+
+def test_the_same_source_gives_the_same_bytes():
+    data = as_png(shield(noise=6))
+    assert pixel.png(pixel.pixelate(pixel.load(data))) == pixel.png(
+        pixel.pixelate(pixel.load(data))
+    )
+
+
+def test_the_frame_and_the_shield_paths_cover_their_masks():
+    """Each path drawn ten times larger (even-odd: the frame is a ring), read at each point's
+    centre, gives its mask back."""
+
+    def raster(path: str) -> np.ndarray:
+        acc = np.zeros((pixel.H * 10, pixel.W * 10), np.uint8)
+        for ring in path.strip("Z").split("ZM"):
+            pts = [tuple(int(v) * 10 for v in p.split()) for p in ring.strip("M").split("L")]
+            m = Image.new("L", (pixel.W * 10, pixel.H * 10), 0)
+            ImageDraw.Draw(m).polygon(pts, fill=255)
+            acc ^= np.asarray(m)
+        return acc[5::10, 5::10] > 0
+
+    assert (raster(pixel.SHIELD_PATH) == pixel.SHIELD).all()
+    assert (raster(pixel.FRAME_PATH) == pixel.FRAME).all()
+
+
+# ---------------------------------------------------------------------------------------------
+# Build and check
+
+
+def raw_cache(root: Path) -> Path:
+    raw = root / "raw"
+    fetch.write_json(
+        raw / "places.json",
+        {"communes": {"01004": 5, "75056": 9, "01007": 1, "01008": 2}, "departements": {"01": 7}},
+    )
+    fetch.write_json(
+        raw / "wikidata-communes.json",
+        {
+            "results": {
+                "bindings": [
+                    binding("Q1", "01004", "Blason%20ville%20fr%20A.svg"),
+                    binding("Q2", "75056", "Blason%20Paris.svg"),
+                    binding("Q3", "01007", "Blason%20famille%20fr%20de%20X.svg"),
+                    binding("Q4", "01008", "Blason%20nc.svg"),
+                ]
+            }
+        },
+    )
+    fetch.write_json(
+        raw / "wikidata-departements.json",
+        {"results": {"bindings": [binding("Q9", "01", "Blason%20Ain.svg")]}},
+    )
+    cc = {
+        "File:Blason ville fr A.svg": meta("cc-by-sa-4.0", Restrictions="insignia"),
+        "File:Blason Paris.svg": meta("pd"),
+        "File:Blason famille fr de X.svg": meta("pd"),
+        "File:Blason nc.svg": meta("cc-by-nc-4.0"),
+        "File:Blason Ain.svg": meta("cc-by-3.0"),
+    }
+    fetch.write_json(raw / "commons.json", cc)
+    (raw / "img").mkdir()
+    for i, t in enumerate(cc):
+        (raw / "img" / f"{fetch.image_key(t)}.png").write_bytes(
+            as_png(shield(field=(30 + 40 * i, 60, 200)))
+        )
+    return raw
+
+
+@pytest.fixture
+def built(tmp_path):
+    raw = raw_cache(tmp_path)
+    out = tmp_path / "site"
+    report = site.build(raw, out, sheet=tmp_path / "planche.png", log=lambda *_: None)
+    return out, report
+
+
+def test_the_build_writes_kept_places_only(built):
+    out, report = built
+    index = json.loads((out / "index.json").read_text())
+    assert index == {"v": 1, "c": ["01004", "75056"], "d": ["01"]}
+    assert sorted(p.name for p in (out / "c").iterdir()) == ["01004.png", "75056.png"]
+    att = json.loads((out / "attributions.json").read_text())
+    assert att["c"]["01004"] == {
+        "file": "File:Blason ville fr A.svg",
+        "page": "https://commons.wikimedia.org/wiki/File:Blason_ville_fr_A.svg",
+        "licence": "CC BY-SA 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr",
+        "render": "CC BY-SA 4.0",
+    }
+    assert att["d"]["01"]["licence"] == "CC BY 3.0"
+    assert report["counts"]["c refused:title"] == 1
+    assert report["counts"]["c refused:licence"] == 1
+    assert site.check(out) == []
+    assert (built[0].parent / "planche.png").is_file()
+
+
+def test_no_attribution_carries_an_author(built):
+    out, _ = built
+    for rec in json.loads((out / "attributions.json").read_text())["c"].values():
+        assert set(rec) == set(site.RECORD_KEYS)
+    text = (out / "attributions.json").read_text().lower()
+    for word in ("artist", "author", "auteur", "credit"):
+        assert word not in text
+
+
+def _fault(out: Path, needle: str) -> None:
+    faults = site.check(out)
+    assert any(needle in f for f in faults), faults
+
+
+def test_check_catches_a_missing_png(built):
+    out, _ = built
+    (out / "c" / "01004.png").unlink()
+    _fault(out, "c/01004: PNG missing")
+
+
+def test_check_catches_a_wrong_size(built):
+    out, _ = built
+    Image.new("RGBA", (22, 28)).save(out / "c" / "01004.png")
+    _fault(out, "size 22x28")
+
+
+def test_check_catches_too_many_colours(built):
+    out, _ = built
+    a = np.zeros((30, 24, 4), np.uint8)
+    a[pixel.SHIELD] = [(i * 9 % 256, i * 5 % 256, 7, 255) for i in range(int(pixel.SHIELD.sum()))]
+    Image.fromarray(a, "RGBA").save(out / "c" / "01004.png")
+    _fault(out, "colours, more than 7")
+
+
+def test_check_catches_a_point_outside_the_shield(built):
+    out, _ = built
+    a = np.asarray(Image.open(out / "c" / "01004.png").convert("RGBA")).copy()
+    a[0, 0] = (255, 0, 0, 255)
+    Image.fromarray(a, "RGBA").save(out / "c" / "01004.png")
+    _fault(out, "outside the shield is not transparent")
+
+
+def _edit_attrib(out: Path, fn) -> None:
+    p = out / "attributions.json"
+    d = json.loads(p.read_text())
+    fn(d)
+    p.write_text(json.dumps(d))
+
+
+def test_check_catches_an_author_field(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(author="Somebody"))
+    _fault(out, "attribution keys")
+
+
+def test_check_catches_a_missing_attribution(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"].pop("01004"))
+    _fault(out, "c/01004: no attribution")
+
+
+def test_check_catches_a_licence_outside_the_rules(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(licence="CC BY-NC 4.0"))
+    _fault(out, "not allowed")
+
+
+def test_check_catches_a_share_alike_render_under_another_licence(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(render="CC0 1.0"))
+    _fault(out, "render licence")
+
+
+def test_check_catches_a_png_outside_the_index(built):
+    out, _ = built
+    (out / "c" / "01004.png").rename(out / "c" / "09999.png")
+    _fault(out, "c/09999.png: not in the index")
