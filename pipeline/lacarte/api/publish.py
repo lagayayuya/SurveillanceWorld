@@ -319,10 +319,13 @@ SELECT c.uuid::text, c.kind, c.camera_id, c.osm_type, c.osm_id,
        EXISTS (SELECT FROM osm_publications p WHERE p.uuid = c.uuid AND p.server = %(server)s),
        EXISTS (SELECT FROM contributions h WHERE h.camera_id = c.camera_id
                AND h.kind = 'operator' AND h.answer = 'household'
-               AND h.status NOT IN ('rejected', 'withdrawn')),
+               AND h.status NOT IN ('rejected', 'withdrawn', 'undone')),
        c.operator_choice, c.dome_count
 FROM contributions c
 WHERE c.author_id = %(account)s AND c.status = 'applied' AND c.sync_chosen
+  -- Nothing published without review ever leaves (migration 028): a row once published
+  -- keeps its day, whatever status it reaches later.
+  AND c.published_on IS NULL
   AND c.kind = ANY(%(kinds)s) AND coalesce(c.answer, '') <> ALL(%(blank)s)
   AND NOT EXISTS (SELECT FROM accounts a WHERE a.id = c.author_id AND (a.test OR a.disabled))
   AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)

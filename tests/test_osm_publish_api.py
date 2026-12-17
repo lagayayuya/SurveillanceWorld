@@ -1527,3 +1527,41 @@ def test_the_review_says_what_became_of_a_contribution_on_osm(client, fake, pg_d
     sheet = client.get("/api/review/account", params={"id": aid},
                        headers=signed(reviewer)).json()  # fmt: skip
     assert sheet["sync"] == {"on": True, "server": "dev", "since": "2026-10", "last_error": None}
+
+
+# --- Surveillance Go (migration 028): nothing published without review leaves -------------
+
+
+def osm_shapes(pg_dsn, fake, status="applied"):
+    """An account that chose to publish, with a shape answered on site on an OSM camera,
+    received in `status`: (account, uuid, camera)."""
+    aid = make(pg_dsn, "pub-a")
+    enabled(pg_dsn, fake, aid)
+    ((cam, osm_ref, tags, at),) = osm_cameras(pg_dsn, 1)
+    uid = put(pg_dsn, aid, "shape", cam, answer="dome", osm=osm_ref, tags=tags, at=at,
+              status=status)  # fmt: skip
+    return aid, uid, cam
+
+
+def test_a_legacy_applied_answer_still_leaves(client, fake, pg_dsn, clean):
+    aid, uid, cam = osm_shapes(pg_dsn, fake)
+    with psycopg.connect(pg_dsn) as conn:
+        found, _ = publish.selection(conn, aid, "live")
+    assert [(i.camera, [c.uuid for c in i.contributions]) for i in found] == [(cam, [uid])]
+
+
+def test_a_published_answer_never_leaves(client, fake, pg_dsn, clean):
+    aid, uid, _ = osm_shapes(pg_dsn, fake, status="published")
+    with psycopg.connect(pg_dsn) as conn:
+        assert conn.execute("SELECT published_on IS NOT NULL FROM contributions WHERE uuid = %s",
+                            (uid,)).fetchone()[0]  # fmt: skip
+        assert publish.selection(conn, aid, "live") == ([], 0)
+
+
+def test_a_published_answer_forced_to_applied_still_never_leaves(client, fake, pg_dsn, clean):
+    """Only the owner may move a published row out of published / undone (the guard); even
+    then its published day stays, and the selection keeps it home."""
+    aid, uid, _ = osm_shapes(pg_dsn, fake, status="published")
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET status = 'applied' WHERE uuid = %s", (uid,))
+        assert publish.selection(conn, aid, "live") == ([], 0)
