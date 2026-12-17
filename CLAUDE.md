@@ -57,5 +57,5 @@ its line in `DECISIONS.md` or the journal.
   before inventing a component. Touch targets are for what is touched: an information row is
   not a button.
 - Before an interface change ships, each screen is compared with its board at its size
-  (960×581 CSS @2 wide, 390×845 @2 phone), same mode, real data close to the board's,
-  deviations listed; reviewers compare screen to board, not code to rules alone (2026-10-07).
+  (1440×900 CSS wide, 390×844 phone), same mode, real data close to the board's,
+  deviations listed; reviewers compare screen to board, not code to rules alone (2026-12-17).
