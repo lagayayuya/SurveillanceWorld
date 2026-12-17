@@ -1,0 +1,244 @@
+# Surveillance Go: the game's values — points, pending points, tiers, rarity, badges.
+# Read by pipeline/lacarte_jeu (the API imports it) and, through web/src/go/game/rules.json
+# (`lacarte-jeu rules-json`, a test keeps it equal to this file), by the browser, which
+# computes a camera's rarity and points without the API. Both are proven equal on
+# tests/fixtures/game-cases.json. Each entry: an id, its values, its rationale.
+version: 1
+
+# The six informations of a camera, in the order its sheet lists them.
+infos:
+  id: rule:game@1:infos
+  order: [position, shape, owner, height, direction, tilt]
+  rationale: >-
+    The sheet's lines (board « Fiche »): position, forme, propriétaire, hauteur, direction,
+    inclinaison; « n / 6 relevés » counts the surveyed ones. A line is surveyed when the
+    build holds a value read from a tag or an answer: position always (a camera on the map
+    has one); shape when its kind is known (tile `kc` > 0); owner when its class is not the
+    default (`o` ≠ unk); height when its certainty is not the default (`hc` > 0); direction
+    when its certainty is not the default (`dc` > 0); tilt when the build has one (`t`
+    present: camera:angle or an answer, never a default). An assumed value (« 5 m
+    supposée ») is not surveyed: its line is empty.
+
+offered:
+  id: rule:game@1:offered
+  kinds:
+    multidome: [direction, tilt]
+  rationale: >-
+    A multi-dome films all around with its several domes (its field is the full circle):
+    its direction and its tilt are « offerte » (board « Modif · multi-boules »: « 360°
+    offerte », « toutes offerte »), counted as surveyed from the start in its « n / 6 » and
+    worth no points, since nobody can survey them. The board prints +20 on those two lines;
+    the brief of 2026-12-17 says no points: open question, the rule follows the brief.
+
+points:
+  empty:
+    id: rule:game@1:points.empty
+    value: 20
+    rationale: >-
+      An information surveyed on an empty line (never surveyed, or only assumed): it is what
+      the map lacked, four times a correction (board « Fiche »: +20 on « non relevée » and
+      « 5 m supposée »).
+  surveyed:
+    id: rule:game@1:points.surveyed
+    value: 5
+    rationale: >-
+      Correcting a line already surveyed (another value, or moving the camera): worth less
+      than filling an empty line, so that the game sends people where the map is empty
+      (board « Fiche »: +5 on every surveyed line).
+  offered:
+    id: rule:game@1:points.offered
+    value: 0
+    rationale: An offered line (see `offered`) cannot be surveyed by anyone.
+  still_there:
+    id: rule:game@1:points.still_there
+    value: 5
+    rationale: >-
+      « Toujours là ? » answered: the camera is seen again on site, or found gone (board
+      « Fiche »: « oui +5 »). A correction's worth: it keeps the map true without adding.
+  rounding:
+    id: rule:game@1:points.rounding
+    value: half_up
+    rationale: >-
+      A line's points are its base times the camera's rarity multiplier, rounded half up to
+      a whole number, line by line: 5 × 1.75 = 8.75 → 9, 20 × 1.75 = 35, 5 × 1.5 = 7.5 → 8,
+      5 × 1.25 = 6.25 → 6 (board « Fiche rare »: +9 / +35). Computed on whole numbers,
+      (base × multiplier_pct + 50) div 100, so that Python and the browser agree to the
+      unit. A contribution touching several lines earns the sum of its rounded lines (board
+      « Compte · droits »: « Cyclope Distrait +12 », two corrections at ×1.25).
+
+pending:
+  id: rule:game@1:pending
+  days: 7
+  confirmations: 1
+  rationale: >-
+    A contribution's points are « en attente » until `confirmations` other account
+    confirms the camera (« toujours là ? » answered present on it, after the contribution),
+    or `days` days pass without contest (no undo, no contrary answer): « 14 nov. · attend
+    une confirmation, ou le 21 nov. » (board « Compte · droits »). Pending points are shown
+    to their author beside her total and count for nothing else: no tier, no badge, no
+    ranking. An undone contribution loses its points, pending or not.
+
+# A tier is reached at `points` counted points (pending ones excluded) and keeps its
+# rights; each tier adds its own to the previous ones'.
+tiers:
+  - id: rule:game@1:tiers.passant
+    tier: passant
+    points: 0
+    rights: [add, correct, confirm]
+    rationale: >-
+      Everyone signed in, from the first point: add a camera, correct an information,
+      answer « toujours là ? » (board « Compte · droits »: « 0 passant·e : ajouter,
+      corriger, confirmer »). Without review, everything appears at once and can be undone.
+  - id: rule:game@1:tiers.repereur
+    tier: repereur
+    points: 100
+    rights: [rename_modified]
+    rationale: >-
+      Rename a camera one has modified (« renommer une caméra après l'avoir modifiée »): a
+      name is seen by everyone, so it waits for a few contributions (five empty lines).
+  - id: rule:game@1:tiers.arpenteur
+    tier: arpenteur
+    points: 300
+    rights: [move_others]
+    rationale: >-
+      Move a camera someone else placed (« déplacer la caméra d'un·e autre »): a move
+      undoes another person's survey, so it waits for an experienced account.
+  - id: rule:game@1:tiers.vigie
+    tier: vigie
+    points: 1000
+    rights: [request_deletion]
+    rationale: >-
+      Ask for a camera's deletion (« demander une suppression »), the only change that is
+      a request reviewed by the team: the most trusted accounts only.
+
+rarity:
+  kinds:
+    id: rule:game@1:rarity.kinds
+    values: [dome, multidome, fixed, ptz, panorama, alpr, doorbell, unknown]
+    rationale: >-
+      The build's camera kinds, in its order (pipeline/lacarte/camerafilters.py KIND_ORDER,
+      web/src/icons.ts KINDS): the shapes of the rarity table and of the communes' counts.
+  owner_classes:
+    id: rule:game@1:rarity.owner_classes
+    values: [public, private_outdoor, private_indoor, unknown]
+    tile_codes: {public: pub, private_outdoor: pro, private_indoor: pri, unknown: unk}
+    rationale: >-
+      The build's four operator classes (cameras_applied.parquet `operator_class`), and the
+      code a camera feature carries for each in the tiles (`o`, camerafilters.OP_CODE).
+  steps:
+    id: rule:game@1:rarity.steps
+    values:
+      - {step: common, multiplier_pct: 100}
+      - {step: uncommon, multiplier_pct: 125}
+      - {step: rare, multiplier_pct: 150}
+      - {step: very_rare, multiplier_pct: 175}
+      - {step: unique, multiplier_pct: 200}
+    rationale: >-
+      Five steps, ×1 to ×2 by quarters (board « Fiche »: « courante ×1 », « très rare
+      ×1,75 »): courante, peu courante, rare, très rare, unique. Multipliers in hundredths,
+      so that the points are computed on whole numbers.
+  cutoffs:
+    id: rule:game@1:rarity.cutoffs
+    one_in: [20, 100, 1000]
+    rationale: >-
+      The national frequency of a camera's pair (kind, owner class), over every mapped
+      camera of the region's build (verified gone excluded, as the areas count): at least
+      one camera in 20 is courante, one in 100 peu courante, one in 1000 rare, fewer très
+      rare (a pair with no camera too). Decades, easy to say: on France's build of
+      2026-10-15 (76,987 cameras), courante gathers five pairs and 80.4 % of the cameras
+      (dome public 27.4 %, tube public 17.5 %, tube private 13.4 %, unknown shape and owner
+      12.3 %, dome private 9.8 %), peu courante six pairs and 15.8 %, rare six pairs and
+      3.3 % (LAPI public 0.8 %…), très rare the eleven others and 0.4 %. With the commune's
+      step and « unique »: courante 73.2 %, peu courante 19.4 %, rare 3.6 %, très rare
+      0.4 %, unique 3.4 %.
+  little_surveyed:
+    id: rule:game@1:rarity.little_surveyed
+    below: [1, 3]
+    bump: 1
+    cap: very_rare
+    rationale: >-
+      A commune is little surveyed when its gauge — the surveyed lines of its cameras over
+      six lines each (the sheets' « n / 6 », offered lines counted surveyed) — is below
+      1/3: on average fewer than two of six informations, in practice the position and
+      perhaps one more. Its cameras take one step more, up to très rare (unique keeps its
+      own meaning): the game sends people where the map knows little. On France's build
+      (4,770 communes and arrondissements with a camera, national gauge 0.50, median
+      commune 0.50), 719 communes are flagged (15 %), holding 4,312 cameras (5.6 %); 1/4
+      would flag 557, 0.4 would flag 1,274 (12 % of the cameras). Compared on whole
+      numbers: surveyed × 3 < lines × 1.
+  unique:
+    id: rule:game@1:rarity.unique
+    excluded_kinds: [unknown]
+    rationale: >-
+      Unique (×2): the only camera of its shape in its commune (the map's unit: a municipal
+      arrondissement in Paris, Lyon and Marseille), whatever its pair. An unknown shape is
+      no shape: a camera whose shape is not surveyed is never unique. On France's build:
+      2,624 cameras (3.4 %), 1,665 communes having a single camera; more frequent than très
+      rare, by the brief's definition (open question).
+
+# Seven families, three levels (board « Badges »). `counter`: what the API counts per
+# account. A contribution counts once its points are counted (confirmed, or `pending.days`
+# without contest) and as long as it is not undone, as the points do: a badge is never
+# taken back after a contest. « Commune » is the map's unit (an arrondissement in Paris,
+# Lyon and Marseille) unless said otherwise.
+badges:
+  - id: rule:game@1:badges.voyeur
+    family: voyeur
+    counter: cameras_added
+    thresholds: [10, 100, 250]
+    rationale: >-
+      « caméras ajoutées »: the cameras the account added (« Ajouter une caméra ») that
+      stand (counted, not undone, not deleted).
+  - id: rule:game@1:badges.contestataire
+    family: contestataire
+    counter: cameras_updated
+    thresholds: [10, 100, 250]
+    rationale: >-
+      « caméras mises à jour »: distinct cameras, not added by the account, on which it has
+      at least one counted modification (an information surveyed or corrected, or a move).
+      A rename or a « toujours là ? » is no update. The profile's « créées » and
+      « modifiées » are disjoint (board « Profil »: 41 + 137 = 178).
+  - id: rule:game@1:badges.fonctionnaire
+    family: fonctionnaire
+    counter: public_cameras_added
+    thresholds: [10, 100, 250]
+    rationale: >-
+      « caméras publiques ajoutées »: among `cameras_added`, those whose owner class is
+      public now (after any correction, by anyone).
+  - id: rule:game@1:badges.pelerin
+    family: pelerin
+    counter: towns_discovered
+    thresholds: [5, 20, 50]
+    rationale: >-
+      « villes découvertes »: distinct towns where the account has at least one counted
+      contribution of any kind (add, information, move, « toujours là ? »), the town of the
+      camera where it stands. A town is a commune with Paris, Lyon and Marseille whole
+      (board « Profil »: « Lyon 96 » among « ses villes »): an arrondissement counts as its
+      commune (tables.json `parents`).
+  - id: rule:game@1:badges.fact_checker
+    family: fact_checker
+    counter: cameras_confirmed
+    thresholds: [10, 100, 250]
+    rationale: >-
+      « caméras confirmées « toujours là » »: distinct cameras on which the account answered
+      « toujours là ? » present, counted (a second answer on the same camera adds nothing).
+  - id: rule:game@1:badges.pionnier
+    family: pionnier
+    counter: communes_pioneered
+    thresholds: [3, 10, 25]
+    rationale: >-
+      « premières caméras d'une commune »: the account's counted adds that were the first
+      camera of their commune: none in the served build's tables (tables.json has no entry
+      for the commune) and no earlier standing add there by anyone. One per commune at
+      most: the number of communes it opened.
+  - id: rule:game@1:badges.cameraphile
+    family: cameraphile
+    counter: shapes_met
+    thresholds: [3, 5, 7]
+    shapes: [fixed, dome, ptz, multidome, panorama, alpr, unknown]
+    rationale: >-
+      « formes rencontrées »: distinct shapes, among `shapes`, of the cameras on which the
+      account has a counted contribution (added, modified or confirmed), each camera's
+      shape as it is now. The seven of board « Compte · badge »: tube, demi-boule, grosse
+      boule, multi-boules, « ??? » (the panorama, by its pictogram), LAPI, inconnue; the
+      doorbell is not among them (open question).

@@ -1,0 +1,239 @@
+"""The game's rules files (rules/game.yaml, rules/names.yaml) and the browser's copy
+(web/src/go/game/rules.json); the board values the functions must give."""
+
+import copy
+import json
+import re
+
+import pytest
+
+from lacarte import camerafilters, regions
+from lacarte_jeu import badges, names, points, rarity, rules, tiers
+
+ID = re.compile(r"rule:(game|names)@1:[a-z_.]+")
+
+
+def entries(node, path=""):
+    """Every mapping of a rules file that carries an id or a rationale, with its path."""
+    if isinstance(node, dict):
+        if "id" in node or "rationale" in node:
+            yield path, node
+        for k, v in node.items():
+            yield from entries(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from entries(v, f"{path}[{i}]")
+
+
+@pytest.mark.parametrize("name", ["game.yaml", "names.yaml"])
+def test_every_entry_has_an_id_and_a_rationale(name):
+    doc = rules.load_yaml(name)
+    found = list(entries(doc))
+    for path, e in found:
+        assert ID.fullmatch(str(e.get("id", ""))), path
+        assert len(str(e.get("rationale", "")).split()) >= 5, path
+    ids = [e["id"] for _, e in found]
+    assert len(ids) == len(set(ids))
+    # Every top-level value but the version is, or holds, entries.
+    for key in doc:
+        assert key == "version" or any(p.startswith(f".{key}") for p, _ in found), key
+    expected = {"game.yaml": 25, "names.yaml": 6}[name]
+    assert len(found) == expected
+
+
+def test_the_checks_refuse_broken_rules():
+    good = rules.load_yaml("game.yaml")
+    rules.check_game(copy.deepcopy(good))
+    breakages = [
+        lambda g: g["tiers"][2].update(points=50),
+        lambda g: g["tiers"][0].update(points=10),
+        lambda g: g["badges"][0].update(thresholds=[10, 10, 250]),
+        lambda g: g["badges"][3].update(thresholds=[5, 20]),
+        lambda g: g["rarity"]["cutoffs"].update(one_in=[100, 20, 1000]),
+        lambda g: g["rarity"]["steps"]["values"][1].update(multiplier_pct=100),
+        lambda g: g["infos"].update(order=["shape", "position", "owner", "height", "direction",
+                                           "tilt"]),
+        lambda g: g["offered"]["kinds"].update(satellite=["tilt"]),
+        lambda g: g["badges"][6].update(shapes=["dome", "satellite"]),
+    ]  # fmt: skip
+    for breakage in breakages:
+        g = copy.deepcopy(good)
+        breakage(g)
+        with pytest.raises(rules.RulesError):
+            rules.check_game(g)
+    kinds = good["rarity"]["kinds"]["values"]
+    n = rules.load_yaml("names.yaml")
+    rules.check_names(copy.deepcopy(n), kinds)
+    for breakage in [
+        lambda n: n["creatures"]["by_kind"].pop("doorbell"),
+        lambda n: n["adjectives"]["values"].append(["bavard", "bavarde"]),
+        lambda n: n["creatures"]["by_kind"]["dome"].update(gender="n"),
+    ]:
+        m = copy.deepcopy(n)
+        breakage(m)
+        with pytest.raises(rules.RulesError):
+            rules.check_names(m, kinds)
+
+
+def test_every_kind_of_the_build_and_the_web_has_one_creature():
+    kinds = rules.game()["rarity"]["kinds"]["values"]
+    assert kinds == camerafilters.KIND_ORDER
+    icons = (regions.ROOT / "web" / "src" / "icons.ts").read_text()
+    body = icons[icons.index("export const KINDS = [") :]
+    web = re.findall(r'"([a-z_]+)"', body[: body.index("]")])
+    assert web == kinds
+    by_kind = rules.names()["creatures"]["by_kind"]
+    assert set(by_kind) == set(kinds)
+    assert len({c["word"] for c in by_kind.values()}) == len(kinds)  # one creature per kind
+
+
+def test_the_creatures_of_the_boards():
+    word = {k: c["word"] for k, c in rules.names()["creatures"]["by_kind"].items()}
+    assert word == {
+        "fixed": "périscope", "dome": "méduse", "ptz": "cyclope", "multidome": "hydre",
+        "panorama": "chouette", "alpr": "douanier", "doorbell": "concierge",
+        "unknown": "fantôme",
+    }  # fmt: skip
+
+
+def test_adjectives_are_unique_and_include_the_boards():
+    adjs = rules.names()["adjectives"]["values"]
+    assert 75 <= len(adjs) <= 90
+    for form in (0, 1):
+        assert len({a[form] for a in adjs}) == len(adjs), form
+    masculine = {a[0] for a in adjs}
+    board = {"bavard", "patient", "distrait", "têtu", "timide", "curieux", "zélé", "lunatique",
+             "insomniaque", "rêveur", "ponctuel", "grand-angle"}  # fmt: skip
+    assert board <= masculine
+
+
+def test_no_name_list_entry_is_a_first_name_or_a_civility():
+    n = rules.names()
+    first = {names.fold(f) for f in n["first_names"]["values"]}
+    civil = {names.fold(c) for c in n["civilities"]["values"]}
+    assert len(first) == len(n["first_names"]["values"])  # no duplicate
+    words = {names.fold(w) for a in n["adjectives"]["values"] for w in a}
+    words |= {names.fold(c["word"]) for c in n["creatures"]["by_kind"].values()}
+    assert not words & first, words & first
+    assert not words & civil, words & civil
+    for left_out in ("clement", "constant", "modeste", "placide", "candide"):
+        assert left_out not in words
+
+
+def test_every_drawn_name_is_clean():
+    """Every creature with every adjective of its gender: no alert, allowed signs only, no
+    link and no number (a drawn name is never length-checked: « Concierge Insomniaque »)."""
+    n = rules.names()
+    for kind, c in n["creatures"]["by_kind"].items():
+        for forms in n["adjectives"]["values"]:
+            adjective = forms[0 if c["gender"] == "m" else 1]
+            text = names.capitalised(f"{c['word']} {adjective}")
+            check = names.check_name(text)
+            assert not check.maybe_person, text
+            assert check.ok or check.reason == "too_long", (kind, text, check.reason)
+
+
+def test_the_boards_names_can_be_drawn():
+    texts = {
+        names.capitalised(f"{c['word']} {a[0 if c['gender'] == 'm' else 1]}")
+        for c in rules.names()["creatures"]["by_kind"].values()
+        for a in rules.names()["adjectives"]["values"]
+    }
+    board = {"Périscope Bavard", "Méduse Patiente", "Cyclope Distrait", "Périscope Têtu",
+             "Fantôme Timide", "Hydre Curieuse", "Douanier Zélé", "Méduse Lunatique",
+             "Concierge Insomniaque", "Chouette Grand-Angle", "Périscope Rêveur",
+             "Cyclope Ponctuel"}  # fmt: skip
+    assert board <= texts
+
+
+def test_a_redraw_never_repeats_until_every_adjective_came():
+    count = len(rules.names()["adjectives"]["values"])
+    for cid in ("n1", "c0123456789ab", "w456", "n30317092"):
+        drawn = [names.adjective_index(cid, n) for n in range(count)]
+        assert sorted(drawn) == list(range(count))
+        assert names.adjective_index(cid, count) == drawn[0]
+    with pytest.raises(ValueError):
+        names.adjective_index("n1", -1)
+
+
+def test_the_boards_names_are_checked_as_the_board_says():
+    assert names.check_name("Sainte Vigilance") == names.NameCheck(
+        True, None, "Sainte Vigilance", False
+    )
+    coupole = names.check_name("Madame Coupole")
+    assert coupole.ok and coupole.maybe_person  # an alert, never a refusal
+    assert names.check_name("Jean Dupont").ok
+    assert names.check_name("Jean Dupont").maybe_person
+
+
+def test_the_browser_rules_are_the_yaml_s():
+    """web/src/go/game/rules.json, written by `lacarte-jeu rules-json`: the same values,
+    in the layout the web's formatter keeps (Biome)."""
+    path = rules.BROWSER_JSON
+    want = rules.browser_rules()
+    assert json.loads(path.read_text()) == want, "run uv run lacarte-jeu rules-json"
+    assert path.read_text() == rules.format_json(want) + "\n"
+
+
+def test_the_sheets_of_the_boards():
+    """Board « Fiche » (Méduse Patiente, courante, 3 / 6) and « Fiche rare » (Douanier Zélé,
+    très rare, 4 / 6), « Modif · multi-boules » (5 / 6)."""
+    meduse = points.line_states("dome", {"shape": True, "owner": True})
+    assert points.surveyed_count(meduse) == 3
+    assert points.sheet_points(meduse, "common") == {
+        "position": 5, "shape": 5, "owner": 5, "height": 20, "direction": 20, "tilt": 20,
+        "still_there": 5,
+    }  # fmt: skip
+    douanier = points.line_states("alpr", {"shape": True, "owner": True, "direction": True})
+    assert points.surveyed_count(douanier) == 4
+    assert points.sheet_points(douanier, "very_rare") == {
+        "position": 9, "shape": 9, "owner": 9, "height": 35, "direction": 9, "tilt": 35,
+        "still_there": 9,
+    }  # fmt: skip
+    hydre = points.line_states("multidome", {"shape": True, "owner": True})
+    assert points.surveyed_count(hydre) == 5
+    assert hydre["direction"] == hydre["tilt"] == "offered"
+    assert points.line_points("offered", "unique") == 0
+    # « Cyclope Distrait +12 »: two corrections at ×1.25, rounded line by line.
+    assert 2 * points.line_points("surveyed", "uncommon") == 12
+    assert [points.multiply(5, s) for s in rules.STEPS] == [5, 6, 8, 9, 10]
+    assert [points.multiply(20, s) for s in rules.STEPS] == [20, 25, 30, 35, 40]
+
+
+def test_tiers_and_badges_of_the_boards():
+    t = tiers.tier_of(200)
+    assert (t["tier"], t["next"]["tier"], t["next"]["points"]) == ("repereur", "arpenteur", 300)
+    assert t["next"]["rights"] == ["move_others"]
+    assert tiers.tier_of(1000)["next"] is None
+    assert tiers.has_right(100, "rename_modified") and not tiers.has_right(99, "rename_modified")
+    assert tiers.has_right(1000, "add")
+    b = badges.badges({"cameras_added": 41, "cameras_updated": 137, "public_cameras_added": 12,
+                       "towns_discovered": 7, "cameras_confirmed": 264,
+                       "communes_pioneered": 2, "shapes_met": 6})  # fmt: skip
+    assert {f: (x["level"], x["next"]) for f, x in b.items()} == {
+        "voyeur": (1, 100), "contestataire": (2, 250), "fonctionnaire": (1, 100),
+        "pelerin": (1, 20), "fact_checker": (3, None), "pionnier": (0, 3),
+        "cameraphile": (2, 7),
+    }  # fmt: skip
+    assert badges.earned({"cameras_added": 41, "shapes_met": 6}) == 2
+    assert badges.counters() == ["cameras_added", "cameras_updated", "public_cameras_added",
+                                 "towns_discovered", "cameras_confirmed",
+                                 "communes_pioneered", "shapes_met"]  # fmt: skip
+
+
+def test_rarity_steps_and_cutoffs():
+    assert [rarity.multiplier_pct(s) for s in rules.STEPS] == [100, 125, 150, 175, 200]
+    total = 76_987
+    assert rarity.frequency_step(7516, total) == "common"  # small dome, private: 9.8 %
+    assert rarity.frequency_step(618, total) == "rare"  # LAPI, public: 0.8 %
+    assert rarity.frequency_step(47, total) == "very_rare"  # multi-dome, public
+    assert rarity.frequency_step(0, total) == "very_rare"
+    pairs = {"alpr": {"public": "rare"}}
+    assert rarity.rarity("alpr", "public", shape_count=3, little_surveyed=True, pairs=pairs) == (
+        "very_rare"
+    )
+    assert rarity.rarity("alpr", "public", shape_count=1, little_surveyed=False, pairs=pairs) == (
+        "unique"
+    )
+    assert rarity.rarity("unknown", "unknown", shape_count=1, little_surveyed=False,
+                         pairs={"unknown": {"unknown": "common"}}) == "common"  # fmt: skip

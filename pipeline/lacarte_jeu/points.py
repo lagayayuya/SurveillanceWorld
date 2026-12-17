@@ -1,0 +1,72 @@
+"""A camera's six lines and what each is worth (rules/game.yaml `infos`, `offered`,
+`points`): a line is empty, surveyed or offered; its points are its base times the camera's
+rarity multiplier, rounded half up. web/src/go/game/points.ts is the same."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from lacarte_jeu import rarity, rules
+
+STATES = ("empty", "surveyed", "offered")
+
+
+def known_from_tile(props: Mapping[str, Any]) -> dict[str, bool]:
+    """Which informations a camera feature's properties hold as surveyed (rules/game.yaml
+    `infos`): kind certainty `kc` > 0, owner `o` not unk, height certainty `hc` > 0,
+    direction certainty `dc` > 0, a tilt class `t`. The position always."""
+    return {
+        "position": True,
+        "shape": int(props.get("kc") or 0) > 0,
+        "owner": (props.get("o") or "unk") != "unk",
+        "height": int(props.get("hc") or 0) > 0,
+        "direction": int(props.get("dc") or 0) > 0,
+        "tilt": props.get("t") not in (None, ""),
+    }
+
+
+def line_states(kind: str, known: Mapping[str, bool]) -> dict[str, str]:
+    """Each information's line, in the rules' order: offered for the kind's offered
+    informations (a multi-dome's direction and tilt), surveyed when `known` says so, else
+    empty (an assumed value is not known). The position is always surveyed."""
+    offered = set(rules.game()["offered"]["kinds"].get(kind, []))
+    out = {}
+    for info in rules.game()["infos"]["order"]:
+        if info in offered:
+            out[info] = "offered"
+        elif info == "position" or known.get(info, False):
+            out[info] = "surveyed"
+        else:
+            out[info] = "empty"
+    return out
+
+
+def surveyed_count(states: Mapping[str, str]) -> int:
+    """The « n » of « n / 6 relevés »: surveyed and offered lines."""
+    return sum(1 for s in states.values() if s != "empty")
+
+
+def multiply(base: int, step: str) -> int:
+    """`base` times the step's multiplier, rounded half up, on whole numbers."""
+    return (base * rarity.multiplier_pct(step) + 50) // 100
+
+
+def line_points(state: str, step: str) -> int:
+    """What surveying a line is worth: 20 on an empty line, 5 on a surveyed one (a
+    correction, a move), 0 on an offered one, times the rarity."""
+    if state not in STATES:
+        raise ValueError(f"unknown line state {state!r}")
+    return multiply(rules.game()["points"][state]["value"], step)
+
+
+def still_there_points(step: str) -> int:
+    """What « toujours là ? » answered is worth on a camera of this rarity."""
+    return multiply(rules.game()["points"]["still_there"]["value"], step)
+
+
+def sheet_points(states: Mapping[str, str], step: str) -> dict[str, int]:
+    """Every line's points as the sheet prints them, and `still_there`."""
+    out = {info: line_points(state, step) for info, state in states.items()}
+    out["still_there"] = still_there_points(step)
+    return out

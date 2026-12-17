@@ -1,0 +1,208 @@
+# Surveillance Go: the cameras' names (board « Noms »). A camera's default name is drawn
+# from its id: the creature of its shape and an adjective agreed with the creature's
+# gender (« Méduse Patiente », « Périscope Bavard »); « ↻ un autre » draws again; a
+# hand-written name is checked here. Read by pipeline/lacarte_jeu and, through
+# web/src/go/game/rules.json, by the browser. These names label real cameras that belong to
+# identifiable operators: nothing here insults or mocks (DECISIONS 2026-10-11).
+version: 1
+
+creatures:
+  id: rule:names@1:creatures
+  by_kind:
+    fixed: {word: périscope, gender: m}
+    dome: {word: méduse, gender: f}
+    ptz: {word: cyclope, gender: m}
+    multidome: {word: hydre, gender: f}
+    panorama: {word: chouette, gender: f}
+    alpr: {word: douanier, gender: m}
+    doorbell: {word: concierge, gender: f}
+    unknown: {word: fantôme, gender: m}
+  rationale: >-
+    One creature per kind of the build, read from the boards' pictograms beside the names
+    (« Profil », « Compte · badge »): the tube is a périscope, the small dome a méduse, the
+    big ball (PTZ, one eye that turns) a cyclope, the multi-dome a hydre (several heads),
+    the LAPI a douanier (it reads every plate that passes), the unknown shape a fantôme.
+    Read from a pictogram only: the panorama is the chouette (the « ??? » shape's
+    pictogram, a round fisheye; « Chouette Grand-Angle »), the doorbell the concierge (an
+    upright box with its lens, « Concierge Insomniaque »). A camera's creature follows its
+    kind: when a shape is surveyed, a fantôme becomes what it is. Concierge is epicene: its
+    adjectives are the feminine ones (« la concierge »), so that four creatures are
+    feminine and four masculine.
+
+adjectives:
+  id: rule:names@1:adjectives
+  # [masculine, feminine]; lower case, as written inside a sentence.
+  values:
+    - [bavard, bavarde]
+    - [patient, patiente]
+    - [distrait, distraite]
+    - [têtu, têtue]
+    - [timide, timide]
+    - [curieux, curieuse]
+    - [zélé, zélée]
+    - [lunatique, lunatique]
+    - [insomniaque, insomniaque]
+    - [rêveur, rêveuse]
+    - [ponctuel, ponctuelle]
+    - [grand-angle, grand-angle]
+    - [attentif, attentive]
+    - [discret, discrète]
+    - [pensif, pensive]
+    - [songeur, songeuse]
+    - [matinal, matinale]
+    - [nocturne, nocturne]
+    - [frileux, frileuse]
+    - [sage, sage]
+    - [calme, calme]
+    - [poli, polie]
+    - [prudent, prudente]
+    - [vigilant, vigilante]
+    - [fidèle, fidèle]
+    - [solitaire, solitaire]
+    - [tranquille, tranquille]
+    - [rieur, rieuse]
+    - [joyeux, joyeuse]
+    - [espiègle, espiègle]
+    - [farceur, farceuse]
+    - [gourmand, gourmande]
+    - [coquet, coquette]
+    - [élégant, élégante]
+    - [sérieux, sérieuse]
+    - [studieux, studieuse]
+    - [appliqué, appliquée]
+    - [méticuleux, méticuleuse]
+    - [perplexe, perplexe]
+    - [étonné, étonnée]
+    - [émerveillé, émerveillée]
+    - [enjoué, enjouée]
+    - [flegmatique, flegmatique]
+    - [imperturbable, imperturbable]
+    - [stoïque, stoïque]
+    - [nostalgique, nostalgique]
+    - [romantique, romantique]
+    - [lyrique, lyrique]
+    - [bohème, bohème]
+    - [casanier, casanière]
+    - [voyageur, voyageuse]
+    - [aventureux, aventureuse]
+    - [intrépide, intrépide]
+    - [obstiné, obstinée]
+    - [infatigable, infatigable]
+    - [somnolent, somnolente]
+    - [éveillé, éveillée]
+    - [pressé, pressée]
+    - [ému, émue]
+    - [sensible, sensible]
+    - [aimable, aimable]
+    - [courtois, courtoise]
+    - [bienveillant, bienveillante]
+    - [serviable, serviable]
+    - [paisible, paisible]
+    - [serein, sereine]
+    - [taquin, taquine]
+    - [mutin, mutine]
+    - [inventif, inventive]
+    - [pointilleux, pointilleuse]
+    - [minutieux, minutieuse]
+    - [muet, muette]
+    - [silencieux, silencieuse]
+    - [contemplatif, contemplative]
+    - [observateur, observatrice]
+    - [panoramique, panoramique]
+    - [infrarouge, infrarouge]
+    - [pivotant, pivotante]
+    - [perché, perchée]
+    - [orientable, orientable]
+    - [lumineux, lumineuse]
+    - [pixelisé, pixelisée]
+    - [souriant, souriante]
+  rationale: >-
+    83 adjectives (a prime number: « ↻ un autre » then runs through every one of them
+    before coming back, whatever the step; the draw does not depend on it). Those of the
+    boards (bavard, patient, distrait, têtu, timide, curieux, zélé, lunatique, insomniaque,
+    rêveur, ponctuel, grand-angle), then harmless character traits and camera puns
+    (panoramique, infrarouge, pivotant, orientable, pixelisé…). Nothing on honesty,
+    intelligence, laziness, looks or drink, no word that mocks: the name stays on a real
+    operator's camera. None is a French first name (clément, constant, modeste, placide,
+    candide are left out), so that a drawn name never looks like a person's.
+
+draw:
+  id: rule:names@1:draw
+  hash: fnv1a32+fmix32
+  rationale: >-
+    Deterministic, identical in Python (lacarte_jeu.names) and TypeScript
+    (web/src/go/game/names.ts). mix(s) = fmix32(fnv1a32(UTF-8 bytes of s)), on unsigned 32
+    bits: fnv1a32 starts at 0x811c9dc5 and for each byte xors it in then multiplies by
+    0x01000193 (mod 2^32); fmix32 (MurmurHash3's finaliser, which spreads FNV's weak low
+    bits) does h ^= h >> 16; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16.
+    With N adjectives: start = mix("adjective:" + id) mod N; step = 1 + mix("step:" + id)
+    mod (N − 1), then, while gcd(step, N) ≠ 1, step = step mod (N − 1) + 1. Draw n ≥ 0 (0
+    the default name, n the n-th « ↻ un autre ») takes adjective (start + (n mod N) × step)
+    mod N: N consecutive draws never repeat one. The creature is the kind's; the gender
+    picks the form. Display: each part of a word (after a space or a hyphen) starts with a
+    capital (« Chouette Grand-Angle »). A drawn name is never checked against `validation`:
+    it may be longer than 16 signs (« Concierge Insomniaque »).
+
+validation:
+  id: rule:names@1:validation
+  min_signs: 3
+  max_signs: 16
+  # Inclusive code point ranges: Basic Latin letters, Latin-1 letters (× and ÷ left out),
+  # Latin Extended-A (œ, ł, ş…).
+  letters: [[0x41, 0x5A], [0x61, 0x7A], [0xC0, 0xD6], [0xD8, 0xF6], [0xF8, 0xFF], [0x100, 0x17F]]
+  others: [" ", "-", "'", "’"]
+  # White space folded into one space: tab to carriage return, space, NEL, no-break spaces,
+  # the typographic spaces, line and paragraph separators, ideographic space, BOM.
+  whitespace: [[0x09, 0x0D], [0x20, 0x20], [0x85, 0x85], [0xA0, 0xA0], [0x1680, 0x1680],
+    [0x2000, 0x200A], [0x2028, 0x2029], [0x202F, 0x202F], [0x205F, 0x205F], [0x3000, 0x3000],
+    [0xFEFF, 0xFEFF]]
+  rationale: >-
+    « 3 à 16 signes : ni lien, ni numéro, ni nom de personne » (board « Noms »). The text is
+    put in NFC, every run of `whitespace` becomes one space, and the ends are trimmed;
+    signs are code points. Checked in this order, the first failure is the reason: `link`
+    (once lower-cased: « :// », « www. », « @ », or a letter or digit, a dot and two
+    letters, as « exemple.fr »); `number` (any digit 0-9: a creature's name needs none, and
+    a run of digits is a phone, a plate or a street number); `characters` (a sign outside
+    `letters` and `others`); `too_short` (an empty name too); `too_long`; `characters`
+    again when no sign is a letter (« --- »). Reason codes, closed: link, number,
+    characters, too_short, too_long; the interface words them. A person's name
+    cannot be decided by a rule: `maybe_person` only raises an alert for the team page,
+    never a refusal (see `first_names`, `civilities`). « Sainte Vigilance » (16 signs) and
+    « Madame Coupole » are valid.
+
+first_names:
+  id: rule:names@1:first_names
+  values: [
+    jean, marie, pierre, michel, philippe, alain, nicolas, christophe, patrick, daniel,
+    françois, laurent, david, éric, frédéric, stéphane, julien, olivier, thomas, sébastien,
+    christian, bernard, pascal, thierry, jacques, dominique, isabelle, nathalie, sylvie,
+    catherine, françoise, christine, sandrine, valérie, véronique, anne, monique, nicole,
+    sophie, céline, julie, aurélie, camille, léa, manon, chloé, emma, sarah, laura, marine,
+    pauline, mathilde, lucie, juliette, louise, alice, inès, jade, léo, lucas, hugo, louis,
+    gabriel, arthur, jules, raphaël, adam, paul, maxime, antoine, alexandre, romain, kévin,
+    mohamed, ahmed, karim, ali, fatima, nadia, yasmine, sami, mehdi, samir, rachid,
+    youssef, omar, leïla, aïcha, sofia, lina, nina, eva, zoé, rose, claude, gérard, andré,
+    rené, roger, robert, henri, marcel, georges, yves, guy, denis, didier, bruno, vincent,
+    franck, cédric, mathieu, guillaume, benjamin, quentin, florian, jérémy, anthony, adrien,
+    clément, baptiste, théo, nathan, enzo, ethan, noah, mathis, tom, sacha, martin, simon,
+    victor, marc, luc, élise, hélène, claire, agnès, brigitte, martine, chantal, jacqueline,
+    josiane, danielle, annie, sylvain, émilie, élodie, audrey, mélanie, stéphanie, caroline,
+    virginie, delphine, laetitia, karine, océane, clara, margaux, anaïs, charlotte,
+    lola, ambre, mia, rayan, amir, ibrahim, moussa, mamadou, aminata, fatou, kader, nabil,
+    ludovic, grégory, jonathan, damien, xavier, benoît, joseph, lucien, émile, gaston
+  ]
+  rationale: >-
+    A small list of frequent French first names, folded (lower case, accents removed) when
+    compared. `maybe_person` is set when a name of two words or more has a word (or a part
+    of a hyphenated word) in this list, in any case (« jean dupont », « Hydre Marie »): an
+    alert for the team page, never a refusal; it errs towards alerting. No adjective and no
+    creature is in it.
+
+civilities:
+  id: rule:names@1:civilities
+  values: [m, mr, mme, mmes, mlle, mlles, monsieur, madame, mademoiselle, messieurs, mesdames,
+    dr, docteur, docteure, pr, professeur, professeure, maître]
+  rationale: >-
+    A name of two words or more whose first word, folded, is a civility sets `maybe_person`
+    (« Monsieur Durand »). « Madame Coupole » (board « Noms ») raises it too: an alert the
+    team reads and dismisses, the name stays.
