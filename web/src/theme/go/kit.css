@@ -603,24 +603,6 @@
   .go a[href]:not(p a):not(.hl a):not(.o3k a):not(.mk7):not(.icb):not(.brand) {
     min-height: 44px;
   }
-  .go aside.pan .gbody {
-    max-height: none !important;
-    height: auto !important;
-    overflow: visible !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-  }
-  .go aside.pan .gbody * {
-    max-height: none !important;
-  }
-  .go aside.pan > *:not(.gbody):not(.gft):not(.grab9) {
-    margin-left: 16px !important;
-    margin-right: 16px !important;
-  }
-  .go aside.pan .gbody > * {
-    margin-left: 16px !important;
-    margin-right: 16px !important;
-  }
   .go .ph2 .x {
     width: 44px !important;
     height: 44px !important;
@@ -658,17 +640,5 @@
   .go .idr {
     flex-wrap: wrap !important;
     gap: 12px !important;
-  }
-  .go .cd3 {
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-  }
-  .go .cd3 > .bd {
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-    padding-left: 12px !important;
-    padding-right: 12px !important;
   }
 }
