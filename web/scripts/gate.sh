@@ -189,6 +189,12 @@ steps() {
   # height in metres, who films with its search; WebKit phone and Chromium wide inside), and
   # /revue's choice for a proposed operator name.
   step "editor" "$B" node bench/smoke-editor.mjs
+  # 2026-12: the editor's pin and crosshair on their point and the send carrying it, on a
+  # phone, plain and under an iPhone's zoomed page (its rects injected; Chromium also really
+  # zoomed); on the states' servers, as editor.
+  for engine in webkit chromium; do
+    step "overlay-$engine" "$B" node bench/smoke-overlay.mjs --browser "$engine"
+  done
   lane map
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
