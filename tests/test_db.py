@@ -44,7 +44,7 @@ def test_migrations_apply_once(pg_dsn):
         "014_accounts", "015_osm", "016_osm_publish", "017_height_operator",
         "018_hidden_cameras", "019_review_labels", "020_admin", "021_site_counters",
         "022_osm_sync", "023_retention", "024_history_pseudonym", "025_multidome",
-        "026_registre_reports", "027_registre_recherche"]  # fmt: skip
+        "026_registre_reports", "027_registre_recherche", "028_lifecycle"]  # fmt: skip
 
 
 def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, pg_loaded):
@@ -76,7 +76,7 @@ def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, p
         "017_height_operator", "018_hidden_cameras", "019_review_labels", "020_admin",
         "021_site_counters", "022_osm_sync", "023_retention",
         "024_history_pseudonym", "025_multidome", "026_registre_reports",
-        "027_registre_recherche"]  # fmt: skip
+        "027_registre_recherche", "028_lifecycle"]  # fmt: skip
     assert sql(other, "SELECT status FROM contributions ORDER BY uuid") == [
         ["pending"],
         ["rejected"],
@@ -128,8 +128,10 @@ def test_the_api_role_reads_everything_and_writes_contributions_only(pg_dsn, pg_
     columns = sql(other, "SELECT column_name FROM information_schema.column_privileges"
                          " WHERE grantee = 'preview_api' AND table_name = 'contributions'"
                          " AND privilege_type = 'UPDATE'")  # fmt: skip
+    # 028: an undo's day, account and reason.
     assert sorted(columns) == [["decided_by_id"], ["decided_on"], ["operator_choice"],
-                               ["operator_name"], ["status"]]  # fmt: skip
+                               ["operator_name"], ["status"], ["undone_by_id"],
+                               ["undone_on"], ["undone_why"]]  # fmt: skip
     as_api = "SET ROLE preview_api; UPDATE contributions SET {} WHERE false"
     sql(other, as_api.format("status = 'validated', decided_by_id = NULL"))  # allowed
     with pytest.raises(subprocess.CalledProcessError):
@@ -157,10 +159,11 @@ def test_the_api_role_reads_everything_and_writes_contributions_only(pg_dsn, pg_
                            " WHERE grantee = 'preview_api' AND privilege_type = 'UPDATE'"
                            " AND table_name IN ('accounts', 'site_settings')"
                            " ORDER BY 1, 2")  # fmt: skip
-    assert updatable == [["accounts", "disabled"], ["accounts", "history_pseudonym"],
-                         ["accounts", "leaderboard"],
+    assert updatable == [["accounts", "daily_limit"], ["accounts", "disabled"],
+                         ["accounts", "history_pseudonym"], ["accounts", "leaderboard"],
                          ["accounts", "osm_id"], ["accounts", "osm_server"],
-                         ["accounts", "password_hash"], ["accounts", "role"],
+                         ["accounts", "password_hash"], ["accounts", "public"],
+                         ["accounts", "role"],
                          ["site_settings", "changed_on"], ["site_settings", "value"]]  # fmt: skip
     with pytest.raises(subprocess.CalledProcessError):
         sql(other, "SET ROLE preview_api; UPDATE accounts SET test = true WHERE false")

@@ -2,7 +2,7 @@
 # Restore a dump of the participation database into a fresh one, then migrate it: the
 # accounts, the contributions, what publishing to OSM keeps (write tokens, publications,
 # nodes), the hidden cameras, the journal, the settings, the site's counters (021, by hour,
-# day and month), and
+# day and month), the lifecycle's events, living fields and thresholds (028), and
 # the meta row (its region: `lacarte contrib export` reads it before any deploy) — never
 # the sessions nor the cameras and buildings, which the next deploy loads (db/load.sh, the
 # buildings whatever their digest) and settles (db/settle.sh).
@@ -59,16 +59,21 @@ tables="$(awk '{print $7}' "$list")"
 echo "restored: $(echo $tables)"
 "$here/migrate.sh" ${dsn:+"$dsn"}
 # Only the tables' rows were restored, not their sequences' positions: each serial column
-# continues after its largest restored value (020: the journal's numbers).
+# continues after its largest restored value (020: the journal's numbers; 028: the published
+# changes' order and the lifecycle's events).
 "${psql[@]}" -c "SELECT setval('admin_log_seq_seq', coalesce(max(seq), 0) + 1, false)
   FROM admin_log" >/dev/null
+"${psql[@]}" -c "SELECT setval('contributions_published_seq',
+  coalesce(max(published_seq), 0) + 1, false) FROM contributions" >/dev/null
+"${psql[@]}" -c "SELECT setval('contribution_events_seq_seq', coalesce(max(seq), 0) + 1, false)
+  FROM contribution_events" >/dev/null
 # The buildings were not restored: the next deploy must load them, whatever its digest.
 "${psql[@]}" -c "UPDATE meta SET buildings_sha256 = NULL"
 
 "${psql[@]}" -At -c "SELECT 'last migration: ' || max(version) FROM schema_migrations"
 for t in accounts contributions osm_write osm_publications osm_nodes hidden_cameras \
   admin_log site_settings site_counters_hour site_counters site_counters_month \
-  registre_reports meta; do
+  registre_reports contribution_events live_fields site_thresholds meta; do
   "${psql[@]}" -At -c "SELECT '$t: ' || count(*) FROM $t"
 done
 echo "next: the contributions export reads it; a deploy then loads the build and settles them"

@@ -46,6 +46,18 @@ def in_service(pg_dsn, pg_loaded):
     # Since 026, a register report waiting, with its contact.
     sql(dsn, "INSERT INTO registre_reports (evenement, affaire, category, correction, contact)"
              " VALUES ('e1~0', 'e1', 'montant', '12 000 €', 'lecteur')")  # fmt: skip
+    # Since 028, a change published then undone by its author (its event), a living field
+    # and a threshold the team changed.
+    sql(dsn, "UPDATE contributions SET status = 'published'"
+             " WHERE uuid = (SELECT max(uuid::text)::uuid FROM contributions);"
+             " UPDATE contributions SET status = 'undone', undone_on = '2026-12-17',"
+             " undone_by_id = author_id, undone_why = 'author'"
+             " WHERE uuid = (SELECT max(uuid::text)::uuid FROM contributions);"
+             " INSERT INTO contribution_events (uuid, action, by_team, why)"
+             " SELECT max(uuid::text)::uuid, 'undo', false, 'author' FROM contributions;"
+             " INSERT INTO live_fields (camera_id, bands) VALUES ('n42', '{}');"
+             " UPDATE site_thresholds SET value = 30, changed_on = '2026-12-17'"
+             " WHERE key = 'brake_per_day'")  # fmt: skip
     return dsn
 
 
@@ -84,7 +96,8 @@ def counts(dsn) -> dict[str, int]:
     tables = ("accounts", "contributions", "sessions", "osm_write", "osm_publications",
               "hidden_cameras", "cameras", "meta", "admin_log", "site_settings",
               "site_counters_hour", "site_counters", "site_counters_month",
-              "registre_reports")  # fmt: skip
+              "registre_reports", "contribution_events", "live_fields",
+              "site_thresholds")  # fmt: skip
     return {t: int(sql(dsn, f"SELECT count(*) FROM {t}")[0][0]) for t in tables}
 
 
@@ -93,14 +106,15 @@ def counts(dsn) -> dict[str, int]:
                                          "hidden_cameras", "admin_log",
                                          "site_settings", "site_counters_hour",
                                          "site_counters", "site_counters_month",
-                                         "registre_reports")])  # fmt: skip
+                                         "registre_reports", "contribution_events",
+                                         "live_fields", "site_thresholds")])  # fmt: skip
 def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, tmp_path, tables):
     sql(in_service, "UPDATE meta SET buildings_sha256 = 'abc'")  # its buildings: not dumped
     path = dump(in_service, tmp_path / "copy.dump", *tables)
     target = fresh(pg_dsn, "restored")
     out = restore(path, target)
     assert out.returncode == 0, out.stderr
-    assert "dump at 027_registre_recherche" in out.stdout
+    assert "dump at 028_lifecycle" in out.stdout
     assert counts(target) == {**counts(in_service), "sessions": 0, "cameras": 0}
     # The dump's settings, not the ones 020 and 022 seed; the journal numbers on after its
     # last.
@@ -116,6 +130,12 @@ def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, 
         in_service, "SELECT state, reason FROM osm_publications ORDER BY 1, 2")  # fmt: skip
     assert sql(target, "INSERT INTO admin_log (actor, action) VALUES ('ana', 'cut')"
                        " RETURNING seq")[0] == ["8"]  # fmt: skip
+    # 028: the dump's threshold; the published order and the events number on after theirs.
+    assert sql(target, "SELECT value FROM site_thresholds WHERE key = 'brake_per_day'") == [["30"]]
+    assert sql(target, "SELECT nextval('contributions_published_seq') > max(published_seq)"
+                       " FROM contributions") == [["t"]]  # fmt: skip
+    assert sql(target, "SELECT nextval('contribution_events_seq_seq') > max(seq)"
+                       " FROM contribution_events") == [["t"]]  # fmt: skip
     # The region for `lacarte contrib export`; the buildings loaded by the next deploy.
     assert sql(target, "SELECT region, buildings_sha256 IS NULL FROM meta") == [["ci", "t"]]
     # Owners and grants as the migrations make them, whoever owned the dumped tables.
@@ -144,7 +164,7 @@ def test_a_dump_at_013_restores_and_migrates(pg_dsn, pg_loaded, tmp_path):
     accounts = sql(target, "SELECT pseudonym, test FROM accounts ORDER BY 1")
     assert accounts == [["ivo", "t"], ["joe", "f"]]
     last = sql(target, "SELECT max(version) FROM schema_migrations")
-    assert last == [["027_registre_recherche"]]
+    assert last == [["028_lifecycle"]]
 
 
 def test_a_dump_at_019_restores_its_reviewers_as_administrators(pg_dsn, pg_loaded, tmp_path):
