@@ -1,0 +1,33 @@
+/* Surveillance Go's faces, served by the site (theme/fonts, README there; cut by
+   web/scripts/fonts.sh): JetBrains Mono 400 and 700 for the content (--font-text), VT323 for
+   what commands and every figure (--font-display). VT323 draws small on its em: the boards
+   enlarge it by 125 % (size-adjust), so that its 20 px stands beside JetBrains Mono's 13 px.
+   « VT323 SVG » is the same file without the adjustment, for the drawings' SVG <text>
+   (--font-svg; the boards' « PXT »). A glyph VT323 lacks (arrows, ✕, ▾…) falls back to
+   JetBrains Mono through the tokens' stacks; ↻ ⋯ ○ are in neither file. Loading as on the
+   boards: VT323 blocks (no fallback text at another size that would jump), JetBrains Mono
+   the browser's default. */
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono-400.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono-700.woff2") format("woff2");
+  font-weight: 700;
+}
+@font-face {
+  font-family: VT323;
+  src: url("../fonts/vt323.woff2") format("woff2");
+  font-weight: 400;
+  size-adjust: 125%;
+  font-display: block;
+}
+@font-face {
+  font-family: "VT323 SVG";
+  src: url("../fonts/vt323.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}

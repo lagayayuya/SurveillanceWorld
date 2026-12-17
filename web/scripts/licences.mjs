@@ -5,7 +5,7 @@
 // earcut, pbf…: their source maps name them). Each with its licence's full text, read from
 // the package (LICENSE, LICENCE, COPYING), else from web/licences/ (a package published
 // without one: its upstream text, the URL in the file's first line). Then what is served
-// beside the code: the punk fonts (theme/fonts) and the basemap's glyphs and icons
+// beside the code: the themes' fonts (theme/fonts) and the basemap's glyphs and icons
 // (fetch-assets.sh, Protomaps' basemaps-assets). A package with no text found stops the
 // build: nothing ships without its notice. Its header and section titles are fr.json's
 // (`legal.licences.*`), as the page's.
@@ -25,6 +25,13 @@ const ASSETS = [
     what: "fonts",
     licence: "Apache-2.0",
     file: "src/theme/fonts/LICENSE-SpecialElite.txt",
+  },
+  { name: "VT323", what: "fonts", licence: "OFL-1.1", file: "src/theme/fonts/OFL-VT323.txt" },
+  {
+    name: "JetBrains Mono",
+    what: "fonts",
+    licence: "OFL-1.1",
+    file: "src/theme/fonts/OFL-JetBrainsMono.txt",
   },
   {
     name: "Noto Sans (protomaps/basemaps-assets fonts/)",
