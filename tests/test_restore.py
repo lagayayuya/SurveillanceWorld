@@ -152,6 +152,24 @@ def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, 
     assert again.returncode == 1 and "not fresh" in again.stderr
 
 
+def test_a_whole_dump_restores_without_the_tables_a_deploy_loads(pg_dsn, in_service, tmp_path):
+    """After a deploy the database also holds cameras_prev, meta_prev and buildings_prev (one
+    build back, db/load.sh): no migration makes them, a whole dump carries them."""
+    for t in ("cameras", "meta", "buildings"):
+        sql(in_service, f"CREATE TABLE {t}_prev AS SELECT * FROM {t}")
+    try:
+        path = dump(in_service, tmp_path / "whole.dump")
+    finally:
+        for t in ("cameras", "meta", "buildings"):
+            sql(in_service, f"DROP TABLE {t}_prev")
+    target = fresh(pg_dsn, "restored_whole")
+    out = restore(path, target)
+    assert out.returncode == 0, out.stderr
+    assert "cameras_prev" not in out.stdout and "meta_prev" not in out.stdout
+    assert counts(target) == {**counts(in_service), "sessions": 0, "cameras": 0}
+    assert sql(target, "SELECT to_regclass('cameras_prev') IS NULL") == [["t"]]
+
+
 def test_a_dump_at_013_restores_and_migrates(pg_dsn, pg_loaded, tmp_path):
     old = at_013(pg_dsn, "restore_013")
     sql(old, "INSERT INTO test_authors VALUES ('ivo')")

@@ -39,10 +39,16 @@ MIGRATE_UNTIL="$version" "$here/migrate.sh" ${dsn:+"$dsn"}
 
 # Its rows: every table's but the cameras', buildings', sessions' and the migrations' list; the
 # tables others point at first (accounts, then contributions), each table whole in one COPY.
+# Only the tables the migrations made: a whole dump also holds what the deploys load beside
+# them (cameras_prev, meta_prev, buildings_prev, one build back: db/load.sh), which the next
+# deploy makes again.
 list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
+known="$("${psql[@]}" -At -c "SELECT string_agg(tablename, ' ') FROM pg_tables
+  WHERE schemaname = 'public'")"
 pg_restore -l "$dump" |
-  awk '$4 == "TABLE" && $5 == "DATA" && $6 == "public" &&
+  awk -v known="$known" 'BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) made[k[i]] = 1 }
+       $4 == "TABLE" && $5 == "DATA" && $6 == "public" && ($7 in made) &&
        $7 !~ /^(buildings|cameras|sessions|schema_migrations|spatial_ref_sys)$/ {
          print ($7 == "accounts" ? 0 : $7 == "contributions" ? 1 : 2) "\t" $0 }' |
   sort -s -t "$(printf '\t')" -k1,1n | cut -f2- >"$list"
