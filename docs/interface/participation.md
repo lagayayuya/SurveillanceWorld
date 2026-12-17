@@ -120,6 +120,48 @@ Journeys (« Toujours là ? », add, « Modifier »), the send queue and the rev
   sheet has them (lot U2; `src/profile/cameras.ts` backLink, theme/punk/sheet.css
   `.has-return`).
 
+### Surveillance Go: the lifecycle and the living layer (2026-12-17, migration 028)
+
+The API's core only; the interface that uses it comes with the new screens. The mode is the
+API's (rules/participation.yaml `validation: live`, read by `lacarte.api.lifecycle.mode()`;
+the tiles' meta.json does not carry it). The interface above still runs on it.
+
+- Received (`POST /api/contributions`): an add or a change is `published` at once, its day
+  and publication number written by the database (published_on, published_seq); a
+  deletion signal stays `pending` for the team — « Je ne la trouve pas » (`verify`
+  `not_found`) and the explicit request (`kind: "remove"`, stored as one with
+  `payload.request: "remove"`); an opinion stays `pending`. New: `kind: "name"` (after a
+  published change of one's own on the camera) and an add's `name`; both `live` only (422
+  `live_only` otherwise). The tier's rights answer 403 `tier_rename`, `tier_move_other`
+  (not one's own add), `tier_request_removal`, and `rename_needs_change`; the brake 429
+  `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50) or
+  `daily_limit` (the team's, per account). `prior` keeps what a change replaced.
+- Undone, never deleted: `POST /api/contributions/undo` and `/restore` {uuid: a
+  contribution or a send}, its author, any time (« Rétablir » only what she undid). The
+  team, under `/api/review/suivi/` (reviewers and administrators): `pending` {uuid,
+  decision: publish | refuse} for the old queue's rows (with their send, or an add with
+  its author's answers), `removal` {camera, decision: grant | refuse}, `undo` {uuids, why:
+  team | account_sweep | alert}, `restore` {uuids}; journalled `publish`, `refuse`,
+  `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
+- The effective state (`lacarte.api.state`): the build's camera, or a published add, with
+  every published change applied in publication order; six lines (position, shape, owner,
+  height, direction, tilt) each `surveyed`, `assumed`, `empty` or `offered` (a kind with no
+  direction or tilt to ask), « relevés » n/6. Its field is computed when a change is
+  published, undone or restored (`live_fields`), never on read.
+- Read by everyone, signed in or not, `no-store`: `GET /api/camera?camera=` (the state, the
+  stored field when it differs from the tiles', the game's extras, the history; 404 unknown
+  or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=`
+  (bounded as /api/proposals: the added, moved, reshaped and removed cameras of a view,
+  with their field). The history: each published, undone or accepted change with what it
+  replaced, each undo and « Rétablir » (by the team or by its author), each refused
+  deletion (« conservée »), the OSM fact last; days only; the author's pseudonym only when
+  she signs, else anonymous, counted.
+- Nothing published without review leaves for OSM (the selection keeps every row that was
+  ever published) or for the build (db/export_contributions.sql reads accepted rows only).
+- Old client: `/api/proposals` shows a published move or add (`s: "published"`), never an
+  undone one; « Vos contributions » says « publiée », « annulée »; « Retirer » answers 409
+  on a published row (« Annuler » replaces it).
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Participation (lot 3.4)
