@@ -73,10 +73,13 @@ review:
 # position. [TO ADJUST]
 proposals_min_zoom: 13
 
-# Who validates a contribution: `review` (the prototype) — the review account alone, in
-# /revue and in the camera sheet; other contributors' agreement is counted and shown as a
-# signal. `peer` (for the launch) — another author's agreement validates.
-validation: review
+# Who validates a contribution: `live` (Surveillance Go, migration 028) — an add or a
+# change is published on receipt and the team undoes it afterwards; a deletion stays a
+# request the team grants or refuses (lacarte.api.lifecycle). `review` (the prototype) — the
+# review account alone, in /revue and in the camera sheet; other contributors' agreement is
+# counted and shown as a signal. `peer` — another author's agreement validates. Read by the
+# API alone: the tiles' meta.json does not carry it, the build id does not depend on it.
+validation: live
 
 confirm:
   # Two moves of the same camera by distinct authors confirm each other within this

@@ -66,12 +66,15 @@ from lacarte import buildings, direction, participation
 from lacarte.api import (
     auth,
     confirm,
+    game,
     leaderboard,
+    lifecycle,
     live,
     osm,
     publish,
     registre,
     retention,
+    state,
     stats,
     sync,
 )
@@ -514,7 +517,18 @@ def requested_point(conn, cam: live.Camera, lon: float, lat: float) -> tuple[flo
 
 
 def get_camera(conn, camera_id: str) -> live.Camera:
-    """A camera of the served build, or an added camera no build has applied yet."""
+    """A camera of the served build, or an added camera no build has applied yet. In `live`
+    mode (migration 028), the camera as its effective state draws it (lacarte.api.state:
+    moved and answered by its published changes; an added camera once its add is
+    published), 410 removed once its deletion is granted; else (an add still pending from
+    before 028, a hidden camera) as in `review` mode."""
+    st = state.effective(conn, camera_id) if lifecycle.mode() == "live" else None
+    if st is not None:
+        if st["removed"]:
+            fail(410, "removed")
+        cam = state.effective_camera(conn, st)
+        if cam is not None:
+            return cam
     cam = live.camera(conn, camera_id)
     if cam is None and participation.is_added(camera_id):
         cam = pending_add(conn, camera_id)
@@ -567,7 +581,7 @@ def add_answers(conn, add_uuid: str, add_author: str) -> dict:
     rows = conn.execute(
         "SELECT kind, answer, direction_deg, operator_name, dome_count FROM contributions"
         " WHERE target = %s AND kind IN ('shape', 'direction', 'height', 'tilt', 'operator')"
-        " AND status NOT IN ('rejected', 'withdrawn')"
+        " AND status NOT IN ('rejected', 'withdrawn', 'undone')"
         " AND coalesce(answer, '') NOT IN ('unknown', 'not_visible')"
         " ORDER BY kind, status = 'validated' DESC, day DESC, coalesce(author_id = %s, false)"
         " DESC, uuid",
@@ -588,7 +602,7 @@ def answered_add_bands(conn, camera_id: str) -> dict | None:
     row = conn.execute(
         "SELECT uuid::text, author_id::text FROM contributions WHERE kind = 'add'"
         " AND camera_id = %s"
-        " AND status NOT IN ('rejected', 'withdrawn')",
+        " AND status NOT IN ('rejected', 'withdrawn', 'undone')",
         (camera_id,),
     ).fetchone()
     if row is None or live.camera(conn, camera_id) is not None:
@@ -883,11 +897,13 @@ class Common(Base):
 
 
 class AddIn(Base, Placement):
-    """ "Ajouter une caméra": the camera's id follows from the uuid (participation.added_id)."""
+    """ "Ajouter une caméra": the camera's id follows from the uuid (participation.added_id).
+    `name` (Surveillance Go): the name chosen at creation, kept in the add's payload."""
 
     kind: Literal["add"]
     lon: float
     lat: float
+    name: str | None = Field(default=None, max_length=120)
 
 
 class VerifyIn(Common):
@@ -899,6 +915,23 @@ class MoveIn(Common, Placement):
     kind: Literal["move"]
     lon: float
     lat: float
+
+
+class NameIn(Common):
+    """A camera's name (Surveillance Go, `live` mode only): `answer`, checked by game.
+    checked_name; after a published change of the author's on the camera, with the tier's
+    right (lifecycle.gate)."""
+
+    kind: Literal["name"]
+    answer: str = Field(max_length=120)
+
+
+class RemoveIn(Common):
+    """The explicit deletion request (`live` mode only, the tier's right): stored as a
+    `verify` `not_found` with `payload.request = remove` (migration 028), pending for the
+    team."""
+
+    kind: Literal["remove"]
 
 
 class OpinionIn(Common):
@@ -993,7 +1026,17 @@ class TiltIn(Journey):
 
 
 ContributionIn = Annotated[
-    VerifyIn | MoveIn | OpinionIn | ShapeIn | DirectionIn | OperatorIn | AddIn | HeightIn | TiltIn,
+    VerifyIn
+    | MoveIn
+    | OpinionIn
+    | ShapeIn
+    | DirectionIn
+    | OperatorIn
+    | AddIn
+    | HeightIn
+    | TiltIn
+    | NameIn
+    | RemoveIn,
     Field(discriminator="kind"),
 ]
 
@@ -1124,7 +1167,15 @@ BATCH_KINDS = ("move", "shape", "direction", "height", "tilt", "operator")
 # 2026-10-12): left out of the digest when absent, so that a phone's contribution queued
 # before this release and sent after it is still the same body. The gesture's duration
 # (lot 4: no longer sent) likewise, the other way: a body that has it keeps its digest.
-LATER_FIELDS = ("batch", "from_lon", "from_lat", "operator_proposed", "duration_ms", "dome_count")
+LATER_FIELDS = (
+    "batch",
+    "from_lon",
+    "from_lat",
+    "operator_proposed",
+    "duration_ms",
+    "dome_count",
+    "name",
+)
 
 
 def body_digest(body: BaseModel) -> str:
@@ -1196,7 +1247,8 @@ def batch_field(conn, batch: str) -> dict | None:
     class the rules do not have). None when nothing is left or the camera is not served."""
     rows = conn.execute(
         "SELECT camera_id, kind, answer, direction_deg, ST_X(geom), ST_Y(geom)"
-        " FROM contributions WHERE batch = %s AND status NOT IN ('rejected', 'withdrawn')"
+        " FROM contributions WHERE batch = %s"
+        " AND status NOT IN ('rejected', 'withdrawn', 'undone')"
         " AND coalesce(answer, '') NOT IN ('unknown', 'not_visible')",
         (batch,),
     ).fetchall()
@@ -1223,8 +1275,17 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     """Idempotent on the uuid: the same uuid with the same body is a no-op (200), with
     another body or author a conflict (409). {uuid, status, new}, and `osm: "will_publish"`
     when it will leave for OSM in her name once accepted, or `osm: "kept"` with
-    `osm_reason` when a rule keeps it on Surveillance World (osm_outlook)."""
+    `osm_reason` when a rule keeps it on Surveillance World (osm_outlook). In `live` mode
+    (lifecycle, migration 028): published at once but a deletion signal (pending), behind
+    the tier's rights (403 tier_*) and the brake (429 brake, daily_limit), with what it
+    replaces (`prior`) and its worth (`points`); a published change of the field stores the
+    living layer's (state.store_field). `name` and `remove` exist in `live` mode only (422
+    live_only)."""
     uid = v4(body.uuid)
+    live_mode = lifecycle.mode() == "live"
+    if body.kind in ("name", "remove") and not live_mode:
+        fail(422, "live_only")
+    kind = "verify" if body.kind == "remove" else body.kind
     today = date.today()
     if not FIRST_DAY <= body.day <= today + timedelta(days=1):
         fail(422, "day")
@@ -1276,7 +1337,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             if body.kind != "add":
                 add = add_of(conn, cam.camera_id)
                 target = add[0]
-                if row is None and body.kind in ("verify", "move"):
+                if row is None and body.kind in ("verify", "move") and not live_mode:
                     fail(422, "add_pending")  # before a build: "Ce n'est pas ça"
         elif row is None or row[0] is None:
             fail(503, "tags_unavailable")  # tables loaded before migration 006
@@ -1295,6 +1356,13 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                 "near": nearby_cameras(conn, x, y, camera_id),
                 **moved,
             })  # fmt: skip
+            if body.name is not None:
+                payload["name"] = game.checked_name(body.name) or fail(422, "name")
+        elif body.kind == "name":
+            x, y, answer = cam.x, cam.y, game.checked_name(body.answer) or fail(422, "name")
+        elif body.kind == "remove":
+            x, y, answer = cam.x, cam.y, "not_found"
+            payload["request"] = "remove"
         elif body.kind in ("verify", "shape"):
             x, y, answer = cam.x, cam.y, body.answer
         elif body.kind == "direction":
@@ -1348,19 +1416,35 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             for legacy in ("under_arcade", "mount_observed"):
                 if getattr(body, legacy) is not None:
                     payload[legacy] = getattr(body, legacy)
+        status, prior, points = "pending", None, None
+        if live_mode:
+            lifecycle.gate(conn, who.id, body.kind, camera_id)
+            lifecycle.brake(conn, who.id)
+            status = lifecycle.receipt(kind, answer)
+            if kind != "add":
+                prior = state.prior(state.effective(conn, camera_id), kind)
+            points = game.award(conn, {
+                "uuid": uid, "kind": kind, "camera_id": camera_id, "answer": answer,
+                "status": status, "author_id": who.id, "on_site": body.on_site,
+                "prior": prior, "request": payload.get("request"),
+            })  # fmt: skip
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
             " osm_timestamp, build_id, author_id, day, on_site, answer, target, geom,"
             " payload, body_sha256, direction_deg, operator_name, osm_tags, batch,"
-            " operator_proposed, sync_chosen, dome_count) VALUES (%s, %s, %s, %s, %s, %s, %s,"
-            " %s, %s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s, %s, %s, %s,"
-            " %s, %s, %s, %s, %s)",
-            (uid, body.kind, camera_id, cam.osm_type, cam.osm_id, cam.osm_version,
+            " operator_proposed, sync_chosen, dome_count, status, prior, points) VALUES (%s,"
+            " %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " %s, %s)",
+            (uid, kind, camera_id, cam.osm_type, cam.osm_id, cam.osm_version,
              cam.osm_timestamp, body.build_id, who.id, body.day, body.on_site,
              answer, target, x, y, json.dumps(payload), digest, direction_deg, operator_name,
              json.dumps(tags), batch, proposed, sync_chosen(conn, who.id),
-             getattr(body, "dome_count", None)),
+             getattr(body, "dome_count", None), status,
+             None if prior is None else json.dumps(prior), points),
         )  # fmt: skip
+        if status == "published" and kind in state.GEOMETRY_KINDS:
+            state.store_field(conn, camera_id)
         recompute(conn, camera_id)
         status = conn.execute(
             "SELECT status FROM contributions WHERE uuid = %s", (uid,)
@@ -1400,9 +1484,11 @@ def osm_outlook(conn, account_id: str, uid: str) -> dict:
         " AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)"
         " AND NOT EXISTS (SELECT FROM contributions h WHERE h.camera_id = c.camera_id"
         "   AND h.kind = 'operator' AND h.answer = 'household'"
-        "   AND h.status NOT IN ('rejected', 'withdrawn'))"
+        "   AND h.status NOT IN ('rejected', 'withdrawn', 'undone'))"
         " FROM contributions c JOIN osm_write w ON w.account_id = c.author_id"
         " WHERE c.uuid = %s AND c.author_id = %s AND w.server = %s AND w.token IS NOT NULL"
+        # Published without review (migration 028): never leaves (publish.selection).
+        " AND c.published_on IS NULL"
         " AND coalesce(w.last_error, '') <> 'blocked'",
         (["w", "r"] if server.name == "live" else ["n", "w", "r"], uid, account_id, server.name),
     ).fetchone()
@@ -1508,7 +1594,7 @@ def nearby_cameras(conn, x: float, y: float, camera_id: str) -> list[str]:
         "SELECT camera_id FROM cameras"
         " WHERE ST_DWithin(geom, ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s)"
         " UNION SELECT camera_id FROM contributions"
-        " WHERE kind = 'add' AND status NOT IN ('rejected', 'withdrawn')"
+        " WHERE kind = 'add' AND status NOT IN ('rejected', 'withdrawn', 'undone')"
         " AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s)",
         (x, y, near, x, y, near),
     ).fetchall()
@@ -1593,8 +1679,8 @@ SELECT c.uuid::text, c.camera_id, c.kind, c.answer, c.status, to_char(c.day, 'YY
        c.payload->'position', (c.payload->>'move_m')::float, {bands}, c.on_site IS TRUE,
        c.batch::text
 FROM contributions c LEFT JOIN cameras k ON k.camera_id = c.camera_id
-WHERE (c.status IN ('pending', 'validated') OR ({conflicts} AND c.kind = 'add'
-                                                AND c.status = 'conflict'))
+WHERE (c.status IN ('pending', 'validated', 'published')
+       OR ({conflicts} AND c.kind = 'add' AND c.status = 'conflict'))
   AND (c.kind IN ('move', 'add') OR (c.kind = 'verify' AND c.answer = 'not_found'))
   AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
   AND {where}
@@ -1663,7 +1749,7 @@ def proposals(
         mine = {t: (k, u) for t, k, u in conn.execute(
             "SELECT target::text, kind, uuid::text FROM contributions"
             " WHERE author_id = %s AND target IS NOT NULL"
-            " AND status NOT IN ('rejected', 'withdrawn') AND camera_id = ANY(%s)",
+            " AND status NOT IN ('rejected', 'withdrawn', 'undone') AND camera_id = ANY(%s)",
             (who.id, cams),
         ).fetchall()} if who is not None else {}  # fmt: skip
     features = []
@@ -1834,6 +1920,10 @@ def collection_state(kind: str, answer: str | None, status: str, published: bool
         return "refused"
     if status in ("pending", "conflict"):
         return "pending"
+    if status == "undone":
+        return None  # undone (migration 028): no longer a change of hers on the map
+    if status == "published":
+        return "validated"  # published at once (028): on the living layer, not yet a build's
     if published:
         return "osm"
     return "map" if status == "applied" else "validated"
@@ -2935,12 +3025,13 @@ BLANK_SQL = (
 OPINIONS = ("agree", "disagree")
 # Statuses of a proposal still open to opinions and shown on the map: not yet applied by a
 # build, not rejected (applied, superseded and conflict are written by the deploy).
-OPEN = ("pending", "validated")
+OPEN = ("pending", "validated", "published")
 # Statuses after which nothing is said of a contribution any more: rejected by the review,
 # withdrawn by its author (migration 008).
 CLOSED = confirm.CLOSED
 STATUSES = (
     "pending", "validated", "rejected", "applied", "superseded", "conflict", "withdrawn",
+    "published", "undone",
 )  # fmt: skip
 
 
@@ -3771,9 +3862,10 @@ def review_stats():
 ADMIN_ACTIONS = (
     "decide", "undo", "on_site", "role", "disable", "enable", "cut", "reset", "delete",
     "export_account", "export_csv", "suspend", "hide", "unhide", "setting", "signin_refused",
-    "registre_accept", "registre_refuse",
+    "registre_accept", "registre_refuse", "publish", "refuse", "revert", "restore",
 )  # fmt: skip
-DECISION_ACTIONS = ("decide", "undo", "on_site")  # on a contribution: its camera
+# On a contribution: its camera. Migration 028's: the team's lifecycle (lacarte.api.lifecycle).
+DECISION_ACTIONS = ("decide", "undo", "on_site", "publish", "refuse", "revert", "restore")
 # A decision on a report of the register (migration 026, lacarte.api.registre): `target` is
 # the document's id. « Décisions » in the journal, with those on contributions.
 REGISTRE_ACTIONS = ("registre_accept", "registre_refuse")
@@ -4418,3 +4510,8 @@ def review_setting(body: SettingIn, who: Annotated[Account, Depends(reauthed)]):
 # --- the register's reports (lot R1b « Signaler une erreur », lacarte.api.registre) --------
 
 registre.install(sys.modules[__name__])
+
+# --- Surveillance Go's lifecycle and living layer (migration 028) --------------------------
+
+lifecycle.install(sys.modules[__name__])
+state.install(sys.modules[__name__])

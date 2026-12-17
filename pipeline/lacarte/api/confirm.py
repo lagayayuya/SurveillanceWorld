@@ -34,11 +34,12 @@ from dataclasses import dataclass
 PROPOSAL_ANSWERS = ("not_found",)
 D2_KINDS = ("shape", "direction", "operator", "height", "tilt")  # height, tilt: phase D3
 NO_ANSWER = ("unknown", "not_visible")  # "Je ne sais pas", "Je ne vois pas"
-# Statuses peer mode never changes: rejected, and those the deploy writes (migration 005).
 # Statuses after which a contribution says nothing any more (rejected; withdrawn by its
-# author, migration 008).
-CLOSED = ("rejected", "withdrawn")
-SETTLED = (*CLOSED, "applied", "superseded", "conflict")
+# author, migration 008; undone, migration 028).
+CLOSED = ("rejected", "withdrawn", "undone")
+# Statuses peer mode never changes: those, the deploy's (migration 005), and published
+# (migration 028: published at once, only undone afterwards).
+SETTLED = (*CLOSED, "applied", "superseded", "conflict", "published")
 
 
 @dataclass(frozen=True)

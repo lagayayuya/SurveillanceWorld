@@ -27,6 +27,9 @@ LISTED = {
     ("POST", "/api/osm/signup"),
     # Lot R1b: the register's « Signaler une erreur ».
     ("POST", "/api/registre/signalement"),
+    # Surveillance Go (migration 028): the author's « Annuler » and « Rétablir », as the
+    # withdrawal.
+    ("POST", "/api/contributions/undo"), ("POST", "/api/contributions/restore"),
 }  # fmt: skip
 
 

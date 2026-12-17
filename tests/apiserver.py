@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import pgcluster  # noqa: E402
 import uvicorn  # noqa: E402
 
-from lacarte import db, regions  # noqa: E402
+from lacarte import db, participation, regions  # noqa: E402
 
 # Every account the bench signs in as (the states' catalogue, the seed, the smokes, `make
 # try`), and their one password: fictitious, a throwaway database's (web/bench/session.mjs).
@@ -149,7 +149,16 @@ def main() -> None:
         type=Path,
         help="the register's search rows to load (data/registre/recherche.tsv.gz, lot R3)",
     )
+    p.add_argument(
+        "--validation",
+        default="review",
+        choices=("review", "peer", "live"),
+        help="the API's mode (rules/participation.yaml says live): the benches were written"
+        " for review, contributions pending on receipt",
+    )
     args = p.parse_args()
+    pinned_rules = {**participation.rules(), "validation": args.validation}
+    participation.rules = lambda: pinned_rules
     region = regions.load(args.region)
     with pgcluster.database() as dsn:
         db.migrate(dsn)

@@ -87,7 +87,8 @@ def signed(token: str, **extra) -> dict:
 PUBLIC = {("GET", "/api/proposals"), ("GET", "/api/config"), ("POST", "/api/session"),
           ("DELETE", "/api/session"), ("POST", "/api/review/session"),
           ("POST", "/api/hit"), ("GET", "/api/history"),
-          ("POST", "/api/registre/signalement"), ("GET", "/api/registre/recherche")}  # fmt: skip
+          ("POST", "/api/registre/signalement"), ("GET", "/api/registre/recherche"),
+          ("GET", "/api/camera"), ("GET", "/api/camera/history"), ("GET", "/api/live")}  # fmt: skip
 PRIVILEGED = {"error": "privileged"}
 
 

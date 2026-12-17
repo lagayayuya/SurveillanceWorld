@@ -18,7 +18,7 @@ export type Me = {
   /** "YYYY-MM": the month the account was made. */
   since: string;
   leaderboard: boolean;
-  validation: "review" | "peer";
+  validation: "review" | "peer" | "live";
   /** Linked to an OpenStreetMap account (OSM lot 1; an older API says nothing: not linked). */
   osm?: boolean;
   /** Has a password (an account made with OpenStreetMap may have none; an older API says

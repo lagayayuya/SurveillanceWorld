@@ -1,3 +1,4 @@
+import contextlib
 import dataclasses
 import os
 import tempfile
@@ -25,6 +26,37 @@ os.environ["RETENTION_THREAD"] = "off"
 # The register's preview images, drawn once for the whole run: every test that builds the
 # extract shows the same ones (apercu.py, kept by fingerprint).
 os.environ["LACARTE_REGISTRE_APERCUS"] = tempfile.mkdtemp(prefix="lacarte-test-apercus-")
+
+
+@contextlib.contextmanager
+def validation(mode: str):
+    """The API's validation mode (rules/participation.yaml `validation`, read through
+    participation.rules) set to `mode` while inside."""
+    from lacarte import participation
+
+    before = participation.rules
+    pinned_rules = {**before(), "validation": mode}
+    participation.rules = lambda: pinned_rules
+    try:
+        yield
+    finally:
+        participation.rules = before
+
+
+@pytest.fixture(scope="session", autouse=True)
+def review_mode():
+    """The suite written before Surveillance Go (migration 028) pins the review flow:
+    contributions pending on receipt. The product's mode is `live` (rules/participation.yaml);
+    its tests ask for it with the `live_mode` fixture."""
+    with validation("review"):
+        yield
+
+
+@pytest.fixture(scope="module")
+def live_mode(review_mode):
+    """`live` mode for a whole module (its module fixtures ask for it first)."""
+    with validation("live"):
+        yield
 
 
 @dataclasses.dataclass(frozen=True)
