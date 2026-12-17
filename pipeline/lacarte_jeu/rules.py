@@ -38,9 +38,8 @@ def load_yaml(name: str, rules_dir: Path = RULES_DIR) -> dict:
 def check_game(g: dict) -> dict:
     """Raise RulesError unless rules/game.yaml holds what the functions need."""
     _check(tuple(g["infos"]["order"]) == INFOS, "infos.order")
-    for kind, infos in g["offered"]["kinds"].items():
-        _check(kind in g["rarity"]["kinds"]["values"], f"offered kind {kind}")
-        _check(set(infos) <= set(INFOS), f"offered infos of {kind}")
+    undecided = g["offered"]["undecided_kinds"]
+    _check(set(undecided) <= set(g["rarity"]["kinds"]["values"]), "offered.undecided_kinds")
     for key in ("empty", "surveyed", "offered", "still_there"):
         _check(isinstance(g["points"][key]["value"], int), f"points.{key}")
     _check(g["points"]["rounding"]["value"] == "half_up", "points.rounding")
@@ -92,6 +91,41 @@ def names() -> dict:
     return check_names(load_yaml("names.yaml"), game()["rarity"]["kinds"]["values"])
 
 
+def offered_by_kind(
+    g: dict | None = None, direction: dict | None = None, questions: dict | None = None
+) -> dict[str, list[str]]:
+    """Per kind, the lines it never asks (rules/game.yaml `offered`), in the infos' order:
+    as web/src/participate/questions.ts editorParts applies the question rules, read from
+    rules/direction.yaml (`unknown_direction.kinds`: the kinds asked a direction) and
+    rules/questions.yaml (`height.modify_excludes`: never a height; `tilt.kinds`: a tilt,
+    when a height is asked). An undecided kind (the unknown shape) offers nothing."""
+    g = g or game()
+    direction = direction or load_yaml("direction.yaml")
+    questions = questions or load_yaml("questions.yaml")
+    asks_direction = set(direction["unknown_direction"]["kinds"])
+    no_height = set(questions["height"]["modify_excludes"])
+    tilt_kinds = set(questions["tilt"]["kinds"])
+    out = {}
+    for kind in g["rarity"]["kinds"]["values"]:
+        if kind in g["offered"]["undecided_kinds"]:
+            out[kind] = []
+            continue
+        asked = {"position", "shape", "owner"}
+        if kind in asks_direction:
+            asked.add("direction")
+        if kind not in no_height:
+            asked.add("height")
+            if kind in tilt_kinds:
+                asked.add("tilt")
+        out[kind] = [i for i in INFOS if i not in asked]
+    return out
+
+
+@cache
+def offered() -> dict[str, list[str]]:
+    return offered_by_kind()
+
+
 def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any]:
     """What the browser's functions read (web/src/go/game/rules.ts): the values, no
     rationale. Written as web/src/go/game/rules.json by `lacarte-jeu rules-json`."""
@@ -100,7 +134,7 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
     r = g["rarity"]
     return {
         "infos": list(g["infos"]["order"]),
-        "offered": {k: list(v) for k, v in g["offered"]["kinds"].items()},
+        "offered": offered_by_kind(g),
         "points": {
             k: g["points"][k]["value"] for k in ("empty", "surveyed", "offered", "still_there")
         },
@@ -144,7 +178,6 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
             "others": list(n["validation"]["others"]),
             "whitespace": [list(x) for x in n["validation"]["whitespace"]],
             "first_names": list(n["first_names"]["values"]),
-            "civilities": list(n["civilities"]["values"]),
         },
     }
 

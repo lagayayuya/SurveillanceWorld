@@ -4,7 +4,7 @@ rarity multiplier, rounded half up. web/src/go/game/points.ts is the same."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from lacarte_jeu import rarity, rules
@@ -27,11 +27,12 @@ def known_from_tile(props: Mapping[str, Any]) -> dict[str, bool]:
 
 
 def line_states(kind: str, known: Mapping[str, bool], new: bool = False) -> dict[str, str]:
-    """Each information's line, in the rules' order: offered for the kind's offered
-    informations (a multi-dome's direction and tilt), surveyed when `known` says so, else
-    empty (an assumed value is not known). The position is surveyed on a mapped camera;
-    on a camera being added (`new`) every line but the offered ones is empty."""
-    offered = set(rules.game()["offered"]["kinds"].get(kind, []))
+    """Each information's line, in the rules' order: offered for the lines the kind never
+    asks (rules.offered: a multi-dome's direction and tilt…), surveyed when `known` says
+    so, else empty (an assumed value is not known). The position is surveyed on a mapped
+    camera; on a camera being added (`new`) every line but the offered ones is empty. A
+    kind outside the rules offers nothing."""
+    offered = set(rules.offered().get(kind, []))
     out = {}
     for info in rules.game()["infos"]["order"]:
         if info in offered:
@@ -64,6 +65,37 @@ def line_points(state: str, step: str) -> int:
 def still_there_points(step: str) -> int:
     """What « toujours là ? » answered is worth on a camera of this rarity."""
     return multiply(rules.game()["points"]["still_there"]["value"], step)
+
+
+def contribution_points(
+    old_kind: str,
+    new_kind: str,
+    known: Mapping[str, bool],
+    answered: Iterable[str],
+    step: str,
+    *,
+    new: bool = False,
+) -> dict[str, int]:
+    """What one contribution earns, line by line (every line, 0 included), on a camera of
+    kind `old_kind` whose surveyed lines are `known` (`new`: a camera being added), when its
+    sender answers the lines `answered` and the shape ends `new_kind` (`old_kind` when the
+    shape is not answered or unchanged). A line the new shape offers that the old one did
+    not: the empty points if it was empty, else 0 (rules/game.yaml `offered`). An answered
+    line: its points as the new shape asks it (empty 20, surveyed 5, offered 0: an offered
+    line cannot be corrected). Any other line: 0. Times the rarity `step` (the camera's as
+    shown when the contribution is sent)."""
+    before = line_states(old_kind, known, new)
+    after = line_states(new_kind, known, new)
+    answered = set(answered)
+    out = {}
+    for info, state in after.items():
+        if state == "offered" and before[info] != "offered":
+            out[info] = line_points("empty", step) if before[info] == "empty" else 0
+        elif info in answered:
+            out[info] = line_points(state, step)
+        else:
+            out[info] = 0
+    return out
 
 
 def sheet_points(states: Mapping[str, str], step: str) -> dict[str, int]:

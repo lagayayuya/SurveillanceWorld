@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { badges, earned } from "../src/go/game/badges.ts";
 import { adjectiveIndex, cameraName, checkName, fnv1a32, mix } from "../src/go/game/names.ts";
 import {
+  contributionPoints,
   knownFromTile,
   lineStates,
   linePoints,
@@ -162,6 +163,14 @@ test("points: every line state at every step, the sheets of tile properties", ()
     wrong(
       p.multiply,
       (c: Any) => multiply(c.base, c.step),
+      (c: Any) => c.points,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    wrong(
+      p.contributions,
+      (c: Any) => contributionPoints(c.old, c.new_kind, c.known, c.answered, c.step, c.new),
       (c: Any) => c.points,
     ),
     [],

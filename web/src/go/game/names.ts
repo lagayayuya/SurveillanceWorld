@@ -99,17 +99,13 @@ export type NameCheck = {
   maybePerson: boolean;
 };
 
-/** A name of two words or more whose first word is a civility, or with a word (or a part
- * of a hyphenated word) among the first names (rules/names.yaml): perhaps a person's. */
+/** A word of the name, whole and folded (« Jean-Michel » is one word), among the first names
+ * (rules/names.yaml): perhaps a person's. */
 export function maybePerson(text: string, rules: GameRules = RULES): boolean {
-  const words = fold(normalised(text, rules))
-    .split(" ")
-    .filter((w) => w);
-  if (words.length < 2) return false;
-  const civilities = new Set(rules.names.civilities.map(fold));
   const first = new Set(rules.names.first_names.map(fold));
-  if (civilities.has(words[0])) return true;
-  return words.some((w) => w.split("-").some((part) => first.has(part)));
+  return fold(normalised(text, rules))
+    .split(" ")
+    .some((w) => w !== "" && first.has(w));
 }
 
 /** A hand-written name (« 3 à 16 signes : ni lien, ni numéro, ni nom de personne »): the

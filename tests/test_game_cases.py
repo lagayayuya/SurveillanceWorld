@@ -120,8 +120,22 @@ NAMES = [
 ]
 
 
+ALERTS = ["Jean-Michel Œil", "Hydre Rose", "Michel-Ange", "Jean Michel", "Marie", "Pierre Fixe",
+          "Claire Méduse", "jean-pierre", "Sainte Vigilance", "Madame Coupole"]  # fmt: skip
+
+
+def drawable() -> list[str]:
+    """Every default name a camera can be drawn: each creature with each adjective."""
+    n = rules.names()
+    return [
+        names.capitalised(f"{c['word']} {a[0 if c['gender'] == 'm' else 1]}")
+        for c in n["creatures"]["by_kind"].values()
+        for a in n["adjectives"]["values"]
+    ]
+
+
 def check_cases() -> list[dict]:
-    return [{"text": t, **asdict(names.check_name(t))} for t in NAMES]
+    return [{"text": t, **asdict(names.check_name(t))} for t in [*NAMES, *ALERTS, *drawable()]]
 
 
 def rarity_tables() -> dict:
@@ -271,7 +285,43 @@ def points_cases() -> dict:
         for b in (0, 1, 2, 3, 5, 7, 20, 45)
         for st in STEPS
     ]
-    return {"lines": lines, "still_there": still, "sheets": sheets, "multiply": multiply}
+    return {
+        "lines": lines,
+        "still_there": still,
+        "sheets": sheets,
+        "multiply": multiply,
+        "contributions": contribution_cases(),
+    }
+
+
+def contribution_cases() -> list[dict]:
+    """Every shape change (old kind to new kind) on a few known lines, a few answers, two
+    rarities, mapped or being added; the first is board 2.9's « 1 modification +45 »."""
+    knowns = [
+        {"shape": True, "owner": True},
+        {"shape": True, "owner": True, "direction": True, "height": True},
+        {},
+        {"shape": True, "owner": True, "height": True, "direction": True, "tilt": True},
+    ]
+    answers = [["shape"], ["shape", "height", "owner"], ["shape", "tilt", "direction"]]
+    out = [{"old": "dome", "new_kind": "multidome", "known": knowns[0], "answered": ["shape"],
+            "step": "common", "new": False}]  # fmt: skip
+    for i, old in enumerate(KINDS):
+        for j, new_kind in enumerate(KINDS):
+            for k, known in enumerate(knowns):
+                answered = answers[(i + j + k) % len(answers)]
+                step = STEPS[(i + 2 * j + k) % len(STEPS)]
+                out.append({"old": old, "new_kind": new_kind, "known": known,
+                            "answered": answered, "step": step, "new": False})  # fmt: skip
+        out.append({"old": "unknown", "new_kind": old, "known": {},
+                    "answered": ["position", "shape", "owner"], "step": "common",
+                    "new": True})  # fmt: skip
+    for c in out:
+        c["points"] = points.contribution_points(
+            c["old"], c["new_kind"], c["known"], c["answered"], c["step"], new=c["new"]
+        )
+    assert sum(out[0]["points"].values()) == 45
+    return out
 
 
 def tier_cases() -> list[dict]:
@@ -345,6 +395,11 @@ def test_the_cases_cover_every_branch():
     assert {n["kind"] for n in c["names"]} >= set(KINDS)
     assert {x["reason"] for x in c["checks"]} == {None, *rules.REASONS}
     assert any(x["maybe_person"] and x["ok"] for x in c["checks"])
+    alert = {x["text"]: x["maybe_person"] for x in c["checks"]}
+    assert alert["Jean-Michel Œil"] and alert["jean-pierre"]
+    assert not any(alert[t] for t in ("Hydre Rose", "Madame Coupole", "Sainte Vigilance"))
+    assert not any(alert[t] for t in drawable()), [t for t in drawable() if alert[t]]
+    assert len(drawable()) == 8 * c["adjective_count"]
     r = c["rarity"]
     assert {x["step"] for x in r["direct"]} == set(STEPS)
     assert {x["step"] for x in r["commune"]} == set(STEPS)

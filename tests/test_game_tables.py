@@ -30,7 +30,7 @@ CAMERAS = [
     cam(5, 650_500, "unknown", "unknown", kc="default"),
     cam(6, 650_600, "dome", "public", gone=True),  # verified gone: not counted
     cam(7, 650_700, "dome", "public", is_camera=False),  # not a camera
-    # B: three unknown shapes and a LAPI of unknown owner: 5 of 24 lines, little surveyed.
+    # B: three unknown shapes, a LAPI of unknown owner (its tilt offered): 6 of 24 lines.
     cam(8, 651_100, "unknown", "unknown", kc="default"),
     cam(9, 651_200, "unknown", "unknown", kc="default"),
     cam(10, 651_300, "unknown", "unknown", kc="default"),
@@ -62,7 +62,7 @@ def test_the_tables_of_a_made_up_build(tmp_path):
     assert t["build_id"] == "ci-test-1" and t["cameras"] == 9 and t["kinds"] == KINDS
     assert t["communes"] == {
         "69381": [16, 30, 0, [3, 0, 1, 0, 0, 0, 0, 1]],
-        "69382": [5, 24, 1, [0, 0, 0, 0, 0, 1, 0, 3]],
+        "69382": [6, 24, 1, [0, 0, 0, 0, 0, 1, 0, 3]],
     }
     assert t["parents"] == {"69381": "69123"}
     assert t["pair_counts"]["dome"]["public"] == 3 and t["pairs"]["dome"]["public"] == "common"

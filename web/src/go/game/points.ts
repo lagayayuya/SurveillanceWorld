@@ -60,6 +60,32 @@ export function linePoints(state: LineState, step: Step, rules: GameRules = RULE
 export const stillTherePoints = (step: Step, rules: GameRules = RULES): number =>
   multiply(rules.points.still_there, step, rules);
 
+/** What one contribution earns, line by line (every line, 0 included): pipeline/lacarte_jeu/
+ * points.py contribution_points. `oldKind` the camera's kind, `known` its surveyed lines
+ * (`isNew`: a camera being added), `answered` the lines its sender answers, `newKind` the
+ * shape it ends with. A line the new shape offers that the old did not: the empty points if
+ * it was empty, else 0; an answered line: its points as the new shape asks it; else 0. */
+export function contributionPoints(
+  oldKind: string,
+  newKind: string,
+  known: Partial<Known>,
+  answered: readonly Info[],
+  step: Step,
+  isNew = false,
+  rules: GameRules = RULES,
+): Record<Info, number> {
+  const before = lineStates(oldKind, known, isNew, rules);
+  const after = lineStates(newKind, known, isNew, rules);
+  const out = {} as Record<Info, number>;
+  for (const info of rules.infos) {
+    const state = after[info];
+    if (state === "offered" && before[info] !== "offered")
+      out[info] = before[info] === "empty" ? linePoints("empty", step, rules) : 0;
+    else out[info] = answered.includes(info) ? linePoints(state, step, rules) : 0;
+  }
+  return out;
+}
+
 /** Every line's points as the sheet prints them, and `still_there`. */
 export function sheetPoints(
   states: Lines,

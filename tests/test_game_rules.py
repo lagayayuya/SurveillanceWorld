@@ -37,7 +37,7 @@ def test_every_entry_has_an_id_and_a_rationale(name):
     # Every top-level value but the version is, or holds, entries.
     for key in doc:
         assert key == "version" or any(p.startswith(f".{key}") for p, _ in found), key
-    expected = {"game.yaml": 25, "names.yaml": 6}[name]
+    expected = {"game.yaml": 25, "names.yaml": 5}[name]
     assert len(found) == expected
 
 
@@ -53,7 +53,7 @@ def test_the_checks_refuse_broken_rules():
         lambda g: g["rarity"]["steps"]["values"][1].update(multiplier_pct=100),
         lambda g: g["infos"].update(order=["shape", "position", "owner", "height", "direction",
                                            "tilt"]),
-        lambda g: g["offered"]["kinds"].update(satellite=["tilt"]),
+        lambda g: g["offered"].update(undecided_kinds=["satellite"]),
         lambda g: g["badges"][6].update(shapes=["dome", "satellite"]),
     ]  # fmt: skip
     for breakage in breakages:
@@ -96,6 +96,20 @@ def test_the_creatures_of_the_boards():
     }  # fmt: skip
 
 
+def test_the_lines_each_kind_offers():
+    """The lines a kind's questions never ask (questions.ts editorParts, read from
+    rules/direction.yaml and rules/questions.yaml): offered."""
+    assert rules.offered() == {
+        "dome": [], "fixed": [], "unknown": [],
+        "multidome": ["direction", "tilt"], "panorama": ["direction", "tilt"],
+        "doorbell": ["direction", "tilt"], "alpr": ["tilt"],
+        "ptz": ["height", "direction", "tilt"],
+    }  # fmt: skip
+    web = (regions.ROOT / "web" / "src" / "participate" / "questions.ts").read_text()
+    assert "const height = !(q.height_excluded_kinds ?? []).includes(kind);" in web
+    assert "tilt: height && (q.editor_tilt_kinds ?? q.tilt_kinds).includes(kind)" in web
+
+
 def test_adjectives_are_unique_and_include_the_boards():
     adjs = rules.names()["adjectives"]["values"]
     assert 75 <= len(adjs) <= 90
@@ -107,17 +121,22 @@ def test_adjectives_are_unique_and_include_the_boards():
     assert board <= masculine
 
 
-def test_no_name_list_entry_is_a_first_name_or_a_civility():
+def test_no_name_list_entry_is_a_first_name():
     n = rules.names()
     first = {names.fold(f) for f in n["first_names"]["values"]}
-    civil = {names.fold(c) for c in n["civilities"]["values"]}
     assert len(first) == len(n["first_names"]["values"])  # no duplicate
     words = {names.fold(w) for a in n["adjectives"]["values"] for w in a}
     words |= {names.fold(c["word"]) for c in n["creatures"]["by_kind"].values()}
     assert not words & first, words & first
-    assert not words & civil, words & civil
     for left_out in ("clement", "constant", "modeste", "placide", "candide"):
         assert left_out not in words
+    # First names that are also common words, traits or objects raise no alert.
+    words_too = ["rose", "pierre", "olivier", "olive", "claire", "marine", "jade", "ambre",
+                 "oceane", "charlotte", "martin", "marc", "pascal", "romain", "julien",
+                 "maxime", "clement", "benjamin", "isabelle", "veronique", "sylvain",
+                 "violette", "marguerite", "clementine", "prudence", "constance", "victoire",
+                 "aime", "modeste", "parfait", "fidele", "placide", "felicite"]  # fmt: skip
+    assert not set(words_too) & first, set(words_too) & first
 
 
 def test_every_drawn_name_is_clean():
@@ -160,10 +179,14 @@ def test_the_boards_names_are_checked_as_the_board_says():
     assert names.check_name("Sainte Vigilance") == names.NameCheck(
         True, None, "Sainte Vigilance", False
     )
-    coupole = names.check_name("Madame Coupole")
-    assert coupole.ok and coupole.maybe_person  # an alert, never a refusal
-    assert names.check_name("Jean Dupont").ok
-    assert names.check_name("Jean Dupont").maybe_person
+    assert names.check_name("Madame Coupole") == names.NameCheck(
+        True, None, "Madame Coupole", False
+    )
+    assert not names.check_name("Hydre Rose").maybe_person
+    alert = names.check_name("Jean-Michel Œil")  # the board's alert: ok, held by the team
+    assert alert.ok and alert.maybe_person
+    assert names.check_name("jean dupont").maybe_person
+    assert not names.maybe_person("Michel-Ange")  # a compound is matched whole
 
 
 def test_the_browser_rules_are_the_yaml_s():
@@ -184,16 +207,37 @@ def test_the_sheets_of_the_boards():
         "position": 5, "shape": 5, "owner": 5, "height": 20, "direction": 20, "tilt": 20,
         "still_there": 5,
     }  # fmt: skip
+    # A LAPI is asked no tilt (rules/questions.yaml tilt.kinds): its tilt is offered, where
+    # board « Fiche rare » draws it « non relevée +35 » and « 4 / 6 ».
     douanier = points.line_states("alpr", {"shape": True, "owner": True, "direction": True})
-    assert points.surveyed_count(douanier) == 4
+    assert points.surveyed_count(douanier) == 5
     assert points.sheet_points(douanier, "very_rare") == {
-        "position": 9, "shape": 9, "owner": 9, "height": 35, "direction": 9, "tilt": 35,
+        "position": 9, "shape": 9, "owner": 9, "height": 35, "direction": 9, "tilt": 0,
         "still_there": 9,
     }  # fmt: skip
     hydre = points.line_states("multidome", {"shape": True, "owner": True})
     assert points.surveyed_count(hydre) == 5
     assert hydre["direction"] == hydre["tilt"] == "offered"
     assert points.line_points("offered", "unique") == 0
+    # Board 2.9: a small dome (position, shape, owner surveyed) answered a multi-dome:
+    # « 1 modification +45 » = shape +5, direction +20, tilt +20 (offered, empty before).
+    known = {"shape": True, "owner": True}
+    got = points.contribution_points("dome", "multidome", known, ["shape"], "common")
+    assert got == {"position": 0, "shape": 5, "owner": 0, "height": 0, "direction": 20,
+                   "tilt": 20}  # fmt: skip
+    assert sum(got.values()) == 45
+    # A direction already surveyed earns nothing when it becomes offered; once offered, a
+    # line answered is worth 0.
+    known_dir = {**known, "direction": True}
+    got = points.contribution_points("dome", "multidome", known_dir, ["shape"], "common")
+    assert (got["direction"], got["tilt"]) == (0, 20)
+    got = points.contribution_points("multidome", "multidome", known, ["tilt"], "unique")
+    assert sum(got.values()) == 0
+    # An add of a PTZ: its height, direction and tilt offered, +20 each with the shape.
+    got = points.contribution_points(
+        "unknown", "ptz", {}, ["position", "shape", "owner"], "common", new=True
+    )
+    assert sum(got.values()) == 6 * 20
     # Board « Ajouter · infos »: a tube being added, position, shape and owner given: 3 / 6,
     # every line +20, « 3 infos +60 ».
     added = points.line_states("fixed", {"shape": True, "owner": True}, new=True)

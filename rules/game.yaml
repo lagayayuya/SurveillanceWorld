@@ -21,14 +21,22 @@ infos:
 
 offered:
   id: rule:game@1:offered
-  kinds:
-    multidome: [direction, tilt]
+  undecided_kinds: [unknown]
   rationale: >-
-    A multi-dome films all around with its several domes (its field is the full circle):
-    its direction and its tilt are « offerte » (board « Modif · multi-boules »: « 360°
-    offerte », « toutes offerte »), counted as surveyed from the start in its « n / 6 » and
-    worth no points, since nobody can survey them, not even when a shape answered makes a
-    camera a multi-dome.
+    A line the camera's kind never asks is « offerte », the vocabulary of board 2.9
+    (« Modif · multi-boules »: « direction 360° offerte », « inclinaison toutes offerte »).
+    Which lines a kind asks is read, not copied, from the questions the add and « Modifier »
+    put (web/src/participate/questions.ts editorParts): the direction for the kinds of
+    rules/direction.yaml `unknown_direction.kinds` (dome, fixed, unknown, alpr); the height
+    for every kind but rules/questions.yaml `height.modify_excludes` (the PTZ); the tilt for
+    a kind of `tilt.kinds` (fixed, dome) that is asked a height. Position, shape and owner
+    are always asked. An offered line counts as surveyed in « n / 6 » and is worth 0 to
+    whoever comes after: it cannot be corrected. When a shape answer (in an add or a
+    modification) makes a line offered that was empty or assumed, its sender earns that
+    line's empty points with the shape (« 1 modification +45 » = shape +5, direction +20,
+    tilt +20, from a small dome to a multi-dome); a line already surveyed or already
+    offered earns nothing. `undecided_kinds`: a camera whose shape is unknown offers
+    nothing, its lines wait for its shape.
 
 points:
   empty:
@@ -151,7 +159,7 @@ rarity:
       (dome public 27.4 %, tube public 17.5 %, tube private 13.4 %, unknown shape and owner
       12.3 %, dome private 9.8 %), peu courante six pairs and 15.8 %, rare six pairs and
       3.3 % (LAPI public 0.8 %…), très rare the eleven others and 0.4 %. With the commune's
-      step and « unique »: courante 73.2 %, peu courante 19.4 %, rare 3.6 %, très rare
+      step and « unique »: courante 73.5 %, peu courante 19.2 %, rare 3.5 %, très rare
       0.4 %, unique 3.4 %.
   little_surveyed:
     id: rule:game@1:rarity.little_surveyed
@@ -164,9 +172,9 @@ rarity:
       1/3: on average fewer than two of six informations, in practice the position and
       perhaps one more. Its cameras take one step more, up to très rare (unique keeps its
       own meaning): the game sends people where the map knows little. On France's build
-      (4,770 communes and arrondissements with a camera, national gauge 0.50, median
-      commune 0.50), 719 communes are flagged (15 %), holding 4,312 cameras (5.6 %); 1/4
-      would flag 557, 0.4 would flag 1,274 (12 % of the cameras). Compared on whole
+      (4,770 communes and arrondissements with a camera, national gauge 0.52, median
+      commune 0.50), 696 communes are flagged (15 %), holding 3,978 cameras (5.2 %); 1/4
+      would flag 551, 0.4 would flag 1,193 (10 % of the cameras). Compared on whole
       numbers: surveyed × 3 < lines × 1.
   unique:
     id: rule:game@1:rarity.unique

@@ -108,17 +108,10 @@ class NameCheck:
 
 
 def maybe_person(text: str) -> bool:
-    """A name of two words or more whose first word is a civility, or with a word (or a part
-    of a hyphenated word) among the first names (rules/names.yaml): perhaps a person's."""
-    r = rules.names()
-    words = [w for w in fold(normalised(text)).split(" ") if w]
-    if len(words) < 2:
-        return False
-    civilities = {fold(c) for c in r["civilities"]["values"]}
-    first = {fold(f) for f in r["first_names"]["values"]}
-    if words[0] in civilities:
-        return True
-    return any(part in first for w in words for part in w.split("-"))
+    """A word of the name, whole and folded (« Jean-Michel » is one word), among the first
+    names (rules/names.yaml): perhaps a person's."""
+    first = {fold(f) for f in rules.names()["first_names"]["values"]}
+    return any(w in first for w in fold(normalised(text)).split(" ") if w)
 
 
 def check_name(text: str) -> NameCheck:
