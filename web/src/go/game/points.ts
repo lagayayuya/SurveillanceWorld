@@ -1,0 +1,67 @@
+// A camera's six lines and what each is worth (rules/game.yaml `infos`, `offered`,
+// `points`): pipeline/lacarte_jeu/points.py.
+import { multiplierPct } from "./rarity.ts";
+import { type GameRules, type Info, type LineState, RULES, type Step } from "./rules.ts";
+
+export type Known = Record<Info, boolean>;
+export type Lines = Record<Info, LineState>;
+
+/** Which informations a camera feature's properties hold as surveyed: kind certainty `kc` >
+ * 0, owner `o` not unk, height certainty `hc` > 0, direction certainty `dc` > 0, a tilt class
+ * `t`. The position always. */
+export function knownFromTile(p: Record<string, unknown>): Known {
+  return {
+    position: true,
+    shape: Number(p.kc ?? 0) > 0,
+    owner: String(p.o ?? "unk") !== "unk",
+    height: Number(p.hc ?? 0) > 0,
+    direction: Number(p.dc ?? 0) > 0,
+    tilt: p.t !== undefined && p.t !== null && p.t !== "",
+  };
+}
+
+/** Each information's line, in the rules' order: offered for the kind's offered
+ * informations (a multi-dome's direction and tilt), surveyed when `known` says so, else
+ * empty. The position is always surveyed. */
+export function lineStates(kind: string, known: Partial<Known>, rules: GameRules = RULES): Lines {
+  const offered = new Set(rules.offered[kind] ?? []);
+  const out = {} as Lines;
+  for (const info of rules.infos)
+    out[info] = offered.has(info)
+      ? "offered"
+      : info === "position" || known[info]
+        ? "surveyed"
+        : "empty";
+  return out;
+}
+
+/** The « n » of « n / 6 relevés »: surveyed and offered lines. */
+export const surveyedCount = (states: Partial<Lines>): number =>
+  Object.values(states).filter((s) => s !== "empty").length;
+
+/** `base` times the step's multiplier, rounded half up, on whole numbers. */
+export const multiply = (base: number, step: Step, rules: GameRules = RULES): number =>
+  Math.floor((base * multiplierPct(step, rules) + 50) / 100);
+
+/** What surveying a line is worth: 20 on an empty line, 5 on a surveyed one, 0 on an
+ * offered one, times the rarity. */
+export function linePoints(state: LineState, step: Step, rules: GameRules = RULES): number {
+  if (!(state in rules.points)) throw new RangeError(`unknown line state ${state}`);
+  return multiply(rules.points[state], step, rules);
+}
+
+/** What « toujours là ? » answered is worth on a camera of this rarity. */
+export const stillTherePoints = (step: Step, rules: GameRules = RULES): number =>
+  multiply(rules.points.still_there, step, rules);
+
+/** Every line's points as the sheet prints them, and `still_there`. */
+export function sheetPoints(
+  states: Lines,
+  step: Step,
+  rules: GameRules = RULES,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [info, state] of Object.entries(states)) out[info] = linePoints(state, step, rules);
+  out.still_there = stillTherePoints(step, rules);
+  return out;
+}
