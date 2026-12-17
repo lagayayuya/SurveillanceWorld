@@ -38,8 +38,9 @@ CAMERAS = [
 ]
 
 
-def area(code, geom, counts, parent=None):
-    return {"level": "commune", "code": code, "parent": parent, "camera_count": sum(counts),
+def area(code, geom, counts, parent=None, name="Commune"):
+    return {"level": "commune", "code": code, "name": name, "dep": "69", "parent": parent,
+            "camera_count": sum(counts),
             **{f"n_kind_{k}": n for k, n in zip(KINDS, counts, strict=True)},
             "geometry": geom}  # fmt: skip
 
@@ -49,8 +50,9 @@ def make_build(root, a_counts=(3, 0, 1, 0, 0, 0, 0, 1)):
     (root / "tiles").mkdir()
     (root / "tiles" / "meta.json").write_text(json.dumps({"build_id": "ci-test-1"}))
     gpd.GeoDataFrame(CAMERAS, crs="EPSG:2154").to_parquet(root / "cameras_applied.parquet")
-    areas = [area("69381", A, a_counts, parent="69123"), area("69382", B, (0, 0, 0, 0, 0, 1, 0, 3))]
-    dep = {"level": "departement", "code": "69", "parent": None, "camera_count": 9,
+    areas = [area("69381", A, a_counts, parent="69123"), area("69266", B, (0, 0, 0, 0, 0, 1, 0, 3))]
+    dep = {"level": "departement", "code": "69", "name": "Rhône", "dep": "69", "parent": None,
+           "camera_count": 9,
            **{f"n_kind_{k}": 0 for k in KINDS}, "geometry": A.union(B)}  # fmt: skip
     g = gpd.GeoDataFrame([*areas, dep], crs="EPSG:2154").to_crs("EPSG:4326")
     g.to_parquet(root / "areas.parquet")
@@ -62,7 +64,7 @@ def test_the_tables_of_a_made_up_build(tmp_path):
     assert t["build_id"] == "ci-test-1" and t["cameras"] == 9 and t["kinds"] == KINDS
     assert t["communes"] == {
         "69381": [16, 30, 0, [3, 0, 1, 0, 0, 0, 0, 1]],
-        "69382": [6, 24, 1, [0, 0, 0, 0, 0, 1, 0, 3]],
+        "69266": [6, 24, 1, [0, 0, 0, 0, 0, 1, 0, 3]],
     }
     assert t["parents"] == {"69381": "69123"}
     assert t["pair_counts"]["dome"]["public"] == 3 and t["pairs"]["dome"]["public"] == "common"
@@ -83,9 +85,82 @@ def test_counts_that_differ_from_the_build_s_stop(tmp_path):
         tables.compute(make_build(tmp_path / "b", a_counts=(2, 0, 1, 0, 0, 0, 0, 1)), "ci")
 
 
+SOURCE = {
+    "communes": {
+        "69123": {"nom": "Lyon", "dep": "69", "pop": 500_000, "epci": "E1"},
+        "69266": {"nom": "Villeurbanne", "dep": "69", "pop": 150_000, "epci": "E1"},
+        "69003": {"nom": "Albigny-sur-Saône", "dep": "69", "pop": 3000, "epci": "E1"},
+        "69004": {"nom": "Alix", "dep": "69", "pop": 0, "epci": "E2"},
+        "01001": {"nom": "L'Abergement-Clémenciat", "dep": "01", "pop": 860, "epci": "E3"},
+    },
+    "epcis": {"E1": "Métropole de Lyon", "E2": "CC Beaujolais Pierres Dorées", "E3": "CC X"},
+    "departements": {"69": "Rhône", "01": "Ain"},
+}
+
+
+def test_the_panels_figures(tmp_path):
+    build = make_build(tmp_path / "b")
+    source = tmp_path / "communes.json"
+    source.write_text(json.dumps(SOURCE))
+    places = tables.compute_places(build, tables.compute(build, "ci"), source)
+    assert set(places) == {"69"}  # only the build's départements
+    p = places["69"]
+    assert p["build_id"] == "ci-test-1"
+    assert p["departement"] == {"code": "69", "name": "Rhône", "cameras": 9, "surveyed": 22,
+                                "lines": 54, "population": 653_000, "per_1000": 0.0,
+                                "rank": 1, "of": 1}  # fmt: skip
+    c = p["communes"]
+    assert set(c) == {"69123", "69381", "69266", "69003", "69004"}
+    # Lyon holds its arrondissement's figures; the arrondissement points to it.
+    metro = {"code": "E1", "name": "Métropole de Lyon", "kind": "metropole"}
+    assert c["69123"] == {"name": "Lyon", "cameras": 5, "surveyed": 16, "lines": 30,
+                          "population": 500_000, "per_1000": 0.0,
+                          "epci": {**metro, "rank": 2, "of": 3}}  # fmt: skip
+    assert c["69381"]["parent"] == "69123" and c["69381"]["cameras"] == 5
+    assert c["69381"]["population"] is None and c["69381"]["epci"] is None
+    assert c["69266"]["epci"] == {**metro, "rank": 1, "of": 3}  # 4 / 150,000 > 5 / 500,000
+    assert c["69003"]["cameras"] == 0 and c["69003"]["epci"]["rank"] == 3
+    # No population: « non lu », never 0; a rank needs two members with a population.
+    assert c["69004"]["population"] is None and c["69004"]["per_1000"] is None
+    assert c["69004"]["epci"] == {"code": "E2", "name": "CC Beaujolais Pierres Dorées",
+                                  "kind": "cc", "rank": None, "of": None}  # fmt: skip
+    assert {s["licence"] for s in p["sources"]} == {"ODbL 1.0", "Licence Ouverte 2.0"}
+    size = tables.write_places(places, tmp_path / "out")
+    assert json.loads((tmp_path / "out" / "places" / "69.json").read_text()) == p
+    assert size == (tmp_path / "out" / "places" / "69.json").stat().st_size
+
+
+def test_per_1000_and_ranks():
+    assert tables.per_1000(4, 1000) == 4.0
+    assert tables.per_1000(1, 2000) == 0.5
+    assert tables.per_1000(1, 20_000) == 0.1  # 0.05 rounds half up, as placedata.ts
+    assert tables.per_1000(3, 0) is None and tables.per_1000(3, None) is None
+    assert tables.rank_by_ratio({"a": (1, 10), "b": (2, 10), "c": (2, 10), "d": (5, 0)}) == {
+        "a": (3, 3),
+        "b": (1, 3),
+        "c": (1, 3),
+    }
+    kinds = ["Métropole de Lyon", "Eurométropole de Strasbourg", "Metz Métropole", "CA X",
+             "CU Y", "CC Z", "Syndicat"]  # fmt: skip
+    assert [tables.epci_kind(k) for k in kinds] == [
+        "metropole",
+        "metropole",
+        "metropole",
+        "ca",
+        "cu",
+        "cc",
+        None,
+    ]
+
+
 def test_the_command(tmp_path, capsys):
     build = make_build(tmp_path / "b")
-    assert cli.main(["tables", "--region", "ci", "--build", str(build)]) == 0
+    source = tmp_path / "communes.json"
+    source.write_text(json.dumps(SOURCE))
+    args = ["tables", "--region", "ci", "--build", str(build), "--places-source", str(source)]
+    assert cli.main(args) == 0
     assert json.loads((build / "jeu" / "tables.json").read_text())["cameras"] == 9
-    assert "1 little surveyed" in capsys.readouterr().out
+    assert json.loads((build / "jeu" / "places" / "69.json").read_text())["communes"]
+    out = capsys.readouterr().out
+    assert "1 little surveyed" in out and "places: 1 départements" in out
     assert cli.main(["rules-json", "--check"]) == 0

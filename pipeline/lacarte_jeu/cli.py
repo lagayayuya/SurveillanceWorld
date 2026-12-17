@@ -1,8 +1,10 @@
 """`lacarte-jeu` (`python -m lacarte_jeu.cli`):
 
-- `tables --region R [--build DIR] [--out DIR]`: the rarity tables of a region's build
-  (read only; default data/build/<R>), written as DIR/tables.json (default
-  data/build/<R>/jeu/).
+- `tables --region R [--build DIR] [--out DIR] [--places-source FILE]`: the rarity tables
+  of a region's build (read only; default data/build/<R>), written as DIR/tables.json
+  (default data/build/<R>/jeu/), and the commune and département panels' figures as
+  DIR/places/<département>.json, with the population and intercommunalities of FILE
+  (default data/registre/national/communes.json; skipped when absent).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -30,7 +32,9 @@ def rules_json(check: bool) -> int:
     return 0
 
 
-def tables(region: str, build: Path | None, out: Path | None) -> int:
+def tables(
+    region: str, build: Path | None, out: Path | None, places_source: Path | None = None
+) -> int:
     from lacarte import regions
     from lacarte_jeu import tables as t
 
@@ -45,6 +49,13 @@ def tables(region: str, build: Path | None, out: Path | None) -> int:
     )
     print("per step:", json.dumps(s["cameras_per_step"]))
     print("per pair step:", json.dumps(s["cameras_per_pair_step"]))
+    source = places_source or regions.ROOT / t.PLACES_SOURCE
+    if not source.exists():
+        print(f"places: no {source}, the panels' files are not written")
+        return 0
+    places = t.compute_places(build_dir, result, source)
+    size = t.write_places(places, out or build_dir / "jeu")
+    print(f"places: {len(places)} départements, {size:,} bytes")
     return 0
 
 
@@ -59,11 +70,12 @@ def main(argv: list[str] | None = None) -> int:
     tp.add_argument("--region", required=True)
     tp.add_argument("--build", type=Path, help="the build directory (default data/build/R)")
     tp.add_argument("--out", type=Path, help="output directory (default <build>/jeu)")
+    tp.add_argument("--places-source", type=Path, help="the communes file (population, EPCI)")
     rp = sub.add_parser("rules-json", help="write web/src/go/game/rules.json")
     rp.add_argument("--check", action="store_true")
     a = p.parse_args(argv)
     if a.cmd == "tables":
-        return tables(a.region, a.build, a.out)
+        return tables(a.region, a.build, a.out, a.places_source)
     return rules_json(a.check)
 
 

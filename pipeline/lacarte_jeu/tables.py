@@ -171,3 +171,170 @@ def write(tables: dict, out_dir: Path) -> Path:
     path = out_dir / "tables.json"
     path.write_text(json.dumps(tables, ensure_ascii=False, separators=(",", ":")) + "\n")
     return path
+
+
+# --- the commune and département panels (jeu/places/<département>.json) -------------------
+# Population and intercommunality come from the register's copy of the API Découpage
+# administratif (lacarte_registre.communes: data/registre/national/communes.json), read for
+# those fields only. The register counts by commune: Paris, Lyon and Marseille are one
+# commune there and their arrondissements the map's units (web/src/arrondissements.ts); an
+# arrondissement's entry names its `parent`, whose entry holds the commune's figures.
+PLACES_SOURCE = Path("data") / "registre" / "national" / "communes.json"
+
+
+def epci_kind(name: str) -> str | None:
+    """The intercommunality's kind from its name as the API writes it: « CC … »
+    (communauté de communes), « CA … », « CU … », a métropole; None otherwise."""
+    prefix = name.split(" ", 1)[0]
+    if prefix in ("CC", "CA", "CU"):
+        return prefix.lower()
+    return "metropole" if "étropole" in name or "etropole" in name.lower() else None
+
+
+def per_1000(cameras: int, population: int | None) -> float | None:
+    """Cameras per 1,000 inhabitants to the tenth, rounded half up as web/src/placedata.ts
+    per1000 does; None without a population (« non lu »)."""
+    if not population:
+        return None
+    return (10_000 * cameras * 2 + population) // (2 * population) / 10
+
+
+def rank_by_ratio(members: dict[str, tuple[int, int]]) -> dict[str, tuple[int, int]]:
+    """Per member with a population: (its rank by cameras per inhabitant, 1 the most, ties
+    sharing the better rank; the members with a population). Exact, on whole numbers."""
+    rated = {k: v for k, v in members.items() if v[1] > 0}
+    out = {}
+    for k, (n, pop) in rated.items():
+        r = 1 + sum(1 for m, (n2, pop2) in rated.items() if m != k and n2 * pop > n * pop2)
+        out[k] = (r, len(rated))
+    return out
+
+
+def compute_places(build_dir: Path, tables: dict, source: Path) -> dict[str, dict]:
+    """Per département of the build: its communes' figures and its own (see the module's
+    PLACES_SOURCE); every missing value None, never 0."""
+    import datetime as dt
+
+    import pyarrow.parquet as pq
+
+    src = json.loads(source.read_text())
+    areas = pq.read_table(
+        build_dir / "areas.parquet", columns=["level", "code", "name", "dep", "parent"]
+    ).to_pylist()
+    deps = {a["code"]: a["name"] for a in areas if a["level"] == "departement"}
+    units = [a for a in areas if a["level"] == "commune"]
+    src_communes = src["communes"]
+    # The map's figures per unit, then per commune of the register (arrondissements summed).
+    fig: dict[str, list[int]] = {}
+    for u in units:
+        row = tables["communes"].get(u["code"])
+        s, lines = (row[0], row[1]) if row else (0, 0)
+        for code in {u["code"], u["parent"] or u["code"]}:
+            acc = fig.setdefault(code, [0, 0])
+            acc[0] += s
+            acc[1] += lines
+    unit_dep = {u["code"]: u["dep"] for u in units}
+
+    def population(code: str) -> int | None:
+        pop = (src_communes.get(code) or {}).get("pop")
+        return int(pop) if pop else None
+
+    def cameras(code: str) -> int:
+        return fig.get(code, [0, 0])[1] // 6
+
+    # Intercommunalities: every member commune of the source, ranked nationally.
+    members: dict[str, dict[str, tuple[int, int]]] = {}
+    for code, c in src_communes.items():
+        if c.get("epci") and c.get("dep") in deps:
+            members.setdefault(c["epci"], {})[code] = (cameras(code), population(code) or 0)
+    epci_rank = {e: rank_by_ratio(m) for e, m in members.items()}
+
+    def entry(code: str, name: str, parent: str | None) -> dict[str, Any]:
+        s, lines = fig.get(code, [0, 0])
+        pop = None if parent else population(code)
+        c = src_communes.get(code) or {}
+        epci = None
+        if not parent and c.get("epci"):
+            r = epci_rank.get(c["epci"], {}).get(code)
+            name_e = src["epcis"].get(c["epci"])
+            epci = {
+                "code": c["epci"],
+                "name": name_e,
+                "kind": epci_kind(name_e) if name_e else None,
+                "rank": r[0] if r and r[1] > 1 else None,
+                "of": r[1] if r and r[1] > 1 else None,
+            }
+        out = {
+            "name": name,
+            "cameras": lines // 6,
+            "surveyed": s,
+            "lines": lines,
+            "population": pop,
+            "per_1000": per_1000(lines // 6, pop),
+            "epci": epci,
+        }
+        if parent:
+            out["parent"] = parent
+        return out
+
+    by_dep: dict[str, dict[str, Any]] = {d: {} for d in deps}
+    for code, c in src_communes.items():
+        if c.get("dep") in by_dep:
+            by_dep[c["dep"]][code] = entry(code, c["nom"], None)
+    for u in units:
+        if u["parent"]:
+            by_dep[u["dep"]][u["code"]] = entry(u["code"], u["name"], u["parent"])
+        elif u["code"] not in by_dep[u["dep"]]:  # a map unit the source does not list
+            by_dep[u["dep"]][u["code"]] = entry(u["code"], u["name"], None)
+    dep_totals = {}
+    for d in deps:
+        codes = [u["code"] for u in units if unit_dep[u["code"]] == d]
+        s = sum(fig.get(c, [0, 0])[0] for c in codes)
+        lines = sum(fig.get(c, [0, 0])[1] for c in codes)
+        pops = [population(c) for c, x in src_communes.items() if x.get("dep") == d]
+        pop = sum(p for p in pops if p) or None
+        dep_totals[d] = {"cameras": lines // 6, "surveyed": s, "lines": lines, "population": pop}
+    dep_rank = rank_by_ratio(
+        {d: (t["cameras"], t["population"] or 0) for d, t in dep_totals.items()}
+    )
+    when = dt.date.fromtimestamp(source.stat().st_mtime).isoformat()
+    sources = [
+        {"data": "cameras", "name": "OpenStreetMap contributors", "licence": "ODbL 1.0"},
+        {
+            "data": "population, intercommunality",
+            "name": "API Découpage administratif (geo.api.gouv.fr), INSEE's COG",
+            "licence": "Licence Ouverte 2.0",
+            "read": when,
+        },
+    ]
+    out = {}
+    for d, communes in by_dep.items():
+        t = dep_totals[d]
+        r = dep_rank.get(d)
+        out[d] = {
+            "version": VERSION,
+            "build_id": tables["build_id"],
+            "departement": {
+                "code": d,
+                "name": deps[d] or src["departements"].get(d),
+                **t,
+                "per_1000": per_1000(t["cameras"], t["population"]),
+                "rank": r[0] if r else None,
+                "of": r[1] if r else None,
+            },
+            "communes": dict(sorted(communes.items())),
+            "sources": sources,
+        }
+    return out
+
+
+def write_places(places: dict[str, dict], out_dir: Path) -> int:
+    """jeu/places/<département>.json, one per département; the total size in bytes."""
+    d = out_dir / "places"
+    d.mkdir(parents=True, exist_ok=True)
+    size = 0
+    for code, data in places.items():
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
+        (d / f"{code}.json").write_text(text, encoding="utf-8")
+        size += len(text.encode())
+    return size
