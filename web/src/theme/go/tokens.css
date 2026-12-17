@@ -1,0 +1,219 @@
+/* Surveillance Go's tokens (the design « Surveillance Go », v1 publique, 2026-12-17), light
+   then dark, under :root[data-ui="go"] (theme.ts sets data-ui and data-mode, as for punk).
+   Every colour is one dark | light pair of the boards; the boards' own variables (--bg, --line,
+   --line2, --ink, --mut, --txt, --act, --on, --cam, --f, --fd) are renamed as each comment says.
+   Every token the go styles read is defined here, every colour in light and dark, and the text
+   colours meet 4.5:1 on the grounds (web/tests/theme-go.test.ts). */
+
+:root[data-ui="go"] {
+  color-scheme: light;
+
+  /* the eleven colours of the design */
+  /* the page (boards' --bg) */
+  --bg: #f6f3ee;
+  /* cards, panels (boards' .mon --p, the map's --mblk) */
+  --surface: #efebe4;
+  /* inventory tiles, cells (the map's --mwa) */
+  --tile: #e8e3dc;
+  /* fields, empty buttons (the boards' literal #000 / #fff of .bk, .x, .seg button) */
+  --field: #ffffff;
+  /* rules, borders (boards' --line) */
+  --line: #d6d0c8;
+  /* what one reads (boards' --ink) */
+  --text: #141018;
+  /* what names: labels, dates, sources, « non lu » (boards' --mut) */
+  --text-2: #635b6d;
+  /* what is off: a disabled button, a gauge's off segments; never a text to read */
+  --text-3: #3a3342;
+  /* everything that clicks (boards' --act) */
+  --action: #b100c2;
+  /* text and count on the fuchsia (boards' --on) */
+  --on-action: #ffffff;
+  /* figures that count, points won, cameras (boards' --cam) */
+  --cam: #006830;
+
+  /* the other inks the boards use, one per dark | light pair */
+  /* an inner rule: a box's foot, the map credit's top (boards' --line2) */
+  --line-2: #e4dfd7;
+  /* a swatch's edge, the sheet's grab handle, a disabled button's edge */
+  --line-3: #c9c2cf;
+  /* the edge of a window that does not click: the (i) bubble, sheets, chips */
+  --frame: #d6cfdd;
+  /* running text of a legend or a note (boards' --txt) */
+  --text-soft: #3a3342;
+  /* a caption: bright in dark, soft in light (.selp2, .ztag, legends) */
+  --text-caption: #3a3342;
+  /* an icon's thin strokes (.g7 .th), the unknown certainty's swatch */
+  --icon-2: #7c7486;
+  /* a sunken ground: a card's, a disabled button's, the map ramp's class 0 */
+  --sunken: #fbf9f5;
+  /* text on the green (.pb7) */
+  --on-cam: #ffffff;
+  /* a count on a chosen fuchsia filter (.o3fm button.on b) */
+  --on-action-2: #ffffff;
+
+  /* greens */
+  /* a faint green ground: a medal, the current step's ring */
+  --cam-wash: #dff3e5;
+  /* a deep green: a ground under green (the account's --deep) */
+  --cam-deep: #cfeedd;
+  /* a middle green swatch (.c-e) */
+  --cam-mid: #7ccf98;
+  /* the current row's green tint */
+  --cam-tint: rgba(61, 255, 122, 0.06);
+
+  /* the drawn map (mock): its green ramp from --map-park to --cam, its roads and labels; not read by the map's code (theme.ts reads other --map-* names) */
+  /* the ramp's darkest green, parks (the map's --mpk) */
+  --map-park: #eef5ef;
+  /* the map's green ramp, class 1 (.q1) */
+  --map-ramp-1: #d9efe0;
+  /* class 2 (.q2; the map's --mdim, the other fields) */
+  --map-ramp-2: #b3e1c2;
+  /* class 3 (.q3; the map's --mot, another camera's field) */
+  --map-ramp-3: #7cc995;
+  /* class 4 (.q4) */
+  --map-ramp-4: #2f9d55;
+  /* class 5 (.q5; the account's --cam2) */
+  --map-ramp-5: #22a052;
+  /* roads (the map's --mrd) */
+  --map-road: #ddd6e0;
+  /* a commune's border, another camera's field in the legend (.brd, .ls.ot) */
+  --map-edge: #8cc4a0;
+  /* a zone's label on the map (the map's --mzl) */
+  --map-zone-ink: #0a5a2a;
+  /* house numbers (.cm .ad) */
+  --map-number: #8a8294;
+  /* the dashed rings of a plan (.pl .rg) */
+  --map-grid: #ddd6e0;
+  /* a département with no data, its edge (.dmap .nd0) */
+  --map-empty-edge: #d4e7da;
+  /* the map's vignette (.map::after) */
+  --map-vignette: rgba(5, 5, 6, 0.55);
+
+  /* overlays and tints */
+  /* the scanline overlay of every screen (.v3::after) */
+  --scanline: rgba(0, 0, 0, 0.022);
+  /* the ground of a box over the map (.feed, .attr) */
+  --veil: rgba(246, 243, 238, 0.94);
+  /* behind a dialog (.bpo, .mback) */
+  --backdrop: rgba(20, 16, 24, 0.45);
+  /* behind the sign-in window over the map (.o3dim) */
+  --backdrop-dim: rgba(5, 5, 6, 0.72);
+  /* a shade (.wl) */
+  --shade: rgba(0, 0, 0, 0.66);
+  /* a pressed or hovered icon button's tint (.ib.on) */
+  --action-tint-on: rgba(177, 0, 194, 0.07);
+  /* a chosen or open row's tint (.gl2 li.chg) */
+  --action-tint: rgba(177, 0, 194, 0.06);
+  /* an area drawn in fuchsia (.rad7) */
+  --action-tint-area: rgba(177, 0, 194, 0.06);
+  /* the block being edited (.ged) */
+  --action-wash: rgba(228, 60, 255, 0.03);
+  /* a row under the pointer (.gl2 > li > a:hover) */
+  --hover: rgba(228, 60, 255, 0.08);
+  /* a link or tab under the pointer (.ops a, .tabs3) */
+  --hover-strong: rgba(228, 60, 255, 0.1);
+  /* a list row under the pointer (.lv9, .tf9 a) */
+  --hover-soft: rgba(228, 60, 255, 0.06);
+  /* a table row under the pointer (.svl li, .tb3 tr) */
+  --hover-faint: rgba(228, 60, 255, 0.05);
+  /* the ring of a row under the pointer (.svl li:hover) */
+  --hover-ring: rgba(228, 60, 255, 0.35);
+
+  /* type: VT323 in capitals for what commands and every figure, JetBrains Mono for the content
+     (fonts.css); « VT323 SVG » is VT323 without its size adjustment, for SVG <text> */
+  --font-text: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: VT323, "JetBrains Mono", monospace;
+  --font-svg: "VT323 SVG", "JetBrains Mono", monospace;
+  /* seven sizes, nothing between: a page's title; a strong figure, a camera's or a
+     commune's name (26 px on a phone); section titles, a row's figures; buttons, tabs,
+     values; labels in capitals; running text, list rows; notes, sources, the map's credit */
+  --size-title: 56px;
+  --size-name: 40px;
+  --size-section: 26px;
+  --size-control: 20px;
+  --size-label: 15px;
+  --size-text: 13px;
+  --size-small: 12px;
+
+  /* measures: the top bar, the map's panel (on the right), a button, a border; on
+     a phone (below) the bar and the buttons grow, and anything touched is 44 px at least */
+  --bar-h: 40px;
+  --panel-w: 500px;
+  --button-h: 40px;
+  --border-w: 1px;
+  --touch-min: 44px;
+}
+
+/* The site's phone (layout.ts PHONE_QUERY). */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  :root[data-ui="go"] {
+    --bar-h: 48px;
+    --button-h: 44px;
+  }
+}
+
+:root[data-ui="go"][data-mode="dark"] {
+  color-scheme: dark;
+
+  /* the eleven colours of the design */
+  --bg: #050506;
+  --surface: #0b0a0e;
+  --tile: #121017;
+  --field: #000000;
+  --line: #2c2735;
+  --text: #f1ecf6;
+  --text-2: #8e869a;
+  --text-3: #3a3342;
+  --action: #e43cff;
+  --on-action: #0b0010;
+  --cam: #3dff7a;
+
+  /* the other inks the boards use, one per dark | light pair */
+  --line-2: #1d1a24;
+  --line-3: #3b3446;
+  --frame: #3a3342;
+  --text-soft: #cfc8d8;
+  --text-caption: #f1ecf6;
+  --icon-2: #6d6577;
+  --sunken: #07060a;
+  --on-cam: #03140a;
+  --on-action-2: #2b0033;
+
+  /* greens */
+  --cam-wash: #0b1f12;
+  --cam-deep: #0f3a22;
+  --cam-mid: #1c8a45;
+  --cam-tint: rgba(61, 255, 122, 0.06);
+
+  /* the drawn map (mock): its green ramp from --map-park to --cam, its roads and labels; not read by the map's code (theme.ts reads other --map-* names) */
+  --map-park: #07130c;
+  --map-ramp-1: #0a1c11;
+  --map-ramp-2: #0f2f1b;
+  --map-ramp-3: #17502b;
+  --map-ramp-4: #238a47;
+  --map-ramp-5: #1fbf5a;
+  --map-road: #24202b;
+  --map-edge: #1d6b39;
+  --map-zone-ink: #a8ffc6;
+  --map-number: #5a5266;
+  --map-grid: #1a1720;
+  --map-empty-edge: #16261c;
+  --map-vignette: rgba(5, 5, 6, 0.55);
+
+  /* overlays and tints */
+  --scanline: rgba(255, 255, 255, 0.018);
+  --veil: rgba(5, 5, 6, 0.92);
+  --backdrop: rgba(0, 0, 0, 0.72);
+  --backdrop-dim: rgba(5, 5, 6, 0.72);
+  --shade: rgba(0, 0, 0, 0.66);
+  --action-tint-on: rgba(228, 60, 255, 0.09);
+  --action-tint: rgba(228, 60, 255, 0.07);
+  --action-tint-area: rgba(228, 60, 255, 0.06);
+  --action-wash: rgba(228, 60, 255, 0.03);
+  --hover: rgba(228, 60, 255, 0.08);
+  --hover-strong: rgba(228, 60, 255, 0.1);
+  --hover-soft: rgba(228, 60, 255, 0.06);
+  --hover-faint: rgba(228, 60, 255, 0.05);
+  --hover-ring: rgba(228, 60, 255, 0.35);
+}

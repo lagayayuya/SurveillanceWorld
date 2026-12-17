@@ -1,0 +1,674 @@
+/* Surveillance Go's kit: the bricks the design's boards share, each rule identical (values
+   kept, colours and families as tokens) on every board that uses it, desktop and phone, in at
+   least two of its groups of screens (home, camera, commune and département, panels, account,
+   team), or identical on desktop with one phone override (the last block, the site's phone
+   query, layout.ts PHONE_QUERY). A selector the boards write differently (.bk, .x, .ib,
+   .brand, .seg button, details.i…) is not here: each screen carries its own, scoped to its
+   view. Every selector is under :where(.go) (no specificity added), as in base.css, but the
+   phone's overrides: .go X, one class more than X as the boards' .tel9 X, so that they still
+   win over a screen's own desktop rule. Not here either: a screen root's own rule (.v3, .x3,
+   .fcm), which a screen's rule of the same weight would override. Keyframes are named go-*.
+   Order: the boards' cascade. */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept so
+   that the same rules win as on the boards */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+@keyframes go-lgb {
+  50% {
+    opacity: 1;
+  }
+}
+:where(.go) .brand b {
+  font-weight: 400;
+  color: var(--cam);
+}
+:where(.go) .bk.pri {
+  background: var(--action);
+  color: var(--on-action) !important;
+}
+:where(.go) .feed {
+  position: absolute;
+  z-index: 30;
+  background: var(--veil);
+  border: 1px solid var(--line);
+}
+:where(.go) .vf {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  z-index: 3;
+}
+:where(.go) .vf.tl {
+  left: -4px;
+  top: -4px;
+  border-left: 2px solid var(--cam);
+  border-top: 2px solid var(--cam);
+}
+:where(.go) .vf.tr {
+  right: -4px;
+  top: -4px;
+  border-right: 2px solid var(--cam);
+  border-top: 2px solid var(--cam);
+}
+:where(.go) .vf.bl {
+  left: -4px;
+  bottom: -4px;
+  border-left: 2px solid var(--cam);
+  border-bottom: 2px solid var(--cam);
+}
+:where(.go) .vf.br {
+  right: -4px;
+  bottom: -4px;
+  border-right: 2px solid var(--cam);
+  border-bottom: 2px solid var(--cam);
+}
+:where(.go) .fb {
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line-2);
+}
+:where(.go) .seg button:last-child {
+  border-right: 0;
+}
+:where(.go) .seg button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
+:where(.go) .seg.sm button {
+  min-height: 28px;
+  font-size: 15px;
+}
+:where(.go) .leg li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.go) .legb {
+  left: 24px;
+  width: 470px;
+  bottom: 40px;
+}
+:where(.go) .pan {
+  position: absolute;
+  right: 0;
+  top: 40px;
+  bottom: 0;
+  z-index: 50;
+  width: 500px;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0 0;
+  overflow: hidden;
+}
+:where(.go) .ph2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+:where(.go) .crumbs2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .crumbs2 b {
+  color: var(--text);
+  font-weight: 400;
+}
+:where(.go) details.i > summary::-webkit-details-marker {
+  display: none;
+}
+:where(.go) .pan > .ph2 {
+  margin-left: 24px;
+  margin-right: 24px;
+}
+:where(.go) .tl {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+}
+:where(.go) details.i.up > div {
+  top: auto;
+  bottom: 28px;
+  right: auto;
+  left: -120px;
+}
+:where(.go) .osd3 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 40px;
+  padding: 0 10px 0 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .r3 {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+:where(.go) .ib:hover {
+  border-color: var(--action);
+}
+:where(.go) .ib svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--action);
+  stroke-width: 1.6;
+}
+:where(.go) .ib .fillc {
+  fill: var(--action);
+  stroke: none;
+}
+:where(.go) .legb .fh .seg {
+  margin-left: auto;
+}
+:where(.go) .ls {
+  display: inline-block;
+  width: 18px;
+  height: 5px;
+}
+:where(.go) .ls.me {
+  background: var(--cam);
+}
+:where(.go) .ls.ot {
+  background: var(--map-edge);
+}
+:where(.go) .legb .leg b {
+  font-weight: 400;
+  color: var(--text);
+  margin-left: 3px;
+}
+:where(.go) details.i > summary > .ig {
+  display: block;
+  width: 9px;
+  height: 9px;
+}
+:where(.go) details.i > summary::before {
+  inset: -14px !important;
+}
+:where(.go) .pan.gof {
+  padding: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+}
+:where(.go) .gof .ph2 {
+  margin: 0 24px;
+}
+:where(.go) .g3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 16px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .g3 span {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .g3.fx3 {
+  margin: 14px 0 0;
+  padding: 12px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:where(.go) .g3.fx3 > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  text-align: center;
+}
+:where(.go) .g3.fx3 > div + div {
+  border-left: 1px solid var(--line);
+}
+:where(.go) .g3.fx3 b {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 400;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1.1;
+}
+:where(.go) .gtab button {
+  flex: 1;
+  min-height: 40px;
+  padding: 2px 8px;
+  background: var(--field);
+  color: var(--action);
+  border: 0;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+:where(.go) .gtab button + button {
+  border-left: 1px solid var(--action);
+}
+:where(.go) .gtab button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
+:where(.go) .gtab button span {
+  opacity: 0.7;
+  margin-left: 6px;
+}
+:where(.go) .rr {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+:where(.go) .rr i {
+  width: 7px;
+  height: 7px;
+  background: var(--line);
+  transform: rotate(45deg);
+}
+:where(.go) .rr i.on {
+  background: var(--cam);
+}
+:where(.go) .g3.fx3 > div:first-child b {
+  font-size: 20px;
+  line-height: 1.1;
+}
+:where(.go) .lgo {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+:where(.go) .lgo img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:where(.go) .lgo img.off {
+  opacity: 0;
+  animation: go-lgb 1.6s steps(1) infinite;
+}
+:where(.go) .sw {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border: 1px solid var(--line-3);
+}
+:where(.go) .sw.q0 {
+  background: repeating-linear-gradient(45deg, var(--line) 0 2px, var(--sunken) 2px 5px);
+}
+:where(.go) .sw.q1 {
+  background: var(--map-ramp-1);
+}
+:where(.go) .sw.q2 {
+  background: var(--map-ramp-2);
+}
+:where(.go) .sw.q3 {
+  background: var(--map-ramp-3);
+}
+:where(.go) .sw.q4 {
+  background: var(--map-ramp-4);
+}
+:where(.go) .sw.q5 {
+  background: var(--map-ramp-5);
+}
+:where(.go) .selp2 b {
+  font: 400 20px var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+  font-weight: 400;
+}
+:where(.go) .o3b.pri {
+  background: var(--action);
+  color: var(--on-action);
+}
+:where(.go) .o3in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--text-2);
+  font-size: 13px;
+}
+:where(.go) .o3in::before {
+  content: ">";
+  font: 400 20px var(--font-display);
+  color: var(--action);
+}
+:where(.go) .hl li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+}
+:where(.go) .hl .d {
+  font: 400 15px / 1.2 var(--font-display);
+  color: var(--text-2);
+  letter-spacing: 0.03em;
+}
+:where(.go) .hl .w {
+  color: var(--text);
+}
+:where(.go) .hl .w i {
+  font-style: normal;
+  color: var(--text-2);
+}
+:where(.go) .hl s {
+  color: var(--text-2);
+  text-decoration-thickness: 1px;
+}
+:where(.go) .hl .k {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  margin-right: 6px;
+}
+:where(.go) .bzi {
+  display: block;
+  flex: none;
+  image-rendering: crisp-edges;
+}
+:where(.go) .st {
+  margin: 16px 0 0;
+  border-top: 1px solid var(--line);
+}
+:where(.go) table thead th {
+  background: none !important;
+}
+:where(.go) .md {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+:where(.go) .md .mo {
+  fill: var(--tile);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+:where(.go) .md .me rect {
+  fill: var(--text);
+}
+:where(.go) .md .mr {
+  fill: none;
+  stroke: var(--cam);
+  stroke-width: 1;
+}
+:where(.go) .md .mds {
+  fill: var(--map-ramp-3);
+}
+:where(.go) .md .msp {
+  fill: var(--cam);
+}
+:where(.go) .md.t2 .mo {
+  fill: var(--cam-wash);
+  stroke: var(--cam);
+}
+:where(.go) .md.t2 .me rect {
+  fill: var(--cam);
+}
+:where(.go) .md.t3 .mo {
+  fill: var(--cam);
+  stroke: var(--cam);
+}
+:where(.go) .md.t3 .me rect {
+  fill: var(--bg);
+}
+:where(.go) .md.t3 .mr {
+  stroke: var(--bg);
+}
+:where(.go) .ptt text {
+  font-family: var(--font-svg);
+}
+:where(.go) .inv {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 10px;
+  list-style: none;
+  margin: 0;
+  padding: 12px 12px 10px;
+}
+:where(.go) .inv a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--action);
+}
+:where(.go) .inv a:hover .ib9 {
+  outline: 1px solid var(--action);
+}
+:where(.go) .inv .nm9 {
+  font: 400 15px / 1.15 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+}
+:where(.go) .inv .rr {
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  transform: translateX(-50%);
+  gap: 3px;
+}
+:where(.go) .inv .rr i {
+  width: 5px;
+  height: 5px;
+}
+:where(.go) .x3 .h1,
+:where(.go).x3 .h1 {
+  margin: 0;
+  font: 400 56px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .x3 .lab,
+:where(.go).x3 .lab {
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .x3 .num,
+:where(.go).x3 .num {
+  font: 400 40px / 1 var(--font-display);
+  color: var(--cam);
+}
+:where(.go) .x3 .t1,
+:where(.go).x3 .t1 {
+  color: var(--text);
+}
+:where(.go) .x3 .t2,
+:where(.go).x3 .t2 {
+  color: var(--text-2);
+}
+:where(.go) .x3 .h2,
+:where(.go).x3 .h2 {
+  margin: 0;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+:where(.go) .x3 .crb,
+:where(.go).x3 .crb {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .x3 .crb b,
+:where(.go).x3 .crb b {
+  font-weight: 400;
+  color: var(--text);
+}
+:where(.go) .x3 .cd3,
+:where(.go).x3 .cd3 {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+:where(.go) .x3 .cd3 > header,
+:where(.go).x3 .cd3 > header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .x3 .cd3 > header .n,
+:where(.go).x3 .cd3 > header .n {
+  font: 400 15px / 1 var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .x3 .cd3 .bd,
+:where(.go).x3 .cd3 .bd {
+  padding: 16px 18px;
+}
+:where(.go) .fcm .hd,
+:where(.go).fcm .hd {
+  padding: 26px 48px 20px;
+}
+:where(.go) .fcm .idr,
+:where(.go).fcm .idr {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 14px 0 0;
+}
+:where(.go) .fcm .one,
+:where(.go).fcm .one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 48px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .lgo img.off {
+    animation: none;
+  }
+}
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .osd3 {
+    position: relative !important;
+    height: 48px !important;
+    padding: 0 4px 0 16px !important;
+  }
+  .go .gtab button {
+    min-height: 44px !important;
+  }
+  .go .osd3 .r3 > *:not(.mn9) {
+    display: none !important;
+  }
+  .go .mn9 {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    width: 44px;
+    height: 44px;
+    background: none;
+    border: 0;
+    color: var(--action);
+    font: 400 26px var(--font-display);
+    cursor: pointer;
+  }
+  .go .feed.legb {
+    display: none !important;
+  }
+  .go details.i > summary::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
+  }
+  .go button:not(.mn9) {
+    min-height: 44px;
+  }
+  .go a[href]:not(p a):not(.hl a):not(.o3k a):not(.mk7):not(.icb):not(.brand) {
+    min-height: 44px;
+  }
+  .go aside.pan .gbody {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  .go aside.pan .gbody * {
+    max-height: none !important;
+  }
+  .go aside.pan > *:not(.gbody):not(.gft):not(.grab9) {
+    margin-left: 16px !important;
+    margin-right: 16px !important;
+  }
+  .go aside.pan .gbody > * {
+    margin-left: 16px !important;
+    margin-right: 16px !important;
+  }
+  .go .ph2 .x {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .go .crumbs2 a {
+    display: inline-flex !important;
+    align-items: center;
+    min-height: 44px;
+  }
+  .go button.x {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  .go .more9 {
+    display: flex !important;
+    align-items: center;
+    min-height: 44px;
+  }
+  .go .sel9 {
+    min-height: 44px !important;
+  }
+  .go input[type="text"] {
+    min-height: 44px;
+  }
+  .go .hd {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .go .one {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  .go .idr {
+    flex-wrap: wrap !important;
+    gap: 12px !important;
+  }
+  .go .cd3 {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .go .cd3 > .bd {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+}

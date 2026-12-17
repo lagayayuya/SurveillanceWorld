@@ -1,0 +1,64 @@
+/* Surveillance Go: what every screen shares at its root, the design's boards' rules as they
+   are (values kept, colours and families as tokens.css's tokens). Every selector is under
+   :where(.go) (no specificity added): nothing here applies outside an element of class go,
+   so that the punk screens stay as they are while both themes coexist. A root class (.v3,
+   .x3: the boards' screen roots) is matched inside .go or on the .go element itself. Not
+   here, because the boards disagree: the root's own rule (.v3: its font 15 or 14 px, or a
+   positioned frame on the account's screens), which the shell carries (position: relative,
+   for the scanline below; the ground, the ink and the text face). */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept so
+   that the same rules win as on the boards */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+:where(.go) .v3 *,
+:where(.go).v3 * {
+  box-sizing: border-box;
+}
+:where(.go) .v3 a,
+:where(.go).v3 a {
+  color: var(--action);
+  text-decoration: none;
+}
+:where(.go) .v3 button,
+:where(.go).v3 button {
+  font: inherit;
+  cursor: pointer;
+}
+:where(.go) .v3 :focus-visible,
+:where(.go).v3 :focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .v3::after,
+:where(.go).v3::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  background: repeating-linear-gradient(0deg, var(--scanline) 0 1px, transparent 1px 3px);
+}
+:where(.go) .v3 sup,
+:where(.go).v3 sup {
+  text-transform: none;
+}
+:where(.go) .ldsr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:where(.go) .x3 *,
+:where(.go).x3 * {
+  box-sizing: border-box;
+}
+:where(.go) .x3 a,
+:where(.go).x3 a {
+  color: var(--action);
+  text-decoration: none;
+}
+:where(.go) .x3 a:hover,
+:where(.go).x3 a:hover {
+  text-decoration: underline;
+}
