@@ -48,6 +48,8 @@ import { launchOptions } from "./ui.mjs";
 const HOOKS = {
   addButton: "#fab-add:not([hidden]):not([aria-disabled='true'])",
   modifyButton: "#part-modify",
+  /** The editor's paper (the zoomed page's visible part is moved onto it). */
+  paper: "#modify-panel",
   view: (v) => `#modify-panel[data-view="${v}"]`,
   positionOpen: "#modify-position",
   here: "#modify-here",
@@ -317,7 +319,7 @@ async function run(browser, condition, journey) {
       if (!cdp) return;
       await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.25 });
       await page.waitForTimeout(300);
-      await page.locator("#modify-panel").evaluate((e) => e.scrollIntoView({ block: "end" }));
+      await page.locator(HOOKS.paper).evaluate((e) => e.scrollIntoView({ block: "end" }));
       await page.waitForTimeout(300);
       vv = await page.evaluate(() => [visualViewport.scale, visualViewport.offsetTop]);
     };
