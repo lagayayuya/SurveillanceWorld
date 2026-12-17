@@ -194,6 +194,13 @@ def test_the_sheets_of_the_boards():
     assert points.surveyed_count(hydre) == 5
     assert hydre["direction"] == hydre["tilt"] == "offered"
     assert points.line_points("offered", "unique") == 0
+    # Board « Ajouter · infos »: a tube being added, position, shape and owner given: 3 / 6,
+    # every line +20, « 3 infos +60 ».
+    added = points.line_states("fixed", {"shape": True, "owner": True}, new=True)
+    assert set(added.values()) == {"empty"}
+    assert sum(points.line_points(added[i], "common") for i in ("position", "shape", "owner")) == 60
+    new_hydre = points.line_states("multidome", {}, new=True)
+    assert new_hydre["position"] == "empty" and new_hydre["tilt"] == "offered"
     # « Cyclope Distrait +12 »: two corrections at ×1.25, rounded line by line.
     assert 2 * points.line_points("surveyed", "uncommon") == 12
     assert [points.multiply(5, s) for s in rules.STEPS] == [5, 6, 8, 9, 10]

@@ -253,12 +253,13 @@ def points_cases() -> dict:
     ]
     still = {st: points.still_there_points(st) for st in STEPS}
     sheets = []
-    for p in TILES:
+    for p, new in [(p, False) for p in TILES] + [(p, True) for p in TILES[1:6]]:
         known = points.known_from_tile(p)
-        states = points.line_states(p.get("k", "unknown"), known)
+        states = points.line_states(p.get("k", "unknown"), known, new)
         sheets.append(
             {
                 "tile": p,
+                "new": new,
                 "known": known,
                 "states": states,
                 "surveyed": points.surveyed_count(states),

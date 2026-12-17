@@ -22,14 +22,20 @@ export function knownFromTile(p: Record<string, unknown>): Known {
 
 /** Each information's line, in the rules' order: offered for the kind's offered
  * informations (a multi-dome's direction and tilt), surveyed when `known` says so, else
- * empty. The position is always surveyed. */
-export function lineStates(kind: string, known: Partial<Known>, rules: GameRules = RULES): Lines {
+ * empty. The position is surveyed on a mapped camera; on a camera being added (`isNew`) every
+ * line but the offered ones is empty. */
+export function lineStates(
+  kind: string,
+  known: Partial<Known>,
+  isNew = false,
+  rules: GameRules = RULES,
+): Lines {
   const offered = new Set(rules.offered[kind] ?? []);
   const out = {} as Lines;
   for (const info of rules.infos)
     out[info] = offered.has(info)
       ? "offered"
-      : info === "position" || known[info]
+      : !isNew && (info === "position" || known[info])
         ? "surveyed"
         : "empty";
   return out;

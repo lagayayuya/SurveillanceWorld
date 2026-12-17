@@ -65,8 +65,8 @@ adjectives:
     - [espiègle, espiègle]
     - [farceur, farceuse]
     - [gourmand, gourmande]
-    - [coquet, coquette]
-    - [élégant, élégante]
+    - [jovial, joviale]
+    - [loquace, loquace]
     - [sérieux, sérieuse]
     - [studieux, studieuse]
     - [appliqué, appliquée]
@@ -82,13 +82,13 @@ adjectives:
     - [romantique, romantique]
     - [lyrique, lyrique]
     - [bohème, bohème]
-    - [casanier, casanière]
+    - [méditatif, méditative]
     - [voyageur, voyageuse]
     - [aventureux, aventureuse]
     - [intrépide, intrépide]
     - [obstiné, obstinée]
     - [infatigable, infatigable]
-    - [somnolent, somnolente]
+    - [enthousiaste, enthousiaste]
     - [éveillé, éveillée]
     - [pressé, pressée]
     - [ému, émue]
@@ -100,11 +100,11 @@ adjectives:
     - [paisible, paisible]
     - [serein, sereine]
     - [taquin, taquine]
-    - [mutin, mutine]
+    - [radieux, radieuse]
     - [inventif, inventive]
     - [pointilleux, pointilleuse]
     - [minutieux, minutieuse]
-    - [muet, muette]
+    - [attentionné, attentionnée]
     - [silencieux, silencieuse]
     - [contemplatif, contemplative]
     - [observateur, observatrice]
@@ -122,8 +122,10 @@ adjectives:
     boards (bavard, patient, distrait, têtu, timide, curieux, zélé, lunatique, insomniaque,
     rêveur, ponctuel, grand-angle), then harmless character traits and camera puns
     (panoramique, infrarouge, pivotant, orientable, pixelisé…). Nothing on honesty,
-    intelligence, laziness, looks or drink, no word that mocks: the name stays on a real
-    operator's camera. None is a French first name (clément, constant, modeste, placide,
+    intelligence, laziness, looks, health or drink, no word that mocks and none that
+    reads otherwise beside « douanier » or « concierge » (no mutin, muet, somnolent,
+    casanier, coquet, élégant): the name stays on a real operator's camera. None is a
+    French first name (clément, constant, modeste, placide,
     candide are left out), so that a drawn name never looks like a person's.
 
 draw:

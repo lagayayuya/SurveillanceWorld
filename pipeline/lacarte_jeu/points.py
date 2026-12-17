@@ -26,16 +26,17 @@ def known_from_tile(props: Mapping[str, Any]) -> dict[str, bool]:
     }
 
 
-def line_states(kind: str, known: Mapping[str, bool]) -> dict[str, str]:
+def line_states(kind: str, known: Mapping[str, bool], new: bool = False) -> dict[str, str]:
     """Each information's line, in the rules' order: offered for the kind's offered
     informations (a multi-dome's direction and tilt), surveyed when `known` says so, else
-    empty (an assumed value is not known). The position is always surveyed."""
+    empty (an assumed value is not known). The position is surveyed on a mapped camera;
+    on a camera being added (`new`) every line but the offered ones is empty."""
     offered = set(rules.game()["offered"]["kinds"].get(kind, []))
     out = {}
     for info in rules.game()["infos"]["order"]:
         if info in offered:
             out[info] = "offered"
-        elif info == "position" or known.get(info, False):
+        elif not new and (info == "position" or known.get(info, False)):
             out[info] = "surveyed"
         else:
             out[info] = "empty"

@@ -27,8 +27,8 @@ offered:
     A multi-dome films all around with its several domes (its field is the full circle):
     its direction and its tilt are « offerte » (board « Modif · multi-boules »: « 360°
     offerte », « toutes offerte »), counted as surveyed from the start in its « n / 6 » and
-    worth no points, since nobody can survey them. The board prints +20 on those two lines;
-    the brief of 2026-12-17 says no points: open question, the rule follows the brief.
+    worth no points, since nobody can survey them, not even when a shape answered makes a
+    camera a multi-dome.
 
 points:
   empty:
@@ -37,7 +37,9 @@ points:
     rationale: >-
       An information surveyed on an empty line (never surveyed, or only assumed): it is what
       the map lacked, four times a correction (board « Fiche »: +20 on « non relevée » and
-      « 5 m supposée »).
+      « 5 m supposée »). A camera being added has every line empty, its position included:
+      each information its author gives is +20 (board « Ajouter · infos »: position, forme,
+      propriétaire, « 3 infos +60 »), its offered lines 0.
   surveyed:
     id: rule:game@1:points.surveyed
     value: 5
@@ -63,8 +65,8 @@ points:
       a whole number, line by line: 5 × 1.75 = 8.75 → 9, 20 × 1.75 = 35, 5 × 1.5 = 7.5 → 8,
       5 × 1.25 = 6.25 → 6 (board « Fiche rare »: +9 / +35). Computed on whole numbers,
       (base × multiplier_pct + 50) div 100, so that Python and the browser agree to the
-      unit. A contribution touching several lines earns the sum of its rounded lines (board
-      « Compte · droits »: « Cyclope Distrait +12 », two corrections at ×1.25).
+      unit. A contribution touching several lines earns the sum of its rounded lines (two
+      corrections at ×1.25: 6 + 6).
 
 pending:
   id: rule:game@1:pending
@@ -73,8 +75,8 @@ pending:
   rationale: >-
     A contribution's points are « en attente » until `confirmations` other account
     confirms the camera (« toujours là ? » answered present on it, after the contribution),
-    or `days` days pass without contest (no undo, no contrary answer): « 14 nov. · attend
-    une confirmation, ou le 21 nov. » (board « Compte · droits »). Pending points are shown
+    or `days` days pass without contest (no undo, no contrary answer): « attend une
+    confirmation, ou le <day + 7> » (board « Compte · droits »). Pending points are shown
     to their author beside her total and count for nothing else: no tier, no badge, no
     ranking. An undone contribution loses its points, pending or not.
 
@@ -173,8 +175,7 @@ rarity:
       Unique (×2): the only camera of its shape in its commune (the map's unit: a municipal
       arrondissement in Paris, Lyon and Marseille), whatever its pair. An unknown shape is
       no shape: a camera whose shape is not surveyed is never unique. On France's build:
-      2,624 cameras (3.4 %), 1,665 communes having a single camera; more frequent than très
-      rare, by the brief's definition (open question).
+      2,624 cameras (3.4 %), 1,665 communes having a single camera.
 
 # Seven families, three levels (board « Badges »). `counter`: what the API counts per
 # account. A contribution counts once its points are counted (confirmed, or `pending.days`
@@ -197,7 +198,7 @@ badges:
       « caméras mises à jour »: distinct cameras, not added by the account, on which it has
       at least one counted modification (an information surveyed or corrected, or a move).
       A rename or a « toujours là ? » is no update. The profile's « créées » and
-      « modifiées » are disjoint (board « Profil »: 41 + 137 = 178).
+      « modifiées » are disjoint (board « Profil »).
   - id: rule:game@1:badges.fonctionnaire
     family: fonctionnaire
     counter: public_cameras_added
@@ -213,7 +214,7 @@ badges:
       « villes découvertes »: distinct towns where the account has at least one counted
       contribution of any kind (add, information, move, « toujours là ? »), the town of the
       camera where it stands. A town is a commune with Paris, Lyon and Marseille whole
-      (board « Profil »: « Lyon 96 » among « ses villes »): an arrondissement counts as its
+      (board « Profil »: Lyon is one of « ses villes »): an arrondissement counts as its
       commune (tables.json `parents`).
   - id: rule:game@1:badges.fact_checker
     family: fact_checker
@@ -241,4 +242,4 @@ badges:
       account has a counted contribution (added, modified or confirmed), each camera's
       shape as it is now. The seven of board « Compte · badge »: tube, demi-boule, grosse
       boule, multi-boules, « ??? » (the panorama, by its pictogram), LAPI, inconnue; the
-      doorbell is not among them (open question).
+      doorbell is not among them.

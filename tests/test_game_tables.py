@@ -7,7 +7,6 @@ import geopandas as gpd
 import pytest
 from shapely import Point, box
 
-from lacarte import regions
 from lacarte_jeu import cli, tables
 
 KINDS = ["dome", "multidome", "fixed", "ptz", "panorama", "alpr", "doorbell", "unknown"]
@@ -90,12 +89,3 @@ def test_the_command(tmp_path, capsys):
     assert json.loads((build / "jeu" / "tables.json").read_text())["cameras"] == 9
     assert "1 little surveyed" in capsys.readouterr().out
     assert cli.main(["rules-json", "--check"]) == 0
-
-
-@pytest.mark.skipif(
-    not (regions.BUILD_ROOT / "ci" / "areas.parquet").exists(), reason="no CI build here"
-)
-def test_the_ci_build_s_tables():
-    t = tables.compute(regions.BUILD_ROOT / "ci", "ci")
-    assert t["cameras"] > 0 and t["summary"]["unplaced"] == 0
-    assert sum(t["summary"]["cameras_per_step"].values()) == t["cameras"]

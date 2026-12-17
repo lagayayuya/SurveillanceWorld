@@ -173,7 +173,7 @@ test("points: every line state at every step, the sheets of tile properties", ()
       p.sheets,
       (c: Any) => {
         const known = knownFromTile(c.tile);
-        const states = lineStates(String(c.tile.k ?? "unknown"), known);
+        const states = lineStates(String(c.tile.k ?? "unknown"), known, c.new);
         const sheets: Record<string, unknown> = {};
         for (const step of Object.keys(c.sheets)) sheets[step] = sheetPoints(states, step as Step);
         return [known, states, surveyedCount(states), sheets];
