@@ -246,6 +246,9 @@ The theme of the design « Surveillance Go » (2026-12-17): the map page's since
   `profil`, `compte.droits|reglages|badges|noms`, `compte`, `filtres`, `camera` (`?cam=`,
   `onglet`), `commune` (`?insee=`), `departement` (`?dep=`). A route without a module yet
   opens nothing. A screen exports `mount(host, params, ctx)` → `{ update?, unmount }`.
+  `ctx.live` is the map's living layer (map.md 1.7): `refresh()` after a send, an undo or a
+  « Rétablir », `cameraFeature(id)` (the camera as drawn: the living layer's, the tiles', or
+  from `GET /api/camera`; null when removed), `liveState(id)`, `on(listener)`.
 - **Legacy adapters** (`go/legacy/*.ts`): until its lot, each old screen is mounted by its
   route in its punk skin, at its old place (`#sheet`, `#filters`, the welcome and legal
   dialogs); its own close closes the route. Tests: `web/tests/go-router.test.ts`; benches

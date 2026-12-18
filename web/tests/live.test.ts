@@ -144,7 +144,8 @@ test("a live camera in the tiles' shape: its tiles' properties, the live kind an
   assert.equal(p.op, 3);
   assert.equal(p.h, 4);
   assert.equal(p.n, -1); // no filmed street in focus: the build's
-  assert.equal(p.d, undefined);
+  assert.equal(p.d, undefined); // reshaped: a new direction may be published
+  assert.equal(cameraProps({ ...f, p: { ...f.p, reshaped: false, moved: true } }, tile).d, 90);
   assert.equal(p.nested, undefined);
   assert.equal(p.name, "Un nom");
   assert.equal(p.live, "reshaped");

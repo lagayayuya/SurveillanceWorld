@@ -9,6 +9,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { cameraAddress, comeBackTo } from "../account/osm";
 import { loadSession, type Me, onSession, pseudonym } from "../account/session";
 import { debugEvent } from "../debug";
+import { refreshLive } from "../go/livelayers";
 import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
 import { awardOf } from "../profile/award";
@@ -106,8 +107,10 @@ export class Participation {
         if (!q.needsLogin) asked = false;
         this.renderCounter();
         // Something left the phone: the API now holds it, with the others' contributions.
-        if (q.items.length < waiting) void this.proposals?.refresh();
-        else this.proposals?.draw();
+        if (q.items.length < waiting) {
+          void this.proposals?.refresh();
+          void refreshLive(); // published on receipt: on the map at once (go/livelayers.ts)
+        } else this.proposals?.draw();
         waiting = q.items.length;
       },
       (batch) => this.sayRefused(batch),

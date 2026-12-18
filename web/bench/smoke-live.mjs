@@ -8,7 +8,9 @@
 //   - each shows on the living layer's layers (rendered features), the tiles' camera absent
 //     from the tiles' layers (masked), the moved camera's field drawn from the API's bands;
 //   - the removed camera is drawn by neither;
-//   - a tap on the moved and on the added camera opens its screen (?cam=<id>);
+//   - a tap on the moved and on the added camera opens its screen (?cam=<id>); the old
+//     review-mode pending marks draw nothing; a link to a reshaped camera, the API slowed by
+//     3 s, opens the living layer's camera (Chromium and WebKit, wide);
 // then every change undone (the author's undo, the team's for the removal) and, past the
 // cells' freshness, panned away and back: the tiles' cameras again, nothing live.
 // Prints the pan's fetch time and the answer's size. Ports: STATES_PORTS (default 4580, 4581,
@@ -21,8 +23,13 @@ const h = await import("./states/harness.mjs");
 const { ADD, CAM, addedId } = await import("./states/seed.mjs");
 const { launchOptions } = await import("./ui.mjs");
 const { requireIndex } = await import("./dist.mjs");
+const { mkdirSync } = await import("node:fs");
+const { join, resolve } = await import("node:path");
 
 requireIndex(false);
+// Captures (never committed): each format with the living layer drawn.
+const OUT = resolve(h.ROOT, "build/shots/live");
+mkdirSync(OUT, { recursive: true });
 const taken = await h.takenPorts();
 if (taken.length) {
   console.log(`FAIL ports taken: ${taken.join(", ")}`);
@@ -80,7 +87,7 @@ async function undo() {
 }
 
 /** A signed-out visitor's page, the map at AWAY. */
-async function open(browser, engine, format) {
+async function open(browser, engine, format, at = AWAY, query = "") {
   const context = await browser.newContext({
     ...(format === "phone" ? devices["iPhone 14"] : { viewport: { width: 1440, height: 900 } }),
     locale: "fr-FR",
@@ -102,8 +109,10 @@ async function open(browser, engine, format) {
     const body = await r.body().catch(() => null);
     if (body) sizes.push(body.length);
   });
-  const [lon, lat] = AWAY.center;
-  await page.goto(`${h.APP}#${AWAY.zoom}/${lat}/${lon}`);
+  // A slow API (lot V: a link must wait for the living layer, however long it takes).
+  if (query) await page.route("**/api/live?*", (r) => setTimeout(() => r.continue(), 3000));
+  const [lon, lat] = at.center;
+  await page.goto(`${h.APP}${query}#${at.zoom}/${lat}/${lon}`);
   await page.waitForFunction(
     () => window.__map?.loaded() && window.__map.getLayer("cameras~live") !== undefined,
     null,
@@ -242,6 +251,16 @@ try {
       JSON.stringify({ live: r.live[CAM.op.id], tiles: r.tiles[CAM.op.id] }),
     );
     done(`${name}: the removed camera drawn by neither`, !r.live[CAM.n1.id] && !r.tiles[CAM.n1.id]);
+    const old = await page.evaluate(() => {
+      const m = window.__map;
+      const layers = m
+        .getStyle()
+        .layers.filter((l) => /^proposal/.test(l.id))
+        .map((l) => l.id);
+      return m.queryRenderedFeatures({ layers }).length;
+    });
+    done(`${name}: the old pending marks draw nothing (published on receipt)`, old === 0, `${old}`);
+    await page.screenshot({ path: join(OUT, `${name.replace(" ", "-")}.png`) });
     done(
       `${name}: a tap on the moved camera opens it`,
       await tap(page, format, CAM.m1.id, mlonlat),
@@ -255,6 +274,26 @@ try {
     );
     await page.keyboard.press("Escape");
     await page.evaluate((v) => window.__map.jumpTo(v), AWAY);
+  }
+
+  // --- a link to a reshaped camera, the API slow: the living layer's camera opened ----------------
+  for (const engine of ["chromium", "webkit"]) {
+    const link = await open(browsers[engine], engine, "wide", AREA, `?cam=${CAM.op.id}`);
+    const selected = await link.page
+      .waitForFunction(
+        (id) => {
+          const m = window.__map;
+          const live = m.queryRenderedFeatures({ layers: ["camera-selected~live"] });
+          const tiles = m.queryRenderedFeatures({ layers: ["camera-selected"] });
+          return live.some((f) => f.properties.id === id) && tiles.length === 0;
+        },
+        CAM.op.id,
+        { timeout: 20000, polling: 200 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    done(`${engine}: a link waits for a slow living layer and opens its camera`, selected);
+    await link.context.close();
   }
 
   // --- undone: back to the tiles' --------------------------------------------------------------

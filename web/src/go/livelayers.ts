@@ -91,6 +91,7 @@ export class LiveLayers implements LiveApi {
     this.client = new LiveClient({
       call,
       minZoom,
+      settled: () => map.triggerRepaint(),
       view: () => {
         // Not map.loaded(): a style just changed (the filters set at "load") reads unloaded.
         if (!this.ready) return null;
@@ -381,6 +382,9 @@ export function attachLive(map: MlMap, minZoom: number): LiveLayers {
   (window as unknown as { __live: LiveLayers }).__live = current;
   return current;
 }
+
+/** Ask the view again now (the old editor's send left the queue: participate/index.ts). */
+export const refreshLive = (): Promise<void> => current?.refresh() ?? Promise.resolve();
 
 /** A camera's bands as drawn (focus.ts: its reach tags, its framing, the sheet's reaches): the
  * living layer's for a masked camera, else the tiles'. */

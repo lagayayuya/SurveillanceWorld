@@ -183,9 +183,10 @@ export function withMask(filter: Filter, key: unknown[], ids: readonly number[])
 /** The tiles' properties a live camera keeps from its tiles' feature: who films and the
  * filters' flags (the filters keep it as they kept it), the sheet's facts. Not its compact
  * number `n` (its filmed streets are the build's, at its old place or shape: none in focus),
- * its direction (a new one may be published) nor its extents (computed from the live
- * field). */
-const DROPPED = new Set(["n", "d", "ds", "dc", "x0", "x1", "x2"]);
+ * its extents (computed from the live field), nor, once reshaped (a new shape, direction,
+ * height or tilt published), its direction. */
+const DROPPED = new Set(["n", "x0", "x1", "x2"]);
+const RESHAPED_DROPPED = new Set(["d", "ds", "dc"]);
 /** An added camera's defaults where the tiles would say: who films unknown, no flag. */
 const ADDED_DEFAULTS = { o: "unk", fl: 0, kc: 1 };
 
@@ -198,9 +199,10 @@ export function cameraProps(
   tile?: Record<string, unknown> | null,
 ): Record<string, string | number> {
   const out: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(tile ?? ADDED_DEFAULTS))
-    if (!DROPPED.has(k) && (typeof v === "string" || typeof v === "number")) out[k] = v;
-  if (!tile) Object.assign(out, ADDED_DEFAULTS);
+  for (const [k, v] of Object.entries(tile ?? ADDED_DEFAULTS)) {
+    if (DROPPED.has(k) || (f.p.reshaped && RESHAPED_DROPPED.has(k))) continue;
+    if (typeof v === "string" || typeof v === "number") out[k] = v;
+  }
   out.id = f.p.c;
   out.k = f.p.k || "unknown";
   out.n = -1;
@@ -340,6 +342,9 @@ export type ClientOptions = {
   /** The lowest zoom the API serves the living layer at (the proposals' zoom). */
   minZoom: number;
   now?: () => number;
+  /** Told when a fetch ends, whatever its answer (the map draws again: a link waiting for it
+   * tries again at the next idle). */
+  settled?: () => void;
   ttl?: number;
   debounce?: number;
 };
@@ -439,6 +444,7 @@ export class LiveClient {
       } finally {
         if (this.runs === id) this.running = null;
         if (this.abort === abort) this.abort = null;
+        this.o.settled?.();
       }
     })();
     this.running = run;
