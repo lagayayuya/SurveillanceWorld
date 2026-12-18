@@ -1,0 +1,74 @@
+// The bare map's legend (the shell's legend box, while no screen draws its own): « rues
+// filmées », the six fixed classes of the communes' and départements' colours (G-Commune's
+// box without a chosen commune); from the streets' zoom, the streets' colours by what a camera
+// can do there (« identifie », « reconnaît », « détecte », the map's own colours). A skin of
+// the filters (filters.ts): drawn again at each render, the zoom deciding. A screen that takes
+// the box (a commune, a département) empties it; this one draws only in an empty box or its
+// own, and again once that screen is gone (main.ts, at each change of route).
+import type { FilterView, Skin } from "../../filters.ts";
+import { t } from "../../i18n.ts";
+import { CITY_FADE } from "../../layers.ts";
+import { palette } from "../../theme.ts";
+import { classLabels } from "../commune/model.ts";
+import { mount as mountDc, View } from "../dc.ts";
+import "./legende.css";
+import template from "./legende.html?raw";
+
+type Props = { breaks: readonly number[] };
+type State = { streets: boolean; mode: string };
+
+class LegendView extends View<Props, State> {
+  renderVals() {
+    const streets = this.state.streets;
+    const level = palette().level;
+    return {
+      areas: !streets,
+      streets,
+      classes: classLabels(this.props.breaks, t),
+      levels: [
+        { colour: level[2], label: t("go.filtres.legend.identify") },
+        { colour: level[1], label: t("go.filtres.legend.recognise") },
+        { colour: level[0], label: t("go.filtres.legend.detect") },
+      ],
+      t: {
+        infoLabel: t("go.commune.legend.info_label"),
+        info: t("go.commune.legend.info"),
+      },
+    };
+  }
+}
+
+export class MapLegend implements Skin {
+  private drawn: { root: Element | null; m: ReturnType<typeof mountDc<Props, LegendView>> } | null =
+    null;
+  private streets = false;
+
+  /** `body`: the box's body (the shell's); `show`: its title, the box shown. */
+  constructor(
+    private body: () => HTMLElement,
+    private show: (title: string) => void,
+    private breaks: readonly number[],
+  ) {}
+
+  render(v: FilterView): void {
+    this.streets = v.zoom >= CITY_FADE[1];
+    this.draw();
+  }
+
+  /** Drawn again where the box is free: empty, or holding this legend (a screen gone, the
+   * zoom or the mode changed). */
+  draw(): void {
+    const body = this.body();
+    const own = this.drawn?.root ?? null;
+    if (body.childElementCount && (!own || body.firstElementChild !== own)) return;
+    this.show(t("go.commune.legend.title"));
+    if (!own?.isConnected) {
+      this.drawn?.m.unmount();
+      body.replaceChildren();
+      const m = mountDc(body, LegendView, { breaks: this.breaks }, template);
+      this.drawn = { m, root: body.firstElementChild };
+    }
+    const mode = document.documentElement.dataset.mode ?? "";
+    this.drawn?.m.view.setState({ streets: this.streets, mode });
+  }
+}

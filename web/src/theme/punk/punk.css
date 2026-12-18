@@ -13,8 +13,6 @@
    base.css     every screen: less motion, the keyboard focus, MapLibre's own controls
    map.css      the map (lot 3.1): the header ticket and its legend, the Standard /
                 Prudent pastilles, the floating buttons, MapLibre's controls
-   machine.css  the filters machine (lot 3.1, mockups 20a and 18a)
-   camlist.css  the list of the cameras in view (lot 3.1, the map's alternative)
    sheet.css    the camera sheet (lot 3.2)
    chips.css    the camera sheet's chips: source tag and certainty (lot 3.0)
    account.css  the account's sheets in the camera sheet's frame (lot « comptes », 25a)
@@ -33,8 +31,6 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "./map.css";
-@import "./machine.css";
-@import "./camlist.css";
 @import "./sheet.css";
 @import "./chips.css";
 @import "./area.css";

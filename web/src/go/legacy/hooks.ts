@@ -3,7 +3,6 @@
 // route of the registry (go/views.ts, host "legacy"); a lot that redraws the screen deletes its
 // adapter and the hooks only it used. This file goes with the last adapter.
 import type { Account } from "../../account";
-import type { FilterPanel } from "../../filters";
 import type { CameraMap } from "../fiche/hooks.ts";
 import type { Ctx } from "../views.ts";
 
@@ -12,8 +11,6 @@ export type LegacyHooks = {
   camera: CameraMap;
   /** The account's sheet in #sheet (its sign-in when signed out). */
   account: Account | null;
-  /** The filters' machine (#filters): open or closed, told when it closes by itself. */
-  filters: FilterPanel;
   /** The route showing `what` in #sheet is gone: #sheet closed if it still shows it once the
    * next screen is mounted (a camera's id, an area's code, "account"). */
   release(what: string): void;

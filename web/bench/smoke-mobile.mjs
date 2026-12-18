@@ -79,7 +79,7 @@ async function attributionVisible(page) {
   return tops.every((t) => t === ".maplibregl-ctrl-attrib") ? "ok" : tops.join(",");
 }
 
-/** Punk: where the header ticket and the floating buttons are, and whether they are hidden. */
+/** Punk: where the floating buttons are, and whether they are hidden. */
 const slid = (page) =>
   page.evaluate(() => {
     const at = (sel) => {
@@ -91,7 +91,7 @@ const slid = (page) =>
         hidden: getComputedStyle(e).visibility === "hidden",
       };
     };
-    return { vw: window.innerWidth, ticket: at("#ticket"), fabs: at("#fabs") };
+    return { vw: window.innerWidth, fabs: at("#fabs") };
   });
 
 /** Visible touch targets smaller than MIN_TARGET px (the attribution's legal links apart). */
@@ -429,38 +429,38 @@ try {
     await page.locator("#estimate button", { hasText: "Standard" }).tap();
     await idle(page);
 
-    // Filters: full-screen layer from the button, closed by "Fermer". Punk: 18a's machine,
-    // risen across the width, from under the ticket's title to the screen's foot.
-    await page.locator("#fab-filters").tap();
-    await page.waitForTimeout(400);
-    const layer = await page.locator("#filters").boundingBox();
+    // Filters (C-Filtres, ?filtres): « ⋯ » then « filtres », full screen under the bar (the
+    // shell's sheet at full height), closed by the sheet's ✕.
+    await page.locator("[data-go='shell.menu']").tap();
+    await page.locator("[data-go='shell.menu.filters']").tap();
+    await page.waitForSelector("[data-go='filters.kind']", { state: "visible", timeout: 15_000 });
+    await page.waitForTimeout(600);
+    const layer = await page.locator("[data-go='shell.panel']").boundingBox();
+    const bar = await page.locator("[data-go='shell.bar']").boundingBox();
+    const vh = page.viewportSize().height;
     const vw = page.viewportSize().width;
-    // Punk: down to the attribution (18a's inset at the bottom left), never over it (ODbL).
-    const attrib = await page.locator(".maplibregl-ctrl-attrib").boundingBox();
     check(
-      "filters open: the machine across the screen, under the ticket's title, down to the attribution",
+      "filters open: across the screen, from under the bar to its foot",
       layer !== null &&
-        attrib !== null &&
-        layer.x <= 16 &&
-        layer.x + layer.width >= vw - 32 &&
-        layer.y < 120 &&
-        layer.y + layer.height >= attrib.y - 20 &&
-        layer.y + layer.height <= attrib.y,
-      JSON.stringify({ layer, attrib }),
+        bar !== null &&
+        layer.x <= 1 &&
+        layer.x + layer.width >= vw - 1 &&
+        layer.y >= bar.y + bar.height - 1 &&
+        layer.y < bar.y + bar.height + 24 &&
+        layer.y + layer.height >= vh - 1,
+      JSON.stringify({ layer, bar }),
     );
-    check("attribution not covered (machine open)", (await attributionVisible(page)) === "ok");
     check(
       "touch targets >= 44 px (filters)",
       (await smallTargets(page)).length === 0,
       (await smallTargets(page)).join(" "),
     );
-    await page.locator("#filters .panel-close").tap();
-    // Punk: the machine slides down for 300 ms, then hides.
+    await page.locator("[data-go='shell.close-sheet']").tap();
     await page
-      .locator("#filters")
-      .waitFor({ state: "hidden", timeout: 2000 })
+      .locator("[data-go='filters']")
+      .waitFor({ state: "detached", timeout: 3000 })
       .catch(() => {});
-    check("filters close", !(await page.locator("#filters").isVisible()));
+    check("filters close", (await page.locator("[data-go='filters']").count()) === 0);
 
     // Tap a camera: the sheet opens at half height, on top. The camera is where the half
     // sheet leaves the map free (below the bar, above the sheet and the attribution, beside
@@ -501,16 +501,13 @@ try {
     );
     check("attribution not covered (sheet half)", (await attributionVisible(page)) === "ok");
     {
-      // The sheet open, the ticket slid away to the left, the floating buttons to the right,
-      // gone (DECISIONS 2026-10-09); back when it closes (below).
+      // The sheet open, the floating buttons slid away to the right, gone (DECISIONS
+      // 2026-10-09); back when it closes (below).
       await page.waitForTimeout(450);
       const away = await slid(page);
       check(
-        "punk: a sheet open, the ticket slid left and the floating buttons right, hidden",
-        away.ticket.hidden &&
-          away.ticket.right <= 0 &&
-          away.fabs.hidden &&
-          away.fabs.left >= away.vw,
+        "punk: a sheet open, the floating buttons slid right, hidden",
+        away.fabs.hidden && away.fabs.left >= away.vw,
         JSON.stringify(away),
       );
     }
@@ -761,11 +758,8 @@ try {
       await page.waitForTimeout(450);
       const back = await slid(page);
       check(
-        "punk: the sheet closed, the ticket and the floating buttons back in place",
-        !back.ticket.hidden &&
-          back.ticket.left >= 0 &&
-          !back.fabs.hidden &&
-          back.fabs.right <= back.vw,
+        "punk: the sheet closed, the floating buttons back in place",
+        !back.fabs.hidden && back.fabs.right <= back.vw,
         JSON.stringify(back),
       );
     }
@@ -1208,21 +1202,20 @@ try {
       await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
       await idle(page);
     }
-    // Unchecking every other operator listed, close-up: no field, outline or kept portion
-    // of an unchecked operator's camera in view. The panel lists the operators with a camera
-    // in the view widened by the farthest field (180 m): a camera just outside reaches in;
-    // an operator not listed stays checked (`unlisted`, expected empty now).
+    // « Publiques » pressed (C-Filtres' « qui filme ? »), close-up: no field, outline or kept
+    // portion of another operator's camera in view.
+    const openFilters = async () => {
+      await page.locator("[data-go='shell.menu']").tap();
+      await page.locator("[data-go='shell.menu.filters']").tap();
+      await page.waitForSelector("[data-go='filters.who']", { state: "visible", timeout: 15_000 });
+    };
     await page.evaluate((c) => window.__map.jumpTo({ center: c, zoom: 16.8 }), STREET);
     await idle(page);
-    await page.locator("#fab-filters").tap();
+    await openFilters();
     const unlisted = [];
-    for (const op of ["Privée, extérieur", "Privée, intérieur", "Exploitant inconnu"]) {
-      const row = page.locator("#filters label", { hasText: op });
-      if (await row.count()) await row.first().tap();
-      else unlisted.push(op);
-      await idle(page);
-    }
-    await page.locator("#filters .panel-close").tap();
+    await page.locator("[data-go='filters.who'][data-id='pub']").tap();
+    await idle(page);
+    await page.locator("[data-go='shell.close-sheet']").tap();
     await idle(page);
     const pubOnly = await page.evaluate(async (unlisted) => {
       const m = window.__map;
@@ -1261,19 +1254,10 @@ try {
       pubOnly.bands > 0 && pubOnly.nonPublicBands === 0 && pubOnly.keptPrivate === 0,
       JSON.stringify(pubOnly),
     );
-    // Back to every operator.
-    await page.locator("#fab-filters").tap();
-    for (const op of ["Privée, extérieur", "Privée, intérieur", "Exploitant inconnu"]) {
-      const row = page.locator("#filters label", { hasText: op });
-      if (await row.count()) await row.first().tap();
-    }
-    check(
-      "legend: the zone is not named twice",
-      (await page
-        .locator("#filters", { hasText: /(Standard|Prudent) : (Standard|Prudent)/ })
-        .count()) === 0,
-    );
-    await page.locator("#filters .panel-close").tap();
+    // Back to every operator: « publiques » released.
+    await openFilters();
+    await page.locator("[data-go='filters.who'][data-id='pub']").tap();
+    await page.locator("[data-go='shell.close-sheet']").tap();
     const width16 = await page.evaluate(() =>
       JSON.stringify(window.__map.getPaintProperty("portions", "line-width")),
     );
@@ -1464,8 +1448,9 @@ try {
     await lp.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
     await lp.waitForTimeout(800);
     check(
-      "landscape phone: phone layout (Filtres button, no side panel)",
-      (await lp.locator("#fab-filters").isVisible()) && !(await lp.locator("#filters").isVisible()),
+      "landscape phone: phone layout (« ⋯ », no filters open)",
+      (await lp.locator("[data-go='shell.menu']").isVisible()) &&
+        (await lp.locator("[data-go='filters']").count()) === 0,
     );
     // A link frames the camera's field in the part the half sheet leaves free, even when the
     // field needs more room than that part has and the zoom is raised to the street level:

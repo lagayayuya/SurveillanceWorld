@@ -16,7 +16,7 @@
 // Fields: the password form (?compte=motdepasse), the pseudonym's choice after a first OSM
 // sign-in, the account screen's « Changer le mot de passe », « Supprimer mon compte »,
 // « Relier à OpenStreetMap », « Publier aussi sur OpenStreetMap en mon nom » (passwords),
-// and the filters' operator (the machine; no submit button). Then no pinch-zoom of the
+// and the filters' operator (C-Filtres; no submit button). Then no pinch-zoom of the
 // interface (point 7; src/gestures.ts, theme/punk/base.css): every panel, sheet, ticket and
 // button container says `touch-action: pan-x pan-y` (or less: `pan-y`, `none`), the map's
 // canvas MapLibre's `none`; a `gesturestart` / `gesturechange` (WebKit's own) is cancelled on
@@ -133,7 +133,7 @@ const inside = (m) => {
   );
 };
 
-/** Point 7, on a camera sheet then the filters machine open. */
+/** Point 7, on a camera sheet then the filters open. */
 async function gestures() {
   const context = await browser.newContext(PHONE);
   try {
@@ -168,10 +168,9 @@ async function gestures() {
         };
         const panels = [
           "#estimate",
-          "#ticket",
+          "[data-go='shell.bar']",
           "#fabs",
           "#sheet",
-          "#filters",
           "#queue-count",
           ".maplibregl-ctrl",
         ];
@@ -181,10 +180,12 @@ async function gestures() {
           panels: Object.fromEntries(panels.map((p) => [p, ta(p)])),
           canvas: ta(".maplibregl-canvas-container"),
           onPanels: Object.fromEntries(
-            ["#sheet .part-verify", "#ticket", "#fab-locate", "#sheet .sheet-body"].map((p) => [
-              p,
-              cancelled(p),
-            ]),
+            [
+              "#sheet .part-verify",
+              "[data-go='shell.bar']",
+              "#fab-locate",
+              "#sheet .sheet-body",
+            ].map((p) => [p, cancelled(p)]),
           ),
           onMap: cancelled(".maplibregl-canvas"),
           meta,
@@ -209,18 +210,19 @@ async function gestures() {
       m.meta && !/maximum-scale|user-scalable/.test(m.meta) && m.adjust !== "none",
       JSON.stringify({ meta: m.meta, adjust: m.adjust }),
     );
-    // The machine open: its own panel, and the map still free beside it.
+    // The filters open (?filtres, go/filtres/): their panel, and the map still free beside it.
     await page.locator("#sheet .sheet-head .close").tap();
-    await page.locator("#fab-filters").tap();
-    await page.waitForSelector("#filters .panel-close", { state: "visible", timeout: 15_000 });
+    await page.locator("[data-go='shell.menu']").tap();
+    await page.locator("[data-go='shell.menu.filters']").tap();
+    await page.waitForSelector("[data-go='filters.kind']", { state: "visible", timeout: 15_000 });
     const open = await page.evaluate(() => {
-      const el = document.querySelector("#filters");
+      const el = document.querySelector("[data-go='filters']");
       const e = new Event("gesturestart", { bubbles: true, cancelable: true });
       el.querySelector("button, label, input")?.dispatchEvent(e);
       return { ta: getComputedStyle(el).touchAction, cancelled: e.defaultPrevented };
     });
     check(
-      "pinch: the filters machine open, pan-x pan-y and its gestures cancelled",
+      "pinch: the filters open, pan-x pan-y and its gestures cancelled",
       open.ta === "pan-x pan-y" && open.cancelled,
       JSON.stringify(open),
     );

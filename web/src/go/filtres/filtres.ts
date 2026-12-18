@@ -1,0 +1,211 @@
+// The filters (C-Filtres): the panel of `?filtres` (the shell's panel host: 500 px at the right,
+// the phone's sheet at full height), « N caméras à l'écran » and « tout réafficher · n
+// cachées », qui filme ?, quelle forme ?, que reste-t-il à relever ?, quel exploitant ?,
+// « seulement mes caméras »; in the foot « tout effacer » and « voir les N caméras » (back to
+// the map). The state and the map's filtering are filters.ts's (FilterPanel, one per map,
+// reached by the map: filtersOf); the panel is one of its skins, drawn again at each render
+// (the map's idle and zoom). The links' `?est`, `?f`, `?op` keep their meaning.
+import type { FilterPanel, FilterView } from "../../filters.ts";
+import { filtersOf } from "../../filters.ts";
+import { t } from "../../i18n.ts";
+import { mount as mountDc, View } from "../dc.ts";
+import type { Params } from "../router.ts";
+import { stickerSvg } from "../stickers.ts";
+import type { Ctx, Mounted } from "../views.ts";
+import "./filtres.css";
+import template from "./filtres.html?raw";
+import {
+  hiddenCount,
+  kindTiles,
+  operatorExamples,
+  remainChips,
+  toggledKinds,
+  toggledOps,
+  type WhoId,
+  whoChips,
+} from "./model.ts";
+
+type Props = { ctx: Ctx; panel: FilterPanel };
+type State = { v: FilterView | null; signed: boolean };
+
+const count = (n: number | null): string | null => (n === null ? null : String(n));
+
+class FiltersView extends View<Props, State> {
+  renderVals() {
+    const { panel } = this.props;
+    const v = this.state.v;
+    const pick = (f: () => void) => (e: { preventDefault(): void }) => {
+      e.preventDefault();
+      f();
+    };
+    const who = v
+      ? whoChips(v).map((c) => ({
+          ...c,
+          n: count(c.n),
+          cls: c.on ? "on" : "",
+          label: t(`go.filtres.who.${c.id}`),
+          pick: () => panel.setOps(toggledOps(v, c.id as WhoId)),
+        }))
+      : [];
+    const tiles = v ? kindTiles(v) : [];
+    const kinds = tiles.map((k) => ({
+      ...k,
+      n: count(k.n),
+      cls: [k.on ? "on" : "", k.zero ? "z" : ""].join(" ").trim(),
+      label: t(`go.commune.kind.${k.kind}`),
+      pick: () => v && panel.setKinds(toggledKinds(v, k.kind)),
+    }));
+    const remain = v
+      ? remainChips(v).map((c) => ({
+          ...c,
+          n: count(c.n),
+          cls: c.on ? "on" : "",
+          label: t(`go.filtres.remain.${c.id}`),
+          pick: () => panel.toggleAdv(c.id, !c.on),
+        }))
+      : [];
+    const hidden = v ? hiddenCount(v) : 0;
+    const examples = v ? operatorExamples(v) : "";
+    return {
+      t: {
+        title: t("go.filtres.title"),
+        onScreen: t("go.filtres.on_screen"),
+        who: t("go.filtres.who"),
+        kind: t("go.filtres.kind"),
+        clear: t("go.filtres.clear"),
+        remain: t("go.filtres.remain"),
+        operator: t("go.filtres.operator"),
+        operatorHint: examples
+          ? t("go.filtres.operator_hint", { names: examples })
+          : t("go.filtres.operator_hint_none"),
+        also: t("go.filtres.also"),
+        mine: t("go.filtres.mine"),
+        signin: t("go.filtres.signin"),
+      },
+      shown: v ? String(v.shown) : "",
+      hidden: v?.active && hidden ? t("go.filtres.reshow", { n: hidden }) : null,
+      reset: pick(() => panel.reset()),
+      who,
+      kinds,
+      kindsOn: tiles.some((k) => k.on),
+      clearKinds: pick(() => panel.setKinds([])),
+      remain,
+      operator: v?.operatorQuery ?? "",
+      operators: v?.operators ?? [],
+      typeOperator: (e: { target: EventTarget | null }) =>
+        panel.setOperator((e.target as HTMLInputElement).value),
+      mine: v?.mine ?? false,
+      mineBox: v?.mine ? "[x]" : "[ ]",
+      signedOut: !this.state.signed,
+      toggleMine: (e: { target: EventTarget | null }) =>
+        void this.toggleMine((e.target as HTMLInputElement).checked),
+      signin: pick(() => void this.props.ctx.go({ compte: "connexion" })),
+    };
+  }
+
+  /** « Seulement mes caméras »: the cameras the account added, changed or saw on site
+   * (GET /api/me/contributions), read again at each press. */
+  async toggleMine(on: boolean): Promise<void> {
+    const { ctx, panel } = this.props;
+    if (!on) {
+      panel.setMine(null);
+      return;
+    }
+    try {
+      const r = await ctx.call<{ contributions: { camera: string | null }[] }>(
+        "GET",
+        "/api/me/contributions",
+      );
+      const ids = [...new Set(r.contributions.flatMap((c) => (c.camera ? [c.camera] : [])))];
+      panel.setMine(ids);
+    } catch {
+      // Unread (signed out meanwhile, offline): every camera, the box released.
+      panel.setMine(null);
+    }
+  }
+}
+
+/** Every shape's sticker drawn in its slot (once per kind). */
+function drawStickers(root: Element): void {
+  for (const slot of root.querySelectorAll<HTMLElement>("[data-sticker]")) {
+    const kind = slot.dataset.sticker ?? "";
+    if (!kind || slot.dataset.drawn === kind) continue;
+    slot.replaceChildren(
+      stickerSvg(kind as Parameters<typeof stickerSvg>[0], {
+        size: Number(slot.dataset.size) || 34,
+      }),
+    );
+    slot.dataset.drawn = kind;
+  }
+}
+
+/** The foot: « tout effacer », « voir les N caméras ». */
+function drawFoot(foot: HTMLElement, panel: FilterPanel, ctx: Ctx): (v: FilterView) => void {
+  const clear = document.createElement("a");
+  clear.className = "o3b";
+  clear.href = "#";
+  clear.dataset.go = "filters.clear";
+  clear.textContent = t("go.filtres.clear_all");
+  clear.addEventListener("click", (e) => {
+    e.preventDefault();
+    panel.reset();
+  });
+  const see = document.createElement("a");
+  see.className = "o3b pri w";
+  see.href = ctx.href({});
+  see.dataset.go = "filters.see";
+  see.addEventListener("click", (e) => {
+    e.preventDefault();
+    void ctx.close();
+  });
+  const box = document.createElement("div");
+  box.className = "o3ft go-filtres-foot";
+  box.append(clear, see);
+  foot.replaceChildren(box);
+  foot.hidden = false;
+  return (v) => {
+    const text = t("go.filtres.see", { n: v.shown });
+    if (see.textContent !== text) see.textContent = text;
+  };
+}
+
+export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
+  const panel = filtersOf(ctx.map);
+  if (!panel) return { unmount() {} };
+  ctx.host.crumbs([
+    { label: t("go.filtres.crumb_map"), onPick: () => void ctx.close() },
+    { label: t("go.filtres.crumb") },
+  ]);
+  ctx.host.label(t("go.filtres.label"));
+  ctx.host.sheet("full");
+  let mineOn = false;
+  const m = mountDc(host, FiltersView, { ctx, panel }, template, {
+    afterRender: (root: Element) => {
+      drawStickers(root);
+      // The box's state is the filters' (a property, not the attribute: the template's).
+      const box = root.querySelector<HTMLInputElement>("[data-go='filters.mine'] input");
+      if (box) box.checked = mineOn;
+    },
+  });
+  const foot = drawFoot(ctx.host.foot, panel, ctx);
+  const signed = () => ctx.session().state === "signed";
+  m.view.setState({ signed: signed() });
+  const offSession = ctx.onSession(() => {
+    m.view.setState({ signed: signed() });
+    if (!signed() && m.view.state.v?.mine) panel.setMine(null);
+  });
+  const offSkin = panel.addSkin({
+    render: (v) => {
+      mineOn = v.mine;
+      m.view.setState({ v });
+      foot(v);
+    },
+  });
+  return {
+    unmount() {
+      offSkin();
+      offSession();
+      m.unmount();
+    },
+  };
+}

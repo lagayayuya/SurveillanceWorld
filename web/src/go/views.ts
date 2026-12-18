@@ -108,7 +108,7 @@ export const ROUTES: readonly RouteDef[] = [
   { name: "compte.reglages", host: "legacy", params: ["compte"], when: compte("reglages"), example: "/?compte=reglages", lot: "compte", load: () => import("./legacy/account.ts") },
   { name: "compte.noms", host: "page", params: ["compte"], when: compte("noms"), example: null, lot: "compte", load: null },
   { name: "compte", host: "page", params: ["compte", "badge"], when: compte("", "moi", "droits", "badges"), example: "/?compte", lot: "compte", load: () => import("./compte/compte.ts") },
-  { name: "filtres", host: "legacy", params: ["filtres"], example: "/?filtres", lot: "panneaux", load: () => import("./legacy/filters.ts") },
+  { name: "filtres", host: "panel", params: ["filtres"], example: "/?filtres", lot: "commune", load: () => import("./filtres/filtres.ts") },
   { name: "camera", host: "panel", params: ["cam", "onglet"], key: (q) => q.get("cam") ?? "", example: "/?cam=n998633844#18/48.897281/2.238582", lot: "camera", load: () => import("./fiche/fiche.ts") },
   { name: "commune", host: "panel", params: ["insee", "onglet"], key: (q) => q.get("insee") ?? "", example: "/?insee=92026", lot: "commune", load: () => import("./commune/commune.ts") },
   { name: "departement", host: "panel", params: ["dep", "onglet"], key: (q) => q.get("dep") ?? "", example: "/?dep=92", lot: "commune", load: () => import("./commune/commune.ts") },

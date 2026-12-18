@@ -1,7 +1,6 @@
 import {
   type AddProtocolAction,
   addProtocol,
-  LngLat,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
   Map as MlMap,
@@ -25,6 +24,8 @@ import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
+import { MapLegend } from "./go/filtres/legende";
+import { pressedCount } from "./go/filtres/model";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -34,7 +35,7 @@ import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
-import { addImages, GO_TAG_PREFIX, KINDS, type Kind, loadStickers, TAG_PREFIX } from "./icons";
+import { addImages, GO_TAG_PREFIX, loadStickers, TAG_PREFIX } from "./icons";
 import { loadCameraGap, SITE_INDEX } from "./index-flag";
 import { installKeyboard } from "./keyboard";
 import {
@@ -129,9 +130,6 @@ addProtocol("pmtiles", prefetch.loader);
 const themed = initTheme("go");
 const stickers = themed.then(() => loadStickers());
 scopeLegacy();
-// The map screen (machine.ts: the header ticket, the filters machine, the camera list),
-// downloaded beside the tokens, a chunk of its own.
-const machineModule = import("./machine");
 // Its account square and sheets (account/index.ts, lot « comptes »), beside it.
 const accountModule = import("./account");
 // The legal pages' links and opener (legal/index.ts; the pages: go/pages/legal.ts), beside it.
@@ -160,7 +158,6 @@ if (!metaRead) {
 const meta: Meta = metaRead;
 await stickers;
 const site = (await siteAsked) ?? DEFAULT_CONFIG;
-const machineKit = await machineModule;
 const accountKit = await accountModule;
 const legalKit = await legalModule;
 const sprite = (name: string) => `${base}/basemap/sprites/${name}`;
@@ -312,14 +309,9 @@ map.once("idle", themeFonts);
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 byId("estimate").setAttribute("aria-label", t("estimate.title"));
-byId("filters").setAttribute("aria-label", t("legend.title"));
-// The machine is opened by the top bar's « filtres » through the address (?filtres, its
-// legacy adapter go/legacy/filters.ts): the panel's own opener is a button never shown.
-const panel = new FilterPanel(
-  map,
-  { panel: byId("filters"), estimate: byId("estimate"), fab: document.createElement("button") },
-  meta,
-);
+// The filters' state and the map's filtering (filters.ts); their panel is the route filtres
+// (?filtres, go/filtres/), opened by the top bar's « filtres ».
+const panel = new FilterPanel(map, { estimate: byId("estimate") }, meta);
 // The screens' addresses (go/router.ts, go/views.ts): each one mounted in its host
 // (mountRoute, below), Back closing it.
 const router = new Router(
@@ -349,6 +341,9 @@ const attributionLine = [
 ]
   .filter(Boolean)
   .join(" · ");
+/** The filters' choices pressed, the bar's « filtres · n » (go/filtres/model.ts). */
+let filtersPressed = 0;
+const filtersCount = () => filtersPressed;
 // Surveillance Go's shell (go/shell.ts): the top bar, the map's controls and attribution, the
 // legend's frame, the hosts of the screens.
 const shell = new Shell(
@@ -381,6 +376,7 @@ const shell = new Shell(
     legalHref: "/?page=mentions-legales",
     searchReady: true,
     filtersOpen: router.route?.name === "filtres",
+    filtersCount: filtersCount(),
   }),
 );
 shell.onDismiss = () => void router.close();
@@ -388,14 +384,25 @@ router.onChange((m) => {
   shell.update();
   if (m) shell.root.dataset.route = m.name;
   else delete shell.root.dataset.route;
+  // A screen that drew the legend box is gone: the bare map's takes it again.
+  mapLegend.draw();
 });
-// The machine's right edge, for the legend's frame beside it while it is open (go/shell.css).
-new ResizeObserver(() =>
-  requestAnimationFrame(() => {
-    const r = byId("filters").getBoundingClientRect();
-    shell.root.style.setProperty("--legacy-filters-r", `${Math.round(r.right)}px`);
-  }),
-).observe(byId("filters"));
+// The bare map's legend (go/filtres/legende.ts), a skin of the filters; the bar's « filtres ·
+// n » follows them.
+const mapLegend = new MapLegend(
+  () => shell.part("shell.legend-body"),
+  (title) => shell.legend(title),
+  meta.area_classes ?? [],
+);
+panel.addSkin(mapLegend);
+panel.addSkin({
+  render: (v) => {
+    const n = pressedCount(v);
+    if (n === filtersPressed) return;
+    filtersPressed = n;
+    shell.update();
+  },
+});
 // The old screens stand above the credit as they stood above MapLibre's (--attrib-h: style.css,
 // theme/punk/*): the shell's attribution height.
 new ResizeObserver(() =>
@@ -411,23 +418,6 @@ fabLocate.id = "fab-locate";
 fabLocate.className = "fab";
 fabLocate.dataset.go = "shell.locate";
 byId("fabs").append(fabLocate);
-// The punk map screen: the header ticket and its links, the filters machine, the camera
-// list (machine.ts), drawn by the panel at each render.
-const cameraList = machineKit
-  ? new machineKit.CameraList(
-      map,
-      () => listedCameras(),
-      (id) => {
-        if (isPhone()) cameraList?.close(false);
-        void openById(id, "list");
-      },
-      () => {
-        locate.release();
-        map.easeTo({ zoom: DETAIL_MIN + 1 });
-      },
-      () => panel.setOpened(false),
-    )
-  : null;
 // The account's screen in the camera sheet's place (showAccount, below); signing in is
 // go/connexion/. Contributions closed (config.ts): no account at all, and the way back from
 // OpenStreetMap or to the password form taken from the address unread; else read once, now
@@ -470,50 +460,10 @@ const account =
     : null;
 // 8a's « Voir le classement » (participate/score.ts): the account's screen, the leaderboard.
 if (account) setLeaderboardOpener(() => void router.go({ classement: "" }));
-if (machineKit && cameraList)
-  panel.setSkin(
-    new machineKit.Machine(byId("filters"), byId("fab-filters"), panel, cameraList, legendSlot()),
-  );
-/** The legend's frame over the map (the shell's), its body the machine's punk legend until the
- * filters' lot draws it. */
-function legendSlot(): HTMLElement {
-  const body = shell.legend(t("go.shell.legend_title"));
-  body.dataset.ui = "punk";
-  return body;
-}
 // The welcome (go/accueil/) on a first visit; not over a return from OpenStreetMap or the
 // account's own address, whose sheet opens, nor over a screen's address (a legal page, a camera…).
 const screenAtStart = resolve(new URLSearchParams(window.location.search)) !== null;
 if (!landing && !screenAtStart && !registreAtStart && firstVisit()) router.note({ accueil: "" });
-
-/** The cameras in view the filters keep, nearest the map's centre first (the punk list);
- * null below the street level, where no camera is loaded. */
-function listedCameras() {
-  if (map.getZoom() < DETAIL_MIN) return null;
-  const b = map.getBounds();
-  const c = map.getCenter();
-  const opIds = new Set(panel.adv.operatorIds());
-  const showGone = panel.adv.active.has("gone");
-  const seen = new Set<string>();
-  const out: { id: string; kind: Kind; label: string; distance: number }[] = [];
-  for (const f of map.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
-    const p = f.properties;
-    const id = String(p.id);
-    if (seen.has(id) || f.geometry.type !== "Point") continue;
-    const at = f.geometry.coordinates as [number, number];
-    if (!b.contains(at)) continue;
-    seen.add(id);
-    if (p.gm !== undefined && !showGone) continue;
-    if (!panel.passes(p as Focus["props"], opIds)) continue;
-    out.push({
-      id,
-      kind: (KINDS as readonly string[]).includes(String(p.k)) ? (p.k as Kind) : "unknown",
-      label: headLine(p as CameraProps),
-      distance: Math.round(c.distanceTo(new LngLat(at[0], at[1]))),
-    });
-  }
-  return out.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
-}
 
 // A proposal's tape (20a) in place of the participation's blue badge and dot, once its
 // source is there (participate/proposals.ts adds it at the first refresh).
@@ -691,9 +641,8 @@ map.on("idle", () => {
 });
 /** The part of the map the panels leave free (on a phone: above the open sheet). */
 const freePadding = (): PaddingOptions => {
-  // Under the shell's top bar; on a wide screen beside the machine or the list while open.
+  // Under the shell's top bar.
   const top = shell.barBottom() + 12;
-  const side = panel.opened ? byId("filters") : cameraList?.opened ? byId("camlist") : null;
   // On a phone: the attribution rides at the bottom: nothing framed goes under it.
   const underAttribution = shell.part("shell.attribution").offsetHeight + 10;
   // The old sheet (#sheet: the account's screens) or the shell's panel (the camera's sheet, an
@@ -709,14 +658,14 @@ const freePadding = (): PaddingOptions => {
     : {
         top,
         bottom: 40,
-        left: (side?.getBoundingClientRect().right ?? 0) + 20,
+        left: 20,
         right: Math.max(sheet.getBoundingClientRect().width, covers.right) + 40,
       };
 };
 // The level's label goes where it is seen whole (focus.reachLabelPoints): in the part
 // of the map the panels leave free, off the floating buttons and map controls over it (« Me
 // localiser », the zoom, the attribution), its size that of its image (icons.ts putTag).
-const LABEL_OBSTACLES = "[data-go-obstacle], #fabs > *, #filters-empty";
+const LABEL_OBSTACLES = "[data-go-obstacle], #fabs > *";
 panel.labelRoom = (): LabelRoom => {
   const canvas = map.getCanvas();
   const origin = map.getContainer().getBoundingClientRect();
@@ -929,7 +878,6 @@ const showCamera = (f: MapGeoJSONFeature, how: string) => {
   if (p.op !== undefined) props.op = Number(p.op);
   debugEvent(`select ${String(p.id)} (${how})`);
   setFocus({ id: Number(f.id), n: Number(p.n), lngLat, props });
-  if (panel.opened) panel.setOpened(false);
   shown = f.properties as CameraProps;
   // A proposed move's field is drawn only while its camera is selected.
   participation?.select(String(p.id));
@@ -1170,7 +1118,6 @@ function showAccount(state: "peek" | "half" | "full" = "half"): void {
   shownGap = null;
   stopProbe();
   shown = null;
-  if (panel.opened) panel.setOpened(false);
   sheetPanel.open(state);
 }
 for (const id of [...AREA_LAYERS, FOCUS_MARKER_RING]) {
@@ -1222,12 +1169,6 @@ panel.onEstimate = () => {
 };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  // Escape from inside the machine closes it, its link takes the focus back.
-  if (panel.opened && document.activeElement?.closest("#filters, #ticket")) {
-    panel.setOpened(false);
-    byId("fab-filters").focus();
-    return;
-  }
   if (moving()) participation?.escape();
   else closeSheet("Escape");
 });
@@ -1343,7 +1284,6 @@ const cameraMap: CameraMap = {
 const legacy: LegacyHooks = {
   camera: cameraMap,
   account,
-  filters: panel,
   // After the next screen's mount (a tap from one camera to another keeps the sheet open).
   release: (what) => {
     setTimeout(() => {

@@ -106,17 +106,20 @@ export async function cnilShown(k) {
   return (await k.page.locator("#sheet .cnil").count()) > 0;
 }
 
-/** The filters panel: a full-screen layer opened by its button on a phone, always there on
- * a wide screen; punk: the machine (machine.ts), opened by the ticket's « Filtres et
- * légende » on both. */
+/** The filters (C-Filtres, go/filtres/, ?filtres): the bar's « filtres » on a wide screen,
+ * « ⋯ » then « filtres » on a phone; the panel at the right, the phone's sheet full. */
 async function filters(k) {
-  await k.tap("#fab-filters");
+  if (k.phone) {
+    await k.tap("[data-go='shell.menu']");
+    await k.tap("[data-go='shell.menu.filters']");
+  } else await k.tap("[data-go='shell.filters']");
+  await k.page.waitForSelector("[data-go='filters.kind']", { timeout: 15_000 });
   await k.page.waitForTimeout(500);
 }
 
-/** Punk: the machine closed again (its ×), the map seen whole. */
+/** The filters closed again (the shell's ✕), the screen before them back. */
 async function closeFilters(k) {
-  await k.tap("#filters .panel-close");
+  await k.tap(k.phone ? "[data-go='shell.close-sheet']" : "[data-go='shell.close']");
   await k.page.waitForTimeout(500);
 }
 
@@ -787,7 +790,7 @@ export const STATES = [
     async run(k) {
       await k.open("#13.2/48.8965/2.2385");
       await filters(k);
-      await k.tap(k.page.locator("#filters label", { hasText: "publiques seules" }));
+      await k.tap("[data-go='filters.who'][data-id='pub']");
       await k.page.waitForTimeout(800);
       await closeFilters(k);
       await k.idle();
@@ -801,7 +804,7 @@ export const STATES = [
     id: "map-filtered-empty-streets",
     run: (k) => k.open(`?f=ptz${hash(STREET, 14.5)}`),
   },
-  // Punk: below the street level the machine says the filters set in the street view.
+  // Below the street level, a filter set in the street view: shapes and rows not counted.
   {
     id: "filters-street-active",
     run: (k) => openFilters(k, `?op=zzz${hash(STREET, 13.2)}`),
@@ -1015,67 +1018,67 @@ export const STATES = [
   { id: "filters-z13", run: (k) => openFilters(k, "#13.2/48.8965/2.2385") },
   { id: "filters-z14", run: (k) => openFilters(k, "#14.50/48.8977/2.2377") },
   { id: "filters-z16", run: (k) => openFilters(k, hash(STREET, 16.5)) },
-  // The machine's legend, in the shell's legend frame (go/shell.ts) until the filters' lot.
+  // The bare map's legend box (go/filtres/legende.ts): the streets' colours, the areas' classes,
+  // the classes' explanation open.
   {
-    id: "filters-ticket-legend",
+    id: "map-legend-streets",
     async run(k) {
-      await openFilters(k, hash(STREET, 16.5));
+      await k.open(hash(STREET, 16.5));
       await k.page.waitForTimeout(600);
     },
   },
   {
-    id: "filters-ticket-legend-areas",
+    id: "map-legend-areas",
     async run(k) {
-      await openFilters(k, "#10.30/48.895/2.23");
+      await k.open("#10.30/48.895/2.23");
       await k.page.waitForTimeout(600);
     },
   },
   {
-    id: "filters-legend-calc",
+    id: "map-legend-info",
     async run(k) {
-      await openFilters(k, hash(STREET, 16.5));
-      await k.tap("#legend-calc");
+      await k.open("#10.30/48.895/2.23");
+      await k.tap("[data-go='map.legend'] summary");
       await k.page.waitForTimeout(400);
     },
   },
-  // Punk « État de la fiche » (20a): « Correction en attente » released, the proposed
-  // cameras, their tape and ghosts hidden.
+  // « Seulement mes caméras », signed in: the account's cameras alone.
   {
-    id: "filters-state-hidden",
+    id: "filters-mine",
     seed: "full",
     async run(k) {
       await openFilters(k, hash([48.8962, 2.238], 17.4));
-      await k.tap(k.page.locator('#filters label[data-state="pending"]'));
+      await k.tap("[data-go='filters.mine']");
       await k.page.waitForTimeout(800);
       await k.idle();
-      await k.show("#filters .states");
+      await k.show("[data-go='filters.mine']");
     },
   },
-  // Punk « Tout réafficher » (20a): every filter off at once, « BOUM ! » over the button
-  // (a decoration of 1.2 s, caught 250 ms in).
+  // « Tout réafficher · n cachées »: every filter off at once.
   {
     id: "filters-reset",
     async run(k) {
       await openFilters(k, `?f=fresh_never${hash(STREET, 16.5)}`);
-      await k.tap("#filters .reset");
-      await k.page.waitForTimeout(250);
+      await k.tap("[data-go='filters.reshow']");
+      await k.page.waitForTimeout(400);
     },
   },
   {
-    id: "filters-advanced",
+    id: "filters-remain",
     async run(k) {
       await k.open(hash(STREET, 16.5));
       await filters(k);
-      await k.tap(k.page.locator("#filters .advanced summary"));
-      await k.show("#filters .advanced");
+      await k.tap("[data-go='filters.remain'][data-id='direction_unknown']");
+      await k.page.waitForTimeout(800);
+      await k.show("[data-go='filters.remain']");
     },
   },
   {
-    id: "filters-advanced-active",
+    id: "filters-remain-active",
     async run(k) {
       await k.open(`?f=fresh_never,direction_unknown${hash(STREET, 16.5)}`);
       await filters(k);
-      await k.show("#filters .streets-count");
+      await k.show("[data-go='filters.remain']");
     },
   },
   {
@@ -1083,7 +1086,7 @@ export const STATES = [
     async run(k) {
       await k.open(`?op=Vinci${hash(STREET, 16.5)}`);
       await filters(k);
-      await k.show("#adv-operator");
+      await k.show("[data-go='filters.operator']");
     },
   },
   {
@@ -1091,7 +1094,7 @@ export const STATES = [
     async run(k) {
       await k.open(`?op=zzz${hash(STREET, 16.5)}`);
       await filters(k);
-      await k.show("#adv-operator");
+      await k.show("[data-go='filters.operator']");
     },
   },
   {
@@ -1099,43 +1102,43 @@ export const STATES = [
     async run(k) {
       await k.open("?f=fresh_never,direction_unknown&op=Courbevoie#13.2/48.8965/2.2385");
       await filters(k);
-      await k.show("#filters .streets-count");
+      await k.show("[data-go='filters.count']");
     },
   },
   {
-    id: "filters-unchecked",
+    id: "filters-kind-pressed",
     async run(k) {
       await k.open(hash(STREET, 16.5));
       await filters(k);
-      await k.tap(k.page.locator("#filters label", { hasText: "fixe" }));
+      await k.tap("[data-go='filters.kind'][data-id='fixed']");
       await k.page.waitForTimeout(800);
       await k.idle();
     },
   },
   {
-    // The machine's ×, as the sheet's (the close norm).
+    // The panel's ✕ (the shell's), hovered.
     id: "button-panel-hover",
     devices: ["desktop"],
     async run(k) {
       await openFilters(k, hash(STREET, 16.5));
-      await k.hover("#filters .machine-close");
+      await k.hover("[data-go='shell.close']");
     },
   },
   {
-    // « Tout réafficher », a filter on: it sinks; nothing is reset until it is released.
+    // « Tout effacer », a filter on: held down, nothing reset until it is released.
     id: "button-panel-press",
     devices: ["desktop"],
     async run(k) {
       await openFilters(k, `?f=fresh_never${hash(STREET, 16.5)}`);
-      await k.hold("#filters .reset");
+      await k.hold("[data-go='filters.clear']");
     },
   },
   {
-    // The machine's own opener: the ticket's « Filtres et légende », on both screens.
+    // The filters' opener: the bar's « filtres » (a phone: « ⋯ »), from the keyboard.
     id: "button-panel-focus",
     async run(k) {
       await street(k);
-      await k.keyFocus("#fab-filters");
+      await k.keyFocus(k.phone ? "[data-go='shell.menu']" : "[data-go='shell.filters']");
     },
   },
 
@@ -2119,9 +2122,9 @@ export const STATES = [
     async run(k) {
       await k.open("?insee=92026", { sheet: true });
       await filters(k);
-      await k.tap(k.page.locator("#filters label", { hasText: "publiques seules" }));
+      await k.tap("[data-go='filters.who'][data-id='pub']");
       await k.page.waitForTimeout(600);
-      if (k.phone) await k.tap("#filters .panel-close");
+      await closeFilters(k);
       await k.idle();
     },
   },

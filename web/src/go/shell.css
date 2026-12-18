@@ -117,10 +117,6 @@ body[data-sheet] .go-shell .attr {
 body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   display: none !important;
 }
-/* The machine open (?filtres): the legend's frame beside it, not over it. */
-.go-shell[data-route="filtres"] .feed.legb {
-  left: calc(var(--legacy-filters-r, 0px) + 24px);
-}
 
 /* « ⋯ » on a phone only (the boards' desktop bar has none). */
 .go-shell .mn9 {

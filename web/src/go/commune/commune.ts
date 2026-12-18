@@ -703,17 +703,14 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   const offs: (() => void)[] = [];
   if (params.onglet === "historique") view.setState({ tab: "history" });
 
-  // The legend before anything else; the shell's legend body is given back empty.
-  const title = document.querySelector("[data-go='shell.legend-title']")?.textContent ?? null;
-  const legendBody = ctx.legend(title);
-  const saved = [...legendBody.childNodes];
-  legendBody.replaceChildren();
+  // The legend before anything else; the box given back empty, the bare map's legend takes it
+  // again (go/filtres/legende.ts).
+  ctx.legend(null).replaceChildren();
   view.legend();
   offs.push(() => {
     legends.get(view)?.m.unmount();
     clearMarks(ctx.map);
-    const b = ctx.legend(title);
-    b.replaceChildren(...saved);
+    ctx.legend(null).replaceChildren();
   });
   offs.push(ctx.onEstimate(() => view.setState({ est: ctx.estimate() })));
 

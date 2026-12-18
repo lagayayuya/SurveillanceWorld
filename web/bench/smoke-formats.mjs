@@ -647,10 +647,9 @@ try {
       await page.evaluate(() => document.getElementById("attrib-toggle").click());
     }
     if (touch) {
-      // The mark first, the ticket at rest; then the gestures, the ticket last (a tap on its
-      // paper prints the legend over the rest).
-      await wayOut(page, null, `${name} map`, "#ticket");
-      await noZoom(page, cdp, `${name} map`, ["#map .maplibregl-canvas", "#estimate", "#ticket"]);
+      // The mark first, the bar at rest; then the gestures.
+      await wayOut(page, null, `${name} map`, "[data-go='shell.bar']");
+      await noZoom(page, cdp, `${name} map`, ["#map .maplibregl-canvas", "[data-go='shell.bar']"]);
     }
     await longestTitle(page, name);
     // The sheet still open, once its title is checked (a tap on its paper may move it).

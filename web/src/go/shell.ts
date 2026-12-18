@@ -41,6 +41,8 @@ export type ShellData = {
   /** No search screen yet: the button says so (aria-disabled). */
   searchReady: boolean;
   filtersOpen: boolean;
+  /** The filters' choices pressed (« filtres · 2 »; 0: none). */
+  filtersCount?: number;
 };
 
 /** A link of the panel's breadcrumb: a destination (`onPick`) or the current place (none). */
@@ -92,7 +94,9 @@ class ShellView extends View<Props, State> {
       t: {
         home: t("go.shell.home"),
         search: t("go.shell.search"),
-        filters: t("go.shell.filters"),
+        filters: d.filtersCount
+          ? t("go.shell.filters_n", { n: d.filtersCount })
+          : t("go.shell.filters"),
         about: t("go.shell.about"),
         account: t("go.shell.account"),
         menu: t("go.shell.menu"),

@@ -89,17 +89,16 @@ export function fieldCases(app, at) {
       submit: '#board-sync-enable button[type="submit"]',
     },
     {
-      name: "the filters' operator (the machine)",
+      name: "the filters' operator (C-Filtres, « quel exploitant ? »)",
       open: async (context) => {
         await mockApi(context, {});
         const page = await context.newPage();
-        await page.goto(`${app}?op=V${at}`);
+        await page.goto(`${app}?filtres&op=V${at}`);
         await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60_000 });
-        await page.locator("#fab-filters").tap();
-        await page.waitForSelector("#adv-operator", { state: "attached", timeout: 15_000 });
+        await page.waitForSelector("[data-go='filters.operator']", { timeout: 15_000 });
         return page;
       },
-      field: "#adv-operator",
+      field: "[data-go='filters.operator']",
       submit: null,
     },
     {

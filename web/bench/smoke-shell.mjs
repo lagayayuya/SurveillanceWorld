@@ -6,7 +6,7 @@
 // « filtres », « ? », the mode, the account; on a phone the logo and « ⋯ » alone, whose menu
 // opens, lists six entries, closes by Escape with the focus back on « ⋯ »; every shell button
 // 44 px on a phone; « + », « − » zoom, « 3D » tilts the map; the mode button repaints and
-// swaps the logo; « filtres » opens the machine through ?filtres and Back closes it; the
+// swaps the logo; « filtres » opens the filters' panel through ?filtres and Back closes it; the
 // attribution's « pages légales → » opens ?page=mentions-legales, Escape closes it; a deep
 // link mounts its screen (?page=, ?cam=), a camera's × closes its route; no page error;
 // axe-core WCAG 2.2 A/AA in the shell. Exits non-zero if a check failed.
@@ -110,9 +110,7 @@ try {
       const imgs = [...document.querySelectorAll("[data-go='shell.home'] img")];
       return {
         ui: document.documentElement.dataset.ui,
-        islands: ["sheet", "filters"].every(
-          (id) => document.getElementById(id)?.dataset.ui === "punk",
-        ),
+        islands: ["sheet"].every((id) => document.getElementById(id)?.dataset.ui === "punk"),
         shellPunk: Boolean(document.querySelector("#go[data-ui], #go [data-ui='punk'] .osd3")),
         height: Math.round(r("[data-go='shell.bar']")?.height ?? 0),
         name: document
@@ -281,21 +279,20 @@ try {
       );
     }
 
-    // « filtres »: ?filtres, the machine; Back closes it.
+    // « filtres »: ?filtres, the filters' panel (go/filtres/); Back closes it.
     if (device === "phone") {
       await tap(page, hook("shell.menu"));
       await tap(page, hook("shell.menu.filters"));
     } else await tap(page, hook("shell.filters"));
     await settle(page, 700);
     const open = { route: await current(page), search: await search(page) };
-    const machine = await page.evaluate(
+    const drawn = await page.evaluate(
       () =>
-        document.getElementById("filters")?.classList.length > 0 &&
-        document.getElementById("filters").getBoundingClientRect().height > 0,
+        (document.querySelector("[data-go='filters']")?.getBoundingClientRect().height ?? 0) > 0,
     );
     check(
-      "« filtres » opens the machine through ?filtres",
-      open.route === "filtres" && /[?&]filtres(&|$)/.test(open.search) && machine,
+      "« filtres » opens the filters' panel through ?filtres",
+      open.route === "filtres" && /[?&]filtres(&|$)/.test(open.search) && drawn,
       JSON.stringify(open),
     );
     await page.goBack();

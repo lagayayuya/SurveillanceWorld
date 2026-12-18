@@ -1,0 +1,33 @@
+<div class="go-filtres" id="go-filtres" data-go="filters">
+<h2 class="t3">{{t.title}}</h2>
+<p class="o3c" data-go="filters.count"><b>{{shown}}</b><span>{{t.onScreen}}</span><sc-if value="{{hidden}}"><a href="#" data-go="filters.reshow" onclick="{{reset}}">{{hidden}}</a></sc-if></p>
+<section class="o3s" aria-labelledby="go-filtres-who">
+<h3 id="go-filtres-who">{{t.who}}</h3>
+<div class="o3ch" role="group" aria-labelledby="go-filtres-who">
+<sc-for list="{{who}}" as="c"><button type="button" class="{{c.cls}}" aria-pressed="{{c.on}}" data-go="filters.who" data-id="{{c.id}}" onclick="{{c.pick}}">{{c.label}}<sc-if value="{{c.n}}"><i>· {{c.n}}</i></sc-if></button></sc-for>
+</div>
+</section>
+<section class="o3s" aria-labelledby="go-filtres-kind">
+<h3 id="go-filtres-kind">{{t.kind}}<sc-if value="{{kindsOn}}"><a href="#" data-go="filters.kinds-clear" onclick="{{clearKinds}}">{{t.clear}}</a></sc-if></h3>
+<div class="o3fm" role="group" aria-labelledby="go-filtres-kind">
+<sc-for list="{{kinds}}" as="k"><button type="button" class="{{k.cls}}" aria-pressed="{{k.on}}" data-go="filters.kind" data-id="{{k.kind}}" onclick="{{k.pick}}"><span class="gs" data-dc-keep="" data-sticker="{{k.kind}}" data-size="34" aria-hidden="true"></span><sc-if value="{{k.n}}"><b>{{k.n}}</b></sc-if>{{k.label}}</button></sc-for>
+</div>
+</section>
+<section class="o3s" aria-labelledby="go-filtres-remain">
+<h3 id="go-filtres-remain">{{t.remain}}</h3>
+<div class="o3ch" role="group" aria-labelledby="go-filtres-remain">
+<sc-for list="{{remain}}" as="c"><button type="button" class="{{c.cls}}" aria-pressed="{{c.on}}" data-go="filters.remain" data-id="{{c.id}}" onclick="{{c.pick}}">{{c.label}}<sc-if value="{{c.n}}"><i>· {{c.n}}</i></sc-if></button></sc-for>
+</div>
+</section>
+<section class="o3s">
+<h3><label for="go-filtres-op">{{t.operator}}</label></h3>
+<div class="o3in"><input id="go-filtres-op" type="search" data-go="filters.operator" value="{{operator}}" placeholder="{{t.operatorHint}}" list="go-filtres-ops" autocomplete="off" spellcheck="false" oninput="{{typeOperator}}"></div>
+<datalist id="go-filtres-ops"><sc-for list="{{operators}}" as="o"><option value="{{o}}"></option></sc-for></datalist>
+</section>
+<section class="o3s">
+<h3>{{t.also}}</h3>
+<div class="o3tg">
+<label data-go="filters.mine"><input class="sr" type="checkbox" checked="{{mine}}" disabled="{{signedOut}}" onchange="{{toggleMine}}"><i aria-hidden="true">{{mineBox}}</i><span>{{t.mine}}</span><sc-if value="{{signedOut}}"><small><a href="#" data-go="filters.signin" onclick="{{signin}}">{{t.signin}}</a></small></sc-if></label>
+</div>
+</section>
+</div>
