@@ -1,10 +1,10 @@
-// The interface's theme: the punk design (the redesign « Carte punk »), the only one since
-// 2026-10-23 (the classique and its ?ui= choice removed; ?ui= is ignored). It follows the
-// phone's light or dark setting until the sun / moon button is used, then the choice kept
-// on the device (DECISIONS 2026-10-09; ?mode=clair|sombre|auto sets it too).
-// Its tokens are theme/punk/tokens.css, beside its rules, one file per screen, all imported
-// by theme/punk/punk.css: the map's colours are its --map-* tokens and its basemap the
-// --basemap* ones, read here.
+// The interface's theme. The map's page wears Surveillance Go (html[data-ui="go"], theme/go/:
+// the design of 2026-12-17); its screens not yet redrawn keep the punk design (« Carte punk »)
+// inside the elements that carry data-ui="punk" (go/legacy/, the register's frame), and /revue
+// wears punk whole until its lot. It follows the phone's light or dark setting until the mode
+// button is used, then the choice kept on the device (DECISIONS 2026-10-09; ?mode=clair|
+// sombre|auto sets it too). Each theme's tokens are its tokens.css: the map's colours are the
+// --map-* tokens and its basemap the --basemap* ones of the page's theme, read here.
 export type Mode = "light" | "dark";
 export type ModeChoice = "auto" | "clair" | "sombre";
 
@@ -52,18 +52,24 @@ export const mode = (): Mode => (document.documentElement.dataset.mode as Mode) 
 export type Ui = "punk" | "go";
 export const ui = (): Ui => (document.documentElement.dataset.ui === "go" ? "go" : "punk");
 
-/** Mark the page with its mode, and load the tokens and rules (and the fonts' loader), a
- * chunk of their own fetched as the code starts. The page keeps `data-ui="punk"`: every
- * rule of theme/punk/ is written under it. */
-export async function initTheme(): Promise<void> {
+/** Mark the page with its design and its mode, and load the tokens and rules (and the fonts'
+ * loader), a chunk of their own fetched as the code starts. `go` (the map's page): go.css, and
+ * punk.css for the screens still in punk (every rule of theme/punk/ applies inside an element
+ * carrying data-ui="punk", or on the page when it wears punk). The mark is set at once, before
+ * anything reads ui() (icons.ts loadStickers, the map's style). */
+export async function initTheme(design: Ui = "punk"): Promise<void> {
   const root = document.documentElement;
-  root.dataset.ui = "punk";
+  root.dataset.ui = design;
   root.dataset.mode = resolvedMode(modeChoice());
   // Safari on iOS applies :active on a tap only when a touchstart listener exists on the
   // element or an ancestor (product owner, 2026-10-07; to check on the iPhone): one,
   // passive, so that the buttons show their press (theme/punk/buttons.css).
   document.addEventListener("touchstart", () => {}, { passive: true });
-  const [, fonts] = await Promise.all([import("./theme/punk/punk.css"), import("./theme/fonts")]);
+  const [, , fonts] = await Promise.all([
+    import("./theme/punk/punk.css"),
+    design === "go" ? import("./theme/go/go.css") : null,
+    import("./theme/fonts"),
+  ]);
   loadFonts = fonts.loadFonts;
   if (fonts.seen()) void loadFonts();
   // The tokens are in: drop the page's waiting colours set by index.html.
@@ -118,7 +124,7 @@ export function chooseMode(choice: ModeChoice): void {
   switchTo(choice);
 }
 
-/** The punk sun / moon button (machine.ts): the other mode than the one shown, kept on the
+/** The mode button (the top bar's, go/shell.ts): the other mode than the one shown, kept on the
  * device from then on (the phone's setting is no longer followed). */
 export function toggleMode(): void {
   chooseMode(mode() === "dark" ? "clair" : "sombre");

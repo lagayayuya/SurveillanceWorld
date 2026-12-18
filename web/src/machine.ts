@@ -9,7 +9,7 @@
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "./i18n";
 import { cameraCanvas, type Kind, levelCanvas } from "./icons";
-import { mode, onTheme, palette, toggleMode } from "./theme";
+import { mode, palette } from "./theme";
 
 /** What the filters panel (filters.ts) gives the machine to draw, at each render. */
 export type MachineView = {
@@ -128,30 +128,6 @@ function icon(name: "right" | "down" | "up" | "check" | "boom", cls = "icon"): S
   return s;
 }
 
-/** The mode button's icons, in the text's colour, hidden from screen readers (the button's
- * name says it): a sun of eight rays, a crescent moon. */
-function sun(): SVGSVGElement {
-  const s = icon("check", "mode-icon");
-  s.setAttribute("viewBox", "0 0 24 24");
-  const rays = Array.from({ length: 8 }, (_, i) => {
-    const a = (i * Math.PI) / 4;
-    const [c, n] = [Math.cos(a), Math.sin(a)];
-    const f = (v: number) => (12 + v).toFixed(2);
-    return `M${f(c * 7.5)} ${f(n * 7.5)}L${f(c * 10.5)} ${f(n * 10.5)}`;
-  }).join("");
-  (s.firstChild as SVGPathElement).setAttribute("d", `M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z${rays}`);
-  return s;
-}
-function moon(): SVGSVGElement {
-  const s = icon("check", "mode-icon");
-  s.setAttribute("viewBox", "0 0 24 24");
-  (s.firstChild as SVGPathElement).setAttribute(
-    "d",
-    "M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z",
-  );
-  return s;
-}
-
 /** 17a's cut-out title: one piece of paper per letter, the real text for screen readers. */
 function cutOut(text: string): HTMLElement[] {
   const letters = h("span", { class: "cut", "aria-hidden": "true" });
@@ -194,15 +170,15 @@ function syncKey(k: Key, on: boolean, count?: string): void {
   if (count !== undefined) setText(k.count, count);
 }
 
-/** The machine (filters), its ticket and the camera list; built once by main.ts. */
+/** The machine (filters) and the camera list; built once by the shell's filters host
+ * (go/legacy/filters.ts). The header ticket that held its link, the mode's square and the
+ * account's is gone (Surveillance Go's top bar, go/shell.ts); its legend is drawn in the
+ * shell's legend box (`legend`). */
 export class Machine {
-  private ticket: HTMLElement;
   private machine: HTMLElement;
   private legendBody: HTMLElement;
   private calc: HTMLElement;
   private legendKey = "";
-  private legendOpen = false;
-  private calcOpen = false;
   private els: Record<string, HTMLElement> = {};
   private who: Map<string, Key> = new Map();
   private whoLow: Map<"all" | "pub", Key> = new Map();
@@ -217,130 +193,35 @@ export class Machine {
 
   constructor(
     private panel: HTMLElement,
-    private fab: HTMLButtonElement,
+    /** What opens the machine (the top bar's « filtres »): its state, and the focus on close. */
+    private fab: HTMLElement,
     private actions: MachineActions,
     private list: CameraList,
-    /** The squares after the mode's under the ticket's link (25a: the account's). */
-    private squares: HTMLElement[] = [],
-    /** More links under « Filtres et légende », in its face (the register's door). */
-    private liens: HTMLElement[] = [],
+    /** Where the legend of what the map draws is written (the shell's legend box). */
+    legend: HTMLElement,
   ) {
-    this.ticket = this.buildTicket();
-    this.panel.before(this.ticket);
-    this.legendBody = this.els.legendBody;
-    this.calc = this.els.calc;
+    this.legendBody = h("div", { id: "legend", class: "legend ticket-legend legend-body" });
+    this.calc = h("div", { id: "legend-calc", class: "legend-calc-text" });
+    legend.replaceChildren(this.legendBody, this.calc);
     this.machine = this.buildMachine();
     this.panel.replaceChildren(this.machine);
     this.panel.classList.add("machine");
     this.panel.setAttribute("aria-labelledby", "machine-title");
     this.panel.removeAttribute("aria-label");
-    // The machine sits under the ticket's title, or under the whole ticket while it prints
-    // the legend: its top follows the ticket's size (fonts, legend, screen).
+    // The machine sits under the top bar: its top follows the bar's size (a phone's is taller).
+    const bar = document.querySelector<HTMLElement>("[data-go='shell.bar']");
     this.resize = new ResizeObserver(() => this.place());
-    this.resize.observe(this.ticket);
+    if (bar) this.resize.observe(bar);
     window.addEventListener("resize", () => this.place());
+    this.place();
   }
 
-  /** The machine's top, under the ticket's title (or its legend), as 20a stacks them. */
+  /** The machine's top, under the top bar. */
   place(): void {
-    const title = this.els.title.getBoundingClientRect();
-    const ticket = this.ticket.getBoundingClientRect();
-    const top = this.legendOpen ? ticket.bottom - 26 : title.bottom - 14;
+    const bar = document.querySelector<HTMLElement>("[data-go='shell.bar']");
+    const top = (bar?.getBoundingClientRect().bottom ?? 0) + 8;
     document.body.style.setProperty("--machine-top", `${Math.round(top)}px`);
-    // The camera list sits under the whole ticket (camlist.css).
-    if (!document.body.classList.contains("machine-open"))
-      document.body.style.setProperty("--ticket-bottom", `${Math.round(ticket.bottom)}px`);
-  }
-
-  private buildTicket(): HTMLElement {
-    const title = h("h1", { id: "ticket-title", class: "ticket-title" }, t("app.name"));
-    this.els.title = title;
-    // « Filtres et légende »: the page's own button (index.html #fab-filters), moved here.
-    const fab = this.fab;
-    fab.classList.remove("fab");
-    fab.classList.add("ticket-link");
-    fab.setAttribute("aria-controls", "filters");
-    fab.setAttribute("aria-expanded", "false");
-    const fabText = h("span", { class: "ticket-link-text" });
-    fab.replaceChildren(fabText, icon("right"));
-    this.els.fabText = fabText;
-    // « Liste des caméras » hidden until further notice (DECISIONS 2026-10-08, « Punk, until
-    // further notice… »): its opener is not placed, the list's code stays (CameraList).
-    // Under the link, 25a's squares: the mode's, then the account's (account/index.ts).
-    const squares = h("div", { class: "ticket-squares" }, this.modeToggle(), ...this.squares);
-    for (const l of this.liens) l.append(icon("right"));
-    // Under the squares, the ticket's two doors as full-width tickets (v2.3, Ju): « Filtres et
-    // légende » on paper, « Le registre » in pink.
-    const ctas = h("div", { class: "ticket-ctas" }, fab, ...this.liens);
-    const links = h("div", { class: "ticket-links" }, squares, ctas);
-    this.els.links = links;
-    // The legend the ticket prints (20a « Légende ↑ »), with « Calcul ? ».
-    const calcBtn = h(
-      "button",
-      {
-        type: "button",
-        class: "ticket-link legend-calc",
-        "aria-expanded": "false",
-        "aria-controls": "legend-calc",
-      },
-      t("legend.ticket.calc"),
-    );
-    const calc = h("div", { id: "legend-calc", class: "legend-calc-text", hidden: true });
-    calcBtn.addEventListener("click", () => {
-      this.calcOpen = !this.calcOpen;
-      calcBtn.setAttribute("aria-expanded", String(this.calcOpen));
-      calc.hidden = !this.calcOpen;
-    });
-    this.els.calc = calc;
-    const body = h("div", { class: "legend-body" });
-    this.els.legendBody = body;
-    const legend = h(
-      "div",
-      {
-        id: "legend",
-        class: "legend ticket-legend",
-        role: "region",
-        "aria-label": t("legend.section"),
-      },
-      h("div", { class: "legend-calc-row" }, calcBtn),
-      calc,
-      body,
-    );
-    this.els.legend = legend;
-    // No scotch on the ticket: the map's only tape means « correction en attente »
-    // (DECISIONS 2026-10-09, « Punk map after the iPhone test »).
-    return h(
-      "section",
-      { id: "ticket", class: "ticket", "aria-labelledby": "ticket-title" },
-      h("div", { class: "ticket-paper" }, title, links, legend),
-    );
-  }
-
-  /** The sun / moon button (DECISIONS 2026-10-09, in place of Clair / Sombre / Auto): the
-   * first of 25a's 44 px squares under the ticket's link, a key as the machine's (theme/
-   * punk/map.css .ticket-square), the moon in light (« Passer en mode sombre »), the
-   * sun in dark (« Passer en mode clair »); its name says what a tap does, so no pressed
-   * state. The first visit follows the phone; a tap keeps the other mode on the device
-   * (theme.ts toggleMode). Drawn again when the phone changes the mode meanwhile. */
-  private modeToggle(): HTMLElement {
-    const b = h("button", {
-      type: "button",
-      id: "mode-toggle",
-      class: "ticket-square mode-toggle",
-    });
-    const draw = () => {
-      const dark = mode() === "dark";
-      b.dataset.mode = dark ? "dark" : "light";
-      b.setAttribute("aria-label", t(dark ? "mode.to_light" : "mode.to_dark"));
-      b.replaceChildren(dark ? sun() : moon());
-    };
-    b.addEventListener("click", () => {
-      toggleMode();
-      draw();
-    });
-    onTheme(draw, () => b.isConnected);
-    draw();
-    return b;
+    document.body.style.setProperty("--ticket-bottom", `${Math.round(top)}px`);
   }
 
   private buildMachine(): HTMLElement {
@@ -368,23 +249,11 @@ export class Machine {
       h("span", { class: "screw br" }),
     );
 
-    // Head: the cut-out title, « Légende ↑ / Ranger ↓ ».
-    const legendKey = h(
-      "button",
-      { type: "button", class: "legend-key", "aria-expanded": "false", "aria-controls": "legend" },
-      h("span", { class: "legend-key-text" }, t("filters.legend_show")),
-      // 20a's arrow is a glyph of Archivo after a space (« Légende ↑ »), not said: the
-      // button says « Légende » and whether it is expanded. A no-break space: a flex item's
-      // leading space would collapse.
-      h("span", { class: "legend-key-arrow", "aria-hidden": "true" }, "\u00a0↑"),
-    );
-    legendKey.addEventListener("click", () => this.setLegend(!this.legendOpen));
-    this.els.legendKey = legendKey;
+    // Head: the cut-out title (its « Légende ↑ » gone: the legend is the shell's box).
     const head = h(
       "div",
       { class: "machine-head" },
       h("h2", { id: "machine-title", class: "machine-title" }, ...cutOut(t("filters.title"))),
-      legendKey,
     );
 
     // The counter: drums, the sentence, « Tout réafficher ».
@@ -685,19 +554,7 @@ export class Machine {
     document.body.classList.toggle("machine-open", opened);
     this.fab.setAttribute("aria-expanded", String(opened));
     if (opened) this.list.close(false);
-    if (!opened && this.legendOpen) this.setLegend(false);
     this.place();
-  }
-
-  private setLegend(open: boolean): void {
-    this.legendOpen = open;
-    document.body.classList.toggle("machine-legend", open);
-    const k = this.els.legendKey;
-    k.setAttribute("aria-expanded", String(open));
-    setText(k.firstChild as HTMLElement, t(open ? "filters.legend_hide" : "filters.legend_show"));
-    setText(k.lastChild as HTMLElement, open ? "\u00a0↓" : "\u00a0↑");
-    // The machine moves once the ticket has its new size.
-    requestAnimationFrame(() => this.place());
   }
 
   /** « BOUM ! »: 20a's reset, a decoration that blocks nothing (the filters are already
@@ -715,7 +572,7 @@ export class Machine {
     window.setTimeout(() => b.remove(), 1200);
   }
 
-  /** Patch the machine and the ticket to the panel's state. */
+  /** Patch the machine and the legend to the panel's state. */
   render(v: MachineView): void {
     if (!this.chips.size) this.buildDrawer(v);
     // A change of mode: the types' stickers drawn again in its inks (main.ts restyle).
@@ -727,8 +584,8 @@ export class Machine {
         k.root.querySelector("canvas.sample")?.replaceWith(sample);
       }
     }
-    // The link's text: « Filtres et légende (n) » while filters restrict, at every zoom.
-    setText(this.els.fabText, v.active ? t("filters.open_n", { n: v.active }) : t("filters.open"));
+    // How many filters restrict, on the top bar's « filtres » (its words are the bar's).
+    this.fab.dataset.active = String(v.active);
     // Filters set in the street view, told at every zoom; what they hide whole, on the map.
     setHidden(this.els.streetActive, !v.streetActive);
     setText(this.els.streetActiveText, t("filters.street_active", { n: v.streetActive }));
@@ -829,7 +686,7 @@ export class Machine {
     });
   }
 
-  /** The legend the ticket prints, for what the map draws at this zoom; drawn again only
+  /** The legend of what the map draws (the shell's legend box), for what the map draws at this zoom; drawn again only
    * when that changes (the « Calcul ? » text with it). */
   private renderLegend(v: MachineView): void {
     const l = v.legend;
@@ -930,7 +787,6 @@ export class Machine {
     // « Calcul ? »: what the chosen hypothesis means, the levels' norm, the classes.
     const calc = [v.estimateSub, l.kind === "areas" ? t("legend.fixed_classes") : t("legend.norm")];
     this.calc.replaceChildren(...calc.map((s) => h("p", {}, s)));
-    requestAnimationFrame(() => this.place());
   }
 
   /** Below the estimate bar's pastilles: the ✓ of the chosen one (20a, 17a). */

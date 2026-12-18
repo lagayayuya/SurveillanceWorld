@@ -4,7 +4,7 @@
    capitals, 17a's ×), each camera a row: its sticker, its type and operator, its distance
    to the map's centre. A row is a button (44 px), opening the camera's sheet. */
 
-:root[data-ui="punk"] .camlist {
+.camlist:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 18px;
   top: calc(var(--ticket-bottom, 130px) + 12px);
@@ -15,10 +15,10 @@
   flex-direction: column;
   filter: var(--ticket-drop);
 }
-:root[data-ui="punk"] .camlist[hidden] {
+.camlist[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] .camlist-paper {
+.camlist-paper:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -47,20 +47,20 @@
     0 calc(100% - 6px)
   );
 }
-:root[data-ui="punk"] .camlist-head {
+.camlist-head:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
-:root[data-ui="punk"] .camlist-title {
+.camlist-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 900 22px / 1 var(--font-display);
   font-stretch: 62%;
   text-transform: uppercase;
   text-shadow: var(--shadow-title);
 }
-:root[data-ui="punk"] .camlist-close {
+.camlist-close:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
   width: 44px;
   height: 44px;
@@ -78,22 +78,22 @@
   font: 800 22px / 1 var(--font-display);
   cursor: pointer;
 }
-:root[data-ui="punk"] .camlist-count,
-:root[data-ui="punk"] .camlist-zoom-box p,
-:root[data-ui="punk"] .camlist-more {
+.camlist-count:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+.camlist-zoom-box:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) p,
+.camlist-more:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 400 12.5px / 1.35 var(--font-text);
 }
-:root[data-ui="punk"] .camlist-zoom-box {
+.camlist-zoom-box:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
 }
-:root[data-ui="punk"] .camlist-zoom-box[hidden] {
+.camlist-zoom-box[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] .camlist-zoom {
+.camlist-zoom:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   min-height: 44px;
   padding: 0 14px;
   border: 2px solid var(--line);
@@ -105,14 +105,14 @@
   text-transform: uppercase;
   cursor: pointer;
 }
-:root[data-ui="punk"] .camlist-items {
+.camlist-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
 }
-:root[data-ui="punk"] .camlist-item {
+.camlist-item:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   width: 100%;
   min-height: 44px;
@@ -130,38 +130,38 @@
   text-align: left;
   cursor: pointer;
 }
-:root[data-ui="punk"] .camlist-item:focus-visible {
+.camlist-item:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline-offset: -3px;
 }
-:root[data-ui="punk"] .camlist-pic {
+.camlist-pic:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   width: 30px;
   height: 30px;
 }
-:root[data-ui="punk"] .camlist-label {
+.camlist-label:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font: 800 15px / 1.1 var(--font-display);
   font-stretch: 72%;
   text-transform: uppercase;
 }
-:root[data-ui="punk"] .camlist-dist {
+.camlist-dist:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font: 400 12.5px var(--font-text);
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] .camlist {
+  .camlist:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -0.8deg;
   }
-  :root[data-ui="punk"] .camlist-close {
+  .camlist-close:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 6deg;
   }
 }
 /* Above the attribution where it would run under the list (machine.css says why). */
 @media (min-width: 601px) and (max-width: 760px) {
-  :root[data-ui="punk"] .camlist {
+  .camlist:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     bottom: calc(var(--attrib-h, 0px) + 8px);
   }
 }
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"] .camlist {
+  .camlist:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     left: calc(12px + env(safe-area-inset-left, 0px));
     right: calc(12px + env(safe-area-inset-right, 0px));
     width: auto;

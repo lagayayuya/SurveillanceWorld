@@ -36,7 +36,8 @@ const headStrings: Plugin = {
       .replace(/%t:([\w.]+)%/g, (_, key: string) => {
         const value = catalogue[key];
         if (value === undefined) throw new Error(`head-strings: no "${key}" in fr.json`);
-        return escapeHtml(value);
+        // The site's name, one key (app.name), as i18n.ts t() fills it.
+        return escapeHtml(value.replaceAll("{app}", catalogue["app.name"]));
       });
     // A malformed key (a dash, a space) would otherwise reach the page as written.
     const left = out.match(/%t:[^%<"]*%?/);

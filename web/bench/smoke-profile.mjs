@@ -19,7 +19,7 @@
 // the page as `then` (answered by the page), « Délier » calls POST /api/osm/unlink, an
 // account without a password has neither « Délier » nor « Changer le mot de passe ». The OSM
 // synchronisation (16/10), « Publier sur OpenStreetMap »: absent when not offered; off, two
-// radios (« Rester sur Surveillance World » checked) and what publishing means, the test
+// radios (« Rester sur Surveillance Go » checked) and what publishing means, the test
 // server's notice; « Publier aussi… » asks the password again (an account with one; « Annuler »
 // sends nothing) and POST /api/osm/sync {on: true} opens OSM's page (a local stand-in, never
 // openstreetmap.org); 403 closed said; on, « Activé depuis octobre 2026 » and the history
@@ -560,7 +560,7 @@ async function syncChecks(options) {
       await axe(s.page, "sync off");
       await shot(s.page, "sync-off");
       check(
-        "sync off: the test server's notice, two radios « Rester sur Surveillance World » (checked) / « Publier aussi sur OpenStreetMap en mon nom », the text (after review, what leaves with check_date, never, public and permanent), no history",
+        "sync off: the test server's notice, two radios « Rester sur Surveillance Go » (checked) / « Publier aussi sur OpenStreetMap en mon nom », the text (after review, what leaves with check_date, never, public and permanent), no history",
         a.shown &&
           a.title === "Publier sur OpenStreetMap" &&
           a.group === "board-sync-title" &&
@@ -568,7 +568,7 @@ async function syncChecks(options) {
           a.publish === false &&
           JSON.stringify(a.labels) ===
             JSON.stringify([
-              "Rester sur Surveillance World",
+              "Rester sur Surveillance Go",
               "Publier aussi sur OpenStreetMap en mon nom",
             ]) &&
           a.states.length === 1 &&
@@ -667,7 +667,7 @@ async function syncChecks(options) {
       );
       await s.context.close();
     }
-    // On, its history; then « Rester sur Surveillance World ».
+    // On, its history; then « Rester sur Surveillance Go ».
     {
       const s = await open({ osm: true, password: true, sync: true }, { sync: SYNC_ON });
       const on = await section(s.page);
@@ -705,7 +705,7 @@ async function syncChecks(options) {
           /en cours d'envoi/.test(line("sending")) &&
           /modifiée à la relecture, non publiée$/.test(line("kept_edited")) &&
           line("kept_before") ===
-            "Vérification · septembre 2026 · envoyée avant votre choix, reste sur Surveillance World" &&
+            "Vérification · septembre 2026 · envoyée avant votre choix, reste sur Surveillance Go" &&
           on.link?.href === `${WRITE_URL}/changeset/12345` &&
           on.link.target === "_blank" &&
           on.link.rel === "noopener",
@@ -732,7 +732,7 @@ async function syncChecks(options) {
           off.stay &&
           off.focus === "board-sync-stay" &&
           off.since === null &&
-          /^Vous restez sur Surveillance World/.test(off.note ?? "") &&
+          /^Vous restez sur Surveillance Go/.test(off.note ?? "") &&
           off.items.length === 6 &&
           off.items.every((i) => ["gone", "conflict", "uncertain", "sending"].includes(i.state)),
         JSON.stringify({ asked: asked.stop, kept, sent: sent.map((c) => c.body), off }),

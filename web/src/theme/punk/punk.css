@@ -1,10 +1,14 @@
 /* The punk theme (redesign "Carte punk", Claude Design mockup of 2026-10-05), one file per
-   screen so that each lot of the redesign edits its own. theme.ts imports this file
+   screen so that each lot of the redesign edits its own. Every rule applies inside an
+   element marked data-ui="punk" (the page's root on /revue; on the map's page, Surveillance
+   Go's, the old screens: go/legacy/scope.ts), never elsewhere: `X:is([data-ui="punk"],
+   [data-ui="punk"] *):is(:root, *)`, the specificity of the `:root[data-ui="punk"] X` it
+   was. theme.ts imports this file
    dynamically (the build inlines the files below into one stylesheet, one request, fetched
    as the code starts). Its fonts are loaded by theme/fonts.ts. The order below is the cascade's: tokens first, then the rules
    every screen shares, then the screens.
 
-   tokens.css   every token, light then dark (:root[data-ui="punk"], [data-mode="dark"]);
+   tokens.css   every token, light then dark ([data-ui="punk"], then under [data-mode="dark"]);
                 every token the styles read (web/tests/theme.test.ts)
    base.css     every screen: less motion, the keyboard focus, MapLibre's own controls
    map.css      the map (lot 3.1): the header ticket and its legend, the Standard /

@@ -38,13 +38,11 @@
   </head>
   <body>
     <div id="map"></div>
-    <div id="estimate" role="group"></div>
-    <aside id="filters"></aside>
-    <div id="fabs">
-      <button id="fab-filters" class="fab"></button>
-      <button id="fab-locate" class="fab"></button>
-    </div>
-    <aside id="sheet" hidden></aside>
+    <!-- The old screens, in their punk skin until their lot redraws them (go/legacy/); the
+         shell (go/shell.ts) is added before them. -->
+    <div id="estimate" role="group" data-ui="punk"></div>
+    <aside id="filters" data-ui="punk"></aside>
+    <aside id="sheet" data-ui="punk" hidden></aside>
     <!-- « Chargement » (board 2c of « Chargement punk »: src/loading.ts, src/loading.css),
          inert until the page clones it; its words from the catalogue. -->
     <template

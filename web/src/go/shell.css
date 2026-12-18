@@ -1,0 +1,412 @@
+/* Surveillance Go's shell (go/shell.ts, shell.html): the top bar, the map's controls, the
+   attribution line, the legend's frame and the hosts the screens are drawn in. The boards' own
+   rules for these parts (G-Fiche, C-Filtres, G-Commune and their phone boards), colours as
+   tokens, every selector under the shell's root (.go-shell); the kit's (theme/go/kit.css:
+   .osd3, .r3, .lgo, .pan, .ph2, .crumbs2, .feed, .vf, .legb, .mn9…) are not repeated. Phone
+   rules in the site's phone query (layout.ts PHONE_QUERY), written .go-shell.go X so that
+   they win over the desktop's. */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+:root[data-ui="go"],
+:root[data-ui="go"] body {
+  background: var(--bg);
+}
+
+/* The root: over the whole page, transparent to the pointer but for its parts; the map under
+   it (index.html #map). The .v3 root rule of the boards (the ground, the ink, the text face),
+   without the ground: the map shows through. */
+.go-shell.v3 {
+  --go-bar-h: 40px;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  font: 400 15px / 1.5 var(--font-text);
+}
+.go-shell.v3 > * {
+  pointer-events: auto;
+}
+.go-shell.v3 > .map-vignette {
+  pointer-events: none;
+}
+
+/* The top bar's brand and buttons (G-Fiche) */
+.go-shell .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text) !important;
+}
+.go-shell .osd3 .lgo {
+  position: relative;
+  top: -6.5px;
+}
+.go-shell .ib {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--action);
+}
+.go-shell .ib[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
+}
+.go-shell .ib.lab span {
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.go-shell .bk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 6px 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action) !important;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.go-shell .x {
+  width: 40px;
+  height: 40px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font-size: 15px;
+}
+
+/* The phone's menu (« ⋯ »): no board draws it open; the kit's frame (.feed, its corners) and
+   its buttons (.bk), one per line, under the bar at the right. */
+.go-shell .go-menu {
+  top: calc(var(--go-bar-h) + 8px);
+  right: 8px;
+  z-index: 70;
+  width: min(320px, calc(100% - 16px));
+  padding: 12px;
+}
+.go-shell .go-menu .tl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.go-shell .go-menu .bk {
+  width: 100%;
+}
+
+/* The map's vignette (G-Fiche's .map::after), over the map, under every part of the shell. */
+.go-shell .map-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(at 45% 45%, transparent 40%, var(--map-vignette));
+}
+
+/* The map's controls: « + », « − », « 3D », then « me localiser » and « + ajouter » (G-Fiche;
+   beside the panel while one is open, at the right edge otherwise: G-Ajouter, G-Compte) */
+.go-shell .mctl {
+  position: absolute;
+  right: 24px;
+  top: 68px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+}
+.go-shell .mctl button {
+  width: 42px;
+  height: 42px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font: 400 20px var(--font-display);
+  text-transform: uppercase;
+}
+.go-shell .mctl button[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--on-action);
+}
+.go-shell .madd {
+  position: absolute;
+  right: 24px;
+  bottom: 40px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.go-shell[data-panel] .mctl,
+.go-shell[data-panel] .madd {
+  right: 524px;
+}
+/* « + ajouter » is the participation's own button (participate/index.ts #fab-add), drawn as
+   the board's primary .bk until the camera's lot redraws the add. */
+.go-shell .madd > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 6px 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.go-shell .madd > #fab-add {
+  background: var(--action);
+  color: var(--on-action);
+}
+.go-shell .madd > button[hidden] {
+  display: none;
+}
+.go-shell .madd > button[aria-disabled="true"] {
+  border-style: dashed;
+  background: var(--field);
+  color: var(--text-2);
+}
+
+/* The attribution line (G-Fiche .attr): the build's day, the sources, the legal pages. */
+.go-shell .attr {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  margin: 0;
+  padding: 4px 16px;
+  background: var(--veil);
+  border-top: 1px solid var(--line-2);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px !important;
+}
+.go-shell[data-panel] .attr {
+  right: 500px;
+}
+
+/* The legend's frame (G-Fiche .feed.legb: its title, the Standard / Prudent switch), its body
+   the current screen's. */
+.go-shell .fh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-bottom: 1px solid var(--line);
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.go-shell .seg {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+.go-shell .seg button {
+  min-height: 34px;
+  padding: 2px 12px;
+  background: var(--field);
+  color: var(--action);
+  border: 0;
+  border-right: 1px solid var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.go-shell .legb .fb:empty {
+  display: none;
+}
+.go-shell .legb .fb {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+/* The hosts. A panel at the right (the kit's .pan), its header (.ph2: the breadcrumb, ✕), its
+   body, its optional foot; on a phone the sheet (below). */
+.go-shell .go-panel > .ph2 {
+  min-height: 40px;
+}
+.go-shell .go-panel > .go-grab {
+  display: none;
+}
+.go-shell .go-panel > .go-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.go-shell .go-panel > .go-foot {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+.go-shell .go-side {
+  position: absolute;
+  left: 0;
+  top: var(--go-bar-h);
+  bottom: 0;
+  z-index: 50;
+}
+.go-shell .go-window {
+  position: absolute;
+  inset: var(--go-bar-h) 0 0;
+  z-index: 40;
+  pointer-events: none;
+}
+.go-shell .go-window > * {
+  pointer-events: auto;
+}
+.go-shell .go-page {
+  position: absolute;
+  inset: var(--go-bar-h) 0 0;
+  z-index: 55;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+.go-shell .go-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: var(--backdrop-dim);
+}
+.go-shell .go-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 81;
+  pointer-events: none;
+}
+.go-shell .go-modal > * {
+  pointer-events: auto;
+}
+.go-shell [hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .go-shell .go-panel {
+    transition: none !important;
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go-shell.go.v3 {
+    --go-bar-h: 48px;
+  }
+  .go-shell.go .brand {
+    min-height: 44px !important;
+    display: inline-flex !important;
+  }
+  .go-shell.go .ib,
+  .go-shell.go .mctl button,
+  .go-shell.go button.x {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  .go-shell.go .bk,
+  .go-shell.go .seg button,
+  .go-shell.go .madd > button {
+    min-height: 44px !important;
+  }
+  /* G-Fiche-tel: the « 3D » alone at the right under the bar; the phone pinches to zoom. */
+  .go-shell.go .mctl,
+  .go-shell.go[data-panel] .mctl {
+    left: auto;
+    right: 12px;
+    top: 60px;
+  }
+  .go-shell.go .mctl button {
+    width: 42px;
+    height: 42px;
+    font-size: 15px;
+  }
+  .go-shell.go .mctl > button:not([data-go="shell.3d"]) {
+    display: none;
+  }
+  .go-shell.go .madd,
+  .go-shell.go[data-panel] .madd {
+    right: auto;
+    left: 12px;
+    bottom: calc(var(--attr-h, 0px) + 12px);
+  }
+  .go-shell.go[data-panel] .madd {
+    display: none;
+  }
+  .go-shell.go .attr,
+  .go-shell.go[data-panel] .attr {
+    right: 0;
+    white-space: normal;
+  }
+  /* The sheet (G-Fiche-tel section.sheet): at the bottom over a strip of map, its handle and
+     ✕; its height bottomsheet.ts's (half at the opening, up as it is dragged). */
+  .go-shell.go .go-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    z-index: 50;
+    padding: 0;
+    background: var(--bg);
+    border-left: 0;
+    border-top: 1px solid var(--frame);
+    transition: height 0.3s ease-out;
+  }
+  .go-shell.go .go-panel.dragging {
+    transition: none;
+  }
+  .go-shell.go .go-panel > .ph2 {
+    display: none;
+  }
+  .go-shell.go .go-panel > .go-grab {
+    display: block;
+    position: relative;
+    flex: none;
+    min-height: 56px;
+    touch-action: none;
+  }
+  .go-shell.go .go-grab .grab {
+    width: 42px;
+    height: 4px;
+    margin: 8px auto 6px;
+    background: var(--line-3);
+  }
+  .go-shell.go .go-grab .shx {
+    position: absolute;
+    right: 12px;
+    top: 6px;
+    z-index: 5;
+    display: flex;
+    gap: 8px;
+  }
+  .go-shell.go .go-side {
+    right: 0;
+    overflow: auto;
+    background: var(--bg);
+  }
+  .go-shell.go .go-window {
+    top: auto;
+  }
+}

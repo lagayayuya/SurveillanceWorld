@@ -1,0 +1,391 @@
+// Smoke test of Surveillance Go's shell (src/go/shell.ts, shell.html, shell.css; the router
+// src/go/router.ts and the registry src/go/views.ts), on the production build of the CI
+// extract, the API answering « signed out »: the page is go's (html[data-ui="go"]), the old
+// screens punk islands; the top bar 40 px high on a wide screen (48 on a phone), the name from
+// one key, the logo's two images; on a wide screen search (disabled until its screen),
+// « filtres », « ? », the mode, the account; on a phone the logo and « ⋯ » alone, whose menu
+// opens, lists six entries, closes by Escape with the focus back on « ⋯ »; every shell button
+// 44 px on a phone; « + », « − » zoom, « 3D » tilts the map; the mode button repaints and
+// swaps the logo; « filtres » opens the machine through ?filtres and Back closes it; the
+// attribution's « pages légales → » opens ?page=mentions-legales, Escape closes it; a deep
+// link mounts its screen (?page=, ?cam=), a camera's × closes its route; no page error;
+// axe-core WCAG 2.2 A/AA in the shell. Exits non-zero if a check failed.
+//   node bench/smoke-shell.mjs [--browser webkit|chromium] [--port N]
+// The gate runs it twice: WebKit on a phone, Chromium on a wide screen (--browser chromium).
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { chromium, devices, webkit } from "playwright";
+import { preview, requireTiles, WEB } from "./dist.mjs";
+import { launchOptions } from "./ui.mjs";
+
+const args = process.argv.slice(2);
+const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+requireTiles("ci");
+const engine = arg("--browser", "webkit");
+const PORT = Number(arg("--port", "4618"));
+const APP = `http://localhost:${PORT}/`;
+const AT = "#16.5/48.8963/2.2382";
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
+const WIDE = { viewport: { width: 1440, height: 900 } };
+const device = engine === "chromium" ? "wide" : "phone";
+
+const checks = [];
+function check(name, ok, detail = "") {
+  checks.push({ name, ok, detail });
+  console.log(
+    `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}`,
+  );
+}
+
+let browser;
+async function visit(url = `${APP}${AT}`, { reduced = false } = {}) {
+  const context = await browser.newContext({
+    ...(device === "phone" ? PHONE : WIDE),
+    locale: "fr-FR",
+    colorScheme: "light",
+    reducedMotion: reduced ? "reduce" : "no-preference",
+  });
+  // A seen welcome: the first visit's panel stays closed.
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("lacarte.welcome", "1");
+    } catch {}
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.route("**/api/**", (r) =>
+    r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"no_session"}' }),
+  );
+  await page.goto(url);
+  await page.waitForSelector("[data-go='shell.bar']");
+  await page.waitForFunction(() => window.__map?.loaded());
+  return { context, page, errors };
+}
+
+const hook = (name) => `[data-go='${name}']`;
+const tap = async (page, selector) => {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`nothing to tap: ${selector}`);
+  if (device === "phone") await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+};
+const current = (page) => page.evaluate(() => window.__go.current());
+const search = (page) => page.evaluate(() => window.location.search);
+const settle = (page, ms = 400) => page.waitForTimeout(ms);
+
+async function axe(page) {
+  await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async () => {
+    const r = await window.axe.run(document.querySelector("#go"), {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return {
+      violations: r.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(" ")}`)),
+      passes: r.passes.flatMap((v) => v.nodes).length,
+    };
+  });
+  check(
+    `axe WCAG 2.2 A/AA: none in the shell (${found.passes} passes)`,
+    found.violations.length === 0,
+    found.violations.slice(0, 4).join("; "),
+  );
+}
+
+const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
+await new Promise((r) => setTimeout(r, 2500));
+browser = await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine));
+try {
+  {
+    const { context, page, errors } = await visit();
+    const bar = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const shown = (s) => {
+        const e = document.querySelector(s);
+        return Boolean(
+          e && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden",
+        );
+      };
+      const imgs = [...document.querySelectorAll("[data-go='shell.home'] img")];
+      return {
+        ui: document.documentElement.dataset.ui,
+        islands: ["sheet", "filters"].every(
+          (id) => document.getElementById(id)?.dataset.ui === "punk",
+        ),
+        shellPunk: Boolean(document.querySelector("#go[data-ui], #go [data-ui='punk'] .osd3")),
+        height: Math.round(r("[data-go='shell.bar']")?.height ?? 0),
+        name: document
+          .querySelector("[data-go='shell.home']")
+          ?.textContent.trim()
+          .replace(/\s+/g, " "),
+        logos: imgs.length,
+        logoLoaded: imgs.every((i) => i.complete && i.naturalWidth > 0),
+        blink: imgs[1] ? getComputedStyle(imgs[1]).animationName : "",
+        parts: Object.fromEntries(
+          [
+            "search",
+            "filters",
+            "about",
+            "mode",
+            "account",
+            "menu",
+            "zoom-in",
+            "zoom-out",
+            "3d",
+            "attribution",
+          ].map((k) => [k, shown(`[data-go='shell.${k}']`)]),
+        ),
+        small: [...document.querySelectorAll("#go button, #go a[href]")]
+          .filter((b) => b.getClientRects().length)
+          .map((b) => [b.dataset.go ?? b.textContent.trim(), b.getBoundingClientRect()])
+          .filter(([, x]) => x.width < 44 || x.height < 44)
+          .map(([n, x]) => `${n} ${Math.round(x.width)}×${Math.round(x.height)}`),
+        nativeControls: document.querySelectorAll(
+          ".maplibregl-ctrl-zoom-in, .maplibregl-ctrl-attrib",
+        ).length,
+      };
+    });
+    check(
+      "the page is go's, the old screens punk islands",
+      bar.ui === "go" && bar.islands && !bar.shellPunk,
+    );
+    check(
+      `the top bar ${device === "phone" ? 48 : 40} px high`,
+      bar.height === (device === "phone" ? 48 : 40),
+      `${bar.height} px`,
+    );
+    check(
+      "the name from app.name, the logo's two images loaded, the second blinking",
+      /^surveillance go$/i.test(bar.name ?? "") &&
+        bar.logos === 2 &&
+        bar.logoLoaded &&
+        bar.blink !== "none",
+      `${bar.name}, ${bar.logos} images, ${bar.blink}`,
+    );
+    const p = bar.parts;
+    if (device === "phone")
+      check(
+        "phone: the logo and « ⋯ » alone in the bar, « 3D » under it, the attribution at the bottom",
+        p.menu &&
+          !p.search &&
+          !p.filters &&
+          !p.about &&
+          !p.mode &&
+          !p.account &&
+          p["3d"] &&
+          !p["zoom-in"] &&
+          p.attribution,
+        JSON.stringify(p),
+      );
+    else
+      check(
+        "wide: search, filtres, ?, mode, account, + − 3D and the attribution; no « ⋯ »",
+        p.search &&
+          p.filters &&
+          p.about &&
+          p.mode &&
+          p.account &&
+          !p.menu &&
+          p["zoom-in"] &&
+          p["zoom-out"] &&
+          p["3d"] &&
+          p.attribution,
+        JSON.stringify(p),
+      );
+    if (device === "phone")
+      check(
+        "phone: every shell button or link at least 44 × 44",
+        bar.small.length === 0,
+        bar.small.join(", "),
+      );
+    check("MapLibre's zoom buttons and attribution control gone", bar.nativeControls === 0);
+
+    // 3D, then the zoom buttons (wide) or a pinch-free check (phone).
+    const pitch0 = await page.evaluate(() => window.__map.getPitch());
+    await tap(page, hook("shell.3d"));
+    await settle(page, 1200);
+    const tilt = await page.evaluate(() => ({
+      pitch: window.__map.getPitch(),
+      pressed: document.querySelector("[data-go='shell.3d']").getAttribute("aria-pressed"),
+    }));
+    check(
+      "« 3D » tilts the map, pressed",
+      tilt.pitch > pitch0 + 20 && tilt.pressed === "true",
+      JSON.stringify(tilt),
+    );
+    await tap(page, hook("shell.3d"));
+    await settle(page, 1200);
+    if (device === "wide") {
+      const z0 = await page.evaluate(() => window.__map.getZoom());
+      await tap(page, hook("shell.zoom-in"));
+      await settle(page, 900);
+      const z1 = await page.evaluate(() => window.__map.getZoom());
+      await tap(page, hook("shell.zoom-out"));
+      await settle(page, 900);
+      const z2 = await page.evaluate(() => window.__map.getZoom());
+      check(
+        "« + » and « − » zoom in and out",
+        z1 > z0 + 0.5 && z2 < z1 - 0.5,
+        `${z0} → ${z1} → ${z2}`,
+      );
+    }
+
+    // The mode: the page repainted, the logo swapped.
+    const before = await page.evaluate(() => ({
+      mode: document.documentElement.dataset.mode,
+      logo: document.querySelector("[data-go='shell.home'] img").getAttribute("src"),
+    }));
+    if (device === "phone") {
+      await tap(page, hook("shell.menu"));
+      await tap(page, hook("shell.menu.theme"));
+    } else await tap(page, hook("shell.mode"));
+    await settle(page);
+    const after = await page.evaluate(() => ({
+      mode: document.documentElement.dataset.mode,
+      logo: document.querySelector("[data-go='shell.home'] img").getAttribute("src"),
+    }));
+    check(
+      "the mode button changes the mode and the logo",
+      after.mode !== before.mode && after.logo !== before.logo,
+      `${JSON.stringify(before)} → ${JSON.stringify(after)}`,
+    );
+
+    // The phone's menu.
+    if (device === "phone") {
+      await tap(page, hook("shell.menu"));
+      await settle(page, 200);
+      const menu = await page.evaluate(() => {
+        const m = document.querySelector("[data-go='shell.menu-list']");
+        return {
+          open: Boolean(m && !m.hidden && m.getClientRects().length),
+          entries: m ? m.querySelectorAll("li").length : 0,
+          expanded: document.querySelector("[data-go='shell.menu']").getAttribute("aria-expanded"),
+        };
+      });
+      check(
+        "phone: « ⋯ » opens its menu, six entries, expanded",
+        menu.open && menu.entries >= 6 && menu.expanded === "true",
+        JSON.stringify(menu),
+      );
+      await page.keyboard.press("Escape");
+      await settle(page, 200);
+      const closed = await page.evaluate(() => ({
+        hidden: document.querySelector("[data-go='shell.menu-list']").hidden,
+        focus: document.activeElement?.dataset.go ?? "",
+      }));
+      check(
+        "phone: Escape closes the menu, the focus back on « ⋯ »",
+        closed.hidden && closed.focus === "shell.menu",
+        JSON.stringify(closed),
+      );
+    }
+
+    // « filtres »: ?filtres, the machine; Back closes it.
+    if (device === "phone") {
+      await tap(page, hook("shell.menu"));
+      await tap(page, hook("shell.menu.filters"));
+    } else await tap(page, hook("shell.filters"));
+    await settle(page, 700);
+    const open = { route: await current(page), search: await search(page) };
+    const machine = await page.evaluate(
+      () =>
+        document.getElementById("filters")?.classList.length > 0 &&
+        document.getElementById("filters").getBoundingClientRect().height > 0,
+    );
+    check(
+      "« filtres » opens the machine through ?filtres",
+      open.route === "filtres" && /[?&]filtres(&|$)/.test(open.search) && machine,
+      JSON.stringify(open),
+    );
+    await page.goBack();
+    await settle(page, 700);
+    const back = { route: await current(page), search: await search(page) };
+    check(
+      "Back closes it, ?filtres gone",
+      back.route === null && !back.search.includes("filtres"),
+      JSON.stringify(back),
+    );
+
+    // The attribution's legal pages.
+    if (device === "wide") {
+      await tap(page, `${hook("shell.attribution")} a`);
+      await settle(page, 700);
+      const legal = { route: await current(page), search: await search(page) };
+      check(
+        "« pages légales → » opens ?page=mentions-legales",
+        legal.route === "legal" && legal.search.includes("page=mentions-legales"),
+        JSON.stringify(legal),
+      );
+      await page.keyboard.press("Escape");
+      await settle(page, 700);
+      const gone = { route: await current(page), search: await search(page) };
+      check(
+        "Escape closes it, the route with it",
+        gone.route === null && !gone.search.includes("page="),
+        JSON.stringify(gone),
+      );
+    }
+    await axe(page);
+    check("no page error", errors.length === 0, errors.slice(0, 2).join(" | "));
+    await context.close();
+  }
+
+  // Deep links: every route the registry gives an example for mounts at start.
+  {
+    const { context, page, errors } = await visit(`${APP}?page=sources${AT}`);
+    await settle(page, 800);
+    check("a deep link ?page=sources mounts the legal route", (await current(page)) === "legal");
+    await context.close();
+    const cam = await visit(`${APP}?cam=n998633844#18/48.897281/2.238582`);
+    await cam.page
+      .waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 15000 })
+      .catch(() => {});
+    const opened = await cam.page.evaluate(() => ({
+      route: window.__go.current(),
+      sheet: !document.getElementById("sheet").hidden,
+    }));
+    check(
+      "a deep link ?cam= mounts the camera route, its sheet open",
+      opened.route === "camera" && opened.sheet,
+      JSON.stringify(opened),
+    );
+    await tap(cam.page, "#sheet .close");
+    await settle(cam.page, 800);
+    const closed = await cam.page.evaluate(() => ({
+      route: window.__go.current(),
+      search: window.location.search,
+      sheet: !document.getElementById("sheet").hidden,
+    }));
+    check(
+      "its × closes the route and the sheet",
+      closed.route === null && !closed.search.includes("cam=") && !closed.sheet,
+      JSON.stringify(closed),
+    );
+    check(
+      "no page error on the deep links",
+      errors.length === 0 && cam.errors.length === 0,
+      [...errors, ...cam.errors].slice(0, 2).join(" | "),
+    );
+    await cam.context.close();
+  }
+
+  // Reduced motion: the logo does not blink.
+  {
+    const { context, page } = await visit(`${APP}${AT}`, { reduced: true });
+    const blink = await page.evaluate(() => {
+      const off = document.querySelector("[data-go='shell.home'] img.off");
+      return off ? getComputedStyle(off).animationName : "";
+    });
+    check("reduced motion: the logo still", blink === "none", blink);
+    await context.close();
+  }
+} catch (e) {
+  check("the run", false, String(e).split("\n")[0]);
+} finally {
+  await browser.close();
+  server.kill();
+}
+const failed = checks.filter((c) => !c.ok);
+console.log(`${checks.length - failed.length} ok, ${failed.length} FAIL`);
+process.exit(failed.length ? 1 : 0);

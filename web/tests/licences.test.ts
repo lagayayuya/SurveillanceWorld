@@ -63,7 +63,7 @@ test("the notices: every package's licence in full, Protomaps' and MapLibre's BS
     "Copyright (c) 2015-2018 Mapzen",
   ])
     assert.ok(text.includes(words), words);
-  assert.ok(text.startsWith(`\uFEFF${FR["legal.licences.head"]}`));
+  assert.ok(text.startsWith(`\uFEFF${FR["legal.licences.head"].replaceAll("{app}", FR["app.name"])}`));
   assert.match(text, /^pmtiles \d+\.\d+\.\d+ — BSD-3-Clause$/m);
   assert.match(text, /^earcut \d+\.\d+\.\d+ — ISC \(contenu dans maplibre-gl\)$/m);
 });

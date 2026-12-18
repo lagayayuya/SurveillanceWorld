@@ -83,6 +83,14 @@ export function writeParams(params: Record<string, string | null>): void {
   last = url;
 }
 
+/** The map's address set as a whole (the router, go/router.ts): a step pushed or the current one
+ * replaced, with its history state. */
+export function writeAddress(url: string, state: unknown, push: boolean): void {
+  if (push) window.history.pushState(state, "", url);
+  else window.history.replaceState(state, "", url);
+  last = url;
+}
+
 /** Map position from the hash, in MapLibre's form #zoom/lat/lng. */
 export function readHash(): { zoom: number; center: [number, number] } | null {
   const parts = here().hash.slice(1).split("/").map(Number);

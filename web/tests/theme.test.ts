@@ -15,6 +15,7 @@ import { layers, namedFlavor } from "@protomaps/basemaps";
 import type { LineLayerSpecification, SymbolLayerSpecification } from "maplibre-gl";
 import { edgeCasings, edged, PATH_EDGE, ROAD_NAME_FONT, ROAD_NAME_MIN } from "../src/roadedge.ts";
 import { colourMap, normalHex, over, paletteFrom } from "../src/theme.ts";
+import { unscoped } from "./punk-css.ts";
 
 const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 // The punk theme as the page gets it: its entry (theme.ts imports it) inlines its files in
@@ -22,7 +23,7 @@ const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url),
 const PUNK_DIR = "theme/punk";
 const PUNK_ENTRY = src(`${PUNK_DIR}/punk.css`);
 const PUNK_FILES = [...PUNK_ENTRY.matchAll(/@import\s+"\.\/([\w-]+\.css)";/g)].map((m) => m[1]);
-const PUNK = PUNK_FILES.map((f) => src(`${PUNK_DIR}/${f}`)).join("\n");
+const PUNK = unscoped(PUNK_FILES.map((f) => src(`${PUNK_DIR}/${f}`)).join("\n"));
 
 /** The custom properties of the top-level rule whose selector is exactly `selector`. */
 function block(css: string, selector: string): Map<string, string> {
@@ -649,7 +650,7 @@ const FIXED_DECOR = new Set([
   ':root[data-ui="punk"] #modify-panel .modify-stamp',
   ':root[data-ui="punk"] #modify-panel .modify-bearing',
   ':root[data-ui="punk"] #sheet #part-modify.asks::after',
-]);
+].map((s) => s.replace(/\s+/g, " ")));
 
 test("punk buttons: hover, press and motion as the norm says", () => {
   assert.equal((PUNK.match(/!important/g) ?? []).length, 0, "!important in the punk theme");
@@ -675,7 +676,7 @@ test("punk buttons: hover, press and motion as the norm says", () => {
     for (const [p, v] of props) {
       if (/^(transition|animation)[\w-]*$/.test(p) && !moving(r))
         failures.push(`${p} outside no-preference: ${r.selector}`);
-      if (/^(translate|rotate|scale|transform)$/.test(p) && !moving(r) && !FIXED_DECOR.has(r.selector))
+      if (/^(translate|rotate|scale|transform)$/.test(p) && !moving(r) && !FIXED_DECOR.has(r.selector.replace(/\s+/g, " ")))
         failures.push(`${p} outside no-preference: ${r.selector}`);
       if (/^transition(-property)?$/.test(p) && /\ball\b/.test(v))
         failures.push(`transition of all: ${r.selector}`);

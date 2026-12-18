@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { factText, shortMonth, type Source, sourceOf, upMetre } from "../src/chips.ts";
+import { unscoped } from "./punk-css.ts";
 
 const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const FR = JSON.parse(src("locales/fr.json")) as Record<string, string>;
@@ -110,7 +111,7 @@ test("identified: the value alone; estimated: « ~ »; default: the box; the wor
 const PUNK_FILES = [...src("theme/punk/punk.css").matchAll(/@import\s+"\.\/([\w-]+\.css)";/g)].map(
   (m) => m[1],
 );
-const PUNK = PUNK_FILES.map((f) => src(`theme/punk/${f}`)).join("\n");
+const PUNK = unscoped(PUNK_FILES.map((f) => src(`theme/punk/${f}`)).join("\n"));
 assert.ok(PUNK_FILES.includes("chips.css") && PUNK_FILES.includes("sheet.css"));
 
 /** The custom properties of the top-level rule whose selector is exactly `selector`. */
@@ -130,7 +131,7 @@ const dark = new Map([...light, ...block(PUNK, ':root[data-ui="punk"][data-mode=
  * a media query count as the others (the phone's restate the same tokens). */
 function rules(file: string) {
   const out = new Map<string, Map<string, string>>();
-  for (const m of src(file)
+  for (const m of unscoped(src(file))
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const decls = [...m[2].matchAll(/([\w-]+)\s*:\s*([^;]+);/g)].map((d) => [d[1], d[2].trim()]);

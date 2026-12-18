@@ -280,7 +280,7 @@ export async function accountSmoke(browser, o) {
       "« Me contacter »: a mailto: asking for an account (subject, body), the deploy's address or none",
       mail !== null &&
         (mail[1] === "" || mail[1] === "contact@example.org") &&
-        decodeURIComponent(mail[2]) === "Demande de compte Surveillance World" &&
+        decodeURIComponent(mail[2]) === "Demande de compte Surveillance Go" &&
         decodeURIComponent(mail[3]).includes("Identifiant souhaité"),
       ask.contact,
     );

@@ -19,6 +19,7 @@ import {
   type Variant,
   variantInks,
 } from "../src/stickers.ts";
+import { unscoped } from "./punk-css.ts";
 
 const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
@@ -34,7 +35,7 @@ function block(css: string, selector: string): Map<string, string> {
 }
 
 // The punk tokens, light then dark (theme/punk/punk.css imports them first).
-const PUNK = src("theme/punk/tokens.css");
+const PUNK = unscoped(src("theme/punk/tokens.css"));
 const light = block(PUNK, ':root[data-ui="punk"]');
 const dark = new Map([...light, ...block(PUNK, ':root[data-ui="punk"][data-mode="dark"]')]);
 

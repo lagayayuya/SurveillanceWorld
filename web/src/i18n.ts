@@ -16,7 +16,8 @@ export function t(key: string, params: Record<string, string | number> = {}): st
     console.warn(`missing message ${key}`);
     return key;
   }
-  return render(template, params);
+  // The site's name, one key (app.name): every message that says it reads {app}.
+  return render(template, { app: messages["app.name"], ...params });
 }
 
 /** A key in the punk interface's own words when it has them (`<key>.punk`; board 26a's

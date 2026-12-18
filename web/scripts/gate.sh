@@ -213,6 +213,11 @@ steps() {
     step "overlay-$engine" "$B" node bench/smoke-overlay.mjs --browser "$engine"
   done
   lane map
+  # Surveillance Go's shell (2026-12-18): the top bar, the map's controls, the router's steps
+  # and deep links; WebKit on a phone, Chromium on a wide screen, axe-core.
+  for engine in webkit chromium; do
+    step "shell-$engine" "$B" node bench/smoke-shell.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

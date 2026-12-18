@@ -27,29 +27,28 @@
      shared styles, takes 44 px here. */
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"]
-    :is(
-      #estimate button,
-      .fab,
-      #queue-count,
-      #sheet .close,
-      button.panel-head,
-      .panel-close,
-      .part-btn,
-      .part-choice,
-      .part-shape,
-      .part-back,
-      .part-close,
-      #mine .close,
-      #filters .reset
-    ) {
+  :is(
+    #estimate button,
+    .fab,
+    #queue-count,
+    #sheet .close,
+    button.panel-head,
+    .panel-close,
+    .part-btn,
+    .part-choice,
+    .part-shape,
+    .part-back,
+    .part-close,
+    #mine .close,
+    #filters .reset
+  ):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     transition:
       translate var(--dur-button) var(--ease-spring),
       rotate var(--dur-button) var(--ease-spring),
       scale var(--dur-button) var(--ease-spring);
   }
   /* Their shadow shrinks with the press, in step. */
-  :root[data-ui="punk"] :is(.fab, #queue-count) {
+  :is(.fab, #queue-count):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     transition:
       translate var(--dur-button) var(--ease-spring),
       rotate var(--dur-button) var(--ease-spring),
@@ -60,7 +59,6 @@
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   /* lift */
-  :root[data-ui="punk"]
   :is(
     .fab,
     #queue-count,
@@ -70,51 +68,54 @@
     .part-choice,
     .part-shape,
     .part-back
-  ):not(:disabled, [aria-disabled="true"]):hover {
+  ):not(:disabled, [aria-disabled="true"]):hover:is([data-ui="punk"], [data-ui="punk"] *):is(
+    :root,
+    *
+  ) {
     translate: 0 -2px;
   }
-  :root[data-ui="punk"]
-    :is(
-      .fab,
-      #queue-count,
-      .panel-close:not(.machine-close, .camlist-close),
-      .part-btn,
-      .part-shape,
-      .part-back
-    ):not(:disabled, [aria-disabled="true"], [aria-pressed="true"], [aria-checked="true"]):hover {
+  :is(
+    .fab,
+    #queue-count,
+    .panel-close:not(.machine-close, .camlist-close),
+    .part-btn,
+    .part-shape,
+    .part-back
+  ):not(:disabled, [aria-disabled="true"], [aria-pressed="true"], [aria-checked="true"]):hover:is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     rotate: -2deg;
   }
-  :root[data-ui="punk"]
-    :is(
-      .fab,
-      #queue-count,
-      .panel-close:not(.machine-close, .camlist-close),
-      .part-btn,
-      .part-shape,
-      .part-back
-    ):nth-child(even):not(
-      :disabled,
-      [aria-disabled="true"],
-      [aria-pressed="true"],
-      [aria-checked="true"]
-    ):hover {
+  :is(
+    .fab,
+    #queue-count,
+    .panel-close:not(.machine-close, .camlist-close),
+    .part-btn,
+    .part-shape,
+    .part-back
+  ):nth-child(even):not(
+    :disabled,
+    [aria-disabled="true"],
+    [aria-pressed="true"],
+    [aria-checked="true"]
+  ):hover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 2deg;
   }
   /* toggle */
-  :root[data-ui="punk"] #estimate button:not(:disabled, [aria-disabled="true"]):hover {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  button:not(:disabled, [aria-disabled="true"]):hover {
     scale: 1.06;
   }
-  :root[data-ui="punk"]
-    #estimate
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
     button:not(:disabled, [aria-disabled="true"], [aria-pressed="true"]):hover {
     rotate: 8deg;
   }
   /* close */
-  :root[data-ui="punk"]
   :is(#sheet .close, .part-close, #mine .close, #filters .machine-close, .camlist-close):not(
     :disabled,
     [aria-disabled="true"]
-  ):hover {
+  ):hover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -12deg;
     scale: 1.1;
   }
@@ -122,52 +123,59 @@
 
 /* Press: after the hover, which it overrides while a mouse button is down. */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"]
-    :is(
-      #estimate button,
-      .fab,
-      #queue-count,
-      #sheet .close,
-      button.panel-head,
-      .panel-close,
-      .part-btn,
-      .part-choice,
-      .part-shape,
-      .part-back,
-      .part-close,
-      #mine .close,
-      #filters .reset
-    ):not(:disabled, [aria-disabled="true"]):active {
+  :is(
+    #estimate button,
+    .fab,
+    #queue-count,
+    #sheet .close,
+    button.panel-head,
+    .panel-close,
+    .part-btn,
+    .part-choice,
+    .part-shape,
+    .part-back,
+    .part-close,
+    #mine .close,
+    #filters .reset
+  ):not(:disabled, [aria-disabled="true"]):active:is([data-ui="punk"], [data-ui="punk"] *):is(
+    :root,
+    *
+  ) {
     translate: var(--press-shift) var(--press-shift);
     transition-duration: var(--dur-press);
     transition-timing-function: ease-out;
   }
   /* A row as wide as its panel sinks straight down: sideways it would overflow it. */
-  :root[data-ui="punk"] button.panel-head:not(:disabled, [aria-disabled="true"]):active {
+  button.panel-head:not(:disabled, [aria-disabled="true"]):active:is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     translate: 0 var(--press-shift);
   }
 }
-:root[data-ui="punk"] .fab:not([aria-disabled="true"]):active {
+.fab:not([aria-disabled="true"]):active:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   box-shadow: var(--shadow-fab-press);
 }
 /* « Me localiser » carries 20a's offset shadow by an id rule (map.css): its press too. */
-:root[data-ui="punk"] #fab-locate:not([aria-disabled="true"]):active {
+#fab-locate:not([aria-disabled="true"]):active:is([data-ui="punk"], [data-ui="punk"] *):is(
+  :root,
+  *
+) {
   box-shadow: var(--shadow-fab-press);
 }
-:root[data-ui="punk"] #queue-count:active {
+#queue-count:active:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   box-shadow: var(--shadow-small-press);
 }
 
 /* Touch target: the queue's counter at 44 px, as every other button. */
-:root[data-ui="punk"] #queue-count {
+#queue-count:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   min-height: 44px;
 }
 
 /* The camera sheet's « Déplacer » is a link there (17a, theme/punk/sheet.css): links never
    move, as 17a's. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"]
-    #sheet
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
     .part-slot
     > .part-move:not(.primary):not(:disabled, [aria-disabled="true"]):hover {
     translate: none;
@@ -175,8 +183,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"]
-    #sheet
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
     .part-slot
     > .part-move:not(.primary):not(:disabled, [aria-disabled="true"]):active {
     translate: none;
@@ -188,8 +195,7 @@
    paper, the muted ink, a dashed edge, no shadow), still pressable (aria-disabled: a tap
    opens « Compte »); « Connectez-vous pour participer » under them, plain text. 17a draws no
    disabled state. */
-:root[data-ui="punk"]
-  #sheet
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
   .participate
   > .part-answers:not(.stack)
   > :is(#part-modify, .part-verify)[aria-disabled="true"] {
@@ -198,7 +204,7 @@
   color: var(--muted);
   box-shadow: none;
 }
-:root[data-ui="punk"] #sheet .participate > .part-signin {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .participate > .part-signin {
   margin: 0;
   font: 400 13px / 1.3 var(--font-text);
 }

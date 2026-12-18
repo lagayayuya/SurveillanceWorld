@@ -5,13 +5,13 @@
    body, are the typewriter's underlined words, the page shown on 28a's yellow. In the
    account's sheets the links are the sheet's own (account.css .account-link). */
 
-:root[data-ui="punk"] .legal-backdrop {
+.legal-backdrop:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   z-index: 61;
 }
-:root[data-ui="punk"] .legal-head {
+.legal-head:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   align-items: center;
 }
-:root[data-ui="punk"] .legal-title {
+.legal-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -22,7 +22,7 @@
   text-wrap: balance;
   outline: none;
 }
-:root[data-ui="punk"] .legal-nav ul {
+.legal-nav:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -30,7 +30,7 @@
   flex-wrap: wrap;
   gap: 4px 16px;
 }
-:root[data-ui="punk"] .legal-nav a {
+.legal-nav:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
@@ -40,35 +40,36 @@
   text-decoration: underline wavy var(--welcome-link-line);
   text-underline-offset: 4px;
 }
-:root[data-ui="punk"] .legal-nav a[aria-current="page"] {
+.legal-nav:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a[aria-current="page"] {
   background: #ffe800;
   color: #111111;
   text-decoration: none;
 }
-:root[data-ui="punk"] .welcome-legal {
+.welcome-legal:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   padding-top: 12px;
   border-top: 1.5px dashed var(--welcome-rule);
 }
-:root[data-ui="punk"] .legal-section {
+.legal-section:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-top: 12px;
   border-top: 1.5px dashed var(--welcome-rule);
 }
-:root[data-ui="punk"] .legal-section:nth-of-type(3n + 2) .legal-label {
+.legal-section:nth-of-type(3n + 2):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .legal-label {
   color: var(--welcome-letter);
 }
-:root[data-ui="punk"] .legal-section:nth-of-type(3n) .legal-label {
+.legal-section:nth-of-type(3n):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .legal-label {
   color: var(--welcome-yellow);
 }
-:root[data-ui="punk"] .legal-p {
+.legal-p:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   max-width: 64ch;
   font: 400 15px / 1.5 var(--font-text);
   text-wrap: pretty;
 }
-:root[data-ui="punk"] .legal-link {
+.legal-link:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   color: var(--welcome-blue);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -76,7 +77,7 @@
 }
 
 /* In « Compte » and the account's screen: the four links on one wrapped line. */
-:root[data-ui="punk"] #sheet .account-legal ul {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-legal ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -84,7 +85,7 @@
   flex-wrap: wrap;
   gap: 0 14px;
 }
-:root[data-ui="punk"] #sheet .account-legal .account-link {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-legal .account-link {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
@@ -94,14 +95,14 @@
    sentence, the pages' and the acceptance line's, stay inline (WCAG 2.5.8's exception for a
    link in a sentence): a box of their own broke the line before them. */
 @media (pointer: coarse), (max-width: 600px) {
-  :root[data-ui="punk"] .legal-nav a,
-  :root[data-ui="punk"] #sheet .account-legal .account-link {
+  .legal-nav:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a,
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-legal .account-link {
     min-height: 44px;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] .legal-nav a[aria-current="page"] {
+  .legal-nav:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a[aria-current="page"] {
     rotate: -1.5deg;
   }
 }

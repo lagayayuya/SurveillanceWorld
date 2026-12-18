@@ -1,12 +1,10 @@
 import {
   type AddProtocolAction,
-  AttributionControl,
   addProtocol,
   LngLat,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
   Map as MlMap,
-  NavigationControl,
   type PaddingOptions,
   setWorkerUrl,
 } from "maplibre-gl";
@@ -15,7 +13,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
 import { Protocol } from "pmtiles";
-import { isVisitor, loadSession, onSession, type Session } from "./account/session";
+import { isVisitor, loadSession, onSession, type Session, session } from "./account/session";
 import { type AreaProps, isDepartement, renderAreaSheet } from "./area";
 import { parentCommune } from "./arrondissements";
 import { BottomSheet } from "./bottomsheet";
@@ -31,10 +29,16 @@ import {
 } from "./filters";
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
+import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
+import { scopeLegacy } from "./go/legacy/scope";
+import { is3d, setMap3d } from "./go/map3d";
+import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
+import { Shell } from "./go/shell";
+import { ROUTES, resolve, resolver, route } from "./go/views";
 import { historySlot } from "./history";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
-import { addImages, KINDS, type Kind, loadStickers, TAG_PREFIX } from "./icons";
+import { addImages, GO_TAG_PREFIX, KINDS, type Kind, loadStickers, TAG_PREFIX } from "./icons";
 import { loadCameraGap, SITE_INDEX } from "./index-flag";
 import { installKeyboard } from "./keyboard";
 import {
@@ -71,6 +75,7 @@ import { endFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { nudge } from "./nudge";
 import { actionSlots, Participation } from "./participate";
+import { call } from "./participate/api";
 import { areaCodeAt, nearestStreet } from "./participate/place";
 import type { Proposal } from "./participate/proposals";
 import { setLeaderboardOpener } from "./participate/score";
@@ -80,8 +85,25 @@ import * as registreEntree from "./registre/entree";
 import { type CameraProps, headLine, renderPendingSheet, renderSheet } from "./sheet";
 import "./style.css";
 import { basemap, basemapLayers } from "./basemap";
-import { colourMap, followMode, initTheme, type Palette, palette, themeFonts } from "./theme";
-import { readHash, readParam, writeHash, writeParams } from "./url";
+import {
+  colourMap,
+  followMode,
+  initTheme,
+  type Palette,
+  palette,
+  themeFonts,
+  toggleMode,
+} from "./theme";
+import {
+  isAside,
+  mapAddress,
+  readHash,
+  readParam,
+  setAside,
+  writeAddress,
+  writeHash,
+  writeParams,
+} from "./url";
 
 // The CNIL signal stays hidden until 20 random cases have been reviewed by hand.
 const CNIL_SIGNAL = import.meta.env.VITE_CNIL_SIGNAL === "true";
@@ -114,10 +136,12 @@ const loadTile: AddProtocolAction = async (params, abortController) => {
 const prefetch = prefetching(loadTile);
 addProtocol("pmtiles", prefetch.loader);
 
-// The theme first (its tokens, and the stickers before the map asks for them), with the
-// build's figures.
-const themed = initTheme();
-const stickers = loadStickers();
+// The theme first: Surveillance Go's (html[data-ui="go"], its tokens and kit), the stickers drawn
+// from them once they are in, before the map's style is built (icons.ts reads the ui). The old
+// screens keep their punk skin inside the page (go/legacy/scope.ts).
+const themed = initTheme("go");
+const stickers = themed.then(() => loadStickers());
+scopeLegacy();
 // The map screen (machine.ts: the header ticket, the filters machine, the camera list),
 // downloaded beside the tokens, a chunk of its own.
 const machineModule = import("./machine");
@@ -198,16 +222,6 @@ const map = new MlMap({
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 map.once("load", endFirstLoad);
-// Always visible, never collapsed: ODbL requires the attribution, worded as the Sources page
-// (« construit avec Protomaps », « données © les contributeurs d'OpenStreetMap »).
-map.addControl(
-  new AttributionControl({
-    compact: false,
-    customAttribution: `<a href="https://www.openstreetmap.org/copyright">${tp("attribution.osm")}</a> · ${tp("attribution.odbl")}`,
-  }),
-);
-// Zoom buttons on a wide screen only: phones pinch.
-if (!isPhone()) map.addControl(new NavigationControl({ showCompass: false }), "top-right");
 // Zoomed out, the region stays whole and in the middle (bounds.ts): the lowest zoom fits it
 // to the screen, and a view taken outside it comes back once the gesture is over.
 if (meta.bounds) {
@@ -237,41 +251,10 @@ map.on("moveend", () => {
   const c = map.getCenter();
   writeHash(map.getZoom(), c.lat, c.lng);
 });
-// The attribution stays expanded (ODbL); on a phone the bottom panels sit above it. On a
-// phone (DECISIONS 2026-10-09): a compact « ⓘ », always shown, unfolding the credit on a tap
-// (theme/punk/map.css shows the button and folds the text on a phone only). Our own
-// disclosure button: MapLibre's compact mode folds again on every drag and names its
-// button in English.
-const attribution = document.querySelector(".maplibregl-ctrl-bottom-right") as HTMLElement;
-{
-  const ctrl = attribution.querySelector(".maplibregl-ctrl-attrib") as HTMLElement;
-  const inner = ctrl.querySelector(".maplibregl-ctrl-attrib-inner") as HTMLElement;
-  inner.id = "attrib-text";
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.id = "attrib-toggle";
-  toggle.className = "attrib-toggle";
-  toggle.setAttribute("aria-controls", inner.id);
-  toggle.setAttribute("aria-label", t("attribution.toggle"));
-  const mark = document.createElement("span");
-  mark.className = "attrib-i";
-  mark.setAttribute("aria-hidden", "true");
-  mark.textContent = "i";
-  toggle.append(mark);
-  const unfold = (open: boolean) => {
-    ctrl.classList.toggle("attrib-open", open);
-    toggle.setAttribute("aria-expanded", String(open));
-  };
-  toggle.addEventListener("click", () => unfold(!ctrl.classList.contains("attrib-open")));
-  inner.before(toggle);
-  unfold(false);
-}
-new ResizeObserver(() => {
-  document.body.style.setProperty("--attrib-h", `${attribution.offsetHeight}px`);
-}).observe(attribution);
-// The punk level labels are drawn when asked for (icons.ts, `punk-tag:<text>`).
+// The level labels are drawn when asked for (icons.ts, `punk-tag:<text>`, `go-tag:<text>`).
 map.on("styleimagemissing", (e: { id: string }) => {
-  if (!e.id.startsWith(TAG_PREFIX)) console.warn("missing image", e.id);
+  if (!e.id.startsWith(TAG_PREFIX) && !e.id.startsWith(GO_TAG_PREFIX))
+    console.warn("missing image", e.id);
 });
 addImages(map);
 
@@ -337,11 +320,81 @@ map.once("idle", themeFonts);
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 byId("estimate").setAttribute("aria-label", t("estimate.title"));
 byId("filters").setAttribute("aria-label", t("legend.title"));
+// The machine is opened by the top bar's « filtres » through the address (?filtres, its
+// legacy adapter go/legacy/filters.ts): the panel's own opener is a button never shown.
 const panel = new FilterPanel(
   map,
-  { panel: byId("filters"), estimate: byId("estimate"), fab: byId("fab-filters") },
+  { panel: byId("filters"), estimate: byId("estimate"), fab: document.createElement("button") },
   meta,
 );
+// The screens' addresses (go/router.ts, go/views.ts): each one mounted in its host
+// (mountRoute, below), Back closing it.
+const router = new Router(
+  browserEnv({ mapAddress, isAside, setAside, writeAddress }),
+  resolver(),
+  (m) => mountRoute(m),
+);
+/** The day the data was built, from the build's id (« données du 9 mai 2026 »). */
+const builtOn = (() => {
+  const m = /(\d{4})(\d{2})(\d{2})T/.exec(meta.build_id ?? "");
+  if (!m) return "";
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(day);
+})();
+const attributionLine = [
+  builtOn ? t("go.shell.attr.day", { day: builtOn }) : "",
+  t("attribution.ign"),
+  t("go.shell.attr.basemap"),
+  t("go.shell.attr.osm"),
+]
+  .filter(Boolean)
+  .join(" · ");
+// Surveillance Go's shell (go/shell.ts): the top bar, the map's controls and attribution, the
+// legend's frame, the hosts of the screens.
+const shell = new Shell(
+  {
+    home: () => void router.go({}),
+    search: () => {},
+    filters: () =>
+      void (router.route?.name === "filtres" ? router.close() : router.go({ filtres: "" })),
+    about: () => void router.go({ projet: "" }),
+    account: () => {
+      if (account) void router.go({ compte: "" });
+    },
+    legal: () => void router.go({ page: "mentions-legales" }),
+    toggleMode,
+    zoomIn: () => map.zoomIn(),
+    zoomOut: () => map.zoomOut(),
+    toggle3d: () => setMap3d(map, !is3d(map)),
+    estimate: (i) => {
+      panel.setEstimate(i);
+      shell.update();
+    },
+  },
+  () => ({
+    estimates: meta.shown_estimates.map((i) => ({
+      i,
+      label: t(`estimate.${meta.estimates[i]}.short`),
+      on: i === panel.estimate,
+    })),
+    attribution: attributionLine,
+    legalHref: "/?page=mentions-legales",
+    searchReady: false,
+    filtersOpen: router.route?.name === "filtres",
+  }),
+);
+shell.onDismiss = () => void router.close();
+router.onChange(() => shell.update());
+const fabLocate = document.createElement("button");
+fabLocate.id = "fab-locate";
+fabLocate.className = "fab";
+fabLocate.dataset.go = "shell.locate";
+byId("fabs").append(fabLocate);
 // The punk map screen: the header ticket and its links, the filters machine, the camera
 // list (machine.ts), drawn by the panel at each render.
 const cameraList = machineKit
@@ -398,23 +451,22 @@ const account =
       })
     : null;
 // 8a's « Voir le classement » (participate/score.ts): the account's screen, the leaderboard.
-if (account) setLeaderboardOpener(() => account.open());
+if (account) setLeaderboardOpener(() => void router.go({ classement: "" }));
 const welcome = welcomeKit ? new welcomeKit.Welcome(site.contributions) : null;
 if (machineKit && cameraList)
   panel.setSkin(
-    new machineKit.Machine(
-      byId("filters"),
-      byId("fab-filters") as HTMLButtonElement,
-      panel,
-      cameraList,
-      [account?.square, welcome?.square].filter((x) => x !== undefined),
-      registreKit ? [registreKit.porteRegistre()] : [],
-    ),
+    new machineKit.Machine(byId("filters"), byId("fab-filters"), panel, cameraList, legendSlot()),
   );
-// A legal page's address opens it in place of the welcome of a first visit.
-const legalAtStart = legalKit?.pageAtStart() ?? null;
-if (welcome && !landing && !legalAtStart && !registreAtStart) welcome.first();
-if (legalKit && legalAtStart) legalKit.openLegal(legalAtStart);
+/** The legend's frame over the map (the shell's), its body the machine's punk legend until the
+ * filters' lot draws it. */
+function legendSlot(): HTMLElement {
+  const body = shell.legend(t("go.shell.legend_title"));
+  body.dataset.ui = "punk";
+  return body;
+}
+// A screen's address (a legal page, a camera…) opens it in place of the welcome of a first visit.
+const screenAtStart = resolve(new URLSearchParams(window.location.search)) !== null;
+if (welcome && !landing && !screenAtStart && !registreAtStart) welcome.first();
 
 /** The cameras in view the filters keep, nearest the map's centre first (the punk list);
  * null below the street level, where no camera is loaded. */
@@ -549,7 +601,7 @@ map.once("load", () => {
     login: account ? (then, back) => account.require(then, back) : undefined,
   });
 });
-const locate = new Locate(map, byId("fab-locate") as HTMLButtonElement, () => freePadding());
+const locate = new Locate(map, fabLocate, () => freePadding());
 // Participation (phase D1): verify and move a camera, from its sheet.
 let participation: Participation | null = null;
 const moving = () => participation?.busy() === true;
@@ -615,17 +667,11 @@ map.on("idle", () => {
 });
 /** The part of the map the panels leave free (on a phone: above the open sheet). */
 const freePadding = (): PaddingOptions => {
-  // The header ticket's bottom too, and on a wide screen the machine or the list only
-  // while open (they are hidden otherwise, the ticket alone at the top left). On a phone the
-  // ticket slides away while a sheet is open (theme/punk/map.css): its box, still there,
-  // covers nothing then (it took 130 px of the 160 left above a half sheet on a phone).
-  const ticketShown = !(isPhone() && document.body.dataset.sheet !== undefined);
-  const ticket = ticketShown ? byId("ticket").getBoundingClientRect().bottom : 0;
-  const top = Math.max(byId("estimate").getBoundingClientRect().bottom, ticket) + 12;
+  // Under the shell's top bar; on a wide screen beside the machine or the list while open.
+  const top = shell.barBottom() + 12;
   const side = panel.opened ? byId("filters") : cameraList?.opened ? byId("camlist") : null;
-  // On a phone: the attribution (18a's inset, up to four lines with the IGN source)
-  // rides above the open sheet, at the bottom left: nothing framed goes under it.
-  const underAttribution = attribution.offsetHeight + 10;
+  // On a phone: the attribution rides at the bottom: nothing framed goes under it.
+  const underAttribution = shell.part("shell.attribution").offsetHeight + 10;
   return isPhone()
     ? { top, bottom: sheetPanel.covered + underAttribution + 16, left: 16, right: 16 }
     : {
@@ -638,7 +684,7 @@ const freePadding = (): PaddingOptions => {
 // The level's label goes where it is seen whole (focus.reachLabelPoints): in the part
 // of the map the panels leave free, off the floating buttons and map controls over it (« Me
 // localiser », the zoom, the attribution), its size that of its image (icons.ts putTag).
-const LABEL_OBSTACLES = "#fabs > *, .maplibregl-ctrl, #estimate, #ticket, #filters-empty";
+const LABEL_OBSTACLES = "[data-go-obstacle], #fabs > *, #filters-empty";
 panel.labelRoom = (): LabelRoom => {
   const canvas = map.getCanvas();
   const origin = map.getContainer().getBoundingClientRect();
@@ -705,12 +751,16 @@ const fitField = () => {
  * visible height changing under Safari's toolbars) — a second framing while the first ran
  * made the map leave and come back (DECISIONS 2026-10-18). */
 let settle: "fit" | "reveal" = "reveal";
-const sheetPanel = new BottomSheet(sheet, (state) => {
-  const fit = settle === "fit";
-  settle = "reveal";
-  if (!fit) revealCamera();
-  else if (state === "half" || !isPhone()) fitField();
-});
+const sheetPanel = new BottomSheet(
+  sheet,
+  (state) => {
+    const fit = settle === "fit";
+    settle = "reveal";
+    if (!fit) revealCamera();
+    else if (state === "half" || !isPhone()) fitField();
+  },
+  () => shell.barBottom(),
+);
 /** A tapped camera (DECISIONS 2026-10-18): the map moves only when the camera's tap target
  * lies outside the part the panels leave free (under the sheet, the bar, a side panel), and
  * then just enough to bring it in, in REVEAL_MS (at most 400 ms, DECISIONS 2026-10-06; a
@@ -754,14 +804,30 @@ function revealNow(): void {
 map.on("moveend", () => {
   if (revealPending) requestAnimationFrame(revealNow);
 });
+/** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
+const SHEET_ROUTES = new Set([
+  "camera",
+  "commune",
+  "departement",
+  "compte",
+  "classement",
+  "connexion",
+  "motdepasse",
+]);
 const closeSheet = (reason = "close") => {
+  if (router.route && SHEET_ROUTES.has(router.route.name)) {
+    debugEvent(`close: ${reason}`);
+    void router.close();
+  } else hideSheet(reason);
+};
+const hideSheet = (reason: string) => {
   if (sheet.hidden) return;
   participation?.select(null);
   debugEvent(`close: ${reason}`);
   sheetPanel.close();
   setFocus(null);
   selectArea(null);
-  writeParams({ cam: null, insee: null });
+  pendingShown = null;
   shownHistory = null;
   shownGap = null;
   stopProbe();
@@ -909,7 +975,7 @@ const cameraGap = (id: string, lngLat: [number, number]): HTMLElement => {
   return slot;
 };
 /** Focus a camera feature (from a tap or a ?cam= link) and open its sheet at half height. */
-const openCamera = (f: MapGeoJSONFeature, how: string) => {
+const showCamera = (f: MapGeoJSONFeature, how: string) => {
   const lngLat = (f.geometry as Point).coordinates as [number, number];
   const p = f.properties;
   const props = { o: String(p.o), k: String(p.k), fl: Number(p.fl ?? 0) } as Focus["props"];
@@ -943,13 +1009,81 @@ const openById = async (id: string, how: string): Promise<boolean> => {
   }
   const p = await participation?.pending(id);
   if (!p) return false;
-  openPending(p, how);
+  routed({ cam: id }, `cam:${id}`, () => openPending(p, how));
   return true;
 };
+// A tap, the list, the account open a screen through the address (go/router.ts): what was
+// picked is kept here, its legacy adapter (go/legacy/camera.ts, area.ts) shows it at mount;
+// a link (nothing kept) finds it itself.
+let picked: { key: string; show: () => void } | null = null;
+const routed = (change: Record<string, string>, key: string, show: () => void) => {
+  picked = { key, show };
+  void router.go(change);
+};
+const takePicked = (key: string): (() => void) | null => {
+  const show = picked?.key === key ? picked.show : null;
+  picked = null;
+  return show;
+};
+const openCamera = (f: MapGeoJSONFeature, how: string) => {
+  const id = String(f.properties.id);
+  routed({ cam: id }, `cam:${id}`, () => showCamera(f, how));
+};
+const openArea = (p: AreaProps, how: string) => {
+  const code = String(p.c);
+  routed(code.length <= 3 ? { dep: code } : { insee: code }, `area:${code}`, () =>
+    showArea(p, how),
+  );
+};
+/** ?cam=<id> (a link, Back): its sheet once its tile is there; an id the tiles do not have may
+ * be an add no build has applied yet (`c` + 12 hex digits), asked at the first settled view.
+ * Unknown, or below the street zoom: given up after a few settled views. */
+const showCameraLink = (id: string): Promise<boolean> =>
+  new Promise((done) => {
+    const tryOpen = () => {
+      const f = map
+        .querySourceFeatures("detail", { sourceLayer: "cameras" })
+        .find((c) => c.properties.id === id);
+      if (!f) return false;
+      showCamera(f as MapGeoJSONFeature, "link");
+      return true;
+    };
+    if (map.loaded() && tryOpen()) {
+      done(true);
+      return;
+    }
+    let tries = 0;
+    let askedPending = false;
+    const onIdle = async () => {
+      const gone = router.route?.params.cam !== id;
+      if (gone || tryOpen()) {
+        map.off("idle", onIdle);
+        done(!gone);
+        return;
+      }
+      if (/^c[0-9a-f]{12}$/.test(id) && !askedPending) {
+        askedPending = true;
+        const p = await participation?.pending(id);
+        if (p) {
+          map.off("idle", onIdle);
+          openPending(p, "link");
+          done(true);
+          return;
+        }
+      }
+      if (++tries >= 8) {
+        map.off("idle", onIdle);
+        done(false);
+      }
+    };
+    map.on("idle", onIdle);
+  });
 /** The sheet of a pending add: its pale pictogram framed, its proposal and field. */
+let pendingShown: string | null = null;
 const openPending = (p: Proposal, how: string) => {
   if (!participation) return;
   debugEvent(`select pending ${p.c} (${how})`);
+  pendingShown = p.c;
   setFocus(null);
   selectArea(null);
   shown = null;
@@ -1134,39 +1268,6 @@ map.on("click", (e: MapLayerMouseEvent) => {
   selectAt(e.point, "click");
 });
 map.on("movestart", () => debugEvent("movestart"));
-// ?cam=<id>: centre is in the hash; open that camera's sheet once its tile is there.
-const wanted = readParam("cam");
-if (wanted) {
-  const tryOpen = () => {
-    const f = map
-      .querySourceFeatures("detail", { sourceLayer: "cameras" })
-      .find((c) => c.properties.id === wanted);
-    if (!f) return false;
-    openCamera(f as MapGeoJSONFeature, "link");
-    return true;
-  };
-  // Unknown id, or a link below the street zoom: give up after a few settled views. An id
-  // the tiles do not have may be an add no build has applied yet (`c` + 12 hex digits),
-  // asked at the first settled view: a map at rest gives no further "idle" (the link
-  // waited for 8 and never opened).
-  let tries = 0;
-  let askedPending = false;
-  const onIdle = async () => {
-    if (tryOpen()) {
-      map.off("idle", onIdle);
-      return;
-    }
-    if (/^c[0-9a-f]{12}$/.test(wanted) && !askedPending) {
-      askedPending = true;
-      if (await openById(wanted, "link")) {
-        map.off("idle", onIdle);
-        return;
-      }
-    }
-    if (++tries >= 8) map.off("idle", onIdle);
-  };
-  map.on("idle", onIdle);
-}
 let shown: CameraProps | null = null;
 
 // --- communes and départements: a tap opens their sheet in the same panel --------------
@@ -1200,7 +1301,7 @@ const areaOptions = () => ({
   onStreets: () => {
     if (shownArea) void showStreets(String(shownArea.c)).catch(() => {});
   },
-  onCommune: (insee: string) => void openAreaByCode(insee, "list").catch(() => {}),
+  onCommune: (insee: string) => void router.go({ insee }),
 });
 // Code -> [name, département, [west, south, east, north]] (tiles/areas.json), fetched the
 // first time an area is opened: its tiles only hold the pieces in view.
@@ -1248,7 +1349,7 @@ async function fitArea(
     animate,
   });
 }
-function openArea(p: AreaProps, how: string) {
+function showArea(p: AreaProps, how: string) {
   debugEvent(`select area ${String(p.c)} (${how})`);
   participation?.select(null);
   setFocus(null);
@@ -1280,7 +1381,6 @@ function showAccount(state: "peek" | "half" | "full" = "half"): void {
   stopProbe();
   shown = null;
   if (panel.opened) panel.setOpened(false);
-  writeParams({ cam: null, insee: null });
   sheetPanel.open(state);
 }
 panel.onWho = () => {
@@ -1315,7 +1415,7 @@ async function openAreaByCode(code: string, how: string): Promise<void> {
     );
     const c = dep?.communes[code];
     if (!c) return;
-    openArea(
+    showArea(
       {
         c: code,
         nm: c.nom,
@@ -1345,15 +1445,13 @@ async function openAreaByCode(code: string, how: string): Promise<void> {
       .querySourceFeatures("admin", { sourceLayer: layer })
       .find((x) => x.properties.c === code);
     if (f) {
-      openArea(f.properties as AreaProps, "link");
+      showArea(f.properties as AreaProps, "link");
       void fitArea(code, false);
     }
     if (f || ++tries >= 8) map.off("idle", onIdle);
   };
   map.on("idle", onIdle);
 }
-const wantedArea = readParam("insee");
-if (wantedArea) void openAreaByCode(wantedArea, "link").catch(() => {});
 /** « Voir ces rues sur la carte » (board 12): the commune framed at a zoom where its streets are
  * drawn (STREET_FADE: the streets within reach in colour, the others plain), its sheet kept; on a
  * phone the sheet lowered to its peek so that the streets show. */
@@ -1452,6 +1550,8 @@ onSession((s) => {
 });
 // The sheet speaks of the chosen estimate: redraw it, keep its position, refit.
 panel.onEstimate = () => {
+  shell.update();
+  for (const l of estimateListeners) l();
   if (shownArea && sheetPanel.state) {
     renderAreaSheet(sheet, shownArea, areaOptions());
     return;
@@ -1541,3 +1641,84 @@ if (registreKit) {
   registreKit.brancher(map);
 }
 window.__palette = palette;
+
+// --- the screens (go/views.ts): each route mounted in its host, the old screens through their
+// adapters (go/legacy/*.ts) and these hooks.
+const estimateListeners = new Set<() => void>();
+const sheetShows = (): string | null => {
+  if (sheet.hidden) return null;
+  if (shown) return String(shown.id);
+  if (shownArea) return String(shownArea.c);
+  if (sheet.querySelector("[data-account]")) return "account";
+  return pendingShown;
+};
+const legacy: LegacyHooks = {
+  openCamera: async (id) => {
+    const show = takePicked(`cam:${id}`);
+    if (!show) return showCameraLink(id);
+    show();
+    return true;
+  },
+  openArea: async (code) => {
+    const show = takePicked(`area:${code}`);
+    if (show) show();
+    else await openAreaByCode(code, "link").catch(() => {});
+  },
+  account,
+  filters: panel,
+  welcome,
+  legal: legalKit,
+  // After the next screen's mount (a tap from one camera to another keeps the sheet open).
+  release: (what) => {
+    setTimeout(() => {
+      if (sheetShows() === what) hideSheet("route");
+    }, 0);
+  },
+};
+async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
+  const def = route(m.name);
+  if (!def?.load) return null;
+  const mod = await def.load();
+  const host = shell.host(def.host);
+  const ctx: LegacyCtx = {
+    map,
+    meta,
+    site,
+    go: (change, opts) => router.go(change, opts),
+    close: (parent) => router.close(parent),
+    note: (change) => router.note(change),
+    href: (change) => router.href(change),
+    host,
+    legend: (title) => shell.legend(title),
+    freePadding,
+    estimate: () => panel.estimate,
+    onEstimate: (l) => {
+      estimateListeners.add(l);
+      return () => estimateListeners.delete(l);
+    },
+    session,
+    onSession,
+    call,
+    legacy,
+  };
+  const view = await mod.mount(host.el, m.params, ctx);
+  return {
+    update: view.update ? (p) => view.update?.(p) : undefined,
+    unmount: () => {
+      view.unmount();
+      shell.release(def.host);
+    },
+  };
+}
+declare global {
+  interface Window {
+    __go: { routes(): { name: string; example: string }[]; current(): string | null };
+  }
+}
+// The benches' view of the registry (bench/smoke-zoom.mjs walks every route).
+window.__go = {
+  routes: () =>
+    ROUTES.flatMap((r) => (r.example && r.load ? [{ name: r.name, example: r.example }] : [])),
+  current: () => router.route?.name ?? null,
+};
+void router.apply();

@@ -18,6 +18,33 @@ body {
   position: fixed;
   inset: 0;
 }
+/* No zoom of the page (the author's requests of 2026-10-11, point 7, and 2026-10-23,
+   « Zoom bloqué »; gestures.ts cancels WebKit's gesture events the same way): a finger
+   scrolls and taps, two fingers or a double tap never zoom the page; the map keeps its own
+   zoom (MapLibre's canvas says `none`, its own rule wins). On every element, not on a list
+   of panels: the welcome and the legal pages were not in the list, and WebKit starts the
+   chain afresh at each scroll container (StyleAdjuster.cpp computeUsedTouchAction: an
+   `overflow` auto or scroll resets it to `auto`), so a pinch on a sheet's scrolling paper
+   zoomed an iPhone's page although the sheet said `pan-x pan-y`. `pan-x pan-y`, not
+   `manipulation`, which is « pan-x pan-y pinch-zoom » (MDN, touch-action). No specificity
+   (:where): a part that says less (`pan-y`, `none`: a phone sheet's head) and MapLibre's
+   canvas keep their own. Safari's text size (« aA ») and the system's are settings, not
+   gestures: untouched (no `maximum-scale`, no `user-scalable`, no
+   `-webkit-text-size-adjust`). */
+:root,
+:where(:root) * {
+  touch-action: pan-x pan-y;
+}
+/* The page zoomed all the same (an iPhone's zoom on a field, a browser that forces the
+   zoom; gestures.ts sets the mark while visualViewport.scale is over 1): the browser's
+   gestures come back everywhere but on the map, so that two fingers or a double tap zoom
+   it back out. Chromium declines to zoom on a field for that reason (« decide not to zoom
+   in if the user won't be able to zoom out », web_frame_widget_impl.cc); WebKit does not
+   ask. */
+:root[data-page-zoomed],
+:where(:root[data-page-zoomed]) * {
+  touch-action: auto;
+}
 #map {
   position: absolute;
   inset: 0;

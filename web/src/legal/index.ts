@@ -236,6 +236,9 @@ export function closeLegal(): void {
 
 export const legalOpen = (): boolean => open !== null;
 
+/** A page of the four (the shell's router, go/legacy/legal.ts). */
+export { isSlug };
+
 /** The page the address names (`?page=`), if it is one of the four. */
 export function pageAtStart(): Slug | null {
   const p = readParam("page");

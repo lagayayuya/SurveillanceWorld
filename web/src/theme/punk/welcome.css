@@ -8,7 +8,7 @@
    motion query: under reduced motion the panel is straight. The « ? » square under the
    ticket's link is a .ticket-square (map.css), its states its neighbours'. */
 
-:root[data-ui="punk"] .welcome-backdrop {
+.welcome-backdrop:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -19,7 +19,7 @@
   justify-content: center;
   background: rgba(17, 17, 17, 0.55);
 }
-:root[data-ui="punk"] .welcome {
+.welcome:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   width: 100%;
   max-width: 760px;
@@ -30,14 +30,14 @@
   container-type: inline-size;
   outline: none;
 }
-:root[data-ui="punk"] .welcome-drop {
+.welcome-drop:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   filter: drop-shadow(6px 6px 0 #ff48b0);
 }
-:root[data-ui="punk"] .welcome-paper {
+.welcome-paper:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -66,7 +66,7 @@
     0 calc(100% - 6px)
   );
 }
-:root[data-ui="punk"] .welcome-body {
+.welcome-body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -79,17 +79,17 @@
   flex-direction: column;
   gap: 16px;
 }
-:root[data-ui="punk"] .welcome :focus-visible {
+.welcome:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :focus-visible {
   outline-color: var(--welcome-focus);
 }
 
 /* --- the title: « SURVEILLANCE » and WORLD's cut-out letters, beside the × --------------- */
-:root[data-ui="punk"] .welcome-head {
+.welcome-head:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
 }
-:root[data-ui="punk"] .welcome-title {
+.welcome-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -101,13 +101,13 @@
   gap: 4px 12px;
   white-space: nowrap;
 }
-:root[data-ui="punk"] .welcome-big {
+.welcome-big:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font: 900 44px / 0.86 var(--font-display);
   font-stretch: 62%;
   text-transform: uppercase;
   text-shadow: 3px 2px 0 #7fd4ff;
 }
-:root[data-ui="punk"] .welcome-sr {
+.welcome-sr:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -115,42 +115,42 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-:root[data-ui="punk"] .welcome-world {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   gap: 2px;
 }
-:root[data-ui="punk"] .welcome-world > span {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > span {
   display: inline-flex;
   padding: 3px 5px 1px;
 }
-:root[data-ui="punk"] .welcome-world > :nth-child(1) {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(1) {
   background: var(--welcome-tile);
   color: var(--welcome-on-tile);
   font: 800 36px / 1 var(--font-display);
   font-stretch: 62%;
 }
-:root[data-ui="punk"] .welcome-world > :nth-child(2) {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(2) {
   background: #ff48b0;
   color: #111111;
   font: 900 30px / 1 var(--font-display);
   font-stretch: 100%;
 }
-:root[data-ui="punk"] .welcome-world > :nth-child(3) {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(3) {
   background: #7fd4ff;
   color: #111111;
   font: 400 33px / 1 var(--font-text);
 }
-:root[data-ui="punk"] .welcome-world > :nth-child(4) {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(4) {
   border: 2px solid var(--welcome-ink);
   color: var(--welcome-ink);
   font: 800 32px / 1 var(--font-display);
   font-stretch: 100%;
 }
-:root[data-ui="punk"] .welcome-world > :nth-child(5) {
+.welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(5) {
   color: var(--welcome-letter);
   font: italic 700 38px / 1 var(--font-serif);
 }
-:root[data-ui="punk"] .welcome-close {
+.welcome-close:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   flex: none;
   width: 44px;
@@ -168,68 +168,68 @@
   font: 800 26px / 1 var(--font-display);
   cursor: pointer;
 }
-:root[data-ui="punk"] .welcome-close:focus-visible {
+.welcome-close:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline-offset: 4px;
 }
 
 /* 28a's title follows the panel's width (container units); an engine without them keeps
    the fixed sizes above. */
 @supports (width: 1cqi) {
-  :root[data-ui="punk"] .welcome-title {
+  .welcome-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     gap: 4px min(14px, 2cqi);
   }
-  :root[data-ui="punk"] .welcome-world > span {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > span {
     padding: 3px min(6px, 0.8cqi) 1px;
   }
-  :root[data-ui="punk"] .welcome-big {
+  .welcome-big:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     font-size: min(58px, 7.4cqi);
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(1) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(1) {
     font-size: min(48px, 6.2cqi);
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(2) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(2) {
     font-size: min(40px, 5.1cqi);
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(3) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(3) {
     font-size: min(44px, 5.6cqi);
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(4) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(4) {
     font-size: min(42px, 5.4cqi);
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(5) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(5) {
     font-size: min(50px, 6.4cqi);
   }
 }
 
 /* --- the pitch and the labels ----------------------------------------------------------- */
-:root[data-ui="punk"] .welcome-intro {
+.welcome-intro:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-:root[data-ui="punk"] .welcome-shout {
+.welcome-shout:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 800 25px / 1.02 var(--font-display);
   font-stretch: 70%;
   text-transform: uppercase;
   text-wrap: balance;
 }
-:root[data-ui="punk"] .welcome-pitch {
+.welcome-pitch:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 400 15px / 1.45 var(--font-text);
   text-wrap: pretty;
 }
-:root[data-ui="punk"] .welcome-credit {
+.welcome-credit:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   color: var(--welcome-muted);
   font: 400 13px / 1.4 var(--font-text);
 }
-:root[data-ui="punk"] .welcome-groups {
+.welcome-groups:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-:root[data-ui="punk"] .welcome-label {
+.welcome-label:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 800 14px var(--font-display);
   font-stretch: 75%;
@@ -237,18 +237,18 @@
   letter-spacing: 0.04em;
   color: var(--welcome-blue);
 }
-:root[data-ui="punk"] .welcome-label.join {
+.welcome-label.join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin-top: 4px;
   color: var(--welcome-pink);
 }
-:root[data-ui="punk"] .welcome-label.promises {
+.welcome-label.promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin-top: 4px;
   color: var(--welcome-yellow);
 }
-:root[data-ui="punk"] .welcome-label.faq {
+.welcome-label.faq:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   padding-bottom: 6px;
 }
-:root[data-ui="punk"] .welcome-tags {
+.welcome-tags:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -256,7 +256,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-:root[data-ui="punk"] .welcome-tag {
+.welcome-tag:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   padding: 5px 10px 4px;
   color: #111111;
   font: 800 16px / 1 var(--font-display);
@@ -264,29 +264,29 @@
   text-transform: uppercase;
 }
 /* The typewriter labels, outlined (28a: « Répartition par commune », « Leaderboard… »). */
-:root[data-ui="punk"] .discover > .welcome-tag:nth-child(3),
-:root[data-ui="punk"] .join > .welcome-tag:nth-child(3) {
+.discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(3),
+.join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(3) {
   border: 1.5px solid var(--welcome-ink);
   color: inherit;
   font: 400 15px / 1 var(--font-text);
   text-transform: none;
 }
-:root[data-ui="punk"] .discover > .welcome-tag:nth-child(1) {
+.discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(1) {
   background: var(--welcome-tile);
   color: var(--welcome-on-tile);
 }
-:root[data-ui="punk"] .discover > .welcome-tag:nth-child(2),
-:root[data-ui="punk"] .join > .welcome-tag:nth-child(1) {
+.discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(2),
+.join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(1) {
   background: #ff48b0;
 }
-:root[data-ui="punk"] .discover > .welcome-tag:nth-child(4),
-:root[data-ui="punk"] .join > .welcome-tag:nth-child(2) {
+.discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(4),
+.join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(2) {
   background: #7fd4ff;
 }
-:root[data-ui="punk"] .discover > .welcome-tag:nth-child(5) {
+.discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(5) {
   background: #ffe800;
 }
-:root[data-ui="punk"] .promises > .welcome-tag {
+.promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag {
   display: inline-flex;
   gap: 6px;
   border: 1.5px dashed var(--welcome-ink);
@@ -294,23 +294,23 @@
   font: 400 15px / 1 var(--font-text);
   text-transform: none;
 }
-:root[data-ui="punk"] .welcome-tick {
+.welcome-tick:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   color: var(--welcome-yellow);
 }
 
 /* --- the questions -------------------------------------------------------------------------- */
-:root[data-ui="punk"] .welcome-faq {
+.welcome-faq:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
 }
-:root[data-ui="punk"] .welcome-questions {
+.welcome-questions:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
 }
-:root[data-ui="punk"] .welcome-question {
+.welcome-question:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   border-top: 1.5px dashed var(--welcome-rule);
 }
-:root[data-ui="punk"] .welcome-ask {
+.welcome-ask:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   width: 100%;
   min-height: 50px;
@@ -330,14 +330,14 @@
   text-transform: uppercase;
   cursor: pointer;
 }
-:root[data-ui="punk"] .welcome-ask:focus-visible {
+.welcome-ask:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline-offset: 2px;
 }
-:root[data-ui="punk"] .welcome-q-text {
+.welcome-q-text:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   text-wrap: pretty;
 }
-:root[data-ui="punk"] .welcome-sign {
+.welcome-sign:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
   width: 28px;
   height: 28px;
@@ -348,14 +348,14 @@
   border: 2px solid var(--welcome-ink);
   font: 900 20px / 1 var(--font-display);
 }
-:root[data-ui="punk"] .welcome-answer {
+.welcome-answer:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0 40px 14px 0;
   font: 400 14.5px / 1.45 var(--font-text);
   text-wrap: pretty;
 }
 
 /* --- the foot: « Voir la carte → », always in view -------------------------------------- */
-:root[data-ui="punk"] .welcome-foot {
+.welcome-foot:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
   box-sizing: border-box;
   padding: 12px 22px 28px;
@@ -365,7 +365,7 @@
   gap: 12px 18px;
   border-top: 1.5px dashed var(--welcome-rule);
 }
-:root[data-ui="punk"] .welcome-go {
+.welcome-go:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   margin: 0 4px 4px 0;
   min-height: 52px;
@@ -380,7 +380,7 @@
   text-transform: uppercase;
   cursor: pointer;
 }
-:root[data-ui="punk"] .welcome-go:is(:active):not(:disabled) {
+.welcome-go:is(:active):not(:disabled):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   box-shadow: 1px 1px 0 var(--welcome-go-shadow);
 }
 /* The credit and the contact address right of « Voir la carte » (2026-10-17), in the muted
@@ -388,16 +388,16 @@
    line does not hold (a phone), the button keeping its size. The address is a link of
    24 px at least (WCAG 2.5.8), underlined, in the muted colour (AA on the paper, light
    and dark). */
-:root[data-ui="punk"] .welcome-go {
+.welcome-go:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
 }
-:root[data-ui="punk"] .welcome-byline {
+.welcome-byline:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px; /* the address's focus outline clear of the credit */
 }
-:root[data-ui="punk"] .welcome-contact {
+.welcome-contact:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
@@ -408,90 +408,90 @@
 }
 
 /* --- the « ? » square (28a: Archivo's « ? », tilted the other way from the account's) ---- */
-:root[data-ui="punk"] .welcome-q {
+.welcome-q:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font: 900 24px / 1 var(--font-display);
   font-stretch: 70%;
 }
 
 /* --- a phone: the panel nearly to the edges (28a's phone frame: 10 px) -------------------- */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"] .welcome-backdrop {
+  .welcome-backdrop:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     padding: 10px;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] .welcome {
+  .welcome:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -0.5deg;
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(1) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(1) {
     rotate: -4deg;
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(2) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(2) {
     rotate: 3deg;
     translate: 0 4px;
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(3) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(3) {
     rotate: -2deg;
     translate: 0 -2px;
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(4) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(4) {
     rotate: 5deg;
     translate: 0 2px;
   }
-  :root[data-ui="punk"] .welcome-world > :nth-child(5) {
+  .welcome-world:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > :nth-child(5) {
     rotate: -3deg;
     translate: 0 3px;
   }
-  :root[data-ui="punk"] .welcome-close {
+  .welcome-close:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 6deg;
     transition:
       rotate var(--dur-button) ease-out,
       scale var(--dur-button) ease-out;
   }
-  :root[data-ui="punk"] .discover > .welcome-tag:nth-child(1) {
+  .discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(1) {
     rotate: -2deg;
   }
-  :root[data-ui="punk"] .discover > .welcome-tag:nth-child(2) {
+  .discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(2) {
     rotate: 1.5deg;
   }
-  :root[data-ui="punk"] .discover > .welcome-tag:nth-child(3) {
+  .discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(3) {
     rotate: -1deg;
   }
-  :root[data-ui="punk"] .discover > .welcome-tag:nth-child(4) {
+  .discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(4) {
     rotate: 2deg;
   }
-  :root[data-ui="punk"] .discover > .welcome-tag:nth-child(5) {
+  .discover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(5) {
     rotate: -1.5deg;
   }
-  :root[data-ui="punk"] .join > .welcome-tag:nth-child(1) {
+  .join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(1) {
     rotate: -1.5deg;
   }
-  :root[data-ui="punk"] .join > .welcome-tag:nth-child(2) {
+  .join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(2) {
     rotate: 1.5deg;
   }
-  :root[data-ui="punk"] .join > .welcome-tag:nth-child(3) {
+  .join:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(3) {
     rotate: -2deg;
   }
-  :root[data-ui="punk"] .promises > .welcome-tag:nth-child(1) {
+  .promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(1) {
     rotate: -1deg;
   }
-  :root[data-ui="punk"] .promises > .welcome-tag:nth-child(2) {
+  .promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(2) {
     rotate: 1deg;
   }
-  :root[data-ui="punk"] .promises > .welcome-tag:nth-child(3) {
+  .promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(3) {
     rotate: -1.5deg;
   }
-  :root[data-ui="punk"] .promises > .welcome-tag:nth-child(4) {
+  .promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(4) {
     rotate: 1.5deg;
   }
-  :root[data-ui="punk"] .promises > .welcome-tag:nth-child(5) {
+  .promises:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .welcome-tag:nth-child(5) {
     rotate: 2deg;
   }
-  :root[data-ui="punk"] .welcome-sign {
+  .welcome-sign:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 4deg;
   }
-  :root[data-ui="punk"] .welcome-go {
+  .welcome-go:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -1deg;
     transition:
       translate 90ms ease-out,
@@ -499,18 +499,18 @@
   }
   /* :is(:active), not a trailing :active: theme.test.ts reads the first moving rule ending
      in :active as buttons.css's norm. */
-  :root[data-ui="punk"] .welcome-go:is(:active):not(:disabled) {
+  .welcome-go:is(:active):not(:disabled):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] .ticket-square.welcome-square {
+  .ticket-square.welcome-square:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -1deg;
   }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] .welcome-contact:hover {
+  .welcome-contact:hover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     color: var(--welcome-ink);
   }
-  :root[data-ui="punk"] .welcome-close:not(:disabled):hover {
+  .welcome-close:not(:disabled):hover:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -12deg;
     scale: 1.1;
   }

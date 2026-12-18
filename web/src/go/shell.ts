@@ -1,0 +1,466 @@
+// Surveillance Go's shell: the top bar (the logo, search, « filtres », « ? », the mode, the
+// account; on a phone the logo and one « ⋯ » opening the menu), the map's controls and
+// attribution, the legend's frame, and the hosts every screen is drawn in (go/views.ts says
+// which): the 500 px panel at the right (on a phone the sheet, bottomsheet.ts's gestures), a
+// side host under the bar, a window over the map, a full page, a modal. The bar, the controls
+// and the frame are the boards' markup (shell.html, rendered by go/dc.ts); the hosts are kept
+// nodes the screens fill. Nothing here knows a screen: main.ts gives the actions, the router
+// mounts the screens (go/router.ts). Test hooks: data-go="shell.*".
+import { BottomSheet, type SheetState } from "../bottomsheet";
+import { t } from "../i18n";
+import { SITE_INDEX } from "../index-flag";
+import { isPhone, PHONE_QUERY } from "../layout";
+import { type Mode, mode, onTheme } from "../theme";
+import { type Handler, mount, View } from "./dc.ts";
+import template from "./shell.html?raw";
+import "./shell.css";
+import type { HostKind } from "./views.ts";
+
+/** What the bar's and the controls' buttons do (main.ts). */
+export type ShellActions = {
+  home(): void;
+  search(): void;
+  filters(): void;
+  about(): void;
+  account(): void;
+  legal(): void;
+  toggleMode(): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  /** Tilt the map or flatten it (go/map3d.ts); the new state. */
+  toggle3d(): boolean;
+  estimate(i: number): void;
+};
+
+/** What the bar and the legend's frame show, given by main.ts and updated by it. */
+export type ShellData = {
+  estimates: { i: number; label: string; on: boolean }[];
+  attribution: string;
+  legalHref: string;
+  /** No search screen yet: the button says so (aria-disabled). */
+  searchReady: boolean;
+  filtersOpen: boolean;
+};
+
+/** A link of the panel's breadcrumb: a destination (`onPick`) or the current place (none). */
+export type Crumb = { label: string; href?: string; onPick?: () => void };
+
+/** A host given to a screen: where it draws, and what it may ask of the frame around it. */
+export type Host = {
+  kind: HostKind;
+  /** The screen's own element. */
+  el: HTMLElement;
+  /** The panel's breadcrumb (panel only; the phone's sheet has none). */
+  crumbs(list: Crumb[]): void;
+  /** The panel's fixed foot, shown while it has content (panel only). */
+  foot: HTMLElement;
+  /** The host's accessible name (the panel, the page, the dialog). */
+  label(text: string): void;
+  /** The phone's sheet: peek, half or full (panel only). */
+  sheet(state: SheetState): void;
+};
+
+type Props = {
+  actions: ShellActions;
+  data: () => ShellData;
+};
+type State = {
+  menuOpen: boolean;
+  mode: Mode;
+  map3d: boolean;
+  legendTitle: string;
+  legend: boolean;
+};
+
+const LOGO: Record<Mode, { on: string; off: string }> = {
+  dark: { on: "/logo/sombre-allume.png", off: "/logo/sombre-eteint.png" },
+  light: { on: "/logo/clair-allume.png", off: "/logo/clair-eteint.png" },
+};
+
+/** The site's name in two (the bar's « surveillance » and its green « go »): one key. */
+export function nameParts(name: string): { first: string; last: string } {
+  const i = name.lastIndexOf(" ");
+  return i < 0 ? { first: name, last: "" } : { first: name.slice(0, i), last: name.slice(i + 1) };
+}
+
+class ShellView extends View<Props, State> {
+  constructor(props: Props) {
+    super(props);
+    this.state = { menuOpen: false, mode: mode(), map3d: false, legendTitle: "", legend: true };
+  }
+  renderVals() {
+    const a = this.props.actions;
+    const d = this.props.data();
+    const closeMenu =
+      (f: () => void): Handler =>
+      () => {
+        this.setState({ menuOpen: false });
+        f();
+      };
+    const dark = this.state.mode === "dark";
+    return {
+      t: {
+        home: t("go.shell.home"),
+        search: t("go.shell.search"),
+        filters: t("go.shell.filters"),
+        about: t("go.shell.about"),
+        account: t("go.shell.account"),
+        menu: t("go.shell.menu"),
+        menuLabel: t("go.shell.menu_label"),
+        register: t("go.shell.register"),
+        controls: t("go.shell.controls"),
+        zoomIn: t("go.shell.zoom_in"),
+        zoomOut: t("go.shell.zoom_out"),
+        legal: t("go.shell.legal"),
+        legend: t("go.shell.legend"),
+        hypothesis: t("go.shell.hypothesis"),
+      },
+      name: nameParts(t("app.name")),
+      logo: LOGO[this.state.mode],
+      index: SITE_INDEX,
+      mode: this.state.mode,
+      modeLabel: t(dark ? "go.shell.to_light" : "go.shell.to_dark"),
+      searchOff: !d.searchReady,
+      filtersOpen: d.filtersOpen,
+      menuOpen: this.state.menuOpen,
+      menuClosed: !this.state.menuOpen,
+      menuItems: [
+        { text: t("go.shell.menu.search"), hook: "shell.menu.search", pick: closeMenu(a.search) },
+        {
+          text: t("go.shell.menu.filters"),
+          hook: "shell.menu.filters",
+          pick: closeMenu(a.filters),
+        },
+        {
+          text: t("go.shell.menu.account"),
+          hook: "shell.menu.account",
+          pick: closeMenu(a.account),
+        },
+        { text: t("go.shell.menu.about"), hook: "shell.menu.about", pick: closeMenu(a.about) },
+        {
+          text: t("go.shell.menu.theme"),
+          label: t(dark ? "go.shell.to_light" : "go.shell.to_dark"),
+          hook: "shell.menu.theme",
+          pick: closeMenu(a.toggleMode),
+        },
+        { text: t("go.shell.menu.legal"), hook: "shell.menu.legal", pick: closeMenu(a.legal) },
+      ],
+      home: (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        a.home();
+      },
+      search: () => {
+        if (d.searchReady) a.search();
+      },
+      filters: () => a.filters(),
+      about: () => a.about(),
+      account: () => a.account(),
+      toggleMode: () => a.toggleMode(),
+      menu: () => this.setState({ menuOpen: !this.state.menuOpen }),
+      zoomIn: () => a.zoomIn(),
+      zoomOut: () => a.zoomOut(),
+      map3d: this.state.map3d,
+      map3dClass: this.state.map3d ? "on" : "",
+      toggle3d: () => this.setState({ map3d: a.toggle3d() }),
+      attribution: d.attribution,
+      legalHref: d.legalHref,
+      legal: (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        a.legal();
+      },
+      legendHidden: !this.state.legend,
+      legendTitle: this.state.legendTitle,
+      estimates: d.estimates.map((x) => ({
+        label: x.label,
+        on: x.on,
+        cls: x.on ? "on" : "",
+        pick: () => a.estimate(x.i),
+      })),
+    };
+  }
+}
+
+const PANEL_KINDS: HostKind[] = ["panel", "side", "window", "page", "modal"];
+
+export class Shell {
+  readonly root: HTMLElement;
+  private view: ShellView;
+  private refresh: () => void;
+  private sheet: BottomSheet;
+  private panel: HTMLElement;
+  private panelBody: HTMLElement;
+  private panelFoot: HTMLElement;
+  private crumbsNav: HTMLElement;
+  private open = new Map<HostKind, { el: HTMLElement; opener: Element | null }>();
+  /** ✕, Escape and a click on a modal's backdrop: what the route open in that host does. */
+  onDismiss: (kind: HostKind) => void = () => {};
+
+  constructor(actions: ShellActions, data: () => ShellData) {
+    const root = document.createElement("div");
+    root.id = "go";
+    root.className = "go go-shell v3";
+    root.dataset.go = "shell";
+    document.body.prepend(root);
+    this.root = root;
+    const m = mount(root, ShellView, { actions, data }, template);
+    this.view = m.view;
+    this.refresh = m.update;
+    onTheme(
+      () => this.view.setState({ mode: mode() }),
+      () => root.isConnected,
+    );
+    this.panel = this.part("shell.panel");
+    this.crumbsNav = el("nav", "crumbs2", {
+      "aria-label": t("go.shell.crumbs"),
+      "data-go": "shell.crumbs",
+    });
+    const close = el(
+      "button",
+      "x",
+      { type: "button", "aria-label": t("go.shell.close_panel"), "data-go": "shell.close" },
+      "✕",
+    );
+    const closeSheet = el(
+      "button",
+      "x close",
+      { type: "button", "aria-label": t("go.shell.close"), "data-go": "shell.close-sheet" },
+      "✕",
+    );
+    for (const b of [close, closeSheet]) b.addEventListener("click", () => this.onDismiss("panel"));
+    const grab = el("div", "grab", { "aria-hidden": "true" });
+    grab.addEventListener("click", () => this.sheet.step());
+    this.panelBody = el("div", "go-body sheet-body", { "data-go": "shell.panel-body" });
+    this.panelFoot = el("div", "go-foot", { "data-go": "shell.panel-foot", hidden: "" });
+    this.panel.append(
+      el("div", "ph2", {}, this.crumbsNav, close),
+      el(
+        "div",
+        "go-grab sheet-top",
+        { "data-go": "shell.grab" },
+        grab,
+        el("div", "shx", {}, closeSheet),
+      ),
+      this.panelBody,
+      this.panelFoot,
+    );
+    this.sheet = new BottomSheet(
+      this.panel,
+      () => {},
+      () => this.barBottom(),
+    );
+    // The kit's phone rules follow the query; the open panel's sheet is placed again with it.
+    window.matchMedia(PHONE_QUERY).addEventListener("change", () => {
+      if (this.open.has("panel")) this.sheet.place(this.sheet.state ?? "half");
+    });
+    // The attribution's height, for what stands above it on a phone (« me localiser »).
+    const attr = this.part("shell.attribution");
+    new ResizeObserver(() => {
+      root.style.setProperty("--attr-h", `${attr.offsetHeight}px`);
+    }).observe(attr);
+    this.dim.addEventListener("click", () => this.onDismiss("modal"));
+    document.addEventListener("keydown", (e) => this.key(e), true);
+    document.addEventListener("click", (e) => {
+      if (!this.view.state.menuOpen) return;
+      const target = e.target as Element;
+      if (!target.closest("[data-go='shell.menu-list'], [data-go='shell.menu']"))
+        this.view.setState({ menuOpen: false });
+    });
+  }
+
+  /** One of the shell's parts by its hook. */
+  part(hook: string): HTMLElement {
+    return this.root.querySelector(`[data-go='${hook}']`) as HTMLElement;
+  }
+
+  private get dim(): HTMLElement {
+    return this.part("shell.dim");
+  }
+
+  /** The bar's bottom edge on the screen (what a panel or the map's framing stays under). */
+  barBottom(): number {
+    return this.part("shell.bar").getBoundingClientRect().bottom;
+  }
+
+  /** Draw the bar and the frame again (main.ts: the estimate, the filters' state). */
+  update(): void {
+    this.refresh();
+  }
+
+  /** The legend box: its title and body are the current screen's; null hides the box. */
+  legend(title: string | null): HTMLElement {
+    this.view.setState({ legendTitle: title ?? "", legend: title !== null });
+    return this.part("shell.legend-body");
+  }
+
+  set3d(on: boolean): void {
+    this.view.setState({ map3d: on });
+  }
+
+  /** The host of `kind`, opened for a screen (its previous content gone). */
+  host(kind: HostKind): Host {
+    const opener = document.activeElement;
+    let target: HTMLElement;
+    if (kind === "panel") {
+      this.panelBody.replaceChildren();
+      this.panelFoot.replaceChildren();
+      this.panelFoot.hidden = true;
+      this.crumbsNav.replaceChildren();
+      this.root.dataset.panel = "";
+      this.sheet.open(isPhone() ? "half" : "full");
+      target = this.panelBody;
+    } else if (kind === "legacy") {
+      target = document.createElement("div");
+    } else {
+      const hook = {
+        side: "shell.side",
+        window: "shell.window",
+        page: "shell.page",
+        modal: "shell.modal",
+      }[kind];
+      target = this.part(hook);
+      target.replaceChildren();
+      target.hidden = false;
+      if (kind === "modal") this.dim.hidden = false;
+      if (kind === "page" || kind === "modal") this.inertBehind(kind);
+    }
+    if (kind !== "legacy") {
+      this.open.set(kind, { el: target, opener });
+      this.root.dataset.host = [...this.open.keys()].join(" ");
+    }
+    const frame = kind === "panel" ? this.panel : target;
+    return {
+      kind,
+      el: target,
+      foot: this.panelFoot,
+      crumbs: (list) => this.crumbs(list),
+      label: (text) => frame.setAttribute("aria-label", text),
+      sheet: (state) => {
+        if (kind === "panel" && isPhone()) this.sheet.place(state);
+      },
+    };
+  }
+
+  /** The screen in `kind` is gone: the host closed, the focus back where it was. */
+  release(kind: HostKind): void {
+    const was = this.open.get(kind);
+    if (!was) return;
+    this.open.delete(kind);
+    this.root.dataset.host = [...this.open.keys()].join(" ");
+    if (kind === "panel") {
+      this.sheet.close();
+      this.panelBody.replaceChildren();
+      delete this.root.dataset.panel;
+    } else {
+      was.el.replaceChildren();
+      was.el.hidden = true;
+      if (kind === "modal") this.dim.hidden = true;
+      if (kind === "page" || kind === "modal") this.inertBehind(null);
+    }
+    if (was.opener instanceof HTMLElement && was.opener.isConnected)
+      was.opener.focus({ preventScroll: true });
+  }
+
+  /** Is a host of the shell open? (main.ts: Escape and a tap on the map act on it first). */
+  isOpen(kind?: HostKind): boolean {
+    return kind ? this.open.has(kind) : PANEL_KINDS.some((k) => this.open.has(k));
+  }
+
+  private crumbs(list: Crumb[]): void {
+    const nodes: Node[] = [];
+    list.forEach((c, i) => {
+      if (i) nodes.push(el("span", "", { "aria-hidden": "true" }, "›"));
+      if (c.onPick || c.href) {
+        const a = el("a", "", { href: c.href ?? "/" }, c.label);
+        a.addEventListener("click", (e) => {
+          if (!c.onPick) return;
+          e.preventDefault();
+          c.onPick();
+        });
+        nodes.push(a);
+      } else nodes.push(el("b", "", { "aria-current": "page" }, c.label));
+    });
+    this.crumbsNav.replaceChildren(...nodes);
+  }
+
+  /** A page or a dialog over everything: what is behind it is inert (the map, the old
+   * screens, the shell's other parts; for a page the bar stays usable). */
+  private inertBehind(kind: "page" | "modal" | null): void {
+    const keep = new Set<Element>();
+    if (kind === "modal") keep.add(this.part("shell.modal")).add(this.dim);
+    if (kind === "page") {
+      keep
+        .add(this.part("shell.page"))
+        .add(this.part("shell.bar"))
+        .add(this.part("shell.menu-list"));
+      if (this.open.has("modal")) keep.add(this.part("shell.modal")).add(this.dim);
+    }
+    if (kind === null && this.open.has("page")) {
+      this.inertBehind("page");
+      return;
+    }
+    for (const c of [...document.body.children, ...this.root.children]) {
+      if (c === this.root || c.tagName === "SCRIPT" || c.tagName === "TEMPLATE") continue;
+      const off = kind !== null && !keep.has(c);
+      (c as HTMLElement).inert = off;
+    }
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (e.key === "Escape" && this.view.state.menuOpen) {
+      this.view.setState({ menuOpen: false });
+      this.part("shell.menu").focus();
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === "Escape") {
+      const kind = (["modal", "page", "window", "side", "panel"] as HostKind[]).find((k) =>
+        this.open.has(k),
+      );
+      if (kind) {
+        e.stopPropagation();
+        this.onDismiss(kind);
+      }
+      return;
+    }
+    // A dialog keeps the keyboard: Tab goes round inside it.
+    if (e.key === "Tab" && this.open.has("modal")) {
+      const box = this.part("shell.modal");
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (x) => x.offsetParent !== null || x === document.activeElement,
+      );
+      if (!items.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (!box.contains(at)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && at === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  }
+}
+
+const FOCUSABLE =
+  "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1']), summary";
+
+function el(
+  tag: string,
+  cls: string,
+  attrs: Record<string, string> = {},
+  ...kids: (Node | string)[]
+): HTMLElement {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+}

@@ -19,7 +19,7 @@
    - Text 4.5:1, graphics 3:1 on their backgrounds in light and dark: the tokens'. */
 
 /* Said, not seen. */
-:root[data-ui="punk"] #modify-panel .modify-sr {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -33,20 +33,19 @@
 
 /* The map's zoom buttons would peek out beside the paper (wide screen): gone while it is
    open, back for the direction's view (the paper at the bottom). */
-:root[data-ui="punk"]
-  body.modifying:has(#modify-panel:not([data-view="aim"], [data-view="position"]))
-  .maplibregl-ctrl-top-right {
+body.modifying:has(#modify-panel:not([data-view="aim"], [data-view="position"]))
+.maplibregl-ctrl-top-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 
 /* The header ticket (« Surveillance World », its links) would cover the map's view: gone
    while adding or modifying, as the map's other controls are (body.moving). */
-:root[data-ui="punk"] body.modifying #ticket {
+body.modifying #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 
 /* --- the frame ---------------------------------------------------------------------- */
-:root[data-ui="punk"] #modify-panel {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: fixed;
   z-index: 5;
   top: 16px;
@@ -60,16 +59,16 @@
   filter: drop-shadow(var(--shadow-sheet));
   transform: rotate(0.8deg);
 }
-:root[data-ui="punk"] #modify-panel[hidden] {
+#modify-panel[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] #modify-panel .modify-paper,
-:root[data-ui="punk"] #modify-panel .modify-foot {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-paper,
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-foot {
   background: var(--bg);
   background-image: radial-gradient(var(--paper-dots) 1px, transparent 1.5px);
   background-size: 5px 5px;
 }
-:root[data-ui="punk"] #modify-panel .modify-paper {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-paper {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -80,9 +79,11 @@
   overscroll-behavior: contain;
 }
 /* The torn bottom: on the foot (the send button's), else on the paper. */
-:root[data-ui="punk"] #modify-panel .modify-foot,
-:root[data-ui="punk"]
-  #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"])
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-foot,
+#modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *)
   .modify-paper {
   clip-path: polygon(
     0 0,
@@ -106,29 +107,35 @@
     0 calc(100% - 6px)
   );
 }
-:root[data-ui="punk"] #modify-panel .modify-foot {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-foot {
   flex: none;
   padding: 12px 16px 24px;
   border-top: 2px dashed var(--line);
 }
 /* The direction's view and the thanks: a short paper. */
-:root[data-ui="punk"]
-#modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]) {
+#modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]):is(
+  [data-ui="punk"],
+  [data-ui="punk"] *
+):is(:root, *) {
   top: auto;
   bottom: 40px;
 }
-:root[data-ui="punk"]
-  #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"])
+#modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *)
   .modify-paper {
   padding-bottom: 26px;
 }
 /* --- the head: ←, the sticker, « Modifier » and the camera's line, × ------------------- */
-:root[data-ui="punk"] #modify-panel :is(.modify-head, .modify-aim-head) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+:is(.modify-head, .modify-aim-head) {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-:root[data-ui="punk"] #modify-panel :is(.modify-back, .modify-close) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  :is(.modify-back, .modify-close) {
   flex: none;
   display: flex;
   align-items: center;
@@ -143,26 +150,26 @@
   font: 800 20px / 1 var(--font-display);
   cursor: pointer;
 }
-:root[data-ui="punk"] #modify-panel .modify-back {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-back {
   transform: rotate(-4deg);
 }
-:root[data-ui="punk"] #modify-panel .modify-close {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-close {
   transform: rotate(6deg);
 }
-:root[data-ui="punk"] #modify-panel .modify-picto {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-picto {
   flex: none;
   width: 40px;
   height: 40px;
   margin: -6px -4px;
 }
-:root[data-ui="punk"] #modify-panel .modify-titles {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-titles {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-:root[data-ui="punk"] #modify-panel .modify-title {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-title {
   margin: 0;
   font: 900 26px / 0.95 var(--font-display);
   font-stretch: 62%;
@@ -170,17 +177,17 @@
   text-transform: uppercase;
   text-shadow: var(--shadow-title);
 }
-:root[data-ui="punk"] #modify-panel .modify-aim-head .modify-title {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-aim-head .modify-title {
   flex: 1;
 }
-:root[data-ui="punk"] #modify-panel .modify-sub {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-sub {
   margin: 0;
   font: 400 12.5px / 1.25 var(--font-text);
 }
-:root[data-ui="punk"] #modify-panel .modify-hint {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-hint {
   margin: 0;
 }
-:root[data-ui="punk"] #modify-panel .modify-note {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-note {
   flex: 0 0 100%;
   margin: 2px 0 0;
   color: var(--muted);
@@ -188,18 +195,18 @@
 }
 
 /* --- the rows ------------------------------------------------------------------------- */
-:root[data-ui="punk"] #modify-panel .modify-rows {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-rows {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-:root[data-ui="punk"] #modify-panel .modify-row {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-row {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-:root[data-ui="punk"] #modify-panel .modify-line {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-line {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -213,21 +220,21 @@
   font: inherit;
   text-align: start;
 }
-:root[data-ui="punk"] #modify-panel button.modify-line {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button.modify-line {
   cursor: pointer;
 }
-:root[data-ui="punk"] #modify-panel .modify-label {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-label {
   flex: none;
   font: 400 14px / 1.3 var(--font-text);
 }
-:root[data-ui="punk"] #modify-panel .modify-leader {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-leader {
   flex: 1 1 12px;
   align-self: center;
   position: relative;
   top: 4px;
   border-bottom: 1.5px dotted var(--line);
 }
-:root[data-ui="punk"] #modify-panel .modify-value {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-value {
   flex: 0 1 auto;
   min-width: 0;
   font: 800 17px / 1 var(--font-display);
@@ -238,7 +245,7 @@
   overflow-wrap: anywhere;
 }
 /* The source tag (17a's arrow, as the sheet's). */
-:root[data-ui="punk"] #modify-panel .chip-tag {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-tag {
   flex: none;
   padding: 1px 6px 0;
   font: 400 12.5px / 17px var(--font-text);
@@ -246,24 +253,24 @@
   transform: rotate(-2deg);
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
 }
-:root[data-ui="punk"] #modify-panel .chip-tag.osm {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-tag.osm {
   background: var(--warn-fill);
   color: var(--on-warn);
 }
-:root[data-ui="punk"] #modify-panel .chip-tag.answer {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-tag.answer {
   background: var(--pick-bg);
   color: var(--fg);
 }
-:root[data-ui="punk"] #modify-panel .chip-tag.assumed {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-tag.assumed {
   background: var(--accent-2-fill);
   color: var(--on-accent-2);
 }
-:root[data-ui="punk"] #modify-panel .chip-tag.changed {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-tag.changed {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
 /* 3a's stamp over a changed row: the word « Corrigé » in a double frame. */
-:root[data-ui="punk"] #modify-panel .modify-stamp {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-stamp {
   position: absolute;
   left: 76px;
   top: -10px;
@@ -279,16 +286,16 @@
 }
 
 /* --- the choices: 4a's tickets ------------------------------------------------------ */
-:root[data-ui="punk"] #modify-panel .modify-choices {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-choices {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 6px;
   padding-bottom: 6px;
 }
-:root[data-ui="punk"] #modify-panel .modify-choices[hidden] {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-choices[hidden] {
   display: none;
 }
-:root[data-ui="punk"] #modify-panel .modify-chip {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -308,22 +315,22 @@
 }
 /* Metres keep their lower-case m, « M » would read mega (the height's choices and value
    since the author's point 5 of 2026-10-12). */
-:root[data-ui="punk"]
-  #modify-panel
-  :is(.modify-chip[data-part="height"]:not([data-answer="unknown"]), .modify-value.metric) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+:is(.modify-chip[data-part="height"]:not([data-answer="unknown"]), .modify-value.metric) {
   text-transform: none;
 }
-:root[data-ui="punk"] #modify-panel .modify-chip[aria-pressed="true"] {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .modify-chip[aria-pressed="true"] {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
 /* 3a's « Viser sur la carte › »: the one choice that opens the map, dashed, a crosshair. */
-:root[data-ui="punk"] #modify-panel .modify-aim-open {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-aim-open {
   border-style: dashed;
   box-shadow: none;
 }
-:root[data-ui="punk"] #modify-panel .modify-aim-icon {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-aim-icon {
   width: 16px;
   height: 16px;
   fill: none;
@@ -332,19 +339,19 @@
 }
 /* Who films (the author's point 6 of 2026-10-12): 20a's « Exploitant précis » search
    (machine.css #adv-operator, its tokens), the names found under it, a name proposed. */
-:root[data-ui="punk"] #modify-panel .modify-operator {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-operator {
   display: flex;
   flex: 0 0 100%;
   flex-direction: column;
   gap: 8px;
 }
-:root[data-ui="punk"] #modify-panel .modify-search {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-search {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font: 400 13.5px var(--font-text);
 }
-:root[data-ui="punk"] #modify-operator-search {
+#modify-operator-search:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   min-height: 44px;
   box-sizing: border-box;
   padding: 0 10px;
@@ -354,33 +361,33 @@
   color: var(--fg);
   font: 400 14px var(--font-text);
 }
-:root[data-ui="punk"] #modify-operator-search:focus-visible {
+#modify-operator-search:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline: 3px dashed var(--focus);
   outline-offset: 2px;
 }
-:root[data-ui="punk"] #modify-panel .modify-names {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-names {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 6px;
 }
-:root[data-ui="punk"] #modify-panel .modify-propose {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-propose {
   border-style: dashed;
 }
-:root[data-ui="punk"] #modify-panel .modify-propose:disabled {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-propose:disabled {
   opacity: 0.55;
   cursor: default;
 }
-:root[data-ui="punk"] #modify-panel .modify-invalid {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-invalid {
   color: var(--fg);
 }
-:root[data-ui="punk"] #modify-panel .modify-chip.name {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-chip.name {
   font: 400 13px / 1.2 var(--font-text);
   text-transform: none;
   white-space: normal;
 }
 
 /* --- the buttons: 17a's primary (ink, light blue text, pink shadow), 4a's dashed ------- */
-:root[data-ui="punk"] #modify-panel .part-btn {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .part-btn {
   min-height: 52px;
   padding: 0 14px;
   border: 0;
@@ -390,29 +397,29 @@
   letter-spacing: normal;
   text-transform: uppercase;
 }
-:root[data-ui="punk"] #modify-panel .part-btn.primary {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .part-btn.primary {
   background: var(--accent-2-fill);
   color: var(--on-accent-2);
   box-shadow: var(--shadow-accent-2);
 }
-:root[data-ui="punk"] #modify-panel .part-btn.quiet {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .part-btn.quiet {
   border: 2px dashed var(--line);
   background: var(--bg);
   color: var(--fg);
   font-size: 19px;
 }
-:root[data-ui="punk"] #modify-panel #modify-send {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) #modify-send {
   width: 100%;
 }
-:root[data-ui="punk"] #modify-panel .modify-actions {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-actions {
   display: flex;
   gap: 10px;
 }
-:root[data-ui="punk"] #modify-panel .modify-actions .primary {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-actions .primary {
   flex: 1;
 }
 /* The bearing on 3a's yellow tag beside « Direction ». */
-:root[data-ui="punk"] #modify-panel .modify-bearing {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-bearing {
   padding: 1px 6px 0;
   background: var(--warn-fill);
   color: var(--on-warn);
@@ -421,10 +428,10 @@
   transform: rotate(-2deg);
   clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
 }
-:root[data-ui="punk"] #modify-panel .modify-bearing[hidden] {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-bearing[hidden] {
   display: none;
 }
-:root[data-ui="punk"] #modify-panel .part-abandon {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .part-abandon {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -432,20 +439,21 @@
   background: var(--warn-bg);
   border: 2px solid var(--line);
 }
-:root[data-ui="punk"] #modify-panel .part-abandon p {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .part-abandon p {
   margin: 0;
 }
-:root[data-ui="punk"] #modify-panel .part-done {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .part-done {
   margin: 0;
   font-size: 15px;
 }
 
 /* --- what a finger touches: 44 px, a wide tablet's too (as area.css) ------------------ */
 @media (pointer: coarse) {
-  :root[data-ui="punk"] #modify-panel .modify-chip {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-chip {
     min-height: 44px;
   }
-  :root[data-ui="punk"] #modify-panel :is(.modify-back, .modify-close) {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    :is(.modify-back, .modify-close) {
     width: 44px;
     height: 44px;
   }
@@ -455,51 +463,56 @@
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   /* 16 px where 20a writes 14: under 16, an iPhone zooms the whole page on the field and
      leaves it zoomed (docs/interface/participation.md, « Écarts à la maquette »). */
-  :root[data-ui="punk"] #modify-operator-search {
+  #modify-operator-search:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     font-size: 16px;
   }
-  :root[data-ui="punk"] #modify-panel {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     inset: 0;
     width: auto;
     filter: none;
     transform: none;
   }
-  :root[data-ui="punk"] #modify-panel .modify-paper {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-paper {
     padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 12px;
     gap: 14px;
   }
-  :root[data-ui="punk"] #modify-panel .modify-foot {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-foot {
     padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px));
     clip-path: none;
   }
-  :root[data-ui="punk"] #modify-panel .modify-chip {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-chip {
     min-height: 44px;
     padding: 0 11px;
     font-size: 15px;
   }
-  :root[data-ui="punk"] #modify-panel :is(.modify-back, .modify-close) {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    :is(.modify-back, .modify-close) {
     width: 44px;
     height: 44px;
     font-size: 22px;
   }
-  :root[data-ui="punk"] #modify-panel .modify-picto {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-picto {
     width: 50px;
     height: 50px;
     margin: -6px -8px;
   }
-  :root[data-ui="punk"] #modify-panel .modify-title {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-title {
     font-size: 30px;
   }
   /* The direction (4a step 3) and the thanks: a paper at the bottom, waved on top over
      its light blue (pink) edge, the map above. */
-  :root[data-ui="punk"]
-  #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]) {
+  #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     top: auto;
     bottom: 0;
     filter: drop-shadow(var(--shadow-sheet-top));
   }
-  :root[data-ui="punk"]
-    #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"])
+  #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"]):is(
+      [data-ui="punk"],
+      [data-ui="punk"] *
+    ):is(:root, *)
     .modify-paper {
     padding: 20px 18px calc(24px + env(safe-area-inset-bottom, 0px));
     clip-path: polygon(
@@ -527,7 +540,10 @@
 }
 
 /* --- the camera sheet's « Modifier » (17a's « Compléter »): always there --------------- */
-:root[data-ui="punk"] #sheet .participate > .part-answers:not(.stack) > #part-modify {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .participate
+  > .part-answers:not(.stack)
+  > #part-modify {
   position: relative;
   border: 0;
   background: var(--accent-2-fill);
@@ -535,13 +551,16 @@
   box-shadow: var(--shadow-accent-2);
 }
 /* A position or direction to check (tiles `pv`): filled pink, as « Déplacer » was there. */
-:root[data-ui="punk"] #sheet .participate > .part-answers:not(.stack) > #part-modify.primary {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .participate
+  > .part-answers:not(.stack)
+  > #part-modify.primary {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
 /* Its « ? »: a question of « Compléter » is left (questions.ts), as 17a draws it. */
-:root[data-ui="punk"] #sheet #part-modify.asks::after {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) #part-modify.asks::after {
   content: "?";
   /* biome-ignore lint/suspicious/noDuplicateProperties: its alternative text, where the
      browser has the syntax (the « ? » is drawn, not said: the button says « Modifier ») */
@@ -562,28 +581,28 @@
   transform: rotate(-8deg);
 }
 /* On the pink button: the « ? » in the button's usual colours, not pink on pink. */
-:root[data-ui="punk"] #sheet #part-modify.primary.asks::after {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) #part-modify.primary.asks::after {
   background: var(--accent-2-fill);
   color: var(--on-accent-2);
 }
 
 /* --- a pending add's answers on its sheet (DECISIONS 2026-10-08) ----------------------- */
-:root[data-ui="punk"] #sheet .add-answers {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .add-answers {
   display: flex;
   flex-direction: column;
   margin: 4px 0;
 }
-:root[data-ui="punk"] #sheet .add-answers > div {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .add-answers > div {
   display: flex;
   align-items: center;
   gap: 7px;
   min-height: 25px;
 }
-:root[data-ui="punk"] #sheet .add-answers dt {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .add-answers dt {
   flex: none;
   font: 400 13px / 1.3 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .add-answers > div::after {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .add-answers > div::after {
   content: "";
   order: 1;
   flex: 1 1 12px;
@@ -591,7 +610,7 @@
   top: 4px;
   border-bottom: 1.5px dotted var(--line);
 }
-:root[data-ui="punk"] #sheet .add-answers dd {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .add-answers dd {
   order: 2;
   margin: 0;
   font: 800 16px / 1 var(--font-display);
@@ -600,7 +619,7 @@
   text-shadow: var(--shadow-value);
   text-transform: uppercase;
 }
-:root[data-ui="punk"] #sheet .add-answers dd.none {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .add-answers dd.none {
   color: var(--muted);
   font: 400 13px / 1.3 var(--font-text);
   text-shadow: none;
@@ -610,10 +629,10 @@
 /* --- the editor's own pieces (adding and « Modifier », DECISIONS 2026-10-08) ----------- */
 /* 4a's position ticket: the sticker, where the camera is, « Modifier » with the wavy
    underline; on white paper (the night's card), tilted, a light blue offset. */
-:root[data-ui="punk"] #modify-panel .modify-row.position {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-row.position {
   margin-bottom: 2px;
 }
-:root[data-ui="punk"] #modify-panel .modify-position {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -631,13 +650,13 @@
   transform: rotate(-0.6deg);
   cursor: pointer;
 }
-:root[data-ui="punk"] #modify-panel .modify-position-picto {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position-picto {
   flex: none;
   width: 44px;
   height: 44px;
   margin: -6px -4px;
 }
-:root[data-ui="punk"] #modify-panel .modify-position-text {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position-text {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -645,38 +664,40 @@
   align-items: center;
   gap: 4px 7px;
 }
-:root[data-ui="punk"] #modify-panel .modify-position-title {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position-title {
   font: 800 17px / 1 var(--font-display);
   font-stretch: 70%;
   text-transform: uppercase;
 }
-:root[data-ui="punk"] #modify-panel .modify-position-sub {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position-sub {
   flex-basis: 100%;
   font: 400 14px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] #modify-panel .modify-position-sub[hidden] {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position-sub[hidden] {
   display: none;
 }
-:root[data-ui="punk"] #modify-panel .modify-position-go {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-position-go {
   flex: none;
   font: 400 14px var(--font-text);
   text-decoration: underline wavy var(--link-line);
   text-underline-offset: 3px;
 }
-:root[data-ui="punk"] #modify-panel .modify-row.position .modify-stamp {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .modify-row.position
+  .modify-stamp {
   left: auto;
   right: 40px;
   top: -14px;
 }
 
 /* A question's view: « ‹ Retour » over its title. */
-:root[data-ui="punk"] #modify-panel .modify-qhead {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-qhead {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
-:root[data-ui="punk"] #modify-panel .modify-return {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-return {
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -690,12 +711,12 @@
 
 /* 3a's shape tiles with 16a's stickers: square-ish, tilted a little each, light blue offset;
    the chosen one pink, lifted, the ink's offset. */
-:root[data-ui="punk"] #modify-panel .modify-tiles {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tiles {
   display: flex;
   gap: 10px 7px;
   padding: 4px 0 6px;
 }
-:root[data-ui="punk"] #modify-panel .modify-tile {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile {
   flex: 1 1 0;
   min-width: 0;
   max-width: 84px;
@@ -716,46 +737,48 @@
   transform: rotate(1deg);
   cursor: pointer;
 }
-:root[data-ui="punk"] #modify-panel .modify-tile:nth-child(2) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile:nth-child(2) {
   transform: rotate(1.5deg);
 }
-:root[data-ui="punk"] #modify-panel .modify-tile:nth-child(3) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile:nth-child(3) {
   transform: rotate(-1deg);
 }
-:root[data-ui="punk"] #modify-panel .modify-tile:nth-child(4) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile:nth-child(4) {
   transform: rotate(1deg);
 }
 /* « Multi-boules », the fifth tile (DECISIONS 2026-10-23; no board has it). */
-:root[data-ui="punk"] #modify-panel .modify-tile:nth-child(5) {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile:nth-child(5) {
   transform: rotate(-1.5deg);
 }
-:root[data-ui="punk"] #modify-panel .modify-tile[aria-pressed="true"] {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .modify-tile[aria-pressed="true"] {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
-:root[data-ui="punk"] #modify-panel .modify-tile canvas {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile canvas {
   display: block;
   width: 54px;
   height: 54px;
 }
 /* Lifted once chosen, where motion is welcome. */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] #modify-panel .modify-tile {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-tile {
     transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
   }
-  :root[data-ui="punk"] #modify-panel .modify-tile[aria-pressed="true"] {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .modify-tile[aria-pressed="true"] {
     transform: rotate(2deg) translateY(-3px);
   }
 }
 
 /* « Est-ce l'une de celles-ci ? » */
-:root[data-ui="punk"] #modify-panel .modify-duplicates {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-duplicates {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-:root[data-ui="punk"] #modify-panel .modify-duplicate {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-duplicate {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -770,16 +793,17 @@
   box-shadow: var(--chip-shadow-off);
   cursor: pointer;
 }
-:root[data-ui="punk"] #modify-panel .modify-duplicate canvas {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-duplicate canvas {
   flex: none;
   width: 44px;
   height: 44px;
 }
-:root[data-ui="punk"] #modify-panel .modify-duplicate-text {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-duplicate-text {
   display: flex;
   flex-direction: column;
 }
-:root[data-ui="punk"] #modify-panel[data-view="duplicates"] #add-other {
+#modify-panel[data-view="duplicates"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  #add-other {
   width: 100%;
 }
 
@@ -788,7 +812,7 @@
    its tags and the warning live in the map's container, absolute, placed from the map's
    projection (participate/overlay.ts: never fixed from the container's rect, which an
    iPhone's zoomed page gives short of the visual viewport's offset). */
-:root[data-ui="punk"] #edit-pin {
+#edit-pin:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 0;
   top: 0;
@@ -797,7 +821,7 @@
   height: 0;
   pointer-events: none;
 }
-:root[data-ui="punk"] #edit-pin .edit-pin-stem {
+#edit-pin:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .edit-pin-stem {
   position: absolute;
   left: -1.5px;
   bottom: 0;
@@ -805,7 +829,7 @@
   height: 26px;
   background: var(--line);
 }
-:root[data-ui="punk"] #edit-pin .edit-pin-picto {
+#edit-pin:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .edit-pin-picto {
   position: absolute;
   left: -37px;
   bottom: 13px;
@@ -813,7 +837,7 @@
   height: 74px;
   transform: rotate(-4deg);
 }
-:root[data-ui="punk"] #edit-pin .edit-pin-tip {
+#edit-pin:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .edit-pin-tip {
   position: absolute;
   left: -6px;
   top: -6px;
@@ -826,8 +850,7 @@
 }
 /* The sheet on a phone covers the map: no pin above it. */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"]
-    body:is(
+  body:is(
       [data-edit-view="sheet"],
       [data-edit-view="shape"],
       [data-edit-view="mount"],
@@ -835,14 +858,14 @@
       [data-edit-view="duplicates"],
       [data-edit-view="done"]
     )
-    #edit-pin {
+    #edit-pin:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     display: none;
   }
 }
 
 /* The target (4a step 3): a pink ring and the ink's cross, 48 px to touch; dimmer until
    posed. The element's origin is its centre. */
-:root[data-ui="punk"] #edit-target {
+#edit-target:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: -24px;
   top: -24px;
@@ -857,33 +880,33 @@
   touch-action: none;
   cursor: grab;
 }
-:root[data-ui="punk"] #edit-target svg {
+#edit-target:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) svg {
   width: 48px;
   height: 48px;
   fill: none;
   stroke-width: 3;
 }
-:root[data-ui="punk"] #edit-target circle {
+#edit-target:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) circle {
   stroke: var(--accent-fill);
 }
-:root[data-ui="punk"] #edit-target path {
+#edit-target:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) path {
   stroke: var(--line);
 }
-:root[data-ui="punk"] #edit-target[data-posed="false"] {
+#edit-target[data-posed="false"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   opacity: 0.55;
 }
 /* A phone (DECISIONS 2026-10-09): the target fixed at the free map's centre, the map
    sliding under it; a finger on it slides the map. */
-:root[data-ui="punk"] #edit-target[data-centred] {
+#edit-target[data-centred]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   pointer-events: none;
   cursor: default;
 }
-:root[data-ui="punk"] #edit-target:focus-visible {
+#edit-target:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline: 3px dashed var(--focus);
   outline-offset: 2px;
 }
 /* The bearing beside it on the map: 4a's yellow tag, its arrow towards the target. */
-:root[data-ui="punk"] #edit-tag {
+#edit-tag:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 0;
   top: 0;
@@ -897,17 +920,17 @@
   clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 50%);
   pointer-events: none;
 }
-:root[data-ui="punk"] #edit-tag[data-side="left"] {
+#edit-tag[data-side="left"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: -40px 0 0 -28px;
   padding: 3px 16px 2px 10px;
   clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%);
 }
-:root[data-ui="punk"] #edit-tag[hidden] {
+#edit-tag[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 /* Why there is no field (the author's point 4 of 2026-10-12): under the target, on the
    tag's yellow paper, a sentence that wraps. */
-:root[data-ui="punk"] #edit-warn {
+#edit-warn:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 0;
   top: 0;
@@ -920,20 +943,20 @@
   font: 400 13px / 17px var(--font-text);
   pointer-events: none;
 }
-:root[data-ui="punk"] #edit-warn[hidden] {
+#edit-warn[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 
 /* The way out of a view on the map: in the paper's head on a wide screen (3a), over the
    map's top left on a phone (4a). */
-:root[data-ui="punk"] #edit-float {
+#edit-float:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] #modify-panel .modify-aim-head .modify-close {
+#modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .modify-aim-head .modify-close {
   margin-left: auto;
 }
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"] #edit-float {
+  #edit-float:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     position: fixed;
     z-index: 5;
     top: calc(8px + env(safe-area-inset-top, 0px));
@@ -952,7 +975,9 @@
     transform: rotate(5deg);
     cursor: pointer;
   }
-  :root[data-ui="punk"] #modify-panel .modify-aim-head :is(.modify-back, .modify-close) {
+  #modify-panel:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .modify-aim-head
+    :is(.modify-back, .modify-close) {
     display: none;
   }
 }

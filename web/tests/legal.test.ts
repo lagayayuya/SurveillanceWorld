@@ -21,7 +21,9 @@ const text = (s: Shown) =>
   PAGES.flatMap((p) => [
     FR[`${p.key}.title`],
     ...shownSections(p, s).flatMap((sec) => [FR[`${sec.key}.h`], ...sec.paragraphs.map((x) => FR[x.key])]),
-  ]).join("\n");
+  ])
+    .join("\n")
+    .replaceAll("{app}", FR["app.name"]);
 
 test("every key a page can show is in fr.json, and every legal.<page>.* key is used", () => {
   const used = new Set<string>();
@@ -113,7 +115,7 @@ test("the OSM synchronisation (16/10): said only while offered — what leaves, 
     "supprimer votre compte ici ne la retire pas d'OpenStreetMap",
     "le mois de votre choix",
     "le numéro de son changeset",
-    "vous autorisez Surveillance World à envoyer en votre nom",
+    "vous autorisez Surveillance Go à envoyer en votre nom",
     "Contributor Terms",
     "peut suspendre les envois",
     "n'efface jamais rien sur OpenStreetMap",

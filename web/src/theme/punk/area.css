@@ -10,34 +10,39 @@
 /* --- the paper: 24a's 400 px, 16 px from the top, 7 px between its parts --------------- */
 @media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine),
   (min-width: 601px) and (pointer: none) {
-  :root[data-ui="punk"] #sheet:has(.area-paper) {
+  #sheet:has(.area-paper):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     width: min(400px, calc(100vw - 32px));
   }
-  :root[data-ui="punk"] body[data-sheet]:has(#sheet .area-paper) #fabs,
-  :root[data-ui="punk"] body[data-sheet]:has(#sheet .area-paper) .maplibregl-ctrl-bottom-right {
+  body[data-sheet]:has(#sheet .area-paper)
+    #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+  body[data-sheet]:has(#sheet .area-paper)
+    .maplibregl-ctrl-bottom-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     right: calc(min(400px, 100vw - 32px) + 34px);
   }
-  :root[data-ui="punk"] #sheet .sheet-paper.area-paper {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper.area-paper {
     gap: 7px;
     padding: 16px 18px 24px;
   }
-  :root[data-ui="punk"] #sheet .area-paper :is(.sheet-top, .sheet-body) {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .area-paper
+    :is(.sheet-top, .sheet-body) {
     gap: 7px;
   }
 }
 @media (min-width: 960px) {
-  :root[data-ui="punk"] #sheet:has(.area-paper) {
+  #sheet:has(.area-paper):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     top: 16px;
   }
-  :root[data-ui="punk"] body[data-sheet]:has(#sheet .area-paper) .maplibregl-ctrl-top-right {
+  body[data-sheet]:has(#sheet .area-paper)
+    .maplibregl-ctrl-top-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     right: calc(400px + 34px);
   }
 }
-:root[data-ui="punk"] #sheet .area-paper .sheet-title {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-paper .sheet-title {
   gap: 7px;
 }
 /* « Commune · Seine-Saint-Denis (93) » (24a: 14 px, the typewriter). */
-:root[data-ui="punk"] #sheet .area-line {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-line {
   margin: 0;
   font: 400 14px / 1.3 var(--font-text);
 }
@@ -49,14 +54,14 @@
 
 /* --- the panels' heads, labels and keys (24a) ------------------------------------------ */
 
-:root[data-ui="punk"] #sheet .area-panel-head {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-panel-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
 }
-:root[data-ui="punk"] #sheet .area-label {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-label {
   align-self: flex-start;
   margin: 0;
   padding: 0 6px;
@@ -67,25 +72,25 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-:root[data-ui="punk"] #sheet .area-panel-head .area-label {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-panel-head .area-label {
   align-self: auto;
   white-space: nowrap;
 }
-:root[data-ui="punk"] #sheet .area-sub {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-sub {
   color: var(--muted);
   font: 400 12.5px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .area-empty,
-:root[data-ui="punk"] #sheet .area-note {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-empty,
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-note {
   margin: 0;
   font: 400 12.5px / 1.3 var(--font-text);
 }
 
 /* « Toutes / Publiques »: 24a's two keys, 26 px with a mouse, 44 px under a finger. */
-:root[data-ui="punk"] #sheet .area-counted {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-counted {
   display: flex;
 }
-:root[data-ui="punk"] #sheet .area-toggle {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
   margin: 0 0 0 -1.5px;
   min-height: 26px;
   padding: 0 8px;
@@ -96,7 +101,7 @@
   font: 400 12.5px var(--font-text);
   cursor: pointer;
 }
-:root[data-ui="punk"] #sheet .area-toggle[aria-pressed="true"] {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle[aria-pressed="true"] {
   background: var(--fg);
   color: var(--bg);
 }
@@ -108,7 +113,7 @@
 
 /* « La liste des caméras »: 16a's sticker, label, dotted leader, count (24a's list by
    type); the operator classes of « Qui filme ? » the same without sticker. */
-:root[data-ui="punk"] #sheet .area-list {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-list {
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -116,7 +121,7 @@
   padding: 0;
   list-style: none;
 }
-:root[data-ui="punk"] #sheet .area-list li {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-list li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -124,13 +129,13 @@
   font: 400 13px var(--font-text);
 }
 
-:root[data-ui="punk"] #sheet .area-leader {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-leader {
   flex: 1;
   align-self: center;
   margin-top: 8px;
   border-bottom: 1.5px dotted var(--line);
 }
-:root[data-ui="punk"] #sheet .area-count {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-count {
   font: 800 17px / 1 var(--font-display);
   font-stretch: 70%;
   text-shadow: var(--shadow-value);
@@ -138,7 +143,7 @@
 
 /* « Qui filme ? »: name and count, a bar its share of the cameras; those without a name
    apart under a dashed rule, their bar grey. */
-:root[data-ui="punk"] #sheet .area-ops {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -146,37 +151,37 @@
   padding: 0;
   list-style: none;
 }
-:root[data-ui="punk"] #sheet .area-ops li {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops li {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-:root[data-ui="punk"] #sheet .area-ops li.unnamed {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops li.unnamed {
   margin-top: 3px;
   padding-top: 6px;
   border-top: 1.5px dashed var(--muted);
 }
-:root[data-ui="punk"] #sheet .area-op {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-op {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   font: 400 12.5px var(--font-text);
 }
-:root[data-ui="punk"] #sheet .area-op .area-count {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-op .area-count {
   font-size: 15px;
   text-shadow: none;
 }
-:root[data-ui="punk"] #sheet .area-bar {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-bar {
   display: block;
   height: 9px;
   min-width: 5px;
   box-sizing: border-box;
   background: var(--accent-fill);
 }
-:root[data-ui="punk"] #sheet .area-ops li.unnamed .area-bar {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops li.unnamed .area-bar {
   background: var(--muted);
 }
-:root[data-ui="punk"] #sheet .area-classes-head {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-classes-head {
   margin: 6px 0 0;
 }
 
@@ -185,23 +190,23 @@
 
 /* --- what a finger touches: 44 px ------------------------------------------------------ */
 @media (pointer: coarse) {
-  :root[data-ui="punk"] #sheet .area-toggle {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
     min-height: 44px;
   }
 }
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"] #sheet .area-toggle {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
     min-height: 44px;
   }
   /* The body scrolls: room for the panel's offset shadow and its tilt. */
-  :root[data-ui="punk"] #sheet .area-paper .sheet-body {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-paper .sheet-body {
     gap: 9px 8px;
   }
 }
 
 /* --- motion: the tickets' and keys' spring, hover lifts, a press sinks (buttons.css) ---- */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] #sheet .area-toggle {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
     transition:
       transform var(--dur-button) var(--ease-spring),
       translate var(--dur-button) var(--ease-spring),
@@ -209,14 +214,16 @@
   }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] #sheet .area-toggle:not(:disabled, [aria-disabled="true"]):hover {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .area-toggle:not(:disabled, [aria-disabled="true"]):hover {
     translate: 0 -2px;
   }
 }
 /* Press: after the hover, which it overrides while a mouse button is down. (Written
    :active:not(…): theme.test.ts takes the first rule ending in :active for buttons.css's.) */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] #sheet .area-toggle:active:not(:disabled, [aria-disabled="true"]) {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .area-toggle:active:not(:disabled, [aria-disabled="true"]) {
     translate: var(--press-shift) var(--press-shift);
     transition-duration: var(--dur-press);
     transition-timing-function: ease-out;
@@ -224,7 +231,7 @@
 }
 
 /* --- board 12 · Fiches de la carte (v3): its own rules, as the mockups write them ------- */
-:root[data-ui="punk"] #sheet .acc {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -242,10 +249,10 @@
   font: inherit;
   text-align: left;
 }
-:root[data-ui="punk"] #sheet .acc .area-label {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .area-label {
   flex: none;
 }
-:root[data-ui="punk"] #sheet .acc .v {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .v {
   min-width: 0;
   font: 900 22px / 1 var(--font-display);
   font-stretch: 68%;
@@ -255,13 +262,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-:root[data-ui="punk"] #sheet .acc .k {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .k {
   flex: 1;
   min-width: 0;
   font: 400 12.5px / 1.15 var(--font-text);
   color: var(--muted);
 }
-:root[data-ui="punk"] #sheet .acc .sg {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .sg {
   flex: none;
   width: 22px;
   height: 22px;
@@ -271,18 +278,18 @@
   font: 900 16px / 22px var(--font-display);
   text-align: center;
 }
-:root[data-ui="punk"] #sheet .acc.open {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
-:root[data-ui="punk"] #sheet .acc.open .k {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open .k {
   color: inherit;
 }
-:root[data-ui="punk"] #sheet .acc.open .v {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open .v {
   text-shadow: var(--shadow-ticket-value-on);
 }
-:root[data-ui="punk"] #sheet .acc-body {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc-body {
   box-sizing: border-box;
   background: var(--bg-2);
   box-shadow: var(--shadow-box);
@@ -292,24 +299,27 @@
   margin-top: -3px;
   padding: 10px;
 }
-:root[data-ui="punk"] #sheet .sheet-paper .sheet-body > .sheet-foot {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .sheet-paper
+  .sheet-body
+  > .sheet-foot {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
   align-items: center;
   margin-top: 6px;
 }
-:root[data-ui="punk"] #sheet .sheet-foot .sheet-link {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-foot .sheet-link {
   margin: 0;
 }
-:root[data-ui="punk"] #sheet .acc .t {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .t {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-:root[data-ui="punk"] #sheet .gap {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap {
   box-sizing: border-box;
   background: var(--bg-2);
   box-shadow: var(--shadow-box);
@@ -320,58 +330,58 @@
   padding: 11px 12px 12px;
   border: 2px solid var(--line);
 }
-:root[data-ui="punk"] #sheet .gap-head {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
 }
-:root[data-ui="punk"] #sheet .gap-bars {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-bars {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-:root[data-ui="punk"] #sheet .gr {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gr {
   display: grid;
   grid-template-columns: 86px 1fr 58px;
   align-items: center;
   gap: 8px;
 }
-:root[data-ui="punk"] #sheet .gl {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gl {
   font: 400 12.5px / 1.1 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .gt {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gt {
   height: 18px;
   display: block;
   position: relative;
 }
-:root[data-ui="punk"] #sheet .gb {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb {
   display: block;
   height: 100%;
   box-sizing: border-box;
   border: 1.5px solid var(--line);
 }
-:root[data-ui="punk"] #sheet .gb.c {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb.c {
   background: var(--accent-fill);
 }
-:root[data-ui="punk"] #sheet .gb.a {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb.a {
   background: repeating-linear-gradient(45deg, var(--fg) 0 1.5px, transparent 1.5px 6px);
   opacity: 0.85;
 }
-:root[data-ui="punk"] #sheet .gb.nl {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb.nl {
   border-style: dashed;
   width: 100%;
   font: 400 11px / 15px var(--font-text);
   color: var(--muted);
   padding-left: 6px;
 }
-:root[data-ui="punk"] #sheet .gv {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gv {
   font: 800 18px / 1 var(--font-display);
   font-stretch: 70%;
   text-align: right;
   text-shadow: var(--shadow-value);
 }
-:root[data-ui="punk"] #sheet .gap-big {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big {
   margin: 0;
   display: flex;
   align-items: baseline;
@@ -380,27 +390,27 @@
   border-top: 1.5px dashed var(--muted);
   padding-top: 8px;
 }
-:root[data-ui="punk"] #sheet .gap-big b {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big b {
   font: 900 30px / 0.95 var(--font-display);
   font-stretch: 68%;
   text-transform: uppercase;
   text-shadow: var(--shadow-title);
   white-space: nowrap;
 }
-:root[data-ui="punk"] #sheet .gap-big span {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big span {
   font: 400 13px / 1.25 var(--font-text);
   flex: 1;
   min-width: 160px;
 }
-:root[data-ui="punk"] #sheet .gap-split {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split {
   display: grid;
   grid-template-columns: 1fr;
   gap: 8px;
 }
-:root[data-ui="punk"] #sheet .gap-split p {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split p {
   margin: 0 0 3px;
 }
-:root[data-ui="punk"] #sheet .gap-split ul {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -408,16 +418,16 @@
   flex-direction: column;
   gap: 3px;
 }
-:root[data-ui="punk"] #sheet .gap-split li {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li {
   display: flex;
   align-items: baseline;
   gap: 4px;
   font: 400 12px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .gap-split li .k {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li .k {
   flex: 0 1 auto;
 }
-:root[data-ui="punk"] #sheet .gap-split li .lead {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li .lead {
   flex: 1;
   border-bottom: 1px dotted var(--muted);
   min-width: 6px;
@@ -425,31 +435,31 @@
   position: relative;
   top: -3px;
 }
-:root[data-ui="punk"] #sheet .gap-split li b {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li b {
   font: 700 12.5px / 1.2 var(--font-text);
   white-space: nowrap;
 }
-:root[data-ui="punk"] #sheet .gap .fine {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .fine {
   margin: 0;
   color: var(--muted);
   font: 400 11.5px / 1.3 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .nl {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .nl {
   display: inline-block;
   border: 1.5px dashed currentColor;
   padding: 0 4px;
   font: 400 11px / 1.4 var(--font-text);
   color: var(--muted);
 }
-:root[data-ui="punk"] #sheet .gap-cta {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-:root[data-ui="punk"] #sheet .gap-cta span {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta span {
   font: 400 12.5px / 1.25 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .cta {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cta {
   flex: none;
   border: 2px solid var(--line);
   background: var(--accent-fill);
@@ -461,18 +471,18 @@
   padding: 9px 12px;
   cursor: pointer;
 }
-:root[data-ui="punk"] #sheet .gap .more {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .more {
   align-self: flex-start;
 }
 
 /* commune et département */
-:root[data-ui="punk"] #sheet .kf3 {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin: 0 0 4px;
 }
-:root[data-ui="punk"] #sheet .kf3 > div {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 > div {
   box-sizing: border-box;
   border: 2px solid var(--line);
   background: var(--bg-2);
@@ -483,21 +493,21 @@
   gap: 4px;
   min-width: 0;
 }
-:root[data-ui="punk"] #sheet .kf3 b {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 b {
   font: 900 25px / 0.95 var(--font-display);
   font-stretch: 68%;
   text-transform: uppercase;
   text-shadow: var(--shadow-title);
   white-space: nowrap;
 }
-:root[data-ui="punk"] #sheet .kf3 span {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 span {
   font: 400 11.5px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .kf3 em {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 em {
   font-style: normal;
   color: var(--muted);
 }
-:root[data-ui="punk"] #sheet .street {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street {
   box-sizing: border-box;
   background: var(--bg-2);
   box-shadow: var(--shadow-box);
@@ -507,19 +517,19 @@
   flex-direction: column;
   gap: 8px;
 }
-:root[data-ui="punk"] #sheet .street h3 {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street h3 {
   margin: 0;
 }
-:root[data-ui="punk"] #sheet .street .lead-t {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .lead-t {
   margin: 0;
   font: 400 13px / 1.35 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .street svg {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street svg {
   display: block;
   width: 100%;
   height: auto;
 }
-:root[data-ui="punk"] #sheet .street .rows {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -527,47 +537,47 @@
   flex-direction: column;
   gap: 4px;
 }
-:root[data-ui="punk"] #sheet .street .rows li {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows li {
   display: grid;
   grid-template-columns: 16px 62px 1fr auto;
   gap: 8px;
   align-items: center;
   font: 400 12.5px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .street .rows b {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows b {
   font: 800 18px / 1 var(--font-display);
   font-stretch: 70%;
 }
-:root[data-ui="punk"] #sheet .street .rows i {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows i {
   font-style: normal;
   color: var(--muted);
   font-size: 11.5px;
 }
-:root[data-ui="punk"] #sheet .street .sw {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .sw {
   width: 14px;
   height: 14px;
   border: 1.5px solid var(--line);
 }
-:root[data-ui="punk"] #sheet .street .sw.on {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .sw.on {
   background: var(--accent-fill);
 }
-:root[data-ui="punk"] #sheet .street .sw.off {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .sw.off {
   background: #77727d;
 }
-:root[data-ui="punk"] #sheet .street .fine {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .fine {
   margin: 0;
   color: var(--muted);
   font: 400 11.5px / 1.3 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .street .go {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .go {
   align-self: flex-start;
 }
-:root[data-ui="punk"] #sheet .doors {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .doors {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-:root[data-ui="punk"] #sheet .rdoor {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -578,33 +588,33 @@
   text-decoration: none;
   box-shadow: var(--shadow-ticket-off);
 }
-:root[data-ui="punk"] #sheet .rdoor .t {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .t {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-:root[data-ui="punk"] #sheet .rdoor .v {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .v {
   font: 900 18px / 1 var(--font-display);
   font-stretch: 70%;
   text-transform: uppercase;
 }
-:root[data-ui="punk"] #sheet .rdoor .k {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .k {
   font: 400 12px / 1.2 var(--font-text);
   color: var(--muted);
 }
-:root[data-ui="punk"] #sheet .rdoor .go {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .go {
   font: 900 22px / 1 var(--font-display);
 }
-:root[data-ui="punk"] #sheet .rdoor.dr {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
-:root[data-ui="punk"] #sheet .rdoor.dr .k {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr .k {
   color: inherit;
 }
-:root[data-ui="punk"] #sheet .tops {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -612,47 +622,47 @@
   flex-direction: column;
   gap: 5px;
 }
-:root[data-ui="punk"] #sheet .tops li {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li {
   display: grid;
   grid-template-columns: 118px 1fr 44px 42px;
   gap: 8px;
   align-items: center;
   font: 400 12.5px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .tops li a {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li a {
   color: inherit;
 }
-:root[data-ui="punk"] #sheet .tops .tb {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops .tb {
   height: 12px;
   background: var(--accent-fill);
   border: 1.5px solid var(--line);
   display: block;
 }
-:root[data-ui="punk"] #sheet .tops b {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops b {
   font: 800 15px / 1 var(--font-display);
   font-stretch: 70%;
   text-align: right;
 }
-:root[data-ui="punk"] #sheet .tops i {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops i {
   font-style: normal;
   color: var(--muted);
   font-size: 11px;
   text-align: right;
 }
-:root[data-ui="punk"] #sheet .tops-head {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head {
   display: grid;
   grid-template-columns: 118px 1fr 44px 42px;
   gap: 8px;
   font: 400 10.5px var(--font-text);
   color: var(--muted);
 }
-:root[data-ui="punk"] #sheet .tops-head span:nth-child(3),
-:root[data-ui="punk"] #sheet .tops-head span:nth-child(4) {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head span:nth-child(3),
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head span:nth-child(4) {
   text-align: right;
 }
 
 /* la légende de la carte */
-:root[data-ui="punk"] .mlegend {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 18px;
   bottom: 44px;
@@ -668,106 +678,106 @@
   flex-direction: column;
   gap: 6px;
 }
-:root[data-ui="punk"] .mlegend .lead {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .lead {
   margin: 0;
   font: 400 11.5px / 1.25 var(--font-text);
 }
 /* « l'intercommunalité » is longer than a figure's box: cut at its syllables. */
-:root[data-ui="punk"] #sheet .kf3 em {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 em {
   hyphens: auto;
   overflow-wrap: anywhere;
 }
-:root[data-ui="punk"] .mlegend h4 {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) h4 {
   margin: 0;
   font: 900 14px / 1.05 var(--font-display);
   font-stretch: 70%;
   text-transform: uppercase;
 }
-:root[data-ui="punk"] .mlegend .ramp {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .ramp {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 0;
   border: 1.5px solid var(--line);
 }
-:root[data-ui="punk"] .mlegend .ramp span {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .ramp span {
   height: 14px;
 }
-:root[data-ui="punk"] .mlegend .lab {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .lab {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   font: 400 10.5px / 1.1 var(--font-text);
   color: var(--muted);
 }
-:root[data-ui="punk"] .mlegend .row {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row {
   display: flex;
   align-items: center;
   gap: 6px;
   font: 400 11.5px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] .mlegend .row i {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row i {
   width: 14px;
   height: 14px;
   border: 1.5px solid var(--line);
   display: inline-block;
 }
-:root[data-ui="punk"] .mlegend .row i.h {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row i.h {
   background: repeating-linear-gradient(
     45deg,
     var(--legend-hatch) 0 1.5px,
     var(--legend-hatch-bg) 1.5px 6px
   );
 }
-:root[data-ui="punk"] .mlegend .row i.s {
+.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row i.s {
   background: transparent;
   border: 3px solid var(--map-area-selected);
 }
 @media (max-width: 699px) {
-  :root[data-ui="punk"] .mlegend {
+  .mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     display: none;
   }
-  :root[data-ui="punk"] #sheet .kf3 b {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 b {
     font-size: 22px;
   }
-  :root[data-ui="punk"] #sheet .tops li,
-  :root[data-ui="punk"] #sheet .tops-head {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li,
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head {
     grid-template-columns: 96px 1fr 40px 38px;
   }
 }
 
 /* A fold closed: its body hidden (the board's display:flex would show it). */
-:root[data-ui="punk"] #sheet .acc-body[hidden] {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc-body[hidden] {
   display: none;
 }
 /* The 100 m street (areapunk.ts streetSvg): the board's drawing, its colours on the tokens. */
-:root[data-ui="punk"] #sheet .street100 .road {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .road {
   fill: var(--map-street-none);
   stroke: var(--line);
   stroke-width: 1.5;
 }
-:root[data-ui="punk"] #sheet .street100 .mid {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .mid {
   stroke: #77727d;
   stroke-width: 1.5;
   stroke-dasharray: 10 8;
 }
-:root[data-ui="punk"] #sheet .street100 :is(.on, .cam) {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 :is(.on, .cam) {
   fill: var(--accent-fill);
   stroke: var(--line);
   stroke-width: 1.5;
 }
-:root[data-ui="punk"] #sheet .street100 .cone {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .cone {
   fill: var(--accent-fill);
   fill-opacity: 0.35;
 }
-:root[data-ui="punk"] #sheet .street100 .lens {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .lens {
   fill: #0c0b0d;
 }
-:root[data-ui="punk"] #sheet .street100 .scale {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .scale {
   font: 400 11px var(--font-display);
   fill: currentColor;
   opacity: 0.7;
 }
 /* « Voir ces rues sur la carte » is a button that reads as the board's link. */
-:root[data-ui="punk"] #sheet button.sheet-link.go {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button.sheet-link.go {
   align-self: flex-start;
   background: none;
   border: 0;
@@ -776,31 +786,31 @@
   text-align: left;
 }
 /* The camera sheet's slot of the block: a whole line of its body. */
-:root[data-ui="punk"] #sheet .gap-slot {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot {
   flex: 1 0 100%;
   min-width: 0;
 }
-:root[data-ui="punk"] #sheet .gap-slot:empty {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot:empty {
   display: none;
 }
-:root[data-ui="punk"] #sheet .gap-slot > .gap {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot > .gap {
   margin: 2px 0 6px;
 }
 /* « Où sont-elles ? »: the bar's track as the board's empty cell. */
-:root[data-ui="punk"] #sheet .tops li > span {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li > span {
   display: block;
   min-width: 0;
 }
 /* What is touched (RGAA 10.x, the repository's 44 px rule; « Écarts à la maquette »): the add
    key, the folds and the doors at 44 px; under a finger, the list's names too. */
-:root[data-ui="punk"] #sheet :is(.cta, .acc, .rdoor) {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.cta, .acc, .rdoor) {
   min-height: 44px;
 }
 @media (pointer: coarse), (max-width: 600px) {
-  :root[data-ui="punk"] #sheet .tops li {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li {
     min-height: 44px;
   }
-  :root[data-ui="punk"] #sheet .tops li a {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li a {
     display: flex;
     align-items: center;
     min-height: 44px;
@@ -809,7 +819,7 @@
 
 /* Lyon, Paris, Marseille from a département's list: their arrondissements, each a link to its
    sheet (« Rues à portée : calculées par arrondissement »). */
-:root[data-ui="punk"] #sheet .street .arrs {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .arrs {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -818,14 +828,14 @@
   gap: 4px 12px;
   font: 400 13px / 1.3 var(--font-text);
 }
-:root[data-ui="punk"] #sheet .street .arrs a {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .arrs a {
   color: inherit;
   display: inline-flex;
   align-items: center;
   min-height: 28px;
 }
 @media (pointer: coarse), (max-width: 600px) {
-  :root[data-ui="punk"] #sheet .street .arrs a {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .arrs a {
     min-height: 44px;
     min-width: 44px;
   }

@@ -1,4 +1,4 @@
-// Smoke test of punk's welcome panel (board 28a of « Accueil Surveillance World »:
+// Smoke test of punk's welcome panel (board 28a of « Accueil Surveillance Go »:
 // src/welcome.ts, src/cannon.ts, src/theme/punk/welcome.css and cannon.css), on the
 // production build of the CI extract, the API answering « signed out »: on a first visit
 // the panel over the map, its content there at once (no entrance animation), a dialog
@@ -168,7 +168,7 @@ try {
       "phone first visit: the panel over the map at once, a named modal dialog, the focus inside, the map, ticket and sheet inert, no entrance animation",
       first.open &&
         first.modal === "true" &&
-        first.name === "Bienvenue sur Surveillance World" &&
+        first.name === "Bienvenue sur Surveillance Go" &&
         first.focusInside &&
         first.inert &&
         first.panelMoves === 0 &&

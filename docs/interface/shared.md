@@ -183,8 +183,8 @@ redesign: 3.0 alone… »; DECISIONS 2026-10-07, lot 3.0).
 
 ### 1.3 Surveillance Go: tokens and kit
 
-The theme of the design « Surveillance Go » (2026-12-17), beside punk while the screens move
-to it; nothing imports it yet.
+The theme of the design « Surveillance Go » (2026-12-17): the map page's since the shell
+(1.4); punk stays on the old screens until their lot redraws them.
 
 - **One entry**, `web/src/theme/go/go.css`: `tokens.css`, `fonts.css`, `base.css`,
   `kit.css`, in that order; each screen adds its own rules after them.
@@ -215,6 +215,42 @@ to it; nothing imports it yet.
   `base.css` and `kit.css`, the `:where(.go)` prefix, every animation stopped under reduced
   motion, the faces.
 
+### 1.4 Surveillance Go: the shell, the router, the registry
+
+- **The page** is `html[data-ui="go"]` (`main.ts` initTheme("go"), before the stickers and the
+  map's style). Punk's rules apply inside any element marked `data-ui="punk"`
+  (`theme/punk/*`: `:root[data-ui="punk"] X` became `X:is([data-ui="punk"], [data-ui="punk"]
+  *):is(:root, *)`, the same specificity): `#sheet`, `#filters`, `#estimate` in `index.html`,
+  and what the old modules append to the body (`go/legacy/scope.ts`). `/revue` keeps
+  `data-ui="punk"` on its root. The page's gestures (`touch-action`) are `style.css`'s.
+- **The shell** (`go/shell.ts`, `shell.html` rendered by `go/dc.ts`, `shell.css`; root
+  `#go.go.v3`, hooks `data-go="shell.*"`): the top bar `.osd3` (the blinking logo, the name
+  from `app.name` alone, search — disabled until its screen —, « filtres », « ? », the
+  register's door with the index, the mode, the account; on a phone the logo and « ⋯ », whose
+  menu lists the same plus « pages légales »), the map's `.mctl` (+, −, 3D through
+  `go/map3d.ts`; the phone's « 3D » alone), `.madd#fabs` (« me localiser », the
+  participation's « + ajouter »), the attribution `.attr` (the build's day, IGN, Protomaps,
+  OpenStreetMap ODbL, « pages légales → »), the legend's frame `.feed.legb` (its title, the
+  Standard / Prudent switch, its body a slot), the vignette `.map-vignette`. Its hosts: the
+  500 px panel `aside.pan` (on a phone the sheet, `bottomsheet.ts`'s gestures under the bar),
+  `side`, `window`, `page` (under the bar, the rest inert), `modal` (`.o3dim`, focus kept
+  inside and given back, the rest inert); Escape and ✕ close the top one.
+- **The router** (`go/router.ts`): query parameters only, each screen one step of the history
+  (`history.state.go.depth`); Back closes it, ✕ steps back when the screen was opened in the
+  page, otherwise replaces the address by its parent's; a deep link mounts its screen at
+  start. Screen parameters are cleared when another screen opens; state parameters (`est`,
+  `f`, `op`, `mode`, `debug`, `osm`, `osm_why`) stay. While the register holds the address
+  (url.ts aside) the router writes the map's aside; a `/registre` path is the register's.
+- **The registry** (`go/views.ts`): one route per line, in precedence order — `connexion`,
+  `motdepasse` (`?compte=`), `legal` (`?page=`), `projet`, `recherche` (`?q=`), `classement`,
+  `profil`, `compte.droits|reglages|badges|noms`, `compte`, `filtres`, `camera` (`?cam=`,
+  `onglet`), `commune` (`?insee=`), `departement` (`?dep=`). A route without a module yet
+  opens nothing. A screen exports `mount(host, params, ctx)` → `{ update?, unmount }`.
+- **Legacy adapters** (`go/legacy/*.ts`): until its lot, each old screen is mounted by its
+  route in its punk skin, at its old place (`#sheet`, `#filters`, the welcome and legal
+  dialogs); its own close closes the route. Tests: `web/tests/go-router.test.ts`; benches
+  `smoke-shell.mjs`, `smoke-zoom.mjs` (every route of the registry on a phone).
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### All screens
@@ -238,3 +274,6 @@ to it; nothing imports it yet.
 | The streets nobody films drawn as 20a's white roads with an ink border | from z14 solid grey lines (« Non filmé » in the legend) | DECISIONS 2026-09-30 « Streets z12-14 colour only what is filmed… » (unfilmed segments are grey lines from z14); 2026-10-06 « Punk dark street levels… » (what yields is the unfilmed grey, 3:1 on the earth) |
 | Fonts loaded from a font service | self-hosted Latin subsets of Archivo and Special Elite | CLAUDE.md (no third-party runtime service); DECISIONS 2026-10-05 « Punk fonts, self-hosted latin subsets… » |
 | Surveillance Go: → ↔ ↗ ▾ ▸ ✕ and the box characters drawn by the system's face (the boards' JetBrains Mono lacks them), ‹ › − by JetBrains Mono (their VT323 lacks them) | JetBrains Mono's own glyphs, VT323's own ‹ › − | the boards' embedded fonts are cut to a smaller set than the characters they show; the fonts are cut to every character the boards show (`web/scripts/fonts.sh`) |
+| Surveillance Go: the phone's « ⋯ » menu (no board draws it open) | the kit's frame (`.feed`, its corners) under the bar at the right, one `.bk` per line: chercher, filtres, mon compte, le projet, thème, pages légales | the boards draw the button, not its menu: the kit's vocabulary rather than a new component (CLAUDE.md, redesign) |
+| Surveillance Go: every screen in the boards' skin | the screens not yet redrawn (camera, commune, département, account, leaderboard, sign-in, filters' machine, welcome, legal pages) in their punk skin, at their old place, mounted by their route (`go/legacy/*.ts`) | one lot per family of screens (the redesign's plan); each lot deletes its adapter |
+| Surveillance Go: the attribution line hidden on a phone | shown at the bottom, on several lines when it must | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-10-09) |

@@ -2139,7 +2139,7 @@ try {
     // asked (all around), a height; sent with dome_count 3, then with « Je ne sais pas »
     // (no dome_count). The second send's answer says what the API says to someone who
     // publishes on OSM (`osm: "kept"`, added here to the real API's answer, as
-    // smoke-score.mjs adds `will_publish`): the scene says it stays on Surveillance World.
+    // smoke-score.mjs adds `will_publish`): the scene says it stays on Surveillance Go.
     {
       const before = (await adds()).map((c) => c.uuid);
       const multiAdd = async (at, count) => {
@@ -2229,7 +2229,7 @@ try {
           shapeSent?.answer === "multidome" &&
           !("dome_count" in shapeSent) &&
           keptLine ===
-            "Sans le nombre de boules, cette réponse reste sur Surveillance World : elle ne sera pas publiée sur OpenStreetMap.",
+            "Sans le nombre de boules, cette réponse reste sur Surveillance Go : elle ne sera pas publiée sur OpenStreetMap.",
         JSON.stringify({ dunno, shapeSent, keptLine }),
       );
     }

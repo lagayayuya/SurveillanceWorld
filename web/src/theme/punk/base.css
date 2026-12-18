@@ -3,7 +3,7 @@
 
 /* Less motion asked for: nothing moves (the sheet jumps to its height). */
 @media (prefers-reduced-motion: reduce) {
-  :root[data-ui="punk"] {
+  [data-ui="punk"]:is(:root, *) {
     --dur-sheet: 0s;
   }
 }
@@ -14,67 +14,44 @@
    (lot M, 2026-10-17). A browser without `dvh` drops the line and keeps style.css's 100 %,
    not `100vh`, which an older Safari takes as the screen with its toolbar hidden (the
    bottom under the toolbar). */
-:root[data-ui="punk"] body {
+body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   height: 100dvh;
 }
 
 /* Focus: a dashed outline, as the mockup's accessible sheet (7b), on every control. */
-:root[data-ui="punk"] :focus-visible {
+:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline: 3px dashed var(--focus);
   outline-offset: 3px;
 }
 /* A heading the code focuses to say where the page is (tabindex -1: « Compte » back from
    OpenStreetMap, the browser counting a focus at load as visible): no frame, as the mockup
    (28a). Tab never reaches it, so no keyboard focus is hidden. */
-:root[data-ui="punk"] :is(h1, h2, h3)[tabindex="-1"]:focus-visible {
+:is(h1, h2, h3)[tabindex="-1"]:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline: none;
 }
 
 /* MapLibre's own controls (attribution, zoom buttons) in the theme's paper and ink. */
-:root[data-ui="punk"] .maplibregl-ctrl.maplibregl-ctrl-attrib {
+.maplibregl-ctrl.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--bg);
   color: var(--fg);
 }
-:root[data-ui="punk"] .maplibregl-ctrl-attrib a {
+.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a {
   color: var(--fg);
 }
-:root[data-ui="punk"] .maplibregl-ctrl-group {
+.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--bg);
   border: var(--border-w) solid var(--line);
   border-radius: 0;
   box-shadow: var(--shadow-fab);
 }
-:root[data-ui="punk"] .maplibregl-ctrl-group button + button {
+.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button + button {
   border-top: var(--border-w) solid var(--line);
 }
-:root[data-ui="punk"][data-mode="dark"] .maplibregl-ctrl-icon {
+.maplibregl-ctrl-icon:is([data-ui="punk"], [data-ui="punk"] *):is(
+  [data-mode="dark"],
+  [data-mode="dark"] *
+):is(:root, *) {
   filter: invert(1);
 }
 
-/* No zoom of the page (the author's requests of 2026-10-11, point 7, and 2026-10-23,
-   « Zoom bloqué »; gestures.ts cancels WebKit's gesture events the same way): a finger
-   scrolls and taps, two fingers or a double tap never zoom the page; the map keeps its own
-   zoom (MapLibre's canvas says `none`, its own rule wins). On every element, not on a list
-   of panels: the welcome and the legal pages were not in the list, and WebKit starts the
-   chain afresh at each scroll container (StyleAdjuster.cpp computeUsedTouchAction: an
-   `overflow` auto or scroll resets it to `auto`), so a pinch on a sheet's scrolling paper
-   zoomed an iPhone's page although the sheet said `pan-x pan-y`. `pan-x pan-y`, not
-   `manipulation`, which is « pan-x pan-y pinch-zoom » (MDN, touch-action). No specificity
-   (:where): a part that says less (`pan-y`, `none`: a phone sheet's head) and MapLibre's
-   canvas keep their own. Safari's text size (« aA ») and the system's are settings, not
-   gestures: untouched (no `maximum-scale`, no `user-scalable`, no
-   `-webkit-text-size-adjust`). */
-:root[data-ui="punk"],
-:where(:root[data-ui="punk"]) * {
-  touch-action: pan-x pan-y;
-}
-/* The page zoomed all the same (an iPhone's zoom on a field, a browser that forces the
-   zoom; gestures.ts sets the mark while visualViewport.scale is over 1): the browser's
-   gestures come back everywhere but on the map, so that two fingers or a double tap zoom
-   it back out. Chromium declines to zoom on a field for that reason (« decide not to zoom
-   in if the user won't be able to zoom out », web_frame_widget_impl.cc); WebKit does not
-   ask. */
-:root[data-ui="punk"][data-page-zoomed],
-:where(:root[data-ui="punk"][data-page-zoomed]) * {
-  touch-action: auto;
-}
+/* The page's gestures (touch-action) are the site's, whatever the theme: style.css. */

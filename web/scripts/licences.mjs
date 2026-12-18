@@ -111,7 +111,8 @@ const RULE = "=".repeat(78);
  * mark: a browser then reads it as UTF-8 whatever charset the server's header gives (or
  * none), its French and its authors' names intact. */
 export function notices(packages, words) {
-  const parts = [words["legal.licences.head"], ""];
+  // The site's name, one key (app.name), as i18n.ts t() fills it.
+  const parts = [words["legal.licences.head"].replaceAll("{app}", words["app.name"]), ""];
   const names = [...packages.keys()].sort();
   parts.push(words["legal.licences.code"], "");
   for (const name of names) {

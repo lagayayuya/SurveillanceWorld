@@ -116,6 +116,12 @@ images and basemap read it when they are built, punk's map unchanged.
 - In a view, `stickerSvg(kind, { size, variant })` gives a camera's sticker as inline SVG in
   the map's tokens. 3D: `go/map3d.ts` setMap3d tilts the map 60° and raises the basemap's
   buildings with a known height (z15 +), in `--surface`.
+- Since the shell (shared.md 1.4) the page is go's: the open camera shows its three tags at
+  once (`filters.ts` labelFilter); « + », « − » and « 3D » are the shell's `.mctl` (MapLibre's
+  zoom buttons and attribution control gone; the credit is the shell's `.attr`); the map's
+  vignette (`--map-vignette`, a radial gradient over the map, under the shell's parts) is the
+  shell's `.map-vignette`; the framing (`main.ts` freePadding) starts under the top bar, and
+  the labels keep clear of every part marked `data-go-obstacle`.
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 
@@ -163,7 +169,6 @@ images and basemap read it when they are built, punk's map unchanged.
 | The fields' grounds see through (`--cam` at 0.10, 0.28, 0.55), the plan under them | the same colours made opaque over the page's ground; the buildings and roads drawn again above the fields | DECISIONS 2026-10-08, « One palette… » (each point shows its highest level, never a sum of cameras); the buildings lifted as punk's (2026-10-08) |
 | The dots of a 10, 7 and 5 px tile | détecte and the other fields a dot every 8 px (16 px tile), reconnaît two in 8 px, identifie one every 4 px | a style pattern's tile is a power of two (MapLibre: seamless patterns) |
 | The fields' outlines: 3.5 px around the open camera's three levels, 3 px around the others | the open camera's as drawn; the others' 3 px seen (a 6 px line, its inner half under their fill), dashes of 9 every 6 px, half-dots every 12 | the union's edge only, never each camera's outline inside a field (DECISIONS 2026-10-08) |
-| The three tags at once (« IDENTIFIE 6 M », « RECONNAÎT 12 M », « DÉTECTE 56 M ») | the level the sheet chooses, alone, 31 px right of its vertex (clear of the open camera's frame) | open: `filters.ts` labelFilter shows one level (punk's DECISIONS 2026-10-08, « Punk focus… »), to change with the shell's lot |
 | The light iris `#007a38` in the stickers | `--cam` (#006830) | the design rules' green replaces it; one green for the camera |
 | The communes' light classes 4 and 5 (#2f9d55, #22a052) | as drawn | none: both are as dark (1.03:1), class 5 told apart by its hue only; asked of the design |
 | The country: France's départements alone on the page's ground | the basemap around them: neighbours, the sea, cities' names | real data: the basemap covers Europe; the map has no mask outside France |

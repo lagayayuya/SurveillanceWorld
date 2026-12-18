@@ -419,7 +419,7 @@ try {
     );
     check(
       "the head: og:title and description from the catalogue, twitter:card summary_large_image, fr_FR; no og:url nor og:image without a host (the gate's build); the L3 icons, the manifest and the A2 preview (/og.jpg, under 300 KB) served",
-      head.title === "Surveillance World — la carte des caméras en France" &&
+      head.title === "Surveillance Go — la carte des caméras en France" &&
         head.card === "summary_large_image" &&
         head.locale === "fr_FR" &&
         head.url === null &&
@@ -433,7 +433,7 @@ try {
         /^image\/jpeg/.test(og.headers.get("content-type") ?? "") &&
         ogBytes < 300_000 &&
         manifest.status === 200 &&
-        app?.name === "Surveillance World" &&
+        app?.name === "Surveillance Go" &&
         app?.icons?.length === 2,
       JSON.stringify(head),
     );
@@ -516,7 +516,7 @@ try {
       const head = await tab.evaluate(() => document.body.innerText.split("\n")[0]);
       check(
         "/licences.txt opened in a tab: its French intact",
-        head.startsWith("Surveillance World — les avis de licence") &&
+        head.startsWith("Surveillance Go — les avis de licence") &&
           head.includes("«\u00a0Sources et licences\u00a0»"),
         head,
       );
@@ -526,7 +526,7 @@ try {
     const after = await legal(page);
     check(
       "Escape closes it: the address without ?page=, the document's title back",
-      !after.open && !after.search.includes("page=") && after.doc === "Surveillance World",
+      !after.open && !after.search.includes("page=") && after.doc === "Surveillance Go",
       JSON.stringify({ search: after.search, doc: after.doc }),
     );
     check("legal pages: no page error", errors.length === 0, errors.join(" | "));

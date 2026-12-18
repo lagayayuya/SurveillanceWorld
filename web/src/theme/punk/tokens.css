@@ -1,9 +1,9 @@
-/* The punk theme's tokens, light then dark (:root[data-ui="punk"], then [data-mode="dark"]):
+/* The punk theme's tokens, light then dark (on any element marked data-ui="punk", then under [data-mode="dark"]):
    every token the styles read (style.css, review/review.css, theme/punk/*.css). Text colours
    meet 4.5:1 and graphics 3:1 on their backgrounds in both modes (web/tests/theme.test.ts,
    which reads this file). */
 
-:root[data-ui="punk"] {
+[data-ui="punk"]:is(:root, *) {
   color-scheme: light;
   /* Special Elite has one weight: no faked bold. */
   font-synthesis: none;
@@ -397,7 +397,7 @@
   --reg-serif: #c2006b;
 }
 
-:root[data-ui="punk"][data-mode="dark"] {
+[data-ui="punk"]:is([data-mode="dark"], [data-mode="dark"] *):is(:root, *) {
   color-scheme: dark;
   /* dark paper, cream ink, pink and sky inverted (not the map's ramps: below) */
   --page: #141216;

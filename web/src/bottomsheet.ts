@@ -24,6 +24,8 @@ export class BottomSheet {
   constructor(
     private root: HTMLElement,
     private onSettle: (state: SheetState) => void,
+    /** The top it never rises over (the shell's bar); else the estimate bar's, else 56 px. */
+    private topOf?: () => number,
   ) {
     this.bindDrag();
     // Safari's toolbars change the visible height: re-place the sheet (visualViewport).
@@ -64,7 +66,9 @@ export class BottomSheet {
   private get max(): number {
     const vh = visibleHeight();
     const top =
-      this.root.parentElement?.querySelector("#estimate")?.getBoundingClientRect().bottom ?? 56;
+      this.topOf?.() ??
+      this.root.parentElement?.querySelector("#estimate")?.getBoundingClientRect().bottom ??
+      56;
     // Over a keyboard: from the visible part's bottom up to its top (or the bar).
     const shown = this.lift ? (window.visualViewport?.offsetTop ?? 0) : 0;
     const room = vh + shown - this.gap - Math.max(top, shown) - 8;

@@ -1,0 +1,40 @@
+<div class="osd3" role="banner" data-go="shell.bar" data-go-obstacle="">
+<a class="brand" href="/" aria-label="{{t.home}}" onclick="{{home}}" data-go="shell.home">
+<span class="lgo" aria-hidden="true"><img src="{{logo.on}}" width="20" height="26" alt=""><img class="off" src="{{logo.off}}" width="20" height="26" alt=""></span>{{name.first}}<b>{{name.last}}</b>
+</a>
+<span class="r3">
+<button class="ib" type="button" aria-label="{{t.search}}" aria-disabled="{{searchOff}}" onclick="{{search}}" data-go="shell.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5.5 5.5"></path></svg></button>
+<button class="ib lab" id="fab-filters" type="button" aria-expanded="{{filtersOpen}}" aria-controls="filters" onclick="{{filters}}" data-go="shell.filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path><circle cx="9" cy="7" r="2"></circle><circle cx="15" cy="12" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg><span>{{t.filters}}</span></button>
+<button class="ib" type="button" aria-haspopup="dialog" aria-label="{{t.about}}" onclick="{{about}}" data-go="shell.about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9M12 16.6v.2"></path></svg></button>
+<sc-if value="{{index}}"><a class="ib lab" href="/registre/" data-go="shell.register"><span>{{t.register}}</span></a></sc-if>
+<button class="ib" id="mode-toggle" type="button" aria-label="{{modeLabel}}" data-mode="{{mode}}" onclick="{{toggleMode}}" data-go="shell.mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 0 0 16z" class="fillc"></path></svg></button>
+<button class="ib" type="button" aria-label="{{t.account}}" onclick="{{account}}" data-go="shell.account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c.9-3.9 3.7-6 7-6s6.1 2.1 7 6"></path></svg></button>
+<button class="mn9" type="button" aria-label="{{t.menu}}" aria-expanded="{{menuOpen}}" aria-controls="go-menu" onclick="{{menu}}" data-go="shell.menu"><span aria-hidden="true">⋯</span></button>
+</span>
+</div>
+<nav class="feed go-menu" id="go-menu" aria-label="{{t.menuLabel}}" hidden="{{menuClosed}}" data-go="shell.menu-list">
+<i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i>
+<ul class="tl">
+<sc-for list="{{menuItems}}" as="m"><li><button class="bk" type="button" onclick="{{m.pick}}" aria-label="{{m.label}}" data-go="{{m.hook}}">{{m.text}}</button></li></sc-for>
+<sc-if value="{{index}}"><li><a class="bk" href="/registre/" data-go="shell.menu.register">{{t.register}}</a></li></sc-if>
+</ul>
+</nav>
+<div class="map-vignette" aria-hidden="true" data-go="shell.vignette"></div>
+<div class="mctl" role="group" aria-label="{{t.controls}}" data-go="shell.controls" data-go-obstacle="">
+<button type="button" aria-label="{{t.zoomIn}}" onclick="{{zoomIn}}" data-go="shell.zoom-in">+</button>
+<button type="button" aria-label="{{t.zoomOut}}" onclick="{{zoomOut}}" data-go="shell.zoom-out">−</button>
+<button class="{{map3dClass}}" type="button" aria-pressed="{{map3d}}" onclick="{{toggle3d}}" data-go="shell.3d">3D</button>
+</div>
+<div class="madd" id="fabs" data-go="shell.madd" data-go-obstacle="" data-dc-keep=""></div>
+<p class="attr" data-go="shell.attribution" data-go-obstacle="">{{attribution}} · <a href="{{legalHref}}" onclick="{{legal}}">{{t.legal}}</a></p>
+<section class="feed legb" aria-label="{{t.legend}}" hidden="{{legendHidden}}" data-go="shell.legend" data-go-obstacle="">
+<i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i>
+<div class="fh"><span data-go="shell.legend-title">{{legendTitle}}</span><span class="seg sm" role="group" aria-label="{{t.hypothesis}}"><sc-for list="{{estimates}}" as="e"><button class="{{e.cls}}" type="button" aria-pressed="{{e.on}}" onclick="{{e.pick}}" data-go="shell.estimate">{{e.label}}</button></sc-for></span></div>
+<div class="fb" data-go="shell.legend-body" data-dc-keep=""></div>
+</section>
+<div class="go-side" hidden="" data-go="shell.side" data-dc-keep=""></div>
+<div class="go-window" hidden="" data-go="shell.window" data-dc-keep=""></div>
+<aside class="pan go-panel" hidden="" data-go="shell.panel" data-dc-keep=""></aside>
+<div class="go-page" hidden="" data-go="shell.page" data-dc-keep=""></div>
+<div class="o3dim go-dim" hidden="" data-go="shell.dim" data-dc-keep=""></div>
+<div class="go-modal" hidden="" data-go="shell.modal" data-dc-keep=""></div>

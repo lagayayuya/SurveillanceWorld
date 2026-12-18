@@ -128,7 +128,7 @@ async function openFilters(k, target) {
 /** The street view without a sheet: on a wide screen the open sheet covers the floating
  * buttons. */
 const street = (k) => k.open(hash(STREET, 16.5));
-const PRUDENT = '#estimate button[aria-pressed="false"]';
+const PRUDENT = '[data-go="shell.estimate"][aria-pressed="false"]';
 
 /** Offline once the page and its tiles are in (no service worker: a page cannot load
  * offline). */
@@ -679,7 +679,7 @@ const SESSION_401 = (r) =>
 const PRIVILEGED_401 = (r) =>
   r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"privileged"}' });
 
-/** Punk signed out, the map at the street level: the ticket's account square. */
+/** Signed out, the map at the street level: the top bar's account button. */
 async function signedOutMap(k) {
   await k.page.route("**/api/me", SESSION_401);
   await k.open(hash(STREET, 16.5));
@@ -702,7 +702,7 @@ async function welcome(k) {
 /** « Compte » (25a frame 1), from the square, signed out. */
 async function accountAsk(k) {
   await signedOutMap(k);
-  await k.tap("#account-square");
+  await k.tap('[data-go="shell.account"]');
   await k.page.waitForSelector('#sheet [data-account="ask"]');
   await k.page.waitForTimeout(800);
 }
@@ -806,13 +806,13 @@ export const STATES = [
     id: "filters-street-active",
     run: (k) => openFilters(k, `?op=zzz${hash(STREET, 13.2)}`),
   },
-  // Punk, a phone: the credit unfolded from its « ⓘ ».
+  // Surveillance Go, a phone: the top bar's « ⋯ » menu open (go/shell.ts).
   {
-    id: "map-attribution-open",
+    id: "shell-menu-open",
     devices: ["phone"],
     async run(k) {
       await street(k);
-      await k.tap("#attrib-toggle");
+      await k.tap('[data-go="shell.menu"]');
       await k.page.waitForTimeout(300);
     },
   },
@@ -973,7 +973,7 @@ export const STATES = [
     id: "button-estimate-focus",
     async run(k) {
       await street(k);
-      await k.keyFocus("#estimate button");
+      await k.keyFocus('[data-go="shell.estimate"]');
     },
   },
   {
@@ -1015,12 +1015,11 @@ export const STATES = [
   { id: "filters-z13", run: (k) => openFilters(k, "#13.2/48.8965/2.2385") },
   { id: "filters-z14", run: (k) => openFilters(k, "#14.50/48.8977/2.2377") },
   { id: "filters-z16", run: (k) => openFilters(k, hash(STREET, 16.5)) },
-  // Punk: « Légende ↑ » prints the legend on the ticket (20a, 18a), on both screens.
+  // The machine's legend, in the shell's legend frame (go/shell.ts) until the filters' lot.
   {
     id: "filters-ticket-legend",
     async run(k) {
       await openFilters(k, hash(STREET, 16.5));
-      await k.tap("#filters .legend-key");
       await k.page.waitForTimeout(600);
     },
   },
@@ -1028,7 +1027,6 @@ export const STATES = [
     id: "filters-ticket-legend-areas",
     async run(k) {
       await openFilters(k, "#10.30/48.895/2.23");
-      await k.tap("#filters .legend-key");
       await k.page.waitForTimeout(600);
     },
   },
@@ -1036,9 +1034,7 @@ export const STATES = [
     id: "filters-legend-calc",
     async run(k) {
       await openFilters(k, hash(STREET, 16.5));
-      await k.tap("#filters .legend-key");
-      await k.page.waitForTimeout(600);
-      await k.tap("#ticket .legend-calc");
+      await k.tap("#legend-calc");
       await k.page.waitForTimeout(400);
     },
   },

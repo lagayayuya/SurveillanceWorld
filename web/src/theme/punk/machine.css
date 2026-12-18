@@ -7,7 +7,7 @@
    300 ms (20a's took 1.7 s: DECISIONS 2026-10-06, « Animations: at most 400 ms… »), its
    keys usable from the first frame; nothing moves under reduced motion. */
 
-:root[data-ui="punk"] .sr {
+.sr:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -20,7 +20,7 @@
 }
 
 /* --- the case ----------------------------------------------------------------------- */
-:root[data-ui="punk"] #filters.machine {
+#filters.machine:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 18px;
   top: var(--machine-top, 60px);
@@ -38,26 +38,26 @@
   z-index: 4;
   visibility: hidden;
 }
-:root[data-ui="punk"] body.machine-open #filters.machine {
+body.machine-open #filters.machine:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   visibility: visible;
 }
-:root[data-ui="punk"] .machine-frame {
+.machine-frame:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   inset: 0;
 }
-:root[data-ui="punk"] .machine-case {
+.machine-case:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   inset: 0;
   filter: var(--machine-drop);
   pointer-events: none;
 }
-:root[data-ui="punk"] .case-body {
+.case-body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   inset: 26px 0 12px;
   border-radius: 16px;
   background: var(--line);
 }
-:root[data-ui="punk"] .case-handle {
+.case-handle:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 22px;
   right: 38px;
@@ -66,7 +66,7 @@
   border-radius: 6px;
   background: var(--line);
 }
-:root[data-ui="punk"] .case-handle span {
+.case-handle:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) span {
   position: absolute;
   left: 14px;
   right: 14px;
@@ -74,7 +74,7 @@
   height: 2px;
   background: var(--machine-paper);
 }
-:root[data-ui="punk"] .case-tray {
+.case-tray:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 12px;
   right: 12px;
@@ -88,20 +88,20 @@
   justify-content: center;
   gap: 14px;
 }
-:root[data-ui="punk"] .case-tray span:first-child {
+.case-tray:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) span:first-child {
   width: 70px;
   height: 8px;
   border-radius: 4px;
   background: var(--machine-paper);
 }
-:root[data-ui="punk"] .case-tray span:last-child {
+.case-tray:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) span:last-child {
   width: 8px;
   height: 8px;
   box-sizing: border-box;
   border-radius: 50%;
   border: 2px solid var(--machine-paper);
 }
-:root[data-ui="punk"] .case-foot {
+.case-foot:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   bottom: 0;
   width: 40px;
@@ -109,20 +109,20 @@
   border-radius: 0 0 5px 5px;
   background: var(--line);
 }
-:root[data-ui="punk"] .case-foot.left {
+.case-foot.left:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   left: 30px;
 }
-:root[data-ui="punk"] .case-foot.right {
+.case-foot.right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   right: 30px;
 }
-:root[data-ui="punk"] .case-crank {
+.case-crank:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   right: -1px;
   top: 160px;
   width: 0;
   height: 0;
 }
-:root[data-ui="punk"] .crank-arm {
+.crank-arm:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: -3px;
   bottom: 0;
@@ -131,7 +131,7 @@
   background: var(--line);
   transform-origin: 50% 100%;
 }
-:root[data-ui="punk"] .crank-arm span {
+.crank-arm:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) span {
   position: absolute;
   left: -7px;
   top: -10px;
@@ -142,7 +142,7 @@
   border: 2.5px solid var(--line);
   background: var(--accent-fill);
 }
-:root[data-ui="punk"] .crank-hub {
+.crank-hub:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: -14px;
   top: -14px;
@@ -151,7 +151,7 @@
   border-radius: 50%;
   background: var(--line);
 }
-:root[data-ui="punk"] .crank-pin {
+.crank-pin:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: -4px;
   top: -4px;
@@ -160,7 +160,7 @@
   border-radius: 50%;
   background: var(--machine-paper);
 }
-:root[data-ui="punk"] .screw {
+.screw:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   width: 8px;
   height: 8px;
@@ -169,25 +169,25 @@
     linear-gradient(45deg, transparent 38%, var(--line) 38%, var(--line) 62%, transparent 62%),
     var(--machine-paper);
 }
-:root[data-ui="punk"] .screw.tl {
+.screw.tl:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   left: 3px;
   top: 31px;
 }
-:root[data-ui="punk"] .screw.tr {
+.screw.tr:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   right: 3px;
   top: 31px;
 }
-:root[data-ui="punk"] .screw.bl {
+.screw.bl:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   left: 3px;
   bottom: 56px;
 }
-:root[data-ui="punk"] .screw.br {
+.screw.br:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   right: 3px;
   bottom: 56px;
 }
 
 /* --- its paper -------------------------------------------------------------------- */
-:root[data-ui="punk"] .machine-paper {
+.machine-paper:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   inset: 38px 12px 56px;
   display: flex;
@@ -199,7 +199,7 @@
     var(--machine-paper);
   color: var(--fg);
 }
-:root[data-ui="punk"] .machine-head {
+.machine-head:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   flex: none;
   display: flex;
@@ -207,41 +207,41 @@
   gap: 8px;
   padding: 14px 14px 10px;
 }
-:root[data-ui="punk"] .machine-title {
+.machine-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   margin: 0;
   font: inherit;
 }
 /* 17a's cut-out letters: one piece of paper each, in turn ink, pink, light blue, paper,
    a pink italic, ink, pink. */
-:root[data-ui="punk"] .cut {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   gap: 1px;
   white-space: nowrap;
 }
-:root[data-ui="punk"] .cut span {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) span {
   display: inline-flex;
   padding: 2px 4px 1px;
   line-height: 1;
 }
-:root[data-ui="punk"] .cut :is(.cut-0, .cut-5) {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.cut-0, .cut-5) {
   background: var(--line);
   color: var(--machine-paper);
   font: 800 31px / 1 var(--font-display);
   font-stretch: 62%;
 }
-:root[data-ui="punk"] .cut :is(.cut-1, .cut-6) {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.cut-1, .cut-6) {
   background: var(--accent-fill);
   color: var(--on-accent);
   font: 900 25px / 1 var(--font-display);
   font-stretch: 100%;
 }
-:root[data-ui="punk"] .cut .cut-2 {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-2 {
   background: var(--paper-blue);
   color: var(--on-tag);
   font: 400 28px / 1 var(--font-text);
 }
-:root[data-ui="punk"] .cut .cut-3 {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-3 {
   background: var(--machine-paper);
   border: 1.5px solid var(--line);
   color: var(--fg);
@@ -249,14 +249,14 @@
     700 27px / 1 system-ui,
     sans-serif;
 }
-:root[data-ui="punk"] .cut .cut-4 {
+.cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-4 {
   color: var(--accent);
   font:
     italic 700 32px / 1 Georgia,
     serif;
 }
 /* « Légende ↑ / Ranger ↓ »: 20a's yellow key, sunk while the legend is out. */
-:root[data-ui="punk"] .legend-key {
+.legend-key:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   flex: none;
   margin: 2px 0 0;
@@ -277,16 +277,16 @@
   cursor: pointer;
   box-shadow: var(--key-shadow-mid);
 }
-:root[data-ui="punk"] .legend-key[aria-expanded="true"] {
+.legend-key[aria-expanded="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   box-shadow: none;
 }
-:root[data-ui="punk"] .machine-rule {
+.machine-rule:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
   height: 3px;
   margin: 0 10px;
   background: var(--line);
 }
-:root[data-ui="punk"] .machine-body {
+.machine-body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -302,7 +302,7 @@
 }
 
 /* --- the counter: drums, its sentence, « Tout réafficher » ------------------------------ */
-:root[data-ui="punk"] .counter {
+.counter:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -311,19 +311,19 @@
   color: var(--machine-paper);
   box-shadow: var(--shadow-pink);
 }
-:root[data-ui="punk"] .drums {
+.drums:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
   display: flex;
   gap: 4px;
 }
-:root[data-ui="punk"] .drum {
+.drum:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   width: 30px;
   height: 44px;
   overflow: hidden;
   background: var(--machine-paper);
 }
-:root[data-ui="punk"] .drum-roll {
+.drum-roll:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 0;
   right: 0;
@@ -331,7 +331,7 @@
   display: flex;
   flex-direction: column;
 }
-:root[data-ui="punk"] .drum-roll span {
+.drum-roll:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) span {
   height: 42px;
   display: flex;
   align-items: center;
@@ -340,7 +340,7 @@
   font: 900 34px / 1 var(--font-display);
   font-stretch: 68%;
 }
-:root[data-ui="punk"] .counter-text {
+.counter-text:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   margin: 0;
   display: flex;
@@ -348,7 +348,7 @@
   gap: 2px;
   font: 400 13.5px / 1.2 var(--font-text);
 }
-:root[data-ui="punk"] .reset {
+.reset:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   overflow: visible;
   appearance: none;
@@ -364,11 +364,11 @@
   box-shadow: var(--shadow-pink);
   cursor: pointer;
 }
-:root[data-ui="punk"] .reset[aria-disabled="true"] {
+.reset[aria-disabled="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   opacity: 0.55;
   cursor: default;
 }
-:root[data-ui="punk"] .boom-icon {
+.boom-icon:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   display: block;
   width: 34px;
@@ -376,20 +376,20 @@
   margin: auto;
   fill: var(--on-tag);
 }
-:root[data-ui="punk"] .boom-icon .boom-spot {
+.boom-icon:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .boom-spot {
   fill: var(--accent-fill);
 }
 /* « BOUM ! » (20a): a decoration once the filters are reset; none under reduced motion. */
-:root[data-ui="punk"] .boom {
+.boom:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] .streets-count {
+.streets-count:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: -6px 0 0;
   font: 400 12.5px / 1.3 var(--font-text);
 }
 /* « N filtres actifs en vue rue · Tout réafficher » (DECISIONS 2026-10-09), at every zoom:
    a typewriter line on the paper, the reset a link as the ticket's. */
-:root[data-ui="punk"] .street-active {
+.street-active:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   display: flex;
   flex-wrap: wrap;
@@ -397,20 +397,20 @@
   column-gap: 2px;
   font: 400 13px / 1.3 var(--font-text);
 }
-:root[data-ui="punk"] .street-active[hidden] {
+.street-active[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 
 /* --- the sections and their keys ----------------------------------------------------- */
-:root[data-ui="punk"] .machine-section {
+.machine-section:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-:root[data-ui="punk"] .machine-section[hidden] {
+.machine-section[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] .tag-title {
+.tag-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   align-self: flex-start;
   margin: 0;
   padding: 0 6px;
@@ -421,18 +421,18 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-:root[data-ui="punk"] .keys {
+.keys:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   padding: 0 4px 4px 0;
 }
-:root[data-ui="punk"] .keys[hidden] {
+.keys[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 /* A key: its input hidden but focusable, the label drawn as 20a's key. */
 /* Its input over the whole key, invisible: a tap or a click anywhere on the key is on it. */
-:root[data-ui="punk"] #filters .toggle input {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .toggle input {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -442,7 +442,7 @@
   opacity: 0;
   cursor: pointer;
 }
-:root[data-ui="punk"] #filters .key {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key {
   position: relative;
   min-height: 58px;
   box-sizing: border-box;
@@ -459,25 +459,25 @@
   cursor: pointer;
   text-align: left;
 }
-:root[data-ui="punk"] #filters .key.on {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key.on {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--key-shadow-on);
 }
-:root[data-ui="punk"] #filters .key .count {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key .count {
   color: inherit;
   font: 900 26px / 0.95 var(--font-display);
   font-stretch: 68%;
   text-shadow: var(--count-ghost-off);
 }
-:root[data-ui="punk"] #filters .key.on .count {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key.on .count {
   text-shadow: var(--count-ghost-on);
 }
-:root[data-ui="punk"] #filters .key .label {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key .label {
   flex: none;
   font: 400 13px var(--font-text);
 }
-:root[data-ui="punk"] .key-check {
+.key-check:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   right: -8px;
   top: -9px;
@@ -491,27 +491,29 @@
   color: var(--machine-paper);
   opacity: 0;
 }
-:root[data-ui="punk"] .on > .key-check {
+.on:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .key-check {
   opacity: 1;
 }
-:root[data-ui="punk"] .key-check svg {
+.key-check:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) svg {
   width: 12px;
   height: 12px;
 }
 /* The keyboard on a key, a type or a chip: the dashed outline on what is drawn. */
-:root[data-ui="punk"] #filters .toggle:has(input:focus-visible) {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .toggle:has(input:focus-visible) {
   outline: 3px dashed var(--focus);
   outline-offset: 3px;
 }
-:root[data-ui="punk"] #filters .kind:has(input:focus-visible) {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kind:has(input:focus-visible) {
   outline: none;
 }
-:root[data-ui="punk"] #filters .kind:has(input:focus-visible) .kind-disc {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .kind:has(input:focus-visible)
+  .kind-disc {
   outline: 3px dashed var(--focus);
   outline-offset: 3px;
 }
 /* « État de la fiche »: a key with its sample, the sheet's mark as on the map. */
-:root[data-ui="punk"] #filters .key.state {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key.state {
   min-height: 52px;
   flex-direction: row;
   align-items: center;
@@ -520,14 +522,14 @@
   padding: 6px 9px;
   box-shadow: var(--chip-shadow-off);
 }
-:root[data-ui="punk"] #filters .key.state.on {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key.state.on {
   box-shadow: var(--key-shadow-mid);
 }
-:root[data-ui="punk"] #filters .key.state .label {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .key.state .label {
   flex: 1;
   font: 400 13px / 1.15 var(--font-text);
 }
-:root[data-ui="punk"] .state-sample {
+.state-sample:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: none;
   position: relative;
   width: 24px;
@@ -538,13 +540,13 @@
 }
 
 /* --- Type de caméra: round buttons, the stickers, a yellow count label -------------------- */
-:root[data-ui="punk"] .kinds {
+.kinds:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px 6px;
 }
-:root[data-ui="punk"] #filters .kind {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kind {
   position: relative;
   width: 88px;
   min-height: 0;
@@ -556,10 +558,10 @@
   color: var(--fg);
   cursor: pointer;
 }
-:root[data-ui="punk"] #filters .kind[hidden] {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kind[hidden] {
   display: none;
 }
-:root[data-ui="punk"] .kind-disc {
+.kind-disc:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: relative;
   width: 62px;
   height: 62px;
@@ -572,27 +574,27 @@
   align-items: center;
   justify-content: center;
 }
-:root[data-ui="punk"] .on > .kind-disc {
+.on:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .kind-disc {
   background: var(--accent-fill);
   box-shadow: var(--key-shadow-on);
 }
-:root[data-ui="punk"] #filters .kind-disc .sample {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kind-disc .sample {
   width: 46px;
   height: 46px;
   opacity: 0.4;
 }
-:root[data-ui="punk"] #filters .on .kind-disc .sample {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .on .kind-disc .sample {
   opacity: 1;
 }
-:root[data-ui="punk"] #filters .kind .label {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kind .label {
   flex: none;
   font: 800 13px / 1 var(--font-display);
   font-stretch: 72%;
   text-transform: uppercase;
 }
 /* The count label (20a, as « OSM » is cut): yellow, an arrow on its left. */
-:root[data-ui="punk"] #filters :is(.kind, .chip-adv) .count,
-:root[data-ui="punk"] #filters .operator .count:not(:empty) {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.kind, .chip-adv) .count,
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .operator .count:not(:empty) {
   position: absolute;
   right: -3px;
   top: -3px;
@@ -605,12 +607,12 @@
 }
 
 /* --- Plus de filtres: the drawer and its chips ----------------------------------------- */
-:root[data-ui="punk"] #filters .advanced {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .advanced {
   display: flex;
   flex-direction: column;
   padding: 2px 3px 3px 0;
 }
-:root[data-ui="punk"] #filters .advanced summary.more {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .advanced summary.more {
   min-height: 46px;
   display: flex;
   align-items: center;
@@ -625,13 +627,16 @@
   cursor: pointer;
   box-shadow: var(--shadow-pink);
 }
-:root[data-ui="punk"] #filters .advanced summary.more::before {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .advanced summary.more::before {
   content: none;
 }
-:root[data-ui="punk"] #filters .advanced details[open] > summary.more {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .advanced
+  details[open]
+  > summary.more {
   box-shadow: none;
 }
-:root[data-ui="punk"] .drawer {
+.drawer:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -639,21 +644,21 @@
   padding: 12px 2px 4px;
   border-top: 2px dashed var(--line);
 }
-:root[data-ui="punk"] .adv-group {
+.adv-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
-:root[data-ui="punk"] .adv-title {
+.adv-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font: 400 13.5px var(--font-text);
 }
-:root[data-ui="punk"] .chips-row {
+.chips-row:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 7px;
   padding: 6px 4px 2px 0;
 }
-:root[data-ui="punk"] #filters .chip-adv {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv {
   position: relative;
   min-height: 44px;
   box-sizing: border-box;
@@ -667,34 +672,34 @@
   box-shadow: var(--chip-shadow-off);
   cursor: pointer;
 }
-:root[data-ui="punk"] #filters .chip-adv[hidden] {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv[hidden] {
   display: none;
 }
-:root[data-ui="punk"] #filters .chip-adv.on {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv.on {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--chip-shadow-on);
 }
-:root[data-ui="punk"] #filters .chip-adv .label {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv .label {
   flex: none;
   font: 800 15px / 1 var(--font-display);
   font-stretch: 72%;
   text-transform: uppercase;
   white-space: nowrap;
 }
-:root[data-ui="punk"] #filters .chip-adv .count {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv .count {
   right: -10px;
   top: -10px;
   padding: 0 5px 0 9px;
   font-size: 11px;
   line-height: 15px;
 }
-:root[data-ui="punk"] #filters .operator-row {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .operator-row {
   position: relative;
   display: flex;
   min-height: 0;
 }
-:root[data-ui="punk"] #adv-operator {
+#adv-operator:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   flex: 1;
   min-height: 44px;
   box-sizing: border-box;
@@ -705,19 +710,19 @@
   color: var(--fg);
   font: 400 14px var(--font-text);
 }
-:root[data-ui="punk"] #filters .small {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .small {
   margin: 0;
   color: var(--fg);
   font: 400 12.5px / 1.35 var(--font-text);
 }
-:root[data-ui="punk"] .notes {
+.notes:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 /* --- the close button (20a's ×) ------------------------------------------------------ */
-:root[data-ui="punk"] #filters .machine-close {
+#filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .machine-close {
   position: absolute;
   right: -12px;
   top: -2px;
@@ -743,7 +748,7 @@
 /* --- motion: the tilts, the presses, the rise ------------------------------------------- */
 @media (prefers-reduced-motion: no-preference) {
   /* It rises from under the screen in 300 ms on 20a's spring; usable from its first frame. */
-  :root[data-ui="punk"] #filters.machine {
+  #filters.machine:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -0.8deg;
     transform-origin: 0 0;
     translate: 0 110vh;
@@ -752,192 +757,219 @@
       top var(--dur-button) cubic-bezier(0.3, 1.15, 0.5, 1),
       visibility 0s linear var(--dur-button);
   }
-  :root[data-ui="punk"] body.machine-open #filters.machine {
+  body.machine-open #filters.machine:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     translate: 0 0;
     transition:
       translate var(--dur-button) cubic-bezier(0.3, 1.15, 0.5, 1),
       top var(--dur-button) cubic-bezier(0.3, 1.15, 0.5, 1),
       visibility 0s;
   }
-  :root[data-ui="punk"] .crank-arm {
+  .crank-arm:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 35deg;
   }
-  :root[data-ui="punk"] .cut .cut-0 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-0 {
     rotate: -4deg;
   }
-  :root[data-ui="punk"] .cut .cut-1 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-1 {
     rotate: 3deg;
     translate: 0 3px;
   }
-  :root[data-ui="punk"] .cut .cut-2 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-2 {
     rotate: -2deg;
     translate: 0 -2px;
   }
-  :root[data-ui="punk"] .cut .cut-3 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-3 {
     rotate: 5deg;
     translate: 0 1px;
   }
-  :root[data-ui="punk"] .cut .cut-4 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-4 {
     rotate: 2deg;
     translate: 0 2px;
   }
-  :root[data-ui="punk"] .cut .cut-5 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-5 {
     rotate: -5deg;
   }
-  :root[data-ui="punk"] .cut .cut-6 {
+  .cut:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cut-6 {
     rotate: 4deg;
     translate: 0 -1px;
   }
-  :root[data-ui="punk"] .legend-key {
+  .legend-key:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 2deg;
     transition:
       translate var(--dur-button) var(--ease-spring),
       box-shadow var(--dur-press);
   }
-  :root[data-ui="punk"] .legend-key[aria-expanded="true"] {
+  .legend-key[aria-expanded="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] .counter {
+  .counter:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -0.6deg;
   }
-  :root[data-ui="punk"] .drum + .drum {
+  .drum:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) + .drum {
     rotate: 2deg;
   }
-  :root[data-ui="punk"] .drum-roll {
+  .drum-roll:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     transition: top var(--dur-button) cubic-bezier(0.3, 1.35, 0.5, 1);
   }
-  :root[data-ui="punk"] .tag-title {
+  .tag-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -1deg;
   }
-  :root[data-ui="punk"] .machine-section:nth-of-type(2) .tag-title {
+  .machine-section:nth-of-type(2):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tag-title {
     rotate: 1deg;
   }
   /* 20a's keys: released, tilted half the other way and raised on their shadow; pressed,
      sunk 3 px onto it, tilted (press() of the mockup). */
-  :root[data-ui="punk"] #filters :is(.key, .kind-disc, .chip-adv) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.key, .kind-disc, .chip-adv) {
     transition:
       translate var(--dur-button) var(--ease-spring),
       rotate var(--dur-button) var(--ease-spring),
       box-shadow var(--dur-button) var(--ease-spring);
   }
-  :root[data-ui="punk"] #filters .keys .key:nth-child(4n + 1),
-  :root[data-ui="punk"] #filters .keys .key:nth-child(4n + 4) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key:nth-child(4n + 1),
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key:nth-child(4n + 4) {
     rotate: 1deg;
   }
-  :root[data-ui="punk"] #filters .keys .key:nth-child(4n + 2),
-  :root[data-ui="punk"] #filters .keys .key:nth-child(4n + 3) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key:nth-child(4n + 2),
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key:nth-child(4n + 3) {
     rotate: -0.75deg;
   }
-  :root[data-ui="punk"] #filters .keys .key.on:nth-child(4n + 1),
-  :root[data-ui="punk"] #filters .keys .key.on:nth-child(4n + 4) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key.on:nth-child(4n + 1),
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key.on:nth-child(4n + 4) {
     rotate: -2deg;
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] #filters .keys .key.on:nth-child(4n + 2),
-  :root[data-ui="punk"] #filters .keys .key.on:nth-child(4n + 3) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key.on:nth-child(4n + 2),
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .keys .key.on:nth-child(4n + 3) {
     rotate: 1.5deg;
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] #filters .states .key.state:nth-child(1) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .states .key.state:nth-child(1) {
     rotate: 1deg;
   }
-  :root[data-ui="punk"] #filters .states .key.state:nth-child(2) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .states .key.state:nth-child(2) {
     rotate: -1deg;
   }
-  :root[data-ui="punk"] #filters .states .key.state.on:nth-child(1) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .states
+    .key.state.on:nth-child(1) {
     rotate: -1.5deg;
     translate: 0 0;
   }
-  :root[data-ui="punk"] #filters .states .key.state.on:nth-child(2) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .states
+    .key.state.on:nth-child(2) {
     rotate: 2deg;
     translate: 0 0;
   }
-  :root[data-ui="punk"] #filters .kind:nth-child(5n + 1) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind:nth-child(5n + 1)
+    .kind-disc {
     rotate: 2deg;
   }
-  :root[data-ui="punk"] #filters .kind:nth-child(5n + 2) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind:nth-child(5n + 2)
+    .kind-disc {
     rotate: -1.5deg;
   }
-  :root[data-ui="punk"] #filters .kind:nth-child(5n + 3) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind:nth-child(5n + 3)
+    .kind-disc {
     rotate: 1deg;
   }
-  :root[data-ui="punk"] #filters .kind:nth-child(5n + 4) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind:nth-child(5n + 4)
+    .kind-disc {
     rotate: -2deg;
   }
-  :root[data-ui="punk"] #filters .kind:nth-child(5n + 5) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind:nth-child(5n + 5)
+    .kind-disc {
     rotate: 1.5deg;
   }
-  :root[data-ui="punk"] #filters .kind.on .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kind.on .kind-disc {
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] #filters .kind.on:nth-child(5n + 1) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind.on:nth-child(5n + 1)
+    .kind-disc {
     rotate: -4deg;
   }
-  :root[data-ui="punk"] #filters .kind.on:nth-child(5n + 2) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind.on:nth-child(5n + 2)
+    .kind-disc {
     rotate: 3deg;
   }
-  :root[data-ui="punk"] #filters .kind.on:nth-child(5n + 3) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind.on:nth-child(5n + 3)
+    .kind-disc {
     rotate: -2deg;
   }
-  :root[data-ui="punk"] #filters .kind.on:nth-child(5n + 4) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind.on:nth-child(5n + 4)
+    .kind-disc {
     rotate: 4deg;
   }
-  :root[data-ui="punk"] #filters .kind.on:nth-child(5n + 5) .kind-disc {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .kind.on:nth-child(5n + 5)
+    .kind-disc {
     rotate: -3deg;
   }
-  :root[data-ui="punk"] #filters :is(.kind, .chip-adv) .count {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.kind, .chip-adv) .count {
     rotate: -6deg;
   }
-  :root[data-ui="punk"] #filters .chip-adv:nth-child(odd) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv:nth-child(odd) {
     rotate: 1deg;
   }
-  :root[data-ui="punk"] #filters .chip-adv:nth-child(even) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv:nth-child(even) {
     rotate: -1deg;
   }
-  :root[data-ui="punk"] #filters .chip-adv.on:nth-child(odd) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv.on:nth-child(odd) {
     rotate: -2deg;
   }
-  :root[data-ui="punk"] #filters .chip-adv.on:nth-child(even) {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .chip-adv.on:nth-child(even) {
     rotate: 2deg;
   }
-  :root[data-ui="punk"] #filters .advanced summary.more {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .advanced summary.more {
     rotate: -1deg;
     transition:
       translate var(--dur-button) var(--ease-spring),
       box-shadow var(--dur-press);
   }
-  :root[data-ui="punk"] #filters .advanced details[open] > summary.more {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .advanced
+    details[open]
+    > summary.more {
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] #filters .machine-close {
+  #filters:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .machine-close {
     rotate: 6deg;
   }
   /* « Tout réafficher » sinks 3 px when pressed: the norm's press (buttons.css). */
   /* « BOUM ! » (20a): a burst, two rings, the word popping out, 1.1 s, once, blocking
      nothing (DECISIONS 2026-10-06, « Animations… »: a gesture's decoration). */
-  :root[data-ui="punk"] .boom {
+  .boom:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     position: absolute;
     inset: 0;
     display: block;
     pointer-events: none;
     animation: machine-shake 0.35s linear;
   }
-  :root[data-ui="punk"] .boom-burst,
-  :root[data-ui="punk"] .boom-ring {
+  .boom-burst:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+  .boom-ring:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     position: absolute;
     border-radius: 50%;
   }
-  :root[data-ui="punk"] .boom-burst {
+  .boom-burst:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     inset: -4px;
     background: var(--tag);
     animation: machine-burst 0.5s ease-out both;
   }
-  :root[data-ui="punk"] .boom-ring {
+  .boom-ring:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     inset: -2px;
     border: 3px solid var(--accent-fill);
     animation: machine-pulse 0.65s ease-out both;
   }
-  :root[data-ui="punk"] .boom-word {
+  .boom-word:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     position: absolute;
     left: 50%;
     top: -24px;
@@ -951,7 +983,7 @@
     box-shadow: 2px 2px 0 var(--accent-fill);
     animation: machine-pop 1.1s cubic-bezier(0.3, 1.4, 0.5, 1) both;
   }
-  :root[data-ui="punk"] .reset:has(.boom) .boom-icon {
+  .reset:has(.boom):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .boom-icon {
     animation: machine-grow 0.4s cubic-bezier(0.3, 1.4, 0.5, 1) both;
     transform-origin: 50% 85%;
   }
@@ -1043,14 +1075,14 @@
    would run under the machine (322 px from 18 px): it stops above it (the camera list too,
    camlist.css). */
 @media (min-width: 601px) and (max-width: 760px) {
-  :root[data-ui="punk"] #filters.machine {
+  #filters.machine:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     bottom: calc(var(--attrib-h, 0px) + 8px);
   }
 }
 
 /* --- phone (18a): the machine over the whole width, under the ticket's title ------------ */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"] #filters.machine {
+  #filters.machine:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     position: absolute;
     inset: auto;
     left: calc(12px + env(safe-area-inset-left, 0px));
@@ -1064,7 +1096,7 @@
     font-size: 13px;
   }
   /* 16 px: iOS zooms into smaller text fields. */
-  :root[data-ui="punk"] #adv-operator {
+  #adv-operator:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     font-size: 16px;
   }
 }

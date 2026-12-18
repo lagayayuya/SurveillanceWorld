@@ -56,7 +56,7 @@ import {
 import type { MachineView } from "./machine";
 import type { ParticipationMeta } from "./participate";
 import { STREET_FILTER_MIN, StreetFilter } from "./streetfilter";
-import { palette } from "./theme";
+import { palette, ui } from "./theme";
 import { readParam, writeParams } from "./url";
 
 export const OPERATORS = ["pub", "pro", "pri", "unk"] as const;
@@ -146,6 +146,10 @@ export class FilterPanel {
   /** The machine shown. */
   opened = false;
   private est: number;
+  /** The estimate shown (an index in meta.estimates). */
+  get estimate(): number {
+    return this.est;
+  }
   /** Called after the estimate changed (the sheet shows it). */
   onEstimate: () => void = () => {};
   /** Called after "who films" changed below the street level (an area sheet shows it). */
@@ -191,10 +195,15 @@ export class FilterPanel {
 
   /** Show or hide the machine, on every screen. */
   setOpened(opened: boolean): void {
+    const changed = opened !== this.opened;
     this.opened = opened;
     this.skin?.setOpened(opened);
     this.render();
+    if (changed) this.onOpened(opened);
   }
+
+  /** Told when the machine opens or closes, whoever asked (its ×, Escape, the shell's route). */
+  onOpened: (opened: boolean) => void = () => {};
 
   setEstimate(i: number): void {
     this.est = i;
@@ -476,8 +485,10 @@ export class FilterPanel {
   }
 
   /** The chosen level's reach label alone. */
+  /** The focused camera's reach tags: punk's chosen level alone; Surveillance Go's boards
+   * show its three (« IDENTIFIE 6 M », « RECONNAÎT 12 M », « DÉTECTE 56 M »). */
   private labelFilter(): FilterSpecification {
-    return ["==", ["get", "lv"], this.level];
+    return ui() === "go" ? ["has", "lv"] : ["==", ["get", "lv"], this.level];
   }
 
   /** Show the focused camera's level `lv` alone (the sheet's tickets). */

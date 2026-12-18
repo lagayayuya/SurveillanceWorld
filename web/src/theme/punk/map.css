@@ -6,7 +6,7 @@
    straight, its states shown by colour, frame and ✓. */
 
 /* --- the header ticket (20a's closed ticket, with 17a's two links) ----------------------- */
-:root[data-ui="punk"] #ticket {
+#ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 30px;
   top: 18px;
@@ -17,7 +17,7 @@
 /* The machine open, the ticket drops 25 px (20a: 18 → 43 px), the machine rising under its
    title; printing the legend, it goes up to the top (20a: 0), the machine under it
    (machine.ts place). */
-:root[data-ui="punk"] body.machine-open #ticket {
+body.machine-open #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   top: 43px;
   /* Centred over the machine's slot (its handle: machine.css #filters.machine at 18 px,
      .case-handle 22 px from its left and 38 px from its right, so 262 px wide, centred at
@@ -25,13 +25,13 @@
   left: 46px;
   width: 250px;
 }
-:root[data-ui="punk"] body.machine-legend #ticket {
+body.machine-legend #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   top: 0;
   /* Printing the legend, it takes its own width again (the levels' three names in a row). */
   left: 30px;
   width: 272px;
 }
-:root[data-ui="punk"] .ticket-paper {
+.ticket-paper:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -56,14 +56,14 @@
     0 calc(100% - 6px)
   );
 }
-:root[data-ui="punk"] .ticket-title {
+.ticket-title:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 900 24px / 0.95 var(--font-display);
   font-stretch: 62%;
   text-transform: uppercase;
   text-shadow: var(--shadow-title);
 }
-:root[data-ui="punk"] .ticket-links {
+.ticket-links:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -72,15 +72,15 @@
 /* v2.3 (Ju): under the squares, the ticket's two doors as full-width tickets, the site's way: an
    ink edge, an offset shadow, the condensed Archivo in capitals, 44 px high at least; « Filtres et
    légende » on paper, « Le registre » in pink with its pictogram */
-:root[data-ui="punk"] .ticket-ctas {
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 8px;
   align-self: stretch;
   margin: 4px 4px 4px 0;
 }
-:root[data-ui="punk"] .ticket-ctas > .ticket-link,
-:root[data-ui="punk"] .ticket-ctas > #fab-filters.ticket-link {
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .ticket-link,
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > #fab-filters.ticket-link {
   box-sizing: border-box;
   justify-content: space-between;
   gap: 8px;
@@ -100,14 +100,14 @@
   text-transform: uppercase;
   text-decoration: none;
 }
-:root[data-ui="punk"] .ticket-ctas > .registre-link {
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .registre-link {
   background: #ff48b0;
 }
-:root[data-ui="punk"] .ticket-ctas > .ticket-link:focus-visible {
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .ticket-link:focus-visible {
   outline: 3px solid var(--fg);
   outline-offset: 3px;
 }
-:root[data-ui="punk"] .ticket-ctas .picto {
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .picto {
   flex: none;
   width: 18px;
   height: 18px;
@@ -120,8 +120,8 @@
 }
 /* 17a's links: the typewriter face, a wavy underline. « Filtres et légende » is the page's
    own button (#fab-filters). */
-:root[data-ui="punk"] .ticket-link,
-:root[data-ui="punk"] #fab-filters.ticket-link {
+.ticket-link:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+#fab-filters.ticket-link:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -140,7 +140,7 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-:root[data-ui="punk"] .ticket-link .icon {
+.ticket-link:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .icon {
   flex: none;
   width: 13px;
   height: 13px;
@@ -155,12 +155,12 @@
    offset shadow, pressed (the account's sheet open) sunk onto it in pink. 44 px, 8 px
    apart, each with 4 px of room for its shadow; their tilts and sinking under the motion
    query (below). */
-:root[data-ui="punk"] .ticket-squares {
+.ticket-squares:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   gap: 8px;
   margin-top: 2px;
 }
-:root[data-ui="punk"] .ticket-square {
+.ticket-square:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   flex: none;
   position: relative;
@@ -179,24 +179,24 @@
   color: var(--fg);
   cursor: pointer;
 }
-:root[data-ui="punk"] .ticket-square:not(:disabled):active,
-:root[data-ui="punk"] .ticket-square[aria-expanded="true"] {
+.ticket-square:not(:disabled):active:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+.ticket-square[aria-expanded="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   box-shadow: var(--key-shadow-on);
 }
-:root[data-ui="punk"] .ticket-square[aria-expanded="true"] {
+.ticket-square[aria-expanded="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--accent-fill);
   color: var(--on-accent);
 }
 /* Signed in (25b): the pseudonym's initials on the ink's paper, inverted. */
-:root[data-ui="punk"] .ticket-square[data-signed] {
+.ticket-square[data-signed]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--fg);
   color: var(--bg);
 }
-:root[data-ui="punk"] .account-initials {
+.account-initials:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font: 900 20px / 1 var(--font-display);
   font-stretch: 68%;
 }
-:root[data-ui="punk"] .ticket-square .account-icon {
+.ticket-square:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-icon {
   width: 22px;
   height: 22px;
   fill: none;
@@ -206,25 +206,25 @@
   stroke-linejoin: round;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] .ticket-square {
+  .ticket-square:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -2deg;
     transition:
       translate var(--dur-press) ease-out,
       rotate var(--dur-press) ease-out,
       box-shadow var(--dur-press) ease-out;
   }
-  :root[data-ui="punk"] .ticket-square + .ticket-square {
+  .ticket-square:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) + .ticket-square {
     rotate: 1deg;
   }
-  :root[data-ui="punk"] .ticket-square:not(:disabled):active,
-  :root[data-ui="punk"] .ticket-square[aria-expanded="true"] {
+  .ticket-square:not(:disabled):active:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+  .ticket-square[aria-expanded="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     translate: 3px 3px;
   }
-  :root[data-ui="punk"] .ticket-square[aria-expanded="true"] {
+  .ticket-square[aria-expanded="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 1.5deg;
   }
 }
-:root[data-ui="punk"] .mode-toggle .mode-icon {
+.mode-toggle:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .mode-icon {
   width: 22px;
   height: 22px;
   fill: none;
@@ -236,7 +236,7 @@
 /* « Tout réafficher » as a link: the panel's « N filtres actifs en vue rue » and the map's
    message when the filters hide everything (machine.ts resetLink), 28 px with a mouse, 44
    under a finger (below). */
-:root[data-ui="punk"] .reset-link {
+.reset-link:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   appearance: none;
   min-height: 28px;
   margin: 0;
@@ -254,7 +254,7 @@
 }
 /* The filters hide every camera or every filmed street of the view: a short ticket under
    the header one, on the paper, never under the open machine (which says it). */
-:root[data-ui="punk"] .filters-empty {
+.filters-empty:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   position: absolute;
   left: 30px;
   top: calc(var(--ticket-bottom, 120px) + 12px);
@@ -272,43 +272,43 @@
   font: 400 13px / 1.3 var(--font-text);
   box-shadow: var(--shadow-ticket);
 }
-:root[data-ui="punk"] .filters-empty[hidden],
-:root[data-ui="punk"] body.machine-open .filters-empty {
+.filters-empty[hidden]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+body.machine-open .filters-empty:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 
 /* The machine open: the ticket keeps its title (the machine rises under it) and prints the
    legend (« Légende »); its links give way to « Calcul ? ». */
-:root[data-ui="punk"] .ticket-legend {
+.ticket-legend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] body.machine-open .ticket-links {
+body.machine-open .ticket-links:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] body.machine-open .ticket-legend {
+body.machine-open .ticket-legend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-:root[data-ui="punk"] .legend-calc-row {
+.legend-calc-row:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   align-items: center;
   min-height: 28px;
 }
-:root[data-ui="punk"] .legend-calc {
+.legend-calc:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   font-size: 12.5px;
 }
-:root[data-ui="punk"] .legend-calc-text p,
-:root[data-ui="punk"] .legend-line {
+.legend-calc-text:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) p,
+.legend-line:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   font: 400 12.5px / 1.25 var(--font-text);
 }
-:root[data-ui="punk"] .legend-calc-text:not([hidden]) {
+.legend-calc-text:not([hidden]):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-:root[data-ui="punk"] .legend-body {
+.legend-body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -316,14 +316,14 @@
 /* Each column as wide as its name, the free width between them: at 272 px « reconnaître »
    and « détecter » no longer touch (product owner, 2026-10-08; three equal columns cut
    the typewriter's longest name). */
-:root[data-ui="punk"] .legend-levels {
+.legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(3, auto);
   justify-content: space-between;
   gap: 6px 10px;
 }
-:root[data-ui="punk"] .legend-levels dt {
+.legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) dt {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -331,19 +331,19 @@
   font: 400 12.5px var(--font-text);
 }
 /* The named sample of the bands stacked (DECISIONS 2026-10-06), framed as 20a's swatches. */
-:root[data-ui="punk"] .legend-levels .sample.level {
+.legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sample.level {
   width: 28px;
   height: 28px;
   box-sizing: border-box;
   border: 1.5px solid var(--line);
 }
-:root[data-ui="punk"] .legend-levels .level-name {
+.legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .level-name {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
 }
-:root[data-ui="punk"] #ticket .sw {
+#ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sw {
   flex: none;
   display: inline-block;
   width: 22px;
@@ -352,25 +352,25 @@
   border: 1.5px solid var(--line);
   border-radius: 0;
 }
-:root[data-ui="punk"] #ticket .sw.street {
+#ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sw.street {
   width: 24px;
 }
-:root[data-ui="punk"] #ticket .sw.none {
+#ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sw.none {
   border-style: dashed;
 }
-:root[data-ui="punk"] #ticket .sw.hatch {
+#ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sw.hatch {
   background: repeating-linear-gradient(
     -45deg,
     var(--legend-hatch) 0 2px,
     var(--legend-hatch-bg) 2px 5px
   );
 }
-:root[data-ui="punk"] .legend-rule {
+.legend-rule:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   border-top: 1.5px dashed var(--line);
   margin: 2px 0;
 }
-:root[data-ui="punk"] .legend-items,
-:root[data-ui="punk"] .legend-areas {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+.legend-areas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -379,23 +379,23 @@
   column-gap: 4px;
   font: 400 12px / 1.15 var(--font-text);
 }
-:root[data-ui="punk"] .legend-areas {
+.legend-areas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   grid-template-columns: 1fr;
 }
-:root[data-ui="punk"] .legend-items li,
-:root[data-ui="punk"] .legend-areas li {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) li,
+.legend-areas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) li {
   display: flex;
   align-items: center;
   gap: 5px;
   min-height: 24px;
 }
-:root[data-ui="punk"] .legend-items li.wide {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) li.wide {
   grid-column: 1 / -1;
 }
 /* The legend's marks: a field (its nested bands), the hatching of an unknown direction, the
    « maybe gone » ring with its « ? », a camera verified gone, the tape of a pending
    correction, a proposed position's pale camera. */
-:root[data-ui="punk"] .legend-items .mark {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .mark {
   flex: none;
   position: relative;
   width: 24px;
@@ -404,13 +404,13 @@
   align-items: center;
   justify-content: center;
 }
-:root[data-ui="punk"] .legend-items .mark canvas {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .mark canvas {
   width: 20px;
   height: 20px;
 }
 /* The field (20a's quarter disc): its three levels nested from the camera's corner, each
    on its ground (the one palette's classes 1 to 3), the halftone over them, the outline. */
-:root[data-ui="punk"] .legend-items .mark.field span {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .mark.field span {
   width: 20px;
   height: 16px;
   box-sizing: border-box;
@@ -425,19 +425,21 @@
       var(--map-field-1) 75%
     );
 }
-:root[data-ui="punk"] .legend-items .mark.gone canvas {
+.legend-items:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .mark.gone canvas {
   width: 26px;
   height: 26px;
 }
-:root[data-ui="punk"] :is(.mark, .state-sample).maybe > span:first-child,
-:root[data-ui="punk"] .state-sample.maybe_gone > span:first-child {
+:is(.mark, .state-sample).maybe:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  > span:first-child,
+.state-sample.maybe_gone:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > span:first-child {
   width: 17px;
   height: 17px;
   box-sizing: border-box;
   border-radius: 50%;
   border: 2px dashed var(--line);
 }
-:root[data-ui="punk"] :is(.mark.maybe, .state-sample.maybe_gone) > span:last-child {
+:is(.mark.maybe, .state-sample.maybe_gone):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  > span:last-child {
   position: absolute;
   right: -3px;
   top: -3px;
@@ -451,10 +453,15 @@
   justify-content: center;
   font: 900 9px / 1 var(--font-display);
 }
-:root[data-ui="punk"] :is(.mark.maybe, .state-sample.maybe_gone) > span:last-child::after {
+:is(.mark.maybe, .state-sample.maybe_gone):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  > span:last-child::after {
   content: "?";
 }
-:root[data-ui="punk"] :is(.mark.pending, .mark.ghost, .state-sample.pending) > span:first-child {
+:is(.mark.pending, .mark.ghost, .state-sample.pending):is([data-ui="punk"], [data-ui="punk"] *):is(
+    :root,
+    *
+  )
+  > span:first-child {
   width: 17px;
   height: 17px;
   box-sizing: border-box;
@@ -462,10 +469,14 @@
   border: 2px solid var(--line);
   background: var(--key-off);
 }
-:root[data-ui="punk"] .mark.ghost > span:first-child {
+.mark.ghost:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > span:first-child {
   border-style: dotted;
 }
-:root[data-ui="punk"] :is(.mark.pending, .mark.ghost, .state-sample.pending) > span:last-child {
+:is(.mark.pending, .mark.ghost, .state-sample.pending):is([data-ui="punk"], [data-ui="punk"] *):is(
+    :root,
+    *
+  )
+  > span:last-child {
   position: absolute;
   left: -1px;
   top: 8px;
@@ -480,7 +491,7 @@
    64 px on a phone at the top right (18a); the chosen one solid, pink, with its ✓; the other
    dashed and smaller. The estimate bar has nothing left to clip: its focus outline shows
    whole (audit 2026-10-05). */
-:root[data-ui="punk"] #estimate {
+#estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   left: 314px;
   top: 16px;
   gap: 6px;
@@ -491,10 +502,10 @@
   border-radius: 0;
   box-shadow: none;
 }
-:root[data-ui="punk"] body.machine-open #estimate {
+body.machine-open #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   left: 384px;
 }
-:root[data-ui="punk"] #estimate button {
+#estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button {
   appearance: none;
   box-sizing: border-box;
   width: 76px;
@@ -516,20 +527,20 @@
   text-transform: uppercase;
   box-shadow: none;
 }
-:root[data-ui="punk"] #estimate button[aria-pressed="true"] {
+#estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button[aria-pressed="true"] {
   border-style: solid;
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
-:root[data-ui="punk"] .pastille-check {
+.pastille-check:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] [aria-pressed="true"] > .pastille-check {
+[aria-pressed="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .pastille-check {
   display: block;
 }
-:root[data-ui="punk"] .pastille-check svg,
-:root[data-ui="punk"] .key-check svg {
+.pastille-check:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) svg,
+.key-check:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) svg {
   display: block;
   width: 14px;
   height: 14px;
@@ -540,38 +551,43 @@
   stroke-linejoin: round;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] #ticket {
+  #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -0.8deg;
   }
-  :root[data-ui="punk"] #estimate {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     transition: left var(--dur-button) var(--ease-spring);
   }
   /* The state's own tilt and size (17a): Standard -8° when chosen, -3° and 0.86 when not;
      Prudent +6° and +3°. A hover sets its own (buttons.css). */
-  :root[data-ui="punk"] #estimate button {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button {
     scale: 0.86;
     rotate: -3deg;
   }
-  :root[data-ui="punk"] #estimate button:last-child {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button:last-child {
     rotate: 3deg;
   }
-  :root[data-ui="punk"] #estimate button[aria-pressed="true"] {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button[aria-pressed="true"] {
     scale: 1;
     rotate: -8deg;
   }
-  :root[data-ui="punk"] #estimate button[aria-pressed="true"]:last-child {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    button[aria-pressed="true"]:last-child {
     rotate: 6deg;
   }
-  :root[data-ui="punk"] .legend-levels div:nth-child(1) .sw {
+  .legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) div:nth-child(1) .sw {
     rotate: -2deg;
   }
-  :root[data-ui="punk"] .legend-levels div:nth-child(2) .sw {
+  .legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) div:nth-child(2) .sw {
     rotate: 1.5deg;
   }
-  :root[data-ui="punk"] .legend-levels div:nth-child(3) .sw {
+  .legend-levels:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) div:nth-child(3) .sw {
     rotate: -1deg;
   }
-  :root[data-ui="punk"] :is(.mark.pending, .mark.ghost, .state-sample.pending) > span:last-child {
+  :is(.mark.pending, .mark.ghost, .state-sample.pending):is(
+      [data-ui="punk"],
+      [data-ui="punk"] *
+    ):is(:root, *)
+    > span:last-child {
     rotate: -30deg;
   }
 }
@@ -579,10 +595,10 @@
 /* --- the floating buttons (20a): « ＋ Ajouter » yellow, « Me localiser » the primary ink --- */
 /* 10 px apart, as 18a and 20a draw them (the shared styles' 8 px, with the two tilts
    toward each other, read as touching: lot M's report of 2026-10-17). */
-:root[data-ui="punk"] #fabs {
+#fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   gap: 10px;
 }
-:root[data-ui="punk"] #fab-add {
+#fab-add:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   min-height: 44px;
   padding: 0 14px;
   border: 2px solid var(--line);
@@ -593,12 +609,12 @@
   text-transform: uppercase;
   box-shadow: none;
 }
-:root[data-ui="punk"] #fab-add[aria-disabled="true"] {
+#fab-add[aria-disabled="true"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--bg);
   color: var(--muted);
   border-style: dashed;
 }
-:root[data-ui="punk"] #fab-locate {
+#fab-locate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   min-height: 44px;
   padding: 0 16px;
   border: 0;
@@ -610,26 +626,27 @@
   box-shadow: var(--shadow-accent-2);
 }
 /* « Recentrer » says it in words (and its outlined arrow): no colour of its own on the ink. */
-:root[data-ui="punk"] #fab-locate[data-locate="free"] {
+#fab-locate[data-locate="free"]:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--accent-2-fill);
   color: var(--on-accent-2);
 }
-:root[data-ui="punk"] #fab-locate.failed {
+#fab-locate.failed:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--bg);
   color: var(--warn);
   border: 2px solid var(--line);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] #fab-add {
+  #fab-add:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 2deg;
   }
-  :root[data-ui="punk"] #fab-locate {
+  #fab-locate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -1.5deg;
   }
 }
 
 /* --- MapLibre's zoom buttons (20a): ink squares, the light blue « + » and « − » --------- */
-:root[data-ui="punk"] .maplibregl-ctrl-top-right .maplibregl-ctrl-group {
+.maplibregl-ctrl-top-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+.maplibregl-ctrl-group {
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -637,24 +654,30 @@
   border: 0;
   box-shadow: none;
 }
-:root[data-ui="punk"] .maplibregl-ctrl-group button.maplibregl-ctrl-zoom-in,
-:root[data-ui="punk"] .maplibregl-ctrl-group button.maplibregl-ctrl-zoom-out {
+.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  button.maplibregl-ctrl-zoom-in,
+.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  button.maplibregl-ctrl-zoom-out {
   width: 44px;
   height: 44px;
   border: 0;
   box-shadow: var(--shadow-accent-2);
 }
-:root[data-ui="punk"] .maplibregl-ctrl-group button + button {
+.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button + button {
   border-top: 0;
 }
-:root[data-ui="punk"]
-  :is(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out)
+:is(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *)
   .maplibregl-ctrl-icon {
   background-image: none;
   filter: none;
 }
-:root[data-ui="punk"]
-  :is(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out)
+:is(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *)
   .maplibregl-ctrl-icon::before {
   display: flex;
   align-items: center;
@@ -665,38 +688,40 @@
   color: var(--on-accent-2);
   font: 800 22px / 1 var(--font-display);
 }
-:root[data-ui="punk"] .maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon::before {
+.maplibregl-ctrl-zoom-in:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .maplibregl-ctrl-icon::before {
   content: "+";
 }
-:root[data-ui="punk"] .maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon::before {
+.maplibregl-ctrl-zoom-out:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+  .maplibregl-ctrl-icon::before {
   content: "−";
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-ui="punk"] .maplibregl-ctrl-zoom-in {
+  .maplibregl-ctrl-zoom-in:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: 3deg;
   }
-  :root[data-ui="punk"] .maplibregl-ctrl-zoom-out {
+  .maplibregl-ctrl-zoom-out:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     rotate: -2deg;
   }
 }
 
 /* The attribution (ODbL), 20a's ink strip and typewriter face. */
-:root[data-ui="punk"] .maplibregl-ctrl.maplibregl-ctrl-attrib {
+.maplibregl-ctrl.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   background: var(--line);
   color: var(--bg);
   font: 400 11px / 18px var(--font-text);
   padding: 1px 8px;
 }
-:root[data-ui="punk"] .maplibregl-ctrl-attrib a {
+.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a {
   color: var(--bg);
 }
 /* The « ⓘ » that folds it, a phone's only (below; main.ts). */
-:root[data-ui="punk"] .attrib-toggle {
+.attrib-toggle:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
 
 /* The map's canvas fills the screen: its focus outline goes inside. */
-:root[data-ui="punk"] .maplibregl-canvas:focus-visible {
+.maplibregl-canvas:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline-offset: -6px;
 }
 
@@ -704,14 +729,17 @@
    touches (DECISIONS 2026-10-07, « Fidelity to the mockup comes first… »); with a mouse
    17a's 28 px (WCAG 2.5.8: 24 px). */
 @media (pointer: coarse) {
-  :root[data-ui="punk"] :is(.ticket-link, #fab-filters.ticket-link, .reset-link) {
+  :is(.ticket-link, #fab-filters.ticket-link, .reset-link):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     min-height: 44px;
   }
 }
 
 /* --- phone (18a) ----------------------------------------------------------------------- */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  :root[data-ui="punk"] #ticket {
+  #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     left: 18px;
     top: calc(14px + env(safe-area-inset-top, 0px));
     width: 200px;
@@ -719,7 +747,7 @@
   /* Open, the ticket takes the pastilles' place (they come back when it closes), 44 px from
      the left; it drops 21 px (18a: 58 → 79 px under its 44 px status bar) and, printing the
      legend, goes up (18a: 50 px), the machine under its title or under it (machine.ts place). */
-  :root[data-ui="punk"] body.machine-open #ticket {
+  body.machine-open #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     /* Centred over the machine's slot at every width, as it comes out of it (18a, 390 px
        wide, draws it 44 px from the left): the handle runs from the machine's left + 22 px
        to its right − 38 px (machine.css .case-handle, the phone's machine 12 px from the
@@ -743,32 +771,35 @@
       calc(100% - 98px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
     );
   }
-  :root[data-ui="punk"] body.machine-legend #ticket {
+  body.machine-legend #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     top: calc(6px + env(safe-area-inset-top, 0px));
   }
-  :root[data-ui="punk"] .filters-empty {
+  .filters-empty:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     left: calc(18px + env(safe-area-inset-left, 0px));
     max-width: calc(100% - 36px);
   }
   /* What a finger touches: 44 px (« Filtres et légende » is held by an id rule above). */
-  :root[data-ui="punk"] :is(.ticket-link, #fab-filters.ticket-link, .reset-link) {
+  :is(.ticket-link, #fab-filters.ticket-link, .reset-link):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     min-height: 44px;
   }
   /* At the top right, 14 px from the edge: the shared styles centre the bar by half its
      width (translateX(-50%), kept: a transform outside the motion query would be one more
      movement to hold, theme.test.ts), so its left is the edge less its 14 px less half its
      136 px (two pastilles and their gap). */
-  :root[data-ui="punk"] #estimate {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     left: calc(100% - 82px - env(safe-area-inset-right, 0px));
     top: calc(18px + env(safe-area-inset-top, 0px));
     width: auto;
     gap: 8px;
   }
-  :root[data-ui="punk"] body.machine-open #estimate {
+  body.machine-open #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     left: calc(100% - 82px - env(safe-area-inset-right, 0px));
     visibility: hidden;
   }
-  :root[data-ui="punk"] #estimate button {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button {
     flex: none;
     width: 64px;
     height: 64px;
@@ -780,15 +811,16 @@
      typewriter (18a's 9.5 px raised: the licence's credit stays readable, DECISIONS
      2026-10-08 « Punk, until further notice… »), three where 18a has two; under an open
      sheet's paper it rides above it (sheet.css), left all the same. */
-  :root[data-ui="punk"] .maplibregl-ctrl-bottom-right {
+  .maplibregl-ctrl-bottom-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     left: calc(22px + env(safe-area-inset-left, 0px));
     right: auto;
     padding-bottom: 0;
   }
-  :root[data-ui="punk"] body:not([data-sheet]) .maplibregl-ctrl-bottom-right {
+  body:not([data-sheet])
+    .maplibregl-ctrl-bottom-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     bottom: max(22px, env(safe-area-inset-bottom, 0px));
   }
-  :root[data-ui="punk"] .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  .maplibregl-ctrl.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     max-width: 170px;
     box-sizing: content-box;
     padding: 1px 6px;
@@ -796,35 +828,44 @@
     color: var(--on-attrib-inset);
     font: 400 11px / 15px var(--font-text);
   }
-  :root[data-ui="punk"] .maplibregl-ctrl-attrib a {
+  .maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a {
     color: var(--on-attrib-inset);
   }
   /* Folded to a compact « ⓘ » (DECISIONS 2026-10-09), always shown (the licence): an ink
      disc in a 44 px target; a tap unfolds the credit under it, 11 px as above (the control
      is MapLibre's <details>, which takes no flex layout: the « ⓘ » stays a block above). */
-  :root[data-ui="punk"] .maplibregl-ctrl.maplibregl-ctrl-attrib:has(.attrib-toggle) {
+  .maplibregl-ctrl.maplibregl-ctrl-attrib:has(.attrib-toggle):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     max-width: none;
     padding: 0 6px 3px;
   }
-  :root[data-ui="punk"]
-    .maplibregl-ctrl.maplibregl-ctrl-attrib:not(.attrib-open):has(.attrib-toggle) {
+  .maplibregl-ctrl.maplibregl-ctrl-attrib:not(.attrib-open):has(.attrib-toggle):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     padding: 0;
     background: none;
   }
-  :root[data-ui="punk"] .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-inner {
+  .maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .maplibregl-ctrl-attrib-inner {
     max-width: 170px;
   }
   /* Unfolded, the credit is on top: on a phone held sideways (320 px high) it reaches the
      header ticket, which would cover it and its « ⓘ » (lot M, 2026-10-17); a tap folds it. */
-  :root[data-ui="punk"]
-    body:not([data-sheet])
-    .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-attrib.attrib-open) {
+  body:not([data-sheet])
+  .maplibregl-ctrl-bottom-right:has(.maplibregl-ctrl-attrib.attrib-open):is(
+    [data-ui="punk"],
+    [data-ui="punk"] *
+  ):is(:root, *) {
     z-index: 4;
   }
-  :root[data-ui="punk"] .maplibregl-ctrl-attrib:not(.attrib-open) .maplibregl-ctrl-attrib-inner {
+  .maplibregl-ctrl-attrib:not(.attrib-open):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
+    .maplibregl-ctrl-attrib-inner {
     display: none;
   }
-  :root[data-ui="punk"] .attrib-toggle {
+  .attrib-toggle:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     appearance: none;
     flex: none;
     display: flex;
@@ -840,7 +881,7 @@
     box-shadow: none;
     cursor: pointer;
   }
-  :root[data-ui="punk"] .attrib-i {
+  .attrib-i:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     box-sizing: border-box;
     width: 28px;
     height: 28px;
@@ -859,24 +900,24 @@
   /* A sheet open: the header ticket slides away to the left, « ＋ Ajouter » and « Me
      localiser » to the right (motion below), back when it closes; gone meanwhile, out of
      the keyboard's reach (DECISIONS 2026-10-09). */
-  :root[data-ui="punk"] body[data-sheet] :is(#ticket, #fabs) {
+  body[data-sheet] :is(#ticket, #fabs):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     visibility: hidden;
   }
   /* The floating buttons beside it, as 18a's (16 px from the right, 34 px from the bottom);
      the queue's counter, at the left, above it. */
-  :root[data-ui="punk"] #fabs {
+  #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     right: calc(16px + env(safe-area-inset-right, 0px));
   }
-  :root[data-ui="punk"] body:not([data-sheet]) #fabs {
+  body:not([data-sheet]) #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     bottom: max(34px, calc(env(safe-area-inset-bottom, 0px) + 12px));
   }
   /* The machine or the camera list open, they cover the floating buttons (18a's machine
      hides them) but for their foot, which stops above the attribution: the buttons go
      meanwhile, never half covered nor reached by the keyboard under a panel (WCAG 2.4.11). */
-  :root[data-ui="punk"] body:is(.machine-open, .list-open) #fabs {
+  body:is(.machine-open, .list-open) #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     visibility: hidden;
   }
-  :root[data-ui="punk"] body:not([data-sheet]) #queue-count {
+  body:not([data-sheet]) #queue-count:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     bottom: calc(max(22px, env(safe-area-inset-bottom, 0px)) + var(--attrib-h, 0px) + 10px);
   }
 }
@@ -885,18 +926,18 @@
    back. None under reduced motion: they go and come back at once (above). */
 @media (prefers-reduced-motion: no-preference) {
   @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-    :root[data-ui="punk"] :is(#ticket, #fabs) {
+    :is(#ticket, #fabs):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
       transition:
         translate var(--dur-button) ease-out,
         visibility 0s;
     }
-    :root[data-ui="punk"] body[data-sheet] #ticket {
+    body[data-sheet] #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
       translate: calc(-100% - 40px) 0;
       transition:
         translate var(--dur-button) ease-in,
         visibility 0s linear var(--dur-button);
     }
-    :root[data-ui="punk"] body[data-sheet] #fabs {
+    body[data-sheet] #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
       translate: calc(100% + 40px) 0;
       transition:
         translate var(--dur-button) ease-in,
@@ -910,7 +951,8 @@
    them 18a's place at the bottom at every width (lot M, 2026-10-17: at 360 px they rose
    74 px above the bottom for nothing). */
 @media (max-width: 389px) {
-  :root[data-ui="punk"] body:not([data-sheet]):has(.maplibregl-ctrl-attrib.attrib-open) #fabs {
+  body:not([data-sheet]):has(.maplibregl-ctrl-attrib.attrib-open)
+    #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     bottom: calc(max(22px, env(safe-area-inset-bottom, 0px)) + var(--attrib-h, 0px) + 10px);
   }
 }
@@ -919,8 +961,8 @@
    keeps its size (lot M, 2026-10-17: at 360 px the ticket covered « Standard »). Centred on
    their own 64 px (the shared translateX(-50%)), 14 px from the edge as on the line. */
 @media (max-width: 374px) {
-  :root[data-ui="punk"] #estimate,
-  :root[data-ui="punk"] body.machine-open #estimate {
+  #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
+  body.machine-open #estimate:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     flex-direction: column;
     left: calc(100% - 46px - env(safe-area-inset-right, 0px));
   }
@@ -928,9 +970,9 @@
 
 /* While adding, modifying or moving, the filters' message leaves the map as the panel does
    (style.css body.moving): « Tout réafficher » would change the paint the editor restores. */
-:root[data-ui="punk"] body.moving #filters-empty {
+body.moving #filters-empty:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   display: none;
 }
-:root[data-ui="punk"] .ticket-ctas > .ticket-link {
+.ticket-ctas:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) > .ticket-link {
   text-align: left;
 }
