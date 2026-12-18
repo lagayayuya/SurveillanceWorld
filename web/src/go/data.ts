@@ -1,0 +1,163 @@
+// Surveillance Go's static files, served beside the map: the game tables
+// (/data/jeu/tables.json) and a département's panels (/data/jeu/places/<dép>.json), both made by
+// `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
+// d/<code>.png), made offline by `lacarte-blasons build` and possibly absent. Each file is asked
+// once per page, with the served build's id (?v=), and kept; a missing or unreadable file is null
+// (« non lu » for the views), never an error. No side effect on import: the build id is asked on
+// the first read (tiles/meta.json, or the getter given to goData).
+import { parentCommune } from "../arrondissements.ts";
+import type { Tables } from "./game/rarity.ts";
+
+/** <build>/jeu/tables.json (lacarte_jeu.tables), whole. */
+export type GoTables = Tables & {
+  version: number;
+  region: string;
+  owner_classes: string[];
+  cameras: number;
+  pair_counts: Record<string, Record<string, number>>;
+  /** The names of a `communes` row's columns. */
+  commune_fields: string[];
+  summary: Record<string, unknown>;
+};
+
+/** A place's figures in a panels' file: any of them may be null (not known for that build). */
+type Figures = {
+  name: string | null;
+  cameras: number | null;
+  surveyed: number | null;
+  lines: number | null;
+  population: number | null;
+  per_1000: number | null;
+};
+export type PlaceDepartement = Figures & {
+  code: string;
+  rank: number | null;
+  of: number | null;
+};
+export type PlaceEpci = {
+  code: string | null;
+  name: string | null;
+  kind: string | null;
+  rank: number | null;
+  of: number | null;
+};
+export type PlaceCommune = Figures & {
+  epci: PlaceEpci | null;
+  /** A municipal arrondissement's commune (Paris, Lyon, Marseille). */
+  parent?: string | null;
+};
+export type PlaceSource = {
+  data: string;
+  name: string;
+  licence: string;
+  read?: string | null;
+};
+/** <build>/jeu/places/<dép>.json (lacarte_jeu.tables.write_places). */
+export type PlacesFile = {
+  version: number | null;
+  build_id: string | null;
+  departement: PlaceDepartement | null;
+  communes: Record<string, PlaceCommune>;
+  sources: PlaceSource[] | null;
+};
+/** data/blasons/site/index.json (lacarte_blasons.site): the places that have a coat of arms. */
+export type BlasonIndex = { v: number; c: string[]; d: string[] };
+
+export type GoDataOptions = {
+  /** The served build's id, asked once on the first read; by default tiles/meta.json's. */
+  buildId?: () => string | null | Promise<string | null>;
+  /** Tests give their own. */
+  fetch?: typeof fetch;
+  /** Before every path (default "": the page's own origin). */
+  base?: string;
+};
+
+export type GoData = {
+  tables(): Promise<GoTables | null>;
+  place(dep: string): Promise<PlacesFile | null>;
+  /** The coat of arms' image address for a commune (5 characters; an arrondissement is its
+   * city's) or a département, or null when it has none (or the index cannot be read). */
+  blason(code: string): Promise<string | null>;
+};
+
+const isObject = (x: unknown): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+export function goData(opts: GoDataOptions = {}): GoData {
+  const base = opts.base ?? "";
+  const get: typeof fetch = opts.fetch ?? ((...a) => fetch(...a));
+  const files = new Map<string, Promise<unknown>>();
+  let build: Promise<string | null> | null = null;
+
+  /** The JSON of `url`, or null (a failed fetch, an error status, a page that is not JSON). */
+  const json = (url: string): Promise<unknown> =>
+    Promise.resolve()
+      .then(() => get(url))
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+
+  const buildId = (): Promise<string | null> => {
+    build ??= Promise.resolve()
+      .then(() =>
+        opts.buildId
+          ? opts.buildId()
+          : json(`${base}/tiles/meta.json`).then((m) =>
+              isObject(m) && typeof m.build_id === "string" ? m.build_id : null,
+            ),
+      )
+      .catch(() => null);
+    return build;
+  };
+
+  /** The address of `path` under /data/, with the build's id when known. */
+  const address = async (path: string): Promise<string> => {
+    const id = await buildId();
+    return `${base}/data/${path}${id ? `?v=${encodeURIComponent(id)}` : ""}`;
+  };
+
+  /** `path`'s JSON when it is an object, asked once. */
+  const read = <T>(path: string): Promise<T | null> => {
+    let p = files.get(path);
+    if (!p) {
+      p = address(path)
+        .then(json)
+        .then((x) => (isObject(x) ? x : null));
+      files.set(path, p);
+    }
+    return p as Promise<T | null>;
+  };
+
+  let index: Promise<{ c: Set<string>; d: Set<string> } | null> | null = null;
+  const blasons = () => {
+    index ??= read<BlasonIndex>("blasons/index.json").then((i) =>
+      i && Array.isArray(i.c) && Array.isArray(i.d) ? { c: new Set(i.c), d: new Set(i.d) } : null,
+    );
+    return index;
+  };
+
+  return {
+    tables: () => read<GoTables>("jeu/tables.json"),
+    place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`),
+    blason: async (code) => {
+      const i = await blasons();
+      if (!i) return null;
+      const place = parentCommune(code);
+      const [set, dir] = place.length === 5 ? [i.c, "c"] : [i.d, "d"];
+      return set.has(place) ? address(`blasons/${dir}/${encodeURIComponent(place)}.png`) : null;
+    },
+  };
+}
+
+// The page's own reader, made on the first read (configureGoData first to give it a build id).
+let shared: GoData | null = null;
+/** Set the page's reader (the build id once the map has read tiles/meta.json). */
+export function configureGoData(opts: GoDataOptions): void {
+  shared = goData(opts);
+}
+const reader = (): GoData => {
+  shared ??= goData();
+  return shared;
+};
+export const tables = (): Promise<GoTables | null> => reader().tables();
+export const place = (dep: string): Promise<PlacesFile | null> => reader().place(dep);
+export const blason = (code: string): Promise<string | null> => reader().blason(code);
