@@ -275,10 +275,10 @@ class SearchView extends View<Props, State> {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-/** The board's line icons: a commune's shield, a place's pin. */
+/** The board's line icons (C-Recherche's own paths): a commune's town hall, a place's pin. */
 function lineIcon(kind: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 18 18");
+  svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", "18");
   svg.setAttribute("height", "18");
   svg.setAttribute("aria-hidden", "true");
@@ -286,13 +286,21 @@ function lineIcon(kind: string): SVGSVGElement {
   path.setAttribute(
     "d",
     kind === "place"
-      ? "M9 16.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9Zm0-7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"
-      : "M3 2.5h12v7c0 3.5-3 5.5-6 6.5-3-1-6-3-6-6.5Z",
+      ? "M12 21s-6-6.2-6-11a6 6 0 1 1 12 0c0 4.8-6 11-6 11z"
+      : "M3 9.5L12 4l9 5.5z M5 11v7 M9.5 11v7 M14.5 11v7 M19 11v7 M3 20h18",
   );
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.5");
+  path.setAttribute("stroke-width", "2");
   svg.append(path);
+  if (kind === "place") {
+    const dot = document.createElementNS(SVG, "circle");
+    dot.setAttribute("cx", "12");
+    dot.setAttribute("cy", "10");
+    dot.setAttribute("r", "2.2");
+    dot.setAttribute("fill", "currentColor");
+    svg.append(dot);
+  }
   return svg;
 }
 

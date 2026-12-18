@@ -155,10 +155,10 @@
    zoom, shared.md 1.2), the keys' line gone (no keyboard). */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-search {
-    top: 0;
+    top: var(--go-bar-h);
     width: 100%;
     max-width: none;
-    max-height: 100%;
+    max-height: calc(100% - var(--go-bar-h));
     border-left: 0;
     border-right: 0;
   }
@@ -167,5 +167,13 @@
   }
   .go .go-search .row {
     grid-template-columns: 28px minmax(0, 1fr) auto;
+  }
+  .go .go-search .kb {
+    display: none;
+  }
+  /* The board's .tel9: the map's buttons and the legend gone under the dialog (its credit
+     too; here kept: the ODbL attribution stays readable while the map shows). */
+  #go.go-shell:has(.go-search) :is(.mctl, .madd, .feed.legb) {
+    display: none;
   }
 }

@@ -173,7 +173,7 @@ département, population and cameras from the site's places files.
 | « les 48 résultats → » to a list of them | twenty of each group in the same dialog | no results page is drawn |
 | « lieux »: squares and addresses (« Place Bellecour ») | the streets of the build that hold a camera, by name | no third-party geocoder (CLAUDE.md); a street without a camera is in no file of the site |
 | A camera found by its street (« rue de Lyon ») | by its name only; its street said in its line | the API indexes names; streets are « lieux » |
-| The commune's building icon | a shield's outline | the kit has no building; the shield is the panel's |
+| Phone (.tel9): the map's credit hidden under the dialog | kept at the bottom, under the dim | the ODbL attribution stays readable while the map shows (CLAUDE.md, publishable data) |
 
 ### Map, filters and legend (lot 3.1)
 
