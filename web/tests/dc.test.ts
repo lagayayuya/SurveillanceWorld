@@ -450,6 +450,22 @@ test("the lifecycle: didUpdate and the after-render hook after each render, didM
   assert.equal(v.renders, 2, "no render once unmounted");
 });
 
+test("a view mounted inside another's DOM runs each handler once, the outer ones after", () => {
+  const calls: string[] = [];
+  const { root } = show('<div onClick="{{outer}}"><div class="host" data-dc-keep=""></div></div>', {
+    outer: () => calls.push("outer"),
+  });
+  const host = all(root).filter((e) => e !== root && e.localName === "div")[1];
+  class Inner extends View {
+    renderVals() {
+      return { inner: () => calls.push("inner") };
+    }
+  }
+  mount(host as unknown as Element, Inner, {}, '<button onClick="{{inner}}"><span>x</span></button>');
+  dispatch(first(root, "span"), "click");
+  assert.deepEqual(calls, ["inner", "outer"]);
+});
+
 test("events are delegated: the closest handler first, stopPropagation ends the walk", () => {
   const calls: string[] = [];
   let stop = false;
