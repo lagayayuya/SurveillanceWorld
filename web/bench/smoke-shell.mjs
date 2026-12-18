@@ -338,24 +338,22 @@ try {
     check("a deep link ?page=sources mounts the legal route", (await current(page)) === "legal");
     await context.close();
     const cam = await visit(`${APP}?cam=n998633844#18/48.897281/2.238582`);
-    await cam.page
-      .waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 15000 })
-      .catch(() => {});
+    await cam.page.waitForSelector("[data-go='fiche.name']", { timeout: 15000 }).catch(() => {});
     const opened = await cam.page.evaluate(() => ({
       route: window.__go.current(),
-      sheet: !document.getElementById("sheet").hidden,
+      sheet: Boolean(document.querySelector("[data-go='shell.panel'] [data-go='fiche']")),
     }));
     check(
       "a deep link ?cam= mounts the camera route, its sheet open",
       opened.route === "camera" && opened.sheet,
       JSON.stringify(opened),
     );
-    await tap(cam.page, "#sheet .close");
+    await tap(cam.page, hook(device === "phone" ? "shell.close-sheet" : "shell.close"));
     await settle(cam.page, 800);
     const closed = await cam.page.evaluate(() => ({
       route: window.__go.current(),
       search: window.location.search,
-      sheet: !document.getElementById("sheet").hidden,
+      sheet: Boolean(document.querySelector("[data-go='fiche']")),
     }));
     check(
       "its × closes the route and the sheet",

@@ -63,9 +63,11 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
   const label = t("go.fiche.sent.label", {
     name: head,
     lines: s.lines
-      .map((l) => `${t(`go.fiche.line.${l.info}`)}${l.value ? `, ${l.value}` : ""}, ${l.points}`)
+      .map(
+        (l) =>
+          `${t(`go.fiche.line.${l.info}`)}${l.value ? `, ${l.value}` : ""}, ${t("go.fiche.sent.total", { n: l.points })}`,
+      )
       .join(" ; "),
-    points: s.total,
     total: s.total,
     state: t(s.pending ? "go.fiche.sent.pending" : "go.fiche.sent.counted"),
   });

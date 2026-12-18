@@ -6466,6 +6466,6 @@
   "go.fiche.sent.line": "{line} · {value}",
   "go.fiche.sent.pending": "en attente",
   "go.fiche.sent.counted": "comptés",
-  "go.fiche.sent.label": "{name} : {lines}, {points} points ; {total} points {state}.",
+  "go.fiche.sent.label": "{name} : {lines}. {total} points {state}.",
   "go.fiche.sent.total": "{n} points"
 }
