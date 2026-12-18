@@ -51,12 +51,12 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | « Vos contributions » and the send queue | 10 | 10 | 10 | 9 | 36 | 0 |
 | Account (lot « comptes ») | 20 | 14 | 20 | 18 | 72 | 0 |
 | /revue | 20 | 14 | 20 | 16 | 64 | 0 |
-| Errors | 6 | 6 | 6 | 6 | 24 | 0 |
+| Errors | 7 | 7 | 7 | 7 | 28 | 0 |
 | Leaderboard | 44 | 38 | 43 | 38 | 152 | 1 |
 | « Mes caméras » (lot U) | 7 | 6 | 7 | 3 | 12 | 0 |
 | Welcome (V-Accueil) | 2 | 0 | 2 | 1 | 4 | 0 |
 | Loading (G-Chargement) | 3 | 0 | 3 | 0 | 0 | 0 |
-| Legal pages (launch lot) | 10 | 10 | 10 | 0 | 0 | 0 |
+| Legal pages (launch lot) | 10 | 9 | 9 | 0 | 0 | 1 |
 | Contributions closed (launch lot) | 4 | 4 | 4 | 0 | 0 | 0 |
 | The register (lots R0 and R1a) | 22 | 19 | 21 | 0 | 0 | 1 |
 | The register (lot R1b) | 40 | 26 | 40 | 0 | 0 | 0 |
@@ -64,7 +64,7 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | The register v2.3 (2026-10-31) | 9 | 0 | 7 | 0 | 0 | 2 |
 | The register v2.4 (2026-10-31) | 6 | 0 | 2 | 0 | 0 | 4 |
 | The register (lot R3) | 2 | 0 | 1 | 0 | 0 | 1 |
-| **Total** | 454 | 311 | 422 | 254 | 978 | 32 |
+| **Total** | 455 | 311 | 422 | 255 | 982 | 33 |
 
 The multi-dome (DECISIONS 2026-10-23) adds four states, all improvised (no board draws
 it): `add-multidome`, `add-multidome-count` and `add-multidome-kept` in « Modifier »,
@@ -649,7 +649,8 @@ The suivi (2026-12-18, boards V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-re
 
 | State | Description | Code | Mockup | Test data | Capture | Reachable |
 |---|---|---|---|---|---|---|
-| `error-meta-missing` | tiles/meta.json missing: no map, the page's colour with the panels' empty frames (a bar top left, an empty button bottom right), nothing said (top-level await, no catch) | main.ts:82 | IMPROVISED | route meta.json → 404 | `error-meta-missing` | yes |
+| `error-meta-missing` | tiles/meta.json missing or unreadable: « Chargement » gives way to « Les données de la carte n’ont pas pu être chargées. » and « réessayer » (the page again, 44 px), centred on `--bg`, `role="alert"`; nothing else is built | main.ts (metaRead); loading.ts failFirstLoad; go/chargement/chargement.css .go-ldf | IMPROVISED (no board: lot E) | route meta.json → 404 | `error-meta-missing` | yes |
+| `missing-page` | An unknown `?page=`: « introuvable » in the page host, « le projet »'s vocabulary (breadcrumb « accueil › introuvable », the title), « Cette page n’existe pas. », « la carte → » (the bare map). The same screen, its own sentence, for a camera, a commune or a profile not found (`mountMissing(host, ctx, kind)`, for the views of those lots to call) | go/pages/missing.ts; go/pages/legal.ts | IMPROVISED (no board: lot E) | — | `missing-page` | yes (camera, commune, profile: once their views call it) |
 | `error-tiles` | Our tiles fail: the basemap alone, nothing said (one retry on a network error) | main.ts:64-76 | IMPROVISED | route detail, streets, admin .pmtiles → 500 | `error-tiles` | yes |
 | `error-api-down` | API unreachable: no « ＋ Ajouter », no proposals; the sheet still offers participation (a send would wait in the queue) | participate/index.ts:93-100; proposals.ts:190 | IMPROVISED | route /api/** aborted | `error-api-down` | yes |
 | `error-offline-map` | Offline, the map moved where nothing is loaded: missing tiles, nothing said | — | IMPROVISED | offline, z18 elsewhere | `error-offline-map` | yes |
@@ -754,12 +755,11 @@ light and dark, at rest.
 
 ### Legal pages (launch lot)
 
-Punk only (1.10; `src/legal/`). No board: the welcome panel's ticket, dark or light (§3). Test data,
-unless the row says otherwise: punk, the API simulated by `bench/account.mjs` mockApi (a
-visitor) with `GET /api/config` open (`contributions: true, publish: false, publisher:
-null`), a build made with `VITE_CONTACT_EMAIL=contact@example.org`, `#16/48.8977/2.2377`.
-Captures by `bench/shots-legal.mjs` (phone 390 × 845 in WebKit, wide 960 × 581 in
-Chromium, scale 2, light and dark, reduced motion), checked by `bench/smoke-launch.mjs`.
+Since 2026-12-18 (lot E) the four pages are the `legal` route in the shell's page host
+(`src/go/pages/legal.ts`, « le projet »'s vocabulary, no board); the rows below describe the
+punk dialog they replaced, kept for their conditions (`legal/pages.ts`: publisher, closed,
+publish), which hold unchanged. « Sources et licences » ends with the coats of arms' credits.
+Captures by `bench/shots-legal.mjs`, checked by `bench/smoke-launch.mjs` (their `data-go` hooks).
 
 | State | Description | Code | Mockup | Test data | Capture | Reachable |
 |---|---|---|---|---|---|---|

@@ -283,3 +283,30 @@
     padding: 0 4px 0 16px;
   }
 }
+
+/* The first load failed (loading.ts failFirstLoad): one sentence and « réessayer » over the page,
+   in the theme's tokens (the theme is in by then). */
+.go-ldf {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text-soft);
+  font: 400 13.5px / 1.65 var(--font-text);
+  text-align: center;
+}
+.go-ldf p {
+  margin: 0;
+}
+.go-ldf a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--action);
+}

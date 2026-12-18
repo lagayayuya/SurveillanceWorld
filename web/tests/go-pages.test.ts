@@ -2,6 +2,7 @@
 // contact without an address, outward links marked « ↗ », the coats of arms' credits in order
 // and only with https links.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { creditRich, creditRows, type LegalEnv, legalRich } from "../src/go/pages/text.ts";
 
@@ -54,4 +55,11 @@ test("credits: départements first, then communes, by code; a row without https 
   const rich = creditRich(rows[0].credit, { commons: "page Commons", modified: "image modifiée" });
   assert.equal(rich[0], "d — ");
   assert.equal(rich.at(-1), " — image modifiée");
+});
+
+test("« introuvable »: one sentence per kind, and the first load's failure, in the catalogue", () => {
+  const fr = JSON.parse(readFileSync(new URL("../src/locales/fr.json", import.meta.url), "utf8"));
+  for (const k of ["title", "page", "camera", "commune", "profil", "map"])
+    assert.ok(fr[`go.pages.missing.${k}`], k);
+  assert.ok(fr["loading.fail"] && fr["loading.retry"]);
 });

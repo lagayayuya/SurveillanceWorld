@@ -2175,6 +2175,13 @@ export const STATES = [
     },
   },
   {
+    id: "missing-page",
+    async run(k) {
+      await k.open("?page=inconnue", { map: false });
+      await k.page.locator("[data-go='missing']").waitFor();
+    },
+  },
+  {
     id: "error-tiles",
     async run(k) {
       await k.page.route(/\/tiles\/(detail|streets|admin)\.pmtiles/, (r) =>

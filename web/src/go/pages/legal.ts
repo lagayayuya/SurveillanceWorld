@@ -17,6 +17,7 @@ import { type BlasonCredits, credits } from "../data.ts";
 import { mount as dcMount, type Handler, View } from "../dc.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
+import { mountMissing } from "./missing.ts";
 import "./pages.css";
 import tpl from "./legal.html?raw";
 import { type CreditRow, creditRich, creditRows, type LegalEnv, legalRich } from "./text.ts";
@@ -100,11 +101,8 @@ class Legal extends View<Props, State> {
 
 export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const slug = params.page;
-  // An unknown page: not one of the four (go/pages/introuvable.ts takes it in step 5).
-  if (!isSlug(slug)) {
-    void ctx.close();
-    return { unmount() {} };
-  }
+  // An unknown page: not one of the four.
+  if (!isSlug(slug)) return mountMissing(host, ctx, "page");
   const title = document.title;
   const m = dcMount(host, Legal, { ctx, slug }, tpl);
   let live = true;

@@ -6340,5 +6340,13 @@
   "go.pages.commons": "page Commons",
   "go.pages.modified": "image modifiée",
   "go.pages.credits": "Les blasons et leurs fichiers",
-  "go.pages.more": "afficher la suite"
+  "go.pages.more": "afficher la suite",
+  "go.pages.missing.title": "introuvable",
+  "go.pages.missing.page": "Cette page n’existe pas.",
+  "go.pages.missing.camera": "Cette caméra n’est pas sur la carte.",
+  "go.pages.missing.commune": "Ce lieu n’est pas sur la carte.",
+  "go.pages.missing.profil": "Ce profil est privé, ou n’existe pas.",
+  "go.pages.missing.map": "la carte →",
+  "loading.fail": "Les données de la carte n’ont pas pu être chargées.",
+  "loading.retry": "réessayer"
 }

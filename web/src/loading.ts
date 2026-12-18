@@ -39,3 +39,20 @@ export function endFirstLoad(): void {
   delete document.documentElement.dataset.loading;
   document.getElementById("loading")?.remove();
 }
+
+/** The first load failed (the map's data, tiles/meta.json, cannot be read): its screen replaced
+ * by one sentence and « réessayer » (the page again), in the theme's tokens. */
+export function failFirstLoad(): void {
+  endFirstLoad();
+  const box = document.createElement("div");
+  box.className = "go-ldf";
+  box.setAttribute("role", "alert");
+  box.dataset.go = "loading.fail";
+  const p = document.createElement("p");
+  p.textContent = t("loading.fail");
+  const a = document.createElement("a");
+  a.href = window.location.href;
+  a.textContent = t("loading.retry");
+  box.append(p, a);
+  document.body.append(box);
+}

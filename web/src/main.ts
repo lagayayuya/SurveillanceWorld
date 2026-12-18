@@ -68,7 +68,7 @@ import {
   surveillanceLayers,
 } from "./layers";
 import { isPhone } from "./layout";
-import { endFirstLoad } from "./loading";
+import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { nudge } from "./nudge";
 import { actionSlots, Participation } from "./participate";
@@ -157,8 +157,17 @@ const landing = readParam("osm") !== null || readParam("compte") !== null;
 // What the API says of the site (config.ts: contributions open or not, publishing, the
 // publisher's identity), known before its squares and sheets are built.
 const siteAsked = loadConfig();
-const meta: Meta = await fetch(`${base}/tiles/meta.json`).then((r) => r.json());
+const metaRead: Meta | null = await fetch(`${base}/tiles/meta.json`)
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null);
 await themed;
+// Without the map's data nothing else can be built: « Chargement » gives way to one sentence
+// and « réessayer » (loading.ts), and the page stops there.
+if (!metaRead) {
+  failFirstLoad();
+  throw new Error("tiles/meta.json could not be read");
+}
+const meta: Meta = metaRead;
 await stickers;
 const site = (await siteAsked) ?? DEFAULT_CONFIG;
 const machineKit = await machineModule;
