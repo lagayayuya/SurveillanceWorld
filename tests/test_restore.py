@@ -12,9 +12,10 @@ from test_accounts_db import at, at_013, row
 from test_db import other_database, sql
 from test_purge import database_in_service
 
-from lacarte import regions
+from lacarte import db, regions
 
 RESTORE = regions.ROOT / "db" / "restore.sh"
+LAST = sorted(db.MIGRATIONS.glob("*.sql"))[-1].stem  # the latest migration
 DEPLOY = "deployer"
 DEPLOY_PASSWORD = "deployer-test-only"
 
@@ -114,13 +115,14 @@ def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, 
     target = fresh(pg_dsn, "restored")
     out = restore(path, target)
     assert out.returncode == 0, out.stderr
-    assert "dump at 028_lifecycle" in out.stdout
+    assert f"dump at {LAST}" in out.stdout
     assert counts(target) == {**counts(in_service), "sessions": 0, "cameras": 0}
     # The dump's settings, not the ones 020 and 022 seed; the journal numbers on after its
     # last.
     assert sql(target, "SELECT key, value, changed_on FROM site_settings ORDER BY 1") == [
-        ["contributions_open", "f", "2026-10-05"], ["osm_sync", "f", "2026-10-06"],
-        ["osm_write_live", "f", ""], ["signups_open", "t", ""]]  # fmt: skip
+        ["contributions_open", "f", "2026-10-05"], ["morning_mail", "f", ""],
+        ["osm_sync", "f", "2026-10-06"], ["osm_write_live", "f", ""],
+        ["signups_open", "t", ""]]  # fmt: skip
     # The synchronisation's states (022): a consent day, a revoked token, a duplicate, an
     # uncertain sending.
     assert sql(target, "SELECT consent_day, token IS NULL, last_error, failures FROM osm_write"
@@ -182,7 +184,7 @@ def test_a_dump_at_013_restores_and_migrates(pg_dsn, pg_loaded, tmp_path):
     accounts = sql(target, "SELECT pseudonym, test FROM accounts ORDER BY 1")
     assert accounts == [["ivo", "t"], ["joe", "f"]]
     last = sql(target, "SELECT max(version) FROM schema_migrations")
-    assert last == [["028_lifecycle"]]
+    assert last == [[LAST]]
 
 
 def test_a_dump_at_019_restores_its_reviewers_as_administrators(pg_dsn, pg_loaded, tmp_path):
@@ -200,8 +202,8 @@ def test_a_dump_at_019_restores_its_reviewers_as_administrators(pg_dsn, pg_loade
     assert sql(target, "SELECT pseudonym, role FROM accounts ORDER BY 1") == [
         ["ana", "contributor"], ["own", "admin"]]  # fmt: skip
     assert sql(target, "SELECT key, value FROM site_settings ORDER BY 1") == [
-        ["contributions_open", "t"], ["osm_sync", "t"], ["osm_write_live", "f"],
-        ["signups_open", "t"]]  # fmt: skip
+        ["contributions_open", "t"], ["morning_mail", "f"], ["osm_sync", "t"],
+        ["osm_write_live", "f"], ["signups_open", "t"]]  # fmt: skip
     assert sql(target, "SELECT camera_id, applied_build IS NULL FROM hidden_cameras") == [
         ["n42", "t"]]  # fmt: skip
     assert sql(target, "INSERT INTO admin_log (actor, action) VALUES ('own', 'cut')"

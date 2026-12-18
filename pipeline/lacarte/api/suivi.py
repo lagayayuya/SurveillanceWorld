@@ -1,0 +1,1367 @@
+"""The « suivi », Surveillance Go's team page (migration 030): what the team needs to watch a
+site where nothing is reviewed before it shows. Four tabs under one header, at /revue's
+address and behind its protection (every route under /api/review/suivi/, a privileged
+session: lacarte.api.app.staff).
+
+Who sees what (roles, migration 020): a reviewer the header, « à regarder » and the
+journal, with every gesture they offer (undo, restore, publish or refuse, grant or refuse a
+deletion, settle, merge, a name, a day's sweep, a daily limit, « c'est normal »); an
+administrator besides « comptes » and « réglages » (accounts, roles, blocking, an account's
+whole sweep, deleting, the switches and thresholds), the wholesale and destructive ones
+after the password again (lacarte.api.app.reauthed), as in /revue.
+
+Definitions (days only, never a time of day; a test account's rows out of the figures):
+- a change: a contribution that is no opinion (agree, disagree), no « je ne sais pas »
+  (unknown, not_visible, unsure), neither withdrawn nor refused; its day the server's
+  (received_on), the phone's for the rows before 028 (CHANGE, SEEN);
+- the header: to look at = the items of « à regarder » (requests: deletions, held names,
+  the old queue; alerts: bursts, disagreements, duplicates, published names); changes since
+  yesterday (yesterday and today) and the share undone; the share made on site over the
+  last WINDOW_DAYS days (today included); the active accounts (a change in those days, not
+  disabled, not a test account) and those of them created today;
+- the alerts, computed on read from the thresholds (site_thresholds, migration 028):
+  « rafale », an account younger than YOUNG_DAYS days on the day it made more than
+  burst_per_day changes still published or pending (the latest such day of the last
+  YOUNG_DAYS days); « désaccord », one line of a camera published at least
+  disagreement_changes times with at least two values in the last DISAGREEMENT_DAYS days;
+  « doublon », a published add closer than duplicate_m metres (where it was placed) to
+  another camera of the tiles or another published add, neither removed nor hidden;
+  « nom retenu », a camera's current name, published or held, that the names' rule flags
+  as maybe a person's (lacarte_jeu.names.maybe_person). « C'est normal » dismisses one
+  (suivi_dismissals): keyed by its type, its subject and its own day, it comes back only
+  with a newer day (a new burst, a new change, a newer add).
+- the requests: a camera's pending deletion signals, together; a held name; the old
+  review's pending rows (« ancienne file », one item per send: a « Modifier » send, an add
+  with its author's answers, or one row).
+
+Each gesture is one transaction and one line of the journal (admin_log), and the journal
+reverses it where the board offers « défaire » (reverse()).
+"""
+
+import base64
+import json
+import uuid as uuidlib
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from types import ModuleType
+from typing import Annotated, Literal
+
+from fastapi import Depends, Query, Request
+from pydantic import BaseModel, Field
+
+from lacarte import participation
+from lacarte.api import game, leaderboard, lifecycle, live, state
+from lacarte.regions import CAMERA_ID
+from lacarte_jeu import names as jeu_names
+
+YOUNG_DAYS = lifecycle.YOUNG_DAYS  # « un compte de moins de 7 jours »
+DISAGREEMENT_DAYS = 7  # « la même information changée N fois en 7 jours »
+WINDOW_DAYS = 30  # the on-site share and the active accounts; the journal's longest view
+JOURNAL_DAYS = (7, 30)
+JOURNAL_PAGE = 60  # entries a page holds at least, whole days
+GROUP_MIN = 3  # one account's changes of one kind in one commune on one day: grouped from 3
+MAP_MAX = 2000  # cameras « voir » draws at most
+ACCOUNTS_PAGE = 50
+GROUP_MAX = 5000  # a journal group undone or restored at once
+# The thresholds (migration 028's and 030's) and what a key without its row counts as.
+THRESHOLDS = {**lifecycle.THRESHOLDS, "names_hold": 1}
+# What « réglages » accepts (inclusive): a threshold out of them is 422 bounds.
+BOUNDS = {"brake_per_day": (1, 1000), "burst_per_day": (1, 1000),
+          "disagreement_changes": (2, 50), "duplicate_m": (1, 100),
+          "names_hold": (0, 1)}  # fmt: skip
+SWITCHES = ("contributions_open", "signups_open", "morning_mail")
+SWITCH_DEFAULTS = {"contributions_open": True, "signups_open": True, "morning_mail": False}
+ALERTS = ("burst", "disagreement", "duplicate", "name")
+TYPES = ("burst", "removal", "disagreement", "duplicate", "name", "queue")  # the list's order
+WHATS = ("add", "change", "seen", "removal")
+FILTERS = {"all": WHATS, "adds": ("add",), "changes": ("change",), "removals": ("removal",),
+           "team": ()}  # fmt: skip
+# The lines a disagreement is about: the six of the effective state, and the name.
+LINE_KINDS = {**{v: k for k, v in state.LINE_OF.items()}, "name": "name"}
+# The team's lines made one per contribution (lacarte.api.app.journal_decisions): the
+# journal shows them by day, actor, action and account.
+PER_CONTRIBUTION = ("decide", "undo", "on_site", "publish", "refuse", "revert", "restore")
+REVERSIBLE = ("publish", "refuse", "revert", "restore", "sweep", "settle", "merge", "name",
+              "limit", "dismiss")  # fmt: skip
+
+CHANGE = (
+    "c.kind NOT IN ('agree', 'disagree')"
+    " AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible', 'unsure')"
+    " AND c.status NOT IN ('withdrawn', 'rejected')"
+)
+SEEN = "coalesce(c.received_on, c.day)"
+WHAT = (
+    "CASE WHEN c.kind = 'add' THEN 'add'"
+    " WHEN c.kind = 'verify' AND c.answer = 'not_found' THEN 'removal'"
+    " WHEN c.kind = 'verify' THEN 'seen' ELSE 'change' END"
+)
+REMOVAL = "c.kind = 'verify' AND c.answer = 'not_found'"
+# What a change says of its line, comparable: a move to the metre, a direction to the degree.
+VALUE = (
+    "CASE c.kind WHEN 'move' THEN ST_AsText(ST_SnapToGrid(c.geom, 1))"
+    " WHEN 'direction' THEN coalesce(round(c.direction_deg)::text, c.answer)"
+    " ELSE c.answer END"
+)
+AUTHOR_KEY = "coalesce(c.author_id::text, 'gone:' || c.uuid::text)"
+# A tiles' camera's commune, or for an added camera the nearest tiles' camera's (as /revue).
+COMMUNE = (
+    "coalesce(k.commune, (SELECT n.commune FROM cameras n ORDER BY n.geom <-> c.geom LIMIT 1))"
+)
+REMOVED = (
+    "EXISTS (SELECT FROM contributions r WHERE r.camera_id = {cam} AND r.status = 'published'"
+    " AND r.kind = 'verify' AND r.answer = 'not_found')"
+)
+
+
+def pct(part: int, whole: int) -> int:
+    """A share in whole percents, half up; 0 of nothing."""
+    return (200 * part + whole) // (2 * whole) if whole else 0
+
+
+def thresholds(conn) -> dict[str, int]:
+    read = dict(conn.execute("SELECT key, value FROM site_thresholds").fetchall())
+    return {k: read.get(k, d) for k, d in THRESHOLDS.items()}
+
+
+def dismissed(conn) -> dict[tuple[str, str], date]:
+    """(alert, subject) -> the latest day dismissed."""
+    return {(a, s): d for a, s, d in conn.execute(
+        "SELECT alert, subject, max(day) FROM suivi_dismissals GROUP BY 1, 2")}  # fmt: skip
+
+
+def hidden(gone: dict, alert: str, subject: str, day: date) -> bool:
+    d = gone.get((alert, subject))
+    return d is not None and d >= day
+
+
+def label(names: dict, cam: str | None) -> dict | None:
+    """How the suivi names a camera: its street, its commune, its kind, whether it is an
+    add (lacarte.api.app.labels)."""
+    if cam is None or cam not in names:
+        return None
+    n = names[cam]
+    return {"street": n["street"], "commune": n["commune"], "kind": n["kind"], "added": n["add"]}
+
+
+def account_of(row) -> dict | None:
+    """(id, pseudonym, created_on, created_month, test) -> the item's account; None for a
+    deleted one (« anonyme »)."""
+    aid, pseudonym, created_on, month, test = row
+    if aid is None:
+        return None
+    return {"id": aid, "pseudonym": pseudonym,
+            "created_on": created_on.isoformat() if created_on else None,
+            "since": month.strftime("%Y-%m") if month else None, "test": bool(test)}  # fmt: skip
+
+
+ACCOUNT_COLS = "a.id::text, a.pseudonym, a.created_on, a.created_month, a.test"
+
+
+# --- the header ------------------------------------------------------------------------------
+
+
+def figures(conn, today: date) -> dict:
+    """The header's figures but « à regarder » (watch() counts it)."""
+    since, month = today - timedelta(days=1), today - timedelta(days=WINDOW_DAYS - 1)
+    n_day, undone, n_month, on_site = conn.execute(
+        f"SELECT count(*) FILTER (WHERE {SEEN} >= %(since)s),"
+        f" count(*) FILTER (WHERE {SEEN} >= %(since)s AND c.status = 'undone'),"
+        f" count(*), count(*) FILTER (WHERE c.on_site IS TRUE)"
+        " FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id"
+        f" WHERE {SEEN} >= %(month)s AND {CHANGE} AND NOT coalesce(a.test, false)",
+        {"since": since, "month": month}).fetchone()  # fmt: skip
+    active, arrived = conn.execute(
+        "SELECT count(*), count(*) FILTER (WHERE a.created_on = %s) FROM accounts a"
+        " WHERE NOT a.test AND NOT a.disabled AND a.id IN (SELECT c.author_id"
+        f" FROM contributions c WHERE {SEEN} >= %s AND {CHANGE})",
+        (today, month)).fetchone()  # fmt: skip
+    return {
+        "changes": {"since": since.isoformat(), "n": n_day, "undone": undone,
+                    "undone_pct": pct(undone, n_day)},
+        "on_site": {"days": WINDOW_DAYS, "n": n_month, "on_site": on_site,
+                    "pct": pct(on_site, n_month)},
+        "accounts": {"days": WINDOW_DAYS, "active": active, "arrived_today": arrived},
+    }  # fmt: skip
+
+
+# --- « à regarder » ---------------------------------------------------------------------------
+
+
+def item(kind: str, day: date, *, camera=None, account=None, facts=None, detail=None,
+         dismiss=None, key=None, **extra) -> dict:  # fmt: skip
+    return {"type": kind, "group": "alert" if dismiss else "request",
+            "key": key or f"{kind}:{camera or (account or {}).get('id')}", "day": day.isoformat(),
+            "camera": camera, "label": None, "account": account, "facts": facts or {},
+            "detail": detail, "dismiss": dismiss, **extra}  # fmt: skip
+
+
+def dismiss_key(alert: str, subject: str, day: date) -> dict:
+    return {"alert": alert, "subject": subject, "day": day.isoformat()}
+
+
+def confirmed(conn, uuids: list[str]) -> set[str]:
+    """Those of these published changes another account confirmed on or after their day: a
+    published « toujours là ? oui », or the same answer on the same line (a move within
+    confirm.move_within_m, a direction within confirm.direction_within_deg; as spec section
+    4 says « confirmée »)."""
+    if not uuids:
+        return set()
+    rules = participation.rules()["confirm"]
+    return {r[0] for r in conn.execute(
+        "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        " AND c.published_on IS NOT NULL AND EXISTS (SELECT FROM contributions o"
+        "  WHERE o.camera_id = c.camera_id AND o.status = 'published' AND o.uuid <> c.uuid"
+        "  AND o.author_id IS DISTINCT FROM c.author_id AND o.published_on >= c.published_on"
+        "  AND ((o.kind = 'verify' AND o.answer = 'present')"
+        "   OR (o.kind = c.kind AND o.kind = 'move' AND ST_DWithin(o.geom, c.geom, %s))"
+        "   OR (o.kind = c.kind AND o.kind = 'direction' AND o.direction_deg IS NOT NULL"
+        "       AND c.direction_deg IS NOT NULL AND abs(mod((o.direction_deg - c.direction_deg"
+        "       + 540)::numeric, 360) - 180) <= %s)"
+        "   OR (o.kind = c.kind AND o.kind NOT IN ('add', 'move', 'direction', 'verify')"
+        "       AND o.answer = c.answer)))",
+        (sorted(uuids), rules["move_within_m"], rules["direction_within_deg"]))}  # fmt: skip
+
+
+def bursts(conn, th: dict, gone: dict, today: date, api: ModuleType) -> list[dict]:
+    """« Rafale »: per young account, its latest day of the last YOUNG_DAYS with more than
+    burst_per_day changes still published or pending, not dismissed."""
+    rows = conn.execute(
+        f"SELECT {ACCOUNT_COLS}, {SEEN} AS d, count(*), count(*) FILTER (WHERE c.kind = 'add'),"
+        " count(*) FILTER (WHERE c.on_site IS TRUE)"
+        " FROM contributions c JOIN accounts a ON a.id = c.author_id"
+        f" WHERE a.created_on > %(oldest)s AND {SEEN} >= %(start)s"
+        f" AND {SEEN} < a.created_on + {YOUNG_DAYS} AND {CHANGE}"
+        " AND c.status IN ('published', 'pending')"
+        " GROUP BY a.id, d HAVING count(*) > %(n)s ORDER BY d DESC",
+        {"oldest": today - timedelta(days=2 * YOUNG_DAYS), "n": th["burst_per_day"],
+         "start": today - timedelta(days=YOUNG_DAYS - 1)}).fetchall()  # fmt: skip
+    out, seen = [], set()
+    for *acc, day, n, adds, on_site in rows:
+        if acc[0] in seen or hidden(gone, "burst", acc[0], day):
+            continue
+        seen.add(acc[0])
+        out.append(item("burst", day, account=account_of(acc), key=f"burst:{acc[0]}",
+                        facts={"changes": n, "adds": adds, "on_site": on_site},
+                        detail=burst_detail(conn, acc[0], day, api),
+                        dismiss=dismiss_key("burst", acc[0], day)))  # fmt: skip
+    return out
+
+
+def burst_detail(conn, account_id: str, day: date, api: ModuleType) -> dict:
+    """The burst's detail: its changes by kind, the share on site, its communes and streets
+    (counts, most first), how many another account already confirmed; and the limit the
+    board suggests (half the burst threshold)."""
+    rows = conn.execute(
+        f"SELECT c.uuid::text, c.camera_id, {WHAT}, c.on_site IS TRUE, c.status"
+        f" FROM contributions c WHERE c.author_id = %s AND {SEEN} = %s AND {CHANGE}"
+        " AND c.status IN ('published', 'pending')", (account_id, day)).fetchall()  # fmt: skip
+    names = api.labels(conn, sorted({r[1] for r in rows}))
+    streets = Counter(names[r[1]]["street"] for r in rows)
+    communes = Counter(names[r[1]]["commune"] for r in rows)
+    published = [r[0] for r in rows if r[4] == "published"]
+    return {
+        "changes": len(rows),
+        "by_what": dict(Counter(r[2] for r in rows)),
+        "on_site": sum(r[3] for r in rows), "on_site_pct": pct(sum(r[3] for r in rows), len(rows)),
+        "communes": [{"commune": c, "n": n} for c, n in communes.most_common()],
+        "streets": [{"street": s, "n": n} for s, n in streets.most_common()],
+        "confirmed": len(confirmed(conn, published)),
+        "published": len(published),
+    }  # fmt: skip
+
+
+def removals(conn) -> list[dict]:
+    """« Suppression »: per camera, its pending deletion signals (« toujours là ? non » and
+    the explicit requests), how many people asked, on site or from afar."""
+    out = []
+    for cam, people, on_site, remote, explicit, n, first, last, is_hidden in conn.execute(
+        f"SELECT c.camera_id, count(DISTINCT {AUTHOR_KEY}),"
+        f" count(DISTINCT {AUTHOR_KEY}) FILTER (WHERE c.on_site IS TRUE),"
+        f" count(DISTINCT {AUTHOR_KEY}) FILTER (WHERE c.on_site IS NOT TRUE),"
+        " count(*) FILTER (WHERE c.payload->>'request' = 'remove'), count(*),"
+        f" min({SEEN}), max({SEEN}),"
+        " c.camera_id IN (SELECT camera_id FROM hidden_cameras)"
+        f" FROM contributions c WHERE c.status = 'pending' AND {REMOVAL} GROUP BY 1"
+    ).fetchall():  # fmt: skip
+        out.append(item("removal", last, camera=cam, facts={
+            "people": people, "on_site": on_site, "remote": remote, "requests": explicit,
+            "signals": n, "first_day": first.isoformat()}, hidden=is_hidden))  # fmt: skip
+    return out
+
+
+def disagreements(conn, th: dict, gone: dict, today: date) -> list[dict]:
+    """« Désaccord »: a camera's line published disagreement_changes times or more in the
+    last DISAGREEMENT_DAYS days, with two values at least; its changes in order."""
+    start = today - timedelta(days=DISAGREEMENT_DAYS - 1)
+    groups = conn.execute(
+        "SELECT c.camera_id, c.kind, max(c.published_on) FROM contributions c"
+        " WHERE c.status = 'published' AND c.published_on >= %s"
+        f" AND c.kind = ANY(%s) AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible')"
+        " AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)"
+        f" GROUP BY 1, 2 HAVING count(*) >= %s AND count(DISTINCT {VALUE}) >= 2",
+        (start, sorted(LINE_KINDS.values()), th["disagreement_changes"])).fetchall()  # fmt: skip
+    groups = [(cam, kind, last) for cam, kind, last in groups
+              if not hidden(gone, "disagreement", f"{cam}:{line_of(kind)}", last)]  # fmt: skip
+    if not groups:
+        return []
+    rows = conn.execute(
+        f"SELECT c.camera_id, c.kind, c.uuid::text, {VALUE}, c.answer, c.direction_deg,"
+        " c.operator_name, ST_X(c.geom), ST_Y(c.geom), c.published_on, a.pseudonym,"
+        f" {AUTHOR_KEY}, c.on_site IS TRUE FROM contributions c"
+        " LEFT JOIN accounts a ON a.id = c.author_id"
+        " WHERE c.status = 'published' AND c.published_on >= %s AND c.camera_id = ANY(%s)"
+        " AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible')"
+        " ORDER BY c.published_seq",
+        (start, sorted({g[0] for g in groups}))).fetchall()  # fmt: skip
+    by = defaultdict(list)
+    for r in rows:
+        by[(r[0], r[1])].append(r)
+    out = []
+    for cam, kind, last in groups:
+        changes = by[(cam, kind)]
+        values, order = {}, []
+        for _, _, _, key, answer, deg, op, x, y, *_ in changes:
+            if key not in values:
+                values[key] = state.change_value(kind, answer, deg, op, x, y)[1]
+                order.append(key)
+        ln = line_of(kind)
+        out.append(item("disagreement", last, camera=cam, key=f"disagreement:{cam}:{ln}", facts={
+            "line": ln, "changes": len(changes), "first_day": changes[0][9].isoformat(),
+            "values": [values[k] for k in order], "accounts": len({r[11] for r in changes}),
+        }, detail={"rows": [{
+            "uuid": u, "value": values[key], "day": d.isoformat(), "by": who, "on_site": site,
+        } for _, _, u, key, _, _, _, _, _, d, who, _, site in changes]},
+            dismiss=dismiss_key("disagreement", f"{cam}:{ln}", last)))  # fmt: skip
+    return out
+
+
+def line_of(kind: str) -> str:
+    return state.LINE_OF.get(kind, kind)
+
+
+DUPLICATES_SQL = f"""
+SELECT a.camera_id, k.camera_id, ST_Distance(a.geom, k.geom), a.author_id::text, NULL,
+       a.published_on, NULL::date, a.payload->'near', '[]'::jsonb
+FROM contributions a JOIN cameras k ON ST_DWithin(k.geom, a.geom, %(m)s)
+WHERE a.kind = 'add' AND a.status = 'published' AND ST_Distance(a.geom, k.geom) < %(m)s
+  AND k.camera_id <> a.camera_id AND NOT {REMOVED.format(cam="a.camera_id")}
+  AND NOT {REMOVED.format(cam="k.camera_id")}
+UNION ALL
+SELECT a.camera_id, b.camera_id, ST_Distance(a.geom, b.geom), a.author_id::text,
+       b.author_id::text, a.published_on, b.published_on, a.payload->'near', b.payload->'near'
+FROM contributions a JOIN contributions b
+  ON b.kind = 'add' AND b.status = 'published' AND ST_DWithin(a.geom, b.geom, %(m)s)
+     AND a.camera_id < b.camera_id
+WHERE a.kind = 'add' AND a.status = 'published' AND ST_Distance(a.geom, b.geom) < %(m)s
+  AND NOT {REMOVED.format(cam="a.camera_id")} AND NOT {REMOVED.format(cam="b.camera_id")}
+"""
+
+
+def duplicates(conn, th: dict, gone: dict) -> list[dict]:
+    """« Doublon »: a published add closer than duplicate_m metres to a tiles' camera or
+    another published add (where each was placed), neither removed nor hidden. Its
+    accounts (the adds' authors), and whether an add's author said it was another camera
+    (« Non, c'en est une autre »: the add's `near`)."""
+    out = []
+    off = {r[0] for r in conn.execute("SELECT camera_id FROM hidden_cameras")}
+    for a, b, m, author_a, author_b, day_a, day_b, near_a, near_b in conn.execute(
+        DUPLICATES_SQL, {"m": th["duplicate_m"]}
+    ).fetchall():
+        if a in off or b in off:
+            continue
+        pair = sorted((a, b))
+        day = max(d for d in (day_a, day_b) if d is not None)
+        subject = "|".join(pair)
+        if hidden(gone, "duplicate", subject, day):
+            continue
+        accounts = {x for x in (author_a, author_b) if x is not None}
+        out.append(item("duplicate", day, camera=pair[0], key=f"duplicate:{subject}",
+                        cameras=pair, facts={
+                            "m": round(m, 1), "accounts": len(accounts),
+                            "added": [participation.is_added(c) for c in pair],
+                            "said_distinct": b in (near_a or []) or a in (near_b or [])},
+                        dismiss=dismiss_key("duplicate", subject, day)))  # fmt: skip
+    return out
+
+
+def flagged_names(conn, gone: dict) -> list[dict]:
+    """« Nom retenu »: a camera's current name — its latest published `name`, else its
+    published add's — or a name held for the team (a pending `name`, the game's when the
+    « noms » switch is on), flagged as maybe a person's."""
+    rows = conn.execute(
+        f"SELECT c.uuid::text, c.camera_id, c.kind, c.status,"
+        " CASE WHEN c.kind = 'name' THEN c.answer ELSE c.payload->>'name' END,"
+        f" coalesce(c.published_on, {SEEN}), {ACCOUNT_COLS}"
+        " FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id"
+        " WHERE ((c.kind = 'name' AND c.status = 'pending')"
+        "  OR (c.kind = 'name' AND c.status = 'published' AND NOT EXISTS (SELECT FROM"
+        "      contributions l WHERE l.camera_id = c.camera_id AND l.kind = 'name'"
+        "      AND l.status = 'published' AND l.published_seq > c.published_seq))"
+        "  OR (c.kind = 'add' AND c.status = 'published' AND c.payload ? 'name'"
+        "      AND NOT EXISTS (SELECT FROM contributions l WHERE l.camera_id = c.camera_id"
+        "      AND l.kind = 'name' AND l.status = 'published')))"
+        " AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)"
+    ).fetchall()  # fmt: skip
+    out = []
+    for uid, cam, kind, status, text, day, *acc in rows:
+        if not text or not jeu_names.maybe_person(text):
+            continue
+        if status == "published" and hidden(gone, "name", uid, day):
+            continue
+        held = status == "pending"
+        out.append(item("name", day, camera=cam, account=account_of(acc), key=f"name:{uid}",
+                        uuid=uid, facts={"name": text, "held": held,
+                                         "source": "add" if kind == "add" else "rename"},
+                        dismiss=None if held else dismiss_key("name", uid, day)))  # fmt: skip
+    return out
+
+
+# The old queue's rows: pending, no opinion, no deletion signal (removals() has them), no
+# name (flagged_names() has a held one).
+QUEUE_SQL = f"""
+SELECT c.uuid::text, c.camera_id, c.kind, c.answer, c.batch::text, c.target::text,
+       {SEEN}, c.on_site, c.direction_deg, round((c.payload->>'move_m')::numeric)::int,
+       coalesce(c.operator_name, c.operator_proposed), ({lifecycle.PUBLISHABLE}),
+       {ACCOUNT_COLS}
+FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
+WHERE c.status = 'pending' AND c.kind NOT IN ('agree', 'disagree', 'name')
+  AND NOT ({REMOVAL})
+"""
+PIECES = ("add", "verify", "move", "shape", "direction", "operator", "height", "tilt")
+
+
+def queue(conn) -> list[dict]:
+    """« Ancienne file »: the old review's pending rows, one item per send (a « Modifier »
+    send by its batch, an add with its author's pending answers, else the row), with its
+    pieces; `publishable` false when it holds only « je ne sais pas » (refused only)."""
+    rows = conn.execute(QUEUE_SQL).fetchall()
+    by_uuid = {r[0]: r for r in rows}
+    units: dict[str, list] = defaultdict(list)
+    for r in rows:
+        uid, batch, target, aid = r[0], r[4], r[5], r[12]
+        lead = target if (target in by_uuid and by_uuid[target][2] == "add"
+                          and by_uuid[target][12] == aid and batch is None) else None  # fmt: skip
+        units[batch or lead or uid].append(r)
+    out = []
+    for key, rs in units.items():
+        rs.sort(key=lambda r: (PIECES.index(r[2]), r[0]))
+        first = rs[0]
+        out.append(item("queue", max(r[6] for r in rs), camera=first[1],
+                        account=account_of(first[12:]), key=f"queue:{key}", uuid=first[0],
+                        facts={"publishable": any(r[11] for r in rs),
+                               "on_site": any(r[7] is True for r in rs),
+                               "first_day": min(r[6] for r in rs).isoformat(),
+                               "pieces": [{"uuid": r[0], "kind": r[2], "answer": r[3],
+                                           "direction": r[8], "move_m": r[9],
+                                           "operator_name": r[10], "publishable": r[11]}
+                                          for r in rs]}))  # fmt: skip
+    return out
+
+
+def watch(conn, api: ModuleType, today: date | None = None) -> dict:
+    """« À regarder »: every item, typed, in the board's order (bursts, deletions,
+    disagreements, duplicates, names, the old queue; each the latest first), and its counts:
+    requests (deletions, held names, the old queue) and alerts."""
+    today = today or date.today()
+    th, gone = thresholds(conn), dismissed(conn)
+    items = [*bursts(conn, th, gone, today, api), *removals(conn),
+             *disagreements(conn, th, gone, today), *duplicates(conn, th, gone),
+             *flagged_names(conn, gone), *queue(conn)]  # fmt: skip
+    names = api.labels(conn, sorted({c for i in items for c in i.get("cameras") or [i["camera"]]
+                                     if c}))  # fmt: skip
+    for i in items:
+        i["label"] = label(names, i["camera"])
+        if i.get("cameras"):
+            i["labels"] = [label(names, c) for c in i["cameras"]]
+    items.sort(key=lambda i: i["key"])
+    items.sort(key=lambda i: i["day"], reverse=True)
+    items.sort(key=lambda i: TYPES.index(i["type"]))
+    by_type = Counter(i["type"] for i in items)
+    requests = sum(1 for i in items if i["group"] == "request")
+    return {"n": len(items), "requests": requests, "alerts": len(items) - requests,
+            "by_type": {t: by_type.get(t, 0) for t in TYPES}, "thresholds": th,
+            "items": items}  # fmt: skip
+
+
+# --- « voir » --------------------------------------------------------------------------------
+
+
+def map_features(conn, camera_ids: list[str], changes: dict[str, list] | None = None) -> dict:
+    """What « voir » draws: each camera at its effective position (an undone add where it
+    was placed), its kind, name, whether it is added, moved or removed, and the changes
+    asked about (uuid, kind, status, day)."""
+    ids = sorted(set(camera_ids))[:MAP_MAX]
+    states = state.effective_many(conn, ids)
+    placed = {c: (x, y) for c, x, y in conn.execute(
+        "SELECT DISTINCT ON (camera_id) camera_id, ST_X(geom), ST_Y(geom) FROM contributions"
+        " WHERE camera_id = ANY(%s) ORDER BY camera_id, kind <> 'add', published_seq DESC"
+        " NULLS LAST", (ids,))}  # fmt: skip
+    features = []
+    for cam in ids:
+        st = states.get(cam)
+        if st is not None:
+            at = st["lines"]["position"]["value"]
+        elif cam in placed:
+            at = placed[cam]
+        else:
+            continue
+        lon, lat = live.to_lonlat(*at)
+        features.append({"type": "Feature", "geometry": {"type": "Point",
+                                                         "coordinates": [lon, lat]},
+                         "properties": {
+                             "camera": cam, "exists": st is not None,
+                             "kind": st["kind"] if st else None,
+                             "name": st["name"]["value"] if st else None,
+                             "added": st["added"] if st else participation.is_added(cam),
+                             "moved": bool(st and st["moved"]),
+                             "removed": bool(st and st["removed"]),
+                             "changes": (changes or {}).get(cam, [])}})  # fmt: skip
+    return {"type": "FeatureCollection", "features": features,
+            "truncated": len(set(camera_ids)) > MAP_MAX}  # fmt: skip
+
+
+# --- the journal -----------------------------------------------------------------------------
+
+JOURNAL_SQL = f"""
+SELECT c.uuid::text, c.author_id::text, a.pseudonym, {SEEN}, {WHAT}, c.status,
+       c.on_site IS TRUE, c.camera_id, coalesce(c.published_seq, 0), {COMMUNE}
+FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
+LEFT JOIN cameras k ON k.camera_id = c.camera_id
+WHERE {SEEN} >= %(start)s AND {SEEN} <= %(end)s AND {CHANGE} AND {WHAT} = ANY(%(whats)s)
+"""
+
+
+def group_key(account: str | None, day: date, what: str, commune: str | None) -> str:
+    raw = json.dumps([account, day.isoformat(), what, commune], separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def read_group(raw: str) -> tuple:
+    try:
+        account, day, what, commune = json.loads(
+            base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+        )
+        if what not in WHATS or not (account is None or isinstance(account, str)):
+            raise ValueError
+        if not (commune is None or isinstance(commune, str)):
+            raise ValueError
+        return account, date.fromisoformat(day), what, commune
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def change_rows(conn, start: date, end: date, whats) -> list[tuple]:
+    return conn.execute(JOURNAL_SQL, {"start": start, "end": end, "whats": list(whats)}).fetchall()
+
+
+def change_entries(rows: list[tuple]) -> list[dict]:
+    """The changes as the board lists them: one line per account, day, kind of change and
+    commune when GROUP_MIN or more (« a ajouté 41 caméras »), else one line each."""
+    groups: dict[tuple, list] = defaultdict(list)
+    for r in rows:
+        groups[(r[1], r[3], r[4], r[9])].append(r)
+    out = []
+    for (aid, day, what, commune), rs in groups.items():
+        account = {"id": aid, "pseudonym": rs[0][2]} if aid else None
+        if len(rs) >= GROUP_MIN:
+            statuses = Counter(r[5] for r in rs)
+            out.append({"type": "group", "key": group_key(aid, day, what, commune),
+                        "day": day.isoformat(), "account": account, "what": what, "n": len(rs),
+                        "on_site": sum(r[6] for r in rs), "commune": commune,
+                        "cameras": len({r[7] for r in rs}),
+                        "statuses": {s: statuses.get(s, 0) for s in sorted(statuses)},
+                        "_order": (0, -len(rs), max(r[8] for r in rs))})  # fmt: skip
+            continue
+        for r in rs:
+            out.append({"type": "change", "key": f"c{r[0]}", "uuid": r[0], "day": day.isoformat(),
+                        "account": account, "what": what, "n": 1, "on_site": r[6],
+                        "commune": commune, "camera": r[7], "status": r[5],
+                        "_order": (1, 0, -r[8])})  # fmt: skip
+    return out
+
+
+def describe_changes(conn, entries: list[dict], api: ModuleType) -> None:
+    """A single change's line on the page: its kind, line, what it replaced and what it
+    says, an add's name, its camera's street."""
+    singles = [e for e in entries if e["type"] == "change"]
+    if not singles:
+        return
+    rows = {r[0]: r for r in conn.execute(
+        "SELECT c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name,"
+        " ST_X(c.geom), ST_Y(c.geom), c.prior, c.payload->>'name' FROM contributions c"
+        " WHERE c.uuid = ANY(%s::uuid[])", ([e["uuid"] for e in singles],))}  # fmt: skip
+    names = api.labels(conn, sorted({e["camera"] for e in singles}))
+    for e in singles:
+        _, kind, answer, deg, op, x, y, prior, given = rows[e["uuid"]]
+        ln, value = state.change_value(kind, answer, deg, op, x, y)
+        e.update(kind=kind, line=ln, prior=(prior or {}).get("value"),
+                 value=None if kind in ("add", "verify") else value, name=given,
+                 label=label(names, e["camera"]))  # fmt: skip
+
+
+TEAM_SQL = """
+SELECT l.seq, l.day, l.actor_id::text, l.actor, l.action, l.target_account::text,
+       l.target_name, l.target, l.detail
+FROM admin_log l
+WHERE l.day >= %(start)s AND l.day <= %(end)s AND l.action <> 'signin_refused'
+ORDER BY l.seq DESC
+"""
+
+
+def reversed_seqs(conn, start: date) -> set[int]:
+    return {int(s) for (of,) in conn.execute(
+        "SELECT detail->'of' FROM admin_log WHERE action = 'reverse' AND day >= %s",
+        (start,)) for s in of or []}  # fmt: skip
+
+
+def team_entries(conn, start: date, end: date, who_id: str, api: ModuleType) -> list[dict]:
+    """The team's gestures: each line of the journal, those made one per contribution
+    (publish, refuse, revert, restore, and /revue's decisions) together by day, actor and
+    action; what they were about (the account and the camera when there is one, how many
+    otherwise; a contribution's kind), whether the journal may reverse them and whether it
+    did."""
+    lines = conn.execute(TEAM_SQL, {"start": start, "end": end}).fetchall()
+    done = reversed_seqs(conn, start)
+    groups: dict[tuple, list] = defaultdict(list)
+    for ln in lines:
+        seq, day, actor_id, _, action = ln[:5]
+        key = (day, actor_id, action) if action in PER_CONTRIBUTION else (seq,)
+        groups[key].append(ln)
+    uuids = [ln[7] for ln in lines if ln[4] in PER_CONTRIBUTION and ln[7]]
+    kinds = dict(conn.execute(
+        "SELECT uuid::text, kind || CASE WHEN kind = 'verify' THEN ':' || coalesce(answer, '')"
+        " ELSE '' END FROM contributions WHERE uuid = ANY(%s::uuid[])",
+        (uuids,)).fetchall())  # fmt: skip
+    out = []
+    for ls in groups.values():
+        seq, day, actor_id, actor, action, _, target_name, target, detail = ls[0]
+        seqs = sorted(ln[0] for ln in ls)
+        detail = detail or {}
+        camera = target if action in ("hide", "unhide") else detail.get("camera")
+        cameras = {(ln[8] or {}).get("camera") for ln in ls} - {None}
+        accounts = {ln[6] for ln in ls}
+        if action in PER_CONTRIBUTION:
+            camera = next(iter(cameras)) if len(cameras) == 1 else None
+            target_name = next(iter(accounts)) if len(accounts) == 1 else None
+        entry = {"type": "team", "key": "t" + "-".join(map(str, seqs)), "day": day.isoformat(),
+                 "actor": actor or None, "you": actor_id == who_id, "action": action,
+                 "n": len(ls) if action in PER_CONTRIBUTION else team_count(action, detail),
+                 "account": target_name, "accounts": len(accounts), "camera": camera,
+                 "cameras": len(cameras) or (1 if camera else 0),
+                 "kinds": sorted({kinds.get(ln[7]) for ln in ls if ln[7] in kinds}),
+                 "to": detail.get("to"), "detail": team_detail(action, detail, target),
+                 "seqs": seqs, "reversed": any(s in done for s in seqs),
+                 "undoable": action in REVERSIBLE and not any(s in done for s in seqs)
+                 and reversible(action, detail),
+                 "_order": (2, 0, -seqs[-1])}  # fmt: skip
+        out.append(entry)
+    names = api.labels(conn, sorted({e["camera"] for e in out if e["camera"]}))
+    for e in out:
+        e["label"] = label(names, e["camera"])
+    return out
+
+
+def team_count(action: str, detail: dict) -> int:
+    for k in ("undone", "decided"):
+        if isinstance(detail.get(k), list):
+            return len(detail[k])
+    return 1
+
+
+def team_detail(action: str, detail: dict, target: str | None) -> dict:
+    """What the page says of a gesture: counts and switches, never the uuids it keeps."""
+    out = {k: v for k, v in detail.items()
+           if not isinstance(v, list) and k not in ("camera",)}  # fmt: skip
+    for k, v in detail.items():
+        if isinstance(v, list):
+            out[k] = len(v)
+    if action in ("setting", "threshold"):
+        out["key"] = target
+    return out
+
+
+def reversible(action: str, detail: dict) -> bool:
+    if action == "name":
+        return not (detail.get("decision") == "keep" and detail.get("from") == "pending")
+    return True
+
+
+def journal(conn, api: ModuleType, who_id: str, which: str, days: int,
+            before: date | None, today: date | None = None) -> dict:  # fmt: skip
+    """« Tout ce qui a changé », newest first, by whole days: the changes (grouped as the
+    board groups them) then the team's gestures of each day; at least JOURNAL_PAGE entries a
+    page (a day is never cut), `next` the day to ask `before` for the rest, `left` how many
+    entries remain in the view after this page."""
+    today = today or date.today()
+    start = today - timedelta(days=days - 1)
+    end = min(today, before - timedelta(days=1)) if before else today
+    entries = []
+    if which != "team":
+        entries += change_entries(change_rows(conn, start, end, FILTERS[which]))
+    if which in ("all", "team"):
+        entries += team_entries(conn, start, end, who_id, api)
+    entries.sort(key=lambda e: e["_order"])
+    entries.sort(key=lambda e: e["day"], reverse=True)
+    page, last = [], None
+    for e in entries:
+        if len(page) >= JOURNAL_PAGE and e["day"] != last:
+            break
+        page.append(e)
+        last = e["day"]
+    describe_changes(conn, page, api)
+    for e in entries:
+        e.pop("_order", None)
+    left = len(entries) - len(page)
+    return {"filter": which, "days": days, "from": start.isoformat(), "entries": page,
+            "next": last if left else None, "left": left}  # fmt: skip
+
+
+def group_uuids(conn, key: tuple, status: str) -> list[str]:
+    """The uuids of a journal group (group_key) in `status`."""
+    account, day, what, commune = key
+    rows = change_rows(conn, day, day, (what,))
+    return sorted(r[0] for r in rows if r[1] == account and r[9] == commune and r[5] == status)
+
+
+# --- « comptes » -----------------------------------------------------------------------------
+
+
+def points_of(conn, account_ids: list[str]) -> dict[str, int]:
+    """The accounts' points: the game's score (lacarte.api.game.score, when the game's lot
+    provides it: an integer, or a dict with `total`), else the old scale's accepted points
+    (lacarte.api.leaderboard, every period), computed once for all."""
+    score = getattr(game, "score", None)
+    if score is not None:
+        out = {}
+        for a in account_ids:
+            v = score(conn, a)
+            out[a] = v if isinstance(v, int) else int((v or {}).get("total", 0))
+        return out
+    totals = leaderboard.totals(leaderboard.awards(leaderboard.load(conn)), "all", "total")
+    return {a: totals.get(a, 0) for a in account_ids}
+
+
+ACCOUNTS_SQL = f"""
+SELECT a.id::text, a.pseudonym, a.role, to_char(a.created_month, 'YYYY-MM'), a.created_on,
+       a.disabled, a.test, a.daily_limit,
+       count(c.uuid), count(c.uuid) FILTER (WHERE c.status = 'undone'),
+       count(c.uuid) FILTER (WHERE c.on_site IS TRUE),
+       count(c.uuid) FILTER (WHERE c.kind = 'add'),
+       count(c.uuid) FILTER (WHERE c.kind NOT IN ('add', 'verify')),
+       count(c.uuid) FILTER (WHERE c.kind = 'verify' AND c.answer = 'present'),
+       count(c.uuid) FILTER (WHERE {REMOVAL}),
+       max({SEEN}), coalesce(bool_or({SEEN} >= %(month)s), false)
+FROM accounts a LEFT JOIN contributions c ON c.author_id = a.id AND {CHANGE}
+WHERE {{where}}
+GROUP BY a.id
+"""
+ACCOUNT_KEYS = ("id", "pseudonym", "role", "since", "created_on", "disabled", "test",
+                "daily_limit", "changes", "undone", "on_site", "adds", "modifications",
+                "verifications", "removals", "last_day", "active")  # fmt: skip
+
+
+def account_rows(conn, where: str, args: dict, today: date) -> list[dict]:
+    month = today - timedelta(days=WINDOW_DAYS - 1)
+    rows = conn.execute(ACCOUNTS_SQL.replace("{where}", where), {**args, "month": month}).fetchall()
+    out = []
+    for r in rows:
+        d = dict(zip(ACCOUNT_KEYS, r, strict=True))
+        d["active"] = d["active"] and not d["disabled"] and not d["test"]
+        d["created_on"] = d["created_on"].isoformat() if d["created_on"] else None
+        d["last_day"] = d["last_day"].isoformat() if d["last_day"] else None
+        d["arrived_today"] = d["created_on"] == today.isoformat()
+        d["on_site_pct"] = pct(d["on_site"], d["changes"])
+        out.append(d)
+    return out
+
+
+def watched_accounts(conn, api: ModuleType) -> set[str]:
+    return {i["account"]["id"] for i in watch(conn, api)["items"]
+            if i["type"] == "burst" and i["account"]}  # fmt: skip
+
+
+# --- « réglages » ----------------------------------------------------------------------------
+
+
+def settings_answer(conn) -> dict:
+    read = dict(conn.execute("SELECT key, value FROM site_settings").fetchall())
+    th = thresholds(conn)
+    return {
+        "switches": {k: read.get(k, d) for k, d in SWITCH_DEFAULTS.items()},
+        "thresholds": {k: th[k] for k in BOUNDS},
+        "bounds": {k: list(v) for k, v in BOUNDS.items()},
+        "young_days": YOUNG_DAYS, "disagreement_days": DISAGREEMENT_DAYS,
+        # The morning e-mail is a stored switch: no mail relay, nothing is ever sent; the
+        # digest (GET /api/review/suivi/digest) is what it would say.
+        "mail": {"sending": False, "reason": "no_relay"},
+    }  # fmt: skip
+
+
+def digest(conn, api: ModuleType, today: date | None = None) -> dict:
+    """« L'e-mail du matin »: what happened since yesterday, and `quiet` when nothing waits
+    (« rien quand tout va bien »: no mail that day)."""
+    today = today or date.today()
+    w = watch(conn, api, today)
+    f = figures(conn, today)
+    return {"day": today.isoformat(), "since": f["changes"]["since"],
+            "changes": f["changes"]["n"], "undone": f["changes"]["undone"],
+            "arrived_today": f["accounts"]["arrived_today"], "watch": w["by_type"],
+            "requests": w["requests"], "alerts": w["alerts"], "quiet": w["n"] == 0}  # fmt: skip
+
+
+# --- bodies ----------------------------------------------------------------------------------
+
+
+class QueueIn(BaseModel):
+    uuid: str = Field(max_length=36)
+    decision: Literal["publish", "refuse"]
+
+
+class SweepIn(BaseModel):
+    account: str = Field(max_length=36)
+    day: date | None = None  # one day's (a burst's); none: every change of the account's
+    keep_confirmed: bool = False
+
+
+class SettleIn(BaseModel):
+    camera: str = Field(max_length=32)
+    line: Literal[tuple(LINE_KINDS)]
+    keep: str = Field(max_length=36)  # a published change giving the value kept
+
+
+class MergeIn(BaseModel):
+    keep: str = Field(max_length=32)
+    drop: str = Field(max_length=32)  # a published add
+
+
+class NameIn(BaseModel):
+    uuid: str = Field(max_length=36)
+    decision: Literal["refuse", "keep"]
+
+
+class LimitIn(BaseModel):
+    account: str = Field(max_length=36)
+    per_day: int | None = Field(default=None, ge=0, le=1000)
+
+
+class DismissIn(BaseModel):
+    alert: Literal[ALERTS]
+    subject: str = Field(min_length=1, max_length=80)
+    day: date
+
+
+class GroupIn(BaseModel):
+    key: str = Field(max_length=400)
+    action: Literal["undo", "restore"]
+
+
+class ReverseIn(BaseModel):
+    seqs: list[int] = Field(min_length=1, max_length=2000)
+
+
+class SettingIn(BaseModel):
+    key: Literal[(*SWITCHES, *BOUNDS)]
+    value: bool | int
+
+
+# --- gestures --------------------------------------------------------------------------------
+
+
+def queue_unit(conn, uid: str) -> list[tuple]:
+    """A pending row of the old queue with its send: its « Modifier » batch, an add with its
+    author's pending answers (or the add an answer of its author goes with). [(uuid, camera,
+    kind, publishable)]; [] when it is none."""
+    base = (f"SELECT c.uuid::text, c.camera_id, c.kind, ({lifecycle.PUBLISHABLE}),"
+            " c.batch::text, c.target::text, c.author_id FROM contributions c"
+            " WHERE c.status = 'pending' AND c.kind NOT IN ('agree', 'disagree', 'name')"
+            f" AND NOT ({REMOVAL})")  # fmt: skip
+    row = conn.execute(base + " AND c.uuid = %s", (uid,)).fetchone()
+    if row is None:
+        return []
+    if row[4] is not None:
+        return [r[:4] for r in conn.execute(base + " AND c.batch = %s", (row[4],))]
+    lead = row[0] if row[2] == "add" else row[5]
+    if lead is not None:
+        add = conn.execute(base + " AND c.uuid = %s AND c.kind = 'add' AND c.author_id = %s",
+                           (lead, row[6])).fetchone()  # fmt: skip
+        if add is not None:
+            return [add[:4], *(r[:4] for r in conn.execute(
+                base + " AND c.target = %s AND c.author_id = %s AND c.batch IS NULL",
+                (lead, row[6])))]  # fmt: skip
+    return [row[:4]]
+
+
+def undo_rows(conn, who, uuids: list[str], why: str) -> list[str]:
+    return sorted(lifecycle.undo(conn, who.id, uuids, why)) if uuids else []
+
+
+def back_to_pending(conn, uuids: list[str]) -> list[str]:
+    """Refused rows waiting again (a « garder » or a refusal reversed)."""
+    if not uuids:
+        return []
+    rows = conn.execute("SELECT uuid::text, camera_id FROM contributions"
+                        " WHERE uuid = ANY(%s::uuid[]) AND status = 'rejected'",
+                        (sorted(uuids),)).fetchall()  # fmt: skip
+    lifecycle.lock(conn, (c for _, c in rows))
+    return sorted(r[0] for r in conn.execute(
+        "UPDATE contributions SET status = 'pending', decided_by_id = NULL, decided_on = NULL"
+        " WHERE uuid = ANY(%s::uuid[]) AND status = 'rejected' RETURNING uuid::text",
+        ([u for u, _ in rows],)))  # fmt: skip
+
+
+def team_name(conn, api: ModuleType, who, add: tuple) -> str:
+    """A name given with an add refused: the API cannot change the add (its payload is
+    fixed), so the team publishes a `name` of its own giving the camera its drawn name
+    (lacarte_jeu.names.camera_name, the add's kind); undone, the add's name comes back."""
+    uid, cam, x, y, build = add
+    st = state.effective(conn, cam)
+    drawn = jeu_names.camera_name(cam, (st or {}).get("kind") or "unknown").text
+    new = str(uuidlib.uuid4())
+    conn.execute(
+        "INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day, answer,"
+        " target, geom, payload, body_sha256, osm_tags, status, prior) VALUES (%s, 'name', %s,"
+        " %s, %s, current_date, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s, %s, '{}',"
+        " 'published', %s)",
+        (new, cam, build, who.id, drawn, uid, x, y, json.dumps({"team": "name_refused"}),
+         "team:" + new, None if st is None else json.dumps(state.prior(st, "name"))),
+    )  # fmt: skip
+    return new
+
+
+def reverse(conn, api: ModuleType, who, seqs: list[int]) -> dict:
+    """« Défaire » a team gesture from the journal: what it changed put back as it was
+    (published again, undone again, waiting again, the limit as before, the dismissal
+    withdrawn), what changed since left as it is. 409 not_reversible for a gesture the
+    journal does not reverse or reversed already."""
+    lines = conn.execute(
+        "SELECT seq, action, target_account::text, target, detail FROM admin_log"
+        " WHERE seq = ANY(%s) ORDER BY seq", (sorted(set(seqs)),)).fetchall()  # fmt: skip
+    done = reversed_seqs(conn, date.min)
+    refused = [a not in REVERSIBLE or not reversible(a, d or {}) for _, a, _, _, d in lines]
+    if len(lines) != len(set(seqs)) or any(s in done for s in seqs) or any(refused):
+        api.fail(409, "not_reversible")
+    changed: dict[str, list[str]] = defaultdict(list)
+    for _, action, account, target, detail in lines:
+        d = detail or {}
+        if action in ("publish", "restore"):
+            changed["undone"] += undo_rows(conn, who, [target], "team")
+        elif action == "revert":
+            changed["restored"] += sorted(lifecycle.restore(conn, who.id, [target], True))
+        elif action == "refuse":
+            changed["pending"] += back_to_pending(conn, [target])
+        elif action in ("sweep", "settle", "merge"):
+            changed["restored"] += sorted(lifecycle.restore(conn, who.id, d.get("undone", []),
+                                                            True))  # fmt: skip
+            changed["pending"] += back_to_pending(conn, d.get("refused", []))
+        elif action == "name":
+            if d.get("inserted"):
+                changed["undone"] += undo_rows(conn, who, [d["inserted"]], "team")
+            elif d.get("decision") == "refuse" and d.get("from") == "published":
+                changed["restored"] += sorted(lifecycle.restore(conn, who.id, [d["uuid"]], True))
+            elif d.get("decision") == "refuse":
+                changed["pending"] += back_to_pending(conn, [d["uuid"]])
+            if d.get("dismissed"):
+                changed["dismissals"] += undismiss(conn, "name", d["uuid"], d["dismissed"])
+        elif action == "limit":
+            n = conn.execute("UPDATE accounts SET daily_limit = %s WHERE id = %s"
+                             " AND daily_limit IS NOT DISTINCT FROM %s",
+                             (d.get("from"), account, d.get("to"))).rowcount  # fmt: skip
+            if n:
+                changed["limits"].append(account)
+        elif action == "dismiss":
+            changed["dismissals"] += undismiss(conn, d["alert"], d["subject"], d["day"])
+    out = {k: sorted(set(v)) for k, v in changed.items()}
+    api.journal(conn, who, "reverse", detail={"of": sorted(set(seqs)),
+                                              **{k: len(v) for k, v in out.items()}})  # fmt: skip
+    return {"reversed": sorted(set(seqs)), **{k: len(v) for k, v in out.items()}}
+
+
+def undismiss(conn, alert: str, subject: str, day: str) -> list[str]:
+    n = conn.execute("DELETE FROM suivi_dismissals WHERE alert = %s AND subject = %s AND day = %s",
+                     (alert, subject, day)).rowcount  # fmt: skip
+    return [f"{alert}:{subject}"] if n else []
+
+
+def dismiss(conn, alert: str, subject: str, day: date) -> bool:
+    return conn.execute("INSERT INTO suivi_dismissals (alert, subject, day) VALUES (%s, %s, %s)"
+                        " ON CONFLICT DO NOTHING", (alert, subject, day)).rowcount == 1  # fmt: skip
+
+
+# --- routes ----------------------------------------------------------------------------------
+
+
+def install(api: ModuleType) -> None:
+    """The suivi's routes on the API's app (lacarte.api.app calls this at its end), guarded
+    as /api/review/*: staff (a reviewer or an administrator), admin, reauthed."""
+    r = api.app
+    Staff = Annotated[object, Depends(api.staff)]  # noqa: N806 — a type
+    Admin = Annotated[object, Depends(api.admin)]  # noqa: N806
+
+    def camera_id(raw: str) -> str:
+        if not CAMERA_ID.fullmatch(raw):
+            api.fail(422, "camera")
+        return raw
+
+    def account_or_404(conn, raw: str) -> tuple:
+        row = conn.execute("SELECT id::text, pseudonym, daily_limit FROM accounts WHERE id = %s",
+                           (api.v4(raw),)).fetchone()  # fmt: skip
+        if row is None:
+            api.fail(404, "unknown_account")
+        return row
+
+    @r.get("/api/review/suivi/summary")
+    def suivi_summary(who: Staff):
+        """The header: who is in (« vous êtes administratrice »: the role), the tabs the role
+        opens, and the four figures (to look at: its requests and alerts)."""
+        today = date.today()
+        with api.pool.connection() as conn:
+            w = watch(conn, api, today)
+            f = figures(conn, today)
+        tabs = ["watch", "journal", *(["accounts", "settings"] if who.admin else [])]
+        return {"day": today.isoformat(), "pseudonym": who.pseudonym, "role": who.role,
+                "tabs": tabs, "watch": {"n": w["n"], "requests": w["requests"],
+                                        "alerts": w["alerts"], "by_type": w["by_type"]},
+                **f}  # fmt: skip
+
+    @r.get("/api/review/suivi/watch")
+    def suivi_watch(who: Staff):
+        """« À regarder »: every item, typed, with its row's facts and its detail."""
+        with api.pool.connection() as conn:
+            return watch(conn, api)
+
+    @r.get("/api/review/suivi/map")
+    def suivi_map(
+        who: Staff,
+        account: Annotated[str | None, Query(max_length=36)] = None,
+        day: date | None = None,
+        cameras: Annotated[str | None, Query(max_length=400)] = None,
+    ):
+        """« Voir »: an account's changes (of one day, or all) or some cameras (comma
+        separated, at most 20), as a FeatureCollection the map draws."""
+        with api.pool.connection() as conn:
+            if account is not None:
+                aid = account_or_404(conn, account)[0]
+                rows = conn.execute(
+                    f"SELECT c.camera_id, c.uuid::text, c.kind, c.status, {SEEN}"
+                    f" FROM contributions c WHERE c.author_id = %s AND {CHANGE}"
+                    + (f" AND {SEEN} = %s" if day else "") + f" ORDER BY {SEEN} DESC",
+                    (aid, *([day] if day else []))).fetchall()  # fmt: skip
+                changes = defaultdict(list)
+                for cam, uid, kind, status, d in rows:
+                    changes[cam].append({"uuid": uid, "kind": kind, "status": status,
+                                         "day": d.isoformat()})  # fmt: skip
+                return map_features(conn, list(changes), changes)
+            ids = [camera_id(c) for c in (cameras or "").split(",") if c]
+            if not 1 <= len(ids) <= 20:
+                api.fail(422, "cameras")
+            return map_features(conn, ids)
+
+    @r.get("/api/review/suivi/journal")
+    def suivi_journal(
+        who: Staff,
+        which: Annotated[Literal[tuple(FILTERS)], Query(alias="filter")] = "all",
+        days: int = 7,
+        before: date | None = None,
+    ):
+        """« Tout ce qui a changé »: filter all, adds, changes, removals, team; 7 or 30
+        days (else 422 days); paged by whole days (`before`: the previous page's `next`)."""
+        if days not in JOURNAL_DAYS:
+            api.fail(422, "days")
+        with api.pool.connection() as conn:
+            return journal(conn, api, who.id, which, days, before)
+
+    @r.get("/api/review/suivi/accounts")
+    def suivi_accounts(
+        who: Admin,
+        q: Annotated[str | None, Query(max_length=64)] = None,
+        scope: Literal["active", "all"] = "active",
+        offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    ):
+        """« Comptes »: the active accounts (or all), a part of a pseudonym searched, the most
+        changes first, ACCOUNTS_PAGE a page; each its role, month, counts, on-site share,
+        points, whether « à regarder » holds it."""
+        today = date.today()
+        where, args = ("lower(a.pseudonym) LIKE %(q)s", {"q": api.like(q)}) if q else ("true", {})
+        with api.pool.connection() as conn:
+            rows = account_rows(conn, where, args, today)
+            if scope == "active":
+                rows = [d for d in rows if d["active"]]
+            rows.sort(key=lambda d: (-d["changes"], d["pseudonym"].lower()))
+            page = rows[offset : offset + ACCOUNTS_PAGE]
+            points = points_of(conn, [d["id"] for d in page])
+            watched = watched_accounts(conn, api)
+        for d in page:
+            d["points"], d["watched"] = points[d["id"]], d["id"] in watched
+        return {"scope": scope, "total": len(rows), "offset": offset, "accounts": page,
+                "left": max(0, len(rows) - offset - len(page))}  # fmt: skip
+
+    @r.get("/api/review/suivi/account")
+    def suivi_account(id: Annotated[str, Query(max_length=36)], who: Admin):  # noqa: A002
+        """An account's detail: the row of « comptes » (changes, on site, undone, points,
+        adds, modifications, verifications), whether it is the last administrator
+        (`protected`) or the caller (`self`). Its gestures: role, block (POST
+        /api/review/account/role, /state), limit, sweep, delete (/api/review/account/delete)."""
+        today = date.today()
+        aid = api.v4(id)
+        with api.pool.connection() as conn:
+            rows = account_rows(conn, "a.id = %(id)s", {"id": aid}, today)
+            if not rows:
+                api.fail(404, "unknown_account")
+            d = rows[0]
+            d["points"] = points_of(conn, [aid])[aid]
+            d["watched"] = aid in watched_accounts(conn, api)
+            d["protected"] = api.last_admin(conn, aid)
+        d["self"] = aid == who.id
+        return d
+
+    @r.get("/api/review/suivi/settings")
+    def suivi_settings(who: Admin):
+        """« Réglages »: the site's switches (contributions, sign-ups, the morning e-mail),
+        the alerts' thresholds with their bounds, the names' switch."""
+        with api.pool.connection() as conn:
+            return settings_answer(conn)
+
+    @r.get("/api/review/suivi/digest")
+    def suivi_digest(who: Admin):
+        """What the morning e-mail would say (never sent: no mail relay)."""
+        with api.pool.connection() as conn:
+            return digest(conn, api)
+
+    # --- gestures -------------------------------------------------------------------------
+
+    @r.post("/api/review/suivi/queue")
+    def suivi_queue(body: QueueIn, who: Staff):
+        """« Ancienne file »: a pending send published (appears at once; its « je ne sais
+        pas » refused) or refused. 409 not_pending, not_publishable."""
+        uid = api.v4(body.uuid)
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            unit = queue_unit(conn, uid)
+            if not unit:
+                api.fail(409, "not_pending")
+            rows = [u[:3] for u in unit]
+            ok = [u[:3] for u in unit if u[3]]
+            if body.decision == "publish":
+                if not ok:
+                    api.fail(409, "not_publishable")
+                published = lifecycle.decide_pending(conn, who.id, ok, "published")
+                blank = [u for u in rows if u not in ok]
+                refused = lifecycle.decide_pending(conn, who.id, blank, "rejected")
+            else:
+                published, refused = [], lifecycle.decide_pending(conn, who.id, rows, "rejected")
+            api.journal_decisions(conn, who, "publish", dict.fromkeys(published, "pending"),
+                                  "published")  # fmt: skip
+            api.journal_decisions(conn, who, "refuse", dict.fromkeys(refused, "pending"),
+                                  "rejected")  # fmt: skip
+        return {"uuid": uid, "published": published, "refused": refused}
+
+    @r.post("/api/review/suivi/sweep")
+    def suivi_sweep(body: SweepIn, request: Request, who: Staff):
+        """« Tout annuler » (a burst's day: any reviewer) or « annuler tous ses changements »
+        (every day: an administrator after the password again): the account's published
+        changes undone (why account_sweep), « sauf les n confirmées » with keep_confirmed.
+        One `sweep` line; {undone, kept}."""
+        if body.day is None:
+            api.reauthed(request, api.admin(who))
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            aid, pseudonym, _ = account_or_404(conn, body.account)
+            uuids = [u for (u,) in conn.execute(
+                f"SELECT c.uuid::text FROM contributions c WHERE c.author_id = %s"
+                f" AND c.status = 'published' AND {CHANGE}"
+                + (f" AND {SEEN} = %s" if body.day else ""),
+                (aid, *([body.day] if body.day else [])))]  # fmt: skip
+            kept = sorted(confirmed(conn, uuids)) if body.keep_confirmed else []
+            done = undo_rows(conn, who, sorted(set(uuids) - set(kept)), "account_sweep")
+            api.journal(conn, who, "sweep", account=aid, name=pseudonym, detail={
+                "day": body.day.isoformat() if body.day else None, "undone": done,
+                "kept": len(kept)})  # fmt: skip
+        return {"account": aid, "undone": len(done), "kept": len(kept)}
+
+    @r.post("/api/review/suivi/settle")
+    def suivi_settle(body: SettleIn, who: Staff):
+        """« Trancher »: one value of a disputed line kept, the camera's other published
+        changes of that line in the disagreement's days undone (why alert). 409 not_a_change
+        when `keep` is no published change of that line."""
+        cam = camera_id(body.camera)
+        uid = api.v4(body.keep)
+        kind = LINE_KINDS[body.line]
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            lifecycle.lock(conn, [cam])
+            start = date.today() - timedelta(days=DISAGREEMENT_DAYS - 1)
+            kept = conn.execute(
+                f"SELECT {VALUE} FROM contributions c WHERE c.uuid = %s AND c.camera_id = %s"
+                " AND c.kind = %s AND c.status = 'published'",
+                (uid, cam, kind)).fetchone()  # fmt: skip
+            if kept is None:
+                api.fail(409, "not_a_change")
+            others = [u for (u,) in conn.execute(
+                "SELECT c.uuid::text FROM contributions c WHERE c.camera_id = %s AND c.kind = %s"
+                f" AND c.status = 'published' AND c.published_on >= %s AND {VALUE} <> %s",
+                (cam, kind, start, kept[0]))]  # fmt: skip
+            done = undo_rows(conn, who, others, "alert")
+            api.journal(conn, who, "settle", detail={"camera": cam, "line": body.line,
+                                                     "kept": uid, "undone": done})  # fmt: skip
+        return {"camera": cam, "line": body.line, "undone": len(done)}
+
+    @r.post("/api/review/suivi/merge")
+    def suivi_merge(body: MergeIn, who: Staff):
+        """« Fusionner »: of two duplicates, `drop` (a published add) goes — its add and every
+        published change made on it undone (why alert: they described a camera that is
+        the other one), its pending rows refused — and `keep` stays. 409 not_an_add, 404
+        unknown_camera."""
+        keep, drop = camera_id(body.keep), camera_id(body.drop)
+        if keep == drop:
+            api.fail(422, "same_camera")
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            lifecycle.lock(conn, [keep, drop])
+            st = state.effective(conn, keep)
+            if st is None or st["removed"]:
+                api.fail(404, "unknown_camera")
+            no_add = conn.execute(
+                "SELECT NOT EXISTS (SELECT FROM contributions WHERE camera_id = %s"
+                " AND kind = 'add' AND status = 'published')", (drop,)).fetchone()[0]  # fmt: skip
+            if no_add:
+                api.fail(409, "not_an_add")
+            published = [u for (u,) in conn.execute(
+                "SELECT uuid::text FROM contributions WHERE camera_id = %s"
+                " AND status = 'published'", (drop,))]  # fmt: skip
+            waiting = conn.execute(
+                "SELECT uuid::text, camera_id, kind FROM contributions WHERE camera_id = %s"
+                " AND status = 'pending' AND kind NOT IN ('agree', 'disagree')",
+                (drop,)).fetchall()  # fmt: skip
+            done = undo_rows(conn, who, published, "alert")
+            refused = lifecycle.decide_pending(conn, who.id, waiting, "rejected")
+            api.journal(conn, who, "merge", detail={"camera": keep, "kept": keep,
+                                                    "dropped": drop, "undone": done,
+                                                    "refused": refused})  # fmt: skip
+        return {"kept": keep, "dropped": drop, "undone": len(done), "refused": len(refused)}
+
+    @r.post("/api/review/suivi/name")
+    def suivi_name(body: NameIn, who: Staff):
+        """« Refuser » / « laisser » a name: a held name published or refused; a published
+        `name` undone (why alert: the camera's previous name comes back) or kept (its alert
+        dismissed); an add's name replaced by the camera's drawn name (team_name) or kept.
+        409 not_a_name."""
+        uid = api.v4(body.uuid)
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            row = conn.execute(
+                "SELECT uuid::text, camera_id, kind, status, ST_X(geom), ST_Y(geom), build_id,"
+                f" coalesce(published_on, {SEEN.replace('c.', '')})"
+                " FROM contributions WHERE uuid = %s AND ((kind = 'name' AND status IN"
+                " ('pending', 'published')) OR (kind = 'add' AND status = 'published'"
+                " AND payload ? 'name'))", (uid,)).fetchone()  # fmt: skip
+            if row is None:
+                api.fail(409, "not_a_name")
+            _, cam, kind, status, x, y, build, day = row
+            lifecycle.lock(conn, [cam])
+            detail = {"camera": cam, "uuid": uid, "decision": body.decision,
+                      "from": "add" if kind == "add" else status}  # fmt: skip
+            if status == "pending":
+                to = "published" if body.decision == "keep" else "rejected"
+                lifecycle.decide_pending(conn, who.id, [(uid, cam, kind)], to)
+                if to == "published" and dismiss(conn, "name", uid, date.today()):
+                    detail["dismissed"] = date.today().isoformat()
+            elif body.decision == "keep":
+                if dismiss(conn, "name", uid, day):
+                    detail["dismissed"] = day.isoformat()
+            elif kind == "name":
+                undo_rows(conn, who, [uid], "alert")
+            else:
+                detail["inserted"] = team_name(conn, api, who, (uid, cam, x, y, build))
+            api.journal(conn, who, "name", detail=detail)
+        return {"uuid": uid, "decision": body.decision, "from": detail["from"]}
+
+    @r.post("/api/review/suivi/limit")
+    def suivi_limit(body: LimitIn, who: Staff):
+        """« Limiter ce compte à N par jour » (per_day; null: no limit of the team's): the
+        brake's own cap on the account (429 daily_limit beyond it)."""
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            aid, pseudonym, before = account_or_404(conn, body.account)
+            if before != body.per_day:
+                conn.execute("UPDATE accounts SET daily_limit = %s WHERE id = %s",
+                             (body.per_day, aid))  # fmt: skip
+                api.journal(conn, who, "limit", account=aid, name=pseudonym,
+                            detail={"from": before, "to": body.per_day})  # fmt: skip
+        return {"account": aid, "per_day": body.per_day}
+
+    @r.post("/api/review/suivi/dismiss")
+    def suivi_dismiss(body: DismissIn, who: Staff):
+        """« C'est normal »: the alert (its `dismiss` key) leaves the list until a newer day
+        brings it back."""
+        if body.day > date.today():
+            api.fail(422, "day")
+        with api.pool.connection() as conn, conn.transaction():
+            if dismiss(conn, body.alert, body.subject, body.day):
+                api.journal(conn, who, "dismiss", detail={"alert": body.alert,
+                                                          "subject": body.subject,
+                                                          "day": body.day.isoformat()})  # fmt: skip
+        return {"dismissed": True}
+
+    @r.post("/api/review/suivi/group")
+    def suivi_group(body: GroupIn, who: Staff):
+        """« Tout défaire » / « tout rétablir » a journal group (its `key`): its published
+        changes undone (why team), or its undone ones published again. Journalled one line
+        per contribution, as /api/review/suivi/undo and /restore."""
+        key = read_group(body.key)
+        if key is None:
+            api.fail(422, "key")
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            uuids = group_uuids(conn, key, "published" if body.action == "undo" else "undone")
+            if not uuids:
+                api.fail(409, "nothing")
+            if len(uuids) > GROUP_MAX:
+                api.fail(413, "too_many")
+            if body.action == "undo":
+                done = undo_rows(conn, who, uuids, "team")
+                api.journal_decisions(conn, who, "revert", dict.fromkeys(done, "published"),
+                                      "undone")  # fmt: skip
+            else:
+                done = sorted(lifecycle.restore(conn, who.id, uuids, True))
+                api.journal_decisions(conn, who, "restore", dict.fromkeys(done, "undone"),
+                                      "published")  # fmt: skip
+        return {"action": body.action, "n": len(done)}
+
+    @r.post("/api/review/suivi/reverse")
+    def suivi_reverse(body: ReverseIn, who: Staff):
+        """« Défaire » a team gesture of the journal (its `seqs`)."""
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            return reverse(conn, api, who, body.seqs)
+
+    @r.post("/api/review/suivi/settings")
+    def suivi_setting(body: SettingIn, who: Annotated[object, Depends(api.reauthed)]):
+        """A switch (true / false) or a threshold (an integer within BOUNDS, 422 bounds)
+        changed, after the password again; journalled (setting, threshold). Answers as GET."""
+        with api.pool.connection() as conn, conn.transaction():
+            if body.key in SWITCHES:
+                if not isinstance(body.value, bool):
+                    api.fail(422, "value")
+                if conn.execute(
+                    "UPDATE site_settings SET value = %s, changed_on = %s WHERE key = %s"
+                    " AND value IS DISTINCT FROM %s",
+                    (body.value, date.today(), body.key, body.value)).rowcount:  # fmt: skip
+                    api.journal(conn, who, "setting", target=body.key,
+                                detail={"value": body.value})  # fmt: skip
+            else:
+                lo, hi = BOUNDS[body.key]
+                value = int(body.value)
+                if isinstance(body.value, bool) and body.key != "names_hold":
+                    api.fail(422, "value")
+                if not lo <= value <= hi:
+                    api.fail(422, "bounds")
+                before = thresholds(conn)[body.key]
+                if before != value:
+                    conn.execute(
+                        "UPDATE site_thresholds SET value = %s, changed_on = %s WHERE key = %s",
+                        (value, date.today(), body.key))  # fmt: skip
+                    api.journal(conn, who, "threshold", target=body.key,
+                                detail={"from": before, "to": value})  # fmt: skip
+            answer = settings_answer(conn)
+        api.switches.forget()
+        return answer

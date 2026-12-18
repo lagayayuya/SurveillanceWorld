@@ -76,6 +76,7 @@ from lacarte.api import (
     retention,
     state,
     stats,
+    suivi,
     sync,
 )
 from lacarte.api.auth import Account
@@ -3858,11 +3859,12 @@ def review_stats():
 
 # --- the journal, an activity feed (lot 2 « Administrer », the « go » of 17/10) -----------
 
-# Migration 020's admin_log_action.
+# Migration 030's admin_log_action (020, 026, 028 and the suivi's gestures).
 ADMIN_ACTIONS = (
     "decide", "undo", "on_site", "role", "disable", "enable", "cut", "reset", "delete",
     "export_account", "export_csv", "suspend", "hide", "unhide", "setting", "signin_refused",
     "registre_accept", "registre_refuse", "publish", "refuse", "revert", "restore",
+    "sweep", "settle", "merge", "name", "limit", "dismiss", "threshold", "reverse",
 )  # fmt: skip
 # On a contribution: its camera. Migration 028's: the team's lifecycle (lacarte.api.lifecycle).
 DECISION_ACTIONS = ("decide", "undo", "on_site", "publish", "refuse", "revert", "restore")
@@ -4515,3 +4517,5 @@ registre.install(sys.modules[__name__])
 
 lifecycle.install(sys.modules[__name__])
 state.install(sys.modules[__name__])
+# The suivi, Surveillance Go's team page (migration 030).
+suivi.install(sys.modules[__name__])

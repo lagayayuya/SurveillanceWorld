@@ -117,7 +117,7 @@ def test_old_rows_and_accounts_keep_no_day(pg_dsn, pg_loaded):
     assert row(dsn, OLD.format(1), "received_on IS NULL, published_on IS NULL") == ["t", "t"]
     assert sql(dsn, "SELECT key, value FROM site_thresholds ORDER BY 1") == [
         ["brake_per_day", "50"], ["burst_per_day", "20"], ["disagreement_changes", "3"],
-        ["duplicate_m", "5"]]  # fmt: skip
+        ["duplicate_m", "5"], ["names_hold", "1"]]  # fmt: skip
 
 
 def test_published_by_the_team_from_pending_never_by_a_contributor(other):

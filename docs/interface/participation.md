@@ -162,6 +162,88 @@ the tiles' meta.json does not carry it). The interface above still runs on it.
   undone one; « Vos contributions » says « publiée », « annulée »; « Retirer » answers 409
   on a published row (« Annuler » replaces it).
 
+### Suivi: the team page's API (2026-12-17, migration 030)
+
+The API only (`lacarte.api.suivi`); the page that replaces /revue comes next, at the same
+address and behind the same protection. Every route under `/api/review/suivi/`, a privileged
+session (as /revue's). Days only, never a time of day; a test account's rows out of the
+figures.
+
+- Roles: a reviewer has the header, « à regarder » and the journal, with every gesture they
+  offer; an administrator also « comptes » and « réglages » (403 `admin` otherwise); the
+  whole sweep of an account, a role, blocking, deleting and the settings after the password
+  again (403 `reauth`). `GET summary` says the role and its `tabs`.
+- A change: a contribution that is no opinion, no « je ne sais pas » (unknown, not_visible,
+  unsure), neither withdrawn nor refused; its day the server's (`received_on`; the phone's
+  for the rows before 028).
+- Header (`GET summary`): « à regarder » = the list's items, as requests (deletions, held
+  names, the old queue) and alerts (bursts, disagreements, duplicates, published names);
+  « changements depuis hier » = the changes of yesterday and today, and the share of them
+  undone; « sur place » = the share of the changes of the last 30 days made on site;
+  « comptes actifs » = the accounts with a change in the last 30 days, neither disabled nor
+  test, and « arrivés aujourd'hui » those of them created today. Shares in whole percents,
+  half up.
+- « À regarder » (`GET watch`), one list in this order, each item typed (`type`, `group`,
+  `day`, `camera` and its `label`: street, commune, kind; `account`; `facts`; `detail`;
+  `dismiss` for an alert):
+  - `burst` (« rafale »): an account younger than 7 days on the day it made more than
+    `burst_per_day` changes still published or pending, the latest such day of the last 7;
+    detail: changes by kind, on-site share, communes and streets with counts, how many
+    another account already confirmed (a published « toujours là ? oui » or the same answer
+    on or after its day; a move within 3 m, a direction within the confirmation's degrees),
+    `published`;
+  - `removal` (« suppression »): per camera, its pending deletion signals: people, on site,
+    from afar, explicit requests;
+  - `disagreement` (« désaccord »): a camera's line (or name) published at least
+    `disagreement_changes` times with two values at least in the last 7 days: its values in
+    order, the accounts, the first day, its rows;
+  - `duplicate` (« doublon »): a published add closer than `duplicate_m` metres, where each
+    was placed, to a tiles' camera or another published add, neither removed nor hidden: the
+    distance, the adds' accounts, whether an add's author said it was another camera;
+  - `name` (« nom retenu »): a camera's current name, published, or held (a pending `name`,
+    the game's when « noms » is on), that `lacarte_jeu.names.maybe_person` flags;
+  - `queue` (« ancienne file »): the old review's pending rows, one item per send (a
+    « Modifier » batch, an add with its author's answers, else the row), its pieces;
+    `publishable` false when it holds only « je ne sais pas ».
+  « C'est normal » (`POST dismiss` {alert, subject, day}: the item's `dismiss`) hides an
+  alert until a newer day: a new burst, a new disputed change, a newer add.
+- Gestures (POST, each one transaction and journalled with the actor and the day):
+  `removal` {camera, decision: grant | refuse} and `undo` / `restore` {uuids} (the
+  lifecycle's); `queue` {uuid, decision: publish | refuse} (its « je ne sais pas » refused
+  with it); `sweep` {account, day, keep_confirmed} (« tout annuler, sauf les n
+  confirmées »: undone `account_sweep`; without a day, every change of the account:
+  administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
+  the 7 days undone); `merge` {keep, drop} (« fusionner »: the dropped add and every change
+  published on it undone, its pending rows refused); `name` {uuid, decision: refuse | keep}
+  (a held name refused or published; a published `name` undone; an add's own name replaced
+  by a `name` of the team giving the camera its drawn name, since an add's payload never
+  changes; kept: its alert dismissed); `limit` {account, per_day} (the account's own cap,
+  429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
+  `reverse` {seqs} (« défaire » a team gesture: what it changed put back, 409
+  `not_reversible` for a role, a block, a deletion, a setting, or one reversed already).
+  Role, blocking and deleting an account are /revue's routes (`/api/review/account/role`,
+  `/state`, `/delete`: its contributions stay, signed « anonyme »).
+- « Voir » (`GET map?account=&day=` or `?cameras=a,b`): the cameras at their effective
+  position (an undone add where it was placed), with the changes asked about.
+- Journal (`GET journal?filter=all|adds|changes|removals|team&days=7|30&before=`): newest
+  first by whole days, at least 60 entries a page, `next` the day to ask `before` for, `left`
+  the entries after it. The changes of one account, one day, one kind (add, change, seen,
+  removal) and one commune are one `group` from 3 (« a ajouté 41 caméras »: its `statuses`,
+  « tout défaire » / « tout rétablir » by its `key`), else one `change` each (its line,
+  `prior` → `value`, an add's name, its street; « défaire » / « rétablir » by its uuid); the
+  team's lines then (`team`: the actor, `you`, the action, how many, the account and camera
+  when one, `undoable`, `reversed`; those written one per contribution together by day,
+  actor and action).
+- Comptes (`GET accounts?q=&scope=active|all&offset=`, `GET account?id=`): pseudonym, role,
+  month, created today, changes, undone, on site, adds, modifications, verifications,
+  points (the game's score when its lot provides `game.score`, else the old scale's
+  accepted points), whether « à regarder » holds it; the most changes first, 50 a page.
+- Réglages (`GET`/`POST settings` {key, value}): contributions and sign-ups open, the morning
+  e-mail (a stored switch: the server has no mail relay and its configuration is frozen, so
+  nothing is sent; `GET digest` is what it would say, `quiet` when nothing waits), the
+  thresholds within their bounds (422 `bounds`: burst and brake 1–1000, disagreement 2–50,
+  duplicate 1–100 m), « noms » (`names_hold`, 0 or 1).
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Participation (lot 3.4)

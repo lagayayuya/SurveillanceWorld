@@ -187,7 +187,7 @@ ssh "$DEPLOY_TARGET" "set -e
       pg_dump -Fc -t contributions -t accounts -t test_authors -t schema_migrations \\
         -t osm_write -t osm_publications -t osm_nodes -t hidden_cameras -t admin_log \\
         -t site_settings -t site_counters_hour -t site_counters -t site_counters_month \\
-        -t registre_reports -t contribution_events -t live_fields -t site_thresholds \\
+        -t registre_reports -t contribution_events -t live_fields -t site_thresholds -t suivi_dismissals \\
         '$DB_DSN' \\
         -f '$API/backups/contributions-$STAMP.dump' )
   fi
