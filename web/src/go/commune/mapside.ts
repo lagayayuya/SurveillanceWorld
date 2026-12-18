@@ -18,13 +18,19 @@ import { type AreaIndex, type AreaTile, foldTiles } from "./model.ts";
 export { type AreaIndex, boundsOf, unitsOf } from "./model.ts";
 
 /** « + Ajouter une caméra » of the register's block: the map's own add (« ＋ Ajouter »,
- * participate/index.ts), started at the street level in the middle of the area as the panel
- * frames it (the panel closed first); none while the add is not offered. */
-export function addInside(map: MlMap, close: () => void): (() => void) | undefined {
+ * participate/index.ts), started at the street level in the middle of the area's bounds (the
+ * panel closed first); none while the add is not offered. */
+export function addInside(
+  map: MlMap,
+  close: () => void,
+  bounds: [number, number, number, number] | null,
+): (() => void) | undefined {
   const fab = document.getElementById("fab-add");
   if (!fab || fab.hidden) return undefined;
   return () => {
-    const centre = map.getCenter();
+    const centre: [number, number] = bounds
+      ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2]
+      : map.getCenter().toArray();
     close();
     map.once("moveend", () => fab.click());
     map.easeTo({ center: centre, zoom: DETAIL_MIN + 0.5, duration: 600 });

@@ -102,11 +102,10 @@ test("a city's arrondissements fold into one area: counts summed, shares weighte
   assert.equal(foldTiles([], "99100", "Ville"), null);
 });
 
-test("the share of streets: standard is the tile's lo, prudent its hi, rounded down", () => {
+test("the share of streets: Y, the tile's hi rounded down, never X (lo)", () => {
   const p = { n: 3, lo: 21.9, hi: 33.2 };
-  assert.equal(streetShare(p, false), 21);
-  assert.equal(streetShare(p, true), 33);
-  assert.equal(streetShare(null, true), null);
+  assert.equal(streetShare(p), 33);
+  assert.equal(streetShare(null), null);
 });
 
 test("the map's class and its words", () => {

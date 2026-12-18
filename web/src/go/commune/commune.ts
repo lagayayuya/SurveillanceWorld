@@ -164,10 +164,9 @@ class AreaView extends View<Props, State> {
     const { ctx, code, dep } = this.props;
     const s = this.state;
     const own = this.own();
-    const cautious = ctx.meta.estimates[s.est] === "cautious";
     const count = s.cams ? s.cams.total : (own?.cameras ?? null);
     const on = gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
-    const share = streetShare(s.tile, cautious);
+    const share = streetShare(s.tile);
     const hrefOf = (change: Record<string, string | null>) => ctx.href(change);
     const openCamera =
       (id: string, at: Position | undefined) => (e: { preventDefault(): void }) => {
@@ -675,6 +674,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // With the index, the register's blocks in their slot, drawn again when the count read changes
   // (the tile in); never asked without it (index-flag.ts: no file asked).
   let shown: AreaView | null = null;
+  let framed: [number, number, number, number] | null = null;
   const registre = (root: Element) => {
     const slot = root.querySelector<HTMLElement>("[data-go='area.registre']");
     if (!SITE_INDEX || !slot || !shown) return;
@@ -689,7 +689,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       name: shown.name(),
       n: tile ? Number(tile.n ?? 0) : null,
       nPub: tile ? Number(tile.n_pub ?? 0) : null,
-      onAdd: addInside(ctx.map, () => ctx.close()),
+      onAdd: addInside(ctx.map, () => ctx.close(), framed),
     });
   };
   const m = mountDc(host, AreaView, { ctx, code, dep }, template, {
@@ -736,6 +736,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   outline(ctx.map, units, dep);
   offs.push(() => outline(ctx.map, null, dep));
   const bounds = boundsOf(idx, code);
+  framed = bounds;
   if (bounds) frame(ctx.map, bounds, dep, ctx.freePadding(), true);
   offs.push(
     whenTile(

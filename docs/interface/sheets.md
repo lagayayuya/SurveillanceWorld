@@ -168,8 +168,9 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 - The head: the gauge (ten arcs, the share of the area's lines surveyed in the places file),
   the coat of arms (`data.ts blason`, an empty shield without one), « N caméras répertoriées »
   (the API's live count once in, the build's before), the name, three figures. A commune:
-  « pour 1 000 hab. », « N % des rues filmées » (the tile's share, Standard `lo` / Prudent
-  `hi`, rounded down: the estimate chosen in the legend), its rank in its intercommunality
+  « pour 1 000 hab. », « N % des rues filmées » (Y, the tile's `hi`: streets within reach of at least one camera, rounded down, whatever the
+  estimate; DECISIONS 2026-10-06)
+, its rank in its intercommunality
   with the intercommunality's kind. A département: « pour 1 000 hab. », its rank among
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
@@ -201,7 +202,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | One count for the header, the tab and the figures | the header and the tab the API's live count; per 1 000 and the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
 | Breadcrumbs on the phone | none | the shell hides the panel's crumbs on a phone (shared.md 1.4) |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
-| The figure and the legend's line agree (« 21 % des rues filmées », « entre 15 et 30 % ») | the figure follows the estimate chosen (Standard `lo`, Prudent `hi`); the legend's line says the class the map colours the area in, always `hi` (the map's classes) | the map colours by the cautious share whatever the estimate (layers.ts `areaKey`); the legend describes the map. Under Standard the two may name different ranges |
+| « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
+
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |
 | C-Histo's legend « derniers changements » without Standard / Prudent | the shell's legend box keeps its estimate toggle | the toggle is the shell's (shared.md 1.4); the map behind still depends on it |
 

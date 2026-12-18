@@ -214,7 +214,7 @@ class SearchView extends View<Props, State> {
       },
       q: s.q,
       expanded: shown > 0,
-      active: shown > 0 ? `go-search-${s.active}` : false,
+      active: shown > 0 ? `go-search-${s.active}` : null,
       groups: groups.map((g) => ({
         title: g.title,
         rows: g.rows.map((r) => {

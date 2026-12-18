@@ -114,11 +114,13 @@ export function readOps(p: AreaTile): [string, number][] {
   }
 }
 
-/** The share of streets filmed (%), rounded down: `lo` for the standard hypothesis, `hi` for
- * the cautious one (the map's colour). Null without a tile. */
-export function streetShare(p: AreaTile | null, cautious: boolean): number | null {
+/** The share of streets filmed (%), rounded down: Y, `hi`, the streets within reach of at least
+ * one camera, every camera, direction ignored (the map's colour), whatever the estimate chosen:
+ * `lo` counts only the cameras with a surveyed direction, the X that DECISIONS 2026-10-06 keeps
+ * off the area sheets. Null without a tile. */
+export function streetShare(p: AreaTile | null): number | null {
   if (!p) return null;
-  return Math.max(0, Math.floor(num(p, cautious ? "hi" : "lo") + 1e-9));
+  return Math.max(0, Math.floor(num(p, "hi") + 1e-9));
 }
 
 /** The map's class of an area (its colour, `hi` against the fixed breaks): 1 to 5, 0 for an area
