@@ -11,6 +11,7 @@ import { t } from "../i18n";
 import { SITE_INDEX } from "../index-flag";
 import { isPhone, PHONE_QUERY } from "../layout";
 import { type Mode, mode, onTheme } from "../theme";
+import { LOGO, nameParts } from "./brand.ts";
 import { type Handler, mount, View } from "./dc.ts";
 import template from "./shell.html?raw";
 import "./shell.css";
@@ -71,17 +72,6 @@ type State = {
   legendTitle: string;
   legend: boolean;
 };
-
-const LOGO: Record<Mode, { on: string; off: string }> = {
-  dark: { on: "/logo/sombre-allume.png", off: "/logo/sombre-eteint.png" },
-  light: { on: "/logo/clair-allume.png", off: "/logo/clair-eteint.png" },
-};
-
-/** The site's name in two (the bar's « surveillance » and its green « go »): one key. */
-export function nameParts(name: string): { first: string; last: string } {
-  const i = name.lastIndexOf(" ");
-  return i < 0 ? { first: name, last: "" } : { first: name.slice(0, i), last: name.slice(i + 1) };
-}
 
 class ShellView extends View<Props, State> {
   constructor(props: Props) {

@@ -109,6 +109,12 @@ body[data-sheet] #go.go-shell .madd {
 body[data-sheet] .go-shell .attr {
   right: var(--legacy-sheet-w, 0px);
 }
+/* An add, a move, « Modifier » or « Compléter » under way (participate/: body.adding,
+   body.moving): the editor's panel and pin alone over the map, as on the punk page (its
+   panel covered MapLibre's credit there too). */
+body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
+  display: none !important;
+}
 /* The machine open (?filtres): the legend's frame beside it, not over it. */
 .go-shell[data-route="filtres"] .feed.legb {
   left: calc(var(--legacy-filters-r, 0px) + 24px);

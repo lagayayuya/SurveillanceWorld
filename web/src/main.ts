@@ -395,18 +395,22 @@ router.onChange((m) => {
   else delete shell.root.dataset.route;
 });
 // The machine's right edge, for the legend's frame beside it while it is open (go/shell.css).
-new ResizeObserver(() => {
-  const r = byId("filters").getBoundingClientRect();
-  shell.root.style.setProperty("--legacy-filters-r", `${Math.round(r.right)}px`);
-}).observe(byId("filters"));
+new ResizeObserver(() =>
+  requestAnimationFrame(() => {
+    const r = byId("filters").getBoundingClientRect();
+    shell.root.style.setProperty("--legacy-filters-r", `${Math.round(r.right)}px`);
+  }),
+).observe(byId("filters"));
 // The old screens stand above the credit as they stood above MapLibre's (--attrib-h: style.css,
 // theme/punk/*): the shell's attribution height.
-new ResizeObserver(() => {
-  document.body.style.setProperty(
-    "--attrib-h",
-    `${shell.part("shell.attribution").offsetHeight}px`,
-  );
-}).observe(shell.part("shell.attribution"));
+new ResizeObserver(() =>
+  requestAnimationFrame(() => {
+    document.body.style.setProperty(
+      "--attrib-h",
+      `${shell.part("shell.attribution").offsetHeight}px`,
+    );
+  }),
+).observe(shell.part("shell.attribution"));
 const fabLocate = document.createElement("button");
 fabLocate.id = "fab-locate";
 fabLocate.className = "fab";
@@ -769,14 +773,16 @@ const fitField = () => {
  * made the map leave and come back (DECISIONS 2026-10-18). */
 let settle: "fit" | "reveal" = "reveal";
 // The old sheet's size, for the shell's controls and credit beside or above it (go/shell.css).
-new ResizeObserver(() => {
-  const r = sheet.getBoundingClientRect();
-  shell.root.style.setProperty("--legacy-sheet-w", `${Math.round(r.width)}px`);
-  shell.root.style.setProperty(
-    "--legacy-sheet-h",
-    `${Math.max(0, Math.round(innerHeight - r.top))}px`,
-  );
-}).observe(sheet);
+new ResizeObserver(() =>
+  requestAnimationFrame(() => {
+    const r = sheet.getBoundingClientRect();
+    shell.root.style.setProperty("--legacy-sheet-w", `${Math.round(r.width)}px`);
+    shell.root.style.setProperty(
+      "--legacy-sheet-h",
+      `${Math.max(0, Math.round(innerHeight - r.top))}px`,
+    );
+  }),
+).observe(sheet);
 const sheetPanel = new BottomSheet(
   sheet,
   (state) => {

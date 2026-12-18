@@ -8,10 +8,11 @@
 // catalogue's words; the gestures the API guards ask the password again (review/auth.ts).
 import { has, t } from "../../i18n";
 import { ApiError, call, isNetworkError } from "../../participate/api";
-import { type Mounted, mount, parse, parseParts, type Vals, View } from "../../registre/dc.ts";
 import { Cancelled, withReauth } from "../../review/auth";
 import { type MapAnswer, ReviewMap } from "../../review/map";
 import { mode, toggleMode } from "../../theme";
+import { LOGO, nameParts } from "../brand.ts";
+import { type Mounted, mount, parse, parseParts, type Vals, View } from "../dc.ts";
 import comptes from "./comptes.html?raw";
 import frame from "./frame.html?raw";
 import journal from "./journal.html?raw";
@@ -317,7 +318,7 @@ class Suivi extends View<SuiviProps, S> {
     const s = this.state;
     const sum = s.summary;
     const name = t("app.name");
-    const cut = name.lastIndexOf(" ");
+    const parts = nameParts(name);
     const admin = this.props.who.role === "admin";
     const counts: Partial<Record<W.Tab, number | undefined>> = {
       watch: sum?.watch.n,
@@ -325,8 +326,9 @@ class Suivi extends View<SuiviProps, S> {
     };
     return {
       brandLabel: t("go.suivi.brand", { name }),
-      brandA: cut > 0 ? name.slice(0, cut) : name,
-      brandB: cut > 0 ? name.slice(cut + 1) : "",
+      brandA: parts.first,
+      brandB: parts.last,
+      logo: LOGO[mode()],
       themeLabel: t(mode() === "dark" ? "go.suivi.theme.light" : "go.suivi.theme.dark"),
       toggleTheme: () => {
         toggleMode();
