@@ -48,7 +48,7 @@ END $$;
 -- rows of a kind by day (a row's confirmation and contest, counted on read).
 CREATE INDEX contributions_earning ON contributions (author_id, published_seq)
     WHERE points > 0;
-CREATE INDEX contributions_published_on ON contributions (camera_id, kind, published_on)
+CREATE INDEX contributions_camera_kind_published ON contributions (camera_id, kind, published_on)
     WHERE status = 'published';
 CREATE INDEX contributions_removal_waiting ON contributions (camera_id)
     WHERE status = 'pending' AND kind = 'verify' AND answer = 'not_found';

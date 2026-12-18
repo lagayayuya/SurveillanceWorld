@@ -704,7 +704,7 @@ def test_legacy_rows_keep_their_old_points_and_scores(pg_dsn, pg_loaded, tmp_pat
         before = {n: leaderboard.score(conn, sessions_account(conn, i), "all")["total"]
                   for n, i in ids.items()}  # fmt: skip
     assert before["ana"] > 0 and before["bob"] > 0
-    assert db.migrate(dsn) == ["029_game"]
+    assert db.migrate(dsn)[0] == "029_game"  # and those after it
     with psycopg.connect(dsn) as conn:
         after = {n: score.score(conn, i) for n, i in ids.items()}
         assert after == {n: game.score(conn, i) for n, i in ids.items()}  # the team page's
@@ -719,3 +719,39 @@ def sessions_account(conn, account_id):
     row = conn.execute(f"SELECT {auth.ACCOUNT_COLUMNS} FROM accounts a WHERE a.id = %s",
                        (account_id,)).fetchone()  # fmt: skip
     return auth.Account(*row)
+
+
+def test_029_and_030_give_the_same_schema_in_either_order(pg_dsn, pg_loaded):
+    """030 (the team page) may reach a database before 029: the receipt function 029 makes,
+    the « noms » switch both make and the indexes are the same either way (030 touches
+    neither the receipt nor the guard)."""
+    import os
+    import subprocess
+
+    from test_db import other_database, sql
+
+    from lacarte import db
+
+    def schema(dsn):
+        return (sql(dsn, "SELECT pg_get_functiondef('contributions_receipt'::regproc)"),
+                sql(dsn, "SELECT pg_get_functiondef('contributions_guard'::regproc)"),
+                sql(dsn, "SELECT key, value FROM site_thresholds ORDER BY 1"),
+                sql(dsn, "SELECT indexdef FROM pg_indexes WHERE tablename = 'contributions'"
+                         " ORDER BY 1"))  # fmt: skip
+
+    dsns = {}
+    for name in ("order_029_030", "order_030_029"):
+        sql(pg_dsn, f"DROP DATABASE IF EXISTS {name}")
+        sql(pg_dsn, f"CREATE DATABASE {name}")
+        dsns[name] = other_database(pg_dsn, name)
+    db.migrate(dsns["order_029_030"])
+    late = dsns["order_030_029"]
+    subprocess.run([str(db.MIGRATE_SCRIPT), late], check=True, capture_output=True,
+                   env={**os.environ, "MIGRATE_UNTIL": "028_lifecycle"})  # fmt: skip
+    subprocess.run(["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", late, "-1", "-f",
+                    str(db.MIGRATIONS / "030_suivi.sql"), "-c",
+                    "INSERT INTO schema_migrations VALUES ('030_suivi')"],
+                   check=True, capture_output=True)  # fmt: skip
+    assert db.migrate(late) == ["029_game"]
+    assert schema(late) == schema(dsns["order_029_030"])
+    assert ["names_hold", "1"] in schema(late)[2]
