@@ -189,6 +189,49 @@ async function visit(path, opts = {}) {
       return api.dash === 200 ? json(r, 200, dashOf(which)) : json(r, api.dash, { error: "x" });
     }
     if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
+    if (p === "/api/classement") {
+      const q = new URL(r.request().url()).searchParams;
+      api.board = [
+        ...(api.board ?? []),
+        `${q.get("period")}|${q.get("area") ?? ""}|${q.get("offset")}`,
+      ];
+      const offset = Number(q.get("offset") ?? 0);
+      const rows = Array.from({ length: 10 }, (_, i) => ({
+        rank: offset + i + 1,
+        pseudonym: `ana${offset + i + 1}`,
+        town: { code: "92026", name: "Courbevoie", town: "92026", town_name: "Courbevoie" },
+        cameras: 30 - offset - i,
+        towns: 2,
+        points: 300 - (offset + i) * 10,
+        me: false,
+      }));
+      const me = { ...rows[0], rank: 24, pseudonym: "rev", points: 40, me: true, listed: true };
+      return json(r, 200, {
+        period: q.get("period"),
+        month: "2026-09",
+        area: q.get("area"),
+        total: 23,
+        offset,
+        limit: 10,
+        rows: offset >= 20 ? rows.slice(0, 3) : rows,
+        me,
+      });
+    }
+    if (p === "/api/profile") {
+      const who = new URL(r.request().url()).searchParams.get("pseudonym");
+      if (who !== "ana") return json(r, 404, { error: "unknown_profile" });
+      return json(r, 200, {
+        pseudonym: "ana",
+        since: "2026-03",
+        points: { total: 160, month: 90 },
+        rank: { month: 3, all: 11, period: "2026-09" },
+        badges: { voyeur: 1, fact_checker: 3 },
+        cameras: 6,
+        towns: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
+        communes: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
+        inventory: dashOf("all").inventory,
+      });
+    }
     return json(r, 404, { error: "not_here" });
   });
   await page.goto(`${APP}${path}`);
@@ -546,6 +589,134 @@ try {
     );
     await axe(page, "the account's lists", "[data-go='compte.page'] .dc.r");
     await sizes(page, "the account's lists", "[data-go='compte.page'] .dc.r");
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The leaderboard (G-Classement): the shell's modal, ten rows, « vous », the next ten.
+    const { context, page, errors, api } = await visit("?classement");
+    await page.waitForSelector(hook("classement.table"), { timeout: 20000 });
+    const read = () =>
+      page.evaluate(() => ({
+        rows: [...document.querySelectorAll("[data-go='classement.row']")].map((tr) =>
+          [...tr.cells].map((c) => c.innerText.replace(/\s+/g, " ").trim()).join("|"),
+        ),
+        me: document.querySelector("[data-go='classement.row'].me")?.innerText,
+        more: document.querySelector("[data-go='classement.more']")?.textContent,
+        modal: Boolean(
+          document
+            .querySelector("[data-go='classement.dialog']")
+            ?.closest("[data-go='shell.modal']"),
+        ),
+        link: document.querySelector("[data-go='classement.row'] a")?.getAttribute("href"),
+      }));
+    let b = await read();
+    check(
+      "?classement: a dialog in the shell's modal, ten rows, the person's own row after them, « les 13 suivants → »",
+      b.modal &&
+        b.rows.length === 11 &&
+        /^1\|ana1/.test(b.rows[0]) &&
+        /vous/.test(b.me ?? "") &&
+        b.more === "les 13 suivants →" &&
+        /[?&]profil=ana1/.test(b.link ?? ""),
+      JSON.stringify(b),
+    );
+    await press(page.locator(hook("classement.more")));
+    await page.waitForFunction(
+      () => document.querySelectorAll("[data-go='classement.row']").length === 21,
+      null,
+      { timeout: 10000 },
+    );
+    b = await read();
+    check(
+      "« les N suivants → » asks the next ten (offset 10)",
+      api.board.at(-1) === "month||10",
+      api.board.join(" "),
+    );
+    await press(page.locator(hook("classement.period")).nth(1));
+    await page.waitForFunction(
+      () => document.querySelectorAll("[data-go='classement.row']").length === 11,
+    );
+    check(
+      "« depuis le début » asks period=all from the first row",
+      api.board.at(-1) === "all||0",
+      api.board.join(" "),
+    );
+    const font = await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.querySelector("[data-go='classement.area']")).fontSize),
+    );
+    if (device === "phone") {
+      check("the area's field is at least 16 px on a phone", font >= 16, String(font));
+      const cols = await page.evaluate(
+        () =>
+          [...document.querySelector("[data-go='classement.row']").cells].filter(
+            (c) => c.offsetWidth > 0,
+          ).length,
+      );
+      check("on a phone: rank, pseudonym and cameras only", cols === 3, String(cols));
+    }
+    await axe(page, "the leaderboard", "[data-go='classement.dialog']");
+    await sizes(page, "the leaderboard", "[data-go='classement.dialog']");
+    await press(page.locator(hook("classement.close")));
+    await settle(page);
+    check("✕ closes it", (await current(page)) !== "classement", await current(page));
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // A public profile (G-Profil) and an unknown or private one (one « introuvable »).
+    const { context, page, errors } = await visit("?profil=ana");
+    await page.waitForSelector(hook("profil.cameras"), { timeout: 20000 });
+    const p = await page.evaluate(() => ({
+      title: document.querySelector("[data-go='profil.title']")?.textContent,
+      figures: [...document.querySelectorAll("[data-go='profil.summary'] dd")].map((e) =>
+        e.textContent.trim(),
+      ),
+      badges: [...document.querySelectorAll("[data-go='profil.badge']")].map((e) =>
+        e.innerText.replace(/\s+/g, " "),
+      ),
+      towns: [...document.querySelectorAll("[data-go='profil.town']")].map((a) => a.textContent),
+      cams: document.querySelectorAll("[data-go='profil.camera']").length,
+    }));
+    check(
+      "?profil=: its figures, the badges earned only, its towns with their counts, its cameras",
+      p.title === "ana" &&
+        JSON.stringify(p.figures) === JSON.stringify(["3e", "90", "6", "1"]) &&
+        p.badges.length === 2 &&
+        JSON.stringify(p.towns) === JSON.stringify(["Courbevoie6 caméras"]) &&
+        p.cams === 6,
+      JSON.stringify(p),
+    );
+    await axe(page, "a profile", "[data-go='profil.page']");
+    await sizes(page, "a profile", "[data-go='profil.page']");
+    await page.goto(`${APP}?profil=nobody`);
+    await page.waitForSelector(hook("profil.gone"), { timeout: 20000 });
+    check("an unknown or private profile: « profil introuvable »", true);
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The badges' table (G-Badges) at ?compte=badges.
+    const { context, page, errors } = await visit("?compte=badges");
+    await page.waitForSelector(hook("badges.table"), { timeout: 20000 });
+    const tb = await page.evaluate(() => ({
+      head: document.querySelector("[data-go='badges.table'] thead th:last-child")?.textContent,
+      rows: [...document.querySelectorAll("[data-go='badges.row']")].map((tr) => ({
+        got: tr.querySelectorAll("td.got").length,
+        value: tr.querySelector(".pv9")?.textContent,
+      })),
+    }));
+    check(
+      "?compte=badges: seven families, three levels each, the levels reached marked, the person's progress",
+      tb.head === "rev" &&
+        tb.rows.length === 7 &&
+        tb.rows[0].got === 1 &&
+        tb.rows[0].value === "23 / 100" &&
+        tb.rows[4].got === 3 &&
+        tb.rows[4].value === "312",
+      JSON.stringify(tb),
+    );
+    await axe(page, "the badges' table", "[data-go='badges.page']");
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }

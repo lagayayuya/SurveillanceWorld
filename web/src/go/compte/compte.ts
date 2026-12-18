@@ -82,12 +82,12 @@ export type Dashboard = {
 };
 
 /** The inventory's page: the API's largest (game.py PAGE_MAX), the newest first. */
-const INV_LIMIT = 100;
+export const INV_LIMIT = 100;
 const WHICH: Which[] = ["all", "created", "modified"];
 
 // --- the words ------------------------------------------------------------------------------
 
-const month = (ym: string | null, style: "long" | "short"): string => {
+export const month = (ym: string | null, style: "long" | "short"): string => {
   const m = /^(\d{4})-(\d{2})/.exec(ym ?? "");
   if (!m) return "";
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 15));
@@ -106,7 +106,7 @@ const day = (iso: string | null): string => {
     timeZone: "UTC",
   }).format(d);
 };
-const n = (x: number): string => new Intl.NumberFormat("fr-FR").format(x);
+export const n = (x: number): string => new Intl.NumberFormat("fr-FR").format(x);
 
 export const tierName = (tier: string): string => t(`go.tiers.${tier}`);
 export const rightName = (right: string): string => t(`go.rights.${right}`);
@@ -142,12 +142,62 @@ export function waitLine(p: Pending): string {
 
 /** The pseudonym drawn big (the boards' pixel title with its hatched shadow): its box. */
 let titles = 0;
-function bigName(pseudonym: string) {
+export function bigName(pseudonym: string) {
   titles += 1;
   const text = pseudonym.toUpperCase();
   const w = Math.round((text.length * 49.65 + 9.4) * 10) / 10;
   const pid = `go-pt${titles}`;
   return { text, w, h: 122.2, box: `0 0 ${w} 122.2`, pid, fill: `url(#${pid})` };
+}
+
+/** « mes caméras » / « ses caméras » (G-Compte, G-Profil): the filter (toutes / créées /
+ * modifiées, the API's counts) and the page of the one chosen, each camera's sticker, « + »
+ * when created, its rarity bars, a link to its sheet. */
+export function inventoryVals(
+  ctx: Ctx,
+  inv: Inventory | undefined,
+  cameras: number,
+  o: {
+    which: Which;
+    busy: boolean;
+    pick: (w: Which) => void;
+    nav: (c: Record<string, string | null>) => (e: { preventDefault(): void }) => void;
+  },
+) {
+  const counts = inv?.counts ?? { all: cameras, created: 0, modified: 0 };
+  const items = (inv?.cameras ?? []).map((c) => {
+    const name = c.name ?? t("go.compte.unnamed");
+    const rarity = c.rarity ? t(`go.compte.rarity.${c.rarity}`) : "";
+    const how = t(c.created ? "go.compte.inv.was_created" : "go.compte.inv.was_modified");
+    return {
+      kind: c.kind,
+      name,
+      created: c.created,
+      bars: rarityBars(c.rarity),
+      label: [name, how, rarity].filter(Boolean).join(", "),
+      href: ctx.href({ cam: c.camera }),
+      open: o.nav({ cam: c.camera }),
+    };
+  });
+  return {
+    count: t("go.compte.inv.count", { n: n(counts.all) }),
+    busy: o.busy,
+    filters: WHICH.map((w) => ({
+      on: w === o.which ? "on" : "",
+      pressed: String(w === o.which),
+      text: t(`go.compte.inv.${w}`, { n: n(counts[w]) }),
+      label: t(`go.compte.inv.${w}_label`, { n: n(counts[w]) }),
+      pick: () => {
+        if (w !== o.which || o.busy) o.pick(w);
+      },
+    })),
+    items: items.length ? items : null,
+    empty: items.length || o.busy ? null : t("go.compte.inv.none"),
+    more:
+      inv && inv.cameras.length < counts[o.which]
+        ? t("go.compte.inv.more", { n: n(inv.cameras.length), of: n(counts[o.which]) })
+        : null,
+  };
 }
 
 // --- the view -------------------------------------------------------------------------------
@@ -423,43 +473,12 @@ class Compte extends View<Props, State> {
   /** « mes caméras »: the filter (toutes / créées / modifiées, the API's counts) and the
    * page of the one chosen, each camera's sticker, « + » when created, its rarity bars. */
   private inventory(d: Dashboard) {
-    const ctx = this.props.ctx;
-    const inv = d.inventory;
-    const counts = inv?.counts ?? { all: d.cameras, created: 0, modified: 0 };
-    const which = this.state.which;
-    const items = (inv?.cameras ?? []).map((c) => {
-      const name = c.name ?? t("go.compte.unnamed");
-      const rarity = c.rarity ? t(`go.compte.rarity.${c.rarity}`) : "";
-      const how = t(c.created ? "go.compte.inv.was_created" : "go.compte.inv.was_modified");
-      return {
-        kind: c.kind,
-        name,
-        created: c.created,
-        bars: rarityBars(c.rarity),
-        label: [name, how, rarity].filter(Boolean).join(", "),
-        href: ctx.href({ cam: c.camera }),
-        open: this.nav({ cam: c.camera }),
-      };
-    });
-    return {
-      count: t("go.compte.inv.count", { n: n(counts.all) }),
+    return inventoryVals(this.props.ctx, d.inventory, d.cameras, {
+      which: this.state.which,
       busy: this.state.invBusy,
-      filters: WHICH.map((w) => ({
-        on: w === which ? "on" : "",
-        pressed: String(w === which),
-        text: t(`go.compte.inv.${w}`, { n: n(counts[w]) }),
-        label: t(`go.compte.inv.${w}_label`, { n: n(counts[w]) }),
-        pick: () => {
-          if (w !== this.state.which || this.state.invBusy) void this.load(w);
-        },
-      })),
-      items: items.length ? items : null,
-      empty: items.length || this.state.invBusy ? null : t("go.compte.inv.none"),
-      more:
-        inv && inv.cameras.length < counts[which]
-          ? t("go.compte.inv.more", { n: n(inv.cameras.length), of: n(counts[which]) })
-          : null,
-    };
+      pick: (w) => void this.load(w),
+      nav: (c) => this.nav(c),
+    });
   }
 
   /** « à faire tout près »: its rows, or the line that says why there are none. */
@@ -652,7 +671,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
 /** The stickers (go/stickers.ts) in their boxes: the cameraphile's shapes, the inventory's
  * and « à faire tout près »'s cameras (data-kind, data-size). A box the render gave to
  * another camera gets its new sticker. */
-function fillShapes(root: Element): void {
+export function fillShapes(root: Element): void {
   const boxes = root.querySelectorAll<HTMLElement>("[data-kind][data-dc-keep]");
   if (!boxes.length) return;
   void import("../stickers.ts").then(({ stickerSvg }) => {

@@ -1,0 +1,83 @@
+/* A public profile (board G-Profil): the account page's rules (compte.css, the same .go-compte
+   root) and the profile's own: its badges not links, its towns with their coats of arms (the
+   image the shield's pixels only, the frame drawn over it in the action's colour: the common
+   brief's paths), « introuvable ». */
+
+:where(.go) .go-profil .bgd > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+  color: var(--text);
+}
+:where(.go) .go-profil .bgd > div i {
+  color: var(--cam);
+}
+:where(.go) .go-profil .vgd {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 4px;
+  padding: 14px 10px 12px;
+}
+:where(.go) .go-profil .vgd a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+:where(.go) .go-profil .vgd b {
+  font: 400 15px / 1.05 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.go) .go-profil .vgd span {
+  font: 400 15px / 1 var(--font-display);
+  color: var(--text);
+}
+:where(.go) .go-profil .vgd .bz {
+  position: relative;
+  display: block;
+  width: 37px;
+  height: 46px;
+}
+:where(.go) .go-profil .bzi {
+  display: block;
+  image-rendering: crisp-edges;
+}
+:where(.go) .go-profil .bzf {
+  position: absolute;
+  inset: 0;
+  shape-rendering: crispEdges;
+}
+:where(.go) .go-profil .bzo {
+  fill: var(--action);
+}
+:where(.go) .go-profil .bze {
+  fill: var(--tile);
+}
+:where(.go) .go-profil .gn {
+  margin: 0 0 8px;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-profil [data-go="profil.gone"] p::before {
+  content: none;
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-profil .vgd a {
+    min-height: 44px;
+  }
+}
+/* The profile's cameras in three columns, their names 15 px (the account's right column: four). */
+:where(.go) .go-profil .dc.r .inv {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+:where(.go) .go-profil .dc.r .inv .nm9 {
+  font-size: 15px;
+}

@@ -1,0 +1,13 @@
+<div class="go-badges bb" aria-busy="{{busy}}" data-go="badges.page">
+<h1 id="go-badges-title" tabindex="-1">{{t.title}}</h1>
+<sc-if value="{{line}}"><p class="em" role="status" data-go="badges.line">{{line}}</p></sc-if>
+<sc-if value="{{error}}"><div class="em" role="alert" data-go="badges.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></div></sc-if>
+<sc-if value="{{rows}}"><table class="bt" data-go="badges.table">
+<thead><tr><th scope="col">{{t.family}}</th><th scope="col">{{t.level1}}</th><th scope="col">{{t.level2}}</th><th scope="col">{{t.level3}}</th><th scope="col">{{who}}</th></tr></thead>
+<tbody><sc-for list="{{rows}}" as="r"><tr data-go="badges.row">
+<th scope="row"><b>{{r.name}}</b><span>{{r.counter}}</span></th>
+<sc-for list="{{r.levels}}" as="m"><td class="{{m.cls}}"><dc-include src="medal"></dc-include><span><b>{{m.roman}}</b>{{m.at}}</span></td></sc-for>
+<td class="pr9"><sc-if value="{{r.bar}}"><span class="pg9"><i style="width: {{r.pct}}%"></i></span></sc-if><span class="pv9">{{r.value}}</span></td>
+</tr></sc-for></tbody>
+</table></sc-if>
+</div>

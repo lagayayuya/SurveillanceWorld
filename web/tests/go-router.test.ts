@@ -100,8 +100,9 @@ test("each screen parameter opens its route, in the registry's precedence", () =
   assert.equal(q("cam=n1&page=mentions-legales"), "legal");
   assert.equal(q("cam=n1&compte"), "compte");
   assert.equal(q("q=lyon"), "recherche");
-  // a route with no module yet opens nothing
-  assert.equal(q("profil=quelqun"), null);
+  assert.equal(q("profil=quelqun"), "profil");
+  assert.equal(q("compte=badges"), "compte.badges");
+  assert.equal(q("compte=badges&badge=voyeur"), "compte");
   // the key tells one subject from another
   assert.equal(resolve(new URLSearchParams("cam=n1"))?.key, "n1");
   assert.deepEqual(resolve(new URLSearchParams("cam=n1&onglet=historique&est=x"))?.params, {

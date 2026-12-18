@@ -1,0 +1,168 @@
+/* The badges' table (board G-Badges), in the shell's page host: the board's used rules minus
+   the kit's (.md), colours as tokens, every selector under the view's root (.go-badges, on
+   the board's .bb); the phone's rules (.tel9 X) in the site's phone query, written
+   .go .go-badges X: each family a block, its three levels side by side, its progress under. */
+
+:where(.go) .go-badges {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 34px 48px;
+  background: var(--bg);
+  font: 400 15px / 1.55 var(--font-text);
+  color: var(--text);
+}
+:where(.go) .go-badges * {
+  box-sizing: border-box;
+}
+:where(.go) .go-badges [tabindex="-1"]:focus {
+  outline: none;
+}
+:where(.go) .go-badges h1 {
+  margin: 0 0 22px;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:where(.go) .go-badges .em {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-badges .bk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action);
+  cursor: pointer;
+}
+:where(.go) .go-badges .bt {
+  width: 100%;
+  border-collapse: collapse;
+}
+:where(.go) .go-badges .bt th,
+:where(.go) .go-badges .bt td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  vertical-align: middle;
+  text-align: left;
+}
+:where(.go) .go-badges .bt thead th {
+  padding: 0 14px 10px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-badges .bt tbody th {
+  width: 300px;
+}
+:where(.go) .go-badges .bt tbody th b {
+  display: block;
+  font: 400 26px / 1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+  white-space: nowrap;
+}
+:where(.go) .go-badges .bt tbody th span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-badges .bt td.got,
+:where(.go) .go-badges .bt td.no {
+  width: 190px;
+}
+:where(.go) .go-badges .bt td > svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+:where(.go) .go-badges .bt td.got > span,
+:where(.go) .go-badges .bt td.no > span {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 14px;
+  vertical-align: middle;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-badges .bt td.got > span b,
+:where(.go) .go-badges .bt td.no > span b {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text);
+}
+:where(.go) .go-badges .bt td.no > span b {
+  color: var(--text-2);
+}
+:where(.go) .go-badges .pr9 {
+  white-space: nowrap;
+}
+:where(.go) .go-badges .pg9 {
+  display: inline-block;
+  width: 150px;
+  height: 10px;
+  margin-right: 12px;
+  background: var(--tile);
+  vertical-align: middle;
+}
+:where(.go) .go-badges .pg9 i {
+  display: block;
+  height: 100%;
+  background: var(--cam);
+}
+:where(.go) .go-badges .pv9 {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--cam);
+  vertical-align: middle;
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-badges {
+    padding: 24px 16px;
+  }
+  .go .go-badges .bt,
+  .go .go-badges .bt tbody {
+    display: block;
+  }
+  .go .go-badges .bt thead {
+    display: none;
+  }
+  .go .go-badges .bt tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .go .go-badges .bt th,
+  .go .go-badges .bt td {
+    width: auto;
+    padding: 6px 0;
+    border: 0;
+  }
+  .go .go-badges .bt tbody th,
+  .go .go-badges .bt td.pr9 {
+    grid-column: 1 / -1;
+  }
+  .go .go-badges .bt td.got,
+  .go .go-badges .bt td.no {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+  }
+  .go .go-badges .bt td.got > span,
+  .go .go-badges .bt td.no > span {
+    margin-left: 0;
+  }
+  .go .go-badges .bt td > svg {
+    width: 48px;
+    height: auto;
+  }
+}

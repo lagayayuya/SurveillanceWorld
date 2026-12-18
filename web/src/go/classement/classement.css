@@ -1,0 +1,301 @@
+/* The leaderboard (board G-Classement), in the shell's modal host (its .go-dim is the board's
+   .bpo backdrop): the board's used rules minus the kit's, colours as tokens, every selector
+   under the view's root (.go-classement); the phone's rules (.tel9 X) in the site's phone
+   query, written .go .go-classement X: the dialog is the page, rank, pseudonym and cameras. */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept so
+   that the same rules win as on the boards */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+:where(.go) .go-classement {
+  position: absolute;
+  inset: var(--go-bar-h, 40px) 0 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  font: 400 15px / 1.55 var(--font-text);
+  color: var(--text);
+}
+:where(.go) .go-classement * {
+  box-sizing: border-box;
+}
+:where(.go) .go-classement a {
+  color: var(--action);
+  text-decoration: none;
+}
+:where(.go) .go-classement a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:where(.go) .go-classement :focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .go-classement [tabindex="-1"]:focus {
+  outline: none;
+}
+:where(.go) .go-classement button {
+  font: inherit;
+  cursor: pointer;
+}
+:where(.go) .go-classement .bpd {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 680px;
+  max-width: 100%;
+  padding: 26px 28px 20px;
+  border: 1px solid var(--text-3);
+  background: var(--bg);
+  align-items: stretch;
+  text-align: left;
+}
+:where(.go) .go-classement .bpd .x {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 40px;
+  height: 40px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+}
+:where(.go) .go-classement .bpd h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+}
+:where(.go) .go-classement .bk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action) !important;
+}
+:where(.go) .go-classement .seg {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+:where(.go) .go-classement .seg button {
+  min-height: 34px;
+  padding: 4px 12px;
+  background: var(--field);
+  color: var(--action);
+  border: 0;
+  border-right: 1px solid var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+:where(.go) .go-classement details.i {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: 0;
+}
+:where(.go) .go-classement details.i > summary {
+  position: relative;
+  list-style: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--action);
+  border-radius: 50%;
+  color: var(--action);
+  cursor: pointer;
+}
+:where(.go) .go-classement details.i > summary::-webkit-details-marker {
+  display: none;
+}
+:where(.go) .go-classement details.i > summary > .ig {
+  display: block;
+  width: 9px;
+  height: 9px;
+}
+:where(.go) .go-classement details.i > div {
+  position: absolute;
+  left: 0;
+  top: 28px;
+  z-index: 20;
+  width: 440px;
+  max-width: calc(100vw - 120px);
+  padding: 10px 12px;
+  border: 1px solid var(--frame);
+  background: var(--field);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+:where(.go) .go-classement .rkc {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+:where(.go) .go-classement .sel9 {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  border: 1px solid var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action);
+}
+:where(.go) .go-classement .sel9 select {
+  appearance: none;
+  align-self: stretch;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 30px 0 12px;
+  border: 0;
+  background: var(--field);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+:where(.go) .go-classement .sel9 > span {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+}
+:where(.go) .go-classement .rkt {
+  width: 100%;
+  border-collapse: collapse;
+}
+:where(.go) .go-classement .rkt th {
+  padding: 0 8px 8px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  text-align: right;
+}
+:where(.go) .go-classement .rkt th:nth-child(2) {
+  text-align: left;
+}
+:where(.go) .go-classement .rkt td {
+  padding: 0 8px;
+  height: 40px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text);
+}
+:where(.go) .go-classement .rkt td.n {
+  width: 42px;
+  color: var(--text-2);
+}
+:where(.go) .go-classement .rkt td.p {
+  text-align: left;
+  letter-spacing: 0.04em;
+}
+:where(.go) .go-classement .rkt td.p a {
+  color: var(--action);
+}
+:where(.go) .go-classement .rkt td.p small {
+  margin-left: 10px;
+  font: 400 12px var(--font-text);
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+:where(.go) .go-classement .rkt td.pts {
+  color: var(--cam);
+}
+:where(.go) .go-classement .rkt tr.top td.n {
+  color: var(--text);
+}
+:where(.go) .go-classement .rkt tr.me td {
+  background: var(--hover);
+}
+:where(.go) .go-classement .rkt tr.me td:first-child {
+  box-shadow: inset 3px 0 0 var(--action);
+}
+:where(.go) .go-classement .rkt tr.me td.p b {
+  font-weight: 400;
+  color: var(--text);
+}
+:where(.go) .go-classement .rkt tr.me td.p b i {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-classement .rkm {
+  display: flex;
+  justify-content: flex-end;
+  margin: 12px 0 0;
+}
+:where(.go) .go-classement .more9 {
+  font-size: 13px;
+}
+:where(.go) .go-classement .em {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-classement {
+    display: block;
+    background: var(--bg);
+  }
+  .go .go-classement .bpd {
+    width: 100% !important;
+    min-height: 100%;
+    padding: 20px 16px !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+  }
+  .go .go-classement .bpd .x {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .go .go-classement .rkt th,
+  .go .go-classement .rkt td {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+  .go .go-classement .rkt th:nth-child(n + 4),
+  .go .go-classement .rkt td:nth-child(n + 4) {
+    display: none !important;
+  }
+  .go .go-classement .rkt td a,
+  .go .go-classement .more9 {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .go .go-classement .seg button,
+  .go .go-classement .sel9,
+  .go .go-classement .sel9 select {
+    min-height: 44px !important;
+  }
+  .go .go-classement .sel9 select {
+    font-size: 16px;
+  }
+  .go .go-classement details.i > summary::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
+  }
+  .go .go-classement details.i > div {
+    max-width: 300px !important;
+  }
+}

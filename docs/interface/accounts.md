@@ -47,8 +47,8 @@ signed-in account's screen is still the punk leaderboard until G-Compte lands.
 `src/go/compte/` (route `compte`, `?compte`, in the shell's page host; hooks
 `data-go="compte.*"`), from GET /api/me/dashboard, asked once per opening. Signed out (or the
 session gone meanwhile: 401) the address is the sign-in window's. The settings
-(`?compte=reglages`) and the leaderboard (`?classement`) are still the punk sheets until
-G-Reglages and G-Classement land.
+(`?compte=reglages`) is still the punk sheet until
+G-Reglages lands.
 
 - Left column: « mon compte · depuis <mois année> » (the account's `since`), the pseudonym
   drawn big (the boards' pixel title, its hatched shadow; the page's h1, hidden, says « <pseudonyme>,
@@ -95,6 +95,33 @@ G-Reglages and G-Classement land.
 - Bench: `web/bench/smoke-compte.mjs` (Chromium wide, WebKit phone; API simulated): the
   inventory and its filter, no geolocation call before the tap, the rows from the CI tiles,
   no request from the tap on carrying the position.
+
+### The leaderboard, a profile, the badges' table, Surveillance Go (boards G-Classement, G-Profil, G-Badges; 2026-12-18)
+
+- The leaderboard (`src/go/classement/`, route `classement`, `?classement`, in the shell's modal
+  host; hooks `data-go="classement.*"`): GET /api/classement, « ce mois-ci » / « depuis le
+  début », the area (« France », then the person's main town's département and the town, from
+  the API's `me.town`; a native select), ten rows a page: rank, pseudonym (a link to its
+  profile), its main town, cameras, towns, points; the person's own row marked « vous » (after
+  the page when she is below it or not listed, the API giving it to her only); « les N
+  suivants → » asks the next ten. Its ⓘ: « Seuls les comptes publics apparaissent. Les points
+  comptent une fois confirmés. » (true: game.py lists public accounts with « au classement »
+  on, by counted points). Anyone may open it. On a phone the dialog is the page: rank,
+  pseudonym and cameras.
+- A public profile (`src/go/profil/`, route `profil`, `?profil=<pseudonyme>`, page host; hooks
+  `data-go="profil.*"`): GET /api/profile; the account page's layout and rules (compte.css):
+  « profil public · depuis <mois> », the pseudonym drawn big, its rank and points this month,
+  cameras, towns; « ses badges » (earned only); « ses villes » (each town's coat of arms,
+  go/data.ts `blason`, in its frame, the empty shield without one; its count; a link to its
+  commune); « ses caméras » (the account's inventory and filter). A private, unknown or closed
+  account is one 404: « profil introuvable », « Ce compte n'existe pas, ou son profil n'est pas
+  public. », « classement → ».
+- The badges' table (`src/go/badges/table.ts`, route `compte.badges`, `?compte=badges` without
+  `badge`, page host; hooks `data-go="badges.*"`): the seven families, what each counts, their
+  three levels with their thresholds (rules/game.yaml), the levels reached drawn, the last one
+  marked; the person's progress (GET /api/me/dashboard's badges): « n / seuil » and its bar, the
+  count alone at the top level. Signed out: the sign-in window.
+- Bench: `web/bench/smoke-compte.mjs` (the three, API simulated).
 
 ### 1.7 Accounts (lot « comptes »)
 
@@ -276,6 +303,21 @@ the screens behave as before accounts, a send waits in the queue).
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
 | Each column fixed at the board's 900 px (overflow hidden) | each column scrolls | real lists are longer than the board's |
 | The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
+
+### The leaderboard, a profile, the badges' table (G-Classement, G-Profil, G-Badges)
+
+| Board | Code | Reason |
+|---|---|---|
+| G-Classement: the dialog over the account's page | over the map (the shell's modal host) | one screen per address (the shell's router): `?classement` replaces `?compte`; ✕ and Back come back to the account |
+| G-Classement: « Lyon ▾ », the person's town chosen | « France » first; the département and the town once the first answer names her town | data: the town is known from GET /api/classement's `me.town` only |
+| G-Classement: the area a link with « ▾ » | a native select under the same box, 16 px on a phone | WCAG 4.1.2; an iPhone zooms on a smaller field |
+| G-Classement: « les 284 suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
+| G-Profil: « tourne seule », « ouvrir sur la carte → », the 3D commune | empty | the 3D view is not built yet (step 6) |
+| G-Profil: a town's link named « Lyon : 96 caméras » | « Lyon 96 caméras » (the shown words, « caméras » hidden) | WCAG 2.5.3 (axe label-content-name-mismatch) |
+| G-Profil: « les 166 autres → » | the 100 newest, « les N plus récentes, sur M » | as the account's inventory |
+| G-Profil phone: no « ses villes », the cards unframed | « ses villes » kept, the account's phone cards | regles §5 (the profile keeps « ses villes avec leur blason ») |
+| No state for an unknown or private profile | « profil introuvable », one line, « classement → » | data: GET /api/profile's single 404 |
+| G-Badges: a board without the top bar, its title an h2 | the shell's bar above; the title the page's h1 | the shell's page host; a page has one h1 |
 
 ### Account (lot « comptes »)
 

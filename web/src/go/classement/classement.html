@@ -1,0 +1,17 @@
+<div class="go-classement" onclick="{{backdrop}}">
+<section class="bpd rk" role="dialog" aria-modal="true" aria-labelledby="go-classement-title" aria-busy="{{busy}}" data-go="classement.dialog">
+<button class="x" type="button" aria-label="{{t.close}}" onclick="{{close}}" data-go="classement.close">✕</button>
+<h2><span id="go-classement-title" tabindex="-1">{{t.title}}</span> <details class="i"><summary aria-label="{{t.info}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.infoText}}</div></details></h2>
+<div class="rkc">
+<span class="seg" role="group" aria-label="{{t.period}}"><sc-for list="{{periods}}" as="p"><button type="button" class="{{p.on}}" aria-pressed="{{p.pressed}}" onclick="{{p.pick}}" data-go="classement.period">{{p.text}}</button></sc-for></span>
+<span class="sel9"><select aria-label="{{t.area}}" onchange="{{pickArea}}" data-go="classement.area"><sc-for list="{{areas}}" as="a"><option value="{{a.code}}" selected="{{a.selected}}">{{a.name}}</option></sc-for></select><span aria-hidden="true">▾</span></span>
+</div>
+<sc-if value="{{rows}}"><table class="rkt" data-go="classement.table">
+<thead><tr><th scope="col">{{t.rank}}</th><th scope="col">{{t.pseudo}}</th><th scope="col">{{t.cameras}}</th><th scope="col">{{t.towns}}</th><th scope="col">{{t.points}}</th></tr></thead>
+<tbody><sc-for list="{{rows}}" as="r"><tr class="{{r.cls}}" data-go="classement.row"><td class="n">{{r.rank}}</td><td class="p"><sc-if value="{{r.href}}"><a href="{{r.href}}" onclick="{{r.open}}">{{r.pseudonym}}</a></sc-if><sc-if value="{{r.self}}"><b>{{r.pseudonym}}<i>{{t.you}}</i></b></sc-if><sc-if value="{{r.town}}"><small>{{r.town}}</small></sc-if></td><td>{{r.cameras}}</td><td>{{r.towns}}</td><td class="pts">{{r.points}}</td></tr></sc-for></tbody>
+</table></sc-if>
+<sc-if value="{{line}}"><p class="em" role="status" data-go="classement.line">{{line}}</p></sc-if>
+<sc-if value="{{error}}"><p class="em" role="alert" data-go="classement.error">{{error}} <button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></p></sc-if>
+<sc-if value="{{more}}"><div class="rkm"><a class="more9" href="{{more.href}}" onclick="{{more.open}}" data-go="classement.more">{{more.text}}</a></div></sc-if>
+</section>
+</div>
