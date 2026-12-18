@@ -10,10 +10,9 @@ try {
   root.dataset.ui = "go";
   const q = new URLSearchParams(location.search);
   const mode = q.get("mode") || localStorage.getItem("lacarte.mode") || "auto";
+  // The map's own values (carte-prepaint.js, theme.ts modeChoice): sombre, clair, auto.
   const dark =
-    mode === "sombre" ||
-    mode === "dark" ||
-    (mode !== "clair" && mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+    mode === "sombre" || (mode !== "clair" && matchMedia("(prefers-color-scheme: dark)").matches);
   root.dataset.mode = dark ? "dark" : "light";
   if (dark) {
     root.style.colorScheme = "dark";

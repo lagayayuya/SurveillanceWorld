@@ -32,9 +32,8 @@ addProtocol("pmtiles", new Protocol().tile);
 const root = document.documentElement;
 root.dataset.ui = "go";
 {
-  // ?mode=dark / light (the boards' own words) as sombre / clair.
-  const asked = new URLSearchParams(window.location.search).get("mode");
-  const choice = asked === "dark" ? "sombre" : asked === "light" ? "clair" : modeChoice();
+  // The map's choice (theme.ts: ?mode=sombre|clair|auto, kept as lacarte.mode).
+  const choice = modeChoice();
   const dark =
     choice === "sombre" ||
     (choice === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
