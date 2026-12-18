@@ -156,6 +156,23 @@ const publicFiles: Plugin = {
   },
 };
 
+// The register's host on the map (src/registre/entree.ts, which re-exports registre/hote.ts) is
+// imported by main.ts statically, as part of the map's code: asked by a dynamic import, a drone
+// view opened cold in WebKit now and then read the theme's tokens before they applied. Without the
+// index the entry is an empty module here, so that none of the register's code is bundled.
+const REGISTRE_ENTRY = resolve(import.meta.dirname, "src/registre/entree.ts");
+const ABSENT = "\0registre-absent";
+const registreEntry: Plugin = {
+  name: "registre-entry",
+  enforce: "pre",
+  async resolveId(source, importer, options) {
+    if (INDEX || !source.includes("registre/entree")) return null;
+    const r = await this.resolve(source, importer, { ...options, skipSelf: true });
+    return r && resolve(r.id) === REGISTRE_ENTRY ? ABSENT : null;
+  },
+  load: (id) => (id === ABSENT ? "export {};" : null),
+};
+
 // Local development only: the participation API (tests/apiserver.py) behind a proxy that
 // adds the account name, as Caddy does on the server with basic auth.
 const api = {
@@ -174,6 +191,7 @@ export default defineConfig({
     registreCatalogue,
     siteCatalogue,
     publicFiles,
+    registreEntry,
   ],
   define: { __SITE_INDEX__: JSON.stringify(INDEX) },
   server: { port: 5173, proxy: api },

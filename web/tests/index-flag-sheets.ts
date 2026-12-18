@@ -210,7 +210,7 @@ process.stdout.write(
   JSON.stringify({
     index: flag.SITE_INDEX,
     // whether each loader asks its chunk (its promise left to fail here: no page to load into)
-    loaders: [flag.loadRegistre, flag.loadCameraGap, flag.loadReviewRegistre].map((load) => {
+    loaders: [flag.loadCameraGap, flag.loadReviewRegistre].map((load) => {
       const p = load();
       p?.catch(() => {});
       return p !== null;

@@ -1,6 +1,7 @@
 // The index's setting (SITE_INDEX; src/index-flag.ts): one boolean, read from one constant that
 // vite.config.ts alone defines from VITE_SITE_INDEX; the index's code asked only through that
-// module's loaders, so that an off build emits none of it; and the map's sheets without it: no
+// module's loaders (the map's register host aside: registre/entree.ts, which the bundler empties
+// without the index), so that an off build emits none of it; and the map's sheets without it: no
 // « Combien en manque-t-il ? », no doors, no link to the register, no figure of its own, no file
 // asked — with it, all of them as before (tests/index-flag-sheets.ts, run once per setting).
 import assert from "node:assert/strict";
@@ -30,8 +31,12 @@ test("one source: VITE_SITE_INDEX read by vite.config.ts alone, its constant by 
 
 // The index's own modules: the register's folder, the camera sheet's gap block, /revue's
 // « Registre ». Asked by no other module but the flag's loaders (a static import would put them in
-// the map's or /revue's bundle; a dynamic import elsewhere would emit their chunks in an off build).
+// the map's or /revue's bundle; a dynamic import elsewhere would emit their chunks in an off build),
+// and the map's page's static import of registre/entree.ts, which vite.config.ts replaces by an
+// empty module without the index (static: loaded later, a drone view opened cold in WebKit read
+// the theme's tokens before they applied, now and then).
 const OWN = /^src\/(registre\/|cameragap\.ts$|review\/registre(-value)?\.ts$)/;
+const ENTRY = "src/registre/entree.ts";
 const IMPORTS = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 
 /** A relative specifier's file, as Vite finds it (its .ts, or its folder's index.ts). */
@@ -54,7 +59,9 @@ test("the index's modules are asked by the flag's loaders alone", () => {
       for (const m of code.matchAll(IMPORTS)) {
         if (!m[1].startsWith(".")) continue;
         seen++;
-        assert.ok(!OWN.test(target(path, m[1])), `${path}:${line + 1} imports ${m[1]}`);
+        const to = target(path, m[1]);
+        if (path === "src/main.ts" && to === ENTRY) continue;
+        assert.ok(!OWN.test(to), `${path}:${line + 1} imports ${m[1]}`);
       }
     });
   }
@@ -62,14 +69,19 @@ test("the index's modules are asked by the flag's loaders alone", () => {
   // the rule's own check: /revue's « Registre » named as its module would be
   assert.equal(target("src/review/main.ts", "./registre"), "src/review/registre.ts");
   const flag = readFileSync(join(SRC, "index-flag.ts"), "utf8");
-  for (const m of ["./registre/hote.ts", "./cameragap.ts", "./review/registre.ts"])
+  for (const m of ["./cameragap.ts", "./review/registre.ts"])
     assert.ok(flag.includes(`import("${m}")`), m);
+  // the entry: hote.ts re-exported, emptied by the build without the index
+  assert.equal(readFileSync(join(WEB, ENTRY), "utf8").match(/^export .*$/gm)?.join(), 'export * from "./hote.ts";');
+  const config = readFileSync(join(WEB, "vite.config.ts"), "utf8");
+  assert.match(config, /const REGISTRE_ENTRY = resolve\(import\.meta\.dirname, "src\/registre\/entree\.ts"\);/);
+  assert.match(config, /if \(INDEX \|\| !source\.includes\("registre\/entree"\)\) return null;/);
+  assert.match(config, /load: \(id\) => \(id === ABSENT \? "export \{\};" : null\)/);
 });
 
 test("outside a build the setting is off: no loader asks anything", async () => {
   const flag = await import("../src/index-flag.ts");
   assert.equal(flag.SITE_INDEX, false);
-  assert.equal(flag.loadRegistre(), null);
   assert.equal(flag.loadCameraGap(), null);
   assert.equal(flag.loadReviewRegistre(), null);
 });
@@ -97,7 +109,7 @@ const REGISTER_PARTS = ["gap", "gap-cta", "doors", "rdoor", "dr"];
 test("off: the sheets without the register — no gap block, no door, no link, no file asked", () => {
   const off = run("off");
   assert.equal(off.index, false);
-  assert.deepEqual(off.loaders, [false, false, false]);
+  assert.deepEqual(off.loaders, [false, false]);
   assert.deepEqual(off.asked, []);
   for (const sheet of [off.commune, off.departement]) {
     for (const c of REGISTER_PARTS) assert.ok(!sheet.classes.includes(c), c);
@@ -118,7 +130,7 @@ test("off: the sheets without the register — no gap block, no door, no link, n
 test("on: the sheets as before — the gap block, the two doors, the register's links and figures", () => {
   const on = run("on");
   assert.equal(on.index, true);
-  assert.deepEqual(on.loaders, [true, true, true]);
+  assert.deepEqual(on.loaders, [true, true]);
   assert.deepEqual(on.asked, ["http://localhost/data/registre/departement/69.json"]);
   for (const c of ["gap", "gap-cta", "doors", "rdoor"]) assert.ok(on.commune.classes.includes(c), c);
   assert.deepEqual(on.commune.hrefs, [

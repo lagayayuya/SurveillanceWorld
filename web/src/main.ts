@@ -35,7 +35,7 @@ import { historySlot } from "./history";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
 import { addImages, KINDS, type Kind, loadStickers, TAG_PREFIX } from "./icons";
-import { loadCameraGap, loadRegistre, SITE_INDEX } from "./index-flag";
+import { loadCameraGap, SITE_INDEX } from "./index-flag";
 import { installKeyboard } from "./keyboard";
 import {
   AREA_SELECTED_LAYERS,
@@ -76,6 +76,7 @@ import type { Proposal } from "./participate/proposals";
 import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
+import * as registreEntree from "./registre/entree";
 import { type CameraProps, headLine, renderPendingSheet, renderSheet } from "./sheet";
 import "./style.css";
 import { basemap, basemapLayers } from "./basemap";
@@ -128,14 +129,12 @@ const welcomeModule = import("./welcome");
 // The legal pages (legal/index.ts, the launch lot), beside it: `?page=` opens one at once.
 const legalModule = import("./legal");
 // The register (registre/hote.ts): a register page's address opens it over the map, its code
-// asked beside the map's. Only in a build with the index (index-flag.ts, whose loader the bundler
-// drops without it, and every register chunk with it): otherwise nothing of the register is
-// wired below, and a register path is the map's (url.ts).
-const registreModule =
-  loadRegistre()?.then((m) => {
-    m.prefetchRegistre();
-    return m;
-  }) ?? null;
+// asked beside the map's. Only in a build with the index (index-flag.ts; registre/entree.ts is an
+// empty module without it, vite.config.ts): otherwise nothing of the register is wired below, and
+// a register path is the map's (url.ts).
+const registreKit = SITE_INDEX ? registreEntree : null;
+registreKit?.prefetchRegistre();
+const registreAtStart = registreKit?.REGISTRE.test(window.location.pathname) ?? false;
 const landing = readParam("osm") !== null || readParam("compte") !== null;
 // What the API says of the site (config.ts: contributions open or not, publishing, the
 // publisher's identity), known before its squares and sheets are built.
@@ -148,8 +147,6 @@ const machineKit = await machineModule;
 const accountKit = await accountModule;
 const welcomeKit = await welcomeModule;
 const legalKit = await legalModule;
-const registreKit = registreModule ? await registreModule : null;
-const registreAtStart = registreKit?.REGISTRE.test(window.location.pathname) ?? false;
 const sprite = (name: string) => `${base}/basemap/sprites/${name}`;
 const startBasemap = basemap();
 
