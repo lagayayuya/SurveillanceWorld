@@ -64,6 +64,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lacarte import buildings, direction, participation
 from lacarte.api import (
+    areas,
     auth,
     confirm,
     game,
@@ -4578,3 +4579,4 @@ state.install(sys.modules[__name__])
 game.install(sys.modules[__name__])
 # The suivi, Surveillance Go's team page (migration 030).
 suivi.install(sys.modules[__name__])
+areas.install(sys.modules[__name__])

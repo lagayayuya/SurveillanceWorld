@@ -1,0 +1,672 @@
+"""The commune and département screens and the search: a place's cameras as their effective
+state says them, its last changes, and the search box (communes, cameras, streets).
+
+An area is a commune (`insee`: a unit of the game tables; a city with municipal
+arrondissements — Paris, Lyon, Marseille — folds all of them, an arrondissement's code
+gives just it) or a département (`dep`). Its cameras: the build's, by the game tables'
+unit of each (lacarte.api.gametables), and the published adds, by the commune written at
+publish (payload.game.commune, else where the add stands: lacarte.api.score.communes'
+rule). No tables for the served build: every area is unknown (404), the search finds
+nothing; never a 5xx.
+
+Rows are computed in bulk: a few `ANY()` queries and the pure fold of lacarte.api.state
+(state.effective_many), so a row says what GET /api/camera says. Never a hidden camera,
+a removed one, an undone add (route 1, the search); never a uuid, a time of day, a test
+account's change in a history, nor an author who does not sign (lacarte.api.state's WHO).
+
+Routes (install()): GET /api/area/cameras, GET /api/area/history, GET /api/search — for
+everyone, `no-store`.
+"""
+
+from __future__ import annotations
+
+import functools
+import re
+import threading
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import date
+from types import ModuleType
+from typing import Annotated
+
+from fastapi import Query
+from fastapi.responses import JSONResponse
+
+from lacarte.api import game, gametables, live, state
+from lacarte.api import score as scoring
+from lacarte_jeu import points, rarity
+
+PER_PAGE = 8  # route 1's page
+# « Presque vide » (« à faire ici »: « une caméra presque vide »): at most this many of the
+# six lines surveyed (« relevés » n/6, offered lines included). No rule of rules/game.yaml
+# names it; a product threshold of this screen's, here alone.
+NEARLY_EMPTY_MAX = 2
+TODO_ROWS = 3
+HISTORY_PAGE = 20  # about: a day is never split
+SEARCH_LIMIT, SEARCH_MAX = 4, 20
+SORTS = ("recent", "rare", "empty")
+INSEE = re.compile(r"\d[\dAB]\d{3}")
+DEP = re.compile(r"\d[\dAB]|97\d")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# The kinds of change that date a camera (« dernière modification »): a sighting is none.
+CHANGE_KINDS = ("add", "move", "name", "shape", "direction", "operator", "height", "tilt")
+ACCEPTED = ("validated", "applied", "superseded")  # legacy rows the review accepted
+NO_ANSWER = ("unknown", "not_visible", "unsure")
+
+
+def no_store(body: dict) -> JSONResponse:
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+
+def lonlat(xy) -> list[float] | None:
+    return None if xy is None else list(live.to_lonlat(*xy))
+
+
+# --- areas ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Area:
+    insee: str | None
+    dep: str | None
+    units: tuple[str, ...]
+
+    def answer(self) -> dict:
+        return {"insee": self.insee, "dep": self.dep, "units": list(self.units)}
+
+
+def resolve(index: Index | None, insee: str | None, dep: str | None) -> Area | int:
+    """The area asked, or the HTTP status that refuses it: 422 when not exactly one code of
+    the right form is given, 404 when the served tables do not know it."""
+    if (insee is None) == (dep is None):
+        return 422
+    if insee is not None and not INSEE.fullmatch(insee):
+        return 422
+    if dep is not None and not DEP.fullmatch(dep):
+        return 422
+    if index is None:
+        return 404
+    if insee is not None:
+        if insee in index.children:
+            return Area(insee, None, tuple(index.children[insee]))
+        return Area(insee, None, (insee,)) if insee in index.unit_names else 404
+    units = index.by_dep.get(dep)
+    return Area(None, dep, tuple(units)) if units else 404
+
+
+def area_cameras(conn, tabs, units, statuses=("published",)) -> dict[str, str]:
+    """camera id -> its unit, for the area's cameras: the build's by the tables, the adds
+    of `statuses` by the commune written at publish (else where they stand)."""
+    communes = tabs.index.get("communes", {})
+    out = {cam: u for u in units for cam in communes.get(u, ())}
+    wanted = set(units)
+    for cam, code, x, y in conn.execute(
+        "SELECT DISTINCT ON (camera_id) camera_id, payload->'game'->>'commune', ST_X(geom),"
+        " ST_Y(geom) FROM contributions WHERE kind = 'add' AND status = ANY(%s)"
+        " AND (payload->'game'->>'commune' = ANY(%s) OR payload->'game'->>'commune' IS NULL)"
+        " ORDER BY camera_id, published_seq NULLS LAST, day",
+        (list(statuses), list(units)),
+    ):
+        if cam in out or cam in tabs.camera_commune:
+            continue
+        code = code or tabs.place(x, y)
+        if code in wanted:
+            out[cam] = code
+    return out
+
+
+# --- route 1: the area's cameras ----------------------------------------------------------
+
+LAST_CHANGE_SQL = """
+SELECT c.camera_id, max(c.published_on)
+FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
+WHERE c.camera_id = ANY(%s) AND c.status = 'published' AND NOT coalesce(a.test, false)
+  AND c.kind = ANY(%s) AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible')
+GROUP BY 1
+"""
+# Seen on site: a published or accepted on-site sighting or answer (an opinion, « je ne sais
+# pas », a deletion signal are none).
+ON_SITE_SQL = """
+SELECT DISTINCT camera_id FROM contributions
+WHERE camera_id = ANY(%s) AND on_site IS TRUE AND kind NOT IN ('agree', 'disagree')
+  AND coalesce(answer, '') NOT IN ('unknown', 'not_visible', 'unsure', 'not_found')
+  AND (status = 'published' OR status = ANY(%s))
+"""
+
+
+def step_rank(step: str | None) -> int:
+    """Rarest first: unique, very rare … common; no rarity last."""
+    return -1 if step is None else rarity.steps().index(step)
+
+
+def todo_task(st: dict, seen: bool) -> str | None:
+    """« À faire ici »: complete a nearly empty camera; else check a public one nobody saw
+    on site (« une caméra publique que personne n'a revue sur place »)."""
+    if st["surveyed"] <= NEARLY_EMPTY_MAX:
+        return "complete"
+    if st["lines"]["owner"]["value"] == "public" and not seen:
+        return "still_there"
+    return None
+
+
+def task_points(st: dict, task: str, step: str | None) -> int:
+    """What the task pays now (the game's points, times the camera's rarity): « toujours
+    là ? », or every empty line filled."""
+    s = step or game.COMMON
+    if task == "still_there":
+        return points.still_there_points(s)
+    states = points.line_states(game.kind_of(st), game.known(st))
+    return sum(points.line_points("empty", s) for v in states.values() if v == "empty")
+
+
+def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: int) -> dict:
+    where = area_cameras(conn, tabs, area.units)
+    states = {c: st for c, st in state.effective_many(conn, list(where)).items()
+              if not st["removed"]}  # fmt: skip
+    ids = sorted(states)
+    build = {r[0]: (r[1], r[2]) for r in conn.execute(
+        "SELECT camera_id, osm_timestamp, street FROM cameras WHERE camera_id = ANY(%s)",
+        (ids,))}  # fmt: skip
+    last = dict(conn.execute(LAST_CHANGE_SQL, (ids, list(CHANGE_KINDS))).fetchall())
+    seen = {r[0] for r in conn.execute(ON_SITE_SQL, (ids, list(ACCEPTED)))}
+    counts: dict[str, int] = {}
+    rows, todo = [], []
+    for cam in ids:
+        st = states[cam]
+        counts[st["kind"]] = counts.get(st["kind"], 0) + 1
+        step = game.step_of(tabs, st, where[cam])
+        base = {
+            "camera": cam, "name": st["name"]["value"], "kind": st["kind"],
+            "surveyed": {"n": st["surveyed"], "of": len(state.LINES)},
+            "street": build.get(cam, (None, None))[1],
+            "position": lonlat(st["lines"]["position"]["value"]),
+        }  # fmt: skip
+        task = todo_task(st, cam in seen)
+        if task is not None:
+            todo.append((step, {**base, "task": task, "points": task_points(st, task, step)}))
+        if kind is not None and st["kind"] != kind:
+            continue
+        day = last.get(cam)
+        rows.append({**base, "day": day.isoformat() if day else None,
+                     "rarity": game.rarity_answer(step), "added": st["added"],
+                     "_osm": build.get(cam, (None,))[0], "_step": step})  # fmt: skip
+    if sort == "recent":
+        rows.sort(key=lambda r: r["_osm"].timestamp() if r["_osm"] else float("-inf"),
+                  reverse=True)  # fmt: skip
+        rows.sort(key=lambda r: r["day"] or "", reverse=True)
+    elif sort == "rare":
+        rows.sort(key=lambda r: step_rank(r["_step"]), reverse=True)
+    else:
+        rows.sort(key=lambda r: r["surveyed"]["n"])
+    todo.sort(key=lambda t: (-t[1]["points"], -step_rank(t[0]), t[1]["camera"]))
+    kinds = tabs.tables.get("kinds", [])
+    order = [*kinds, *sorted(set(counts) - set(kinds))]  # the tables' order, then any other
+    page_rows = rows[page * PER_PAGE : (page + 1) * PER_PAGE]
+    for r in page_rows:
+        del r["_osm"], r["_step"]
+    return {
+        "area": area.answer(),
+        "total": len(ids),
+        "counts": {k: counts[k] for k in order if counts.get(k)},
+        "kind": kind, "sort": sort, "matched": len(rows),
+        "page": page, "per_page": PER_PAGE, "rows": page_rows,
+        "todo": {"total": len(todo), "rows": [t[1] for t in todo[:TODO_ROWS]]},
+    }  # fmt: skip
+
+
+# --- route 2: the area's history ----------------------------------------------------------
+
+
+def _per_area(sql: str, select: str) -> str:
+    """lacarte.api.state's per-camera history query for many cameras, the camera's id
+    first: the same predicates, kept in one place."""
+    assert sql.count("WHERE c.camera_id = %s") == 1 and sql.count(select) == 1
+    return sql.replace(select, select.replace("SELECT ", "SELECT c.camera_id, ", 1)).replace(
+        "WHERE c.camera_id = %s", "WHERE c.camera_id = ANY(%s)"
+    )
+
+
+AREA_HISTORY_SQL = _per_area(state.HISTORY_SQL, "SELECT c.uuid::text,")
+AREA_EVENTS_SQL = _per_area(state.EVENTS_SQL, "SELECT e.uuid::text,")
+OSM_MONTHS_SQL = """
+SELECT to_char(osm_timestamp, 'YYYY-MM'), count(*) FROM cameras
+WHERE camera_id = ANY(%s) AND osm_type IS NOT NULL AND osm_timestamp IS NOT NULL
+GROUP BY 1
+"""
+# What the history says of a change's value: the line's value as the camera's sheet says it.
+DETAILED = ("named", "shape", "operator", "height", "tilt", "direction")
+
+
+def change_detail(what, kind, answer, deg, op_name, prior_) -> dict:
+    if what not in DETAILED:
+        return {}
+    _, value = state.change_value(kind, answer, deg, op_name, None, None)
+    if what == "operator":
+        value = value["class"]
+    return {"prior": (prior_ or {}).get("value"), "value": value}
+
+
+def history_entries(conn, cams: list[str]) -> list[tuple]:
+    """(sort key, camera or None, entry) for every change, undo, « Rétablir », refused
+    deletion and OSM month of these cameras (lacarte.api.state.history's, camera by camera)."""
+    out: list[tuple] = []
+    what_of: dict[str, tuple] = {}
+    for (cam, uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
+         decided_on, on_site, who, _author, _given, _x, _y, recent) in conn.execute(
+            AREA_HISTORY_SQL, (cams,)):  # fmt: skip
+        if status == "rejected":
+            if recent and decided_on is not None:
+                out.append(((decided_on, 0, dec_seq or 0), cam,
+                            {"day": decided_on.isoformat(), "what": "kept", "by": None,
+                             "by_team": True}))  # fmt: skip
+            continue
+        what = ("removed" if state.removal(kind, answer) else "seen" if kind == "verify"
+                else state.WHAT[kind])  # fmt: skip
+        what_of[uid] = (cam, what, who)
+        out.append(((day, 0, pub_seq or dec_seq or 0), cam, {
+            "day": day.isoformat(), "what": what, "by": who,
+            "status": status if status in ("published", "undone") else "accepted",
+            "on_site": on_site, **change_detail(what, kind, answer, deg, op_name, prior_),
+        }))  # fmt: skip
+    for cam, uid, seq, day, action, by_team in conn.execute(AREA_EVENTS_SQL, (cams,)):
+        if uid not in what_of:
+            continue
+        _, what, author = what_of[uid]
+        out.append(((day, 1, seq), cam, {
+            "day": day.isoformat(), "what": "undone" if action == "undo" else "restored",
+            "of": what, "by": None if by_team else author, "by_team": by_team,
+        }))  # fmt: skip
+    for month, n in conn.execute(OSM_MONTHS_SQL, (cams,)):
+        first = date.fromisoformat(month + "-01")
+        out.append(((first, -1, 0), None, {"month": month, "what": "osm", "count": n}))
+    return out
+
+
+def grouped(entries: list[tuple]) -> list[tuple]:
+    """« a ajouté 6 caméras »: a signed author's entries of one day, one `what` and one
+    status on several cameras, one entry. An anonymous author's entries stay apart: nothing
+    links two anonymous rows (lacarte.api.state counts anonymous authors, never shows
+    which rows are one's)."""
+    groups: dict[tuple, list[tuple]] = {}
+    for e in entries:
+        _, cam, body = e
+        if cam is not None and body.get("by") and body["what"] != "kept":
+            groups.setdefault((body["day"], body["what"], body["by"], body.get("status"),
+                               body.get("of")), []).append(e)  # fmt: skip
+    out, done = [], set()
+    for e in entries:
+        _, cam, body = e
+        key = (body.get("day"), body["what"], body.get("by"), body.get("status"), body.get("of"))
+        members = groups.get(key) if cam is not None and body.get("by") else None
+        if not members or len({m[1] for m in members}) < 2:
+            out.append(e)
+            continue
+        if key in done:
+            continue
+        done.add(key)
+        cams = sorted({m[1] for m in members})
+        top = max(m[0] for m in members)
+        head = {"day": body["day"], "what": body["what"], "by": body["by"], "count": len(cams),
+                "cameras": cams}  # fmt: skip
+        for extra in ("status", "of"):
+            if extra in body:
+                head[extra] = body[extra]
+        out.append((top, None, head))
+    return out
+
+
+def history_answer(conn, tabs, area: Area, before: date | None) -> dict:
+    where = area_cameras(conn, tabs, area.units, ("published", "undone"))
+    hidden = {r[0] for r in conn.execute(
+        "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)",
+        (list(where),))}  # fmt: skip
+    cams = sorted(set(where) - hidden)
+    entries = [e for e in history_entries(conn, cams) if before is None or e[0][0] < before]
+    entries = grouped(entries)
+    entries.sort(key=lambda e: e[0], reverse=True)
+    page, nxt = [], None
+    for e in entries:
+        if len(page) >= HISTORY_PAGE and e[0][0] != page[-1][0][0]:
+            nxt = page[-1][0][0].isoformat()
+            break
+        page.append(e)
+    named = set()
+    for _, cam, body in page:
+        named.update([cam] if cam is not None else body.get("cameras", []))
+    states = state.effective_many(conn, sorted(named))
+    template = draws = None
+
+    def ref(cam: str) -> dict:
+        nonlocal template, draws
+        st = states.get(cam)
+        if st is not None:
+            pos = None if st["removed"] else lonlat(st["lines"]["position"]["value"])
+            return {"camera": cam, "name": st["name"]["value"], "position": pos}
+        # An undone add: its drawn name, nowhere on the map.
+        if draws is None:
+            gone = sorted(named - set(states))
+            draws = dict(conn.execute(
+                "SELECT camera_id, coalesce((payload->>'name_draw')::int, 0) FROM contributions"
+                " WHERE kind = 'add' AND camera_id = ANY(%s)", (gone,)).fetchall())  # fmt: skip
+            template = live.add_template(conn) or {"kind": "unknown"}
+        name = state.default_name(cam, template["kind"], draws.get(cam, 0))
+        return {"camera": cam, "name": name, "position": None}
+
+    out = []
+    for _, cam, body in page:
+        if cam is not None:
+            body = {**body, "camera": ref(cam), "count": 1}
+        elif "cameras" in body:
+            body = {**body, "cameras": [{"camera": c, "position": ref(c)["position"]}
+                                        for c in body["cameras"]]}  # fmt: skip
+        out.append(body)
+    return {"area": area.answer(), "history": out, "next": nxt}
+
+
+# --- route 3: the search ------------------------------------------------------------------
+
+# Folded like participation.fold (no accents, lower case, punctuation as a space) but
+# character by character, so that a match's offsets map back to the original text.
+SEPARATORS = set(" -'’‐‑–—_.,/()")
+LIGATURES = {"œ": "oe", "æ": "ae", "ß": "ss"}
+
+
+@functools.lru_cache(maxsize=8192)
+def fold_char(ch: str) -> str:
+    low = ch.lower()
+    if ch in SEPARATORS or ch.isspace():
+        return " "
+    if low in LIGATURES:
+        return LIGATURES[low]
+    return "".join(c for c in unicodedata.normalize("NFKD", low) if not unicodedata.combining(c))
+
+
+def fold_text(text: str) -> str:
+    return "".join(map(fold_char, text))
+
+
+def fold_chars(text: str) -> tuple[str, list[int]]:
+    """The folded text and, for each of its characters, the original one's offset."""
+    out: list[str] = []
+    where: list[int] = []
+    for i, ch in enumerate(text):
+        f = fold_char(ch)
+        out.append(f)
+        where.extend([i] * len(f))
+    return "".join(out), where
+
+
+def fold_query(q: str) -> str:
+    return " ".join(fold_chars(q)[0].split())
+
+
+def matched(folded: str, q: str) -> tuple[int, int] | None:
+    """(tier, start): 0 the name starts with q, 1 a word of it does, 2 q is inside."""
+    if folded.startswith(q):
+        return 0, 0
+    first = folded.find(q)
+    if first < 0:
+        return None
+    pos = first
+    while pos >= 0:
+        if folded[pos - 1] == " ":
+            return 1, pos
+        pos = folded.find(q, pos + 1)
+    return 2, first
+
+
+def span(where: list[int], start: int, length: int) -> list[int]:
+    return [where[start], where[start + length - 1] + 1]
+
+
+@dataclass(frozen=True, slots=True)
+class Folded:
+    """A name and its folded form; the offsets are computed for the rows answered only."""
+
+    text: str
+    folded: str
+
+    @classmethod
+    def of(cls, text: str) -> Folded:
+        return cls(text, fold_text(text))
+
+    def span(self, start: int, length: int) -> list[int]:
+        return span(fold_chars(self.text)[1], start, length)
+
+
+@dataclass
+class Index:
+    """What the search and the areas need beyond the database, once per served tables:
+    the units by département and the cities' arrondissements; the communes' names; the
+    build cameras' drawn names (grouped: many cameras share one), kinds, streets and
+    places; the streets (« lieux ») by commune. Hidden, removed, renamed cameras are never
+    in it: the database says them at each query."""
+
+    tabs: gametables.Tables
+    unit_names: dict[str, str] = field(default_factory=dict)
+    children: dict[str, list[str]] = field(default_factory=dict)
+    by_dep: dict[str, list[str]] = field(default_factory=dict)
+    communes: list[tuple[str, Folded]] = field(default_factory=list)
+    cams: bool = False
+    camera: dict[str, tuple] = field(default_factory=dict)  # id -> (kind, street, x, y, name)
+    names: list[tuple[Folded, list[str]]] = field(default_factory=list)
+    places: list[tuple[Folded, str, list[str]]] = field(default_factory=list)
+
+
+def base_index(tabs: gametables.Tables) -> Index:
+    idx = Index(tabs)
+    idx.unit_names = dict(tabs.index.get("names", {}))
+    for child, parent in tabs.tables.get("parents", {}).items():
+        idx.children.setdefault(parent, []).append(child)
+    for kids in idx.children.values():
+        kids.sort()
+    for code in idx.unit_names:
+        idx.by_dep.setdefault(scoring.departement(code), []).append(code)
+    for units in idx.by_dep.values():
+        units.sort()
+    every = {**tabs.index.get("parent_names", {}), **idx.unit_names}
+    idx.communes = [(code, Folded.of(name)) for code, name in sorted(every.items())]
+    return idx
+
+
+def camera_index(idx: Index, rows) -> Index:
+    """The build cameras' part, from (camera id, kind, street, x, y) rows: each one's drawn
+    name (state.default_name of its build kind, draw 0), grouped by name; the streets of
+    each commune with their cameras."""
+    by_name: dict[str, list[str]] = {}
+    by_street: dict[tuple[str, str], list[str]] = {}
+    commune = idx.tabs.camera_commune
+    for cam, kind, street, x, y in rows:
+        name = state.default_name(cam, kind or "unknown")
+        idx.camera[cam] = (kind, street, x, y, name)
+        by_name.setdefault(name, []).append(cam)
+        code = commune.get(cam)
+        if street and code:
+            by_street.setdefault((street, code), []).append(cam)
+    idx.names = [(Folded.of(n), sorted(ids)) for n, ids in sorted(by_name.items())]
+    idx.places = [(Folded.of(s), code, sorted(ids)) for (s, code), ids in sorted(by_street.items())]
+    idx.cams = True
+    return idx
+
+
+BUILD_CAMERAS_SQL = "SELECT camera_id, kind, street, ST_X(geom), ST_Y(geom) FROM cameras"
+_lock = threading.Lock()
+_index: Index | None = None
+
+
+def index_of(conn, tabs: gametables.Tables | None, cameras: bool = False) -> Index | None:
+    """The index of the served tables (another Tables object, another index: the tests
+    rewrite theirs under one build id), its cameras' part when asked."""
+    global _index
+    if tabs is None:
+        return None
+    with _lock:
+        idx = _index if _index is not None and _index.tabs is tabs else None
+    if idx is None:
+        idx = base_index(tabs)
+    if cameras and not idx.cams:
+        idx = camera_index(base_index(tabs), conn.execute(BUILD_CAMERAS_SQL))
+    with _lock:
+        if _index is None or _index.tabs is not tabs or (idx.cams and not _index.cams):
+            _index = idx
+        return _index
+
+
+# The cameras whose search row is not the build's: renamed, added, reshaped, moved,
+# removed (their effective state says them), hidden (absent).
+TOUCHED_SQL = """
+SELECT camera_id FROM contributions WHERE status = 'published'
+  AND (kind IN ('add', 'move', 'shape', 'name') OR (kind = 'verify' AND answer = 'not_found'))
+UNION SELECT camera_id FROM hidden_cameras
+"""
+
+
+def ranked(cands: list[tuple], limit: int) -> list[tuple]:
+    cands.sort(key=lambda c: c[0])
+    return cands[:limit]
+
+
+def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
+    empty = {"total": 0, "rows": []}
+    out = {"q": q, "communes": dict(empty), "cameras": dict(empty), "places": dict(empty)}
+    fq = fold_query(q)
+    if len(fq) < 2 or idx is None:
+        return out
+    tabs = idx.tabs
+    parents = tabs.tables.get("parents", {})
+    # Communes.
+    hits = []
+    for code, f in idx.communes:
+        if fq in f.folded:
+            tier, start = matched(f.folded, fq)
+            hits.append(((tier, f.folded, code), code, f, start))
+    hits.sort(key=lambda h: h[0])
+    out["communes"] = {"total": len(hits), "rows": [{
+        "insee": code, "name": f.text, "dep": scoring.departement(code), "dep_name": None,
+        "population": None, "cameras": None, "parent": parents.get(code),
+        "match": f.span(start, len(fq)),
+    } for _, code, f, start in hits[:limit]]}  # fmt: skip
+    # Cameras: the build's drawn names, less the touched ones, and the touched ones' state.
+    touched = {r[0] for r in conn.execute(TOUCHED_SQL)}
+    states = {c: st for c, st in state.effective_many(conn, sorted(touched)).items()
+              if not st["removed"]}  # fmt: skip
+    total, cands = 0, []
+    for f, ids in idx.names:
+        if fq not in f.folded:
+            continue
+        tier, start = matched(f.folded, fq)
+        kept = [c for c in ids if c not in touched]
+        total += len(kept)
+        for cam in kept[:limit]:
+            cands.append(((tier, f.folded, cam), cam, f, start, None))
+    for cam, st in states.items():
+        f = Folded.of(st["name"]["value"])
+        if fq not in f.folded:
+            continue
+        tier, start = matched(f.folded, fq)
+        total += 1
+        cands.append(((tier, f.folded, cam), cam, f, start, st))
+    top = ranked(cands, limit)
+    where = scoring.communes(conn, tabs, [c[1] for c in top])
+    rows = []
+    for _, cam, f, start, st in top:
+        kind, street, x, y, _ = idx.camera.get(cam, (None, None, None, None, None))
+        if st is not None:
+            kind, (x, y) = st["kind"], st["lines"]["position"]["value"]
+        code = where.get(cam)
+        rows.append({"camera": cam, "name": f.text, "kind": kind, "street": street,
+                     "insee": code, "commune": tabs.name(code), "position": lonlat((x, y)),
+                     "match": f.span(start, len(fq))})  # fmt: skip
+    out["cameras"] = {"total": total, "rows": rows}
+    # Places: a commune's street, its build cameras less the hidden and removed ones.
+    gone = touched - set(states)
+    hits = []
+    for f, code, ids in idx.places:
+        if fq not in f.folded:
+            continue
+        kept = [c for c in ids if c not in gone] if gone else ids
+        if not kept:
+            continue
+        tier, start = matched(f.folded, fq)
+        hits.append(((tier, -len(kept), f.folded, code), f, code, kept, start))
+    hits.sort(key=lambda h: h[0])
+    prows = []
+    for _, f, code, kept, start in hits[:limit]:
+        xs = [idx.camera[c][2] for c in kept]
+        ys = [idx.camera[c][3] for c in kept]
+        prows.append({"name": f.text, "insee": code, "commune": tabs.name(code),
+                      "position": lonlat((sum(xs) / len(xs), sum(ys) / len(ys))),
+                      "cameras": len(kept), "match": f.span(start, len(fq))})  # fmt: skip
+    out["places"] = {"total": len(hits), "rows": prows}
+    return out
+
+
+# --- routes --------------------------------------------------------------------------------
+
+
+def install(api: ModuleType) -> None:
+    """The areas' routes and the search on the API's app (lacarte.api.app calls this at its
+    end)."""
+    r = api.app
+
+    def area_or_fail(conn, insee, dep) -> tuple[gametables.Tables, Area]:
+        tabs = gametables.get(conn)
+        area = resolve(index_of(conn, tabs), insee, dep)
+        if area == 422:
+            api.fail(422, "area")
+        if area == 404:
+            api.fail(404, "unknown_area")
+        return tabs, area
+
+    @r.get("/api/area/cameras")
+    def area_cameras_route(
+        insee: Annotated[str | None, Query(max_length=5)] = None,
+        dep: Annotated[str | None, Query(max_length=3)] = None,
+        kind: Annotated[str | None, Query(max_length=32)] = None,
+        sort: Annotated[str, Query(max_length=16)] = "recent",
+        page: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    ):
+        """A commune's or a département's cameras as their effective state says them: how
+        many of each kind, a page of 8 (`sort` recent, rare or empty; `kind` filters the
+        page), and « à faire ici ». 404 an area the served tables do not know."""
+        if sort not in SORTS:
+            api.fail(422, "sort")
+        with api.pool.connection() as conn:
+            tabs, area = area_or_fail(conn, insee, dep)
+            if kind is not None and kind not in tabs.tables.get("kinds", []):
+                api.fail(422, "kind")
+            return no_store(cameras_answer(conn, tabs, area, kind, sort, page))
+
+    @r.get("/api/area/history")
+    def area_history_route(
+        insee: Annotated[str | None, Query(max_length=5)] = None,
+        dep: Annotated[str | None, Query(max_length=3)] = None,
+        before: Annotated[str | None, Query(max_length=10)] = None,
+    ):
+        """An area's last changes, newest first, a signed author's alike grouped, the OSM
+        facts by month; about 20 entries, a day never split; `next` the `before` of the
+        next page. Days only; a pseudonym only when its author signs."""
+        when = None
+        if before is not None:
+            try:
+                when = date.fromisoformat(before) if DAY.fullmatch(before) else None
+            except ValueError:
+                when = None
+            if when is None:
+                api.fail(422, "before")
+        with api.pool.connection() as conn:
+            tabs, area = area_or_fail(conn, insee, dep)
+            return no_store(history_answer(conn, tabs, area, when))
+
+    @r.get("/api/search")
+    def search_route(
+        q: Annotated[str, Query(max_length=100)] = "",
+        limit: Annotated[int, Query(ge=1, le=SEARCH_MAX)] = SEARCH_LIMIT,
+    ):
+        """Communes, cameras (by their name now) and streets (« lieux », the site's own
+        data) whose name starts with q, has a word starting with it, or holds it, accents
+        and case aside; `match` the span in the name. Fewer than 2 characters: nothing."""
+        with api.pool.connection() as conn:
+            tabs = gametables.get(conn)
+            idx = index_of(conn, tabs, cameras=True) if len(fold_query(q)) >= 2 else None
+            return no_store(search_answer(conn, idx, q, limit))

@@ -1,0 +1,618 @@
+"""The commune and département screens and the search (lacarte.api.areas): GET
+/api/area/cameras, /api/area/history and /api/search, in `live` mode, on the La Défense
+build with game tables of the tests' own — a fictitious city of two arrondissements
+(99101, 99102 of 99100), a fictitious commune (98001) and a fourth one without camera —:
+their shapes, the effective state of each row (the same as GET /api/camera), paging, and
+their privacy first (no unsigned author, no uuid, no hidden camera). Fictitious accounts."""
+
+import json
+import os
+import re
+import time
+import uuid
+import zlib
+from pathlib import Path
+
+import psycopg
+import pytest
+import sessions
+import shapely
+from fastapi.testclient import TestClient
+from sessions import headers
+from shapely import box
+from test_api_app import TODAY
+
+from lacarte import participation, regions
+from lacarte.api import app as api
+from lacarte.api import areas, gametables, live
+from lacarte_jeu import points, rules
+
+KINDS = rules.game()["rarity"]["kinds"]["values"]
+CLASSES = rules.game()["rarity"]["owner_classes"]["values"]
+UNITS = {"99101": "Villetest 1er Arrondissement", "99102": "Villetest 2e Arrondissement",
+         "98001": "Écluse-sur-Témoin", "98002": "Hameau Vide"}  # fmt: skip
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+TIME = re.compile(r"\d{2}:\d{2}")
+ROW_KEYS = {"camera", "name", "kind", "surveyed", "street", "day", "rarity", "added", "position"}
+TODO_KEYS = {"camera", "name", "kind", "surveyed", "street", "task", "points", "position"}
+
+
+def write_tables(d, conn):
+    """jeu/ for the database's build: its cameras split in three units by longitude (two
+    arrondissements of one city, then a commune), a fourth unit without camera in the
+    south-west corner; every pair common, domes rare, nothing unique."""
+    build, *ll = conn.execute(
+        "SELECT build_id, ST_XMin(bounds), ST_YMin(bounds), ST_XMax(bounds), ST_YMax(bounds)"
+        " FROM meta").fetchone()  # fmt: skip
+    (xmin, xmax), (ymin, ymax) = live.TO_M.transform([ll[0], ll[2]], [ll[1], ll[3]])
+    rows = conn.execute(
+        "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras ORDER BY ST_X(geom), camera_id"
+    ).fetchall()
+    xs = [r[1] for r in rows]
+    cut = [xmin - 1000, xs[len(xs) // 3], xs[2 * len(xs) // 3], xmax + 1000]
+    codes = ["99101", "99102", "98001"]
+    by: dict[str, list[str]] = {}
+    for cam, x, _ in rows:
+        i = max(j for j in range(3) if x >= cut[j])
+        by.setdefault(codes[i], []).append(cam)
+    empty = box(xmin + 20, ymin + 20, xmin + 60, ymin + 60)
+    assert not any(empty.buffer(200).covers(shapely.Point(x, y)) for _, x, y in rows)
+    shapes = [("98002", empty)] + [
+        (code, box(cut[i], ymin - 1000, cut[i + 1], ymax + 1000)) for i, code in enumerate(codes)
+    ]
+    index, blobs, offset = [], [], 0
+    for code, shape in shapes:
+        blob = zlib.compress(shapely.to_wkb(shape))
+        index.append([code, *(int(v) for v in shape.bounds), offset, len(blob)])
+        blobs.append(blob)
+        offset += len(blob)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "units.wkb").write_bytes(b"".join(blobs))
+    (d / "cameras.json").write_text(json.dumps({
+        "version": 1, "build_id": build, "crs": 2154, "rescue_m": 100.0,
+        "communes": {c: sorted(ids) for c, ids in by.items()}, "names": UNITS,
+        "parent_names": {"99100": "Villetest"}, "index": index}))  # fmt: skip
+    pairs = {k: dict.fromkeys(CLASSES, "rare" if k == "dome" else "common") for k in KINDS}
+    (d / "tables.json").write_text(json.dumps({
+        "version": 1, "build_id": build, "kinds": KINDS, "owner_classes": CLASSES,
+        "pairs": pairs,
+        "communes": {c: [0, 6 * len(ids), 0, [50] * len(KINDS)] for c, ids in by.items()},
+        "parents": {"99101": "99100", "99102": "99100"}}))  # fmt: skip
+    gametables.forget()
+    return by
+
+
+@pytest.fixture(scope="module")
+def client(live_mode, pg_loaded, pg_dsn, tmp_path_factory):
+    sessions.configure(pg_dsn)
+    d = tmp_path_factory.mktemp("jeu") / "jeu"
+    before = list(gametables.DIRS)
+    gametables.DIRS[:] = [d]
+    with psycopg.connect(pg_dsn) as conn:
+        c_by = write_tables(d, conn)
+    with TestClient(api.app) as c:
+        c.jeu, c.by = d, c_by
+        yield c
+    gametables.DIRS[:] = before
+    gametables.forget()
+
+
+@pytest.fixture(autouse=True)
+def fresh(pg_dsn, client):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("TRUNCATE contributions, live_fields CASCADE")
+        conn.execute("DELETE FROM hidden_cameras")
+        conn.execute("UPDATE accounts SET daily_limit = NULL, history_pseudonym = false,"
+                     " created_on = NULL")  # fmt: skip
+        client.by = write_tables(client.jeu, conn)
+    api.limits.hits.clear()
+
+
+@pytest.fixture(scope="module")
+def build_id(pg_dsn, pg_loaded):
+    with psycopg.connect(pg_dsn) as conn:
+        return conn.execute("SELECT build_id FROM meta").fetchone()[0]
+
+
+def ok(r):
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert not UUID.search(r.text), "a uuid in the answer"
+    return r.json()
+
+
+def cams(client, **params):
+    return ok(client.get("/api/area/cameras", params=params))
+
+
+def hist(client, **params):
+    return ok(client.get("/api/area/history", params=params))
+
+
+def search(client, q, **params):
+    return ok(client.get("/api/search", params={"q": q, **params}))
+
+
+def camera(pg_dsn, cam_id):
+    with psycopg.connect(pg_dsn) as conn:
+        return live.camera(conn, cam_id)
+
+
+def send(client, cam_id, build_id, kind, who="ana", **fields):
+    uid = str(uuid.uuid4())
+    body = {"kind": kind, "uuid": uid, "camera": cam_id, "build_id": build_id, "day": TODAY,
+            "on_site": True, **fields}  # fmt: skip
+    r = client.post("/api/contributions", json=body, headers=headers(who))
+    assert r.status_code == 200, r.text
+    return uid
+
+
+def add(client, build_id, near: str, pg_dsn, who="ana", dx=9.0):
+    cam = camera(pg_dsn, near)
+    lon, lat = live.TO_LL.transform(cam.x + dx, cam.y + dx)
+    uid = str(uuid.uuid4())
+    r = client.post("/api/contributions", headers=headers(who), json={
+        "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+        "lon": lon, "lat": lat, "placement": "free"})  # fmt: skip
+    assert r.status_code == 200, r.text
+    return uid, participation.added_id(uid)
+
+
+def sql(pg_dsn, query, args=()):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        return conn.execute(query, args).fetchall() if "RETURNING" in query else (
+            conn.execute(query, args))  # fmt: skip
+
+
+def legacy(pg_dsn, cam_id, author_id, *, kind="verify", answer="present", day=TODAY,
+           status="applied", on_site=True, published=False):  # fmt: skip
+    """A row written directly (as the owner): an accepted legacy one, or a published one."""
+    uid = str(uuid.uuid4())
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
+            " build_id, author_id, day, answer, geom, payload, body_sha256, osm_tags, status,"
+            " on_site, published_on, published_seq)"
+            " SELECT %s, %s, c.camera_id, c.osm_type, c.osm_id, c.osm_version, 'b', %s, %s,"
+            " %s, c.geom, '{}', 'areas', '{}', %s, %s, %s,"
+            " CASE WHEN %s THEN nextval('contributions_published_seq') END"
+            " FROM cameras c WHERE c.camera_id = %s",
+            (uid, kind, author_id, day, answer, status, on_site,
+             day if published else None, published, cam_id),
+        )  # fmt: skip
+    return uid
+
+
+def rename(pg_dsn, cam_id, author_id, name="Zéphyr Fictif"):
+    return legacy(pg_dsn, cam_id, author_id, kind="name", answer=name, status="published",
+                  published=True)  # fmt: skip
+
+
+def sheet(client, cam_id):
+    return ok(client.get("/api/camera", params={"camera": cam_id}))
+
+
+def signs(pg_dsn, who, on=True):
+    sql(pg_dsn, "UPDATE accounts SET history_pseudonym = %s WHERE id = %s",
+        (on, sessions.account_id(who, pg_dsn)))  # fmt: skip
+
+
+# --- route 1 -----------------------------------------------------------------------------
+
+
+def test_an_area_s_cameras_their_shape_and_counts(client):
+    body = cams(client, insee="98001")
+    n = len(client.by["98001"])
+    assert set(body) == {"area", "total", "counts", "kind", "sort", "matched", "page",
+                         "per_page", "rows", "todo"}  # fmt: skip
+    assert body["area"] == {"insee": "98001", "dep": None, "units": ["98001"]}
+    assert body["total"] == body["matched"] == n and sum(body["counts"].values()) == n
+    assert list(body["counts"]) == [k for k in KINDS if k in body["counts"]]
+    assert (body["kind"], body["sort"], body["page"], body["per_page"]) == (None, "recent", 0, 8)
+    assert len(body["rows"]) == 8
+    for row in body["rows"]:
+        assert set(row) == ROW_KEYS
+        assert row["camera"] in client.by["98001"] and row["day"] is None
+        assert row["surveyed"]["of"] == 6 and len(row["position"]) == 2
+        assert row["rarity"]["step"] in ("common", "rare") and row["added"] is False
+    assert set(body["todo"]) == {"total", "rows"} and len(body["todo"]["rows"]) <= 3
+    for row in body["todo"]["rows"]:
+        assert set(row) == TODO_KEYS and row["task"] in ("still_there", "complete")
+    # Page 1: the next eight, none of page 0's.
+    nxt = cams(client, insee="98001", page=1)
+    assert len(nxt["rows"]) == min(8, n - 8)
+    assert not {r["camera"] for r in nxt["rows"]} & {r["camera"] for r in body["rows"]}
+    # A kind filters the rows, never the counts.
+    kind = next(iter(body["counts"]))
+    only = cams(client, insee="98001", kind=kind, sort="empty")
+    assert only["matched"] == body["counts"][kind] and only["counts"] == body["counts"]
+    assert all(r["kind"] == kind for r in only["rows"])
+    ns = [r["surveyed"]["n"] for r in only["rows"]]
+    assert ns == sorted(ns)
+
+
+def test_a_city_folds_its_arrondissements_a_departement_its_communes(client):
+    one = cams(client, insee="99101")
+    two = cams(client, insee="99102")
+    city = cams(client, insee="99100")
+    assert city["area"] == {"insee": "99100", "dep": None, "units": ["99101", "99102"]}
+    assert (
+        city["total"]
+        == one["total"] + two["total"]
+        == len(client.by["99101"]) + len(client.by["99102"])
+    )
+    assert one["area"]["units"] == ["99101"] and one["total"] == len(client.by["99101"])
+    dep = cams(client, dep="98")
+    assert dep["area"] == {"insee": None, "dep": "98", "units": ["98001", "98002"]}
+    assert dep["total"] == len(client.by["98001"])
+    assert cams(client, insee="98002")["total"] == 0  # a commune without camera
+
+
+@pytest.mark.parametrize(("params", "status"), [
+    ({"insee": "99999"}, 404), ({"dep": "97"}, 404), ({"insee": "75056"}, 404),
+    ({}, 422), ({"insee": "98001", "dep": "98"}, 422), ({"insee": "abc"}, 422),
+    ({"insee": "9800"}, 422), ({"dep": "1"}, 422), ({"insee": "98001", "sort": "new"}, 422),
+    ({"insee": "98001", "kind": "drone"}, 422), ({"insee": "98001", "page": -1}, 422),
+])  # fmt: skip
+def test_unknown_areas_404_bad_requests_422(client, params, status):
+    assert client.get("/api/area/cameras", params=params).status_code == status
+    hp = {k: v for k, v in params.items() if k in ("insee", "dep")}
+    if status == 404 or not set(params) - {"insee", "dep"}:
+        assert client.get("/api/area/history", params=hp).status_code == status
+    assert (
+        client.get(
+            "/api/area/history", params={"insee": "98001", "before": "2026-13-01"}
+        ).status_code
+        == 422
+    )
+
+
+def test_rows_are_what_the_camera_s_sheet_says(client, build_id, pg_dsn):
+    """Renamed, reshaped and added: name, kind and n/6 as GET /api/camera, the day of the
+    latest change, the added flag; the changed ones first in `recent`."""
+    unit = client.by["98001"]
+    renamed, reshaped = unit[0], unit[1]
+    ana = sessions.account_id("ana", pg_dsn)
+    rename(pg_dsn, renamed, ana)
+    send(client, reshaped, build_id, "shape", answer="ptz")
+    _, added = add(client, build_id, unit[2], pg_dsn)
+    body = cams(client, insee="98001")
+    assert body["total"] == len(unit) + 1
+    top = {r["camera"]: r for r in body["rows"][:3]}
+    assert set(top) == {renamed, reshaped, added}
+    for cam, row in top.items():
+        s = sheet(client, cam)
+        assert (row["name"], row["kind"], row["surveyed"]) == (s["name"], s["kind"], s["surveyed"])
+        assert row["position"] == s["lines"]["position"]["value"]
+        assert row["day"] == TODAY and row["added"] is (cam == added)
+    assert top[renamed]["name"] == "Zéphyr Fictif" and top[reshaped]["kind"] == "ptz"
+    # The rest: every row of every page as its sheet, on a sample.
+    rest = cams(client, insee="98001", page=2)["rows"]
+    for row in rest[:3]:
+        s = sheet(client, row["camera"])
+        assert (row["name"], row["kind"], row["surveyed"]) == (s["name"], s["kind"], s["surveyed"])
+
+
+def test_removed_hidden_and_undone_adds_are_out(client, build_id, pg_dsn):
+    unit = client.by["98001"]
+    gone, hidden = unit[3], unit[4]
+    ana = sessions.account_id("ana", pg_dsn)
+    legacy(pg_dsn, gone, ana, answer="not_found", status="published", published=True)
+    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (hidden,))
+    uid, undone = add(client, build_id, unit[5], pg_dsn)
+    r = client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
+    assert r.status_code == 200, r.text
+    body = cams(client, insee="98001")
+    assert body["total"] == len(unit) - 2
+    seen = set()
+    for page in range(0, body["total"] // 8 + 1):
+        seen |= {r["camera"] for r in cams(client, insee="98001", page=page)["rows"]}
+    assert len(seen) == body["total"] and not {gone, hidden, undone} & seen
+    text = json.dumps(hist(client, insee="98001"))
+    assert hidden not in text
+    name = sheet(client, unit[6])["name"]
+    assert hidden not in json.dumps(search(client, name, limit=20))
+
+
+def test_todo_public_unseen_or_nearly_empty_with_the_game_s_points(client, build_id, pg_dsn):
+    with psycopg.connect(pg_dsn) as conn:
+        public = [
+            r[0]
+            for r in conn.execute(
+                "SELECT camera_id FROM cameras WHERE camera_id = ANY(%s)"
+                " AND operator_class = 'public'",
+                (client.by["99101"] + client.by["99102"],),
+            )
+        ]
+    body = cams(client, insee="99100")
+    todo = body["todo"]
+    assert todo["total"] > 0 and len(todo["rows"]) == min(3, todo["total"])
+    keys = [(-r["points"], r["camera"]) for r in todo["rows"]]
+    assert [k[0] for k in keys] == sorted(k[0] for k in keys)
+    for row in todo["rows"]:
+        s = sheet(client, row["camera"])
+        step = s["rarity"]["step"]
+        if row["task"] == "complete":
+            assert s["surveyed"]["n"] <= areas.NEARLY_EMPTY_MAX
+            want = sum(v for k, v in s["points"].items() if k != "still_there"
+                       and s["lines"][k]["status"] in ("empty", "assumed"))  # fmt: skip
+            assert row["points"] == want
+        else:
+            assert s["lines"]["owner"]["value"] == "public"
+            assert row["points"] == points.still_there_points(step)
+    # A public camera seen on site (a legacy sighting, accepted) is no longer « à vérifier ».
+    unseen = [r["camera"] for r in todo["rows"] if r["task"] == "still_there"]
+    if public and unseen:
+        legacy(pg_dsn, unseen[0], sessions.account_id("bob", pg_dsn))
+        after = cams(client, insee="99100")["todo"]
+        assert after["total"] == todo["total"] - 1
+        assert unseen[0] not in [r["camera"] for r in after["rows"]]
+
+
+# --- route 2 -----------------------------------------------------------------------------
+
+
+def test_history_signed_authors_grouped_anonymous_ones_never(client, build_id, pg_dsn):
+    unit = client.by["98001"]
+    signs(pg_dsn, "ivo")
+    _, a1 = add(client, build_id, unit[0], pg_dsn, who="ivo")
+    _, a2 = add(client, build_id, unit[1], pg_dsn, who="ivo")
+    send(client, unit[2], build_id, "operator", who="bob", answer="public")
+    send(client, unit[3], build_id, "operator", who="bob", answer="business")
+    send(client, unit[4], build_id, "verify", who="ivo", answer="present")
+    body = hist(client, insee="98001")
+    assert body["area"] == {"insee": "98001", "dep": None, "units": ["98001"]}
+    days = [e for e in body["history"] if "day" in e]
+    group = next(e for e in days if e["what"] == "added")
+    assert (group["by"], group["count"], group["day"]) == ("ivo", 2, TODAY)
+    assert {c["camera"] for c in group["cameras"]} == {a1, a2}
+    assert all(len(c["position"]) == 2 for c in group["cameras"])
+    ops = [e for e in days if e["what"] == "operator"]
+    assert len(ops) == 2 and all(e["by"] is None and e["count"] == 1 for e in ops)
+    for e in ops:  # the class the owner line says
+        assert e["value"] == sheet(client, e["camera"]["camera"])["lines"]["owner"]["value"]
+    assert {e["camera"]["camera"] for e in ops} == {unit[2], unit[3]}
+    for e in ops:
+        assert set(e["camera"]) == {"camera", "name", "position"}
+        assert e["camera"]["name"] == sheet(client, e["camera"]["camera"])["name"]
+    seen = next(e for e in days if e["what"] == "seen")
+    assert (seen["by"], seen["on_site"]) == ("ivo", True)
+    assert "bob" not in json.dumps(body) and not TIME.search(json.dumps(body))
+    # The OSM facts by month, from the build's cameras of the area.
+    months = [e for e in body["history"] if e["what"] == "osm"]
+    assert all(set(e) == {"month", "what", "count"} for e in months)
+    if body["next"] is None:
+        assert sum(e["count"] for e in months) == len(unit)
+    # She stops signing: anonymous, and no longer grouped.
+    signs(pg_dsn, "ivo", False)
+    body = hist(client, insee="98001")
+    adds = [e for e in body["history"] if e["what"] == "added"]
+    assert len(adds) == 2 and all(e["by"] is None for e in adds)
+    assert "ivo" not in json.dumps(body)
+
+
+def test_history_undone_add_removed_camera_test_account_and_hidden(client, build_id, pg_dsn):
+    unit = client.by["99101"]
+    uid, undone = add(client, build_id, unit[0], pg_dsn)
+    assert client.post("/api/contributions/undo", json={"uuid": uid},
+                       headers=headers()).status_code == 200  # fmt: skip
+    ana = sessions.account_id("ana", pg_dsn)
+    legacy(pg_dsn, unit[1], ana, answer="not_found", status="published", published=True)
+    tess = sessions.account_id("tess", pg_dsn)
+    sql(pg_dsn, "UPDATE accounts SET test = true WHERE id = %s", (tess,))
+    legacy(pg_dsn, unit[2], tess)
+    legacy(pg_dsn, unit[3], ana)
+    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (unit[3],))
+    body = hist(client, insee="99100")
+    entries = [e for e in body["history"] if "camera" in e]
+    by_cam = {}
+    for e in entries:
+        by_cam.setdefault(e["camera"]["camera"], []).append(e)
+    assert sorted(e["what"] for e in by_cam[undone]) == ["added", "undone"]
+    assert all(e["camera"]["position"] is None for e in by_cam[undone])
+    gone = by_cam[unit[1]]
+    assert [e["what"] for e in gone] == ["removed"] and gone[0]["camera"]["position"] is None
+    assert unit[2] not in by_cam and unit[3] not in json.dumps(body)
+
+
+def test_history_pages_never_split_a_day(client, pg_dsn):
+    """Legacy accepted rows on 30 days, five on some: pages of about 20, each day on one
+    page, `before` strictly older, `next` null at the end, the OSM months among them."""
+    unit = client.by["98001"]
+    ana = sessions.account_id("ana", pg_dsn)
+    want = 0
+    for i in range(30):
+        day = f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}"
+        for j in range(5 if i % 7 == 3 else 1):
+            legacy(
+                pg_dsn,
+                unit[(i + j) % len(unit)],
+                ana,
+                day=day,
+                kind="move" if j % 2 else "verify",
+                answer=None if j % 2 else "present",
+            )
+            want += 1
+    pages, before = [], None
+    while True:
+        body = hist(client, insee="98001", **({"before": before} if before else {}))
+        pages.append(body["history"])
+        if body["next"] is None:
+            break
+        assert body["next"] < (before or "9999")
+        before = body["next"]
+        assert len(pages) < 50
+    assert len(pages) > 1
+
+    def key(e):
+        return e.get("day") or e["month"] + "-01"
+
+    seen_days: dict[str, int] = {}
+    for n, page in enumerate(pages):
+        keys = [key(e) for e in page]
+        assert keys == sorted(keys, reverse=True)
+        for k in set(keys):
+            assert seen_days.setdefault(k, n) == n, f"day {k} split"
+        if n + 1 < len(pages):
+            assert len(page) >= areas.HISTORY_PAGE
+    changes = [e for p in pages for e in p if e["what"] != "osm"]
+    assert len(changes) == want and all(e["by"] is None for e in changes)
+    assert sum(e["count"] for p in pages for e in p if e["what"] == "osm") == len(unit)
+
+
+# --- route 3 -----------------------------------------------------------------------------
+
+
+def test_search_communes_accents_case_prefix_first(client):
+    body = search(client, "VILLE")
+    assert set(body) == {"q", "communes", "cameras", "places"}
+    rows = body["communes"]["rows"]
+    assert [r["insee"] for r in rows] == ["99100", "99101", "99102"]
+    assert rows[0] == {
+        "insee": "99100",
+        "name": "Villetest",
+        "dep": "99",
+        "dep_name": None,
+        "population": None,
+        "cameras": None,
+        "parent": None,
+        "match": [0, 5],
+    }
+    assert rows[1]["parent"] == "99100"
+    eclu = search(client, "ecluse")["communes"]["rows"]
+    assert [(r["insee"], r["match"]) for r in eclu] == [("98001", [0, 6])]
+    temoin = search(client, "temoin")["communes"]["rows"][0]
+    assert UNITS["98001"][slice(*temoin["match"])] == "Témoin"
+    inside = search(client, "test")["communes"]  # inside « Villetest »: substring, last
+    assert inside["total"] == 3 and all(r["match"] == [5, 9] for r in inside["rows"])
+    word = search(client, "sur temoin")["communes"]["rows"][0]
+    assert UNITS["98001"][slice(*word["match"])] == "sur-Témoin"
+    for q in ("", "v", " é "):
+        assert search(client, q) == {"q": q, "communes": {"total": 0, "rows": []},
+                                     "cameras": {"total": 0, "rows": []},
+                                     "places": {"total": 0, "rows": []}}  # fmt: skip
+    assert search(client, "ville", limit=1)["communes"]["total"] == 3
+    assert len(search(client, "ville", limit=1)["communes"]["rows"]) == 1
+    assert client.get("/api/search", params={"q": "ville", "limit": 21}).status_code == 422
+
+
+def test_search_cameras_by_their_name_now(client, build_id, pg_dsn):
+    unit = client.by["98001"]
+    renamed = unit[0]
+    old = sheet(client, renamed)["name"]
+    before = search(client, old, limit=20)["cameras"]
+    ana = sessions.account_id("ana", pg_dsn)
+    rename(pg_dsn, renamed, ana)
+    found = search(client, "zephyr")["cameras"]
+    assert found["total"] == 1
+    row = found["rows"][0]
+    assert set(row) == {"camera", "name", "kind", "street", "insee", "commune", "position",
+                        "match"}  # fmt: skip
+    s = sheet(client, renamed)
+    assert (row["camera"], row["name"], row["kind"], row["match"]) == (
+        renamed, "Zéphyr Fictif", s["kind"], [0, 6])  # fmt: skip
+    assert (row["insee"], row["commune"]) == ("98001", UNITS["98001"])
+    assert row["position"] == s["lines"]["position"]["value"]
+    after = search(client, old, limit=20)["cameras"]
+    assert after["total"] == before["total"] - 1
+    assert renamed not in [r["camera"] for r in after["rows"]]
+    # Every camera found by its name is the sheet's.
+    for r in after["rows"][:3]:
+        assert sheet(client, r["camera"])["name"] == r["name"]
+    # An add, found by its drawn name; undone, no longer.
+    uid, added = add(client, build_id, unit[1], pg_dsn)
+    name = sheet(client, added)["name"]
+    assert added in [r["camera"] for r in search(client, name, limit=20)["cameras"]["rows"]]
+    client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
+    assert added not in json.dumps(search(client, name, limit=20))
+
+
+def test_search_places_are_streets_of_a_commune(client, pg_dsn):
+    with psycopg.connect(pg_dsn) as conn:
+        rows = conn.execute(
+            "SELECT street, camera_id FROM cameras WHERE street IS NOT NULL"
+            " AND camera_id = ANY(%s) ORDER BY street, camera_id",
+            (client.by["98001"],)).fetchall()  # fmt: skip
+    if not rows:
+        pytest.skip("no street in the build")
+    by: dict[str, list[str]] = {}
+    for street, cam in rows:
+        by.setdefault(street, []).append(cam)
+    street, ids = max(by.items(), key=lambda kv: len(kv[1]))
+    got = [p for p in search(client, street, limit=20)["places"]["rows"]
+           if p["insee"] == "98001" and p["name"] == street]  # fmt: skip
+    assert len(got) == 1
+    place = got[0]
+    assert set(place) == {"name", "insee", "commune", "position", "cameras", "match"}
+    assert place["cameras"] == len(ids) and place["commune"] == UNITS["98001"]
+    assert place["match"] == [0, len(street)] and len(place["position"]) == 2
+    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (ids[0],))
+    got = [p for p in search(client, street, limit=20)["places"]["rows"]
+           if p["insee"] == "98001" and p["name"] == street]  # fmt: skip
+    assert (got[0]["cameras"] if got else 0) == len(ids) - 1
+
+
+def test_fold_maps_offsets_back_to_the_original():
+    for text in ("Œuvre-Été", "L’Haÿ-les-Roses", "Straße Ünter", "Saint-Étienne"):
+        folded, where = areas.fold_chars(text)
+        assert len(where) == len(folded) and where == sorted(where)
+    folded, where = areas.fold_chars("L’Œil")
+    assert folded == "l oeil" and areas.span(where, 2, 4) == [2, 5]
+
+
+# --- France (measured, printed; skipped without its tables) -----------------------------
+
+FRANCE = Path(os.environ.get("LACARTE_FRANCE_BUILD", regions.ROOT / "data/build/france"))
+
+
+class NoDatabase:
+    """The search's queries on a database with no contribution nor hidden camera."""
+
+    def execute(self, *_):
+        return self
+
+    def fetchall(self):
+        return []
+
+    def __iter__(self):
+        return iter(())
+
+
+def france_rows(path: Path):
+    """(camera id, kind, street, x, y) from the build's cameras.tsv.gz (the db export)."""
+    import gzip
+
+    with gzip.open(path, "rt") as f:
+        for line in f:
+            c = line.rstrip("\n").split("\t")
+            wkb = shapely.from_wkb(bytes.fromhex(c[5]))
+            street = None if c[-1] == r"\N" else c[-1]
+            yield c[0], c[7], street, wkb.x, wkb.y
+
+
+@pytest.mark.skipif(not (FRANCE / "jeu" / "tables.json").exists(), reason="no France tables")
+def test_france_index_time_memory_and_queries():
+    import tracemalloc
+
+    tabs = gametables.read(FRANCE / "jeu")
+    rows = list(france_rows(FRANCE / "db" / "cameras.tsv.gz")) if (
+        FRANCE / "db" / "cameras.tsv.gz").exists() else []  # fmt: skip
+    t = time.perf_counter()
+    idx = areas.camera_index(areas.base_index(tabs), rows)
+    built = time.perf_counter() - t
+    tracemalloc.start()  # once more, for the memory it holds (slower under tracemalloc)
+    again = areas.camera_index(areas.base_index(tabs), rows)
+    mem = tracemalloc.get_traced_memory()[0]
+    tracemalloc.stop()
+    assert len(again.names) == len(idx.names)
+    del again
+    print(f"\nFrance: {len(rows)} cameras, {len(idx.communes)} communes, {len(idx.names)}"
+          f" distinct names, {len(idx.places)} places; index {built:.2f} s,"
+          f" {mem / 1e6:.0f} MB")  # fmt: skip
+    for q in ("par", "saint", "lyon", "rue de la", "meduse", "zz"):
+        t = time.perf_counter()
+        body = areas.search_answer(NoDatabase(), idx, q, 4)
+        ms = (time.perf_counter() - t) * 1000
+        print(f"  q={q!r}: {ms:.1f} ms, communes {body['communes']['total']}, cameras"
+              f" {body['cameras']['total']}, places {body['places']['total']}")  # fmt: skip
+    assert idx.communes
