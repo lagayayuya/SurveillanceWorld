@@ -468,6 +468,22 @@ test("events are delegated: the closest handler first, stopPropagation ends the 
   assert.deepEqual(calls, ["inner"]);
 });
 
+test("a view mounted inside another's handles its own events once; the outer keeps its own", () => {
+  const calls: string[] = [];
+  const outer = show('<div onClick="{{o}}"><section></section></div>', {
+    o: () => calls.push("outer"),
+  });
+  class Inner extends View {
+    renderVals() {
+      return { i: () => calls.push("inner") };
+    }
+  }
+  const host = first(outer.root, "section");
+  mount(host as unknown as Element, Inner, {}, '<button onClick="{{i}}">b</button>');
+  dispatch(first(host, "button"), "click");
+  assert.deepEqual(calls, ["inner", "outer"]);
+});
+
 test("an enter fires when the pointer comes from outside, not while it moves inside; an input carries its value", () => {
   const calls: string[] = [];
   const { root } = show(

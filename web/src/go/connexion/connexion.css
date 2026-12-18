@@ -36,6 +36,10 @@
   text-transform: uppercase;
   color: var(--text);
 }
+/* The title takes the focus as the window opens (a reader starts there): not a control, no ring. */
+:where(.go) .go-connexion h2:focus {
+  outline: none;
+}
 :where(.go) .go-connexion h2:focus {
   outline: none;
 }

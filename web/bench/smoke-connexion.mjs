@@ -215,6 +215,64 @@ try {
     await context.close();
   }
   // --- the returns from OpenStreetMap -----------------------------------------------------
+  // The API comes back to `then` with `osm=` (and `osm_why=`) appended (pipeline/lacarte/api/
+  // osm.py): the window's key sends `then=/?compte=connexion`, a camera's sheet `?cam=`.
+  // Signed in, each lands on the account with its line, the link's refusals among them.
+  for (const [outcome, line] of [
+    ["signed", "Vous êtes entré avec OpenStreetMap."],
+    ["linked", "Votre compte est relié à OpenStreetMap."],
+    ["link_taken", "Ce compte OpenStreetMap est déjà relié à un autre compte : rien n'a changé."],
+    [
+      "link_other",
+      "Votre compte est déjà relié à un autre compte OpenStreetMap : rien n'a changé.",
+    ],
+  ]) {
+    const { context, page, errors } = await visit(`?compte=connexion&osm=${outcome}`, {
+      signed: true,
+    });
+    await page
+      .waitForFunction((l) => document.body.innerText.includes(l), line, { timeout: 10000 })
+      .catch(() => {});
+    const said = await page.evaluate((l) => document.body.innerText.includes(l), line);
+    check(
+      `?compte=connexion&osm=${outcome}, signed in: the account, its line said, the parameters gone`,
+      (await current(page)) === "compte" && said && !/osm=|connexion/.test(await search(page)),
+      `${await current(page)} ${await search(page)} said=${said}`,
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?compte=connexion&osm=denied");
+    await page.waitForSelector(hook("connexion.notice"));
+    const n = await text(page, hook("connexion.notice"));
+    check(
+      "?compte=connexion&osm=denied signed out: the window, its line",
+      /Refusé sur OpenStreetMap/.test(n) && (await current(page)) === "connexion",
+      n,
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await visit(`?cam=${CAM}&osm=denied#18/48.897281/2.238582`);
+    await page.waitForSelector(hook("connexion.notice"));
+    const n = await text(page, hook("connexion.notice"));
+    check(
+      "?cam=&osm=denied signed out (from a camera's sheet): the window, its line",
+      /Refusé sur OpenStreetMap/.test(n) && !/osm=/.test(await search(page)),
+      `${n} ${await search(page)}`,
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?compte=connexion&osm=signup");
+    await page.waitForSelector(hook("connexion.pseudonym"));
+    check(
+      "?compte=connexion&osm=signup: the pseudonym's window",
+      (await page.locator(hook("connexion.pseudonym")).inputValue()) === "ivo_osm",
+    );
+    await context.close();
+  }
   {
     const { context, page, errors } = await visit("?osm=signed", { signed: true });
     await settle(page, 1500);

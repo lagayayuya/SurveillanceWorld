@@ -34,6 +34,7 @@ import template from "./connexion.html?raw";
 import {
   endPseudonym,
   landing,
+  landingOnAccount,
   type Notice,
   pendingPseudonym,
   sayNext,
@@ -238,7 +239,9 @@ class Connexion extends View<Props, State> {
     const reading = landing();
     if (reading) {
       endFirstLoad();
-      await reading;
+      const l = await reading;
+      // Landed signed in: main.ts opens the account, which says the line (not taken here).
+      if (l.to === "account" || l.to === "nothing") return;
     }
     if (!this.live) return;
     const p = pendingPseudonym();
@@ -373,7 +376,7 @@ class Connexion extends View<Props, State> {
 export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // Signed in: this address is the account's (a return already read goes there by itself).
   if (ctx.session().state === "signed" && !landing() && !pendingPseudonym()) {
-    queueMicrotask(() => void ctx.go({ compte: "" }, { replace: true }));
+    if (!landingOnAccount()) queueMicrotask(() => void ctx.go({ compte: "" }, { replace: true }));
     return { unmount() {} };
   }
   ctx.host.label(t("go.connexion.title"));

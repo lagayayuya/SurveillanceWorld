@@ -39,6 +39,9 @@ export const landingNow = (): boolean =>
 
 let landed: Promise<Landing> | null = null;
 let reading = false;
+/** A return landed on the account, main.ts on its way there: the account's screen takes its
+ * line (takeNotice), nobody else sends it there again. */
+let toAccount = false;
 
 /** Once the session is known: where the return lands (the line and the pseudonym kept for
  * the screen that shows them). The same answer to every caller (main.ts routes it, the
@@ -52,6 +55,7 @@ export function land(): Promise<Landing> | null {
     reading = false;
     const l = landingOf(b, s.state, toCamera);
     if (l.to === "account" || l.to === "signin") notice = l.notice;
+    toAccount = l.to === "account";
     if (l.to === "signin") password = l.password;
     if (l.to === "pseudonym")
       pseudonym = { read: signup ?? readSignup(), typed: null, public: false };
@@ -74,8 +78,13 @@ export function sayNext(n: Notice): void {
 export function takeNotice(): Notice | null {
   const n = notice;
   notice = null;
+  toAccount = false;
   return n;
 }
+
+/** A return landed on the account and main.ts is opening it (the sign-in window then does
+ * not send the person there a second time: a second opening would close the first). */
+export const landingOnAccount = (): boolean => toAccount;
 
 /** The password form was asked (`?compte=motdepasse`), taken once. */
 export function takePassword(): boolean {
