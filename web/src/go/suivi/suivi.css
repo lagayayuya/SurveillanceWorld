@@ -8,6 +8,11 @@
    that the same rules win as on the boards */
 /* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
 
+/* The page under the view: no margin, the view's own background past its end. */
+body.go {
+  margin: 0;
+  background: var(--bg);
+}
 /* The root: the boards' cascade (.v3, then .sv, then .x3) as it computes — 13 px text, the
    page's ink, no wrapping (the boards' `.sv` sets it; the phone wraps, below). */
 .sv.v3 {
@@ -58,6 +63,9 @@
 }
 .sv .sm {
   font-size: 12px;
+}
+.sv .idr .t2 {
+  margin: 8px 0 0;
 }
 .sv .cd3 > header .r {
   margin-left: auto;

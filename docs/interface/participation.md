@@ -356,4 +356,6 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes
 | details for rafale and suppression | a detail for each type, in the same grammar | no board for the others |
 | a row's title | a button holding the row's words | the keyboard opens the detail |
 | no map in the detail | « sur la carte → » opens a small map in the detail | the brief: the small map of the old /revue, reused |
+| no tab drawn as the current one (its `.on` rule unused) | the current tab filled, `aria-pressed` | WCAG 2.4.8 / 4.1.2: where the reader is, shown and said |
+| « Surveillance Go » in the brand | the site's name from the catalogue (`app.name`) | the name is the shell's to change |
 | the nav's label « Sections de la fiche » | kept as drawn (a sheet's word on a page) | board text kept; to decide |

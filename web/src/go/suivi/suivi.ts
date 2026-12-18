@@ -91,7 +91,7 @@ type S = {
   accounts: { q: string; rows: AccountRow[]; total: number; left: number } | null;
   account: AccountRow | null;
   panel: "roles" | "limit" | "delete" | null;
-  limit: string;
+  limit: string | null;
   settings: Settings | null;
   digest: Digest | null;
   digestShown: boolean;
@@ -151,7 +151,7 @@ class Suivi extends View<SuiviProps, S> {
       accounts: null,
       account: null,
       panel: null,
-      limit: "",
+      limit: null,
       settings: null,
       digest: null,
       digestShown: false,
@@ -919,7 +919,7 @@ class Suivi extends View<SuiviProps, S> {
   async openAccount(id: string): Promise<void> {
     try {
       const account = await call<AccountRow>("GET", `/api/review/suivi/account?id=${enc(id)}`);
-      this.setState({ account, panel: null, mapFor: null, limit: "" });
+      this.setState({ account, panel: null, mapFor: null, limit: null });
     } catch (e) {
       this.fail(e);
     }
@@ -1056,11 +1056,12 @@ class Suivi extends View<SuiviProps, S> {
           ? {
               label: t("go.suivi.limit.label"),
               hint: t("go.suivi.limit.hint"),
-              value: s.limit || (a.daily_limit == null ? "" : String(a.daily_limit)),
+              // the draft typed, else the account's limit (an emptied field stays empty)
+              value: s.limit ?? (a.daily_limit == null ? "" : String(a.daily_limit)),
               input: (e: { value: string }) => this.setState({ limit: e.value }),
               word: t("go.suivi.act.limit_save"),
               save: () => {
-                const v = (s.limit || "").trim();
+                const v = (s.limit ?? (a.daily_limit == null ? "" : String(a.daily_limit))).trim();
                 const n = v === "" ? null : Math.max(0, Math.min(1000, Math.round(Number(v))));
                 if (n !== null && Number.isNaN(n)) return;
                 this.limit(a, n);

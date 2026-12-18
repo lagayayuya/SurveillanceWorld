@@ -88,11 +88,18 @@ const overflow = (page) =>
     return `${document.documentElement.scrollWidth} px: ${e?.outerHTML.slice(0, 80) ?? "?"}`;
   });
 
-async function open(browsers, device, mode, who, query = "") {
+// What a page says went wrong: an exception, a message missing from the catalogue (i18n.ts
+// warns « missing message <key> »: the dynamic keys, error.<code>, team.<action>…).
+const troubles = [];
+async function open(browsers, device, mode, who, query = "", ready = hook("suivi.h1")) {
   const context = await h.newContext(browsers, { device, mode }, { who });
   const page = await context.newPage();
+  page.on("pageerror", (e) => troubles.push(`${device} ${mode}: ${String(e).split("\n")[0]}`));
+  page.on("console", (m) => {
+    if (/missing message/.test(m.text())) troubles.push(`${device} ${mode}: ${m.text()}`);
+  });
   await page.goto(`${h.APP}revue${query}`);
-  await page.waitForSelector(hook("suivi.h1"), { timeout: 20000 });
+  await page.waitForSelector(ready, { timeout: 20000 });
   return { context, page };
 }
 const tabs = (page) =>
@@ -335,7 +342,87 @@ try {
     const v = await axe(page);
     done("after the gestures: axe", v.length === 0, v.slice(0, 4).join("; "));
   }
+
+  // --- an account's sheet: limit ana to 5 a day, then lift it ------------------------------
+  {
+    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
+    const rows = hook("suivi.accounts.row");
+    await page.waitForSelector(rows);
+    const anaId = (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
+      (a) => a.pseudonym === "ana",
+    )?.id;
+    await page.click(`${rows}[data-account="${anaId}"] ${hook("suivi.accounts.open")}`);
+    await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
+    await page.fill(hook("suivi.account.limit-input"), "5");
+    await page.click(hook("suivi.account.limit"));
+    const limited = async (n) => {
+      for (let i = 0; i < 20; i++) {
+        const a = await h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
+        if ((a.account ?? a).daily_limit === n) return true;
+        await page.waitForTimeout(250);
+      }
+      return false;
+    };
+    done("comptes: « limiter » sets ana's limit", await limited(5));
+    if (!(await page.$(hook("suivi.account.limit-input"))))
+      await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
+    await page.fill(hook("suivi.account.limit-input"), "");
+    await page.click(hook("suivi.account.limit"));
+    done("comptes: an empty limit lifts it", await limited(null));
+  }
+
+  // --- the small map and the morning e-mail ------------------------------------------------
+  {
+    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
+    await page.click(`${hook("suivi.watch.item")} ${hook("suivi.watch.open")}`);
+    await page.click(hook("suivi.watch.map-link"));
+    const drawn = await until(
+      page,
+      (s) => {
+        const m = document.querySelector(s);
+        return Boolean(m?.querySelector("canvas") && window.__suiviMap?.loaded?.());
+      },
+      hook("suivi.map"),
+      20000,
+    );
+    done("à regarder: « sur la carte → » draws the small map", drawn);
+    await page.click(hook("suivi.digest-link"));
+    const shown = await until(
+      page,
+      (s) => document.querySelector(s) !== null,
+      hook("suivi.digest"),
+    );
+    const focus = await page.evaluate(() => document.activeElement?.getAttribute("data-go"));
+    done(
+      "the morning e-mail: shown, its heading focused",
+      shown && focus === "suivi.digest.h2",
+      focus,
+    );
+  }
   await context.close();
+
+  // --- the sign-in, signed out -------------------------------------------------------------
+  {
+    const out = await open(browsers, "phone", "clair", null, "", hook("suivi.signin.form"));
+    const form = hook("suivi.signin.form");
+    await out.page.fill(`${form} input[autocomplete="username"]`, "rvw");
+    await out.page.fill(`${form} input[autocomplete="current-password"]`, BENCH_PASSWORD);
+    await out.page.keyboard.press("Enter");
+    const inside = await until(
+      out.page,
+      (s) => document.querySelector(s) !== null,
+      hook("suivi.h1"),
+      20000,
+    );
+    const t2 = inside ? await tabs(out.page) : [];
+    done(
+      "sign-in: the form opens the suivi, a reviewer's two tabs",
+      t2.join() === "watch,journal",
+      t2.join(),
+    );
+    await out.context.close();
+  }
+  done("no page error, no missing message", troubles.length === 0, troubles.slice(0, 4).join("; "));
 } catch (e) {
   done(
     "run",
