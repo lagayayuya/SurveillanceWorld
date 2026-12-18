@@ -1,0 +1,286 @@
+/* « Chargement » (boards G-Chargement, G-Chargement-tel): the boards' rules, the drawing being one
+   SVG that public/carte-chargement.js lays out for the screen (or, in the account's sheet, for a
+   phone's column it scales to). The first load shows before any script of the page has run and
+   before the theme's chunk (theme/go/*.css): its colours are its own, the tokens' values
+   (tokens.css) written once here per mode, set by the script's `data-mode` (web/tests/loading.test.ts
+   holds them equal to the tokens); its face is VT323, the theme's file, only once the device has
+   it (`data-fonts`, theme/fonts.ts), a first visit on the system's monospace. Under reduced
+   motion everything rests: the cone straight down, every letter lit, the cursor steady. */
+
+@font-face {
+  font-family: "VT323 Chargement";
+  src: url("../../theme/fonts/vt323.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "VT323 Chargement Texte";
+  src: url("../../theme/fonts/vt323.woff2") format("woff2");
+  size-adjust: 125%;
+  font-display: swap;
+}
+
+.go-ldg {
+  /* tokens.css, light: --bg, --line, --text, --text-2, --cam, --map-ramp-3, --scanline */
+  --ld-bg: #f6f3ee;
+  --ld-line: #d6d0c8;
+  --ld-text: #141018;
+  --ld-text-2: #635b6d;
+  --ld-cam: #006830;
+  --ld-ramp-3: #7cc995;
+  --ld-scanline: rgba(0, 0, 0, 0.022);
+  --ld-face: ui-monospace, monospace;
+  --ld-face-text: ui-monospace, monospace;
+  position: relative;
+  overflow: hidden;
+  background: var(--ld-bg);
+  color: var(--ld-text);
+  pointer-events: none;
+}
+.go-ldg[data-mode="dark"] {
+  /* tokens.css, dark */
+  --ld-bg: #050506;
+  --ld-line: #2c2735;
+  --ld-text: #f1ecf6;
+  --ld-text-2: #8e869a;
+  --ld-cam: #3dff7a;
+  --ld-ramp-3: #17502b;
+  --ld-scanline: rgba(255, 255, 255, 0.018);
+}
+.go-ldg[data-fonts] {
+  --ld-face: "VT323 Chargement", ui-monospace, monospace;
+  --ld-face-text: "VT323 Chargement Texte", ui-monospace, monospace;
+}
+/* The boards' scan lines over everything (the kit's .v3::after). */
+.go-ldg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    var(--ld-scanline) 0,
+    var(--ld-scanline) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+/* The first load: the whole screen, its own bar under the shell's (the same, once it is
+   drawn), over the map and a page, under the welcome (the shell's modal host, z 81). */
+.go-ldg.first {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+}
+.go-ldg .ldsr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.go-ldg .ldbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 10px 0 20px;
+  background: var(--ld-bg);
+  border-bottom: 1px solid var(--ld-line);
+}
+.go-ldg .ldbrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ld-text);
+  font: 400 17px var(--ld-face-text);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.go-ldg .ldbrand b {
+  font-weight: 400;
+  color: var(--ld-cam);
+}
+.go-ldg .lgo {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 26px;
+}
+.go-ldg .lgo img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.go-ldg .lgo img.off {
+  opacity: 0;
+  animation: go-ld-blink 1.6s steps(1) infinite;
+}
+.go-ldg .ldbody {
+  position: relative;
+}
+.go-ldg.first .ldbody {
+  position: absolute;
+  inset: 0;
+}
+.go-ldg .lsv {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.go-ldg.first .lsv {
+  height: 100%;
+}
+.go-ldg .lsv text {
+  font-family: var(--ld-face);
+}
+.go-ldg .lsv .lo {
+  fill: var(--ld-line);
+}
+.go-ldg .lsv .px {
+  fill: var(--ld-text);
+}
+.go-ldg .lsv .ds {
+  fill: var(--ld-ramp-3);
+}
+.go-ldg .lsv .s0 {
+  stop-color: var(--ld-cam);
+  stop-opacity: 0.22;
+}
+.go-ldg .lsv .s1 {
+  stop-color: var(--ld-cam);
+  stop-opacity: 0;
+}
+.go-ldg .lsv .ce {
+  fill: none;
+  stroke: var(--ld-cam);
+  stroke-width: 1.5;
+  stroke-dasharray: 3, 7;
+  opacity: 0.55;
+}
+.go-ldg .lsv .vfl {
+  fill: none;
+  stroke: var(--ld-cam);
+  stroke-width: 3;
+}
+.go-ldg .lsv .lline {
+  fill: var(--ld-text);
+  font-family: var(--ld-face);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-anchor: middle;
+}
+.go-ldg .lsv .lline .pr {
+  fill: var(--ld-text-2);
+}
+.go-ldg .lsv .cu {
+  fill: var(--ld-text);
+  animation: go-ld-cursor 1s steps(1) infinite;
+}
+.go-ldg .lsv .ll {
+  opacity: 0;
+}
+.go-ldg .lsv .ll.an {
+  animation: go-ld-lit 3.6s linear infinite;
+}
+.go-ldg .lsv .pan {
+  transform: rotate(90deg);
+  animation: go-ld-pan 3.6s linear infinite;
+}
+.go-ldg .lsv .exg {
+  animation: go-ld-follow 3.6s linear infinite;
+}
+.go-ldg .lgs .eyx {
+  animation: go-ld-eye 3.6s linear infinite;
+}
+@keyframes go-ld-pan {
+  0% {
+    transform: rotate(var(--a0));
+  }
+  78% {
+    transform: rotate(var(--a1));
+  }
+  100% {
+    transform: rotate(var(--a0));
+  }
+}
+@keyframes go-ld-lit {
+  0% {
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  15% {
+    opacity: 1;
+  }
+  36% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes go-ld-follow {
+  0% {
+    transform: translateX(calc(-1 * var(--dx)));
+  }
+  78% {
+    transform: translateX(var(--dx));
+  }
+  100% {
+    transform: translateX(calc(-1 * var(--dx)));
+  }
+}
+@keyframes go-ld-eye {
+  0% {
+    transform: translateX(-150px);
+  }
+  78% {
+    transform: translateX(150px);
+  }
+  100% {
+    transform: translateX(-150px);
+  }
+}
+@keyframes go-ld-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes go-ld-blink {
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .go-ldg .lsv .pan {
+    animation: none;
+    transform: rotate(90deg);
+  }
+  .go-ldg .lsv .ll.an {
+    animation: none;
+    opacity: 1;
+  }
+  .go-ldg .lsv .exg,
+  .go-ldg .lgs .eyx,
+  .go-ldg .lsv .cu,
+  .go-ldg .lgo img.off {
+    animation: none;
+  }
+}
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go-ldg .ldbar {
+    height: 48px;
+    padding: 0 4px 0 16px;
+  }
+}

@@ -1,9 +1,8 @@
-// Smoke test of « Chargement » on the punk interface's first load (the author's point 1 of
-// 2026-10-12, board 2c: src/loading.ts, src/loading.css, index.html's template and inline
-// script), on the production build of the CI extract: the map's tiles held, the screen is
-// there before the map (role status, « Chargement de la carte » said, « de la carte » under
-// the word, the ten letters, the camera), never in the way of a pointer, under the welcome
-// panel, light and dark; the tiles let go, it is gone at the map's first display (and its
+// Smoke test of « Chargement » on the first load (boards G-Chargement, -tel: src/loading.ts,
+// go/chargement/chargement.css, index.html's template, public/carte-chargement.js), on the
+// production build of the CI extract: the map's tiles held, the screen is there before the map
+// (role status, « Chargement de la carte » said, « de la carte » under the word, the ten letters,
+// the logo), never in the way of a pointer, under the welcome, light and dark; the tiles let go, it is gone at the map's first display (and its
 // mark on the page with it); under reduced motion nothing of it moves, else its camera and
 // letters do; axe-core WCAG 2.2 A/AA none; ?ui=classique (an old link) shows it too; a return from
 // OpenStreetMap shows « de votre compte » at once. The account's sheet on that return is
@@ -61,8 +60,13 @@ async function visit(options, { dark = false, reduced = false, query = "", watch
         for (const r of records)
           for (const n of r.addedNodes) {
             const el =
-              n instanceof Element ? (n.closest(".loading") ?? n.querySelector(".loading")) : null;
-            if (el) window.__lines.push(el.querySelector(".loading-line-text")?.textContent);
+              n instanceof Element
+                ? (n.closest("[data-go='chargement']") ?? n.querySelector("[data-go='chargement']"))
+                : null;
+            if (el)
+              window.__lines.push(
+                el.dataset.line === "account" ? "de votre compte" : "de la carte",
+              );
           }
       }).observe(document, { childList: true, subtree: true });
     });
@@ -87,11 +91,12 @@ const screen = (page) =>
     const sheet = document.getElementById("sheet");
     return {
       role: el.getAttribute("role"),
-      said: el.querySelector(".loading-said")?.textContent,
-      line: el.querySelector(".loading-line-text")?.textContent,
-      letters: [...el.querySelectorAll(".loading-letter")].map((l) => l.textContent).join(""),
-      camera: Boolean(el.querySelector(".loading-stage .loading-lens")),
+      said: el.querySelector(".ldsr")?.textContent,
+      line: el.querySelector("text.lline")?.textContent.replace(/^>\s*/, ""),
+      letters: [...el.querySelectorAll(".ll .px")].map((l) => l.textContent).join(""),
+      camera: Boolean(el.querySelector("svg.lsv svg.lgs")),
       hidden: [...el.querySelectorAll("[aria-hidden=true]")].length,
+      hook: el.dataset.go,
       pointer: style.pointerEvents,
       z: Number(style.zIndex),
       covers: r.width >= innerWidth && r.height >= innerHeight,
@@ -123,7 +128,8 @@ try {
         s.role === "status" &&
         s.said === "Chargement de la carte" &&
         s.line === "de la carte" &&
-        s.letters === "Chargement" &&
+        s.letters === "CHARGEMENT" &&
+        s.hook === "chargement" &&
         s.camera &&
         s.hidden === 2 &&
         s.pointer === "none" &&
@@ -159,7 +165,7 @@ try {
     release();
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
     const after = await page.evaluate(() => ({
-      el: Boolean(document.getElementById("loading") || document.querySelector(".loading")),
+      el: Boolean(document.querySelector("[data-go='chargement']")),
       mark: document.documentElement.dataset.loading ?? null,
     }));
     check(
@@ -171,13 +177,17 @@ try {
     await context.close();
   }
 
-  // Dark: 2c's sombre page; reduced motion: still.
+  // Dark: the board's sombre page; reduced motion: still.
   {
     const { context, page, release } = await visit(PHONE, { dark: true, reduced: true });
     await page.waitForSelector("#loading", { timeout: 15000 });
     await page.waitForTimeout(400);
     const s = await screen(page);
-    check("dark: 2c's sombre page (#141216)", s?.background === "rgb(20, 18, 22)", s?.background);
+    check(
+      "dark: the board's sombre page (#050506)",
+      s?.background === "rgb(5, 5, 6)",
+      s?.background,
+    );
     check(
       "reduced motion: nothing of it moves (no animation at all)",
       s?.moves === 0,

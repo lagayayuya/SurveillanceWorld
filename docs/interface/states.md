@@ -54,8 +54,8 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | Errors | 6 | 6 | 6 | 6 | 24 | 0 |
 | Leaderboard | 44 | 38 | 43 | 38 | 152 | 1 |
 | « Mes caméras » (lot U) | 7 | 6 | 7 | 3 | 12 | 0 |
-| Welcome (28a) | 3 | 0 | 3 | 1 | 4 | 0 |
-| Loading (2c) | 3 | 1 | 3 | 0 | 0 | 0 |
+| Welcome (V-Accueil) | 2 | 0 | 2 | 1 | 4 | 0 |
+| Loading (G-Chargement) | 3 | 0 | 3 | 0 | 0 | 0 |
 | Legal pages (launch lot) | 10 | 10 | 10 | 0 | 0 | 0 |
 | Contributions closed (launch lot) | 4 | 4 | 4 | 0 | 0 | 0 |
 | The register (lots R0 and R1a) | 22 | 19 | 21 | 0 | 0 | 1 |
@@ -64,7 +64,7 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | The register v2.3 (2026-10-31) | 9 | 0 | 7 | 0 | 0 | 2 |
 | The register v2.4 (2026-10-31) | 6 | 0 | 2 | 0 | 0 | 4 |
 | The register (lot R3) | 2 | 0 | 1 | 0 | 0 | 1 |
-| **Total** | 455 | 312 | 423 | 254 | 978 | 32 |
+| **Total** | 454 | 311 | 422 | 254 | 978 | 32 |
 
 The multi-dome (DECISIONS 2026-10-23) adds four states, all improvised (no board draws
 it): `add-multidome`, `add-multidome-count` and `add-multidome-kept` in « Modifier »,
@@ -728,30 +728,29 @@ the account square on `#17.6/48.8963/2.2386`, « Mes caméras » tapped.
 | `cameras-far` | A camera the map cannot show (hidden, or out of the build): the map goes where it stood, then « Sa fiche ne s'ouvre pas : la caméra n'est pas sur la carte en ce moment. » under its row | profile/cameras.ts cameraItem; main.ts openCamera | IMPROVISED | route: a contribution on a camera the tiles do not have | — | yes, route |
 | `cameras-back` | A camera tapped: the account's screen gives way to its sheet (the map brought to it at the street level when its tile is not loaded; a pending add's sheet for an add no build has drawn), « ← Mes caméras » a button of the head's top row beside « ↑ » and ×, as high (said « Revenir à Mes caméras »), the sticker and the title under it as on every camera sheet, kept while the sheet is drawn again, back to the account's screen | profile/cameras.ts cameraItem, backLink; theme/punk/sheet.css `.has-return`; main.ts openCamera | 25b (« Toucher une caméra ouvre sa fiche, avec « ← Profil » pour revenir ») | COLLECTION, the dome n998633844 tapped | `cameras-back` (punk) | yes |
 
-### Welcome (28a)
+### Welcome (V-Accueil)
 
-Punk only (1.9). Test data: punk, `#16.5/48.8963/2.2382`, a device that has not seen it
-(`lacarte.welcome` absent).
-
-| State | Description | Code | Mockup | Test data | Capture | Reachable |
-|---|---|---|---|---|---|---|
-| `welcome-first` | A first visit: the panel over the map, its title, pitch and labels (no question: not shown since 2026-10-14), then (the launch lot) the four legal pages' links (`legal-welcome-links`), « Voir la carte → » at its foot; the two poppers' cones behind its top corners (their confetti gone after about 2 s) | welcome.ts first, build; cannon.ts poppers | 28a | the map opened on a fresh device | `welcome-first` (punk) | yes |
-| `welcome-reopened` | The « ? » under the ticket's link tapped after a close: the same panel, no poppers | welcome.ts open | 28a (« sans confettis ») | `welcome-first`'s, ×, « ? » | — | yes, without a capture of its own: `welcome-first`'s screen without the cones |
-| `welcome-pulse` | Closed: the focus on the « ? », still as its neighbours (no ring; the pulse removed 2026-10-14) | welcome.ts close | 28a (cpulse, not ported: §3) | `welcome-first`'s, × | — | yes, without a capture of its own (an animation) |
-
-### Loading (2c)
-
-Punk only (lot of 2026-10-12; the author's request, point 1): one component, index.html's
-template and inline script, `loading.ts`, `loading.css`; board 2c of `Chargement punk.dc.html`
-(maquette v5), its two 390 × 780 frames, light and dark. Captures by
-`bench/shots-loading.mjs` at the boards' sizes (phone 390 × 845 in WebKit, wide 960 × 581
-in Chromium, scale 2), light and dark, at rest.
+Surveillance Go (`src/go/accueil/`, the shell's modal host at `?accueil`). Test data:
+`#16.5/48.8963/2.2382`, a device that has not seen it (`lacarte.welcome` absent).
 
 | State | Description | Code | Mockup | Test data | Capture | Reachable |
 |---|---|---|---|---|---|---|
-| `loading-account` | On a return from OpenStreetMap (`?osm=`) or at `?compte=motdepasse`, at once (no 300 ms wait): before the scripts have run, the first load's page with the line « de votre compte » (`loading-map`'s); then, the map loading or not, the account's sheet (« Compte », a phone's full sheet, a wide screen's side sheet) holding 2c's drawing on its paper (at 0.68 on a wide screen, whole on a phone, 0.5 under 500 px high), « de votre compte », « Chargement de votre compte » said, not focused; never « Compte » signed out meanwhile; then the pseudonym's form, the account's screen or « Compte » with the failure; back to a camera (`?osm=signed&cam=`) no sheet, the first load's page until the map; also after the OSM key's tap until the browser has left (`account-osm-key`) | index.html (its inline script); account/index.ts land, waiting, askOsm; loading.ts loading, endFirstLoad; main.ts showAccount | partly IMPROVISED: 2c's drawing; « de votre compte » and its place in the account's sheet are the author's request of 2026-10-12, point 1 | route /api/me → 401 answered late, /api/osm/signup → the suggestion; `?osm=signup` | — (shots-loading.mjs: account-sheet-phone-light, account-sheet-phone-dark, account-sheet-wide-light, account-sheet-wide-dark) | yes, without a capture of its own |
-| `loading-map` | The first load, from 300 ms after the navigation until MapLibre's "load" (the first view drawn; a load under 300 ms shows nothing): over the whole page (under the welcome panel, never catching a pointer) 2c's page (light #dbe7ee, dark #141216, its pink halftone), the cute camera hanging on its articulated arm, « CHARGEMENT » in ransom letters (each cut-out its tilt, face and flat colour), the black line « de la carte » (cream in dark) with its blinking ▌; role status, « Chargement de la carte » said 150 ms after it appears; light or dark from `?mode=`, `lacarte.mode` or the phone; the punk faces once the device has them (`lacarte.fonts`), a first visit on their fallbacks; under 600 px high the drawing at 0.85, under 480 px at 0.62; `?ui=classique` (an old link) shows it as any visit | index.html (its template and inline script, window.__loading); loading.ts endFirstLoad; main.ts (the map's "load"); loading.css | 2c (frames 1 light and 2 sombre) | punk, `#16.5/48.8963/2.2382`, a slow network | — (shots-loading.mjs: first-load-phone-light, first-load-phone-dark, first-load-wide-light, first-load-wide-dark) | yes, without a capture of its own |
-| `loading-reduced` | Under reduced motion: the same drawing at rest, the camera on its arm and the letters still, the caret steady | loading.css (every move in the motion query) | 2c (its `still` branch) | `loading-map`'s or `loading-account`'s, reduced motion | — | yes, without a capture of its own |
+| `welcome-first` | A first visit: the dialog over the map under the shell's bar (a phone: the whole screen), the logo, « Surveillance Go », « Surveillez-les tous ! », the search, « autour de moi », « caméras référencées » and the count (« non lu » without the tables), « + ajouter une caméra », « créer un compte », « kesako ? »; the focus in the dialog; closed by ✕, Escape or a click beside it, the visit kept (`lacarte.welcome`) | go/accueil/accueil.ts, template.html, accueil.css; go/accueil/visit.ts; main.ts | V-Accueil, V-Accueil-tel | the map opened on a fresh device | `welcome-first` | yes |
+| `welcome-reopened` | `?accueil` asked on a device that has seen it: the same dialog | go/views.ts (route accueil) | V-Accueil | `/?accueil` | — | yes, without a capture of its own: `welcome-first`'s screen |
+
+### Loading (G-Chargement)
+
+One component: index.html's template, `public/carte-chargement.js` (it decides and draws: one SVG
+laid out for the screen), `loading.ts`, `go/chargement/chargement.css`; boards G-Chargement
+(1440 × 900) and G-Chargement-tel (390 × 844), light and dark. Captures by
+`bench/shots-loading.mjs` (phone 390 × 845 in WebKit, wide 960 × 581 in Chromium, scale 2),
+light and dark, at rest.
+
+| State | Description | Code | Mockup | Test data | Capture | Reachable |
+|---|---|---|---|---|---|---|
+| `loading-account` | On a return from OpenStreetMap (`?osm=`) or at `?compte=motdepasse`, at once (no 300 ms wait): the first load's screen with the line « de votre compte »; then, the map loading or not, the account's sheet holding the drawing without its bar, « de votre compte », « Chargement de votre compte » said, not focused; then the pseudonym's form, the account's screen or « Compte » with the failure; also after the OSM key's tap until the browser has left (`account-osm-key`) | public/carte-chargement.js; account/index.ts land, waiting, askOsm; loading.ts loading, endFirstLoad; main.ts showAccount | G-Chargement-tel (its drawing; the line « de votre compte » the author's request of 2026-10-12, point 1) | route /api/me → 401 answered late, /api/osm/signup → the suggestion; `?osm=signup` | — (shots-loading.mjs: account-sheet-phone-light, account-sheet-phone-dark, account-sheet-wide-light, account-sheet-wide-dark) | yes, without a capture of its own |
+| `loading-map` | The first load, from 300 ms after the navigation until MapLibre's "load" (a load under 300 ms shows nothing): over the whole page (under the welcome, never catching a pointer) its own bar (the logo and the name), the logo hung under it, a cone leaving its green round sweeping « CHARGEMENT » letter by letter (each lit as the cone passes, its dotted shadow), the frame's four corners, « > de la carte » and its block cursor; role status, « Chargement de la carte » said 150 ms after it appears; light or dark from `?mode=`, `lacarte.mode` or the device; VT323 once the device has it (`lacarte.fonts`), a first visit on the system's monospace; `?ui=classique` (an old link) shows it as any visit | index.html (its template); public/carte-chargement.js (window.__loading, its layout); loading.ts endFirstLoad; main.ts (the map's "load"); go/chargement/chargement.css | G-Chargement, G-Chargement-tel | `#16.5/48.8963/2.2382`, a slow network | — (shots-loading.mjs: first-load-phone-light, first-load-phone-dark, first-load-wide-light, first-load-wide-dark) | yes, without a capture of its own |
+| `loading-reduced` | Under reduced motion: the same drawing at rest, the cone straight down, every letter lit, the cursor steady | go/chargement/chargement.css (the reduced-motion query) | G-Chargement (at rest) | `loading-map`'s or `loading-account`'s, reduced motion | — | yes, without a capture of its own |
 
 ### Legal pages (launch lot)
 
@@ -786,7 +785,7 @@ than 2.5 s the page reads them open (`config.ts` loadConfig). Test data: as the 
 |---|---|---|---|---|---|---|
 | `closed-map` | The map as a visitor's, with nothing of the participation nor of the account, absent (not greyed): under the ticket's link the sun / moon and the « ? » squares only; no « ＋ Ajouter », no proposals nor their tape, no send counter; signed in, the same | main.ts (site.contributions: the Account and the Participation not built) | IMPROVISED (no board: the launch lot's contract) | `#16/48.8977/2.2377` | — (shots-legal.mjs: phone-light-ferme-carte, phone-dark-ferme-carte, wide-light-ferme-carte, wide-dark-ferme-carte) | yes, without a capture of its own |
 | `closed-sheet` | A camera sheet without « Modifier », « Toujours là ? » nor « Vos contributions », nothing greyed nor said in their place; « Corriger sur OpenStreetMap ↗ » among its links, as for a visitor | main.ts sheetOptions (visitor); chips.ts punkSheet | IMPROVISED (no board: the launch lot's contract) | the first OSM camera of the detail tiles near `#18/48.8977/2.2377`, `?cam=` | — (shots-legal.mjs: phone-light-ferme-fiche, phone-dark-ferme-fiche, wide-light-ferme-fiche, wide-dark-ferme-fiche) | yes, without a capture of its own |
-| `closed-welcome` | A first visit: the welcome with its title « The most magical place on Earth », its pitch without « et rejoins l'aventure » (« … redécouvre ton quartier sous un nouveau jour <3 », `welcome.pitch.closed`), without « Participer », without « Contributions vérifiées » among « Garanties » and without the two questions that speak of accounts (no question shown since 2026-10-14), the legal pages' links, « Voir la carte → » | welcome.ts Welcome (contributions), build | partly IMPROVISED: 28a, less what speaks of accounts | a device that has not seen the welcome | — (shots-legal.mjs: phone-light-ferme-accueil, phone-dark-ferme-accueil, wide-light-ferme-accueil, wide-dark-ferme-accueil) | yes, without a capture of its own |
+| `closed-welcome` | A first visit: the welcome (V-Accueil) without « + ajouter une caméra » and « créer un compte »: the search, « autour de moi », the count, « kesako ? » | go/accueil/accueil.ts, template.html (`contributions`) | partly IMPROVISED: V-Accueil, less what speaks of accounts | a device that has not seen the welcome | — | yes, without a capture of its own |
 | `closed-landing` | A return from OpenStreetMap (`?osm=`, `?osm_why=`) or the account's own address (`?compte=`): the parameters removed from the address unread; index.html's first load, which runs before the answer is known, says « de votre compte » until the map is drawn (`loading-map`'s screen); then no sheet, no welcome: the map as `closed-map` | main.ts (writeParams before the Account; the map's "load" ends the first load); index.html (its inline script) | IMPROVISED | `?osm=signed` with /api/config `contributions: false` | — | yes, without a capture of its own (checked by smoke-launch) |
 
 ### The register (lots R0 and R1a)

@@ -527,10 +527,10 @@ async function osmSmoke(o, press, errors) {
         if (kind === last) return;
         last = kind;
         if (!kind) return;
-        const l = paper.querySelector(".loading");
+        const l = paper.querySelector('[data-go="chargement"]');
         window.__sheets.push(
           l
-            ? `${kind}:${l.getAttribute("role")}:${l.querySelector(".loading-line-text")?.textContent}`
+            ? `${kind}:${l.getAttribute("role")}:${l.querySelector("text.lline")?.textContent.replace(/^>\s*/, "")}`
             : kind,
         );
       }).observe(document, { childList: true, subtree: true });
@@ -633,7 +633,7 @@ async function osmSmoke(o, press, errors) {
     });
     await press(page.locator("#account-osm"));
     const leaving = await page
-      .waitForSelector('#sheet [data-account="waiting"] .loading[role="status"]', {
+      .waitForSelector('#sheet [data-account="waiting"] [data-go="chargement"][role="status"]', {
         timeout: 10000,
       })
       .then(() => true)
@@ -801,10 +801,10 @@ async function osmSmoke(o, press, errors) {
     await page.goto(`${app}?osm=signup${at}`);
     await page.waitForSelector('#sheet [data-account="waiting"]', { timeout: 30000 });
     const waiting = await page.evaluate(() => {
-      const l = document.querySelector("#sheet .loading");
+      const l = document.querySelector('#sheet [data-go="chargement"]');
       return {
         role: l?.getAttribute("role"),
-        line: l?.querySelector(".loading-line-text")?.textContent,
+        line: l?.querySelector("text.lline")?.textContent.replace(/^>\s*/, ""),
         first: Boolean(document.getElementById("loading")),
         map: window.__map?.loaded() ?? false,
         visible: Boolean(l && l.getBoundingClientRect().height > 100),

@@ -18,7 +18,7 @@
             #edit-target 4, #edit-tag 4, #edit-warn 4, #modify-panel 5, #edit-float 5,
             #mine 6 (« Vos contributions »); the poppers' spray 7; #debug 9
      40     the points scored at a send (.score, score.css: no pointer, no focus)
-     50     the first load (.loading-first, loading.css: never with the register, which it skips)
+     50     the first load (#loading, go/chargement/chargement.css: never with the register, which it skips)
      50     the register (.rg's frame, cadre.css): a modal, a sheet, or a panel beside a live map;
             inside it a row's other links 1, a head's help 3, a list's phone rail 3, the bands 4, a
             drawer 6, the skip link 10 (below), the share window 20, the phone's chosen panel 35

@@ -43,59 +43,24 @@
     <div id="estimate" role="group" data-ui="punk"></div>
     <aside id="filters" data-ui="punk"></aside>
     <aside id="sheet" data-ui="punk" hidden></aside>
-    <!-- « Chargement » (board 2c of « Chargement punk »: src/loading.ts, src/loading.css),
-         inert until the page clones it; its words from the catalogue. -->
+    <!-- « Chargement » (boards G-Chargement, -tel: public/carte-chargement.js draws it,
+         src/go/chargement/chargement.css), inert until the page clones it; its words from the
+         catalogue. -->
     <template
       id="loading-template"
+      data-name="%t:app.name%"
       data-word="%t:loading.word%"
       data-map="%t:loading.line.map%"
       data-account="%t:loading.line.account%"
       data-said-map="%t:loading.said.map%"
       data-said-account="%t:loading.said.account%"
     >
-      <div class="loading" role="status">
-        <span class="loading-said"></span>
-        <div class="loading-stage" aria-hidden="true">
-          <div class="loading-hook">
-            <div class="loading-arm loading-arm-a">
-              <div class="loading-joint"></div>
-              <div class="loading-arm loading-arm-b">
-                <div class="loading-joint"></div>
-                <div class="loading-head">
-                  <div class="loading-front">
-                    <div class="loading-top"></div>
-                    <div class="loading-collar"></div>
-                    <div class="loading-stem"></div>
-                    <div class="loading-nut"></div>
-                    <div class="loading-body"></div>
-                    <div class="loading-window">
-                      <div class="loading-band"></div>
-                      <div class="loading-led"></div>
-                      <div class="loading-cheek"></div>
-                      <div class="loading-cheek"></div>
-                      <div class="loading-lens">
-                        <div class="loading-glass">
-                          <div class="loading-pupil">
-                            <div class="loading-iris"></div>
-                            <div class="loading-glint"></div>
-                            <div class="loading-glint"></div>
-                          </div>
-                          <div class="loading-lid"></div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="loading-joint"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="loading-mount"></div>
+      <div class="go-ldg" role="status" data-go="chargement">
+        <span class="ldsr"></span>
+        <div class="ldbar" aria-hidden="true">
+          <span class="ldbrand"><span class="lgo"><img alt="" width="20" height="26" /><img class="off" alt="" width="20" height="26" /></span><span class="ldname"></span><b></b></span>
         </div>
-        <div class="loading-label" aria-hidden="true">
-          <span class="loading-word"></span>
-          <span class="loading-line"><span class="loading-line-text"></span><span class="loading-caret">▌</span></span>
-        </div>
+        <div class="ldbody"></div>
       </div>
     </template>
     <script src="/carte-chargement.js"></script>

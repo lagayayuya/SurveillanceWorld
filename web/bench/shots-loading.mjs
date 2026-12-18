@@ -1,4 +1,4 @@
-// Captures of « Chargement » (board 2c; src/loading.ts) for the fidelity stop point, at the
+// Captures of « Chargement » (boards G-Chargement, -tel; src/loading.ts) for the fidelity stop point, at the
 // boards' sizes (phone 390 × 845, wide screen 960 × 581, scale 2), light and dark, at rest
 // (reduced motion: the mockup's `still` drawing): the punk interface's first load (the
 // map's tiles held), and the account's sheet on a return from OpenStreetMap (`?osm=signup`,
@@ -50,7 +50,7 @@ async function shot(engine, size, dark, where) {
     await page.waitForSelector("#loading");
   } else {
     await page.goto(`${APP}?osm=signup${AT}`);
-    await page.waitForSelector('#sheet [data-account="waiting"] .loading');
+    await page.waitForSelector('#sheet [data-account="waiting"] [data-go="chargement"]');
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
   }
   await page.evaluate(() => document.fonts.ready);
