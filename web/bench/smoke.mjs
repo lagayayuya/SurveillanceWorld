@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { accountSmoke } from "./account.mjs";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { INDEX, preview, requireTiles, WEB } from "./dist.mjs";
 import { benchBrowser } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -1260,22 +1260,33 @@ try {
     JSON.stringify(fit),
   );
   // « Combien en manque-t-il ? » (board 12): what the data does not serve is « non lu », never 0
-  // (the CI's build has no register: every authorised count is unread).
+  // (the CI's build has no register: every authorised count is unread). The register's own: in
+  // a build with the index only (SITE_INDEX, bench/dist.mjs INDEX); without it the sheet holds
+  // neither the block nor the doors nor a link to the register (the gate's build: public).
   const gap = await page.evaluate(() => ({
     label: document.querySelector("#sheet .gap")?.getAttribute("aria-label") ?? "",
     carte: document.querySelector("#sheet .gap .gv")?.textContent ?? "",
     aut: [...document.querySelectorAll("#sheet .gap-split > div:nth-child(2) li b")].map(
       (b) => b.textContent,
     ),
+    doors: document.querySelectorAll("#sheet .doors, #sheet .rdoor").length,
+    links: [...document.querySelectorAll('#sheet a[href*="registre"]')].map((a) => a.href),
   }));
-  check(
-    "commune sheet: « Combien en manque-t-il ? », unread counts « non lu », never 0",
-    gap.label.length > 0 &&
-      gap.carte !== "" &&
-      gap.aut.length === 3 &&
-      gap.aut.every((x) => x === "non lu"),
-    JSON.stringify(gap),
-  );
+  if (INDEX)
+    check(
+      "commune sheet: « Combien en manque-t-il ? », unread counts « non lu », never 0",
+      gap.label.length > 0 &&
+        gap.carte !== "" &&
+        gap.aut.length === 3 &&
+        gap.aut.every((x) => x === "non lu"),
+      JSON.stringify(gap),
+    );
+  else
+    check(
+      "commune sheet without the index: no « Combien en manque-t-il ? », no door, no register link",
+      gap.label === "" && gap.doors === 0 && gap.links.length === 0,
+      JSON.stringify(gap),
+    );
   // « Qui filme ? » is a fold (button[aria-expanded]): it opens on its operators and every
   // camera by operator class, which add up to the cameras on the map.
   const shut = await page.evaluate(() =>
@@ -1778,6 +1789,42 @@ try {
       answers[1].sheet,
     JSON.stringify(answers),
   );
+
+  // Without the index (the public build), a register address is the map's: « / » in its
+  // place, the map drawn, nothing of the register asked nor linked (the site file serves the
+  // map's page for /registre/…; vite preview's fallback does the same here).
+  if (!INDEX) {
+    const lost = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const lostErrors = [];
+    const asked = [];
+    lost.on("pageerror", (e) => lostErrors.push(String(e)));
+    lost.on("request", (r) => {
+      if (/\/registre/.test(new URL(r.url()).pathname) && r.resourceType() !== "document")
+        asked.push(r.url());
+    });
+    await lost.goto(new URL("/registre/commune/92026", APP).href);
+    const drawn = await lost
+      .waitForFunction(() => window.__map?.loaded(), null, { timeout: 20000 })
+      .then(() => true)
+      .catch(() => false);
+    await lost.waitForTimeout(800);
+    const seen = await lost.evaluate(() => ({
+      path: location.pathname,
+      registre: Boolean(document.getElementById("registre")),
+      links: [...document.querySelectorAll('a[href*="registre"]')].map((a) => a.href),
+    }));
+    await lost.close();
+    check(
+      "without the index: /registre/… opens the map at « / », no register asked nor linked",
+      drawn &&
+        seen.path === "/" &&
+        !seen.registre &&
+        seen.links.length === 0 &&
+        asked.length === 0 &&
+        lostErrors.length === 0,
+      JSON.stringify({ drawn, ...seen, asked, lostErrors }),
+    );
+  }
 
   // The account's screens (lot « comptes », board 25a), the API simulated
   // (bench/account.mjs).

@@ -25,7 +25,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
-import { DIST, preview, requireTiles, WEB } from "./dist.mjs";
+import { DIST, INDEX, preview, requireTiles, WEB } from "./dist.mjs";
 import { BENCH_PASSWORD, COOKIE, entryOf, reauthOf, sessionOf } from "./session.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
@@ -1862,11 +1862,12 @@ try {
   await gate.click("#review-signin button[type=submit]");
   await gate.waitForSelector(".review-row", { timeout: 60000 });
   const tabs = await gate.locator(".review-tab").allInnerTexts();
+  // « Registre » in a build with the index only (bench/dist.mjs INDEX; the gate's is without).
   check(
-    "review: the privileged entry by /revue's form, the address kept; an administrator's seven tabs",
+    `review: the privileged entry by /revue's form, the address kept; an administrator's ${INDEX ? "seven" : "six"} tabs`,
     gate.url().includes("file=all") &&
       tabs.map((x) => x.toLowerCase()).join(",") ===
-        "file,registre,comptes,retraits,réglages,statistiques,journal",
+        `file,${INDEX ? "registre," : ""}comptes,retraits,réglages,statistiques,journal`,
     `${gate.url()} ${tabs.join(",")}`,
   );
   /** The password dialog, answered (the first destructive action of this session). */
@@ -3466,12 +3467,13 @@ try {
 
   await Promise.all(consoleRead);
   check("no page or console errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
-  // The CI's build has no register: a sheet's département file answers 404, which the sheets
-  // read as « non lu » (placedata.ts loadDep).
+  // The CI's build has no register: with the index, a sheet's département file answers 404,
+  // which the sheets read as « non lu » (placedata.ts loadDep); without it (the gate's build)
+  // nothing of the register is asked at all, and such a request fails this check.
   const unexpected = failedRequests.filter(
     (r) =>
       !/internal error|cancelled|ERR_INTERNET|aborted/i.test(r) &&
-      !/^404 \S+\/data\/registre\/departement\//.test(r),
+      !(INDEX && /^404 \S+\/data\/registre\/departement\//.test(r)),
   );
   check(
     "no unexpected failed request",

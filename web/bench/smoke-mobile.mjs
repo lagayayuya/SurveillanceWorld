@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { chromium, devices, webkit } from "playwright";
 import { accountSmoke } from "./account.mjs";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { INDEX, preview, requireTiles, WEB } from "./dist.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -1639,7 +1639,11 @@ try {
     );
     {
       // The sheet holds in the phone's width (2026-10-09, « Punk sheets on a phone… »).
-      await page.waitForSelector("#sheet .gap", { timeout: 10000 }).catch(() => null);
+      // Its « manque » block, the last part drawn, with the index (bench/dist.mjs INDEX); its
+      // « Qui filme ? » without it.
+      await page
+        .waitForSelector(INDEX ? "#sheet .gap" : "#sheet .acc", { timeout: 10000 })
+        .catch(() => null);
       const fit = await page.evaluate(AREA_FIT);
       check(
         "commune sheet: no sideways scroll, title left of ↑ and ×",
