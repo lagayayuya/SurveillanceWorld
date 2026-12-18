@@ -200,8 +200,9 @@ figures.
   - `duplicate` (« doublon »): a published add closer than `duplicate_m` metres, where each
     was placed, to a tiles' camera or another published add, neither removed nor hidden: the
     distance, the adds' accounts, whether an add's author said it was another camera;
-  - `name` (« nom retenu »): a camera's current name, published, or held (a pending `name`,
-    the game's when « noms » is on), that `lacarte_jeu.names.maybe_person` flags;
+  - `name` (« nom retenu »): a camera's current name, published, or held (a `name` received
+    undone while « noms » is on, a rename's or an add's: « the game » below), that
+    `lacarte_jeu.names.maybe_person` flags;
   - `queue` (« ancienne file »): the old review's pending rows, one item per send (a
     « Modifier » batch, an add with its author's answers, else the row), its pieces;
     `publishable` false when it holds only « je ne sais pas ».
@@ -215,7 +216,9 @@ figures.
   administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
   the 7 days undone); `merge` {keep, drop} (« fusionner »: the dropped add and every change
   published on it undone, its pending rows refused); `name` {uuid, decision: refuse | keep}
-  (a held name refused or published; a published `name` undone; an add's own name replaced
+  (a held name kept — restored, its alert dismissed — or refused, `game.decide_held`;
+  reversed, a kept one undone again, a refused one published; a published `name` undone; an
+  add's own name replaced
   by a `name` of the team giving the camera its drawn name, since an add's payload never
   changes; kept: its alert dismissed); `limit` {account, per_day} (the account's own cap,
   429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
@@ -236,8 +239,7 @@ figures.
   actor and action).
 - Comptes (`GET accounts?q=&scope=active|all&offset=`, `GET account?id=`): pseudonym, role,
   month, created today, changes, undone, on site, adds, modifications, verifications,
-  points (the game's score when its lot provides `game.score`, else the old scale's
-  accepted points), whether « à regarder » holds it; the most changes first, 50 a page.
+  points (the game's score, `game.score`: legacy and counted), whether « à regarder » holds it; the most changes first, 50 a page.
 - Réglages (`GET`/`POST settings` {key, value}): contributions and sign-ups open, the morning
   e-mail (a stored switch: the server has no mail relay and its configuration is frozen, so
   nothing is sent; `GET digest` is what it would say, `quiet` when nothing waits), the

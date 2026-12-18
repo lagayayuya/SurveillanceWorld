@@ -16,7 +16,7 @@ from sessions import headers
 
 from lacarte import participation
 from lacarte.api import app as api
-from lacarte.api import live, state, suivi
+from lacarte.api import game, live, state, suivi
 
 TODAY = date.today()
 
@@ -325,32 +325,61 @@ def test_a_name_like_a_persons_is_flagged_refused_or_kept(client, cams, pg_dsn):
     assert post(client, "name", {"uuid": cams[0].camera_id, "decision": "keep"}).status_code == 422
 
 
-def test_a_held_name_is_a_request(client, cams, pg_dsn):
-    """A held name (a pending `name`: the game's lot, its « noms » switch on). Migration 028
-    allows no pending name yet: its check lifted for this test only."""
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("ALTER TABLE contributions DROP CONSTRAINT contributions_name")
-    try:
-        held = seed(pg_dsn, "name", cams[1], who="ana", status="pending", answer="Kevin Durand")
-        [n] = items(client, "name")
-        assert n["group"] == "request" and n["facts"]["held"] and n["dismiss"] is None
-        assert items(client, "queue") == []  # not the old queue's
-        ok(post(client, "name", {"uuid": held, "decision": "keep"}))
-        assert statuses(pg_dsn, [held]) == {held: "published"}
-        assert items(client, "name") == []  # published and kept: dismissed
-        held2 = seed(pg_dsn, "name", cams[2], who="ana", status="pending", answer="Kevin")
-        ok(post(client, "name", {"uuid": held2, "decision": "refuse"}))
-        assert statuses(pg_dsn, [held2]) == {held2: "rejected"}
-        [(seq, *_)] = log(pg_dsn, "name")[-1:]
-        ok(post(client, "reverse", {"seqs": [seq]}))
-        assert statuses(pg_dsn, [held2]) == {held2: "pending"}
-    finally:
-        with psycopg.connect(pg_dsn, autocommit=True) as conn:
-            conn.execute("DELETE FROM contributions WHERE kind = 'name'")
-            conn.execute(
-                "ALTER TABLE contributions ADD CONSTRAINT contributions_name CHECK"
-                " (kind <> 'name' OR status IN ('published', 'undone'))"
-            )
+def send(client, build_id, who, **body):
+    """A contribution sent through the API (the game's own path), its answer."""
+    r = client.post("/api/contributions", headers=headers(who), json={
+        "uuid": str(uuid.uuid4()), "build_id": build_id, "day": TODAY.isoformat(),
+        "on_site": True, **body})  # fmt: skip
+    return ok(r)
+
+
+def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
+    """A held name (migration 029, the « noms » switch on): a `name` row received undone,
+    why alert, by no one — a rename's, or the name written with an add. « Laisser »
+    restores it (the camera bears it), « refuser » leaves it undone; both reversed from the
+    journal. The switch off: published, and flagged as any published name."""
+    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+    seed(pg_dsn, "shape", cams[1], who="ana", answer="dome")  # a change of her own
+    held = send(client, build_id, "ana", kind="name", camera=cams[1].camera_id,
+                answer="Kevin Durand")["uuid"]  # fmt: skip
+    assert statuses(pg_dsn, [held]) == {held: "undone"}
+    [n] = items(client, "name")
+    assert n["uuid"] == held and n["group"] == "request" and n["dismiss"] is None
+    assert n["facts"] == {"name": "Kevin Durand", "held": True, "source": "rename"}
+    assert items(client, "queue") == []  # not the old queue's
+    ok(post(client, "name", {"uuid": held, "decision": "keep"}))
+    assert statuses(pg_dsn, [held]) == {held: "published"}
+    assert effective(pg_dsn, cams[1].camera_id)["name"]["value"] == "Kevin Durand"
+    assert items(client, "name") == []  # kept: its alert dismissed
+    assert post(client, "name", {"uuid": held, "decision": "keep"}).status_code == 200  # published
+    [(seq, _, _, detail)] = log(pg_dsn, "name")[:1]
+    assert detail["from"] == "held" and detail["dismissed"]
+    ok(post(client, "reverse", {"seqs": [seq]}))  # a kept one undone again
+    assert statuses(pg_dsn, [held]) == {held: "undone"}
+    # The name written with an add: the add published with its drawn name, the name held.
+    lon, lat = live.to_lonlat(*around(cams[2], 40, 40))
+    add = send(client, build_id, "ana", kind="add", lon=lon, lat=lat, placement="free",
+               name="Kevin Martin")  # fmt: skip
+    assert add["status"] == "published" and add["name_held"]
+    added = participation.added_id(add["uuid"])
+    [n] = [i for i in items(client, "name") if i["camera"] == added]
+    assert n["facts"] == {"name": "Kevin Martin", "held": True, "source": "add"}
+    ok(post(client, "name", {"uuid": n["uuid"], "decision": "refuse"}))
+    assert statuses(pg_dsn, [n["uuid"]]) == {n["uuid"]: "undone"}
+    assert effective(pg_dsn, added)["name"]["value"] != "Kevin Martin"
+    assert [i for i in items(client, "name") if i["camera"] == added] == []
+    assert post(client, "name", {"uuid": n["uuid"], "decision": "keep"}).status_code == 409
+    [(seq, *_)] = log(pg_dsn, "name")[-1:]
+    ok(post(client, "reverse", {"seqs": [seq]}))  # a refused one put back: published
+    assert effective(pg_dsn, added)["name"]["value"] == "Kevin Martin"
+    # The switch off: published at once, flagged as a published name.
+    threshold(pg_dsn, "names_hold", 0)
+    seed(pg_dsn, "shape", cams[3], who="ana", answer="dome")
+    sent = send(client, build_id, "ana", kind="name", camera=cams[3].camera_id,
+                answer="Kevin Petit")  # fmt: skip
+    assert sent["status"] == "published"
+    [n] = [i for i in items(client, "name") if i["uuid"] == sent["uuid"]]
+    assert n["facts"]["held"] is False and n["group"] == "alert" and n["dismiss"]
 
 
 def test_every_pending_row_of_the_old_queue_is_reachable(client, cams, pg_dsn):
@@ -614,7 +643,9 @@ def test_accounts_list_and_detail(client, cams, pg_dsn):
         4,
         1,
     )
-    assert z["on_site_pct"] == pct(5, 6) and z["since"] and z["points"] == 0
+    assert z["on_site_pct"] == pct(5, 6) and z["since"]
+    with psycopg.connect(pg_dsn) as conn:  # the game's score (rows seeded without points:
+        assert z["points"] == game.score(conn, acc("zigzag")) > 0  # the old scale's)
     assert rows["nox"]["arrived_today"] and rows["nox"]["watched"] and not z["watched"]
     assert got["accounts"][0]["pseudonym"] == "zigzag"  # the most changes first
     every = ok(client.get("/api/review/suivi/accounts", params={"scope": "all", "q": "OL"},

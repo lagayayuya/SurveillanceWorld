@@ -50,7 +50,7 @@ from fastapi import Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, leaderboard, lifecycle, live, state
+from lacarte.api import game, lifecycle, live, state
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu import names as jeu_names
 
@@ -389,14 +389,15 @@ def duplicates(conn, th: dict, gone: dict) -> list[dict]:
 
 def flagged_names(conn, gone: dict) -> list[dict]:
     """« Nom retenu »: a camera's current name — its latest published `name`, else its
-    published add's — or a name held for the team (a pending `name`, the game's when the
-    « noms » switch is on), flagged as maybe a person's."""
+    published add's — or a name held for the team (game.HELD_WAITING: a `name` row received
+    undone while the « noms » switch is on, a rename's or an add's), flagged as maybe a
+    person's."""
     rows = conn.execute(
         f"SELECT c.uuid::text, c.camera_id, c.kind, c.status,"
         " CASE WHEN c.kind = 'name' THEN c.answer ELSE c.payload->>'name' END,"
-        f" coalesce(c.published_on, {SEEN}), {ACCOUNT_COLS}"
+        f" coalesce(c.published_on, {SEEN}), c.payload->>'origin', {ACCOUNT_COLS}"
         " FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id"
-        " WHERE ((c.kind = 'name' AND c.status = 'pending')"
+        f" WHERE (({game.HELD_WAITING})"
         "  OR (c.kind = 'name' AND c.status = 'published' AND NOT EXISTS (SELECT FROM"
         "      contributions l WHERE l.camera_id = c.camera_id AND l.kind = 'name'"
         "      AND l.status = 'published' AND l.published_seq > c.published_seq))"
@@ -406,15 +407,15 @@ def flagged_names(conn, gone: dict) -> list[dict]:
         " AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)"
     ).fetchall()  # fmt: skip
     out = []
-    for uid, cam, kind, status, text, day, *acc in rows:
+    for uid, cam, kind, status, text, day, origin, *acc in rows:
         if not text or not jeu_names.maybe_person(text):
             continue
         if status == "published" and hidden(gone, "name", uid, day):
             continue
-        held = status == "pending"
+        held = status == "undone"
+        source = "add" if kind == "add" or origin == "add" else "rename"
         out.append(item("name", day, camera=cam, account=account_of(acc), key=f"name:{uid}",
-                        uuid=uid, facts={"name": text, "held": held,
-                                         "source": "add" if kind == "add" else "rename"},
+                        uuid=uid, facts={"name": text, "held": held, "source": source},
                         dismiss=None if held else dismiss_key("name", uid, day)))  # fmt: skip
     return out
 
@@ -730,18 +731,9 @@ def group_uuids(conn, key: tuple, status: str) -> list[str]:
 
 
 def points_of(conn, account_ids: list[str]) -> dict[str, int]:
-    """The accounts' points: the game's score (lacarte.api.game.score, when the game's lot
-    provides it: an integer, or a dict with `total`), else the old scale's accepted points
-    (lacarte.api.leaderboard, every period), computed once for all."""
-    score = getattr(game, "score", None)
-    if score is not None:
-        out = {}
-        for a in account_ids:
-            v = score(conn, a)
-            out[a] = v if isinstance(v, int) else int((v or {}).get("total", 0))
-        return out
-    totals = leaderboard.totals(leaderboard.awards(leaderboard.load(conn)), "all", "total")
-    return {a: totals.get(a, 0) for a in account_ids}
+    """The accounts' points: the game's score (lacarte.api.game.score: legacy points on the
+    old scale and counted new ones)."""
+    return {a: game.score(conn, a) for a in account_ids}
 
 
 ACCOUNTS_SQL = f"""
@@ -959,6 +951,13 @@ def reverse(conn, api: ModuleType, who, seqs: list[int]) -> dict:
         elif action == "name":
             if d.get("inserted"):
                 changed["undone"] += undo_rows(conn, who, [d["inserted"]], "team")
+            elif d.get("from") == "held" and d.get("decision") == "keep":
+                # A held name kept: undone again (why alert), the camera's previous name.
+                changed["undone"] += undo_rows(conn, who, [d["uuid"]], "alert")
+            elif d.get("from") == "held":
+                # A held name refused: its refusal is an event, kept; put back, it is
+                # published (the team's change of mind), as a refused published name is.
+                changed["restored"] += sorted(lifecycle.restore(conn, who.id, [d["uuid"]], True))
             elif d.get("decision") == "refuse" and d.get("from") == "published":
                 changed["restored"] += sorted(lifecycle.restore(conn, who.id, [d["uuid"]], True))
             elif d.get("decision") == "refuse":
@@ -1244,30 +1243,33 @@ def install(api: ModuleType) -> None:
 
     @r.post("/api/review/suivi/name")
     def suivi_name(body: NameIn, who: Staff):
-        """« Refuser » / « laisser » a name: a held name published or refused; a published
-        `name` undone (why alert: the camera's previous name comes back) or kept (its alert
-        dismissed); an add's name replaced by the camera's drawn name (team_name) or kept.
-        409 not_a_name."""
+        """« Refuser » / « laisser » a name: a held name (game.HELD_WAITING) kept — restored,
+        the camera bears it, its alert dismissed — or refused (game.decide_held: it stays
+        undone); a published `name` undone (why alert: the camera's previous name comes
+        back) or kept (its alert dismissed); an add's name replaced by the camera's drawn
+        name (team_name) or kept. 409 not_a_name."""
         uid = api.v4(body.uuid)
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
             row = conn.execute(
-                "SELECT uuid::text, camera_id, kind, status, ST_X(geom), ST_Y(geom), build_id,"
-                f" coalesce(published_on, {SEEN.replace('c.', '')})"
-                " FROM contributions WHERE uuid = %s AND ((kind = 'name' AND status IN"
-                " ('pending', 'published')) OR (kind = 'add' AND status = 'published'"
-                " AND payload ? 'name'))", (uid,)).fetchone()  # fmt: skip
+                "SELECT c.uuid::text, c.camera_id, c.kind, c.status, ST_X(c.geom),"
+                f" ST_Y(c.geom), c.build_id, coalesce(c.published_on, {SEEN})"
+                " FROM contributions c WHERE c.uuid = %s AND ((c.kind = 'name' AND c.status ="
+                f" 'published') OR ({game.HELD_WAITING}) OR (c.kind = 'add'"
+                " AND c.status = 'published' AND c.payload ? 'name'))",
+                (uid,)).fetchone()  # fmt: skip
             if row is None:
                 api.fail(409, "not_a_name")
             _, cam, kind, status, x, y, build, day = row
             lifecycle.lock(conn, [cam])
             detail = {"camera": cam, "uuid": uid, "decision": body.decision,
-                      "from": "add" if kind == "add" else status}  # fmt: skip
-            if status == "pending":
-                to = "published" if body.decision == "keep" else "rejected"
-                lifecycle.decide_pending(conn, who.id, [(uid, cam, kind)], to)
-                if to == "published" and dismiss(conn, "name", uid, date.today()):
-                    detail["dismissed"] = date.today().isoformat()
+                      "from": "add" if kind == "add" else "held" if status == "undone"
+                      else status}  # fmt: skip
+            if status == "undone":  # held
+                keep = body.decision == "keep"
+                game.decide_held(conn, who.id, uid, keep)
+                if keep and dismiss(conn, "name", uid, day):
+                    detail["dismissed"] = day.isoformat()
             elif body.decision == "keep":
                 if dismiss(conn, "name", uid, day):
                     detail["dismissed"] = day.isoformat()
