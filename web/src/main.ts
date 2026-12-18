@@ -31,6 +31,7 @@ import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus"
 import { installGestures } from "./gestures";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
+import { attachLive } from "./go/livelayers";
 import { is3d, setMap3d } from "./go/map3d";
 import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
@@ -222,6 +223,9 @@ const map = new MlMap({
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 map.once("load", endFirstLoad);
+// The living layer (go/livelayers.ts): what contributions published since the build changed,
+// drawn over the tiles (their camera masked), from the proposals' zoom.
+const live = attachLive(map, meta.participation?.proposals_min_zoom ?? 13);
 // Zoomed out, the region stays whole and in the middle (bounds.ts): the lowest zoom fits it
 // to the screen, and a view taken outside it comes back once the gesture is over.
 if (meta.bounds) {
@@ -1033,9 +1037,7 @@ const showCamera = (f: MapGeoJSONFeature, how: string) => {
 /** A camera's sheet by id: the map's camera (its tile loaded), else an add no build has
  * applied yet (phase "Ajouter"). False when neither is found. */
 const openById = async (id: string, how: string): Promise<boolean> => {
-  const f = map
-    .querySourceFeatures("detail", { sourceLayer: "cameras" })
-    .find((c) => c.properties.id === id);
+  const f = live.find(id);
   if (f) {
     openCamera(f as MapGeoJSONFeature, how);
     return true;
@@ -1074,9 +1076,8 @@ const openArea = (p: AreaProps, how: string) => {
 const showCameraLink = (id: string): Promise<boolean> =>
   new Promise((done) => {
     const tryOpen = () => {
-      const f = map
-        .querySourceFeatures("detail", { sourceLayer: "cameras" })
-        .find((c) => c.properties.id === id);
+      // A tiles' camera may have moved or gone: the living layer's answer first.
+      const f = live.busy() ? null : live.find(id);
       if (!f) return false;
       showCamera(f as MapGeoJSONFeature, "link");
       return true;
@@ -1182,7 +1183,9 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
     fitField();
     return;
   }
-  const f = nearest(map.queryRenderedFeatures([point.x, point.y], { layers: ["camera-hit"] }));
+  const f = nearest(
+    map.queryRenderedFeatures([point.x, point.y], { layers: live.withTwins(["camera-hit"]) }),
+  );
   // A pending add's pale pictogram (phase "Ajouter"), when nearer than any camera: it may
   // stand a few metres from one (the duplicates list let it). Its target as large as a
   // camera's (PROPOSAL_HIT), once the proposals' layers are in.
@@ -1732,6 +1735,7 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
     session,
     onSession,
     call,
+    live,
     legacy,
   };
   const view = await mod.mount(host.el, m.params, ctx);

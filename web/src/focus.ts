@@ -1,6 +1,7 @@
 // Focus mode: where each level's reach is written on the focused camera's outlines.
 import type { FeatureCollection, Point } from "geojson";
 import { LngLatBounds, type Map as MlMap } from "maplibre-gl";
+import { cameraBands } from "./go/livelayers";
 
 /** The focused camera: feature id, compact number, position, and what the filters test. */
 export type Focus = {
@@ -70,10 +71,11 @@ export function reachLabelPoints(
   const ky = 110540;
   type Vertex = { lon: number; lat: number; d: number; off: number };
   const byLevel = new Map<number, { r: number; vertices: Vertex[] }>();
-  const bands = map.querySourceFeatures("detail", {
-    sourceLayer: "bands",
-    filter: ["all", ["==", ["get", "i"], f.id], ["==", ["get", "b"], est]],
-  });
+  const bands = cameraBands(map, f.id, [
+    "all",
+    ["==", ["get", "i"], f.id],
+    ["==", ["get", "b"], est],
+  ]);
   for (const band of bands) {
     const lv = Number(band.properties.lv);
     const entry = byLevel.get(lv) ?? { r: Number(band.properties.r), vertices: [] };
@@ -140,15 +142,12 @@ export function fieldBounds(
       .extend([lng + w * mLng, lat + s0 * mLat])
       .extend([lng + e * mLng, lat + n * mLat]);
   }
-  const bands = map.querySourceFeatures("detail", {
-    sourceLayer: "bands",
-    filter: [
-      "all",
-      ["==", ["get", "i"], f.id],
-      ["==", ["get", "b"], est],
-      ["==", ["get", "lv"], 1],
-    ],
-  });
+  const bands = cameraBands(map, f.id, [
+    "all",
+    ["==", ["get", "i"], f.id],
+    ["==", ["get", "b"], est],
+    ["==", ["get", "lv"], 1],
+  ]);
   for (const band of bands) {
     const g = band.geometry;
     const rings =
@@ -162,10 +161,7 @@ export function fieldBounds(
  * the farthest drawn point): reach[est][lv - 1], NaN when the band is absent. */
 export function cameraReaches(map: MlMap, id: number, estimates: number): number[][] {
   const out = Array.from({ length: estimates }, () => [Number.NaN, Number.NaN, Number.NaN]);
-  for (const band of map.querySourceFeatures("detail", {
-    sourceLayer: "bands",
-    filter: ["==", ["get", "i"], id],
-  })) {
+  for (const band of cameraBands(map, id, ["==", ["get", "i"], id])) {
     const b = Number(band.properties.b);
     const lv = Number(band.properties.lv);
     if (out[b] && lv >= 1 && lv <= 3) out[b][lv - 1] = Number(band.properties.r);

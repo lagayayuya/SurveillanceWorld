@@ -13,6 +13,7 @@ import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import type { Session } from "../account/session.ts";
 import type { SiteConfig } from "../config.ts";
 import type { Meta } from "../filters.ts";
+import type { LiveApi } from "./livelayers.ts";
 import type { GoOptions, Params, Resolver, RouteMatch } from "./router.ts";
 import type { Host } from "./shell.ts";
 
@@ -46,6 +47,10 @@ export type Ctx = {
   onSession(listener: (s: Session) => void): () => void;
   /** The API (participate/api.ts call: JSON, credentials, ApiError). */
   call: <T>(method: string, path: string, body?: unknown) => Promise<T>;
+  /** The living layer (go/livelayers.ts): what contributions published since the build changed
+   * on the map — `refresh()` after a send, an undo, a « Rétablir »; a camera's feature as drawn
+   * (`cameraFeature`), how it differs from the tiles' (`liveState`), its changes (`on`). */
+  live: LiveApi;
 };
 
 /** Where a screen is drawn (go/shell.ts):
