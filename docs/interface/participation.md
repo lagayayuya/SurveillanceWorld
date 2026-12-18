@@ -294,6 +294,60 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   when made, otherwise nothing and the views draw an empty shield. Linked by
   `web/scripts/fetch-assets.sh`, copied by the gate's `put_data`.
 
+### Communes, départements and the search: the API (2026-12-18)
+
+`lacarte.api.areas`; read by everyone, signed in or not, `no-store`; ids in the query
+string. An area is `insee=` (a unit of the game tables; Paris 75056, Lyon 69123, Marseille
+13055 fold their arrondissements, an arrondissement's code gives just it) or `dep=`; not
+exactly one, or a malformed code: 422 `area`; unknown to the served tables, or no tables
+for the served build: 404 `unknown_area`. Its cameras: the build's by their unit in the
+tables, the published adds by the commune written at publish. Every row is the camera's
+effective state (`lacarte.api.state`, computed in bulk): name, kind and « relevés » n/6 as
+`GET /api/camera` says them; never a hidden camera, a removed one, an undone add, a uuid,
+a time of day, nor an author who does not sign.
+
+- `GET /api/area/cameras?insee=|dep=&kind=&sort=recent|rare|empty&page=`: `area`
+  {insee, dep, units}, `total` and `counts` by kind (the whole area), `kind`, `sort`,
+  `matched` (the rows `kind` keeps), `page` (0-based), `per_page` 8, `rows` {camera, name,
+  kind, surveyed {n, of}, street, position [lon, lat], day (the day of the latest published
+  change, by a non-test account; null when none), rarity {step, multiplier_pct} | null,
+  added}. `recent`: latest change first, then the OSM element's recency (never shown),
+  then the id; `rare`: rarest step first; `empty`: fewest lines surveyed first. 422
+  `sort`, `kind` (not a kind of the tables). `todo` (« à faire ici »): {total, rows: 3 at
+  most, highest points first, then rarest, then id}, each row as above without day, rarity
+  and added, with `task` — `complete` for a nearly empty camera (n/6 at most
+  `NEARLY_EMPTY_MAX`, 2), else `still_there` for a public camera no published or accepted
+  on-site row confirms — and `points`, what the task pays now (the game's: « toujours
+  là » times the rarity; or every empty line's points).
+- `GET /api/area/history?insee=|dep=&before=YYYY-MM-DD`: `area`, `history` newest first,
+  `next`. The camera history's entries (`what`: moved, added, named, shape, direction,
+  operator, height, tilt, seen, removed, undone, restored, kept; `status` published, undone
+  or accepted; the same rows: never pending, rejected but a kept deletion, withdrawn, held,
+  nor a test account's), each with `day`, `by` (the pseudonym only if its author signs,
+  else null), `camera` {camera, name, position: null once removed or undone}, `count` 1;
+  `prior` and `value` for named, shape, operator (its class), height, tilt, direction;
+  `on_site`. A signed author's entries of one day, one `what` and one status on several
+  cameras are one entry: `count`, `cameras` [{camera, position}]. Anonymous rows are never
+  grouped: nothing links two of them to one author. The OSM facts close each month:
+  {month, what: osm, count} (the area's build cameras whose element was last edited then),
+  sorted at the month's first day. About 20 entries a page, a day never split; `before`
+  keeps what is strictly older, `next` is the next page's `before` (null at the end). 422
+  `before` when not a date.
+- `GET /api/search?q=&limit=` (`limit` per group, 4 by default, 20 at most): `communes`,
+  `cameras`, `places`, each {total, rows}; q folded (case, accents, punctuation as spaces),
+  under 2 characters nothing. Rows: the name starts with q, then a word of it does, then q
+  is inside; `match` [start, end) in the original name. Communes: every unit and city of
+  the tables {insee, name, dep, dep_name, population, cameras, parent} — `dep_name`,
+  `population` and `cameras` null (`jeu/places/` is the site's, not the API release's; the
+  browser reads them there). Cameras: by their name now (a drawn name, a published rename,
+  an add's), {camera, name, kind, street, insee, commune, position}; a renamed camera by
+  its new name only; not by its street. Places: a commune's street from the build
+  (`cameras.street`), {name, insee, commune, position (its cameras' centroid), cameras,
+  match},
+  without its hidden or removed cameras. The build cameras' drawn names and the streets
+  are indexed in memory once per served tables (France: about 0.7 s and 30 MB, a query a
+  few ms); no tables: nothing found.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Participation (lot 3.4)
