@@ -97,15 +97,28 @@ def client(live_mode, pg_loaded, pg_dsn, tmp_path_factory):
     gametables.forget()
 
 
+HIDDEN: list[str] = []  # the cameras a test hid (hide()), shown again after it
+TEST_ACCOUNT = "artest"  # a test account of this module's own (accounts.test)
+
+
+def hide(pg_dsn, cam_id):
+    HIDDEN.append(cam_id)
+    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (cam_id,))
+
+
 @pytest.fixture(autouse=True)
 def fresh(pg_dsn, client):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions, live_fields CASCADE")
-        conn.execute("DELETE FROM hidden_cameras")
         conn.execute("UPDATE accounts SET daily_limit = NULL, history_pseudonym = false,"
                      " created_on = NULL")  # fmt: skip
         client.by = write_tables(client.jeu, conn)
     api.limits.hits.clear()
+    yield
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("DELETE FROM hidden_cameras WHERE camera_id = ANY(%s)", (HIDDEN,))
+        conn.execute("DELETE FROM accounts WHERE pseudonym = %s", (TEST_ACCOUNT,))
+    HIDDEN.clear()
 
 
 @pytest.fixture(scope="module")
@@ -298,7 +311,7 @@ def test_removed_hidden_and_undone_adds_are_out(client, build_id, pg_dsn):
     gone, hidden = unit[3], unit[4]
     ana = sessions.account_id("ana", pg_dsn)
     legacy(pg_dsn, gone, ana, answer="not_found", status="published", published=True)
-    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (hidden,))
+    hide(pg_dsn, hidden)
     uid, undone = add(client, build_id, unit[5], pg_dsn)
     r = client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
     assert r.status_code == 200, r.text
@@ -314,16 +327,7 @@ def test_removed_hidden_and_undone_adds_are_out(client, build_id, pg_dsn):
     assert hidden not in json.dumps(search(client, name, limit=20))
 
 
-def test_todo_public_unseen_or_nearly_empty_with_the_game_s_points(client, build_id, pg_dsn):
-    with psycopg.connect(pg_dsn) as conn:
-        public = [
-            r[0]
-            for r in conn.execute(
-                "SELECT camera_id FROM cameras WHERE camera_id = ANY(%s)"
-                " AND operator_class = 'public'",
-                (client.by["99101"] + client.by["99102"],),
-            )
-        ]
+def test_todo_public_unseen_or_nearly_empty_with_the_game_s_points(client):
     body = cams(client, insee="99100")
     todo = body["todo"]
     assert todo["total"] > 0 and len(todo["rows"]) == min(3, todo["total"])
@@ -340,13 +344,54 @@ def test_todo_public_unseen_or_nearly_empty_with_the_game_s_points(client, build
         else:
             assert s["lines"]["owner"]["value"] == "public"
             assert row["points"] == points.still_there_points(step)
-    # A public camera seen on site (a legacy sighting, accepted) is no longer « à vérifier ».
-    unseen = [r["camera"] for r in todo["rows"] if r["task"] == "still_there"]
-    if public and unseen:
-        legacy(pg_dsn, unseen[0], sessions.account_id("bob", pg_dsn))
-        after = cams(client, insee="99100")["todo"]
-        assert after["total"] == todo["total"] - 1
-        assert unseen[0] not in [r["camera"] for r in after["rows"]]
+
+
+def every_row(client, **params):
+    rows, page = [], 0
+    while True:
+        got = cams(client, **params, page=page)["rows"]
+        if not got:
+            return rows
+        rows += got
+        page += 1
+
+
+def test_still_there_until_someone_saw_it_on_site(client, build_id, pg_dsn):
+    """Two cameras past « presque vide », made public by an answer sent from afar: each one
+    « toujours là ? » until a sighting on site (published, or a legacy one accepted); a
+    sighting from afar changes nothing."""
+    full = [r["camera"] for r in every_row(client, insee="99101") if r["surveyed"]["n"] >= 3]
+    assert len(full) >= 2
+    a, b = full[:2]
+    start = cams(client, insee="99101")["todo"]["total"]
+    made = 0
+    for cam in (a, b):
+        if sheet(client, cam)["lines"]["owner"]["value"] != "public":
+            send(client, cam, build_id, "operator", who="bob", answer="public", on_site=False)
+            made += 1
+    total = cams(client, insee="99101")["todo"]["total"]
+    assert total == start + made
+    send(client, a, build_id, "verify", who="ana", answer="present", on_site=False)
+    assert cams(client, insee="99101")["todo"]["total"] == total
+    send(client, a, build_id, "verify", who="eve", answer="present")
+    assert cams(client, insee="99101")["todo"]["total"] == total - 1
+    legacy(pg_dsn, b, sessions.account_id("bob", pg_dsn))  # accepted, on site
+    assert cams(client, insee="99101")["todo"]["total"] == total - 2
+
+
+def test_rare_and_recent_orders(client, pg_dsn):
+    ranks = {s["step"]: i for i, s in enumerate(rules.game()["rarity"]["steps"]["values"])}
+    rare = [ranks[r["rarity"]["step"]] for r in every_row(client, insee="99100", sort="rare")]
+    assert rare == sorted(rare, reverse=True) and len(set(rare)) > 1
+    recent = every_row(client, insee="99100")
+    with psycopg.connect(pg_dsn) as conn:
+        osm = dict(conn.execute(
+            "SELECT camera_id, osm_timestamp FROM cameras WHERE camera_id = ANY(%s)",
+            ([r["camera"] for r in recent],)).fetchall())  # fmt: skip
+    keys = [(osm[r["camera"]].timestamp(), r["camera"]) for r in recent]
+    assert all(r["day"] is None for r in recent)
+    # Newest OSM edit first (never shown), then the id.
+    assert keys == sorted(keys, key=lambda k: (-k[0], k[1]))
 
 
 # --- route 2 -----------------------------------------------------------------------------
@@ -398,11 +443,11 @@ def test_history_undone_add_removed_camera_test_account_and_hidden(client, build
                        headers=headers()).status_code == 200  # fmt: skip
     ana = sessions.account_id("ana", pg_dsn)
     legacy(pg_dsn, unit[1], ana, answer="not_found", status="published", published=True)
-    tess = sessions.account_id("tess", pg_dsn)
-    sql(pg_dsn, "UPDATE accounts SET test = true WHERE id = %s", (tess,))
-    legacy(pg_dsn, unit[2], tess)
+    tester = sessions.account_id(TEST_ACCOUNT, pg_dsn)
+    sql(pg_dsn, "UPDATE accounts SET test = true WHERE id = %s", (tester,))
+    legacy(pg_dsn, unit[2], tester)
     legacy(pg_dsn, unit[3], ana)
-    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (unit[3],))
+    hide(pg_dsn, unit[3])
     body = hist(client, insee="99100")
     entries = [e for e in body["history"] if "camera" in e]
     by_cam = {}
@@ -546,7 +591,7 @@ def test_search_places_are_streets_of_a_commune(client, pg_dsn):
     assert set(place) == {"name", "insee", "commune", "position", "cameras", "match"}
     assert place["cameras"] == len(ids) and place["commune"] == UNITS["98001"]
     assert place["match"] == [0, len(street)] and len(place["position"]) == 2
-    sql(pg_dsn, "INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (ids[0],))
+    hide(pg_dsn, ids[0])
     got = [p for p in search(client, street, limit=20)["places"]["rows"]
            if p["insee"] == "98001" and p["name"] == street]  # fmt: skip
     assert (got[0]["cameras"] if got else 0) == len(ids) - 1
