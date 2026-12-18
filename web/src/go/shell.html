@@ -1,6 +1,6 @@
 <div class="osd3" role="banner" data-go="shell.bar" data-go-obstacle="">
 <a class="brand" href="/" aria-label="{{t.home}}" onclick="{{home}}" data-go="shell.home">
-<span class="lgo" aria-hidden="true"><img src="{{logo.on}}" width="20" height="26" alt=""><img class="off" src="{{logo.off}}" width="20" height="26" alt=""></span>{{name.first}}<b>{{name.last}}</b>
+<span class="lgo" aria-hidden="true"><img src="{{logo.on}}" width="20" height="26" alt=""><img class="off" src="{{logo.off}}" width="20" height="26" alt=""></span>{{name.first}} <b>{{name.last}}</b>
 </a>
 <span class="r3">
 <button class="ib" type="button" aria-label="{{t.search}}" aria-disabled="{{searchOff}}" onclick="{{search}}" data-go="shell.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5.5 5.5"></path></svg></button>
@@ -26,7 +26,7 @@
 <button class="{{map3dClass}}" type="button" aria-pressed="{{map3d}}" onclick="{{toggle3d}}" data-go="shell.3d">3D</button>
 </div>
 <div class="madd" id="fabs" data-go="shell.madd" data-go-obstacle="" data-dc-keep=""></div>
-<p class="attr" data-go="shell.attribution" data-go-obstacle="">{{attribution}} · <a href="{{legalHref}}" onclick="{{legal}}">{{t.legal}}</a></p>
+<p class="attr" data-go="shell.attribution" data-go-obstacle="">{{attribution}}<span class="attr-legal"> · <a href="{{legalHref}}" onclick="{{legal}}">{{t.legal}}</a></span></p>
 <section class="feed legb" aria-label="{{t.legend}}" hidden="{{legendHidden}}" data-go="shell.legend" data-go-obstacle="">
 <i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i>
 <div class="fh"><span data-go="shell.legend-title">{{legendTitle}}</span><span class="seg sm" role="group" aria-label="{{t.hypothesis}}"><sc-for list="{{estimates}}" as="e"><button class="{{e.cls}}" type="button" aria-pressed="{{e.on}}" onclick="{{e.pick}}" data-go="shell.estimate">{{e.label}}</button></sc-for></span></div>

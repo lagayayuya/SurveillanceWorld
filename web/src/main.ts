@@ -389,7 +389,16 @@ const shell = new Shell(
   }),
 );
 shell.onDismiss = () => void router.close();
-router.onChange(() => shell.update());
+router.onChange((m) => {
+  shell.update();
+  if (m) shell.root.dataset.route = m.name;
+  else delete shell.root.dataset.route;
+});
+// The machine's right edge, for the legend's frame beside it while it is open (go/shell.css).
+new ResizeObserver(() => {
+  const r = byId("filters").getBoundingClientRect();
+  shell.root.style.setProperty("--legacy-filters-r", `${Math.round(r.right)}px`);
+}).observe(byId("filters"));
 const fabLocate = document.createElement("button");
 fabLocate.id = "fab-locate";
 fabLocate.className = "fab";
@@ -751,6 +760,15 @@ const fitField = () => {
  * visible height changing under Safari's toolbars) — a second framing while the first ran
  * made the map leave and come back (DECISIONS 2026-10-18). */
 let settle: "fit" | "reveal" = "reveal";
+// The old sheet's size, for the shell's controls and credit beside or above it (go/shell.css).
+new ResizeObserver(() => {
+  const r = sheet.getBoundingClientRect();
+  shell.root.style.setProperty("--legacy-sheet-w", `${Math.round(r.width)}px`);
+  shell.root.style.setProperty(
+    "--legacy-sheet-h",
+    `${Math.max(0, Math.round(innerHeight - r.top))}px`,
+  );
+}).observe(sheet);
 const sheetPanel = new BottomSheet(
   sheet,
   (state) => {
@@ -759,7 +777,8 @@ const sheetPanel = new BottomSheet(
     if (!fit) revealCamera();
     else if (state === "half" || !isPhone()) fitField();
   },
-  () => shell.barBottom(),
+  // Under the top bar; on a wide screen with room for the punk paper's title, which overhangs it.
+  () => shell.barBottom() + (isPhone() ? 0 : 36),
 );
 /** A tapped camera (DECISIONS 2026-10-18): the map moves only when the camera's tap target
  * lies outside the part the panels leave free (under the sheet, the bar, a side panel), and

@@ -90,6 +90,35 @@
   font-size: 15px;
 }
 
+/* style.css's rules for the punk page's #fabs, #fab-filters and .fab: the shell's own ids
+   carry them on (the participation's « + ajouter » lands in #fabs, main.ts reads the ids), the
+   shell's rules above them by its root's id. */
+#go #fab-filters {
+  display: inline-flex;
+}
+/* The old screens under the shell (go/legacy/): punk's Standard / Prudent pastilles give way
+   to the legend frame's switch; the controls and the credit stand beside the old sheet (its
+   size: main.ts, --legacy-sheet-w / -h on the shell's root). */
+:root[data-ui="go"] #estimate {
+  display: none !important;
+}
+body[data-sheet] .go-shell .mctl,
+body[data-sheet] #go.go-shell .madd {
+  right: calc(var(--legacy-sheet-w, 0px) + 24px);
+}
+body[data-sheet] .go-shell .attr {
+  right: var(--legacy-sheet-w, 0px);
+}
+/* The machine open (?filtres): the legend's frame beside it, not over it. */
+.go-shell[data-route="filtres"] .feed.legb {
+  left: calc(var(--legacy-filters-r, 0px) + 24px);
+}
+
+/* « ⋯ » on a phone only (the boards' desktop bar has none). */
+.go-shell .mn9 {
+  display: none;
+}
+
 /* The phone's menu (« ⋯ »): no board draws it open; the kit's frame (.feed, its corners) and
    its buttons (.bk), one per line, under the bar at the right. */
 .go-shell .go-menu {
@@ -141,7 +170,7 @@
   background: var(--action);
   color: var(--on-action);
 }
-.go-shell .madd {
+#go.go-shell .madd {
   position: absolute;
   right: 24px;
   bottom: 40px;
@@ -152,13 +181,16 @@
   align-items: stretch;
 }
 .go-shell[data-panel] .mctl,
-.go-shell[data-panel] .madd {
+#go.go-shell[data-panel] .madd {
   right: 524px;
 }
 /* « + ajouter » is the participation's own button (participate/index.ts #fab-add), drawn as
    the board's primary .bk until the camera's lot redraws the add. */
-.go-shell .madd > button {
+#go.go-shell .madd > button {
   display: inline-flex;
+  min-width: 0;
+  border-radius: 0;
+  box-shadow: none;
   align-items: center;
   justify-content: center;
   min-height: 42px;
@@ -171,14 +203,14 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-.go-shell .madd > #fab-add {
+#go.go-shell .madd > #fab-add {
   background: var(--action);
   color: var(--on-action);
 }
-.go-shell .madd > button[hidden] {
+#go.go-shell .madd > button[hidden] {
   display: none;
 }
-.go-shell .madd > button[aria-disabled="true"] {
+#go.go-shell .madd > button[aria-disabled="true"] {
   border-style: dashed;
   background: var(--field);
   color: var(--text-2);
@@ -314,6 +346,21 @@
   .go-shell.go.v3 {
     --go-bar-h: 48px;
   }
+  body[data-sheet] .go-shell.go .mctl {
+    right: 12px;
+  }
+  body[data-sheet] #go.go-shell.go .madd {
+    display: none;
+  }
+  body[data-sheet] .go-shell.go .attr {
+    right: 0;
+    bottom: var(--legacy-sheet-h, 0px);
+  }
+  .go-shell.go .mn9 {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
   .go-shell.go .brand {
     min-height: 44px !important;
     display: inline-flex !important;
@@ -326,7 +373,7 @@
   }
   .go-shell.go .bk,
   .go-shell.go .seg button,
-  .go-shell.go .madd > button {
+  #go.go-shell.go .madd > button {
     min-height: 44px !important;
   }
   /* G-Fiche-tel: the « 3D » alone at the right under the bar; the phone pinches to zoom. */
@@ -344,19 +391,23 @@
   .go-shell.go .mctl > button:not([data-go="shell.3d"]) {
     display: none;
   }
-  .go-shell.go .madd,
-  .go-shell.go[data-panel] .madd {
+  #go.go-shell.go .madd,
+  #go.go-shell.go[data-panel] .madd {
     right: auto;
     left: 12px;
     bottom: calc(var(--attr-h, 0px) + 12px);
   }
-  .go-shell.go[data-panel] .madd {
+  #go.go-shell.go[data-panel] .madd {
     display: none;
   }
   .go-shell.go .attr,
   .go-shell.go[data-panel] .attr {
     right: 0;
     white-space: normal;
+  }
+  /* The legal pages are in the « ⋯ » menu: no 16 px link to touch in the credit. */
+  .go-shell.go .attr-legal {
+    display: none;
   }
   /* The sheet (G-Fiche-tel section.sheet): at the bottom over a strip of map, its handle and
      ✕; its height bottomsheet.ts's (half at the opening, up as it is dragged). */
