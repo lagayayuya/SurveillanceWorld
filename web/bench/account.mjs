@@ -530,7 +530,7 @@ async function osmSmoke(o, press, errors) {
         const l = paper.querySelector('[data-go="chargement"]');
         window.__sheets.push(
           l
-            ? `${kind}:${l.getAttribute("role")}:${l.querySelector("text.lline")?.textContent.replace(/^>\s*/, "")}`
+            ? `${kind}:${l.getAttribute("role")}:${l.querySelector("text.lline:not(.pr)")?.textContent}`
             : kind,
         );
       }).observe(document, { childList: true, subtree: true });
@@ -804,7 +804,7 @@ async function osmSmoke(o, press, errors) {
       const l = document.querySelector('#sheet [data-go="chargement"]');
       return {
         role: l?.getAttribute("role"),
-        line: l?.querySelector("text.lline")?.textContent.replace(/^>\s*/, ""),
+        line: l?.querySelector("text.lline:not(.pr)")?.textContent,
         first: Boolean(document.getElementById("loading")),
         map: window.__map?.loaded() ?? false,
         visible: Boolean(l && l.getBoundingClientRect().height > 100),

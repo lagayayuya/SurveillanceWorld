@@ -177,9 +177,8 @@
   font-family: var(--ld-face);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  text-anchor: middle;
 }
-.go-ldg .lsv .lline .pr {
+.go-ldg .lsv .lline.pr {
   fill: var(--ld-text-2);
 }
 .go-ldg .lsv .cu {

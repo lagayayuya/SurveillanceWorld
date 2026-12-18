@@ -70,7 +70,9 @@
   const r1 = (v) => Math.round(v * 10) / 10;
 
   /** The drawing, one SVG of W × H. */
-  const drawing = (L, mode, word, lineText, id) => {
+  // `fit`: drawn before VT323 is there (a first visit, the system's monospace, about 0.6 em a
+  // letter): each letter, and the line, held to the board's cells (VT323's own advance).
+  const drawing = (L, mode, word, lineText, id, fit) => {
     const svg = make("svg", {
       class: "lsv",
       viewBox: `0 0 ${r1(L.W)} ${r1(L.H)}`,
@@ -85,7 +87,8 @@
     make("stop", { offset: 0, class: "s0" }, grad);
     make("stop", { offset: 1, class: "s1" }, grad);
     const letter = (ch, x, y, attrs, parent) => {
-      const t = make("text", { x: r1(x), y: r1(y), "font-size": r1(L.F), ...attrs }, parent);
+      const cell = fit ? { textLength: r1(0.38 * L.F), lengthAdjust: "spacingAndGlyphs" } : {};
+      const t = make("text", { x: r1(x), y: r1(y), "font-size": r1(L.F), ...cell, ...attrs }, parent);
       t.textContent = ch;
       return t;
     };
@@ -142,12 +145,16 @@
       make("path", { d: d.replace(/\d+\.\d+/g, (v) => String(r1(Number(v)))), class: "vfl" }, svg);
     // The line under it, « > de la carte » and its block cursor.
     const size = L.line.size * 1.25;
-    const text = make("text", { class: "lline", x: r1(L.W / 2), y: r1(L.line.y + size * 0.74), "font-size": r1(size) }, svg);
-    const pr = make("tspan", { class: "pr" }, text);
+    // In cells of VT323's advance and the line's spacing, from the left: « > », a space, the words.
+    const cellW = 0.4104 * size + 0.1 * L.line.size;
+    const width = (lineText.length + 2) * cellW;
+    const lx = L.W / 2 - width / 2;
+    const ty = r1(L.line.y + size * 0.74);
+    const fitted = (n) => (fit ? { textLength: r1(n * cellW - 0.1 * L.line.size), lengthAdjust: "spacingAndGlyphs" } : {});
+    const pr = make("text", { class: "lline pr", x: r1(lx), y: ty, "font-size": r1(size), ...fitted(1) }, svg);
     pr.textContent = ">";
-    text.append(` ${lineText}`);
-    const chars = lineText.length + 2;
-    const width = chars * (0.4104 * size + 0.1 * L.line.size);
+    const text = make("text", { class: "lline", x: r1(lx + 2 * cellW), y: ty, "font-size": r1(size), ...fitted(lineText.length) }, svg);
+    text.textContent = lineText;
     make("rect", {
       class: "cu",
       x: r1(L.W / 2 + width / 2 + 0.3 * size),
@@ -182,7 +189,14 @@
     const H = first ? innerHeight : 640;
     const L = layout(W, H, first ? phone : true, word.length, bar);
     count += 1;
-    el.querySelector(".ldbody").append(drawing(L, el.dataset.mode, word, data[line], `ld${count}`));
+    // Its own face once the device has it (theme/fonts.ts): from the cache; a first visit
+    // keeps the fallback, not to slow the map, its letters held to their cells.
+    let fonts = false;
+    try {
+      fonts = localStorage.getItem("lacarte.fonts") === "1";
+    } catch {}
+    if (fonts) el.dataset.fonts = "";
+    el.querySelector(".ldbody").append(drawing(L, el.dataset.mode, word, data[line], `ld${count}`, !fonts));
     const brand = el.querySelector(".ldbar");
     if (first) {
       const name = data.name;
@@ -194,11 +208,6 @@
       imgs[0].src = `/logo/${tone}-allume.png`;
       imgs[1].src = `/logo/${tone}-eteint.png`;
     } else brand.remove();
-    // Its own faces once the device has them (theme/fonts.ts): from the cache; a first visit
-    // keeps the fallbacks, not to slow the map.
-    try {
-      if (localStorage.getItem("lacarte.fonts") === "1") el.dataset.fonts = "";
-    } catch {}
     // A live region says a change, not what it held when it appeared.
     setTimeout(() => {
       el.querySelector(".ldsr").textContent = said[line];

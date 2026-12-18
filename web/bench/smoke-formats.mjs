@@ -364,7 +364,7 @@ async function wayOut(page, cdp, name, paper) {
  * 1 (a pinch on « Conditions » zoomed Chromium's page to 2 before 2026-10-23). */
 async function overlays(browser, name, options) {
   const screens = [
-    ["welcome", `${APP}?mode=clair${HASH}`, "#welcome [role=dialog]", true],
+    ["welcome", `${APP}?mode=clair${HASH}`, '[data-go="accueil.dialog"]', true],
     ["legal page", `${APP}?mode=clair&page=conditions${HASH}`, "#legal [role=dialog]", false],
   ];
   for (const [what, url, paper, first] of screens) {

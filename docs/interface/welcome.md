@@ -4,6 +4,17 @@ The welcome panel, the points at send, loading, legal pages, the launch lot.
 
 ## In force
 
+### The welcome and « Chargement » of Surveillance Go (2026-12-18)
+
+- The welcome is the `accueil` route (`?accueil`) in the shell's modal host (`src/go/accueil/`):
+  shown once per device (`lacarte.welcome`), not over a return from OpenStreetMap; its search
+  goes to `?q=`, « autour de moi » to the shell's locate, « + ajouter une caméra » to the add,
+  « créer un compte » to `?compte=connexion`, « kesako ? » to `?projet`. It replaces 1.9's
+  panel, its poppers and its credit.
+- « Chargement »: one component (index.html's template, `public/carte-chargement.js`,
+  `go/chargement/chargement.css`): the first load and the account's sheet, as 1.9 and 1.10
+  say of its timing.
+
 ### 1.9 The welcome and the points at send (lot of 2026-10-11)
 
 - **Welcome panel** (board 28a of « Accueil Surveillance World »; the author's request of
@@ -216,46 +227,26 @@ point is written where it applies:
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 
-### Welcome (28a)
+### Welcome (V-Accueil)
 
-Board: 28a of `Accueil Surveillance World.dc.html` (the « fan-club », not 28b), its phone
-frame 390 × 820 and wide frame 1180 × 740, the poppers « derrière la fiche » (its default).
-The texts are 28a's but where they said what the product does not do (the author's request
-of 2026-10-11: each sentence checked against the code and DECISIONS).
+Boards V-Accueil (1440 × 900) and V-Accueil-tel (390 × 844), light and dark, ported as drawn
+(`src/go/accueil/`).
 
 | Mockup | Code | Reason |
 |---|---|---|
-| « REJOINS UNE COMMUNAUTÉ DE PASSIONÉ.E.S!!! » | « … DE PASSIONNÉ.E.S !!! » | the spelling (the author's request); the space before « !!! » as every French string of the catalogue |
-| « Tu es au bon endroit! Avec Surveillance World, ⏎ redécouvres ton quartier sous un nouveau jour et participes à l'aventure <3 » | « Tu aimes être surveillé en permanence ? Tu es au bon endroit ! Avec Surveillance World, redécouvre ton quartier sous un nouveau jour et rejoins l'aventure <3 », one paragraph | the owner's text of 2026-10-15; the forced line break fell mid-sentence on a phone |
-| « Rejoins une communauté de passionné.e.s !!! » | « The most magical place on Earth », with contributions open or closed | the owner's text of 2026-10-15 (it invites no one, so it stays when contributions are closed) |
-| The dark ticket in both modes | dark: 28a's inks; light: the same ticket on the paper (`--bg`), its text, rules and outlines in the ink, the light blue, pink and yellow labels as `--blue`, `--accent`, `--warn`, the first cut-out letter, the × and « Rues filmées » on the ink, « Voir la carte »'s shadow the ink | the owner's request of 2026-10-15 (a light version « avec les jetons du thème »); 28a's light blue, pink and yellow are 1.4 to 2.7:1 on paper (WCAG 1.4.3) |
-| No credit | « imaginé par lagayayuya » in the muted typewriter (13 px) above the legal pages' links | the owner's request of 2026-10-15 |
-| « Compléter » under « Participer » | « Corriger et compléter » | the punk sheet's one button « Modifier » corrects and completes; « Compléter » is no button any more (DECISIONS 2026-10-08, « « Modifier » replaces « Compléter », « Déplacer » and « Corriger »… ») |
-| « ✓ Uniquement en France, pour l'instant » | « ✓ En France métropolitaine, pour l'instant » | the map's region is metropolitan France, Corsica included (README, the build's region `france`): overseas comes later; the author's request (2026-10-22) |
-| « ✓ Rien n'est stocké, à part votre identifiant OpenStreetMap » | none | false: the pseudonym, the contributions, and the encrypted token of who publishes to OSM are stored (the author's request: no replacement sentence) |
-| « C'est une vraie carte ? — Oui. Chaque caméra vient d'OpenStreetMap… Nous calculons ce qu'elle filme… » | « Oui. Les caméras viennent d'OpenStreetMap, où des contributeurs les recensent depuis des années, et des ajouts relus ici. Pour chacune, nous calculons ce qu'elle peut filmer… » | an add accepted in the review is drawn without being in OSM (DECISIONS 2026-10-01, the « Ajouter » phase); the map says what a camera can film, by hypothesis (« Peut identifier jusqu'à… »), not what it films |
-| « Les trois niveaux de la norme IEC 62676-4 : … » | « Trois niveaux de la norme IEC 62676-4 : … » | the standard has four (DORI); the map draws three of them (DECISIONS 2026-09-27, « Observation levels follow IEC 62676-4 DORI… four stored, three drawn ») |
-| « Standard ou Prudent ? — Deux façons de compter. Standard ne garde que les caméras dont on connaît la direction ; Prudent les garde toutes. La part de rues filmées est donnée entre les deux. » | « Deux hypothèses sur la caméra. Standard : ce qu'une caméra ordinaire de ce type peut faire. Prudent : ce qu'une caméra récente et performante (4K, zoom) peut faire. La part des rues à portée, dans les fiches des communes, est comptée en prudent, toutes caméras comprises : c'est un maximum. » | Standard and Prudent are the map's two camera hypotheses (`estimate.*.sub`); the punk commune and département sheets show Y alone, a maximum (DECISIONS 2026-10-06, « Punk commune and département sheets show only Y… »; `areapunk.ts`), never a range |
-| « Toutes les caméras y sont ? — Non : seulement celles qui sont recensées dans OpenStreetMap. … » | « … seulement celles qui sont recensées dans OpenStreetMap ou ajoutées ici. … » | accepted adds are on the map (as above) |
-| « Avec un compte, ouvert par OpenStreetMap : vérifier qu'une caméra est toujours là, corriger sa position, compléter sa fiche, en ajouter une. Les contributions sont relues avant d'entrer sur la carte. » | « Avec un compte, ouvert avec OpenStreetMap : vérifier qu'une caméra est toujours là, corriger sa position ou sa fiche, en ajouter une. Les contributions sont relues avant de changer la carte. » | accounts are opened through OpenStreetMap only (password accounts exist, not offered); a pending contribution is already drawn as a proposal, it changes the map's own drawing once accepted and built |
-| « Et mes données à moi ? — … Si vous entrez avec OpenStreetMap, nous ne gardons que votre identifiant OSM ; rien n'est publié sur OSM. » | « … Si vous entrez avec OpenStreetMap, rien n'est publié sur OSM sans votre choix. » | the first half is false (as the guarantee above); publishing exists, by the person's choice (DECISIONS 2026-10-10, « Publishing to OSM (b): the person reviews and publishes herself… ») — the author's request |
-| WORLD's « L » in Bricolage Grotesque 700, its « O » Archivo at 125 % width | Archivo 800 at 100 % for both | no other face downloaded (CLAUDE.md, no third-party service; DECISIONS 2026-10-05, « Punk fonts, self-hosted latin subsets… »): the self-hosted Archivo spans 62 – 100 % |
-| The title on one line, beside the × (28a's phone frame lets WORLD slide under the ×) | on one line where it holds left of the × (a wide screen); on a phone WORLD goes on a second line under « SURVEILLANCE », never under the × | WCAG 2.5.8 (the × fully tappable) and 1.4.10 (reflow at 320 px): with the self-hosted faces, 28a's title is 17 px too wide for its own phone frame |
-| The labels as loose spans under their headings | a list per heading (the heading names it), the same look | WCAG 1.3.1 (a group's items read as a list) |
-| « Questions fréquentes » and its six questions, unfolding one at a time | not shown, in light and dark (the texts kept in the code, `FAQ_SHOWN`) | the owner's request of 2026-10-14 |
-| Closed, the « ? » pulses (28a's `cpulse`, a pink ring) | the « ? » still, its focus ring only, as the mode's and the account's squares | the owner's request of 2026-10-14 (DECISIONS 2026-10-14, the « ? » square) |
+| The count « 76 987 » | the cameras' count of the build's tables (`go/data.ts`), « non lu » without them | sample data on the boards is never text (the common brief) |
+| On a phone, the field's placeholder centred on two lines, about 14 px | one line at 16 px, cut with an ellipsis | phone inputs at 16 px at least (no zoom on focus); an input's placeholder cannot wrap |
+| The old welcome's credit line | none | the boards draw no credit; no person's name in the product |
 
-### Loading (2c)
+### Loading (G-Chargement)
 
-Board: 2c of `Chargement punk.dc.html` (maquette v5, the product owner's file, not in the
-repository), « Caméra mignonne · lettres de rançon », its rendered DOM and keyframes taken as
-is, two phone frames (390 × 780, light and dark), the `still` branch under reduced motion.
+Boards G-Chargement (1440 × 900) and G-Chargement-tel (390 × 844), light and dark; one SVG laid
+out by `public/carte-chargement.js` from the boards' measures (held by `tests/loading.test.ts`).
 
 | Mockup | Code | Reason |
 |---|---|---|
-| Ransom letters in Bricolage Grotesque and in Archivo wider than 100 % (1a's cut-outs) | Archivo at 100 % for those cut-outs; the other faces as drawn (Archivo 62 – 100 %, Special Elite, Georgia) | CLAUDE.md (no third-party runtime service); DECISIONS 2026-10-05 « Punk fonts, self-hosted latin subsets… » (Archivo cut to widths 62 – 100 %, no Bricolage), as the camera sheet's title and 28a's WORLD |
-| The faces from the first frame | the punk faces once the device has them (`lacarte.fonts`, theme/fonts.ts); on a first visit the letters in the system's fallbacks (« Arial Narrow », « Courier New ») | the screen shows before any script of the page has run (bench/loading-timeline.mjs: blank until 0.7 – 3.5 s on a slow phone profile); downloading the faces then would slow the map (theme/fonts.ts fetches them once the map is drawn on a first visit: their 94 KB would compete with the first tiles; DECISIONS 2026-10-05 « Punk fonts… ») |
-| Two phone frames, 390 × 780; the line « de la carte » only | the first load over the whole screen at every size, the drawing at the board's scale (0.85 under 600 px high, 0.62 under 480 px, so that it stays whole); the same component in the account's sheet on a return from OpenStreetMap, on the sheet's paper (no page of its own), at 0.68 in a wide screen's side sheet, whole in a phone's full sheet, 0.5 under 500 px high, its line « de votre compte » | the author's request of 2026-10-12, point 1 (one component for both uses, only the line under the word changing); the sheet keeps the account's frame on each screen (25a, 28a); WCAG 1.4.10 (nothing cut on a short screen) |
+| VT323 from the first frame | VT323 once the device has it (`lacarte.fonts`); a first visit on the system's monospace, each letter and the line held to VT323's cells | the screen shows before any script of the page has run; the face is fetched once the map is drawn, not to compete with the first tiles (theme/fonts.ts) |
+| One screen size per board | laid out for the screen it covers (the word's size bounded by the width and the height, the baseline at the boards' share of the height); in the account's sheet (a return from OpenStreetMap) the phone's layout without its bar, « de votre compte » | the author's request of 2026-10-12, point 1 (one component for both uses) |
 
 ### The launch lot (2026-10-13)
 

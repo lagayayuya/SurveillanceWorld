@@ -92,7 +92,7 @@ const screen = (page) =>
     return {
       role: el.getAttribute("role"),
       said: el.querySelector(".ldsr")?.textContent,
-      line: el.querySelector("text.lline")?.textContent.replace(/^>\s*/, ""),
+      line: el.querySelector("text.lline:not(.pr)")?.textContent,
       letters: [...el.querySelectorAll(".ll .px")].map((l) => l.textContent).join(""),
       camera: Boolean(el.querySelector("svg.lsv svg.lgs")),
       hidden: [...el.querySelectorAll("[aria-hidden=true]")].length,
