@@ -73,8 +73,28 @@ G-Reglages and G-Classement land.
   and its bar, « encore N pour <famille> <niveau suivant> », the three levels with their
   thresholds; caméraphile also the seven shapes (each camera's sticker, ticked once met; « ??? »
   until then).
+- « mes caméras · N » (the dashboard's `inventory`, newest first, 100 at most — the API's
+  largest page): « toutes · N », « créées · N », « modifiées · N » (the API's counts; a choice
+  asks the dashboard again with `which=`, an older answer arriving late dropped), each camera
+  its sticker, « + » when created, its rarity bars (one lit per step: courante, peu courante,
+  rare, très rare, unique), its name (« caméra sans nom » when none), a link to its sheet named
+  « <nom>, créée|modifiée, <rareté> »; none: « aucune caméra ici pour l'instant ».
+- « à faire tout près » (go/compte/lists.ts, tests/go-compte.test.ts): computed in the page
+  from the cameras of the map's loaded tiles around the device's position, which never leaves
+  the device (position.ts keeps it in memory; no request carries it). Nothing is asked at
+  mount: with « Me localiser » already on and the map open around the position, the rows come
+  at once; otherwise « Votre position reste sur cet appareil… » and « me localiser » (the
+  browser asks on that tap). Within 500 m, nearest first, five at most (letters A…E): a camera
+  with at most 2 of its 6 lines surveyed is « à compléter » (« Tube · 1 / 6 »), else a public
+  camera nobody has seen on site (no `vm` month, no on-site bit `os`) is « toujours là ? »; a
+  camera verified gone (`gm`) or removed since the build (`ctx.live`) is left out. The map is
+  never moved from here (its view's requests would carry the place): a position outside the
+  map's loaded view says « La carte n'est pas ouverte autour de vous… ». Refused or lost, a
+  line and « me localiser » again.
 - « + ajouter une caméra » (wide only, as on the board): the map, then its own « ＋ Ajouter ».
-- Bench: `web/bench/smoke-compte.mjs` (Chromium wide, WebKit phone; API simulated).
+- Bench: `web/bench/smoke-compte.mjs` (Chromium wide, WebKit phone; API simulated): the
+  inventory and its filter, no geolocation call before the tap, the rows from the CI tiles,
+  no request from the tap on carrying the position.
 
 ### 1.7 Accounts (lot « comptes »)
 
@@ -242,7 +262,13 @@ the screens behave as before accounts, a send waits in the queue).
 | Board | Code | Reason |
 |---|---|---|
 | The centre: the commune in 3D, « ‹ › », « ↻ tourne seule », « ouvrir sur la carte → » | empty until the 3D view lands (this lot's next step) | not yet built |
-| The right column: « mes caméras », « à faire tout près » | empty until this lot's next step | not yet built |
+| « mes caméras » shows every camera | the 100 newest, « les N plus récentes, sur M » under them beyond | data: the dashboard pages its inventory (game.py PAGE_MAX 100); the boards draw no « more » |
+| A filter's choice redraws the list | the dashboard asked again with `which=` (the list dimmed meanwhile) | data: no inventory-only route |
+| « à faire tout près »'s ⓘ: « … ou une caméra presque vide. Positions et distances d'exemple. » | the first sentence only | the second is the board's note on its sample data, false on real rows |
+| « à faire tout près » always filled | « me localiser » (a `.bk`) and a line until a position is known; refused, lost or outside the map's view: a line | privacy (regles §8, brief: no prompt at mount, the position never leaves the device); the rows come from the map's loaded tiles only |
+| « à faire tout près »: how near, how empty | 500 m, five rows, « presque vide » = at most 2 of 6 lines | not drawn (the boards' rows are 120 and 260 m, 1 / 6): the page's constants (go/compte/lists.ts) |
+| ⓘ's box 330 px wide from the ⓘ | the box spans the card under its title | the board's box would leave the right column (and the phone's screen) |
+| The rows of « à faire tout près » are live | the build's tiles: a camera added since the build is not offered, one removed since is left out (`ctx.live`) | data: the tiles are the build's |
 | The tier and the badges carry aria-labels (« Niveau <palier>, <n> points… », « <famille>, niveau <n> : voir la progression ») | the links' names are their shown words with hidden ones around (« <famille>, niveau <n> : voir la progression »; the tier's words then « . Voir mes droits ») | WCAG 2.5.3 (a name holds the words shown) |
 | No line for a return from OpenStreetMap | the line above « Mon bilan » (role status; a refusal role alert, « ! ») | data: the OSM sign-in's outcomes (OSM lot 1) |
 | No waiting nor failure state | « Chargement de votre compte »; unreachable: « Votre compte ne s'ouvre pas pour l'instant… » and « réessayer » | the page's own states |

@@ -111,10 +111,39 @@ const DASH = {
     counts: { all: 6, created: 1, modified: 5 },
     which: "all",
     offset: 0,
-    limit: 60,
-    cameras: [],
+    limit: 100,
+    cameras: [
+      ["n1", "Hibou Lent", "fixed", "common", true],
+      ["n2", "Loir Sage", "dome", "common", false],
+      ["n3", "Pie Vive", "ptz", "uncommon", false],
+      ["n4", null, "fixed", "common", false],
+      ["n5", "Lynx Doux", "alpr", "uncommon", false],
+      ["n6", "Ours Brun", "multidome", "rare", false],
+    ].map(([camera, name, kind, rarity, created]) => ({
+      camera,
+      name,
+      kind,
+      rarity,
+      commune: null,
+      surveyed: { n: 2, of: 6 },
+      created,
+    })),
   },
 };
+/** The dashboard with the inventory's page of `which` (game.py inventory). */
+const dashOf = (which) => ({
+  ...DASH,
+  inventory: {
+    ...DASH.inventory,
+    which,
+    cameras: DASH.inventory.cameras.filter(
+      (c) => which === "all" || c.created === (which === "created"),
+    ),
+  },
+});
+/** The device's position the near list is computed from (web/bench/locate.mjs's: in the CI
+ * extract); no request may carry it. */
+const HERE = { latitude: 48.8977, longitude: 2.2377, accuracy: 20 };
 
 async function visit(path, opts = {}) {
   const api = { signed: true, dash: 200, ...opts };
@@ -123,15 +152,29 @@ async function visit(path, opts = {}) {
     locale: "fr-FR",
     colorScheme: "light",
     reducedMotion: "reduce",
+    ...(api.geo ? { geolocation: HERE, permissions: ["geolocation"] } : {}),
   });
   await context.addInitScript(() => {
     try {
       localStorage.setItem("lacarte.welcome", "1");
     } catch {}
+    // Every request for the position counted (none before a tap).
+    window.__geoAsks = 0;
+    const geo = navigator.geolocation;
+    if (geo)
+      for (const k of ["getCurrentPosition", "watchPosition"]) {
+        const f = geo[k].bind(geo);
+        geo[k] = (...a) => {
+          window.__geoAsks += 1;
+          return f(...a);
+        };
+      }
   });
   const page = await context.newPage();
   const errors = [];
+  const sent = [];
   page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("request", (q) => sent.push(`${q.url()} ${q.postData() ?? ""}`));
   const json = (r, status, body) =>
     r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/**", async (r) => {
@@ -141,14 +184,16 @@ async function visit(path, opts = {}) {
     if (p === "/api/me/dashboard") {
       // A session gone meanwhile: /api/me says so from then on.
       if (api.dash === 401) api.signed = false;
-      return api.dash === 200 ? json(r, 200, DASH) : json(r, api.dash, { error: "x" });
+      const which = new URL(r.request().url()).searchParams.get("which") ?? "all";
+      api.asked = [...(api.asked ?? []), which];
+      return api.dash === 200 ? json(r, 200, dashOf(which)) : json(r, api.dash, { error: "x" });
     }
     if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
     return json(r, 404, { error: "not_here" });
   });
   await page.goto(`${APP}${path}`);
   await page.waitForSelector("[data-go='shell.bar']");
-  return { context, page, errors };
+  return { context, page, errors, sent, api };
 }
 
 const hook = (name) => `[data-go='${name}']`;
@@ -396,6 +441,112 @@ try {
       );
       check("on a phone the dialog is the page (the rest not shown)", hidden === "none", hidden);
     }
+    await context.close();
+  }
+  {
+    // « mes caméras »: the filter and the inventory; « à faire tout près » from the tiles.
+    // The map behind the page open where the person stands (its own requests carry its view).
+    const { context, page, errors, sent, api } = await visit("?compte#16/48.8977/2.2377", {
+      geo: true,
+    });
+    await page.waitForSelector(hook("compte.cameras"), { timeout: 20000 });
+    const inv = () =>
+      page.evaluate(() => ({
+        filters: [...document.querySelectorAll("[data-go='compte.filter']")].map(
+          (b) => `${b.textContent}|${b.getAttribute("aria-pressed")}`,
+        ),
+        cams: [...document.querySelectorAll("[data-go='compte.camera']")].map((a) =>
+          a.getAttribute("aria-label"),
+        ),
+        plus: document.querySelectorAll("[data-go='compte.camera'] .chp").length,
+        lit: [...document.querySelectorAll("[data-go='compte.camera'] .rr")].map(
+          (r) => r.querySelectorAll("i.on").length,
+        ),
+        stickers: document.querySelectorAll("[data-go='compte.camera'] svg[data-go^='sticker.']")
+          .length,
+      }));
+    await settle(page);
+    let v = await inv();
+    check(
+      "« mes caméras »: toutes / créées / modifiées with the API's counts, all chosen",
+      JSON.stringify(v.filters) ===
+        JSON.stringify(["toutes · 6|true", "créées · 1|false", "modifiées · 5|false"]),
+      JSON.stringify(v.filters),
+    );
+    check(
+      "six cameras, each named with how and its rarity, the created one marked « + », its bars, its sticker",
+      v.cams.length === 6 &&
+        v.cams[0] === "Hibou Lent, créée, courante" &&
+        v.cams[3] === "caméra sans nom, modifiée, courante" &&
+        v.plus === 1 &&
+        JSON.stringify(v.lit) === JSON.stringify([1, 1, 2, 1, 2, 3]) &&
+        v.stickers === 6,
+      `${JSON.stringify(v.cams)} ${v.plus} ${JSON.stringify(v.lit)} ${v.stickers}`,
+    );
+    const created = page.locator(hook("compte.filter")).nth(1);
+    await press(created);
+    await page.waitForFunction(
+      () => document.querySelectorAll("[data-go='compte.camera']").length === 1,
+      null,
+      { timeout: 10000 },
+    );
+    v = await inv();
+    const focused = await page.evaluate(() => document.activeElement?.textContent);
+    check(
+      "« créées » asks its page (which=created): one camera, the button pressed (and focused: WebKit focuses no tapped button)",
+      api.asked.at(-1) === "created" &&
+        v.filters[1] === "créées · 1|true" &&
+        v.cams.length === 1 &&
+        (engine === "webkit" || focused === "créées · 1"),
+      `${api.asked} ${JSON.stringify(v)} ${focused}`,
+    );
+    const geoAsks = await page.evaluate(() => window.__geoAsks);
+    check(
+      "« à faire tout près »: no position asked at mount, a button asks it",
+      geoAsks === 0 && (await page.locator(hook("compte.near-ask")).count()) === 1,
+      String(geoAsks),
+    );
+    sent.length = 0;
+    await press(page.locator(hook("compte.near-ask")));
+    await page
+      .waitForSelector(`${hook("compte.near-row")}, ${hook("compte.near-line")}:not(:empty)`, {
+        timeout: 20000,
+      })
+      .catch(() => {});
+    await page
+      .waitForFunction(
+        () => !/localisation/.test(document.querySelector("[data-go='compte.near']")?.textContent),
+        null,
+        { timeout: 20000 },
+      )
+      .catch(() => {});
+    const near = await page.evaluate(() => ({
+      asks: window.__geoAsks,
+      rows: [...document.querySelectorAll("[data-go='compte.near-row']")].map((a) => ({
+        text: a.innerText.replace(/\s+/g, " ").trim(),
+        href: a.getAttribute("href"),
+      })),
+      line: document.querySelector("[data-go='compte.near-line']")?.textContent ?? "",
+    }));
+    check(
+      "after the tap, the rows nearest first (a sticker, a kind, a distance, what to do; the sheet's address)",
+      near.asks > 0 &&
+        near.rows.length > 0 &&
+        near.rows.every((r) => /^\S.* \d+ m (TOUJOURS LÀ \?|À COMPLÉTER)$/.test(r.text)) &&
+        near.rows.every((r) => /[?&]cam=/.test(r.href)),
+      JSON.stringify(near),
+    );
+    const lat = String(HERE.latitude);
+    const lon = String(HERE.longitude);
+    const leaks = sent.filter((x) => x.includes(lat) || x.includes(lon) || x.includes("48.89"));
+    check(
+      "no request from the tap on carries the position (URLs and bodies)",
+      leaks.length === 0,
+      leaks.slice(0, 3).join(" | "),
+    );
+    await axe(page, "the account's lists", "[data-go='compte.page'] .dc.r");
+    await sizes(page, "the account's lists", "[data-go='compte.page'] .dc.r");
+    check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }
   {

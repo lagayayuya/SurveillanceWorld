@@ -29,7 +29,22 @@
 <div class="mp" inert="{{dlgOpen}}">
 <div class="madd"><a class="bk pri" href="{{hrefAdd}}" onclick="{{toAdd}}" data-go="compte.add">{{t.add}}</a></div>
 </div>
-<div class="dc r" inert="{{dlgOpen}}"></div>
+<div class="dc r" inert="{{dlgOpen}}">
+<section class="cd" aria-busy="{{inv.busy}}" data-go="compte.inventory">
+<h2>{{t.inv.title}} <span class="ct2">{{inv.count}}</span></h2>
+<div class="flt3"><div class="seg" role="group" aria-label="{{t.inv.filter}}"><sc-for list="{{inv.filters}}" as="f"><button type="button" class="{{f.on}}" aria-pressed="{{f.pressed}}" aria-label="{{f.label}}" onclick="{{f.pick}}" data-go="compte.filter">{{f.text}}</button></sc-for></div></div>
+<sc-if value="{{inv.items}}"><ul class="inv" data-go="compte.cameras"><sc-for list="{{inv.items}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" aria-label="{{c.label}}" data-go="compte.camera"><span class="ib9"><span class="gs" data-kind="{{c.kind}}" data-size="42" data-dc-keep=""></span><sc-if value="{{c.created}}"><span class="chp"><i class="cp c" aria-hidden="true"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"></path></svg></i></span></sc-if><span class="rr" aria-hidden="true"><sc-for list="{{c.bars}}" as="b"><i class="{{b}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
+<sc-if value="{{inv.empty}}"><p class="em" data-go="compte.cameras-none">{{inv.empty}}</p></sc-if>
+<sc-if value="{{inv.more}}"><p class="em">{{inv.more}}</p></sc-if>
+</section>
+<section class="cd" data-go="compte.near">
+<h2>{{t.near.title}} <span class="ct2">{{near.count}}</span><details class="i"><summary aria-label="{{t.near.info}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.near.infoText}}</div></details></h2>
+<sc-if value="{{near.rows}}"><p class="tgp">{{t.near.group}}</p>
+<ul class="tf3" data-go="compte.near-rows"><sc-for list="{{near.rows}}" as="r"><li><a class="{{r.cls}}" href="{{r.href}}" onclick="{{r.open}}" data-go="compte.near-row"><span class="ib2"><span class="gs" data-kind="{{r.kind}}" data-size="26" data-dc-keep=""></span></span><span class="t1">{{r.name}}<sc-if value="{{r.nb}}"> <span class="nb">{{r.nb}}</span></sc-if></span><span class="ds">{{r.dist}}</span><span class="t2">{{r.what}}</span></a></li></sc-for></ul></sc-if>
+<sc-if value="{{near.line}}"><p class="em" role="status" data-go="compte.near-line">{{near.line}}</p></sc-if>
+<sc-if value="{{near.ask}}"><p class="nask"><button class="bk" type="button" onclick="{{near.tap}}" data-go="compte.near-ask">{{near.ask}}</button></p></sc-if>
+</section>
+</div>
 <sc-if value="{{droits}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd wd" role="dialog" aria-modal="true" aria-labelledby="go-compte-dlg" data-go="compte.droits">
 <button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>
 <h2 id="go-compte-dlg" tabindex="-1">{{t.droits.title}}</h2>

@@ -567,9 +567,217 @@
   color: var(--text-2);
 }
 
+/* --- the right column: « mes caméras » (the kit's .inv, .rr), « à faire tout près » --- */
+:where(.go) .go-compte .seg {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+:where(.go) .go-compte .seg button {
+  min-height: 34px;
+  padding: 4px 12px;
+  background: var(--field);
+  color: var(--action);
+  border: 0;
+  border-right: 1px solid var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+:where(.go) .go-compte .flt3 {
+  display: flex;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-2);
+}
+:where(.go) .go-compte .flt3 .seg {
+  display: flex;
+  width: 100%;
+}
+:where(.go) .go-compte .flt3 .seg button {
+  flex: 1 1 auto !important;
+  min-height: 32px;
+  padding: 2px 4px !important;
+  letter-spacing: 0 !important;
+  font-size: 13px !important;
+  white-space: nowrap;
+}
+:where(.go) .go-compte .inv .ib9 {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  background: none var(--tile) !important;
+}
+:where(.go) .go-compte .inv .ib9 .gs {
+  display: block;
+  line-height: 0;
+}
+:where(.go) .go-compte .inv .chp {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  display: flex;
+  gap: 5px;
+}
+:where(.go) .go-compte .inv .cp {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  color: var(--text-caption);
+}
+:where(.go) .go-compte .inv .cp svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+:where(.go) .go-compte .dc.r .inv {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 8px;
+}
+:where(.go) .go-compte .dc.r .inv .nm9 {
+  font-size: 13px;
+}
+:where(.go) .go-compte .cd[aria-busy="true"] .inv {
+  opacity: 0.5;
+}
+:where(.go) .go-compte .cd > .em {
+  margin: 0;
+  padding: 10px 14px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .nask {
+  margin: 0;
+  padding: 0 14px 14px;
+}
+:where(.go) .go-compte .cd > h2:has(details.i) {
+  position: relative;
+}
+:where(.go) .go-compte details.i {
+  position: static;
+  display: inline-block;
+  align-self: center;
+  top: -1px;
+  margin-left: 2px;
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: 0;
+}
+:where(.go) .go-compte details.i > summary {
+  position: relative;
+  list-style: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--action);
+  border-radius: 50%;
+  color: var(--action);
+  font: 700 12px / 1 var(--font-text);
+  cursor: pointer;
+}
+:where(.go) .go-compte details.i > summary::-webkit-details-marker {
+  display: none;
+}
+:where(.go) .go-compte details.i > summary > .ig {
+  display: block;
+  width: 9px;
+  height: 9px;
+}
+:where(.go) .go-compte details.i > div {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: calc(100% - 4px);
+  z-index: 20;
+  padding: 10px 12px;
+  border: 1px solid var(--frame);
+  background: var(--field);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+}
+:where(.go) .go-compte .tgp {
+  margin: 10px 14px 2px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .tf3 {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.go) .go-compte .tf3 a {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  align-items: center;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.12s;
+  color: var(--text) !important;
+}
+:where(.go) .go-compte .tf3 li:last-child a {
+  border-bottom: 0;
+}
+:where(.go) .go-compte .tf3 a:hover {
+  text-decoration: none !important;
+  box-shadow: inset 3px 0 0 var(--action);
+  background: var(--action-tint-on);
+}
+:where(.go) .go-compte .tf3 .ib2 {
+  grid-row: span 2;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1.5px dashed var(--cam);
+  background: var(--bg);
+}
+:where(.go) .go-compte .tf3 .ib2 .gs {
+  line-height: 0;
+}
+:where(.go) .go-compte .tf3 .t1 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--action);
+}
+:where(.go) .go-compte .tf3 .t1 .nb {
+  font-weight: 400;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .tf3 .t2 {
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-compte .tf3 .ds {
+  grid-row: span 2;
+  font: 400 20px var(--font-display);
+  color: var(--text);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-compte .tf3 a {
+    transition: none;
+  }
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-compte {
     height: auto;
+  }
+  .go .go-compte .seg button {
+    min-height: 44px !important;
+  }
+  .go .go-compte details.i > summary::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
   }
   .go .go-compte .dg {
     position: relative !important;

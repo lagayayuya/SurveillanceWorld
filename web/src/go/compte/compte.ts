@@ -6,8 +6,11 @@
 // are asked once (GET /api/me/dashboard). Signed out, the address is the sign-in window's.
 import { loadSession, settled } from "../../account/session";
 import { t } from "../../i18n";
+import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
+import { tracker } from "../../position";
+import { metresBetween } from "../../tracker";
 import medalParts from "../badges/medal.html?raw";
 import "../badges/medal.css";
 import { FAMILIES, type Medal, medal, roman } from "../badges/medal.ts";
@@ -19,6 +22,15 @@ import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./compte.html?raw";
 import "./compte.css";
+import {
+  capital,
+  distance,
+  NEAR_M,
+  rarityBars,
+  type TileCamera,
+  type Todo,
+  todoNear,
+} from "./lists.ts";
 
 // --- the API's answer (pipeline/lacarte/api/game.py, GET /api/me/dashboard) ---------------
 
@@ -38,6 +50,24 @@ export type Pending = {
   counts_on: string | null;
   waits: string | null;
 };
+/** A camera of the inventory (game.py inventory): never an address nor a day. */
+export type InvCamera = {
+  camera: string;
+  name: string | null;
+  kind: string;
+  rarity: string | null;
+  commune: { code: string; name: string; town: string; town_name: string } | null;
+  surveyed: { n: number; of: number };
+  created: boolean;
+};
+export type Which = "all" | "created" | "modified";
+export type Inventory = {
+  counts: Record<Which, number>;
+  which: Which;
+  offset: number;
+  limit: number;
+  cameras: InvCamera[];
+};
 export type Dashboard = {
   pseudonym: string;
   since: string | null;
@@ -48,7 +78,12 @@ export type Dashboard = {
   communes: { code: string; name: string; cameras: number }[];
   pending: Pending[];
   badges: { earned: number; of: number; families: Record<string, Family>; shapes: string[] };
+  inventory?: Inventory;
 };
+
+/** The inventory's page: the API's largest (game.py PAGE_MAX), the newest first. */
+const INV_LIMIT = 100;
+const WHICH: Which[] = ["all", "created", "modified"];
 
 // --- the words ------------------------------------------------------------------------------
 
@@ -125,8 +160,30 @@ type State = {
   dialog: Dialog;
   notice: Notice | null;
   phone: boolean;
+  /** The inventory's filter, and its page while another filter's is asked. */
+  which: Which;
+  invBusy: boolean;
+  /** « à faire tout près »: no position known (a tap asks it), waiting for it, refused or
+   * lost, or the rows (maybe none). */
+  near: { state: "ask" | "wait" | "denied" | "fail" | "far" | "rows"; rows: Todo[] };
 };
 type Props = { ctx: Ctx };
+
+/** The mapped cameras of the map's loaded tiles (the detail archive, from DETAIL_MIN). */
+function tileCameras(ctx: Ctx): TileCamera[] {
+  const out: TileCamera[] = [];
+  for (const f of ctx.map.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
+    if (f.geometry.type !== "Point") continue;
+    out.push({ lngLat: f.geometry.coordinates as [number, number], props: f.properties ?? {} });
+  }
+  return out;
+}
+
+/** Whether the map has loaded the cameras around `at`: in view, at a zoom that draws them. */
+function covers(ctx: Ctx, at: [number, number]): boolean {
+  const m = ctx.map;
+  return m.getZoom() >= DETAIL_MIN && m.getBounds().contains(at);
+}
 
 class Compte extends View<Props, State> {
   constructor(props: Props) {
@@ -138,20 +195,28 @@ class Compte extends View<Props, State> {
       dialog: null,
       notice: takeNotice(),
       phone: matchMedia(PHONE_QUERY).matches,
+      which: "all",
+      invBusy: false,
+      near: { state: "ask", rows: [] },
     };
   }
 
   live = true;
+  /** The last dashboard asked: an older answer arriving late is dropped. */
+  private asked = 0;
 
-  async load(): Promise<void> {
-    this.setState({ waiting: true, error: null });
+  async load(which: Which = this.state.which): Promise<void> {
+    const ask = ++this.asked;
+    if (this.state.d) this.setState({ which, invBusy: true });
+    else this.setState({ which, waiting: true, error: null });
     try {
-      const d = await this.props.ctx.call<Dashboard>("GET", "/api/me/dashboard");
-      if (!this.live) return;
-      this.setState({ d, waiting: false });
+      const q = `?which=${which}&limit=${INV_LIMIT}`;
+      const d = await this.props.ctx.call<Dashboard>("GET", `/api/me/dashboard${q}`);
+      if (!this.live || ask !== this.asked) return;
+      this.setState({ d, waiting: false, invBusy: false });
       this.props.ctx.host.label(t("go.compte.label"));
     } catch (e) {
-      if (!this.live) return;
+      if (!this.live || ask !== this.asked) return;
       const status = (e as { status?: number }).status;
       if (status === 401) {
         // The session ended meanwhile: known again, then the sign-in window.
@@ -161,9 +226,59 @@ class Compte extends View<Props, State> {
       }
       this.setState({
         waiting: false,
-        error: t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
+        invBusy: false,
+        which: this.state.d?.inventory?.which ?? "all",
+        error: this.state.d ? null : t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
       });
     }
+  }
+
+  // --- « à faire tout près »: the position stays in this page (position.ts keeps it in memory
+  // only); the rows come from the map's own tiles, never from the API ------------------------
+
+  /** Where the rows were last computed: a new fix closer than this asks nothing again. */
+  private nearAt: [number, number] | null = null;
+
+  /** At mount: a position already known (« Me localiser » on) whose tiles the map holds
+   * gives the rows at once; anything else waits for a tap (no prompt at mount). */
+  nearAtMount(): void {
+    const fix = tracker.fix;
+    if (fix && covers(this.props.ctx, fix.lngLat)) this.nearCompute(fix.lngLat);
+  }
+
+  /** « me localiser »: the device's position (the browser asks, on this tap only). */
+  nearAsk(): void {
+    if (!tracker.fix && !tracker.on && !tracker.start()) {
+      this.setState({ near: { state: "fail", rows: [] } });
+      return;
+    }
+    this.setState({ near: { state: "wait", rows: [] } });
+    this.nearFix();
+  }
+
+  /** The tracker changed (a fix, an error, off). The map is never moved from here: its
+   * view's requests (the pending proposals', the living layer's) would carry the place. */
+  nearFix(): void {
+    const s = this.state.near.state;
+    if (s !== "wait" && s !== "rows" && s !== "far") return;
+    const fix = tracker.fix;
+    if (!fix) {
+      if (s === "wait" && !tracker.on)
+        this.setState({ near: { state: tracker.error === 1 ? "denied" : "fail", rows: [] } });
+      return;
+    }
+    if (s === "rows" && this.nearAt && metresBetween(this.nearAt, fix.lngLat) < 25) return;
+    if (covers(this.props.ctx, fix.lngLat)) this.nearCompute(fix.lngLat);
+    else this.setState({ near: { state: "far", rows: [] } });
+  }
+
+  private nearCompute(at: [number, number]): void {
+    const ctx = this.props.ctx;
+    this.nearAt = at;
+    // The living layer (ctx.live, lot V) hides a camera removed since the build.
+    const live = (ctx as { live?: { liveState(id: string): string | null } }).live;
+    const rows = todoNear(at, tileCameras(ctx), (id) => live?.liveState(id) === "removed");
+    this.setState({ near: { state: "rows", rows } });
   }
 
   open(dialog: Dialog): void {
@@ -199,6 +314,13 @@ class Compte extends View<Props, State> {
       droits: { title: t("go.compte.droits.title") },
       seeDroits: t("go.compte.see_droits"),
       seeBadge: t("go.compte.see_badge"),
+      inv: { title: t("go.compte.inv.title"), filter: t("go.compte.inv.filter") },
+      near: {
+        title: t("go.compte.near.title"),
+        info: t("go.compte.near.info"),
+        infoText: t("go.compte.near.info_text"),
+        group: t("go.compte.near.group"),
+      },
     };
     return {
       t: words,
@@ -228,6 +350,8 @@ class Compte extends View<Props, State> {
         e.preventDefault();
         void this.add();
       },
+      inv: d ? this.inventory(d) : null,
+      near: d ? this.nearVals() : null,
       droits: d && dlg?.kind === "droits" ? this.droits(d) : null,
       badge: d && dlg?.kind === "badge" ? this.badge(d, dlg.family) : null,
       closeDlg: () => this.closeDialog(),
@@ -293,6 +417,77 @@ class Compte extends View<Props, State> {
           none: lv ? null : "true",
         };
       }),
+    };
+  }
+
+  /** « mes caméras »: the filter (toutes / créées / modifiées, the API's counts) and the
+   * page of the one chosen, each camera's sticker, « + » when created, its rarity bars. */
+  private inventory(d: Dashboard) {
+    const ctx = this.props.ctx;
+    const inv = d.inventory;
+    const counts = inv?.counts ?? { all: d.cameras, created: 0, modified: 0 };
+    const which = this.state.which;
+    const items = (inv?.cameras ?? []).map((c) => {
+      const name = c.name ?? t("go.compte.unnamed");
+      const rarity = c.rarity ? t(`go.compte.rarity.${c.rarity}`) : "";
+      const how = t(c.created ? "go.compte.inv.was_created" : "go.compte.inv.was_modified");
+      return {
+        kind: c.kind,
+        name,
+        created: c.created,
+        bars: rarityBars(c.rarity),
+        label: [name, how, rarity].filter(Boolean).join(", "),
+        href: ctx.href({ cam: c.camera }),
+        open: this.nav({ cam: c.camera }),
+      };
+    });
+    return {
+      count: t("go.compte.inv.count", { n: n(counts.all) }),
+      busy: this.state.invBusy,
+      filters: WHICH.map((w) => ({
+        on: w === which ? "on" : "",
+        pressed: String(w === which),
+        text: t(`go.compte.inv.${w}`, { n: n(counts[w]) }),
+        label: t(`go.compte.inv.${w}_label`, { n: n(counts[w]) }),
+        pick: () => {
+          if (w !== this.state.which || this.state.invBusy) void this.load(w);
+        },
+      })),
+      items: items.length ? items : null,
+      empty: items.length || this.state.invBusy ? null : t("go.compte.inv.none"),
+      more:
+        inv && inv.cameras.length < counts[which]
+          ? t("go.compte.inv.more", { n: n(inv.cameras.length), of: n(counts[which]) })
+          : null,
+    };
+  }
+
+  /** « à faire tout près »: its rows, or the line that says why there are none. */
+  private nearVals() {
+    const ctx = this.props.ctx;
+    const near = this.state.near;
+    const rows = near.rows.map((r) => ({
+      cls: `hv hl t${r.letter}`,
+      kind: r.kind,
+      name: capital(t(`go.badges.shape.${r.kind}`)),
+      nb: r.what === "complete" ? t("go.compte.near.nb", { n: r.n, of: 6 }) : null,
+      dist: distance(r.metres),
+      what: t(`go.compte.near.${r.what}`),
+      href: ctx.href({ cam: r.id }),
+      open: this.nav({ cam: r.id }),
+    }));
+    const line =
+      near.state === "rows"
+        ? rows.length
+          ? null
+          : t("go.compte.near.none", { m: NEAR_M })
+        : t(`go.compte.near.${near.state}`);
+    return {
+      count: near.state === "rows" ? t("go.compte.inv.count", { n: rows.length }) : "",
+      rows: rows.length ? rows : null,
+      line,
+      ask: ["ask", "denied", "fail"].includes(near.state) ? t("go.compte.near.locate") : null,
+      tap: () => this.nearAsk(),
     };
   }
 
@@ -398,7 +593,8 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   });
   const view = m.view;
   view.open(dialogOf(params));
-  void view.load();
+  void view.load().then(() => view.nearAtMount());
+  const stopNear = tracker.listen(() => view.nearFix());
   // The dialogs' keyboard: Escape closes the dialog (not the page: the shell's own Escape
   // listens on the document, after this one); Tab stays inside it.
   const keys = (e: KeyboardEvent) => {
@@ -447,20 +643,24 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     unmount() {
       window.removeEventListener("keydown", keys, true);
       phone.removeEventListener("change", resized);
+      stopNear();
       m.unmount();
     },
   };
 }
 
-/** The cameraphile's shapes: each camera's sticker (go/stickers.ts) in its box. */
+/** The stickers (go/stickers.ts) in their boxes: the cameraphile's shapes, the inventory's
+ * and « à faire tout près »'s cameras (data-kind, data-size). A box the render gave to
+ * another camera gets its new sticker. */
 function fillShapes(root: Element): void {
-  const boxes = root.querySelectorAll<HTMLElement>(".bfm .im[data-kind]");
+  const boxes = root.querySelectorAll<HTMLElement>("[data-kind][data-dc-keep]");
   if (!boxes.length) return;
   void import("../stickers.ts").then(({ stickerSvg }) => {
     for (const b of boxes) {
-      if (b.firstChild) continue;
       const kind = b.dataset.kind as Parameters<typeof stickerSvg>[0];
-      b.append(stickerSvg(kind, { size: 44 }));
+      const had = b.firstElementChild as HTMLElement | SVGElement | null;
+      if (had?.dataset.go === `sticker.${kind}`) continue;
+      b.replaceChildren(stickerSvg(kind, { size: Number(b.dataset.size ?? 44) }));
     }
   });
 }
