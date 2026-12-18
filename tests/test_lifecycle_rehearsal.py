@@ -190,12 +190,23 @@ def seed(dsn: str) -> dict:
             ("refuse", uids["shape"]),
             ("revert", uids["direction"]),
             ("restore", uids["move"]),
+            # Migration 030's gestures (the suivi): the old journal must read them too.
+            ("sweep", uids["verify"]),
+            ("settle", uids["shape"]),
+            ("merge", uids["move"]),
+            ("name", uids["verify"]),
+            ("limit", uids["verify"]),
+            ("dismiss", uids["verify"]),
+            ("threshold", uids["verify"]),
+            ("reverse", uids["verify"]),
         ):
             conn.execute("INSERT INTO admin_log (actor_id, actor, action, target_account,"
                          " target_name, target, detail) VALUES (%s, 'rev', %s, %s, 'ana', %s,"
                          " %s)", (rev, action, ana, target,
                                   Jsonb({"from": "pending", "to": "published",
                                          "camera": one})))  # fmt: skip
+        conn.execute("INSERT INTO suivi_dismissals (alert, subject, day) VALUES"
+                     " ('burst', 'ana', current_date)")
         token = auth.open_session(conn, ana, date.today())
     return {"cameras": [one, two, three, added], "token": token, "uuids": uids}
 
