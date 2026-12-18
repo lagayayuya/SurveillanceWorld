@@ -11,7 +11,7 @@
 </sc-if>
 <ul class="svl">
 <sc-for list="{{w.items}}" as="it">
-<li class="{{it.cls}}" onclick="{{it.open}}" data-go="suivi.watch.item" data-type="{{it.type}}" data-key="{{it.key}}">
+<li class="{{it.cls}}" onclick="{{it.open}}" data-go="suivi.watch.item" data-type="{{it.type}}" data-key="{{it.key}}" data-camera="{{it.camera}}">
 <span class="tg {{it.tgCls}}">{{it.tag}}</span>
 <span>
 <b><button type="button" class="sv-open" aria-expanded="{{it.on}}" onclick="{{it.open}}" data-go="suivi.watch.open">{{it.title}}</button></b>

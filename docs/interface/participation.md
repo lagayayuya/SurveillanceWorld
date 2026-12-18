@@ -226,7 +226,8 @@ administrator's session; a contributor signed in on the map is told so.
   words, « sur la carte → » for a small map of its cameras (`GET map`).
 - journal (`GET journal`): filters, 7 or 30 days, a line per group, change or team gesture;
   « défaire », « tout défaire », « rétablir » where the API allows them; « les N autres → ».
-- comptes (`GET accounts`, `GET account`): search, the active accounts, a sheet with its
+- comptes (`GET accounts`, `GET account`): the active accounts (their count in the title),
+  a search among every account (`scope=all`: one that never contributed is found), a sheet with its
   figures and gestures (its cameras on the map, role, limit or block, undo all, delete).
 - réglages (`GET`/`POST settings`): the switches as oui/non, the thresholds as fields.
 - After every gesture the lists and the head are read again; a gesture the API refuses is

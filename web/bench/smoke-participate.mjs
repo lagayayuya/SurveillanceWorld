@@ -538,20 +538,6 @@ async function ghostShown(pg, { camera = null, near = null, absent = false }) {
   return { shown: n > 0, moved: await pg.evaluate(() => window.__moved) };
 }
 
-/** The review window's small map at rest (its basemap tiles drawn), before a capture. */
-async function reviewMapIdle(pg) {
-  await pg.evaluate(
-    () =>
-      new Promise((r) => {
-        const m = window.__reviewMap;
-        if (!m) return r();
-        m.once("idle", r);
-        m.triggerRepaint();
-        setTimeout(r, 6000);
-      }),
-  );
-}
-
 const newMove = async (before) =>
   (await review()).find((c) => c.kind === "move" && !before.has(c.uuid));
 
@@ -1539,16 +1525,12 @@ try {
   );
   await page3.close();
 
-  // 5. Review (/revue, lot 1 « Modérer »): the reviewer role only; « File » (one row per
-  // camera, no raw id, its filters and search in the address), a camera's view (its map,
-  // what to decide, « Détails »), a decision in one tap with « Annuler » for 8 s, the next
-  // camera after the last send of one, « Changer la décision » in two steps, the way back
-  // to the queue (its row focused), the map's old ?status=conflict; then lot 2's entry and
-  // the administrator's views (5b). Behind the real site file (caddy) the page meets its
+  // 5. The team's page, /revue: the suivi (boards V-Suivi-*; bench/smoke-suivi.mjs checks
+  // each tab, both modes and sizes). Behind the real site file (caddy) the page meets its
   // Content-Security-Policy: no violation.
-  // Past the gate the page itself loads for everyone (it says « Connexion à la revue »);
-  // what it shows comes from the API, which answers only a session its privileged entry
-  // opened (POST /api/review/session), a reviewer's or an administrator's.
+  // Past the gate the page itself loads for everyone (its sign-in); what it shows comes from
+  // the API, which answers only a session its privileged entry opened (POST
+  // /api/review/session), a reviewer's or an administrator's.
   const ana = await asUser("ana", "/revue");
   const anaApi = await asUser("ana", "/api/review/queue");
   const revOrdinary = await fetch(new URL("/api/session", APP), {
@@ -1583,570 +1565,187 @@ try {
     if (m.type() === "error" && /Content.Security.Policy|Refused to/i.test(m.text()))
       pageErrors.push(`revue CSP: ${m.text()}`);
   });
-  const queueApi = async (filter) =>
-    (await (await asUser("rev", `/api/review/queue?filter=${filter}`)).json()).items;
-  const rowsOf = (pg) =>
-    pg
-      .locator(".review-row")
-      .evaluateAll((ls) => ls.map((l) => ({ camera: l.dataset.camera, text: l.innerText })));
-  await desk.goto(`${APP}revue`);
-  await desk.waitForSelector(".review-row", { timeout: 60000 });
-  const todo = await rowsOf(desk);
-  const todoApi = await queueApi("todo");
-  const summary = await desk.locator(".review-summary").innerText();
-  if (process.env.SMOKE_SHOTS)
-    await desk.screenshot({ path: join(process.env.SMOKE_SHOTS, `${engine}-revue-list-desk.png`) });
-  check(
-    "review: « À traiter » lists the queue's cameras in its order, one row each, no raw id, « N en attente »",
-    todo.length > 0 &&
-      todo.map((l) => l.camera).join() === todoApi.map((i) => i.camera).join() &&
-      todo.every((l) => !l.text.includes(l.camera)) &&
-      /\d+ en attente/.test(summary) &&
-      (await desk.evaluate(() => document.activeElement?.tagName)) === "H1",
-    `${todo.length} rows; ${summary}`,
-  );
-  await desk.locator('.review-chip[data-filter="all"]').click();
-  await desk.waitForFunction(() => window.location.search.includes("file=all"));
-  await desk.waitForFunction(
-    (n) => document.querySelectorAll(".review-row").length >= n,
-    todo.length,
-  );
-  await desk.waitForTimeout(300);
-  const every = await rowsOf(desk);
-  await desk.locator("#review-search").fill("zzzz");
-  await desk.waitForSelector(".review-empty", { timeout: 10000 });
-  const none = await desk.locator(".review-empty").innerText();
-  const searched = await desk.evaluate(() => window.location.search);
-  await desk.locator("#review-search").fill("");
-  await desk.waitForFunction(
-    (n) => document.querySelectorAll(".review-row").length === n,
-    every.length,
-  );
-  check(
-    "review: « Tout » and a search, both kept in the address",
-    every.length >= todo.length &&
-      every.map((l) => l.camera).join() === (await queueApi("all")).map((i) => i.camera).join() &&
-      none.includes("zzzz") &&
-      searched.includes("q=zzzz"),
-    `${every.length} rows; ${none}; ${searched}`,
-  );
-
-  // A camera's view, from the « Tout » list: its h1 (the label, no id), the map (the
-  // served position and field, a direction's proposed field), what to decide.
-  const three = d2.three.camera;
-  await desk.locator(`.review-row[data-camera="${three}"]`).click();
-  await desk.waitForSelector(`#review-camera[data-camera="${three}"] .review-diff`);
-  await desk
-    .waitForFunction(
-      () =>
-        (window.__reviewMap?.querySourceFeatures("sel") ?? []).some(
-          (f) => f.properties.role === "served",
-        ),
-      null,
-      { timeout: 15000 },
-    )
-    .catch(() => {});
-  const view = await desk.evaluate(() => ({
-    url: window.location.search,
-    h1: document.querySelector("h1")?.innerText ?? "",
-    focused: document.activeElement?.tagName,
-    table: document.querySelector(".review-diff tbody")?.innerText ?? "",
-    page: document.querySelector("#review-camera")?.innerText ?? "",
-    legend: document.querySelector(".review-legend")?.innerText ?? "",
-  }));
-  const drawn = await desk.evaluate(() => {
-    const feats = window.__reviewMap?.querySourceFeatures("sel") ?? [];
-    const n = (role) => feats.filter((f) => f.properties.role === role).length;
-    return { now: n("now"), proposed: n("proposed"), served: n("served") };
-  });
-  check(
-    "review: a camera's view — its address, its label as h1 (no id), the map, a direction before -> after",
-    view.url.includes(`camera=${three}`) &&
-      view.url.includes("file=all") &&
-      !view.h1.includes(three) &&
-      view.focused === "H1" &&
-      /Direction/.test(view.page) &&
-      /\d+° \(/.test(view.page),
-    `${view.h1} | ${view.table.replace(/\n/g, " ")}`,
-  );
-  check(
-    "review: the map draws the served position and field (dashed), the legend names shapes",
-    drawn.now > 0 &&
-      drawn.served > 0 &&
-      (!/Direction/.test(view.table) || drawn.proposed > 0) &&
-      view.legend.includes("rond cerclé") &&
-      !/rouge|blanc|rose/.test(view.legend),
-    `${JSON.stringify(drawn)} ${view.legend}`,
-  );
-  if (process.env.SMOKE_SHOTS) {
-    await reviewMapIdle(desk);
-    await desk.screenshot({
-      path: join(process.env.SMOKE_SHOTS, `${engine}-revue-window-desk.png`),
-    });
-  }
-  // One tap validates; « Annuler » puts it back; one tap again.
-  const unitOf = () =>
-    desk.locator(".review-diff tbody tr").evaluateAll((trs) => trs.map((tr) => tr.dataset.uuid));
+  /** An element of the suivi by its hook (bench/smoke-suivi.mjs checks each tab). */
+  const go = (name, extra = "") => `[data-go="${name}"]${extra}`;
   const statusOf = async (uuids) => {
     const rows = await review();
     return uuids.map((u) => rows.find((c) => c.uuid === u)?.status);
   };
-  const firstUnit = await unitOf();
-  await desk.locator('[data-action="validated"]').click();
-  await desk.waitForSelector(".review-toast .review-toast-undo");
-  const toast = await desk.locator(".review-toast").innerText();
-  await waitFor("a validation", async () =>
-    (await statusOf(firstUnit)).every((s) => s === "validated"),
-  );
-  const validated = (await review()).find((c) => c.uuid === firstUnit[0]);
+  const watchApi = async () =>
+    (await (await asUser("rev", "/api/review/suivi/watch")).json()).items;
+  await desk.goto(`${APP}revue`);
+  await desk.waitForSelector(go("suivi.tab"), { timeout: 60000 });
+  const tabsShown = await desk.$$eval(go("suivi.tab"), (bs) => bs.map((b) => b.dataset.tab));
   check(
-    "review: « Valider » in one tap, keeping who and which day; « Validée. » and « Annuler »",
-    validated.decided_by === "rev" &&
-      validated.decided_on === new Date().toLocaleDateString("sv") &&
-      toast.includes("Validée.") &&
-      /Annuler \(\d s\)/i.test(toast),
-    JSON.stringify({ by: validated.decided_by, on: validated.decided_on, toast }),
+    `review: /revue is the suivi, an administrator's four tabs${INDEX ? " and the register's" : ""}`,
+    tabsShown.join() === `watch,journal,accounts,settings${INDEX ? ",registre" : ""}`,
+    tabsShown.join(),
   );
-  await desk.locator(".review-toast-undo").click();
-  await waitFor("the undo", async () => (await statusOf(firstUnit)).every((s) => s === "pending"));
-  await desk.waitForSelector(`#review-camera[data-camera="${three}"] .review-diff`);
-  await desk.waitForFunction(() =>
-    document.getElementById("review-live")?.textContent?.includes("annulée"),
+  // The old queue's waiting sends are « ancienne file » rows of « à regarder »: camera
+  // three's first publishable send accepted in one tap, its others refused, each row leaving.
+  const three = d2.three.camera;
+  const threeUnits = (await watchApi()).filter((i) => i.type === "queue" && i.camera === three);
+  const firstItem = threeUnits.find((i) => i.facts.publishable) ?? threeUnits[0];
+  const firstUnit = (firstItem?.facts.pieces ?? []).map((p) => p.uuid);
+  const rowOf = (key) => go("suivi.watch.item", `[data-type="queue"][data-key="${key}"]`);
+  await desk.waitForSelector(rowOf(firstItem?.key), { timeout: 20000 });
+  await desk.click(`${rowOf(firstItem.key)} ${go("suivi.watch.act", '[data-act="accept"]')}`);
+  await waitFor("an « ancienne file » send accepted", async () =>
+    (await statusOf(firstUnit)).some((s) => s === "published"),
   );
-  // The camera shown again with the send undone to decide (its view drawn anew).
-  await desk.waitForFunction(
-    (uuids) =>
-      [...document.querySelectorAll(".review-diff tbody tr")]
-        .map((tr) => tr.dataset.uuid)
-        .join() === uuids.join(),
-    firstUnit,
-    { timeout: 15000 },
-  );
-  check("review: « Annuler » puts the decision back, the camera shown again, said", true);
-  await desk.waitForTimeout(400);
-  await desk.locator('[data-action="validated"]').click();
-  await waitFor("a validation again", async () =>
-    (await statusOf(firstUnit)).every((s) => s === "validated"),
-  );
-  // The camera's other sends, rejected one by one; then the next camera of « Tout ».
-  const at = every.findIndex((l) => l.camera === three);
-  const expected = every[at + 1]?.camera ?? null;
-  const rejected = [];
-  /** The view after a decision on `unit`: another send to decide, or another view. */
-  const moved = (unit) =>
-    desk.waitForFunction(
-      ([c, u]) =>
-        document.querySelector("#review-camera")?.dataset.camera !== c ||
-        Boolean(document.querySelector('[data-action="next"]')) ||
-        [...document.querySelectorAll(".review-diff tbody tr")]
-          .map((tr) => tr.dataset.uuid)
-          .join() !== u.join(),
-      [three, unit],
-      { timeout: 15000 },
+  await desk.waitForSelector(rowOf(firstItem.key), { state: "detached", timeout: 20000 });
+  const accepted = (await review()).find((c) => c.uuid === firstUnit[0]);
+  const refused = [];
+  for (const item of threeUnits.filter((i) => i.key !== firstItem.key)) {
+    await desk.click(`${rowOf(item.key)} ${go("suivi.watch.act", '[data-act="refuse"]')}`);
+    const unit = item.facts.pieces.map((p) => p.uuid);
+    await waitFor("an « ancienne file » send refused", async () =>
+      (await statusOf(unit)).every((s) => s === "rejected"),
     );
-  await moved(firstUnit);
-  for (let i = 0; i < 8; i++) {
-    const here = await desk.evaluate(() => ({
-      camera: document.querySelector("#review-camera")?.dataset.camera ?? null,
-      next: Boolean(document.querySelector('[data-action="next"]')),
-    }));
-    if (here.camera !== three || here.next) break;
-    const unit = await unitOf();
-    if (!unit.length) break;
-    await desk.locator('[data-action="rejected"]').click();
-    await waitFor("a rejection", async () => (await statusOf(unit)).every((s) => s === "rejected"));
-    rejected.push(...unit);
-    await moved(unit);
+    await desk.waitForSelector(rowOf(item.key), { state: "detached", timeout: 20000 });
+    refused.push(...unit);
   }
-  await desk.waitForFunction(
-    (c) => (document.querySelector("#review-camera")?.dataset.camera ?? null) !== c,
-    three,
-    { timeout: 15000 },
-  );
-  const after = await desk.evaluate(() => ({
-    camera: document.querySelector("#review-camera")?.dataset.camera ?? null,
-    queue: Boolean(document.getElementById("review-queue")),
-    url: window.location.search,
-  }));
+  const saidQueue = await desk.locator(go("suivi.say")).innerText();
   check(
-    "review: « Rejeter » in one tap; the camera's next send, then the next camera of the list",
-    rejected.length > 0 &&
-      (expected
-        ? after.camera === expected && after.url.includes(`camera=${expected}`)
-        : after.queue),
-    JSON.stringify({ rejected: rejected.length, expected, after }),
-  );
-  // « Changer la décision » (Détails, open when nothing waits): two steps, there and back.
-  await desk.goto(`${APP}revue?camera=${three}&file=all`);
-  const decided = desk.locator(`#review-details li.review-decided[data-uuid="${firstUnit[0]}"]`);
-  await decided.waitFor({ timeout: 20000 });
-  const to1 = await decided.locator(".decide-change").getAttribute("data-to");
-  await decided.locator(".decide-change").click();
-  const armed = await decided.locator(".decide-change.armed").innerText();
-  await decided.locator(".decide-change.armed").click();
-  await waitFor("the decision changed", async () =>
-    (await statusOf(firstUnit)).every((s) => s === "rejected"),
-  );
-  await desk.waitForSelector(
-    `#review-details li.review-decided[data-uuid="${firstUnit[0]}"][data-status="rejected"]`,
-  );
-  const to2 = await decided.locator(".decide-change").getAttribute("data-to");
-  await decided.locator(".decide-change").click();
-  await decided.locator(".decide-change.armed").click();
-  await waitFor("the decision changed back", async () =>
-    (await statusOf(firstUnit)).every((s) => s === "validated"),
-  );
-  const details = await desk.locator("#review-details").innerText();
-  check(
-    "review: « Changer la décision » in two steps, validated -> rejected -> validated; the id only under « Détails », with its copy button",
-    to1 === "rejected" &&
-      /Rejeter : confirmer/i.test(armed) &&
-      to2 === "validated" &&
-      details.includes(three) &&
-      (await desk.locator("#review-details .review-id button").count()) === 1,
-    JSON.stringify({ to1, armed, to2 }),
-  );
-  // Back to the queue (« ‹ File »): its row focused; the browser's back button returns.
-  await desk.locator(".review-back").click();
-  await desk.waitForSelector(".review-row");
-  await desk
-    .waitForFunction((c) => document.activeElement?.dataset?.camera === c, three, {
-      timeout: 10000,
-    })
-    .catch(() => {});
-  const focusedRow = await desk.evaluate(() => document.activeElement?.dataset?.camera);
-  await desk.goBack();
-  await desk.waitForSelector(`#review-camera[data-camera="${three}"]`);
-  check(
-    "review: « ‹ File » back to the queue, the camera's row focused; the back button returns",
-    focusedRow === three,
-    String(focusedRow),
-  );
-  // The map's links: /revue?status=conflict (and &kind=add) open « Conflits ».
-  await desk.goto(`${APP}revue?status=conflict&kind=add`);
-  await desk.waitForSelector('.review-chip[data-filter="conflicts"][aria-pressed="true"]');
-  const legacy = await desk.evaluate(() => window.location.search);
-  check(
-    "review: the map's ?status=conflict&kind=add opens « Conflits »",
-    legacy.includes("file=conflicts") && !legacy.includes("status="),
-    legacy,
+    "review: an « ancienne file » row accepted in one tap (published, by rev, today), the camera's others refused; the rows leave « à regarder », said",
+    threeUnits.length > 1 &&
+      accepted?.status === "published" &&
+      accepted.decided_by === "rev" &&
+      accepted.decided_on === new Date().toLocaleDateString("sv") &&
+      refused.length > 0 &&
+      saidQueue.trim() !== "",
+    JSON.stringify({
+      units: threeUnits.length,
+      accepted: accepted?.status,
+      refused: refused.length,
+      said: saidQueue,
+    }),
   );
   await reauthed();
   const csv = await (await asUser("rev", "/api/review/export.csv")).text();
   check(
-    "review: CSV export (the administrator's, after the password again), one line per contribution",
+    "review: CSV export (the API's, the administrator's after the password again), one line per contribution",
     // Every contribution, the 6 "Compléter" answers included: 12 rows and the header;
     // punk, the cut and the refused sends' piece each (4b', withdrawn) too.
     csv.startsWith("uuid,kind,camera") && csv.trim().split("\n").length === 15,
     `${csv.trim().split("\n").length - 1} rows`,
   );
 
-  // 5b. Lot 2 « Administrer »: the privileged entry through the page's own form, the
-  // administrator's tabs, « Comptes » and a sheet (role, cut, suspend, reset, delete, each
-  // after « Confirmez avec votre mot de passe »), « Retraits », « Réglages » with the CSV,
-  // « Journal », « Statistiques » (lot 4). gil, a bench account this smoke never signs in, takes the gestures.
+  // 5b. The privileged entry through the suivi's own form, the address kept; « comptes »:
+  // gil (a bench account this smoke never signs in) found by a search, its role changed after
+  // « Confirmez avec votre mot de passe », blocked and unblocked, deleted in two taps; one's
+  // own sheet offers none of those; the journal names the gestures; « réglages » closes and
+  // opens sign-ups at once.
   const entry = await recorded(
     await newContext({
       viewport: { width: 1280, height: 900 },
       httpCredentials: { username: "rev", password: PW },
-      acceptDownloads: true,
     }),
   );
   const gate = await entry.newPage();
   lastPage = gate;
   gate.on("pageerror", (e) => pageErrors.push(String(e)));
-  await gate.goto(`${APP}revue?file=all`);
-  await gate.waitForSelector("#review-signin #review-pseudonym", { timeout: 60000 });
-  await gate.fill("#review-pseudonym", "rev");
-  await gate.fill("#review-password", BENCH_PASSWORD);
-  await gate.click("#review-signin button[type=submit]");
-  await gate.waitForSelector(".review-row", { timeout: 60000 });
-  const tabs = await gate.locator(".review-tab").allInnerTexts();
-  // « Registre » in a build with the index only (bench/dist.mjs INDEX; the gate's is without).
+  await gate.goto(`${APP}revue?vue=comptes`);
+  const form = go("suivi.signin.form");
+  await gate.waitForSelector(form, { timeout: 60000 });
+  await gate.fill(`${form} input[autocomplete="username"]`, "rev");
+  await gate.fill(`${form} input[autocomplete="current-password"]`, BENCH_PASSWORD);
+  await gate.click(`${form} button[type=submit]`);
+  await gate.waitForSelector(go("suivi.accounts"), { timeout: 60000 });
   check(
-    `review: the privileged entry by /revue's form, the address kept; an administrator's ${INDEX ? "seven" : "six"} tabs`,
-    gate.url().includes("file=all") &&
-      tabs.map((x) => x.toLowerCase()).join(",") ===
-        `file,${INDEX ? "registre," : ""}comptes,retraits,réglages,statistiques,journal`,
-    `${gate.url()} ${tabs.join(",")}`,
+    "review: the privileged entry by the suivi's form, the address kept (« comptes » opened)",
+    gate.url().includes("vue=comptes"),
+    gate.url(),
   );
-  /** The password dialog, answered (the first destructive action of this session). */
-  const confirmPassword = async (pg) => {
-    await pg.waitForSelector("#review-reauth[open]", { timeout: 20000 });
-    const focused = await pg.evaluate(() => document.activeElement?.id);
-    await pg.fill("#review-reauth-password", BENCH_PASSWORD);
-    await pg.click("#review-reauth button[type=submit]");
-    await pg.waitForSelector("#review-reauth:not([open])", { state: "attached", timeout: 40000 });
-    return focused;
+  const accountId = async (name) =>
+    (
+      await (await asUser("rev", `/api/review/suivi/accounts?scope=all&q=${name}`)).json()
+    ).accounts.find((a) => a.pseudonym === name)?.id;
+  const accountOf = async (id) =>
+    (await asUser("rev", `/api/review/suivi/account?id=${id}`)).json();
+  /** An account's sheet, found by the search. */
+  const openSheet = async (name) => {
+    const id = await accountId(name);
+    await gate.fill(go("suivi.accounts.search"), name);
+    const row = go("suivi.accounts.row", `[data-account="${id}"]`);
+    await gate.waitForSelector(row, { timeout: 20000 });
+    await gate.click(`${row} ${go("suivi.accounts.open")}`);
+    await gate.waitForSelector(go("suivi.account", `[data-account="${id}"]`), { timeout: 20000 });
+    return id;
   };
-  /** The sheet's line at its top (written just after the view: read aloud then). */
-  const sheetNote = async (pg) => {
-    await pg.waitForFunction(
-      () => document.querySelector("#review-account .review-note")?.textContent?.trim(),
-      null,
-      { timeout: 40000 },
-    );
-    return pg.locator("#review-account .review-note").innerText();
-  };
-  await gate.click('.review-tab[data-tab="comptes"]');
-  await gate.waitForSelector("#review-accounts a[data-account]");
-  await gate.fill("#review-accounts-search", "gil");
-  await gate.waitForFunction(
-    () =>
-      [...document.querySelectorAll("#review-accounts a[data-account]")]
-        .map((a) => a.textContent)
-        .join() === "gil",
-  );
-  await gate.locator("#review-accounts a[data-account]", { hasText: "gil" }).click();
-  await gate.waitForSelector("#review-account #review-role");
-  const sheet = await gate.locator("#review-account").innerText();
-  await gate.click("#review-role");
-  await gate.check('input[name="review-role"][value="reviewer"]');
-  await gate.click(".review-role-form button[type=submit]");
-  const dialogFocus = await confirmPassword(gate);
-  const roleNote = await sheetNote(gate);
+  const act = (id) => go("suivi.account.act", `[data-act="${id}"]`);
+  const own = await openSheet("rev");
+  const ownActs = await gate.$$eval(go("suivi.account.act"), (b) => b.map((x) => x.dataset.act));
   check(
-    "review: a sheet (no OSM id, no hash), « Rôle… » after « Confirmez avec votre mot de passe », said",
-    /Rôle\s*Contributeur/.test(sheet) &&
-      /Arrivée/.test(sheet) &&
-      !/osm_id|\$argon2/.test(sheet) &&
-      dialogFocus === "review-reauth-password" &&
-      roleNote.includes("Rôle changé : Relecteur"),
-    `${roleNote} [${dialogFocus}]`,
+    "review: one's own sheet offers neither the role, the limit nor « supprimer le compte »",
+    Boolean(own) && !ownActs.some((a) => ["role", "limit", "delete"].includes(a)),
+    ownActs.join(),
   );
-  await gate.click("#review-role");
-  await gate.check('input[name="review-role"][value="contributor"]');
-  await gate.click(".review-role-form button[type=submit]");
-  await gate.waitForFunction(() =>
-    document.querySelector("#review-account .review-note")?.textContent?.includes("Contributeur"),
+  const gil = await openSheet("gil");
+  await gate.click(act("role"));
+  await gate.click(go("suivi.account.role", '[data-role="reviewer"]'));
+  await gate.waitForSelector(`${go("suivi.reauth")}[open]`, { timeout: 20000 });
+  const dialogFocus = await gate.evaluate(() => document.activeElement?.id);
+  await gate.fill(`${go("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
+  await gate.keyboard.press("Enter");
+  await waitFor("gil a reviewer", async () => (await accountOf(gil))?.role === "reviewer");
+  await gate.click(go("suivi.account.role", '[data-role="contributor"]')).catch(async () => {
+    await gate.click(act("role"));
+    await gate.click(go("suivi.account.role", '[data-role="contributor"]'));
+  });
+  await waitFor(
+    "gil a contributor again",
+    async () => (await accountOf(gil))?.role === "contributor",
   );
-  await gate.click("#review-cut");
-  await gate.click("#review-cut");
-  await gate.waitForFunction(() =>
-    document.querySelector("#review-account .review-note")?.textContent?.includes("Accès coupé"),
-  );
-  const cutNote = await sheetNote(gate);
-  await gate.click("#review-suspend");
-  await gate.click("#review-suspend");
-  await gate.waitForFunction(() =>
-    document.querySelector("#review-account .review-note")?.textContent?.includes("suspendu"),
-  );
-  const suspended = await gate.locator("#review-account").innerText();
-  await gate.click("#review-state");
-  await gate.click("#review-state");
-  await gate.waitForFunction(() =>
-    document.querySelector("#review-account .review-note")?.textContent?.includes("réactivé"),
-  );
-  await gate.click("#review-reset");
-  await gate.click("#review-reset");
-  await gate.waitForSelector(".review-reset #review-reset-password");
-  const password = await gate.locator("#review-reset-password").innerText();
-  await gate.click('.review-tab[data-tab="comptes"], .review-back');
-  await gate.waitForSelector("#review-accounts");
   check(
-    "review: « Couper l'accès », « Suspendre » (disabled, said), « Réactiver », a password shown once",
-    /Accès coupé/.test(cutNote) &&
-      /désactivé/.test(suspended) &&
-      password.length >= 20 &&
-      !(await gate.content()).includes(password),
-    `${cutNote} | ${password.length} characters`,
+    "review: « changer son rôle » after « Confirmez avec votre mot de passe », and back",
+    dialogFocus === "review-reauth-password",
+    String(dialogFocus),
   );
-  // One's own sheet: nothing that the API would refuse.
-  await gate.fill("#review-accounts-search", "rev");
-  await gate.waitForSelector('#review-accounts a[data-account]:text-is("rev")');
-  await gate.locator('#review-accounts a[data-account]:text-is("rev")').click();
-  await gate.waitForSelector("#review-account #review-cut");
-  const own = await gate.evaluate(() => ({
-    del: Boolean(document.getElementById("review-delete")),
-    suspend: Boolean(document.getElementById("review-suspend")),
-    text: document.getElementById("review-account")?.innerText ?? "",
-  }));
+  if (!(await gate.$(go("suivi.account.block")))) await gate.click(act("limit"));
+  await gate.click(go("suivi.account.block"));
+  await waitFor("gil blocked", async () => (await accountOf(gil))?.disabled === true);
+  await gate.click(go("suivi.account.block"));
+  await waitFor("gil unblocked", async () => (await accountOf(gil))?.disabled === false);
+  check("review: « bloquer » then « débloquer »", true);
+  await gate.click(act("delete"));
+  await gate.click(act("delete_confirm"));
+  await waitFor("gil deleted", async () => !(await accountId("gil")));
+  check("review: « supprimer le compte » in two taps, the account gone", true);
+  // The journal: the team's gestures above, the account named, never a uuid.
+  await gate.click(go("suivi.tab", '[data-tab="journal"]'));
+  await gate.click(go("suivi.journal.filter", '[data-filter="team"]'));
+  await gate.waitForSelector(go("suivi.journal.row", '[data-type="team"][data-action="role"]'), {
+    timeout: 20000,
+  });
+  const journal = await gate.locator(go("suivi.journal")).innerText();
   check(
-    "review: one's own sheet offers neither « Supprimer… » nor « Suspendre », and says why",
-    !own.del && !own.suspend && own.text.includes("C'est votre compte"),
-    JSON.stringify({ del: own.del, suspend: own.suspend }),
+    "review: the journal's « l'équipe » names the gestures and the account, no uuid",
+    /gil/.test(journal) && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(journal),
+    journal.replace(/\n/g, " | ").slice(0, 200),
   );
-  // Deleting gil: the pseudonym retyped.
-  await gate.click(".review-back");
-  await gate.fill("#review-accounts-search", "gil");
-  await gate.locator("#review-accounts a[data-account]", { hasText: "gil" }).click();
-  await gate.waitForSelector("#review-account #review-delete");
-  await gate.click("#review-delete");
-  await gate.fill("#review-delete-name", "gill");
-  await gate.click(".review-delete-form button[type=submit]");
-  const mistyped = await gate.locator("#review-account .review-error").innerText();
-  await gate.fill("#review-delete-name", "gil");
-  await gate.click(".review-delete-form button[type=submit]");
-  await gate.waitForFunction(
-    () =>
-      document.querySelector("#review-accounts .review-note")?.textContent?.includes("supprimé"),
-    null,
-    { timeout: 20000 },
-  );
-  const deleted = await gate.locator("#review-accounts .review-note").innerText();
-  check(
-    "review: « Supprimer… » asks the pseudonym retyped, then « Comptes » says it is gone",
-    mistyped.includes("ne correspond pas") && deleted.includes("Compte gil supprimé"),
-    `${mistyped} | ${deleted}`,
-  );
-  // « Retraits »: hidden by a map link, its label said as typed, shown again.
-  const hideCam = three;
-  await gate.click('.review-tab[data-tab="retraits"]');
-  await gate.waitForSelector("#review-hidden #review-hide-id");
-  // The view loaded (its list said) before typing, as one reads it first: typed at once
-  // after the tab, the field lost its link twice in WebKit (lot U2's gate; a pause
-  // of any kind made it pass, the field the same element, no reload).
-  await gate.waitForFunction(
-    () => (document.querySelector("#review-hidden .review-hidden-list")?.textContent ?? "") !== "",
-  );
-  await gate.fill("#review-hide-id", `${APP}?cam=${hideCam}#18/48.9/2.24`);
-  await gate.waitForFunction(
-    (c) => document.getElementById("review-hide-preview")?.textContent?.startsWith(`${c} : `),
-    hideCam,
-  );
-  const preview = await gate.locator("#review-hide-preview").innerText();
-  await gate.click(".review-hide-form button[type=submit]");
-  await gate.waitForSelector(`#review-hidden tr[data-camera="${hideCam}"]`);
-  const hiddenRow = await gate.locator(`#review-hidden tr[data-camera="${hideCam}"]`).innerText();
-  await gate.locator(`#review-hidden tr[data-camera="${hideCam}"] button`).click();
-  await gate.waitForSelector(`#review-hidden tr[data-camera="${hideCam}"]`, { state: "detached" });
-  check(
-    "review: « Retraits » hides by a map link (what it is said first), « au prochain build », « Démasquer »",
-    !preview.includes("Inconnue") && /au prochain build/i.test(hiddenRow),
-    `${preview} | ${hiddenRow.replace(/\n/g, " ")}`,
-  );
-  // « Réglages »: sign-ups closed and open again, at once; the CSV downloaded.
-  await gate.click('.review-tab[data-tab="reglages"]');
-  await gate.waitForSelector("#review-switch-signups_open");
-  await gate.click("#review-switch-signups_open");
-  await gate.waitForSelector('#review-switch-signups_open[aria-checked="false"]');
+  // « réglages »: sign-ups closed and open again, at once (the password given above).
+  await gate.click(go("suivi.tab", '[data-tab="settings"]'));
+  const signups = go("suivi.setting", '[data-key="signups_open"]');
+  await gate.waitForSelector(signups);
+  await gate.click(`${signups} ${go("suivi.setting.no")}`);
+  await gate.waitForSelector(`${signups} ${go("suivi.setting.no")}[aria-pressed="true"]`);
   const closedConfig = await (
     await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })
   ).json();
-  await gate.click("#review-switch-signups_open");
-  await gate.waitForSelector('#review-switch-signups_open[aria-checked="true"]');
-  const [download] = await Promise.all([gate.waitForEvent("download"), gate.click("#review-csv")]);
+  await gate.click(`${signups} ${go("suivi.setting.yes")}`);
+  await gate.waitForSelector(`${signups} ${go("suivi.setting.yes")}[aria-pressed="true"]`);
+  const openConfig = await (
+    await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })
+  ).json();
   check(
-    "review: « Réglages » closes and opens sign-ups at once; « Exporter toutes les contributions (CSV) » downloads",
-    closedConfig.signups === false && download.suggestedFilename() === "contributions.csv",
-    `${JSON.stringify(closedConfig)} ${download.suggestedFilename()}`,
-  );
-  // The OSM synchronisation's switches: « Synchronisation OSM » suspended and on again (each
-  // after the password, as the others); « Écriture sur le vrai serveur OSM » off, and greyed
-  // with its reason while this API has no client for the live server (a tap says it, no
-  // request).
-  await gate.click("#review-switch-osm_sync");
-  await gate.waitForSelector('#review-switch-osm_sync[aria-checked="false"]');
-  const suspendedSettings = await (await asUser("rev", "/api/review/settings")).json();
-  await gate.click("#review-switch-osm_sync");
-  await gate.waitForSelector('#review-switch-osm_sync[aria-checked="true"]');
-  const live = await gate.evaluate(() => {
-    const sw = document.getElementById("review-switch-osm_write_live");
-    const reason = document.getElementById("review-osm_write_live-reason");
-    return {
-      checked: sw?.getAttribute("aria-checked"),
-      disabled: sw?.getAttribute("aria-disabled"),
-      described: sw?.getAttribute("aria-describedby") ?? "",
-      reason: reason && !reason.hidden ? reason.textContent : null,
-      hint: document.getElementById("review-osm_write_live-hint")?.textContent ?? "",
-    };
-  });
-  const osmBefore = (await (await asUser("rev", "/api/review/settings")).json()).osm;
-  let livePosts = 0;
-  const countLive = (r) => {
-    if (r.method() === "POST" && r.url().includes("/api/review/settings")) livePosts++;
-  };
-  gate.on("request", countLive);
-  // force: Playwright waits on an aria-disabled element as on a disabled one; a tap does not.
-  if (osmBefore.live_client === false)
-    await gate.locator("#review-switch-osm_write_live").click({ force: true });
-  await gate.waitForTimeout(300);
-  gate.off("request", countLive);
-  const liveSaid = await gate.locator("#review-settings .review-inline-error").textContent();
-  check(
-    "review: « Réglages » suspends the OSM synchronisation and resumes it; « Écriture sur le vrai serveur OSM » off, its sentence (wiki, forum, two weeks), greyed with its reason without the live client, a tap says it and sends nothing",
-    suspendedSettings.osm_sync === false &&
-      live.checked === "false" &&
-      /wiki[\s\S]*forum[\s\S]*deux semaines/.test(live.hint) &&
-      (osmBefore.live_client !== false ||
-        (live.disabled === "true" &&
-          live.described.includes("review-osm_write_live-reason") &&
-          /client du vrai serveur OSM/.test(live.reason ?? "") &&
-          /client du vrai serveur OSM/.test(liveSaid ?? "") &&
-          livePosts === 0)),
-    JSON.stringify({ suspended: suspendedSettings.osm_sync, live, osmBefore, liveSaid, livePosts }),
-  );
-  // « OSM », the queue's filter: its chip and count, the address keeps it.
-  await gate.click('.review-tab[data-tab="queue"]');
-  await gate.waitForSelector('.review-chip[data-filter="osm"]');
-  await gate.click('.review-chip[data-filter="osm"]');
-  await gate.waitForFunction(() => window.location.search.includes("file=osm"));
-  await gate.waitForSelector('.review-chip[data-filter="osm"][aria-pressed="true"]');
-  const osmChip = await gate.locator('.review-chip[data-filter="osm"]').innerText();
-  const osmApi = (await (await asUser("rev", "/api/review/queue?filter=osm")).json()).summary.counts
-    .osm;
-  check(
-    "review: the queue's « OSM » filter, its count the API's (none shown at 0), `?file=osm` kept",
-    // The chips show a count only when it is not 0.
-    osmChip.replace(/\s+/g, " ").trim() === (osmApi ? `OSM ${osmApi}` : "OSM"),
-    `${osmChip.replace(/\n/g, " ")} / ${osmApi}`,
-  );
-  // « Journal », the activity feed (the « go » of 17/10): the gestures above under
-  // « Administration », the account named, never a uuid.
-  await gate.click('.review-tab[data-tab="journal"]');
-  await gate.waitForSelector("#review-journal .review-feed-item");
-  await gate.click('#review-journal .review-chip[data-type="admin"]');
-  await gate.waitForFunction(() => window.location.search.includes("type=admin"));
-  await gate.waitForFunction(() =>
-    [...document.querySelectorAll("#review-journal .review-feed-item")].every(
-      (li) => li.dataset.source === "journal",
-    ),
-  );
-  const journal = await gate.locator("#review-journal .review-feed").innerText();
-  check(
-    "review: « Journal » under « Administration », the account named, no uuid",
-    journal.includes("a changé le rôle de gil : Contributeur → Relecteur") &&
-      !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(journal),
-    journal.replace(/\n/g, " | ").slice(0, 200),
-  );
-  // « Statistiques » (lot 4, the « go » of 17/10) against the real API: eight blocks (the
-  // counters' four spans, then lot 4's questions), each an answer or the closed
-  // publication's box, no count held back by a threshold (lot M: counts from the first one;
-  // a computed value under its threshold says « peu de données », as this run's few entries
-  // and accounts do); the map loads still 0 after this whole run (its browsers are driven:
-  // navigator.webdriver, no hit), and said so.
-  await gate.click('.review-tab[data-tab="statistiques"]');
-  await gate.waitForSelector("#review-stats .review-stats-grid");
-  const stats = await gate.evaluate(() =>
-    [...document.querySelectorAll("#review-stats .review-stat")].map((b) => ({
-      id: b.id,
-      h2: b.querySelector("h2")?.textContent ?? "",
-      said: Boolean(b.querySelector(".review-stat-answer, .review-stat-closed")),
-      answer: b.querySelector(".review-stat-answer")?.textContent ?? "",
-      low: b.querySelector(".review-stat-low")?.textContent ?? "",
-      h1: document.activeElement?.tagName,
-    })),
-  );
-  const hoursSaid = stats.find((b) => b.id === "review-stat-hours")?.answer ?? "";
-  const lead = await gate.locator("#review-stats .review-stats-lead").innerText();
-  check(
-    "review: « Statistiques », eight blocks, each answered, no count marked low, 2 accounts « peu de données »; « jamais des personnes »; no map load counted from this driven run",
-    stats.length === 8 &&
-      stats.map((b) => b.id.replace("review-stat-", "")).join() ===
-        "hours,days,weeks,months,queue,contributors,osm,hidden" &&
-      stats.every((b) => b.said) &&
-      stats.filter((b) => /-(hours|days|weeks|months|hidden)$/.test(b.id)).every((b) => !b.low) &&
-      /^peu de données \(n\u00a0=\u00a0\d+\)$/.test(
-        stats.find((b) => b.id === "review-stat-contributors")?.low ?? "",
-      ) &&
-      hoursSaid.startsWith("0 chargement de la carte en 24") &&
-      lead.includes("jamais des personnes") &&
-      stats[0].h1 === "H1",
-    JSON.stringify(stats),
+    "review: « réglages » closes and opens sign-ups at once",
+    closedConfig.signups === false && openConfig.signups === true,
+    `${JSON.stringify(closedConfig)} ${JSON.stringify(openConfig)}`,
   );
   await entry.close();
 
-  const violations = await desk.evaluate(() => window.__csp ?? []);
+  const violations = [...(await desk.evaluate(() => window.__csp ?? []))];
   check(
     "review: no Content-Security-Policy violation" +
       (proxyMode === "caddy" ? " behind the real site file" : " (node proxy: no policy sent)"),
@@ -2677,29 +2276,22 @@ try {
   await idle(pageB);
   await bobAdd.close();
 
-  // 6f. /revue: the adds in « Tout », each row « Ajout · … »; the complete one's view
-  // decides the add with its author's answers (one table); the one beside a camera names
-  // it by its kind and distance, no id. Then the same on a phone: rows within the screen,
-  // the camera's view with its decision bar fixed at the bottom, clear of the content.
-  await desk.goto(`${APP}revue?file=all`);
-  await desk.waitForSelector(".review-row", { timeout: 60000 });
-  const addRows = (await rowsOf(desk)).filter((l) => /^c[0-9a-f]{12}$/.test(l.camera));
-  await desk.locator(`.review-row[data-camera="${full.camera}"]`).click();
-  await desk.waitForSelector(`#review-camera[data-camera="${full.camera}"] .review-diff`);
-  const underFull = (await desk.locator(".review-diff tbody tr").count()) - 1;
-  await desk.goBack();
-  await desk.waitForSelector(`.review-row[data-camera="${beside.camera}"]`);
-  await desk.locator(`.review-row[data-camera="${beside.camera}"]`).click();
-  await desk.waitForSelector(`#review-camera[data-camera="${beside.camera}"] .review-decide`);
-  const nearText = await desk.locator("#review-camera .review-decide").innerText();
+  // 6f. /revue (the suivi): the adds waiting are « ancienne file » rows of « à regarder »,
+  // the complete one with its author's answers in one send (its pieces). Then the same on a
+  // phone: rows within the screen, no sideways scroll, 44 px for what is touched.
+  await desk.goto(`${APP}revue`);
+  await desk.waitForSelector(go("suivi.watch.item"), { timeout: 60000 });
+  const addItems = (await watchApi()).filter(
+    (i) => i.type === "queue" && /^c[0-9a-f]{12}$/.test(i.camera ?? ""),
+  );
+  const fullItem = addItems.find((i) => i.camera === full.camera);
+  const fullRow = await desk.$(
+    go("suivi.watch.item", `[data-type="queue"][data-camera="${full.camera}"]`),
+  );
   check(
-    "add: /revue lists the adds as « Ajout », the complete one's answers in its table, the camera within 10 m named by its kind and distance",
-    addRows.length >= 4 &&
-      addRows.every((l) => l.text.startsWith("Ajout")) &&
-      underFull === 4 &&
-      /À [\d,]+ m : .+ déjà sur la carte/.test(nearText) &&
-      !nearText.includes("n1925222797"),
-    `${addRows.length} adds, ${underFull} answers with the complete one, "${nearText.replace(/\n/g, " | ").slice(0, 160)}"`,
+    "add: « à regarder » lists the adds as « ancienne file » rows, the complete one's answers in its send",
+    addItems.length >= 4 && fullRow !== null && (fullItem?.facts.pieces.length ?? 0) - 1 === 4,
+    `${addItems.length} adds, ${(fullItem?.facts.pieces.length ?? 0) - 1} answers with the complete one`,
   );
   if (process.env.SMOKE_SHOTS)
     await desk.screenshot({
@@ -2712,12 +2304,12 @@ try {
   });
   const pocket = await revPhone.newPage();
   pocket.on("pageerror", (e) => pageErrors.push(String(e)));
-  await pocket.goto(`${APP}revue?file=all`);
-  await pocket.waitForSelector(".review-row", { timeout: 60000 });
+  await pocket.goto(`${APP}revue`);
+  await pocket.waitForSelector(go("suivi.watch.item"), { timeout: 60000 });
   if (process.env.SMOKE_SHOTS)
     await pocket.screenshot({ path: join(process.env.SMOKE_SHOTS, `${engine}-revue-phone.png`) });
   const rows = await pocket.evaluate(() => {
-    const ls = [...document.querySelectorAll(".review-row")];
+    const ls = [...document.querySelectorAll('[data-go="suivi.watch.item"]')];
     const w = document.documentElement.clientWidth;
     const big = (s) =>
       [...document.querySelectorAll(s)].every((e) => e.getBoundingClientRect().height >= 44);
@@ -2725,50 +2317,16 @@ try {
       n: ls.length,
       fit: ls.every((l) => l.getBoundingClientRect().right <= w + 0.5),
       scroll: document.documentElement.scrollWidth <= w,
-      tall: ls.every((l) => l.getBoundingClientRect().height >= 44),
-      targets: big(".review-chip") && big(".review-search") && big(".review-top button"),
+      targets:
+        big('[data-go="suivi.watch.act"]') &&
+        big('[data-go="suivi.tab"]') &&
+        big('[data-go="suivi.theme"]'),
     };
   });
-  await tap(pocket, pocket.locator(".review-row").first());
-  await pocket.waitForSelector(".review-foot .review-bar button");
-  if (process.env.SMOKE_SHOTS) {
-    await reviewMapIdle(pocket);
-    await pocket.screenshot({
-      path: join(process.env.SMOKE_SHOTS, `${engine}-revue-window-phone.png`),
-    });
-  }
-  const cam = await pocket.evaluate(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    const foot = document.querySelector(".review-foot").getBoundingClientRect();
-    const main = document.getElementById("review-camera");
-    const kids = [...main.querySelectorAll(".review-info > *")];
-    const last = kids[kids.length - 1]?.getBoundingClientRect();
-    const buttons = [...document.querySelectorAll(".review-bar button, .review-back")];
-    return {
-      fixed: Math.abs(foot.bottom - window.innerHeight) < 1,
-      clear: last ? last.bottom <= foot.top + 0.5 : false,
-      targets: buttons.every((b) => b.getBoundingClientRect().height >= 44),
-      scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-    };
-  });
-  if (process.env.SMOKE_SHOTS)
-    await pocket.screenshot({
-      path: join(process.env.SMOKE_SHOTS, `${engine}-revue-window-phone-end.png`),
-    });
-  await tap(pocket, pocket.locator(".review-back"));
-  await pocket.waitForSelector(".review-row");
   check(
-    "review on a phone: rows within the screen, 44 px targets, the camera's bar fixed at the bottom clear of the content, back to the queue",
-    rows.n > 0 &&
-      rows.fit &&
-      rows.scroll &&
-      rows.tall &&
-      rows.targets &&
-      cam.fixed &&
-      cam.clear &&
-      cam.targets &&
-      cam.scroll,
-    JSON.stringify({ ...rows, ...cam }),
+    "review on a phone: rows within the screen, no sideways scroll, 44 px targets",
+    rows.n > 0 && rows.fit && rows.scroll && rows.targets,
+    JSON.stringify(rows),
   );
   await revPhone.close();
 
@@ -3414,8 +2972,9 @@ try {
   await idle(page9);
   await ctx9.close();
 
-  // /revue on a phone: the add and its answers validated in one tap, then « Changer la
-  // décision » in two steps, validated -> rejected; nothing on a withdrawn one.
+  // /revue on a phone (the suivi): the add and its answers, one « ancienne file » row,
+  // accepted in one tap (published together); then « défaire » from the journal (« l'équipe »):
+  // undone, off the map, its row not back.
   const ctx9r = await phone("rev");
   const rev9 = await ctx9r.newPage();
   lastPage = rev9;
@@ -3424,45 +2983,56 @@ try {
     const rows = await review();
     return add9Rows().map((u) => rows.find((c) => c.uuid === u)?.status);
   };
-  await rev9.goto(`${APP}revue?camera=${add9.camera}&file=all`);
-  await rev9.waitForSelector(`#review-camera[data-camera="${add9.camera}"] .review-diff`, {
-    timeout: 60000,
-  });
-  const table9 = await rev9.locator(".review-diff tbody tr").count();
-  await tap(rev9, rev9.locator('[data-action="validated"]'));
-  await waitFor("the add and its answers validated", async () =>
-    (await status9()).every((s) => s === "validated"),
+  const row9 = go("suivi.watch.item", `[data-type="queue"][data-camera="${add9.camera}"]`);
+  await rev9.goto(`${APP}revue`);
+  await rev9.waitForSelector(row9, { timeout: 60000 });
+  const pieces9 =
+    (await watchApi())
+      .find((i) => i.type === "queue" && i.camera === add9.camera)
+      ?.facts.pieces.map((p) => p.uuid) ?? [];
+  await tap(rev9, rev9.locator(`${row9} ${go("suivi.watch.act", '[data-act="accept"]')}`));
+  await waitFor("the add and its answers published", async () =>
+    (await status9()).every((s) => s === "published" || s === "rejected"),
   );
-  await rev9.goto(`${APP}revue?camera=${add9.camera}&file=all`);
-  const line9 = rev9.locator(`#review-details li.review-decided[data-uuid="${add9.uuid}"]`);
-  await line9.waitFor({ timeout: 20000 });
-  const change1 = await line9.locator(".decide-change").getAttribute("data-to");
-  await line9.locator(".decide-change").scrollIntoViewIfNeeded();
+  const published9 = await status9();
+  await tap(rev9, rev9.locator(go("suivi.tab", '[data-tab="journal"]')));
+  await tap(rev9, rev9.locator(go("suivi.journal.filter", '[data-filter="team"]')));
+  // The filter's list in (the whole journal's rows first, then the team's alone).
+  await rev9.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-go="suivi.journal.row"]')].every(
+        (r) => r.dataset.type === "team",
+      ),
+    null,
+    { timeout: 20000 },
+  );
+  await rev9.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+  // The team's line of that acceptance (the day's acceptances by rev grouped in one line,
+  // the API's journal says which), its « défaire ».
+  const line9 = (
+    await (await asUser("rev", "/api/review/suivi/journal?filter=team&days=7")).json()
+  ).entries.find(
+    (e) =>
+      e.type === "team" &&
+      e.action === "publish" &&
+      e.undoable &&
+      (e.camera ?? add9.camera) === add9.camera,
+  );
+  const undo9 = `${go("suivi.journal.row", `[data-key="${line9?.key}"]`)} ${go("suivi.journal.act", '[data-act="reverse"]')}`;
+  await rev9.waitForSelector(undo9, { timeout: 20000 });
   if (process.env.SMOKE_SHOTS)
-    await rev9.screenshot({ path: join(process.env.SMOKE_SHOTS, `${engine}-revue-change-0.png`) });
-  // Centred: at the screen's foot it would lie under the fixed decision bar.
-  const centre = (l) => l.evaluate((e) => e.scrollIntoView({ block: "center" }));
-  await centre(line9.locator(".decide-change"));
-  await tap(rev9, line9.locator(".decide-change"));
-  const armed9 = await line9.locator(".decide-change.armed").innerText();
-  if (process.env.SMOKE_SHOTS)
-    await rev9.screenshot({ path: join(process.env.SMOKE_SHOTS, `${engine}-revue-change.png`) });
-  await centre(line9.locator(".decide-change.armed"));
-  await tap(rev9, line9.locator(".decide-change.armed"));
-  await waitFor("the add rejected with its answers", async () =>
-    (await status9()).every((s) => s === "rejected"),
-  );
-  await rev9.waitForSelector(
-    `#review-details li.review-decided[data-uuid="${add9.uuid}"][data-status="rejected"]`,
-  );
-  const change2 = await line9.locator(".decide-change").getAttribute("data-to");
-  const withdrawnButtons = await rev9.locator("#review-details .review-withdrawn button").count();
+    await rev9.screenshot({ path: join(process.env.SMOKE_SHOTS, `${engine}-revue-journal.png`) });
+  await tap(rev9, rev9.locator(undo9));
+  // « Défaire » a publication takes it off the map: undone (not waiting again).
+  await waitFor("the add undone", async () => (await status9())[0] === "undone");
+  await tap(rev9, rev9.locator(go("suivi.tab", '[data-tab="watch"]')));
+  await rev9.waitForSelector(go("suivi.watch"), { timeout: 20000 });
+  const gone9 = (await rev9.$(row9)) === null;
   check(
-    "review: an add validated with its answers in one tap; « Changer la décision » in two steps, validated -> rejected (its answers with it), then back to validated offered",
-    table9 === 5 && change1 === "rejected" && /Rejeter : confirmer/i.test(armed9) &&
-      change2 === "validated" && withdrawnButtons === 0,
-    JSON.stringify({ table9, change1, armed9, change2, withdrawnButtons }),
-  ); // biome-ignore format: compact
+    "review: an add accepted with its answers in one tap (one row, its pieces), then « défaire » from the journal's « l'équipe »: undone, its row not back",
+    add9Rows().every((u) => pieces9.includes(u)) && published9[0] === "published" && gone9,
+    JSON.stringify({ pieces: pieces9.length, published9, after: await status9() }),
+  );
   await ctx9r.close();
 
   await Promise.all(consoleRead);

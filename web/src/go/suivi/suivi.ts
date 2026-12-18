@@ -228,7 +228,7 @@ class Suivi extends View<SuiviProps, S> {
       const q = s.accounts?.q ?? "";
       const list = await call<{ accounts: AccountRow[]; total: number; left: number }>(
         "GET",
-        `/api/review/suivi/accounts?scope=active${q ? `&q=${enc(q)}` : ""}`,
+        `/api/review/suivi/accounts?scope=${q ? `all&q=${enc(q)}` : "active"}`,
       );
       const id = s.account?.id ?? list.accounts[0]?.id ?? null;
       const account = id
@@ -508,6 +508,8 @@ class Suivi extends View<SuiviProps, S> {
     return {
       key: it.key,
       type: it.type,
+      // the camera the row is about (a bench's hook; « » for an account's burst)
+      camera: it.camera ?? "",
       cls: on ? "on" : "",
       on,
       tag: t(`go.suivi.type.${it.type}`),
@@ -873,7 +875,7 @@ class Suivi extends View<SuiviProps, S> {
     const list = s.accounts;
     const a = s.account;
     return {
-      title: t("go.suivi.accounts.title", { n: list?.total ?? 0 }),
+      title: t("go.suivi.accounts.title", { n: s.summary?.accounts.active ?? list?.total ?? 0 }),
       searchLabel: t("go.suivi.accounts.search"),
       searchHint: t("go.suivi.accounts.search_hint"),
       q: list?.q ?? "",
@@ -931,7 +933,7 @@ class Suivi extends View<SuiviProps, S> {
     try {
       const next = await call<{ accounts: AccountRow[]; total: number; left: number }>(
         "GET",
-        `/api/review/suivi/accounts?scope=active&offset=${list.rows.length}${list.q ? `&q=${enc(list.q)}` : ""}`,
+        `/api/review/suivi/accounts?scope=${list.q ? `all&q=${enc(list.q)}` : "active"}&offset=${list.rows.length}`,
       );
       this.setState({
         accounts: { ...list, rows: [...list.rows, ...next.accounts], left: next.left },
@@ -1019,6 +1021,7 @@ class Suivi extends View<SuiviProps, S> {
             ]),
     ];
     return {
+      id: a.id,
       title: a.pseudonym,
       map: s.mapFor === `account:${a.id}`,
       facts: [
