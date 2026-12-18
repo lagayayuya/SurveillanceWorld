@@ -88,7 +88,8 @@ test("each screen parameter opens its route, in the registry's precedence", () =
   assert.equal(q("insee=69123"), "commune");
   assert.equal(q("dep=69"), "departement");
   assert.equal(q("page=mentions-legales"), "legal");
-  assert.equal(q("projet"), "projet");
+  assert.equal(q("accueil"), "accueil");
+  assert.equal(q("projet"), null);
   assert.equal(q("filtres"), "filtres");
   assert.equal(q("compte"), "compte");
   assert.equal(q("compte=moi"), "compte");

@@ -1,11 +1,9 @@
-// The confetti cannon of the punk interface, shared by the welcome (board 28a: two party
-// poppers behind the top of its panel, a decoration of about 1.6 s on a first visit) and
-// the send (board 8a: a cannon in the corner that shakes, has its string pulled and bursts
-// upwards). Shapes, colours, angles and timings are the mockups' (Accueil Surveillance
-// World.dc.html fanfarePair, Carte punk.dc.html crVals), their pseudo-random series
-// included, so that two runs draw the same confetti. Pure decoration: aria-hidden, no
-// pointer events, removed once played; nothing of it under reduced motion but 28a's still
-// cones (theme/punk/cannon.css). DECISIONS 2026-10-06, « Animations: at most 400 ms… »: it
+// The confetti cannon of the punk interface, at the send (board 8a: a cannon in the corner that
+// shakes, has its string pulled and bursts upwards; the welcome's party poppers went with the
+// punk welcome). Shapes, colours, angles and timings are the mockup's (Carte punk.dc.html
+// crVals), its pseudo-random series included, so that two runs draw the same confetti. Pure
+// decoration: aria-hidden, no pointer events, removed once played; nothing of it under reduced
+// motion (theme/punk/cannon.css). DECISIONS 2026-10-06, « Animations: at most 400 ms… »: it
 // blocks nothing, never loops, and flashes nowhere.
 
 /** Motion is welcome (the phone's « Réduire les animations » off). */
@@ -21,17 +19,6 @@ function el(cls: string, style: Record<string, string | number> = {}): HTMLEleme
 }
 
 const px = (n: number) => `${n.toFixed(1)}px`;
-
-/** 28a's series (mulberry32). */
-function mulberry(seed: number): () => number {
-  let t = seed >>> 0;
-  return () => {
-    t += 0x6d2b79f5;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** 8a's series (Lehmer). */
 function lehmer(seed: number): () => number {
@@ -92,61 +79,6 @@ function piece(
   );
   return p;
 }
-
-/** 28a's colours on the dark panel. */
-const POPPER_INKS = ["#ff48b0", "#7fd4ff", "#ffe800", "#f2efe6", "#ff48b0", "#7fd4ff"];
-
-/** 28a: a party popper slipped behind each top corner of the welcome panel, 70 px in, its
- * mouth over the panel's edge; it pops (420 ms) and throws `count` pieces up and out
- * (1.3 to 2 s). Under reduced motion the two cones alone, still. The caller places the
- * returned elements in the panel (position: relative) and removes them afterwards. */
-export function poppers(seed: number, count = 60): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  const moving = motion();
-  const n = Math.round(count / 2);
-  (["left", "right"] as const).forEach((side, k) => {
-    const dir = side === "left" ? 1 : -1;
-    const R = mulberry(seed + k * 501);
-    const cone = el(`popper popper-${side}`);
-    cone.setAttribute("aria-hidden", "true");
-    const tilt = el("popper-cone", { rotate: `${dir * 16}deg` });
-    const pop = el("popper-pop");
-    pop.append(el("popper-body"), el("popper-rim"));
-    tilt.append(pop);
-    cone.append(tilt);
-    out.push(cone);
-    if (!moving) return;
-    const spray = el(`popper popper-spray popper-${side}`);
-    spray.setAttribute("aria-hidden", "true");
-    spray.append(el("popper-ring"));
-    const ang0 = dir === 1 ? -78 : -102;
-    for (let i = 0; i < n; i++) {
-      const a = ((ang0 + (R() - 0.5) * 36) * Math.PI) / 180;
-      const d = 230 * (0.45 + R() * 0.65);
-      const x1 = Math.cos(a) * d;
-      const y1 = Math.sin(a) * d;
-      const x2 = x1 + (R() - 0.5) * 120 + dir * 24;
-      const y2 = y1 + 320 + R() * 300;
-      const r = (R() - 0.5) * 1260;
-      const dur = 1300 + R() * 700;
-      const delay = R() * 90;
-      spray.append(
-        piece(
-          i,
-          POPPER_INKS[i % POPPER_INKS.length],
-          4,
-          { x1, y1, x2, y2, r },
-          { duration: dur, delay },
-        ),
-      );
-    }
-    out.push(spray);
-  });
-  return out;
-}
-
-/** How long 28a's poppers play (the slowest piece: 2 s and its 90 ms delay). */
-export const POPPERS_MS = 2100;
 
 /** 8a's colours on the paper map. */
 const CANNON_INKS = ["#ff48b0", "#7fd4ff", "#ffe800", "#111111", "#ff48b0", "#7fd4ff", "#ffe800"];

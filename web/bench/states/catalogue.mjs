@@ -685,7 +685,7 @@ async function signedOutMap(k) {
   await k.open(hash(STREET, 16.5));
 }
 
-/** 28a: the welcome panel of a first visit, its poppers played (their cones stay). */
+/** V-Accueil: the welcome of a first visit (the shell's modal host, ?accueil). */
 async function welcome(k) {
   await k.page.addInitScript(() => {
     try {
@@ -695,8 +695,8 @@ async function welcome(k) {
     }
   });
   await k.open(hash(STREET, 16.5));
-  await k.page.waitForSelector("#welcome [role=dialog]");
-  await k.page.waitForTimeout(2300);
+  await k.page.waitForSelector('[data-go="accueil.dialog"]');
+  await k.page.waitForTimeout(800);
 }
 
 /** « Compte » (25a frame 1), from the square, signed out. */
@@ -2228,7 +2228,7 @@ export const STATES = [
   },
   ...PROFILE_STATES,
   ...CAMERAS_STATES,
-  // The welcome (28a, lot of 2026-10-11): a device that has not seen it (the harness marks
+  // The welcome (V-Accueil): a device that has not seen it (the harness marks
   // every other capture a returning visit).
   { id: "welcome-first", run: (k) => welcome(k) },
 ];

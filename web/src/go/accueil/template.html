@@ -1,0 +1,24 @@
+<div class="wl go-accueil" onclick="{{outside}}" data-go="accueil">
+<section class="wlp x3" role="dialog" aria-modal="true" aria-label="{{t.dialog}}" tabindex="-1" data-go="accueil.dialog">
+<button class="x" type="button" aria-label="{{t.close}}" onclick="{{close}}" data-go="accueil.close">✕</button>
+<dc-include src="logo"></dc-include>
+<h1 class="h1">{{name}}</h1>
+<p class="sub">{{t.sub}}</p>
+<form class="srch" role="search" data-go="accueil.search">
+<span><input type="search" name="q" enterkeyhint="search" autocomplete="off" placeholder="{{t.placeholder}}" aria-label="{{t.searchLabel}}" data-go="accueil.search-field"></span>
+<button type="submit" data-go="accueil.search-go">{{t.searchGo}}</button>
+</form>
+<a class="near" href="{{mapHref}}" onclick="{{near}}" data-go="accueil.near"><span aria-hidden="true">◎</span> {{t.near}}</a>
+<div class="q3" style="grid-template-columns:minmax(0,1fr)">
+<a class="qa" href="{{mapHref}}" onclick="{{toMap}}" data-go="accueil.map">
+<span class="qn"><span class="lab">{{t.count}}</span><span class="num" data-go="accueil.count">{{count}}</span></span>
+<span class="go">{{t.map}}</span>
+</a>
+</div>
+<sc-if value="{{contributions}}"><div class="act">
+<a class="bk3 pri" href="{{mapHref}}" onclick="{{add}}" data-go="accueil.add">{{t.add}}</a>
+<sc-if value="{{signup}}"><a class="bk3" href="{{signupHref}}" onclick="{{toSignup}}" data-go="accueil.signup">{{t.signup}}</a></sc-if>
+</div></sc-if>
+<a class="near" href="{{projetHref}}" onclick="{{toProjet}}" style="margin-top:12px" data-go="accueil.projet">{{t.projet}}</a>
+</section>
+</div>

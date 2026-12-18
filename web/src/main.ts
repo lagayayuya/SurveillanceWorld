@@ -29,6 +29,7 @@ import {
 } from "./filters";
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
+import { firstVisit } from "./go/accueil/visit";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -148,9 +149,6 @@ scopeLegacy();
 const machineModule = import("./machine");
 // Its account square and sheets (account/index.ts, lot « comptes »), beside it.
 const accountModule = import("./account");
-// The welcome panel of a first visit and its « ? » square (welcome.ts, board 28a), beside it;
-// not over a return from OpenStreetMap or the account's own address, whose sheet opens.
-const welcomeModule = import("./welcome");
 // The legal pages (legal/index.ts, the launch lot), beside it: `?page=` opens one at once.
 const legalModule = import("./legal");
 // The register (registre/hote.ts): a register page's address opens it over the map, its code
@@ -170,7 +168,6 @@ await stickers;
 const site = (await siteAsked) ?? DEFAULT_CONFIG;
 const machineKit = await machineModule;
 const accountKit = await accountModule;
-const welcomeKit = await welcomeModule;
 const legalKit = await legalModule;
 const sprite = (name: string) => `${base}/basemap/sprites/${name}`;
 const startBasemap = basemap();
@@ -477,7 +474,6 @@ const account =
     : null;
 // 8a's « Voir le classement » (participate/score.ts): the account's screen, the leaderboard.
 if (account) setLeaderboardOpener(() => void router.go({ classement: "" }));
-const welcome = welcomeKit ? new welcomeKit.Welcome(site.contributions) : null;
 if (machineKit && cameraList)
   panel.setSkin(
     new machineKit.Machine(byId("filters"), byId("fab-filters"), panel, cameraList, legendSlot()),
@@ -489,9 +485,10 @@ function legendSlot(): HTMLElement {
   body.dataset.ui = "punk";
   return body;
 }
-// A screen's address (a legal page, a camera…) opens it in place of the welcome of a first visit.
+// The welcome (go/accueil/) on a first visit; not over a return from OpenStreetMap or the
+// account's own address, whose sheet opens, nor over a screen's address (a legal page, a camera…).
 const screenAtStart = resolve(new URLSearchParams(window.location.search)) !== null;
-if (welcome && !landing && !screenAtStart && !registreAtStart) welcome.first();
+if (!landing && !screenAtStart && !registreAtStart && firstVisit()) router.note({ accueil: "" });
 
 /** The cameras in view the filters keep, nearest the map's centre first (the punk list);
  * null below the street level, where no camera is loaded. */
@@ -1668,7 +1665,7 @@ if (prefetchWanted()) prefetch.install(map);
 // With the index only (index-flag.ts).
 if (registreKit) {
   addEventListener(registreKit.OUVERTURE, () => {
-    welcome?.close();
+    if (router.route?.name === "accueil") void router.close();
     legalKit?.closeLegal();
     document.getElementById("mine")?.remove();
     // the account's sheet (account/index.ts marks its paper), not a camera's or an area's
@@ -1702,7 +1699,6 @@ const legacy: LegacyHooks = {
   },
   account,
   filters: panel,
-  welcome,
   legal: legalKit,
   // After the next screen's mount (a tap from one camera to another keeps the sheet open).
   release: (what) => {

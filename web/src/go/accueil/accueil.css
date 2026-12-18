@@ -1,0 +1,246 @@
+/* The welcome (boards V-Accueil, V-Accueil-tel): the boards' rules this view uses, minus the
+   kit's (theme/go/kit.css, base.css), colours as tokens, every selector under the view's root
+   `.go-accueil` (the boards' `.wl`; its dialog `.wlp` carries `.x3`, the boards' root, for the
+   kit's `.x3 .h1`, `.lab`, `.num`); the phone's rules last, under the site's phone query
+   (layout.ts PHONE_QUERY), written `.go .go-accueil X`. The logo's large drawing is the
+   boards' SVG (logo.html), still here as on the boards. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+/* The shell's modal backdrop stays off while the welcome is open: the boards dim the map
+   under the bar with the welcome's own shade (`.wl`), the bar left as it is. */
+:where(.go)[data-host~="modal"][data-route="accueil"] > .go-dim {
+  display: none;
+}
+
+:where(.go) .go-accueil {
+  position: absolute;
+  inset: var(--go-bar-h) 0 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  margin-top: 16px;
+  background: var(--shade);
+  font-size: 12.5px;
+}
+:where(.go) .go-accueil .wlp {
+  position: relative;
+  width: 620px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 30px 36px 26px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+:where(.go) .go-accueil .wlp:focus {
+  outline: none;
+}
+:where(.go) .go-accueil .x {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--action);
+  color: var(--action);
+  background: var(--field);
+  font-size: 16px;
+}
+:where(.go) .go-accueil .wlp > .lgs {
+  display: block;
+  flex: none;
+  margin: -31px 0 14px;
+}
+:where(.go) .go-accueil .h1 {
+  font-size: 56px;
+}
+:where(.go) .go-accueil .sub {
+  margin: 8px 0 0;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  color: var(--text);
+}
+:where(.go) .go-accueil .srch {
+  display: flex;
+  width: 100%;
+  margin: 24px 0 10px;
+  border: 1px solid var(--action);
+  background: var(--field);
+}
+:where(.go) .go-accueil .srch span {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  min-height: 48px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+:where(.go) .go-accueil .srch span::before {
+  content: ">";
+  font: 400 20px var(--font-display);
+  color: var(--action);
+}
+/* The boards draw the field as a picture of one: here a real field, its placeholder the
+   boards' words in their grey, the typed text the page's ink. */
+:where(.go) .go-accueil .srch input {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  appearance: none;
+}
+:where(.go) .go-accueil .srch input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+:where(.go) .go-accueil .srch input::-webkit-search-cancel-button {
+  appearance: none;
+}
+:where(.go) .go-accueil .srch button {
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  border: 0;
+  background: var(--action);
+  color: var(--on-action);
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+:where(.go) .go-accueil .near {
+  font-size: 13px;
+}
+:where(.go) .go-accueil .q3 {
+  display: grid;
+  width: 100%;
+  margin: 22px 0 0;
+  border: 1px solid var(--line);
+}
+:where(.go) .go-accueil .q3 a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px 14px;
+  color: var(--text);
+}
+:where(.go) .go-accueil .q3 .qn {
+  display: contents;
+}
+:where(.go) .go-accueil .q3 a:hover {
+  background: var(--action-tint);
+  text-decoration: none;
+}
+:where(.go) .go-accueil .q3 .go {
+  color: var(--action);
+  font-size: 13px;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+:where(.go) .go-accueil .q3 a:hover .go,
+:where(.go) .go-accueil .q3 a:focus-visible .go {
+  opacity: 1;
+  transform: none;
+}
+:where(.go) .go-accueil .act {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin: 20px 0 0;
+}
+:where(.go) .go-accueil .bk3 {
+  flex: 1 1 0%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+:where(.go) .go-accueil .bk3.pri {
+  background: var(--action);
+  color: var(--on-action);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-accueil .q3 .go {
+    transition: none;
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-accueil {
+    inset: 0;
+    margin-top: 0;
+    padding-top: 7px;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: stretch;
+    background: var(--bg);
+    overflow: auto;
+  }
+  .go .go-accueil .wlp {
+    width: auto;
+    min-width: 0;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    padding: 24px 18px 20px;
+  }
+  .go .go-accueil .wlp > .lgs {
+    margin: -24px 0 12px;
+  }
+  .go .go-accueil .h1 {
+    font-size: 44px;
+  }
+  .go .go-accueil .sub {
+    font-size: 22px;
+  }
+  /* An iPhone zooms the page on a field under 16 px (and stays zoomed). */
+  .go .go-accueil .srch input {
+    font-size: 16px;
+  }
+  .go .go-accueil .x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .go .go-accueil .q3 {
+    grid-template-columns: 1fr;
+  }
+  .go .go-accueil .q3 a {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 12px 14px;
+  }
+  .go .go-accueil .q3 .qn {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .go .go-accueil .act {
+    flex-direction: column;
+  }
+}
