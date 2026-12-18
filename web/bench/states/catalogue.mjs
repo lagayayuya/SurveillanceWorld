@@ -21,7 +21,7 @@ import {
   SYNC_ON,
 } from "../profile-mock.mjs";
 import { holdAt, mockPoints } from "../score-kit.mjs";
-import { api, BUILD } from "./harness.mjs";
+import { api } from "./harness.mjs";
 import { ADD, addedId, CAM } from "./seed.mjs";
 
 const hash = ([lat, lon], z = 18) => `#${z}/${lat}/${lon}`;
@@ -320,416 +320,12 @@ async function mine(k) {
   await k.page.waitForTimeout(1500);
 }
 
-/** /revue as `rev` (the proxy serves it to that account only). */
-const revue = (k, query = "") => k.open(`revue${query ? `?${query}` : ""}`, { map: false });
-/** A camera's view in /revue (`query`: the queue's filter kept), its small map at rest;
- * `scroll`: on a phone, scrolled to that part (below the map). */
-async function reviewCamera(k, camera, { query = "", scroll = null } = {}) {
-  await revue(k, `camera=${camera}${query ? `&${query}` : ""}`);
-  await k.page.waitForSelector(".review-foot .review-bar", { timeout: 20000 });
-  await k.page.waitForTimeout(2500);
-  if (scroll && k.phone) await k.show(scroll);
-}
-
-/** The API's answer at `pattern` read and changed by `change` before the page gets it. */
-async function patchJson(k, pattern, change) {
-  await k.page.route(pattern, async (r) => {
-    if (r.request().method() !== "GET") return r.fallback();
-    const real = await r.fetch();
-    return r.fulfill({ response: real, json: change(await real.json()) });
-  });
-}
-
-/** « Fiche utilisateur » of the bench account `name` (its id asked of the API as rev). */
-async function accountSheet(k, name) {
-  const { accounts } = await api("rev", "GET", `/api/review/accounts?q=${name}`);
-  const id = accounts.find((a) => a.pseudonym === name)?.id;
-  if (!id) throw new Error(`no account ${name}`);
-  await revue(k, `compte=${id}`);
-  await k.page.waitForSelector("#review-account");
-  await k.page.waitForTimeout(800);
-}
-/** Today, as the API dates (Europe/Paris on this machine). */
-const TODAY = new Date().toLocaleDateString("sv");
-
-/** The hour `back` hours before this one, as S6 gives it: the start of a Paris hour with
- * its offset (« 2026-10-17T14:00:00+02:00 »). */
-function parisHour(back) {
-  const at = new Date(Date.now() - back * 3600_000);
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Paris",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      hourCycle: "h23",
-      timeZoneName: "longOffset",
-    })
-      .formatToParts(at)
-      .map((p) => [p.type, p.value]),
-  );
-  const offset = parts.timeZoneName.replace("GMT", "") || "+00:00";
-  return {
-    at: `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:00:00${offset}`,
-    h: Number(parts.hour),
-  };
-}
-
-/** GET /api/review/stats as a site of a few months would answer, in the shape of the « go »
- * of 17/10 (S6: `hours`, `days`, `weeks`, `months` replace `usage`, each a block with its
- * rows; the board P6's figures otherwise: about 412 map loads a day, 48 sends in and 35
- * decided this week, 23 waiting, 17 active accounts), dated from TODAY and this hour;
- * publishing not offered; « Retraits » under its threshold (`hiddenLow`). The bench's own
- * loads never count (navigator.webdriver, a headless User-Agent), so `enough` needs this.
- * `low`: a site just opened (lot M: counts shown from the first one): a few loads today,
- * the computed values (median wait, shares) under their threshold, « peu de données ». */
-export function statsMock({ low = false, hiddenLow = true } = {}) {
-  const day = dayBack;
-  // A slow rise, weekends lower, a little noise that is the same at every run.
-  const weekend = (back) => [0, 6].includes(new Date(`${day(back)}T12:00:00`).getDay());
-  const noise = (k) => ((k * 37) % 23) - 11;
-  // Smoother for the small counts (sign-ins, sends): a busy day or two, never a saw.
-  const swell = (k) => 2.2 * Math.sin(k / 2.6) + 1.3 * Math.sin(k / 1.1 + 1);
-  const history = Array.from({ length: 98 }, (_, k) => {
-    const i = 97 - k;
-    const base = (250 + (k * 190) / 97) * (weekend(i) ? 0.8 : 1);
-    return {
-      day: day(i),
-      map: i === 0 ? 180 : Math.round(base + 2 * noise(k)),
-      welcome: i === 0 ? 41 : Math.round(base * 0.23 + noise(k + 5) / 2),
-      signin: i === 0 ? 6 : Math.round(base * 0.035 + swell(k + 3)),
-      contributions: i === 0 ? 4 : Math.max(0, Math.round(6 + (k * 3) / 97 + swell(k))),
-      decisions: i === 0 ? 3 : Math.max(0, Math.round(5 + (k * 2) / 97 + swell(k - 1))),
-    };
-  });
-  const days = history.slice(-30);
-  // The hours: a day's shape (nights low, the evening's peak), the same hours of the
-  // 7 days before a little lower on average; this hour still running.
-  const shape = [
-    2, 1, 1, 0, 0, 1, 3, 8, 14, 16, 18, 21, 26, 22, 19, 18, 21, 27, 33, 36, 31, 24, 14, 7,
-  ];
-  const hours = Array.from({ length: 24 }, (_, k) => {
-    const { at, h } = parisHour(23 - k);
-    const n = shape[h] + (((k * 13) % 7) - 3);
-    const now = k === 23;
-    return {
-      at,
-      map: Math.max(0, now ? Math.round(n * 0.4) : n),
-      welcome: Math.max(0, Math.round((now ? n * 0.4 : n) * 0.22)),
-      signin: Math.max(0, Math.round(n * 0.05 + ((k * 5) % 3) - 1)),
-      ref: { map: Math.max(0, shape[h] * 0.92), welcome: shape[h] * 0.2, signin: shape[h] * 0.04 },
-    };
-  });
-  hours[3].ref = null; // an hour the 7 days before never counted: no mark
-  const monday = (back) => {
-    const d = new Date(`${TODAY}T12:00:00`);
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * back);
-    return d.toLocaleDateString("sv");
-  };
-  const weeks = Array.from({ length: 14 }, (_, k) => {
-    const week = monday(13 - k);
-    const of = history.filter((d) => d.day >= week && d.day < (k === 13 ? "9999" : monday(12 - k)));
-    const total = (key) => of.reduce((a, d) => a + d[key], 0);
-    return {
-      week,
-      map: total("map"),
-      welcome: total("welcome"),
-      signin: total("signin"),
-      contributions: total("contributions"),
-      decisions: total("decisions"),
-    };
-  });
-  const month = TODAY.slice(0, 7);
-  const prev = (n) => {
-    const d = new Date(`${month}-15T12:00:00`);
-    d.setMonth(d.getMonth() - n);
-    return d.toLocaleDateString("sv").slice(0, 7);
-  };
-  const signups = [0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 19, 24, 31];
-  const months = signups.map((n, i) => ({ month: prev(12 - i), signups: n }));
-  // A few loads, today only: every other row zero.
-  const few = (rows) =>
-    rows.map((r, i) =>
-      Object.fromEntries(
-        Object.entries(r).map(([k, v]) =>
-          typeof v === "number" ? [k, i === rows.length - 1 ? Math.min(v, 5) : 0] : [k, v],
-        ),
-      ),
-    );
-  const block = (rows, name, n) =>
-    low
-      ? { enough: true, n: Math.min(n, 5), need: {}, [name]: few(rows) }
-      : { enough: true, n, need: {}, [name]: rows };
-  const weekly = Array.from({ length: 13 }, (_, k) => ({
-    week: monday(12 - k),
-    in: k === 12 ? 48 : 30 + ((k * 7) % 19),
-    decided: k === 12 ? 35 : 27 + ((k * 5) % 17),
-  }));
-  const pending = Array.from({ length: 90 }, (_, k) => ({
-    day: day(89 - k),
-    n: Math.max(4, Math.round(8 + (k * 15) / 89 + 3 * Math.sin(k / 6))),
-  }));
-  pending[89].n = 23;
-  const out = {
-    today: TODAY,
-    hours: block(
-      hours,
-      "hours",
-      hours.reduce((a, h) => a + h.map, 0),
-      { n: 50 },
-    ),
-    days: block(days, "days", 30, { n: 7 }),
-    weeks: block(weeks, "weeks", weeks.length, { n: 4 }),
-    months: block(
-      months,
-      "months",
-      signups.reduce((a, n) => a + n, 0),
-      { n: 5 },
-    ),
-    queue: {
-      enough: true,
-      n: 412,
-      n_weeks: 13,
-      need: { n: 30, n_weeks: 4 },
-      weekly,
-      pending_by_day: pending,
-      pending_now: 23,
-      oldest_days: 6,
-      median_wait_days: 2,
-    },
-    contributors: {
-      enough: true,
-      n: 17,
-      need: { n: 5 },
-      monthly: [3, 2, 1, 0].map((n, i) => ({
-        month: prev(n),
-        active: [6, 9, 14, 17][i],
-        new: [6, 4, 7, 5][i],
-      })),
-      top3_share: 0.58,
-      top: [
-        ["joe", 41],
-        ["lea.b", 12],
-        ["marie_k", 9],
-        ["tom92", 7],
-        ["sam", 5],
-      ].map(([pseudonym, accepted], i) => ({
-        id: `5eed5747-0000-4000-8000-00000000000${i + 1}`,
-        pseudonym,
-        accepted,
-      })),
-    },
-    osm: {
-      enough: true,
-      n: 96,
-      need: { n: 20 },
-      offered: false,
-      server: "live",
-      accepted: 96,
-      published: 0,
-      conflict: 0,
-      sending: 0,
-      stays: 96,
-    },
-    hidden: {
-      enough: true,
-      n: 5,
-      need: { n: 1 },
-      monthly: [
-        { month: prev(1), n: 3 },
-        { month, n: 2 },
-      ],
-    },
-  };
-  // Nothing hidden yet: « Retraits » says 0.
-  const none = { ...out.hidden, n: 0, monthly: [] };
-  if (low) {
-    // Four sends, two accounts: the median wait and the share, « peu de données ».
-    out.queue = {
-      ...out.queue,
-      enough: false,
-      n: 4,
-      n_weeks: 0,
-      weekly: weekly.map((w, i) =>
-        i === weekly.length - 1 ? { ...w, in: 4, decided: 1 } : { ...w, in: 0, decided: 0 },
-      ),
-      pending_by_day: pending.map((d, i) => ({ ...d, n: i === pending.length - 1 ? 3 : 0 })),
-      pending_now: 3,
-      oldest_days: 0,
-      median_wait_days: 0,
-    };
-    out.contributors = {
-      ...out.contributors,
-      enough: false,
-      n: 2,
-      top3_share: 1,
-      top: out.contributors.top.slice(0, 1).map((a) => ({ ...a, accepted: 1 })),
-      monthly: [{ month, active: 2, new: 2 }],
-    };
-    out.hidden = none;
-  } else if (hiddenLow) out.hidden = none;
-  return out;
-}
-
-/** `back` days before TODAY. */
-const dayBack = (back) => {
-  const d = new Date(`${TODAY}T12:00:00`);
-  d.setDate(d.getDate() - back);
-  return d.toLocaleDateString("sv");
-};
-
-/** GET /api/review/log as the « go » of 17/10 has it (S6: an activity feed), for a site
- * of a few days: contributions received (one alone, a « Modifier » send, an add with its
- * answers, a « je ne sais pas », an opinion, a test account's, a deleted account's), the
- * review's decisions and administrator's gestures; the newest day first, in a day the
- * journal's lines then the contributions. The cameras are the CI extract's, their labels
- * as the queue gives them. Answered by the page until S6 is integrated; `type` and
- * `actor` filter it as the API would. */
-export function journalMock() {
-  const L = (kind, street, operator = null, extra = {}) => ({
-    add: false,
-    built: true,
-    kind,
-    operator,
-    operator_class: operator ? "public" : null,
-    street,
-    commune: "Courbevoie",
-    ...extra,
-  });
-  const ARCHE = L("fixed", "Avenue de l'Arche");
-  const ANGE = L("dome", "Rue Michel-Ange", "Ville de Courbevoie");
-  const RABELAIS = L("fixed", "Rue François Rabelais");
-  const ALLEE = L("unknown", "Allée de l'Arche");
-  const ADDED = L("dome", "Avenue de l'Arche", null, { add: true, built: false });
-  const piece = (kind, extra = {}) => ({
-    kind,
-    answer: null,
-    direction: null,
-    distance_m: null,
-    operator_name: null,
-    status: "pending",
-    ...extra,
-  });
-  let seq = 0;
-  const j = (back, actor, action, extra = {}) => ({
-    key: `j${++seq}`,
-    day: dayBack(back),
-    source: "journal",
-    actor,
-    actor_test: false,
-    action,
-    pieces: [],
-    camera: null,
-    label: null,
-    target_name: null,
-    target: null,
-    detail: null,
-    ...extra,
-  });
-  const c = (back, actor, camera, label, pieces, extra = {}) => ({
-    key: `c${++seq}`,
-    day: dayBack(back),
-    source: "contribution",
-    actor,
-    actor_test: false,
-    action: "contribution",
-    pieces,
-    camera,
-    label,
-    target_name: actor,
-    target: null,
-    detail: null,
-    ...extra,
-  });
-  const decision = (to, from = "pending") => ({ from, to });
-  return [
-    j(0, "rev", "decide", {
-      camera: FIXED.id,
-      label: ARCHE,
-      target_name: "ana",
-      pieces: [piece("move", { distance_m: 7, status: "validated" })],
-      detail: decision("validated"),
-    }),
-    j(0, "rev", "hide", { camera: CAM.m1.id, label: ANGE, target: CAM.m1.id, detail: {} }),
-    c(0, "ana", FIXED.id, ARCHE, [piece("move", { distance_m: 7, status: "validated" })]),
-    c(0, "bob", DOME.id, ANGE, [
-      piece("shape", { answer: "dome" }),
-      piece("direction", { direction: 210 }),
-      piece("height", { answer: "first" }),
-    ]),
-    c(0, "tess", CAM.ts.id, RABELAIS, [piece("verify", { answer: "present" })], {
-      actor_test: true,
-    }),
-    j(1, "rev", "role", { target_name: "gil", detail: { from: "contributor", to: "reviewer" } }),
-    j(1, "rev", "setting", { target: "signups_open", detail: { value: true } }),
-    j(1, "rvw", "decide", {
-      camera: CAM.n1.id,
-      label: ALLEE,
-      target_name: "bob",
-      pieces: [piece("verify", { answer: "not_found", status: "rejected" })],
-      detail: decision("rejected"),
-    }),
-    c(1, "cara", CAM.wd.id, RABELAIS, [piece("verify", { answer: "not_found" })]),
-    c(1, null, CAM.op.id, ALLEE, [
-      piece("operator", { answer: "business", operator_name: "Monop'" }),
-    ]),
-    c(1, "ana", addedId(ADD.a1.uuid), ADDED, [
-      piece("add"),
-      piece("shape", { answer: "dome" }),
-      piece("direction", { direction: 120 }),
-    ]),
-    c(1, "bob", CAM.m2.id, ANGE, [piece("agree")]),
-    j(2, "rev", "suspend", {
-      target_name: "dan",
-      detail: { rejected: ["a", "b", "c", "d"] },
-    }),
-    j(2, "rev", "cut", { target_name: "cara", detail: { sessions: 1 } }),
-    j(2, "rev", "undo", {
-      camera: CAM.v1.id,
-      label: RABELAIS,
-      target_name: "ana",
-      pieces: [piece("move", { distance_m: 5 })],
-      detail: decision("pending", "validated"),
-    }),
-    c(2, "cara", CAM.dir.id, ANGE, [piece("direction", { answer: "unknown" })]),
-    c(2, "ana", CAM.ht.id, ARCHE, [piece("height", { answer: "upper" })]),
-    j(4, null, "signin_refused", { target_name: "rev" }),
-    j(4, "rev", "export_csv", { detail: { rows: 312 } }),
-    j(4, "rev", "delete", { target_name: "eve", detail: { contributions: 3 } }),
-    j(4, "rev", "on_site", {
-      camera: CAM.x2.id,
-      label: ARCHE,
-      target_name: "bob",
-      pieces: [piece("verify", { answer: "not_found", status: "validated" })],
-    }),
-    j(4, "rev", "unhide", {
-      camera: "n9999999999",
-      target: "n9999999999",
-      detail: { known: false },
-    }),
-    c(4, "marie_k", CAM.rj.id, RABELAIS, [piece("tilt", { answer: "slight" })]),
-  ];
-}
-
-const DECISIONS = ["decide", "undo", "on_site"];
-/** GET /api/review/log answered by the page (journalMock), filtered by `type` and `actor`
- * as S6 does, 100 a page. */
-export async function mockJournal(k, entries = journalMock()) {
-  await k.page.route("**/api/review/log*", (r) => {
-    const q = new URL(r.request().url()).searchParams;
-    const type = q.get("type") ?? "all";
-    const actor = (q.get("actor") ?? "").toLocaleLowerCase("fr");
-    const kept = entries.filter(
-      (e) =>
-        (type === "all" ||
-          (type === "contributions" && e.source === "contribution") ||
-          (type === "decisions" && DECISIONS.includes(e.action)) ||
-          (type === "admin" && e.source === "journal" && !DECISIONS.includes(e.action))) &&
-        (!actor || (e.actor ?? "").toLocaleLowerCase("fr") === actor),
-    );
-    return r.fulfill({ json: { entries: kept.slice(0, 100), next: null } });
-  });
+/** /revue, the suivi, as `who` (`query`: its tab, ?vue=), once the element of hook
+ * `hook` is there (bench/smoke-suivi.mjs names them). */
+async function suivi(k, query, hook) {
+  await k.open(`revue${query ? `?${query}` : ""}`, { map: false });
+  await k.page.waitForSelector(`[data-go="${hook}"]`, { timeout: 20000 });
+  await k.page.waitForTimeout(400);
 }
 
 // --- the account's screen: the leaderboard (lot « comptes », board 26a) ----------------
@@ -2354,22 +1950,21 @@ export const STATES = [
     },
   },
 
-  // /revue (lot 1 « Modérer »: « File » and a camera's view; lot 2 « Administrer »: the
-  // privileged entry, the administrator's views). rev is an administrator, rvw a reviewer
-  // (harness.mjs); both enter by POST /api/review/session (session.mjs).
-  { id: "review-not-found", run: (k) => revue(k) },
+  // /revue, the suivi (boards V-Suivi-*: « à regarder », journal, comptes, réglages). rev is
+  // an administrator, rvw a reviewer (harness.mjs); both enter by POST /api/review/session
+  // (session.mjs). The seed `full` leaves the old review's waiting sends: « ancienne file ».
   {
-    // Signed out, or a session the privileged entry did not open: « Connexion à la revue ».
-    id: "review-visitor",
+    // Signed out, or a session the privileged entry did not open: the sign-in.
+    id: "suivi-signin",
     who: "rev",
     async run(k) {
       await k.page.route("**/api/review/me", PRIVILEGED_401);
       await k.page.route("**/api/me", SESSION_401);
-      await revue(k);
+      await suivi(k, "", "suivi.signin.form");
     },
   },
   {
-    id: "review-login-error",
+    id: "suivi-signin-error",
     who: "rev",
     async run(k) {
       await k.page.route("**/api/review/me", PRIVILEGED_401);
@@ -2381,559 +1976,100 @@ export const STATES = [
           body: '{"error":"credentials"}',
         }),
       );
-      await revue(k);
-      await k.page.fill("#review-pseudonym", "ana");
-      await k.page.fill("#review-password", "mauvais");
-      await k.tap("#review-signin button[type=submit]");
-      await k.page.waitForSelector(".review-login-error:not([hidden])");
-      await k.page.waitForTimeout(500);
+      await suivi(k, "", "suivi.signin.form");
+      const form = '[data-go="suivi.signin.form"]';
+      await k.page.fill(`${form} input[autocomplete="username"]`, "ana");
+      await k.page.fill(`${form} input[autocomplete="current-password"]`, "mauvais");
+      await k.tap(`${form} button[type=submit]`);
+      await k.page.waitForSelector(`${form} .sv-error:not([hidden])`);
+      await k.page.waitForTimeout(400);
     },
   },
+  { id: "suivi-watch", seed: "full", who: "rev", run: (k) => suivi(k, "", "suivi.watch.item") },
+  { id: "suivi-watch-empty", who: "rev", run: (k) => suivi(k, "", "suivi.watch.empty") },
   {
-    // A contributor signed in on the map: named above the form (the proxy serves /revue to
-    // everyone past its gate; the API's answers about the account simulated).
-    id: "review-contributor",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/me", PRIVILEGED_401);
-      await k.page.route("**/api/me", (r) =>
-        r.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({
-            author: "ana",
-            pseudonym: "ana",
-            reviewer: false,
-            role: "contributor",
-            since: "2026-03",
-            leaderboard: false,
-            validation: "review",
-          }),
-        }),
-      );
-      await revue(k);
-    },
-  },
-  {
-    // The privileged session gone meanwhile (its 8 hours, a restart of the API, « Couper
-    // l'accès »): the next call's 401 privileged brings the sign-in back, said.
-    id: "review-session-ended",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/queue?**", PRIVILEGED_401);
-      await revue(k);
-      await k.page.waitForSelector("#review-signin");
-    },
-  },
-  {
-    id: "review-api-down",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/**", (r) => r.fulfill({ status: 502, body: "" }));
-      await revue(k);
-    },
-  },
-  // A reviewer: « File » alone; an administrator's address says it is not hers.
-  { id: "review-reviewer", seed: "full", who: "rvw", run: (k) => revue(k) },
-  { id: "review-admin-only", who: "rvw", run: (k) => revue(k, "vue=comptes") },
-  { id: "review-empty", who: "rev", run: (k) => revue(k) },
-  { id: "review-todo", seed: "full", who: "rev", run: (k) => revue(k) },
-  { id: "review-all", seed: "full", who: "rev", run: (k) => revue(k, "file=all") },
-  // The map's link (?status=conflict) opens « Conflits ».
-  { id: "review-conflicts", seed: "full", who: "rev", run: (k) => revue(k, "status=conflict") },
-  { id: "review-names", seed: "full", who: "rev", run: (k) => revue(k, "file=names") },
-  {
-    id: "review-search",
+    // A row opened: its detail (the send's pieces, its small map) under it.
+    id: "suivi-watch-detail",
     seed: "full",
     who: "rev",
     async run(k) {
-      await revue(k);
-      await k.page.fill("#review-search", "Arche");
-      await k.page.waitForTimeout(1500);
+      await suivi(k, "", "suivi.watch.item");
+      await k.tap('[data-go="suivi.watch.open"]');
+      await k.page.waitForSelector('[data-go="suivi.watch.detail"]');
+      // On a phone the detail comes after the list: scrolled to it.
+      if (k.phone) await k.show('[data-go="suivi.watch.detail"]');
+      await k.page.waitForTimeout(600);
     },
   },
   {
-    id: "review-search-none",
+    // The reviewer: « à regarder » and the journal only, no « comptes » nor « réglages ».
+    id: "suivi-reviewer",
     seed: "full",
+    who: "rvw",
+    run: (k) => suivi(k, "", "suivi.watch.item"),
+  },
+  {
+    // The API out of reach: the tab says it (the line under the tabs).
+    id: "suivi-error",
     who: "rev",
     async run(k) {
-      await revue(k);
-      await k.page.fill("#review-search", "zzzz");
-      await k.page.waitForTimeout(1500);
-    },
-  },
-  { id: "review-camera-move", seed: "full", who: "rev", run: (k) => reviewCamera(k, CAM.m1.id) },
-  {
-    id: "review-camera-add",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, addedId(ADD.a2.uuid)),
-  },
-  {
-    id: "review-camera-conflict",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, CAM.e1.id, { query: "file=conflicts", scroll: ".review-decide" }),
-  },
-  {
-    id: "review-camera-duplicate",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, addedId(ADD.dup.uuid), { scroll: ".review-decide" }),
-  },
-  {
-    id: "review-camera-direction",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, DOME.id, { scroll: ".review-decide" }),
-  },
-  {
-    id: "review-camera-no-effect",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, LAMP.id, { scroll: ".review-decide" }),
-  },
-  { id: "review-camera-test", seed: "full", who: "rev", run: (k) => reviewCamera(k, CAM.ts.id) },
-  {
-    id: "review-camera-others",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, CAM.x2.id, { scroll: ".review-others" }),
-  },
-  {
-    id: "review-camera-decided",
-    seed: "full",
-    who: "rev",
-    run: (k) => reviewCamera(k, MOVED_OFF_SITE.id, { scroll: "#review-details" }),
-  },
-  {
-    id: "review-details",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      await reviewCamera(k, CAM.m1.id);
-      await k.tap("#review-details summary");
-      await k.show("#review-details");
-    },
-  },
-  {
-    // A « Modifier » send (punk): moved 4 m, a tube, at the first floor, as the phone
-    // sends it (three pieces sharing their batch), then its view.
-    id: "review-camera-send",
-    seed: "full",
-    who: "rev",
-    writes: true,
-    async run(k) {
-      const batch = "5eed0b01-0000-4000-8000-0000000000b1";
-      const base = { build_id: BUILD, day: "2026-10-08", on_site: true };
-      const to = offsetLngLat(FIXED.at, 4, 0);
-      const pieces = [
-        { kind: "move", lon: to[0], lat: to[1], placement: "free" },
-        { kind: "shape", answer: "bullet" },
-        { kind: "height", answer: "first", aim_kind: "fixed" },
-      ];
-      let i = 0;
-      for (const p of pieces)
-        await api("ana", "POST", "/api/contributions", {
-          ...base,
-          ...p,
-          uuid: `5eed0b01-0000-4000-8000-00000000000${++i}`,
-          camera: FIXED.id,
-          batch,
-        });
-      await reviewCamera(k, FIXED.id, { scroll: ".review-decide" });
-    },
-  },
-  {
-    // Two answers made on site by two accounts: « Valider ce qui est fait sur place (2) ».
-    id: "review-on-site",
-    seed: "full",
-    who: "rev",
-    writes: true,
-    async run(k) {
-      const base = { build_id: BUILD, day: "2026-10-09", on_site: true };
-      for (const [who, n] of [
-        ["ana", 1],
-        ["bob", 2],
-      ])
-        await api(who, "POST", "/api/contributions", {
-          ...base,
-          kind: "verify",
-          answer: "present",
-          uuid: `5eed0c01-0000-4000-8000-00000000000${n}`,
-          camera: NEVER.id,
-        });
-      await reviewCamera(k, NEVER.id);
-    },
-  },
-  {
-    // « Valider » once: « Validée. » and « Annuler (8 s) » over the next camera's view.
-    id: "review-decided",
-    seed: "full",
-    who: "rev",
-    writes: true,
-    async run(k) {
-      await reviewCamera(k, CAM.m1.id);
-      await k.tap('[data-action="validated"]');
-      await k.page.waitForSelector(".review-toast-undo");
-      await k.page.waitForTimeout(1500);
-    },
-  },
-  {
-    // « Annuler »: the decision undone, the camera back, « Décision annulée » said.
-    id: "review-undone",
-    seed: "full",
-    who: "rev",
-    writes: true,
-    async run(k) {
-      await reviewCamera(k, CAM.m1.id);
-      await k.tap('[data-action="validated"]');
-      await k.tap(k.page.locator(".review-toast-undo"));
+      await k.page.route("**/api/review/suivi/watch*", (r) => r.fulfill({ status: 500, body: "" }));
+      await suivi(k, "", "suivi.say");
       await k.page.waitForFunction(() =>
-        document.getElementById("review-live")?.textContent?.includes("annulée"),
+        document.querySelector('[data-go="suivi.say"]')?.textContent?.trim(),
       );
-      await k.page.waitForTimeout(1500);
     },
   },
   {
-    // The last camera decided: back to the queue, « File vide » (the queue's answer
-    // emptied by the page: the seed has more than one camera waiting).
-    id: "review-queue-done",
+    id: "suivi-journal",
     seed: "full",
     who: "rev",
-    writes: true,
+    run: (k) => suivi(k, "vue=journal", "suivi.journal.row"),
+  },
+  {
+    // Nothing in the days asked (the bench's own accounts leave lines of their making: the
+    // API's answer emptied by the page).
+    id: "suivi-journal-empty",
+    who: "rev",
     async run(k) {
-      await reviewCamera(k, CAM.m1.id);
-      await k.page.route("**/api/review/queue?**", (r) =>
-        r.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({
-            summary: { pending: 0, oldest_days: null, counts: { todo: 0, conflicts: 0, names: 0 } },
-            items: [],
-          }),
-        }),
+      await k.page.route("**/api/review/suivi/journal*", (r) =>
+        r.fulfill({ json: { entries: [], next: null, left: 0 } }),
       );
-      await k.tap('[data-action="validated"]');
-      await k.page.waitForSelector("#review-queue .review-note:not([hidden])");
-      await k.page.waitForTimeout(1500);
+      await suivi(k, "vue=journal", "suivi.journal.empty");
     },
   },
   {
-    // A decision the API refuses (here the rate limit): said above the bar and aloud.
-    id: "review-decide-error",
+    // « comptes »: the list, the first account's sheet beside it (below on a phone).
+    id: "suivi-accounts",
     seed: "full",
     who: "rev",
-    async run(k) {
-      await reviewCamera(k, CAM.m1.id);
-      await k.page.route("**/api/review/decide", (r) =>
-        r.fulfill({ status: 429, contentType: "application/json", body: '{"error":"rate"}' }),
-      );
-      await k.tap('[data-action="validated"]');
-      await k.page.waitForSelector(".review-foot .review-error:not([hidden])");
-      await k.page.waitForTimeout(500);
-    },
+    run: (k) => suivi(k, "vue=comptes", "suivi.account"),
   },
   {
-    id: "review-change-armed",
-    seed: "full",
+    id: "suivi-accounts-empty",
     who: "rev",
     async run(k) {
-      await reviewCamera(k, CAM.v1.id, { scroll: "#review-details" });
-      const change = k.page.locator("#review-details button.decide-change").first();
-      // Centred: at the screen's foot it would lie under the fixed decision bar.
-      await change.evaluate((e) => e.scrollIntoView({ block: "center" }));
-      await k.tap(change);
-      await k.page.waitForTimeout(300);
-    },
-  },
-
-  {
-    // An administrator's camera view hidden from the map (GET /api/review/hidden answered):
-    // « masquée », since when, the way to « Retraits ».
-    id: "review-camera-hidden",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/hidden", (r) =>
-        r.fulfill({
-          json: [{ camera: CAM.m1.id, added_on: TODAY, applied_build: null, label: null }],
-        }),
-      );
-      await reviewCamera(k, CAM.m1.id, { scroll: "#review-retreat-title" });
-    },
-  },
-  // The administrator's views (lot 2, boards P3, P4, P5): what writes is answered by the
-  // page (the accounts and the hidden cameras outlive a state: the seeds empty only the
-  // contributions).
-  { id: "review-accounts", seed: "full", who: "rev", run: (k) => revue(k, "vue=comptes") },
-  { id: "review-account", seed: "full", who: "rev", run: (k) => accountSheet(k, "bob") },
-  {
-    // « Couper l'accès » in two taps, the password not given lately: the dialog.
-    id: "review-reauth",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/account/cut", (r) =>
-        r.fulfill({ status: 403, json: { error: "reauth" } }),
-      );
-      await accountSheet(k, "bob");
-      await k.tap("#review-cut");
-      await k.tap("#review-cut");
-      await k.page.waitForSelector("#review-reauth[open]");
+      await suivi(k, "vue=comptes", "suivi.accounts.search");
+      await k.page.fill('[data-go="suivi.accounts.search"]', "zzzz");
+      await k.page.waitForSelector('[data-go="suivi.accounts.empty"]');
       await k.page.waitForTimeout(400);
     },
   },
+  { id: "suivi-settings", who: "rev", run: (k) => suivi(k, "vue=reglages", "suivi.setting") },
   {
-    id: "review-account-reset",
-    seed: "full",
+    // A gesture after the password's 10 minutes: « Confirmez avec votre mot de passe » (the
+    // change answered 403 reauth by the page: nothing written).
+    id: "suivi-reauth",
     who: "rev",
     async run(k) {
-      await k.page.route("**/api/review/account/reset", (r) =>
-        r.fulfill({ json: { password: "Exemple-fictif-pas-un-vrai" } }),
+      await k.page.route("**/api/review/suivi/settings", (r) =>
+        r.request().method() === "POST"
+          ? r.fulfill({ status: 403, contentType: "application/json", body: '{"error":"reauth"}' })
+          : r.fallback(),
       );
-      await accountSheet(k, "bob");
-      await k.tap("#review-reset");
-      await k.tap("#review-reset");
-      await k.page.waitForSelector(".review-reset");
-      await k.page.waitForTimeout(400);
-    },
-  },
-  {
-    id: "review-account-suspend-armed",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      await accountSheet(k, "bob");
-      await k.show("#review-suspend");
-      await k.tap("#review-suspend");
-      await k.page.waitForTimeout(300);
-    },
-  },
-  {
-    id: "review-hidden",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/hidden", (r) =>
-        r.request().method() === "GET"
-          ? r.fulfill({
-              json: [
-                { camera: CAM.m1.id, added_on: TODAY, applied_build: null, label: null },
-                {
-                  camera: "c3f2a9b1c4d5e",
-                  added_on: "2026-10-14",
-                  applied_build: BUILD,
-                  label: null,
-                },
-              ],
-            })
-          : r.continue(),
-      );
-      await revue(k, "vue=retraits");
-      await k.page.fill("#review-hide-id", `https://exemple.invalid/?cam=${CAM.v1.id}`);
-      await k.page.waitForTimeout(1500);
-    },
-  },
-  { id: "review-settings", who: "rev", run: (k) => revue(k, "vue=reglages") },
-  {
-    // The activity feed (the « go » of 17/10), the API's answer mocked (journalMock).
-    id: "review-journal",
-    who: "rev",
-    async run(k) {
-      await mockJournal(k);
-      await revue(k, "vue=journal");
-      await k.page.waitForSelector("#review-journal .review-feed-item");
-      await k.page.waitForTimeout(300);
-    },
-  },
-  {
-    // The feed under « Décisions » (the address keeps it: &type=decisions).
-    id: "review-journal-filtered",
-    who: "rev",
-    async run(k) {
-      await mockJournal(k);
-      await revue(k, "vue=journal");
-      await k.page.waitForSelector("#review-journal .review-feed-item");
-      await k.tap('#review-journal .review-chip[data-type="decisions"]');
-      await k.page.waitForFunction(() => window.location.search.includes("type=decisions"));
-      await k.page.waitForTimeout(300);
-    },
-  },
-  // The OSM synchronisation in /revue. « Réglages »'s two switches as this API has them
-  // (synchronisation on, writing to the live server off and greyed: no live client here),
-  // then as a site with the live client would show them, writing live on.
-  {
-    id: "review-settings-osm",
-    who: "rev",
-    async run(k) {
-      await revue(k, "vue=reglages");
-      await k.show("#review-switch-osm_write_live");
-    },
-  },
-  {
-    id: "review-settings-osm-live",
-    who: "rev",
-    async run(k) {
-      await patchJson(k, "**/api/review/settings", (s) => ({
-        ...s,
-        osm_sync: false,
-        osm_write_live: true,
-        osm: { ...s.osm, write_offered: true, write_server: "live", live_client: true },
-      }));
-      await revue(k, "vue=reglages");
-      await k.show("#review-switch-osm_write_live");
-    },
-  },
-  // The queue's « OSM » filter: two cameras with a publication that needs a look (the real
-  // queue's first two, their first piece given a conflict and an uncertain send: no
-  // publication exists without OSM).
-  {
-    id: "review-queue-osm",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/queue?*", async (r) => {
-        const url = new URL(r.request().url());
-        if (url.searchParams.get("filter") !== "osm") return r.fallback();
-        url.searchParams.set("filter", "all");
-        const real = await r.fetch({ url: url.href });
-        const q = await real.json();
-        const OSM = [
-          { state: "conflict", reason: "osm_value", server: "dev" },
-          { state: "uncertain", reason: null, server: "dev" },
-        ];
-        const items = q.items.slice(0, 2).map((item, i) => ({
-          ...item,
-          pieces: item.pieces.map((p, j) => (j === 0 ? { ...p, osm: OSM[i] } : p)),
-        }));
-        return r.fulfill({
-          response: real,
-          json: { ...q, summary: { ...q.summary, counts: { ...q.summary.counts, osm: 2 } }, items },
-        });
-      });
-      await revue(k, "file=osm");
-      await k.page.waitForSelector(".review-row");
-    },
-  },
-  // A camera's view, its « Modifier » send's pieces each bound elsewhere: waiting to leave,
-  // changed by the review (stays here), sent but uncertain.
-  {
-    id: "review-camera-osm",
-    seed: "full",
-    who: "rev",
-    writes: true,
-    async run(k) {
-      const batch = "5eed0b02-0000-4000-8000-0000000000b2";
-      const base = { build_id: BUILD, day: "2026-10-08", on_site: true };
-      const to = offsetLngLat(FIXED.at, 4, 0);
-      const pieces = [
-        { kind: "move", lon: to[0], lat: to[1], placement: "free" },
-        { kind: "shape", answer: "bullet" },
-        { kind: "height", answer: "first", aim_kind: "fixed" },
-      ];
-      let i = 0;
-      for (const p of pieces)
-        await api("ana", "POST", "/api/contributions", {
-          ...base,
-          ...p,
-          uuid: `5eed0b02-0000-4000-8000-00000000000${++i}`,
-          camera: FIXED.id,
-          batch,
-        });
-      const DEST = {
-        move: {
-          where: "osm",
-          server: "dev",
-          state: "waiting",
-          reason: null,
-          changeset: null,
-          month: null,
-        },
-        shape: { where: "sw", state: "kept_edited" },
-        height: {
-          where: "osm",
-          server: "dev",
-          state: "uncertain",
-          reason: null,
-          changeset: null,
-          month: "2026-10",
-        },
-      };
-      await patchJson(k, "**/api/review/camera?*", (c) => ({
-        ...c,
-        contributions: c.contributions.map((r) =>
-          r.batch === batch ? { ...r, destination: DEST[r.kind] ?? r.destination } : r,
-        ),
-      }));
-      await reviewCamera(k, FIXED.id, { scroll: ".review-dest" });
-    },
-  },
-  // « Fiche utilisateur »: « Publie sur OSM : oui depuis octobre 2026 (serveur de test) ·
-  // dernier refus d'OSM : … », its publications in each state.
-  {
-    id: "review-account-sync",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      const pub = (n, state, extra = {}) => ({
-        uuid: `5eed0b03-0000-4000-8000-00000000000${n}`,
-        server: "dev",
-        state,
-        reason: null,
-        changeset: null,
-        month: "2026-10",
-        ...extra,
-      });
-      await patchJson(k, "**/api/review/account?*", (a) => ({
-        ...a,
-        publish: true,
-        sync: { on: true, server: "dev", since: "2026-10", last_error: "rate_limited" },
-        publications: [
-          pub(1, "published", { changeset: 12345 }),
-          pub(2, "conflict", { reason: "osm_duplicate" }),
-          pub(3, "uncertain"),
-          pub(4, "sending"),
-        ],
-      }));
-      await accountSheet(k, "bob");
-      await k.show("#review-pubs-title");
-    },
-  },
-
-  {
-    // « Statistiques » (lot 4, board P6; the « go » of 17/10): the API's answer mocked in
-    // S6's shape (statsMock), publishing not offered, « Retraits » under its threshold.
-    id: "review-stats",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/stats", (r) => r.fulfill({ json: statsMock() }));
-      await revue(k, "vue=statistiques");
-      await k.page.waitForSelector("#review-stats .review-stats-grid");
-      await k.page.waitForTimeout(400);
-    },
-  },
-  {
-    // The same, the last 24 hours' « Voir les chiffres » open: each hour, its reference.
-    id: "review-stats-figures",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/stats", (r) => r.fulfill({ json: statsMock() }));
-      await revue(k, "vue=statistiques");
-      await k.page.waitForSelector("#review-stats .review-stats-grid");
-      await k.tap("#review-stat-hours .review-figures summary");
-      await k.show("#review-stat-hours .review-figures");
-      await k.page.waitForTimeout(300);
-    },
-  },
-  {
-    // No block with enough data (S6's answer mocked until it is integrated: every block
-    // `enough: false`, n = 0).
-    id: "review-stats-empty",
-    who: "rev",
-    async run(k) {
-      await k.page.route("**/api/review/stats", (r) =>
-        r.fulfill({ json: statsMock({ low: true }) }),
-      );
-      await revue(k, "vue=statistiques");
-      await k.page.waitForSelector("#review-stats .review-stats-grid");
+      await suivi(k, "vue=reglages", "suivi.setting");
+      await k.tap('[data-go="suivi.setting"][data-key="signups_open"] [aria-pressed="false"]');
+      await k.page.waitForSelector('[data-go="suivi.reauth"][open]');
       await k.page.waitForTimeout(400);
     },
   },
