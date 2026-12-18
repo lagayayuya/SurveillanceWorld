@@ -3,7 +3,7 @@
 <a class="brand" href="/" aria-label="{{brandLabel}}">
 <span class="lgo" aria-hidden="true" style="width:20px;height:26px">
 <img src="/favicon.svg" width="20" height="26" alt="">
-</span>{{brandA}}<b>{{brandB}}</b>
+</span><span>{{brandA}} <b>{{brandB}}</b></span>
 </a>
 <span class="r3">
 <button class="ib sv-keep" type="button" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.theme">
@@ -13,9 +13,6 @@
 <path d="M12 4a8 8 0 0 0 0 16z" class="fillc">
 </path>
 </svg>
-</button>
-<button class="ib lab sv-keep" type="button" onclick="{{logout}}" data-go="suivi.logout">
-<span>{{logoutWord}}</span>
 </button>
 </span>
 </div>
@@ -32,6 +29,7 @@
 <sc-if value="{{digest.link}}">
 <a href="{{digest.href}}" onclick="{{digest.open}}" aria-expanded="{{digest.shown}}" data-go="suivi.digest-link">{{digest.word}}</a>
 </sc-if>
+<button class="lk" type="button" onclick="{{logout}}" data-go="suivi.logout">{{logoutWord}}</button>
 </span>
 </div>
 </div>

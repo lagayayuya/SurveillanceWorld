@@ -687,10 +687,15 @@ dialog.sv-dlg .lab {
   }
   .go .sv .osd3 .r3 > .sv-keep {
     display: inline-flex !important;
-    white-space: nowrap;
   }
-  .go .sv .osd3 .r3 > .sv-keep.lab span {
-    font-size: 14px;
+  .go .sv .acts {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .go .sv .acts > * {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .go .sv .fx4,
   .go .sv .tabs3,

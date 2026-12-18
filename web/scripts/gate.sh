@@ -106,7 +106,7 @@ build_index() { build_web index on; }
 # The steps run in two lanes at once (the machine had the room: one lane used 2.4 cores of
 # 8), a lane's steps one after another, then the `last` lane alone (the prefetch's throttled
 # timing). Two steps of one bench script share its ports (the states' harness its three:
-# score, formats-add, editor, revue-operator), so all of a script's steps are in one lane.
+# score, formats-add, editor, suivi), so all of a script's steps are in one lane.
 # Each step keeps its log; the summary lists them in the order below, whatever order they
 # ended in.
 # GATE_SERIAL=1 runs the lanes one after the other.
@@ -218,7 +218,9 @@ steps() {
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"
   done
   lane contribute
-  step "revue-operator" "$B" node bench/shots-revue-operator.mjs
+  # /revue, the suivi: its four tabs (both modes, both sizes, axe), its gestures and their
+  # undoing from the journal, the password asked, on the API run live.
+  step "suivi" "$B" node bench/smoke-suivi.mjs
   # The launch: the legal pages, the closed contributions, publishing as /api/config says, the
   # data download (mocked API), and the account's deletion against the real API.
   for engine in webkit chromium; do

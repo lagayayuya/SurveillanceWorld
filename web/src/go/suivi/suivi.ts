@@ -852,6 +852,8 @@ class Suivi extends View<SuiviProps, S> {
     return {
       key: e.key,
       type: e.type,
+      // what the line records (the team's action, or what a contributor did): a bench's hook
+      action: (e.type === "team" ? e.action : e.what) ?? "",
       day: W.dayWord(e.day, today),
       who: W.whoWord(e),
       text: what.text,

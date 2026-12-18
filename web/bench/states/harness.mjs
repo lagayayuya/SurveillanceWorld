@@ -130,7 +130,9 @@ export async function startServers() {
     "uv",
     ["run", "python", "web/bench/states/apiserver.py", "--dsn-file", dsnFile,
      "--region", "ci", "--port", String(API_PORT), "--origin", APP.slice(0, -1),
-     "--review-user", "rvw", "--fixtures", fixtures, "--reset"],
+     "--review-user", "rvw", "--fixtures", fixtures, "--reset",
+     // STATES_VALIDATION=live: the API as the site runs it (bench/smoke-suivi.mjs)
+     ...(process.env.STATES_VALIDATION ? ["--validation", process.env.STATES_VALIDATION] : [])],
     { cwd: ROOT },
   ); // biome-ignore format: argv
   // Ready once it answers HTTP: tests/apiserver.py says "api ready" before uvicorn binds.
