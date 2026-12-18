@@ -466,8 +466,8 @@ function ouvrirCadre(): void {
 }
 
 /** What opens over the register (registre.css, the order of the layers): its own dialogs (« Signaler
- * une erreur », a request, the sources: .dialogue) and the site's legal pages (a link in one). */
-const DESSUS = ".dialogue, #legal, #welcome";
+ * une erreur », a request, the sources: .dialogue). */
+const DESSUS = ".dialogue";
 
 /** The map behind a modal is inert; a dialog over the register never is (it is drawn again, a
  * view's later render or a cold open, with the dialog open). */

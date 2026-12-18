@@ -765,8 +765,6 @@
   "share.description": "Toutes les caméras de vidéosurveillance de France métropolitaine recensées dans OpenStreetMap, et ce que chacune peut filmer, rue par rue. Gratuit, sans pistage.",
   "share.image_alt": "Le titre {app} en lettres de rançon, une caméra suspendue à son bras, sur la carte de Paris autour de Châtelet : les rues filmées et les champs des caméras en rose.",
   "legal.nav": "Pages légales",
-  "legal.close": "Fermer",
-  "legal.go": "Voir la carte",
   "legal.contact.fallback": "l'adresse de contact du site",
   "legal.link.cnil": "cnil.fr",
   "legal.link.osm": "openstreetmap.org/copyright",

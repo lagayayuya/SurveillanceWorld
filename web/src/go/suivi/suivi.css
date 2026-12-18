@@ -57,6 +57,8 @@ body.go {
 .sv .osd3 .lgo {
   position: relative;
   top: -6.5px;
+  width: 20px;
+  height: 26px;
 }
 .sv .num.t1 {
   color: var(--text);

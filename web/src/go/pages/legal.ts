@@ -119,6 +119,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     }
   };
   show(slug);
+  // The focus on the title: a screen reader starts at the page, a keyboard from its top.
+  host.querySelector<HTMLElement>("[data-go='pages.title']")?.focus({ preventScroll: true });
   return {
     update(p) {
       if (!isSlug(p.page)) return;

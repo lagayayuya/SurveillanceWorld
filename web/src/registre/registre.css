@@ -24,9 +24,7 @@
             drawer 6, the skip link 10 (below), the share window 20, the phone's chosen panel 35
             (below), the share drawer 40 (cadre.css)
      60     what opens from the register (.dialogue, below: « Signaler une erreur », a request, the
-            sources); the welcome (#welcome, welcome.css: never with the register, closed as it opens)
-     61     a legal page (#legal, legal.css), over the welcome or over a dialog of the register that
-            links to it
+            sources)
    Everything under the register is put away while it is open but the map and its credit (B6, the end
    of this file: a principle, not a list); a layer added to the site takes its place here. */
 
@@ -1469,8 +1467,8 @@
    the view's own, in the map's part of the screen (vues/carte.html .ctl), as the V2 boards draw it.
    The map's credit stays, the map being seen around the register (ODbL: DECISIONS 2026-09-28,
    2026-10-08; docs/interface/map.md, « the ODbL attribution is always readable »). */
-body.registre-ouvert > :not(#map, #registre, .dialogue, #legal, #welcome),
-body.registre-ouvert > :not(#map, #registre, .dialogue, #legal, #welcome) *,
+body.registre-ouvert > :not(#map, #registre, .dialogue),
+body.registre-ouvert > :not(#map, #registre, .dialogue) *,
 body.registre-ouvert #map :is(.maplibregl-ctrl:not(.maplibregl-ctrl-attrib), .maplibregl-popup),
 body.registre-ouvert #map :is(.maplibregl-ctrl:not(.maplibregl-ctrl-attrib), .maplibregl-popup) * {
   visibility: hidden !important;

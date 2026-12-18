@@ -170,8 +170,8 @@ const modals = (page) =>
     const sheet = document.getElementById("sheet");
     const all = {
       registre: document.getElementById("registre"),
-      welcome: document.getElementById("welcome"),
-      legal: document.getElementById("legal"),
+      welcome: document.querySelector("[data-go='accueil']"),
+      legal: document.querySelector("[data-go='pages']"),
       account: sheet?.querySelector("[data-account]") ? sheet : null,
       mine: document.getElementById("mine"),
       dialogue: document.querySelector("body > .dialogue"),
@@ -246,7 +246,15 @@ try {
 
   // --- A9: each site modal open on the map, then the browser's back onto the register ---------
   const OPENERS = {
-    welcome: (page) => page.locator("#welcome-square").click(),
+    welcome: (page) =>
+      // the welcome's address, as a link (the shell's router opens it in place)
+      page.evaluate(() => {
+        const a = document.createElement("a");
+        a.href = "/?accueil";
+        document.body.append(a);
+        a.click();
+        a.remove();
+      }),
     legal: (page) =>
       // a legal link as the site writes them (legal/index.ts opens it in place)
       page.evaluate(() => {
@@ -313,11 +321,11 @@ try {
     const privacy = page.locator("body > .dialogue a[href='/?page=confidentialite']");
     if (await privacy.count()) {
       await privacy.first().click();
-      await page.waitForSelector("#legal", { timeout: 5000 }).catch(() => {});
+      await page.waitForSelector("[data-go='pages']", { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(400);
       const legal = await modals(page);
       const z = await page.evaluate(() => {
-        const l = document.getElementById("legal");
+        const l = document.querySelector("[data-go='shell.page']");
         const d = document.querySelector("body > .dialogue");
         return l && d
           ? [Number(getComputedStyle(l).zIndex), Number(getComputedStyle(d).zIndex)]

@@ -147,41 +147,40 @@ const offered = (page) =>
       modify: Boolean(sheet?.querySelector("#part-modify")),
       verify: Boolean(sheet?.querySelector(".part-verify")),
       osmEdit: Boolean(sheet?.querySelector("a.osm-edit")),
-      welcomeSquare: Boolean(document.getElementById("welcome-square")),
+      about: Boolean(document.querySelector("[data-go='shell.about']")),
     };
   });
 
-/** The welcome panel's labels and questions. */
+/** The welcome (V-Accueil, go/accueil/) as the page shows it: its calls to contribute. */
 const welcome = (page) =>
   page.evaluate(() => {
-    const d = document.querySelector("#welcome [role=dialog]");
+    const d = document.querySelector("[data-go='accueil']");
     return {
       open: Boolean(d),
-      labels: [...(d?.querySelectorAll(".welcome-label") ?? [])].map((e) => e.textContent),
-      questions: d?.querySelectorAll(".welcome-ask").length ?? 0,
+      add: Boolean(d?.querySelector("[data-go='accueil.add']")),
+      signup: Boolean(d?.querySelector("[data-go='accueil.signup']")),
       text: d?.textContent ?? "",
     };
   });
 
-/** The legal dialog as the page shows it. */
+/** The legal page (go/pages/legal.ts) as the page shows it. */
 const legal = (page) =>
   page.evaluate(() => {
-    const d = document.querySelector("#legal [role=dialog]");
-    const title = d?.querySelector("#legal-title");
+    const d = document.querySelector("[data-go='pages']");
     return {
       open: Boolean(d),
-      modal: d?.getAttribute("aria-modal"),
-      name: title?.textContent ?? "",
-      labelled: d?.getAttribute("aria-labelledby") === title?.id,
+      name: d?.querySelector("[data-go='pages.title']")?.textContent ?? "",
       focusInside: Boolean(d?.contains(document.activeElement)),
-      current: d?.querySelector("[aria-current=page]")?.textContent ?? "",
-      links: d?.querySelectorAll(".legal-nav a").length ?? 0,
-      headings: [...(d?.querySelectorAll(".legal-label") ?? [])].map((h) => h.textContent),
+      current: d?.querySelector("[data-go='pages.link'][aria-current=page]")?.textContent ?? "",
+      links: d?.querySelectorAll("[data-go='pages.link']").length ?? 0,
+      headings: [...(d?.querySelectorAll("[data-go='pages.section'] h2") ?? [])].map((h) =>
+        h.textContent.trim(),
+      ),
       text: d?.textContent ?? "",
       mailto: Boolean(d?.querySelector('a[href^="mailto:"]')),
       search: location.search,
       doc: document.title,
-      welcome: Boolean(document.querySelector("#welcome [role=dialog]")),
+      welcome: Boolean(document.querySelector("[data-go='accueil']")),
       sideways: document.documentElement.scrollWidth > innerWidth,
     };
   });
@@ -189,13 +188,13 @@ const legal = (page) =>
 async function axe(page, where) {
   await page.addScriptTag({ path: AXE });
   const found = await page.evaluate(async () => {
-    const body = document.querySelector(".legal-body");
+    const body = document.querySelector("[data-go='shell.page']");
     const out = new Set();
     const steps = Math.ceil(body.scrollHeight / body.clientHeight) + 1;
     for (let i = 0; i < steps; i++) {
       body.scrollTop = i * body.clientHeight;
       await new Promise((r) => setTimeout(r, 50));
-      const r = await window.axe.run(document.querySelector("#legal"), {
+      const r = await window.axe.run(document.querySelector("[data-go='pages']"), {
         runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
       });
       for (const v of r.violations)
@@ -204,7 +203,7 @@ async function axe(page, where) {
     body.scrollTop = 0;
     return [...out];
   });
-  check(`${where}: axe WCAG 2.2 A/AA none in the dialog`, found.length === 0, found.join(" | "));
+  check(`${where}: axe WCAG 2.2 A/AA none in the page`, found.length === 0, found.join(" | "));
 }
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
@@ -230,15 +229,12 @@ try {
   }
   {
     const { context, page } = await visit({ config: OPEN, seen: false });
-    await page.waitForSelector("#welcome [role=dialog]");
+    await page.waitForSelector("[data-go='accueil']");
     const w = await welcome(page);
     check(
-      "open: the welcome's « Participer », no question (not shown), « rejoins l'aventure » and « Contributions vérifiées »",
-      w.labels.includes("Participer") &&
-        w.questions === 0 &&
-        w.text.includes("rejoins l'aventure") &&
-        w.text.includes("Contributions vérifiées"),
-      JSON.stringify(w.labels),
+      "open: the welcome (V-Accueil) offers « + ajouter une caméra » and « créer un compte »",
+      w.add && w.signup,
+      JSON.stringify({ add: w.add, signup: w.signup }),
     );
     await context.close();
   }
@@ -266,8 +262,8 @@ try {
     await cameraSheet(page);
     const o = await offered(page);
     check(
-      `closed, ${who}: no account square, no « ＋ Ajouter », no send counter, no « Modifier » nor « Toujours là ? » in the sheet (absent, not greyed); the « ? » stays`,
-      !o.square && !o.add && !o.queue && !o.modify && !o.verify && o.welcomeSquare,
+      `closed, ${who}: no account square, no « ＋ Ajouter », no send counter, no « Modifier » nor « Toujours là ? » in the sheet (absent, not greyed); the bar's « ? » stays`,
+      !o.square && !o.add && !o.queue && !o.modify && !o.verify && o.about,
       JSON.stringify(o),
     );
     check(`closed, ${who}: « Corriger sur OpenStreetMap » in the sheet`, o.osmEdit);
@@ -276,16 +272,12 @@ try {
   }
   {
     const { context, page } = await visit({ config: CLOSED, seen: false });
-    await page.waitForSelector("#welcome [role=dialog]");
+    await page.waitForSelector("[data-go='accueil']");
     const w = await welcome(page);
     check(
-      "closed: the welcome without « Participer », « rejoins l'aventure » nor « Contributions vérifiées », its title kept, no question, no word of an account",
-      !w.labels.includes("Participer") &&
-        w.questions === 0 &&
-        !/compte|rejoins l'aventure|Contributions vérifiées/i.test(w.text) &&
-        w.text.includes("The most magical place on Earth") &&
-        w.text.includes("sous un nouveau jour <3"),
-      JSON.stringify(w.labels),
+      "closed: the welcome without « + ajouter une caméra » nor « créer un compte », « Surveillez-les tous ! » kept",
+      !w.add && !w.signup && w.text.includes("Surveillez-les tous"),
+      JSON.stringify({ add: w.add, signup: w.signup }),
     );
     await context.close();
   }
@@ -336,7 +328,7 @@ try {
         seen: true,
         url: `${APP}?page=${slug}#18/${STREET[1]}/${STREET[0]}`,
       });
-      await v.page.waitForSelector("#legal [role=dialog]");
+      await v.page.waitForSelector("[data-go='pages.section']");
       said.push((await legal(v.page)).text);
       await v.context.close();
     }
@@ -354,7 +346,7 @@ try {
       JSON.stringify(speaks),
     );
   }
-  // --- the head: share tags and the logo L3 (2026-10-15) ----------------------------------
+  // --- the head: share tags and the logo's icons (G-Logo) -------------------------------------
   {
     const html = await (await fetch(APP)).text();
     const meta = (attr, name) =>
@@ -363,7 +355,6 @@ try {
       const r = await fetch(`${APP}${path.slice(1)}`);
       return { status: r.status, type: r.headers.get("content-type"), body: await r.text() };
     };
-    const svg = await served("/favicon.svg");
     const apple = await served("/apple-touch-icon.png");
     const og = await fetch(`${APP}og.jpg`);
     const ogBytes = (await og.arrayBuffer()).byteLength;
@@ -404,8 +395,6 @@ try {
       locale: meta("property", "og:locale"),
       url: meta("property", "og:url"),
       leftover: /%site%|%t:/.test(html),
-      icon: html.includes('<link rel="icon" href="/favicon.svg" type="image/svg+xml"'),
-      svg: [svg.status, svg.type],
       apple: [apple.status, apple.type],
       og: [og.status, og.headers.get("content-type"), ogBytes],
       manifest: [manifest.status, app?.name, app?.icons?.length],
@@ -418,15 +407,12 @@ try {
       JSON.stringify({ icons: head.icons, review: head.review }),
     );
     check(
-      "the head: og:title and description from the catalogue, twitter:card summary_large_image, fr_FR; no og:url nor og:image without a host (the gate's build); the L3 icons, the manifest and the A2 preview (/og.jpg, under 300 KB) served",
+      "the head: og:title and description from the catalogue, twitter:card summary_large_image, fr_FR; no og:url nor og:image without a host (the gate's build); the G-Logo icons (PNG, light and dark), the manifest and the A2 preview (/og.jpg, under 300 KB) served",
       head.title === "Surveillance Go — la carte des caméras en France" &&
         head.card === "summary_large_image" &&
         head.locale === "fr_FR" &&
         head.url === null &&
         !head.leftover &&
-        head.icon &&
-        svg.status === 200 &&
-        /^image\/svg\+xml/.test(svg.type ?? "") &&
         apple.status === 200 &&
         /^image\/png/.test(apple.type ?? "") &&
         og.status === 200 &&
@@ -438,20 +424,18 @@ try {
       JSON.stringify(head),
     );
   }
-  // --- the legal pages -------------------------------------------------------------------
+  // --- the legal pages (the `legal` route in the shell's page host, go/pages/legal.ts) -----
   {
     const { context, page, errors } = await visit({
       config: OPEN,
       seen: false,
       url: `${APP}?page=conditions#18/${STREET[1]}/${STREET[0]}`,
     });
-    await page.waitForSelector("#legal [role=dialog]");
+    await page.waitForSelector("[data-go='pages']");
     const first = await legal(page);
     check(
-      "?page=conditions: a named modal dialog at once, in place of the first visit's welcome, the focus inside, the page and the document titled",
+      "?page=conditions: the page at once, in place of the first visit's welcome, the focus on its title, the document titled",
       first.open &&
-        first.modal === "true" &&
-        first.labelled &&
         first.name === "Conditions d'utilisation et de contribution" &&
         first.focusInside &&
         !first.welcome &&
@@ -468,27 +452,30 @@ try {
       JSON.stringify(first.headings),
     );
     await axe(page, "conditions");
-    await page.locator("#legal .legal-nav a", { hasText: "Sources et licences" }).click();
+    await page.locator("[data-go='pages.link']", { hasText: "Sources et licences" }).click();
+    await page.waitForFunction(() => location.search.includes("page=sources"));
+    await page.waitForSelector("[data-go='pages.credits'] li");
     const sources = await legal(page);
+    const credits = await page.locator("[data-go='pages.credits'] li").count();
     check(
-      "a page's link replaces it in place: address, title, the link marked, ODbL, IGN, AGPL",
-      sources.search.includes("page=sources") &&
-        sources.name === "Sources et licences" &&
+      "a page's link opens it: address, title, the link marked, ODbL, IGN, AGPL; the coats of arms' credits, a hundred first",
+      sources.name === "Sources et licences" &&
         sources.current === "Sources et licences" &&
         /ODbL/.test(sources.text) &&
         /Admin Express/.test(sources.text) &&
-        /AGPL/.test(sources.text),
-      sources.search,
+        /AGPL/.test(sources.text) &&
+        sources.headings.includes("Les blasons") &&
+        credits === 100,
+      JSON.stringify({ search: sources.search, credits }),
     );
     // The third-party licence notices: linked from « Le code », served by the site.
     const notices = await page.evaluate(async () => {
-      const a = document.querySelector('#legal a[href$="licences.txt"]');
+      const a = document.querySelector('[data-go="pages"] a[href$="licences.txt"]');
       if (!a) return null;
       const r = await fetch(a.href);
       const text = await r.text();
       return {
         href: a.getAttribute("href"),
-        blank: a.target === "_blank",
         status: r.status,
         type: r.headers.get("content-type"),
         protomaps: text.includes("Copyright 2019-2023 Protomaps LLC, Kelso Cartography"),
@@ -498,9 +485,8 @@ try {
       };
     });
     check(
-      "Sources links /licences.txt (a new tab), served as text: Protomaps' (basemaps, PMTiles) and MapLibre's BSD-3 in full",
+      "Sources links /licences.txt, served as text: Protomaps' (basemaps, PMTiles) and MapLibre's BSD-3 in full",
       notices?.href === "/licences.txt" &&
-        notices.blank &&
         notices.status === 200 &&
         /^text\/plain/.test(notices.type ?? "") &&
         notices.protomaps &&
@@ -517,56 +503,28 @@ try {
       check(
         "/licences.txt opened in a tab: its French intact",
         head.startsWith("Surveillance Go — les avis de licence") &&
-          head.includes("«\u00a0Sources et licences\u00a0»"),
+          head.includes("« Sources et licences »"),
         head,
       );
       await tab.close();
     }
-    await page.keyboard.press("Escape");
-    const after = await legal(page);
-    check(
-      "Escape closes it: the address without ?page=, the document's title back",
-      !after.open && !after.search.includes("page=") && after.doc === "Surveillance Go",
-      JSON.stringify({ search: after.search, doc: after.doc }),
-    );
     check("legal pages: no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }
   {
-    // From the welcome: the page over it, Escape closes the page alone.
-    const { context, page } = await visit({ config: OPEN, seen: false });
-    await page.waitForSelector("#welcome [role=dialog]");
-    const link = page.locator("#welcome .welcome-legal a", { hasText: "Mentions légales" });
-    const links = await page.locator("#welcome .welcome-legal a").count();
-    await link.click();
-    await page.waitForSelector("#legal [role=dialog]");
-    const over = await legal(page);
-    await page.keyboard.press("Escape");
-    const back = await page.evaluate(() => ({
-      legal: Boolean(document.getElementById("legal")),
-      welcome: Boolean(document.querySelector("#welcome [role=dialog]")),
-      welcomeInert: Boolean(document.getElementById("welcome")?.inert),
-      focus: document.activeElement?.textContent ?? "",
-    }));
-    check(
-      "the welcome links the four pages; one opens over it, Escape closes it alone, the focus back on its link",
-      links === 4 &&
-        over.open &&
-        over.welcome &&
-        over.name === "Mentions légales" &&
-        !back.legal &&
-        back.welcome &&
-        !back.welcomeInert &&
-        back.focus === "Mentions légales",
-      JSON.stringify({ links, back }),
-    );
+    const { context, page } = await visit({
+      config: OPEN,
+      url: `${APP}?page=mentions-legales#18/${STREET[1]}/${STREET[0]}`,
+    });
+    await page.waitForSelector("[data-go='pages']");
+    const m = await legal(page);
     check(
       "no publisher given: no « Éditeur » in the mentions légales, the hoster and the contact there",
-      !over.headings.includes("Éditeur") &&
-        over.headings.includes("Hébergeur") &&
-        over.headings.includes("Contact") &&
-        over.mailto,
-      JSON.stringify(over.headings),
+      !m.headings.includes("Éditeur") &&
+        m.headings.includes("Hébergeur") &&
+        m.headings.includes("Contact") &&
+        m.mailto,
+      JSON.stringify(m.headings),
     );
     await context.close();
   }
@@ -575,9 +533,11 @@ try {
       config: { ...OPEN, publisher: "Jo Exemple, 1 rue de l'Exemple" },
       url: `${APP}?page=mentions-legales#18/${STREET[1]}/${STREET[0]}`,
     });
-    await page.waitForSelector("#legal [role=dialog]");
+    await page.waitForSelector("[data-go='pages']");
     const m = await legal(page);
-    await page.locator("#legal .legal-nav a", { hasText: "Confidentialité" }).click();
+    await page.locator("[data-go='pages.link']", { hasText: "Confidentialité" }).click();
+    await page.waitForFunction(() => location.search.includes("page=confidentialite"));
+    await page.waitForSelector("[data-go='pages.section']");
     const c = await legal(page);
     check(
       "a publisher given: « Éditeur » in the mentions légales, « Responsable du traitement » in the privacy page",
@@ -594,7 +554,7 @@ try {
       config: CLOSED,
       url: `${APP}?page=${slug}#18/${STREET[1]}/${STREET[0]}`,
     });
-    await page.waitForSelector("#legal [role=dialog]");
+    await page.waitForSelector("[data-go='pages']");
     const l = await legal(page);
     check(
       `closed: « ${l.name} » without a word of an account, the contact address kept`,
@@ -603,69 +563,45 @@ try {
     );
     await context.close();
   }
-  for (const config of [OPEN, CLOSED]) {
-    // The « ? » window (the welcome opened again by the ticket's « ? »): the four links on
-    // the last line of its body; one opens over it.
-    const what = config.contributions ? "open" : "closed";
-    const { context, page } = await visit({ config });
-    await page.locator("#welcome-square").click();
-    await page.waitForSelector("#welcome [role=dialog]");
-    const line = await page.evaluate(() => {
-      const body = document.querySelector("#welcome .welcome-body");
-      body.scrollTop = body.scrollHeight;
-      const nav = body.querySelector(".welcome-legal");
-      return {
-        last: body.lastElementChild === nav,
-        links: [...(nav?.querySelectorAll("a") ?? [])].map((a) => a.textContent),
-      };
+  {
+    // An unknown page: « introuvable », one sentence, the way back to the map.
+    const { context, page } = await visit({
+      config: OPEN,
+      url: `${APP}?page=inconnue#18/${STREET[1]}/${STREET[0]}`,
     });
-    await page.locator("#welcome .welcome-legal a", { hasText: "Sources et licences" }).click();
-    await page.waitForSelector("#legal [role=dialog]");
-    const l = await legal(page);
+    await page.waitForSelector("[data-go='missing']");
+    const said = await page.evaluate(
+      () => document.querySelector("[data-go='missing.text']")?.textContent ?? null,
+    );
+    console.log("missing:", said);
+    await page.locator("[data-go='missing.map']").click();
+    await page.waitForFunction(() => !document.querySelector("[data-go='missing']"));
+    const left = await page.evaluate(() => location.search);
     check(
-      `${what}: the « ? » window ends on the four pages' links; « Sources et licences » opens over it`,
-      line.last &&
-        line.links.join("|") ===
-          "Mentions légales|Confidentialité|Conditions|Sources et licences" &&
-        l.open &&
-        l.welcome &&
-        l.name === "Sources et licences",
-      JSON.stringify(line),
+      "?page=inconnue: « Cette page n’existe pas. », « la carte → » back to the bare map",
+      said === "Cette page n’existe pas." && left === "",
+      JSON.stringify({ said, left }),
     );
     await context.close();
   }
-  {
-    // « Compte »'s foot, signed in: the account's screen ends on the four links.
-    const { context, page } = await visit({ config: OPEN, signed: true });
+  // « Compte »'s foot, signed in and out: the four links; one opens its page.
+  for (const signed of [true, false]) {
+    const { context, page } = await visit({ config: OPEN, signed });
     await page.locator("#account-square").click();
     await page.waitForSelector("#sheet .account-legal", { timeout: 20000 });
     const foot = await page.locator("#sheet .account-legal a").allTextContents();
     await page.locator("#sheet .account-legal a", { hasText: "Mentions légales" }).click();
+    await page.waitForSelector("[data-go='pages']");
     const l = await legal(page);
     check(
-      "« Compte »'s foot, signed in, links the four pages; one opens over the sheet",
+      `« Compte »'s foot, ${signed ? "signed in" : "signed out"}, links the four pages; one opens its page`,
       foot.length === 4 && l.open && l.name === "Mentions légales",
       JSON.stringify(foot),
     );
     await context.close();
   }
   {
-    // « Compte »'s foot, signed out.
-    const { context, page } = await visit({ config: OPEN });
-    await page.locator("#account-square").click();
-    await page.waitForSelector("#sheet .account-legal");
-    const foot = await page.locator("#sheet .account-legal a").allTextContents();
-    await page.locator("#sheet .account-legal a", { hasText: "Confidentialité" }).click();
-    const l = await legal(page);
-    check(
-      "« Compte »'s foot links the four pages; one opens over the sheet",
-      foot.length === 4 && l.open && l.name === "Confidentialité et traceurs",
-      JSON.stringify(foot),
-    );
-    await context.close();
-  }
-  {
-    // The pseudonym screen: the acceptance line and its link, the pseudonym kept.
+    // The pseudonym screen: the acceptance line and its link; Back returns to it, the pseudonym kept.
     const { context, page } = await visit({
       config: OPEN,
       url: `${APP}?osm=signup#18/${STREET[1]}/${STREET[0]}`,
@@ -675,19 +611,19 @@ try {
     const line = await page.locator("#account-signup-accept").textContent();
     const described = await page.locator("#sheet .account-submit").getAttribute("aria-describedby");
     await page.locator("#account-signup-accept a").click();
+    await page.waitForSelector("[data-go='pages']");
     const l = await legal(page);
-    await page.locator("#legal .welcome-close").click();
+    await page.goBack();
+    await page.waitForFunction(() => !document.querySelector("[data-go='pages']"));
     const back = await page.evaluate(() => ({
       value: document.getElementById("account-signup-pseudonym")?.value,
-      focus: document.activeElement?.closest("#account-signup-accept") !== null,
     }));
     check(
-      "the pseudonym screen: « En validant, vous acceptez les conditions d'utilisation et de contribution. », its link opens the page over it, × gives the focus back, the pseudonym kept",
+      "the pseudonym screen: « En validant, vous acceptez les conditions d'utilisation et de contribution. », its link opens the page, Back returns to it, the pseudonym kept",
       line === "En validant, vous acceptez les conditions d'utilisation et de contribution." &&
         described === "account-signup-accept" &&
         l.name === "Conditions d'utilisation et de contribution" &&
-        back.value === "mon_pseudo" &&
-        back.focus,
+        back.value === "mon_pseudo",
       JSON.stringify({ line, described, back }),
     );
     await context.close();

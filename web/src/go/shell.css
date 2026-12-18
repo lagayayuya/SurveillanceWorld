@@ -46,6 +46,8 @@
 .go-shell .osd3 .lgo {
   position: relative;
   top: -6.5px;
+  width: 20px;
+  height: 26px;
 }
 .go-shell .ib {
   display: inline-flex;

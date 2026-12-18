@@ -31,32 +31,14 @@ The welcome panel, the points at send, loading, legal pages, the launch lot.
 
 ### 1.9 The welcome and the points at send (lot of 2026-10-11)
 
-- **Welcome panel** (board 28a of « Accueil Surveillance World »; the author's request of
-  2026-10-11, point 9; `welcome.ts`, `cannon.ts`, `theme/punk/welcome.css`,
-  `cannon.css`): punk only, on a first visit, a ticket over the map, 28a's dark one in dark
-  and the same on the paper in light (the `--welcome-*` tokens, 2026-10-15) (« SURVEILLANCE »
-  and WORLD's cut-out letters, « The most magical place on Earth » (2026-10-15), the pitch
-  « Tu aimes être surveillé en permanence ? … rejoins l'aventure <3 »,
-  « Découvrir », « Participer », « Garanties » as labels (« Questions fréquentes » not shown
-  since 2026-10-14, its texts kept in `welcome.ts`), « Voir la carte → » at its foot, always
-  in view: on a phone the rest scrolls above it; right of it, on its line, « imaginé par
-  lagayayuya » in the muted typewriter and under it the contact address as a `mailto:` link
-  (the deploy's `VITE_CONTACT_EMAIL`, never in the repository; a build without one shows the
-  credit alone), underlined, 24 px high at least; where the line does not hold (a phone)
-  both go under the button, from its left (2026-10-17; above the legal links since
-  2026-10-15). Its content is there from the first frame (no entrance animation); two party poppers
-  behind its top corners pop and throw confetti for about 2 s (a decoration that blocks
-  nothing, none but the still cones under reduced motion). A dialog: named « Bienvenue sur
-  Surveillance World », the focus inside, the page behind inert; closed by ×, Escape, a tap
-  outside it or « Voir la carte », the focus then on the ticket's « ? », still as its
-  neighbours (28a's pulse removed, 2026-10-14). The « ? » is the third of 25a's squares
-  under the ticket's link (after the mode's and the account's): it opens the panel again,
-  without poppers. The visit is kept on the device under `lacarte.welcome` (« 1 », nothing
-  else; storage refused, the panel shows at each visit); not shown over a return from
-  OpenStreetMap (`?osm=`) or the account's own address (`?compte=`). The texts are 28a's,
-  each sentence checked against the product (§3, « Welcome (28a) »). Checked by
-  `bench/smoke-welcome.mjs` (WebKit and Chromium; the benches' pages are returning visits,
-  `bench/ui.mjs` returning).
+- **Welcome panel**: replaced on 2026-12-18 by V-Accueil (« In force », above): the punk
+  ticket of board 28a (`welcome.ts`, `theme/punk/welcome.css`, the `--welcome-*` tokens, its
+  poppers, its « ? » square, its legal links and its credit line) is gone. What carries over:
+  the first visit only, kept on the device under `lacarte.welcome` (« 1 »; storage refused, it
+  shows at each visit), never over a return from OpenStreetMap (`?osm=`) or the account's own
+  address (`?compte=`), nor over a legal page opened by its address; any time at `?accueil`.
+  Checked by `bench/smoke-welcome.mjs` and `bench/smoke-launch.mjs` (`data-go="accueil.*"`)
+  and captured by `bench/shots-fete.mjs --only welcome`.
 - **Points at send** (board 8a « Envoyer et marquer des points »; the author's request of
   2026-10-11, point 11; `participate/score.ts`, its hooks in `modify.ts` and
   `participate/index.ts` done, `theme/punk/score.css`): punk only, at « Envoyer N
@@ -273,6 +255,18 @@ out by `public/carte-chargement.js` from the boards' measures (held by `tests/lo
 | « +100 » for an add (dark board) | « +20 », an empty line's points from the game's rules (`rules.json`), as the light board; the detail's « +5 » a surveyed line's | figures from the rules, never written in the catalogue |
 | « Le code public → », « licence ODbL » | links to « Sources et licences » (`?page=sources`), which names the code's and the data's licences | the code's public address names a person's account; the → of the board is an inside destination |
 | « mail » always a link | a link to the build's contact address, the bare word in a build without one | the address comes from the deploy (`VITE_CONTACT_EMAIL`), never the repository |
+
+### Legal pages, « introuvable », the first load's failure, the icons (lot E, no board)
+
+No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
+
+| Mockup | Code | Reason |
+|---|---|---|
+| — (no board for the legal pages) | « le projet »'s breadcrumb, title and section frames; the four pages' links under the title | meet a rule with the mockup's own vocabulary before inventing a component (CLAUDE.md) |
+| — | the coats of arms' credits a hundred at a time, « afficher la suite » | 1 136 rows (1 111 communes, 25 départements) in one page would be slow on a phone |
+| — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
+| — | the first load's failure: one sentence and « réessayer », centred | without the map's data nothing else can be built; the page was left empty |
+| G-Logo's images | the favicons, Apple icon, 192 / 512 and `og.jpg` drawn from them by `web/scripts/icons.mjs`; `og.jpg` adds the name in VT323 | the share image needs the name; the old SVG favicon (logo L3) goes |
 
 ### The launch lot (2026-10-13)
 

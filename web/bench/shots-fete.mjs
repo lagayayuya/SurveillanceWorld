@@ -77,7 +77,7 @@ try {
   await startServers();
   resetContributions();
   browsers = { webkit: await webkit.launch(), chromium: await chromium.launch() };
-  // --- 28a: the welcome, its poppers played (the cones stay) ----------------------------
+  // --- the welcome (V-Accueil, since 2026-12-18) -----------------------------------------
   for (const [name, size, engine] of !part("welcome")
     ? []
     : [
@@ -93,7 +93,7 @@ try {
     });
     try {
       await k.open("#16.5/48.8963/2.2382");
-      await page.waitForSelector("#welcome [role=dialog]");
+      await page.waitForSelector("[data-go='accueil']");
       await page.waitForTimeout(2300);
       await page.screenshot({ path: join(OUT, `${name}.png`) });
       done(name, true);

@@ -89,8 +89,6 @@ async function signInView(ended = false): Promise<void> {
   brand.setAttribute("aria-label", t("go.suivi.brand", { name }));
   const logo = el("span", "", "lgo");
   logo.setAttribute("aria-hidden", "true");
-  logo.style.width = "20px";
-  logo.style.height = "26px";
   const img = el("img");
   img.src = LOGO[document.documentElement.dataset.mode === "dark" ? "dark" : "light"].on;
   img.alt = "";

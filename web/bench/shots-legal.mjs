@@ -1,13 +1,12 @@
-// Captures of the launch lot's legal and closed screens in punk, for the author's stop
-// point: the four legal pages (`?page=`), where they are linked (the welcome's foot,
+// Captures of the legal pages and the closed screens, for the author's stop point: the four
+// legal pages (`?page=`, the shell's page host), where they are linked (« le projet »'s foot,
 // « Compte »), the pseudonym screen with its acceptance line, and contributions closed (the
 // map without the account square, the camera sheet without « Modifier » nor « Toujours
-// là ? », the welcome without « Participer »); on a phone (390 × 845) and a wide
-// screen (960 × 581), at scale 2, in light and dark. With --only liens, the three ways to
-// the pages the author asked for (2026-10-14), each at its links and one page opened from
-// it: the welcome of a first visit, the « ? » window (the welcome opened again), « Compte »
-// signed out and signed in; then the Sources page at its link to /licences.txt, and the
-// map's corner credit (unfolded on a phone). The API is simulated (GET /api/config, a
+// là ? », the welcome without « + ajouter une caméra »); on a phone (390 × 845) and a wide
+// screen (960 × 581), at scale 2, in light and dark. With --only liens, the ways to the pages,
+// each at its links and one page opened from it: « le projet », « Compte » signed out and
+// signed in; then the Sources page at its link to /licences.txt, and the map's corner credit
+// (unfolded on a phone). The API is simulated (GET /api/config, a
 // visitor, the pseudonym's sign-up). Run it on a build made with
 // VITE_CONTACT_EMAIL=contact@example.org (a documentation domain, RFC 2606): the pages
 // show the address as the site will. The output folder must be outside the repository.
@@ -87,42 +86,36 @@ const toEnd = (page, sel) =>
     body.scrollTop = body.scrollHeight;
   }, sel);
 
-/** The three ways to the legal pages, a page opened from each, the notices' link, the
- * corner credit. */
+/** The ways to the legal pages, a page opened from each, the notices' link, the corner
+ * credit. */
 async function paths(browser, device, mode, tag) {
   const at = `#16/${STREET[1]}/${STREET[0]}`;
-  // The welcome of a first visit, then « Mentions légales » from it.
-  {
-    const { context, page } = await open(browser, device, mode, OPEN, { seen: false });
-    await page.goto(`${APP}${at}`);
-    await page.waitForSelector("#welcome [role=dialog]");
-    await settle(page);
-    await toEnd(page, "#welcome .welcome-body");
-    await page.waitForTimeout(300);
-    await shot(page, `${tag}-1-accueil-liens`);
-    await page.locator("#welcome .welcome-legal a", { hasText: "Mentions légales" }).click();
-    await page.waitForSelector("#legal [role=dialog]");
-    await page.waitForTimeout(300);
-    await shot(page, `${tag}-1-accueil-mentions`);
-    await context.close();
-  }
-  // The « ? » window, then « Sources et licences » from it, at its notices' link.
+  // « le projet », at its foot's links, then « mentions légales » from it.
   {
     const { context, page } = await open(browser, device, mode, OPEN);
-    await page.goto(`${APP}${at}`);
+    await page.goto(`${APP}?projet${at}`);
+    await page.waitForSelector("[data-go='projet']");
     await settle(page);
-    await page.locator("#welcome-square").click();
-    await page.waitForSelector("#welcome [role=dialog]");
-    await toEnd(page, "#welcome .welcome-body");
+    await toEnd(page, "[data-go='shell.page']");
     await page.waitForTimeout(300);
-    await shot(page, `${tag}-2-question-liens`);
-    await page.locator("#welcome .welcome-legal a", { hasText: "Sources et licences" }).click();
-    await page.waitForSelector("#legal [role=dialog]");
+    await shot(page, `${tag}-1-projet-liens`);
+    await page.locator("[data-go='projet'] .src3 a", { hasText: "mentions légales" }).click();
+    await page.waitForSelector("[data-go='pages']");
+    await page.waitForTimeout(300);
+    await shot(page, `${tag}-1-projet-mentions`);
+    await context.close();
+  }
+  // « Sources et licences », at its notices' link.
+  {
+    const { context, page } = await open(browser, device, mode, OPEN);
+    await page.goto(`${APP}?page=sources${at}`);
+    await settle(page);
+    await page.waitForSelector("[data-go='pages']");
     await page
-      .locator('#legal a[href$="licences.txt"]')
+      .locator('[data-go="pages"] a[href$="licences.txt"]')
       .evaluate((a) => a.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(300);
-    await shot(page, `${tag}-2-question-sources-licences`);
+    await shot(page, `${tag}-2-sources-licences`);
     await context.close();
   }
   // « Compte », signed out and signed in, then « Confidentialité » from it.
@@ -142,7 +135,7 @@ async function paths(browser, device, mode, tag) {
     await shot(page, `${tag}-3-compte-${who}-liens`);
     if (!signed) {
       await page.locator("#sheet .account-legal a", { hasText: "Confidentialité" }).click();
-      await page.waitForSelector("#legal [role=dialog]");
+      await page.waitForSelector("[data-go='pages']");
       await page.waitForTimeout(300);
       await shot(page, `${tag}-3-compte-confidentialite`);
     }
@@ -177,7 +170,7 @@ try {
         const { context, page } = await open(browser, device, mode, OPEN);
         await page.goto(`${APP}?page=${slug}#16/${STREET[1]}/${STREET[0]}`);
         await settle(page);
-        await page.waitForSelector("#legal [role=dialog]");
+        await page.waitForSelector("[data-go='pages']");
         await shot(page, `${tag}-page-${slug}`);
         await context.close();
       }
@@ -192,18 +185,15 @@ try {
         await shot(page, `${tag}-pseudonyme`);
         await context.close();
       }
-      // Where the pages are linked: the foot of the welcome, the foot of « Compte ».
+      // Where the pages are linked: the foot of « le projet », the foot of « Compte ».
       {
-        const { context, page } = await open(browser, device, mode, OPEN, { seen: false });
-        await page.goto(`${APP}#16/${STREET[1]}/${STREET[0]}`);
-        await page.waitForSelector("#welcome [role=dialog]");
+        const { context, page } = await open(browser, device, mode, OPEN);
+        await page.goto(`${APP}?projet#16/${STREET[1]}/${STREET[0]}`);
+        await page.waitForSelector("[data-go='projet']");
         await settle(page);
-        await page.evaluate(() => {
-          const body = document.querySelector(".welcome-body");
-          body.scrollTop = body.scrollHeight;
-        });
+        await toEnd(page, "[data-go='shell.page']");
         await page.waitForTimeout(300);
-        await shot(page, `${tag}-accueil-liens`);
+        await shot(page, `${tag}-projet-liens`);
         await context.close();
       }
       {
@@ -245,7 +235,7 @@ try {
       {
         const { context, page } = await open(browser, device, mode, CLOSED, { seen: false });
         await page.goto(`${APP}#16/${STREET[1]}/${STREET[0]}`);
-        await page.waitForSelector("#welcome [role=dialog]");
+        await page.waitForSelector("[data-go='accueil']");
         await settle(page);
         await shot(page, `${tag}-ferme-accueil`);
         await context.close();
