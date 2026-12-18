@@ -399,6 +399,14 @@ new ResizeObserver(() => {
   const r = byId("filters").getBoundingClientRect();
   shell.root.style.setProperty("--legacy-filters-r", `${Math.round(r.right)}px`);
 }).observe(byId("filters"));
+// The old screens stand above the credit as they stood above MapLibre's (--attrib-h: style.css,
+// theme/punk/*): the shell's attribution height.
+new ResizeObserver(() => {
+  document.body.style.setProperty(
+    "--attrib-h",
+    `${shell.part("shell.attribution").offsetHeight}px`,
+  );
+}).observe(shell.part("shell.attribution"));
 const fabLocate = document.createElement("button");
 fabLocate.id = "fab-locate";
 fabLocate.className = "fab";
