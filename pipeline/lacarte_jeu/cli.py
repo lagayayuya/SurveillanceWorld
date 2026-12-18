@@ -2,7 +2,9 @@
 
 - `tables --region R [--build DIR] [--out DIR] [--places-source FILE]`: the rarity tables
   of a region's build (read only; default data/build/<R>), written as DIR/tables.json
-  (default data/build/<R>/jeu/), and the commune and département panels' figures as
+  (default data/build/<R>/jeu/), the API's cameras.json and units.wkb beside it (each
+  camera's commune, the communes' outlines: lacarte_jeu.tables.camera_index), and the
+  commune and département panels' figures as
   DIR/places/<département>.json, with the population and intercommunalities of FILE
   (default data/registre/national/communes.json; skipped when absent).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
@@ -39,14 +41,16 @@ def tables(
     from lacarte_jeu import tables as t
 
     build_dir = build or regions.load(region).build_dir
-    result = t.compute(build_dir, region)
+    result, index, shapes = t.compute_all(build_dir, region)
     path = t.write(result, out or build_dir / "jeu")
+    t.write_index(index, shapes, out or build_dir / "jeu")
     s = result["summary"]
     print(
         f"{path}: {path.stat().st_size:,} bytes, {result['cameras']:,} cameras, "
         f"{len(result['communes']):,} communes, {s['communes_little_surveyed']:,} little "
         f"surveyed ({s['cameras_in_little_surveyed']:,} cameras), unplaced {s['unplaced']}"
     )
+    print(f"index: {len(index['index']):,} communes' outlines, {len(shapes):,} bytes")
     print("per step:", json.dumps(s["cameras_per_step"]))
     print("per pair step:", json.dumps(s["cameras_per_pair_step"]))
     source = places_source or regions.ROOT / t.PLACES_SOURCE

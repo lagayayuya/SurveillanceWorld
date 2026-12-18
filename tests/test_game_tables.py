@@ -163,4 +163,40 @@ def test_the_command(tmp_path, capsys):
     assert json.loads((build / "jeu" / "places" / "69.json").read_text())["communes"]
     out = capsys.readouterr().out
     assert "1 little surveyed" in out and "places: 1 départements" in out
+    assert (build / "jeu" / "cameras.json").exists() and (build / "jeu" / "units.wkb").exists()
     assert cli.main(["rules-json", "--check"]) == 0
+
+
+def test_the_api_s_index_places_cameras_as_the_build_does(tmp_path):
+    """cameras.json: each camera's unit code (never its name, not unique nationally), every
+    unit's name and the arrondissements' commune's; units.wkb: the outlines, read one at a
+    time by the API to place an added camera."""
+    from lacarte.api import gametables
+
+    build = make_build(tmp_path / "b")
+    t, index, shapes = tables.compute_all(build, "ci")
+    assert t == tables.compute(build, "ci")
+    assert index["build_id"] == "ci-test-1" and index["crs"] == 2154
+    assert index["communes"] == {"69381": ["n1", "n2", "n3", "n4", "n5"],
+                                 "69266": ["n10", "n11", "n8", "n9"]}  # fmt: skip
+    assert index["names"] == {"69381": "Commune", "69266": "Commune"}
+    assert index["parent_names"] == {"69123": "Commune"}
+    tables.write(t, tmp_path / "jeu")
+    tables.write_index(index, shapes, tmp_path / "jeu")
+    loaded = gametables.read(tmp_path / "jeu")
+    assert loaded.camera_commune["n4"] == "69381" and loaded.town("69381") == "69123"
+    assert loaded.place(650_500, 6_860_500) == "69381"
+    assert loaded.place(651_500, 6_860_500) == "69266"
+    assert loaded.place(700_000, 6_860_500) is None  # beyond the rescue distance
+    assert loaded.mapped("69381") and not loaded.mapped("01001")
+
+
+def test_parent_names_are_the_words_the_arrondissements_share():
+    import pandas as pd
+
+    units = pd.DataFrame({
+        "name": ["Lyon 1er Arrondissement", "Lyon 2e Arrondissement", "Paris 1er Arrondissement",
+                 "Paris 10e Arrondissement", "Paris 2e Arrondissement", "Bron"],
+        "parent": ["69123", "69123", "75056", "75056", "75056", None],
+    })  # fmt: skip
+    assert tables.parent_names(units) == {"69123": "Lyon", "75056": "Paris"}

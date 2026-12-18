@@ -57,6 +57,7 @@ def load_cameras(build_dir: Path, region_name: str):
         columns=[
             "level",
             "code",
+            "name",
             "parent",
             "camera_count",
             *[f"n_kind_{k}" for k in rules.game()["rarity"]["kinds"]["values"]],
@@ -64,10 +65,10 @@ def load_cameras(build_dir: Path, region_name: str):
         ],
     )
     units = areas[areas.level == "commune"].reset_index(drop=True).to_crs(cams.crs)
-    unit, _ = admin.assign_points(
-        cams.geometry.values, units, admin.camera_rescue_m(regions.load(region_name))
-    )
+    rescue_m = admin.camera_rescue_m(regions.load(region_name))
+    unit, _ = admin.assign_points(cams.geometry.values, units, rescue_m)
     cams["commune"] = np.where(unit >= 0, units.code.to_numpy()[np.maximum(unit, 0)], None)
+    units.attrs["rescue_m"] = rescue_m
     return cams, units
 
 
@@ -89,7 +90,19 @@ def known_columns(cams) -> list[dict[str, bool]]:
 
 
 def compute(build_dir: Path, region_name: str) -> dict[str, Any]:
+    return compute_all(build_dir, region_name)[0]
+
+
+def compute_all(build_dir: Path, region_name: str) -> tuple[dict[str, Any], dict, bytes]:
+    """tables.json's content, and the API's own files (camera_index): cameras.json's and
+    units.wkb's."""
     cams, units = load_cameras(build_dir, region_name)
+    t = tables_of(cams, units, build_dir, region_name)
+    index, shapes = camera_index(cams, units, t["build_id"])
+    return t, index, shapes
+
+
+def tables_of(cams, units, build_dir: Path, region_name: str) -> dict[str, Any]:
     r = rules.game()["rarity"]
     kinds, classes = r["kinds"]["values"], r["owner_classes"]["values"]
     unknown_kinds = set(cams.kind) - set(kinds)
@@ -170,6 +183,81 @@ def write(tables: dict, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "tables.json"
     path.write_text(json.dumps(tables, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return path
+
+
+# --- the API's files: where each camera stands, and the communes' shapes -----------------
+# The API places a camera in its commune as the build placed it (the tiles' cameras, by id)
+# and an added camera in the commune its point falls in (with the build's rescue distance):
+# cameras.json (the codes, the units' names, an index of units.wkb) and units.wkb (each
+# unit's outline, simplified by SIMPLIFY_M, in INDEX_CRS, read one unit at a time). The
+# browser reads neither. `cameras.commune` in the database holds a unit's name, which is
+# not unique nationally: never the key. units.wkb: each unit's WKB, zlib-compressed, one
+# after the other, at the index's offset and length (France: 27 MB for 34,788 units).
+INDEX_VERSION = 1
+INDEX_CRS = 2154  # the contributions' (contributions.geom)
+SIMPLIFY_M = 10.0
+INDEX_FIELDS = ["code", "xmin", "ymin", "xmax", "ymax", "offset", "length"]
+
+
+def parent_names(units) -> dict[str, str]:
+    """A municipal arrondissement's commune by the words its arrondissements' names share
+    (« Lyon 1er Arrondissement », « Lyon 2e Arrondissement » → « Lyon »): the build has no
+    row of its own for Paris, Lyon and Marseille."""
+    import os
+
+    children: dict[str, list[str]] = {}
+    for name, parent in zip(units.name, units.parent, strict=True):
+        if isinstance(parent, str) and parent and isinstance(name, str):
+            children.setdefault(parent, []).append(name)
+    out = {}
+    for parent, names in children.items():
+        prefix = os.path.commonprefix(names) if len(names) > 1 else names[0].split(" ")[0]
+        out[parent] = prefix.rsplit(" ", 1)[0].strip() if " " in prefix else prefix.strip()
+    return out
+
+
+def camera_index(cams, units, build: str) -> tuple[dict[str, Any], bytes]:
+    """cameras.json's content (each commune's cameras by id, every unit's name, the parent
+    communes' names, the rescue distance, the shapes' index) and units.wkb's bytes."""
+    import math
+    import zlib
+
+    import shapely
+
+    by_commune: dict[str, list[str]] = {}
+    for cam, code in zip(cams.camera_id, cams.commune, strict=True):
+        if isinstance(code, str):
+            by_commune.setdefault(code, []).append(str(cam))
+    metric = units.to_crs(INDEX_CRS) if units.crs.to_epsg() != INDEX_CRS else units
+    shapes = shapely.simplify(metric.geometry.values, SIMPLIFY_M, preserve_topology=True)
+    shapes = shapely.set_precision(shapes, 1.0)  # whole metres: compresses three times
+    blobs = [zlib.compress(b, 6) for b in shapely.to_wkb(shapes)]
+    index, offset = [], 0
+    for code, shape, blob in zip(metric.code, shapes, blobs, strict=True):
+        xmin, ymin, xmax, ymax = shape.bounds
+        index.append([str(code), math.floor(xmin), math.floor(ymin), math.ceil(xmax),
+                      math.ceil(ymax), offset, len(blob)])  # fmt: skip
+        offset += len(blob)
+    return {
+        "version": INDEX_VERSION,
+        "build_id": build,
+        "crs": INDEX_CRS,
+        "rescue_m": float(units.attrs.get("rescue_m", 0.0)),
+        "communes": {c: sorted(ids) for c, ids in sorted(by_commune.items())},
+        "names": {str(c): str(n) for c, n in zip(units.code, units.name, strict=True)},
+        "parent_names": parent_names(units),
+        "index_fields": INDEX_FIELDS,
+        "index": index,
+    }, b"".join(blobs)
+
+
+def write_index(index: dict, shapes: bytes, out_dir: Path) -> Path:
+    """cameras.json and units.wkb, the API's (deploy/deploy.sh sends them with its release)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "units.wkb").write_bytes(shapes)
+    path = out_dir / "cameras.json"
+    path.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n")
     return path
 
 
