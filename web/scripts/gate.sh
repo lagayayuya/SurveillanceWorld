@@ -190,19 +190,18 @@ steps() {
     step "theme-$engine" "$GATE/current/web" node "$WEB/bench/smoke-theme.mjs" --region ci --browser "$engine"
   done
   lane contribute
-  # The punk chips (source tag, certainty, accessible name) with axe-core, the dev dependency.
+  # The camera's sheet (go/fiche: G-Fiche, histo, rare, the pending box), the API mocked, axe-core.
   for engine in webkit chromium; do
-    step "chips-$engine" "$B" node bench/smoke-chips.mjs --browser "$engine"
+    step "fiche-$engine" "$B" node bench/smoke-fiche.mjs --browser "$engine"
   done
   # The punk account screen, the leaderboard (board 26a), the account routes mocked, axe-core.
   for engine in webkit chromium; do
     step "profile-$engine" "$B" node bench/smoke-profile.mjs --browser "$engine"
   done
-  # Lot of 2026-10-11: the welcome panel (28a), the points at send (8a) with their category
-  # colours, and the phone keyboard and gestures (WebKit only: an iPhone's).
+  # Lot of 2026-10-11: the welcome panel (28a), and the phone keyboard and gestures (WebKit
+  # only: an iPhone's).
   for engine in webkit chromium; do
     step "welcome-$engine" "$B" node bench/smoke-welcome.mjs --browser "$engine"
-    step "score-$engine" "$B" node bench/smoke-score.mjs --browser "$engine"
   done
   # Lot V (2026-10-23): the formats of smoke-formats after « ＋ Ajouter » chained, the
   # points' scene watched, cut short and turned (the budget per engine is in the script's

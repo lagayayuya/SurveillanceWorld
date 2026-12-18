@@ -178,9 +178,11 @@ class FicheView extends View<Props, State> {
             info,
             icon: ICONS[info],
             iconCls: f.status === "surveyed" || f.status === "offered" ? "g7 ok" : "g7",
-            key: line,
-            value: text.value,
-            small: text.small,
+            // Trailing spaces, unseen in the grid: the row's text reads as words for the
+            // label-in-name check (its name starts with what it shows, WCAG 2.5.3).
+            key: `${line} `,
+            value: `${text.value} `,
+            small: text.small ? `${text.small} ` : "",
             vCls: text.no ? "v no" : "v",
             points: p > 0 ? t("go.fiche.points", { n: p }) : "",
             label:
@@ -433,6 +435,7 @@ const LEVELS = ["identifies", "recognises", "detects"];
 class LegendView extends View<LegendProps, { n: number }> {
   renderVals() {
     const { ctx, cmap } = this.props.sheet.props;
+    const answer = this.props.sheet.state.answer;
     const reaches = cmap.reaches();
     const est = ctx.estimate();
     const shown = ctx.meta.shown_estimates;
@@ -454,7 +457,10 @@ class LegendView extends View<LegendProps, { n: number }> {
         b: num(o[1]),
         c: num(o[0]),
       }),
-      noDirection: cmap.noDirection() ? t("go.fiche.legend.no_direction") : "",
+      // The API's direction line first (a camera the living layer reshaped has no `d`).
+      noDirection: (answer ? answer.lines.direction?.status === "empty" : cmap.noDirection())
+        ? t("go.fiche.legend.no_direction")
+        : "",
       t: {
         mine: t("go.fiche.legend.street_mine"),
         other: t("go.fiche.legend.street_other"),

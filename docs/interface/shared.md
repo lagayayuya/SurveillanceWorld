@@ -132,13 +132,10 @@ redesign: 3.0 alone… »; DECISIONS 2026-10-07, lot 3.0).
   (`app.name`, `app.description`, `review.title`) by `web/vite.config.ts`'s head-strings
   plugin (`%t:key%`; an unknown key stops the build); /revue no longer sets its title at
   run time. What is left is in 1.8.
-- **Checks**: `web/bench/smoke-chips.mjs` (the punk chips in light and dark, on a phone
-  and a wide screen: six CI sheets, then every certainty against every source drawn by
-  `chips.ts` in the open sheet; per chip its tag, its mark, 44 px, a name holding the
-  visible text, contrast, a tap to explain and to close; axe-core's
-  label-content-name-mismatch and WCAG 2.2 A and AA) runs in the local gate
-  (`web/scripts/gate.sh`, chips-webkit and chips-chromium) and in CI's full matrix, not in
-  the push's light CI; axe-core is a dev dependency.
+- **Checks**: the punk chips are gone with the punk camera sheet (lot A); the camera sheet's
+  bench is `web/bench/smoke-fiche.mjs` (axe-core WCAG 2.2 A and AA, label in name, 44 px on a
+  phone), in the local gate (fiche-webkit, fiche-chromium) and in CI's full matrix, not in the
+  push's light CI; axe-core is a dev dependency.
 - **No zoom of the page** (the author's requests of 2026-10-11, point 7, and 2026-10-23,
   « Zoom bloqué »; `gestures.ts`, `theme/punk/base.css`): the root and every element say
   `touch-action: pan-x pan-y` (scrolling and taps; no pinch nor double-tap zoom;
