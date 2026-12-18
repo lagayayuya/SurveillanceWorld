@@ -44,7 +44,8 @@ def test_migrations_apply_once(pg_dsn):
         "014_accounts", "015_osm", "016_osm_publish", "017_height_operator",
         "018_hidden_cameras", "019_review_labels", "020_admin", "021_site_counters",
         "022_osm_sync", "023_retention", "024_history_pseudonym", "025_multidome",
-        "026_registre_reports", "027_registre_recherche", "028_lifecycle", "030_suivi"]  # fmt: skip
+        "026_registre_reports", "027_registre_recherche", "028_lifecycle", "029_game",
+        "030_suivi"]  # fmt: skip
 
 
 def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, pg_loaded):
@@ -76,7 +77,8 @@ def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, p
         "017_height_operator", "018_hidden_cameras", "019_review_labels", "020_admin",
         "021_site_counters", "022_osm_sync", "023_retention",
         "024_history_pseudonym", "025_multidome", "026_registre_reports",
-        "027_registre_recherche", "028_lifecycle", "030_suivi"]  # fmt: skip
+        "027_registre_recherche", "028_lifecycle", "029_game",
+        "030_suivi"]  # fmt: skip
     assert sql(other, "SELECT status FROM contributions ORDER BY uuid") == [
         ["pending"],
         ["rejected"],
@@ -162,7 +164,8 @@ def test_the_api_role_reads_everything_and_writes_contributions_only(pg_dsn, pg_
     assert updatable == [["accounts", "daily_limit"], ["accounts", "disabled"],
                          ["accounts", "history_pseudonym"], ["accounts", "leaderboard"],
                          ["accounts", "osm_id"], ["accounts", "osm_server"],
-                         ["accounts", "password_hash"], ["accounts", "public"],
+                         ["accounts", "password_hash"], ["accounts", "pseudonym"],
+                         ["accounts", "public"],
                          ["accounts", "role"],
                          ["site_settings", "changed_on"], ["site_settings", "value"]]  # fmt: skip
     with pytest.raises(subprocess.CalledProcessError):

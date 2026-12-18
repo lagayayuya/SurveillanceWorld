@@ -46,6 +46,15 @@ def as_role(live_mode, pg_dsn, pg_loaded):
     sessions.configure(pg_dsn)
 
 
+@pytest.fixture(autouse=True)
+def every_right(monkeypatch):
+    """The lifecycle's writes whatever the tier (the tiers with real scores, and the game's
+    own writes as the role: tests/test_game_api.py)."""
+    from lacarte.api import game
+
+    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+
+
 def post(c, build, who="ana", **body):
     uid = str(uuid.uuid4())
     r = c.post("/api/contributions", headers=headers(who), json={

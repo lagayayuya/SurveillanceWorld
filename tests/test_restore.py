@@ -59,6 +59,10 @@ def in_service(pg_dsn, pg_loaded):
              " INSERT INTO live_fields (camera_id, bands) VALUES ('n42', '{}');"
              " UPDATE site_thresholds SET value = 30, changed_on = '2026-12-17'"
              " WHERE key = 'brake_per_day'")  # fmt: skip
+    # Since 029, a name held for the team.
+    sql(dsn, "INSERT INTO name_holds (uuid, camera_id, author_id, name, origin)"
+             " SELECT gen_random_uuid(), 'n42', min(id::text)::uuid, 'Jean Dupont', 'rename'"
+             " FROM accounts")  # fmt: skip
     return dsn
 
 
@@ -98,7 +102,7 @@ def counts(dsn) -> dict[str, int]:
               "hidden_cameras", "cameras", "meta", "admin_log", "site_settings",
               "site_counters_hour", "site_counters", "site_counters_month",
               "registre_reports", "contribution_events", "live_fields",
-              "site_thresholds")  # fmt: skip
+              "site_thresholds", "name_holds")  # fmt: skip
     return {t: int(sql(dsn, f"SELECT count(*) FROM {t}")[0][0]) for t in tables}
 
 
@@ -108,7 +112,8 @@ def counts(dsn) -> dict[str, int]:
                                          "site_settings", "site_counters_hour",
                                          "site_counters", "site_counters_month",
                                          "registre_reports", "contribution_events",
-                                         "live_fields", "site_thresholds")])  # fmt: skip
+                                         "live_fields", "site_thresholds",
+                                         "name_holds")])  # fmt: skip
 def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, tmp_path, tables):
     sql(in_service, "UPDATE meta SET buildings_sha256 = 'abc'")  # its buildings: not dumped
     path = dump(in_service, tmp_path / "copy.dump", *tables)

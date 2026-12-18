@@ -1,0 +1,343 @@
+"""What an account has earned (Surveillance Go, rules/game.yaml `points`, `pending`, `tiers`,
+`badges`), computed on read from days: nothing about a row's state is stored.
+
+A row that earns is a contribution received in `live` mode (`points` > 0, written at
+publish by lacarte.api.game.award; NULL on every legacy row). Its points are:
+- pending while it waits: a deletion signal before the team grants it; a published row until
+  another account confirms the camera — a published « toujours là ? oui », or the same
+  answer on the same line, on or after its day — or until `pending.days` days have passed
+  without a contest (counts_on: its day + 7);
+- counted from the first of those days (counted_on, its month the month it counts in);
+- nothing once undone, refused or withdrawn.
+A contest freezes the clock: another account's later published row giving another value to
+the same line, or a pending deletion signal on the camera, received by the day it would
+count. Only a confirmation counts it then. A contest that comes after that day changes
+nothing: a counted point is never taken back but by an undo.
+
+Legacy rows (points NULL) keep the old scale (rules/leaderboard.yaml through
+lacarte.api.leaderboard.awards), counted once accepted (validated, applied, superseded; an
+old queue's row the team published since counts as accepted, in the month decided).
+Score = legacy points + counted new points; pending ones are shown apart and count for
+nothing else (tier, badges, ranking).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from lacarte.api import auth, gametables, leaderboard, state
+from lacarte_jeu import badges, rules
+
+LINE_KINDS = ("move", "shape", "direction", "operator", "height", "tilt")
+NO_ANSWER = ("unknown", "not_visible", "unsure")
+CONTESTED_KINDS = ("shape", "operator", "height", "tilt", "direction")
+
+
+def pending_days() -> int:
+    return int(rules.game()["pending"]["days"])
+
+
+# A row that earns, with its confirmation's day and whether a contest froze it. {f}: more
+# conditions on c (an author).
+ROWS_SQL = """
+SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
+       c.published_on, c.points, c.payload->'game',
+       (SELECT min(o.published_on) FROM contributions o
+        WHERE o.camera_id = c.camera_id AND o.status = 'published'
+          AND o.published_on >= c.published_on
+          AND o.author_id IS DISTINCT FROM c.author_id
+          AND ((o.kind = 'verify' AND o.answer = 'present')
+               OR (o.kind = c.kind AND c.kind IN ('shape', 'operator', 'height', 'tilt',
+                                                  'direction')
+                   AND o.answer IS NOT DISTINCT FROM c.answer
+                   AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg))),
+       EXISTS (SELECT FROM contributions o
+        WHERE o.camera_id = c.camera_id AND o.author_id IS DISTINCT FROM c.author_id
+          AND ((o.status = 'published' AND o.published_seq > c.published_seq
+                AND o.published_on <= c.published_on + %(days)s
+                AND o.kind = (CASE c.kind WHEN 'add' THEN 'move' ELSE c.kind END)
+                AND o.kind IN ('move', 'shape', 'operator', 'height', 'tilt', 'direction')
+                AND coalesce(o.answer, '') NOT IN ('unknown', 'not_visible')
+                AND (o.kind = 'move' OR (o.answer, o.direction_deg)
+                                        IS DISTINCT FROM (c.answer, c.direction_deg)))
+               OR (o.status = 'pending' AND o.kind = 'verify' AND o.answer = 'not_found'
+                   AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))))
+FROM contributions c
+WHERE c.points > 0 AND c.author_id IS NOT NULL AND c.status IN ('published', 'pending') {f}
+"""
+
+
+@dataclass(frozen=True)
+class Earned:
+    """What one row earns (or one legacy award): `counted` with its day, or pending with the
+    day it will count (None: it waits for a confirmation or the team)."""
+
+    uuid: str
+    account: str
+    camera: str
+    kind: str
+    answer: str | None
+    points: int
+    counted: bool
+    day: date | None  # counted: the day it counted; pending: the day it will (or None)
+    month: str | None  # counted: YYYY-MM
+    legacy: bool = False
+    published_on: date | None = None
+    waits: str | None = None  # pending: confirmation, contest or team
+    game: dict | None = None  # payload.game: step, lines, commune
+
+
+def judged(row: tuple, today: date) -> Earned:
+    (uid, account, cam, kind, answer, status, published_on, pts, game, confirmed_on,
+     contested) = row  # fmt: skip
+    if status == "pending":
+        return Earned(uid, account, cam, kind, answer, pts, False, None, None,
+                      waits="team", game=game)  # fmt: skip
+    due = published_on + timedelta(days=pending_days())
+    days = [d for d in (confirmed_on, None if contested else due) if d is not None and d <= today]
+    if days:
+        on = min(days)
+        return Earned(uid, account, cam, kind, answer, pts, True, on, on.strftime("%Y-%m"),
+                      published_on=published_on, game=game)  # fmt: skip
+    return Earned(uid, account, cam, kind, answer, pts, False, None if contested else due,
+                  None, published_on=published_on,
+                  waits="contest" if contested else "confirmation", game=game)  # fmt: skip
+
+
+def new_rows(conn, today: date, account: str | None = None) -> list[Earned]:
+    f, args = ("AND c.author_id = %(who)s", {"who": account}) if account else ("", {})
+    rows = conn.execute(ROWS_SQL.format(f=f), {"days": pending_days(), **args}).fetchall()
+    return [judged(r, today) for r in rows]
+
+
+# The legacy rows as the old scale reads them: an old queue's row the team published since
+# (028) is accepted, in the month decided.
+LEGACY_SQL = (
+    "SELECT uuid::text, kind, camera_id, author_id::text,"
+    " CASE status WHEN 'published' THEN 'validated' ELSE status END, answer, on_site,"
+    " target::text, decided_on, day, osm_tags, decided_by_id::text FROM contributions"
+    " WHERE author_id IS NOT NULL AND points IS NULL AND kind NOT IN ('agree', 'disagree') {f}"
+    " ORDER BY day, uuid"
+)
+
+
+def legacy_rows(conn, account: str | None = None) -> list[leaderboard.Row]:
+    f, args = ("AND author_id = %s", (account,)) if account else ("", ())
+    return [leaderboard.Row(*r) for r in conn.execute(LEGACY_SQL.format(f=f), args)]
+
+
+def legacy_earned(conn, account: str | None = None) -> list[Earned]:
+    """The legacy rows' accepted awards (the old scale, an add's bonus included): an
+    account's own awards depend on its own rows only, so one account's are read alone."""
+    rows = legacy_rows(conn, account)
+    by_uuid = {r.uuid: r for r in rows}
+    out = []
+    for a in leaderboard.awards(rows):
+        if not a.accepted:
+            continue
+        r = by_uuid[a.uuid]
+        out.append(Earned(a.uuid, a.account, a.camera_id, "bonus" if a.bonus else r.kind,
+                          r.answer, a.points, True, r.decided_on or r.day, a.month,
+                          legacy=True))  # fmt: skip
+    return out
+
+
+def earned(conn, today: date, account: str | None = None) -> list[Earned]:
+    return [*legacy_earned(conn, account), *new_rows(conn, today, account)]
+
+
+def this_month(today: date) -> str:
+    return today.strftime("%Y-%m")
+
+
+def total(items: list[Earned], month: str | None = None) -> int:
+    return sum(e.points for e in items if e.counted and (month is None or e.month == month))
+
+
+def score(conn, account: str, today: date | None = None) -> int:
+    """Legacy points and counted new points: what the tier reads."""
+    return total(earned(conn, today or date.today(), account))
+
+
+# --- where a camera stands -------------------------------------------------------------------
+
+
+def communes(conn, tabs: gametables.Tables | None, camera_ids) -> dict[str, str | None]:
+    """camera -> its unit's code: a tiles' camera as the build placed it, an added one where
+    its add was placed (payload.game.commune, written at publish) or, for an add from
+    before the game, where its point falls."""
+    ids = sorted(set(camera_ids))
+    if tabs is None or not ids:
+        return dict.fromkeys(ids)
+    out = {c: tabs.camera_commune.get(c) for c in ids}
+    rest = [c for c in ids if out[c] is None]
+    if rest:
+        for cam, code, x, y in conn.execute(
+            "SELECT DISTINCT ON (camera_id) camera_id, payload->'game'->>'commune',"
+            " ST_X(geom), ST_Y(geom) FROM contributions WHERE kind = 'add'"
+            " AND camera_id = ANY(%s) ORDER BY camera_id, published_seq NULLS LAST, day",
+            (rest,),
+        ):
+            out[cam] = code or tabs.place(x, y)
+        rest = [c for c in rest if out[c] is None]
+    if rest:
+        for cam, x, y in conn.execute(
+            "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = ANY(%s)",
+            (rest,),
+        ):
+            out[cam] = tabs.place(x, y)
+    return out
+
+
+def departement(code: str) -> str:
+    return code[:3] if code.startswith("97") else code[:2]
+
+
+def in_area(tabs, code: str | None, area: str | None) -> bool:
+    """A unit in an area: a département's code (2 or 3 signs) or a commune's (its own, or its
+    arrondissements' when it is Paris, Lyon or Marseille)."""
+    if area is None:
+        return True
+    if code is None:
+        return False
+    if len(area) <= 3:
+        return departement(code) == area
+    return code == area or (tabs is not None and tabs.town(code) == area)
+
+
+# --- the leaderboard -------------------------------------------------------------------------
+
+# Who may be ranked or shown: a public account (migration 028, off for every account before
+# it) that keeps `leaderboard` on, neither a test account nor disabled nor a placeholder.
+PUBLIC = f"a.public AND NOT a.test AND NOT a.disabled AND {auth.CLAIMED}"
+
+
+def ranked_accounts(conn) -> dict[str, str]:
+    return dict(conn.execute(
+        f"SELECT a.id::text, a.pseudonym FROM accounts a WHERE a.leaderboard AND {PUBLIC}"
+    ).fetchall())  # fmt: skip
+
+
+@dataclass
+class Line:
+    account: str
+    points: int = 0
+    cameras: set = None
+    towns: Counter = None
+
+    def __post_init__(self):
+        self.cameras, self.towns = set(), Counter()
+
+
+def lines(items: list[Earned], tabs, where: dict, month: str | None,
+          area: str | None) -> dict[str, Line]:  # fmt: skip
+    """Per account: its counted points in the period (and the area), the cameras and the
+    towns they were earned on."""
+    out: dict[str, Line] = {}
+    for e in items:
+        if not e.counted or (month is not None and e.month != month):
+            continue
+        code = where.get(e.camera)
+        if not in_area(tabs, code, area):
+            continue
+        ln = out.setdefault(e.account, Line(e.account))
+        ln.points += e.points
+        if e.kind != "bonus":
+            ln.cameras.add(e.camera)
+            town = tabs.town(code) if tabs else None
+            if town:
+                ln.towns[town] += 1
+    return out
+
+
+def ranking(points: dict[str, int], names: dict[str, str]) -> list[tuple[int, str, int]]:
+    """(rank, account, points) of the ranked accounts with points, best first then by
+    pseudonym; equal points share a rank (1, 1, 3)."""
+    rows = sorted(((p, names[a], a) for a, p in points.items() if a in names and p > 0),
+                  key=lambda t: (-t[0], t[1].lower(), t[1]))  # fmt: skip
+    out, rank = [], 0
+    for i, (p, _, a) in enumerate(rows):
+        if i == 0 or p != rows[i - 1][0]:
+            rank = i + 1
+        out.append((rank, a, p))
+    return out
+
+
+def rank_of(account: str, points: dict[str, int], names: dict[str, str]) -> int | None:
+    """The account's rank among the ranked ones, as if it were one of them (its own row,
+    shown to itself only); None without points."""
+    mine = points.get(account, 0)
+    if mine <= 0:
+        return None
+    return 1 + sum(1 for a, p in points.items() if a in names and a != account and p > mine)
+
+
+# --- badges ----------------------------------------------------------------------------------
+
+
+def counters(conn, tabs, account: str, items: list[Earned], where: dict,
+             states: dict) -> tuple[dict[str, int], list[str]]:  # fmt: skip
+    """rules/game.yaml `badges`' seven counters for the account, from its counted rows
+    (legacy accepted ones too), and the shapes it met. `states`: the effective state of
+    every camera of `items` (removed, kind, owner now)."""
+    mine = [e for e in items if e.account == account and e.counted and e.kind != "bonus"]
+
+    def standing(cam):
+        st = states.get(cam)
+        return st is not None and not st["removed"]
+
+    hers = {e.camera for e in mine if e.kind == "add"}
+    added = {c for c in hers if standing(c)}
+    updated = {e.camera for e in mine if e.kind in LINE_KINDS and e.answer not in NO_ANSWER
+               and e.camera not in hers}  # fmt: skip
+    public = {c for c in added if states[c]["lines"]["owner"]["value"] == "public"}
+    towns = {tabs.town(where.get(e.camera)) for e in mine} - {None} if tabs else set()
+    confirmed = {e.camera for e in mine if e.kind == "verify" and e.answer == "present"}
+    shapes = next(b for b in rules.game()["badges"] if b["family"] == "cameraphile")["shapes"]
+    met = {
+        states[e.camera]["kind"]
+        for e in mine
+        if e.camera in states and (e.kind in ("add", "verify") or e.kind in LINE_KINDS)
+    }
+    met &= set(shapes)
+    return {
+        "cameras_added": len(added),
+        "cameras_updated": len(updated),
+        "public_cameras_added": len(public),
+        "towns_discovered": len(towns),
+        "cameras_confirmed": len(confirmed),
+        "communes_pioneered": pioneered(conn, tabs, account, mine, where, states),
+        "shapes_met": len(met),
+    }, [s for s in shapes if s in met]
+
+
+def pioneered(conn, tabs, account: str, mine: list[Earned], where: dict, states: dict) -> int:
+    """The communes the account opened: its counted adds placed in a unit where the served
+    build has no camera and no standing add came before (a legacy add first, then by
+    publication)."""
+    if tabs is None:
+        return 0
+    candidates = {where.get(e.camera) for e in mine if e.kind == "add"}
+    candidates = {c for c in candidates if c is not None and not tabs.mapped(c)}
+    if not candidates:
+        return 0
+    adds = conn.execute(
+        "SELECT camera_id, author_id::text FROM contributions WHERE kind = 'add'"
+        " AND (status = 'published' OR (points IS NULL AND status IN ('validated', 'applied',"
+        " 'superseded'))) ORDER BY published_seq NULLS FIRST, day, uuid"
+    ).fetchall()
+    placed = communes(conn, tabs, [c for c, _ in adds])
+    alive = state.effective_many(conn, [c for c, _ in adds if placed.get(c) in candidates])
+    first: dict[str, str] = {}
+    for cam, author in adds:
+        code = placed.get(cam)
+        if code in candidates and cam in alive and not alive[cam]["removed"]:
+            first.setdefault(code, author)
+    return sum(1 for code, author in first.items() if author == account)
+
+
+def badge_board(counts: dict[str, int], shapes: list[str]) -> dict:
+    out = badges.badges(counts)
+    return {"earned": badges.earned(counts), "of": len(out), "families": out, "shapes": shapes}

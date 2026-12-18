@@ -35,6 +35,7 @@ from psycopg.types.json import Jsonb
 from lacarte import direction, participation
 from lacarte.api import game, live
 from lacarte.regions import CAMERA_ID
+from lacarte_jeu import names
 
 LINES = ("position", "shape", "owner", "height", "direction", "tilt")
 # The lines that change the drawn field.
@@ -57,9 +58,10 @@ def removal(kind: str, answer: str | None) -> bool:
     return kind == "verify" and answer == "not_found"
 
 
-def default_name(camera_id: str) -> str | None:
-    """A camera's name when nobody gave one. TODO(game): lacarte_jeu.names.draw(camera_id)."""
-    return None
+def default_name(camera_id: str, kind: str = "unknown", n: int = 0) -> str:
+    """A camera's name when nobody wrote one: the draw `n` of rules/names.yaml for its id
+    and the creature of `kind` (fold's name_kind: never changed by a later correction)."""
+    return names.camera_name(camera_id, kind, max(int(n or 0), 0)).text
 
 
 # --- the effective state (pure) -------------------------------------------------------------
@@ -108,8 +110,14 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
     lines = {k: dict(v) for k, v in lines.items()}
     name = {"value": None, "by": None}
     removed = moved = None
-    for uid, kind, answer, deg, op_name, domes, x, y, given in changes:
+    # The kind a drawn name's creature is: the build's (a tiles' camera), or the first shape
+    # surveyed when the build's is unknown or the camera is added (« when a shape is
+    # surveyed, a fantôme becomes what it is », rules/names.yaml creatures); a later
+    # correction never renames the camera.
+    base_kind, first_shape, draw = lines["shape"]["value"], None, 0
+    for uid, kind, answer, deg, op_name, domes, x, y, given, *rest in changes:
         if kind == "add":
+            draw = rest[0] if rest and rest[0] else 0
             if given:
                 name = {"value": given, "by": uid}
         elif kind == "move":
@@ -118,6 +126,8 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
         elif kind == "shape" and answer not in NO_ANSWER:
             lines["shape"] = line(q["shape"]["kinds"][answer], SURVEYED, uid,
                                   **({"dome_count": domes} if domes else {}))  # fmt: skip
+            if first_shape is None and lines["shape"]["value"] != "unknown":
+                first_shape = lines["shape"]["value"]
         elif kind == "direction" and deg is not None:
             lines["direction"] = line([float(deg)], SURVEYED, uid)
         elif kind == "operator" and answer not in NO_ANSWER:
@@ -134,7 +144,8 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
         elif removal(kind, answer):
             removed = uid
     if name["value"] is None:
-        name["value"] = default_name(camera_id)
+        name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
+        name["value"] = default_name(camera_id, name_kind, draw)
     final = lines["shape"]["value"]
     # A kind without a direction or a tilt to ask: offered, counted (spec section 2).
     if final not in direction.kinds():
@@ -213,7 +224,7 @@ BASE_SQL = (
 )
 CHANGES_SQL = (
     "SELECT camera_id, uuid::text, kind, answer, direction_deg, operator_name, dome_count,"
-    " ST_X(geom), ST_Y(geom), payload->>'name'"
+    " ST_X(geom), ST_Y(geom), payload->>'name', (payload->>'name_draw')::int"
     " FROM contributions WHERE camera_id = ANY(%s) AND status = 'published'"
     " ORDER BY camera_id, kind <> 'add', published_seq"
 )

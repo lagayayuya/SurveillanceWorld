@@ -1,0 +1,697 @@
+"""Surveillance Go's game on the server (migration 029, lacarte.api.game and score), in `live`
+mode, with game tables of the tests' own (three units over the La Défense cameras, a fourth
+with none): points at publish (the boards' +20 / +5 / +5, times the rarity, rounded), pending
+and counted, contests, undo and restore, tiers and their rights, names (drawn, written,
+held), badges, the dashboard, the profile, the leaderboard and the settings — their
+privacy first."""
+
+import json
+import uuid
+import zlib
+from datetime import date, timedelta
+
+import psycopg
+import pytest
+import sessions
+import shapely
+import test_api_app
+from fastapi.testclient import TestClient
+from sessions import headers
+from shapely import box
+from test_api_app import TODAY
+
+from lacarte import participation
+from lacarte.api import app as api
+from lacarte.api import game, gametables, leaderboard, live, score
+from lacarte_jeu import names, rules
+
+near_wall = test_api_app.near_wall  # a fixture: an outdoor camera, a point by a facade
+KINDS = rules.game()["rarity"]["kinds"]["values"]
+CLASSES = rules.game()["rarity"]["owner_classes"]["values"]
+UNITS = {"75101": "Paris 1er Arrondissement", "75102": "Paris 2e Arrondissement",
+         "92062": "Puteaux", "92044": "Levallois-Perret"}  # fmt: skip
+
+
+def write_tables(d, conn, step="common", little=()):
+    """jeu/ for the database's build: the region split into three units by longitude, a
+    fourth one, without camera, a small square in its south-west corner (listed first: it
+    wins over the third it lies in); every pair at `step`, 50 cameras of each kind
+    everywhere (none unique), `little` units little surveyed."""
+    build, *ll = conn.execute(
+        "SELECT build_id, ST_XMin(bounds), ST_YMin(bounds), ST_XMax(bounds), ST_YMax(bounds)"
+        " FROM meta").fetchone()  # fmt: skip
+    (xmin, xmax), (ymin, ymax) = live.TO_M.transform([ll[0], ll[2]], [ll[1], ll[3]])
+    rows = conn.execute(
+        "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras ORDER BY ST_X(geom), camera_id"
+    ).fetchall()
+    xs = [r[1] for r in rows]
+    cut = [xmin - 1000, xs[len(xs) // 3], xs[2 * len(xs) // 3], xmax + 1000]
+    codes = ["75101", "75102", "92062"]
+    by: dict[str, list[str]] = {}
+    for cam, x, _ in rows:
+        i = max(j for j in range(3) if x >= cut[j])
+        by.setdefault(codes[i], []).append(cam)
+    empty = box(xmin + 20, ymin + 20, xmin + 60, ymin + 60)
+    assert not any(empty.buffer(200).covers(shapely.Point(x, y)) for _, x, y in rows)
+    shapes = [("92044", empty)] + [
+        (code, box(cut[i], ymin - 1000, cut[i + 1], ymax + 1000)) for i, code in enumerate(codes)
+    ]
+    index, blobs, offset = [], [], 0
+    for code, shape in shapes:
+        blob = zlib.compress(shapely.to_wkb(shape))
+        index.append([code, *(int(v) for v in shape.bounds), offset, len(blob)])
+        blobs.append(blob)
+        offset += len(blob)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "units.wkb").write_bytes(b"".join(blobs))
+    (d / "cameras.json").write_text(json.dumps({
+        "version": 1, "build_id": build, "crs": 2154, "rescue_m": 100.0,
+        "communes": {c: sorted(ids) for c, ids in by.items()}, "names": UNITS,
+        "parent_names": {"75056": "Paris"}, "index": index}))  # fmt: skip
+    (d / "tables.json").write_text(json.dumps({
+        "version": 1, "build_id": build, "kinds": KINDS, "owner_classes": CLASSES,
+        "pairs": {k: dict.fromkeys(CLASSES, step) for k in KINDS},
+        "communes": {c: [0, 6 * len(ids), int(c in little), [50] * len(KINDS)]
+                     for c, ids in by.items()},
+        "parents": {"75101": "75056", "75102": "75056"}}))  # fmt: skip
+    gametables.forget()
+
+
+@pytest.fixture(scope="module")
+def client(live_mode, pg_loaded, pg_dsn, tmp_path_factory):
+    sessions.configure(pg_dsn)
+    d = tmp_path_factory.mktemp("jeu") / "jeu"
+    before = list(gametables.DIRS)
+    gametables.DIRS[:] = [d]
+    with psycopg.connect(pg_dsn) as conn:
+        write_tables(d, conn)
+    with TestClient(api.app) as c:
+        c.jeu = d
+        yield c
+    gametables.DIRS[:] = before
+    gametables.forget()
+
+
+@pytest.fixture(autouse=True)
+def fresh(pg_dsn, client):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("TRUNCATE contributions, live_fields, admin_log, name_holds CASCADE")
+        conn.execute("UPDATE site_thresholds SET value = 1 WHERE key = 'names_held'")
+        conn.execute("UPDATE accounts SET daily_limit = NULL, history_pseudonym = false,"
+                     " created_on = NULL, public = false, leaderboard = false")  # fmt: skip
+        write_tables(client.jeu, conn)
+    api.limits.hits.clear()
+
+
+@pytest.fixture(scope="module")
+def build_id(pg_dsn, pg_loaded):
+    with psycopg.connect(pg_dsn) as conn:
+        return conn.execute("SELECT build_id FROM meta").fetchone()[0]
+
+
+@pytest.fixture(scope="module")
+def domes(pg_dsn, pg_loaded):
+    """Outdoor small domes of the build whose height is assumed and direction not surveyed:
+    lines worth +20, and the position worth +5."""
+    with psycopg.connect(pg_dsn) as conn:
+        ids = [r[0] for r in conn.execute(
+            "SELECT camera_id FROM cameras WHERE NOT indoor AND osm_type IS NOT NULL"
+            " AND kind = 'dome' AND height_certainty = 'default'"
+            " AND direction_certainty = 'default' ORDER BY camera_id LIMIT 4")]  # fmt: skip
+        assert len(ids) == 4
+        return [live.camera(conn, i) for i in ids]
+
+
+def send(client, cam, build_id, kind, who="ana", uid=None, **fields):
+    uid = uid or str(uuid.uuid4())
+    body = {"kind": kind, "uuid": uid, "camera": cam.camera_id, "build_id": build_id,
+            "day": TODAY, "on_site": True, **fields}  # fmt: skip
+    return uid, client.post("/api/contributions", json=body, headers=headers(who))
+
+
+def ok(r):
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def row(pg_dsn, uid, cols="points, payload->'game', status"):
+    with psycopg.connect(pg_dsn) as conn:
+        return conn.execute(f"SELECT {cols} FROM contributions WHERE uuid = %s",
+                            (uid,)).fetchone()  # fmt: skip
+
+
+def age(pg_dsn, uid, days):
+    """A row published `days` days earlier (as the owner: the trigger lets only it)."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET published_on = published_on - %s,"
+                     " received_on = received_on - %s WHERE uuid = %s",
+                     (days, days, uid))  # fmt: skip
+
+
+def account(pg_dsn, who):
+    return sessions.account_id(who, pg_dsn)
+
+
+def give(pg_dsn, who, pts, cam=None):
+    """`pts` counted points: a published sighting of the account's, 8 days old, of `cam` or
+    of the build's last camera (none of the tests' domes)."""
+    uid = str(uuid.uuid4())
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
+            " build_id, author_id, day, answer, geom, payload, body_sha256, osm_tags, status,"
+            " points) SELECT %(u)s, 'verify', c.camera_id, c.osm_type, c.osm_id,"
+            " c.osm_version, 'b',"
+            " %(a)s, current_date, 'present', ST_SetSRID(ST_MakePoint(0, 0), 2154), '{}', 'x',"
+            " '{}', 'published', %(p)s FROM cameras c WHERE c.camera_id = coalesce(%(c)s,"
+            " (SELECT max(camera_id) FROM cameras WHERE osm_type IS NOT NULL))",
+            {"u": uid, "c": cam, "a": account(pg_dsn, who), "p": pts},
+        )  # fmt: skip
+    age(pg_dsn, uid, 8)
+    return uid
+
+
+def sheet(client, cam_id, who=None):
+    return ok(client.get("/api/camera", params={"camera": cam_id},
+                         headers=headers(who) if who else {}))  # fmt: skip
+
+
+# --- points at publish (board « Fiche »: +20 on an empty line, +5 on a surveyed one) ---------
+
+
+def test_an_empty_line_is_20_a_surveyed_one_5_and_toujours_la_5(client, domes, build_id, pg_dsn):
+    cam = domes[0]
+    s = sheet(client, cam.camera_id)
+    assert s["rarity"] == {"step": "common", "multiplier_pct": 100}
+    assert s["points"]["height"] == 20 and s["points"]["position"] == 5
+    assert s["points"]["still_there"] == 5
+    u1, r1 = send(client, cam, build_id, "height", answer="first")
+    assert ok(r1)["game"]["points"] == 20 and r1.json()["game"]["lines"] == {"height": 20}
+    pts, g, _ = row(pg_dsn, u1)
+    assert pts == 20 and g == {"step": "common", "lines": {"height": 20},
+                               "commune": score.communes(None, gametables.for_build(
+                                   build_id), [cam.camera_id])[cam.camera_id]}  # fmt: skip
+    u2, r2 = send(client, cam, build_id, "verify", who="bob", answer="present")
+    assert ok(r2)["game"]["points"] == 5
+    # A correction of a line another surveyed: +5.
+    u3, r3 = send(client, cam, build_id, "height", who="bob", answer="upper")
+    assert ok(r3)["game"]["lines"] == {"height": 5}
+    # « Je ne sais pas » earns nothing, and is no legacy row (points 0, not NULL).
+    u4, r4 = send(client, cam, build_id, "tilt", who="bob", answer="unknown")
+    assert row(pg_dsn, u4)[0] == 0
+
+
+def test_correcting_one_s_own_answer_earns_nothing(client, domes, build_id, pg_dsn):
+    cam = domes[0]
+    _, r1 = send(client, cam, build_id, "height", answer="first")
+    _, r2 = send(client, cam, build_id, "height", answer="upper")
+    assert ok(r1)["game"]["points"] == 20 and ok(r2)["game"]["points"] == 0
+    _, r3 = send(client, cam, build_id, "verify", answer="present")
+    _, r4 = send(client, cam, build_id, "verify", answer="present")
+    assert ok(r3)["game"]["points"] == 5 and ok(r4)["game"]["points"] == 0
+    # And her sheet says so: 0 on the lines she was paid for, not to anyone else.
+    mine, theirs = sheet(client, cam.camera_id, "ana"), sheet(client, cam.camera_id)
+    assert mine["points"]["height"] == 0 and mine["points"]["still_there"] == 0
+    assert theirs["points"]["height"] == 5 and theirs["points"]["still_there"] == 5
+
+
+def test_a_shape_that_offers_lines_credits_them_with_the_shape(client, domes, build_id, pg_dsn):
+    """Board « Modif · multi-boules »: « 1 modification +45 » — the shape +5, the direction
+    and the tilt it makes offered +20 each."""
+    cam = domes[1]
+    s = sheet(client, cam.camera_id)
+    assert s["lines"]["direction"]["status"] != "surveyed"
+    _, r = send(client, cam, build_id, "shape", answer="multidome", dome_count=3)
+    lines = ok(r)["game"]["lines"]
+    assert lines["shape"] == 5 and lines["direction"] == 20
+    assert r.json()["game"]["points"] == sum(lines.values())
+    # The direction now offered is worth 0 to whoever comes after.
+    assert sheet(client, cam.camera_id, "bob")["points"]["direction"] == 0
+
+
+def test_points_are_times_the_rarity_rounded_and_fixed_at_publish(client, domes, build_id,
+                                                                   pg_dsn):  # fmt: skip
+    """Board « Fiche rare »: très rare ×1,75 → +9 on a correction, +35 on an empty line."""
+    cam = domes[2]
+    u1, r1 = send(client, cam, build_id, "height", answer="first")
+    assert ok(r1)["game"]["points"] == 20
+    with psycopg.connect(pg_dsn) as conn:
+        write_tables(client.jeu, conn, step="very_rare")
+    s = sheet(client, cam.camera_id, "bob")
+    assert s["rarity"] == {"step": "very_rare", "multiplier_pct": 175}
+    assert s["points"]["position"] == 9 and s["points"]["direction"] == 35
+    _, r2 = send(client, cam, build_id, "verify", who="bob", answer="present")
+    assert ok(r2)["game"]["points"] == 9 and r2.json()["game"]["rarity"]["step"] == "very_rare"
+    assert row(pg_dsn, u1)[0] == 20  # written at publish: the tables changed, not its points
+
+
+def test_a_little_surveyed_commune_takes_one_step_more(client, domes, build_id, pg_dsn):
+    cam = domes[0]
+    tabs = gametables.for_build(build_id)
+    code = tabs.camera_commune[cam.camera_id]
+    with psycopg.connect(pg_dsn) as conn:
+        write_tables(client.jeu, conn, little=(code,))
+    assert sheet(client, cam.camera_id)["rarity"]["step"] == "uncommon"
+    _, r = send(client, cam, build_id, "verify", answer="present")
+    assert ok(r)["game"]["points"] == 6  # 5 × 1.25 = 6.25
+
+
+def test_an_add_pays_its_position_and_each_answer_once(client, domes, build_id, pg_dsn):
+    """Board « Ajouter · infos »: position, forme, propriétaire, « 3 infos +60 »."""
+    lon, lat = live.TO_LL.transform(domes[0].x + 9, domes[0].y + 9)
+    uid = str(uuid.uuid4())
+    r = client.post("/api/contributions", headers=headers(), json={
+        "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+        "lon": lon, "lat": lat, "placement": "free", "name_draw": 2})  # fmt: skip
+    body = ok(r)
+    assert body["game"]["lines"] == {"position": 20} and body["game"]["pending"] is True
+    added = participation.added_id(uid)
+    g = row(pg_dsn, uid)[1]
+    assert g["commune"] == gametables.for_build(build_id).camera_commune[domes[0].camera_id]
+    cam = live.added(live.add_template(psycopg.connect(pg_dsn)), added, 0, 0)
+    total = 20
+    for kind, answer in (("shape", "bullet"), ("operator", "business")):
+        _, r = send(client, cam, build_id, kind, answer=answer)
+        assert ok(r)["game"]["lines"][{"shape": "shape", "operator": "owner"}[kind]] == 20
+        total += r.json()["game"]["points"]
+    assert r.json()["game"]["account"]["pending"] == total
+    # Its name: the draw she kept, the creature of the shape she gave.
+    assert r.json()["game"]["camera"]["name"] == names.camera_name(added, "fixed", 2).text
+    _, again = send(client, cam, build_id, "shape", answer="dome")
+    assert ok(again)["game"]["points"] == 0  # the shape was paid with the add
+    # A shape corrected later does not rename the camera.
+    assert sheet(client, added)["name"] == names.camera_name(added, "fixed", 2).text
+
+
+# --- pending and counted ---------------------------------------------------------------------
+
+
+def dashboard(client, who="ana", **params):
+    return ok(client.get("/api/me/dashboard", params=params, headers=headers(who)))
+
+
+def test_pending_until_a_confirmation_or_the_seventh_day(client, domes, build_id, pg_dsn):
+    cam, other = domes[0], domes[1]
+    u1, _ = send(client, cam, build_id, "height", answer="first")
+    u2, _ = send(client, other, build_id, "height", answer="first")
+    d = dashboard(client)
+    assert d["points"] == {"total": 0, "month": 0, "legacy": 0, "pending": 40}
+    due = (date.today() + timedelta(days=7)).isoformat()
+    assert [(p["uuid"], p["counts_on"], p["waits"]) for p in d["pending"]] == [
+        (u, due, "confirmation") for u in sorted((u1, u2), reverse=True)
+    ]
+    # Another account confirms the first camera: it counts today.
+    send(client, cam, build_id, "verify", who="bob", answer="present")
+    d = dashboard(client)
+    assert d["points"]["total"] == 20 and d["points"]["pending"] == 20
+    assert [p["uuid"] for p in d["pending"]] == [u2]
+    # The second counts on its seventh day, not the sixth.
+    age(pg_dsn, u2, 6)
+    assert dashboard(client)["points"]["pending"] == 20
+    age(pg_dsn, u2, 1)
+    assert dashboard(client)["points"] == {"total": 40, "month": 40 if (
+        date.today() - timedelta(days=7)).month == date.today().month else 20,
+        "legacy": 0, "pending": 0}  # fmt: skip
+
+
+def test_a_contest_freezes_and_a_confirmation_still_counts(client, domes, build_id, pg_dsn):
+    cam = domes[0]
+    u1, _ = send(client, cam, build_id, "height", answer="first")
+    b1, _ = send(client, cam, build_id, "height", who="bob", answer="upper")  # another value
+    age(pg_dsn, u1, 10)
+    age(pg_dsn, b1, 10)  # the same day: within her seven
+    d = dashboard(client)
+    assert d["points"]["total"] == 0
+    assert d["pending"][0]["counts_on"] is None and d["pending"][0]["waits"] == "contest"
+    # A deletion request also contests; a « pas vu » alone does not.
+    u2, _ = send(client, domes[1], build_id, "height", answer="first")
+    give(pg_dsn, "bob", 1000)
+    b2, r = send(client, domes[1], build_id, "remove", who="bob")
+    assert ok(r)["status"] == "pending"
+    age(pg_dsn, u2, 10)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET received_on = received_on - 10 WHERE uuid = %s",
+                     (b2,))  # fmt: skip
+    assert dashboard(client)["points"]["total"] == 0
+    # Someone confirms the first camera: its points count.
+    send(client, cam, build_id, "verify", who="cid", answer="present")
+    assert dashboard(client)["points"]["total"] == 20
+
+
+def test_an_undo_zeroes_and_a_restore_gives_back(client, domes, build_id, pg_dsn):
+    cam = domes[0]
+    u1, _ = send(client, cam, build_id, "height", answer="first")
+    age(pg_dsn, u1, 8)
+    assert dashboard(client)["points"]["total"] == 20
+    ok(client.post("/api/contributions/undo", json={"uuid": u1}, headers=headers()))
+    d = dashboard(client)
+    assert d["points"]["total"] == 0 and d["pending"] == []
+    ok(client.post("/api/contributions/restore", json={"uuid": u1}, headers=headers()))
+    assert dashboard(client)["points"]["total"] == 20
+    # Her sheet's « après l'envoi » box: the pending points, their day, the undo.
+    u2, _ = send(client, domes[1], build_id, "height", answer="first")
+    box_ = sheet(client, domes[1].camera_id, "ana")["pending_points"]
+    assert box_["points"] == 20 and box_["uuids"] == [u2] and box_["undo"] is True
+    assert box_["counts_on"] == (date.today() + timedelta(days=7)).isoformat()
+    assert sheet(client, domes[1].camera_id)["pending_points"] is None
+
+
+# --- tiers and their rights ------------------------------------------------------------------
+
+
+def test_each_right_waits_for_its_tier(client, domes, build_id, pg_dsn, near_wall):
+    cam, to = near_wall
+    send(client, domes[0], build_id, "height", answer="first")
+    # 0 points: no rename, no move of another's camera, no deletion request.
+    _, r = send(client, domes[0], build_id, "name", answer="Gertrude")
+    assert (r.status_code, r.json()) == (403, {"error": "tier_rename"})
+    rights = sheet(client, domes[0].camera_id, "ana")["rights"]
+    assert rights["rename"] == {"allowed": False, "missing": 100, "needs_change": False}
+    give(pg_dsn, "ana", 99)
+    assert send(client, domes[0], build_id, "name", answer="Gertrude")[1].status_code == 403
+    give(pg_dsn, "ana", 1)  # 100: repéreur·se
+    assert ok(send(client, domes[0], build_id, "name", answer="Gertrude")[1])["status"] == (
+        "published"
+    )
+    lon, lat = to
+    body = {"lon": lon, "lat": lat, "placement": "free"}
+    assert send(client, cam, build_id, "move", **body)[1].json() == {"error": "tier_move_other"}
+    give(pg_dsn, "ana", 200)  # 300: arpenteur·se
+    assert ok(send(client, cam, build_id, "move", **body)[1])["status"] == "published"
+    assert send(client, domes[1], build_id, "remove")[1].json() == {"error": "tier_request_removal"}
+    assert sheet(client, domes[1].camera_id, "ana")["rights"]["request_removal"] == {
+        "allowed": False,
+        "missing": 700,
+    }
+    give(pg_dsn, "ana", 700)  # 1000: vigie
+    assert ok(send(client, domes[1], build_id, "remove")[1])["status"] == "pending"
+    # Pending points never open a right; staff are not exempt.
+    give(pg_dsn, "rev", 0)
+    uid = give(pg_dsn, "rvw", 500)
+    age(pg_dsn, uid, -8)  # published today: pending
+    assert not game.allows(psycopg.connect(pg_dsn), account(pg_dsn, "rvw"), "move_other")
+    tier = dashboard(client)["tier"]
+    assert tier["tier"] == "vigie" and tier["next"] is None
+
+
+def test_a_rename_needs_a_change_of_one_s_own_not_a_sighting(client, domes, build_id, pg_dsn):
+    give(pg_dsn, "ana", 150)
+    send(client, domes[0], build_id, "verify", answer="present")
+    _, r = send(client, domes[0], build_id, "name", answer="Gertrude")
+    assert r.json() == {"error": "rename_needs_change"}
+    u, _ = send(client, domes[0], build_id, "height", answer="first")
+    ok(client.post("/api/contributions/undo", json={"uuid": u}, headers=headers()))
+    assert send(client, domes[0], build_id, "name", answer="Gertrude")[1].status_code == 403
+    send(client, domes[0], build_id, "tilt", answer="slight")
+    assert ok(send(client, domes[0], build_id, "name", answer="Gertrude")[1])["game"]["points"] == 0
+
+
+# --- names -----------------------------------------------------------------------------------
+
+
+def test_a_camera_s_drawn_name_follows_its_build_kind(client, domes):
+    cam = domes[0]
+    assert sheet(client, cam.camera_id)["name"] == names.camera_name(cam.camera_id, "dome").text
+
+
+def test_a_written_name_is_checked_with_its_reason(client, domes, build_id):
+    give_change = send(client, domes[0], build_id, "height", answer="first")
+    assert give_change[1].status_code == 200
+    for text, reason in (
+        ("www.x.fr", "link"),
+        ("Œil 42", "number"),
+        ("ab", "too_short"),
+        ("Une Très Longue Méduse", "too_long"),
+        ("<b>", "characters"),
+    ):
+        _, r = send(client, domes[0], build_id, "name", answer=text)
+        assert r.json() == {"error": f"name_{reason}"}, text
+
+
+def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, pg_dsn):
+    cam = domes[0]
+    give(pg_dsn, "ana", 100)
+    send(client, cam, build_id, "height", answer="first")
+    uid, r = send(client, cam, build_id, "name", answer="Jean Dupont")
+    assert ok(r) == {"uuid": uid, "status": "held", "new": True}
+    assert sheet(client, cam.camera_id)["name"] == names.camera_name(cam.camera_id, "dome").text
+    # The same send again: still held; another body: a conflict.
+    assert ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])["new"] is False
+    assert send(client, cam, build_id, "name", uid=uid, answer="Autre")[1].status_code == 409
+    held = ok(client.get("/api/review/suivi/names", headers=headers("rev")))["names"]
+    assert [(h["uuid"], h["name"], h["origin"], h["author"]) for h in held] == [
+        (uid, "Jean Dupont", "rename", "ana")
+    ]
+    assert client.get("/api/review/suivi/names", headers=headers("bob")).status_code in (401, 403)
+    done = ok(client.post("/api/review/suivi/name", headers=headers("rev"),
+                          json={"uuid": uid, "decision": "accept"}))  # fmt: skip
+    assert done["published"] is True
+    assert sheet(client, cam.camera_id)["name"] == "Jean Dupont"
+    assert (
+        ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])["status"]
+        == "published"
+    )
+    assert (
+        client.post(
+            "/api/review/suivi/name",
+            headers=headers("rev"),
+            json={"uuid": uid, "decision": "refuse"},
+        ).status_code
+        == 409
+    )
+    # An add's written name: the add is published with its drawn name, the name held.
+    lon, lat = live.TO_LL.transform(cam.x + 9, cam.y + 9)
+    add = str(uuid.uuid4())
+    body = ok(client.post("/api/contributions", headers=headers(), json={
+        "kind": "add", "uuid": add, "build_id": build_id, "day": TODAY, "on_site": True,
+        "lon": lon, "lat": lat, "placement": "free", "name": "Marie Coupole"}))  # fmt: skip
+    assert body["status"] == "published" and body["name_held"] is True
+    added = participation.added_id(add)
+    assert sheet(client, added)["name"] != "Marie Coupole"
+    [h] = ok(client.get("/api/review/suivi/names", headers=headers("rev")))["names"]
+    assert (h["camera"], h["origin"]) == (added, "add")
+    ok(client.post("/api/review/suivi/name", headers=headers("rev"),
+                   json={"uuid": h["uuid"], "decision": "refuse"}))  # fmt: skip
+    assert sheet(client, added)["name"] != "Marie Coupole"
+
+
+def test_with_the_noms_switch_off_a_name_is_published_and_flagged(client, domes, build_id,
+                                                                  pg_dsn):  # fmt: skip
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE site_thresholds SET value = 0 WHERE key = 'names_held'")
+    give(pg_dsn, "ana", 100)
+    send(client, domes[0], build_id, "height", answer="first")
+    uid, r = send(client, domes[0], build_id, "name", answer="Jean Dupont")
+    assert ok(r)["status"] == "published"
+    assert row(pg_dsn, uid, "payload->'name_alert'")[0] is True
+    # « Madame Coupole »: no first name, no alert.
+    uid, _ = send(client, domes[0], build_id, "name", answer="Madame Coupole")
+    assert row(pg_dsn, uid, "payload ? 'name_alert'")[0] is False
+
+
+# --- badges, dashboard, profile, leaderboard, settings ---------------------------------------
+
+
+def test_badges_count_counted_rows_only(client, domes, build_id, pg_dsn):
+    for cam in domes[:3]:
+        u, _ = send(client, cam, build_id, "verify", answer="present")
+        age(pg_dsn, u, 8)
+    u, _ = send(client, domes[0], build_id, "height", answer="first")
+    age(pg_dsn, u, 8)
+    send(client, domes[3], build_id, "height", answer="first")  # pending: no badge
+    b = dashboard(client)["badges"]
+    fam = b["families"]
+    assert fam["fact_checker"] == {"level": 0, "count": 3, "next": 10}
+    assert fam["contestataire"]["count"] == 1 and fam["voyeur"]["count"] == 0
+    assert fam["cameraphile"]["count"] == 1 and b["shapes"] == ["dome"]
+    tabs = gametables.for_build(build_id)
+    towns = {tabs.town(tabs.camera_commune[c.camera_id]) for c in domes[:3]}
+    assert fam["pelerin"]["count"] == len(towns)
+    assert b["of"] == 7 and b["earned"] == 0
+
+
+def test_an_add_in_a_commune_without_camera_pioneers_it(client, build_id, pg_dsn):
+    tabs = gametables.for_build(build_id)
+    xmin, ymin, xmax, ymax = tabs.index["index"][0][1:5]
+    x, y = (xmin + xmax) / 2, (ymin + ymax) / 2
+    lon, lat = live.TO_LL.transform(x, y)
+    with psycopg.connect(pg_dsn) as conn:
+        template = live.add_template(conn)
+    ids = []
+    for who in ("bob", "ana"):  # bob first: the commune is his
+        uid = str(uuid.uuid4())
+        ok(client.post("/api/contributions", headers=headers(who), json={
+            "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+            "lon": lon, "lat": lat, "placement": "free"}))  # fmt: skip
+        assert row(pg_dsn, uid)[1]["commune"] == "92044"
+        age(pg_dsn, uid, 8)
+        ids.append(participation.added_id(uid))
+    assert template is not None
+    assert dashboard(client, "bob")["badges"]["families"]["pionnier"]["count"] == 1
+    assert dashboard(client, "ana")["badges"]["families"]["pionnier"]["count"] == 0
+    assert dashboard(client, "ana")["badges"]["families"]["voyeur"]["count"] == 1
+
+
+def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, pg_dsn):
+    u, _ = send(client, domes[0], build_id, "height", answer="first")
+    age(pg_dsn, u, 8)
+    send(client, domes[1], build_id, "verify", answer="present")  # a sighting: no camera of hers
+    give(pg_dsn, "bob", 50)
+    d = dashboard(client)
+    inv = d["inventory"]
+    assert inv["counts"] == {"all": 1, "created": 0, "modified": 1}
+    [c] = inv["cameras"]
+    assert c["camera"] == domes[0].camera_id and c["kind"] == "dome" and c["rarity"] == "common"
+    assert c["surveyed"]["of"] == 6 and c["created"] is False
+    assert c["commune"]["code"] in UNITS and "street" not in c and "day" not in c
+    assert d["cameras"] == 1 and len(d["communes"]) == 1
+    # Not listed (private): her rank as if she were, among those listed (none yet).
+    assert d["rank"]["listed"] is False and d["rank"]["all"] == 1
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET public = true, leaderboard = true"
+                     " WHERE pseudonym = 'bob'")  # fmt: skip
+    assert dashboard(client)["rank"]["all"] == 2
+    assert dashboard(client, which="created")["inventory"]["cameras"] == []
+
+
+def test_a_private_profile_is_the_same_404_as_an_unknown_one(client, domes, build_id, pg_dsn):
+    u, _ = send(client, domes[0], build_id, "height", answer="first")
+    age(pg_dsn, u, 8)
+    private = client.get("/api/profile", params={"pseudonym": "ana"})
+    unknown = client.get("/api/profile", params={"pseudonym": "nobody-here"})
+    assert private.status_code == unknown.status_code == 404
+    assert private.json() == unknown.json() == {"error": "unknown_profile"}
+    ok(client.post("/api/me/settings", json={"public": True}, headers=headers()))
+    p = ok(client.get("/api/profile", params={"pseudonym": "ANA"}))
+    assert p["pseudonym"] == "ana" and p["points"]["total"] == 20 and p["cameras"] == 1
+    assert p["rank"] is None  # public, but not in the leaderboard
+    town = p["towns"][0]
+    assert town["cameras"] == 1 and town["name"] in (*UNITS.values(), "Paris")
+    assert set(p["inventory"]["cameras"][0]) == {"camera", "name", "kind", "rarity", "commune",
+                                                 "surveyed", "created"}  # fmt: skip
+
+
+def test_the_leaderboard_shows_public_accounts_that_chose_it(client, domes, build_id, pg_dsn):
+    for who, n in (("ana", 30), ("bob", 50), ("cid", 70)):
+        give(pg_dsn, who, n, cam=domes[0].camera_id)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET public = true, leaderboard = true"
+                     " WHERE pseudonym IN ('bob', 'ana')")  # fmt: skip
+        conn.execute("UPDATE accounts SET public = false, leaderboard = true"
+                     " WHERE pseudonym = 'cid'")  # fmt: skip
+    board = ok(client.get("/api/classement", params={"period": "all"}))
+    assert [(r["rank"], r["pseudonym"], r["points"]) for r in board["rows"]] == [
+        (1, "bob", 50),
+        (2, "ana", 30),
+    ]
+    assert board["me"] is None and board["total"] == 2
+    row0 = board["rows"][0]
+    assert row0["cameras"] == 1 and row0["towns"] == 1 and row0["town"]["code"]
+    # cid (private) sees her own row, unlisted, to herself only.
+    mine = ok(client.get("/api/classement", params={"period": "all"}, headers=headers("cid")))
+    assert mine["me"]["rank"] == 1 and mine["me"]["listed"] is False
+    assert "cid" not in [r["pseudonym"] for r in mine["rows"]]
+    # Its page and its area.
+    one = ok(client.get("/api/classement", params={"period": "all", "limit": 1, "offset": 1},
+                        headers=headers("bob")))  # fmt: skip
+    assert [r["pseudonym"] for r in one["rows"]] == ["ana"] and one["me"]["rank"] == 1
+    tabs = gametables.for_build(build_id)
+    code = tabs.camera_commune[domes[0].camera_id]
+    town = tabs.town(code)
+    for area, n in ((code, 2), (town, 2), ("13", 0), (score.departement(code), 2)):
+        got = ok(client.get("/api/classement", params={"period": "all", "area": area}))
+        assert got["total"] == n, area
+    assert client.get("/api/classement", params={"area": "lyon"}).status_code == 422
+    # This month: the points that counted this month only.
+    month = ok(client.get("/api/classement"))
+    assert month["period"] == "month"
+
+
+def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
+    assert ok(client.get("/api/me/settings", headers=headers("dan"))) == {
+        "pseudonym": "dan",
+        "public": False,
+        "history_pseudonym": False,
+        "leaderboard": False,
+    }
+    r = client.post("/api/me/settings", json={"pseudonym": "x y"}, headers=headers("dan"))
+    assert (r.status_code, r.json()) == (422, {"error": "pseudonym_invalid"})
+    r = client.post("/api/me/settings", json={"pseudonym": "ANA"}, headers=headers("dan"))
+    assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"})
+    send(client, domes[0], build_id, "height", who="dan", answer="first")
+    new = {"pseudonym": "dan_2", "history_pseudonym": True, "public": True}
+    s = ok(client.post("/api/me/settings", json=new, headers=headers("dan")))
+    assert s == {"pseudonym": "dan_2", "public": True, "history_pseudonym": True,
+                 "leaderboard": False}  # fmt: skip
+    assert "dan_2" in sheet(client, domes[0].camera_id)["participants"]["signed"]
+    ok(client.post("/api/me/settings", json={"pseudonym": "dan"}, headers=headers("dan")))
+
+
+def test_without_tables_the_game_runs_without_rarity(client, domes, build_id, pg_dsn):
+    (client.jeu / "tables.json").unlink()
+    gametables.forget()
+    s = sheet(client, domes[0].camera_id)
+    assert s["rarity"] is None and s["points"]["height"] == 20 and s["commune"] is None
+    _, r = send(client, domes[0], build_id, "height", answer="first")
+    assert ok(r)["game"]["points"] == 20 and r.json()["game"]["rarity"] is None
+    assert dashboard(client)["points"]["pending"] == 20
+
+
+# --- old data: nothing rewritten -------------------------------------------------------------
+
+
+def test_legacy_rows_keep_their_old_points_and_scores(pg_dsn, pg_loaded, tmp_path):
+    """On a copy migrated to 028 with accepted rows of the old review, every account's score
+    by the old scale (lacarte.api.leaderboard) equals its score after 029, and every legacy
+    row keeps `points` NULL."""
+    import os
+    import subprocess
+
+    from test_db import other_database, sql
+
+    from lacarte import db
+
+    _, out = pg_loaded
+    sql(pg_dsn, "DROP DATABASE IF EXISTS game_legacy")
+    sql(pg_dsn, "CREATE DATABASE game_legacy")
+    dsn = other_database(pg_dsn, "game_legacy")
+    subprocess.run([str(db.MIGRATE_SCRIPT), dsn], check=True, capture_output=True,
+                   env={**os.environ, "MIGRATE_UNTIL": "028_lifecycle"})  # fmt: skip
+    db.load(out, dsn)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        ids = {n: sessions.account_id(n, conn=conn) for n in ("ana", "bob", "rev")}
+        cams = [r[0] for r in conn.execute(
+            "SELECT camera_id FROM cameras WHERE osm_type IS NOT NULL ORDER BY camera_id"
+            " LIMIT 4")]  # fmt: skip
+        rows = [("ana", "verify", "present", "validated", True), ("ana", "shape", "dome", "applied",
+                 None), ("bob", "height", "first", "superseded", None), ("bob", "move", None,
+                 "validated", None), ("ana", "tilt", "steep", "pending", None),
+                ("bob", "verify", "present", "rejected", True)]  # fmt: skip
+        for i, (who, kind, answer, status, on_site) in enumerate(rows):
+            conn.execute(
+                "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
+                " build_id, author_id, day, geom, payload, body_sha256, osm_tags, answer,"
+                " status, on_site, decided_by_id, decided_on) SELECT %s, %s, camera_id,"
+                " osm_type, osm_id, osm_version, 'b', %s, current_date, geom, '{}', 'x', tags,"
+                " %s, %s, %s, %s, CASE WHEN %s <> 'pending' THEN current_date END"
+                " FROM cameras WHERE camera_id = %s",
+                (str(uuid.uuid4()), kind, ids[who], answer, status, on_site,
+                 None if status == "pending" else ids["rev"], status, cams[i % 4]),
+            )  # fmt: skip
+        before = {n: leaderboard.score(conn, sessions_account(conn, i), "all")["total"]
+                  for n, i in ids.items()}  # fmt: skip
+    assert before["ana"] > 0 and before["bob"] > 0
+    assert db.migrate(dsn) == ["029_game"]
+    with psycopg.connect(dsn) as conn:
+        after = {n: score.score(conn, i) for n, i in ids.items()}
+        assert conn.execute("SELECT count(*) FROM contributions WHERE points IS NOT NULL"
+                            ).fetchone()[0] == 0  # fmt: skip
+    assert after == before
+
+
+def sessions_account(conn, account_id):
+    from lacarte.api import auth
+
+    row = conn.execute(f"SELECT {auth.ACCOUNT_COLUMNS} FROM accounts a WHERE a.id = %s",
+                       (account_id,)).fetchone()  # fmt: skip
+    return auth.Account(*row)

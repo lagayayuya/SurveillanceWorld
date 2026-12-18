@@ -139,6 +139,13 @@ the screens behave as before accounts, a send waits in the queue).
   « Les inscriptions sont fermées pour l'instant : seuls les comptes qui existent déjà
   peuvent entrer. » in place of 28a's lead (`account-osm-signups-closed`); a first sign-in
   refused meanwhile says so (`account-osm-signup-closed`).
+- Surveillance Go's settings (API only, migration 029): `GET /api/me/settings` and `POST`
+  {pseudonym?, public?, history_pseudonym?, leaderboard?}. Every account starts private
+  (`accounts.public` false): its profile is the same 404 as an unknown one, it is in no
+  leaderboard, its pseudonym on no history unless chosen. A new pseudonym: the sign-up's
+  rule, 2 to 32 of `A-Z a-z 0-9 . _ -` (422 `pseudonym_invalid`), not another's in any case (409
+  `pseudonym_taken`); the histories show it at once. The score, tiers and leaderboard:
+  participation.md, « the game ».
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 

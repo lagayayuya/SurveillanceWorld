@@ -206,7 +206,19 @@ def seed(dsn: str) -> dict:
                                   Jsonb({"from": "pending", "to": "published",
                                          "camera": one})))  # fmt: skip
         conn.execute("INSERT INTO suivi_dismissals (alert, subject, day) VALUES"
-                     " ('burst', 'ana', current_date)")
+                     " ('burst', 'ana', current_date)")  # fmt: skip
+        # The game (migration 029): points and payload.game on the new rows (the old ones
+        # keep NULL), a held name waiting, one refused, the « noms » switch.
+        conn.execute("UPDATE contributions SET points = 20, payload = payload || %s"
+                     " WHERE status IN ('published', 'undone')",
+                     (Jsonb({"game": {"step": "rare", "lines": {"height": 20},
+                                      "commune": "92062"}}),))  # fmt: skip
+        conn.execute("INSERT INTO name_holds (uuid, camera_id, author_id, name, origin,"
+                     " body_sha256) VALUES (%s, %s, %s, 'Jean Dupont', 'rename', 'x'),"
+                     " (%s, %s, %s, 'Marie Coupole', 'add', NULL)",
+                     (u(), two, ana, u(), added, ana))  # fmt: skip
+        conn.execute("UPDATE name_holds SET decision = 'refused', decided_on = current_date,"
+                     " decided_by_id = %s WHERE origin = 'add'", (rev,))  # fmt: skip
         token = auth.open_session(conn, ana, date.today())
     return {"cameras": [one, two, three, added], "token": token, "uuids": uids}
 

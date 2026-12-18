@@ -899,12 +899,21 @@ class Common(Base):
 
 class AddIn(Base, Placement):
     """ "Ajouter une caméra": the camera's id follows from the uuid (participation.added_id).
-    `name` (Surveillance Go): the name chosen at creation, kept in the add's payload."""
+    Surveillance Go: the name chosen at creation, kept in the add's payload — `name`, a
+    hand-written one (rules/names.yaml's check), or `name_draw`, the draw kept (« ↻ un
+    autre » n times; the creature is the camera's shape's, lacarte.api.state.fold)."""
 
     kind: Literal["add"]
     lon: float
     lat: float
     name: str | None = Field(default=None, max_length=120)
+    name_draw: int | None = Field(default=None, ge=0, le=100_000)
+
+    @model_validator(mode="after")
+    def _one_name(self):
+        if self.name is not None and self.name_draw is not None:
+            raise ValueError("name or name_draw")
+        return self
 
 
 class VerifyIn(Common):
@@ -1176,6 +1185,7 @@ LATER_FIELDS = (
     "duration_ms",
     "dome_count",
     "name",
+    "name_draw",
 )
 
 
@@ -1310,7 +1320,18 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                 fail(409, "uuid_taken")
             out = {"uuid": uid, "status": old[2], "new": False}
             out.update(osm_outlook(conn, who.id, uid))
+            if live_mode:
+                out.update(game.sent_answer(conn, uid, who))
             return out
+        held = conn.execute(
+            "SELECT author_id::text, body_sha256, decision FROM name_holds WHERE uuid = %s",
+            (uid,),
+        ).fetchone()
+        if held is not None:  # a rename the team holds (migration 029), or refused
+            if held[0] != who.id or held[1] != digest:
+                fail(409, "uuid_taken")
+            return {"uuid": uid, "status": "held" if held[2] is None else "refused",
+                    "new": False}  # fmt: skip
         rules = participation.rules()
         if not limits.allow(who.id, "write", rules["limits"]["writes_per_minute"]):
             fail(429, "rate")
@@ -1358,9 +1379,17 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                 **moved,
             })  # fmt: skip
             if body.name is not None:
-                payload["name"] = game.checked_name(body.name) or fail(422, "name")
+                named = checked_name(body.name)
+                payload["name"] = named.name
+                if named.maybe_person:
+                    payload["name_alert"] = True
+            elif body.name_draw:
+                payload["name_draw"] = body.name_draw
         elif body.kind == "name":
-            x, y, answer = cam.x, cam.y, game.checked_name(body.answer) or fail(422, "name")
+            named = checked_name(body.answer)
+            x, y, answer = cam.x, cam.y, named.name
+            if named.maybe_person:
+                payload["name_alert"] = True
         elif body.kind == "remove":
             x, y, answer = cam.x, cam.y, "not_found"
             payload["request"] = "remove"
@@ -1418,16 +1447,27 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                 if getattr(body, legacy) is not None:
                     payload[legacy] = getattr(body, legacy)
         status, prior, points = "pending", None, None
+        held_name = None
         if live_mode:
             lifecycle.gate(conn, who.id, body.kind, camera_id)
             lifecycle.brake(conn, who.id)
+            # A name that may be a person's waits for the team when its « noms » switch is
+            # on (migration 029): a rename is held instead of published; an add is
+            # published with its drawn name, the written one held beside it.
+            if payload.get("name_alert") and game.names_held(conn):
+                if kind == "name":
+                    game.hold(conn, uid, camera_id, who.id, answer, "rename", digest)
+                    return {"uuid": uid, "status": "held", "new": True}
+                held_name = payload.pop("name")
+                payload.pop("name_alert")
             status = lifecycle.receipt(kind, answer)
-            if kind != "add":
-                prior = state.prior(state.effective(conn, camera_id), kind)
+            before = state.effective(conn, camera_id) if kind != "add" else None
+            prior = state.prior(before, kind)
             points = game.award(conn, {
                 "uuid": uid, "kind": kind, "camera_id": camera_id, "answer": answer,
                 "status": status, "author_id": who.id, "on_site": body.on_site,
-                "prior": prior, "request": payload.get("request"),
+                "prior": prior, "request": payload.get("request"), "state": before,
+                "payload": payload, "x": x, "y": y, "direction_deg": direction_deg,
             })  # fmt: skip
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
@@ -1444,6 +1484,8 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
              getattr(body, "dome_count", None), status,
              None if prior is None else json.dumps(prior), points),
         )  # fmt: skip
+        if held_name is not None:
+            game.hold(conn, game.new_uuid(), camera_id, who.id, held_name, "add")
         if status == "published" and kind in state.GEOMETRY_KINDS:
             state.store_field(conn, camera_id)
         recompute(conn, camera_id)
@@ -1452,7 +1494,20 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
         ).fetchone()[0]
         out = {"uuid": uid, "status": status, "new": True}
         out.update(osm_outlook(conn, who.id, uid))
+        if live_mode:
+            out.update(game.sent_answer(conn, uid, who))
+            if held_name is not None:
+                out["name_held"] = True
     return out
+
+
+def checked_name(text: str):
+    """A hand-written name, rules/names.yaml's check passed (lacarte.api.game.check_name), or
+    422 name_<reason> (link, number, characters, too_short, too_long)."""
+    named = game.check_name(text)
+    if not named.ok:
+        fail(422, f"name_{named.reason}")
+    return named
 
 
 def sync_chosen(conn, account_id: str) -> bool:
@@ -4517,5 +4572,6 @@ registre.install(sys.modules[__name__])
 
 lifecycle.install(sys.modules[__name__])
 state.install(sys.modules[__name__])
+game.install(sys.modules[__name__])
 # The suivi, Surveillance Go's team page (migration 030).
 suivi.install(sys.modules[__name__])

@@ -146,6 +146,19 @@ rsync -azL --delete $DRY --exclude '.DS_Store' --link-dest="$DEPLOY_PATH/current
 # The API's code and what it reads: the package, the rules, the migrations and loader.
 rsync -az --delete $DRY --exclude '__pycache__' --exclude '.DS_Store' \
   pipeline rules db pyproject.toml uv.lock .python-version "$DEPLOY_TARGET:$API_RELEASE/"
+# The game's tables of this build (rarity, each camera's commune, the communes' outlines),
+# read by the API from its release's jeu/ (lacarte.api.gametables); the panels' places/ stay
+# here. Same build as the tiles, or stop. Unchanged files are hard-linked from the release
+# in service.
+uv run lacarte-jeu tables --region "$REGION"
+for f in tables.json cameras.json; do
+  [ "$(uv run python -c 'import json, sys; print(json.load(open(sys.argv[1]))["build_id"])' \
+    "data/build/$REGION/jeu/$f")" = "$BUILD_ID" ] ||
+    { echo "the game's $f differs from the tiles' build ($BUILD_ID)" >&2; exit 1; }
+done
+rsync -az $DRY --link-dest="$API/current/" --include '/jeu/' --include '/jeu/tables.json' \
+  --include '/jeu/cameras.json' --include '/jeu/units.wkb' --exclude '*' \
+  "data/build/$REGION/jeu" "$DEPLOY_TARGET:$API_RELEASE/"
 # The buildings (every prepared building of the region, a few hundred MB) are sent only
 # when the server's differ (their digest, meta.tsv's last column; db/load.sh keeps the
 # table when it matches). Before migration 007 the column is missing: they are sent.

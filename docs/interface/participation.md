@@ -244,6 +244,50 @@ figures.
   thresholds within their bounds (422 `bounds`: burst and brake 1–1000, disagreement 2–50,
   duplicate 1–100 m), « noms » (`names_hold`, 0 or 1).
 
+### Surveillance Go: the game (2026-12-18, migration 029)
+
+The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte_jeu`'s
+(rules/game.yaml, names.yaml), its TS twin the same.
+
+- Points, written at publish in `contributions.points` and `payload.game` {step, lines,
+  commune}, never recomputed: +20 an empty or assumed line, +5 a surveyed one or « Toujours
+  là » (once per account and camera), lines a shape makes offered credited with it, 0 for
+  one's own line again, « je ne sais pas », a name; times the commune's rarity (×1 to ×2,
+  half up). An add: its position +20, its answers as their lines (its shape once). Rarity:
+  the camera's kind and owner in its commune, from the build's game tables; none for the
+  served build, rarity null and ×1.
+- Pending, counted, on read: a published row counts on the first confirmation by another
+  account (a sighting, or the same answer on its line) or on its seventh day if nothing
+  contested it by then (another value on its line, a deletion request); contested, it waits
+  for a confirmation. Undone, it earns nothing; restored, it counts again. A point belongs
+  to the month it counted in. Rows from before 029 (`points` NULL) keep the old scale
+  (rules/leaderboard.yaml), counted when accepted.
+- Tiers (counted points only, staff too): renaming 100 — after a change of one's own,
+  never a sighting —, moving another's camera 300, a deletion request 1000.
+- Names: drawn from the camera's id and its build kind (an add, an unknown kind: its first
+  surveyed shape; never renamed by a correction) and the draw an add kept (`name_draw`);
+  a written name is checked (422 `name_link`, `name_number`, `name_too_short`,
+  `name_too_long`, `name_characters`). One that may be a person's waits for the team while
+  the « noms » switch is on (`site_thresholds.names_held`, 1): a rename answers `{status:
+  "held"}`, an add is published with its drawn name and `name_held: true`; switch off,
+  published with `payload.name_alert`. The team: `GET /api/review/suivi/names`, `POST
+  /api/review/suivi/name` {uuid, decision: accept | refuse} (an accepted name becomes its
+  author's published `name` row, 0 points).
+- `POST /api/contributions` in `live` mode adds `game`: points, lines, rarity, pending,
+  counts_on, the camera's name and « relevés », the account's counted and pending points.
+  `GET /api/camera` adds rarity, commune, the points each line would earn the caller, her
+  rights, and her pending points on it (`pending_points`, with the undo).
+- `GET /api/me/dashboard` (signed in): points (total, month, legacy, pending), ranks (this
+  month, all time; as if listed when she is not), tier, badges (7 families, counted rows
+  only), her cameras (`which=all|created|modified`, paged) and communes, pending rows with
+  their day. `GET /api/profile?pseudonym=`: the same without pending, legacy or
+  `which`, only for a public account (404 `unknown_profile` otherwise, the same as an unknown
+  one). `GET /api/classement?period=month|all&area=` (a département, a commune or an
+  arrondissement code): public accounts that chose it, the caller's own row aside. Days only.
+- Game tables: `lacarte-jeu tables` writes `tables.json`, `cameras.json` (each camera's
+  unit) and `units.wkb` (outlines, to place an add) in the build's `jeu/`; deploy copies
+  them into the API release's `jeu/`, read when the served build is theirs.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Participation (lot 3.4)

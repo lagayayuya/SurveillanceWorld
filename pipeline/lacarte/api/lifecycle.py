@@ -72,7 +72,8 @@ def receipt(kind: str, answer: str | None) -> str:
 def gate(conn, account_id: str, asked: str, camera_id: str) -> None:
     """The tier's rights (game.allows) where the spec puts them, 403 with the reason: moving
     a camera that is not the author's own add (tier_move_other); a name, after a published
-    change of the author's on the camera (rename_needs_change) and with the right
+    change of the author's on the camera (game.changed: an add, a move or an information,
+    never a sighting; rename_needs_change) and with the right
     (tier_rename); the explicit deletion request (tier_request_removal)."""
     if asked == "move":
         own = conn.execute(
@@ -81,11 +82,7 @@ def gate(conn, account_id: str, asked: str, camera_id: str) -> None:
         if not own and not game.allows(conn, account_id, "move_other"):
             refuse(403, "tier_move_other")
     elif asked == "name":
-        changed = conn.execute(
-            "SELECT EXISTS (SELECT FROM contributions WHERE camera_id = %s AND author_id = %s"
-            " AND status = 'published' AND kind NOT IN ('agree', 'disagree', 'name'))",
-            (camera_id, account_id)).fetchone()[0]  # fmt: skip
-        if not changed:
+        if not game.changed(conn, camera_id, account_id):
             refuse(403, "rename_needs_change")
         if not game.allows(conn, account_id, "rename"):
             refuse(403, "tier_rename")

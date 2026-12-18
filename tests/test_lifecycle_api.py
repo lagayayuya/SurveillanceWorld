@@ -38,6 +38,13 @@ def fresh(pg_dsn, client):
     api.limits.hits.clear()
 
 
+@pytest.fixture(autouse=True)
+def every_right(monkeypatch):
+    """The lifecycle's own rules, whatever the tier (the tiers' gates with real scores:
+    tests/test_game_api.py)."""
+    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+
+
 @pytest.fixture(scope="module")
 def build_id(pg_dsn, pg_loaded):
     with psycopg.connect(pg_dsn) as conn:
@@ -114,7 +121,7 @@ def test_a_change_is_published_on_receipt_and_a_deletion_waits(client, cams, bui
     assert ok(r1)["status"] == "published" and r1.json()["new"] is True
     status, on, seq, received, prior, points = db_row(pg_dsn, u1)
     assert status == "published" and on.isoformat() == TODAY == received.isoformat()
-    assert seq is not None and points is None  # game.award: the next lot's
+    assert seq is not None and points is not None  # game.award: never NULL in live mode
     assert prior == {"line": "shape", "value": cam.kind, "status": prior["status"]}
     # « Toujours là ? non » and the explicit request: pending, for the team.
     u2, r2 = verify(client, cam, build_id, answer="not_found")
@@ -188,7 +195,7 @@ def test_a_name_is_checked_and_published(client, cams, build_id):
     cam = cams[1]
     send(client, cam, build_id, "shape", answer="dome")
     _, r = send(client, cam, build_id, "name", answer="\x07")
-    assert (r.status_code, r.json()) == (422, {"error": "name"})
+    assert (r.status_code, r.json()) == (422, {"error": "name_characters"})
     _, r = send(client, cam, build_id, "name", answer="  La   Gardienne ")
     assert ok(r)["status"] == "published"
     assert ok(sheet(client, cam.camera_id))["name"] == "La Gardienne"
