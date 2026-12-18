@@ -234,6 +234,10 @@ steps() {
   for engine in webkit chromium; do
     step "connexion-$engine" "$B" node bench/smoke-connexion.mjs --browser "$engine"
   done
+  # The account's page (G-Compte, its rights and badges as dialogs), the API simulated.
+  for engine in webkit chromium; do
+    step "compte-$engine" "$B" node bench/smoke-compte.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

@@ -1,0 +1,11 @@
+/* A medal not earned yet (the boards' .md.t0: a dashed outline, the emblem greyed); the
+   earned levels are kit.css's (.md, .md.t2, .md.t3). */
+:where(.go) .md.t0 .mo {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+:where(.go) .md.t0 .me rect {
+  fill: var(--text-3);
+}

@@ -1,0 +1,54 @@
+<div class="go-compte{{rootCls}}" data-go="compte.page" aria-busy="{{busy}}">
+<sc-if value="{{waiting}}"><p class="wt" role="status" data-go="compte.waiting">{{t.loading}}</p></sc-if>
+<sc-if value="{{noticeAlone}}"><div class="dc"><sc-if value="{{notice}}"><p class="nt{{notice.cls}}" role="{{notice.role}}" data-go="compte.notice">{{notice.text}}</p></sc-if></div></sc-if>
+<sc-if value="{{error}}"><div class="er" role="alert" data-go="compte.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}" data-go="compte.retry">{{t.retry}}</button></div></sc-if>
+<sc-if value="{{d}}">
+<div class="dg">
+<div class="dc l" inert="{{dlgOpen}}">
+<div class="idn">
+<p class="tag" data-go="compte.since">{{d.since}}</p>
+<h1 class="sr" tabindex="-1" data-go="compte.title">{{d.title}}</h1>
+<div class="who"><svg class="pt ptt" viewBox="{{d.pt.box}}" width="{{d.pt.w}}" height="{{d.pt.h}}" aria-hidden="true" focusable="false"><defs><pattern id="{{d.pt.pid}}" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="1.5" height="1.5" class="ds"></rect><rect x="1.5" y="1.5" width="1.5" height="1.5" class="ds"></rect></pattern></defs><text x="9.4" y="99.4" font-size="112.5" fill="{{d.pt.fill}}">{{d.pt.text}}</text><text x="0" y="90.0" font-size="112.5" class="px">{{d.pt.text}}</text></svg></div>
+<div class="lk"><a href="{{hrefClassement}}" onclick="{{toClassement}}" data-go="compte.classement">{{t.classement}}</a><a href="{{hrefReglages}}" onclick="{{toReglages}}" data-go="compte.reglages">{{t.reglages}}</a></div>
+</div>
+<sc-if value="{{notice}}"><p class="nt{{notice.cls}}" role="{{notice.role}}" data-go="compte.notice">{{notice.text}}</p></sc-if>
+<section class="cd sg9" aria-label="{{t.summary}}" data-go="compte.summary">
+<dl class="s9">
+<div><dd>{{d.rank}}<sc-if value="{{d.rankSup}}"><sup>{{d.rankSup}}</sup></sc-if></dd><dt>{{d.month}}</dt></div>
+<div><dd>{{d.points}}</dd><dt>{{t.points}}</dt></div>
+<div><dd class="g">{{d.cameras}}</dd><dt>{{t.cameras}}</dt></div>
+<div><dd>{{d.communes}}</dd><dt>{{t.communes}}</dt></div>
+</dl>
+<a class="lv9" href="{{hrefDroits}}" onclick="{{toDroits}}" data-go="compte.tier"><dc-include src="tier"></dc-include><span class="n">{{d.tier.at}}<b>{{d.tier.nextLink}}</b></span><span class="sr">{{t.seeDroits}}</span></a>
+</section>
+<section class="cd" data-go="compte.badges">
+<h2>{{t.badges}} <span class="ct2">{{d.badgesCount}}</span></h2>
+<div class="bgd"><sc-for list="{{d.badges}}" as="m"><a class="{{m.z}}" href="{{m.href}}" onclick="{{m.open}}" data-go="compte.badge"><dc-include src="medal"></dc-include><b>{{m.name}}</b><span class="sr">{{m.srLevel}}</span><i aria-hidden="{{m.none}}">{{m.roman}}</i><span class="sr">{{t.seeBadge}}</span></a></sc-for></div>
+</section>
+</div>
+<div class="mp" inert="{{dlgOpen}}">
+<div class="madd"><a class="bk pri" href="{{hrefAdd}}" onclick="{{toAdd}}" data-go="compte.add">{{t.add}}</a></div>
+</div>
+<div class="dc r" inert="{{dlgOpen}}"></div>
+<sc-if value="{{droits}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd wd" role="dialog" aria-modal="true" aria-labelledby="go-compte-dlg" data-go="compte.droits">
+<button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>
+<h2 id="go-compte-dlg" tabindex="-1">{{t.droits.title}}</h2>
+<div class="lv9 in"><dc-include src="tier"></dc-include><span class="n">{{d.tier.at}}<b>{{d.tier.nextRight}}</b></span></div>
+<ol class="pl9"><sc-for list="{{droits.tiers}}" as="r"><li class="{{r.cls}}" aria-current="{{r.cur}}"><span class="dt"></span><span class="p">{{r.points}}</span><span class="t">{{r.name}}</span><span class="r">{{r.rights}}</span></li></sc-for></ol>
+<sc-if value="{{droits.pending}}"><p class="ph9">{{droits.pendingTitle}}</p>
+<ul class="pw9" data-go="compte.pending"><sc-for list="{{droits.pending}}" as="p"><li><a href="{{p.href}}" onclick="{{p.open}}">{{p.name}}</a><b>{{p.points}}</b><span>{{p.when}}</span></li></sc-for></ul></sc-if>
+</section></div></sc-if>
+<sc-if value="{{badge}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd{{badge.cls}}" role="dialog" aria-modal="true" aria-label="{{badge.label}}" data-go="compte.badge-dialog">
+<button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>
+<sc-for list="{{badge.medals}}" as="m"><dc-include src="medal"></dc-include></sc-for>
+<h2 id="go-compte-dlg" tabindex="-1">{{badge.title}}</h2>
+<p class="bw2">{{badge.counter}}</p>
+<div class="bpr"><span class="pg9"><i style="width: {{badge.pct}}%"></i></span><span class="pv9">{{badge.value}}</span></div>
+<sc-if value="{{badge.more}}"><p class="bnx">{{badge.more.before}} <b>{{badge.more.n}}</b> {{badge.more.after}}</p></sc-if>
+<sc-if value="{{badge.shapes}}"><ul class="bfm"><sc-for list="{{badge.shapes}}" as="s"><li class="{{s.z}}" aria-label="{{s.label}}"><span class="im{{s.no}}" data-kind="{{s.kind}}" data-dc-keep=""></span><b>{{s.name}}</b><sc-if value="{{s.met}}"><svg class="ck" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h2v2h2v-2h2v-2h2v-2h2v2h-2v2h-2v2h-2v2h-2v-2h-2z" fill="currentColor"></path></svg></sc-if></li></sc-for></ul></sc-if>
+<ol class="btr"><sc-for list="{{badge.levels}}" as="m"><li class="{{m.got}}"><dc-include src="medal"></dc-include><b>{{m.roman}}</b><span>{{m.at}}</span></li></sc-for></ol>
+</section></div></sc-if>
+</div>
+</sc-if>
+</div>
+<dc-part name="tier"><span class="h"><span>{{d.tier.name}}</span><span><b>{{d.tier.points}}</b><sc-if value="{{d.tier.pending}}"><small>{{d.tier.pending}}</small></sc-if></span></span><span class="trk"><span class="d" style="width: {{d.tier.done}}%"></span><span class="w" style="width: {{d.tier.wait}}%"></span></span></dc-part>

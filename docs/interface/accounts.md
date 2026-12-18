@@ -42,6 +42,40 @@ signed-in account's screen is still the punk leaderboard until G-Compte lands.
   « Mot de passe oublié ? Me contacter » (mailto).
 - Bench: `web/bench/smoke-connexion.mjs` (Chromium wide, WebKit phone; API simulated).
 
+### The account's page, Surveillance Go (boards G-Compte, G-Compte-droits, G-Compte-badge; 2026-12-18)
+
+`src/go/compte/` (route `compte`, `?compte`, in the shell's page host; hooks
+`data-go="compte.*"`), from GET /api/me/dashboard, asked once per opening. Signed out (or the
+session gone meanwhile: 401) the address is the sign-in window's. The settings
+(`?compte=reglages`) and the leaderboard (`?classement`) are still the punk sheets until
+G-Reglages and G-Classement land.
+
+- Left column: « mon compte · depuis <mois année> » (the account's `since`), the pseudonym
+  drawn big (the boards' pixel title, its hatched shadow; the page's h1, hidden, says « <pseudonyme>,
+  mon tableau de bord »), « classement → », « réglages → », then the line a return from
+  OpenStreetMap or a first sign-in left (« Vous êtes entré avec OpenStreetMap. », « Compte
+  créé : bienvenue, … », a link refused: role alert, « ! » before it).
+- « Mon bilan »: this month's rank (« <n>e », « 1er »; « — » when not ranked) « en <mois> »,
+  this month's points, the cameras, the communes; the tier: its name, the counted points, « +N
+  en attente », a bar from this tier's threshold to the next one's (the share done plain, the
+  pending share hatched after it), « à <seuil> : <le droit suivant> → » (the top tier: « le
+  palier le plus haut : tous les droits »). The whole tier is a link to « mes droits ».
+- « badges · N sur 7 »: the seven families in the rules' order, each medal (go/badges/medal.ts:
+  the family's outline and emblem; II an inner ring, III a hatched shadow and four sparkles;
+  none yet a dashed grey outline and « — »), its name, its level, a link to its dialog.
+- « mes droits » (`?compte=droits`) and a badge (`?compte=badges&badge=<famille>`): dialogs
+  over the page (wide: the page dimmed and inert behind, the focus on the title, Tab kept
+  inside, Escape and ✕ close the dialog only, Back too); on a phone the dialog is the page.
+  « mes droits »: the tier again, the four tiers (reached marked, this one outlined: aria-current)
+  with their rights, then « en attente · +N » and each pending row (the camera's name, a link
+  to it; its points; « <jour> · attend une confirmation, ou le <jour> », or what it waits for:
+  the team, a contest). A badge: its medal, « <famille> <niveau> », what it counts, « n / seuil »
+  and its bar, « encore N pour <famille> <niveau suivant> », the three levels with their
+  thresholds; caméraphile also the seven shapes (each camera's sticker, ticked once met; « ??? »
+  until then).
+- « + ajouter une caméra » (wide only, as on the board): the map, then its own « ＋ Ajouter ».
+- Bench: `web/bench/smoke-compte.mjs` (Chromium wide, WebKit phone; API simulated).
+
 ### 1.7 Accounts (lot « comptes »)
 
 The lot's contract (2026-10-09, the author's decisions; its `DECISIONS.md` lines come with
@@ -202,6 +236,20 @@ the screens behave as before accounts, a send waits in the queue).
 | C-Connexion: « Un compte OpenStreetMap suffit… » | sign-ups closed: « Les inscriptions sont fermées pour l'instant : seuls les comptes qui existent déjà peuvent entrer. » | data: GET /api/config `signups` (the lead would be false) |
 | No board for the password form | the same window: two fields (« Identifiant », « Mot de passe », 20 px), « Entrer », its error, « Mot de passe oublié ? Me contacter » | an existing way in (the team's and the test accounts), at `?compte=motdepasse` only |
 | The backdrop leaves the top bar lit (`.o3dim` from 40 px) | the shell's backdrop covers the bar too | the shell's modal host (go/shell.css), not this view's |
+
+### The account's page (G-Compte, G-Compte-droits, G-Compte-badge)
+
+| Board | Code | Reason |
+|---|---|---|
+| The centre: the commune in 3D, « ‹ › », « ↻ tourne seule », « ouvrir sur la carte → » | empty until the 3D view lands (this lot's next step) | not yet built |
+| The right column: « mes caméras », « à faire tout près » | empty until this lot's next step | not yet built |
+| The tier and the badges carry aria-labels (« Niveau <palier>, <n> points… », « <famille>, niveau <n> : voir la progression ») | the links' names are their shown words with hidden ones around (« <famille>, niveau <n> : voir la progression »; the tier's words then « . Voir mes droits ») | WCAG 2.5.3 (a name holds the words shown) |
+| No line for a return from OpenStreetMap | the line above « Mon bilan » (role status; a refusal role alert, « ! ») | data: the OSM sign-in's outcomes (OSM lot 1) |
+| No waiting nor failure state | « Chargement de votre compte »; unreachable: « Votre compte ne s'ouvre pas pour l'instant… » and « réessayer » | the page's own states |
+| The top tier (vigie) not drawn | the bar full, « le palier le plus haut : tous les droits » | data: a state the board does not show |
+| A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
+| Each column fixed at the board's 900 px (overflow hidden) | each column scrolls | real lists are longer than the board's |
+| The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
 
 ### Account (lot « comptes »)
 

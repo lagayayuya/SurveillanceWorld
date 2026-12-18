@@ -1,0 +1,633 @@
+/* The account's page (boards G-Compte, G-Compte-droits, G-Compte-badge), in the shell's page
+   host. The boards' used rules minus the kit's selectors (kit.css: .md, .ptt text, .inv…),
+   colours as tokens, every selector under the view's root (.go-compte, on the board's .dsh);
+   the board's 40 px bar is the shell's, so the page starts at 0. The phone's rules (.tel9 X)
+   in the site's phone query, written .go .go-compte X: one column, a dialog the page itself. */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept so
+   that the same rules win as on the boards */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+:where(.go) .go-compte {
+  position: relative;
+  min-height: 100%;
+  height: 100%;
+  font: 400 15px / 1.55 var(--font-text);
+  color: var(--text);
+}
+:where(.go) .go-compte * {
+  box-sizing: border-box;
+}
+:where(.go) .go-compte a {
+  color: var(--action);
+  text-decoration: none;
+}
+:where(.go) .go-compte a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:where(.go) .go-compte :focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .go-compte [tabindex="-1"]:focus {
+  outline: none;
+}
+:where(.go) .go-compte button {
+  font: inherit;
+  cursor: pointer;
+}
+:where(.go) .go-compte .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+:where(.go) .go-compte .bk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action) !important;
+  text-decoration: none !important;
+}
+:where(.go) .go-compte .bk.pri {
+  background: var(--action);
+  color: var(--on-action) !important;
+}
+:where(.go) .go-compte .bk:hover {
+  background: var(--action);
+  color: var(--on-action) !important;
+}
+:where(.go) .go-compte .bk.pri:hover {
+  box-shadow:
+    0 0 0 2px var(--field),
+    0 0 0 3px var(--action);
+}
+:where(.go) .go-compte .tag {
+  margin: 0 0 16px;
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-compte svg.pt {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+:where(.go) .go-compte .pt .px {
+  fill: var(--text);
+}
+:where(.go) .go-compte .pt .ds {
+  fill: var(--map-ramp-3);
+}
+
+/* --- the waiting and the failure (no board: the page's own states) --- */
+:where(.go) .go-compte .wt,
+:where(.go) .go-compte .er {
+  margin: 0;
+  padding: 40px 22px;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .er p {
+  margin: 0 0 12px;
+  color: var(--text);
+}
+:where(.go) .go-compte .er p::before {
+  content: "! ";
+}
+
+/* --- the three columns --- */
+:where(.go) .go-compte .dg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 392px minmax(0, 1fr) 400px;
+}
+:where(.go) .go-compte .dc {
+  padding: 20px 22px 20px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+:where(.go) .go-compte .dc.l {
+  border-right: 1px solid var(--line);
+}
+:where(.go) .go-compte .dc.r {
+  border-left: 1px solid var(--line);
+}
+:where(.go) .go-compte .mp {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+:where(.go) .go-compte .madd {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+  display: flex;
+  gap: 10px;
+}
+
+/* --- who, the links --- */
+:where(.go) .go-compte .idn .tag {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+:where(.go) .go-compte .idn .who {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 2px;
+}
+:where(.go) .go-compte .idn .lk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+:where(.go) .go-compte .nt {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  font-size: 13px;
+}
+:where(.go) .go-compte .nt.warn::before {
+  content: "! ";
+}
+
+/* --- a card, the summary, the tier --- */
+:where(.go) .go-compte .cd {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+}
+:where(.go) .go-compte .cd > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-compte .cd > h2 .ct2 {
+  color: var(--text-2);
+}
+:where(.go) .go-compte .s9 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+}
+:where(.go) .go-compte .s9 > div {
+  display: grid;
+  grid-template-rows: 38px auto;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 4px 9px 12px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+:where(.go) .go-compte .s9 > div:first-child {
+  border-left: 0;
+}
+:where(.go) .go-compte .s9 dd {
+  margin: 0;
+  font: 400 40px / 38px var(--font-display);
+  color: var(--text);
+}
+:where(.go) .go-compte .s9 dd sup {
+  font-size: 0.5em;
+  vertical-align: top;
+  line-height: 1.5;
+}
+:where(.go) .go-compte .s9 dt {
+  font: 400 15px / 1.2 var(--font-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+:where(.go) .go-compte .lv9 {
+  display: block;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--text) !important;
+}
+:where(.go) .go-compte a.lv9:hover {
+  background: var(--hover-soft);
+  text-decoration: none !important;
+}
+:where(.go) .go-compte .lv9 .h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+:where(.go) .go-compte .lv9 .h b {
+  font-weight: 400;
+  color: var(--cam);
+  font-size: 20px;
+}
+:where(.go) .go-compte .lv9 .h small {
+  font-size: 15px;
+  color: var(--text-2);
+  margin-left: 4px;
+}
+:where(.go) .go-compte .trk {
+  position: relative;
+  display: flex;
+  height: 12px;
+  margin: 9px 0 7px;
+  background: var(--tile);
+}
+:where(.go) .go-compte .trk .d {
+  background: var(--cam);
+}
+:where(.go) .go-compte .trk .w {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--cam) 0,
+    var(--cam) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+}
+:where(.go) .go-compte .lv9 .n {
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .lv9 .n b {
+  font-weight: 400;
+  color: var(--action);
+}
+
+/* --- the badges --- */
+:where(.go) .go-compte .bgd {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 4px;
+  padding: 14px 8px;
+}
+:where(.go) .go-compte .bgd a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+  color: var(--text);
+}
+:where(.go) .go-compte .bgd a:hover {
+  text-decoration: none;
+}
+:where(.go) .go-compte .bgd a:hover .md .mo {
+  stroke: var(--action);
+}
+:where(.go) .go-compte .bgd b {
+  white-space: nowrap;
+  font: 400 15px / 1.05 var(--font-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+:where(.go) .go-compte .bgd .z b {
+  color: var(--text-2);
+}
+:where(.go) .go-compte .bgd i {
+  font: 400 15px / 1 var(--font-display);
+  font-style: normal;
+  color: var(--text-caption);
+}
+:where(.go) .go-compte .bgd .z i {
+  color: var(--text-2);
+}
+
+/* --- a dialog over the page (« mes droits », a badge) --- */
+:where(.go) .go-compte .bpo {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: var(--backdrop);
+}
+:where(.go) .go-compte .bpd {
+  position: relative;
+  width: 440px;
+  padding: 30px 30px 26px;
+  border: 1px solid var(--text-3);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+:where(.go) .go-compte .bpd .x {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 40px;
+  height: 40px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+}
+:where(.go) .go-compte .bpd h2 {
+  margin: 18px 0 4px;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .go-compte .bpd.wd {
+  width: 620px;
+  align-items: stretch;
+  text-align: left;
+  padding: 28px 30px 24px;
+}
+:where(.go) .go-compte .bpd.wd h2 {
+  margin: 0 0 16px;
+  font-size: 26px;
+}
+:where(.go) .go-compte .lv9.in {
+  border: 0;
+  padding: 0 0 14px;
+}
+:where(.go) .go-compte .pl9 {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.go) .go-compte .pl9 li {
+  display: grid;
+  grid-template-columns: 22px 70px 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+:where(.go) .go-compte .pl9 .dt {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--text-3);
+  justify-self: center;
+}
+:where(.go) .go-compte .pl9 li.got .dt {
+  background: var(--cam);
+  border-color: var(--cam);
+}
+:where(.go) .go-compte .pl9 li.cur .dt {
+  background: var(--cam);
+  border-color: var(--cam);
+  box-shadow: var(--cam-wash) 0 0 0 4px;
+}
+:where(.go) .go-compte .pl9 .p {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-compte .pl9 li.got .p {
+  color: var(--cam);
+}
+:where(.go) .go-compte .pl9 .t {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .pl9 li.got .t {
+  color: var(--text);
+}
+:where(.go) .go-compte .pl9 .r {
+  color: var(--text-2);
+}
+:where(.go) .go-compte .pl9 li.got .r {
+  color: var(--text);
+}
+:where(.go) .go-compte .pl9 li.cur {
+  background: var(--cam-tint);
+}
+:where(.go) .go-compte .ph9 {
+  margin: 20px 0 6px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .pw9 {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.go) .go-compte .pw9 li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+:where(.go) .go-compte .pw9 a {
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+:where(.go) .go-compte .pw9 b {
+  grid-row: span 2;
+  align-self: center;
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-compte .pw9 span {
+  color: var(--text-2);
+  font-size: 12px;
+}
+:where(.go) .go-compte .bpd.cph {
+  width: 470px;
+  padding: 26px 26px 22px;
+}
+:where(.go) .go-compte .bw2 {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .bpr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+:where(.go) .go-compte .pg9 {
+  display: inline-block;
+  width: 220px;
+  height: 12px;
+  background: var(--tile);
+}
+:where(.go) .go-compte .pg9 i {
+  display: block;
+  height: 100%;
+  background: var(--cam);
+}
+:where(.go) .go-compte .pv9 {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--cam);
+}
+:where(.go) .go-compte .bnx {
+  margin: 10px 0 18px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .bnx b {
+  font-weight: 400;
+  color: var(--text);
+}
+:where(.go) .go-compte .bfm {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  list-style: none;
+  margin: 4px 0 18px;
+  padding: 0;
+}
+:where(.go) .go-compte .bfm li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px 8px;
+  border: 1px solid var(--line);
+}
+:where(.go) .go-compte .bfm .im {
+  display: grid;
+  place-items: center;
+  height: 48px;
+}
+:where(.go) .go-compte .bfm .no svg {
+  filter: brightness(0) invert(0.25);
+}
+:where(.go) .go-compte .bfm b {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-compte .bfm li.z b {
+  color: var(--text-2);
+}
+:where(.go) .go-compte .bfm .ck {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 12px;
+  height: 12px;
+  color: var(--cam);
+}
+:where(.go) .go-compte .btr {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-compte .btr li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+:where(.go) .go-compte .btr b {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-compte .btr li.got b {
+  color: var(--text);
+}
+:where(.go) .go-compte .btr span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-compte {
+    height: auto;
+  }
+  .go .go-compte .dg {
+    position: relative !important;
+    top: 0 !important;
+    display: block !important;
+    height: auto !important;
+  }
+  .go .go-compte .dc {
+    height: auto !important;
+    overflow: visible !important;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    border: 0 !important;
+  }
+  .go .go-compte .mp .madd {
+    display: none !important;
+  }
+  .go .go-compte .bpo {
+    position: relative !important;
+    inset: 0 auto auto !important;
+    display: block;
+    background: none !important;
+    padding: 0 !important;
+  }
+  .go .go-compte .bpd {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    padding: 20px 16px !important;
+  }
+  .go .go-compte.ovl .dg > :not(.bpo) {
+    display: none !important;
+  }
+  .go .go-compte .bpd > * {
+    align-self: stretch;
+  }
+  .go .go-compte .bpd .x {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .go .go-compte .bpd > .md,
+  .go .go-compte .bpd > .bpr {
+    align-self: center;
+  }
+  .go .go-compte .pl9 li {
+    grid-template-columns: 22px 56px minmax(0, 1fr) !important;
+    row-gap: 2px !important;
+    padding: 8px 0 !important;
+  }
+  .go .go-compte .pl9 .r {
+    grid-column: 3 !important;
+  }
+  .go .go-compte .idn .lk a,
+  .go .go-compte .pw9 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
