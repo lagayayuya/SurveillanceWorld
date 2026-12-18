@@ -91,6 +91,32 @@ together.
   (`main.ts` fitField). On a phone the punk ticket, slid away while a sheet is open, is not
   part of the panels then (`main.ts` freePadding).
 
+### 1.6 Surveillance Go's map (lot M)
+
+The map wears the theme the page wears (`theme.ts` ui(): `data-ui="go"` or punk); the layers,
+images and basemap read it when they are built, punk's map unchanged.
+- Colours: `theme/go/map.css` defines every name the map reads (`--map-*`, `--basemap*`),
+  most of them a token by name, light and dark (`web/tests/theme-go.test.ts`). Communes and
+  départements: the five greens of `--map-ramp-*`, opaque, a 0.75 px green border, « 0 »
+  hatched (`--line` on `--sunken`, 1.6 px at 45°), the open one fuchsia 3.5 px with round
+  ends on 7 px of the page's ground. The plan: earth `--bg`, squares and buildings
+  `--surface`, parks `--map-park`, water `--tile`, roads hollow (`--map-road` casing,
+  `--surface` inside); place names in `--text`, street names and house numbers in `--text-2`.
+- Streets: each level's colour from the ramp's class 3 to the camera's green; with a camera
+  open, its own streets in `--cam` whatever the level, the others' in the ramp's class 3.
+- Fields: each level an opaque pattern (`--cam` at 0.10, 0.28, 0.55 over the ground, made
+  opaque: `--map-field-1..3`) with the boards' dots (the identify level's in
+  `--map-zone-ink`); the open camera's three levels each outlined above its fill, 3.5 px,
+  dotted, dashed, solid; the other fields dotted in `--map-field-dim-line` on the ground.
+- Cameras: the boards' stickers (`go/stickers.ts`, the punk drawings in go's inks; the LAPI
+  the boards' own road and sight lines), 44 px, the others 45 % toward the ground while one
+  is open, the open one 54 px in four fuchsia corners (62 px). Its reach: the boards' tag
+  (« IDENTIFIE 6 M », VT323, the level in `--text`, the metres in `--cam`, on `--field`
+  edged in green), upright.
+- In a view, `stickerSvg(kind, { size, variant })` gives a camera's sticker as inline SVG in
+  the map's tokens. 3D: `go/map3d.ts` setMap3d tilts the map 60° and raises the basemap's
+  buildings with a known height (z15 +), in `--surface`.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Map, filters and legend (lot 3.1)
@@ -128,3 +154,17 @@ together.
 | 18a (390 px wide): the ticket 200 px, Standard and Prudent on one line at its right | narrower than 375 px, the two pastilles stacked at the top right (Standard above, Prudent under it), the ticket unchanged | the user's request of 2026-10-17 (lot M: on a 360 px Android phone the ticket covered « Standard », read « TANDARD »; « le cartouche peut se réduire… »): at 360 px 18a's line needs 14 px more than the screen, at 320 px 48; stacked, they hold beside the 200 px ticket down to 320 px, its title, link and three 44 px squares untouched |
 | 18a: the credit unfolded at the bottom left, never reaching the ticket (a phone upright) | on a phone held sideways 320 px high, the unfolded credit reaches the ticket's foot: it is drawn on top of it until folded | the ODbL attribution and its « ⓘ » stay readable and reachable (before lot M the ticket covered both, the credit could no longer be folded); the landscape phone is not drawn by the mockup || The filmed streets one width at every street zoom (the boards stop at z17) | past z17 they widen with the map (6 px at z18, 10 at z19, 16 at z20), the same colour, no edge; since rules 3.1 every street, filmed or not, is at least as wide as the basemap's road of its class (a boulevard 13 px at z18, a motorway 15 px), the unfilmed ones no longer thinner | DECISIONS 2026-10-14, « Punk streets keep their style… » (at z19 in dark, a portion on its own level's field: 1.01 – 1.61:1 against the halftone, at 4.5 px barely wider than the identify halftone's 2.8 px pitch; the ink edges first tried are removed, the author preferring the style at z15 – z17); 2026-10-16, « Punk streets, filmed or not, as wide as the basemap's road… » (1 to 2 px of the basemap's white on each side of a filmed boulevard) |
 | « Rechercher un exploitant » (« Exploitant précis ») 14 px | 14 px, 16 px on a phone | an iPhone zooms the whole page on a focused field whose text is under 16 px (WebKit, `WKWebViewIOS.mm` `_zoomToFocusRect`: scale = 16 / the field's font size, on a phone only) and does not zoom back out when it is let go: the page stayed zoomed, the controls off the screen (the author's report of 2026-10-23, « Zoom bloqué ») |
+
+### Surveillance Go's map (lot M)
+
+| Mockup | Code | Reason |
+|---|---|---|
+| The map lettered in JetBrains Mono (street names 12 px, communes 12 px, départements 20 px in `--map-zone-ink`) | the basemap's Noto Sans, its sizes; département names as the basemap writes them | the map's glyphs are the basemap's signed-distance PBFs (`web/public/basemap/fonts`, fetched, not versioned): JetBrains Mono needs its own PBFs built and served beside them, a change to the assets' fetch and the server's paths, outside lot M |
+| The fields' grounds see through (`--cam` at 0.10, 0.28, 0.55), the plan under them | the same colours made opaque over the page's ground; the buildings and roads drawn again above the fields | DECISIONS 2026-10-08, « One palette… » (each point shows its highest level, never a sum of cameras); the buildings lifted as punk's (2026-10-08) |
+| The dots every 10, 7 and 5 px | every 8 px (two dots), 8 px (two), 4 px (four) | a style pattern's tile is a power of two (MapLibre: seamless patterns) |
+| The fields' outlines: 3.5 px around the open camera's three levels, 3 px around the others | the open camera's as drawn; the others' 3 px seen, their inner half under their fill, dashed as punk's | the union's edge only, never each camera's outline inside a field (DECISIONS 2026-10-08) |
+| The three tags at once (« IDENTIFIE 6 M », « RECONNAÎT 12 M », « DÉTECTE 56 M ») | the level the sheet chooses, alone | `filters.ts` shows one level's tag (DECISIONS 2026-10-08, « Punk focus… »); the shell's lot decides |
+| The light iris `#007a38` in the stickers | `--cam` (#006830) | the design rules' green replaces it; one green for the camera |
+| The communes' light classes 4 and 5 (#2f9d55, #22a052) | as drawn | none: both are as dark (1.03:1), class 5 told apart by its hue only; asked of the design |
+| The country: France's départements alone on the page's ground | the basemap around them: neighbours, the sea, cities' names | real data: the basemap covers Europe; the map has no mask outside France |
+| The open camera's streets « dans son champ » bright green, the others' pale green, both 9 px | the same colours, as wide as their road (streetwidth.ts) | the streets' width since rules 3.1 (DECISIONS 2026-10-16) |
