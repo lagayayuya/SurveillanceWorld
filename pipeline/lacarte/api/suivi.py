@@ -249,8 +249,7 @@ def bursts(conn, th: dict, gone: dict, today: date, api: ModuleType) -> list[dic
 
 def burst_detail(conn, account_id: str, day: date, api: ModuleType) -> dict:
     """The burst's detail: its changes by kind, the share on site, its communes and streets
-    (counts, most first), how many another account already confirmed; and the limit the
-    board suggests (half the burst threshold)."""
+    (counts, most first), how many another account already confirmed."""
     rows = conn.execute(
         f"SELECT c.uuid::text, c.camera_id, {WHAT}, c.on_site IS TRUE, c.status"
         f" FROM contributions c WHERE c.author_id = %s AND {SEEN} = %s AND {CHANGE}"
@@ -347,13 +346,17 @@ WHERE a.kind = 'add' AND a.status = 'published' AND ST_Distance(a.geom, k.geom) 
   AND k.camera_id <> a.camera_id AND NOT {REMOVED.format(cam="a.camera_id")}
   AND NOT {REMOVED.format(cam="k.camera_id")}
 UNION ALL
-SELECT a.camera_id, b.camera_id, ST_Distance(a.geom, b.geom), a.author_id::text,
-       b.author_id::text, a.published_on, b.published_on, a.payload->'near', b.payload->'near'
-FROM contributions a JOIN contributions b
-  ON b.kind = 'add' AND b.status = 'published' AND ST_DWithin(a.geom, b.geom, %(m)s)
-     AND a.camera_id < b.camera_id
-WHERE a.kind = 'add' AND a.status = 'published' AND ST_Distance(a.geom, b.geom) < %(m)s
-  AND NOT {REMOVED.format(cam="a.camera_id")} AND NOT {REMOVED.format(cam="b.camera_id")}
+SELECT * FROM (
+  SELECT a.camera_id AS one, b.camera_id AS other, ST_Distance(a.geom, b.geom),
+         a.author_id::text, b.author_id::text, a.published_on, b.published_on,
+         a.payload->'near', b.payload->'near'
+  FROM contributions a JOIN contributions b
+    ON b.kind = 'add' AND b.status = 'published' AND ST_DWithin(a.geom, b.geom, %(m)s)
+       AND b.uuid <> a.uuid
+  WHERE a.kind = 'add' AND a.status = 'published' AND ST_Distance(a.geom, b.geom) < %(m)s
+  OFFSET 0) p  -- the pairs by the spatial index, each once after
+WHERE p.one < p.other
+  AND NOT {REMOVED.format(cam="p.one")} AND NOT {REMOVED.format(cam="p.other")}
 """
 
 

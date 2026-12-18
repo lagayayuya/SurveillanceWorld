@@ -845,7 +845,7 @@ SELECT s.u, CASE WHEN s.i % 10 < 3 THEN 'add' WHEN s.i % 10 < 6 THEN 'shape'
        CASE WHEN s.i % 10 < 3 THEN NULL
             WHEN s.i % 10 < 6 THEN (ARRAY['dome', 'bullet'])[s.i % 2 + 1]
             WHEN s.i % 10 = 6 THEN 'first' ELSE 'present' END,
-       CASE WHEN s.i % 10 < 3 THEN ST_Translate(k.geom, 20 + (s.i % 97) * 7, 20 + (s.i % 89) * 7)
+       CASE WHEN s.i % 10 < 3 THEN ST_Translate(k.geom, 30 * (s.i % 200), 30 * (s.i / 200))
             ELSE k.geom END,
        '{}', 'bench', CASE WHEN s.i % 10 < 3 THEN '{}'::jsonb ELSE k.tags END, 'published', s.d,
        s.d, nextval('contributions_published_seq')
