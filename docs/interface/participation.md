@@ -408,7 +408,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes
 | « vous êtes administratrice », « contributrice » | inclusive words: « administrateur·rice », « relecteur·rice », « contributeur·rice » | data: the API knows no gender |
 | « un compte créé ce matin » | « créé aujourd'hui », « hier », « il y a N jours » | the page's rule (« au jour près, jamais l'heure ») and the API's days |
 | the top bar: search, filtres, ?, theme, account | the brand (to the map) and the theme only; « se déconnecter » beside « l'e-mail du matin » | the map's tools have no use here; a phone's bar has no room for the sign-out |
-| the logo L3 | the site's favicon until the logo's files ship with the shell | the logo's assets are the shell's |
+| the logo L3 | the shell's logo (`go/brand.ts` LOGO, by mode) since 2026-12-18 | the logo's assets are the shell's |
 | the alerts' values in a box | the same box, a number field | the thresholds are settings to change |
 | « limiter ce compte à 10 par jour » | N is the burst threshold (`burst_per_day`) | data: the API serves no proposed limit |
 | the phone boards cut long lines (« au jour prè… ») | the lines wrap | WCAG 1.4.10 (reflow): nothing hidden |

@@ -13,6 +13,7 @@ import { Protocol } from "pmtiles";
 import { loadSession, logout, pseudonym } from "../account/session";
 import { errorWord, mountSuivi } from "../go/suivi/suivi";
 import "../go/suivi/suivi.css";
+import { LOGO } from "../go/brand";
 import { t } from "../i18n";
 import { loadReviewRegistre, SITE_INDEX } from "../index-flag";
 import { ApiError } from "../participate/api";
@@ -91,7 +92,7 @@ async function signInView(ended = false): Promise<void> {
   logo.style.width = "20px";
   logo.style.height = "26px";
   const img = el("img");
-  img.src = "/favicon.svg";
+  img.src = LOGO[document.documentElement.dataset.mode === "dark" ? "dark" : "light"].on;
   img.alt = "";
   logo.append(img);
   brand.append(
