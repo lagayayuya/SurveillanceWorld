@@ -14,6 +14,13 @@ The welcome panel, the points at send, loading, legal pages, the launch lot.
 - « Chargement »: one component (index.html's template, `public/carte-chargement.js`,
   `go/chargement/chargement.css`): the first load and the account's sheet, as 1.9 and 1.10
   say of its timing.
+- « le projet » is the `projet` route (`?projet`, the bar's « (?) », the welcome's « kesako ? ») in
+  the shell's page host (`src/go/projet/`): the boards' texts as written (`go.projet.*`, their
+  underlined words between brackets, `go/projet/text.ts`), the points of an add and of a detail
+  from the game's rules, the contact link the build's address (the bare word without one). On a
+  phone sections 02–04 and the three questions fold, each title a button with `aria-expanded`
+  (its whole 56 px row the target), section 01 open. « Le code public → » and « licence ODbL »
+  open « Sources et licences »; the three others their legal page.
 
 ### 1.9 The welcome and the points at send (lot of 2026-10-11)
 
@@ -247,6 +254,18 @@ out by `public/carte-chargement.js` from the boards' measures (held by `tests/lo
 |---|---|---|
 | VT323 from the first frame | VT323 once the device has it (`lacarte.fonts`); a first visit on the system's monospace, each letter and the line held to VT323's cells | the screen shows before any script of the page has run; the face is fetched once the map is drawn, not to compete with the first tiles (theme/fonts.ts) |
 | One screen size per board | laid out for the screen it covers (the word's size bounded by the width and the height, the baseline at the boards' share of the height); in the account's sheet (a return from OpenStreetMap) the phone's layout without its bar, « de votre compte » | the author's request of 2026-10-12, point 1 (one component for both uses) |
+
+### The project (V-Projet-carte)
+
+| Mockup | Code | Reason |
+|---|---|---|
+| The dark and light boards differ in four sentences of 02–03 (« rues filmées », the add's and the detail's lines) and the light ones add « le code ↗ · nous écrire » under the title | the dark boards' sentences in both modes, no « le code ↗ · nous écrire » | one catalogue for both modes; the light sentence names a town (sample data on the boards is never text, the common brief); the owner chooses afterwards |
+| The signature at the end of section 01 | none | no person's name or handle in the product or the repository (CLAUDE.md); the owner decides |
+| « La France »: a map of the departments coloured by count | the map's five ramp swatches (the kit's `.sw`) | no department outlines nor counts are served to the page; sample data on the boards is never drawn as data |
+| « 21 % » over the gauge; « 6 m · 12 m · 56 m » beside the ranges | the gauge and the ranges without figures, as pictograms | no national share of filmed streets nor a camera's ranges are served to the page; figures never hard-coded |
+| « +100 » for an add (dark board) | « +20 », an empty line's points from the game's rules (`rules.json`), as the light board; the detail's « +5 » a surveyed line's | figures from the rules, never written in the catalogue |
+| « Le code public → », « licence ODbL » | links to « Sources et licences » (`?page=sources`), which names the code's and the data's licences | the code's public address names a person's account; the → of the board is an inside destination |
+| « mail » always a link | a link to the build's contact address, the bare word in a build without one | the address comes from the deploy (`VITE_CONTACT_EMAIL`), never the repository |
 
 ### The launch lot (2026-10-13)
 

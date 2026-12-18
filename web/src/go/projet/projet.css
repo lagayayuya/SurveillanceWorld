@@ -1,0 +1,564 @@
+/* « le projet » (boards V-Projet-carte, V-Projet-carte-tel): the boards' rules this view uses,
+   minus the kit's (theme/go/kit.css: .x3 .h1, .h2, .crb, .cd3, .fcm .hd, .idr, .one, .md, .sw…),
+   colours as tokens, every selector under the view's root `.go-projet` (the boards' `.v3 .x3
+   .fcm .pj .pk`); the phone's rules last, under the site's phone query (layout.ts PHONE_QUERY),
+   written `.go .go-projet X`. The page host (go/shell.ts) is already under the bar: the board's
+   own bar and the padding it leaves above the page are not drawn. */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+:where(.go) .go-projet {
+  position: relative;
+  overflow: hidden;
+  min-height: 100%;
+  padding: 0 0 40px;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+}
+:where(.go) .go-projet .h1 .cam {
+  color: var(--cam);
+}
+:where(.go) .go-projet .mk9 {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--action);
+  font: 400 26px / 1 var(--font-display);
+  color: var(--text);
+}
+:where(.go) .go-projet .mk9.lg {
+  border: 0;
+  width: 64px;
+  height: 64px;
+}
+:where(.go) .go-projet .crb a {
+  color: var(--action);
+}
+
+/* A section's title: the plain heading on a wide screen; on a phone a button that folds it. */
+:where(.go) .go-projet .pjf {
+  all: unset;
+  cursor: pointer;
+}
+:where(.go) .go-projet .pjf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+:where(.go) .go-projet .pjf:focus-visible {
+  outline: none;
+}
+:where(.go) .go-projet .pjf:focus-visible::after {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+
+:where(.go) .go-projet .tx {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-soft);
+}
+:where(.go) .go-projet .u {
+  text-decoration: underline;
+}
+:where(.go) .go-projet .tx a.u {
+  color: var(--action);
+}
+:where(.go) .go-projet .ins {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 32px;
+}
+:where(.go) .go-projet .ins .tx {
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+:where(.go) .go-projet .ins .tx .sm {
+  font-size: 13.5px;
+}
+
+:where(.go) .go-projet .zm {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 16px 0 0;
+  border: 1px solid var(--line);
+}
+:where(.go) .go-projet .zm > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+}
+:where(.go) .go-projet .zm > div + div {
+  border-left: 1px solid var(--line);
+}
+:where(.go) .go-projet .zm .lv {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-projet .zm h4 {
+  margin: 0;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-projet .zm p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+:where(.go) .go-projet .zm .vis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+}
+
+/* La France: the map's ramp (the kit's swatches), the departments' colours from few to many. */
+:where(.go) .go-projet .ramp {
+  display: flex;
+  gap: 4px;
+}
+:where(.go) .go-projet .ramp .sw {
+  width: 26px;
+  height: 26px;
+}
+
+/* La commune: the segmented gauge. */
+:where(.go) .go-projet .gco {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+:where(.go) .go-projet .gco .bar7 {
+  display: grid;
+  grid-template-columns: repeat(20, 8px);
+  gap: 2px;
+  height: 22px;
+  overflow: hidden;
+}
+:where(.go) .go-projet .gco .bar7 i {
+  display: block;
+  height: 22px;
+  background: var(--tile);
+}
+:where(.go) .go-projet .gco .bar7 i.on {
+  background: var(--cam);
+}
+
+/* La rue: a sticker and its three ranges. */
+:where(.go) .go-projet .rue {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+:where(.go) .go-projet .gs {
+  display: block;
+  line-height: 0;
+}
+:where(.go) .go-projet .rue .gs {
+  margin: -14px;
+  width: 52px;
+  height: 52px;
+}
+:where(.go) .go-projet .rng {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+  min-height: 26px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+:where(.go) .go-projet .rng i {
+  display: block;
+  height: 10px;
+  background: var(--cam);
+}
+:where(.go) .go-projet .rng i.a {
+  width: 11%;
+}
+:where(.go) .go-projet .rng i.b {
+  width: 21%;
+  background: var(--map-ramp-3);
+}
+:where(.go) .go-projet .rng i.c {
+  width: 100%;
+  background: var(--text-3);
+}
+
+/* Participer: the points, the details, the badges' three levels. */
+:where(.go) .go-projet .zm .vis .pp {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+:where(.go) .go-projet .zm .vis .pp .gs {
+  margin: -16px;
+  width: 96px;
+  height: 96px;
+}
+:where(.go) .go-projet .zm .vis .pv {
+  font: 400 56px / 1 var(--font-display);
+  color: var(--cam);
+}
+:where(.go) .go-projet .zm .vis .fl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+:where(.go) .go-projet .zm .vis .fl span {
+  padding: 4px 8px;
+  border: 1px solid var(--text-3);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+:where(.go) .go-projet .zm .vis .md3 {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+:where(.go) .go-projet .zm .vis .md3 span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font: 400 15px / 1 var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-projet .md .me path {
+  fill: var(--text);
+}
+:where(.go) .go-projet .md.t2 .me path {
+  fill: var(--cam);
+}
+:where(.go) .go-projet .md.t3 .me path {
+  fill: var(--bg);
+}
+
+/* L'avancement: the timeline. */
+:where(.go) .go-projet .tl4 {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 110px repeat(2, minmax(0, 1fr));
+  margin: 8px 0 0;
+}
+:where(.go) .go-projet .tl4 .st {
+  grid-row: 1;
+  padding: 0 0 14px;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-projet .tl4 .st.a {
+  grid-column: 1 / span 3;
+}
+:where(.go) .go-projet .tl4 .st.b {
+  grid-column: 5 / span 2;
+  color: var(--text-2);
+}
+:where(.go) .go-projet .tl4 .tr {
+  grid-row: 2;
+  position: relative;
+  height: 6px;
+  align-self: center;
+}
+:where(.go) .go-projet .tl4 .tr.a {
+  grid-column: 1 / span 3;
+  background: var(--text);
+}
+:where(.go) .go-projet .tl4 .tr.n {
+  grid-column: 4;
+  background: linear-gradient(90deg, var(--text) 50%, transparent 50%);
+}
+:where(.go) .go-projet .tl4 .tr.b {
+  grid-column: 5 / span 2;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--text-2) 0,
+    var(--text-2) 10px,
+    transparent 10px,
+    transparent 18px
+  );
+}
+:where(.go) .go-projet .tl4 .now {
+  grid-area: 1 / 4 / span 3;
+  position: relative;
+}
+:where(.go) .go-projet .tl4 .now::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  bottom: -8px;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--text);
+}
+:where(.go) .go-projet .tl4 .now span {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 6px;
+  border: 1px solid var(--text);
+  background: var(--surface);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-projet .tl4 .nd {
+  grid-row: 2 / span 2;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 18px 0 0;
+}
+:where(.go) .go-projet .tl4 .nd.c1 {
+  grid-column: 1;
+}
+:where(.go) .go-projet .tl4 .nd.c2 {
+  grid-column: 2;
+}
+:where(.go) .go-projet .tl4 .nd.c3 {
+  grid-column: 3;
+}
+:where(.go) .go-projet .tl4 .nd.c5 {
+  grid-column: 5;
+}
+:where(.go) .go-projet .tl4 .nd.c6 {
+  grid-column: 6;
+}
+:where(.go) .go-projet .tl4 .nd::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: -6px 0 10px;
+  background: var(--text);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--text);
+}
+:where(.go) .go-projet .tl4 .nd.b::before {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--text-2);
+  border-color: var(--surface);
+}
+:where(.go) .go-projet .tl4 .nd b {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+:where(.go) .go-projet .tl4 .nd span {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+:where(.go) .go-projet .tl4 .nd.b b {
+  color: var(--text-soft);
+}
+
+/* The three questions, the legal pages. */
+:where(.go) .go-projet .q3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 48px 0;
+}
+:where(.go) .go-projet .q3 > div {
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+:where(.go) .go-projet .q3 h3 {
+  margin: 0 0 10px;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-projet .q3 p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-soft);
+}
+:where(.go) .go-projet .q3 p + p {
+  margin-top: 8px;
+}
+:where(.go) .go-projet .q3 a {
+  font-size: 13px;
+}
+:where(.go) .go-projet .src3 {
+  margin: 16px 48px 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-projet .h1 {
+    font-size: 40px;
+  }
+  .go .go-projet .crb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .go .go-projet .cd3 > header {
+    position: relative;
+    min-height: 56px;
+    padding-left: 12px;
+    padding-right: 56px;
+  }
+  .go .go-projet .cd3 > header .h2 {
+    font-size: 20px;
+  }
+  /* The whole title row is the button's target (its ::after, 56 px): the button itself no taller
+     than its words. */
+  .go .go-projet .pjf {
+    min-height: 0;
+  }
+  .go .go-projet .cd3 > header .pm9 {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font: 400 20px / 1 var(--font-display);
+    color: var(--action);
+  }
+  .go .go-projet .cd3 > .bd {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .go .go-projet .cd3.f9 > .bd {
+    display: none;
+  }
+  .go .go-projet .ins,
+  .go .go-projet .zm,
+  .go .go-projet .q3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .go .go-projet .zm > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .go .go-projet .q3 {
+    gap: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .go .go-projet .q3 > div {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .go .go-projet .q3 > div > h3 {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 56px;
+    padding-right: 44px;
+    margin: 0;
+  }
+  .go .go-projet .q3 > div > h3 .pm9 {
+    position: absolute;
+    right: -7px;
+    font: 400 20px / 1 var(--font-display);
+    color: var(--action);
+  }
+  .go .go-projet .q3 > div > p:last-child {
+    padding-bottom: 16px;
+  }
+  .go .go-projet .q3 > div.f9 > p {
+    display: none;
+  }
+  .go .go-projet .src3 {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+  .go .go-projet .tl4 {
+    display: flex;
+    flex-direction: column;
+  }
+  .go .go-projet .tl4 .tr {
+    display: none;
+  }
+  .go .go-projet .tl4 .st {
+    padding: 0 0 12px;
+  }
+  .go .go-projet .tl4 .st.a {
+    order: 1;
+  }
+  .go .go-projet .tl4 .nd {
+    order: 2;
+    position: relative;
+    padding: 0 0 20px 32px;
+  }
+  .go .go-projet .tl4 .nd::before {
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0;
+  }
+  .go .go-projet .tl4 .nd::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 20px;
+    bottom: 0;
+    width: 2px;
+    background: var(--text);
+  }
+  .go .go-projet .tl4 .now {
+    order: 3;
+    height: 44px;
+    margin: 0 0 6px;
+  }
+  .go .go-projet .tl4 .now::before {
+    inset: 21px 0 auto;
+    width: auto;
+    height: 2px;
+    transform: none;
+  }
+  .go .go-projet .tl4 .now span {
+    left: 32px;
+    top: 10px;
+    transform: none;
+  }
+  .go .go-projet .tl4 .st.b {
+    order: 4;
+  }
+  .go .go-projet .tl4 .nd.b {
+    order: 5;
+  }
+  .go .go-projet .tl4 .nd.b::after {
+    background: repeating-linear-gradient(
+      var(--text-2) 0,
+      var(--text-2) 8px,
+      transparent 8px,
+      transparent 14px
+    );
+  }
+  .go .go-projet .tl4 .nd.b:last-child::after {
+    display: none;
+  }
+}

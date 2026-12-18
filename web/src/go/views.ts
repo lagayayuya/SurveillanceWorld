@@ -101,7 +101,7 @@ export const ROUTES: readonly RouteDef[] = [
   { name: "motdepasse", host: "modal", params: ["compte"], when: compte("motdepasse"), example: null, lot: "compte", load: () => import("./connexion/connexion.ts") },
   { name: "legal", host: "legacy", params: ["page"], key: (q) => q.get("page") ?? "", example: "/?page=mentions-legales", lot: "accueil", load: () => import("./legacy/legal.ts") },
   { name: "accueil", host: "modal", params: ["accueil"], example: "/?accueil", lot: "accueil", load: () => import("./accueil/accueil.ts") },
-  { name: "projet", host: "page", params: ["projet"], example: null, lot: "accueil", load: null },
+  { name: "projet", host: "page", params: ["projet"], example: "/?projet", lot: "accueil", load: () => import("./projet/projet.ts") },
   { name: "recherche", host: "modal", params: ["q"], example: "/?q=cour", lot: "commune", load: () => import("./recherche/recherche.ts") },
   { name: "classement", host: "legacy", params: ["classement"], example: "/?classement", lot: "compte", load: () => import("./legacy/leaderboard.ts") },
   { name: "profil", host: "page", params: ["profil"], key: (q) => q.get("profil") ?? "", example: null, lot: "compte", load: null },
