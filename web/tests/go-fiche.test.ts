@@ -1,0 +1,163 @@
+// The camera's sheet, its pure part (go/fiche/model.ts): the six lines from the tiles and from
+// the API, the points, the rarity's look, the values in words, the fixed row, the history's
+// lines, the renamed notice. Fictitious cameras, pseudonyms (the bench accounts) and streets.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  type CameraAnswer,
+  dayText,
+  factsFromApi,
+  factsFromTile,
+  historyLine,
+  lineText,
+  modifiedOn,
+  multiplier,
+  originOf,
+  publicPoints,
+  rarityLook,
+  renamedBy,
+  surveyedOf,
+  tiltClass,
+  townText,
+  valueText,
+  verbOf,
+} from "../src/go/fiche/model.ts";
+import { render } from "../src/messages.ts";
+
+const FR = JSON.parse(
+  readFileSync(new URL("../src/locales/fr.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+const t = (key: string, params: Record<string, string | number> = {}) => {
+  assert.ok(key in FR, `fr.json has no ${key}`);
+  return render(FR[key], params);
+};
+
+test("the tiles' lines: surveyed, assumed, empty, offered", () => {
+  // A dome, its kind and owner known, height assumed by the build, no direction.
+  const f = factsFromTile({ k: "dome", kc: 1, o: "pub", ok: 1, h: 5, hc: 0, d: -1, fl: 0 });
+  assert.equal(f.position.status, "surveyed");
+  assert.equal(f.shape.status, "surveyed");
+  assert.equal(f.height.status, "assumed");
+  assert.equal(f.direction.status, "empty");
+  assert.equal(f.tilt.status, "empty");
+  // A plate reader: its tilt is offered.
+  assert.equal(factsFromTile({ k: "alpr", kc: 1 }).tilt.status, "offered");
+  // An add of the living layer: only its kind.
+  const a = factsFromTile({ k: "unknown", n: -1, o: "unk", fl: 0, kc: 1 });
+  assert.equal(a.owner.status, "empty");
+});
+
+test("the API's lines win, and « n / 6 » counts the surveyed and the offered", () => {
+  const answer = {
+    lines: {
+      position: { value: [2.1, 48.1], status: "surveyed" },
+      shape: { value: "alpr", status: "surveyed" },
+      owner: { value: "public", status: "surveyed" },
+      height: { value: 4, status: "assumed" },
+      direction: { value: [90], status: "surveyed" },
+      tilt: { value: null, status: "offered" },
+    },
+  } as unknown as CameraAnswer;
+  const f = factsFromApi(answer);
+  assert.equal(surveyedOf(f), 5);
+  assert.equal(lineText("height", f.height, t, null).small, "supposée");
+  assert.equal(lineText("tilt", f.tilt, t, null).value, "offerte");
+  assert.equal(lineText("direction", f.direction, t, null).value, "est");
+  assert.equal(lineText("position", f.position, t, "rue des Essais").value, "rue des Essais");
+  assert.equal(lineText("position", f.position, t, null).value, "non lu");
+});
+
+test("the public points: 20 an empty line, 5 a surveyed one, none offered, ×1,75 very rare", () => {
+  const f = factsFromTile({ k: "fixed", kc: 1, o: "pub", ok: 1, fl: 0 });
+  const p = publicPoints(f, "common");
+  assert.equal(p.shape, 5);
+  assert.equal(p.direction, 20);
+  assert.equal(p.still_there, 5);
+  const rare = publicPoints(f, "very_rare");
+  assert.equal(rare.direction, 35);
+  assert.equal(rare.shape, 9);
+});
+
+test("the rarity's look", () => {
+  const r = rarityLook("very_rare", t);
+  assert.deepEqual(
+    r.diamonds.map((d) => d.cls),
+    ["on", "on", "on", "on", ""],
+  );
+  assert.equal(r.word, "très rare");
+  assert.equal(r.wordCls, "");
+  assert.equal(r.mult, "×1,75");
+  assert.equal(r.label, "Rareté : très rare, points ×1,75");
+  assert.equal(rarityLook("common", t).wordCls, "k0");
+  assert.equal(multiplier(100), "×1");
+  assert.equal(multiplier(150), "×1,5");
+  assert.equal(multiplier(125), "×1,25");
+});
+
+test("values in words, and the pencil's verb", () => {
+  assert.equal(valueText("height", 7.0, t), "7 m");
+  assert.equal(valueText("tilt", 40, t), "fortement vers le sol");
+  assert.equal(tiltClass(10), "horizon");
+  assert.equal(valueText("owner", { class: "private_outdoor" }, t), "privée");
+  assert.equal(valueText("shape", "ptz", t), "grosse boule");
+  assert.equal(verbOf("position", { status: "surveyed", value: null }), "move");
+  assert.equal(verbOf("height", { status: "assumed", value: 4 }), "survey");
+  assert.equal(verbOf("shape", { status: "surveyed", value: "dome" }), "modify");
+});
+
+test("the fixed row: modified on the newest day, origin OSM or the adder", () => {
+  const history = [
+    { what: "seen", day: "2026-03-04", by: "ivo" },
+    { what: "osm", month: "2021-06" },
+  ];
+  assert.equal(modifiedOn(history), "2026-03-04");
+  assert.equal(modifiedOn([{ what: "osm", month: "2021-06" }]), "2021-06");
+  assert.equal(dayText("2026-03-04"), "4 mars 2026");
+  assert.equal(dayText("2021-06"), "juin 2021");
+  assert.deepEqual(originOf({ osm: true, history }), { osm: true, by: null });
+  assert.deepEqual(originOf({ osm: false, history: [{ what: "added", by: "rev" }] }), {
+    osm: false,
+    by: "rev",
+  });
+  assert.equal(townText("Essai 2e Arrondissement"), "Essai 2e");
+});
+
+test("the history's lines (G-Fiche-histo)", () => {
+  const seen = historyLine({ what: "seen", day: "2026-03-04", by: "ivo", on_site: true }, t, null);
+  assert.equal(seen.plain, "l’a vue sur place");
+  assert.equal(seen.who.text, "ivo");
+  const shape = historyLine(
+    { what: "shape", line: "shape", prior: "ptz", value: "dome", day: "2026-03-04", by: null },
+    t,
+    null,
+  );
+  assert.equal(shape.who.text, "anonyme");
+  assert.equal(shape.key, "forme");
+  assert.equal(shape.prior, "grosse boule");
+  assert.equal(shape.value, "demi-boule");
+  const height = historyLine(
+    { what: "height", line: "height", prior: null, value: 4, day: "2026-03-04" },
+    t,
+    null,
+  );
+  assert.equal(height.prior, "non relevée");
+  const osm = historyLine({ what: "osm", month: "2019-06" }, t, "rue des Essais");
+  assert.equal(osm.who.text, "OpenStreetMap");
+  assert.equal(osm.plain, "ajoutée, rue des Essais");
+  const undone = historyLine(
+    { what: "direction", line: "direction", value: [0], day: "2026-03-04", status: "undone" },
+    t,
+    null,
+  );
+  assert.equal(undone.undone, true);
+});
+
+test("renamed by someone else (G-Noms c)", () => {
+  const history = [
+    { what: "named", line: "name", prior: "Ancien Nom", value: "Nouveau", by: "ana", on_site: true },
+  ];
+  assert.deepEqual(renamedBy(history, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
+  assert.equal(renamedBy(history, "ana"), null);
+  assert.equal(renamedBy([], null), null);
+});

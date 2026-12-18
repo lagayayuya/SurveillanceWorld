@@ -4,12 +4,12 @@
 // adapter and the hooks only it used. This file goes with the last adapter.
 import type { Account } from "../../account";
 import type { FilterPanel } from "../../filters";
+import type { CameraMap } from "../fiche/hooks.ts";
 import type { Ctx } from "../views.ts";
 
 export type LegacyHooks = {
-  /** A camera's sheet in #sheet (punk), by id: its tile's feature, or a pending add's, waiting
-   * for the map to load it (a link). False when neither is found. */
-  openCamera(id: string): Promise<boolean>;
+  /** The camera's sheet's map side (go/fiche/hooks.ts). */
+  camera: CameraMap;
   /** The account's sheet in #sheet (its sign-in when signed out). */
   account: Account | null;
   /** The filters' machine (#filters): open or closed, told when it closes by itself. */

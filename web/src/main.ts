@@ -13,23 +13,18 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
 import { Protocol } from "pmtiles";
-import { isVisitor, loadSession, onSession, type Session, session } from "./account/session";
+import { loadSession, onSession, session } from "./account/session";
 import type { AreaProps } from "./area";
 import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
 import { DEBUG, debugEvent, debugInit } from "./debug";
-import {
-  estimateParam,
-  FilterPanel,
-  initialEstimate,
-  type Meta,
-  withoutDirection,
-} from "./filters";
+import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./filters";
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
+import type { CameraMap } from "./go/fiche/hooks";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -37,7 +32,6 @@ import { is3d, setMap3d } from "./go/map3d";
 import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
-import { historySlot } from "./history";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
 import { addImages, GO_TAG_PREFIX, KINDS, type Kind, loadStickers, TAG_PREFIX } from "./icons";
@@ -71,15 +65,14 @@ import { isPhone } from "./layout";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { nudge } from "./nudge";
-import { actionSlots, Participation } from "./participate";
+import { Participation } from "./participate";
 import { call } from "./participate/api";
-import { nearestStreet } from "./participate/place";
-import type { Proposal } from "./participate/proposals";
+import { areaCodeAt, nearestStreet } from "./participate/place";
 import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
 import * as registreEntree from "./registre/entree";
-import { type CameraProps, headLine, renderPendingSheet, renderSheet } from "./sheet";
+import { type CameraProps, headLine } from "./sheet";
 import "./style.css";
 import { basemap, basemapLayers } from "./basemap";
 import {
@@ -101,9 +94,6 @@ import {
   writeHash,
   writeParams,
 } from "./url";
-
-// The CNIL signal stays hidden until 20 random cases have been reviewed by hand.
-const CNIL_SIGNAL = import.meta.env.VITE_CNIL_SIGNAL === "true";
 
 const base = window.location.origin;
 // The site's counter of map loads (hit.ts): this page, once it is shown;
@@ -315,8 +305,6 @@ function restyle(): void {
   painted = to;
   addImages(map);
   panel.render();
-  // The open camera sheet's pictogram and ruler are drawn with the colours.
-  if (shown && sheetPanel.state) renderSheet(sheet, shown, sheetOptions());
 }
 followMode(() => restyle());
 // The punk fonts after the first display (theme/fonts.ts).
@@ -708,13 +696,21 @@ const freePadding = (): PaddingOptions => {
   const side = panel.opened ? byId("filters") : cameraList?.opened ? byId("camlist") : null;
   // On a phone: the attribution rides at the bottom: nothing framed goes under it.
   const underAttribution = shell.part("shell.attribution").offsetHeight + 10;
+  // The old sheet (#sheet: the account's screens) or the shell's panel (the camera's sheet, an
+  // area's), whichever covers more.
+  const covers = shell.panelCovers();
   return isPhone()
-    ? { top, bottom: sheetPanel.covered + underAttribution + 16, left: 16, right: 16 }
+    ? {
+        top,
+        bottom: Math.max(sheetPanel.covered, covers.bottom) + underAttribution + 16,
+        left: 16,
+        right: 16,
+      }
     : {
         top,
         bottom: 40,
         left: (side?.getBoundingClientRect().right ?? 0) + 20,
-        right: sheet.getBoundingClientRect().width + 40,
+        right: Math.max(sheet.getBoundingClientRect().width, covers.right) + 40,
       };
 };
 // The level's label goes where it is seen whole (focus.reachLabelPoints): in the part
@@ -835,7 +831,7 @@ function revealNow(): void {
     return;
   }
   revealPending = false;
-  if (!panel.focus || !sheetPanel.state) return;
+  if (!panel.focus) return;
   const pad = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
   const d = nudge(
     map.project(panel.focus.lngLat),
@@ -866,18 +862,8 @@ const hideSheet = (reason: string) => {
   debugEvent(`close: ${reason}`);
   sheetPanel.close();
   setFocus(null);
-  pendingShown = null;
-  shownHistory = null;
   shownGap = null;
   stopProbe();
-};
-/** The open camera's history (history.ts, lot U): asked once per opening, kept while the
- * sheet is drawn again (a level, the mode), asked again at the next opening — so that a
- * pseudonym shown or hidden in the account's screen is so the next time the sheet opens. */
-let shownHistory: { id: string; slot: HTMLElement } | null = null;
-const historyOf = (id: string): HTMLElement => {
-  if (shownHistory?.id !== id) shownHistory = { id, slot: historySlot(id) };
-  return shownHistory.slot;
 };
 /** « + Ajouter une caméra » of the « manque » block (gap.ts): the map's own add (« ＋ Ajouter »,
  * participate/index.ts), as a tap on it; none while the add is not offered (signed-out state
@@ -933,7 +919,9 @@ const cameraGap = (id: string, lngLat: [number, number]): HTMLElement => {
   }
   return slot;
 };
-/** Focus a camera feature (from a tap or a ?cam= link) and open its sheet at half height. */
+/** Focus a camera feature (from a tap or a ?cam= link): its field and reach tags, the rest of
+ * the map dimmed; a tap leaves the map where it is unless the panels hide the camera, a link or
+ * the list frame its field. Its sheet is the camera's route's (go/fiche/fiche.ts). */
 const showCamera = (f: MapGeoJSONFeature, how: string) => {
   const lngLat = (f.geometry as Point).coordinates as [number, number];
   const p = f.properties;
@@ -943,33 +931,23 @@ const showCamera = (f: MapGeoJSONFeature, how: string) => {
   setFocus({ id: Number(f.id), n: Number(p.n), lngLat, props });
   if (panel.opened) panel.setOpened(false);
   shown = f.properties as CameraProps;
-  shownHistory = null; // read again at each opening
-  renderSheet(sheet, shown, sheetOptions());
   // A proposed move's field is drawn only while its camera is selected.
   participation?.select(String(p.id));
-  // A tap leaves the map where it is unless the panels hide the camera (revealCamera); a
-  // link or a list frames its field.
-  settle = how === "tap" || how === "click" ? "reveal" : "fit";
   locate.release();
-  sheetPanel.open("half");
-  debugEvent(`sheet open ${String(f.properties.id)} (${sheetPanel.state})`);
+  if (how === "tap" || how === "click") revealCamera();
+  else fitField();
 };
-/** A camera's sheet by id: the map's camera (its tile loaded), else an add no build has
- * applied yet (phase "Ajouter"). False when neither is found. */
+/** A camera's sheet by id: the map's camera (its tile loaded), else the sheet asks the API (a
+ * camera the living layer holds out of the view, an add no build has applied yet). */
 const openById = async (id: string, how: string): Promise<boolean> => {
   const f = live.find(id);
-  if (f) {
-    openCamera(f as MapGeoJSONFeature, how);
-    return true;
-  }
-  const p = await participation?.pending(id);
-  if (!p) return false;
-  routed({ cam: id }, `cam:${id}`, () => openPending(p, how));
+  if (f) openCamera(f as MapGeoJSONFeature, how);
+  else void router.go({ cam: id });
   return true;
 };
 // A tap, the list, the account open a screen through the address (go/router.ts): what was
-// picked is kept here, its legacy adapter (go/legacy/camera.ts) shows it at mount;
-// a link (nothing kept) finds it itself.
+// picked is kept here, the camera's sheet focuses it at mount (cameraMap.focus); a link
+// (nothing kept) finds it itself.
 let picked: { key: string; show: () => void } | null = null;
 const routed = (change: Record<string, string>, key: string, show: () => void) => {
   picked = { key, show };
@@ -989,77 +967,33 @@ const openArea = (code: string, how: string) => {
   debugEvent(`select area ${code} (${how})`);
   void router.go(code.length <= 3 ? { dep: code } : { insee: code });
 };
-/** ?cam=<id> (a link, Back): its sheet once its tile is there; an id the tiles do not have may
- * be an add no build has applied yet (`c` + 12 hex digits), asked at the first settled view.
- * Unknown, or below the street zoom: given up after a few settled views. */
-const showCameraLink = (id: string): Promise<boolean> =>
+/** ?cam=<id> (a link, Back): the camera focused once its tile (or the living layer's camera) is
+ * there; null when the map has none after a few settled views (unknown, out of the view, below
+ * the street zoom: the sheet asks the API). */
+const showCameraLink = (id: string): Promise<MapGeoJSONFeature | null> =>
   new Promise((done) => {
     const tryOpen = () => {
       // A tiles' camera may have moved or gone: the living layer's answer first.
-      const f = live.busy() ? null : live.find(id);
-      if (!f) return false;
-      showCamera(f as MapGeoJSONFeature, "link");
-      return true;
+      const f = live.busy() ? null : (live.find(id) as MapGeoJSONFeature | null);
+      if (f) showCamera(f, "link");
+      return f;
     };
-    if (map.loaded() && tryOpen()) {
-      done(true);
+    const now = map.loaded() ? tryOpen() : null;
+    if (now) {
+      done(now);
       return;
     }
     let tries = 0;
-    let askedPending = false;
-    const onIdle = async () => {
+    const onIdle = () => {
       const gone = router.route?.params.cam !== id;
-      if (gone || tryOpen()) {
+      const f = gone ? null : tryOpen();
+      if (gone || f || ++tries >= 8) {
         map.off("idle", onIdle);
-        done(!gone);
-        return;
-      }
-      if (/^c[0-9a-f]{12}$/.test(id) && !askedPending) {
-        askedPending = true;
-        const p = await participation?.pending(id);
-        if (p) {
-          map.off("idle", onIdle);
-          openPending(p, "link");
-          done(true);
-          return;
-        }
-      }
-      if (++tries >= 8) {
-        map.off("idle", onIdle);
-        done(false);
+        done(f);
       }
     };
     map.on("idle", onIdle);
   });
-/** The sheet of a pending add: its pale pictogram framed, its proposal and field. */
-let pendingShown: string | null = null;
-const openPending = (p: Proposal, how: string) => {
-  if (!participation) return;
-  debugEvent(`select pending ${p.c} (${how})`);
-  pendingShown = p.c;
-  setFocus(null);
-  shown = null;
-  if (panel.opened) panel.setOpened(false);
-  renderPendingSheet(sheet, {
-    onClose: () => closeSheet("close button"),
-    onGrab: () => sheetPanel.step(),
-    actions: participation.pendingActions(p),
-    status: p.s,
-  });
-  participation.select(p.c);
-  sheetPanel.open("half");
-  locate.release();
-  // In the middle of the part the panels leave free, by an offset: an easeTo's `padding`
-  // stays on the map (MapLibre setPadding), and every later framing subtracted it again — on
-  // a phone, more than the screen's height, so that a commune tapped next stayed under its
-  // sheet (MapLibre gives up a fit that has no room).
-  const free = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
-  map.easeTo({
-    center: p.at,
-    zoom: Math.max(map.getZoom(), 18),
-    offset: [(free.left - free.right) / 2, (free.top - free.bottom) / 2],
-  });
-};
 // A tap selects the camera under it, or closes the sheet on empty map. Touch taps are
 // recognised from pointer events on the map: on an iPhone, map taps often gave no
 // "click" at all (?debug=1 journal: touchstart, then nothing), while pointer events
@@ -1259,89 +1193,32 @@ void land()?.then((l) => {
     void router.go({ compte: "connexion" }, { replace: true });
 });
 // The sheet shows the chosen estimate and the camera's reaches read from its bands.
-const sheetOptions = () => {
-  // The sheet reads the participation's parts in its own order (chips.ts).
-  const slots = actionSlots();
-  const target =
-    participation && shown && panel.focus
-      ? {
-          id: String(shown.id),
-          fid: panel.focus.id,
-          lngLat: panel.focus.lngLat,
-          mg: String(shown.mg ?? "unknown"),
-          k: String(shown.k ?? "unknown"),
-          kc: Number(shown.kc ?? 0),
-          o: String(shown.o ?? "unk"),
-          d: Number(shown.d ?? -1),
-          hc: Number(shown.hc ?? 0),
-          t: shown.t === undefined ? undefined : String(shown.t),
-          ok: shown.ok === undefined ? undefined : String(shown.ok),
-          opName: shown.op === undefined ? undefined : meta.operators[Number(shown.op)],
-          label: headLine(shown),
-          check: Number(shown.pv) === 1 || Number(shown.ib) === 1,
-        }
-      : undefined;
-  return {
-    cnil: CNIL_SIGNAL,
-    onClose: () => closeSheet("close button"),
-    shareUrl: () => {
-      if (!shown || !panel.focus) return "";
-      const [lng, lat] = panel.focus.lngLat;
-      const param = estimateParam(meta, panel.mode.est);
-      const est = param ? `&est=${param}` : "";
-      const cam = encodeURIComponent(String(shown.id));
-      return `${window.location.origin}/?cam=${cam}${est}#18.00/${lat.toFixed(6)}/${lng.toFixed(6)}`;
-    },
-    onGrab: () => sheetPanel.step(),
-    onBack: () => {
-      debugEvent("back to the camera (sheet)");
-      fitField();
-    },
-    estimates: meta.estimates,
-    shown: meta.shown_estimates,
-    est: panel.mode.est,
-    reach: panel.focus ? cameraReaches(map, panel.focus.id, meta.estimates.length) : [],
-    noDirection: shown ? withoutDirection(meta, shown) : false,
-    ptzFov: meta.ptz_hfov_p50,
-    heights: meta.participation?.questions?.height_m ?? {},
-    operatorName: shown?.op === undefined ? undefined : meta.operators[Number(shown.op)],
-    level: panel.level,
-    onLevel: (lv: 1 | 2 | 3) => panel.setLevel(lv),
-    actions:
-      participation && target && !participation.hidden
-        ? participation.actions(target, slots)
-        : undefined,
-    slots,
-    // Signed out, or contributions closed: « Corriger sur OpenStreetMap » is the way.
-    visitor: isVisitor() || !site.contributions,
-    // The facts the sheet marks « ? » (chips.ts): « Modifier »'s assumed lines.
-    answerable: target ? (participation?.answerable(target) ?? []) : [],
-    history: shown ? historyOf(String(shown.id)) : undefined,
-    // « Combien en manque-t-il ? »: the register's figures, with the index only (index-flag.ts).
-    gap:
-      SITE_INDEX && shown && panel.focus
-        ? cameraGap(String(shown.id), panel.focus.lngLat)
-        : undefined,
-  };
-};
-// Signed in or out (account/session.ts; at start, the answer may come after a ?cam= link
-// opened the sheet): the open camera sheet's participation follows, drawn again in place.
-let sessionSeen: Session["state"] | null = null;
-onSession((s) => {
-  const changed = sessionSeen !== null && s.state !== sessionSeen;
-  sessionSeen = s.state;
-  if (changed && shown && sheetPanel.state && !moving()) renderSheet(sheet, shown, sheetOptions());
-});
-// The sheet speaks of the chosen estimate: redraw it, keep its position, refit.
+/** The focused camera as the old editor takes it (participate/modify.ts start). */
+const editTarget = () =>
+  shown && panel.focus
+    ? {
+        id: String(shown.id),
+        fid: panel.focus.id,
+        lngLat: panel.focus.lngLat,
+        mg: String(shown.mg ?? "unknown"),
+        k: String(shown.k ?? "unknown"),
+        kc: Number(shown.kc ?? 0),
+        o: String(shown.o ?? "unk"),
+        d: Number(shown.d ?? -1),
+        hc: Number(shown.hc ?? 0),
+        t: shown.t === undefined ? undefined : String(shown.t),
+        ok: shown.ok === undefined ? undefined : String(shown.ok),
+        opName: shown.op === undefined ? undefined : meta.operators[Number(shown.op)],
+        label: headLine(shown),
+        check: Number(shown.pv) === 1 || Number(shown.ib) === 1,
+      }
+    : null;
+// The legend and the framing speak of the chosen estimate: the screens told, the focused
+// camera's field framed again.
 panel.onEstimate = () => {
   shell.update();
   for (const l of estimateListeners) l();
-  if (!shown || !sheetPanel.state) return;
-  renderSheet(sheet, shown, sheetOptions());
-  // place() refits on the new estimate's field (half height on a phone, always on a wide
-  // screen).
-  settle = "fit";
-  sheetPanel.place(sheetPanel.state);
+  if (shown && panel.focus) fitField();
 };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
@@ -1423,17 +1300,48 @@ window.__palette = palette;
 const estimateListeners = new Set<() => void>();
 const sheetShows = (): string | null => {
   if (sheet.hidden) return null;
-  if (shown) return String(shown.id);
   if (sheet.querySelector("[data-account]")) return "account";
-  return pendingShown;
+  return null;
 };
-const legacy: LegacyHooks = {
-  openCamera: async (id) => {
+/** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the old editor. */
+const cameraMap: CameraMap = {
+  focus: async (id) => {
     const show = takePicked(`cam:${id}`);
     if (!show) return showCameraLink(id);
     show();
+    return live.find(id);
+  },
+  blur: (id) => {
+    // After the next screen's mount (a tap from one camera to another keeps the focus).
+    setTimeout(() => {
+      if (router.route?.name === "camera" || !shown || String(shown.id) !== id) return;
+      participation?.select(null);
+      setFocus(null);
+      shown = null;
+      shownGap = null;
+      stopProbe();
+    }, 0);
+  },
+  fit: () => fitField(),
+  reaches: () => (panel.focus ? cameraReaches(map, panel.focus.id, meta.estimates.length) : []),
+  noDirection: () => (shown ? withoutDirection(meta, shown) : false),
+  street: (at) =>
+    nearestStreet(map.querySourceFeatures("protomaps", { sourceLayer: "roads" }), at) ?? null,
+  communeAt: (at) =>
+    areaCodeAt(map.querySourceFeatures("admin", { sourceLayer: "communes" }), at) ?? null,
+  gap: (id, at) => (SITE_INDEX ? cameraGap(id, at) : null),
+  queue: () => participation?.queue ?? null,
+  edit: (id) => {
+    const target = editTarget();
+    if (!participation?.modify || !target || target.id !== id) return false;
+    closeSheet("modify");
+    participation.modify.start(target);
     return true;
   },
+  busy: () => moving(),
+};
+const legacy: LegacyHooks = {
+  camera: cameraMap,
   account,
   filters: panel,
   // After the next screen's mount (a tap from one camera to another keeps the sheet open).

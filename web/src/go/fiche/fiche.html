@@ -1,0 +1,34 @@
+<div class="go-fiche" data-go="fiche">
+<sc-if value="{{gone}}"><p class="gone9" role="status" data-go="fiche.gone">{{gone}}</p></sc-if>
+<sc-if value="{{shown}}">
+<div class="gtop">
+<svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="fiche.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
+<span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="116"></span>
+<p class="gnum" data-go="fiche.count"><b>{{n}}</b> {{t.of6}}</p>
+</div>
+<sc-if value="{{renamed}}"><p class="rn9" data-go="fiche.renamed"><s>{{renamed.prior}}</s><span>{{renamed.text}}</span></p></sc-if>
+<h2 class="gname" data-go="fiche.name">{{name}}</h2>
+<p class="grr" aria-label="{{rar.label}}" data-go="fiche.rarity"><span class="rr" aria-hidden="true"><sc-for list="{{rar.diamonds}}" as="d"><i class="{{d.cls}}"></i></sc-for></span><span class="{{rar.wordCls}}">{{rar.word}}</span><span class="m">{{rar.mult}}</span></p>
+<div class="gtab" role="tablist" aria-label="{{t.tabs}}">
+<button type="button" role="tab" id="{{ids.tab1}}" aria-controls="{{ids.body}}" aria-selected="{{onMain}}" class="{{mainCls}}" onclick="{{pickMain}}" data-go="fiche.tab-main">{{t.tabMain}}</button>
+<button type="button" role="tab" id="{{ids.tab2}}" aria-controls="{{ids.body}}" aria-selected="{{onHistory}}" class="{{historyCls}}" onclick="{{pickHistory}}" data-go="fiche.tab-history">{{t.tabHistory}}<sc-if value="{{historyCount}}"><span>{{historyCount}}</span></sc-if></button>
+</div>
+<sc-if value="{{pending}}"><div class="gpd" data-go="fiche.pending"><span class="gpw">{{t.pendingTitle}}<details class="i"><summary aria-label="{{t.pendingWhyLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.pendingWhy}}</div></details></span><span class="gpa"><a href="#" onclick="{{pendingModify}}" data-go="fiche.pending-modify">{{t.pendingModify}}</a><sc-if value="{{pending.undo}}"><a href="#" onclick="{{pendingUndo}}" data-go="fiche.pending-undo">{{t.pendingUndo}}</a></sc-if></span></div></sc-if>
+<div class="gbody" role="tabpanel" id="{{ids.body}}" aria-labelledby="{{tabId}}">
+<div class="go-fiche-main" hidden="{{onHistory}}">
+<div class="g3 fx3" data-go="fiche.figures">
+<div><b data-go="fiche.address">{{fig.address}}</b><span>{{t.address}}</span></div>
+<div><b data-go="fiche.modified">{{fig.modified}}</b><span>{{t.modified}}</span></div>
+<div><b data-go="fiche.origin">{{fig.origin}}</b><span>{{t.origin}}</span></div>
+</div>
+<ul class="gl2" data-go="fiche.lines"><sc-for list="{{rows}}" as="r"><li data-go="fiche.line" data-line="{{r.info}}"><a href="#" aria-label="{{r.label}}" onclick="{{r.edit}}" class="{{r.cls}}" data-go="fiche.edit"><svg class="{{r.iconCls}}" viewBox="0 0 40 40" aria-hidden="true"><sc-for list="{{r.icon}}" as="e"><sc-if value="{{e.path}}"><path class="{{e.cls}}" d="{{e.path}}"></path></sc-if><sc-if value="{{e.r}}"><circle class="{{e.cls}}" cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}"></circle></sc-if><sc-if value="{{e.text}}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="middle">{{e.text}}</text></sc-if></sc-for></svg><span class="k">{{r.key}}</span><span class="{{r.vCls}}">{{r.value}}<sc-if value="{{r.small}}"><small>{{r.small}}</small></sc-if></span><span class="pt" data-go="fiche.points">{{r.points}}</span><span class="pc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z" stroke-linejoin="round"></path><path d="M9.4 3.9l2.7 2.7"></path></svg></span></a><div class="go-fiche-slot" data-dc-keep="" data-go="fiche.slot" data-slot="{{r.info}}"></div></li></sc-for></ul>
+<div class="go-registre" data-ui="punk" data-dc-keep="" data-go="fiche.registre" hidden="{{noGap}}"></div>
+</div>
+<div class="go-fiche-history" hidden="{{onMain}}" data-go="fiche.history">
+<sc-if value="{{hist.people}}"><div class="hp" data-go="fiche.participants"><b>{{t.participants}}</b><sc-for list="{{hist.signed}}" as="p"><span class="who9">{{p}}</span></sc-for><sc-if value="{{hist.anonymous}}"><i class="o9">{{hist.anonymous}}</i></sc-if><sc-if value="{{hist.osm}}"><i class="o9">{{t.osm}}</i></sc-if></div></sc-if>
+<sc-if value="{{hist.some}}"><ol class="hl"><sc-for list="{{hist.rows}}" as="h"><li class="{{h.cls}}" data-go="fiche.history-row"><span class="d">{{h.day}}</span><span class="w"><sc-if value="{{h.who.signed}}"><span class="who9">{{h.who.text}}</span></sc-if><sc-if value="{{h.who.plain}}"><i>{{h.who.text}}</i></sc-if> · <sc-if value="{{h.key}}"><span class="k">{{h.key}}</span></sc-if><sc-if value="{{h.prior}}"><s>{{h.prior}}</s> → </sc-if>{{h.value}}{{h.plain}}</span></li></sc-for></ol></sc-if>
+<sc-if value="{{hist.none}}"><p class="tgp9">{{hist.empty}}</p></sc-if>
+</div>
+</div>
+</sc-if>
+</div>

@@ -138,6 +138,7 @@ export class Queue {
   private willPublish = new Set<string>();
   /** Told of each uuid added to willPublish (the points' scene, score.ts). */
   private publishWatchers = new Set<(uuid: string) => void>();
+  private sentWatchers = new Set<(uuid: string, body: Contribution, answer: unknown) => void>();
   /** Contributions the API answered `osm: "kept"`: her choice is on, but a rule keeps them
    * on Surveillance World (`osm_reason`: multidome_count_unknown, « Multi-boules » without
    * its number), since the page loaded. */
@@ -279,6 +280,14 @@ export class Queue {
     return () => this.keptWatchers.delete(watch);
   }
 
+  /** `watch` told of each contribution the API took, with its answer (the camera's sheet reads
+   * its `game`: the points of the after-send, go/fiche/aftersend.ts); the returned function
+   * stops it. */
+  onSent(watch: (uuid: string, body: Contribution, answer: unknown) => void): () => void {
+    this.sentWatchers.add(watch);
+    return () => this.sentWatchers.delete(watch);
+  }
+
   /** `watch` told of each contribution the API says will be published on OSM from now on;
    * the returned function stops it. */
   onPublishes(watch: (uuid: string) => void): () => void {
@@ -352,6 +361,7 @@ export class Queue {
             uuid: item.uuid,
           },
         );
+        for (const w of this.sentWatchers) w(item.uuid, item.body, answer);
         if (answer?.osm === "will_publish") {
           this.willPublish.add(item.uuid);
           for (const w of this.publishWatchers) w(item.uuid);

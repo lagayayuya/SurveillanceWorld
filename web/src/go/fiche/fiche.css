@@ -1,0 +1,713 @@
+/* The camera's sheet (G-Fiche, G-Fiche-histo, G-Fiche-rare, G-Ajoutee, G-Noms c): the boards'
+   own rules, their cascade resolved, colours as tokens, under the view's scope (.go-fiche; the
+   panel's foot .go-fiche-foot; the legend box .go-fiche-legend; the map's after-send .go-sent).
+   The kit's selectors (.g3, .g3.fx3, .gtab button, .rr, .hl li, .bk, .ls…) are not repeated.
+   Phone rules at the end, in the site's phone query. */
+
+/* --- the head: gauge, sticker, count, name, rarity, tabs --------------------------------- */
+:where(.go) .go-fiche .gtop {
+  position: relative;
+  height: 150px;
+  margin: 2px 24px 0;
+}
+:where(.go) .go-fiche .gtop svg.seg6 {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+}
+:where(.go) .go-fiche .seg6 path {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 6;
+}
+:where(.go) .go-fiche .seg6 path.on {
+  stroke: var(--cam);
+}
+/* The editor's lot: a line being answered (G-Modifier .seg6 path.pd). */
+:where(.go) .go-fiche .seg6 path.pd {
+  stroke: var(--cam);
+  stroke-opacity: 0.5;
+  stroke-dasharray: 3 3;
+}
+:where(.go) .go-fiche .gtop .gs {
+  position: absolute;
+  left: 50%;
+  top: 36px;
+  transform: translateX(-50%);
+  line-height: 0;
+}
+:where(.go) .go-fiche .gnum {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  text-align: center;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .gnum b {
+  font-weight: 400;
+  color: var(--cam);
+}
+:where(.go) .go-fiche .gname {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 4px 24px 0;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+  text-align: center;
+}
+:where(.go) .go-fiche .grr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 24px 0;
+  min-height: 28px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-fiche .grr .m {
+  color: var(--cam);
+  font-size: 20px;
+}
+:where(.go) .go-fiche .grr .k0 {
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .gtab {
+  display: flex;
+  margin: 12px 24px 0;
+  border: 1px solid var(--action);
+}
+:where(.go) .go-fiche .gtab button span {
+  opacity: 0.7;
+  margin-left: 6px;
+}
+
+/* G-Noms c: renamed by someone else — the old name struck, who and how. */
+:where(.go) .go-fiche .rn9 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 24px 0;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+}
+:where(.go) .go-fiche .rn9 s {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  text-decoration-thickness: 1px;
+}
+
+/* G-Ajoutee: « en attente de confirmation (i) · modifier · annuler ». */
+:where(.go) .go-fiche .gpd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 24px 0;
+  padding: 9px 12px;
+  border: 1px dashed var(--cam);
+  font-size: 12px;
+  color: var(--text);
+}
+:where(.go) .go-fiche .gpd .gpa {
+  display: flex;
+  gap: 14px;
+  flex: 0 0 auto;
+}
+:where(.go) .go-fiche .gpd .gpw {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+:where(.go) .go-fiche details.i {
+  display: inline-block;
+  position: relative;
+  text-transform: none;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+/* --- the body: the fixed row, the six lines ---------------------------------------------- */
+:where(.go) .go-fiche .gbody {
+  flex: 1 1 0%;
+  padding: 0 24px 16px;
+}
+:where(.go) .go-fiche .g3.fx3 {
+  margin: 14px 0 0;
+  padding: 12px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:where(.go) .go-fiche .g3 b {
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.go) .go-fiche .g3.fx3 b,
+:where(.go) .go-fiche .g3.fx3 > div:first-child b {
+  font-size: 20px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+:where(.go) .go-fiche .gl2 {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+:where(.go) .go-fiche .gl2 > li > a {
+  display: grid;
+  grid-template-columns: 30px 120px minmax(0, 1fr) 34px 18px;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding-left: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+}
+:where(.go) .go-fiche .gl2 > li > a:hover {
+  background: var(--hover);
+}
+:where(.go) .go-fiche .gl2 > li > a:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+:where(.go) .go-fiche .g7,
+:where(.go) .go-fiche-foot .g7 {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  justify-self: center;
+}
+:where(.go) .go-fiche .g7.ok {
+  stroke: var(--cam);
+}
+:where(.go) .go-fiche .g7 .th {
+  stroke: var(--icon-2);
+  stroke-width: 1.2;
+}
+:where(.go) .go-fiche .g7 .da {
+  stroke-dasharray: 3 3;
+  stroke: var(--text-2);
+}
+:where(.go) .go-fiche .g7 .fl {
+  fill: var(--text);
+}
+:where(.go) .go-fiche .g7 text {
+  fill: var(--text-2);
+  stroke: none;
+  font: 400 15px var(--font-svg);
+}
+:where(.go) .go-fiche .gl2 .k {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .gl2 .v {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+:where(.go) .go-fiche .gl2 .v small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .gl2 .v.no {
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .gl2 .pt {
+  font: 400 15px / 1 var(--font-display);
+  color: var(--text-2);
+  text-align: right;
+}
+:where(.go) .go-fiche .gl2 .pc {
+  color: var(--action);
+}
+:where(.go) .go-fiche .gl2 .pc svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+}
+:where(.go) .go-fiche .go-fiche-slot:empty {
+  display: none;
+}
+:where(.go) .go-fiche .gone9 {
+  margin: 24px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* --- the history tab (G-Fiche-histo) ----------------------------------------------------- */
+:where(.go) .go-fiche .hp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+:where(.go) .go-fiche .hp b {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .hp .o9 {
+  font-style: normal;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .who9 {
+  color: var(--action);
+}
+:where(.go) .go-fiche .hl {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+:where(.go) .go-fiche .hl li.un9 .w {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+:where(.go) .go-fiche .tgp9 {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* --- the foot: « toujours là ? » --------------------------------------------------------- */
+:where(.go) .go-fiche-foot .gft,
+:where(.go) .go-panel > .go-foot > .gft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px 14px;
+  background: var(--bg);
+}
+:where(.go) .go-panel > .go-foot .gft .g7 {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:where(.go) .go-panel > .go-foot .gft b {
+  flex: 1 1 0%;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+:where(.go) .go-panel > .go-foot .gft .bk {
+  min-height: 44px;
+  padding: 6px 14px;
+}
+:where(.go) .go-panel > .go-foot .gft .bk .pt {
+  margin-left: 6px;
+  font: 400 15px / 1 var(--font-display);
+}
+:where(.go) .go-panel > .go-foot .gft .said9 {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* --- the legend box's body (the shell's .legb) ------------------------------------------ */
+:where(.go) .go-fiche-legend .leg {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+:where(.go) .go-fiche-legend .leg li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.go) .go-fiche-legend .zc {
+  font: 400 13px / 1 var(--font-text);
+  font-style: normal;
+  color: var(--cam);
+}
+:where(.go) .go-fiche-legend .selp2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
+:where(.go) .go-fiche-legend details.i {
+  display: inline-block;
+  position: relative;
+  text-transform: none;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+:where(.go) .go-fiche-legend details.i > summary,
+:where(.go) .go-fiche details.i > summary {
+  list-style: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--action);
+  border-radius: 50%;
+  color: var(--action);
+  font: 700 12px / 1 var(--font-text);
+  cursor: pointer;
+}
+:where(.go) .go-fiche-legend details.i > div,
+:where(.go) .go-fiche details.i > div {
+  position: absolute;
+  right: -10px;
+  top: 28px;
+  z-index: 70;
+  width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--frame);
+  background: var(--field);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+}
+:where(.go) .go-fiche details.i > div {
+  left: -10px;
+  right: auto;
+  width: 280px;
+}
+
+/* --- after the send, on the map (G-Ajoutee .bu7) and by the account (.pb7) ---------------- */
+.go-sent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.go-sent .sk7 {
+  position: absolute;
+  left: -27px;
+  top: -27px;
+  line-height: 0;
+  animation: go-sent-pop 7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.go-sent .vf7 {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  animation: go-sent-lock 7s ease-out both;
+}
+.go-sent .vf7 .c {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 0 solid var(--action);
+}
+.go-sent .vf7 .tl {
+  left: 0;
+  top: 0;
+  border-width: 3px 0 0 3px;
+}
+.go-sent .vf7 .tr {
+  right: 0;
+  top: 0;
+  border-width: 3px 3px 0 0;
+}
+.go-sent .vf7 .bl {
+  left: 0;
+  bottom: 0;
+  border-width: 0 0 3px 3px;
+}
+.go-sent .vf7 .br {
+  right: 0;
+  bottom: 0;
+  border-width: 0 3px 3px 0;
+}
+.go-sent .rg {
+  position: absolute;
+  left: -90px;
+  top: -90px;
+  width: 180px;
+  height: 180px;
+  border: 2px solid var(--cam);
+  border-radius: 50%;
+  opacity: 0;
+  animation: go-sent-ping 7s ease-out both;
+}
+.go-sent .rg.r2 {
+  animation-name: go-sent-ping2;
+}
+.go-sent .lg7 {
+  position: absolute;
+  left: 48px;
+  top: -34px;
+  width: 214px;
+  padding: 8px 10px;
+  border: 1px solid var(--cam);
+  background: var(--surface);
+  font: 400 15px / 1.25 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+  animation: go-sent-box 7s linear both;
+}
+.go-sent .lg7 .h {
+  display: block;
+  margin-bottom: 4px;
+}
+.go-sent .lg7 .l {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: nowrap;
+  padding-left: 4px;
+  animation: go-sent-l1 7s linear both;
+}
+.go-sent .lg7 .l i {
+  font-style: normal;
+  flex: 1 1 0%;
+  overflow: hidden;
+}
+.go-sent .lg7 .l i::after {
+  content: " ......................";
+  color: var(--text-2);
+  letter-spacing: 0.1em;
+}
+.go-sent .lg7 .l b {
+  font-weight: 400;
+}
+.go-sent .lg7 .l2 {
+  animation-name: go-sent-l2;
+}
+.go-sent .lg7 .l3 {
+  animation-name: go-sent-l3;
+}
+.go-sent .lg7 .t {
+  display: block;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--cam-mid);
+  animation: go-sent-tot 7s linear both;
+}
+.go-sent .lg7 .t b {
+  font: 400 40px / 1 var(--font-display);
+  color: var(--cam);
+  margin-right: 6px;
+}
+.go-sent-pill {
+  position: fixed;
+  z-index: 120;
+  transform: translateX(-100%);
+  padding: 0 4px;
+  background: var(--cam);
+  color: var(--on-cam);
+  font: 400 15px / 17px var(--font-display);
+  pointer-events: none;
+  animation: go-sent-bdg 7s linear both;
+}
+@keyframes go-sent-lock {
+  0% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  14%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes go-sent-pop {
+  0%,
+  8% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  16%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes go-sent-ping {
+  0%,
+  12% {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.9;
+  }
+  34%,
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes go-sent-ping2 {
+  0%,
+  20% {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.7;
+  }
+  44%,
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes go-sent-box {
+  0%,
+  15% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  19%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes go-sent-l1 {
+  0%,
+  20% {
+    opacity: 0;
+  }
+  23%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes go-sent-l2 {
+  0%,
+  27% {
+    opacity: 0;
+  }
+  30%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes go-sent-l3 {
+  0%,
+  34% {
+    opacity: 0;
+  }
+  37%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes go-sent-tot {
+  0%,
+  43% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  47%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes go-sent-bdg {
+  0%,
+  52% {
+    opacity: 0;
+    transform: translate(-100%, 8px);
+  }
+  57%,
+  100% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+}
+
+/* --- a phone: the sheet holds the panel, 16 px margins, the name at 26 px --------------- */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-fiche .gtop,
+  .go .go-fiche .grr,
+  .go .go-fiche .gpd,
+  .go .go-fiche .rn9 {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+  .go .go-fiche .gname {
+    font-size: 26px;
+    margin: 8px 16px 0;
+  }
+  .go .go-fiche .gtab {
+    margin: 12px 16px 0;
+  }
+  .go .go-fiche .gbody {
+    padding: 0 16px 20px;
+  }
+  .go .go-fiche .gl2 > li > a {
+    grid-template-columns: 30px 100px minmax(0, 1fr) 32px 16px;
+    gap: 8px;
+  }
+  .go .go-panel > .go-foot .gft {
+    padding: 12px 16px 16px;
+  }
+  .go-fiche-legend details.i > summary,
+  .go-fiche details.i > summary {
+    position: relative;
+  }
+  /* The box under the camera on a phone, the map kept whole (G-Ajoutee-tel). */
+  .go-sent .lg7 {
+    left: -107px;
+    top: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .go-sent *,
+  .go-sent-pill {
+    animation: none;
+  }
+  .go-sent .rg {
+    display: none;
+  }
+  :where(.go) .go-fiche * {
+    transition: none;
+  }
+}

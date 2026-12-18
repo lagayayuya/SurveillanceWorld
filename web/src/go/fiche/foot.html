@@ -1,0 +1,6 @@
+<div class="gft" role="group" aria-label="{{t.group}}" data-go="fiche.still">
+<svg class="g7" viewBox="0 0 40 40" aria-hidden="true"><sc-for list="{{eye}}" as="e"><sc-if value="{{e.path}}"><path d="{{e.path}}"></path></sc-if><sc-if value="{{e.r}}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}"></circle></sc-if></sc-for></svg>
+<b>{{t.title}}</b>
+<sc-if value="{{ask}}"><a class="bk pri" href="#" onclick="{{yes}}" data-go="fiche.still-yes">{{t.yes}}<sc-if value="{{points}}"><span class="pt">{{points}}</span></sc-if></a><a class="bk" href="#" onclick="{{no}}" data-go="fiche.still-no">{{t.no}}</a></sc-if>
+<sc-if value="{{said}}"><span class="said9" role="status" data-go="fiche.still-said">{{said}}<sc-if value="{{undo}}"> <a href="#" onclick="{{undo}}" data-go="fiche.still-undo">{{t.undo}}</a></sc-if></span></sc-if>
+</div>

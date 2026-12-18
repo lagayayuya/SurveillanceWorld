@@ -350,6 +350,14 @@ export class Shell {
       was.opener.focus({ preventScroll: true });
   }
 
+  /** What the open panel hides of the map (main.ts freePadding): its width at the right on a
+   * wide screen, its sheet's height at the bottom on a phone; zero when closed. */
+  panelCovers(): { right: number; bottom: number } {
+    if (!this.open.has("panel")) return { right: 0, bottom: 0 };
+    if (isPhone()) return { right: 0, bottom: this.sheet.covered };
+    return { right: this.panel.getBoundingClientRect().width, bottom: 0 };
+  }
+
   /** Is a host of the shell open? (main.ts: Escape and a tap on the map act on it first). */
   isOpen(kind?: HostKind): boolean {
     return kind ? this.open.has(kind) : PANEL_KINDS.some((k) => this.open.has(k));

@@ -55,8 +55,8 @@
 // preview's « détecte », thin and dotted, over a very light fill, under the streets and
 // their names too (the author's point 4 of the return on Temps 1).
 import type { GeoJSONSource, LayerSpecification, Map as MlMap } from "maplibre-gl";
-import { motion } from "../cannon";
 import { debugEvent } from "../debug";
+import { collectSent } from "../go/fiche/aftersend";
 import { t } from "../i18n";
 import { cameraCanvas, KINDS, type Kind } from "../icons";
 import { isPhone } from "../layout";
@@ -80,7 +80,6 @@ import {
   tidy,
 } from "./questions";
 import { addedId, type Contribution, type Queue, today } from "./queue";
-import { cubicBezier, LAND, Score, type Ticket } from "./score";
 import { type Height, type Shape, TILTS, type Tilt } from "./shapes";
 import { dimAround, paddingFollower, slideMode } from "./slide";
 
@@ -233,8 +232,6 @@ export class ModifyMode {
   private query = "";
   private timer = 0;
   private inflight: AbortController | null = null;
-  /** 8a: the points scored at the send, until put away. */
-  private scene: Score | null = null;
   /** The field the send gives, as last drawn (the send turns it on the map). */
   private field: GeoJSON.FeatureCollection = EMPTY;
   /** The possible field: the last preview without a direction, its « détecte » only. */
@@ -1953,182 +1950,19 @@ export class ModifyMode {
     this.scored(items);
   }
 
-  /** 8a: the sheet slides down out of the way (400 ms, at once under reduced motion), the
-   * field turns on the map from the camera's direction to the one sent, and a ticket per
-   * piece sent falls with the points the server gives (score.ts). It stays until a touch
-   * or a move on the map, or Escape: then the editor closes as « Terminer » did (the
-   * old « done » view and its thanks paper are gone). */
+  /** 2.12 (G-Ajoutee, go/fiche/aftersend.ts): the editor closes, the camera's sheet opens and
+   * plays the send's points on the map once the API has answered each piece. */
   private scored(items: { uuid: string; body: Contribution }[]): void {
-    this.leaveMapView();
-    this.set("edit-possible", EMPTY);
-    this.view = "sent";
-    this.panel.dataset.view = "sent";
-    document.body.dataset.editView = "sent";
-    this.panel.inert = true;
-    this.panel.classList.add("sent");
-    // Hidden once slid away, unless the scene was put away and another edit opened the
-    // panel meanwhile (it is then no longer « sent »).
-    const panel = this.panel;
-    window.setTimeout(
-      () => {
-        if (this.active && panel.dataset.view === "sent") panel.hidden = true;
-      },
-      motion() ? LAND : 0,
+    const id = this.cam.id;
+    const added = this.adding !== null;
+    collectSent(
+      this.ctx.queue,
+      items.map((i) => i.uuid),
+      id,
+      added,
     );
-    // The camera and its field in view once the sheet is gone (8a: above the tickets on a
-    // phone, 40 % down; on a wide screen beside their column).
-    this.map.easeTo({
-      center: this.origin(),
-      zoom: SHEET_ZOOM,
-      padding: isPhone()
-        ? { top: 0, bottom: Math.round(window.innerHeight * 0.2), left: 0, right: 0 }
-        : { top: 0, bottom: 0, left: 380, right: 0 },
-      duration: motion() ? LAND : 0,
-    });
-    const offline = !navigator.onLine;
-    const n = this.adding ? this.sent - 1 : this.sent;
-    const key = this.adding ? "modify.add.done" : "modify.done";
-    const c = this.changes;
-    const from = Number(this.props.d ?? -1);
-    if (!this.adding && typeof c.direction === "number" && from >= 0) this.turn(from, c.direction);
-    this.scene = new Score({
-      tickets: items.map((i) => this.ticket(i.uuid, i.body)),
-      queue: this.ctx.queue,
-      offline,
-      thanks: t(offline ? `${key}_offline` : key, { n }),
-      map: this.map,
-      add: this.adding !== null,
-      batch: items.find((i) => i.body.batch)?.body.batch,
-      onEnd: () => this.exit(),
-    });
-  }
-
-  /** What a piece's ticket says (8a: « Direction », « 27° → 300° nord-ouest »). */
-  private ticket(uuid: string, b: Contribution): Ticket {
-    const dunno = t("modify.value.dunno");
-    const field = (f: string) => t(`modify.field.${f}`);
-    switch (b.kind) {
-      case "add":
-        return { uuid, what: t("score.what.add"), value: "" };
-      case "move": {
-        const m = this.changes.move?.m ?? 0;
-        return { uuid, what: field("position"), value: t("score.det.moved", { m: Math.round(m) }) };
-      }
-      case "shape": {
-        if (b.answer === "unknown") return { uuid, what: field("shape"), value: dunno };
-        const shape = t(`modify.shape.${b.answer}`);
-        const value =
-          b.dome_count === undefined
-            ? shape
-            : t("modify.shape.with_count", { shape, n: b.dome_count });
-        return { uuid, what: field("shape"), value };
-      }
-      case "direction": {
-        if (b.direction === undefined)
-          return { uuid, what: field("direction"), value: t("modify.value.not_visible") };
-        const from = Number(this.props.d ?? -1);
-        const dir = t(`modify.compass.${Math.round(b.direction / 45) % 8}`);
-        return !this.adding && from >= 0
-          ? {
-              uuid,
-              what: field("direction"),
-              value: t("score.det.turned", { from: Math.round(from), to: b.direction, dir }),
-            }
-          : { uuid, what: field("direction"), value: this.bearingText(b.direction) };
-      }
-      case "height":
-        return b.answer === "unknown"
-          ? { uuid, what: field("height"), value: dunno }
-          : { uuid, what: field("height"), value: t(`modify.height.${b.answer}`) };
-      case "tilt":
-        return b.answer === "unknown"
-          ? { uuid, what: field("tilt"), value: dunno }
-          : { uuid, what: field("tilt"), value: t(`chip.value.tilt.${b.answer}`) };
-      default:
-        return b.answer === "unknown"
-          ? { uuid, what: field("operator"), value: dunno }
-          : {
-              uuid,
-              what: field("operator"),
-              // A proposed name shows nowhere before review, not on the ticket either.
-              value:
-                b.operator_name ??
-                (b.operator_proposed
-                  ? t("modify.operator.ticket_proposed", { cls: t(`modify.operator.${b.answer}`) })
-                  : t(`modify.operator.${b.answer}`)),
-            };
-    }
-  }
-
-  /** 8a: the field the send gives drawn first towards the camera's direction, then turned
-   * to the new one once the sheet is gone (700 ms on 8a's spring), its bearing on the
-   * yellow tag beside it; at once under reduced motion. What review has not accepted yet
-   * stays on the map only while the tickets are shown (the author's request of 2026-10-11). */
-  private turn(from: number, to: number): void {
-    const d = ((to - from + 540) % 360) - 180;
-    const field = this.field;
-    if (!d || !field.features.length) return;
-    const o = this.origin();
-    const k = Math.cos((o[1] * Math.PI) / 180);
-    const turned = (deg: number): GeoJSON.FeatureCollection => {
-      const r = (deg * Math.PI) / 180;
-      const [cos, sin] = [Math.cos(r), Math.sin(r)];
-      const at = ([lng, lat]: number[]) => {
-        const x = (lng - o[0]) * k;
-        const y = lat - o[1];
-        return [o[0] + (x * cos + y * sin) / k, o[1] - x * sin + y * cos];
-      };
-      const walk = (c: unknown): unknown =>
-        typeof (c as number[])[0] === "number" ? at(c as number[]) : (c as unknown[]).map(walk);
-      return {
-        type: "FeatureCollection",
-        features: field.features.map((f) => ({
-          ...f,
-          geometry: {
-            ...f.geometry,
-            coordinates: walk((f.geometry as GeoJSON.Polygon).coordinates),
-          } as GeoJSON.Geometry,
-        })),
-      };
-    };
-    const tag = el("div", "", this.bearingText(Math.round(from)));
-    tag.id = "edit-tag";
-    tag.setAttribute("aria-hidden", "true");
-    overMap(this.map, tag);
-    this.turnTag = tag;
-    const place = (bearing: number) => {
-      const at = along(o, bearing, 22);
-      const left = this.map.project(at).x > mapWidth(this.map) - TAG_ROOM;
-      tag.dataset.side = left ? "left" : "right";
-      placeOnMap(this.map, tag, at, left ? "translateX(-100%)" : "");
-    };
-    // The tag follows the map (its own ease to the camera, then any move until put away).
-    let bearing = from;
-    const follow = () => place(bearing);
-    this.map.on("move", follow);
-    this.unturn = () => this.map.off("move", follow);
-    if (!motion()) {
-      tag.textContent = this.bearingText(to);
-      bearing = to;
-      place(to);
-      return;
-    }
-    this.set("edit-field", turned(-d));
-    place(from);
-    const ease = cubicBezier(0.2, 1.6, 0.4, 1);
-    const start = performance.now() + LAND + 80;
-    const frame = (now: number) => {
-      if (!this.active) return;
-      const p = Math.min(1, Math.max(0, (now - start) / 700));
-      const left = -d * (1 - ease(p));
-      this.set("edit-field", turned(left));
-      // 8a: the tag says the new bearing from 300 ms after the sheet is gone.
-      if (now >= start + 220) tag.textContent = this.bearingText(to);
-      bearing = to + left;
-      place(bearing);
-      if (p < 1) this.raf = requestAnimationFrame(frame);
-    };
-    this.raf = requestAnimationFrame(frame);
+    this.exit(!added);
+    if (added) this.ctx.reopen(id);
   }
 
   // --- leaving ------------------------------------------------------------------------------
@@ -2188,8 +2022,6 @@ export class ModifyMode {
     this.unturn();
     this.turnTag?.remove();
     this.turnTag = null;
-    this.scene?.end();
-    this.scene = null;
     this.leaveMapView();
     this.map.off("move", this.onMove);
     for (const id of this.layerIds()) if (this.map.getLayer(id)) this.map.removeLayer(id);
