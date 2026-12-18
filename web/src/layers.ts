@@ -19,9 +19,14 @@ import type {
   SourceSpecification,
 } from "maplibre-gl";
 import { locale, t } from "./i18n";
-import { MARKS, pictoImage, TAG_PREFIX } from "./icons";
+import { GO_TAG_PREFIX, MARKS, pictoImage, TAG_PREFIX } from "./icons";
 import { PUNK_PORTION_WIDTH, streetWidth } from "./streetwidth";
-import { palette, themeAreaOpacity, waterOverFields } from "./theme";
+import { palette, themeAreaOpacity, ui, waterOverFields } from "./theme";
+
+/** Surveillance Go's map (theme/go/map.css, go/stickers.ts): the layers read the theme in
+ * force when they are built (theme.ts ui()) and draw the boards' map where it differs from
+ * punk's; punk's is unchanged. */
+const go = () => ui() === "go";
 
 // Streets one zoom earlier from a commune's view (user decision 2026-10-23; streets.pmtiles
 // from z11, pipeline tiles.LOW_ZOOMS): the communes fade into them there.
@@ -183,7 +188,9 @@ export function focusedPortionColour(
     a,
     ["case", MERGED, low, high],
     b,
-    palette().fieldDimLine,
+    // Go: the other cameras' streets as the boards draw them (« dans le champ d'une autre »,
+    // the ramp's class 3: --map-level-1).
+    go() ? palette().level[0] : palette().fieldDimLine,
   ] as unknown as ExpressionSpecification;
 }
 
@@ -376,6 +383,27 @@ export function reachLabel(): ExpressionSpecification {
   return ["concat", ...parts] as ExpressionSpecification;
 }
 
+/** Go: the boards' reach tag (« IDENTIFIE 6 M »), its image `go-tag:<level>|<metres>`: the
+ * level's verb and the reach, rounded as reachLabel rounds it (icons.ts draws the two inks). */
+export function goReachLabel(): ExpressionSpecification {
+  const level = [
+    "match",
+    ["get", "lv"],
+    1,
+    t("go.map.level.1"),
+    2,
+    t("go.map.level.2"),
+    t("go.map.level.3"),
+  ];
+  const metres = t("go.map.reach", { m: "{m}" })
+    .split(/(\{m\})/)
+    .filter(Boolean)
+    .map((p) =>
+      p === "{m}" ? ["number-format", ["ceil", ["-", ["get", "r"], 1e-9]], { locale }] : p,
+    );
+  return ["concat", level, "|", ...metres] as unknown as ExpressionSpecification;
+}
+
 /** Opacity of one level of areas: départements fade out over AREA_FADE, communes fade in
  * there and out into the streets over CITY_FADE. */
 function areaOpacity(deps: boolean, max: number): ExpressionSpecification {
@@ -401,15 +429,21 @@ function areaLayers(
 ): LayerSpecification[] {
   const deps = layer === "departements";
   const id = deps ? "deps" : "communes";
+  // Go: the open area in fuchsia, 3.5 px with round ends, on the page's ground, 7 px (the
+  // boards' .selc on .selb); « 0 » hatched, opaque (their hatch0).
+  const [selected, edge] = go()
+    ? [GO_SELECTED, 2 * GO_SELECTED]
+    : [AREA_SELECTED, AREA_SELECTED + 2];
+  const cap = go() ? { "line-cap": "round" } : {};
   // An open département stays outlined over its communes (board 12, « Le Rhône : contour
   // bleu »), from its z8 tiles drawn larger (admin-deps), as far as the communes are drawn.
   const selectedRange = deps
     ? {
         source: "admin-deps",
         maxzoom: CITY_FADE[1],
-        layout: { "line-join": "round", visibility: "none" },
+        layout: { "line-join": "round", ...cap, visibility: "none" },
       }
-    : { layout: { "line-join": "round" } };
+    : { layout: { "line-join": "round", ...cap } };
   const base = {
     source: "admin",
     "source-layer": layer,
@@ -421,7 +455,7 @@ function areaLayers(
       id: `${id}-none`,
       type: "fill",
       filter: areasEmpty(areaCountKey(mode)),
-      paint: { "fill-pattern": "hatch-none", "fill-opacity": areaOpacity(deps, 0.6) },
+      paint: { "fill-pattern": "hatch-none", "fill-opacity": areaOpacity(deps, go() ? 1 : 0.6) },
     },
     {
       ...base,
@@ -456,7 +490,7 @@ function areaLayers(
       filter: ["==", ["get", "c"], ""],
       paint: {
         "line-color": palette().areaSelectedEdge,
-        "line-width": AREA_SELECTED + 2,
+        "line-width": edge,
         "line-opacity": deps ? 1 : areaOpacity(deps, 1),
       },
     },
@@ -469,7 +503,7 @@ function areaLayers(
       filter: ["==", ["get", "c"], ""],
       paint: {
         "line-color": palette().areaSelected,
-        "line-width": AREA_SELECTED,
+        "line-width": selected,
         "line-opacity": deps ? 1 : areaOpacity(deps, 1),
       },
     },
@@ -483,6 +517,8 @@ export const DEP_SELECTED_LAYERS = ["deps-selected-edge", "deps-selected"];
 /** Punk: the areas' border and the open area's outline, in CSS px. */
 const AREA_BORDER = 0.75;
 const AREA_SELECTED = 3;
+/** Go: the open area's outline (the boards' 3.5 px), on twice its width of ground. */
+const GO_SELECTED = 3.5;
 /** The layers outlining the open area (main.ts selectArea sets their filter; the edges are
  * punk's only). */
 export const AREA_SELECTED_LAYERS = [
@@ -700,7 +736,9 @@ export function stacked(
     (l) => l.type !== "symbol" && !lifted.includes(l) && !water.includes(l),
   );
   let below = ours.filter((l) => !ABOVE_LABELS.has(l.id));
-  const zone = water.length ? below.findIndex((l) => l.id === `${FOCUS_ZONE}-1-line`) : -1;
+  // Under the focused camera's zone: before its first layer (punk: `focus-zone-1-line`; go
+  // draws each level's outline above its fill).
+  const zone = water.length ? below.findIndex((l) => l.id.startsWith(`${FOCUS_ZONE}-`)) : -1;
   if (zone >= 0) below = [...below.slice(0, zone), ...water, ...below.slice(zone)];
   const at = lifted.length ? below.findIndex((l) => l.id === "streets") : -1;
   return [
@@ -775,9 +813,12 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
         // -4°, its text in the typewriter face: an image per text (icons.ts putTag). Beside
         // the selected camera's sticker (a tag points one way, so it stays put).
         visibility: "none",
-        "icon-image": ["concat", TAG_PREFIX, reachLabel()],
+        // Go: the boards' tag, square and upright (go/stickers.ts goTag).
+        "icon-image": go()
+          ? ["concat", GO_TAG_PREFIX, goReachLabel()]
+          : ["concat", TAG_PREFIX, reachLabel()],
         "icon-anchor": "left",
-        "icon-rotate": TAG_ROTATE,
+        "icon-rotate": go() ? 0 : TAG_ROTATE,
         "icon-rotation-alignment": "viewport",
         "icon-allow-overlap": true,
       },
@@ -810,7 +851,8 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
         "icon-image": stickerImage(null),
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 1, 20, 1.25],
+        // Go: the boards' 44 px at every zoom (go/stickers.ts MAP_STICKER).
+        "icon-size": go() ? 1 : ["interpolate", ["linear"], ["zoom"], 15, 1, 20, 1.25],
       },
       filter: STANDING,
       paint: { "icon-color": pictoColour(null), ...pictoHalo() },
@@ -830,7 +872,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
         "icon-offset": [1, -1],
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 1, 20, 1.25],
+        "icon-size": go() ? 1 : ["interpolate", ["linear"], ["zoom"], 15, 1, 20, 1.25],
       },
     },
     // --- focus: the selected camera above everything, 1.5 times larger, its white outline
@@ -851,7 +893,8 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
           "-full-big",
         ] as ExpressionSpecification),
         "icon-allow-overlap": true,
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 1.5, 20, 1.875],
+        // Go: the boards' 54 px in its fuchsia frame, drawn in the image (MAP_SELECTED).
+        "icon-size": go() ? 1 : ["interpolate", ["linear"], ["zoom"], 15, 1.5, 20, 1.875],
       },
       paint: {
         "icon-color": pictoColour(null),
@@ -922,7 +965,11 @@ function focusStreets(mode: Mode): LayerSpecification[] {
       minzoom: DETAIL_MIN,
       filter: focusPortionFilter(NO_CAMERA, mode.est),
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": levelColour(), "line-width": punkStreetWidth() },
+      // Go: the camera's own streets in its green, whatever the level (the boards' --mme).
+      paint: {
+        "line-color": go() ? palette().focusStreet : levelColour(),
+        "line-width": punkStreetWidth(),
+      },
     } as LayerSpecification,
   ];
 }
@@ -958,19 +1005,54 @@ function punkFields(mode: Mode): LayerSpecification[] {
       paint: { "fill-opacity": 0 },
     } as LayerSpecification,
     ...FIELD_LEVELS.flatMap((lv) => [
-      fieldLine(lv, `field-${lv}-line`, level(lv)),
+      fieldLine(lv, `field-${lv}-line`, level(lv), go() ? GO_FIELD_LINE : FIELD_LINE),
       fieldFill(lv, `field-${lv}`, level(lv)),
     ]),
     ...FIELD_LEVELS.flatMap((lv) => {
       const zone = focusFieldFilter(NO_CAMERA, mode.est, lv);
-      return [
-        fieldLine(lv, `${FOCUS_ZONE}-${lv}-line`, zone),
-        fieldFill(lv, `${FOCUS_ZONE}-${lv}`, zone),
-      ];
+      const line = fieldLine(lv, `${FOCUS_ZONE}-${lv}-line`, zone);
+      const fill = fieldFill(lv, `${FOCUS_ZONE}-${lv}`, zone);
+      return go() ? [fill, goZoneLine(line, lv)] : [line, fill];
     }),
-    fieldLine(DEFAULT_LEVEL, "bands-fan", none, CHOSEN_LINE),
-    fieldFill(DEFAULT_LEVEL, FOCUS_FIELD, none),
+    ...goHidden([
+      fieldLine(DEFAULT_LEVEL, "bands-fan", none, CHOSEN_LINE),
+      fieldFill(DEFAULT_LEVEL, FOCUS_FIELD, none),
+    ]),
   ];
+}
+
+/** Go: the focused camera's zone as the boards draw it, each level's whole outline above its
+ * fill (one camera: nothing adds up), 3.5 px, dotted, dashed, solid (their z1, z2, z3: a dot
+ * every 6 px, dashes of 9 every 6). */
+const GO_ZONE_LINE = 3.5;
+export const GO_ZONE_DASH: Record<Level, number[] | null> = {
+  1: [0, 6 / GO_ZONE_LINE],
+  2: [9 / GO_ZONE_LINE, 6 / GO_ZONE_LINE],
+  3: null,
+};
+function goZoneLine(l: LayerSpecification, lv: Level): LayerSpecification {
+  const dash = GO_ZONE_DASH[lv];
+  const { "line-dasharray": _, ...paint } = (l as { paint: Record<string, unknown> }).paint;
+  return {
+    ...l,
+    paint: {
+      ...paint,
+      "line-width": GO_ZONE_LINE,
+      ...(dash ? { "line-dasharray": ["literal", dash] } : {}),
+    },
+  } as LayerSpecification;
+}
+/** Go: the other fields' outline under their fill, its visible half the boards' 3 px. */
+const GO_FIELD_LINE = 6;
+/** Go: the chosen level drawn again on top (punk) is not drawn: the zone shows its three
+ * levels, as the boards do (filters.ts still sets these layers' filter, pattern and dash). */
+function goHidden(ls: LayerSpecification[]): LayerSpecification[] {
+  if (!go()) return ls;
+  return ls.map((l) => {
+    const paint = (l as { paint: Record<string, unknown> }).paint;
+    const prop = l.type === "line" ? "line-opacity" : "fill-opacity";
+    return { ...l, paint: { ...paint, [prop]: 0 } } as LayerSpecification;
+  });
 }
 
 /** A level's outline: a line centred on the edge, its inner half under the fill. */
@@ -978,7 +1060,7 @@ function fieldLine(
   lv: Level,
   id: string,
   filter: FilterSpecification,
-  width: ExpressionSpecification = FIELD_LINE,
+  width: ExpressionSpecification | number = FIELD_LINE,
 ): LayerSpecification {
   const dash = FIELD_DASH[lv];
   return {

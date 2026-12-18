@@ -6230,5 +6230,9 @@
   "registre.liste.aide.clientes": "Les acheteurs publics distincts qui lui ont attribué au moins un contrat.",
   "registre.liste.aide.departements": "Les départements où elle a au moins un contrat.",
   "registre.liste.aide.cameras": "Les caméras qu'autorise l'arrêté\u00a0; pour des drones ou des caméras-piétons, le nombre d'appareils.",
-  "registre.sommaire.zone_idf": "Île-de-France"
+  "registre.sommaire.zone_idf": "Île-de-France",
+  "go.map.level.1": "détecte",
+  "go.map.level.2": "reconnaît",
+  "go.map.level.3": "identifie",
+  "go.map.reach": "{m} m"
 }
