@@ -566,6 +566,15 @@ def test_the_journal_groups_and_filters_as_the_board(client, cams, pg_dsn):
     assert team_undo["kinds"] == ["shape"] and team_undo["label"]["street"] is not None
 
 
+def test_a_journal_change_says_the_value_it_replaced(client, cams, pg_dsn):
+    """« dôme → fixe »: the prior the lifecycle stored when it published the change."""
+    u = seed(pg_dsn, "shape", cams[0], who="ana", answer="bullet")
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute('UPDATE contributions SET prior = \'{"value": "dome"}\' WHERE uuid = %s', (u,))
+    [e] = [e for e in journal(client)["entries"] if e.get("uuid") == u]
+    assert (e["line"], e["prior"], e["value"]) == ("shape", "dome", "fixed")  # camera:type
+
+
 def test_the_journal_pages_by_whole_days(client, cams, pg_dsn):
     for d in range(5):
         for i in range(suivi.JOURNAL_PAGE // 4):
