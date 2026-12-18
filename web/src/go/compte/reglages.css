@@ -1,0 +1,146 @@
+/* « réglages » (board G-Reglages): its dialog's width and the rows (.rgl), scoped to the
+   account's page (.go-compte, compte.css: .bpo, .bpd, .x, h2, .seg, .bk, details.i). Colours
+   as tokens. */
+:where(.go) .go-compte .bpd.rg {
+  width: 600px;
+  align-items: stretch;
+  text-align: left;
+  padding: 26px 28px 20px;
+}
+:where(.go) .go-compte .bpd.rg h2 {
+  margin: 0 0 14px;
+  font-size: 26px;
+  text-align: left;
+}
+:where(.go) .go-compte .rgl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-compte .rgl > li {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .go-compte .rgl .k {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-compte .rgl .k label {
+  color: inherit;
+}
+:where(.go) .go-compte .rgl .v {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+:where(.go) .go-compte .rgl .seg button {
+  min-height: 36px;
+}
+:where(.go) .go-compte .rgl .nmf {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--frame);
+  border-radius: 0;
+  background: transparent;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  color: var(--text);
+}
+:where(.go) .go-compte .rgl .nmf[aria-invalid="true"] {
+  border-color: var(--danger, var(--action));
+}
+:where(.go) .go-compte .rgl .t {
+  font: 400 13px / 1.3 var(--font-text);
+  color: var(--text);
+}
+:where(.go) .go-compte .rgl .bk {
+  min-height: 40px;
+}
+:where(.go) .go-compte .rgl .bk:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:where(.go) .go-compte .rgl .dz .bk,
+:where(.go) .go-compte .rgl .bk.dz {
+  border-color: var(--text-2);
+  color: var(--text) !important;
+}
+:where(.go) .go-compte .rgl .bk.dz:hover,
+:where(.go) .go-compte .rgl .dz .bk:hover {
+  background: var(--text-2);
+}
+/* A line under its row (what a change gave), and the inline forms (link, delete). */
+:where(.go) .go-compte .rgl > li.ln,
+:where(.go) .go-compte .rgl > li.fm {
+  display: block;
+  min-height: 0;
+  padding: 8px 0 10px;
+}
+:where(.go) .go-compte .rgl > li.ln p,
+:where(.go) .go-compte .rgl .fm .wn,
+:where(.go) .go-compte .rgl .fm .er {
+  margin: 0;
+  font: 400 13px / 1.4 var(--font-text);
+  color: var(--text);
+}
+:where(.go) .go-compte .rgl .fm label {
+  display: block;
+  margin: 8px 0 6px;
+  font: 400 13px / 1.3 var(--font-text);
+  color: var(--text-2);
+}
+:where(.go) .go-compte .rgl .fm .er {
+  margin-top: 8px;
+}
+:where(.go) .go-compte .rgw > .em {
+  margin: 12px 0 0;
+  font: 400 13px / 1.4 var(--font-text);
+  color: var(--text);
+}
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-compte .bpd.rg {
+    width: auto;
+    padding: 18px 16px;
+  }
+  /* The key on the left, its value on the right (the phone board). */
+  .go .go-compte .rgl > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .go .go-compte .rgl .fm .v {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  /* An iPhone zooms into a field under 16 px. */
+  .go .go-compte .rgl .nmf {
+    flex: 0 1 auto;
+    width: 7em;
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .go .go-compte .rgl .fm .nmf {
+    flex: 1 1 100%;
+    width: auto;
+  }
+  .go .go-compte .rgl .bk,
+  .go .go-compte .rgl .seg button {
+    min-height: 44px;
+  }
+}

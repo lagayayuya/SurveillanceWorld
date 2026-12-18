@@ -4,7 +4,7 @@
 // or the page itself (phone), at ?compte=droits and ?compte=badges&badge=<family>, so that
 // Back closes them. One mounted page for the three addresses (update(params)): the figures
 // are asked once (GET /api/me/dashboard). Signed out, the address is the sign-in window's.
-import { loadSession, settled } from "../../account/session";
+import { loadSession, type Me, settled } from "../../account/session";
 import { t } from "../../i18n";
 import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
@@ -31,6 +31,7 @@ import {
   type Todo,
   todoNear,
 } from "./lists.ts";
+import { mountReglages } from "./reglages.ts";
 
 // --- the API's answer (pipeline/lacarte/api/game.py, GET /api/me/dashboard) ---------------
 
@@ -202,7 +203,7 @@ export function inventoryVals(
 
 // --- the view -------------------------------------------------------------------------------
 
-type Dialog = { kind: "droits" } | { kind: "badge"; family: string } | null;
+type Dialog = { kind: "droits" } | { kind: "reglages" } | { kind: "badge"; family: string } | null;
 type State = {
   d: Dashboard | null;
   error: string | null;
@@ -362,6 +363,7 @@ class Compte extends View<Props, State> {
       add: t("go.compte.add"),
       close: t("go.compte.close"),
       droits: { title: t("go.compte.droits.title") },
+      reglagesTitle: t("go.reglages.title"),
       seeDroits: t("go.compte.see_droits"),
       seeBadge: t("go.compte.see_badge"),
       inv: { title: t("go.compte.inv.title"), filter: t("go.compte.inv.filter") },
@@ -403,6 +405,7 @@ class Compte extends View<Props, State> {
       inv: d ? this.inventory(d) : null,
       near: d ? this.nearVals() : null,
       droits: d && dlg?.kind === "droits" ? this.droits(d) : null,
+      reglagesDlg: dlg?.kind === "reglages",
       badge: d && dlg?.kind === "badge" ? this.badge(d, dlg.family) : null,
       closeDlg: () => this.closeDialog(),
       backdrop: (e: { target: unknown; currentTarget: unknown }) => {
@@ -591,6 +594,7 @@ class Compte extends View<Props, State> {
 /** The dialog an address asks for. */
 function dialogOf(params: Params): Dialog {
   if (params.compte === "droits") return { kind: "droits" };
+  if (params.compte === "reglages") return { kind: "reglages" };
   if (params.compte === "badges" && FAMILIES.includes(params.badge ?? ""))
     return { kind: "badge", family: params.badge as string };
   return null;
@@ -606,9 +610,26 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     return { unmount() {} };
   }
   endFirstLoad();
+  // « réglages »: its own view in the dialog's body, mounted while the dialog is open.
+  let settings: { box: Element; unmount(): void } | null = null;
+  const reglages = (root: Element) => {
+    const box = root.querySelector("[data-go='reglages.body']");
+    if (settings && settings.box !== box) {
+      settings.unmount();
+      settings = null;
+    }
+    const me = ctx.session().state === "signed" ? (ctx.session() as { me: Me }).me : null;
+    if (box && !settings && me) {
+      const r = mountReglages(box, ctx, me, () => void m.view.load());
+      settings = { box, unmount: () => r.unmount() };
+    }
+  };
   const m = mountView(host, Compte, { ctx }, template, {
     parts: PARTS,
-    afterRender: (root) => fillShapes(root),
+    afterRender: (root) => {
+      fillShapes(root);
+      reglages(root);
+    },
   });
   const view = m.view;
   view.open(dialogOf(params));
@@ -625,7 +646,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       e.preventDefault();
       view.closeDialog();
     } else if (e.key === "Tab") {
-      const all = [...box.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+      const all = [
+        ...box.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled]), input:not([disabled]), summary",
+        ),
+      ];
       if (!all.length) return;
       const first = all[0];
       const last = all[all.length - 1];
@@ -663,6 +688,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       window.removeEventListener("keydown", keys, true);
       phone.removeEventListener("change", resized);
       stopNear();
+      settings?.unmount();
       m.unmount();
     },
   };

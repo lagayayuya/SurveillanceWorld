@@ -47,8 +47,19 @@ signed-in account's screen is still the punk leaderboard until G-Compte lands.
 `src/go/compte/` (route `compte`, `?compte`, in the shell's page host; hooks
 `data-go="compte.*"`), from GET /api/me/dashboard, asked once per opening. Signed out (or the
 session gone meanwhile: 401) the address is the sign-in window's. The settings
-(`?compte=reglages`) is still the punk sheet until
-G-Reglages lands.
+(`?compte=reglages`) are a dialog over the page (below).
+
+- « réglages » (`src/go/compte/reglages.ts`, its own view in the account page's dialog; hooks
+  `data-go="reglages.*"`): the pseudonym (a field and « modifier »: POST /api/me/settings, a
+  name taken or invalid said under it with the sign-up's sentences; the top bar and the page
+  follow), « compte » public / privé, « signer mes caméras », « au classement » (each choice
+  sent alone, drawn from the answer), « thème » sombre / clair / auto (kept on the device,
+  theme.ts), OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier »
+  with the password asked again), « publication, mot de passe » (the older sheet at
+  `?compte=osm`: the consent to publish on OpenStreetMap and the password's change, until they
+  are drawn), « exporter ↓ » (GET /api/me/export), « se déconnecter », « supprimer » (the
+  password, or the pseudonym retyped for an account without one; the older sheet's sentences).
+  Tab stays in the dialog, Escape and ✕ close it.
 
 - Left column: « mon compte · depuis <mois année> » (the account's `since`), the pseudonym
   drawn big (the boards' pixel title, its hatched shadow; the page's h1, hidden, says « <pseudonyme>,
@@ -303,6 +314,17 @@ the screens behave as before accounts, a send waits in the queue).
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
 | Each column fixed at the board's 900 px (overflow hidden) | each column scrolls | real lists are longer than the board's |
 | The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
+
+### « réglages » (G-Reglages)
+
+| Board | Code | Reason |
+|---|---|---|
+| « animations oui / réduites » | not drawn | no setting holds it yet: the system's reduced motion is followed; a switch that stops nothing would lie |
+| No row for the publication on OpenStreetMap nor the password | « publication, mot de passe · ouvrir → », the older sheet at `?compte=osm` | the consent's sentences are kept as written until drawn in the kit |
+| No way to sign out | « session · se déconnecter » | signing out stays reachable |
+| OpenStreetMap only « compte lié · délier » | « compte non lié · relier » (the password asked in the row); no « délier » without a password | data: an account made with OpenStreetMap would be locked out (API 409) |
+| « supprimer » alone | its confirmation under the row (password, or the pseudonym retyped) | the API asks it; nothing undoes a deletion |
+| The pseudonym a box | a field and « modifier », the answer's line under it | the change is typed; 16 px on a phone |
 
 ### The leaderboard, a profile, the badges' table (G-Classement, G-Profil, G-Badges)
 

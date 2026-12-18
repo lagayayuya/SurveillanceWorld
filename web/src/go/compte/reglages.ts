@@ -1,0 +1,395 @@
+// « réglages » (board G-Reglages), inside the account page's dialog (compte.ts, ?compte=reglages):
+// the pseudonym, public or private, sign my cameras, in the leaderboard (GET and POST
+// /api/me/settings, drawn from the answer, never ahead of it), the theme (theme.ts, kept on
+// the device), the OpenStreetMap link (account/osm.ts: link with the password asked again,
+// unlink), the export (GET /api/me/export), signing out, and deleting the account (POST
+// /api/me/delete: the password, or the pseudonym retyped for an account without one). The
+// publication on OpenStreetMap and the password's change stay on the older sheet
+// (?compte=osm) until they are drawn.
+
+import { startLink, unlink } from "../../account/osm";
+import { loadSession, logout, type Me } from "../../account/session";
+import { t } from "../../i18n";
+import { ApiError } from "../../participate/api";
+import { deleteAccount, EXPORT_FILE, exportData } from "../../profile/api";
+import { forgetVisit } from "../../profile/context";
+import { chooseMode, type ModeChoice, modeChoice } from "../../theme";
+import { type DcEvent, type Mounted as DcMounted, mount as mountView, View } from "../dc.ts";
+import type { Ctx } from "../views.ts";
+import template from "./reglages.html?raw";
+import "./reglages.css";
+
+/** GET /api/me/settings (pipeline/lacarte/api/game.py settings_of). */
+export type Settings = {
+  pseudonym: string;
+  public: boolean;
+  history_pseudonym: boolean;
+  leaderboard: boolean;
+};
+type Flag = "public" | "history_pseudonym" | "leaderboard";
+
+/** What a pseudonym's change gave, as the API says it (game.py: 422, 409). */
+export function nameError(status: number, code: string | null): string {
+  if (status === 422 || code === "pseudonym_invalid") return "account.signup.invalid";
+  if (status === 409) return "account.signup.taken";
+  return "go.reglages.failed";
+}
+
+/** What « supprimer » gave (the older sheet's words, profile/leaderboard.ts). */
+export function deleteError(status: number, code: string | null, byName: boolean): string {
+  if (status === 401) return "board.delete.wrong";
+  if (status === 400 && byName) return "board.delete.pseudonym_wrong";
+  if (status === 409 && code === "last_admin") return "board.delete.last_admin";
+  if (status === 409) return "board.delete.test";
+  return "board.delete.failed";
+}
+
+type Props = { ctx: Ctx; me: Me; changed: () => void };
+type State = {
+  s: Settings | null;
+  loading: boolean;
+  error: string | null;
+  name: string;
+  nameLine: string | null;
+  nameOk: boolean;
+  busy: Flag | null;
+  line: string | null;
+  mode: ModeChoice;
+  osm: boolean;
+  linkOpen: boolean;
+  linkPassword: string;
+  osmLine: string | null;
+  exporting: boolean;
+  exportLine: string | null;
+  delOpen: boolean;
+  delValue: string;
+  delBusy: boolean;
+  delError: string | null;
+};
+
+class Reglages extends View<Props, State> {
+  live = true;
+  constructor(props: Props) {
+    super(props);
+    this.state = {
+      s: null,
+      loading: true,
+      error: null,
+      name: "",
+      nameLine: null,
+      nameOk: false,
+      busy: null,
+      line: null,
+      mode: modeChoice(),
+      osm: props.me.osm === true,
+      linkOpen: false,
+      linkPassword: "",
+      osmLine: null,
+      exporting: false,
+      exportLine: null,
+      delOpen: false,
+      delValue: "",
+      delBusy: false,
+      delError: null,
+    };
+  }
+
+  async load(): Promise<void> {
+    this.setState({ loading: true, error: null });
+    try {
+      const s = await this.props.ctx.call<Settings>("GET", "/api/me/settings");
+      if (this.live) this.setState({ s, name: s.pseudonym, loading: false });
+    } catch (e) {
+      if (!this.live) return;
+      if (e instanceof ApiError && e.status === 401) {
+        void this.props.ctx.go({ compte: "connexion" }, { replace: true });
+        return;
+      }
+      this.setState({ loading: false, error: t("go.reglages.error") });
+    }
+  }
+
+  /** One setting sent; the buttons follow the answer. */
+  private async set(flag: Flag, on: boolean): Promise<void> {
+    if (this.state.busy || this.state.s?.[flag] === on) return;
+    this.setState({ busy: flag, line: null });
+    try {
+      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", { [flag]: on });
+      if (this.live) this.setState({ s, busy: null });
+    } catch {
+      if (this.live) this.setState({ busy: null, line: t("go.reglages.failed") });
+    }
+  }
+
+  private async saveName(): Promise<void> {
+    const s = this.state.s;
+    const name = this.state.name.trim();
+    if (!s || name === s.pseudonym) return;
+    if (!/^[A-Za-z0-9._-]{2,32}$/.test(name)) {
+      this.setState({ nameLine: t("account.signup.invalid"), nameOk: false });
+      return;
+    }
+    try {
+      const next = await this.props.ctx.call<Settings>("POST", "/api/me/settings", {
+        pseudonym: name,
+      });
+      if (!this.live) return;
+      forgetVisit(s.pseudonym);
+      this.setState({
+        s: next,
+        name: next.pseudonym,
+        nameLine: t("go.reglages.saved"),
+        nameOk: true,
+      });
+      // The top bar and the page's big name follow the account's new name.
+      void loadSession();
+      this.props.changed();
+    } catch (err) {
+      if (!this.live) return;
+      const st = err instanceof ApiError ? err.status : 0;
+      const code = err instanceof ApiError ? err.code : null;
+      this.setState({ nameLine: t(nameError(st, code)), nameOk: false });
+    }
+  }
+
+  private async sendLink(): Promise<void> {
+    if (!this.state.linkPassword) {
+      this.setState({ osmLine: t("board.osm.link_empty") });
+      return;
+    }
+    try {
+      const { url } = await startLink(this.state.linkPassword);
+      window.location.assign(url);
+    } catch (err) {
+      const st = err instanceof ApiError ? err.status : 0;
+      this.setState({ osmLine: t(st === 401 ? "board.osm.link_wrong" : "board.osm.link_failed") });
+    }
+  }
+
+  private async unlinkOsm(): Promise<void> {
+    this.setState({ osmLine: null });
+    const r = await unlink();
+    if (!this.live) return;
+    if (r === "ok") {
+      this.props.me.osm = false;
+      this.setState({ osm: false, osmLine: t("board.osm.unlinked") });
+      return;
+    }
+    this.setState({
+      osmLine: t(r === "no_password" ? "board.osm.no_password" : "board.osm.unlink_failed"),
+    });
+  }
+
+  private async exportAll(): Promise<void> {
+    this.setState({ exporting: true, exportLine: null });
+    let file: Blob;
+    try {
+      file = await exportData();
+    } catch (err) {
+      const expired = err instanceof ApiError && err.status === 401;
+      this.setState({
+        exporting: false,
+        exportLine: t(expired ? "board.export.session" : "board.export.failed"),
+      });
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = EXPORT_FILE;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    this.setState({ exporting: false });
+  }
+
+  private async sendDelete(): Promise<void> {
+    const byName = this.props.me.password === false;
+    const value = this.state.delValue;
+    if (!value) {
+      this.setState({
+        delError: t(byName ? "board.delete.pseudonym_empty" : "board.delete.empty"),
+      });
+      return;
+    }
+    this.setState({ delBusy: true, delError: null });
+    try {
+      await deleteAccount(byName ? { pseudonym: value } : { password: value });
+    } catch (err) {
+      const st = err instanceof ApiError ? err.status : 0;
+      const code = err instanceof ApiError ? err.code : null;
+      this.setState({ delBusy: false, delError: t(deleteError(st, code, byName)) });
+      return;
+    }
+    forgetVisit(this.state.s?.pseudonym ?? this.props.me.pseudonym);
+    await logout();
+    void this.props.ctx.go({ compte: null }, { replace: true });
+  }
+
+  renderVals() {
+    const s = this.state;
+    const ctx = this.props.ctx;
+    const me = this.props.me;
+    const flag = (
+      f: Flag,
+      name: string,
+      group: string,
+      words: [string, string],
+      info?: string,
+    ) => ({
+      name: t(name),
+      info: info ? t(`${info}`) : null,
+      infoText: info ? t(`${info}_text`) : null,
+      group: t(group),
+      choices: [true, false].map((on, i) => ({
+        text: t(words[i]),
+        on: s.s?.[f] === on ? "on" : "",
+        pressed: String(s.s?.[f] === on),
+        busy: s.busy === f,
+        pick: () => void this.set(f, on),
+        hook: `reglages.${f}`,
+      })),
+    });
+    const modes: ModeChoice[] = ["sombre", "clair", "auto"];
+    const byName = me.password === false;
+    return {
+      t: {
+        loading: t("go.reglages.loading"),
+        retry: t("go.reglages.retry"),
+        pseudonym: t("go.reglages.pseudonym"),
+        modify: t("go.reglages.modify"),
+        osm: t("go.reglages.osm"),
+        unlink: t("go.reglages.unlink"),
+        link: t("go.reglages.link"),
+        linkPassword: t("board.osm.link_password"),
+        linkSubmit: t("board.osm.link_submit"),
+        more: t("go.reglages.more"),
+        moreLink: t("go.reglages.more_link"),
+        data: t("go.reglages.data"),
+        export: t("go.reglages.export"),
+        session: t("go.reglages.session"),
+        signout: t("go.reglages.signout"),
+        mine: t("go.reglages.mine"),
+        deleteInfo: t("go.reglages.delete_info"),
+        deleteInfoText: t("go.reglages.delete_info_text"),
+        delete: t("go.reglages.delete"),
+        deleteWarn: t("board.delete.warn"),
+        deleteConfirm: t("board.delete.confirm"),
+        deleteCancel: t("board.delete.cancel"),
+      },
+      busy: String(s.loading),
+      loading: s.loading,
+      error: s.error,
+      retry: () => void this.load(),
+      s: s.s,
+      nameBad: s.nameLine !== null && !s.nameOk ? "true" : null,
+      nameLine: s.nameLine,
+      nameCls: s.nameOk ? "ok" : "er",
+      typeName: (e: DcEvent) => this.setState({ name: e.value, nameLine: null }),
+      toggles: [
+        flag(
+          "public",
+          "go.reglages.account",
+          "go.reglages.account_group",
+          ["go.reglages.public", "go.reglages.private"],
+          "go.reglages.account_info",
+        ),
+        flag("history_pseudonym", "go.reglages.sign", "go.reglages.sign_group", [
+          "go.reglages.yes",
+          "go.reglages.no",
+        ]),
+        flag("leaderboard", "go.reglages.board", "go.reglages.board_group", [
+          "go.reglages.yes",
+          "go.reglages.no",
+        ]),
+        {
+          name: t("go.reglages.theme"),
+          info: null,
+          infoText: null,
+          group: t("go.reglages.theme_group"),
+          choices: modes.map((m) => ({
+            text: t(`go.reglages.mode.${m}`),
+            on: s.mode === m ? "on" : "",
+            pressed: String(s.mode === m),
+            busy: false,
+            pick: () => {
+              chooseMode(m);
+              this.setState({ mode: m });
+            },
+            hook: "reglages.theme",
+          })),
+        },
+      ],
+      // An older API says nothing of the link: no row.
+      osm:
+        typeof me.osm === "boolean"
+          ? {
+              state: t(s.osm ? "go.reglages.osm_linked" : "go.reglages.osm_none"),
+              unlink: s.osm && !byName ? () => void this.unlinkOsm() : null,
+              link: s.osm ? null : () => this.setState({ linkOpen: !s.linkOpen, osmLine: null }),
+              open: String(s.linkOpen),
+              form: !s.osm && s.linkOpen,
+              type: (e: DcEvent) => this.setState({ linkPassword: e.value }),
+              line: s.osmLine,
+            }
+          : null,
+      moreHref: ctx.href({ compte: "osm" }),
+      moreOpen: (e: DcEvent) => {
+        e.preventDefault();
+        void ctx.go({ compte: "osm" });
+      },
+      exporting: s.exporting,
+      exportData: () => void this.exportAll(),
+      exportLine: s.exportLine,
+      signOut: async () => {
+        await logout();
+        void ctx.go({ compte: null }, { replace: true });
+      },
+      del: {
+        open: String(s.delOpen),
+        form: s.delOpen,
+        toggle: () => this.setState({ delOpen: !s.delOpen, delValue: "", delError: null }),
+        label: t(byName ? "board.delete.pseudonym" : "board.delete.password"),
+        type: byName ? "text" : "password",
+        auto: byName ? "off" : "current-password",
+        typeIn: (e: DcEvent) => this.setState({ delValue: e.value }),
+        busy: s.delBusy,
+        error: s.delError,
+      },
+      line: s.line,
+    };
+  }
+
+  /** A form sent (Enter or its button): the one its hook names. */
+  submit(form: string | undefined): void {
+    if (form === "reglages.pseudonym-form") void this.saveName();
+    else if (form === "reglages.osm-form") void this.sendLink();
+    else if (form === "reglages.delete-form") void this.sendDelete();
+  }
+
+  componentWillUnmount(): void {
+    this.live = false;
+  }
+}
+
+/** The settings drawn into `box` (the dialog's body); its unmount. */
+export function mountReglages(
+  box: Element,
+  ctx: Ctx,
+  me: Me,
+  changed: () => void,
+): DcMounted<Reglages> {
+  const m = mountView(box, Reglages, { ctx, me, changed }, template);
+  // The forms' submit (dc.ts binds no submit): read here, the page never reloads.
+  const submit = (e: Event) => {
+    e.preventDefault();
+    m.view.submit((e.target as HTMLElement | null)?.dataset.go);
+  };
+  box.addEventListener("submit", submit);
+  void m.view.load();
+  return {
+    ...m,
+    unmount() {
+      box.removeEventListener("submit", submit);
+      m.unmount();
+    },
+  };
+}

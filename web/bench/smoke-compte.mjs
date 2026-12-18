@@ -189,6 +189,33 @@ async function visit(path, opts = {}) {
       return api.dash === 200 ? json(r, 200, dashOf(which)) : json(r, api.dash, { error: "x" });
     }
     if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
+    if (p === "/api/me/settings") {
+      api.settings ??= {
+        pseudonym: "rev",
+        public: true,
+        history_pseudonym: true,
+        leaderboard: true,
+      };
+      if (r.request().method() === "POST") {
+        const body = r.request().postDataJSON();
+        api.posted = [...(api.posted ?? []), JSON.stringify(body)];
+        if (body.pseudonym === "ana") return json(r, 409, { error: "pseudonym_taken" });
+        api.settings = { ...api.settings, ...body };
+      }
+      return json(r, 200, api.settings);
+    }
+    if (p === "/api/me/delete") {
+      const body = r.request().postDataJSON();
+      api.posted = [...(api.posted ?? []), `delete ${JSON.stringify(body)}`];
+      if (body.pseudonym !== "rev") return json(r, 400, { error: "confirmation" });
+      api.signed = false;
+      return json(r, 200, {});
+    }
+    if (p === "/api/session" && r.request().method() === "DELETE") {
+      api.posted = [...(api.posted ?? []), "signout"];
+      api.signed = false;
+      return json(r, 200, {});
+    }
     if (p === "/api/classement") {
       const q = new URL(r.request().url()).searchParams;
       api.board = [
@@ -704,6 +731,87 @@ try {
     await page.goto(`${APP}?profil=nobody`);
     await page.waitForSelector(hook("profil.gone"), { timeout: 20000 });
     check("an unknown or private profile: « profil introuvable »", true);
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages » (G-Reglages): a dialog over the account's page; each choice sent alone and
+    // drawn from the answer; a pseudonym taken said; the theme; deleting by the pseudonym
+    // retyped (this account has no password).
+    const { context, page, errors, api } = await visit("?compte=reglages");
+    await page.waitForSelector(hook("reglages.list"), { timeout: 20000 });
+    const pressed = (h) =>
+      page.evaluate(
+        (sel) =>
+          [...document.querySelectorAll(sel)].map((b) => b.getAttribute("aria-pressed")).join(","),
+        hook(h),
+      );
+    check(
+      "?compte=reglages: a dialog over the account's page, the settings as the API gives them",
+      (await page.evaluate(() =>
+        Boolean(
+          document
+            .querySelector("[data-go='compte.reglages-dialog']")
+            ?.closest("[data-go='compte.page']"),
+        ),
+      )) &&
+        (await pressed("reglages.public")) === "true,false" &&
+        (await pressed("reglages.history_pseudonym")) === "true,false",
+      await pressed("reglages.public"),
+    );
+    await press(page.locator(hook("reglages.public")).nth(1));
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-go='reglages.public']")?.getAttribute("aria-pressed") ===
+        "false",
+    );
+    check(
+      "« privé » sends public: false alone",
+      api.posted?.at(-1) === '{"public":false}',
+      String(api.posted),
+    );
+    const field = page.locator(hook("reglages.pseudonym"));
+    await field.fill("ana");
+    await press(page.locator(hook("reglages.pseudonym-save")));
+    await page.waitForSelector(hook("reglages.pseudonym-line"));
+    check(
+      "a pseudonym taken is said under its field",
+      /déjà pris/.test(await page.locator(hook("reglages.pseudonym-line")).innerText()),
+    );
+    if (device === "phone") {
+      const f = await field.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+      check("the pseudonym's field is at least 16 px on a phone", f >= 16, String(f));
+    }
+    await press(page.locator(hook("reglages.theme")).nth(1));
+    check(
+      "« clair » shows the light mode",
+      (await page.evaluate(() => document.documentElement.dataset.mode)) === "light",
+    );
+    check(
+      "no « délier » for an account without a password",
+      (await page.locator(hook("reglages.osm-unlink")).count()) === 0,
+    );
+    await axe(page, "« réglages »", "[data-go='compte.reglages-dialog']");
+    await sizes(page, "« réglages »", "[data-go='compte.reglages-dialog']");
+    await press(page.locator(hook("reglages.delete")));
+    const confirmInput = page.locator(hook("reglages.delete-input"));
+    await confirmInput.fill("x");
+    await press(page.locator(hook("reglages.delete-confirm")));
+    await page.waitForSelector(hook("reglages.delete-error"));
+    check(
+      "a wrong pseudonym deletes nothing, said",
+      /rien n'a été supprimé/.test(await page.locator(hook("reglages.delete-error")).innerText()),
+    );
+    await confirmInput.fill("rev");
+    await press(page.locator(hook("reglages.delete-confirm")));
+    await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
+      timeout: 10000,
+    });
+    check(
+      "the pseudonym retyped deletes the account, the session ends, the page leaves",
+      api.posted.includes('delete {"pseudonym":"rev"}') && api.posted.at(-1) === "signout",
+      String(api.posted),
+    );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }

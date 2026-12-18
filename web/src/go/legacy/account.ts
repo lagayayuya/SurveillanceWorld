@@ -1,7 +1,6 @@
-// Legacy adapter — the account's settings (?compte=reglages: the punk account's sheet,
-// account/index.ts, profile/*, in #sheet: export, deletion, sign-out, the OpenStreetMap link
-// and publishing), until the account's lot draws G-Reglages and deletes this file. The
-// account's page itself is go/compte/.
+// Legacy adapter — the older account sheet (?compte=osm: account/index.ts, profile/*, in
+// #sheet) for what « réglages » (go/compte/reglages.ts) does not draw yet: the publication on
+// OpenStreetMap (its consent) and the password's change. Deleted once those are drawn.
 
 import { takeNotice } from "../connexion/land.ts";
 import type { Ctx, Mounted } from "../views.ts";

@@ -798,7 +798,7 @@ map.on("moveend", () => {
   if (revealPending) requestAnimationFrame(revealNow);
 });
 /** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
-const SHEET_ROUTES = new Set(["camera", "compte.reglages", "classement"]);
+const SHEET_ROUTES = new Set(["camera", "compte.osm"]);
 const closeSheet = (reason = "close") => {
   if (router.route && SHEET_ROUTES.has(router.route.name)) {
     debugEvent(`close: ${reason}`);

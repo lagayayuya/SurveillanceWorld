@@ -45,6 +45,11 @@
 <sc-if value="{{near.ask}}"><p class="nask"><button class="bk" type="button" onclick="{{near.tap}}" data-go="compte.near-ask">{{near.ask}}</button></p></sc-if>
 </section>
 </div>
+<sc-if value="{{reglagesDlg}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd rg" role="dialog" aria-modal="true" aria-labelledby="go-compte-dlg" data-go="compte.reglages-dialog">
+<button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>
+<h2 id="go-compte-dlg" tabindex="-1">{{t.reglagesTitle}}</h2>
+<div data-dc-keep="" data-go="reglages.body"></div>
+</section></div></sc-if>
 <sc-if value="{{droits}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd wd" role="dialog" aria-modal="true" aria-labelledby="go-compte-dlg" data-go="compte.droits">
 <button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>
 <h2 id="go-compte-dlg" tabindex="-1">{{t.droits.title}}</h2>
