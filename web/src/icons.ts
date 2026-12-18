@@ -5,8 +5,9 @@
 
 import type { ExpressionSpecification, Map as MlMap } from "maplibre-gl";
 import { PAPER_EARTH } from "./basemap";
+import type { GoInks } from "./go/stickers";
 import type { ThemeInks } from "./stickers";
-import { mode, palette, token } from "./theme";
+import { mode, normalHex, palette, token, ui } from "./theme";
 
 // The order of pipeline/lacarte/camerafilters.py KIND_ORDER (tests/kinds.test.ts): a kind
 // missing here is filtered off the map with its fields (filters.ts byOpKind).
@@ -118,11 +119,17 @@ const rgba = (hex: string, alpha: number) =>
 // --- the punk interface's stickers (stickers.ts) -------------------------------------------
 type Stickers = typeof import("./stickers");
 let stickers: Stickers | null = null;
+type GoStickers = typeof import("./go/stickers");
+let goStickers: GoStickers | null = null;
 
 /** The stickers, fetched at startup beside the tokens, before the map asks for them
- * (main.ts). */
+ * (main.ts); Surveillance Go's map images too when the page wears it (data-ui="go", set
+ * before this call: theme.ts initTheme). */
 export async function loadStickers(): Promise<void> {
-  stickers = await import("./stickers");
+  [stickers, goStickers] = await Promise.all([
+    import("./stickers"),
+    ui() === "go" ? import("./go/stickers") : null,
+  ]);
 }
 
 /** The punk map's other marks (lot 3.1; stickers.ts draws them): the fields' halftone, the
@@ -140,6 +147,8 @@ export const MARKS = {
 };
 /** The level's label (17a « identification ~6 m »): its image is `punk-tag:<text>`. */
 export const TAG_PREFIX = "punk-tag:";
+/** Go's reach tag (the boards' « IDENTIFIE 6 M »): `go-tag:<level>|<metres>`. */
+export const GO_TAG_PREFIX = "go-tag:";
 const TAG_FONT = '400 13px "Special Elite", "Courier New", Courier, monospace';
 const tags = new Set<string>();
 
@@ -171,6 +180,35 @@ function markInks() {
 function putTag(map: MlMap, s: Stickers, id: string): void {
   const ratio = RATIO * 1.5;
   const image = s.tagLabel(ratio, markInks(), id.slice(TAG_PREFIX.length), TAG_FONT);
+  if (map.hasImage(id)) map.removeImage(id);
+  map.addImage(id, image, { pixelRatio: ratio });
+  tags.add(id);
+}
+
+/** The go map's inks from its tokens (theme/go/map.css) in the mode in force. */
+function goInks(s: Stickers): GoInks {
+  const style = getComputedStyle(document.documentElement);
+  const v = (name: string) => normalHex(token(style, name));
+  const p = palette();
+  return {
+    sticker: themeInks(s),
+    marks: markInks(),
+    bg: p.halo,
+    cam: p.field,
+    zoneInk: v("map-zone-ink"),
+    dim: p.fieldDimLine,
+    hatchLine: p.hatchNone,
+    hatchGround: v("map-hatch-ground"),
+    tag: v("map-tag"),
+    tagInk: v("map-tag-ink"),
+    action: p.areaSelected,
+  };
+}
+
+/** One go reach tag's image, drawn (or drawn again once the faces are in: its width). */
+function putGoTag(map: MlMap, s: Stickers, g: GoStickers, id: string): void {
+  const ratio = RATIO * 1.5;
+  const image = g.goTag(ratio, goInks(s), id.slice(GO_TAG_PREFIX.length), g.GO_TAG_FONT);
   if (map.hasImage(id)) map.removeImage(id);
   map.addImage(id, image, { pixelRatio: ratio });
   tags.add(id);
@@ -394,6 +432,31 @@ export function cameraSdf(kind: Kind): ImageData {
  * new colours on a change of mode (main.ts restyle). */
 export function addImages(map: MlMap): void {
   const s = stickers;
+  const g = goStickers;
+  if (s && g && ui() === "go") {
+    // Surveillance Go: the boards' stickers, fields, « 0 » hatching and tags under the names
+    // the layers ask for (go/stickers.ts).
+    g.addGoImages(map, {
+      kinds: KINDS,
+      inks: () => goInks(s),
+      name: stickerName,
+      ghost: (kind) => `cam-${kind}`,
+      markNames: { ...MARKS, hatchNone: "hatch-none" },
+    });
+    if (stickerMap !== map) {
+      map.setMissingStyleImageResolver((id) => {
+        if (id.startsWith(GO_TAG_PREFIX)) putGoTag(map, s, g, id);
+      });
+      void document.fonts.ready.then(() => {
+        document.fonts.addEventListener("loadingdone", () => {
+          for (const id of tags) putGoTag(map, s, g, id);
+        });
+      });
+    } else for (const id of tags) putGoTag(map, s, g, id);
+    stickerMap = map;
+    addHatches(map, false);
+    return;
+  }
   if (s) {
     s.addStickers(map, {
       kinds: KINDS,
@@ -432,7 +495,7 @@ export function addImages(map: MlMap): void {
 
 /** Hatch patterns: unknown direction (surveillance hue), no mapped camera (grey); drawn
  * again with the new colours when the theme's mode changes. */
-export function addHatches(map: MlMap): void {
+export function addHatches(map: MlMap, none = true): void {
   const p = palette();
   const hatch = (name: string, colour: string) => {
     const [el, ctx] = newCanvas(16);
@@ -441,5 +504,6 @@ export function addHatches(map: MlMap): void {
     else map.addImage(name, data(el), { pixelRatio: RATIO });
   };
   hatch("hatch-view", p.hatchView);
-  hatch("hatch-none", p.hatchNone);
+  // Go draws its own « 0 » (go/stickers.ts goHatch).
+  if (none) hatch("hatch-none", p.hatchNone);
 }
