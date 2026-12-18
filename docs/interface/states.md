@@ -50,7 +50,7 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | Participation: « ＋ Ajouter » | 2 | 2 | 2 | 2 | 8 | 0 |
 | « Vos contributions » and the send queue | 10 | 10 | 10 | 9 | 36 | 0 |
 | Account (lot « comptes ») | 20 | 14 | 20 | 18 | 72 | 0 |
-| /revue | 17 | 11 | 17 | 13 | 52 | 0 |
+| /revue | 20 | 14 | 20 | 16 | 64 | 0 |
 | Errors | 6 | 6 | 6 | 6 | 24 | 0 |
 | Leaderboard | 44 | 38 | 43 | 38 | 152 | 1 |
 | « Mes caméras » (lot U) | 7 | 6 | 7 | 3 | 12 | 0 |
@@ -64,7 +64,7 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | The register v2.3 (2026-10-31) | 9 | 0 | 7 | 0 | 0 | 2 |
 | The register v2.4 (2026-10-31) | 6 | 0 | 2 | 0 | 0 | 4 |
 | The register (lot R3) | 2 | 0 | 1 | 0 | 0 | 1 |
-| **Total** | 452 | 309 | 420 | 251 | 966 | 32 |
+| **Total** | 455 | 312 | 423 | 254 | 978 | 32 |
 
 The multi-dome (DECISIONS 2026-10-23) adds four states, all improvised (no board draws
 it): `add-multidome`, `add-multidome-count` and `add-multidome-kept` in « Modifier »,
@@ -146,9 +146,9 @@ six punk row states (`chip-answer`, `chip-contribution`, `chip-wrap`, `chip-osm`
 further notice).
 `shots-states.mjs` checks this table against the rows below. The settings screens, which
 no code produces yet, are in 1.8.
-The suivi (2026-12-18, boards V-Suivi-*) replaces /revue's views: its 13 `suivi-*` states
-(each tab filled and empty, a row opened, the sign-in, an API error, the password dialog, a
-reviewer) replace the 50 `review-*` ones; `bench/smoke-suivi.mjs` checks each tab in both
+The suivi (2026-12-18, boards V-Suivi-*) replaces /revue's views: its 16 `suivi-*` states
+(each tab filled and empty, a row opened, the sign-in and its errors, a session ended, the
+API down or failing, the password dialog, a reviewer) replace the 50 `review-*` ones; `bench/smoke-suivi.mjs` checks each tab in both
 modes and sizes. /revue's statistics, withdrawals and camera view left the page (their API
 routes stay).
 The fixes of 2026-10-15 add 2 states, improvised, reachable, not captured by this script:
@@ -626,6 +626,9 @@ The suivi (2026-12-18, boards V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-re
 |---|---|---|---|---|---|---|
 | `suivi-signin` | Signed out, or a session the map opened (OpenStreetMap's, /api/session's): GET /api/review/me → 401 privileged; the frame's head alone, « Connexion au suivi », « réservé à l’équipe : relecteur·rices et administrateur·rices », the form (« Identifiant », « Mot de passe », « entrer »: POST /api/review/session; the page loads again once in, at the same address) | review/main.ts signInView, loginForm; review/auth.ts signIn | IMPROVISED (no board: the kit's field and button) | who=rev, routes /api/review/me → 401 privileged, /api/me → 401, `/revue` | `suivi-signin` | yes |
 | `suivi-signin-error` | The same, refused (a wrong password, or an account neither reviewer nor administrator: one answer): « Identifiant ou mot de passe faux. » under the form (account.form.error, role alert), the password emptied and focused | review/main.ts loginForm | IMPROVISED | `suivi-signin`, « ana », « mauvais », route POST /api/review/session → 401 credentials | `suivi-signin-error` | yes |
+| `suivi-signin-contributor` | A contributor signed in on the map: the sign-in, « sur la carte, vous êtes ana, qui n’est pas de l’équipe » above the form | review/main.ts signInView | IMPROVISED | `suivi-signin`, route /api/me → ana, contributor | `suivi-signin-contributor` | yes |
+| `suivi-signin-ended` | The privileged session gone meanwhile (its hours, a restart of the API, « couper l'accès »): a tab's 401 privileged brings the sign-in back, « votre session a pris fin : entrez de nouveau » | go/suivi/suivi.ts fail; review/main.ts signInView(ended) | IMPROVISED | who=rev, route /api/review/suivi/watch → 401 privileged | `suivi-signin-ended` | yes |
+| `suivi-down` | The API out of reach from the start (GET /api/review/me fails): « API injoignable » and why (« le serveur a refusé (502) »), nothing else | review/main.ts down | IMPROVISED | who=rev, route /api/review/** → 502 | `suivi-down` | yes |
 | `suivi-watch` | « à regarder », filled: the head, the four figures, the tabs (an administrator's four), the alerts then the requests; the old review's waiting sends as « ancienne file » rows (« accepter », « refuser ») | go/suivi/suivi.ts watchVals, itemRow; regarder.html | V-Suivi-{sombre,clair,tel-sombre,tel-clair}--a-regarder | seed full, who=rev, `/revue` | `suivi-watch` | yes |
 | `suivi-watch-empty` | « à regarder » with nothing waiting: « rien à regarder », the figures at 0 | go/suivi/regarder.html | IMPROVISED (the boards draw a filled list) | who=rev, no contribution, `/revue` | `suivi-watch-empty` | yes |
 | `suivi-watch-detail` | The first row opened (a removal asked, with the seed `full`): its detail beside the list (after it on a phone, scrolled to): its title, « sur la carte → », its figures, its gestures and what they do | go/suivi/suivi.ts itemDetail; regarder.html; review/map.ts | V-Suivi-{sombre,clair,tel-sombre,tel-clair}--a-regarder (the open row) | `suivi-watch`, a tap on the first row; on a phone scrolled to the detail | `suivi-watch-detail` | yes |

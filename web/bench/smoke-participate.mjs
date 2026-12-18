@@ -1551,13 +1551,15 @@ try {
     viewport: { width: 1280, height: 900 },
     httpCredentials: { username: "rev", password: PW },
   });
-  // Every violation of the page's Content-Security-Policy, told by the browser.
-  await revContext.addInitScript(() => {
-    window.__csp = [];
-    document.addEventListener("securitypolicyviolation", (e) =>
-      window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`),
-    );
-  });
+  /** Every violation of the page's Content-Security-Policy in `ctx`, told by the browser. */
+  const cspListen = (ctx) =>
+    ctx.addInitScript(() => {
+      window.__csp = [];
+      document.addEventListener("securitypolicyviolation", (e) =>
+        window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`),
+      );
+    });
+  await cspListen(revContext);
   const desk = await revContext.newPage();
   lastPage = desk;
   desk.on("pageerror", (e) => pageErrors.push(String(e)));
@@ -1642,6 +1644,7 @@ try {
       httpCredentials: { username: "rev", password: PW },
     }),
   );
+  await cspListen(entry);
   const gate = await entry.newPage();
   lastPage = gate;
   gate.on("pageerror", (e) => pageErrors.push(String(e)));
@@ -1743,14 +1746,30 @@ try {
     closedConfig.signups === false && openConfig.signups === true,
     `${JSON.stringify(closedConfig)} ${JSON.stringify(openConfig)}`,
   );
+  // The sign-in, « comptes », the password dialog and « réglages » met the policy too.
+  const gateCsp = await gate.evaluate(() => window.__csp ?? []);
+  const deskCsp = await desk.evaluate(() => window.__csp ?? []);
   await entry.close();
 
-  const violations = [...(await desk.evaluate(() => window.__csp ?? []))];
+  // A row's small map drawn (MapLibre's worker and tiles under the policy) before reading.
+  await desk.goto(`${APP}revue`);
+  await desk.waitForSelector(go("suivi.watch.item"), { timeout: 60000 });
+  await desk.click(`${go("suivi.watch.item")} ${go("suivi.watch.open")}`);
+  await desk.click(go("suivi.watch.map-link"));
+  const mapDrawn = await desk
+    .waitForFunction(() => Boolean(window.__suiviMap?.loaded?.()), null, { timeout: 20000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  const violations = [...deskCsp, ...(await desk.evaluate(() => window.__csp ?? [])), ...gateCsp];
   check(
-    "review: no Content-Security-Policy violation" +
+    "review: no Content-Security-Policy violation (the sign-in, the tabs, the dialog, a small map)" +
       (proxyMode === "caddy" ? " behind the real site file" : " (node proxy: no policy sent)"),
-    violations.length === 0 && (proxyMode !== "caddy" || revCsp.includes("script-src 'self'")),
-    `${violations.join(" | ")} [${revCsp}]`,
+    mapDrawn &&
+      violations.length === 0 &&
+      (proxyMode !== "caddy" || revCsp.includes("script-src 'self'")),
+    `map ${mapDrawn}; ${violations.join(" | ")} [${revCsp}]`,
   );
 
   // 6. "Ajouter une caméra" (phase "Ajouter"), after the review: its counts stay as they

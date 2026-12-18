@@ -1985,6 +1985,48 @@ export const STATES = [
       await k.page.waitForTimeout(400);
     },
   },
+  {
+    // A contributor signed in on the map: named above the form (the API's answers about the
+    // account simulated).
+    id: "suivi-signin-contributor",
+    who: "rev",
+    async run(k) {
+      await k.page.route("**/api/review/me", PRIVILEGED_401);
+      await k.page.route("**/api/me", (r) =>
+        r.fulfill({
+          json: {
+            author: "ana",
+            pseudonym: "ana",
+            reviewer: false,
+            role: "contributor",
+            since: "2026-03",
+            leaderboard: false,
+            validation: "review",
+          },
+        }),
+      );
+      await suivi(k, "", "suivi.signin.form");
+    },
+  },
+  {
+    // The privileged session gone meanwhile (its hours, a restart of the API, « couper
+    // l'accès »): the tab's 401 privileged brings the sign-in back, said.
+    id: "suivi-signin-ended",
+    who: "rev",
+    async run(k) {
+      await k.page.route("**/api/review/suivi/watch*", PRIVILEGED_401);
+      await suivi(k, "", "suivi.signin.form");
+    },
+  },
+  {
+    // The API out of reach from the start: « le suivi ne répond pas » and why.
+    id: "suivi-down",
+    who: "rev",
+    async run(k) {
+      await k.page.route("**/api/review/**", (r) => r.fulfill({ status: 502, body: "" }));
+      await suivi(k, "", "suivi.down");
+    },
+  },
   { id: "suivi-watch", seed: "full", who: "rev", run: (k) => suivi(k, "", "suivi.watch.item") },
   { id: "suivi-watch-empty", who: "rev", run: (k) => suivi(k, "", "suivi.watch.empty") },
   {
