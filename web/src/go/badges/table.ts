@@ -33,7 +33,7 @@ export function familyRow(family: string, f: Family | undefined) {
   return {
     levels: thresholds.map((at, i) => ({
       ...medal(family, lv > i ? i + 1 : 0, 56),
-      cls: lv > i ? (lv === i + 1 ? "got cur" : "got") : "no",
+      td: lv > i ? (lv === i + 1 ? "got cur" : "got") : "no",
       roman: roman(i + 1),
       at: n(at),
     })),

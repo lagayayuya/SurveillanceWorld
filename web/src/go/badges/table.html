@@ -6,7 +6,7 @@
 <thead><tr><th scope="col">{{t.family}}</th><th scope="col">{{t.level1}}</th><th scope="col">{{t.level2}}</th><th scope="col">{{t.level3}}</th><th scope="col">{{who}}</th></tr></thead>
 <tbody><sc-for list="{{rows}}" as="r"><tr data-go="badges.row">
 <th scope="row"><b>{{r.name}}</b><span>{{r.counter}}</span></th>
-<sc-for list="{{r.levels}}" as="m"><td class="{{m.cls}}"><dc-include src="medal"></dc-include><span><b>{{m.roman}}</b>{{m.at}}</span></td></sc-for>
+<sc-for list="{{r.levels}}" as="m"><td class="{{m.td}}"><dc-include src="medal"></dc-include><span><b>{{m.roman}}</b>{{m.at}}</span></td></sc-for>
 <td class="pr9"><sc-if value="{{r.bar}}"><span class="pg9"><i style="width: {{r.pct}}%"></i></span></sc-if><span class="pv9">{{r.value}}</span></td>
 </tr></sc-for></tbody>
 </table></sc-if>

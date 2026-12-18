@@ -642,6 +642,18 @@ try {
       api.board.at(-1) === "all||0",
       api.board.join(" "),
     );
+    const seg = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='classement.period']")].map(
+        (b) => `${b.getAttribute("aria-pressed")}:${getComputedStyle(b).backgroundColor}`,
+      ),
+    );
+    check(
+      "the period chosen is pressed and filled, the other not",
+      seg[0].startsWith("false:") &&
+        seg[1].startsWith("true:") &&
+        seg[0].slice(6) !== seg[1].slice(5),
+      seg.join(" "),
+    );
     const font = await page.evaluate(() =>
       parseFloat(getComputedStyle(document.querySelector("[data-go='classement.area']")).fontSize),
     );

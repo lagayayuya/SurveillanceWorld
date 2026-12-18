@@ -277,7 +277,7 @@ the screens behave as before accounts, a send waits in the queue).
 | C-Pseudo: the pseudonym drawn as the box's text | a real field in the box, 20 px | WCAG 4.1.2 (a field the keyboard and a reader reach) |
 | C-Pseudo: no conditions' sentence | « En validant, vous acceptez les conditions d'utilisation et de contribution. » above « c'est parti » | the launch lot's legal acceptance (an account is made by this gesture) |
 | C-Pseudo: private / public as two drawn boxes | the same boxes over real radios (unseen), the box outlined on focus | WCAG 4.1.2, 2.4.7 |
-| C-Connexion: no state for a return from OpenStreetMap | the line at the top of the window, « ! » before what did not go through; `?debug=1` the reason under it | data: the OSM sign-in's outcomes (OSM lot 1); a state is never a colour alone (regles §8) |
+| C-Connexion: no state for a return from OpenStreetMap | the line at the top of the window, « ! » before what did not go through; `?debug=1` the reason under it | data: the OSM sign-in's outcomes (OSM lot 1); a state is never a colour alone (WCAG 1.4.1) |
 | C-Connexion: no state while the page leaves or comes back | « Chargement de votre compte » in the window | the return is read before the session is known (lot of 2026-10-12: never the signed-out window in between) |
 | C-Connexion: only OpenStreetMap's key | sign-in with OpenStreetMap off (an older API, offline): « La carte se lit sans compte. » and « Me contacter » (mailto) in the key's place; on OSM's test server « · serveur de test » in the key | data: GET /api/osm/status; an existing state of the person's access |
 | C-Connexion: « Un compte OpenStreetMap suffit… » | sign-ups closed: « Les inscriptions sont fermées pour l'instant : seuls les comptes qui existent déjà peuvent entrer. » | data: GET /api/config `signups` (the lead would be false) |
@@ -292,7 +292,7 @@ the screens behave as before accounts, a send waits in the queue).
 | « mes caméras » shows every camera | the 100 newest, « les N plus récentes, sur M » under them beyond | data: the dashboard pages its inventory (game.py PAGE_MAX 100); the boards draw no « more » |
 | A filter's choice redraws the list | the dashboard asked again with `which=` (the list dimmed meanwhile) | data: no inventory-only route |
 | « à faire tout près »'s ⓘ: « … ou une caméra presque vide. Positions et distances d'exemple. » | the first sentence only | the second is the board's note on its sample data, false on real rows |
-| « à faire tout près » always filled | « me localiser » (a `.bk`) and a line until a position is known; refused, lost or outside the map's view: a line | privacy (regles §8, brief: no prompt at mount, the position never leaves the device); the rows come from the map's loaded tiles only |
+| « à faire tout près » always filled | « me localiser » (a `.bk`) and a line until a position is known; refused, lost or outside the map's view: a line | privacy (no prompt at mount; the position never leaves the device); the rows come from the map's loaded tiles only |
 | « à faire tout près »: how near, how empty | 500 m, five rows, « presque vide » = at most 2 of 6 lines | not drawn (the boards' rows are 120 and 260 m, 1 / 6): the page's constants (go/compte/lists.ts) |
 | ⓘ's box 330 px wide from the ⓘ | the box spans the card under its title | the board's box would leave the right column (and the phone's screen) |
 | The rows of « à faire tout près » are live | the build's tiles: a camera added since the build is not offered, one removed since is left out (`ctx.live`) | data: the tiles are the build's |
@@ -309,13 +309,13 @@ the screens behave as before accounts, a send waits in the queue).
 | Board | Code | Reason |
 |---|---|---|
 | G-Classement: the dialog over the account's page | over the map (the shell's modal host) | one screen per address (the shell's router): `?classement` replaces `?compte`; ✕ and Back come back to the account |
-| G-Classement: « Lyon ▾ », the person's town chosen | « France » first; the département and the town once the first answer names her town | data: the town is known from GET /api/classement's `me.town` only |
+| G-Classement: « <ville> ▾ », the person's town chosen | « France » first; the département and the town once the first answer names her town | data: the town is known from GET /api/classement's `me.town` only |
 | G-Classement: the area a link with « ▾ » | a native select under the same box, 16 px on a phone | WCAG 4.1.2; an iPhone zooms on a smaller field |
-| G-Classement: « les 284 suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
+| G-Classement: « les N suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
 | G-Profil: « tourne seule », « ouvrir sur la carte → », the 3D commune | empty | the 3D view is not built yet (step 6) |
-| G-Profil: a town's link named « Lyon : 96 caméras » | « Lyon 96 caméras » (the shown words, « caméras » hidden) | WCAG 2.5.3 (axe label-content-name-mismatch) |
-| G-Profil: « les 166 autres → » | the 100 newest, « les N plus récentes, sur M » | as the account's inventory |
-| G-Profil phone: no « ses villes », the cards unframed | « ses villes » kept, the account's phone cards | regles §5 (the profile keeps « ses villes avec leur blason ») |
+| G-Profil: a town's link named « <ville> : N caméras » | « <ville> N caméras » (the shown words, « caméras » hidden) | WCAG 2.5.3 (axe label-content-name-mismatch) |
+| G-Profil: « les N autres → » | the 100 newest, « les N plus récentes, sur M » | as the account's inventory |
+| G-Profil phone: no « ses villes », the cards unframed | « ses villes » kept, the account's phone cards | the wide board's content on every screen (a phone shows what the wide screen shows, in one column) |
 | No state for an unknown or private profile | « profil introuvable », one line, « classement → » | data: GET /api/profile's single 404 |
 | G-Badges: a board without the top bar, its title an h2 | the shell's bar above; the title the page's h1 | the shell's page host; a page has one h1 |
 

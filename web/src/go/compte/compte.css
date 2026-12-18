@@ -583,6 +583,11 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+/* The chosen one filled (kit.css's .seg button.on, which the scoped rule above outweighs). */
+:where(.go) .go-compte .seg button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
 :where(.go) .go-compte .flt3 {
   display: flex;
   padding: 8px 12px;

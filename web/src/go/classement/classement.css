@@ -96,6 +96,11 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+/* The chosen one filled (kit.css's .seg button.on, which the scoped rule above outweighs). */
+:where(.go) .go-classement .seg button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
 :where(.go) .go-classement details.i {
   position: relative;
   display: inline-block;
@@ -288,7 +293,22 @@
     min-height: 44px !important;
   }
   .go .go-classement .sel9 select {
+    width: 100%;
+    min-width: 0;
     font-size: 16px;
+    text-overflow: ellipsis;
+  }
+  /* The periods on one line each (the board), the area taking what is left. */
+  .go .go-classement .seg {
+    flex: none;
+  }
+  .go .go-classement .seg button {
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+  .go .go-classement .sel9 {
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .go .go-classement details.i > summary::after {
     content: "";
