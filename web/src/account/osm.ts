@@ -174,12 +174,14 @@ export function whyLine(why: Why | null | undefined): HTMLElement | null {
 }
 
 /** The return the page was opened with, its parameters removed from the address at once (a
- * reload or a shared link does not say it again). */
+ * reload or a shared link does not say it again). `?compte=` other than `motdepasse` is a
+ * screen's address (go/views.ts), left to the router. */
 export function takeReturn(): Return {
   const read = parseReturn(window.location.search);
   const q = new URLSearchParams(window.location.search);
-  if (q.has("osm") || q.has("osm_why") || q.has("compte"))
-    writeParams({ osm: null, osm_why: null, compte: null });
+  const password = q.get("compte") === "motdepasse";
+  if (q.has("osm") || q.has("osm_why") || password)
+    writeParams({ osm: null, osm_why: null, ...(password ? { compte: null } : {}) });
   return read;
 }
 

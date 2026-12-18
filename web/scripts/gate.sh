@@ -237,6 +237,11 @@ steps() {
   # /revue, the suivi: its four tabs (both modes, both sizes, axe), its gestures and their
   # undoing from the journal, the password asked, on the API run live.
   step "suivi" "$B" node bench/smoke-suivi.mjs
+  # The page never zooms on a phone (DECISIONS 2026-10-23): every route of the registry
+  # (src/go/views.ts) walked, selector-free checks; on the states' servers (4500, 4501, 4827).
+  for engine in webkit chromium; do
+    step "zoom-$engine" "$B" node bench/smoke-zoom.mjs --browser "$engine"
+  done
   # The launch: the legal pages, the closed contributions, publishing as /api/config says, the
   # data download (mocked API), and the account's deletion against the real API.
   for engine in webkit chromium; do
