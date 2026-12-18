@@ -11,8 +11,6 @@ export type LegacyHooks = {
   /** A camera's sheet in #sheet (punk), by id: its tile's feature, or a pending add's, waiting
    * for the map to load it (a link). False when neither is found. */
   openCamera(id: string): Promise<boolean>;
-  /** A commune's or a département's sheet in #sheet, by code (?insee=, ?dep=). */
-  openArea(code: string): Promise<void>;
   /** The account's sheet in #sheet (its sign-in when signed out). */
   account: Account | null;
   /** The filters' machine (#filters): open or closed, told when it closes by itself. */

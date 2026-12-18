@@ -1,0 +1,67 @@
+<div class="go-area cm2" data-go="{{hook}}">
+<div class="ctop">
+<svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="area.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
+<span class="bzc"><span class="bzw">
+<sc-if value="{{blason.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{blason.src}}" width="{{blason.w}}" height="{{blason.h}}"></sc-if>
+<svg class="bzf" viewBox="0 0 24 30" width="{{blason.w}}" height="{{blason.h}}" aria-hidden="true"><sc-if value="{{blason.empty}}"><path class="bze" d="{{blason.shield}}"></path></sc-if><path class="bzr" fill-rule="evenodd" d="{{blason.frame}}"></path></svg>
+</span></span>
+<div class="ps"><span><b data-go="area.count">{{count}}</b> {{t.listed}}</span></div>
+</div>
+<h2 class="gname" data-go="area.name">{{name}}</h2>
+<div class="g3 fx3" data-go="area.figures">
+<div><b>{{fig1.v}}<sc-if value="{{fig1.sup}}"><sup>{{fig1.sup}}</sup></sc-if>{{fig1.rest}}</b><span>{{fig1.words}}</span></div>
+<div><b>{{fig2.v}}<sc-if value="{{fig2.sup}}"><sup>{{fig2.sup}}</sup></sc-if>{{fig2.rest}}</b><span>{{fig2.words}}</span></div>
+<div><b>{{fig3.v}}<sc-if value="{{fig3.sup}}"><sup>{{fig3.sup}}</sup></sc-if>{{fig3.rest}}</b><span>{{fig3.words}}</span></div>
+</div>
+<div class="gtab" role="tablist" aria-label="{{t.tabs}}">
+<button type="button" role="tab" id="{{ids.tab1}}" aria-controls="{{ids.body}}" aria-selected="{{onMain}}" class="{{mainCls}}" onclick="{{pickMain}}" data-go="area.tab-main">{{t.tabMain}}<span>· {{tabCount}}</span></button>
+<button type="button" role="tab" id="{{ids.tab2}}" aria-controls="{{ids.body}}" aria-selected="{{onHistory}}" class="{{historyCls}}" onclick="{{pickHistory}}" data-go="area.tab-history">{{t.tabHistory}}</button>
+</div>
+<div class="gbody" role="tabpanel" id="{{ids.body}}" aria-labelledby="{{tabId}}">
+<sc-if value="{{showCommune}}">
+<div class="blk2" data-go="commune.todo">
+<h3>{{t.todo}} <span class="ct">· {{todo.total}}</span></h3>
+<sc-if value="{{todo.some}}"><p class="tgp9">{{t.cameras}}</p>
+<ul class="tf9"><sc-for list="{{todo.rows}}" as="r"><li><a href="{{r.href}}" onclick="{{r.open}}" data-go="commune.todo-row"><span class="ib"><span class="gs" data-dc-keep="" data-sticker="{{r.kind}}" data-size="30"></span></span><span class="t1">{{r.kindWord}}<sc-if value="{{r.nb}}"> <span class="nb">· {{r.nb}}</span></sc-if></span><span class="p">+{{r.points}}</span><span class="t2">{{r.task}}</span></a></li></sc-for></ul></sc-if>
+<sc-if value="{{todo.none}}"><p class="tgp9">{{todo.empty}}</p></sc-if>
+</div>
+<div class="blk2" data-go="commune.who">
+<h3>{{t.who}}</h3>
+<div class="stk" role="img" aria-label="{{who.label}}"><sc-for list="{{who.bar}}" as="b"><span class="{{b.cls}}" style="{{b.flex}}" title="{{b.title}}"></span></sc-for></div>
+<ul class="lg3"><sc-for list="{{who.parts}}" as="p"><li><i class="{{p.sq}}"></i>{{p.words}} <b>{{p.n}}</b></li></sc-for></ul>
+<details class="fold4" data-go="commune.operators">
+<summary>{{t.operators}}</summary>
+<sc-if value="{{ops.some}}"><ul class="who"><sc-for list="{{ops.rows}}" as="o"><li><a href="{{o.href}}" onclick="{{o.pick}}">{{o.name}}</a><span class="ld"></span><b>{{o.n}}</b></li></sc-for></ul></sc-if>
+<sc-if value="{{ops.none}}"><p class="tgp9">{{t.noOperator}}</p></sc-if>
+<sc-if value="{{ops.more}}"><a class="more" href="{{ops.moreHref}}" onclick="{{ops.pickMore}}">{{t.allOperators}}</a></sc-if>
+</details>
+</div>
+<div class="blk2" data-go="commune.cameras">
+<h3>{{t.theCameras}} <span class="ct">· {{tabCount}}</span></h3>
+<ul class="fm9"><sc-for list="{{kinds}}" as="k"><li><button type="button" class="{{k.cls}}" aria-pressed="{{k.on}}" onclick="{{k.pick}}" data-go="commune.kind"><sc-if value="{{k.kind}}"><span class="gs" data-dc-keep="" data-sticker="{{k.kind}}" data-size="40"></span></sc-if><b>{{k.n}}</b><span>{{k.words}}</span></button></li></sc-for></ul>
+<div class="lst9" data-go="commune.list">
+<div class="lh"><b>{{list.title}}</b><span class="sel9w"><select class="sel9" aria-label="{{t.sortLabel}}" onchange="{{pickSort}}" data-go="commune.sort"><sc-for list="{{sorts}}" as="s"><option value="{{s.value}}" selected="{{s.on}}">{{s.words}}</option></sc-for></select></span></div>
+<sc-if value="{{list.some}}"><ul class="inv"><sc-for list="{{list.rows}}" as="c"><li><a href="{{c.href}}" aria-label="{{c.label}}" onclick="{{c.open}}" data-go="commune.camera"><span class="ib9"><span class="gs" data-dc-keep="" data-sticker="{{c.kind}}" data-size="38"></span><span class="rr" aria-hidden="true"><sc-for list="{{c.dots}}" as="d"><i class="{{d}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
+<sc-if value="{{list.none}}"><p class="tgp9 lst-empty">{{list.empty}}</p></sc-if>
+<sc-if value="{{list.more}}"><a class="more9" href="#" onclick="{{list.next}}" data-go="commune.more">{{list.moreWords}}</a></sc-if>
+</div>
+</div>
+<sc-if value="{{registre}}"><div class="go-registre" data-ui="punk" data-dc-keep="" data-go="area.registre"></div></sc-if>
+</sc-if>
+<sc-if value="{{showDep}}">
+<div class="blk2" data-go="departement.communes">
+<div class="lh9"><span class="tl">{{t.mostSurveyed}}</span><span class="sel9w"><select class="sel9" aria-label="{{t.sortLabel}}" onchange="{{pickDepSort}}" data-go="departement.sort"><sc-for list="{{depSorts}}" as="s"><option value="{{s.value}}" selected="{{s.on}}">{{s.words}}</option></sc-for></select></span></div>
+<ul class="dl9"><sc-for list="{{communes.rows}}" as="c"><li><a href="{{c.href}}" aria-label="{{c.label}}" onclick="{{c.open}}" data-go="departement.commune"><span class="n">{{c.rank}}</span><span class="bz9"><span class="bzw sm"><sc-if value="{{c.blason.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{c.blason.src}}" width="22" height="28"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="22" height="28" aria-hidden="true"><sc-if value="{{c.blason.empty}}"><path class="bze" d="{{c.blason.shield}}"></path></sc-if><path class="bzr" fill-rule="evenodd" d="{{c.blason.frame}}"></path></svg></span></span><span class="nm">{{c.name}}</span><span class="c">{{c.n}}</span><span class="bar" aria-hidden="true"><i style="{{c.bar}}"></i></span></a></li></sc-for></ul>
+<sc-if value="{{communes.more}}"><a class="more9" href="#" onclick="{{communes.next}}" data-go="departement.more">{{communes.moreWords}}</a></sc-if>
+</div>
+<sc-if value="{{registre}}"><div class="go-registre" data-ui="punk" data-dc-keep="" data-go="area.registre"></div></sc-if>
+</sc-if>
+<sc-if value="{{showHistory}}">
+<div class="o3k" data-go="area.history">
+<sc-if value="{{history.some}}"><ol class="hl"><sc-for list="{{history.rows}}" as="h"><li><span class="d">{{h.day}}</span><span class="w"><sc-for list="{{h.bits}}" as="b"><sc-if value="{{b.isText}}">{{b.text}}</sc-if><sc-if value="{{b.isLink}}"><a href="{{b.href}}" onclick="{{b.open}}">{{b.text}}</a></sc-if><sc-if value="{{b.isAnon}}"><i>{{b.text}}</i></sc-if><sc-if value="{{b.isLabel}}"><span class="k">{{b.text}}</span></sc-if><sc-if value="{{b.isPrior}}"><s>{{b.text}}</s></sc-if></sc-for></span></li></sc-for></ol></sc-if>
+<sc-if value="{{history.none}}"><p class="tgp9">{{history.empty}}</p></sc-if>
+<sc-if value="{{history.more}}"><a class="more9" href="#" onclick="{{history.next}}" data-go="area.history-more">{{t.allHistory}}</a></sc-if>
+</div>
+</sc-if>
+</div>
+</div>

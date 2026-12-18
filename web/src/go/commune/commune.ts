@@ -1,0 +1,770 @@
+// The commune's and the département's panels (G-Commune, C-Histo, G-Departement), in the shell's
+// panel: the coat of arms inside the gauge, « N caméras répertoriées », three figures, the tabs
+// caméras (communes for a département) / historique; for a commune « à faire ici », « qui
+// filme ? » and its operators, « les caméras » by shape; for a département its communes ranked;
+// the map's legend box « rues filmées » (« derniers changements » on the history tab). The data:
+// model.ts; the map: mapside.ts. Test hooks: data-go="area.*", "commune.*", "departement.*".
+import { parentCommune } from "../../arrondissements.ts";
+import { t } from "../../i18n.ts";
+import { SITE_INDEX } from "../../index-flag.ts";
+import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
+import { mount as mountDc, View } from "../dc.ts";
+import type { Params } from "../router.ts";
+import { stickerSvg } from "../stickers.ts";
+import type { Ctx, Mounted } from "../views.ts";
+import { fillRegistre } from "./registre.ts";
+import "./commune.css";
+import template from "./commune.html?raw";
+import legendTemplate from "./legend.html?raw";
+import {
+  type AreaIndex,
+  addInside,
+  areaIndex,
+  boundsOf,
+  clearMarks,
+  frame,
+  outline,
+  showMarks,
+  tileOf,
+  unitsOf,
+  whenTile,
+} from "./mapside.ts";
+import {
+  ARC,
+  type AreaTile,
+  areaClass,
+  BLASON_OUTER,
+  BLASON_SHIELD,
+  classLabels,
+  classRange,
+  dec1,
+  gaugeOn,
+  type HistoryEntry,
+  historyBits,
+  int,
+  kindTiles,
+  lit,
+  marks,
+  owners,
+  readOps,
+  STEPS,
+  shortDay,
+  shortMonth,
+  streetShare,
+} from "./model.ts";
+
+// --- the API's answers (docs/interface/participation.md, « Areas ») --------------------------
+
+type Position = [number, number] | null;
+type Row = {
+  camera: string;
+  name: string;
+  kind: string;
+  surveyed: { n: number; of: number };
+  street: string | null;
+  day: string | null;
+  rarity: { step: string; multiplier_pct: number } | null;
+  position?: Position;
+};
+type Todo = Omit<Row, "day" | "rarity"> & { task: "still_there" | "complete"; points: number };
+export type AreaCameras = {
+  total: number;
+  counts: Record<string, number>;
+  kind: string | null;
+  sort: string;
+  matched: number;
+  page: number;
+  per_page: number;
+  rows: Row[];
+  todo: { total: number; rows: Todo[] };
+};
+export type AreaHistory = { history: HistoryEntry[]; next: string | null };
+
+const SORTS = ["recent", "rare", "empty"] as const;
+const DEP_SORTS = ["cameras", "per_1000"] as const;
+/** The département's communes shown at first, then this many more at each « les n autres → ». */
+const DEP_PAGE = 8;
+
+/** A département's code from a commune's (2A, 2B, 971…). */
+export const depOf = (insee: string): string =>
+  insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2);
+
+type Blason = {
+  src: string | null;
+  empty: boolean;
+  w: number;
+  h: number;
+  frame: string;
+  shield: string;
+};
+const blasonVals = (src: string | null, w: number, h: number): Blason => ({
+  src,
+  empty: !src,
+  w,
+  h,
+  frame: `${BLASON_OUTER}${BLASON_SHIELD}`,
+  shield: BLASON_SHIELD,
+});
+
+type Props = { ctx: Ctx; code: string; dep: boolean };
+type State = {
+  tab: "main" | "history";
+  places: PlacesFile | null | undefined;
+  tile: AreaTile | null;
+  blason: string | null;
+  cams: AreaCameras | null | undefined;
+  extra: AreaCameras["rows"];
+  kind: string | null;
+  sort: (typeof SORTS)[number];
+  history: HistoryEntry[] | null | undefined;
+  historyNext: string | null;
+  depSort: (typeof DEP_SORTS)[number];
+  depShown: number;
+  depBlasons: Record<string, string | null>;
+  est: number;
+};
+
+const unread = () => t("go.commune.unread");
+
+class AreaView extends View<Props, State> {
+  constructor(props: Props) {
+    super(props);
+    this.state = {
+      tab: "main",
+      places: undefined,
+      tile: null,
+      blason: null,
+      cams: undefined,
+      extra: [],
+      kind: null,
+      sort: "recent",
+      history: undefined,
+      historyNext: null,
+      depSort: "cameras",
+      depShown: DEP_PAGE,
+      depBlasons: {},
+      est: props.ctx.estimate(),
+    };
+  }
+
+  /** The place's figures in its places file (a city's entry holds its arrondissements' sums). */
+  own(): (PlaceCommune & { epci?: PlaceCommune["epci"] }) | null {
+    const f = this.state.places;
+    if (!f) return null;
+    if (this.props.dep) return f.departement as unknown as PlaceCommune;
+    return f.communes[this.props.code] ?? null;
+  }
+
+  name(): string {
+    const own = this.own();
+    return own?.name ?? String(this.state.tile?.nm ?? this.props.code);
+  }
+
+  renderVals() {
+    const { ctx, code, dep } = this.props;
+    const s = this.state;
+    const own = this.own();
+    const cautious = ctx.meta.estimates[s.est] === "cautious";
+    const count = s.cams ? s.cams.total : (own?.cameras ?? null);
+    const on = gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
+    const share = streetShare(s.tile, cautious);
+    const hrefOf = (change: Record<string, string | null>) => ctx.href(change);
+    const openCamera =
+      (id: string, at: Position | undefined) => (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        if (at) ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+        void ctx.go({ cam: id });
+      };
+    const figure = (v: string, words: string, sup = "", rest = "") => ({ v, sup, rest, words });
+    const rank = (r: number | null | undefined, of: number | null | undefined) =>
+      r && of
+        ? figure(
+            String(r),
+            "",
+            t(r === 1 ? "go.commune.rank_sup_first" : "go.commune.rank_sup"),
+            ` / ${of}`,
+          )
+        : figure(unread(), "");
+    const per1000 = figure(
+      own?.per_1000 === null || own?.per_1000 === undefined ? unread() : dec1(own.per_1000),
+      t("go.commune.per_1000"),
+    );
+    let fig2: ReturnType<typeof figure>;
+    let fig3: ReturnType<typeof figure>;
+    if (dep) {
+      const d = s.places?.departement;
+      fig2 = { ...rank(d?.rank, d?.of), words: t("go.departement.rank_of") };
+      const n = s.places ? this.depCommunes().length : null;
+      fig3 = figure(n === null ? unread() : int(n), t("go.departement.communes"));
+    } else {
+      fig2 = figure(
+        share === null ? unread() : t("go.commune.share_value", { n: share }),
+        t("go.commune.share"),
+      );
+      const e = own?.epci;
+      fig3 = {
+        ...rank(e?.rank, e?.of),
+        words: e?.kind ? t(`go.commune.epci.${e.kind}`) : t("go.commune.epci.none"),
+      };
+    }
+    const tabCount = dep
+      ? s.places
+        ? int(this.depCommunes().length)
+        : unread()
+      : count === null
+        ? unread()
+        : int(count);
+    const ids = {
+      tab1: `go-area-tab-1-${code}`,
+      tab2: `go-area-tab-2-${code}`,
+      body: `go-area-body-${code}`,
+    };
+    return {
+      hook: dep ? "departement" : "commune",
+      t: {
+        listed: t("go.commune.listed"),
+        tabs: t(dep ? "go.departement.tabs" : "go.commune.tabs"),
+        tabMain: t(dep ? "go.departement.tab_communes" : "go.commune.tab_cameras"),
+        tabHistory: t("go.commune.tab_history"),
+        todo: t("go.commune.todo"),
+        cameras: t("go.commune.todo_cameras"),
+        who: t("go.commune.who"),
+        operators: t("go.commune.operators"),
+        noOperator: t("go.commune.no_operator"),
+        allOperators: t("go.commune.all_operators"),
+        theCameras: t("go.commune.the_cameras"),
+        sortLabel: t("go.commune.sort_label"),
+        mostSurveyed: t("go.departement.most"),
+        allHistory: t("go.commune.history.all"),
+      },
+      ids,
+      tabId: s.tab === "main" ? ids.tab1 : ids.tab2,
+      arc: ARC.map((d, i) => ({ d, cls: i < on ? "on" : "" })),
+      gaugeLabel: t("go.commune.gauge", { n: count === null ? unread() : int(count) }),
+      blason: blasonVals(s.blason, dep ? 57 : 65, dep ? 71 : 82),
+      count: count === null ? unread() : int(count),
+      name: this.name(),
+      fig1: per1000,
+      fig2,
+      fig3,
+      onMain: s.tab === "main",
+      onHistory: s.tab === "history",
+      mainCls: s.tab === "main" ? "on" : "",
+      historyCls: s.tab === "history" ? "on" : "",
+      pickMain: () => this.pick("main"),
+      pickHistory: () => this.pick("history"),
+      tabCount,
+      showCommune: !dep && s.tab === "main",
+      showDep: dep && s.tab === "main",
+      showHistory: s.tab === "history",
+      registre: SITE_INDEX && s.tab === "main",
+      ...(dep ? this.depVals() : this.communeVals(openCamera, hrefOf)),
+      ...this.historyVals(openCamera, hrefOf),
+    };
+  }
+
+  communeVals(
+    openCamera: (id: string, at: Position | undefined) => (e: { preventDefault(): void }) => void,
+    hrefOf: (change: Record<string, string | null>) => string,
+  ) {
+    const s = this.state;
+    const cams = s.cams;
+    const todoRows = cams?.todo.rows ?? [];
+    const parts = owners(s.tile);
+    const total = parts.reduce((a, p) => a + p.n, 0);
+    const shown = parts.filter((p) => p.n > 0);
+    const ops = readOps(s.tile ?? {});
+    const kinds = kindTiles(cams?.counts ?? {}, cams?.total ?? 0, s.kind);
+    const rows = cams ? [...cams.rows, ...s.extra] : [];
+    const matched = cams?.matched ?? 0;
+    const kindWords = (k: string | null, n: number) =>
+      k === null
+        ? t(n === 1 ? "go.commune.list_one" : "go.commune.list_all")
+        : t(n === 1 ? `go.commune.kind.${k}` : `go.commune.kinds.${k}`);
+    return {
+      todo: {
+        total: cams ? int(cams.todo.total) : unread(),
+        some: todoRows.length > 0,
+        none: todoRows.length === 0,
+        empty:
+          cams === undefined
+            ? t("go.commune.loading")
+            : cams
+              ? t("go.commune.todo_none")
+              : unread(),
+        rows: todoRows.map((r) => ({
+          kind: r.kind,
+          kindWord: t(`go.commune.kind_cap.${r.kind}`),
+          nb: r.task === "complete" ? `${r.surveyed.n} / ${r.surveyed.of}` : "",
+          points: int(r.points),
+          task: t(`go.commune.task.${r.task}`),
+          href: hrefOf({ cam: r.camera }),
+          open: openCamera(r.camera, r.position),
+        })),
+      },
+      who: {
+        label: s.tile
+          ? t("go.commune.who_label", {
+              list: shown.map((p) => t(`go.commune.who_aria.${p.key}`, { n: int(p.n) })).join(", "),
+            })
+          : unread(),
+        bar:
+          total > 0
+            ? shown.map((p) => ({
+                cls: p.cls,
+                flex: `flex:${p.n}`,
+                title: `${t(`go.commune.owner.${p.key}`)} : ${int(p.n)}`,
+              }))
+            : [],
+        parts: parts.map((p) => ({
+          sq: `sq ${p.cls}`,
+          words: t(`go.commune.owner.${p.key}`),
+          n: s.tile ? int(p.n) : unread(),
+        })),
+      },
+      ops: {
+        some: ops.length > 0,
+        none: ops.length === 0,
+        // The tiles keep the five main operators: the filters' operator search finds the others.
+        more: ops.length >= 5,
+        moreHref: hrefOf({ filtres: "" }),
+        pickMore: (e: { preventDefault(): void }) => {
+          e.preventDefault();
+          void this.props.ctx.go({ filtres: "" });
+        },
+        rows: ops.map(([name, n]) => ({
+          name,
+          n: int(n),
+          href: hrefOf({ filtres: "" }),
+          pick: (e: { preventDefault(): void }) => {
+            e.preventDefault();
+            this.pickOperator(name);
+          },
+        })),
+      },
+      kinds: kinds.map((k) => ({
+        kind: k.kind,
+        n: cams ? int(k.n) : unread(),
+        on: k.on,
+        cls: [k.kind === null ? "all" : "", k.on ? "on" : ""].filter(Boolean).join(" "),
+        words: k.kind === null ? t("go.commune.kind.all") : t(`go.commune.kind.${k.kind}`),
+        pick: () => this.setKind(k.kind),
+      })),
+      sorts: SORTS.map((v) => ({ value: v, words: t(`go.commune.sort.${v}`), on: s.sort === v })),
+      pickSort: (e: { value: string }) => this.setSort(e.value as State["sort"]),
+      list: {
+        title: cams ? `${int(matched)} ${kindWords(s.kind, matched)}` : unread(),
+        some: rows.length > 0,
+        none: rows.length === 0,
+        empty:
+          cams === undefined
+            ? t("go.commune.loading")
+            : cams
+              ? t("go.commune.list_none")
+              : unread(),
+        rows: rows.map((r) => ({
+          kind: r.kind,
+          name: r.name,
+          label: t("go.commune.camera_label", {
+            name: r.name,
+            rarity: r.rarity ? t(`go.commune.rarity.${r.rarity.step}`) : unread(),
+          }),
+          dots: STEPS.map((_, i) => (i < lit(r.rarity?.step) ? "on" : "")),
+          href: hrefOf({ cam: r.camera }),
+          open: openCamera(r.camera, r.position),
+        })),
+        more: rows.length < matched,
+        moreWords: t("go.commune.others", { n: int(matched - rows.length) }),
+        next: (e: { preventDefault(): void }) => {
+          e.preventDefault();
+          void this.more();
+        },
+      },
+    };
+  }
+
+  /** The département's communes (its arrondissements left out: their city stands for them). */
+  depCommunes(): [string, PlaceCommune][] {
+    const f = this.state.places;
+    if (!f) return [];
+    return Object.entries(f.communes).filter(([, c]) => !c.parent);
+  }
+
+  depVals() {
+    const s = this.state;
+    const key = s.depSort === "cameras" ? "cameras" : "per_1000";
+    const list = this.depCommunes().sort(
+      ([a, x], [b, y]) => (y[key] ?? -1) - (x[key] ?? -1) || a.localeCompare(b),
+    );
+    const top = list.slice(0, s.depShown);
+    const max = Math.max(1, ...top.map(([, c]) => c[key] ?? 0));
+    for (const [insee] of top) void this.depBlason(insee);
+    return {
+      depSorts: DEP_SORTS.map((v) => ({
+        value: v,
+        words: t(`go.departement.sort.${v}`),
+        on: s.depSort === v,
+      })),
+      pickDepSort: (e: { value: string }) =>
+        this.setState({ depSort: e.value as State["depSort"], depShown: DEP_PAGE }),
+      communes: {
+        rows: top.map(([insee, c], i) => {
+          const v = c[key];
+          const shown =
+            v === null || v === undefined ? unread() : key === "cameras" ? int(v) : dec1(v);
+          return {
+            rank: String(i + 1),
+            name: c.name ?? insee,
+            n: shown,
+            bar: `width:${Math.round((100 * (v ?? 0)) / max)}%`,
+            label: t(`go.departement.row_label.${key}`, { name: c.name ?? insee, n: shown }),
+            blason: blasonVals(s.depBlasons[insee] ?? null, 22, 28),
+            href: this.props.ctx.href({ insee }),
+            open: (e: { preventDefault(): void }) => {
+              e.preventDefault();
+              void this.props.ctx.go({ insee });
+            },
+          };
+        }),
+        more: list.length > top.length,
+        moreWords: t("go.commune.others", { n: int(list.length - top.length) }),
+        next: (e: { preventDefault(): void }) => {
+          e.preventDefault();
+          this.setState({ depShown: s.depShown + DEP_PAGE * 4 });
+        },
+      },
+    };
+  }
+
+  historyVals(
+    openCamera: (id: string, at: Position | undefined) => (e: { preventDefault(): void }) => void,
+    hrefOf: (change: Record<string, string | null>) => string,
+  ) {
+    const s = this.state;
+    const rows = (s.history ?? []).map((h) => ({
+      day: h.day ? shortDay(h.day) : h.month ? shortMonth(h.month) : "",
+      bits: historyBits(h, t).map((b) => {
+        const cam = b.k === "cam" ? (h.camera ?? null) : null;
+        return {
+          text: b.text,
+          isText: b.k === "text",
+          isLabel: b.k === "label",
+          isPrior: b.k === "prior",
+          isAnon: b.k === "who" && !b.pseudo,
+          isLink: b.k === "cam" || (b.k === "who" && !!b.pseudo),
+          href:
+            b.k === "cam"
+              ? hrefOf({ cam: b.camera })
+              : b.k === "who" && b.pseudo
+                ? hrefOf({ profil: b.pseudo })
+                : undefined,
+          open:
+            b.k === "cam"
+              ? openCamera(b.camera, cam?.position)
+              : b.k === "who" && b.pseudo
+                ? (e: { preventDefault(): void }) => {
+                    e.preventDefault();
+                    void this.props.ctx.go({ profil: b.pseudo as string });
+                  }
+                : undefined,
+        };
+      }),
+    }));
+    return {
+      history: {
+        some: rows.length > 0,
+        none: rows.length === 0,
+        empty:
+          s.history === undefined
+            ? t("go.commune.loading")
+            : s.history === null
+              ? unread()
+              : t("go.commune.history.none"),
+        rows,
+        more: !!s.historyNext,
+        next: (e: { preventDefault(): void }) => {
+          e.preventDefault();
+          void this.moreHistory();
+        },
+      },
+    };
+  }
+
+  // --- actions --------------------------------------------------------------------------------
+
+  pick(tab: State["tab"]): void {
+    if (tab === this.state.tab) return;
+    this.setState({ tab });
+    this.props.ctx.note({ onglet: tab === "history" ? "historique" : null });
+    this.afterTab();
+  }
+
+  /** The tab's data and the map's legend and marks. */
+  afterTab(): void {
+    if (this.state.tab === "history" && this.state.history === undefined) void this.loadHistory();
+    this.legend();
+  }
+
+  setKind(kind: string | null): void {
+    if (kind === this.state.kind) return;
+    this.setState({ kind, extra: [] });
+    void this.loadCameras();
+  }
+
+  setSort(sort: State["sort"]): void {
+    if (!SORTS.includes(sort) || sort === this.state.sort) return;
+    this.setState({ sort, extra: [] });
+    void this.loadCameras();
+  }
+
+  /** An operator's name: the filters, the map showing its cameras (?op=, the operator search). */
+  pickOperator(name: string): void {
+    void this.props.ctx.go({ filtres: "", op: name });
+  }
+
+  query(extra: Record<string, string> = {}): string {
+    const q = new URLSearchParams({
+      [this.props.dep ? "dep" : "insee"]: this.props.code,
+      ...extra,
+    });
+    return q.toString();
+  }
+
+  private seq = 0;
+  async loadCameras(): Promise<void> {
+    const seq = ++this.seq;
+    const extra: Record<string, string> = { sort: this.state.sort };
+    if (this.state.kind) extra.kind = this.state.kind;
+    try {
+      const cams = await this.props.ctx.call<AreaCameras>(
+        "GET",
+        `/api/area/cameras?${this.query(extra)}`,
+      );
+      if (seq === this.seq) this.setState({ cams });
+    } catch {
+      if (seq === this.seq) this.setState({ cams: null });
+    }
+  }
+
+  async more(): Promise<void> {
+    const cams = this.state.cams;
+    if (!cams) return;
+    const page = Math.ceil((cams.rows.length + this.state.extra.length) / cams.per_page);
+    const extra: Record<string, string> = { sort: this.state.sort, page: String(page) };
+    if (this.state.kind) extra.kind = this.state.kind;
+    const seq = this.seq;
+    try {
+      const next = await this.props.ctx.call<AreaCameras>(
+        "GET",
+        `/api/area/cameras?${this.query(extra)}`,
+      );
+      if (seq === this.seq) this.setState({ extra: [...this.state.extra, ...next.rows] });
+    } catch {
+      /* the link stays: a second tap asks again */
+    }
+  }
+
+  async loadHistory(): Promise<void> {
+    try {
+      const h = await this.props.ctx.call<AreaHistory>("GET", `/api/area/history?${this.query()}`);
+      this.setState({ history: h.history, historyNext: h.next });
+    } catch {
+      this.setState({ history: null, historyNext: null });
+    }
+    this.legend();
+  }
+
+  async moreHistory(): Promise<void> {
+    const before = this.state.historyNext;
+    if (!before) return;
+    try {
+      const h = await this.props.ctx.call<AreaHistory>(
+        "GET",
+        `/api/area/history?${this.query({ before })}`,
+      );
+      this.setState({
+        history: [...(this.state.history ?? []), ...h.history],
+        historyNext: h.next,
+      });
+    } catch {
+      /* kept: a second tap asks again */
+    }
+    this.legend();
+  }
+
+  async depBlason(insee: string): Promise<void> {
+    if (insee in this.state.depBlasons) return;
+    this.state.depBlasons[insee] = null;
+    const src = await blason(insee);
+    this.setState({ depBlasons: { ...this.state.depBlasons, [insee]: src } });
+  }
+
+  /** The legend box: « rues filmées » (the map's colours and this area's class), or « derniers
+   * changements » on the history tab, whose cameras the map marks. */
+  legend(): void {
+    legendFor(this);
+  }
+}
+
+// --- the legend box ------------------------------------------------------------------------
+
+type LegendProps = { view: AreaView };
+class LegendView extends View<LegendProps, { n: number }> {
+  renderVals() {
+    const v = this.props.view;
+    const { ctx } = v.props;
+    const history = v.state.tab === "history";
+    const breaks = ctx.meta.area_classes ?? [];
+    const tile = v.state.tile;
+    const k = tile ? areaClass(tile, breaks) : -1;
+    return {
+      history,
+      areas: !history,
+      classes: classLabels(breaks, t),
+      chosen: tile !== null && !v.props.dep,
+      depHint: v.props.dep,
+      name: v.name(),
+      range: k >= 0 ? classRange(k, breaks, t) : "",
+      t: {
+        added: t("go.commune.legend.added"),
+        changed: t("go.commune.legend.changed"),
+        info: t("go.commune.legend.info_label"),
+        infoText: t("go.commune.legend.info"),
+        depHint: t("go.departement.legend_hint"),
+      },
+    };
+  }
+}
+
+const legends = new WeakMap<AreaView, { body: HTMLElement; m: ReturnType<typeof mountDc> }>();
+function legendFor(view: AreaView): void {
+  const { ctx } = view.props;
+  const history = view.state.tab === "history";
+  const body = ctx.legend(
+    t(history ? "go.commune.legend.history_title" : "go.commune.legend.title"),
+  );
+  let l = legends.get(view);
+  if (!l || l.body !== body) {
+    l?.m.unmount();
+    body.replaceChildren();
+    l = { body, m: mountDc(body, LegendView, { view }, legendTemplate) };
+    legends.set(view, l);
+  } else l.m.update();
+  showMarks(ctx.map, history ? marks(view.state.history ?? []) : []);
+}
+
+/** Every sticker slot of the panel drawn for its kind (once per kind). */
+function drawStickers(root: Element): void {
+  for (const slot of root.querySelectorAll<HTMLElement>("[data-sticker]")) {
+    const kind = slot.dataset.sticker ?? "";
+    if (!kind || slot.dataset.drawn === kind) continue;
+    slot.replaceChildren(
+      stickerSvg(kind as Parameters<typeof stickerSvg>[0], {
+        size: Number(slot.dataset.size) || 30,
+      }),
+    );
+    slot.dataset.drawn = kind;
+  }
+}
+
+// --- the route -----------------------------------------------------------------------------
+
+export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promise<Mounted> {
+  const dep = params.dep !== undefined && params.insee === undefined;
+  const code = (dep ? params.dep : params.insee) ?? "";
+  // With the index, the register's blocks in their slot, drawn again when the count read changes
+  // (the tile in); never asked without it (index-flag.ts: no file asked).
+  let shown: AreaView | null = null;
+  const registre = (root: Element) => {
+    const slot = root.querySelector<HTMLElement>("[data-go='area.registre']");
+    if (!SITE_INDEX || !slot || !shown) return;
+    const tile = shown.state.tile;
+    const key = `${tile?.n ?? ""}:${tile?.n_pub ?? ""}`;
+    if (slot.dataset.filled === key) return;
+    slot.dataset.filled = key;
+    void fillRegistre(slot, {
+      code,
+      departement: dep,
+      depCode: dep ? code : depOf(parentCommune(code)),
+      name: shown.name(),
+      n: tile ? Number(tile.n ?? 0) : null,
+      nPub: tile ? Number(tile.n_pub ?? 0) : null,
+      onAdd: addInside(ctx.map, () => ctx.close()),
+    });
+  };
+  const m = mountDc(host, AreaView, { ctx, code, dep }, template, {
+    afterRender: (root: Element) => {
+      drawStickers(root);
+      registre(root);
+    },
+  });
+  const view = m.view;
+  shown = view;
+  const offs: (() => void)[] = [];
+  if (params.onglet === "historique") view.setState({ tab: "history" });
+
+  // The legend before anything else; the shell's legend body is given back empty.
+  const title = document.querySelector("[data-go='shell.legend-title']")?.textContent ?? null;
+  const legendBody = ctx.legend(title);
+  const saved = [...legendBody.childNodes];
+  legendBody.replaceChildren();
+  view.legend();
+  offs.push(() => {
+    legends.get(view)?.m.unmount();
+    clearMarks(ctx.map);
+    const b = ctx.legend(title);
+    b.replaceChildren(...saved);
+  });
+  offs.push(ctx.onEstimate(() => view.setState({ est: ctx.estimate() })));
+
+  // The panel's frame: its name, its breadcrumb.
+  const crumbs = (name: string, depName: string | null, depCode: string | null) => {
+    const list: { label: string; onPick?: () => void }[] = [
+      { label: t("go.commune.crumb_map"), onPick: () => void ctx.close() },
+    ];
+    if (!dep && depCode)
+      list.push({ label: depName ?? depCode, onPick: () => void ctx.go({ dep: depCode }) });
+    list.push({ label: name });
+    ctx.host.crumbs(list);
+    ctx.host.label(t("go.commune.panel_label", { name }));
+  };
+
+  // The data: the places file, the coat of arms, the API; the map: outline, framing, the tile.
+  const depCode = dep ? code : depOf(parentCommune(code));
+  const idx: AreaIndex = await areaIndex();
+  const units = unitsOf(idx, code);
+  outline(ctx.map, units, dep);
+  offs.push(() => outline(ctx.map, null, dep));
+  const bounds = boundsOf(idx, code);
+  if (bounds) frame(ctx.map, bounds, dep, ctx.freePadding(), true);
+  offs.push(
+    whenTile(
+      ctx.map,
+      () => tileOf(ctx.map, code, units, dep, view.name()),
+      (tile) => {
+        view.setState({ tile });
+        view.legend();
+        if (dep && bounds) frame(ctx.map, bounds, dep, ctx.freePadding(), true, true);
+      },
+    ),
+  );
+  crumbs(view.name(), null, depCode);
+  void place(depCode).then((places) => {
+    view.setState({ places });
+    crumbs(view.name(), places?.departement?.name ?? null, depCode);
+    view.legend();
+  });
+  void blason(code).then((src) => view.setState({ blason: src }));
+  if (!dep) void view.loadCameras();
+  view.afterTab();
+
+  return {
+    update(p: Params) {
+      view.pick(p.onglet === "historique" ? "history" : "main");
+    },
+    unmount() {
+      for (const off of offs) off();
+      m.unmount();
+    },
+  };
+}

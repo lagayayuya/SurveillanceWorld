@@ -1,8 +1,8 @@
 // Run by tests/index-flag.test.ts in a process of its own, once per setting (INDEX=on: the build's
 // constant defined true, as vite.config.ts does with VITE_SITE_INDEX=on; otherwise left undefined,
-// as outside a build): the commune's and the département's sheets (areapunk.ts) drawn on the fake
-// DOM (tests/fakedom.ts, with the few members the sheets use), a département file served by a fake
-// fetch; prints what they hold, as JSON, on stdout.
+// as outside a build): the register's slot of the commune's and the département's panels
+// (go/commune/registre.ts) filled on the fake DOM (tests/fakedom.ts, with the few members the
+// blocks use), a département file served by a fake fetch; prints what they hold, as JSON, on stdout.
 import { register } from "node:module";
 import { FDocument, FElement, type FText } from "./fakedom.ts";
 
@@ -154,41 +154,19 @@ globalThis.fetch = (async (url: string) => {
 }) as unknown as typeof fetch;
 
 const flag = await import("../src/index-flag.ts");
-const { loadDep } = await import("../src/placedata.ts");
-const { punkAreaSheet } = await import("../src/areapunk.ts");
+const { fillRegistre } = await import("../src/go/commune/registre.ts");
 
-/** A sheet drawn, as the page would: its département's file asked first (with the index). */
+/** A panel's register slot filled, as commune.ts does at each render (the guard is the module's). */
 async function sheet(departement: boolean) {
-  await loadDep("69");
   const frame = doc.createElement("div") as unknown as Element;
-  const part = () => doc.createElement("button") as unknown as HTMLElement;
-  const p = departement
-    ? { c: "69", nm: "Rhône", d: "69", n: 4100, n_pub: 900 }
-    : {
-        c: "69123",
-        nm: "Lyon",
-        d: "69",
-        dn: "Rhône",
-        n: 2113,
-        n_pub: 600,
-        n_pro: 900,
-        n_pri: 400,
-        n_unk: 213,
-        hi: 31.5,
-        hi_pub: 12.2,
-        road_km: 800,
-        ops: JSON.stringify([["Ville de Lyon", 500]]),
-      };
-  punkAreaSheet(frame as unknown as HTMLElement, {
-    p,
-    line: departement ? "Département (69)" : "Commune · Rhône (69)",
+  await fillRegistre(frame as unknown as HTMLElement, {
+    code: departement ? "69" : "69123",
     departement,
-    publicOnly: false,
-    parts: { grab: part(), close: part(), share: part() },
-    sticker: () => doc.createElement("canvas") as unknown as HTMLCanvasElement,
+    depCode: "69",
+    name: departement ? "Rhône" : "Lyon",
+    n: departement ? 4100 : 2113,
+    nPub: departement ? 900 : 600,
     onAdd: () => {},
-    onStreets: () => {},
-    onCommune: () => {},
   });
   const all: Element[] = [];
   const walk = (e: Element) => {
@@ -199,7 +177,6 @@ async function sheet(departement: boolean) {
   return {
     classes: [...new Set(all.flatMap((e) => e.className.split(/\s+/)).filter(Boolean))].sort(),
     hrefs: all.map((e) => e.getAttribute("href")).filter((h): h is string => h !== null),
-    figures: frame.querySelector(".kf3")?.childNodes.length ?? 0,
     text: frame.textContent,
   };
 }

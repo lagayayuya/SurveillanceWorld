@@ -3,7 +3,8 @@
 // module's loaders (the map's register host aside: registre/entree.ts, which the bundler empties
 // without the index), so that an off build emits none of it; and the map's sheets without it: no
 // « Combien en manque-t-il ? », no doors, no link to the register, no figure of its own, no file
-// asked — with it, all of them as before (tests/index-flag-sheets.ts, run once per setting).
+// asked — with it, all of them as before (tests/index-flag-sheets.ts, run once per setting, fills
+// the commune's and the département's panels' register slot, go/commune/registre.ts).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -86,7 +87,8 @@ test("outside a build the setting is off: no loader asks anything", async () => 
   assert.equal(flag.loadReviewRegistre(), null);
 });
 
-type Sheet = { classes: string[]; hrefs: string[]; figures: number; text: string };
+type Sheet = { classes: string[]; hrefs: string[]; text: string };
+
 type Run = {
   index: boolean;
   loaders: boolean[];
@@ -119,15 +121,12 @@ test("off: the sheets without the register — no gap block, no door, no link, n
     );
     assert.doesNotMatch(sheet.text, /registre|drone|arrêté|autorisées|manque-t-il/i);
   }
-  // the commune's three figures, its ratio « non lu » (no population without the file)
-  assert.equal(off.commune.figures, 3);
-  assert.match(off.commune.text, /non lupour 1\s000 hab\./);
-  // the département: its cameras alone, neither its acts nor its drones
-  assert.equal(off.departement.figures, 1);
-  assert.doesNotMatch(off.departement.text, /Où sont-elles/);
+  // nothing drawn at all in the panels' register slot (go/commune/registre.ts)
+  assert.equal(off.commune.text, "");
+  assert.equal(off.departement.text, "");
 });
 
-test("on: the sheets as before — the gap block, the two doors, the register's links and figures", () => {
+test("on: the panels' register slot — the gap block, the two doors, the register's links", () => {
   const on = run("on");
   assert.equal(on.index, true);
   assert.deepEqual(on.loaders, [true, true]);
@@ -139,9 +138,8 @@ test("on: the sheets as before — the gap block, the two doors, the register's 
     "/registre/commune/69123",
   ]);
   assert.match(on.commune.text, /combien en manque-t-il/);
-  assert.match(on.commune.text, /4,1pour 1\s000 hab\.\s·\s1er sur 2 de la Métropole/);
-  assert.equal(on.departement.figures, 3);
+  assert.ok(on.departement.classes.includes("gap"));
   assert.ok(on.departement.hrefs.includes("/registre/communes?dep=69"));
   assert.ok(on.departement.hrefs.includes("/registre/departement/69"));
-  assert.match(on.departement.text, /Où sont-elles/);
+  assert.match(on.departement.text, /Les 2 communes, dans le registre/);
 });

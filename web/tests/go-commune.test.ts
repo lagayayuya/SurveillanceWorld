@@ -1,0 +1,226 @@
+// The commune's and the département's panels, their pure part (go/commune/model.ts): the gauge,
+// the arrondissements folded into their city, the share of streets filmed and the map's class,
+// the shapes' tiles, the history's lines. Fictitious places and names only.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  areaClass,
+  boundsOf,
+  classLabels as classLabelsT,
+  classRange as classRangeT,
+  foldTiles,
+  gaugeOn,
+  type HistoryEntry,
+  historyBits as historyBitsT,
+  int,
+  kindTiles,
+  lit,
+  marks,
+  owners,
+  readOps,
+  shortDay,
+  shortMonth,
+  streetShare,
+  unitsOf,
+} from "../src/go/commune/model.ts";
+import { render } from "../src/messages.ts";
+
+const FR = JSON.parse(
+  readFileSync(new URL("../src/locales/fr.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+const t = (key: string, params: Record<string, string | number> = {}) => {
+  assert.ok(key in FR, `fr.json has no ${key}`);
+  return render(FR[key], params);
+};
+const classLabels = (b: number[]) => classLabelsT(b, t);
+const classRange = (k: number, b: number[]) => classRangeT(k, b, t);
+const historyBits = (e: HistoryEntry) => historyBitsT(e, t);
+
+const BREAKS = [5, 15, 30, 50];
+
+test("the gauge lights the surveyed share of the lines, rounded, none without a line", () => {
+  assert.equal(gaugeOn(0, 60), 0);
+  assert.equal(gaugeOn(24, 60), 4);
+  assert.equal(gaugeOn(60, 60), 10);
+  assert.equal(gaugeOn(5, 0), 0);
+  assert.equal(gaugeOn(null, 60), 0);
+  assert.equal(gaugeOn(70, 60), 10);
+});
+
+test("numbers as the boards write them", () => {
+  assert.equal(int(5038), "5 038");
+  assert.equal(int(230), "230");
+  assert.equal(shortDay("2026-11-14", new Date("2026-12-18T12:00:00Z")), "14 nov.");
+  assert.match(shortDay("2025-11-14", new Date("2026-12-18T12:00:00Z")), /2025/);
+  assert.equal(shortMonth("2026-10"), "oct. 2026");
+});
+
+test("a city's arrondissements fold into one area: counts summed, shares weighted by road", () => {
+  const a = {
+    c: "99101",
+    nm: "Ville 1er",
+    d: "99",
+    n: 10,
+    n_pub: 4,
+    n_pro: 6,
+    road_km: 10,
+    lo: 10,
+    hi: 20,
+    ops: JSON.stringify([
+      ["Op A", 3],
+      ["Op B", 1],
+    ]),
+  };
+  const b = {
+    c: "99102",
+    nm: "Ville 2e",
+    d: "99",
+    n: 5,
+    n_pub: 5,
+    road_km: 30,
+    lo: 30,
+    hi: 40,
+    ops: JSON.stringify([["Op A", 2]]),
+  };
+  // A piece met twice (a tile seen at two zooms) counts once.
+  const f = foldTiles([a, b, { ...a }], "99100", "Ville");
+  assert.ok(f);
+  assert.equal(f.c, "99100");
+  assert.equal(f.n, 15);
+  assert.equal(f.n_pub, 9);
+  assert.equal(f.n_pro, 6);
+  assert.equal(f.road_km, 40);
+  assert.equal(f.lo, 25);
+  assert.equal(f.hi, 35);
+  assert.deepEqual(readOps(f), [
+    ["Op A", 5],
+    ["Op B", 1],
+  ]);
+  // One piece that is the area itself is the tile as it is.
+  assert.equal(foldTiles([a], "99101", "Ville 1er"), a);
+  assert.equal(foldTiles([], "99100", "Ville"), null);
+});
+
+test("the share of streets: standard is the tile's lo, prudent its hi, rounded down", () => {
+  const p = { n: 3, lo: 21.9, hi: 33.2 };
+  assert.equal(streetShare(p, false), 21);
+  assert.equal(streetShare(p, true), 33);
+  assert.equal(streetShare(null, true), null);
+});
+
+test("the map's class and its words", () => {
+  assert.equal(areaClass({ n: 0, hi: 0 }, BREAKS), 0);
+  assert.equal(areaClass({ n: 2, hi: 3 }, BREAKS), 1);
+  assert.equal(areaClass({ n: 2, hi: 15 }, BREAKS), 3);
+  assert.equal(areaClass({ n: 2, hi: 72 }, BREAKS), 5);
+  assert.equal(classRange(3, BREAKS), "entre 15 et 30 %");
+  assert.equal(classRange(1, BREAKS), "moins de 5 %");
+  assert.equal(classRange(5, BREAKS), "50 % et plus");
+  assert.equal(classRange(0, BREAKS), "aucune caméra relevée");
+  assert.deepEqual(
+    classLabels(BREAKS).map((c) => c.label),
+    ["< 5 %", "5–15", "15–30", "30–50", "50 %+", "0"],
+  );
+});
+
+test("the four owner classes in the boards' order", () => {
+  const o = owners({ n_pub: 7, n_pro: 2, n_unk: 1 });
+  assert.deepEqual(
+    o.map((x) => [x.cls, x.n]),
+    [
+      ["c-p", 7],
+      ["c-e", 2],
+      ["c-i", 0],
+      ["c-u", 1],
+    ],
+  );
+});
+
+test("the shapes' tiles: « toutes », the seven drawn kinds, the doorbell only when present", () => {
+  const tiles = kindTiles({ fixed: 3, dome: 2 }, 5, "dome");
+  assert.equal(tiles.length, 8);
+  assert.deepEqual(tiles[0], { kind: null, n: 5, on: false });
+  assert.deepEqual(
+    tiles.map((x) => x.kind),
+    [null, "fixed", "dome", "ptz", "multidome", "panorama", "alpr", "unknown"],
+  );
+  assert.equal(tiles.find((x) => x.kind === "dome")?.on, true);
+  const bell = kindTiles({ doorbell: 1 }, 1, null);
+  assert.equal(bell.length, 9);
+  assert.equal(bell[7].kind, "doorbell");
+  assert.equal(lit("common"), 1);
+  assert.equal(lit("unique"), 5);
+  assert.equal(lit(null), 0);
+});
+
+test("history lines as the board writes them", () => {
+  const text = (e: HistoryEntry) =>
+    historyBits(e)
+      .map((b) => b.text)
+      .join("");
+  assert.equal(
+    text({ day: "2026-11-14", what: "added", by: "ivo", camera: { camera: "c1", name: "Nom Un" } }),
+    "ivo · a ajouté Nom Un",
+  );
+  assert.equal(
+    text({ day: "2026-11-08", what: "added", by: "ivo", count: 6, cameras: [] }),
+    "ivo · a ajouté 6 caméras",
+  );
+  assert.equal(
+    text({ day: "2026-11-12", what: "seen", by: null, on_site: true, camera: { camera: "n1", name: "Nom Deux" } }),
+    "anonyme · a vu Nom Deux sur place",
+  );
+  const named = historyBits({
+    day: "2026-11-12",
+    what: "named",
+    by: "ana",
+    camera: { camera: "n1", name: "Nom Trois" },
+    prior: "Nom Deux",
+    value: "Nom Trois",
+  });
+  assert.deepEqual(
+    named.map((b) => b.k),
+    ["who", "text", "label", "prior", "text", "text"],
+  );
+  assert.equal(
+    text({ day: "2026-11-02", what: "operator", by: null, prior: "unknown", value: "public" }),
+    "anonyme · qui filmeinconnu → publique",
+  );
+  assert.equal(text({ month: "2026-10", what: "osm", count: 12 }), "OpenStreetMap · 12 caméras ajoutées");
+  // A signed pseudonym is a link's text; anonymous is not.
+  assert.equal(historyBits({ what: "moved", by: "rev", camera: { camera: "n2", name: "X" } })[0].k, "who");
+  const who = historyBits({ what: "moved", by: null, camera: { camera: "n2", name: "X" } })[0];
+  assert.ok(who.k === "who" && who.pseudo === null);
+});
+
+test("the last changes' marks: one per camera, added or changed, never without a position", () => {
+  const m = marks([
+    { what: "added", camera: { camera: "c1", name: "A", position: [2.3, 48.8] } },
+    { what: "shape", camera: { camera: "c1", name: "A", position: [2.3, 48.8] } },
+    { what: "moved", camera: { camera: "n2", name: "B", position: [2.4, 48.9] } },
+    { what: "removed", camera: { camera: "n3", name: "C", position: null } },
+    { what: "added", count: 2, cameras: [{ camera: "c4", position: [2.5, 48.7] }] },
+  ]);
+  assert.deepEqual(
+    m.map((x) => [x.camera, x.added]),
+    [
+      ["c1", true],
+      ["n2", false],
+      ["c4", true],
+    ],
+  );
+});
+
+test("Paris, Lyon, Marseille open again: their arrondissements are their units and bounds", () => {
+  const idx: Record<string, [string, string, [number, number, number, number]]> = {
+    "75101": ["Paris 1er Arrondissement", "75", [2.32, 48.85, 2.35, 48.87]],
+    "75102": ["Paris 2e Arrondissement", "75", [2.33, 48.86, 2.36, 48.88]],
+    "92026": ["Commune", "92", [2.23, 48.88, 2.27, 48.91]],
+  };
+  assert.deepEqual(unitsOf(idx, "75056"), ["75101", "75102"]);
+  assert.deepEqual(boundsOf(idx, "75056"), [2.32, 48.85, 2.36, 48.88]);
+  assert.deepEqual(unitsOf(idx, "92026"), ["92026"]);
+  assert.deepEqual(unitsOf(idx, "69123"), []);
+  assert.equal(boundsOf(idx, "69123"), null);
+});

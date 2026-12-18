@@ -23,10 +23,8 @@ classique's own layout of them, its ruler and its chips as buttons, removed on 2
   from an invisible layer of the admin tiles, `communes-probe`), shared with the commune and
   département sheets (`gap.ts`): the cameras on the map against those the prefecture
   authorised, « non lu » while the register serves no `cam_aut`, « + Ajouter une caméra », the
-  commune's page in the register. The commune and département sheets (`areapunk.ts`) are board
-  12's too: one column, three figures, the 100 m street drawn, « Voir ces rues sur la carte »,
-  « Qui filme ? » folded, the doors; a département's « Où sont-elles ? »; the map's legend of the
-  chosen area over the map on a wide screen (`arealegend.ts`). Deviations: §3 « Map sheets v3 ».
+  commune's page in the register. The commune's and the département's panels are Surveillance
+  Go's (1.4b below); with the index the block and the doors close them, punk.
 - Without the index (`SITE_INDEX` off, the public default; register.md's opening), the
   register's département file is neither shipped nor asked (`placedata.ts`), and what it fed
   is left out: on every sheet « Combien en manque-t-il ? » (with its « + Ajouter une
@@ -159,7 +157,55 @@ why: §3, « Camera sheet (lot 3.2) ».
   GET /api/history at each opening, never awaited, last in the body; nothing when empty
   or unreachable. `src/history.ts`, `historytext.ts`. /revue keeps the whole history.
 
+### 1.4b The commune's and the département's panels (Surveillance Go, lot C)
+
+Boards G-Commune, C-Histo, G-Departement (wide, rolled, phone; dark and light). One view,
+`go/commune/commune.ts` on the routes `commune` (`?insee=`) and `departement` (`?dep=`), both
+with `onglet=historique`, in the shell's panel (the sheet on a phone); a tap on an area of the
+map opens its route (main.ts `openArea`), the view outlines and frames it (`mapside.ts`) and
+reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
+
+- The head: the gauge (ten arcs, the share of the area's lines surveyed in the places file),
+  the coat of arms (`data.ts blason`, an empty shield without one), « N caméras répertoriées »
+  (the API's live count once in, the build's before), the name, three figures. A commune:
+  « pour 1 000 hab. », « N % des rues filmées » (the tile's share, Standard `lo` / Prudent
+  `hi`, rounded down: the estimate chosen in the legend), its rank in its intercommunality
+  with the intercommunality's kind. A département: « pour 1 000 hab. », its rank among
+  départements, its communes.
+- A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
+  complete, with their points), « qui filme ? » (the four owner classes as a bar and their
+  counts; « les exploitants » folded, each name opening the filters on it), « les caméras »
+  (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by
+  « plus récentes », « plus rares », « moins relevées », eight a page). GET /api/area/cameras.
+- A département's « communes » tab: its communes by cameras or per 1 000 inhabitants, eight
+  then « les N autres », each opening its panel (arrondissements left out: their city is one).
+- « historique »: the area's changes, newest first, a pseudonym only when its author signs
+  (« anonyme » otherwise), the day (an OpenStreetMap import by month); the legend becomes
+  « derniers changements » and the map marks the cameras changed. GET /api/area/history.
+- The legend while a panel is open: the map's « rues filmées » classes, the area's class in
+  words; a département's adds « un clic sur une commune ouvre son panneau ».
+- With the index, the register's « Combien en manque-t-il ? » and its doors close the
+  caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).
+
 ## Deviations from the mockup (« Écarts à la maquette »)
+
+### Commune and département panels (lot C: G-Commune, C-Histo, G-Departement)
+
+| Mockup | Code | Reason |
+|---|---|---|
+| Shape tiles `a[aria-pressed]` | buttons with `aria-pressed` | ARIA: `aria-pressed` is a button's state (RGAA 7.1) |
+| Sort « plus récentes ▾ » an `a[aria-haspopup=listbox]` | a native select inside the board's box and ▾; 16 px under a finger | no listbox is drawn; a native one is keyboard and screen-reader ready; shared.md 1.2 (no page zoom under 16 px) |
+| History entries by day | the day for the site's changes, the month for an OpenStreetMap import | the import keeps the month only (/api/area/history) |
+| Seven shape tiles | « toutes » and the seven drawn shapes, « sonnette » only when the area has one | real data: doorbells exist; an empty tile would be a dead button |
+| Département legend « caméras relevées pour 1 000 habitants » with its own classes | the map's « rues filmées » classes, its hint kept | the map colours areas by streets filmed (tiles' `hi`); per-1 000 classes are in no tile |
+| One count for the header, the tab and the figures | the header and the tab the API's live count; per 1 000 and the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
+| Breadcrumbs on the phone | none | the shell hides the panel's crumbs on a phone (shared.md 1.4) |
+| Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
+| The figure and the legend's line agree (« 21 % des rues filmées », « entre 15 et 30 % ») | the figure follows the estimate chosen (Standard `lo`, Prudent `hi`); the legend's line says the class the map colours the area in, always `hi` (the map's classes) | the map colours by the cautious share whatever the estimate (layers.ts `areaKey`); the legend describes the map. Under Standard the two may name different ranges |
+| « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |
+| C-Histo's legend « derniers changements » without Standard / Prudent | the shell's legend box keeps its estimate toggle | the toggle is the shell's (shared.md 1.4); the map behind still depends on it |
+
+
 
 ### Camera sheet (lot 3.2)
 
@@ -204,48 +250,15 @@ analysis of the mockup v2 (§2, §3). What every screen shares is in the table a
 | The ×'s rest tilt (6°) always | only when motion is welcome; the other tilts (sheet, stamps, box, tags, letters, tickets) always | the ×'s tilt is its hover's starting point (DECISIONS 2026-10-07 « Punk button norm… »: what moves is under the motion query); the others never move (web/tests/theme.test.ts FIXED_DECOR) |
 | No board draws a camera's history (lot U) | « Historique » last in the body under the « Supposé » box's ink-tile title, without its grid (nothing in it is assumed); each entry two lines, not 17a's rows: « Position corrigée · octobre 2026 » in the rows' letters, then « par un contributeur » or the chosen pseudonym smaller and muted on one line, no tag nor dotted leader; « Son historique sur OpenStreetMap ↗ » as 17a's links | the mockup's ink tile for the section (CLAUDE.md: meet a rule with the mockup's vocabulary); 17a's rows left out by DECISIONS 2026-10-19 « A camera's history says each entry in two lines at most… » (a row too full on a phone, « 10/26 » ambiguous); last, so that its late arrival moves nothing under a finger |
 
-### Commune and département sheets (lot 3.3)
-
-Board: 24a (wide screen, dark only), its rendered DOM and computed styles (export of
-2026-10-06), the analysis of the mockup v2 (§8, §9). The paper (no tape), the cut-out title
-and the links are the camera sheet's (table above); what follows is the commune sheet's own.
-
-Since 2026-11-10 the commune and département sheets follow board 12 (next table): the tabs,
-the cameras by type, the ramp with its cursor and the colour line of this table are gone; the
-rows on Y's rounding, the 100 m street's metres, the reliability in « Calcul ? », the name's
-letters and the paper still hold.
-
-| Mockup | Code | Reason |
-|---|---|---|
-| The 100 m street with X and Y: « 0,6 m à coup sûr, direction connue · 0,8 km » in pink, « 24,4 m peut-être, direction inconnue · 32 km » in light blue, « 75 m hors de portée · 99 km » | Y only, worded as what may be: « 51,5 m peuvent être filmés · 10,1 km » in light blue, « 48,5 m hors de portée · 9,4 km », without « au plus » / « au moins » (« Calcul ? » says it is a maximum); X nowhere | DECISIONS 2026-10-08 « Punk commune and département sheets: the 100 m street… »; DECISIONS 2026-10-06 « Punk commune and département sheets show only Y… »; the analysis §8–§9.2 (X's « à coup sûr, direction connue » and « faute de direction relevée » are false: Y counts every camera in every direction) |
-| The hidden sentence « Sur 100 mètres de rue à La Courneuve : 0,6 m filmés à coup sûr, 24,4 m peut-être filmés, faute de direction relevée pour les 46 caméras, 75 m hors de portée. » | « Courbevoie, sur 100 mètres de rue : 51,5 m à portée d'une caméra, qui peuvent être filmés ; 48,5 m hors de portée de toutes. » | the same decision; « à La Courneuve » does not hold for a département (« à Hauts-de-Seine ») |
-| « 1 sur 4 » from round(100 / Y) (Y = 27 % gives « 1 sur 4 », 25 %; Y = 0 « 1 sur Infinity ») | rounded down, never above Y: the nearest below Y of « 1 sur N » (N = ⌈100 / Y⌉) and « N sur 10 » (N = ⌊Y / 10⌋), « 1 sur N » on a tie up to one street in two (27 %: « 1 sur 4 »; 51,4 %: « 5 sur 10 »); when that fraction falls more than 2 points below Y, the percentage rounded down to the unit, « 57 % / des rues à portée » (58,0 %), « 47 % » (47,4 %); « Aucune / rue à portée » at 0; the metres « peuvent être filmés » rounded up to the tenth, « hors de portée » down (the two make 100 m) | DECISIONS 2026-10-08 « Punk commune and département sheets: the 100 m street… » (rounded down, or the percentage if rounding betrays the figure: Courbevoie's « 6 sur 10 » said 9 points too much); 2 points is the betrayal allowed (« 5 sur 10 » for 51,4 % is 1,4 below; « 5 sur 10 » for 58 % would be 8); « 1 sur N » was rounded the other way (40 % said « 1 sur 2 », 10 points too much), the same rule now applies to it. The ticket says « rues à portée » instead of 24a's « au plus » (DECISIONS 2026-10-08 « Punk commune sheets: a selected commune… »): a fraction rounded down cannot say « au plus » |
-| « Caméras »: the cameras by type with 16a's stickers (Dôme 22, Fixe 9, Motorisée 5, Panoramique 360° 2, Type inconnu 8), « Ouvrir la liste complète → » | the same list by type with the map's stickers (pipeline: `k_<kind>` in the area tiles, aggregate.py `KINDS`), a type without camera left out, « Multi-boules », « Lecture de plaques » and « Sonnette » too, « Type inconnu » last; « Panoramique » without « 360° »; no « Ouvrir la liste complète → »; « direction non relevée pour N % » as 24a's « direction inconnue pour les 46 », under the label when the line is full | the link opens the camera list, hidden (DECISIONS 2026-10-08 « Punk, until further notice… »); « 360° » is not known per camera (the camera sheet and the filters say « panoramique »); the extra types are real data; 12.5 px text does not fit 24a's line |
-| « Plus filmée que 62 % des communes. » | no rank: the map's ramp with the area's yellow cursor on its class, « Sa couleur : la classe la plus filmée (plus de 51,4 % des rues à portée) », its class in words (the least or the most filmed, the middle one, « une classe peu filmée » or « très filmée » between) and its range « moins de X % », « de X à Y % », « plus de Y % » (DECISIONS 2026-10-09, « Punk sheets on a phone… »); « Sur la carte : hachurée, aucune caméra recensée. » when the map hatches it, no cursor | real data that does not fit: the build ships the classes' breaks (tiles/meta.json, `share_breaks`: quintiles over the areas with a camera), not each area's rank; the admin tiles hold only the areas of the tiles loaded, and loading every commune's to rank one is the heavy work CLAUDE.md keeps in the pipeline; 24a's 62 % is simulated (analysis §9.18) |
-| The yellow cursor « La Courneuve ▾ » centred on its class | the name alone over the ramp, moved back by the same share of its own width as its class's middle is of the ramp's (at the most filmed class, almost its whole width), so that it never runs out of the ramp, cut with « … » when longer than it; the ▾ apart, under it, on the class's middle; nothing in the sheet is wider than its paper, which never scrolls sideways | DECISIONS 2026-10-09 « Punk sheets on a phone… » (no horizontal scroll on the area sheets: on the iPhone a long name at the ramp's end made the sheet scroll sideways) |
-| The ramp: five cells #3a1029 → #ffb3dc, dark to light | the map's own classes (`--map-area-1` …), as many cells as the breaks make (two on the CI extract), the less filmed first | the cursor must sit on the area's colour on the map: DECISIONS 2026-10-06 « Punk communes and départements are opaque… » (the legend's swatches are the map's colours) and the « All screens » row on dark ramps |
-| « DIRIF / filme le plus » | the first operator's name, 16 px on two lines at most when longer than 8 letters (the full name in the ticket's accessible name and in « Qui filme ? »), and « a le plus de caméras »; « 0 / exploitant nommé » without a name | real data: names are longer than « DIRIF » (CI: « Pôle universitaire Léonard de Vinci »); the tiles count an operator's cameras, not the streets they film (pipeline/lacarte/admin.py `top_operators`), hence « a le plus de caméras » rather than « filme le plus » (DECISIONS 2026-10-08 « Punk commune sheets: a selected commune… ») |
-| « Exploitant non renseigné 38 » under a dashed rule, a grey bar | the same when fewer than five operators are named; « Autres exploitants ou non renseigné » when five are | real data: the tiles keep five names (admin.py `TOP_OPERATORS`), the rest may be named |
-| « Qui filme ? »: the operators only | then « Par catégorie d'exploitant » and every camera by class (Publiques, Privées, extérieur, Privées, intérieur, Exploitant inconnu: the map's « Qui filme »), label, dotted leader, count, as the list by type; after 24a's operators, to decide whether before them | DECISIONS 2026-10-08 « Punk commune and département sheets… » (the operator classes go to « Qui filme » with the operators' list) |
-| A ticket's second line on one line (« rues, au plus », « caméras », « filme le plus ») | wraps inside its ticket when longer (« des rues à portée », « a le plus de caméras ») | real data: those lines ran out of a 115 px ticket at 12.5 px |
-| The rows are buttons (« Montrer sur la rue », aria-pressed) that isolate their part of the street | a list, not interactive | with Y only the street holds one part and its complement: nothing to isolate; CLAUDE.md, « an information row is not a button » |
-| The street fills in 0.7 s after 250 ms, again on « Toutes / Publiques » and on the « Rues » ticket | drawn at once | DECISIONS 2026-10-06 « Animations: at most 400 ms… » (the figure readable after 0.95 s) |
-| « Compléter » with its « 46 ? » at the foot, « Partager » and « Calcul ? » stacked beside it | no « Compléter »; « Partager » and « Calcul ? » on one line after the ramp, as the camera sheet's links | nothing to complete on a commune: the button is a camera's, and « Modifier » replaces it (DECISIONS 2026-10-08 « « Modifier » replaces… ») |
-| « Toutes / Publiques » 26 px high; text at 12 px (the keys, the tickets' second line, the cursor), 11 px (the rows' kilometres), 10.5 px (the street's scale) | 26 px with a mouse, 44 px under a finger; every text at 12.5 px | DECISIONS 2026-10-07 « Fidelity to the mockup comes first… » (44 px for what is touched; WCAG 2.5.8 with a mouse); 7b's « Corps ≥ 12,5 px », as the camera sheet's tags |
-| « Toutes / Publiques » (the board does not say whether the map follows) | the sheet's own: it opens on the map's « Qui filme », recounts the sheet (street, first ticket, ramp), leaves the map as it is | the map's « Qui filme » is main.ts's (another lot's file); to decide |
-| The reliability (the current sheet's « Fiabilité bonne — … ») absent | in « Calcul ? », with what it means | real data 24a has no place for (DECISIONS 2026-09-28 « Commune and département tiles carry… a département's reliability comes from its cameras ») |
-| Dark only | light: the camera sheet's (17a): the paper, the panel white ruled in light blue with an ink shadow, ink label tiles; the street ink in both modes (dark: the night's #141216), the light blue only on it and in its swatch framed in ink; the metres that « peuvent être filmés » in `--blue` (#0060a0 in light, 24a's light blue in dark) | DECISIONS 2026-10-07 « Second accent after 17a… » (the light blue, 1.4:1 on the paper, decorates only; 11.5:1 on the ink) |
-| No département, no phone | IMPROVISED: the département takes the same sheet, « Département (92) », ranked among départements; the phone 4b's bottom sheet: the title, its line and the tickets at the peek, the panel, the ramp and the links below; half open or full, everything but the title and its line scrolls under them (DECISIONS 2026-10-09, « Punk sheets on a phone… ») | the camera sheet's vocabulary (DECISIONS 2026-10-07 « The punk camera sheet after 17a and 4b… ») |
-| The paper 400 px wide, 16 px from the top | the same from 960 px wide (the floating buttons, the zoom and the attribution ride beside it); narrower, 80 px from the top as the camera sheet | the camera sheet's rule (table above: the zoom buttons over the paper below 960 px) |
-| The name's letters wrap between words (« LA / COURNEUVE ») | also after a hyphen (« HAUTS- / DE- / SEINE ») | real data: « Hauts-de-Seine », one word of 14 letters, ran under the × at 400 px |
-
 ### Map sheets v3: camera, commune, département (board 12, 2026-11-10)
 
 Board: « 12 · Fiches de la carte (v3) », its mockups Carte3-Camera, Carte3-Commune,
 Carte3-Departement (wide screen and phone, dark; built on the production of 2026-10-31, only the
-sheets' content changing), ported as rendered (theme/punk/area.css, areapunk.ts, gap.ts,
-arealegend.ts). Its figures are examples (05/11 extracts); the code reads the tiles and the
-register's département file (placedata.ts).
+sheets' content changing), ported as rendered (theme/punk/area.css, gap.ts,
+go/commune/registre.ts). Its figures are examples (05/11 extracts); the code reads the tiles
+and the register's département file (placedata.ts). Since lot C only the « manque » block and
+the doors remain of it (with the index); the rest of the commune's and the département's sheet
+is the panel above.
 
 | Mockup | Code | Reason |
 |---|---|---|
@@ -260,7 +273,8 @@ register's département file (placedata.ts).
 | « 141 communes dans le registre » | the communes of the file with a document | the same count, read |
 | « + Ajouter une caméra » about 37 px high; « Qui filme ? » 40 px; « Où sont-elles ? »'s names 17 px | 44 px; the names 44 px under a finger | RGAA 13.x / the repository's 44 px rule for what is touched |
 | « Voir ces rues sur la carte → » a link | a button that reads as the board's link: the commune framed at a zoom where its streets within reach are drawn (z ≥ 11.75), the sheet kept (a phone lowers it to its peek) | it acts, it does not go anywhere (RGAA 7.1, a button's role); the board does not say what « allume la couche » does: the streets layer is the map's from z11.5 |
-| « + Ajouter une caméra » always drawn | drawn when the map's « ＋ Ajouter » is offered (session known, contributions open); from a commune's or a département's sheet the map goes to the street level where the person is when they shared a position less than 10 minutes old inside it, otherwise in the middle of the area with « Placez la caméra sur la carte » on the add's position step | the add's own rule (participate/index.ts); Ju, 2026-11-11 |
+| « + Ajouter une caméra » always drawn | drawn when the map's « ＋ Ajouter » is offered (session known, contributions open); from a commune's or a département's panel the panel closes and the map goes to the street level in the middle of the area as the panel framed it (since lot C the position shared is no longer read there) | the add's own rule (participate/index.ts); the owner, 2026-11-11 |
+
 | The 100 m street's two cameras at 9 m and 61 m | the same while the share fits; moved in towards the ends when it is longer (each stretch half of it) | real data: a share above 80 % does not fit the board's places |
 | No legend on the phone mockups | hidden under 700 px | as the board |
 | Every sheet with « Combien en manque-t-il ? », its doors and register links; the département's three figures and « Où sont-elles ? »; the commune's population and rank | without the index (`SITE_INDEX` off, the public default) none of them: the département's cameras alone, the commune's « pour 1 000 hab. » and rank « non lu » | the index hidden on the public site until it reopens (DECISIONS 2026-12-17); the figures come from the register's file, not shipped then |

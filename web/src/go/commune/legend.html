@@ -1,0 +1,10 @@
+<div class="go-area-legend" data-go="area.legend">
+<sc-if value="{{areas}}">
+<ul class="leg"><sc-for list="{{classes}}" as="c"><li><i class="{{c.cls}}"></i>{{c.label}}</li></sc-for></ul>
+<sc-if value="{{chosen}}"><div class="selp2"><b>{{name}}</b> · {{range}} <details class="i up"><summary aria-label="{{t.info}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.infoText}}</div></details></div></sc-if>
+<sc-if value="{{depHint}}"><div class="selp2">{{t.depHint}}</div></sc-if>
+</sc-if>
+<sc-if value="{{history}}">
+<div class="legdr"><span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" class="o3dot n"></circle></svg>{{t.added}}</span><span><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" class="o3dot"></circle></svg>{{t.changed}}</span></div>
+</sc-if>
+</div>

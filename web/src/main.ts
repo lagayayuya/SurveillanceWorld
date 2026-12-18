@@ -14,8 +14,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
 import { Protocol } from "pmtiles";
 import { isVisitor, loadSession, onSession, type Session, session } from "./account/session";
-import { type AreaProps, isDepartement, renderAreaSheet } from "./area";
-import { parentCommune } from "./arrondissements";
+import type { AreaProps } from "./area";
 import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
@@ -44,15 +43,11 @@ import { addImages, GO_TAG_PREFIX, KINDS, type Kind, loadStickers, TAG_PREFIX } 
 import { loadCameraGap, SITE_INDEX } from "./index-flag";
 import { installKeyboard } from "./keyboard";
 import {
-  AREA_SELECTED_LAYERS,
   areaFillOpacities,
   CAMERA_HIT_RADIUS,
   CITY_FADE,
-  COMMUNES_MIN,
   COMMUNES_PROBE,
   DEFAULT_LEVEL,
-  DEP_SELECTED_LAYERS,
-  DEPS_TILES_MAX,
   DETAIL_MIN,
   drawnBasemap,
   FOCUS_MARKER_RADIUS,
@@ -67,7 +62,6 @@ import {
   proposalHover,
   proposalLinkHalo,
   proposalTapeLayers,
-  STREET_FADE,
   sources,
   stacked,
   surveillanceLayers,
@@ -78,7 +72,7 @@ import { EMPTY, Locate } from "./locate";
 import { nudge } from "./nudge";
 import { actionSlots, Participation } from "./participate";
 import { call } from "./participate/api";
-import { areaCodeAt, nearestStreet } from "./participate/place";
+import { nearestStreet } from "./participate/place";
 import type { Proposal } from "./participate/proposals";
 import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
@@ -839,15 +833,7 @@ map.on("moveend", () => {
   if (revealPending) requestAnimationFrame(revealNow);
 });
 /** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
-const SHEET_ROUTES = new Set([
-  "camera",
-  "commune",
-  "departement",
-  "compte",
-  "classement",
-  "connexion",
-  "motdepasse",
-]);
+const SHEET_ROUTES = new Set(["camera", "compte", "classement", "connexion", "motdepasse"]);
 const closeSheet = (reason = "close") => {
   if (router.route && SHEET_ROUTES.has(router.route.name)) {
     debugEvent(`close: ${reason}`);
@@ -860,12 +846,10 @@ const hideSheet = (reason: string) => {
   debugEvent(`close: ${reason}`);
   sheetPanel.close();
   setFocus(null);
-  selectArea(null);
   pendingShown = null;
   shownHistory = null;
   shownGap = null;
   stopProbe();
-  areaLegend(null);
 };
 /** The open camera's history (history.ts, lot U): asked once per opening, kept while the
  * sheet is drawn again (a level, the mode), asked again at the next opening — so that a
@@ -877,91 +861,12 @@ const historyOf = (id: string): HTMLElement => {
 };
 /** « + Ajouter une caméra » of the « manque » block (gap.ts): the map's own add (« ＋ Ajouter »,
  * participate/index.ts), as a tap on it; none while the add is not offered (signed-out state
- * unknown, contributions closed). From a commune's sheet, the map first goes to the street level
- * in the middle of the commune, where the add starts. */
-/** A position older than this is not where the person is any more (seconds). */
-const ADD_FIX_MAX_AGE_S = 600;
-const addFrom = (fromArea = false): (() => void) | undefined => {
+ * unknown, contributions closed). */
+const addFrom = (): (() => void) | undefined => {
   const fab = document.getElementById("fab-add");
   if (!fab || fab.hidden) return undefined;
-  return () => {
-    if (!fromArea) {
-      fab.click();
-      return;
-    }
-    // Where the person is, when they shared their position and it is in the area (a recent
-    // fix); otherwise the middle of the area as the sheet frames it, with « Placez la caméra
-    // sur la carte » on the add's position step.
-    const area = shownArea;
-    const fix = tracker.fix;
-    const age = tracker.age();
-    let at: [number, number] | null = null;
-    if (area && fix && age !== null && age < ADD_FIX_MAX_AGE_S) {
-      const dep = isDepartement(area);
-      const code = areaCodeAt(
-        map.querySourceFeatures("admin", { sourceLayer: dep ? "departements" : "communes" }),
-        fix.lngLat,
-      );
-      const mine = String(area.c);
-      if (code !== undefined && (code === mine || parentCommune(code) === mine)) at = fix.lngLat;
-    }
-    const pad = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
-    const box = map.getContainer().getBoundingClientRect();
-    const centre = at
-      ? at
-      : map
-          .unproject([
-            (pad.left + box.width - pad.right) / 2,
-            (pad.top + box.height - pad.bottom) / 2,
-          ])
-          .toArray();
-    if (!at && participation?.modify) participation.modify.addHint = "add.place_hint";
-    debugEvent(`add from the sheet (${at ? "at the position" : "in the middle"})`);
-    closeSheet("add from the sheet");
-    map.once("moveend", () => fab.click());
-    map.easeTo({ center: centre as [number, number], zoom: DETAIL_MIN + 0.5, duration: 600 });
-  };
+  return () => fab.click();
 };
-/** The map's legend of the open area (board 12, arealegend.ts), over the map; null removes it. */
-let legendShown: HTMLElement | null = null;
-/** The level the map colours at its zoom (départements below COMMUNES_MIN). */
-const areaLevel = (): "commune" | "departement" =>
-  map.getZoom() < COMMUNES_MIN ? "departement" : "commune";
-let legendLevel = areaLevel();
-let legendSeq = 0;
-const areaLegend = (p: AreaProps | null): void => {
-  legendShown?.remove();
-  legendShown = null;
-  legendLevel = areaLevel();
-  const level = legendLevel;
-  // Only the latest call draws: two can cross while a département opens and is framed.
-  const seq = ++legendSeq;
-  const breaks = meta.area_classes;
-  if (!p || !breaks?.length) return;
-  const pub = panel.mode.publicOnly;
-  void import("./arealegend")
-    .then((m) => {
-      if (shownArea !== p || seq !== legendSeq) return;
-      legendShown?.remove();
-      legendShown = m.legendBox(
-        {
-          name: String(p.nm),
-          departement: isDepartement(p),
-          art: isDepartement(p) ? m.artDep(String(p.c), String(p.nm)) : undefined,
-          y: Number(p[pub ? "hi_pub" : "hi"] ?? 0),
-          n: Number(p[pub ? "n_pub" : "n"] ?? 0),
-          level,
-        },
-        breaks,
-      );
-      document.body.append(legendShown);
-    })
-    .catch(() => {});
-};
-// The legend says the level drawn: drawn again when the zoom crosses the communes' one.
-map.on("zoomend", () => {
-  if (shownArea && areaLevel() !== legendLevel) areaLegend(shownArea);
-});
 /** The camera sheet's « Combien en manque-t-il ? » (board 12, cameragap.ts): a slot kept while
  * the sheet is drawn again, filled with the block of the commune under the camera, read from the
  * invisible communes layers (layers.ts communes-probe) once the map has drawn them there. */
@@ -1017,8 +922,6 @@ const showCamera = (f: MapGeoJSONFeature, how: string) => {
   debugEvent(`select ${String(p.id)} (${how})`);
   setFocus({ id: Number(f.id), n: Number(p.n), lngLat, props });
   if (panel.opened) panel.setOpened(false);
-  selectArea(null);
-  areaLegend(null);
   shown = f.properties as CameraProps;
   shownHistory = null; // read again at each opening
   renderSheet(sheet, shown, sheetOptions());
@@ -1045,7 +948,7 @@ const openById = async (id: string, how: string): Promise<boolean> => {
   return true;
 };
 // A tap, the list, the account open a screen through the address (go/router.ts): what was
-// picked is kept here, its legacy adapter (go/legacy/camera.ts, area.ts) shows it at mount;
+// picked is kept here, its legacy adapter (go/legacy/camera.ts) shows it at mount;
 // a link (nothing kept) finds it itself.
 let picked: { key: string; show: () => void } | null = null;
 const routed = (change: Record<string, string>, key: string, show: () => void) => {
@@ -1061,11 +964,10 @@ const openCamera = (f: MapGeoJSONFeature, how: string) => {
   const id = String(f.properties.id);
   routed({ cam: id }, `cam:${id}`, () => showCamera(f, how));
 };
-const openArea = (p: AreaProps, how: string) => {
-  const code = String(p.c);
-  routed(code.length <= 3 ? { dep: code } : { insee: code }, `area:${code}`, () =>
-    showArea(p, how),
-  );
+/** A commune's or a département's panel (go/commune/commune.ts frames and outlines it). */
+const openArea = (code: string, how: string) => {
+  debugEvent(`select area ${code} (${how})`);
+  void router.go(code.length <= 3 ? { dep: code } : { insee: code });
 };
 /** ?cam=<id> (a link, Back): its sheet once its tile is there; an id the tiles do not have may
  * be an add no build has applied yet (`c` + 12 hex digits), asked at the first settled view.
@@ -1116,7 +1018,6 @@ const openPending = (p: Proposal, how: string) => {
   debugEvent(`select pending ${p.c} (${how})`);
   pendingShown = p.c;
   setFocus(null);
-  selectArea(null);
   shown = null;
   if (panel.opened) panel.setOpened(false);
   renderPendingSheet(sheet, {
@@ -1206,7 +1107,7 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
     map.getZoom() < CITY_FADE[1]
       ? map.queryRenderedFeatures([point.x, point.y], { layers: AREA_LAYERS })[0]
       : undefined;
-  if (area) openArea(area.properties as AreaProps, how);
+  if (area) openArea(String(area.properties.c), how);
   else closeSheet(`empty ${how}`);
 };
 const canvasBox = map.getCanvasContainer();
@@ -1303,102 +1204,6 @@ map.on("click", (e: MapLayerMouseEvent) => {
 map.on("movestart", () => debugEvent("movestart"));
 let shown: CameraProps | null = null;
 
-// --- communes and départements: a tap opens their sheet in the same panel --------------
-let shownArea: AreaProps | null = null;
-/** Outline the area whose sheet is open (null: none). */
-function selectArea(p: AreaProps | null) {
-  shownArea = p;
-  const code = p ? String(p.c) : "";
-  for (const id of AREA_SELECTED_LAYERS) {
-    if (map.getLayer(id)) map.setFilter(id, ["==", ["get", "c"], code]);
-  }
-  // A département's outline comes from its own source (admin-deps), loaded only while shown:
-  // a département's code has at most 3 characters, a commune's 5.
-  const dep = code !== "" && code.length <= 3;
-  for (const id of DEP_SELECTED_LAYERS) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", dep ? "visible" : "none");
-  }
-}
-const areaOptions = () => ({
-  onClose: () => closeSheet("close button"),
-  onGrab: () => sheetPanel.step(),
-  shareUrl: () => {
-    if (!shownArea) return "";
-    const param = estimateParam(meta, panel.mode.est);
-    const est = param ? `&est=${param}` : "";
-    return `${window.location.origin}/?insee=${encodeURIComponent(String(shownArea.c))}${est}`;
-  },
-  publicOnly: panel.mode.publicOnly,
-  // Board 12: the « manque » block's add, « Voir ces rues sur la carte », « Où sont-elles ? ».
-  onAdd: addFrom(true),
-  onStreets: () => {
-    if (shownArea) void showStreets(String(shownArea.c)).catch(() => {});
-  },
-  onCommune: (insee: string) => void router.go({ insee }),
-});
-// Code -> [name, département, [west, south, east, north]] (tiles/areas.json), fetched the
-// first time an area is opened: its tiles only hold the pieces in view.
-type AreaIndex = Record<string, [string, string, [number, number, number, number]]>;
-let areaIndexLoad: Promise<AreaIndex> | null = null;
-const areaIndex = () => {
-  areaIndexLoad ??= fetch(`${base}/tiles/areas.json`).then((r) => r.json());
-  return areaIndexLoad;
-};
-/** Frame an area in the part of the map the panels leave free (`padding`, by default the
- * open sheet's), at a zoom where its level is drawn. */
-/** An area's bounds: its own, or its arrondissements' together (Paris, Lyon, Marseille, which
- * the tiles split). */
-function boundsOf(index: AreaIndex, code: string): [number, number, number, number] | null {
-  const own = index[code]?.[2];
-  if (own) return own;
-  const parts = Object.keys(index).filter((k) => k !== code && parentCommune(k) === code);
-  if (!parts.length) return null;
-  const b = parts.map((k) => index[k][2]);
-  return [
-    Math.min(...b.map((x) => x[0])),
-    Math.min(...b.map((x) => x[1])),
-    Math.max(...b.map((x) => x[2])),
-    Math.max(...b.map((x) => x[3])),
-  ];
-}
-async function fitArea(
-  code: string,
-  animate: boolean,
-  padding?: PaddingOptions | number,
-  maxZoom: number = CITY_FADE[0] - 0.5,
-) {
-  const index = await areaIndex();
-  const bounds = boundsOf(index, code);
-  if (!bounds) return;
-  const dep = index[code]?.[1] === code;
-  locate.release();
-  map.fitBounds(bounds, {
-    padding: padding ?? freePadding(),
-    // Communes are drawn up to CITY_FADE (11.5 leaves them fully opaque). Board 12: a
-    // département opens over its communes, outlined, as close as its whole allows; whole
-    // first, below the communes' zoom when it does not fit there (Ju 2026-11-11).
-    maxZoom,
-    minZoom: dep ? 0 : COMMUNES_MIN,
-    animate,
-  });
-}
-function showArea(p: AreaProps, how: string) {
-  debugEvent(`select area ${String(p.c)} (${how})`);
-  participation?.select(null);
-  setFocus(null);
-  shown = null;
-  if (panel.opened) panel.setOpened(false);
-  shownGap = null;
-  stopProbe();
-  selectArea(p);
-  renderAreaSheet(sheet, p, areaOptions());
-  sheetPanel.open("half");
-  debugEvent(`sheet open ${String(p.c)} (${sheetPanel.state})`);
-  // Like a camera's field: the area in the map the sheet leaves free (a link frames it
-  // itself, without animation).
-  if (how !== "link") void fitArea(String(p.c), true);
-  areaLegend(p);
-}
 /** A sheet of the account (account/index.ts, profile/leaderboard.ts), rendered in #sheet,
  * shown in place of the camera's or the area's: their focus and outline let go, the
  * machine closed, the link's parameters gone. */
@@ -1408,98 +1213,18 @@ function showAccount(state: "peek" | "half" | "full" = "half"): void {
   // Only what is held (a return from OpenStreetMap opens it before the map is in, whose
   // layers cannot be filtered yet).
   if (panel.focus) setFocus(null);
-  if (shownArea) selectArea(null);
-  areaLegend(null);
   shownGap = null;
   stopProbe();
   shown = null;
   if (panel.opened) panel.setOpened(false);
   sheetPanel.open(state);
 }
-panel.onWho = () => {
-  if (shownArea && sheetPanel.state) {
-    renderAreaSheet(sheet, shownArea, areaOptions());
-    areaLegend(shownArea);
-  }
-};
 for (const id of [...AREA_LAYERS, FOCUS_MARKER_RING]) {
   map.on("mouseenter", id, () => {
     map.getCanvas().style.cursor = "pointer";
   });
   map.on("mouseleave", id, () => {
     map.getCanvas().style.cursor = "";
-  });
-}
-/** Open an area's sheet by its code (?insee=, « Où sont-elles ? »): framed from the index (its
- * tiles may not be loaded, e.g. at the default street zoom), low enough for it to be drawn, then
- * its sheet from its tile. Paris, Lyon and Marseille, which the tiles split into arrondissements,
- * open a sheet of the commune drawn from the register alone (areapunk.ts, `parent`). */
-async function openAreaByCode(code: string, how: string): Promise<void> {
-  const index = await areaIndex();
-  const entry = index[code];
-  if (!entry) {
-    // That sheet is the register's département file's (placedata.ts): none without the index.
-    if (!SITE_INDEX || !boundsOf(index, code)) return;
-    const first = Object.keys(index).find((k) => k !== code && parentCommune(k) === code);
-    const depCode = first ? index[first][1] : "";
-    const dep = await import("./placedata").then(
-      (m) => m.loadDep(depCode),
-      () => null,
-    );
-    const c = dep?.communes[code];
-    if (!c) return;
-    showArea(
-      {
-        c: code,
-        nm: c.nom,
-        d: depCode,
-        dn: dep.departement.nom,
-        n: dep.stats.communes[code]?.carte ?? 0,
-        parent: 1,
-        arr: JSON.stringify(
-          Object.keys(index)
-            .filter((k) => k !== code && parentCommune(k) === code)
-            .sort()
-            .map((k) => [k, index[k][0]]),
-        ),
-      },
-      how,
-    );
-    if (how === "link") void fitArea(code, false);
-    return;
-  }
-  // First at the right zoom for its tiles to load (a département's only up to admin.pmtiles'
-  // z8), then in the part of the map the sheet leaves free once it is open.
-  const layer = entry[1] === code ? "departements" : "communes";
-  await fitArea(code, false, 40, layer === "departements" ? DEPS_TILES_MAX + 0.9 : undefined);
-  let tries = 0;
-  const onIdle = () => {
-    const f = map
-      .querySourceFeatures("admin", { sourceLayer: layer })
-      .find((x) => x.properties.c === code);
-    if (f) {
-      showArea(f.properties as AreaProps, "link");
-      void fitArea(code, false);
-    }
-    if (f || ++tries >= 8) map.off("idle", onIdle);
-  };
-  map.on("idle", onIdle);
-}
-/** « Voir ces rues sur la carte » (board 12): the commune framed at a zoom where its streets are
- * drawn (STREET_FADE: the streets within reach in colour, the others plain), its sheet kept; on a
- * phone the sheet lowered to its peek so that the streets show. */
-async function showStreets(code: string): Promise<void> {
-  const bounds = boundsOf(await areaIndex(), code);
-  if (!bounds) return;
-  const cam = map.cameraForBounds(bounds, { padding: freePadding() });
-  if (!cam) return;
-  debugEvent(`streets of ${code}`);
-  locate.release();
-  if (isPhone()) sheetPanel.open("peek");
-  map.easeTo({
-    center: cam.center,
-    zoom: Math.max(cam.zoom ?? 0, STREET_FADE[1] + 0.25),
-    duration: 800,
   });
 }
 // Back from OpenStreetMap (?osm=, OSM lot 1): its sheet at once, « Chargement de votre
@@ -1585,10 +1310,6 @@ onSession((s) => {
 panel.onEstimate = () => {
   shell.update();
   for (const l of estimateListeners) l();
-  if (shownArea && sheetPanel.state) {
-    renderAreaSheet(sheet, shownArea, areaOptions());
-    return;
-  }
   if (!shown || !sheetPanel.state) return;
   renderSheet(sheet, shown, sheetOptions());
   // place() refits on the new estimate's field (half height on a phone, always on a wide
@@ -1612,9 +1333,6 @@ debugInit(() => {
   const mid = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40));
   return {
     camera: shown ? `${shown.id} ${shown.k} d=${shown.d}` : "none",
-    area: shownArea
-      ? `${shownArea.c} ${shownArea.nm}${isDepartement(shownArea) ? " (dép.)" : ""}`
-      : "none",
     sheet: `${sheetPanel.state ?? "closed"} h=${r.height.toFixed(0)} top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)}`,
     "sheet on top": sheet.hidden ? "-" : String(Boolean(mid?.closest("#sheet"))),
     "send queue": participation?.debugState() ?? "-",
@@ -1681,7 +1399,6 @@ const estimateListeners = new Set<() => void>();
 const sheetShows = (): string | null => {
   if (sheet.hidden) return null;
   if (shown) return String(shown.id);
-  if (shownArea) return String(shownArea.c);
   if (sheet.querySelector("[data-account]")) return "account";
   return pendingShown;
 };
@@ -1691,11 +1408,6 @@ const legacy: LegacyHooks = {
     if (!show) return showCameraLink(id);
     show();
     return true;
-  },
-  openArea: async (code) => {
-    const show = takePicked(`area:${code}`);
-    if (show) show();
-    else await openAreaByCode(code, "link").catch(() => {});
   },
   account,
   filters: panel,

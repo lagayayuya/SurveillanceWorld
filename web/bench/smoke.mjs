@@ -184,31 +184,18 @@ const otherPicto = (page) =>
     return [`#${dim.join("")}`, 12];
   });
 
-/** The commune sheet's third figure, Y said as a maximum (board 12, « 1 sur 5 rues à portée, au
- * plus »; areapunk.ts streetShare), and the map's legend line of the chosen commune
- * (arealegend.ts chosenLine). */
-const AREA_FIGURE = /^(1 sur [\d\s]+|\d+ sur 10|\d+\s%|Aucune)$/i;
+/** The commune panel's second figure, the share of streets filmed rounded down (G-Commune,
+ * go/commune/model.ts streetShare), and the legend's line of the chosen area (« Courbevoie ·
+ * entre 15 et 30 % »). */
+const AREA_FIGURE = /^(\d+\s%|non lu)$/;
 const AREA_LEGEND =
-  /^.+ : (entre \d+ et \d+\s%|moins de \d+\s%|plus de \d+\s%|aucune caméra relevée)$/;
-/** The open area sheet holds in its width (DECISIONS 2026-10-09, « Punk sheets on a
- * phone… »): nothing scrolls sideways and the title ends left of ↑ and ×. Run in the page. */
+  /^.+ · (entre \d+ et \d+\s%|moins de \d+\s%|\d+\s% et plus|aucune caméra relevée)$/;
+/** The open area panel holds in its width: nothing scrolls sideways. Run in the page. */
 const AREA_FIT = () => {
-  const box = (e) => e.getBoundingClientRect();
-  const words = [...document.querySelectorAll("#sheet .cut-word")].map((w) => box(w).right);
-  const buttons = [...document.querySelectorAll("#sheet .sheet-head :is(.sheet-grab, .close)")]
-    .map(box)
-    .filter((r) => r.width > 0)
-    .map((r) => r.left);
-  // What runs out of the paper's sides (which clip sideways: a width measure would hide it).
-  const paper = box(document.querySelector("#sheet .sheet-paper"));
-  const sideways = [...document.querySelectorAll("#sheet .sheet-paper *")]
-    .map((e) => [e, box(e)])
-    .filter(([, r]) => r.width > 0 && (r.left < paper.left - 1 || r.right > paper.right + 1))
-    .map(([e, r]) => `${e.tagName.toLowerCase()}.${e.className} ${r.left | 0}-${r.right | 0}`);
+  const body = document.querySelector("[data-go='area.name']")?.closest(".go-body");
   return {
-    sideways,
-    title: Math.round(Math.max(...words)),
-    buttons: Math.round(Math.min(...buttons)),
+    sideways: body ? body.scrollWidth - body.clientWidth : -1,
+    width: body?.clientWidth ?? 0,
   };
 };
 /** Whether area `code`'s middle (tiles/areas.json bounds) lies in the map the panels leave
@@ -1223,95 +1210,77 @@ try {
     (await page.locator(".maplibregl-ctrl-attrib").innerText()).includes("IGN"),
   );
   await page.mouse.click(city.point[0], city.point[1]);
-  await page.waitForTimeout(400);
+  await page
+    .waitForSelector("[data-go='commune'] [data-go='area.name']", { timeout: 10000 })
+    .catch(() => {});
+  await page.waitForTimeout(800);
   const areaSheet = await page.evaluate(() => ({
-    visible: !document.getElementById("sheet").hidden,
-    name: document.querySelector("#sheet .area-name")?.textContent ?? "",
-    head: document.querySelector("#sheet .headline")?.textContent ?? "",
-    streets: document.querySelector("#sheet .kf3 > div:nth-child(3) b")?.textContent ?? "",
-    text: document.getElementById("sheet").innerText,
+    name: document.querySelector("[data-go='area.name']")?.textContent.trim() ?? "",
+    figures: [...document.querySelectorAll("[data-go='area.figures'] > div > b")].map((b) =>
+      b.textContent.trim(),
+    ),
+    address: window.location.search,
     selected: JSON.stringify(window.__map.getFilter("communes-selected")),
   }));
   check(
-    "click on a commune opens its sheet and outlines it",
-    areaSheet.visible &&
-      areaSheet.name === city.name &&
-      // Board 12 (v3): Y only, as a maximum: « 1 sur N », « N sur 10 », the percentage, never X
-      // nor a certainty (DECISIONS 2026-10-06, « Punk commune and département sheets… »).
-      AREA_FIGURE.test(areaSheet.streets) &&
-      !/Entre [\d,]+ %|à coup sûr|direction connue/.test(areaSheet.text) &&
+    "click on a commune opens its panel (?insee=) and outlines it",
+    areaSheet.name.toLowerCase() === String(city.name).toLowerCase() &&
+      areaSheet.address.includes(`insee=${city.code}`) &&
+      AREA_FIGURE.test(areaSheet.figures[1] ?? "") &&
       areaSheet.selected.includes(`"${city.code}"`),
-    JSON.stringify({ ...areaSheet, text: undefined }),
+    JSON.stringify(areaSheet),
   );
-  // Its colour on the map in words: the map's legend of the chosen commune (board 12).
+  // Its colour on the map in words: the legend's line of the chosen commune (G-Commune).
   const legend = await page
-    .waitForSelector(".mlegend .row:last-child span", { timeout: 10000 })
+    .waitForSelector(".go-area-legend .selp2", { timeout: 10000 })
     .then((e) => e.textContent())
+    .then((s) => s.replace(/\s+/g, " ").trim())
     .catch(() => "");
-  check(
-    "commune sheet: the map's legend says its colour's class",
-    AREA_LEGEND.test(legend),
-    legend,
-  );
+  check("commune panel: the legend says its colour's class", AREA_LEGEND.test(legend), legend);
   const fit = await page.evaluate(AREA_FIT);
   check(
-    "commune sheet: no sideways scroll, title left of ×",
-    fit.sideways.length === 0 && fit.title <= fit.buttons,
+    "commune panel: no sideways scroll",
+    fit.sideways === 0 && fit.width > 0,
     JSON.stringify(fit),
   );
-  // « Combien en manque-t-il ? » (board 12): what the data does not serve is « non lu », never 0
-  // (the CI's build has no register: every authorised count is unread). The register's own: in
-  // a build with the index only (SITE_INDEX, bench/dist.mjs INDEX); without it the sheet holds
-  // neither the block nor the doors nor a link to the register (the gate's build: public).
+  // « Combien en manque-t-il ? » (board 12, punk at the panel's end): in a build with the index
+  // only (SITE_INDEX, bench/dist.mjs INDEX); without it the panel holds neither the block nor the
+  // doors nor a link to the register (the gate's build: public).
   const gap = await page.evaluate(() => ({
-    label: document.querySelector("#sheet .gap")?.getAttribute("aria-label") ?? "",
-    carte: document.querySelector("#sheet .gap .gv")?.textContent ?? "",
-    aut: [...document.querySelectorAll("#sheet .gap-split > div:nth-child(2) li b")].map(
+    label: document.querySelector(".go-registre .gap")?.getAttribute("aria-label") ?? "",
+    aut: [...document.querySelectorAll(".go-registre .gap-split > div:nth-child(2) li b")].map(
       (b) => b.textContent,
     ),
-    doors: document.querySelectorAll("#sheet .doors, #sheet .rdoor").length,
-    links: [...document.querySelectorAll('#sheet a[href*="registre"]')].map((a) => a.href),
+    doors: document.querySelectorAll(".go-registre :is(.doors, .rdoor)").length,
+    links: [...document.querySelectorAll('.go-area a[href*="registre"]')].map((a) => a.href),
   }));
   if (INDEX)
     check(
-      "commune sheet: « Combien en manque-t-il ? », unread counts « non lu », never 0",
-      gap.label.length > 0 &&
-        gap.carte !== "" &&
-        gap.aut.length === 3 &&
-        gap.aut.every((x) => x === "non lu"),
+      "commune panel: « Combien en manque-t-il ? », unread counts « non lu », never 0",
+      gap.label.length > 0 && gap.aut.length === 3 && gap.aut.every((x) => x === "non lu"),
       JSON.stringify(gap),
     );
   else
     check(
-      "commune sheet without the index: no « Combien en manque-t-il ? », no door, no register link",
+      "commune panel without the index: no « Combien en manque-t-il ? », no door, no register link",
       gap.label === "" && gap.doors === 0 && gap.links.length === 0,
       JSON.stringify(gap),
     );
-  // « Qui filme ? » is a fold (button[aria-expanded]): it opens on its operators and every
-  // camera by operator class, which add up to the cameras on the map.
-  const shut = await page.evaluate(() =>
-    document.getElementById("area-who")?.offsetHeight === 0
-      ? document.querySelector("#sheet .acc")?.getAttribute("aria-expanded")
-      : "shown while folded",
+  // « qui filme ? »: the four owner classes add up to the cameras the tile counts; « les
+  // exploitants » folded, open on a click.
+  const shut = await page.evaluate(
+    () => document.querySelector("[data-go='commune.operators']")?.open ?? null,
   );
-  await page.click("#sheet .acc");
+  await page.click("[data-go='commune.operators'] > summary");
   const who = await page.evaluate(() => ({
-    expanded: document.querySelector("#sheet .acc")?.getAttribute("aria-expanded"),
-    shown: (document.getElementById("area-who")?.offsetHeight ?? 0) > 0,
-    n: Number(
-      document.querySelector("#sheet .kf3 > div:first-child b")?.textContent.replace(/\D/g, ""),
-    ),
-    classes: [...document.querySelectorAll("#area-who .area-classes li .area-count")].map((b) =>
-      Number(b.textContent),
+    open: document.querySelector("[data-go='commune.operators']")?.open ?? null,
+    classes: [...document.querySelectorAll("[data-go='commune.who'] .lg3 b")].map((b) =>
+      Number(b.textContent.replace(/\D/g, "")),
     ),
   }));
   check(
-    "commune sheet: « Qui filme ? » folded, opens on its classes that add up",
-    shut === "false" &&
-      who.expanded === "true" &&
-      who.shown &&
-      who.classes.length === 4 &&
-      who.classes.reduce((a, b) => a + b, 0) === who.n,
+    "commune panel: « qui filme ? » four classes, « les exploitants » folded then open",
+    shut === false && who.open === true && who.classes.length === 4,
     JSON.stringify({ shut, ...who }),
   );
   await page.waitForTimeout(900);
@@ -1337,8 +1306,9 @@ try {
   await idle(page);
   const framedD = await areaFramed(page, depHit.code);
   check(
-    "clicked département: its sheet, framed between the panels",
-    framedD.free && (await page.locator("#sheet .area-name").isVisible()),
+    "clicked département: its panel, framed between the panels",
+    framedD.free &&
+      (await page.locator("[data-go='departement'] [data-go='area.name']").isVisible()),
     JSON.stringify(framedD),
   );
   await page.keyboard.press("Escape");

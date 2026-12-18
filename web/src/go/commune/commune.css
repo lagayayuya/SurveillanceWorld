@@ -1,0 +1,614 @@
+/* The commune's and the département's panels (G-Commune, C-Histo, G-Departement): the boards'
+   own rules, their cascade resolved, colours as tokens, under the view's scope (.go-area; its
+   legend box .go-area-legend). The kit's selectors (.g3, .gtab button, .rr, .inv, .bzi, .hl li…)
+   are not repeated. Phone rules at the end, in the site's phone query. */
+
+/* --- the head: gauge, coat of arms, count, name, three figures, tabs ---------------------- */
+:where(.go) .go-area .ctop {
+  position: relative;
+  height: 222px;
+  margin: 0 24px;
+}
+:where(.go) .go-area .ctop svg.seg6 {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+}
+:where(.go) .go-area .ctop .seg6 path {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 6;
+}
+:where(.go) .go-area .ctop .seg6 path.on {
+  stroke: var(--cam);
+}
+:where(.go) .go-area .ctop .bzc {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+}
+:where(.go) .go-area .bzw {
+  position: relative;
+  display: block;
+}
+:where(.go) .go-area .bzw .bzi {
+  image-rendering: pixelated;
+}
+:where(.go) .go-area .bzw .bzf {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+:where(.go) .go-area .bzr {
+  fill: var(--action);
+}
+:where(.go) .go-area .bze {
+  fill: var(--tile);
+}
+:where(.go) .go-area .ctop .ps {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 186px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-area .ctop .ps b {
+  font-weight: 400;
+  color: var(--text);
+}
+:where(.go) .go-area .gname {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 2px 24px 0;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+  text-align: center;
+}
+:where(.go) .go-area .g3.fx3 {
+  margin: 4px 24px 0;
+  grid-template-columns: repeat(3, 1fr);
+}
+:where(.go) .go-area .g3 b {
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.go) .go-area .g3.fx3 b,
+:where(.go) .go-area .g3.fx3 > div:first-child b {
+  font-size: 26px;
+  line-height: 1.1;
+}
+:where(.go) .go-area .gtab {
+  display: flex;
+  margin: 14px 24px 0;
+  border: 1px solid var(--action);
+}
+:where(.go) .go-area .gbody {
+  padding: 0 24px 8px;
+}
+
+/* --- the blocks ------------------------------------------------------------------------- */
+:where(.go) .go-area .blk2 {
+  margin-top: 26px;
+}
+:where(.go) .go-area .blk2 h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 400 20px / 1.2 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-area .blk2 h3 .ct {
+  color: var(--text-2);
+}
+:where(.go) .go-area .tgp9 {
+  margin: 10px 0 0;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+/* « à faire ici » */
+:where(.go) .go-area .tf9 {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+:where(.go) .go-area .tf9 a {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+:where(.go) .go-area .tf9 li:last-child a {
+  border-bottom: 0;
+}
+:where(.go) .go-area .tf9 a:hover {
+  background: var(--hover-soft);
+  text-decoration: none;
+}
+:where(.go) .go-area .tf9 .ib {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px dashed var(--action);
+}
+:where(.go) .go-area .tf9 .t1 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--action);
+}
+:where(.go) .go-area .tf9 .t1 .nb {
+  font-weight: 400;
+  color: var(--text-2);
+}
+:where(.go) .go-area .tf9 .t2 {
+  font: 400 15px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-area .tf9 .p {
+  grid-row: span 2;
+  grid-column: 3;
+  grid-row-start: 1;
+  font: 400 20px var(--font-display);
+  color: var(--text-2);
+}
+
+/* « qui filme ? » */
+:where(.go) .go-area .stk {
+  display: flex;
+  height: 14px;
+  margin: 4px 0 8px;
+  gap: 2px;
+}
+:where(.go) .go-area .stk span {
+  display: block;
+}
+:where(.go) .go-area :is(.c-p, .sq.c-p) {
+  background: var(--cam);
+}
+:where(.go) .go-area :is(.c-e, .sq.c-e) {
+  background: var(--cam-mid);
+}
+:where(.go) .go-area :is(.c-i, .sq.c-i) {
+  background: var(--cam-deep);
+}
+:where(.go) .go-area :is(.c-u, .sq.c-u) {
+  background: var(--icon-2);
+}
+:where(.go) .go-area .sq {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+}
+:where(.go) .go-area .lg3 {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+:where(.go) .go-area .lg3 li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.go) .go-area .lg3 b {
+  color: var(--text);
+  font-weight: 700;
+}
+:where(.go) .go-area .fold4 {
+  margin-top: 8px;
+}
+:where(.go) .go-area .fold4 > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--action);
+  font: 400 20px var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+:where(.go) .go-area .fold4 > summary::-webkit-details-marker {
+  display: none;
+}
+:where(.go) .go-area .fold4 > summary::after {
+  content: "[+]";
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--action);
+  font: 400 20px var(--font-display);
+  letter-spacing: 0;
+}
+:where(.go) .go-area .fold4[open] > summary::after {
+  content: "[−]";
+}
+:where(.go) .go-area .fold4 .more {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+:where(.go) .go-area .who {
+  list-style: none;
+  margin: 10px 0 4px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+:where(.go) .go-area .who li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+:where(.go) .go-area .who b {
+  color: var(--text);
+}
+:where(.go) .go-area .who .ld {
+  flex: 1 1 0%;
+  border-bottom: 1px dotted var(--line-3);
+}
+:where(.go) .go-area .who a {
+  color: var(--action);
+}
+
+/* « les caméras » */
+:where(.go) .go-area .fm9 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+:where(.go) .go-area .fm9 li {
+  display: flex;
+}
+:where(.go) .go-area .fm9 li > button {
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 88px;
+  padding: 8px 2px 6px;
+  border: 0;
+  background: var(--tile);
+  color: var(--text);
+}
+:where(.go) .go-area .fm9 button:hover {
+  outline: 1px solid var(--action);
+}
+:where(.go) .go-area .fm9 b {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--cam);
+}
+:where(.go) .go-area .fm9 .all b {
+  font-size: 26px;
+}
+:where(.go) .go-area .fm9 span:not(.gs) {
+  font: 400 15px / 1.05 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--text);
+}
+:where(.go) .go-area .fm9 button.on {
+  background: var(--action);
+}
+:where(.go) .go-area .fm9 button.on :is(b, span) {
+  color: var(--on-action);
+}
+:where(.go) .go-area .gs {
+  display: inline-grid;
+  place-items: center;
+}
+:where(.go) .go-area .lst9 {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+}
+:where(.go) .go-area .lst9 .lh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .go-area .lst9 .lh b {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .go-area .sel9w {
+  position: relative;
+  display: inline-flex;
+}
+:where(.go) .go-area .sel9w::after {
+  content: "▾";
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  pointer-events: none;
+}
+:where(.go) .go-area .sel9 {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 26px 4px 10px;
+  border: 1px solid var(--action);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+/* The département's sort: the board's plain link (its .sel9 rule is the list's alone). */
+:where(.go) .go-area .lh9 .sel9 {
+  min-height: 32px;
+  padding: 0 18px 0 0;
+  border: 0;
+  background: transparent;
+  font: 400 14px / 1 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+}
+:where(.go) .go-area .lh9 .sel9w::after {
+  right: 0;
+  font: 400 14px / 1 var(--font-text);
+}
+:where(.go) .go-area .lst9 .inv {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 8px;
+  padding: 12px 12px 6px;
+}
+:where(.go) .go-area .inv .ib9 {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  position: relative;
+  background: var(--tile);
+}
+:where(.go) .go-area .lst9 .nm9 {
+  font-size: 13px;
+}
+:where(.go) .go-area .more9 {
+  display: block;
+  padding: 6px 0 0;
+  font-size: 13px;
+}
+:where(.go) .go-area .lst9 .more9 {
+  padding: 4px 12px 12px;
+}
+:where(.go) .go-area .lst-empty {
+  padding: 12px;
+  margin: 0;
+}
+
+/* --- the département's communes --------------------------------------------------------- */
+:where(.go) .go-area .lh9 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 12px 8px;
+}
+:where(.go) .go-area .lh9 .tl {
+  margin: 0;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-area .dl9 {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(.go) .go-area .dl9 li a {
+  display: grid;
+  grid-template-columns: 30px 22px minmax(0, 1fr) auto 64px;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+:where(.go) .go-area .dl9 li a:hover {
+  background: var(--action-tint);
+  text-decoration: none;
+}
+:where(.go) .go-area .dl9 .n {
+  font: 400 15px / 1 var(--font-display);
+  color: var(--text-2);
+  text-align: right;
+}
+:where(.go) .go-area .dl9 .nm {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:where(.go) .go-area .dl9 .c {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--cam);
+}
+:where(.go) .go-area .dl9 .bar {
+  height: 8px;
+  background: var(--tile);
+}
+:where(.go) .go-area .dl9 .bar i {
+  display: block;
+  height: 100%;
+  background: var(--cam);
+}
+
+/* --- the history ------------------------------------------------------------------------ */
+:where(.go) .go-area .o3k {
+  padding: 14px 0;
+}
+:where(.go) .go-area .hl {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+/* --- the register's blocks (with the index): punk, at the panel's end -------------------- */
+:where(.go) .go-area .go-registre:empty {
+  display: none;
+}
+
+/* --- the legend box's body (the shell's .legb) ------------------------------------------ */
+:where(.go) .go-area-legend .leg {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+:where(.go) .go-area-legend .selp2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-caption);
+}
+:where(.go) .go-area-legend details.i {
+  display: inline-block;
+  position: relative;
+  text-transform: none;
+  letter-spacing: 0;
+  align-self: center;
+  vertical-align: middle;
+  top: -1px;
+}
+:where(.go) .go-area-legend details.i > summary {
+  list-style: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--action);
+  border-radius: 50%;
+  color: var(--action);
+  font: 700 12px / 1 var(--font-text);
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  border-width: 1px;
+}
+:where(.go) .go-area-legend details.i > div {
+  position: absolute;
+  right: -10px;
+  top: 28px;
+  z-index: 70;
+  width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+  border-color: var(--frame);
+}
+:where(.go) .go-area-legend .legdr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+:where(.go) .go-area-legend .legdr span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+:where(.go) .go-area-legend .o3dot {
+  fill: var(--bg);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+:where(.go) .go-area-legend .o3dot.n {
+  fill: var(--text);
+}
+
+/* --- a phone: the sheet holds the panel, 16 px margins, the name at 26 px --------------- */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-area .ctop,
+  .go .go-area .gname,
+  .go .go-area .g3.fx3,
+  .go .go-area .gtab {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+  .go .go-area .gbody {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .go .go-area .gname {
+    font-size: 26px;
+  }
+  .go .go-area .tf9 .ib {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* An iPhone zooms the page on a field under 16 px (shared.md 1.2, « No zoom of the page »). */
+  .go .go-area .sel9 {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .go-area-legend details.i > summary {
+    position: relative;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-area * {
+    transition: none;
+  }
+}

@@ -1,0 +1,344 @@
+// The commune's and the département's panels (G-Commune, C-Histo, G-Departement): what they
+// read of the data, pure (tests/go-commune.test.ts). The figures come from three places:
+// - the build's area tiles (admin.pmtiles: the share of streets filmed, `lo` the standard
+//   hypothesis with a surveyed direction, `hi` the cautious one with every camera and the map's
+//   colour; the owner classes' counts; the five main operators), folded over the arrondissements
+//   for Paris, Lyon and Marseille;
+// - the game's places file (/data/jeu/places/<dép>.json: population, per 1,000, the rank in the
+//   intercommunality or among the départements, the gauge `surveyed / lines`);
+// - the API (/api/area/cameras, /api/area/history): the cameras as they are today.
+import { parentCommune } from "../../arrondissements.ts";
+
+/** The catalogue (i18n.ts t), given by the caller: this module reads no file (node's tests). */
+export type T = (key: string, params?: Record<string, string | number>) => string;
+
+/** The gauge's ten segments around the coat of arms (the boards' arc, r = 118). */
+export const ARC: readonly string[] = [
+  "M32.1 136.4A118 118 0 0 1 36.7 107.0",
+  "M38.9 100.1A118 118 0 0 1 52.5 73.6",
+  "M56.7 67.8A118 118 0 0 1 77.8 46.7",
+  "M83.6 42.5A118 118 0 0 1 110.1 28.9",
+  "M117.0 26.7A118 118 0 0 1 146.4 22.1",
+  "M153.6 22.1A118 118 0 0 1 183.0 26.7",
+  "M189.9 28.9A118 118 0 0 1 216.4 42.5",
+  "M222.2 46.7A118 118 0 0 1 243.3 67.8",
+  "M247.5 73.6A118 118 0 0 1 261.1 100.1",
+  "M263.3 107.0A118 118 0 0 1 267.9 136.4",
+];
+
+/** The coat of arms' frame (the action's colour) and its shield, viewBox 0 0 24 30: the
+ * frame is the outer path less the shield (evenodd); an absent coat of arms shows the shield
+ * filled with a ground colour. */
+export const BLASON_OUTER =
+  "M24 0L24 21L23 21L23 23L22 23L22 24L21 24L21 25L20 25L20 26L19 26L19 27L17 27L17 28L16 28L16 29L14 29L14 30L10 30L10 29L8 29L8 28L6 28L6 27L5 27L5 26L4 26L4 25L3 25L3 24L2 24L2 23L1 23L1 20L0 20L0 0Z";
+export const BLASON_SHIELD =
+  "M23 1L23 20L22 20L22 22L21 22L21 23L20 23L20 24L19 24L19 25L18 25L18 26L16 26L16 27L15 27L15 28L13 28L13 29L11 29L11 28L9 28L9 27L7 27L7 26L6 26L6 25L5 25L5 24L4 24L4 23L3 23L3 22L2 22L2 19L1 19L1 1Z";
+
+/** How many of the ten segments are lit: the surveyed share of the place's lines (six per
+ * camera), rounded; none without a line. */
+export function gaugeOn(surveyed: number | null, lines: number | null, n = ARC.length): number {
+  if (!surveyed || !lines || lines <= 0) return 0;
+  return Math.max(0, Math.min(n, Math.round((n * surveyed) / lines)));
+}
+
+const intFmt = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const decFmt = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+/** « 5 038 » (a no-break space between thousands, as the boards). */
+export const int = (n: number): string => intFmt.format(n).replace(/\s/g, " ");
+/** « 4,3 ». */
+export const dec1 = (x: number): string => decFmt.format(x);
+
+/** The day as the boards write it: « 14 nov. » (this year), « 14 nov. 2025 » otherwise. */
+export function shortDay(iso: string, today: Date = new Date()): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", timeZone: "UTC" };
+  if (y !== today.getUTCFullYear()) opts.year = "numeric";
+  return new Intl.DateTimeFormat("fr-FR", opts).format(day);
+}
+/** A month: « oct. 2026 ». */
+export function shortMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat("fr-FR", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y, m - 1, 15)));
+}
+
+// --- the area tiles ------------------------------------------------------------------------
+
+/** An area's tile properties (pipeline: tiles.py _area_features). */
+export type AreaTile = Record<string, string | number | null | undefined>;
+
+const num = (p: AreaTile, k: string): number => {
+  const v = Number(p[k] ?? 0);
+  return Number.isFinite(v) ? v : 0;
+};
+
+const SUMMED = ["n", "n_pub", "n_pro", "n_pri", "n_unk", "road_km"];
+const SHARES = ["lo", "hi", "lo_pub", "hi_pub"];
+
+/** One area from its pieces (a city's arrondissements; one tile cut in several features):
+ * counts summed, each piece once (by its code), shares weighted by the pieces' road length,
+ * the operators' counts summed and the five largest kept. */
+export function foldTiles(pieces: AreaTile[], code: string, name: string): AreaTile | null {
+  const byCode = new Map<string, AreaTile>();
+  for (const p of pieces) byCode.set(String(p.c), p);
+  const parts = [...byCode.values()];
+  if (!parts.length) return null;
+  if (parts.length === 1 && String(parts[0].c) === code) return parts[0];
+  const out: AreaTile = { c: code, nm: name, d: parts[0].d, dn: parts[0].dn };
+  for (const k of SUMMED) out[k] = parts.reduce((s, p) => s + num(p, k), 0);
+  const road = num(out, "road_km");
+  for (const k of SHARES)
+    out[k] = road > 0 ? parts.reduce((s, p) => s + num(p, k) * num(p, "road_km"), 0) / road : 0;
+  const ops = new Map<string, number>();
+  for (const p of parts) for (const [n, c] of readOps(p)) ops.set(n, (ops.get(n) ?? 0) + c);
+  const top = [...ops].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
+  out.ops = top.length ? JSON.stringify(top) : undefined;
+  return out;
+}
+
+/** The tile's main operators, [name, count] largest first. */
+export function readOps(p: AreaTile): [string, number][] {
+  if (!p.ops) return [];
+  try {
+    const v = JSON.parse(String(p.ops));
+    return Array.isArray(v) ? v.filter((x) => Array.isArray(x) && x.length === 2) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The share of streets filmed (%), rounded down: `lo` for the standard hypothesis, `hi` for
+ * the cautious one (the map's colour). Null without a tile. */
+export function streetShare(p: AreaTile | null, cautious: boolean): number | null {
+  if (!p) return null;
+  return Math.max(0, Math.floor(num(p, cautious ? "hi" : "lo") + 1e-9));
+}
+
+/** The map's class of an area (its colour, `hi` against the fixed breaks): 1 to 5, 0 for an area
+ * without a camera (hatched). */
+export function areaClass(p: AreaTile, breaks: readonly number[]): number {
+  if (num(p, "n") <= 0) return 0;
+  const y = num(p, "hi");
+  return Math.min(breaks.length + 1, 1 + breaks.filter((b) => y >= b).length);
+}
+
+/** « entre 15 et 30 % », « moins de 5 % », « 50 % et plus », « aucune caméra relevée ». */
+export function classRange(k: number, breaks: readonly number[], t: T): string {
+  if (k <= 0) return t("go.commune.legend.none");
+  if (k === 1) return t("go.commune.legend.below", { v: breaks[0] });
+  if (k > breaks.length) return t("go.commune.legend.above", { v: breaks[breaks.length - 1] });
+  return t("go.commune.legend.between", { lo: breaks[k - 2], hi: breaks[k - 1] });
+}
+
+/** The legend's classes: « < 5 % », « 5–15 », …, « 50 %+ », then « 0 ». */
+export function classLabels(breaks: readonly number[], t: T): { cls: string; label: string }[] {
+  const out = [{ cls: "sw q1", label: t("go.commune.legend.q_first", { v: breaks[0] }) }];
+  for (let i = 1; i < breaks.length; i++)
+    out.push({
+      cls: `sw q${i + 1}`,
+      label: t("go.commune.legend.q_mid", { lo: breaks[i - 1], hi: breaks[i] }),
+    });
+  out.push({
+    cls: `sw q${breaks.length + 1}`,
+    label: t("go.commune.legend.q_last", { v: breaks[breaks.length - 1] }),
+  });
+  out.push({ cls: "sw q0", label: t("go.commune.legend.q_zero") });
+  return out;
+}
+
+// --- « qui filme ? » -----------------------------------------------------------------------
+
+export type OwnerPart = { cls: string; key: string; n: number };
+/** The four owner classes in the boards' order and colours. */
+export function owners(p: AreaTile | null): OwnerPart[] {
+  return [
+    { cls: "c-p", key: "public", n: p ? num(p, "n_pub") : 0 },
+    { cls: "c-e", key: "outdoor", n: p ? num(p, "n_pro") : 0 },
+    { cls: "c-i", key: "indoor", n: p ? num(p, "n_pri") : 0 },
+    { cls: "c-u", key: "unknown", n: p ? num(p, "n_unk") : 0 },
+  ];
+}
+
+// --- the cameras' shapes -------------------------------------------------------------------
+
+/** The kinds as the boards order their tiles; the doorbell, which no board draws, only when the
+ * area has one. */
+export const KIND_ORDER = [
+  "fixed",
+  "dome",
+  "ptz",
+  "multidome",
+  "panorama",
+  "alpr",
+  "unknown",
+] as const;
+
+export type KindTile = { kind: string | null; n: number; on: boolean };
+export function kindTiles(
+  counts: Record<string, number>,
+  total: number,
+  chosen: string | null,
+): KindTile[] {
+  const kinds: string[] = [...KIND_ORDER];
+  if ((counts.doorbell ?? 0) > 0) kinds.splice(kinds.length - 1, 0, "doorbell");
+  return [
+    { kind: null, n: total, on: chosen === null },
+    ...kinds.map((k) => ({ kind: k, n: counts[k] ?? 0, on: chosen === k })),
+  ];
+}
+
+/** The rarity steps, commonest first: a row's lit diamonds. */
+export const STEPS = ["common", "uncommon", "rare", "very_rare", "unique"] as const;
+export const lit = (step: string | null | undefined): number =>
+  step ? STEPS.indexOf(step as (typeof STEPS)[number]) + 1 : 0;
+
+// --- the history ---------------------------------------------------------------------------
+
+export type CamRef = { camera: string; name?: string | null; position?: [number, number] | null };
+export type HistoryEntry = {
+  day?: string;
+  month?: string;
+  what: string;
+  by?: string | null;
+  camera?: CamRef | null;
+  cameras?: CamRef[];
+  count?: number;
+  prior?: unknown;
+  value?: unknown;
+  on_site?: boolean;
+};
+
+/** A piece of a history line: words, a pseudonym, « anonyme », a camera's name (a link), a label
+ * in capitals, a struck-out former value. */
+export type Bit =
+  | { k: "text"; text: string }
+  | { k: "who"; text: string; pseudo: string | null }
+  | { k: "cam"; text: string; camera: string }
+  | { k: "label"; text: string }
+  | { k: "prior"; text: string };
+
+const LINE_WORDS = new Set(["shape", "direction", "operator", "height", "tilt", "named"]);
+
+/** A line's value as words: a shape, an owner class, metres, degrees; null unread. */
+export function valueWords(what: string, v: unknown, t: T): string {
+  if (v === null || v === undefined || v === "") return t("go.commune.unread");
+  if (what === "shape") return t(`go.commune.kind.${String(v)}`);
+  if (what === "operator") return t(`go.commune.owner_value.${String(v)}`);
+  if (what === "height") return t("go.commune.history.metres", { n: String(v) });
+  if (what === "tilt") return t("go.commune.history.degrees", { n: String(v) });
+  if (what === "direction")
+    return Array.isArray(v)
+      ? v.map((d) => t("go.commune.history.degrees", { n: String(d) })).join(", ")
+      : t("go.commune.history.degrees", { n: String(v) });
+  return String(v);
+}
+
+/** One history entry as the board writes it (« pixel · a ajouté Nom », « anonyme · QUI FILME
+ * inconnu → publique », « OpenStreetMap · 12 caméras ajoutées »). */
+export function historyBits(e: HistoryEntry, t: T): Bit[] {
+  const cam = (c: CamRef | null | undefined): Bit =>
+    c?.name
+      ? { k: "cam", text: c.name, camera: c.camera }
+      : { k: "text", text: t("go.commune.history.a_camera") };
+  if (e.what === "osm")
+    return [
+      { k: "who", text: t("go.commune.history.osm"), pseudo: null },
+      { k: "text", text: ` · ${t("go.commune.history.osm_added", { n: int(e.count ?? 0) })}` },
+    ];
+  const who: Bit = e.by
+    ? { k: "who", text: e.by, pseudo: e.by }
+    : { k: "who", text: t("go.commune.history.anonymous"), pseudo: null };
+  const dot: Bit = { k: "text", text: " · " };
+  const many = (e.count ?? 1) > 1;
+  switch (e.what) {
+    case "added":
+      return many
+        ? [who, dot, { k: "text", text: t("go.commune.history.added_n", { n: int(e.count ?? 0) }) }]
+        : [who, dot, { k: "text", text: t("go.commune.history.added") }, cam(e.camera)];
+    case "moved":
+      return many
+        ? [who, dot, { k: "text", text: t("go.commune.history.moved_n", { n: int(e.count ?? 0) }) }]
+        : [who, dot, { k: "text", text: t("go.commune.history.moved") }, cam(e.camera)];
+    case "seen":
+      return many
+        ? [who, dot, { k: "text", text: t("go.commune.history.seen_n", { n: int(e.count ?? 0) }) }]
+        : [
+            who,
+            dot,
+            { k: "text", text: t("go.commune.history.seen") },
+            cam(e.camera),
+            ...(e.on_site ? [{ k: "text", text: t("go.commune.history.on_site") } as Bit] : []),
+          ];
+    case "removed":
+      return [who, dot, { k: "text", text: t("go.commune.history.removed") }, cam(e.camera)];
+    case "undone":
+      return [who, dot, { k: "text", text: t("go.commune.history.undone") }, cam(e.camera)];
+    case "restored":
+      return [who, dot, { k: "text", text: t("go.commune.history.restored") }, cam(e.camera)];
+    case "kept":
+      return [who, dot, { k: "text", text: t("go.commune.history.kept") }, cam(e.camera)];
+  }
+  if (LINE_WORDS.has(e.what)) {
+    if (many)
+      return [
+        who,
+        dot,
+        { k: "label", text: t(`go.commune.history.line.${e.what}`) },
+        { k: "text", text: t("go.commune.history.cameras_n", { n: int(e.count ?? 0) }) },
+      ];
+    const prior = e.prior === null || e.prior === undefined ? null : valueWords(e.what, e.prior, t);
+    return [
+      who,
+      dot,
+      { k: "label", text: t(`go.commune.history.line.${e.what}`) },
+      ...(prior ? [{ k: "prior", text: prior } as Bit, { k: "text", text: " → " } as Bit] : []),
+      { k: "text", text: valueWords(e.what, e.value, t) },
+    ];
+  }
+  return [who, dot, cam(e.camera)];
+}
+
+/** The cameras an entry marks on the map: added (a filled dot) or changed (a ring). */
+export function marks(
+  entries: HistoryEntry[],
+): { camera: string; at: [number, number]; added: boolean }[] {
+  const out = new Map<string, { camera: string; at: [number, number]; added: boolean }>();
+  for (const e of entries) {
+    const refs = e.cameras ?? (e.camera ? [e.camera] : []);
+    for (const r of refs) {
+      if (!r.position || out.has(r.camera)) continue;
+      out.set(r.camera, { camera: r.camera, at: r.position, added: e.what === "added" });
+    }
+  }
+  return [...out.values()];
+}
+
+/** tiles/areas.json: code -> [name, département, [west, south, east, north]]. */
+export type AreaIndex = Record<string, [string, string, [number, number, number, number]]>;
+
+/** The codes a place's tiles are cut in: its own, or its arrondissements' (Paris, Lyon,
+ * Marseille, which the tiles split). */
+export function unitsOf(idx: AreaIndex, code: string): string[] {
+  if (idx[code]) return [code];
+  return Object.keys(idx).filter((k) => k !== code && parentCommune(k) === code);
+}
+
+/** Its bounds: its own, or its arrondissements' together; null when the index has neither. */
+export function boundsOf(idx: AreaIndex, code: string): [number, number, number, number] | null {
+  const units = unitsOf(idx, code);
+  if (!units.length) return null;
+  const b = units.map((k) => idx[k][2]);
+  return [
+    Math.min(...b.map((x) => x[0])),
+    Math.min(...b.map((x) => x[1])),
+    Math.max(...b.map((x) => x[2])),
+    Math.max(...b.map((x) => x[3])),
+  ];
+}
