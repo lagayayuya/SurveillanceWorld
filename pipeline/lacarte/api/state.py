@@ -413,8 +413,11 @@ WHERE c.camera_id = %s
   AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible')
   AND (c.status IN ('published', 'undone', 'validated', 'applied', 'superseded')
        OR (c.status = 'rejected' AND c.kind = 'verify' AND c.answer = 'not_found'))
-  -- A name held for the team (migration 029), never in force: in no history.
-  AND NOT (c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held')
+  -- A name held for the team (migration 029), never in force: in no history (once kept,
+  -- restored, an ordinary name).
+  AND NOT (c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held'
+           AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid
+                           AND e.action = 'restore'))
 """
 EVENTS_SQL = """
 SELECT e.uuid::text, e.seq, e.day, e.action, e.by_team

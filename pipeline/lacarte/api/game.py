@@ -116,20 +116,41 @@ def names_hold(conn) -> bool:
 
 # A held name (migration 029): a `name` row received undone, why `alert`, by no one, with
 # `payload.held` — not in force, in no history, earning nothing. The team keeps it (restored:
-# published, the camera bears it) or refuses it (an undo event of the team's: it stays
-# undone). Waiting: no event yet.
-HELD = "kind = 'name' AND payload ? 'held'"
+# published, the camera bears it; from then on an ordinary name) or refuses it (an undo
+# event of the team's: it stays undone). Waiting: no event yet. On `contributions c`.
+HELD = (
+    "c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held'"
+    " AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid"
+    " AND e.action = 'restore')"
+)
+HELD_WAITING = f"{HELD} AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid)"
 
 
 def held_state(conn, uid: str) -> str | None:
     """A held name's state for its sender's resend: held (waiting), refused, or None (not a
     held name, or kept: its status says it)."""
     row = conn.execute(
-        f"SELECT status, EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid)"
-        f" FROM contributions c WHERE uuid = %s AND {HELD}", (uid,)).fetchone()  # fmt: skip
-    if row is None or row[0] != "undone":
+        f"SELECT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid)"
+        f" FROM contributions c WHERE c.uuid = %s AND {HELD}", (uid,)).fetchone()  # fmt: skip
+    return None if row is None else "refused" if row[0] else "held"
+
+
+def decide_held(conn, reviewer_id: str, uid: str, keep: bool) -> str | None:
+    """The team's gesture on a waiting held name (lacarte.api.suivi's « laisser » /
+    « refuser »): kept, restored (published: the camera bears it, its author's rename, no
+    points); refused, an undo event of the team's, why alert (it stays undone). The
+    camera's id, or None when no held name waits under that uuid."""
+    from lacarte.api import lifecycle  # it imports this module
+
+    row = conn.execute(f"SELECT c.camera_id FROM contributions c WHERE c.uuid = %s"
+                       f" AND {HELD_WAITING} FOR UPDATE", (uid,)).fetchone()  # fmt: skip
+    if row is None:
         return None
-    return "refused" if row[1] else "held"
+    if keep:
+        lifecycle.restore(conn, reviewer_id, [uid], by_team=True)
+    else:
+        lifecycle.events(conn, [uid], "undo", True, "alert")
+    return row[0]
 
 
 def hold_added_name(conn, add_uid: str, camera_id: str, author_id: str, name: str,

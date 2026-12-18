@@ -429,15 +429,11 @@ def test_a_written_name_is_checked_with_its_reason(client, domes, build_id):
 
 
 def team(pg_dsn, uid, keep):
-    """The team's gesture on a held name, as lacarte.api.suivi makes it: kept (restored),
-    or refused (an undo event of the team's)."""
-    from lacarte.api import lifecycle
-
+    """The team's gesture on a held name (game.decide_held, what lacarte.api.suivi calls):
+    kept (restored), or refused (an undo event of the team's); once only."""
     with psycopg.connect(pg_dsn) as conn, conn.transaction():
-        if keep:
-            assert lifecycle.restore(conn, account(pg_dsn, "rev"), [uid], by_team=True)
-        else:
-            lifecycle.events(conn, [uid], "undo", True, "alert")
+        assert game.decide_held(conn, account(pg_dsn, "rev"), uid, keep) is not None
+        assert game.decide_held(conn, account(pg_dsn, "rev"), uid, keep) is None
 
 
 def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, pg_dsn):
@@ -469,6 +465,15 @@ def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, p
     assert sheet(client, cam.camera_id)["name"] == "Jean Dupont"
     again = ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])
     assert again["status"] == "published" and again["new"] is False
+    # Kept, an ordinary name: in the history; undone by its author, still there, and its
+    # resend says undone, not refused.
+    history = client.get("/api/camera/history", params={"camera": cam.camera_id})
+    assert "Jean Dupont" in history.text
+    ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
+    history = client.get("/api/camera/history", params={"camera": cam.camera_id})
+    assert "Jean Dupont" in history.text and sheet(client, cam.camera_id)["name"] == drawn
+    resend = ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])
+    assert resend["status"] == "undone"
     # An add's written name: the add is published with its drawn name, the name held
     # beside it (its add as target); refused, it stays undone and the resend says so.
     lon, lat = live.TO_LL.transform(cam.x + 9, cam.y + 9)

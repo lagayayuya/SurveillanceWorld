@@ -118,7 +118,7 @@ def test_a_held_name_is_received_undone_as_the_api_role(as_role):
     """Migration 029: the role inserts a held name (undone, why alert, by no one); the
     team keeps one (restored) and refuses the other (an event); a hand-made undone row
     without the hold's marks is still refused."""
-    from lacarte.api import lifecycle
+    from lacarte.api import game
 
     c, owner, (cam, _), build = as_role
     post(c, build, kind="height", camera=cam.camera_id, answer="first")
@@ -132,8 +132,8 @@ def test_a_held_name_is_received_undone_as_the_api_role(as_role):
         (ub,) = conn.execute("SELECT uuid::text FROM contributions WHERE kind = 'name'"
                              " AND camera_id = %s", (added,)).fetchone()  # fmt: skip
         rev = sessions.account_id("rev")
-        assert lifecycle.restore(conn, rev, [uh], by_team=True) == {uh: cam.camera_id}
-        lifecycle.events(conn, [ub], "undo", True, "alert")
+        assert game.decide_held(conn, rev, uh, keep=True) == cam.camera_id
+        assert game.decide_held(conn, rev, ub, keep=False) == added
     with api.pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day,"
