@@ -422,7 +422,8 @@ def test_history_signed_authors_grouped_anonymous_ones_never(client, build_id, p
         assert e["camera"]["name"] == sheet(client, e["camera"]["camera"])["name"]
     seen = next(e for e in days if e["what"] == "seen")
     assert (seen["by"], seen["on_site"]) == ("ivo", True)
-    assert "bob" not in json.dumps(body) and not TIME.search(json.dumps(body))
+    # (As a whole value: a drawn camera name may hold the letters, « Pivotant ».)
+    assert '"bob"' not in json.dumps(body) and not TIME.search(json.dumps(body))
     # The OSM facts by month, from the build's cameras of the area.
     months = [e for e in body["history"] if e["what"] == "osm"]
     assert all(set(e) == {"month", "what", "count"} for e in months)
@@ -433,7 +434,7 @@ def test_history_signed_authors_grouped_anonymous_ones_never(client, build_id, p
     body = hist(client, insee="98001")
     adds = [e for e in body["history"] if e["what"] == "added"]
     assert len(adds) == 2 and all(e["by"] is None for e in adds)
-    assert "ivo" not in json.dumps(body)
+    assert '"ivo"' not in json.dumps(body)
 
 
 def test_history_undone_add_removed_camera_test_account_and_hidden(client, build_id, pg_dsn):

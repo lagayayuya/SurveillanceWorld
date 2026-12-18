@@ -444,8 +444,10 @@ def config():
     """What the page shows of the site, read at its start (no session, nothing personal):
     whether contributions are open, whether an OpenStreetMap account may sign up
     (`signups`: never while contributions are closed), whether publishing to OSM is
-    offered (`publish`: and contributions open; `sync`: whatever they are), and the
-    publisher's identity when set (plain text; null otherwise)."""
+    offered (`publish`: and contributions open; `sync`: whatever they are), the
+    publisher's identity when set (plain text; null otherwise), and how a send is validated
+    (`validation`: `live` publishes on receipt — the map then draws the living layer and no
+    pending mark, for a visitor without a session too)."""
     open_ = switches.get()
     contributions = open_["contributions_open"]
     offered = publish_server() is not None
@@ -455,7 +457,8 @@ def config():
             # The OSM synchronisation offered (« Compte » shows its setting): also while
             # contributions are closed, so that a person can always stop it.
             "sync": offered,
-            "publisher": settings.publisher}  # fmt: skip
+            "publisher": settings.publisher,
+            "validation": participation.rules()["validation"]}  # fmt: skip
 
 
 class HitIn(BaseModel):

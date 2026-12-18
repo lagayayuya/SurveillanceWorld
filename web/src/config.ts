@@ -21,6 +21,9 @@ export type SiteConfig = {
   sync: boolean;
   /** Shown in the legal pages when set; null otherwise (nothing shown in its place). */
   publisher: string | null;
+  /** How a send is validated: `live` publishes on receipt (the map draws the living layer and
+   * no pending mark, signed in or not); null when the API does not say. */
+  validation: string | null;
 };
 
 export const DEFAULT_CONFIG: SiteConfig = {
@@ -29,6 +32,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
   publish: false,
   sync: false,
   publisher: null,
+  validation: null,
 };
 
 /** Past this, the page starts with the defaults rather than wait for the API. */
@@ -45,6 +49,7 @@ export function parseConfig(data: unknown): SiteConfig {
     publish: d.publish === true,
     sync: d.sync === true,
     publisher: publisher || null,
+    validation: typeof d.validation === "string" ? d.validation : null,
   };
 }
 

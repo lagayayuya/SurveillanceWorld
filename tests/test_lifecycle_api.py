@@ -405,6 +405,8 @@ def test_an_added_camera_lives_from_its_add(client, cams, build_id, pg_dsn):
     feats = ok(client.get("/api/live", params={"bbox": bbox_around(*at)}))["features"]
     (f,) = [f for f in feats if f["properties"]["c"] == cid]
     assert f["properties"]["added"] and f["properties"]["name"] == "Nouvelle"
+    # Who films, in the tiles' code: nobody said, so unknown.
+    assert f["properties"]["o"] == "unk"
     # Undone, the camera is gone again.
     client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
     assert sheet(client, cid).status_code == 404 and stored(pg_dsn, cid) is None
@@ -666,3 +668,11 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
         assert r.status_code < 500, (path, params, r.text)
     assert {s for (p, _), s in answers.items() if p.startswith(("/api/me", "/api/review"))} == {
         200}, answers  # fmt: skip
+
+
+def test_the_living_layers_owner_codes_are_the_tiles():
+    """state.OP_CODE copies the tiles' table (the API imports none of the build's libraries)."""
+    from lacarte import camerafilters
+    from lacarte.api import state
+
+    assert state.OP_CODE == camerafilters.OP_CODE

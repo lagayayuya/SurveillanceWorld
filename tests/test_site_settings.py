@@ -157,7 +157,9 @@ def test_config_needs_no_session_and_says_the_five(client, monkeypatch):
     monkeypatch.setattr(api.settings, "publisher", None)
     r = client.get("/api/config")
     assert r.status_code == 200
-    assert set(r.json()) == {"contributions", "signups", "publish", "sync", "publisher"}
+    assert set(r.json()) == {"contributions", "signups", "publish", "sync", "publisher",
+                             "validation"}  # fmt: skip
+    assert r.json()["validation"] == api.participation.rules()["validation"]
     assert r.json()["contributions"] is True and r.json()["publisher"] is None
     assert r.json()["signups"] is True
     assert "set-cookie" not in r.headers
@@ -173,7 +175,8 @@ def test_config_says_closed_and_offers_no_publishing_then(client, closed):
     (`sync`, whatever writing is), so that a person can always stop it."""
     assert client.get("/api/config").json() == {
         "contributions": False, "signups": False, "publish": False,
-        "sync": api.publish_server() is not None, "publisher": api.settings.publisher}  # fmt: skip
+        "sync": api.publish_server() is not None, "publisher": api.settings.publisher,
+        "validation": api.participation.rules()["validation"]}  # fmt: skip
 
 
 # --- sign-ups closed -----------------------------------------------------------------------

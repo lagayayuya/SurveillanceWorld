@@ -157,6 +157,9 @@ test("a live camera in the tiles' shape: its tiles' properties, the live kind an
     { o: added.o, fl: added.fl, k: added.k, n: added.n, live: added.live },
     { o: "unk", fl: 0, k: "fixed", n: -1, live: "added" },
   );
+  // Who films as the published answers say (the API's `o`), over the tiles' or the default.
+  assert.equal(cameraProps(live("c000000000003", at, { added: true, o: "pub" }), null).o, "pub");
+  assert.equal(cameraProps(live("n1", at, { moved: true, o: "pro" }), { o: "unk", k: "dome" }).o, "pro");
   assert.deepEqual(extents(live("n1", at)), []);
 });
 

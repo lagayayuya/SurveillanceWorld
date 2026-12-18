@@ -22,6 +22,8 @@ export type LiveProps = {
   reshaped: boolean;
   removed: boolean;
   name: string | null;
+  /** Who films, in the tiles' code (`pub`, `pro`, `pri`, `unk`), as its published answers say. */
+  o?: string;
   /** A moved camera's position in the tiles. */
   from?: [number, number];
   /** Its field as the tiles draw one: polygons with `lv` (1-3), `b` (the estimate), `r`. */
@@ -205,6 +207,7 @@ export function cameraProps(
   }
   out.id = f.p.c;
   out.k = f.p.k || "unknown";
+  if (f.p.o) out.o = f.p.o;
   out.n = -1;
   if (f.p.name) out.name = f.p.name;
   out.live = stateOf(f.p) ?? "";

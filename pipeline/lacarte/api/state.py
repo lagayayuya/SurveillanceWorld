@@ -52,6 +52,11 @@ HISTORY_MAX = 200
 NO_ANSWER = ("unknown", "not_visible")
 
 
+# Who films, in the tiles' code (lacarte.camerafilters.OP_CODE, which the API cannot import:
+# it loads the build's heavy libraries; tests/test_lifecycle_api.py holds the two equal).
+OP_CODE = {"public": "pub", "private_outdoor": "pro", "private_indoor": "pri", "unknown": "unk"}
+
+
 def removal(kind: str, answer: str | None) -> bool:
     """A deletion signal (« toujours là ? non », or the explicit request: the same row, its
     payload says `request: remove`); published, the camera is removed."""
@@ -358,7 +363,8 @@ ENVELOPE = "ST_Transform(ST_MakeEnvelope(%s, %s, %s, %s, 4326), 2154)"
 def live_features(conn, bbox: tuple[float, float, float, float], limit: int) -> list[dict]:
     """The cameras in `bbox` whose drawn appearance differs from the tiles': added (kind,
     position, name), moved (the new position, `from` the tiles'), reshaped (their pictogram
-    or field), removed; with the stored field (`bands`) when it is drawn. The client masks
+    or field), removed; with who films (`o`, the tiles' code) and the stored field (`bands`)
+    when it is drawn. The client masks
     the tiles' feature by id and draws this one."""
     w, s, e, n = bbox
     ids = [r[0] for r in conn.execute(LIVE_SQL.format(env=ENVELOPE),
@@ -375,7 +381,10 @@ def live_features(conn, bbox: tuple[float, float, float, float], limit: int) -> 
         lon, lat = live.to_lonlat(*st["lines"]["position"]["value"])
         props = {"c": cam, "k": st["kind"], "added": st["added"], "moved": st["moved"],
                  "reshaped": st["reshaped"], "removed": st["removed"],
-                 "name": st["name"]["value"]}  # fmt: skip
+                 "name": st["name"]["value"],
+                 # Who films, in the tiles' code (`o`): the map's filters place an added or
+                 # changed camera as its published answers say, not as unknown.
+                 "o": OP_CODE.get(st["lines"]["owner"]["value"] or "unknown", "unk")}  # fmt: skip
         if st["moved"] and cam in tiles:
             props["from"] = list(live.to_lonlat(*tiles[cam]))
         if not st["removed"] and cam in bands:

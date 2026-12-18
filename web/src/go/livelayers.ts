@@ -23,6 +23,7 @@ import type {
   Map as MlMap,
 } from "maplibre-gl";
 import { onSession } from "../account/session";
+import { loadConfig } from "../config";
 import { call } from "../participate/api";
 import {
   drawn,
@@ -129,6 +130,8 @@ export class LiveLayers implements LiveApi {
     onSession((s) => {
       this.setLiveMode(this.liveMode || (s.state === "signed" && s.me.validation === "live"));
     });
+    // The site says it for a visitor without a session too (GET /api/config).
+    void loadConfig().then((c) => this.setLiveMode(this.liveMode || c.validation === "live"));
   }
 
   // --- the screens' API -------------------------------------------------------------------

@@ -13,12 +13,28 @@ test("the contract's answer reads as sent", () => {
       publish: true,
       sync: true,
       publisher: "Jo Exemple",
+      validation: "live",
     }),
-    { contributions: false, signups: false, publish: true, sync: true, publisher: "Jo Exemple" },
+    {
+      contributions: false,
+      signups: false,
+      publish: true,
+      sync: true,
+      publisher: "Jo Exemple",
+      validation: "live",
+    },
   );
+  // An API that does not say how a send is validated: null, the map keeps its pending marks.
   assert.deepEqual(
     parseConfig({ contributions: true, signups: true, publish: false, publisher: null }),
-    { contributions: true, signups: true, publish: false, sync: false, publisher: null },
+    {
+      contributions: true,
+      signups: true,
+      publish: false,
+      sync: false,
+      publisher: null,
+      validation: null,
+    },
   );
 });
 

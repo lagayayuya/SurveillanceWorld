@@ -87,8 +87,8 @@ Journeys (« Toujours là ? », add, « Modifier »), the send queue and the rev
 
 The API's core; the map draws the living layer (map.md 1.7), the other screens come with the
 new interface. The mode is the API's (rules/participation.yaml `validation: live`, read by
-`lacarte.api.lifecycle.mode()`; the tiles' meta.json and `/api/config` do not carry it, only
-`/api/me`'s `validation`). The interface above still runs on it.
+`lacarte.api.lifecycle.mode()`; `/api/config` and `/api/me` say it as `validation`, the
+tiles' meta.json does not). The interface above still runs on it.
 
 - Received (`POST /api/contributions`): an add or a change is `published` at once, its day
   and publication number written by the database (published_on, published_seq); a
@@ -116,7 +116,7 @@ new interface. The mode is the API's (rules/participation.yaml `validation: live
   stored field when it differs from the tiles', the game's extras, the history; 404 unknown
   or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=`
   (bounded as /api/proposals: the added, moved, reshaped and removed cameras of a view,
-  with their field). The history: each published, undone or accepted change with what it
+  with who films in the tiles' code and their field). The history: each published, undone or accepted change with what it
   replaced, each undo and « Rétablir » (by the team or by its author), each refused
   deletion (« conservée »), the OSM fact last; days only; the author's pseudonym only when
   she signs, else anonymous, counted.

@@ -149,7 +149,7 @@ before the next build of the tiles, and an undo takes it off again.
   colours, the list of cameras. A deviation of the data, not of the look.
 - The old review-mode proposals' marks (`participate/proposals.ts`: tapes, ghosts, links, the
   proposed field) are drawn as before while the API reviews; once the page knows it publishes
-  on receipt (a signed-in account's `validation: live`, or any camera the living layer listed)
+  on receipt (`/api/config`'s `validation: live`, read at the page's start, signed in or not)
   they draw nothing: a send is published, nothing is pending on the map.
 - Bench: `web/bench/smoke-live.mjs` (the gate's step « live »), on the API run live.
 
