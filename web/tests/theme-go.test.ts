@@ -7,6 +7,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { namedFlavor } from "@protomaps/basemaps";
+import { colourMap, over, paletteFrom } from "../src/theme.ts";
 
 const DIR = new URL("../src/theme/go/", import.meta.url);
 const read = (f: string) => readFileSync(new URL(f, DIR), "utf8");
@@ -37,9 +39,9 @@ const declarations = (body: string) =>
   [...body.matchAll(/([\w-]+)\s*:\s*([^;]+)(;|$)/g)].map((m) => [m[1], m[2].trim()] as const);
 
 const TOKENS = read("tokens.css");
-/** The custom properties of the top-level rule `selector` of tokens.css. */
-function block(selector: string): Map<string, string> {
-  const found = rules(TOKENS).filter((r) => r.selector === selector && r.at.length === 0);
+/** The custom properties of the top-level rule `selector` of tokens.css (or of `css`). */
+function block(selector: string, css = TOKENS): Map<string, string> {
+  const found = rules(css).filter((r) => r.selector === selector && r.at.length === 0);
   assert.equal(found.length, 1, `one rule ${selector}`);
   return new Map(declarations(found[0].body).filter(([k]) => k.startsWith("--")));
 }
@@ -53,7 +55,7 @@ test("the go entry imports every file of its folder once, in the cascade's order
     .filter((f) => f.endsWith(".css") && f !== "go.css")
     .sort();
   assert.deepEqual([...FILES].sort(), files, "imported files against the folder");
-  assert.deepEqual(FILES, ["tokens.css", "fonts.css", "base.css", "kit.css"]);
+  assert.deepEqual(FILES, ["tokens.css", "map.css", "fonts.css", "base.css", "kit.css"]);
   const rest = bare(ENTRY).replace(/@import\s+"[^"]+";/g, "");
   assert.equal(rest.trim(), "", "the entry holds only comments and @import lines");
 });
@@ -216,4 +218,127 @@ test("the faces: the files the site serves, VT323 enlarged but for SVG text", ()
     ["--font-svg", "VT323 SVG"],
   ])
     assert.equal(light.get(token)?.split(",")[0].replace(/"/g, "").trim(), family, token);
+});
+
+// --- the map's names (map.css) -----------------------------------------------------------
+// What theme.ts, layers.ts, basemap.ts and icons.ts read from the page, as getComputedStyle
+// gives it: each var() replaced by its token's value.
+const MAP = read("map.css");
+const mapLight = block(':root[data-ui="go"]', MAP);
+const mapDarkOwn = block(':root[data-ui="go"][data-mode="dark"]', MAP);
+const computed = (tokens: Map<string, string>) => {
+  const all = new Map([...tokens]);
+  const value = (v: string, depth = 0): string => {
+    assert.ok(depth < 8, `var() loop in ${v}`);
+    return v.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
+      const found = all.get(name);
+      assert.ok(found !== undefined, `${name} is not defined`);
+      return value(found, depth + 1);
+    });
+  };
+  return (name: string) => {
+    const v = all.get(`--${name}`);
+    assert.ok(v !== undefined, `--${name} is not defined for go`);
+    return value(v).toLowerCase();
+  };
+};
+const MODES = {
+  light: computed(new Map([...light, ...mapLight])),
+  dark: computed(new Map([...dark, ...mapLight, ...mapDarkOwn])),
+};
+const HEX = /^#[0-9a-f]{6}$/;
+
+/** Every name of the page read as a colour at run time (the list of the brief: grep theme.ts,
+ * layers.ts, basemap.ts, icons.ts and stickers.ts). */
+function colourNames(): string[] {
+  const names: string[] = [];
+  paletteFrom((n) => {
+    names.push(n);
+    return "#000000";
+  });
+  const flavour = namedFlavor("light") as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(flavour)) {
+    if (typeof v === "string") names.push(`basemap-${k}`);
+    else if (k === "landcover")
+      for (const c of Object.keys(v as object)) names.push(`basemap-landcover-${c}`);
+  }
+  return [
+    ...names,
+    // icons.ts markInks, goInks; stickers.ts themeInks; theme.ts waterOverFields; roadedge.
+    ...["map-tag", "map-tag-ink", "map-tape", "map-dots", "map-paper-dots", "map-field-dim"],
+    ...["map-field-1", "map-field-2", "map-field-3", "map-maybe-ring", "map-maybe-disc"],
+    ...["map-maybe-mark", "map-zone-ink", "map-hatch-ground", "map-water-shore"],
+    ...["map-road-edge", "map-eye", "map-pupil"],
+  ];
+}
+
+for (const [mode, v] of Object.entries(MODES)) {
+  test(`go map ${mode}: every colour the map reads is defined, as #rrggbb`, () => {
+    const bad = colourNames().filter((n) => !HEX.test(v(n)));
+    assert.deepEqual(bad, []);
+    // The sticker's shadow: a colour stickers.ts finds in a shadow (its last hex).
+    assert.match(v("shadow-small"), /#[0-9a-f]{6}$/);
+    assert.ok(["light", "dark"].includes(v("basemap")), "--basemap names a flavour");
+    assert.equal(Number(v("map-area-opacity")), 1);
+    const water = Number(v("map-water-opacity"));
+    assert.ok(water > 0 && water < 1, "--map-water-opacity");
+    // Go keeps the flavour's label colours (no one-colour labels: theme.labelHalo).
+    assert.equal(MAP.includes("--map-label-halo-width"), false);
+  });
+
+  test(`go map ${mode}: names 4.5:1 on their halo and on the plan's grounds`, () => {
+    const grounds = ["bg", "surface", "map-park", "tile"];
+    const labels = [
+      ["basemap-city_label", "basemap-city_label_halo"],
+      ["basemap-roads_label_minor", "basemap-roads_label_minor_halo"],
+      ["basemap-roads_label_major", "basemap-roads_label_major_halo"],
+      ["basemap-address_label", "basemap-address_label_halo"],
+      ["basemap-subplace_label", "basemap-subplace_label_halo"],
+      ["map-tag-ink", "map-tag"],
+    ];
+    const low: string[] = [];
+    for (const [fg, halo] of labels)
+      for (const bg of [halo, ...(fg === "map-tag-ink" ? [] : grounds)]) {
+        const r = contrast(v(fg), v(bg));
+        if (r < TEXT) low.push(`${fg} on ${bg}: ${r.toFixed(2)}`);
+      }
+    assert.deepEqual(low, []);
+  });
+
+  test(`go map ${mode}: each level's ground is the boards' green over the page's ground`, () => {
+    for (const [lv, alpha] of [
+      [1, 0.1],
+      [2, 0.28],
+      [3, 0.55],
+    ] as const)
+      assert.equal(v(`map-field-${lv}`), over(v("cam"), alpha, v("bg")), `--map-field-${lv}`);
+  });
+}
+
+test("go map: the ramp of the communes goes one way, light to dark in light, dark to light in dark", () => {
+  // Known: the boards' light classes 4 and 5 (#2f9d55, #22a052) are as dark as each other
+  // (1.03:1): class 5 is told apart by its hue only. Asked of the design (lot M's report).
+  const KNOWN = new Set(["light 4-5"]);
+  for (const [mode, v] of Object.entries(MODES)) {
+    const l = [1, 2, 3, 4, 5].map((i) => luminance(v(`map-area-${i}`)));
+    for (let i = 1; i < 5; i++) {
+      if (KNOWN.has(`${mode} ${i}-${i + 1}`)) continue;
+      const step = mode === "light" ? l[i - 1] - l[i] : l[i] - l[i - 1];
+      assert.ok(step > 0, `${mode}: class ${i + 1} against ${i}`);
+    }
+  }
+});
+
+test("go map: a change of mode maps each colour of the map to one, both ways", () => {
+  const palettes = Object.fromEntries(
+    Object.entries(MODES).map(([m, v]) => [m, paletteFrom((n) => v(n))]),
+  );
+  for (const [from, to] of [
+    ["light", "dark"],
+    ["dark", "light"],
+  ]) {
+    const clashes: string[] = [];
+    colourMap(palettes[from], palettes[to], (c, a, b) => clashes.push(`${c}: ${a} / ${b}`));
+    assert.deepEqual(clashes, [], `${from} to ${to}`);
+  }
 });

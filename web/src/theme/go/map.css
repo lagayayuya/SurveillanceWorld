@@ -1,0 +1,204 @@
+/* The map's own colours in Surveillance Go: every name theme.ts, layers.ts, basemap.ts and
+   icons.ts read from the page (--map-*, --basemap*, --chart-other, --shadow-small), taken from
+   the boards' drawn map (their `.mapsvg`, `.cm` plan, `.mk7` stickers, `.ztag` tags and the
+   legends' swatches), light then dark. Most are a design token by name (var() is resolved by
+   the page: getComputedStyle gives the colour), so that the map follows tokens.css; the few
+   colours the boards draw without a token of their own are written here, each with where it
+   comes from. « derived » marks a name the boards do not draw: its value is the nearest drawn
+   one, said in the comment (web/tests/theme-go.test.ts holds every name to be defined, hex,
+   in both modes). */
+
+:root[data-ui="go"] {
+  /* --- communes and départements (.mapsvg: .q1….q5, .brd, .selb/.selc, the « 0 » hatching) */
+  /* the ramp, opaque on the page's ground (.map.ch background), cut apart by the thin green
+     border (.brd, 0.75 px) */
+  --map-area-opacity: 1;
+  --map-area-1: var(--map-ramp-1);
+  --map-area-2: var(--map-ramp-2);
+  --map-area-3: var(--map-ramp-3);
+  --map-area-4: var(--map-ramp-4);
+  --map-area-5: var(--map-ramp-5);
+  --map-area-border: var(--map-edge);
+  /* derived: punk's thick outline of an open area; the boards draw the border only */
+  --map-area-line: var(--map-edge);
+  /* the open area: fuchsia (.selc, 3.5 px) on the page's ground (.selb, 7 px) */
+  --map-area-selected: var(--action);
+  --map-area-selected-edge: var(--bg);
+  /* « 0 »: the hatching's lines (.hl0) on its ground (.hb0) */
+  --map-hatch-none: var(--line);
+  --map-hatch-ground: var(--sunken);
+
+  /* --- filmed streets ------------------------------------------------------------------ */
+  /* the camera's own streets (.cm --mme), the others' (--mot); derived: the boards draw no
+     street level without a camera open, so the levels take the ramp from « dans le champ d'une
+     autre » (class 3) to the camera's green, the more filmed, the brighter in dark and the
+     darker in light, as the communes */
+  --map-level-1: var(--map-ramp-3);
+  --map-level-2: var(--map-ramp-4);
+  --map-level-3: var(--cam);
+  /* derived: the portions the filters keep, one colour: the camera's green */
+  --map-kept: var(--cam);
+  --map-focus-street: var(--cam);
+  /* an unfilmed street: the road's inside (.cm --mblk, the roads' 6 / 8 / 11 px line) */
+  --map-street-none: var(--surface);
+
+  /* --- fields (.cm patterns z1, z2, z3, dim) ---------------------------------------------- */
+  /* the camera's field: its green (--mz) for the dots and the outline, the identify level's
+     dots in the zone ink (--mzl) */
+  --map-field: var(--cam);
+  --map-field-line: var(--cam);
+  --map-dots: var(--cam);
+  /* each level's ground: --cam at the boards' opacity (z1 0.10, z2 0.28, z3 0.55) over the
+     page's ground, made opaque so that two fields of one level never add up */
+  --map-field-1: #dde5db;
+  --map-field-2: #b1ccb9;
+  --map-field-3: #6fa786;
+  /* the other fields while a camera is open: their dots and outline (--mdim) on the ground */
+  --map-field-dim: var(--bg);
+  --map-field-dim-line: var(--map-ramp-2);
+  /* derived: the unknown direction's hatching (no longer drawn): the ramp's class 3 */
+  --map-hatch-view: var(--map-ramp-3);
+
+  /* --- cameras (.mk7 stickers, .ztag) ----------------------------------------------------- */
+  /* the sticker's body in the text's ink, cut out of the page's ground */
+  --map-picto: var(--text);
+  --map-halo: var(--bg);
+  --map-ink: var(--text);
+  /* the sticker's offset shadow (stickers.ts reads a shadow's colour): the ramp's class 3 */
+  --shadow-small: 0 0 0 var(--map-ramp-3);
+  /* the sticker's eye: its white the lighter of body and ground, its ring and pupil the darker
+     (the boards' stickers: the ground in light, the text's ink in dark; go/stickers.ts SVG) */
+  --map-eye: var(--bg);
+  --map-pupil: var(--text);
+  /* derived: no dot screen on the go map's earth (punk's 20a paper) */
+  --map-paper-dots: var(--bg);
+  /* derived: a camera verified gone, maybe gone, a pending change: a state is neither fuchsia
+     nor green (the boards' grammar), the names' grey */
+  --map-gone: var(--text-2);
+  --map-maybe-ring: var(--text-2);
+  --map-maybe-disc: var(--text-2);
+  --map-maybe-mark: var(--bg);
+  --map-tape: var(--text-2);
+  /* the reach tag: its ground (.ztag background: --field), its text; its border and its metres
+     are --cam */
+  --map-tag: var(--field);
+  --map-tag-ink: var(--text);
+  /* the pin, the move's line and the aim (.pin7, .mv9, .aim): fuchsia; derived: the user's
+     position, the same */
+  --map-proposal: var(--action);
+  --map-guide: var(--action);
+  --map-me: var(--action);
+  /* derived: the cameras near a pin, the charts' « other »: the names' grey */
+  --map-near: var(--text-2);
+  --chart-other: var(--text-2);
+
+  /* --- the basemap (the plan .cm: --mbg, --mblk, --mpk, --mwa, --mwl, --mrd; .rl, .ad) ---- */
+  --basemap: light;
+  --basemap-sprite: grayscale;
+  --basemap-pois: none;
+  --basemap-hide: roads_shields;
+  --basemap-background: var(--bg);
+  --basemap-earth: var(--bg);
+  /* parks, woods, scrub (--mpk) */
+  --basemap-park_a: var(--map-park);
+  --basemap-park_b: var(--map-park);
+  --basemap-wood_a: var(--map-park);
+  --basemap-wood_b: var(--map-park);
+  --basemap-scrub_a: var(--map-park);
+  --basemap-scrub_b: var(--map-park);
+  --basemap-zoo: var(--map-park);
+  /* a square, a pedestrian area (--mblk) */
+  --basemap-pedestrian: var(--surface);
+  /* derived: the other land uses, the ground */
+  --basemap-hospital: var(--bg);
+  --basemap-industrial: var(--bg);
+  --basemap-school: var(--bg);
+  --basemap-military: var(--bg);
+  --basemap-aerodrome: var(--bg);
+  --basemap-sand: var(--bg);
+  --basemap-beach: var(--bg);
+  --basemap-glacier: var(--bg);
+  --basemap-runway: var(--surface);
+  --basemap-pier: var(--surface);
+  /* water (--mwa) and its shore (--mwl), drawn again over the fields, nearly opaque (the
+     boards' fields lie over it at 0.10) */
+  --basemap-water: var(--tile);
+  --map-water-opacity: 0.9;
+  --map-water-shore: var(--line-2);
+  /* buildings (--mblk at 0.9) */
+  --basemap-buildings: var(--surface);
+  /* roads: the inside in --mblk, the casing in --mrd (roadedge.ts edges every casing above
+     ground and the paths with --map-road-edge) */
+  --map-road-edge: var(--map-road);
+  --basemap-highway: var(--surface);
+  --basemap-major: var(--surface);
+  --basemap-link: var(--surface);
+  --basemap-minor_a: var(--surface);
+  --basemap-minor_b: var(--surface);
+  --basemap-minor_service: var(--surface);
+  --basemap-other: var(--surface);
+  --basemap-bridges_highway: var(--surface);
+  --basemap-bridges_major: var(--surface);
+  --basemap-bridges_link: var(--surface);
+  --basemap-bridges_minor: var(--surface);
+  --basemap-bridges_other: var(--surface);
+  --basemap-highway_casing_early: var(--map-road);
+  --basemap-highway_casing_late: var(--map-road);
+  --basemap-major_casing_early: var(--map-road);
+  --basemap-major_casing_late: var(--map-road);
+  --basemap-link_casing: var(--map-road);
+  --basemap-minor_casing: var(--map-road);
+  --basemap-minor_service_casing: var(--map-road);
+  --basemap-bridges_highway_casing: var(--map-road);
+  --basemap-bridges_major_casing: var(--map-road);
+  --basemap-bridges_link_casing: var(--map-road);
+  --basemap-bridges_minor_casing: var(--map-road);
+  --basemap-bridges_other_casing: var(--map-road);
+  /* derived: tunnels under the ground, railways, boundaries */
+  --basemap-tunnel_highway: var(--bg);
+  --basemap-tunnel_major: var(--bg);
+  --basemap-tunnel_link: var(--bg);
+  --basemap-tunnel_minor: var(--bg);
+  --basemap-tunnel_other: var(--bg);
+  --basemap-tunnel_highway_casing: var(--line-2);
+  --basemap-tunnel_major_casing: var(--line-2);
+  --basemap-tunnel_link_casing: var(--line-2);
+  --basemap-tunnel_minor_casing: var(--line-2);
+  --basemap-tunnel_other_casing: var(--line-2);
+  --basemap-railway: var(--map-road);
+  --basemap-boundaries: var(--map-edge);
+  /* names: places in the text's ink (.lbl), streets in the names' grey (.rl), each on a halo of
+     the page's ground (their stroke, 1.5 px a side); house numbers (.ad, --map-number) in the
+     names' grey too: --map-number is 3.3:1 (light) and 2.9:1 (dark) on the ground, under 4.5 */
+  --map-label: var(--text);
+  --basemap-city_label: var(--text);
+  --basemap-city_label_halo: var(--bg);
+  --basemap-subplace_label: var(--text);
+  --basemap-subplace_label_halo: var(--bg);
+  --basemap-state_label: var(--text);
+  --basemap-state_label_halo: var(--bg);
+  --basemap-country_label: var(--text);
+  --basemap-ocean_label: var(--text);
+  --basemap-roads_label_minor: var(--text-2);
+  --basemap-roads_label_minor_halo: var(--bg);
+  --basemap-roads_label_major: var(--text-2);
+  --basemap-roads_label_major_halo: var(--bg);
+  --basemap-address_label: var(--text-2);
+  --basemap-address_label_halo: var(--bg);
+  --basemap-landcover-grassland: var(--map-park);
+  --basemap-landcover-farmland: var(--map-park);
+  --basemap-landcover-forest: var(--map-park);
+  --basemap-landcover-scrub: var(--map-park);
+  --basemap-landcover-barren: var(--bg);
+  --basemap-landcover-urban_area: var(--bg);
+  --basemap-landcover-glacier: var(--bg);
+}
+
+:root[data-ui="go"][data-mode="dark"] {
+  --map-field-1: #0b1e12;
+  --map-field-2: #154b26;
+  --map-field-3: #248f46;
+  --map-eye: var(--text);
+  --map-pupil: var(--bg);
+  --basemap: dark;
+}

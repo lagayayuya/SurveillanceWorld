@@ -1,9 +1,11 @@
 /* The Surveillance Go theme (the design of 2026-12-17), beside the punk one while the screens
    move to it: nothing imports this file yet. The order below is the cascade's: tokens first,
-   then the faces, then the rules every screen shares, then the shared bricks; each screen
+   then the map's names, then the faces, then the rules every screen shares, then the shared bricks; each screen
    adds its own rules after them, scoped to its view.
 
    tokens.css   every token, light then dark (:root[data-ui="go"], [data-mode="dark"])
+   map.css      the map's own names (--map-*, --basemap*) that theme.ts, layers.ts,
+                basemap.ts and icons.ts read, most of them a token above by name
    fonts.css    JetBrains Mono 400 and 700, VT323, and VT323 for SVG text (theme/fonts)
    base.css     the screens' root: box sizing, links, buttons, the keyboard focus, the
                 scanline overlay
@@ -14,6 +16,7 @@
    checks it, and that this file imports every file of its folder once, in this order). */
 
 @import "./tokens.css";
+@import "./map.css";
 @import "./fonts.css";
 @import "./base.css";
 @import "./kit.css";

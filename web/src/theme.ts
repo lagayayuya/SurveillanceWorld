@@ -46,6 +46,12 @@ function resolvedMode(choice: ModeChoice): Mode {
 
 export const mode = (): Mode => (document.documentElement.dataset.mode as Mode) ?? "light";
 
+/** The design the page wears: punk (data-ui="punk", the register's pages too) or Surveillance
+ * Go (data-ui="go", theme/go/). The map's layers, images and basemap read it when they are
+ * built (layers.ts, icons.ts, basemap.ts): the style has the look of the theme in force. */
+export type Ui = "punk" | "go";
+export const ui = (): Ui => (document.documentElement.dataset.ui === "go" ? "go" : "punk");
+
 /** Mark the page with its mode, and load the tokens and rules (and the fonts' loader), a
  * chunk of their own fetched as the code starts. The page keeps `data-ui="punk"`: every
  * rule of theme/punk/ is written under it. */
