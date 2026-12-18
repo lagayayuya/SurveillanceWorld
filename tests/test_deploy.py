@@ -1408,6 +1408,17 @@ def test_the_web_release_links_what_the_release_in_service_holds():
     assert '--link-dest="$DEPLOY_PATH/current/"' in rsync
 
 
+def test_rollback_checks_the_site_as_the_release_it_serves_was_built():
+    """A rollback from a release without the index to one with it (the release in service
+    before SITE_INDEX existed) must check the register as served, whatever SITE_INDEX the
+    shell holds: the setting comes from the release now current, read on the server."""
+    text = (ROOT / "deploy" / "rollback.sh").read_text()
+    probe = "current/data/registre/index.json' ] && echo on || echo off"
+    assert probe in text
+    assert text.index(probe) < text.index('SITE_INDEX="$INDEX" uv run python deploy/site.py check')
+    assert text.count("deploy/site.py check") == 1
+
+
 def test_rollback_swaps_the_tables_back_before_the_releases():
     """deploy/rollback.sh: the tables first (db/rollback.sh refuses when a migration changed
     them, and nothing else moves), then both releases, the API's health and the site."""

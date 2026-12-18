@@ -143,6 +143,7 @@ The decisions in force, by theme: `date — decision — reason`. A decision tha
 - 2026-10-30 — The drone view draws on the site's own map in 3D (the tilted commune map is gone); a zone covering ≥ 80 % of its commune is a hatched band; its count is the build's `dr` — Ju.
 
 ## Hosting, deploy and security
+- 2026-12-18 — The index (the register, its drones, its graph) is built, served and routed only with SITE_INDEX=on (web build, API, deploy, site check); off is the public default; the Caddy file is the same in both, and with the index off a /registre address opens the map — user decision (Surveillance Go opens without the index; one setting brings it back, its code, data and tests stay).
 - 2026-09-28 — Preview: Caddy with basic auth, no access log, noindex, PMTiles never re-encoded; rsync of timestamped releases with an atomic swap; host, names and secrets only in environment variables — the repository stays publishable.
 - 2026-10-13 — One site template, two modes (SITE_MODE): preview (all behind a password) and public (open, /revue behind its own password); HSTS, nosniff, 256 KB body cap, no rate limit by address, no client address in any log, IPv4 only — user decision.
 - 2026-10-21 — A fresh Debian 13 is set up by deploy/bootstrap.sh alone (idempotent, run by the author with sudo): Caddy from its apt repository, SSH by key only, firewall 22/80/443; site and ssh may share the one IPv4 — user decision.

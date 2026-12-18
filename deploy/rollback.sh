@@ -55,4 +55,8 @@ ssh "$DEPLOY_TARGET" "set -e
 SERVED="$(ssh "$DEPLOY_TARGET" "grep -o '\"build_id\": \"[^\"]*\"' '$DEPLOY_PATH/current/tiles/meta.json'" |
   sed 's/.*: "\(.*\)"/\1/')"
 IN_DB="$(ssh "$DEPLOY_TARGET" "psql -XAt '$DB_DSN' -c 'SELECT build_id FROM meta'")"
-uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB"
+# The site is checked as the release now served was built: with the index when it holds the
+# register's data (a release from before SITE_INDEX, or one deployed with it on), without
+# otherwise — not as this shell's SITE_INDEX says, which is the next deploy's.
+INDEX="$(ssh "$DEPLOY_TARGET" "[ -e '$DEPLOY_PATH/current/data/registre/index.json' ] && echo on || echo off")"
+SITE_INDEX="$INDEX" uv run python deploy/site.py check "https://$PREVIEW_HOST" --builds "$SERVED" "$IN_DB"
