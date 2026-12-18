@@ -354,7 +354,7 @@ const attributionLine = [
 const shell = new Shell(
   {
     home: () => void router.go({}),
-    search: () => {},
+    search: () => void router.go({ q: "" }),
     filters: () =>
       void (router.route?.name === "filtres" ? router.close() : router.go({ filtres: "" })),
     about: () => void router.go({ projet: "" }),
@@ -379,7 +379,7 @@ const shell = new Shell(
     })),
     attribution: attributionLine,
     legalHref: "/?page=mentions-legales",
-    searchReady: false,
+    searchReady: true,
     filtersOpen: router.route?.name === "filtres",
   }),
 );

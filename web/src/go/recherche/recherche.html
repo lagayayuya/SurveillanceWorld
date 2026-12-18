@@ -1,0 +1,25 @@
+<section class="o3r go-search" role="dialog" aria-modal="true" aria-label="{{t.label}}" data-go="search">
+<div class="q">
+<input type="search" class="qi" data-go="search.input" value="{{q}}" placeholder="{{t.placeholder}}" aria-label="{{t.label}}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="{{expanded}}" aria-controls="go-search-list" aria-activedescendant="{{active}}" oninput="{{type}}" onkeydown="{{key}}">
+<button type="button" class="kbx" data-go="search.close" onclick="{{close}}"><kbd>{{t.escape}}</kbd><span class="sr">{{t.close}}</span></button>
+</div>
+<div id="go-search-list" role="listbox" aria-label="{{t.results}}" data-go="search.results">
+<sc-for list="{{groups}}" as="g">
+<div class="g" role="group" aria-label="{{g.title}}">
+<h4 aria-hidden="true">{{g.title}}</h4>
+<sc-for list="{{g.rows}}" as="r">
+<a class="{{r.cls}}" id="{{r.id}}" role="option" aria-selected="{{r.on}}" href="{{r.href}}" data-go="search.row" onclick="{{r.pick}}" onmouseenter="{{r.hover}}">
+<span class="ic" data-dc-keep="" data-sticker="{{r.sticker}}" data-size="28" data-icon="{{r.icon}}"></span>
+<span><span class="nm">{{r.before}}<u>{{r.match}}</u>{{r.after}}</span><span class="sb">{{r.sub}}</span></span>
+<span class="to">{{t.to}}</span>
+</a>
+</sc-for>
+</div>
+</sc-for>
+<sc-if value="{{empty}}"><p class="none" data-go="search.none">{{empty}}</p></sc-if>
+</div>
+<div class="kb">
+<kbd>↑ ↓</kbd>{{t.choose}}<kbd>{{t.enter}}</kbd>{{t.open}}
+<sc-if value="{{all}}"><a href="#" data-go="search.all" onclick="{{more}}">{{all}}</a></sc-if>
+</div>
+</section>

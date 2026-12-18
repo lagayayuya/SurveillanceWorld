@@ -99,8 +99,8 @@ test("each screen parameter opens its route, in the registry's precedence", () =
   // a page over a panel: the page wins, the panel's parameter waits under it
   assert.equal(q("cam=n1&page=mentions-legales"), "legal");
   assert.equal(q("cam=n1&compte"), "compte");
+  assert.equal(q("q=lyon"), "recherche");
   // a route with no module yet opens nothing
-  assert.equal(q("q=lyon"), null);
   assert.equal(q("profil=quelqun"), null);
   // the key tells one subject from another
   assert.equal(resolve(new URLSearchParams("cam=n1"))?.key, "n1");

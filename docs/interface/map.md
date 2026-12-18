@@ -153,9 +153,30 @@ before the next build of the tiles, and an undo takes it off again.
   they draw nothing: a send is published, nothing is pending on the map.
 - Bench: `web/bench/smoke-live.mjs` (the gate's step « live »), on the API run live.
 
+### 1.8 The search (C-Recherche, lot C)
+
+The bar's search opens a dialog over the map (route `recherche`, `?q=`; `go/recherche/`):
+« une commune, une adresse, une caméra », results after two characters in three groups,
+communes, caméras, lieux (a commune's street from the build, its cameras' middle), four of
+each, the letters found in the cameras' green; ↑ ↓ choose, entrée opens, échap closes;
+« les n résultats → » asks twenty of each. A commune opens its panel, a camera its sheet, a
+place frames the map at the street level. GET /api/search (participation.md); a commune's
+département, population and cameras from the site's places files.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
+### The search (lot C)
+
+| Mockup | Code | Reason |
+|---|---|---|
+| The query drawn as text with a caret | a search field, 26 px (22 px on a phone) | it is typed into; 16 px at least on a phone (shared.md 1.2) |
+| « les 48 résultats → » to a list of them | twenty of each group in the same dialog | no results page is drawn |
+| « lieux »: squares and addresses (« Place Bellecour ») | the streets of the build that hold a camera, by name | no third-party geocoder (CLAUDE.md); a street without a camera is in no file of the site |
+| A camera found by its street (« rue de Lyon ») | by its name only; its street said in its line | the API indexes names; streets are « lieux » |
+| The commune's building icon | a shield's outline | the kit has no building; the shield is the panel's |
+
 ### Map, filters and legend (lot 3.1)
+
 
 | Mockup | Code | Reason |
 |---|---|---|

@@ -6156,5 +6156,22 @@
   "go.departement.row_label.cameras": "{name} : {n} caméras relevées",
   "go.departement.row_label.per_1000": "{name} : {n} caméras pour 1 000 habitants",
   "go.departement.legend_hint": "un clic sur une commune ouvre son panneau",
-  "go.commune.rank_sup_first": "er"
+  "go.commune.rank_sup_first": "er",
+  "go.search.label": "Chercher",
+  "go.search.placeholder": "une commune, une adresse, une caméra",
+  "go.search.escape": "échap",
+  "go.search.close": "Fermer la recherche",
+  "go.search.results": "Résultats",
+  "go.search.choose": "choisir",
+  "go.search.enter": "entrée",
+  "go.search.open": "ouvrir",
+  "go.search.to": "carte →",
+  "go.search.communes": "communes",
+  "go.search.cameras_group": "caméras",
+  "go.search.places": "lieux",
+  "go.search.population": "{n} hab.",
+  "go.search.cameras": "{n, plural, one {# caméra} other {# caméras}}",
+  "go.search.none": "aucun résultat",
+  "go.search.failed": "la recherche ne répond pas",
+  "go.search.all": "les {n} résultats →"
 }
