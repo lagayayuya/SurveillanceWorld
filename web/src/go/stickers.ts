@@ -553,15 +553,20 @@ export function goStickerCanvas(
   return el;
 }
 
-/** The fields' tile in CSS px, a power of two as the style specification asks of a pattern
- * (the boards' 10, 7 and 5 px rounded to 8 and 4). */
+/** The fields' tile in CSS px, a power of two as the style specification asks of a pattern:
+ * 8 for reconnaît and identifie, 16 for détecte and the other fields (the boards' 7, 5 and
+ * 10 px, détecte's density kept: a dot every 8 px, as their 10 px tile's two). */
 export const GO_FIELD_TILE = 8;
-/** Each level's dots in one tile, [x, y, radius, opacity] in CSS px: the boards' z1 (two dots
- * on a diagonal, the second at 0.6), z2 (two, larger), z3 (one every 4 px, the zone's ink). */
+const SPARSE_TILE = 16;
+/** Each level's dots in one tile, [x, y, radius, opacity] in CSS px: the boards' z1 (dots on
+ * a diagonal lattice, one in two at 0.6), z2 (two a tile, larger), z3 (one every 4 px, the
+ * zone's ink). */
 const GO_FIELD_DOTS: Record<1 | 2 | 3, [number, number, number, number][]> = {
   1: [
     [2, 2, 1.4, 1],
-    [6, 6, 1.4, 0.6],
+    [10, 10, 1.4, 1],
+    [10, 2, 1.4, 0.6],
+    [2, 10, 1.4, 0.6],
   ],
   2: [
     [2, 2, 1.6, 1],
@@ -574,6 +579,7 @@ const GO_FIELD_DOTS: Record<1 | 2 | 3, [number, number, number, number][]> = {
     [6, 6, 1.5, 1],
   ],
 };
+const tileOf = (lv: 1 | 2 | 3) => (lv === 1 ? SPARSE_TILE : GO_FIELD_TILE);
 
 function dots(
   c: CanvasRenderingContext2D,
@@ -594,17 +600,17 @@ function dots(
 /** A level's pattern: its ground (opaque: the boards' --cam at 0.10, 0.28, 0.55 over the
  * ground, --map-field-1…3) and its dots. */
 export function goFieldPattern(ratio: number, g: GoInks, lv: 1 | 2 | 3): ImageData {
-  const [el, c] = canvas(GO_FIELD_TILE * ratio, GO_FIELD_TILE * ratio);
+  const [el, c] = canvas(tileOf(lv) * ratio, tileOf(lv) * ratio);
   c.fillStyle = g.marks.fields[lv - 1];
   c.fillRect(0, 0, el.width, el.height);
   dots(c, ratio, GO_FIELD_DOTS[lv], lv === 3 ? g.zoneInk : g.cam);
   return pixels(el);
 }
 
-/** The other fields while a camera is open: the boards' `dim` pattern, two dots of
- * --map-field-dim-line on the ground. */
+/** The other fields while a camera is open: the boards' `dim` pattern, dots of
+ * --map-field-dim-line on the ground, as sparse as détecte's. */
 export function goDimFieldPattern(ratio: number, g: GoInks): ImageData {
-  const [el, c] = canvas(GO_FIELD_TILE * ratio, GO_FIELD_TILE * ratio);
+  const [el, c] = canvas(SPARSE_TILE * ratio, SPARSE_TILE * ratio);
   c.fillStyle = g.bg;
   c.fillRect(0, 0, el.width, el.height);
   dots(
@@ -612,7 +618,9 @@ export function goDimFieldPattern(ratio: number, g: GoInks): ImageData {
     ratio,
     [
       [2, 2, 1.3, 1],
-      [6, 6, 1.3, 1],
+      [10, 10, 1.3, 1],
+      [10, 2, 1.3, 1],
+      [2, 10, 1.3, 1],
     ],
     g.dim,
   );

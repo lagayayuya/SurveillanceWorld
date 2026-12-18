@@ -517,6 +517,8 @@ export const DEP_SELECTED_LAYERS = ["deps-selected-edge", "deps-selected"];
 /** Punk: the areas' border and the open area's outline, in CSS px. */
 const AREA_BORDER = 0.75;
 const AREA_SELECTED = 3;
+/** Go: the reach tag's shift to the right, in CSS px (go/stickers.ts MAP_FRAME / 2). */
+const GO_TAG_OFFSET = 31;
 /** Go: the open area's outline (the boards' 3.5 px), on twice its width of ground. */
 const GO_SELECTED = 3.5;
 /** The layers outlining the open area (main.ts selectArea sets their filter; the edges are
@@ -819,6 +821,9 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
           : ["concat", TAG_PREFIX, reachLabel()],
         "icon-anchor": "left",
         "icon-rotate": go() ? 0 : TAG_ROTATE,
+        // Go: clear of the open camera's frame (half of its 62 px) when the level's farthest
+        // vertex is near it, as the boards place « IDENTIFIE ».
+        ...(go() ? { "icon-offset": [GO_TAG_OFFSET, 0] } : {}),
         "icon-rotation-alignment": "viewport",
         "icon-allow-overlap": true,
       },
@@ -1004,15 +1009,18 @@ function punkFields(mode: Mode): LayerSpecification[] {
       filter: detailFilters(mode.est).bands as FilterSpecification,
       paint: { "fill-opacity": 0 },
     } as LayerSpecification,
-    ...FIELD_LEVELS.flatMap((lv) => [
-      fieldLine(lv, `field-${lv}-line`, level(lv), go() ? GO_FIELD_LINE : FIELD_LINE),
-      fieldFill(lv, `field-${lv}`, level(lv)),
-    ]),
+    ...FIELD_LEVELS.flatMap((lv) => {
+      const line = fieldLine(lv, `field-${lv}-line`, level(lv));
+      return [
+        go() ? goLine(line, lv, GO_FIELD_LINE, GO_OTHER_DASH) : line,
+        fieldFill(lv, `field-${lv}`, level(lv)),
+      ];
+    }),
     ...FIELD_LEVELS.flatMap((lv) => {
       const zone = focusFieldFilter(NO_CAMERA, mode.est, lv);
       const line = fieldLine(lv, `${FOCUS_ZONE}-${lv}-line`, zone);
       const fill = fieldFill(lv, `${FOCUS_ZONE}-${lv}`, zone);
-      return go() ? [fill, goZoneLine(line, lv)] : [line, fill];
+      return go() ? [fill, goLine(line, lv, GO_ZONE_LINE, GO_ZONE_DASH)] : [line, fill];
     }),
     ...goHidden([
       fieldLine(DEFAULT_LEVEL, "bands-fan", none, CHOSEN_LINE),
@@ -1030,20 +1038,27 @@ export const GO_ZONE_DASH: Record<Level, number[] | null> = {
   2: [9 / GO_ZONE_LINE, 6 / GO_ZONE_LINE],
   3: null,
 };
-function goZoneLine(l: LayerSpecification, lv: Level): LayerSpecification {
-  const dash = GO_ZONE_DASH[lv];
+function goLine(
+  l: LayerSpecification,
+  lv: Level,
+  width: number,
+  dashes: Record<Level, number[] | null>,
+): LayerSpecification {
+  const dash = dashes[lv];
   const { "line-dasharray": _, ...paint } = (l as { paint: Record<string, unknown> }).paint;
   return {
     ...l,
     paint: {
       ...paint,
-      "line-width": GO_ZONE_LINE,
+      "line-width": width,
       ...(dash ? { "line-dasharray": ["literal", dash] } : {}),
     },
   } as LayerSpecification;
 }
-/** Go: the other fields' outline under their fill, its visible half the boards' 3 px. */
+/** Go: the other fields' outline under their fill, its visible half the boards' 3 px:
+ * dashes of 9 every 6 px; dotted, its half-dots 6 px apart. */
 const GO_FIELD_LINE = 6;
+const GO_OTHER_DASH: Record<Level, number[] | null> = { 1: [0, 2], 2: [1.5, 1], 3: null };
 /** Go: the chosen level drawn again on top (punk) is not drawn: the zone shows its three
  * levels, as the boards do (filters.ts still sets these layers' filter, pattern and dash). */
 function goHidden(ls: LayerSpecification[]): LayerSpecification[] {
