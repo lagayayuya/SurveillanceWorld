@@ -461,6 +461,9 @@ function element(n: Extract<TNode, { k: "el" }>, scope: Vals[], c: Ctx, parentNs
 // --- patch the live DOM -----------------------------------------------------------------
 
 const handlers = new WeakMap<Element, Map<string, Handler>>();
+/** The elements a view is mounted on: a view mounted inside another's (a screen in the shell's
+ * host) handles its own events; the outer one's listener skips them. */
+const roots = new WeakSet<Node>();
 /** The style last given to an element, and how the browser wrote it back: what someone else
  * changed since is put back, what did not change is not set again. */
 const styles = new WeakMap<Element, { css: string; attr: string | null }>();
@@ -594,7 +597,10 @@ function wrap(e: Event, el: Element, stop: () => void): DcEvent {
 function fire(root: Element, type: string, e: Event, enterLeave: boolean) {
   let stopped = false;
   const related = (e as MouseEvent).relatedTarget as Node | null;
-  for (let n = e.target as Node | null; n; n = n.parentNode) {
+  // From a view mounted inside this one, only the nodes above its root are this one's.
+  let start = e.target as Node | null;
+  for (let n = start; n && n !== root; n = n.parentNode) if (roots.has(n)) start = n.parentNode;
+  for (let n = start; n; n = n.parentNode) {
     const f = n.nodeType === 1 ? handlers.get(n as Element)?.get(type) : undefined;
     if (f && !(enterLeave && related && n.contains(related))) {
       f(
@@ -728,6 +734,7 @@ export function mount<P extends object, V extends View<P>>(
   ]);
   for (const [t, f] of listeners) root.addEventListener(t, f);
   schedules.set(view, schedule);
+  roots.add(root);
   render();
   view.componentDidMount?.();
   return {
@@ -737,6 +744,7 @@ export function mount<P extends object, V extends View<P>>(
       if (!live) return;
       live = false;
       schedules.delete(view);
+      roots.delete(root);
       view.componentWillUnmount?.();
       for (const [t, f] of listeners) root.removeEventListener(t, f);
       while (root.lastChild) root.removeChild(root.lastChild);

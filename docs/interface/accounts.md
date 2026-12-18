@@ -4,6 +4,44 @@ Sessions, the account's screen, settings and about, the leaderboard.
 
 ## In force
 
+### Signing in, Surveillance Go (boards C-Connexion, C-Pseudo; 2026-12-18)
+
+`src/go/connexion/` (route `connexion`, `?compte=connexion`, in the shell's modal host; hooks
+`data-go="connexion.*"`). It replaces the punk « Compte » sheet, 28a and « Choisissez votre
+pseudonyme » below (their account-square, 25a's stamp and sheet no longer exist); the
+signed-in account's screen is still the punk leaderboard until G-Compte lands.
+
+- Signed out: a window over the dimmed map, « Se connecter », « Un compte OpenStreetMap
+  suffit. Pas encore de compte ? Il se crée au passage. », « se connecter avec OpenStreetMap ↗ »
+  (`/api/osm/login?then=<the page>`, or the camera whose sheet asked: `comeBackTo`; followed,
+  the window says « Chargement de votre compte » while the browser leaves), « continuer sans
+  compte » and ✕ (close: Back, or the bare map), « rien n'est publié sur OpenStreetMap sans
+  votre accord » (true: nothing leaves to OpenStreetMap but by the person's choice in her
+  settings, and nothing unreviewed at all), « vos données → » (`?page=confidentialite`).
+  Escape closes it, the focus stays inside. Signed in, `?compte=connexion` opens the account.
+  A contribution started signed out opens it (Participation's `login`).
+- The way back from OpenStreetMap is read once as the page starts, by one reader
+  (`go/connexion/land.ts`, called by main.ts before the router's first screen): `?osm`,
+  `?osm_why` and `?compte=motdepasse` leave the address at once; the page opens the window
+  saying « Chargement de votre compte » until the session is known; then `signed` (and any
+  other outcome signed in) lands on the account's screen with its line, `signed` with `?cam=`
+  on that camera signed in, `signup` signed out on « Bienvenue », the others signed out on the
+  window with their line (what did not go through: role alert, a « ! » before it; the reason
+  under `?debug=1` only).
+- « Bienvenue » (first sign-in): « votre pseudonyme », the API's suggestion in the field,
+  « ↻ un autre » (the suggestion with `_2`, `_3`…, as the API numbers a taken one), « votre
+  compte est » privé (chosen by default) / public, the conditions' sentence, « c'est parti »:
+  POST /api/osm/signup, then POST /api/me/settings `{public: true}` when public was chosen
+  (refused or offline, the account stays private), then the account's screen with « Compte
+  créé : bienvenue, … ». A pseudonym taken or outside the rule is said under the field (role
+  alert, the field marked); the signup expired, closed meanwhile or its OSM account linked
+  meanwhile brings the window back with its line. No ✕ on it (its board has none); the
+  conditions' page and Back bring it back, what was typed kept.
+- The password form (`?compte=motdepasse`, an address nothing links to: the team's and test
+  accounts): the same window, « Identifiant », « Mot de passe », « Entrer », its refusal said,
+  « Mot de passe oublié ? Me contacter » (mailto).
+- Bench: `web/bench/smoke-connexion.mjs` (Chromium wide, WebKit phone; API simulated).
+
 ### 1.7 Accounts (lot « comptes »)
 
 The lot's contract (2026-10-09, the author's decisions; its `DECISIONS.md` lines come with
@@ -148,6 +186,22 @@ the screens behave as before accounts, a send waits in the queue).
   participation.md, « the game ».
 
 ## Deviations from the mockup (« Écarts à la maquette »)
+
+### Signing in (C-Connexion, C-Pseudo)
+
+| Board | Code | Reason |
+|---|---|---|
+| C-Pseudo: « libre » under the pseudonym | nothing until « c'est parti »; a pseudonym taken is said then, under the field | data: the API has no availability check (POST /api/osm/signup's 409 alone says it) |
+| C-Pseudo: « ↻ un autre » | the API's suggestion with `_2`, `_3`… | data: the API makes one suggestion (GET /api/osm/signup); the numbering is its own rule for a taken one (`osm.suggest`) |
+| C-Pseudo: the pseudonym drawn as the box's text | a real field in the box, 20 px | WCAG 4.1.2 (a field the keyboard and a reader reach) |
+| C-Pseudo: no conditions' sentence | « En validant, vous acceptez les conditions d'utilisation et de contribution. » above « c'est parti » | the launch lot's legal acceptance (an account is made by this gesture) |
+| C-Pseudo: private / public as two drawn boxes | the same boxes over real radios (unseen), the box outlined on focus | WCAG 4.1.2, 2.4.7 |
+| C-Connexion: no state for a return from OpenStreetMap | the line at the top of the window, « ! » before what did not go through; `?debug=1` the reason under it | data: the OSM sign-in's outcomes (OSM lot 1); a state is never a colour alone (regles §8) |
+| C-Connexion: no state while the page leaves or comes back | « Chargement de votre compte » in the window | the return is read before the session is known (lot of 2026-10-12: never the signed-out window in between) |
+| C-Connexion: only OpenStreetMap's key | sign-in with OpenStreetMap off (an older API, offline): « La carte se lit sans compte. » and « Me contacter » (mailto) in the key's place; on OSM's test server « · serveur de test » in the key | data: GET /api/osm/status; an existing state of the person's access |
+| C-Connexion: « Un compte OpenStreetMap suffit… » | sign-ups closed: « Les inscriptions sont fermées pour l'instant : seuls les comptes qui existent déjà peuvent entrer. » | data: GET /api/config `signups` (the lead would be false) |
+| No board for the password form | the same window: two fields (« Identifiant », « Mot de passe », 20 px), « Entrer », its error, « Mot de passe oublié ? Me contacter » | an existing way in (the team's and the test accounts), at `?compte=motdepasse` only |
+| The backdrop leaves the top bar lit (`.o3dim` from 40 px) | the shell's backdrop covers the bar too | the shell's modal host (go/shell.css), not this view's |
 
 ### Account (lot « comptes »)
 

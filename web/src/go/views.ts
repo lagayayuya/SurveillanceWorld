@@ -97,8 +97,8 @@ const compte = (...sub: string[]) => is("compte", ...sub);
 // before panels, a panel's subject last, the bare map when none matches.
 // biome-ignore format: one route per line, so that the lots' edits never meet
 export const ROUTES: readonly RouteDef[] = [
-  { name: "connexion", host: "legacy", params: ["compte"], when: compte("connexion"), example: "/?compte=connexion", lot: "panneaux", load: () => import("./legacy/signin.ts") },
-  { name: "motdepasse", host: "legacy", params: ["compte"], when: compte("motdepasse"), example: null, lot: "panneaux", load: () => import("./legacy/signin.ts") },
+  { name: "connexion", host: "modal", params: ["compte"], when: compte("connexion"), example: "/?compte=connexion", lot: "compte", load: () => import("./connexion/connexion.ts") },
+  { name: "motdepasse", host: "modal", params: ["compte"], when: compte("motdepasse"), example: null, lot: "compte", load: () => import("./connexion/connexion.ts") },
   { name: "legal", host: "legacy", params: ["page"], key: (q) => q.get("page") ?? "", example: "/?page=mentions-legales", lot: "accueil", load: () => import("./legacy/legal.ts") },
   { name: "accueil", host: "modal", params: ["accueil"], example: "/?accueil", lot: "accueil", load: () => import("./accueil/accueil.ts") },
   { name: "projet", host: "page", params: ["projet"], example: null, lot: "accueil", load: null },

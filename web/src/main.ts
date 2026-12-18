@@ -29,6 +29,7 @@ import {
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
+import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -428,10 +429,12 @@ const cameraList = machineKit
       () => panel.setOpened(false),
     )
   : null;
-// Punk: the account square under the ticket's link, its sheets in the camera sheet's place
-// (showAccount, below). Contributions closed (config.ts): no account at all, and the way
-// back from OpenStreetMap or to the password form taken from the address unread.
+// The account's screen in the camera sheet's place (showAccount, below); signing in is
+// go/connexion/. Contributions closed (config.ts): no account at all, and the way back from
+// OpenStreetMap or to the password form taken from the address unread; else read once, now
+// (go/connexion/land.ts), before any screen is shown.
 if (!site.contributions) writeParams({ osm: null, osm_why: null, compte: null });
+else takeLanding();
 const account =
   accountKit && site.contributions
     ? new accountKit.Account({
@@ -614,7 +617,13 @@ map.once("load", () => {
       return street ? `${word} · ${street}` : word;
     },
     open: (id) => void openById(id, "list"),
-    login: account ? (then, back) => account.require(then, back) : undefined,
+    // Signed out, a contribution opens the sign-in window (go/connexion/).
+    login: account
+      ? (then) => {
+          if (session().state === "signed") then();
+          else void router.go({ compte: "connexion" });
+        }
+      : undefined,
   });
 });
 const locate = new Locate(map, fabLocate, () => freePadding());
@@ -833,7 +842,7 @@ map.on("moveend", () => {
   if (revealPending) requestAnimationFrame(revealNow);
 });
 /** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
-const SHEET_ROUTES = new Set(["camera", "compte", "classement", "connexion", "motdepasse"]);
+const SHEET_ROUTES = new Set(["camera", "compte", "classement"]);
 const closeSheet = (reason = "close") => {
   if (router.route && SHEET_ROUTES.has(router.route.name)) {
     debugEvent(`close: ${reason}`);
@@ -1227,11 +1236,17 @@ for (const id of [...AREA_LAYERS, FOCUS_MARKER_RING]) {
     map.getCanvas().style.cursor = "";
   });
 }
-// Back from OpenStreetMap (?osm=, OSM lot 1): its sheet at once, « Chargement de votre
-// compte » until the session (and a first sign-in's signup) is known, the map loading or not
-// (account/index.ts land; the parameter is already gone from the address). Here, once every
-// part showAccount touches exists.
-if (account) void account.land();
+// Back from OpenStreetMap (?osm=, OSM lot 1) or to the password form: the sign-in window at
+// once, « Chargement de votre compte » until the session (and a first sign-in's signup) is
+// known, the map loading or not (go/connexion/land.ts; the parameters are already gone from
+// the address); then the account's screen, or the window's pseudonym or line.
+// Written in place, not opened: the router's first apply (below) mounts it, once.
+if (account && landingNow()) router.note({ compte: "connexion", cam: null });
+void land()?.then((l) => {
+  if (l.to === "account") void router.go({ compte: "" }, { replace: true });
+  else if (l.to !== "nothing" && router.route?.name !== "connexion")
+    void router.go({ compte: "connexion" }, { replace: true });
+});
 // The sheet shows the chosen estimate and the camera's reaches read from its bands.
 const sheetOptions = () => {
   // The sheet reads the participation's parts in its own order (chips.ts).

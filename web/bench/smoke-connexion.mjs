@@ -1,0 +1,375 @@
+// Smoke test of signing in (boards C-Connexion, C-Pseudo: src/go/connexion/), on the
+// production build of the CI extract, the API simulated as the OpenStreetMap sign-in's contract
+// says (openstreetmap.org never called): ?compte=connexion signed out is a dialog in the shell's
+// modal host (role dialog, aria-modal, named), its key a link to /api/osm/login?then=<this page>,
+// which, followed, says « Chargement de votre compte »; « continuer sans compte » and Escape
+// close it, the focus kept inside meanwhile; signed in, the address opens the account. The way
+// back from OpenStreetMap, read once (go/connexion/land.ts) and removed from the address:
+// ?osm=signed lands on the account (not the window); ?osm=signed&cam= on that camera, signed in;
+// ?osm=denied signed out on the window with its line (role alert); ?osm=failed&osm_why= its
+// reason under ?debug=1 only; ?osm=signup the pseudonym (the API's suggestion, « ↻ un autre »,
+// private by default, public chosen), a pseudonym taken said (role alert, the field marked),
+// then the account made (POST /api/osm/signup), public set (POST /api/me/settings) and the
+// account's screen; a signup expired brings the window back with its line; the password form
+// (?compte=motdepasse) and its refusal. Targets 44 px on a phone, fields ≥ 16 px, axe-core on
+// the dialog, no page error. Exits non-zero if a check failed.
+//   node bench/smoke-connexion.mjs [--browser webkit|chromium] [--port N] [--url http://…/]
+// WebKit on a phone, Chromium on a wide screen; --url uses a running server (make try's) with
+// the API still simulated here.
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { chromium, devices, webkit } from "playwright";
+import { preview, requireTiles, WEB } from "./dist.mjs";
+import { launchOptions } from "./ui.mjs";
+
+const args = process.argv.slice(2);
+const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const engine = arg("--browser", "webkit");
+const PORT = Number(arg("--port", "4626"));
+const given = arg("--url", null);
+if (!given) requireTiles("ci");
+const APP = given ?? `http://localhost:${PORT}/`;
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
+const WIDE = { viewport: { width: 1440, height: 900 } };
+const device = engine === "chromium" ? "wide" : "phone";
+const CAM = "n998633844";
+
+const checks = [];
+function check(name, ok, detail = "") {
+  checks.push({ name, ok, detail });
+  console.log(
+    `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}`,
+  );
+}
+
+const ME = {
+  author: "ivo",
+  pseudonym: "ivo",
+  reviewer: false,
+  role: "contributor",
+  since: "2026-03",
+  leaderboard: false,
+  validation: "live",
+  osm: true,
+  password: false,
+};
+
+/** A page with the API simulated: `api.signed` says whether GET /api/me answers 200; `api.sent`
+ * keeps every POST (path and body); `api.signup` is GET /api/osm/signup's answer (null: 401);
+ * `api.taken` the pseudonyms POST /api/osm/signup refuses. */
+async function visit(path, opts = {}) {
+  const api = {
+    signed: false,
+    signup: { suggestion: "ivo_osm", osm_name: "ivo osm" },
+    taken: new Set(),
+    sent: [],
+    ...opts,
+  };
+  const context = await browser.newContext({
+    ...(device === "phone" ? PHONE : WIDE),
+    locale: "fr-FR",
+    colorScheme: "light",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("lacarte.welcome", "1");
+    } catch {}
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const json = (r, status, body) =>
+    r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/**", async (r) => {
+    const req = r.request();
+    const url = new URL(req.url());
+    const p = url.pathname;
+    const m = req.method();
+    if (m !== "GET") api.sent.push({ path: p, body: req.postDataJSON?.() ?? null });
+    if (p === "/api/me")
+      return api.signed ? json(r, 200, ME) : json(r, 401, { error: "no_session" });
+    if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
+    if (p === "/api/osm/login")
+      return r.fulfill({ status: 200, contentType: "text/html", body: "<p>OSM</p>" });
+    if (p === "/api/osm/signup" && m === "GET")
+      return api.signup ? json(r, 200, api.signup) : json(r, 401, { error: "signup_expired" });
+    if (p === "/api/osm/signup") {
+      const { pseudonym } = req.postDataJSON();
+      if (api.taken.has(pseudonym)) return json(r, 409, { error: "pseudonym_taken" });
+      api.signed = true;
+      return r.fulfill({ status: 204 });
+    }
+    if (p === "/api/session" && m === "POST") return json(r, 401, { error: "credentials" });
+    if (p === "/api/me/settings") return json(r, 200, { pseudonym: "ivo", public: true });
+    return json(r, 404, { error: "not_here" });
+  });
+  await page.goto(`${APP}${path}`);
+  await page.waitForSelector("[data-go='shell.bar']");
+  return { context, page, errors, api };
+}
+
+const hook = (name) => `[data-go='${name}']`;
+const current = (page) => page.evaluate(() => window.__go.current());
+const search = (page) => page.evaluate(() => window.location.search);
+const settle = (page, ms = 500) => page.waitForTimeout(ms);
+const text = (page, sel) => page.locator(sel).first().innerText();
+
+async function axe(page, what) {
+  await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async () => {
+    const r = await window.axe.run(document.querySelector("[data-go='connexion.dialog']"), {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(" ")}`));
+  });
+  check(`axe WCAG 2.2 A/AA: none in ${what}`, found.length === 0, found.slice(0, 4).join("; "));
+}
+
+/** On a phone: every control of the dialog 44 px high or more, every field ≥ 16 px. */
+async function sizes(page, what) {
+  if (device !== "phone") return;
+  const bad = await page.evaluate(() => {
+    const box = document.querySelector("[data-go='connexion.dialog']");
+    const out = [];
+    for (const e of box.querySelectorAll("a, button, input, label")) {
+      // A link inside its sentence (WCAG 2.5.8 exception); a field name.
+      if (e.closest(".acc") || e.classList.contains("lab3")) continue;
+      const r = e.getBoundingClientRect();
+      if (e.tagName === "INPUT" && e.type === "radio") continue;
+      if (r.height && r.height < 44)
+        out.push(`${e.dataset.go ?? e.tagName} ${Math.round(r.height)}`);
+      if (e.tagName === "INPUT" && parseFloat(getComputedStyle(e).fontSize) < 16)
+        out.push(`${e.dataset.go} font ${getComputedStyle(e).fontSize}`);
+    }
+    return out;
+  });
+  check(`${what}: targets 44 px, fields 16 px`, bad.length === 0, bad.join(", "));
+}
+
+const server = given ? null : spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
+if (server) await new Promise((r) => setTimeout(r, 2500));
+const browser = await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine));
+try {
+  // --- signed out, the window --------------------------------------------------------------
+  {
+    const { context, page, errors } = await visit("?compte=connexion");
+    await page.waitForSelector(hook("connexion.osm"));
+    const d = await page.evaluate(() => {
+      const box = document.querySelector("[data-go='connexion.dialog']");
+      return {
+        inModal: Boolean(box?.closest("[data-go='shell.modal']")),
+        role: box?.getAttribute("role"),
+        modal: box?.getAttribute("aria-modal"),
+        named: document.getElementById(box?.getAttribute("aria-labelledby") ?? "")?.textContent,
+        href: document.querySelector("[data-go='connexion.osm']")?.getAttribute("href"),
+        dim: !document.querySelector("[data-go='shell.dim']")?.hidden,
+      };
+    });
+    check(
+      "?compte=connexion: a dialog in the modal host, over the dimmed map",
+      d.inModal && d.role === "dialog" && d.modal === "true" && d.named === "Se connecter" && d.dim,
+      JSON.stringify(d),
+    );
+    check(
+      "the key leads to /api/osm/login, back to this page",
+      d.href === `/api/osm/login?then=${encodeURIComponent("/?compte=connexion")}`,
+      d.href,
+    );
+    const lines = await text(page, hook("connexion.dialog"));
+    check(
+      "the board's words: the lead, « continuer sans compte », the promise, « vos données → »",
+      /Un compte OpenStreetMap suffit/.test(lines) &&
+        /continuer sans compte/i.test(lines) &&
+        /rien n’est publié sur OpenStreetMap sans votre accord/.test(lines) &&
+        /vos données →/i.test(lines),
+      lines.replace(/\n/g, " | "),
+    );
+    await axe(page, "the sign-in window");
+    await sizes(page, "the sign-in window");
+    // The focus stays inside: Tab from the last control comes back to the first.
+    for (let i = 0; i < 8; i++) await page.keyboard.press("Tab");
+    const inside = await page.evaluate(() =>
+      Boolean(document.activeElement?.closest("[data-go='connexion.dialog']")),
+    );
+    check("Tab keeps the focus inside the window", inside);
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check("Escape closes it", (await current(page)) === null, String(await current(page)));
+    await page.goto(`${APP}?compte=connexion`);
+    await page.waitForSelector(hook("connexion.without"));
+    await page.locator(hook("connexion.without")).click();
+    await settle(page);
+    check("« continuer sans compte » closes it", (await current(page)) === null);
+    await page.goto(`${APP}?compte=connexion`);
+    await page.waitForSelector(hook("connexion.osm"));
+    await page.locator(hook("connexion.osm")).click();
+    await page.waitForURL(/\/api\/osm\/login/, { timeout: 8000 }).catch(() => {});
+    check(
+      "following the key goes to the API's flow",
+      /\/api\/osm\/login\?then=/.test(page.url()),
+      page.url(),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  // --- the returns from OpenStreetMap -----------------------------------------------------
+  {
+    const { context, page, errors } = await visit("?osm=signed", { signed: true });
+    await settle(page, 1500);
+    check(
+      "?osm=signed, signed in: the account, the parameter gone",
+      (await current(page)) === "compte" && !/osm=/.test(await search(page)),
+      `${await current(page)} ${await search(page)}`,
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    const { context, page } = await visit(`?osm=signed&cam=${CAM}#18/48.897281/2.238582`, {
+      signed: true,
+    });
+    await settle(page, 2500);
+    check(
+      "?osm=signed&cam=: that camera, signed in, not the account",
+      (await current(page)) === "camera" && (await search(page)).includes(`cam=${CAM}`),
+      `${await current(page)} ${await search(page)}`,
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?osm=denied");
+    await page.waitForSelector(hook("connexion.notice"));
+    const n = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='connexion.notice']");
+      return { role: e?.getAttribute("role"), text: e?.textContent };
+    });
+    check(
+      "?osm=denied signed out: the window, its line said (role alert)",
+      n.role === "alert" &&
+        /Refusé sur OpenStreetMap/.test(n.text ?? "") &&
+        !/osm=/.test(await search(page)),
+      JSON.stringify(n),
+    );
+    check("no reason without ?debug=1", (await page.locator(hook("connexion.why")).count()) === 0);
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?osm=failed&osm_why=reseau&debug=1");
+    await page.waitForSelector(hook("connexion.why"));
+    const why = await text(page, hook("connexion.why"));
+    check("?osm=failed&osm_why= under ?debug=1: its reason", /reseau/.test(why), why);
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?osm=signup", { signup: null });
+    await page.waitForSelector(hook("connexion.notice"));
+    const n = await text(page, hook("connexion.notice"));
+    check(
+      "?osm=signup expired: the window again, its line",
+      /délai pour choisir un pseudonyme est passé/.test(n) &&
+        (await page.locator(hook("connexion.osm")).count()) === 1,
+      n,
+    );
+    await context.close();
+  }
+  // --- a first sign-in --------------------------------------------------------------------
+  {
+    const { context, page, errors, api } = await visit("?osm=signup", {
+      taken: new Set(["ivo_osm"]),
+    });
+    await page.waitForSelector(hook("connexion.pseudonym"));
+    await settle(page);
+    const first = await page.locator(hook("connexion.pseudonym")).inputValue();
+    check("the pseudonym: the API's suggestion in the field", first === "ivo_osm", first);
+    const priv = await page.locator(hook("connexion.private")).isChecked();
+    check("private by default", priv);
+    check(
+      "the pseudonym's window has no ✕ (the end of a way in)",
+      (await page.locator(hook("connexion.close")).count()) === 0,
+    );
+    await axe(page, "the pseudonym's window");
+    await sizes(page, "the pseudonym's window");
+    await page.locator(hook("connexion.go")).click();
+    await page.waitForSelector(hook("connexion.pseudo-error"));
+    const err = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='connexion.pseudo-error']");
+      return {
+        role: e?.getAttribute("role"),
+        text: e?.textContent,
+        invalid: document
+          .querySelector("[data-go='connexion.pseudonym']")
+          ?.getAttribute("aria-invalid"),
+      };
+    });
+    check(
+      "a pseudonym taken: said (role alert), the field marked",
+      err.role === "alert" && /déjà pris/.test(err.text ?? "") && err.invalid === "true",
+      JSON.stringify(err),
+    );
+    await page.locator(hook("connexion.another")).click();
+    const next = await page.locator(hook("connexion.pseudonym")).inputValue();
+    check("« ↻ un autre »: the next number, as the API numbers one", next === "ivo_osm_2", next);
+    await page.locator(hook("connexion.public")).check();
+    await page.locator(hook("connexion.go")).click();
+    await page
+      .waitForFunction(() => window.__go.current() === "compte", null, { timeout: 8000 })
+      .catch(() => {});
+    const made = api.sent.find(
+      (s) => s.path === "/api/osm/signup" && s.body?.pseudonym === "ivo_osm_2",
+    );
+    const pub = api.sent.find((s) => s.path === "/api/me/settings");
+    check("« c'est parti »: the account made with that pseudonym", Boolean(made));
+    check(
+      "public chosen: POST /api/me/settings {public: true}",
+      pub?.body?.public === true,
+      JSON.stringify(pub),
+    );
+    check(
+      "then the account's screen",
+      (await current(page)) === "compte",
+      String(await current(page)),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  // --- the password form; signed in -------------------------------------------------------
+  {
+    const { context, page } = await visit("?compte=motdepasse");
+    await page.waitForSelector(hook("connexion.user"));
+    check(
+      "?compte=motdepasse: the password form, the parameter gone",
+      !/motdepasse/.test(await search(page)),
+    );
+    await page.locator(hook("connexion.user")).fill("ivo");
+    await page.locator(hook("connexion.secret")).fill("faux");
+    await page.locator(hook("connexion.enter")).click();
+    await page.waitForSelector(hook("connexion.password-error"));
+    const e = await text(page, hook("connexion.password-error"));
+    check(
+      "a refusal said, the password emptied",
+      /faux/.test(e) && (await page.locator(hook("connexion.secret")).inputValue()) === "",
+      e,
+    );
+    await axe(page, "the password form");
+    await sizes(page, "the password form");
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?compte=connexion", { signed: true });
+    await settle(page, 1500);
+    check(
+      "signed in, ?compte=connexion opens the account",
+      (await current(page)) === "compte",
+      String(await current(page)),
+    );
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  server?.kill();
+}
+const failed = checks.filter((c) => !c.ok).length;
+console.log(`${checks.length - failed} ok, ${failed} FAIL`);
+process.exit(failed ? 1 : 0);

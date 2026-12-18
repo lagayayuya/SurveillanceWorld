@@ -229,6 +229,11 @@ steps() {
   for engine in webkit chromium; do
     step "shell-$engine" "$B" node bench/smoke-shell.mjs --browser "$engine"
   done
+  # Signing in (C-Connexion, C-Pseudo, 2026-12-18): the window, every return from OpenStreetMap,
+  # a first sign-in, the password form; the API simulated, axe-core.
+  for engine in webkit chromium; do
+    step "connexion-$engine" "$B" node bench/smoke-connexion.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

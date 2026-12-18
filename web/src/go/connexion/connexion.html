@@ -1,0 +1,56 @@
+<section class="o3m go-connexion" role="dialog" aria-modal="true" aria-labelledby="go-connexion-title" aria-busy="{{busy}}" data-go="connexion.dialog" data-step="{{step}}">
+<div class="mh">
+<h2 id="go-connexion-title" tabindex="-1" data-go="connexion.title">{{title}}</h2>
+<sc-if value="{{closable}}"><button class="o3x" type="button" aria-label="{{t.close}}" onclick="{{close}}" data-go="connexion.close">×</button></sc-if>
+</div>
+<sc-if value="{{notice}}"><p class="{{notice.cls}}" role="{{notice.role}}" data-go="connexion.notice">{{notice.text}}</p></sc-if>
+<sc-if value="{{why}}"><p class="why" id="account-why" data-go="connexion.why">{{why}}</p></sc-if>
+<sc-if value="{{waiting}}"><p class="l" role="status" data-go="connexion.waiting">{{t.waiting}}</p></sc-if>
+<sc-if value="{{signin}}">
+<p class="l" data-go="connexion.lead">{{lead}}</p>
+<div class="ac">
+<sc-if value="{{osm}}"><a class="o3b pri" href="{{osmHref}}" onclick="{{leave}}" aria-describedby="go-connexion-kept" data-go="connexion.osm">{{t.osm}}<sc-if value="{{test}}"><span class="tst"> · {{t.test}}</span></sc-if></a></sc-if>
+<sc-if value="{{contact}}"><a class="o3b pri" href="{{contactHref}}" data-go="connexion.contact">{{t.contact}}</a></sc-if>
+<a class="o3b" href="{{homeHref}}" onclick="{{close}}" data-go="connexion.without">{{t.without}}</a>
+</div>
+<p class="ft"><span id="go-connexion-kept">{{t.kept}}</span><a href="{{dataHref}}" onclick="{{data}}" data-go="connexion.data">{{t.data}}</a></p>
+</sc-if>
+<sc-if value="{{pseudo}}">
+<form class="frm" novalidate="" data-go="connexion.pseudo-form">
+<div class="fld">
+<label class="lab3" for="go-connexion-pseudonym">{{t.pseudonym}}</label>
+<div class="inp"><input id="go-connexion-pseudonym" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required="" value="{{typed}}" oninput="{{type}}" aria-invalid="{{pseudoInvalid}}" aria-describedby="{{pseudoDescribed}}" data-go="connexion.pseudonym"><button type="button" onclick="{{another}}" data-go="connexion.another">{{t.another}}</button></div>
+<sc-if value="{{pseudoMsg}}"><p class="err" id="go-connexion-msg" role="alert" data-go="connexion.pseudo-error">{{pseudoMsg}}</p></sc-if>
+</div>
+<fieldset class="fld">
+<legend class="lab3">{{t.account}}</legend>
+<div class="rd">
+<label class="{{privCls}}"><input type="radio" name="go-visibility" value="private" checked="{{priv}}" onchange="{{pickPrivate}}" data-go="connexion.private"><b>{{t.private}}</b><span>{{t.privateSub}}</span></label>
+<label class="{{pubCls}}"><input type="radio" name="go-visibility" value="public" checked="{{pub}}" onchange="{{pickPublic}}" data-go="connexion.public"><b>{{t.public}}</b><span>{{t.publicSub}}</span></label>
+</div>
+</fieldset>
+<p class="l acc" id="go-connexion-accept">{{{accept}}}</p>
+<div class="ac">
+<button class="o3b pri" type="submit" aria-describedby="go-connexion-accept" aria-disabled="{{busy}}" data-go="connexion.go">{{t.go}}</button>
+</div>
+</form>
+<p class="ft"><span>{{t.later}}</span><a href="{{dataHref}}" onclick="{{data}}" data-go="connexion.data">{{t.data}}</a></p>
+</sc-if>
+<sc-if value="{{password}}">
+<form class="frm" novalidate="" data-go="connexion.password-form">
+<div class="fld">
+<label class="lab3" for="go-connexion-user">{{t.user}}</label>
+<input class="fi" id="go-connexion-user" type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required="" value="{{user}}" oninput="{{typeUser}}" aria-invalid="{{formInvalid}}" aria-describedby="{{formDescribed}}" data-go="connexion.user">
+</div>
+<div class="fld">
+<label class="lab3" for="go-connexion-secret">{{t.secret}}</label>
+<input class="fi" id="go-connexion-secret" type="password" name="password" autocomplete="current-password" required="" value="{{secret}}" oninput="{{typeSecret}}" aria-invalid="{{formInvalid}}" aria-describedby="{{formDescribed}}" data-go="connexion.secret">
+</div>
+<sc-if value="{{formMsg}}"><p class="err" id="go-connexion-form-error" role="alert" data-go="connexion.password-error">{{formMsg}}</p></sc-if>
+<div class="ac">
+<button class="o3b pri" type="submit" aria-disabled="{{busy}}" data-go="connexion.enter">{{t.enter}}</button>
+</div>
+</form>
+<p class="ft"><a href="{{forgotHref}}" data-go="connexion.forgot">{{t.forgot}}</a><a href="{{dataHref}}" onclick="{{data}}" data-go="connexion.data">{{t.data}}</a></p>
+</sc-if>
+</section>

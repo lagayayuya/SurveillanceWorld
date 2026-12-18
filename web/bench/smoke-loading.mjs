@@ -5,8 +5,8 @@
 // the logo), never in the way of a pointer, under the welcome, light and dark; the tiles let go, it is gone at the map's first display (and its
 // mark on the page with it); under reduced motion nothing of it moves, else its camera and
 // letters do; axe-core WCAG 2.2 A/AA none; ?ui=classique (an old link) shows it too; a return from
-// OpenStreetMap shows « de votre compte » at once. The account's sheet on that return is
-// bench/account.mjs's. Exits non-zero if a check failed.
+// OpenStreetMap shows « de votre compte » at once. The sign-in window on that return is
+// bench/smoke-connexion.mjs's. Exits non-zero if a check failed.
 //   node bench/smoke-loading.mjs [--browser webkit|chromium] [--port N]
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -200,10 +200,10 @@ try {
   // Back from OpenStreetMap: « de votre compte » at once.
   {
     const { context, page, release } = await visit(PHONE, { query: "&osm=denied", watch: true });
-    await page.waitForSelector("#sheet .account-notice:not(:empty)", { timeout: 30000 });
+    await page.waitForSelector("[data-go='connexion.notice']", { timeout: 30000 });
     const seen = await page.evaluate(() => window.__lines);
     check(
-      "?osm=: « Chargement de votre compte » as the page starts (over the page, then in the sheet), never « de la carte »",
+      "?osm=: « Chargement de votre compte » as the page starts (over the page, then in the sign-in window), never « de la carte »",
       seen.length >= 1 && seen.every((l) => l === "de votre compte"),
       JSON.stringify(seen),
     );
