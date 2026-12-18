@@ -37,7 +37,7 @@ SOURCES = """# Blasons
 
 Les blasons des communes et des départements viennent de Wikimedia Commons : pour chaque lieu,
 le fichier que Wikidata donne comme son blason (propriété P94), retenu seulement sous une
-licence qui permet de créditer l'auteur par un lien vers cette page (domaine public, CC0,
+licence qui permet de créditer l'auteur par un lien vers la page du fichier (domaine public, CC0,
 CC BY 4.0, CC BY-SA 4.0 ; liste et raisons dans rules/blasons.yaml).
 
 Chaque image est une version modifiée de l'original : réduite à 22 points de large et

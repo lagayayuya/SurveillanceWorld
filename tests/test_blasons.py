@@ -495,6 +495,44 @@ def test_check_catches_a_png_outside_the_index(built):
     _fault(out, "c/09999.png: not in the index")
 
 
+def test_one_refused_image_is_left_for_later_and_the_rest_fetched_once(tmp_path):
+    from lacarte_blasons import net
+
+    class Clock:
+        t = 0.0
+
+        def monotonic(self):
+            return self.t
+
+        def sleep(self, s):
+            self.t += s
+
+    asked = []
+
+    def transport(url, headers):
+        asked.append(url)
+        if "busy" in url:
+            return net.Response(429, {"retry-after": "1"}, b"")
+        if "gone" in url:
+            return net.Response(404, {}, b"")
+        return net.Response(200, {}, as_png(shield()))
+
+    client = net.Polite(transport, Clock(), ua="t", tries=2, max_failures=3)
+    f = fetch.Fetch(tmp_path, client, log=lambda *_: None)
+    wanted = [
+        ("File:A.svg", "https://up.example/a.png"),
+        ("File:Busy.svg", "https://up.example/busy.png"),
+        ("File:Gone.svg", "https://up.example/gone.png"),
+        ("File:B.svg", "https://up.example/b.png"),
+    ]
+    assert f.images(wanted) == 2
+    assert fetch.image_path(tmp_path, "File:B.svg") is not None
+    assert fetch.read_json(tmp_path / "missing.json") == {"File:Gone.svg": 404}
+    asked.clear()
+    f.images(wanted)  # a second run asks only for the one left over
+    assert asked == ["https://up.example/busy.png"] * 2
+
+
 def test_the_apis_entities_read_like_the_querys_bindings():
     def st(value, rank="normal"):
         return {"rank": rank, "mainsnak": {"datavalue": {"value": value}}}

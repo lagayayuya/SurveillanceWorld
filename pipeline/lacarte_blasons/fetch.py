@@ -114,7 +114,15 @@ class Fetch:
                 break
             if not url or title in missing or image_path(self.raw, title):
                 continue
-            r = self.client.get(url, accept="image/png,image/*")
+            try:
+                r = self.client.get(url, accept="image/png,image/*")
+            except net.GiveUp:
+                # One file refused after its tries is left for the next run; refusals in a
+                # row stop the run (the client raises before asking again).
+                if self.client.failures >= self.client.max_failures:
+                    raise
+                self.log(f"images: {title} left for a later run")
+                continue
             if r.status == 404:
                 missing[title] = 404
                 write_json(missing_path, missing)
