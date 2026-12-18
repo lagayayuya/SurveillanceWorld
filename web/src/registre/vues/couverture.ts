@@ -6,9 +6,9 @@
 // cut-out letters as the summary's; each département (every one listed here has its fiche), each
 // commune of the register and each decree whose dossier it holds is a typed link (liens.ts).
 
+import type { RichItem } from "../../go/dc.ts";
 import { departementArt, raison } from "../collecte.ts";
 import type { Lexique } from "../corpus.ts";
-import type { RichItem } from "../dc.ts";
 import type { Couverture, Dico, Evenement, NonLu } from "../donnees.ts";
 import { load } from "../donnees.ts";
 import { fr, longDate, shortDate } from "../format.ts";

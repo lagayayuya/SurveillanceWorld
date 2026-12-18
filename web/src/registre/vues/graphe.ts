@@ -10,10 +10,10 @@
 // neighbourhood as CSV. Its data: the build's graph (graphe/aretes.json, legal persons only) and
 // the companies' names (listes.json); an edge's amount is never summed with another's.
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { remplacerAdresse } from "../adresse.ts";
 import { allerA } from "../bulle.ts";
 import { buyerHref, depNom, entName, type Lexique } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import type { Acheteur } from "../donnees.ts";
 import { Absent, load } from "../donnees.ts";
 import { count } from "../format.ts";

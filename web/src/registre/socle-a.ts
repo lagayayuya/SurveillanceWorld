@@ -3,7 +3,7 @@
 // opened full screen (« ⤢ Plein écran »). Words from the catalogue; the DOM a view's own, except the
 // full-screen dialog, built here node by node (no markup string, the register's strict CSP).
 
-import type { Handler } from "./dc.ts";
+import type { Handler } from "../go/dc.ts";
 import { fr } from "./format.ts";
 import { t } from "./i18n.ts";
 

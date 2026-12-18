@@ -5,9 +5,9 @@
 // name, a decree not read entirely, a reviewed date) are the build's flags, read here, never
 // recomputed. Every name that has its fiche is a typed link (liens.ts).
 
+import type { Rich } from "../../go/dc.ts";
 import { benefLabel, commune, communeHref, type Donnees, isArr } from "../commun.ts";
 import { corrections, nomsDe } from "../corrige.ts";
-import type { Rich } from "../dc.ts";
 import type { Evenement } from "../donnees.ts";
 import { EI } from "../donnees.ts";
 import { addMonths, count, fr, money, shortDate } from "../format.ts";

@@ -9,9 +9,9 @@
 // is the build's: the company's file, listes.json and graphe/aretes.json (asked once the page is
 // drawn) for its trade's companies and its clients' other suppliers.
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { communeHref, depArt, depDans } from "../commun.ts";
 import { buyerHref, buyerNom, depNom, docHref, entName, titre as titreDoc } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import { Absent, type Couverture, EI, type Evenement, load } from "../donnees.ts";
 import { fr, longMonth, moneyFull, shortDate } from "../format.ts";
 import { t } from "../i18n.ts";

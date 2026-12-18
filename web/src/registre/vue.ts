@@ -1,8 +1,9 @@
 // The base of the register's views (the prototype's vue11.js): what every view gives its template —
 // the theme's class, the catalogue's words (`t`), the « i » buttons, the selection shown in the
 // panel, the sortable column heads.
+
+import { type Handler, type Rich, View } from "../go/dc.ts";
 import { nest, type Texts } from "./catalogue.ts";
-import { type Handler, type Rich, View } from "./dc.ts";
 import type { PartageFichier } from "./donnees.ts";
 import { t } from "./i18n.ts";
 import { partager } from "./partage.ts";

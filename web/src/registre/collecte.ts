@@ -1,8 +1,9 @@
 // A département's state of collection of its prefecture's decrees, in words: collected, not yet collected,
 // or impossible to collect (and why, and whether the documents were asked for). The state is the build's
 // (couverture.json, a commune file's couverture); the Autorisations tab and the coverage page say it alike.
+
+import type { Rich } from "../go/dc.ts";
 import { depNom } from "./corpus.ts";
-import type { Rich } from "./dc.ts";
 import { has, t } from "./i18n.ts";
 import { departementHref, lien } from "./liens.ts";
 

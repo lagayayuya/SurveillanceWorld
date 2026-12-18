@@ -10,6 +10,7 @@
 // 07/11): absent. Every figure is the build's: the commune's file, and listes.json (asked once the
 // page is drawn) for the ranks and the neighbours.
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { allerA } from "../bulle.ts";
 import {
   byDateDesc,
@@ -20,7 +21,6 @@ import {
   lastArretes,
 } from "../commun.ts";
 import { entName, titre as titreDoc } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import type { Evenement } from "../donnees.ts";
 import { load } from "../donnees.ts";
 import { fr } from "../format.ts";

@@ -8,9 +8,9 @@
 // intercommunality's to its territory's (the département's page with `?ic=`), a département's to
 // its département's page.
 
+import type { RichItem } from "../../go/dc.ts";
 import { communeHref } from "../commun.ts";
 import type { Lexique } from "../corpus.ts";
-import type { RichItem } from "../dc.ts";
 import type {
   Acheteur,
   Affaire,

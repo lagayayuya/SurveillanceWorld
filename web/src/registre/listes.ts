@@ -9,6 +9,7 @@
 // figures and rules are those of « Chiffres et classements » (a contract counted once, an amount
 // the build counts, `compte`), now computed by the build (recherche.py listes).
 
+import type { Rich, RichItem } from "../go/dc.ts";
 import {
   badge,
   benef,
@@ -22,7 +23,6 @@ import {
   type Ligne,
   ligne,
 } from "./corpus.ts";
-import type { Rich, RichItem } from "./dc.ts";
 import type { Acheteur, Couverture, Evenement } from "./donnees.ts";
 import { count, fr, money, shortDate } from "./format.ts";
 import { has, t } from "./i18n.ts";

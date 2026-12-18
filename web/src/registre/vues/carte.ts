@@ -9,10 +9,10 @@
 // follow one state: a period (every date, ?mois=, a month or a week clicked), a chosen slot, a
 // hovered one. On leaving, the map loses all it was given and goes back where it was.
 import type { MapMouseEvent, Map as MlMap } from "maplibre-gl";
+import type { Handler, Rich } from "../../go/dc.ts";
 import { etatDepartementLie } from "../collecte.ts";
 import { benefLabel, commune, communeHref, type Donnees } from "../commun.ts";
 import { depNom } from "../corpus.ts";
-import type { Handler, Rich } from "../dc.ts";
 import { load } from "../donnees.ts";
 import {
   type BBox,

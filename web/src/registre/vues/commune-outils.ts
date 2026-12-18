@@ -6,9 +6,10 @@
 // Every node is made with createElement, every word comes from the catalogue: nothing is sent
 // anywhere. R1's share image (a canvas, downloaded) is gone: « Partager » is the band's
 // (partage.ts), its image the build's (lot R3).
+
+import type { Rich, RichItem } from "../../go/dc.ts";
 import { benefLabel, communeHref, type Donnees, isArr } from "../commun.ts";
 import type { Lexique } from "../corpus.ts";
-import type { Rich, RichItem } from "../dc.ts";
 import type { Evenement } from "../donnees.ts";
 import { fr, shortDate } from "../format.ts";
 import { has, t } from "../i18n.ts";

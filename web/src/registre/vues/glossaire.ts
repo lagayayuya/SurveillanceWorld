@@ -6,7 +6,7 @@
 // cut-out letters as the summary's; a word that names a type of fiche wears its sticker (V2-Types), an
 // example that is a fiche is a link of its type.
 
-import type { RichItem } from "../dc.ts";
+import type { RichItem } from "../../go/dc.ts";
 import { t } from "../i18n.ts";
 import { lien } from "../liens.ts";
 import type { VueModule } from "../modale.ts";

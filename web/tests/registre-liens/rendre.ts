@@ -59,8 +59,8 @@ const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
 
 const { render } = await import("../../src/messages.ts");
-const { parseParts, rendre } = await import("../../src/registre/dc.ts");
-type Rendu = import("../../src/registre/dc.ts").Rendu;
+const { parseParts, rendre } = await import("../../src/go/dc.ts");
+type Rendu = import("../../src/go/dc.ts").Rendu;
 const { setMessages } = await import("../../src/registre/i18n.ts");
 const { setWords } = await import("../../src/registre/vue.ts");
 const { route } = await import("../../src/registre/routes.ts");

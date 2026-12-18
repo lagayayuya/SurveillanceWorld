@@ -1,8 +1,9 @@
 // A fiche's last section, « Sources » (design/registre/v2, V2-Entreprise): each source it reads, who
 // publishes it, and how far the register has read it (couverture.json, the build's dates, never a
 // text); then what the register covers. One list for every fiche (socle's part `sources`).
+
+import type { RichItem } from "../go/dc.ts";
 import { depNom } from "./corpus.ts";
-import type { RichItem } from "./dc.ts";
 import type { Couverture, HorsCollecte } from "./donnees.ts";
 import { load } from "./donnees.ts";
 import { has, t } from "./i18n.ts";

@@ -5,8 +5,9 @@
 // intercommunality's at `?ic=<its code>`, its typed link, the territory's own buyer files, its
 // sources). The figures are the build's: a total adds `montant` of counted contracts only
 // (`compte`), never recomputed here.
+
+import type { Rich, RichItem } from "../../go/dc.ts";
 import { departementArt } from "../collecte.ts";
-import type { Rich, RichItem } from "../dc.ts";
 import type { Acheteur, Commune, Entreprise, PartageFichier, Stats } from "../donnees.ts";
 import { money } from "../format.ts";
 import { has, t } from "../i18n.ts";

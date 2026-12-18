@@ -401,7 +401,7 @@ test("a fiche's share: the build's text under the page's own name, without its r
 
 test("the names the build read in an objet are links in the text as shown, tidied or cut", async () => {
   const { lierMentions } = await import("../src/registre/vues/mention-outils.ts");
-  const { richText } = await import("../src/registre/dc.ts");
+  const { richText } = await import("../src/go/dc.ts");
   const brut = "VIDEOSURVEILLANCE  DU CRA DE LESQUIN ET DE LESQUINOIS";
   const shown = "Videosurveillance du cra de lesquin et de lesquinois";
   const debut = brut.indexOf("LESQUIN");

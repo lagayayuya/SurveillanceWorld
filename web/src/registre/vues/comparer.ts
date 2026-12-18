@@ -8,10 +8,10 @@
 // Every figure is listes.json's row (one source per figure: the lists', the build's); each value
 // leads to its column's fiche. The address follows the columns, so that a comparison is shared.
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { remplacerAdresse } from "../adresse.ts";
 import { communeHref } from "../commun.ts";
 import { depNom, entName } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import { load } from "../donnees.ts";
 import { fr } from "../format.ts";
 import { has, t } from "../i18n.ts";

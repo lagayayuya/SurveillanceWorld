@@ -12,6 +12,7 @@
 // A decree that has its commune opens there, in the commune's Autorisations (donnees() decides
 // before anything is drawn); an affaire the register does not hold: Absent.
 
+import type { Handler, Rich, RichItem } from "../../go/dc.ts";
 import { communeHref } from "../commun.ts";
 import {
   buyerHref,
@@ -21,7 +22,6 @@ import {
   entName,
   type Lexique,
 } from "../corpus.ts";
-import type { Handler, Rich, RichItem } from "../dc.ts";
 import { Absent, type Couverture, EI, type Evenement, load } from "../donnees.ts";
 import { fr, longDate, longMonth, shortDate } from "../format.ts";
 import { has, t } from "../i18n.ts";

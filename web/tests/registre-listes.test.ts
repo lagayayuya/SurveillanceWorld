@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Lexique } from "../src/registre/corpus.ts";
-import { richText } from "../src/registre/dc.ts";
+import { richText } from "../src/go/dc.ts";
 import { EI, type Evenement } from "../src/registre/donnees.ts";
 import { setMessages } from "../src/registre/i18n.ts";
 import {

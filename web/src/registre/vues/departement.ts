@@ -14,10 +14,10 @@
 // v2's (design/registre/v2, V2-Entreprise), its territory and its own purchases together, drawn by
 // the class `Intercommunalite` below and the second template of departement.html.
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { departementArt, etatDepartement } from "../collecte.ts";
 import { communeHref } from "../commun.ts";
 import { buyerHref, depGroup, entName, type Lexique, buyerNom as nomAcheteur } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import type { Couverture } from "../donnees.ts";
 import { Absent, load } from "../donnees.ts";
 import { count, fr, longMonth, money, moneyFull, shortDate } from "../format.ts";

@@ -4,9 +4,10 @@
 // names a place. The link takes its target's colour and pictogram (types.ts): a small square and an
 // underline of the type's colour; in a list, the pictogram alone. A name without a fiche stays
 // text; a sole trader is never a link (DECISIONS 2026-10-29). The views build their mentions here.
+
+import { type Rich, type RichItem, richText } from "../go/dc.ts";
 import { communeHref } from "./commun.ts";
 import { buyerHref, buyerNom, depNom, docHref, entHref, entName, type Lexique } from "./corpus.ts";
-import { type Rich, type RichItem, richText } from "./dc.ts";
 import type { Evenement } from "./donnees.ts";
 import { t } from "./i18n.ts";
 import { eliderParts, majusculeParts } from "./texte.ts";

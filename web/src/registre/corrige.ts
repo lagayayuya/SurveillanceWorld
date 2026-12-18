@@ -4,7 +4,7 @@
 // the value read now, and the source's value struck, named in words for those who cannot see
 // the stroke.
 
-import type { Rich } from "./dc.ts";
+import type { Rich } from "../go/dc.ts";
 import type { Evenement } from "./donnees.ts";
 import { fr, longDate, money } from "./format.ts";
 import { has, t } from "./i18n.ts";

@@ -12,10 +12,10 @@
 // dossier, every modification on its own row; every mention that has its fiche is a typed link
 // (liens.ts).
 
+import { type Rich, type RichItem, richText } from "../../go/dc.ts";
 import { benefLabel, byDateAsc, communeHref, emetteur, isArr } from "../commun.ts";
 import { buyerNom, depNom, disp, entName, type Lexique, titre, typ } from "../corpus.ts";
 import { corrections } from "../corrige.ts";
-import { type Rich, type RichItem, richText } from "../dc.ts";
 import type {
   Acheteur,
   Affaire,

@@ -1,8 +1,8 @@
 // A family of prefectoral acts in words, wherever a page shows its count (Ju, 11/11): the state
 // the build serves (comparer-a.ts `EtatActes`) says how the number reads.
 
+import type { RichItem } from "../../go/dc.ts";
 import { depArt } from "../commun.ts";
-import type { RichItem } from "../dc.ts";
 import { fr } from "../format.ts";
 import { t } from "../i18n.ts";
 import { departementDans, phrase } from "../liens.ts";

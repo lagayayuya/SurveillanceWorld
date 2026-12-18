@@ -10,9 +10,9 @@
 // The old addresses (/registre/chiffres, /registre/?t=…) are replaced by their list's before
 // anything is drawn (listes.ts redirection).
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { communeHref } from "../commun.ts";
 import { docHref, entName, type Index, type Lexique, titre as titreDoc } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import type { Evenement } from "../donnees.ts";
 import { load } from "../donnees.ts";
 import { fr } from "../format.ts";

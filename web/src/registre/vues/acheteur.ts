@@ -6,8 +6,8 @@
 // collectivité's path is its territory's page (a commune's, an intercommunality's, a département's),
 // replaced before anything is drawn. Amounts: a total adds the contracts the build counts (`compte`).
 
-import type { RichItem } from "../dc.ts";
-import { richText } from "../dc.ts";
+import type { RichItem } from "../../go/dc.ts";
+import { richText } from "../../go/dc.ts";
 import type { Couverture } from "../donnees.ts";
 import { Absent, load } from "../donnees.ts";
 import { count, fr, money, moneyFull, shortDate, shortMonth } from "../format.ts";

@@ -7,10 +7,10 @@
 // dit pas ». The paths are computed in the page (chemin-a.ts), on the build's graph; a commune given
 // by its INSEE code is the buyer of that commune (its name in the graph, else its commune's file).
 
+import type { Handler, RichItem } from "../../go/dc.ts";
 import { remplacerAdresse } from "../adresse.ts";
 import { communeHref } from "../commun.ts";
 import { depNom, entName } from "../corpus.ts";
-import type { Handler, RichItem } from "../dc.ts";
 import { EI, load } from "../donnees.ts";
 import { fr, shortDate } from "../format.ts";
 import { t } from "../i18n.ts";

@@ -1,7 +1,7 @@
 // The lists' rules that read data (boards Liste-Communes-A, Liste-Entreprises-A), pure, for the
 // tests: which départements are real, the « Comparer » choice, which filters and columns show.
 
-import type { Rich, RichItem } from "../dc.ts";
+import type { Rich, RichItem } from "../../go/dc.ts";
 
 /** A real département's code: 01–95 (the Corse's 2A and 2B, never 20), the overseas 971–978 and
  * 984–989. The build's listes.json and couverture.json also hold keys that are not (« 1 »…« 9 »

@@ -1,4 +1,4 @@
-// The registre's template engine (src/registre/dc.ts) and its texts (catalogue.ts), in a
+// The template engine (src/go/dc.ts) and its texts (catalogue.ts), in a
 // small DOM of the test's own (tests/fakedom.ts): whatever a value holds, it ends up as
 // text or as one attribute's value, never as markup, a new attribute or code; a handler is
 // only ever a function of the view; a link that would run code is refused; the template
@@ -20,7 +20,7 @@ import {
   type Rich,
   type Vals,
   View,
-} from "../src/registre/dc.ts";
+} from "../src/go/dc.ts";
 import {
   all,
   dispatch,
@@ -55,7 +55,7 @@ const first = (root: FElement, name: string) => {
 // --- the engine's source --------------------------------------------------------------
 
 test("dc.ts builds nodes: it never parses markup nor runs a string", () => {
-  for (const f of ["registre/dc.ts", "registre/catalogue.ts"]) {
+  for (const f of ["go/dc.ts", "registre/catalogue.ts"]) {
     const s = src(f);
     for (const word of [
       /\beval\b/,

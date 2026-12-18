@@ -12,10 +12,10 @@
 // listes.ts's: a list of names reads listes.json, a list of documents asks the search API a page
 // at a time (lot R3), « Voir … de plus » the next one.
 
+import type { Handler, Rich, RichItem } from "../../go/dc.ts";
 import { remplacerAdresse } from "../adresse.ts";
 import { communeHref } from "../commun.ts";
 import type { Index, Lexique } from "../corpus.ts";
-import type { Handler, Rich, RichItem } from "../dc.ts";
 import { load } from "../donnees.ts";
 import { fr } from "../format.ts";
 import { t } from "../i18n.ts";

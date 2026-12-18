@@ -5,11 +5,11 @@
 // could not be read counts among the decrees and never in the cameras; a drone zone not deduced is
 // listed with its source, never drawn.
 
+import type { Handler, Rich } from "../../go/dc.ts";
 import { etatDepartementLie } from "../collecte.ts";
 import { type Autorisation, commune, communeHref, type Donnees } from "../commun.ts";
 import { docHref } from "../corpus.ts";
 import { corrections, nomsDe } from "../corrige.ts";
-import type { Handler, Rich } from "../dc.ts";
 import type { Evenement } from "../donnees.ts";
 import "../demande.ts";
 import { fr, longDate, longMonth, MONTHS_LONG, shortDate, shortMonth, signed } from "../format.ts";

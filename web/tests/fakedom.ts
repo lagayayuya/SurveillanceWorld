@@ -1,4 +1,4 @@
-// A small DOM for tests/dc.test.ts (none is installed): the members src/registre/dc.ts
+// A small DOM for tests/dc.test.ts (none is installed): the members src/go/dc.ts
 // uses, no parser at all, and two traps that make a mistake loud — a style set as an
 // attribute throws (the engine must go through the CSSOM), and every on* attribute set is
 // logged (none must be).

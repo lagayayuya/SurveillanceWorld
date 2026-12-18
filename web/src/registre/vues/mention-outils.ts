@@ -3,8 +3,9 @@
 // words (design/registre/v2: every mention that has its fiche is a link). Only the département the
 // text is about, by its code, never a guess from the words; a name inside a longer one (« Rhône » in
 // « Bouches-du-Rhône ») is not it. Pure: the tests read it.
+
+import type { RichItem } from "../../go/dc.ts";
 import { depNom, type Lexique } from "../corpus.ts";
-import type { RichItem } from "../dc.ts";
 import type { Mention } from "../donnees.ts";
 import { lien, lienCommune, lienDepartement } from "../liens.ts";
 import { tidy } from "../texte.ts";
