@@ -811,9 +811,17 @@ dialog.sv-dlg .lab {
   .go .sv .o3b,
   .go .sv .rg .v,
   .go .sv .jt td .u,
-  .go .sv .lk,
-  .go .sv .sv-open {
+  .go .sv .lk {
     min-height: 44px !important;
+  }
+  /* A row's title keeps its drawn line: its 44 px are a target around it, not a taller row. */
+  .go .sv .sv-open {
+    position: relative;
+  }
+  .go .sv .sv-open::after {
+    content: "";
+    position: absolute;
+    inset: -12px 0;
   }
   .go .sv .ib {
     min-width: 44px !important;

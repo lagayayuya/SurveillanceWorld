@@ -76,7 +76,9 @@ export function valueWord(line: string | null | undefined, value: unknown): stri
     case "shape":
       return typeof value === "string" && SHAPES.includes(value)
         ? t(`go.suivi.shape.${value}`)
-        : String(value);
+        : value === "unknown"
+          ? t("go.suivi.unread")
+          : String(value);
     case "owner": {
       const o = value as { class?: string; answer?: string };
       const k = o.answer === "business" || o.answer === "household" ? o.answer : o.class;

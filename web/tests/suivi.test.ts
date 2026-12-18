@@ -158,6 +158,12 @@ test("what a journal line says, the prior value apart (struck through on the boa
   assert.equal(W.whoWord({ type: "change", key: "c", day, account: { id: null, pseudonym: null } }), "anonyme");
 });
 
+test("a shape nobody read is « non lu », never the data's own word", () => {
+  assert.equal(W.valueWord("shape", "unknown"), "non lu");
+  assert.equal(W.valueWord("shape", null), "non lu");
+  assert.equal(W.valueWord("shape", "dome"), "demi-boule");
+});
+
 test("an old queue's pieces in the camera sheet's words", () => {
   assert.equal(W.pieceWord({ kind: "shape", answer: "bullet" }), "forme : tube");
   assert.equal(W.pieceWord({ kind: "move", move_m: 7 }), "déplacée de 7 m");
