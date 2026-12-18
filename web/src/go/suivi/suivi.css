@@ -1,0 +1,814 @@
+/* The suivi (boards V-Suivi-* and V-Suivi-tel-*): the boards' rules this view uses, minus the
+   kit's (theme/go/kit.css, base.css), colours as tokens, every selector under the view's root
+   class `.sv` (the boards' own root: `v3 x3 fcm sv`); the phone's rules last, under the site's
+   phone query (layout.ts PHONE_QUERY), written `.go .sv X` as the kit asks. After them, what
+   no board draws (the sign-in, the password dialog, the status line, the small map, the
+   search field): the tokens and the boards' grammar, no new component. */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept so
+   that the same rules win as on the boards */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+/* The root: the boards' cascade (.v3, then .sv, then .x3) as it computes — 13 px text, the
+   page's ink, no wrapping (the boards' `.sv` sets it; the phone wraps, below). */
+.sv.v3 {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+  padding: 40px 0;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+  white-space: nowrap;
+}
+.sv .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text) !important;
+  font: 400 17px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sv .g {
+  color: var(--cam);
+}
+.sv .ib {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 8px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--action);
+}
+.sv .ib.lab span {
+  font: 400 17px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sv .osd3 .lgo {
+  position: relative;
+  top: -6.5px;
+}
+.sv .num.t1 {
+  color: var(--text);
+}
+.sv .sm {
+  font-size: 12px;
+}
+.sv .cd3 > header .r {
+  margin-left: auto;
+  font-size: 13px;
+}
+.sv .acts {
+  margin-left: auto;
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+}
+.sv .fx4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 20px 48px 0;
+  border: 1px solid var(--line);
+}
+.sv .fx4 > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+}
+.sv .fx4 > div + div {
+  border-left: 1px solid var(--line);
+}
+.sv .tabs3 {
+  display: flex;
+  position: sticky;
+  top: 40px;
+  z-index: 5;
+  margin: 16px 48px 0;
+  border: 1px solid var(--action);
+  background: var(--bg);
+}
+.sv .tabs3 button {
+  flex: 1 1 0%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 8px;
+  background: var(--field);
+  border: 0;
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.sv .tabs3 button + button {
+  border-left: 1px solid var(--action);
+}
+.sv .tabs3 button:not(.on):hover {
+  background: var(--hover-strong);
+}
+.sv .tabs3 button i {
+  font-style: normal;
+  color: var(--text-2);
+}
+.sv .tabs3 button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
+.sv .tabs3 button.on i {
+  color: var(--on-action-2);
+}
+.sv .o3b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+}
+.sv .ib4 > *,
+.sv .cpl > * {
+  min-width: 0;
+}
+
+/* « à regarder » (V-Suivi-*--a-regarder) */
+.sv .ib4 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 16px;
+  padding: 16px 48px 0;
+}
+.sv .svl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sv .svl li {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    background 0.12s;
+}
+.sv .svl li:hover {
+  transform: translateY(-2px);
+  background: var(--hover-faint);
+  box-shadow:
+    var(--action) 0 0 0 1px inset,
+    var(--hover-ring) 0 3px 0;
+}
+.sv .svl li.on {
+  box-shadow: var(--text) 0 0 0 2px inset;
+}
+.sv .svl .tg {
+  justify-self: start;
+  padding: 4px 7px;
+  border: 1px solid var(--text-2);
+  font: 400 14px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.sv .svl .tg.a {
+  border-color: var(--cam);
+  color: var(--cam);
+}
+.sv .svl b {
+  display: block;
+  font: 400 18px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+.sv .svl .s {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sv .svl .ac {
+  display: flex;
+  gap: 8px;
+}
+.sv .sbt {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 10px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sv .sbt.pri {
+  background: var(--action);
+  color: var(--on-action);
+}
+.sv .sdt dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+}
+.sv .sdt dl div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sv .sdt dl div:nth-child(2n + 1) {
+  border-right: 1px solid var(--line);
+}
+.sv .sdt dt {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.sv .sdt dd {
+  margin: 0;
+  font: 400 26px / 1 var(--font-display);
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sv .sdt dd.g {
+  color: var(--cam);
+}
+.sv .sdt p {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-soft);
+  white-space: normal;
+}
+.sv .sdt .acs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.sv .sdt .acs .o3b {
+  width: 100%;
+}
+.sv .swh {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.sv .swh li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 12.5px;
+  color: var(--text-soft);
+  white-space: normal;
+}
+.sv .swh li b {
+  font: 400 16px var(--font-display);
+  color: var(--text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* journal (V-Suivi-*--journal) */
+.sv table thead th {
+  background: none !important;
+}
+.sv .lk {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 400 13px var(--font-text);
+  color: var(--action);
+  cursor: pointer;
+}
+.sv .lk:hover {
+  text-decoration: underline;
+}
+.sv .gfl {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.sv .seg3 {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+.sv .seg3 button {
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 0;
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sv .seg3 button + button {
+  border-left: 1px solid var(--action);
+}
+.sv .seg3 button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
+.sv .tb3 {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sv .tb3 th {
+  padding: 0 10px 10px 0;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.sv .tb3 td {
+  padding: 0 10px 0 0;
+  height: 48px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.sv .tb3 tr.hv3r {
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.sv .tb3 tr.hv3r:hover {
+  transform: translateY(-2px);
+  background: var(--hover-faint);
+}
+.sv .tb3 tr.hv3r:hover td {
+  box-shadow:
+    var(--action) 0 1px inset,
+    var(--action) 0 -1px inset;
+}
+.sv .tb3 tr.hv3r:hover td:first-child {
+  box-shadow:
+    var(--action) 1px 1px inset,
+    var(--action) 0 -1px inset;
+}
+.sv .tb3 tr.hv3r:hover td:last-child {
+  box-shadow:
+    var(--action) -1px 1px inset,
+    var(--action) 0 -1px inset;
+}
+.sv .tb3 .nm {
+  color: var(--text);
+}
+.sv .jt td .u {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.sv .jt td s {
+  color: var(--text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv .svl li,
+  .sv .tb3 tr.hv3r {
+    transition: none;
+  }
+  .sv .svl li:hover,
+  .sv .tb3 tr.hv3r:hover {
+    transform: none;
+  }
+}
+
+/* comptes (V-Suivi-*--comptes) */
+.sv .val {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.sv .cpl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 16px;
+  padding: 16px 48px 0;
+}
+
+/* réglages (V-Suivi-*--reglages) */
+.sv .rgl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 48px 0;
+}
+.sv .rg {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sv .rg li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.sv .rg li:last-child {
+  border-bottom: 0;
+}
+.sv .rg b {
+  display: block;
+  font: 400 18px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+.sv .rg .v {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  min-height: 36px;
+  border: 1px solid var(--text);
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text);
+}
+.sv .rg .sg {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+.sv .rg .sg button {
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 0;
+  color: var(--action);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sv .rg .sg button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
+.sv .rg .sg button + button {
+  border-left: 1px solid var(--action);
+}
+
+/* --- not on the boards: the tokens and the grammar ------------------------------------- */
+
+/* A threshold is the board's value box (.v), made a field: a width for three digits, the
+   number's own font, no spinner. */
+.sv .rg input.v {
+  width: 64px;
+  padding: 0 4px;
+  background: transparent;
+  text-align: center;
+  appearance: textfield;
+}
+.sv .rg input.v::-webkit-inner-spin-button,
+.sv .rg input.v::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+/* A heading the page focuses (a tab opened, a detail shown) to say where the reader is: not
+   a control, no ring. */
+.sv [tabindex="-1"]:focus {
+  outline: none;
+}
+/* A detail's title is the row's words, of any length: it wraps (the boards' are short). */
+.sv .ib4 .cd3 > header h2,
+.sv .cpl .cd3 > header h2 {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Read by screen readers only. */
+.sv-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* What a gesture did, or why it did not: a line under the tabs, said aloud. */
+.sv .sv-say {
+  margin: 12px 48px 0;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: normal;
+}
+.sv .sv-say:empty {
+  margin: 0;
+}
+.sv .sv-say.err {
+  color: var(--text);
+}
+/* A row's title, the button that opens its detail: the row's words, as drawn. */
+.sv .sv-open {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+/* The small map (« voir », « sur la carte → »). */
+.sv .sv-map {
+  margin: 0 0 12px;
+}
+.sv .sv-mapcanvas {
+  height: 280px;
+  border: 1px solid var(--line);
+}
+.sv .sv-legend {
+  margin: 6px 0 0;
+  white-space: normal;
+}
+/* The search of « comptes »: the board's `.o3in` holding the field. */
+.sv .sv-search input,
+.sv .sv-limit input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 13px var(--font-text);
+  outline: none;
+}
+.sv .sv-search input::placeholder,
+.sv .sv-limit input::placeholder {
+  color: var(--text-2);
+}
+.sv .o3in:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.sv .sv-pick {
+  flex-wrap: wrap;
+  margin: 14px 0 0;
+}
+.sv .sv-limit {
+  width: 140px;
+}
+.sv .sv-registre {
+  white-space: normal;
+}
+/* The sign-in (C-Connexion's box in the page) and the password dialog. */
+.sv .sv-signin {
+  max-width: 460px;
+}
+.sv .sv-form {
+  display: grid;
+  gap: 12px;
+}
+.sv .sv-field {
+  display: grid;
+  gap: 6px;
+}
+.sv .sv-field input {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--text);
+  font: 400 13px var(--font-text);
+}
+.sv .sv-line {
+  margin: 0 0 12px;
+  font-size: 13px;
+  white-space: normal;
+}
+.sv .sv-error {
+  color: var(--text);
+}
+.sv .sv-back {
+  display: inline-block;
+  margin-top: 16px;
+  font-size: 13px;
+}
+dialog.sv-dlg {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  padding: 22px 24px 20px;
+  border: 1px solid var(--frame);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+}
+dialog.sv-dlg::backdrop {
+  background: var(--backdrop-dim);
+}
+dialog.sv-dlg * {
+  box-sizing: border-box;
+}
+dialog.sv-dlg :focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+dialog.sv-dlg .mh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+dialog.sv-dlg h2 {
+  margin: 0;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+dialog.sv-dlg p.l {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+dialog.sv-dlg .ac {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 0;
+}
+dialog.sv-dlg .lab {
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+/* --- the phone (V-Suivi-tel-*: lists as cards, the buttons under the text, the journal
+   without « où »), and 44 px for what is touched ------------------------------------------ */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .sv.v3 {
+    padding-top: 0;
+    /* The phone boards cut lines that do not fit (« au jour prè… »): here they wrap. */
+    white-space: normal;
+  }
+  .go .sv .osd3 .r3 > .sv-keep {
+    display: inline-flex !important;
+    white-space: nowrap;
+  }
+  .go .sv .osd3 .r3 > .sv-keep.lab span {
+    font-size: 14px;
+  }
+  .go .sv .fx4,
+  .go .sv .tabs3,
+  .go .sv .sv-say {
+    margin-left: 16px !important;
+    margin-right: 16px !important;
+  }
+  .go .sv .sv-say:empty {
+    margin: 0 !important;
+  }
+  .go .sv .h1 {
+    font-size: 40px !important;
+  }
+  .go .sv .ib4,
+  .go .sv .cpl,
+  .go .sv .rgl {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .go .sv .ib4 .svl li {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+  }
+  .go .sv .cpl .svl li {
+    grid-template-columns: minmax(0, 1fr) 56px !important;
+  }
+  .go .sv .cpl .svl li > .s {
+    grid-column: 1 / -1;
+    margin-top: -6px;
+  }
+  .go .sv .svl .s,
+  .go .sv .rg li > span:first-child,
+  .go .sv .tb3 td {
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+  }
+  .go .sv .ib4 a,
+  .go .sv .ib4 button {
+    white-space: normal !important;
+  }
+  .go .sv .ib4 .sbt,
+  .go .sv .cpl .sbt {
+    white-space: normal !important;
+    line-height: 1.15 !important;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    font-size: 15px !important;
+  }
+  .go .sv .fx4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .go .sv .tabs3 {
+    overflow-x: auto !important;
+    scrollbar-width: none;
+  }
+  .go .sv .tabs3 > button {
+    flex: 0 0 auto !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+  .go .sv .cd3 > header,
+  .go .sv .cd3 > .bd {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+  .go .sv .gfl {
+    flex-wrap: wrap !important;
+  }
+  .go .sv .seg3 {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .go .sv .seg3 button {
+    flex: 0 0 auto;
+  }
+  .go .sv .tb3 th:nth-child(4),
+  .go .sv .tb3 td:nth-child(4) {
+    display: none;
+  }
+  .go .sv .tb3 td {
+    height: auto !important;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+  .go .sv .rg li {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+    padding: 10px 0 !important;
+  }
+  .go .sv .rg li > .sg,
+  .go .sv .rg li > .v {
+    justify-self: start;
+  }
+  .go .sv .brand {
+    align-items: center;
+    min-height: 44px !important;
+    display: inline-flex !important;
+  }
+  .go .sv .tabs3 button,
+  .go .sv .seg3 button,
+  .go .sv .sg button,
+  .go .sv .sbt,
+  .go .sv .o3b,
+  .go .sv .rg .v,
+  .go .sv .jt td .u,
+  .go .sv .lk,
+  .go .sv .sv-open {
+    min-height: 44px !important;
+  }
+  .go .sv .ib {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  /* An iPhone zooms the page on a field under 16 px and stays zoomed. */
+  .go .sv input,
+  .go dialog.sv-dlg input {
+    font-size: 16px !important;
+  }
+}

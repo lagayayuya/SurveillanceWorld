@@ -1,9 +1,8 @@
-// Who is in /revue and the password asked again (lot 2 « Administrer » of its redesign,
-// plan-revue §5): the privileged entry (POST /api/review/session: a reviewer's or an
+// Who is in /revue (the suivi) and the password asked again: the privileged entry (POST /api/review/session: a reviewer's or an
 // administrator's password; the map's sessions, OpenStreetMap's or /api/session's, never
 // open /revue), who it is (GET /api/review/me: the pseudonym, the role the tabs follow,
 // whether the password was given again lately), and the dialog « Confirmez avec votre mot
-// de passe » that an administrator's destructive action opens when the API answers 403
+// de passe » that a destructive gesture opens when the API answers 403
 // reauth (POST /api/review/reauth, valid 10 minutes): the action is then tried once more.
 // A native modal <dialog>: the rest of the page is inert while it is open, Escape cancels,
 // the focus goes back where it was.
@@ -49,34 +48,39 @@ let dialog: {
 } | null = null;
 
 function build(): NonNullable<typeof dialog> {
-  const box = el("dialog", "", "review-dialog");
+  // C-Connexion's box (.o3m: its head, its line, its buttons), on the page's tokens; the
+  // suivi's scope (.sv) on the dialog itself, which lives at the end of the body.
+  const box = el("dialog", "", "x3 sv o3m sv-dlg");
   box.id = "review-reauth";
+  box.dataset.go = "suivi.reauth";
   box.setAttribute("aria-labelledby", "review-reauth-title");
   box.setAttribute("aria-describedby", "review-reauth-hint");
-  const form = el("form", "", "review-dialog-form");
-  const h2 = el("h2", t("review.reauth.title"));
+  const form = el("form", "", "sv-form");
+  const head = el("div", "", "mh");
+  const h2 = el("h2", t("go.suivi.reauth.title"));
   h2.id = "review-reauth-title";
-  const hint = el("p", t("review.reauth.hint"), "review-muted");
+  head.append(h2);
+  const hint = el("p", t("go.suivi.reauth.hint"), "l");
   hint.id = "review-reauth-hint";
-  const label = el("label", "", "review-field");
+  const label = el("label", "", "sv-field");
   const input = el("input");
   input.id = "review-reauth-password";
   input.type = "password";
   input.autocomplete = "current-password";
   input.required = true;
-  label.append(el("span", t("review.reauth.password")), input);
-  const error = el("p", "", "review-login-error");
+  label.append(el("span", t("go.suivi.reauth.password"), "lab"), input);
+  const error = el("p", "", "sv-line sv-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
-  const actions = el("div", "", "review-dialog-actions");
-  const cancel = el("button", t("review.reauth.cancel"), "review-button");
+  const actions = el("div", "", "ac");
+  const submit = el("button", t("go.suivi.reauth.submit"), "o3b pri");
+  submit.type = "submit";
+  const cancel = el("button", t("go.suivi.reauth.cancel"), "o3b");
   cancel.type = "button";
   cancel.value = "cancel";
   cancel.addEventListener("click", () => box.close("cancel"));
-  const submit = el("button", t("review.reauth.submit"), "review-button primary");
-  submit.type = "submit";
-  actions.append(cancel, submit);
-  form.append(h2, hint, label, error, actions);
+  actions.append(submit, cancel);
+  form.append(head, hint, label, error, actions);
   box.append(form);
   document.body.append(box);
   return { box, form, input, error, submit };
@@ -106,9 +110,9 @@ export function askPassword(): Promise<boolean> {
         why =
           err instanceof ApiError
             ? err.status === 401 && err.code === "credentials"
-              ? "review.reauth.wrong"
+              ? "go.suivi.reauth.wrong"
               : err.status === 401
-                ? "review.signin.expired"
+                ? "go.suivi.signin.ended"
                 : "account.form.failed"
             : "account.form.offline";
       } finally {
@@ -129,7 +133,7 @@ export function askPassword(): Promise<boolean> {
       form.removeEventListener("submit", onSubmit);
       box.removeEventListener("close", onClose);
       const ok = box.returnValue === "ok";
-      if (ok) say(t("review.reauth.done"));
+      if (ok) say(t("go.suivi.reauth.done"));
       // The focus back on what opened it (the action's button), if still in the page.
       if (back?.isConnected) back.focus({ preventScroll: true });
       resolve(ok);
@@ -151,11 +155,4 @@ export async function withReauth<T>(act: () => Promise<T>): Promise<T> {
   }
   if (!(await askPassword())) throw new Cancelled();
   return act();
-}
-
-/** Before a download the browser makes itself (a navigation cannot open the dialog):
- * the password given lately, or asked now. False when cancelled. */
-export async function ensureReauth(): Promise<boolean> {
-  const who = await fetchWho();
-  return who.reauth || askPassword();
 }

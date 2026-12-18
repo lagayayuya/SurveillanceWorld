@@ -1,0 +1,26 @@
+<dc-part name="matin">
+<div class="one" data-go="suivi.digest">
+<section class="cd3 ">
+<header>
+<span class="n">
+</span>
+<h2 class="h2" tabindex="-1" data-go="suivi.digest.h2">{{m.title}}</h2>
+<a class="r" href="#" onclick="{{m.close}}" data-go="suivi.digest.close">{{m.close_word}}</a>
+</header>
+<div class="bd">
+<div class="sdt">
+<p style="margin:0 0 12px">{{m.lead}}</p>
+<dl>
+<sc-for list="{{m.facts}}" as="d">
+<div>
+<dt>{{d.dt}}</dt>
+<dd class="{{d.cls}}">{{d.dd}}</dd>
+</div>
+</sc-for>
+</dl>
+<p class="t2 sm">{{m.foot}}</p>
+</div>
+</div>
+</section>
+</div>
+</dc-part>

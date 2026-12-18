@@ -39,9 +39,6 @@ test("every other list of kinds holds the build's kinds", () => {
     ["profile/collection.ts KINDS", COLLECTION],
   ];
   for (const [name, list] of lists) assert.deepEqual(sorted(list), sorted(BUILD), name);
-  // /revue words every known kind; an unknown one (or null) is « Caméra ».
-  const words = listAfter(read("../src/review/rows.ts"), "const KIND_WORDS =");
-  assert.deepEqual(sorted([...words, "unknown"]), sorted(BUILD));
 });
 
 test("every kind has its words in fr.json", () => {
@@ -51,7 +48,6 @@ test("every kind has its words in fr.json", () => {
     "filters.kind",
     "area.punk.kind",
     "sheet.punk.title",
-    "review.kind",
   ];
   const missing = BUILD.flatMap((k) =>
     [...prefixes.map((p) => `${p}.${k}`), `sheet.kind.${k}.gender`].filter((key) => !(key in FR)),

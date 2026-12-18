@@ -1,0 +1,75 @@
+<div class="v3 x3 fcm sv" lang="fr" data-go="suivi.root">
+<div class="osd3" role="banner">
+<a class="brand" href="/" aria-label="{{brandLabel}}">
+<span class="lgo" aria-hidden="true" style="width:20px;height:26px">
+<img src="/favicon.svg" width="20" height="26" alt="">
+</span>{{brandA}}<b>{{brandB}}</b>
+</a>
+<span class="r3">
+<button class="ib sv-keep" type="button" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.theme">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="12" r="8">
+</circle>
+<path d="M12 4a8 8 0 0 0 0 16z" class="fillc">
+</path>
+</svg>
+</button>
+<button class="ib lab sv-keep" type="button" onclick="{{logout}}" data-go="suivi.logout">
+<span>{{logoutWord}}</span>
+</button>
+</span>
+</div>
+<div class="hd">
+<p class="crb">
+<b>{{crumb}}</b>
+</p>
+<div class="idr">
+<div>
+<h1 class="h1" tabindex="-1" data-go="suivi.h1">{{title}}</h1>
+<p class="t2">{{whoLine}}</p>
+</div>
+<span class="acts">
+<sc-if value="{{digest.link}}">
+<a href="{{digest.href}}" onclick="{{digest.open}}" aria-expanded="{{digest.shown}}" data-go="suivi.digest-link">{{digest.word}}</a>
+</sc-if>
+</span>
+</div>
+</div>
+<div class="fx4" data-go="suivi.figures">
+<sc-for list="{{figs}}" as="fg">
+<div>
+<span class="lab">{{fg.lab}}</span>
+<span class="{{fg.cls}}">{{fg.num}}</span>
+<span class="t2 sm">{{fg.sub}}</span>
+</div>
+</sc-for>
+</div>
+<nav class="tabs3" aria-label="{{tabsLabel}}">
+<sc-for list="{{tabs}}" as="tb">
+<button type="button" class="{{tb.cls}}" aria-pressed="{{tb.pressed}}" onclick="{{tb.go}}" data-go="suivi.tab" data-tab="{{tb.id}}">{{tb.word}}<sc-if value="{{tb.count}}"><i>{{tb.count}}</i>
+</sc-if>
+</button>
+</sc-for>
+</nav>
+<p class="sv-say {{sayCls}}" role="status" data-go="suivi.say">{{said}}</p>
+<sc-if value="{{digest.shown}}">
+<dc-include src="matin"></dc-include>
+</sc-if>
+<sc-if value="{{show.watch}}">
+<dc-include src="regarder"></dc-include>
+</sc-if>
+<sc-if value="{{show.journal}}">
+<dc-include src="journal"></dc-include>
+</sc-if>
+<sc-if value="{{show.accounts}}">
+<dc-include src="comptes"></dc-include>
+</sc-if>
+<sc-if value="{{show.settings}}">
+<dc-include src="reglages"></dc-include>
+</sc-if>
+<sc-if value="{{show.registre}}">
+<div class="one">
+<div class="sv-registre" data-ui="punk" data-dc-keep data-go="suivi.registre"></div>
+</div>
+</sc-if>
+</div>

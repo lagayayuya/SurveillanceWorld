@@ -61,6 +61,9 @@ test("the index's modules are asked by the flag's loaders alone", () => {
         seen++;
         const to = target(path, m[1]);
         if (path === "src/main.ts" && to === ENTRY) continue;
+        // The template engine: no register-specific dependency, read by the suivi until it
+        // moves to src/go/dc.ts.
+        if (to === "src/registre/dc.ts") continue;
         assert.ok(!OWN.test(to), `${path}:${line + 1} imports ${m[1]}`);
       }
     });

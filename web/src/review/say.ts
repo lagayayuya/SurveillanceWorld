@@ -1,13 +1,9 @@
-// What /revue says: a status read aloud (`say`), an error read aloud and shown (`fail`,
-// never a silently greyed button), and the toast after a decision taken from `pending`:
-// « Validée. » with « Annuler » for 8 s, a real button Tab reaches (the toast follows the
-// action bar in the page's order); its time stops while the pointer or the focus is on it.
+// What /revue says (the register's reports, registre.ts, and the password dialog, auth.ts):
+// a status read aloud (`say`), an error read aloud and shown (`fail`, never a silently greyed
+// button). The suivi says its own (go/suivi/suivi.ts, its status line).
 import { t } from "../i18n";
 import { ApiError, isNetworkError } from "../participate/api";
 import { Cancelled } from "./auth";
-import { el } from "./rows";
-
-const UNDO_MS = 8000;
 
 const live = () => document.getElementById("review-live") as HTMLElement;
 const alert = () => document.getElementById("review-alert") as HTMLElement;
@@ -68,90 +64,4 @@ export function fail(text: string, where?: HTMLElement | null): void {
     where.textContent = text;
     where.hidden = false;
   }
-}
-
-let current: { box: HTMLElement; timer: number; stop: () => void } | null = null;
-
-/** Drop the toast on screen, if any. */
-export function dropToast(): void {
-  if (!current) return;
-  current.stop();
-  current.box.remove();
-  current = null;
-}
-
-/** « Validée. » / « Rejetée. » / « 3 contributions validées. » with « Annuler » for 8 s;
- * `undo` runs on a tap. One toast at a time: a new decision replaces it. */
-export function toast(text: string, undo: (() => Promise<void>) | null): void {
-  dropToast();
-  const host = document.getElementById("review-toast-host") as HTMLElement;
-  const box = el("div", "", "review-toast");
-  box.append(el("span", text, "review-toast-text"));
-  say(text);
-  let left = UNDO_MS;
-  let started = Date.now();
-  let paused = false;
-  let timer = 0;
-  const end = () => {
-    if (current?.box === box) {
-      current.stop();
-      current = null;
-    }
-    box.remove();
-  };
-  if (!undo) {
-    timer = window.setTimeout(end, 4000);
-    host.append(box);
-    current = { box, timer, stop: () => clearTimeout(timer) };
-    return;
-  }
-  const button = el("button", "", "review-toast-undo");
-  button.type = "button";
-  button.setAttribute("aria-label", t("review.toast.undo_label"));
-  const seconds = () => Math.max(0, Math.ceil(left / 1000));
-  const draw = () => {
-    button.textContent = t("review.toast.undo", { s: String(seconds()) });
-  };
-  draw();
-  const tick = () => {
-    if (!paused) {
-      left -= Date.now() - started;
-      started = Date.now();
-    }
-    if (left <= 0) {
-      end();
-      return;
-    }
-    draw();
-    timer = window.setTimeout(tick, Math.min(1000, left));
-  };
-  timer = window.setTimeout(tick, 1000);
-  const pause = () => {
-    if (paused) return;
-    left -= Date.now() - started;
-    paused = true;
-  };
-  const resume = () => {
-    if (!paused || box.contains(document.activeElement) || box.matches(":hover")) return;
-    paused = false;
-    started = Date.now();
-  };
-  box.addEventListener("pointerenter", pause);
-  box.addEventListener("pointerleave", resume);
-  box.addEventListener("focusin", pause);
-  box.addEventListener("focusout", () => window.setTimeout(resume, 0));
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    clearTimeout(timer);
-    try {
-      await undo();
-      end();
-    } catch (e) {
-      end();
-      fail(errorText(e));
-    }
-  });
-  box.append(button);
-  host.append(box);
-  current = { box, timer, stop: () => clearTimeout(timer) };
 }

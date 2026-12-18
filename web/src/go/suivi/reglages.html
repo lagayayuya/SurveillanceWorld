@@ -1,0 +1,31 @@
+<dc-part name="reglages">
+<div class="rgl" data-go="suivi.settings">
+<sc-for list="{{r.sections}}" as="sec">
+<section class="cd3 ">
+<header>
+<span class="n">{{sec.n}}</span>
+<h2 class="h2">{{sec.title}}</h2>
+</header>
+<div class="bd">
+<ul class="rg">
+<sc-for list="{{sec.rows}}" as="s">
+<li data-go="suivi.setting" data-key="{{s.key}}">
+<span>
+<b id="{{s.id}}">{{s.name}}</b>{{s.hint}}</span>
+<sc-if value="{{s.number}}">
+<input class="v" type="number" inputmode="numeric" min="{{s.min}}" max="{{s.max}}" value="{{s.value}}" aria-labelledby="{{s.id}}" onchange="{{s.change}}" data-go="suivi.setting.value">
+</sc-if>
+<sc-if value="{{s.switch}}">
+<span class="sg" role="group" aria-labelledby="{{s.id}}">
+<button type="button" class="{{s.yesCls}}" aria-pressed="{{s.on}}" onclick="{{s.setYes}}" data-go="suivi.setting.yes">{{r.yes}}</button>
+<button type="button" class="{{s.noCls}}" aria-pressed="{{s.off}}" onclick="{{s.setNo}}" data-go="suivi.setting.no">{{r.no}}</button>
+</span>
+</sc-if>
+</li>
+</sc-for>
+</ul>
+</div>
+</section>
+</sc-for>
+</div>
+</dc-part>

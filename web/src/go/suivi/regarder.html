@@ -1,0 +1,77 @@
+<dc-part name="regarder">
+<div class="ib4" data-go="suivi.watch">
+<section class="cd3 ">
+<header>
+<span class="n">01</span>
+<h2 class="h2">{{w.title}}</h2>
+</header>
+<div class="bd">
+<sc-if value="{{w.empty}}">
+<p class="t2 sm" data-go="suivi.watch.empty">{{w.empty}}</p>
+</sc-if>
+<ul class="svl">
+<sc-for list="{{w.items}}" as="it">
+<li class="{{it.cls}}" onclick="{{it.open}}" data-go="suivi.watch.item" data-type="{{it.type}}" data-key="{{it.key}}">
+<span class="tg {{it.tgCls}}">{{it.tag}}</span>
+<span>
+<b><button type="button" class="sv-open" aria-expanded="{{it.on}}" onclick="{{it.open}}" data-go="suivi.watch.open">{{it.title}}</button></b>
+<span class="s">{{it.sub}}</span>
+</span>
+<span class="ac">
+<sc-for list="{{it.acts}}" as="a">
+<button type="button" class="sbt {{a.cls}}" onclick="{{a.run}}" data-go="suivi.watch.act" data-act="{{a.id}}">{{a.word}}</button>
+</sc-for>
+</span>
+</li>
+</sc-for>
+</ul>
+</div>
+</section>
+<sc-if value="{{w.detail}}">
+<section class="cd3 " data-go="suivi.watch.detail" data-type="{{w.detail.type}}">
+<header>
+<span class="n">
+</span>
+<h2 class="h2" tabindex="-1" data-go="suivi.detail.h2">{{w.detail.title}}</h2>
+<sc-if value="{{w.detail.mapWord}}">
+<a class="r" href="#" onclick="{{w.detail.showMap}}" data-go="suivi.watch.map-link">{{w.detail.mapWord}}</a>
+</sc-if>
+</header>
+<div class="bd">
+<sc-if value="{{w.detail.map}}">
+<div class="sv-map" data-dc-keep data-go="suivi.map"></div>
+</sc-if>
+<div class="sdt">
+<sc-if value="{{w.detail.lead}}">
+<p style="margin:0 0 12px">{{w.detail.lead}}</p>
+</sc-if>
+<dl>
+<sc-for list="{{w.detail.facts}}" as="d">
+<div>
+<dt>{{d.dt}}</dt>
+<dd class="{{d.cls}}" style="{{d.style}}">{{d.dd}}</dd>
+</div>
+</sc-for>
+</dl>
+<sc-if value="{{w.detail.rows}}">
+<ul class="swh">
+<sc-for list="{{w.detail.rows}}" as="r">
+<li>{{r.name}}<b>{{r.n}}</b>
+</li>
+</sc-for>
+</ul>
+</sc-if>
+<div class="acs">
+<sc-for list="{{w.detail.acts}}" as="a">
+<button type="button" class="o3b {{a.cls}}" onclick="{{a.run}}" data-go="suivi.detail.act" data-act="{{a.id}}">{{a.word}}</button>
+</sc-for>
+</div>
+<sc-if value="{{w.detail.foot}}">
+<p class="t2 sm">{{w.detail.foot}}</p>
+</sc-if>
+</div>
+</div>
+</section>
+</sc-if>
+</div>
+</dc-part>

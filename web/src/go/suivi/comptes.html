@@ -1,0 +1,91 @@
+<dc-part name="comptes">
+<div class="cpl" data-go="suivi.accounts">
+<section class="cd3 ">
+<header>
+<span class="n">01</span>
+<h2 class="h2">{{c.title}}</h2>
+</header>
+<div class="bd">
+<label class="o3in sv-search" style="margin:0 0 12px">
+<span class="sv-sr">{{c.searchLabel}}</span>
+<input type="search" placeholder="{{c.searchHint}}" value="{{c.q}}" oninput="{{c.search}}" autocomplete="off" spellcheck="false" data-go="suivi.accounts.search">
+</label>
+<sc-if value="{{c.empty}}">
+<p class="t2 sm" data-go="suivi.accounts.empty">{{c.empty}}</p>
+</sc-if>
+<ul class="svl">
+<sc-for list="{{c.rows}}" as="r">
+<li class="{{r.cls}}" style="grid-template-columns:minmax(0,1fr) 80px 110px" onclick="{{r.open}}" data-go="suivi.accounts.row" data-account="{{r.id}}">
+<span>
+<b><button type="button" class="sv-open" aria-expanded="{{r.on}}" onclick="{{r.open}}" data-go="suivi.accounts.open">{{r.name}}</button></b>
+<span class="s">{{r.sub}}</span>
+</span>
+<span class="val">{{r.n}}</span>
+<span class="s">{{r.undone}}</span>
+</li>
+</sc-for>
+</ul>
+<sc-if value="{{c.more}}">
+<p style="margin:12px 0 0">
+<button type="button" class="lk" onclick="{{c.loadMore}}" data-go="suivi.accounts.more">{{c.more}}</button>
+</p>
+</sc-if>
+</div>
+</section>
+<sc-if value="{{c.detail}}">
+<section class="cd3 " data-go="suivi.account">
+<header>
+<span class="n">
+</span>
+<h2 class="h2" tabindex="-1" data-go="suivi.detail.h2">{{c.detail.title}}</h2>
+</header>
+<div class="bd">
+<sc-if value="{{c.detail.map}}">
+<div class="sv-map" data-dc-keep data-go="suivi.map"></div>
+</sc-if>
+<div class="sdt">
+<dl>
+<sc-for list="{{c.detail.facts}}" as="d">
+<div>
+<dt>{{d.dt}}</dt>
+<dd class="{{d.cls}}">{{d.dd}}</dd>
+</div>
+</sc-for>
+</dl>
+<ul class="swh">
+<sc-for list="{{c.detail.rows}}" as="r">
+<li>{{r.name}}<b>{{r.n}}</b>
+</li>
+</sc-for>
+</ul>
+<sc-if value="{{c.detail.roles}}">
+<div class="gfl sv-pick">
+<span class="seg3" role="group" aria-label="{{c.detail.rolesLabel}}">
+<sc-for list="{{c.detail.roles}}" as="b">
+<button type="button" class="{{b.cls}}" aria-pressed="{{b.on}}" onclick="{{b.go}}" data-go="suivi.account.role" data-role="{{b.id}}">{{b.word}}</button>
+</sc-for>
+</span>
+</div>
+</sc-if>
+<sc-if value="{{c.detail.limit}}">
+<div class="gfl sv-pick">
+<label class="o3in sv-limit">
+<span class="sv-sr">{{c.detail.limit.label}}</span>
+<input type="number" inputmode="numeric" min="0" max="1000" value="{{c.detail.limit.value}}" placeholder="{{c.detail.limit.hint}}" oninput="{{c.detail.limit.input}}" data-go="suivi.account.limit-input">
+</label>
+<button type="button" class="o3b" onclick="{{c.detail.limit.save}}" data-go="suivi.account.limit">{{c.detail.limit.word}}</button>
+<button type="button" class="o3b" onclick="{{c.detail.limit.block}}" data-go="suivi.account.block">{{c.detail.limit.blockWord}}</button>
+</div>
+</sc-if>
+<div class="acs">
+<sc-for list="{{c.detail.acts}}" as="a">
+<button type="button" class="o3b {{a.cls}}" onclick="{{a.run}}" aria-expanded="{{a.expanded}}" data-go="suivi.account.act" data-act="{{a.id}}">{{a.word}}</button>
+</sc-for>
+</div>
+<p class="t2 sm">{{c.detail.foot}}</p>
+</div>
+</div>
+</section>
+</sc-if>
+</div>
+</dc-part>

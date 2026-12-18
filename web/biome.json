@@ -6,7 +6,8 @@
       "*.ts",
       "*.json",
       "!package-lock.json",
-      "!src/registre/vues/*.html"
+      "!src/registre/vues/*.html",
+      "!src/go/**/*.html"
     ]
   },
   "formatter": {

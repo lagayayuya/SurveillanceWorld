@@ -1,0 +1,65 @@
+<dc-part name="journal">
+<div class="one" data-go="suivi.journal">
+<section class="cd3 ">
+<header>
+<span class="n">01</span>
+<h2 class="h2">{{j.title}}</h2>
+</header>
+<div class="bd">
+<div class="gfl">
+<span class="seg3" role="group" aria-label="{{j.whichLabel}}">
+<sc-for list="{{j.which}}" as="b">
+<button type="button" class="{{b.cls}}" aria-pressed="{{b.on}}" onclick="{{b.go}}" data-go="suivi.journal.filter" data-filter="{{b.id}}">{{b.word}}</button>
+</sc-for>
+</span>
+<span class="seg3" role="group" aria-label="{{j.daysLabel}}">
+<sc-for list="{{j.days}}" as="b">
+<button type="button" class="{{b.cls}}" aria-pressed="{{b.on}}" onclick="{{b.go}}" data-go="suivi.journal.days" data-days="{{b.id}}">{{b.word}}</button>
+</sc-for>
+</span>
+</div>
+<table class="tb3 jt">
+<thead>
+<tr>
+<th class="">{{j.head.day}}</th>
+<th class="">{{j.head.who}}</th>
+<th class="">{{j.head.what}}</th>
+<th class="">{{j.head.where}}</th>
+<th class="">
+<span class="sv-sr">{{j.head.act}}</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{j.rows}}" as="r">
+<tr class="hv3r" data-go="suivi.journal.row" data-type="{{r.type}}" data-key="{{r.key}}">
+<td class="">{{r.day}}</td>
+<td class="">
+<span class="nm">{{r.who}}</span>
+</td>
+<td class="">{{r.text}}<sc-if value="{{r.prior}}"><s>{{r.prior}}</s>{{r.after}}</sc-if>
+</td>
+<td class="">
+<span class="t2">{{r.where}}</span>
+</td>
+<td class="">
+<sc-if value="{{r.act}}">
+<button type="button" class="u" onclick="{{r.run}}" data-go="suivi.journal.act" data-act="{{r.actId}}">{{r.act}}</button>
+</sc-if>
+</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<sc-if value="{{j.empty}}">
+<p class="t2 sm" style="margin:14px 0 0" data-go="suivi.journal.empty">{{j.empty}}</p>
+</sc-if>
+<sc-if value="{{j.more}}">
+<p style="margin:14px 0 0">
+<button type="button" class="lk" onclick="{{j.loadMore}}" data-go="suivi.journal.more">{{j.more}}</button>
+</p>
+</sc-if>
+</div>
+</section>
+</div>
+</dc-part>
