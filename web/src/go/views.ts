@@ -99,7 +99,7 @@ const compte = (...sub: string[]) => is("compte", ...sub);
 export const ROUTES: readonly RouteDef[] = [
   { name: "connexion", host: "modal", params: ["compte"], when: compte("connexion"), example: "/?compte=connexion", lot: "compte", load: () => import("./connexion/connexion.ts") },
   { name: "motdepasse", host: "modal", params: ["compte"], when: compte("motdepasse"), example: null, lot: "compte", load: () => import("./connexion/connexion.ts") },
-  { name: "legal", host: "legacy", params: ["page"], key: (q) => q.get("page") ?? "", example: "/?page=mentions-legales", lot: "accueil", load: () => import("./legacy/legal.ts") },
+  { name: "legal", host: "page", params: ["page"], key: (q) => q.get("page") ?? "", example: "/?page=sources", lot: "accueil", load: () => import("./pages/legal.ts") },
   { name: "accueil", host: "modal", params: ["accueil"], example: "/?accueil", lot: "accueil", load: () => import("./accueil/accueil.ts") },
   { name: "projet", host: "page", params: ["projet"], example: "/?projet", lot: "accueil", load: () => import("./projet/projet.ts") },
   { name: "recherche", host: "modal", params: ["q"], example: "/?q=cour", lot: "commune", load: () => import("./recherche/recherche.ts") },

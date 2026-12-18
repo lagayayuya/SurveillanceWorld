@@ -144,7 +144,7 @@ scopeLegacy();
 const machineModule = import("./machine");
 // Its account square and sheets (account/index.ts, lot « comptes »), beside it.
 const accountModule = import("./account");
-// The legal pages (legal/index.ts, the launch lot), beside it: `?page=` opens one at once.
+// The legal pages' links and opener (legal/index.ts; the pages: go/pages/legal.ts), beside it.
 const legalModule = import("./legal");
 // The register (registre/hote.ts): a register page's address opens it over the map, its code
 // asked beside the map's. Only in a build with the index (index-flag.ts; registre/entree.ts is an
@@ -330,6 +330,8 @@ const router = new Router(
   resolver(),
   (m) => mountRoute(m),
 );
+// Every `?page=` link of the page (the account's foot, the pages' own) opens its legal page here.
+legalKit.onOpen((slug) => void router.go({ page: slug }));
 /** The day the data was built, from the build's id (« données du 9 mai 2026 »). */
 const builtOn = (() => {
   const m = /(\d{4})(\d{2})(\d{2})T/.exec(meta.build_id ?? "");
@@ -1398,8 +1400,7 @@ if (prefetchWanted()) prefetch.install(map);
 // With the index only (index-flag.ts).
 if (registreKit) {
   addEventListener(registreKit.OUVERTURE, () => {
-    if (router.route?.name === "accueil") void router.close();
-    legalKit?.closeLegal();
+    if (router.route?.name === "accueil" || router.route?.name === "legal") void router.close();
     document.getElementById("mine")?.remove();
     // the account's sheet (account/index.ts marks its paper), not a camera's or an area's
     if (!sheet.hidden && sheet.querySelector("[data-account]")) closeSheet("register");
@@ -1426,7 +1427,6 @@ const legacy: LegacyHooks = {
   },
   account,
   filters: panel,
-  legal: legalKit,
   // After the next screen's mount (a tap from one camera to another keeps the sheet open).
   release: (what) => {
     setTimeout(() => {

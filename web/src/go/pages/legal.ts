@@ -1,0 +1,137 @@
+// The legal pages (`?page=<slug>`: mentions légales, confidentialité, conditions, sources et
+// licences) as full pages in the shell's page host. No board draws them: they take « le
+// projet »'s vocabulary (V-Projet-carte: the breadcrumb and the page's title, its numbered
+// sections' frames, its legal links) and the kit's tokens. Their texts are legal/pages.ts's
+// (which part shows when: contributions open, the publisher given, publishing offered, the
+// index built), the contact the build's address (legal/contact.ts). « Sources et licences »
+// ends its coats of arms' section with their credits, read on demand from
+// /data/blasons/attributions.json (go/data.ts), shown a hundred at a time. Test hooks:
+// data-go="pages.*".
+import { siteConfig } from "../../config.ts";
+import { t } from "../../i18n.ts";
+import { SITE_INDEX } from "../../index-flag.ts";
+import { CONTACT } from "../../legal/contact.ts";
+import { pageHref, template } from "../../legal/index.ts";
+import { isSlug, page, type Shown, SLUGS, type Slug, shownSections } from "../../legal/pages.ts";
+import { type BlasonCredits, credits } from "../data.ts";
+import { mount as dcMount, type Handler, View } from "../dc.ts";
+import type { Params } from "../router.ts";
+import type { Ctx, Mounted } from "../views.ts";
+import "./pages.css";
+import tpl from "./legal.html?raw";
+import { type CreditRow, creditRich, creditRows, type LegalEnv, legalRich } from "./text.ts";
+
+const CNIL = "https://www.cnil.fr/fr/plaintes";
+const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
+/** The third-party licence notices, a text file the build writes beside the page
+ * (web/scripts/licences.mjs). */
+const NOTICES = `${import.meta.env.BASE_URL}licences.txt`;
+/** Credits shown at once, then as many more each time. */
+const STEP = 100;
+
+/** What the site is now: whether each condition holds. */
+const shown = (): Shown => {
+  const c = siteConfig();
+  return {
+    open: c.contributions,
+    publisher: c.publisher !== null,
+    publish: c.publish,
+    index: SITE_INDEX,
+  };
+};
+
+const env = (): LegalEnv => ({
+  contact: CONTACT,
+  fallback: t("legal.contact.fallback"),
+  publisher: siteConfig().publisher,
+  out: {
+    cnil: { href: CNIL, text: t("legal.link.cnil") },
+    osm: { href: OSM_COPYRIGHT, text: t("legal.link.osm") },
+    notices: { href: NOTICES, text: t("legal.link.notices") },
+  },
+  page: (slug) =>
+    isSlug(slug) ? { href: pageHref(slug), text: t(`${page(slug).key}.nav`) } : null,
+});
+
+type Props = { ctx: Ctx; slug: Slug };
+type State = { slug: Slug; rows: CreditRow[]; count: number };
+
+class Legal extends View<Props, State> {
+  constructor(props: Props) {
+    super(props);
+    this.state = { slug: props.slug, rows: [], count: STEP };
+  }
+  renderVals() {
+    const { ctx } = this.props;
+    const { slug, rows, count } = this.state;
+    const p = page(slug);
+    const e = env();
+    const words = { commons: t("go.pages.commons"), modified: t("go.pages.modified") };
+    return {
+      t: {
+        home: t("go.pages.home"),
+        nav: t("legal.nav"),
+        credits: t("go.pages.credits"),
+        more: t("go.pages.more"),
+      },
+      title: t(`${p.key}.title`),
+      pages: SLUGS.map((s) => ({
+        href: pageHref(s),
+        text: t(`${page(s).key}.nav`),
+        current: s === slug ? "page" : null,
+      })),
+      sections: shownSections(p, shown()).map((s) => ({
+        id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
+        h: t(`${s.key}.h`),
+        ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
+        credits: s.key === "legal.sources.blasons",
+      })),
+      credits: rows.slice(0, count).map((r) => creditRich(r.credit, words)),
+      more: rows.length > count,
+      showMore: () => this.setState({ count: count + STEP }),
+      accueilHref: ctx.href({ accueil: "" }),
+      toAccueil: ((ev) => {
+        ev.preventDefault();
+        void ctx.go({ accueil: "" });
+      }) as Handler,
+    };
+  }
+}
+
+export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
+  const slug = params.page;
+  // An unknown page: not one of the four (go/pages/introuvable.ts takes it in step 5).
+  if (!isSlug(slug)) {
+    void ctx.close();
+    return { unmount() {} };
+  }
+  const title = document.title;
+  const m = dcMount(host, Legal, { ctx, slug }, tpl);
+  let live = true;
+  let asked = false;
+  const show = (s: Slug) => {
+    ctx.host.label(t(`${page(s).key}.title`));
+    document.title = `${t(`${page(s).key}.title`)} · ${t("app.name")}`;
+    host.scrollTop = 0;
+    if (s === "sources" && !asked) {
+      asked = true;
+      void credits().then((c: BlasonCredits | null) => {
+        if (live) m.view.setState({ rows: creditRows(c) });
+      });
+    }
+  };
+  show(slug);
+  return {
+    update(p) {
+      if (!isSlug(p.page)) return;
+      m.view.setState({ slug: p.page, count: STEP });
+      show(p.page);
+      host.querySelector<HTMLElement>("[data-go='pages.title']")?.focus({ preventScroll: true });
+    },
+    unmount() {
+      live = false;
+      document.title = title;
+      m.unmount();
+    },
+  };
+}

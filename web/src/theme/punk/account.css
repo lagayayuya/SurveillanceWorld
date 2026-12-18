@@ -456,3 +456,24 @@
     rotate: 4deg;
   }
 }
+
+/* In « Compte » and the account's screen: the four legal pages' links (legal/index.ts
+   legalLinks) on one wrapped line; 44 px under a finger, as the account's own links. */
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-legal ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-legal .account-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .account-legal .account-link {
+    min-height: 44px;
+  }
+}

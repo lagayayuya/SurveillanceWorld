@@ -1,0 +1,17 @@
+<div class="v3 x3 fcm pj pk go-pages" data-go="pages">
+<div class="hd">
+<p class="crb"><a href="{{accueilHref}}" onclick="{{toAccueil}}" data-go="pages.accueil">{{t.home}}</a><span aria-hidden="true">›</span><b aria-current="page">{{title}}</b></p>
+<h1 class="h1" tabindex="-1" data-go="pages.title">{{title}}</h1>
+<nav class="pgs" aria-label="{{t.nav}}" data-go="pages.nav"><sc-for list="{{pages}}" as="p"><a href="{{p.href}}" aria-current="{{p.current}}" data-go="pages.link">{{p.text}}</a></sc-for></nav>
+</div>
+<div class="one">
+<sc-for list="{{sections}}" as="s"><section class="cd3" aria-labelledby="{{s.id}}" data-go="pages.section">
+<header><h2 class="h2" id="{{s.id}}">{{s.h}}</h2></header>
+<div class="bd"><sc-for list="{{s.ps}}" as="p"><p class="tx">{{{p}}}</p></sc-for>
+<sc-if value="{{s.credits}}"><h3 class="lab" id="go-pages-credits">{{t.credits}}</h3>
+<ul class="crd" aria-labelledby="go-pages-credits" data-go="pages.credits"><sc-for list="{{credits}}" as="c"><li>{{{c}}}</li></sc-for></ul>
+<sc-if value="{{more}}"><button class="bk" type="button" onclick="{{showMore}}" data-go="pages.more">{{t.more}}</button></sc-if></sc-if>
+</div>
+</section></sc-for>
+</div>
+</div>

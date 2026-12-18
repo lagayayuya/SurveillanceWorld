@@ -21,6 +21,13 @@ The welcome panel, the points at send, loading, legal pages, the launch lot.
   phone sections 02–04 and the three questions fold, each title a button with `aria-expanded`
   (its whole 56 px row the target), section 01 open. « Le code public → » and « licence ODbL »
   open « Sources et licences »; the three others their legal page.
+- The legal pages are the `legal` route (`?page=<slug>`) in the shell's page host
+  (`src/go/pages/legal.ts`): no board, « le projet »'s vocabulary (breadcrumb, title, the four
+  pages' links, each section a frame). Their texts and conditions stay `legal/pages.ts`'s;
+  `legal/index.ts` keeps the links other screens use and sends every `?page=` link to the router.
+  « Sources et licences » ends with the coats of arms: five fixed sentences, then one row per
+  file (« {file} — {licence} ↗ — page Commons ↗ — image modifiée »), read on demand from
+  `/data/blasons/attributions.json`, a hundred at a time (« afficher la suite »).
 
 ### 1.9 The welcome and the points at send (lot of 2026-10-11)
 

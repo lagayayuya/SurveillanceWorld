@@ -1,4 +1,4 @@
-// The four legal pages of the punk interface (the launch lot, the author's point 6) as data:
+// The four legal pages (the launch lot, the author's point 6) as data:
 // each page its sections, each section its paragraphs, every text a key of fr.json
 // (`legal.<page>.<section>.h`, `legal.<page>.<section>.<n>`). A section or a paragraph may
 // be shown only when contributions are open (`open`: every part that speaks of accounts),
@@ -84,6 +84,8 @@ export const PAGES: Page[] = [
       section("sources", "layer", 1),
       section("sources", "code", 3),
       section("sources", "fonts", 1),
+      // The coats of arms last: their credits' long list follows it (go/pages/legal.ts).
+      section("sources", "blasons", 5),
     ],
   },
 ];

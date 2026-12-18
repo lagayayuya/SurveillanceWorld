@@ -342,25 +342,6 @@
   --map-maybe-disc: #111111;
   --map-maybe-mark: #ffe800;
 
-  /* The welcome panel's ticket (welcome.css, and the legal pages': legal.css). 28a draws it
-     dark only, its own inks (the dark values); in light (the owner's request of 2026-10-15)
-     the same ticket on the paper: text, rules and labels from the light inks above (the
-     light blue, the pink and the yellow labels as --blue, --accent and --warn, readable on
-     paper), the cut-out letter, the × and the first tag on the ink. */
-  --welcome-paper: #f2efe6;
-  --welcome-ink: #111111;
-  --welcome-muted: #5a5650;
-  --welcome-rule: #5a5650;
-  --welcome-focus: #111111;
-  --welcome-tile: #111111;
-  --welcome-on-tile: #f2efe6;
-  --welcome-blue: #0060a0;
-  --welcome-pink: #b8005f;
-  --welcome-yellow: #8a4500;
-  --welcome-go-shadow: #111111;
-  --welcome-letter: #b8005f;
-  --welcome-link-line: #b8005f;
-
   /* The register (over the map, lot R1a), from its kit (the mockups' kit-grand-ecran): the
      five document badges' fills and inks (contract on the ink, tender notice in gold,
      authorisation in blue, subsidy in green), the drones' blue on the map and in the frieze,
@@ -622,21 +603,6 @@
   --map-maybe-ring: #f2efe6;
   --map-maybe-disc: #f2efe6;
   --map-maybe-mark: #111111;
-
-  /* The welcome panel's ticket: 28a's own inks. */
-  --welcome-paper: #1c1a1f;
-  --welcome-ink: #f2efe6;
-  --welcome-muted: #a9a4ae;
-  --welcome-rule: #6d6874;
-  --welcome-focus: #ffe800;
-  --welcome-tile: #f2efe6;
-  --welcome-on-tile: #111111;
-  --welcome-blue: #7fd4ff;
-  --welcome-pink: #ff48b0;
-  --welcome-yellow: #ffe800;
-  --welcome-go-shadow: #f2efe6;
-  --welcome-letter: #ff7cc6;
-  --welcome-link-line: #ff48b0;
 
   /* the register: the kit's dark inks, on the site's dark surfaces */
   --ao: #e0b400;

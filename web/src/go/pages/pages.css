@@ -1,0 +1,93 @@
+/* The legal pages and the not-found page (no board): « le projet »'s rules (V-Projet-carte:
+   the page's root, its breadcrumb, its title, its sections' frames and text, its legal links)
+   under the view's root `.go-pages`, colours as tokens; the kit's selectors (.x3 .h1, .h2, .crb,
+   .cd3, .fcm .hd, .one, .lab, .bk) not repeated. Phone rules last (layout.ts PHONE_QUERY). */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+:where(.go) .go-pages {
+  position: relative;
+  overflow: hidden;
+  min-height: 100%;
+  padding: 0 0 40px;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+}
+:where(.go) .go-pages .crb a {
+  color: var(--action);
+}
+:where(.go) .go-pages .h1 {
+  margin-top: 14px;
+}
+:where(.go) .go-pages .h1:focus {
+  outline: none;
+}
+/* The four pages, as « le projet »'s legal links (.src3), under the title. */
+:where(.go) .go-pages .pgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+:where(.go) .go-pages .pgs a[aria-current="page"] {
+  color: var(--text);
+}
+:where(.go) .go-pages .cd3 > header {
+  align-items: center;
+}
+:where(.go) .go-pages .tx {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-soft);
+}
+:where(.go) .go-pages .tx + .tx {
+  margin-top: 10px;
+}
+:where(.go) .go-pages .tx a,
+:where(.go) .go-pages .crd a {
+  text-decoration: underline;
+}
+:where(.go) .go-pages .lab {
+  margin: 18px 0 8px;
+}
+/* The coats of arms' credits: one line each, the file's name in full. */
+:where(.go) .go-pages .crd {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-pages .crd li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-pages .h1 {
+    font-size: 40px;
+  }
+  .go .go-pages .crb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .go .go-pages .pgs a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .go .go-pages .cd3 > header,
+  .go .go-pages .cd3 > .bd {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .go .go-pages .cd3 > header .h2 {
+    font-size: 20px;
+  }
+}

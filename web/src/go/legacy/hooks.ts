@@ -4,7 +4,6 @@
 // adapter and the hooks only it used. This file goes with the last adapter.
 import type { Account } from "../../account";
 import type { FilterPanel } from "../../filters";
-import type * as LegalKit from "../../legal";
 import type { Ctx } from "../views.ts";
 
 export type LegacyHooks = {
@@ -15,7 +14,6 @@ export type LegacyHooks = {
   account: Account | null;
   /** The filters' machine (#filters): open or closed, told when it closes by itself. */
   filters: FilterPanel;
-  legal: typeof LegalKit | null;
   /** The route showing `what` in #sheet is gone: #sheet closed if it still shows it once the
    * next screen is mounted (a camera's id, an area's code, "account"). */
   release(what: string): void;

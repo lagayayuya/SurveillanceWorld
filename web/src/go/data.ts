@@ -62,6 +62,20 @@ export type PlacesFile = {
 };
 /** data/blasons/site/index.json (lacarte_blasons.site): the places that have a coat of arms. */
 export type BlasonIndex = { v: number; c: string[]; d: string[] };
+/** data/blasons/site/attributions.json: per place, its Commons file, page and licence. */
+export type BlasonCredit = {
+  file: string;
+  page: string;
+  licence: string;
+  licence_url: string;
+  render?: string;
+  modification?: string;
+};
+export type BlasonCredits = {
+  v: number;
+  c: Record<string, BlasonCredit>;
+  d: Record<string, BlasonCredit>;
+};
 
 export type GoDataOptions = {
   /** The served build's id, asked once on the first read; by default tiles/meta.json's. */
@@ -78,6 +92,8 @@ export type GoData = {
   /** The coat of arms' image address for a commune (5 characters; an arrondissement is its
    * city's) or a département, or null when it has none (or the index cannot be read). */
   blason(code: string): Promise<string | null>;
+  /** The coats of arms' credits (« Sources et licences »), or null. */
+  credits(): Promise<BlasonCredits | null>;
 };
 
 const isObject = (x: unknown): x is Record<string, unknown> =>
@@ -145,6 +161,7 @@ export function goData(opts: GoDataOptions = {}): GoData {
       const [set, dir] = place.length === 5 ? [i.c, "c"] : [i.d, "d"];
       return set.has(place) ? address(`blasons/${dir}/${encodeURIComponent(place)}.png`) : null;
     },
+    credits: () => read<BlasonCredits>("blasons/attributions.json"),
   };
 }
 
@@ -161,3 +178,4 @@ const reader = (): GoData => {
 export const tables = (): Promise<GoTables | null> => reader().tables();
 export const place = (dep: string): Promise<PlacesFile | null> => reader().place(dep);
 export const blason = (code: string): Promise<string | null> => reader().blason(code);
+export const credits = (): Promise<BlasonCredits | null> => reader().credits();
