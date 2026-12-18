@@ -1,0 +1,292 @@
+// The living layer (src/go/live.ts, livelayers.ts): what a contribution published on receipt
+// changes shows at once on another visitor's map, and an undo takes it off — on the real API
+// run live (states/harness.mjs, STATES_VALIDATION=live). Through the API, as one account (ana,
+// given the tier a move of a tiles' camera needs): a camera added, a tiles' camera moved, a
+// shape changed, a removal asked and granted by the team (rev). In a second browser context
+// per engine and format (Chromium and WebKit, wide 1440 × 900 and phone iPhone 14), a visitor
+// signed out, opened elsewhere before the changes, then panned to them (no reload):
+//   - each shows on the living layer's layers (rendered features), the tiles' camera absent
+//     from the tiles' layers (masked), the moved camera's field drawn from the API's bands;
+//   - the removed camera is drawn by neither;
+//   - a tap on the moved and on the added camera opens its screen (?cam=<id>);
+// then every change undone (the author's undo, the team's for the removal) and, past the
+// cells' freshness, panned away and back: the tiles' cameras again, nothing live.
+// Prints the pan's fetch time and the answer's size. Ports: STATES_PORTS (default 4580, 4581,
+// 4881).
+//   node bench/smoke-live.mjs
+process.env.STATES_VALIDATION = "live";
+process.env.STATES_PORTS ??= "4580,4581,4881";
+const { chromium, webkit, devices } = await import("playwright");
+const h = await import("./states/harness.mjs");
+const { ADD, CAM, addedId } = await import("./states/seed.mjs");
+const { launchOptions } = await import("./ui.mjs");
+const { requireIndex } = await import("./dist.mjs");
+
+requireIndex(false);
+const taken = await h.takenPorts();
+if (taken.length) {
+  console.log(`FAIL ports taken: ${taken.join(", ")}`);
+  process.exit(2);
+}
+let failed = 0;
+const done = (name, ok, why = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${why ? ` — ${why}` : ""}`);
+};
+const today = new Date().toISOString().slice(0, 10);
+const UUID = {
+  add: "5eed7001-0000-4000-8000-000000000001",
+  move: "5eed7002-0000-4000-8000-000000000002",
+  shape: "5eed7003-0000-4000-8000-000000000003",
+  gone: "5eed7004-0000-4000-8000-000000000004",
+};
+const ADDED = addedId(UUID.add);
+// [lat, lon] as the seed writes them; the move: 25 m north.
+const MOVED_TO = [CAM.m1.at[0] + 0.000225, CAM.m1.at[1]];
+// z16: the five cameras inside a phone held upright (390 × 664 CSS px, about 300 m × 520 m).
+const AREA = { center: [2.2388, 48.8972], zoom: 16 };
+const AWAY = { center: [2.2, 48.88], zoom: 16 };
+// The cells stay fresh this long (src/go/live.ts CELL_TTL_MS), plus a margin.
+const TTL_MS = 31_000;
+const FIELDS = [1, 2, 3].flatMap((lv) => [`field-${lv}`, `field-${lv}-line`]);
+
+async function change() {
+  const post = (who, body) =>
+    h.api(who, "POST", "/api/contributions", { build_id: h.BUILD, day: today, ...body });
+  await post("ana", {
+    uuid: UUID.add,
+    kind: "add",
+    lat: ADD.a1.at[0],
+    lon: ADD.a1.at[1],
+    placement: "facade",
+  });
+  await post("ana", {
+    uuid: UUID.move,
+    kind: "move",
+    camera: CAM.m1.id,
+    lat: MOVED_TO[0],
+    lon: MOVED_TO[1],
+    placement: "free",
+  });
+  await post("ana", { uuid: UUID.shape, kind: "shape", camera: CAM.op.id, answer: "dome" });
+  await post("ana", { uuid: UUID.gone, kind: "verify", camera: CAM.n1.id, answer: "not_found" });
+  await h.api("rev", "POST", "/api/review/suivi/removal", { camera: CAM.n1.id, decision: "grant" });
+}
+
+async function undo() {
+  for (const uuid of [UUID.add, UUID.move, UUID.shape])
+    await h.api("ana", "POST", "/api/contributions/undo", { uuid });
+  await h.api("rev", "POST", "/api/review/suivi/undo", { uuids: [UUID.gone], why: "team" });
+}
+
+/** A signed-out visitor's page, the map at AWAY. */
+async function open(browser, engine, format) {
+  const context = await browser.newContext({
+    ...(format === "phone" ? devices["iPhone 14"] : { viewport: { width: 1440, height: 900 } }),
+    locale: "fr-FR",
+    timezoneId: "Europe/Paris",
+  });
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("lacarte.fonts", "1");
+      localStorage.setItem("lacarte.welcome", "1");
+    } catch {}
+  });
+  await context.addCookies([{ name: "nodefault", value: "1", url: h.APP }]);
+  const page = await context.newPage();
+  const name = `${engine} ${format}`;
+  page.on("pageerror", (e) => done(`${name}: no page error`, false, String(e).split("\n")[0]));
+  const sizes = [];
+  page.on("response", async (r) => {
+    if (!r.url().includes("/api/live?")) return;
+    const body = await r.body().catch(() => null);
+    if (body) sizes.push(body.length);
+  });
+  const [lon, lat] = AWAY.center;
+  await page.goto(`${h.APP}#${AWAY.zoom}/${lat}/${lon}`);
+  await page.waitForFunction(
+    () => window.__map?.loaded() && window.__map.getLayer("cameras~live") !== undefined,
+    null,
+    { timeout: 30000 },
+  );
+  return { context, page, name, sizes };
+}
+
+/** Jump the map (a pan, as a gesture's end: one moveend) and wait until `ready` holds. */
+async function pan(page, to, ready, arg) {
+  const t0 = Date.now();
+  await page.evaluate((v) => window.__map.jumpTo(v), to);
+  const ok = await page
+    .waitForFunction(ready, arg, { timeout: 15000, polling: 100 })
+    .then(() => true)
+    .catch(() => false);
+  return { ok, ms: Date.now() - t0 };
+}
+
+/** What the map renders now: per camera id on the tiles' layer and on its twin; the bands'
+ * camera ids, the tiles' and the living layer's. */
+const snapshot = (page) =>
+  page.evaluate((fields) => {
+    const m = window.__map;
+    const q = (layers) => m.queryRenderedFeatures({ layers: layers.filter((l) => m.getLayer(l)) });
+    const cams = (layer) =>
+      Object.fromEntries(
+        q([layer]).map((f) => [f.properties.id, { k: f.properties.k, at: f.geometry.coordinates }]),
+      );
+    const bands = (layers) => [...new Set(q(layers).map((f) => f.properties.i))];
+    return {
+      tiles: cams("cameras"),
+      live: cams("cameras~live"),
+      tileBands: bands(fields),
+      liveBands: bands(fields.map((l) => `${l}~live`)),
+    };
+  }, FIELDS);
+
+const numericId = (id) => Number(id.slice(1)) * 3; // OSM nodes (tiles.numeric_id)
+
+/** A tap (phone) or a click (wide) on the camera at [lon, lat]; true once its screen opened. */
+async function tap(page, format, id, lonLat) {
+  const p = await page.evaluate((ll) => window.__map.project(ll), lonLat);
+  const box = await page.$eval("#map", (e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.left, y: r.top };
+  });
+  const x = box.x + p.x;
+  const y = box.y + p.y;
+  if (format === "phone") await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  return page
+    .waitForFunction((cam) => new URLSearchParams(location.search).get("cam") === cam, id, {
+      timeout: 8000,
+    })
+    .then(() => true)
+    .catch(() => false);
+}
+
+/** The living layer's client as the page holds it (a failure's context). */
+const state = (page) =>
+  page.evaluate(() => {
+    const c = window.__live?.client;
+    return c
+      ? `client: ${c.state.size} cameras [${[...c.state.keys()].join(" ")}], busy ${c.busy()}, cells ${c.fresh.size}`
+      : "no window.__live";
+  });
+
+const near = (a, b, m = 1) => a && Math.hypot((a[0] - b[0]) * 73_000, (a[1] - b[1]) * 111_000) <= m;
+
+let browsers;
+const pages = [];
+try {
+  await h.startServers();
+  h.resetContributions();
+  h.givePoints("ana", 400);
+  browsers = {
+    chromium: await chromium.launch(launchOptions("chromium")),
+    webkit: await webkit.launch(launchOptions("webkit")),
+  };
+  for (const engine of ["chromium", "webkit"])
+    for (const format of ["wide", "phone"])
+      pages.push(await open(browsers[engine], engine, format));
+
+  await change();
+  const answer = await h.api(
+    null,
+    "GET",
+    `/api/live?bbox=${[AREA.center[0] - 0.01, AREA.center[1] - 0.006, AREA.center[0] + 0.01, AREA.center[1] + 0.006].join(",")}`,
+  );
+  done(
+    "the API lists the four changes",
+    answer.features.length === 4,
+    `${answer.features.length}: ${answer.features.map((f) => f.properties.c).join(", ")}`,
+  );
+
+  // --- each change shows after a pan ---------------------------------------------------------
+  for (const { page, name, sizes, format } of pages.map((p, i) => ({
+    ...p,
+    format: i % 2 ? "phone" : "wide",
+  }))) {
+    const { ok, ms } = await pan(
+      page,
+      AREA,
+      (ids) => {
+        const m = window.__map;
+        const live = m
+          .queryRenderedFeatures({ layers: ["cameras~live"] })
+          .map((f) => f.properties.id);
+        return ids.every((id) => live.includes(id));
+      },
+      [ADDED, CAM.m1.id, CAM.op.id],
+    );
+    done(
+      `${name}: the pan draws the living layer`,
+      ok,
+      `${ms} ms, answers ${sizes.join("+")} bytes${ok ? "" : `, ${await state(page)}`}`,
+    );
+    console.log(`     ${name}: pan to drawn ${ms} ms, /api/live ${sizes.join(", ")} bytes`);
+    const r = await snapshot(page);
+    const mlonlat = [MOVED_TO[1], MOVED_TO[0]];
+    done(`${name}: the added camera drawn`, Boolean(r.live[ADDED]), Object.keys(r.live).join(" "));
+    done(
+      `${name}: the moved camera at its new place, the tiles' one masked`,
+      near(r.live[CAM.m1.id]?.at, mlonlat) && !r.tiles[CAM.m1.id],
+      JSON.stringify({ live: r.live[CAM.m1.id], tiles: r.tiles[CAM.m1.id] }),
+    );
+    done(
+      `${name}: its field from the API's bands, the tiles' masked`,
+      r.liveBands.includes(numericId(CAM.m1.id)) && !r.tileBands.includes(numericId(CAM.m1.id)),
+      `live ${r.liveBands.length} cameras, tiles ${r.tileBands.length}`,
+    );
+    done(
+      `${name}: the reshaped camera as a dome, the tiles' one masked`,
+      r.live[CAM.op.id]?.k === "dome" && !r.tiles[CAM.op.id],
+      JSON.stringify({ live: r.live[CAM.op.id], tiles: r.tiles[CAM.op.id] }),
+    );
+    done(`${name}: the removed camera drawn by neither`, !r.live[CAM.n1.id] && !r.tiles[CAM.n1.id]);
+    done(
+      `${name}: a tap on the moved camera opens it`,
+      await tap(page, format, CAM.m1.id, mlonlat),
+    );
+    await page.keyboard.press("Escape");
+    await page.evaluate((v) => window.__map.jumpTo(v), AREA);
+    await page.waitForTimeout(300);
+    done(
+      `${name}: a tap on the added camera opens it`,
+      await tap(page, format, ADDED, [ADD.a1.at[1], ADD.a1.at[0]]),
+    );
+    await page.keyboard.press("Escape");
+    await page.evaluate((v) => window.__map.jumpTo(v), AWAY);
+  }
+
+  // --- undone: back to the tiles' --------------------------------------------------------------
+  await undo();
+  await new Promise((r) => setTimeout(r, TTL_MS));
+  for (const { page, name } of pages) {
+    const { ok, ms } = await pan(
+      page,
+      AREA,
+      (ids) => {
+        const m = window.__map;
+        const tiles = m.queryRenderedFeatures({ layers: ["cameras"] }).map((f) => f.properties.id);
+        const live = m.queryRenderedFeatures({ layers: ["cameras~live"] });
+        return live.length === 0 && ids.every((id) => tiles.includes(id));
+      },
+      [CAM.m1.id, CAM.op.id, CAM.n1.id],
+    );
+    done(`${name}: undone, the tiles' cameras again and nothing live`, ok, `${ms} ms`);
+    const r = await snapshot(page);
+    done(
+      `${name}: the moved camera back at its tiles' place`,
+      near(r.tiles[CAM.m1.id]?.at, [CAM.m1.at[1], CAM.m1.at[0]]) && !r.live[ADDED],
+      JSON.stringify(r.tiles[CAM.m1.id]),
+    );
+  }
+} catch (e) {
+  done("run", false, String(e).split("\n")[0]);
+} finally {
+  for (const p of pages) await p.context.close().catch(() => {});
+  for (const b of Object.values(browsers ?? {})) await b.close().catch(() => {});
+  await h.stopServers();
+  h.closeProxy();
+}
+console.log(failed ? `${failed} FAIL` : "all ok");
+process.exit(failed ? 1 : 0);

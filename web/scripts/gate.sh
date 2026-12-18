@@ -237,6 +237,10 @@ steps() {
   # /revue, the suivi: its four tabs (both modes, both sizes, axe), its gestures and their
   # undoing from the journal, the password asked, on the API run live.
   step "suivi" "$B" node bench/smoke-suivi.mjs
+  # The living layer (lot V): a published add, move, shape and removal on another visitor's map
+  # after a pan, the tiles' camera masked, a tap opening it, then undone; Chromium and WebKit,
+  # wide and phone, on the API run live (its own ports: 4580, 4581, 4881).
+  step "live" "$B" node bench/smoke-live.mjs
   # The page never zooms on a phone (DECISIONS 2026-10-23): every route of the registry
   # (src/go/views.ts) walked, selector-free checks; on the states' servers (4500, 4501, 4827).
   for engine in webkit chromium; do

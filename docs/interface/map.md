@@ -123,6 +123,36 @@ images and basemap read it when they are built, punk's map unchanged.
   shell's `.map-vignette`; the framing (`main.ts` freePadding) starts under the top bar, and
   the labels keep clear of every part marked `data-go-obstacle`.
 
+### 1.7 The living layer (lot V)
+
+Contributions are published on receipt (participation.md, « the lifecycle and the living
+layer »): an add, a move, a new shape, a removal the team granted shows at once on every map,
+before the next build of the tiles, and an undo takes it off again.
+- What it shows: `GET /api/live?bbox=` from the proposals' zoom (z13), the cameras whose
+  drawing differs from the tiles' — added, moved, reshaped, removed. Each is drawn exactly as a
+  tiles' camera of its kind, its field (the API's `bands`, both estimates: the Standard /
+  Prudent switch applies) as a tiles' field: `go/livelayers.ts` gives each tiles' layer of the
+  `cameras` and `bands` source layers a twin right above it on the living layer's GeoJSON, in
+  the same stacking, and every setter of a tiles' layer (filters, focus, the add's dimming, the
+  theme) sets its twin alike. The tiles' camera is masked by feature id in every one of those
+  layers' filters, composed with their own (`["id"]`, the bands' `i`): a moved camera leaves
+  its old place, a removed one is simply gone. A tap and a link open a live camera as any
+  (`?cam=`); its reach tags and framing read its live field (`focus.ts`).
+- When it refreshes: on a settled view (`moveend`, 200 ms debounce, a superseded request
+  aborted), each z14 cell answered kept fresh for 30 s (a pan back asks nothing); at once after
+  a send, an undo or a « Rétablir » of this page (`ctx.live.refresh()`), and when the tab
+  becomes visible again. No polling: another person's change shows at the next pan past those
+  30 s. A failure is silent: the tiles' map stays, the next move asks again.
+- What stays the build's until the next build: the streets' « filmed » colouring (a moved or
+  reshaped camera's old streets stay coloured, a removed one's too, an added one's are not; in
+  focus a live camera highlights no street), the communes' and départements' counts and
+  colours, the list of cameras. A deviation of the data, not of the look.
+- The old review-mode proposals' marks (`participate/proposals.ts`: tapes, ghosts, links, the
+  proposed field) are drawn as before while the API reviews; once the page knows it publishes
+  on receipt (a signed-in account's `validation: live`, or any camera the living layer listed)
+  they draw nothing: a send is published, nothing is pending on the map.
+- Bench: `web/bench/smoke-live.mjs` (the gate's step « live »), on the API run live.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### Map, filters and legend (lot 3.1)
@@ -173,3 +203,4 @@ images and basemap read it when they are built, punk's map unchanged.
 | The communes' light classes 4 and 5 (#2f9d55, #22a052) | as drawn | none: both are as dark (1.03:1), class 5 told apart by its hue only; asked of the design |
 | The country: France's départements alone on the page's ground | the basemap around them: neighbours, the sea, cities' names | real data: the basemap covers Europe; the map has no mask outside France |
 | The open camera's streets « dans son champ » bright green, the others' pale green, both 9 px | the same colours, as wide as their road (streetwidth.ts) | the streets' width since rules 3.1 (DECISIONS 2026-10-16) |
+| A camera's filmed streets follow its field | a camera added, moved, reshaped or removed since the build (the living layer, 1.7): its streets as the build coloured them until the next build; in focus it highlights none | data: the streets' colouring is computed by the build; the living layer carries a camera's field, not its streets. A deviation of the data, not of the look |

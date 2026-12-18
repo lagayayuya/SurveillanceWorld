@@ -85,9 +85,10 @@ Journeys (« Toujours là ? », add, « Modifier »), the send queue and the rev
 
 ### Surveillance Go: the lifecycle and the living layer (2026-12-17, migration 028)
 
-The API's core only; the interface that uses it comes with the new screens. The mode is the
-API's (rules/participation.yaml `validation: live`, read by `lacarte.api.lifecycle.mode()`;
-the tiles' meta.json does not carry it). The interface above still runs on it.
+The API's core; the map draws the living layer (map.md 1.7), the other screens come with the
+new interface. The mode is the API's (rules/participation.yaml `validation: live`, read by
+`lacarte.api.lifecycle.mode()`; the tiles' meta.json and `/api/config` do not carry it, only
+`/api/me`'s `validation`). The interface above still runs on it.
 
 - Received (`POST /api/contributions`): an add or a change is `published` at once, its day
   and publication number written by the database (published_on, published_seq); a

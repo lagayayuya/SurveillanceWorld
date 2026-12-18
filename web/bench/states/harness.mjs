@@ -374,6 +374,24 @@ export function testAuthor(author) {
   );
 }
 
+/** `points` counted points for `who`: a published sighting of the build's last camera, eight
+ * days old, as tests/test_game_api.py's give() writes it (the tables' owner) — the tier a
+ * bench's gesture needs (smoke-live: moving a tiles' camera, « arpenteur »). */
+export function givePoints(who, points) {
+  if (!/^[A-Za-z0-9._-]{2,32}$/.test(who)) throw new Error(`not a pseudonym: ${who}`);
+  psql(
+    "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version, build_id," +
+      " author_id, day, answer, geom, payload, body_sha256, osm_tags, status, points)" +
+      " SELECT gen_random_uuid(), 'verify', c.camera_id, c.osm_type, c.osm_id, c.osm_version," +
+      ` 'b', a.id, current_date, 'present', ST_SetSRID(ST_MakePoint(0, 0), 2154), '{}', 'x', '{}',` +
+      ` 'published', ${Number(points)} FROM cameras c, accounts a` +
+      ` WHERE lower(a.pseudonym) = lower('${who}') AND c.camera_id = (SELECT max(camera_id)` +
+      " FROM cameras WHERE osm_type IS NOT NULL);" +
+      " UPDATE contributions SET published_on = published_on - 8, received_on = received_on - 8" +
+      " WHERE kind = 'verify' AND build_id = 'b' AND published_on = current_date;",
+  );
+}
+
 /** What a deploy does after the build: db/settle.sh with the CI build's outcome, as the
  * tables' owner. The fixture's made-up ids that are no uuid (k1, l1, h1…) are left out: the
  * SQL casts every id to uuid and stops on them, and no contribution can carry them. */
