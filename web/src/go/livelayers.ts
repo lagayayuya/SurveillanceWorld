@@ -92,7 +92,8 @@ export class LiveLayers implements LiveApi {
       call,
       minZoom,
       view: () => {
-        if (!map.loaded() && !map.isStyleLoaded()) return null;
+        // Not map.loaded(): a style just changed (the filters set at "load") reads unloaded.
+        if (!this.ready) return null;
         const b = map.getBounds();
         return { zoom: map.getZoom(), box: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] };
       },
@@ -376,6 +377,8 @@ let current: LiveLayers | null = null;
 /** The living layer on `map`, made once (main.ts, at start). */
 export function attachLive(map: MlMap, minZoom: number): LiveLayers {
   current ??= new LiveLayers(map, minZoom);
+  // The benches' view of it (bench/smoke-live.mjs).
+  (window as unknown as { __live: LiveLayers }).__live = current;
   return current;
 }
 
