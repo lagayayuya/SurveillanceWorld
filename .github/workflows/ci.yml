@@ -52,6 +52,10 @@ jobs:
           mkdir -p data/contrib
           cp tests/fixtures/contrib-ci.jsonl data/contrib/ci.jsonl
           make build REGION=ci
+      # Surveillance Go's tables (data/build/ci/jeu: tables.json, and places/ when the
+      # communes' file is there), served under /data/jeu/ (web/scripts/fetch-assets.sh).
+      - name: Game tables of the extract
+        run: uv run lacarte-jeu tables --region ci
       - uses: actions/upload-artifact@v4
         with:
           name: ci-build

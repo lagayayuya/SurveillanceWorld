@@ -724,10 +724,12 @@ echo '<html data-index="'"${VITE_SITE_INDEX:-}"'">' > web/dist/index.html
 FAKE_LOGGER = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$FAKE_LOG"\n'
 
 
-def fake_deploy(tmp_path, index: str | None, register_data: bool = True, **extra):
+def fake_deploy(tmp_path, index: str | None, register_data: bool = True,
+                blasons: bool = False, jeu_leak: bool = False, **extra):  # fmt: skip
     """deploy.sh --dry-run in a copy of the repository's shape, every tool a fake that notes
     its arguments (uv, npm, rsync, ssh, fetch-assets.sh): what runs and what is built,
-    with or without the index. Its log and the export folder."""
+    with or without the index; `blasons`: coats of arms made and their checker there;
+    `jeu_leak`: the API's cameras.json in public/data/jeu. Its log and the export folder."""
     root = tmp_path / "repo"
     (root / "deploy").mkdir(parents=True)
     for name in ("deploy.sh", "site_env.sh", "osm_env.sh"):
@@ -752,6 +754,14 @@ def fake_deploy(tmp_path, index: str | None, register_data: bool = True, **extra
         (root / "data" / "registre" / "site").mkdir(parents=True)
         (root / "data" / "registre" / "site" / "index.json").write_text("{}")
         (root / "data" / "registre" / "recherche.tsv.gz").write_bytes(b"gz")
+    if blasons:
+        (root / "data" / "blasons" / "site").mkdir(parents=True)
+        (root / "data" / "blasons" / "site" / "index.json").write_text('{"v": 1}')
+        (root / "pipeline" / "lacarte_blasons").mkdir(parents=True)
+        (root / "pipeline" / "lacarte_blasons" / "cli.py").write_text("")
+    if jeu_leak:
+        (root / "web" / "public" / "data" / "jeu").mkdir(parents=True)
+        (root / "web" / "public" / "data" / "jeu" / "cameras.json").write_text("{}")
     export = root / "data" / "build" / "t" / "db"
     export.mkdir()
     (export / "registre-recherche.tsv.gz").write_bytes(b"left by a deploy with the index")
@@ -803,6 +813,34 @@ def test_deploy_with_the_index_does_as_before(tmp_path):
     text = (ROOT / "deploy" / "deploy.sh").read_text()
     load = text.index("db/load_registre.sh '$API/exports/$STAMP/registre-recherche.tsv.gz'")
     assert text.rindex("if [ '$SITE_INDEX' = on ]; then", 0, load) > text.index("db/load.sh '$API")
+
+
+@pytest.mark.parametrize("blasons", [False, True])
+def test_deploy_makes_the_game_s_files_before_the_site_and_checks_the_coats_of_arms(
+    tmp_path, blasons
+):
+    """The game's tables made and checked against the tiles' build before the site is built
+    (its tables.json and places/ are served under /data/jeu/); the coats of arms checked
+    before it too, only when made; the API's files still sent to the API release."""
+    r, log, _, _ = fake_deploy(tmp_path, None, register_data=False, blasons=blasons)
+    assert r.returncode == 0, r.stderr + log
+    lines = log.splitlines()
+    tables = lines.index("uv run lacarte-jeu tables --region t")
+    fetch = next(i for i, x in enumerate(lines) if x.startswith("fetch-assets.sh"))
+    build = lines.index("npm --prefix web run build VITE_SITE_INDEX=off")
+    assert tables < fetch < build
+    assert ("uv run lacarte-blasons check data/blasons/site" in lines) is blasons
+    if blasons:
+        assert lines.index("uv run lacarte-blasons check data/blasons/site") < fetch
+    sent = next(x for x in lines if x.startswith("rsync") and "/jeu/cameras.json" in x)
+    assert "/jeu/units.wkb" in sent and lines.index(sent) > build
+
+
+def test_deploy_refuses_a_site_holding_the_api_s_game_files(tmp_path):
+    r, log, _, _ = fake_deploy(tmp_path, None, register_data=False, jeu_leak=True)
+    assert r.returncode == 1, r.stderr
+    assert "refused: web/dist/data/jeu/cameras.json in the site's build" in r.stderr
+    assert "rsync" not in log
 
 
 def test_deploy_checks_the_basemap_id_before_anything_is_built():

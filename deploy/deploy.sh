@@ -134,6 +134,23 @@ uv run lacarte contrib check-test --region "$REGION"
 uv run lacarte contrib check-fresh --region "$REGION"
 TEST_LIST="$(uv run python -c 'from lacarte import contrib; print(",".join(contrib.test_authors()))')"
 
+# The game's tables of this build (rarity, each camera's commune, the communes' outlines, the
+# panels' places/), before the site is built: its tables.json and places/ are served under
+# /data/jeu/ (fetch-assets.sh links them), the rest goes to the API below. Same build as the
+# tiles, every file, or stop.
+uv run lacarte-jeu tables --region "$REGION"
+JEU_FILES=("data/build/$REGION/jeu/tables.json" "data/build/$REGION/jeu/cameras.json")
+for f in "data/build/$REGION/jeu/places/"*.json; do [ ! -e "$f" ] || JEU_FILES+=("$f"); done
+[ "$(uv run python -c 'import json, sys
+print(" ".join(sorted({json.load(open(f))["build_id"] for f in sys.argv[1:]})))' \
+  "${JEU_FILES[@]}")" = "$BUILD_ID" ] ||
+  { echo "the game's files differ from the tiles' build ($BUILD_ID)" >&2; exit 1; }
+# The coats of arms (lacarte-blasons build, served under /data/blasons/ when made): checked
+# (licences, attributions, no author) when the checker is there.
+if [ -d data/blasons/site ] && [ -f pipeline/lacarte_blasons/cli.py ]; then
+  uv run lacarte-blasons check data/blasons/site
+fi
+
 web/scripts/fetch-assets.sh "$REGION"
 # The share tags' absolute addresses (og:url, og:image) from the host (vite.config.ts); the
 # index or not (VITE_SITE_INDEX: without it, no register code nor public/data/registre).
@@ -153,6 +170,10 @@ else
   done
   SKIP_PUBLIC=(-path ./data/registre -prune -o)
 fi
+# The API's game files never in the site (fetch-assets.sh links tables.json and places/ alone).
+for f in web/dist/data/jeu/cameras.json web/dist/data/jeu/units.wkb; do
+  [ ! -e "$f" ] || { echo "refused: $f in the site's build" >&2; exit 1; }
+done
 # Vite copies public/ with the build's time: each copy gets its source's back, or rsync's
 # quick check (size and time) never finds the basemap unchanged and sends it again whole.
 (cd web/public && find -L . ${SKIP_PUBLIC[@]+"${SKIP_PUBLIC[@]}"} -type f -print) |
@@ -171,16 +192,9 @@ rsync -azL --delete $DRY --exclude '.DS_Store' --link-dest="$DEPLOY_PATH/current
 # The API's code and what it reads: the package, the rules, the migrations and loader.
 rsync -az --delete $DRY --exclude '__pycache__' --exclude '.DS_Store' \
   pipeline rules db pyproject.toml uv.lock .python-version "$DEPLOY_TARGET:$API_RELEASE/"
-# The game's tables of this build (rarity, each camera's commune, the communes' outlines),
-# read by the API from its release's jeu/ (lacarte.api.gametables); the panels' places/ stay
-# here. Same build as the tiles, or stop. Unchanged files are hard-linked from the release
-# in service.
-uv run lacarte-jeu tables --region "$REGION"
-for f in tables.json cameras.json; do
-  [ "$(uv run python -c 'import json, sys; print(json.load(open(sys.argv[1]))["build_id"])' \
-    "data/build/$REGION/jeu/$f")" = "$BUILD_ID" ] ||
-    { echo "the game's $f differs from the tiles' build ($BUILD_ID)" >&2; exit 1; }
-done
+# The game's tables (made above): tables.json, cameras.json and units.wkb read by the API from
+# its release's jeu/ (lacarte.api.gametables). Unchanged files are hard-linked from the
+# release in service.
 rsync -az $DRY --link-dest="$API/current/" --include '/jeu/' --include '/jeu/tables.json' \
   --include '/jeu/cameras.json' --include '/jeu/units.wkb' --exclude '*' \
   "data/build/$REGION/jeu" "$DEPLOY_TARGET:$API_RELEASE/"

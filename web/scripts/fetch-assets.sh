@@ -39,4 +39,21 @@ if [ -d ../data/registre/site ]; then
 else
   rm -f "$PUB/data/registre"
 fi
+# Surveillance Go's static files, served under /data/jeu/: the game tables and the panels'
+# places/ (lacarte-jeu tables), each linked only once made. Never the folder itself: it also
+# holds the API's cameras.json and units.wkb, which are not the site's.
+JEU="../data/build/$REGION/jeu"
+rm -rf "$PUB/data/jeu"
+if [ -f "$JEU/tables.json" ]; then
+  mkdir -p "$PUB/data/jeu"
+  ln -sfn "../../../../data/build/$REGION/jeu/tables.json" "$PUB/data/jeu/tables.json"
+  [ ! -d "$JEU/places" ] || ln -sfn "../../../../data/build/$REGION/jeu/places" "$PUB/data/jeu/places"
+fi
+# The coats of arms (lacarte-blasons build), served under /data/blasons/ when made; without
+# them the views draw an empty shield.
+if [ -f ../data/blasons/site/index.json ]; then
+  ln -sfn "../../../data/blasons/site" "$PUB/data/blasons"
+else
+  rm -f "$PUB/data/blasons"
+fi
 echo "assets ready for region $REGION"

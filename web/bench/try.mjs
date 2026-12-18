@@ -53,6 +53,14 @@ if (!existsSync(join(tiles, "meta.json"))) {
       " && make build REGION=ci)",
   );
 }
+// Surveillance Go's tables and places of that extract (lacarte-jeu tables, as CI's prepare job),
+// made again when missing or of another build.
+const buildOf = (file) =>
+  existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).build_id : null;
+if (buildOf(join(ROOT, "data/build/ci/jeu/tables.json")) !== buildOf(join(tiles, "meta.json"))) {
+  console.log("try: the game tables in data/build/ci/jeu are missing or stale, made now");
+  sh("uv run lacarte-jeu tables --region ci");
+}
 for (const f of ["fonts/Noto Sans Regular", "sprites/grayscale.json"])
   if (!existsSync(join(WEB, "public/basemap", f))) {
     console.error(
@@ -70,6 +78,8 @@ console.log("try: building the web interface in build/try/web");
 const basemap = existsSync(join(ROOT, "data/basemap/ci.pmtiles"))
   ? join(ROOT, "data/basemap/ci.pmtiles")
   : join(ROOT, "tests/fixtures/ci-basemap.pmtiles");
+const jeu = join(ROOT, "data/build/ci/jeu");
+const blasons = join(ROOT, "data/blasons/site");
 sh(`
   rm -rf "${OUT}" && mkdir -p "${OUT}/web"
   git ls-files -co --exclude-standard -- web | sed -n 's#^web/##p' |
@@ -83,6 +93,15 @@ sh(`
   (cd "${OUT}/web" && npm run --silent build -- --logLevel warn)
   cp -R "${tiles}/" "${OUT}/web/dist/tiles"
   cp "${basemap}" "${OUT}/web/dist/basemap/basemap.pmtiles"
+  # The game tables and places (never the API's cameras.json nor units.wkb), the coats of arms
+  # when made: as web/scripts/gate.sh's put_data.
+  if [ -f "${jeu}/tables.json" ]; then
+    mkdir -p "${OUT}/web/dist/data/jeu" && cp "${jeu}/tables.json" "${OUT}/web/dist/data/jeu/"
+    if [ -d "${jeu}/places" ]; then cp -R "${jeu}/places" "${OUT}/web/dist/data/jeu/places"; fi
+  fi
+  if [ -f "${blasons}/index.json" ]; then
+    mkdir -p "${OUT}/web/dist/data" && cp -R "${blasons}" "${OUT}/web/dist/data/blasons"
+  fi
 `);
 
 // --- the servers and the data -------------------------------------------------------------

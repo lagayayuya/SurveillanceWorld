@@ -75,11 +75,22 @@ link_public() {
   ln -sfn "$WEB/node_modules" "$1/node_modules"
 }
 
-# The CI extract's tiles and basemap, copied (small; vite preview and Caddy serve files).
+# The CI extract's tiles and basemap, copied (small; vite preview and Caddy serve files); its
+# game tables and places (/data/jeu/: never the API's cameras.json nor units.wkb beside them),
+# and the coats of arms (/data/blasons/) when made, as fetch-assets.sh links them.
 put_data() {
-  rm -rf "$1/tiles" "$1/basemap/basemap.pmtiles"
-  cp -R "$CI_TILES/" "$1/tiles"
-  cp "$BASEMAP" "$1/basemap/basemap.pmtiles"
+  local jeu="$ROOT/data/build/ci/jeu" blasons="$ROOT/data/blasons/site"
+  rm -rf "$1/tiles" "$1/basemap/basemap.pmtiles" "$1/data/jeu" "$1/data/blasons"
+  cp -R "$CI_TILES/" "$1/tiles" || return 1
+  cp "$BASEMAP" "$1/basemap/basemap.pmtiles" || return 1
+  if [ -f "$jeu/tables.json" ]; then
+    mkdir -p "$1/data/jeu" && cp "$jeu/tables.json" "$1/data/jeu/" || return 1
+    if [ -d "$jeu/places" ]; then cp -R "$jeu/places" "$1/data/jeu/places" || return 1; fi
+  fi
+  if [ -f "$blasons/index.json" ]; then
+    mkdir -p "$1/data" && cp -R "$blasons" "$1/data/blasons" || return 1
+  fi
+  return 0
 }
 
 # build_web NAME INDEX: the working tree's web files built in $GATE/NAME/web, with the index
