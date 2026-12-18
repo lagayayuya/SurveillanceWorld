@@ -71,9 +71,7 @@ def meta(code: str, **extra) -> dict:
     "code, name",
     [
         ("cc-by-sa-4.0", "CC BY-SA 4.0"),
-        ("cc-by-sa-3.0", "CC BY-SA 3.0"),
-        ("cc-by-sa-2.0-fr", "CC BY-SA 2.0 FR"),
-        ("cc-by-2.5", "CC BY 2.5"),
+        ("cc-by-4.0", "CC BY 4.0"),
         ("pd", "Domaine public"),
         ("cc0", "CC0 1.0"),
     ],
@@ -87,6 +85,11 @@ def test_free_licences_are_kept_with_the_rules_name_and_link(code, name):
 @pytest.mark.parametrize(
     "rec, reason",
     [
+        # 3.0 and earlier require the author's name itself: a link is not enough.
+        (meta("cc-by-sa-3.0"), "licence:cc-by-sa-3.0"),
+        (meta("cc-by-3.0"), "licence:cc-by-3.0"),
+        (meta("cc-by-2.5"), "licence:cc-by-2.5"),
+        (meta("cc-by-sa-2.0-fr"), "licence:cc-by-sa-2.0-fr"),
         (meta("fal"), "licence:fal"),
         (meta("gfdl"), "licence:gfdl"),
         (meta("cc-by-nc-sa-4.0"), "licence:cc-by-nc-sa-4.0"),
@@ -359,7 +362,7 @@ def raw_cache(root: Path) -> Path:
         "File:Blason Paris.svg": meta("pd"),
         "File:Blason famille fr de X.svg": meta("pd"),
         "File:Blason nc.svg": meta("cc-by-nc-4.0"),
-        "File:Blason Ain.svg": meta("cc-by-3.0"),
+        "File:Blason Ain.svg": meta("cc-by-4.0"),
     }
     fetch.write_json(raw / "commons.json", cc)
     (raw / "img").mkdir()
@@ -390,8 +393,9 @@ def test_the_build_writes_kept_places_only(built):
         "licence": "CC BY-SA 4.0",
         "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr",
         "render": "CC BY-SA 4.0",
+        "modification": site.MODIFICATION,
     }
-    assert att["d"]["01"]["licence"] == "CC BY 3.0"
+    assert att["d"]["01"]["licence"] == "CC BY 4.0"
     assert report["counts"]["c refused:title"] == 1
     assert report["counts"]["c refused:licence"] == 1
     assert site.check(out) == []
@@ -465,6 +469,20 @@ def test_check_catches_a_licence_outside_the_rules(built):
     _fault(out, "not allowed")
 
 
+def test_check_catches_a_licence_version_outside_the_rules(built):
+    out, _ = built
+    _edit_attrib(
+        out, lambda d: d["c"]["01004"].update(licence="CC BY-SA 3.0", render="CC BY-SA 3.0")
+    )
+    _fault(out, "not allowed")
+
+
+def test_check_catches_a_record_that_does_not_say_the_image_was_modified(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(modification="none"))
+    _fault(out, "modification")
+
+
 def test_check_catches_a_share_alike_render_under_another_licence(built):
     out, _ = built
     _edit_attrib(out, lambda d: d["c"]["01004"].update(render="CC0 1.0"))
@@ -475,3 +493,31 @@ def test_check_catches_a_png_outside_the_index(built):
     out, _ = built
     (out / "c" / "01004.png").rename(out / "c" / "09999.png")
     _fault(out, "c/09999.png: not in the index")
+
+
+def test_the_apis_entities_read_like_the_querys_bindings():
+    def st(value, rank="normal"):
+        return {"rank": rank, "mainsnak": {"datavalue": {"value": value}}}
+
+    entities = {
+        "Q3083": {
+            "claims": {
+                "P2586": [st("01")],
+                "P31": [st({"id": "Q6465"})],
+                "P94": [
+                    st("Old arms.svg", "deprecated"),
+                    st("Blason Ain.svg", "preferred"),
+                    st("Other.svg"),
+                ],
+            }
+        },
+        "Q99": {
+            "claims": {"P2586": [st("02")], "P576": [st({"time": "+1800"})], "P94": [st("A.svg")]}
+        },
+        "Q7": {"claims": {"P2586": [st("03")]}},
+    }
+    cands = wikidata.parse(wikidata.entity_bindings(entities, "P2586", "Q6465"))
+    assert [(c.item, c.code, c.title, c.dissolved, c.typed) for c in cands] == [
+        ("Q3083", "01", "File:Blason Ain.svg", False, True),
+        ("Q99", "02", "File:A.svg", True, False),
+    ]

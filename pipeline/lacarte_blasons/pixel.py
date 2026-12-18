@@ -25,7 +25,7 @@ import io
 from collections import Counter
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 W, H = 24, 30
 MAX_COLOURS = 7
@@ -121,11 +121,80 @@ def locate(rgba: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]]:
     inside = alpha > 0.5
     if inside.mean() > 0.97:  # no transparency: read it against the background
         inside = _background(rgba)
-    ys, xs = np.nonzero(inside)
-    if len(xs) == 0:
+    box = _box(inside)
+    if box is None:
         h, w = alpha.shape
         return np.ones_like(inside), (0, 0, w, h)
-    return inside, (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+    x0, y0, x1, y1 = box
+    if inside[y0:y1, x0:x1].mean() < SHIELD_FILL:
+        core = _main_blob(inside)
+        if core is not None:
+            return inside & core, _box(inside & core) or box
+    return inside, box
+
+
+# A bare shield fills most of its box (a French shield about 0.9); an achievement (crown,
+# supporters, wreath, motto) much less: its shield is then looked for inside it.
+SHIELD_FILL = 0.75
+
+
+def _box(mask: np.ndarray) -> tuple[int, int, int, int] | None:
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return None
+    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def _main_blob(inside: np.ndarray, small: int = 100) -> np.ndarray | None:
+    """The shield inside an achievement: the shape opened on a copy `small` points wide
+    (eroded then dilated by 15 points, else 9: a wreath's leaves, a motto's ribbon,
+    supporters' limbs fall away), its largest connected part kept, the rows on its top
+    narrower than its body dropped (a crown sitting on the chief), at full size."""
+    h, w = inside.shape
+    sh = max(1, round(h * small / w))
+    im = Image.fromarray(np.uint8(inside) * 255, "L").resize((small, sh), Image.Resampling.NEAREST)
+    area = (np.asarray(im) > 127).sum()
+    blob = None
+    for k in (15, 9):
+        opened = im.filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MaxFilter(k))
+        blob = _largest_part(np.asarray(opened) > 127)
+        if blob is not None and blob.sum() >= 0.1 * area:
+            break
+        blob = None
+    if blob is None:
+        return None
+    widths = blob.sum(axis=1)
+    top = int(np.argmax(widths >= 0.85 * widths.max()))
+    blob[:top] = False
+    grown = Image.fromarray(np.uint8(blob) * 255, "L").filter(ImageFilter.MaxFilter(3))
+    return np.asarray(grown.resize((w, h), Image.Resampling.NEAREST)) > 127
+
+
+def _largest_part(mask: np.ndarray) -> np.ndarray | None:
+    """The largest 4-connected part of a small boolean mask."""
+    seen = np.zeros_like(mask, dtype=bool)
+    h, w = mask.shape
+    best: list[tuple[int, int]] = []
+    for y0, x0 in zip(*np.nonzero(mask), strict=True):
+        if seen[y0, x0]:
+            continue
+        part, stack = [], [(int(y0), int(x0))]
+        seen[y0, x0] = True
+        while stack:
+            y, x = stack.pop()
+            part.append((y, x))
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= ny < h and 0 <= nx < w and mask[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    stack.append((ny, nx))
+        if len(part) > len(best):
+            best = part
+    if not best:
+        return None
+    out = np.zeros_like(mask, dtype=bool)
+    ys, xs = zip(*best, strict=True)
+    out[list(ys), list(xs)] = True
+    return out
 
 
 def _erode(mask: np.ndarray, n: int) -> np.ndarray:
@@ -158,7 +227,7 @@ def fit(rgba: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return out, ok
 
 
-def palette(pixels: np.ndarray, n: int = MAX_COLOURS, merge: float = 0.09) -> np.ndarray:
+def palette(pixels: np.ndarray, n: int = MAX_COLOURS, merge: float = 0.18) -> np.ndarray:
     """At most n flat colours (RGB in [0, 1]) for an (N, 3) array of points."""
     if len(pixels) == 0:
         return np.zeros((1, 3))
@@ -168,14 +237,15 @@ def palette(pixels: np.ndarray, n: int = MAX_COLOURS, merge: float = 0.09) -> np
     counts = np.bincount(np.asarray(q).ravel(), minlength=16)[: len(pal)]
     cols = [(int(c), pal[i]) for i, c in enumerate(counts) if c > 0]
     total = sum(c for c, _ in cols)
-    # Merge near-identical colours into the more frequent one (weighted mean), then drop
-    # what is under 0.4 % of the shield while more than n remain, then merge the closest.
+    # Merge into a more frequent colour, which keeps its own value, any colour near it or a
+    # light tint or shade of it (the gloss and the shadow drawn over many Commons shields);
+    # then drop what is under 0.4 % of the shield; then, while more than n remain, merge the
+    # closest two.
     cols.sort(key=lambda t: -t[0])
     merged: list[list] = []
     for c, col in cols:
         for m in merged:
-            if np.abs(m[1] - col).max() < merge:
-                m[1] = (m[1] * m[0] + col * c) / (m[0] + c)
+            if np.abs(m[1] - col).max() < merge or _tint_or_shade(col, m[1]):
                 m[0] += c
                 break
         else:
@@ -193,6 +263,19 @@ def palette(pixels: np.ndarray, n: int = MAX_COLOURS, merge: float = 0.09) -> np
         merged[i] = [a[0] + b[0], (a[1] * a[0] + b[1] * b[0]) / (a[0] + b[0])]
         del merged[j]
     return np.array([m[1] for m in merged])
+
+
+def _tint_or_shade(c: np.ndarray, base: np.ndarray, most: float = 0.5, tol: float = 0.1) -> bool:
+    """Whether c is base mixed with white (a tint) or with black (a shade) by at most `most`:
+    the same tincture lit or shadowed, never another one (a pale base is no tint's base)."""
+    if base.max() > 0.85 and base.min() > 0.6:  # argent or or: their tints are no other colour
+        return False
+    room = 1 - base
+    t = float(np.mean((c - base)[room > 0.2] / room[room > 0.2])) if (room > 0.2).any() else -1
+    if 0 < t <= most and np.abs(base + t * room - c).max() < tol:
+        return True
+    s = float(np.mean(1 - c[base > 0.2] / base[base > 0.2])) if (base > 0.2).any() else -1
+    return 0 < s <= most and np.abs(base * (1 - s) - c).max() < tol
 
 
 def _nearest(pixels: np.ndarray, pal: np.ndarray) -> np.ndarray:

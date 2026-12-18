@@ -5,6 +5,8 @@
 - How fast: at least `interval` seconds between two requests to the same host.
 - MediaWiki APIs get `maxlag=5`; a lagged server answers with an error `maxlag` (in the JSON
   body, sometimes with a 200): it is waited out like a 429.
+- Slower after a refusal: a 429 or a 5xx doubles that host's interval (up to 8 times);
+  each later success brings it back by 5 %.
 - Trying again: a 429, a 5xx, a maxlag or a network error waits `Retry-After` when given
   (bounded), else a doubling delay; after `tries` attempts the request fails (GiveUp). After
   `max_failures` failed requests in a row the client refuses to go on (GiveUp too): the
@@ -31,6 +33,7 @@ from typing import Any, Protocol
 UA_ENV = "BLASONS_USER_AGENT"
 DEFAULT_UA = "blasons-build/0.1 (coat-of-arms thumbnails for an open-source map)"
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+SLOW_MAX = 8  # a refused host's interval grows to at most 8 times the base one
 MAX_WAIT_S = 3600.0  # a Retry-After is honoured up to an hour
 
 
@@ -137,6 +140,7 @@ class Polite:
         self.max_failures = max_failures
         self.ua = ua or user_agent()
         self.last: dict[str, float] = {}
+        self.slow: dict[str, float] = {}  # a host's own interval, larger after a refusal
         self.failures = 0
         self.stats = Stats()
         self.log = log
@@ -144,7 +148,7 @@ class Polite:
     def _wait(self, host: str) -> None:
         last = self.last.get(host)
         if last is not None:
-            gap = last + self.interval - self.clock.monotonic()
+            gap = last + self.slow.get(host, self.interval) - self.clock.monotonic()
             if gap > 0:
                 self.clock.sleep(gap)
                 self.stats.waited_s += gap
@@ -181,10 +185,15 @@ class Polite:
             self.stats.bytes += len(r.body)
             lagged = json_api and r.status == 200 and _maxlag(r.body)
             if r.status in RETRY_STATUS or lagged:
+                # Slower on this host from now on (doubled, up to SLOW_MAX times), then the wait.
+                cur = self.slow.get(host, self.interval)
+                self.slow[host] = min(cur * 2, self.interval * SLOW_MAX)
                 self._backoff(attempt, r.headers.get("retry-after"))
                 continue
             if 200 <= r.status < 300 or r.status == 404:
                 self.failures = 0
+                if host in self.slow:  # back towards the base pace, slowly
+                    self.slow[host] = max(self.interval, self.slow[host] * 0.95)
                 return r
             self.failures += 1
             raise HttpError(url, r.status)

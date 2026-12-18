@@ -66,16 +66,23 @@ class Fetch:
     # 2
     def wikidata(self) -> dict[str, dict]:
         out = {}
-        for name, query in (
-            ("communes", wikidata.QUERY_COMMUNES),
-            ("departements", wikidata.QUERY_DEPARTEMENTS),
-        ):
-            path = self.raw / f"wikidata-{name}.json"
-            if not path.is_file():
-                self.log(f"wikidata: {name}…")
-                data = self.client.get_json(wikidata.ENDPOINT, {"query": query}, api=False)
-                write_json(path, data)
-            out[name] = read_json(path)
+        path = self.raw / "wikidata-communes.json"
+        if not path.is_file():
+            self.log("wikidata: communes…")
+            q = {"query": wikidata.QUERY_COMMUNES}
+            write_json(path, self.client.get_json(wikidata.ENDPOINT, q, api=False))
+        out["communes"] = read_json(path)
+        path = self.raw / "wikidata-departements.json"
+        if not path.is_file():
+            self.log("wikidata: départements…")
+            found = self.client.get_json(wikidata.API, wikidata.search_params("P2586"))
+            ids = sorted(r["title"] for r in found.get("query", {}).get("search", []))
+            entities: dict = {}
+            for i in range(0, len(ids), 50):
+                got = self.client.get_json(wikidata.API, wikidata.entities_params(ids[i : i + 50]))
+                entities.update(got.get("entities") or {})
+            write_json(path, wikidata.entity_bindings(entities, "P2586", "Q6465"))
+        out["departements"] = read_json(path)
         return out
 
     # 3

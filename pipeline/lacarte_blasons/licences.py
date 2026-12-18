@@ -102,7 +102,12 @@ def expected_render(fam: Family, name: str) -> str:
 def family_of(name: str, rules: Rules) -> Family | None:
     """The family whose shown name this is (`check` reads the published names back)."""
     for fam in rules.families:
-        pat = re.escape(fam.name).replace(re.escape("{v}"), r"\d\.\d( [A-Z]{2})?")
-        if re.fullmatch(pat, name):
+        # {v} as the versions the family's codes allow, nothing wider.
+        versions = [m.group(1) for c in fam.codes for m in [VERSION.search(c.pattern)] if m]
+        v = "(?:" + "|".join(versions) + r")(?: [A-Z]{2})?" if versions else ""
+        if re.fullmatch(re.escape(fam.name).replace(re.escape("{v}"), v), name):
             return fam
     return None
+
+
+VERSION = re.compile(r"\(\?P<v>([^)]*)\)")

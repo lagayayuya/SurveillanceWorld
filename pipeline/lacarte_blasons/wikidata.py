@@ -1,8 +1,8 @@
 """Which Commons file is each place's coat of arms: Wikidata's P94 (coat of arms image).
 
-Two SPARQL queries for the whole country, not one per place: every item with an INSEE
-municipality code (P374) and an arms image, and every item with a French département number
-(P2586) and one; the places are matched locally. A code can be held by several items (a
+Whole-country answers, not one request per place: one SPARQL query for every item with an
+INSEE municipality code (P374) and an arms image, the API for the items with a French
+département number (P2586); the places are matched locally. A code can be held by several items (a
 former commune, a commune déléguée) and an item can have several images: the choice is
 deterministic (`choose`) and the ties are counted.
 """
@@ -25,13 +25,62 @@ SELECT ?item ?code ?img ?end ?commune WHERE {
 }
 """
 
-QUERY_DEPARTEMENTS = """
-SELECT ?item ?code ?img ?end ?commune WHERE {
-  ?item wdt:P2586 ?code ; wdt:P94 ?img .
-  OPTIONAL { ?item wdt:P576 ?end }
-  BIND(EXISTS { ?item wdt:P31 wd:Q6465 } AS ?commune)
-}
-"""
+# The départements (P2586, the département class Q6465) through the Wikidata API instead: a
+# search for the items with the property, then their claims, 50 items a call. The query
+# service may rate-limit a client for a long time (an outage rule held ours over an hour on
+# 2026-12-17); the API is another service.
+API = "https://www.wikidata.org/w/api.php"
+FILEPATH_PREFIX = "http://commons.wikimedia.org/wiki/Special:FilePath/"
+
+
+def search_params(prop: str) -> dict[str, str]:
+    return {
+        "action": "query",
+        "list": "search",
+        "srsearch": f"haswbstatement:{prop}",
+        "srnamespace": "0",
+        "srlimit": "500",
+        "srprop": "",
+    }
+
+
+def entities_params(ids: list[str]) -> dict[str, str]:
+    return {"action": "wbgetentities", "ids": "|".join(ids), "props": "claims"}
+
+
+def _values(claims: dict, prop: str, best: bool = False) -> list:
+    out = []
+    statements = [s for s in claims.get(prop, []) if s.get("rank") != "deprecated"]
+    if best and any(s.get("rank") == "preferred" for s in statements):
+        statements = [s for s in statements if s.get("rank") == "preferred"]
+    for s in statements:
+        v = s.get("mainsnak", {}).get("datavalue", {}).get("value")
+        if v is not None:
+            out.append(v)
+    return out
+
+
+def entity_bindings(entities: dict, code_prop: str, cls: str) -> dict:
+    """wbgetentities' answer in the SPARQL query's shape (parse() reads both): the best-rank
+    P94 values only, as the query's wdt: prefix gives them."""
+    rows = []
+    for qid, e in sorted(entities.items()):
+        claims = e.get("claims") or {}
+        typed = any(v.get("id") == cls for v in _values(claims, "P31") if isinstance(v, dict))
+        ended = bool(_values(claims, "P576"))
+        for code in _values(claims, code_prop, best=True):
+            for img in _values(claims, "P94", best=True):
+                b = {
+                    "item": {"value": f"http://www.wikidata.org/entity/{qid}"},
+                    "code": {"value": str(code)},
+                    "img": {"value": FILEPATH_PREFIX + urllib.parse.quote(str(img))},
+                    "commune": {"value": "true" if typed else "false"},
+                }
+                if ended:
+                    b["end"] = {"value": "1"}
+                rows.append(b)
+    return {"results": {"bindings": rows}}
+
 
 FILEPATH = re.compile(r"^https?://commons\.wikimedia\.org/wiki/Special:FilePath/(.+)$")
 

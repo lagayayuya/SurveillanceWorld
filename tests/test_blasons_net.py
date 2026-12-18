@@ -137,3 +137,14 @@ def test_retry_after_reads_seconds_and_dates():
     assert net.retry_after("30") == 30
     assert net.retry_after(None) is None
     assert net.retry_after("Thu, 01 Jan 2026 00:01:00 GMT", now_epoch=1767225600) == 60
+
+
+def test_a_refused_host_is_asked_more_slowly_afterwards():
+    answers = [net.Response(429, {"retry-after": "1"}, b"")] + [net.Response(200, {}, b"")] * 3
+    c, tr, _ = client(answers)
+    c.get("https://a.example/1")
+    c.get("https://a.example/2")
+    c.get("https://b.example/1")
+    t = [x[0] for x in tr.calls]
+    assert t[2] - t[1] >= 1.9  # a.example: about twice the base interval
+    assert 1.0 < c.slow["a.example"] < 2.0 and "b.example" not in c.slow

@@ -8,8 +8,8 @@ site/
 
 A record: `file` (the Commons title), `page` (its Commons page, where its author is
 credited), `licence` and `licence_url` (the source file's, from rules/blasons.yaml) and
-`render` (the licence the pixelated render carries). Never an author: `check` refuses any
-other key.
+`render` (the licence the pixelated render carries), `modification` (what was changed: the
+same sentence for all). Never an author: `check` refuses any other key.
 """
 
 from __future__ import annotations
@@ -28,20 +28,22 @@ from PIL import Image
 
 from lacarte_blasons import fetch, licences, pixel
 
-RECORD_KEYS = ("file", "page", "licence", "licence_url", "render")
+RECORD_KEYS = ("file", "page", "licence", "licence_url", "render", "modification")
+# Every render is a modified copy (CC BY 4.0 § 3(a)(1)(B): indicate the modification).
+MODIFICATION = "image modifiée : réduite à 22 points de large et pixelisée, 7 couleurs au plus"
 KINDS = ("c", "d")
 
 SOURCES = """# Blasons
 
 Les blasons des communes et des départements viennent de Wikimedia Commons : pour chaque lieu,
 le fichier que Wikidata donne comme son blason (propriété P94), retenu seulement sous une
-licence libre (domaine public, CC0, CC BY, CC BY-SA ; liste et raisons dans
-rules/blasons.yaml).
+licence qui permet de créditer l'auteur par un lien vers cette page (domaine public, CC0,
+CC BY 4.0, CC BY-SA 4.0 ; liste et raisons dans rules/blasons.yaml).
 
-Chaque image est une version modifiée de l'original : réduite et pixelisée (22 points de large,
-7 couleurs au plus), par lacarte-blasons. L'original, son auteur et sa licence sont sur la page
-Commons du fichier, donnée pour chaque lieu dans attributions.json. Une image tirée d'un fichier
-sous CC BY-SA est diffusée sous la même licence.
+Chaque image est une version modifiée de l'original : réduite à 22 points de large et
+pixelisée, 7 couleurs au plus, par lacarte-blasons. L'original, son auteur et sa licence sont
+sur la page Commons du fichier, donnée pour chaque lieu dans attributions.json. Une image tirée
+d'un fichier sous CC BY-SA 4.0 est diffusée sous la même licence.
 
 {counts}
 """
@@ -98,6 +100,7 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
             "licence": verdict.licence,
             "licence_url": verdict.licence_url,
             "render": verdict.render,
+            "modification": MODIFICATION,
         }
         counts[f"{kind} shown:{verdict.family}"] += 1
     for k in KINDS:
@@ -190,6 +193,8 @@ def check(site: Path) -> list[str]:
                 faults.append(f"{k}/{code}: licence {rec['licence']!r} not allowed")
             elif rec["render"] != licences.expected_render(fam, rec["licence"]):
                 faults.append(f"{k}/{code}: render licence {rec['render']!r}")
+            if rec["modification"] != MODIFICATION:
+                faults.append(f"{k}/{code}: modification {rec['modification']!r}")
             if not rec["page"].startswith("https://commons.wikimedia.org/wiki/File:"):
                 faults.append(f"{k}/{code}: page {rec['page']!r} is not a Commons file page")
     return faults
