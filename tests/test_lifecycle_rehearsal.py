@@ -213,12 +213,20 @@ def seed(dsn: str) -> dict:
                      " WHERE status IN ('published', 'undone')",
                      (Jsonb({"game": {"step": "rare", "lines": {"height": 20},
                                       "commune": "92062"}}),))  # fmt: skip
-        conn.execute("INSERT INTO name_holds (uuid, camera_id, author_id, name, origin,"
-                     " body_sha256) VALUES (%s, %s, %s, 'Jean Dupont', 'rename', 'x'),"
-                     " (%s, %s, %s, 'Marie Coupole', 'add', NULL)",
-                     (u(), two, ana, u(), added, ana))  # fmt: skip
-        conn.execute("UPDATE name_holds SET decision = 'refused', decided_on = current_date,"
-                     " decided_by_id = %s WHERE origin = 'add'", (rev,))  # fmt: skip
+        # Held names: received undone, why alert, by no one; the add's refused by the team.
+        held = {"held": True, "name_alert": True}
+        conn.execute(CAMERA_ROW, {
+            **base, "uuid": (h1 := u()), "kind": "name", "cam": two, "status": "published",
+            "answer": "Jean Dupont", "payload": Jsonb(held)})  # fmt: skip
+        h2 = u()
+        conn.execute(ADDED_ROW, {**base, "uuid": h2, "kind": "name", "cam": added, "near": one,
+                                 "status": "published", "target": add, "answer": "Marie Coupole",
+                                 "payload": Jsonb({**held, "origin": "add"})})  # fmt: skip
+        conn.execute("UPDATE contributions SET status = 'undone', undone_on = current_date,"
+                     " undone_why = 'alert', points = 0 WHERE uuid IN (%s, %s)",
+                     (h1, h2))  # fmt: skip
+        conn.execute("INSERT INTO contribution_events (uuid, action, by_team, why)"
+                     " VALUES (%s, 'undo', true, 'alert')", (h2,))  # fmt: skip
         token = auth.open_session(conn, ana, date.today())
     return {"cameras": [one, two, three, added], "token": token, "uuids": uids}
 

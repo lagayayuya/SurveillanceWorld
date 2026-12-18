@@ -95,8 +95,8 @@ def client(live_mode, pg_loaded, pg_dsn, tmp_path_factory):
 @pytest.fixture(autouse=True)
 def fresh(pg_dsn, client):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("TRUNCATE contributions, live_fields, admin_log, name_holds CASCADE")
-        conn.execute("UPDATE site_thresholds SET value = 1 WHERE key = 'names_held'")
+        conn.execute("TRUNCATE contributions, live_fields, admin_log CASCADE")
+        conn.execute("UPDATE site_thresholds SET value = 1 WHERE key = 'names_hold'")
         conn.execute("UPDATE accounts SET daily_limit = NULL, history_pseudonym = false,"
                      " created_on = NULL, public = false, leaderboard = false")  # fmt: skip
         write_tables(client.jeu, conn)
@@ -428,38 +428,49 @@ def test_a_written_name_is_checked_with_its_reason(client, domes, build_id):
         assert r.json() == {"error": f"name_{reason}"}, text
 
 
+def team(pg_dsn, uid, keep):
+    """The team's gesture on a held name, as lacarte.api.suivi makes it: kept (restored),
+    or refused (an undo event of the team's)."""
+    from lacarte.api import lifecycle
+
+    with psycopg.connect(pg_dsn) as conn, conn.transaction():
+        if keep:
+            assert lifecycle.restore(conn, account(pg_dsn, "rev"), [uid], by_team=True)
+        else:
+            lifecycle.events(conn, [uid], "undo", True, "alert")
+
+
 def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, pg_dsn):
     cam = domes[0]
+    drawn = names.camera_name(cam.camera_id, "dome").text
     give(pg_dsn, "ana", 100)
     send(client, cam, build_id, "height", answer="first")
     uid, r = send(client, cam, build_id, "name", answer="Jean Dupont")
     assert ok(r) == {"uuid": uid, "status": "held", "new": True}
-    assert sheet(client, cam.camera_id)["name"] == names.camera_name(cam.camera_id, "dome").text
-    # The same send again: still held; another body: a conflict.
-    assert ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])["new"] is False
+    # Held: a `name` row undone, why alert, by no one, no event, no points; not in force.
+    with psycopg.connect(pg_dsn) as conn:
+        assert conn.execute(
+            "SELECT status, undone_why, undone_by_id, points, payload->'held',"
+            " (SELECT count(*) FROM contribution_events e WHERE e.uuid = c.uuid)"
+            " FROM contributions c WHERE uuid = %s", (uid,)).fetchone() == (
+            "undone", "alert", None, 0, True, 0)  # fmt: skip
+    s = sheet(client, cam.camera_id)
+    assert s["name"] == drawn and "Jean Dupont" not in json.dumps(s)
+    history = client.get("/api/camera/history", params={"camera": cam.camera_id})
+    assert "Jean Dupont" not in history.text
+    # Its author cannot « rétablir » it; the same send again: still held; another body: 409.
+    client.post("/api/contributions/restore", json={"uuid": uid}, headers=headers())
+    assert row(pg_dsn, uid, "status")[0] == "undone"
+    assert ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1]) == {
+        "uuid": uid, "status": "held", "new": False}  # fmt: skip
     assert send(client, cam, build_id, "name", uid=uid, answer="Autre")[1].status_code == 409
-    held = ok(client.get("/api/review/suivi/names", headers=headers("rev")))["names"]
-    assert [(h["uuid"], h["name"], h["origin"], h["author"]) for h in held] == [
-        (uid, "Jean Dupont", "rename", "ana")
-    ]
-    assert client.get("/api/review/suivi/names", headers=headers("bob")).status_code in (401, 403)
-    done = ok(client.post("/api/review/suivi/name", headers=headers("rev"),
-                          json={"uuid": uid, "decision": "accept"}))  # fmt: skip
-    assert done["published"] is True
+    # The team keeps it: published, the camera bears it, the resend says so.
+    team(pg_dsn, uid, keep=True)
     assert sheet(client, cam.camera_id)["name"] == "Jean Dupont"
-    assert (
-        ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])["status"]
-        == "published"
-    )
-    assert (
-        client.post(
-            "/api/review/suivi/name",
-            headers=headers("rev"),
-            json={"uuid": uid, "decision": "refuse"},
-        ).status_code
-        == 409
-    )
-    # An add's written name: the add is published with its drawn name, the name held.
+    again = ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])
+    assert again["status"] == "published" and again["new"] is False
+    # An add's written name: the add is published with its drawn name, the name held
+    # beside it (its add as target); refused, it stays undone and the resend says so.
     lon, lat = live.TO_LL.transform(cam.x + 9, cam.y + 9)
     add = str(uuid.uuid4())
     body = ok(client.post("/api/contributions", headers=headers(), json={
@@ -467,18 +478,25 @@ def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, p
         "lon": lon, "lat": lat, "placement": "free", "name": "Marie Coupole"}))  # fmt: skip
     assert body["status"] == "published" and body["name_held"] is True
     added = participation.added_id(add)
+    assert sheet(client, added)["name"] == names.camera_name(added, "unknown", 0).text
+    with psycopg.connect(pg_dsn) as conn:
+        h, target, payload = conn.execute(
+            "SELECT uuid::text, target::text, payload FROM contributions WHERE kind = 'name'"
+            " AND camera_id = %s", (added,)).fetchone()  # fmt: skip
+        add_payload = conn.execute("SELECT payload FROM contributions WHERE uuid = %s",
+                                   (add,)).fetchone()[0]  # fmt: skip
+    assert "name" not in add_payload
+    assert target == add and payload["origin"] == "add" and payload["held"] is True
+    team(pg_dsn, h, keep=False)
     assert sheet(client, added)["name"] != "Marie Coupole"
-    [h] = ok(client.get("/api/review/suivi/names", headers=headers("rev")))["names"]
-    assert (h["camera"], h["origin"]) == (added, "add")
-    ok(client.post("/api/review/suivi/name", headers=headers("rev"),
-                   json={"uuid": h["uuid"], "decision": "refuse"}))  # fmt: skip
-    assert sheet(client, added)["name"] != "Marie Coupole"
+    with psycopg.connect(pg_dsn) as conn:
+        assert game.held_state(conn, h) == "refused"
 
 
 def test_with_the_noms_switch_off_a_name_is_published_and_flagged(client, domes, build_id,
                                                                   pg_dsn):  # fmt: skip
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE site_thresholds SET value = 0 WHERE key = 'names_held'")
+        conn.execute("UPDATE site_thresholds SET value = 0 WHERE key = 'names_hold'")
     give(pg_dsn, "ana", 100)
     send(client, domes[0], build_id, "height", answer="first")
     uid, r = send(client, domes[0], build_id, "name", answer="Jean Dupont")
@@ -684,6 +702,7 @@ def test_legacy_rows_keep_their_old_points_and_scores(pg_dsn, pg_loaded, tmp_pat
     assert db.migrate(dsn) == ["029_game"]
     with psycopg.connect(dsn) as conn:
         after = {n: score.score(conn, i) for n, i in ids.items()}
+        assert after == {n: game.score(conn, i) for n, i in ids.items()}  # the team page's
         assert conn.execute("SELECT count(*) FROM contributions WHERE points IS NOT NULL"
                             ).fetchone()[0] == 0  # fmt: skip
     assert after == before

@@ -112,3 +112,37 @@ def test_every_transition_passes_the_guard_as_the_api_role(as_role):
                             ur: "published", up: "published"}  # fmt: skip
         assert conn.execute("SELECT count(*) FROM contribution_events").fetchone()[0] == 5
         assert conn.execute("SELECT count(*) FROM live_fields").fetchone()[0] >= 2
+
+
+def test_a_held_name_is_received_undone_as_the_api_role(as_role):
+    """Migration 029: the role inserts a held name (undone, why alert, by no one); the
+    team keeps one (restored) and refuses the other (an event); a hand-made undone row
+    without the hold's marks is still refused."""
+    from lacarte.api import lifecycle
+
+    c, owner, (cam, _), build = as_role
+    post(c, build, kind="height", camera=cam.camera_id, answer="first")
+    uh, s = post(c, build, kind="name", camera=cam.camera_id, answer="Jean Dupont")
+    assert s == "held"
+    lon, lat = live.to_lonlat(cam.x + 5, cam.y + 9)
+    ua, s = post(c, build, kind="add", lon=lon, lat=lat, placement="free", name="Marie Coupole")
+    assert s == "published"
+    added = participation.added_id(ua)
+    with api.pool.connection() as conn, conn.transaction():
+        (ub,) = conn.execute("SELECT uuid::text FROM contributions WHERE kind = 'name'"
+                             " AND camera_id = %s", (added,)).fetchone()  # fmt: skip
+        rev = sessions.account_id("rev")
+        assert lifecycle.restore(conn, rev, [uh], by_team=True) == {uh: cam.camera_id}
+        lifecycle.events(conn, [ub], "undo", True, "alert")
+    with api.pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute(
+            "INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day,"
+            " answer, geom, payload, body_sha256, osm_tags, status, undone_on, undone_why,"
+            " target) VALUES (gen_random_uuid(), 'name', %s, 'b',"
+            " (SELECT min(id::text)::uuid FROM accounts), current_date, 'X',"
+            " ST_SetSRID(ST_MakePoint(0, 0), 2154), '{}', 'x', '{}', 'undone',"
+            " current_date, 'alert', %s)", (added, ua))  # fmt: skip
+    with psycopg.connect(owner) as conn:
+        got = dict(conn.execute("SELECT uuid::text, status FROM contributions"
+                                " WHERE uuid IN (%s, %s)", (uh, ub)).fetchall())  # fmt: skip
+        assert got == {uh: "published", ub: "undone"}

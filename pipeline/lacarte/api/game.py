@@ -18,12 +18,12 @@ hooks:
   counted new ones), staff included: the team page has its own routes.
 - `camera_extras(conn, camera_id, state, who)`: merged into GET /api/camera.
 - `check_name(text)`: rules/names.yaml's check; a name perhaps a person's is held for the
-  team when its « noms » switch is on (site_thresholds names_held), else published and
-  flagged (payload.name_alert).
+  team when its « noms » switch is on (site_thresholds names_hold), else published and
+  flagged (payload.name_alert). The team's gesture is lacarte.api.suivi's.
+- `score(conn, account_id)`: the account's points (legacy and counted new ones).
 
 Routes (install()): GET /api/me/dashboard, GET and POST /api/me/settings (signed in),
-GET /api/profile and GET /api/classement (anyone; the caller's own row when signed in),
-and the team's GET /api/review/suivi/names, POST /api/review/suivi/name (as /api/review/*).
+GET /api/profile and GET /api/classement (anyone; the caller's own row when signed in).
 """
 
 import json
@@ -37,7 +37,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import auth, gametables, live, score, state
+from lacarte.api import auth, gametables, live, state
+from lacarte.api import score as scoring
 from lacarte_jeu import names, points, rarity, rules, tiers
 
 # The rights a tier unlocks, as the lifecycle asks them (spec section 1), and their names in
@@ -66,12 +67,18 @@ def threshold_of(right: str) -> int:
     return next(t["points"] for t in rules.game()["tiers"] if want in t["rights"])
 
 
+def score(conn, account_id: str) -> int:
+    """The account's points: its legacy ones (the old scale, accepted rows) and its counted
+    new ones, never pending ones (lacarte.api.score)."""
+    return scoring.score(conn, account_id)
+
+
 def allows(conn, account_id: str, right: str) -> bool:
     """Whether the account's tier allows `right` (one of RIGHTS): its score (legacy points
     and counted new ones, never pending ones) at the tier's threshold. Staff are not exempt."""
     if right not in RIGHTS:
         raise ValueError(right)
-    return tiers.has_right(score.score(conn, account_id), RIGHT_OF[right])
+    return tiers.has_right(score(conn, account_id), RIGHT_OF[right])
 
 
 def changed(conn, camera_id: str, account_id: str) -> bool:
@@ -101,19 +108,45 @@ def checked_name(text: str) -> str | None:
     return c.name if c.ok else None
 
 
-def names_held(conn) -> bool:
-    """The team's « noms » switch (site_thresholds names_held, on without its row)."""
-    row = conn.execute("SELECT value FROM site_thresholds WHERE key = 'names_held'").fetchone()
+def names_hold(conn) -> bool:
+    """The team's « noms » switch (site_thresholds names_hold, on without its row)."""
+    row = conn.execute("SELECT value FROM site_thresholds WHERE key = 'names_hold'").fetchone()
     return row is None or row[0] != 0
 
 
-def hold(conn, uid: str, camera_id: str, author_id: str | None, name: str, origin: str,
-         digest: str | None = None) -> None:  # fmt: skip
+# A held name (migration 029): a `name` row received undone, why `alert`, by no one, with
+# `payload.held` — not in force, in no history, earning nothing. The team keeps it (restored:
+# published, the camera bears it) or refuses it (an undo event of the team's: it stays
+# undone). Waiting: no event yet.
+HELD = "kind = 'name' AND payload ? 'held'"
+
+
+def held_state(conn, uid: str) -> str | None:
+    """A held name's state for its sender's resend: held (waiting), refused, or None (not a
+    held name, or kept: its status says it)."""
+    row = conn.execute(
+        f"SELECT status, EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid)"
+        f" FROM contributions c WHERE uuid = %s AND {HELD}", (uid,)).fetchone()  # fmt: skip
+    if row is None or row[0] != "undone":
+        return None
+    return "refused" if row[1] else "held"
+
+
+def hold_added_name(conn, add_uid: str, camera_id: str, author_id: str, name: str,
+                    build_id: str, day, x: float, y: float) -> str:  # fmt: skip
+    """The name written with an add, held beside it (the add is published with its drawn
+    name): a `name` row of its author's on the added camera, its add as target."""
+    uid = new_uuid()
     conn.execute(
-        "INSERT INTO name_holds (uuid, camera_id, author_id, name, origin, body_sha256)"
-        " VALUES (%s, %s, %s, %s, %s, %s)",
-        (uid, camera_id, author_id, name, origin, digest),
-    )
+        "INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day, answer,"
+        " target, geom, payload, body_sha256, osm_tags, status, undone_on, undone_why,"
+        " points) VALUES (%s, 'name', %s, %s, %s, %s, %s, %s,"
+        " ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s, %s, '{}', 'undone', current_date,"
+        " 'alert', 0)",
+        (uid, camera_id, build_id, author_id, day, name, add_uid, x, y,
+         json.dumps({"held": True, "name_alert": True, "origin": "add"}), "held:" + add_uid),
+    )  # fmt: skip
+    return uid
 
 
 def new_uuid() -> str:
@@ -198,7 +231,7 @@ def award(conn, row: dict) -> int:
     elif st is None:
         code = step = None
     else:
-        code = score.communes(conn, tabs, [cam]).get(cam)
+        code = scoring.communes(conn, tabs, [cam]).get(cam)
         step = step_of(tabs, st, code)
         line = LINE_OF.get(kind)
         real = answer not in NO_ANSWER and not (kind == "direction" and
@@ -249,7 +282,7 @@ def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) 
     }
 
 
-def pending_box(items: list[score.Earned], camera_id: str) -> dict | None:
+def pending_box(items: list[scoring.Earned], camera_id: str) -> dict | None:
     """« Après l'envoi »: the reader's points still pending on this camera, the day they
     count (the latest of her rows; None when one waits for a confirmation only), and the
     sends she may undo."""
@@ -272,7 +305,7 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     là ? » are worth now (to anyone not signed in; to the reader, 0 on a line she was already
     paid for), her rights here, and her pending points box."""
     tabs = gametables.get(conn)
-    code = score.communes(conn, tabs, [camera_id]).get(camera_id)
+    code = scoring.communes(conn, tabs, [camera_id]).get(camera_id)
     step = step_of(tabs, st, code)
     sheet = points.sheet_points(points.line_states(kind_of(st), known(st)), step or COMMON)
     out = {
@@ -286,8 +319,8 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         return out
     paid = paid_lines(conn, who.id, camera_id)
     out["points"] = {k: 0 if k in paid else v for k, v in sheet.items()}
-    items = score.earned(conn, date.today(), who.id)
-    out["rights"] = rights_of(conn, camera_id, who.id, st, score.total(items))
+    items = scoring.earned(conn, date.today(), who.id)
+    out["rights"] = rights_of(conn, camera_id, who.id, st, scoring.total(items))
     out["pending_points"] = pending_box(items, camera_id)
     return out
 
@@ -309,7 +342,7 @@ def sent_answer(conn, uid: str, who) -> dict:
     if row is None or row[1] is None:
         return {}
     cam, pts, g = row
-    items = score.earned(conn, date.today(), who.id)
+    items = scoring.earned(conn, date.today(), who.id)
     mine = next((e for e in items if e.uuid == uid), None)
     st = state.effective(conn, cam)
     return {"game": {
@@ -319,7 +352,7 @@ def sent_answer(conn, uid: str, who) -> dict:
         "counts_on": mine.day.isoformat() if mine and not mine.counted and mine.day else None,
         "camera": {"name": st["name"]["value"] if st else None,
                    "surveyed": {"n": st["surveyed"], "of": len(state.LINES)} if st else None},
-        "account": {"points": score.total(items),
+        "account": {"points": scoring.total(items),
                     "pending": sum(e.points for e in items if not e.counted)},
     }}  # fmt: skip
 
@@ -354,7 +387,7 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
     chosen = [c for c, add, _ in rows if which == "all" or add == (which == "created")]
     page = chosen[offset : offset + limit]
     states = state.effective_many(conn, page)
-    where = where if where is not None else score.communes(conn, tabs, page)
+    where = where if where is not None else scoring.communes(conn, tabs, page)
     items = []
     for cam in page:
         st = states.get(cam)
@@ -393,11 +426,11 @@ def places_of(tabs, where: dict, cameras: list[str]) -> tuple[list[dict], list[d
     return listed(units), listed(towns)
 
 
-def board_of(conn, tabs, account_id: str, today: date, items_all: list[score.Earned],
+def board_of(conn, tabs, account_id: str, today: date, items_all: list[scoring.Earned],
              names_ranked: dict[str, str]) -> dict:  # fmt: skip
     """The figures the dashboard and the profile share: points (counted in total and this
     month, pending), ranks (overall and this month), tier, badges."""
-    month = score.this_month(today)
+    month = scoring.this_month(today)
     mine = [e for e in items_all if e.account == account_id]
     totals: dict[str, int] = {}
     monthly: dict[str, int] = {}
@@ -408,25 +441,25 @@ def board_of(conn, tabs, account_id: str, today: date, items_all: list[score.Ear
                 monthly[e.account] = monthly.get(e.account, 0) + e.points
     sc = totals.get(account_id, 0)
     cams = {e.camera for e in mine}
-    where = score.communes(conn, tabs, cams)
+    where = scoring.communes(conn, tabs, cams)
     states = state.effective_many(conn, [e.camera for e in mine if e.counted])
-    counts, shapes = score.counters(conn, tabs, account_id, mine, where, states)
+    counts, shapes = scoring.counters(conn, tabs, account_id, mine, where, states)
     tier = tiers.tier_of(sc)
     return {
         "points": {"total": sc, "month": monthly.get(account_id, 0),
-                   "legacy": score.total([e for e in mine if e.legacy]),
+                   "legacy": scoring.total([e for e in mine if e.legacy]),
                    "pending": sum(e.points for e in mine if not e.counted)},
-        "rank": {"month": score.rank_of(account_id, monthly, names_ranked),
-                 "all": score.rank_of(account_id, totals, names_ranked), "period": month,
+        "rank": {"month": scoring.rank_of(account_id, monthly, names_ranked),
+                 "all": scoring.rank_of(account_id, totals, names_ranked), "period": month,
                  "listed": account_id in names_ranked},
         "tier": tier,
-        "badges": score.badge_board(counts, shapes),
+        "badges": scoring.badge_board(counts, shapes),
         "mine": mine,
         "where": where,
     }  # fmt: skip
 
 
-def pending_rows(conn, tabs, mine: list[score.Earned]) -> list[dict]:
+def pending_rows(conn, tabs, mine: list[scoring.Earned]) -> list[dict]:
     """The rows whose points are pending, newest first: the camera's name, the line, the
     points, the day it was published and the day it counts (None: a confirmation, or the
     team's decision, is waited for)."""
@@ -458,11 +491,6 @@ class SettingsIn(BaseModel):
     leaderboard: bool | None = None
 
 
-class NameDecisionIn(BaseModel):
-    uuid: str = Field(max_length=36)
-    decision: Literal["accept", "refuse"]
-
-
 def settings_of(conn, account_id: str) -> dict:
     pseudonym, public, signs, board = conn.execute(
         "SELECT pseudonym, public, history_pseudonym, leaderboard FROM accounts WHERE id = %s",
@@ -470,48 +498,6 @@ def settings_of(conn, account_id: str) -> dict:
     ).fetchone()
     return {"pseudonym": pseudonym, "public": public, "history_pseudonym": signs,
             "leaderboard": board}  # fmt: skip
-
-
-def decide_hold(conn, reviewer_id: str, uid: str, accept: bool) -> dict | None:
-    """A held name accepted (a published `name` row, its author's, with the hold's uuid: the
-    camera bears it at once) or refused; None when no name waits under that uuid."""
-    row = conn.execute(
-        "SELECT camera_id, author_id::text, name, received_on, body_sha256 FROM name_holds"
-        " WHERE uuid = %s AND decision IS NULL FOR UPDATE", (uid,)).fetchone()  # fmt: skip
-    if row is None:
-        return None
-    cam, author, name, received, digest = row
-    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (cam,))
-    conn.execute(
-        "UPDATE name_holds SET decision = %s, decided_on = current_date, decided_by_id = %s"
-        " WHERE uuid = %s", ("accepted" if accept else "refused", reviewer_id, uid))  # fmt: skip
-    if not accept:
-        return {"uuid": uid, "camera": cam, "decision": "refused"}
-    st = state.effective(conn, cam)
-    if st is None or st["removed"]:
-        return {"uuid": uid, "camera": cam, "decision": "accepted", "published": False}
-    x, y = st["lines"]["position"]["value"]
-    payload = {"held": True}
-    pts = award(conn, {"kind": "name", "camera_id": cam, "answer": name, "author_id": author,
-                       "state": st, "payload": payload})  # fmt: skip
-    # As the send would have been written (lacarte.api.app): the camera's OSM element and
-    # tags, or, for an added camera, its add as the target. Its send's digest (a rename):
-    # the same send again answers published, not a conflict.
-    conn.execute(
-        "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
-        " osm_timestamp, build_id, author_id, day, answer, target, geom, payload, body_sha256,"
-        " osm_tags, status, prior, points) SELECT %(u)s, 'name', %(c)s, c.osm_type, c.osm_id,"
-        " c.osm_version, c.osm_timestamp, (SELECT build_id FROM meta), %(a)s, %(d)s, %(n)s,"
-        " CASE WHEN c.osm_type IS NULL THEN (SELECT uuid FROM contributions"
-        " WHERE kind = 'add' AND camera_id = %(c)s) END,"
-        " ST_SetSRID(ST_MakePoint(%(x)s, %(y)s), 2154), %(p)s, %(s)s,"
-        " coalesce(c.tags, '{}'), 'published', %(prior)s, %(pts)s"
-        " FROM (SELECT 1) one LEFT JOIN cameras c ON c.camera_id = %(c)s",
-        {"u": uid, "c": cam, "a": author, "d": received, "n": name, "x": x, "y": y,
-         "p": json.dumps(payload), "s": digest or "held",
-         "prior": json.dumps(state.prior(st, "name")), "pts": pts},
-    )  # fmt: skip
-    return {"uuid": uid, "camera": cam, "decision": "accepted", "published": True}
 
 
 def install(api: ModuleType) -> None:
@@ -535,10 +521,10 @@ def install(api: ModuleType) -> None:
         today = date.today()
         with pool().connection() as conn:
             tabs = gametables.get(conn)
-            items = score.earned(conn, today)
-            b = board_of(conn, tabs, who.id, today, items, score.ranked_accounts(conn))
+            items = scoring.earned(conn, today)
+            b = board_of(conn, tabs, who.id, today, items, scoring.ranked_accounts(conn))
             inv = inventory(conn, tabs, who.id, which, *page(offset, limit))
-            where = score.communes(conn, tabs, inv["ids"])
+            where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
             pending = pending_rows(conn, tabs, b["mine"])
             since = conn.execute("SELECT to_char(created_month, 'YYYY-MM') FROM accounts"
@@ -569,17 +555,17 @@ def install(api: ModuleType) -> None:
         with pool().connection() as conn:
             row = conn.execute(
                 "SELECT a.id::text, a.pseudonym, to_char(a.created_month, 'YYYY-MM')"
-                f" FROM accounts a WHERE lower(a.pseudonym) = lower(%s) AND {score.PUBLIC}",
+                f" FROM accounts a WHERE lower(a.pseudonym) = lower(%s) AND {scoring.PUBLIC}",
                 (pseudonym,),
             ).fetchone()
             if row is None:
                 api.fail(404, "unknown_profile")
             account, name, since = row
             tabs = gametables.get(conn)
-            items = score.earned(conn, today)
-            b = board_of(conn, tabs, account, today, items, score.ranked_accounts(conn))
+            items = scoring.earned(conn, today)
+            b = board_of(conn, tabs, account, today, items, scoring.ranked_accounts(conn))
             inv = inventory(conn, tabs, account, which, *page(offset, limit))
-            where = score.communes(conn, tabs, inv["ids"])
+            where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
         inv.pop("ids")
         earned_badges = {f: v["level"] for f, v in b["badges"]["families"].items() if v["level"]}
@@ -605,17 +591,17 @@ def install(api: ModuleType) -> None:
         everywhere: rank, pseudonym, its main town, cameras, towns, points. The caller's own
         row (and rank, as if she were listed) even below the page, to her only. Anyone."""
         today = date.today()
-        month = score.this_month(today) if period == "month" else None
+        month = scoring.this_month(today) if period == "month" else None
         with pool().connection() as conn:
             tabs = gametables.get(conn)
-            names_ranked = score.ranked_accounts(conn)
-            items = score.earned(conn, today)
+            names_ranked = scoring.ranked_accounts(conn)
+            items = scoring.earned(conn, today)
             keep = set(names_ranked) | ({who.id} if who else set())
             items = [e for e in items if e.account in keep]
-            where = score.communes(conn, tabs, {e.camera for e in items if e.counted})
-            per = score.lines(items, tabs, where, month, area)
+            where = scoring.communes(conn, tabs, {e.camera for e in items if e.counted})
+            per = scoring.lines(items, tabs, where, month, area)
         pts = {a: ln.points for a, ln in per.items()}
-        ranked = score.ranking(pts, names_ranked)
+        ranked = scoring.ranking(pts, names_ranked)
 
         def line(rank, account, p):
             ln = per[account]
@@ -629,10 +615,10 @@ def install(api: ModuleType) -> None:
         rows = [line(*t) for t in ranked[o : o + n]]
         me = None
         if who is not None and who.id in per:
-            me = {**line(score.rank_of(who.id, pts, names_ranked), who.id, pts[who.id]),
+            me = {**line(scoring.rank_of(who.id, pts, names_ranked), who.id, pts[who.id]),
                   "listed": who.id in names_ranked}  # fmt: skip
         return JSONResponse({
-            "period": period, "month": score.this_month(today), "area": area,
+            "period": period, "month": scoring.this_month(today), "area": area,
             "total": len(ranked), "offset": o, "limit": n, "rows": rows, "me": me,
         }, headers={"Cache-Control": "no-store"})  # fmt: skip
 
@@ -665,30 +651,3 @@ def install(api: ModuleType) -> None:
                 if value is not None:
                     conn.execute(f"UPDATE accounts SET {key} = %s WHERE id = %s", (value, who.id))
             return settings_of(conn, who.id)
-
-    @r.get("/api/review/suivi/names")
-    def team_names(who: Annotated[object, Depends(api.staff)]):
-        """The names held for the team (« nom retenu »), oldest first: the camera, the name,
-        at creation or a rename, the day, its author's pseudonym."""
-        with pool().connection() as conn:
-            rows = conn.execute(
-                "SELECT h.uuid::text, h.camera_id, h.name, h.origin, h.received_on::text,"
-                " a.pseudonym FROM name_holds h LEFT JOIN accounts a ON a.id = h.author_id"
-                " WHERE h.decision IS NULL ORDER BY h.received_on, h.uuid"
-            ).fetchall()
-        keys = ("uuid", "camera", "name", "origin", "day", "author")
-        return {"names": [dict(zip(keys, r, strict=True)) for r in rows]}
-
-    @r.post("/api/review/suivi/name")
-    def team_name(body: NameDecisionIn, who: Annotated[object, Depends(api.staff)]):
-        """A held name accepted (the camera bears it at once, its author's rename) or
-        refused (the camera keeps its name). 409 not_held when none waits."""
-        uid = api.v4(body.uuid)
-        api.review_rate(who)
-        with pool().connection() as conn, conn.transaction():
-            done = decide_hold(conn, who.id, uid, body.decision == "accept")
-            if done is None:
-                api.fail(409, "not_held")
-            api.journal(conn, who, "publish" if body.decision == "accept" else "refuse",
-                        target=uid, detail={"what": "name", "camera": done["camera"]})  # fmt: skip
-        return done

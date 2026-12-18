@@ -268,11 +268,12 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   surveyed shape; never renamed by a correction) and the draw an add kept (`name_draw`);
   a written name is checked (422 `name_link`, `name_number`, `name_too_short`,
   `name_too_long`, `name_characters`). One that may be a person's waits for the team while
-  the « noms » switch is on (`site_thresholds.names_held`, 1): a rename answers `{status:
-  "held"}`, an add is published with its drawn name and `name_held: true`; switch off,
-  published with `payload.name_alert`. The team: `GET /api/review/suivi/names`, `POST
-  /api/review/suivi/name` {uuid, decision: accept | refuse} (an accepted name becomes its
-  author's published `name` row, 0 points).
+  the « noms » switch is on (`site_thresholds.names_hold`, 1): a `name` row received
+  undone, why `alert`, by no one, `payload.held`, no event, 0 points, in no history; a
+  rename answers `{status: "held"}` (a resend: `held`, `refused` or its status), an add is
+  published with its drawn name and `name_held: true`, the name held beside it (its add as
+  target). The team keeps it (restored: the camera bears it) or refuses it (an undo event
+  of the team's), from the team page. Switch off, published with `payload.name_alert`.
 - `POST /api/contributions` in `live` mode adds `game`: points, lines, rarity, pending,
   counts_on, the camera's name and « relevés », the account's counted and pending points.
   `GET /api/camera` adds rarity, commune, the points each line would earn the caller, her

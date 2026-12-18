@@ -1318,20 +1318,14 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
         if old is not None:
             if old[0] != who.id or old[1] != digest:
                 fail(409, "uuid_taken")
+            held = game.held_state(conn, uid)  # a rename the team holds (029), or refused
+            if held is not None:
+                return {"uuid": uid, "status": held, "new": False}
             out = {"uuid": uid, "status": old[2], "new": False}
             out.update(osm_outlook(conn, who.id, uid))
             if live_mode:
                 out.update(game.sent_answer(conn, uid, who))
             return out
-        held = conn.execute(
-            "SELECT author_id::text, body_sha256, decision FROM name_holds WHERE uuid = %s",
-            (uid,),
-        ).fetchone()
-        if held is not None:  # a rename the team holds (migration 029), or refused
-            if held[0] != who.id or held[1] != digest:
-                fail(409, "uuid_taken")
-            return {"uuid": uid, "status": "held" if held[2] is None else "refused",
-                    "new": False}  # fmt: skip
         rules = participation.rules()
         if not limits.allow(who.id, "write", rules["limits"]["writes_per_minute"]):
             fail(429, "rate")
@@ -1451,19 +1445,19 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
         if live_mode:
             lifecycle.gate(conn, who.id, body.kind, camera_id)
             lifecycle.brake(conn, who.id)
-            # A name that may be a person's waits for the team when its « noms » switch is
-            # on (migration 029): a rename is held instead of published; an add is
-            # published with its drawn name, the written one held beside it.
-            if payload.get("name_alert") and game.names_held(conn):
-                if kind == "name":
-                    game.hold(conn, uid, camera_id, who.id, answer, "rename", digest)
-                    return {"uuid": uid, "status": "held", "new": True}
-                held_name = payload.pop("name")
-                payload.pop("name_alert")
             status = lifecycle.receipt(kind, answer)
+            # A name that may be a person's waits for the team when its « noms » switch is
+            # on (migration 029): a rename is received held (undone, why alert, by no one);
+            # an add is published with its drawn name, the written one held beside it.
+            if payload.get("name_alert") and game.names_hold(conn):
+                if kind == "name":
+                    status, payload["held"] = "undone", True
+                else:
+                    held_name = payload.pop("name")
+                    payload.pop("name_alert")
             before = state.effective(conn, camera_id) if kind != "add" else None
             prior = state.prior(before, kind)
-            points = game.award(conn, {
+            points = 0 if status == "undone" else game.award(conn, {
                 "uuid": uid, "kind": kind, "camera_id": camera_id, "answer": answer,
                 "status": status, "author_id": who.id, "on_site": body.on_site,
                 "prior": prior, "request": payload.get("request"), "state": before,
@@ -1473,19 +1467,23 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
             " osm_timestamp, build_id, author_id, day, on_site, answer, target, geom,"
             " payload, body_sha256, direction_deg, operator_name, osm_tags, batch,"
-            " operator_proposed, sync_chosen, dome_count, status, prior, points) VALUES (%s,"
-            " %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " operator_proposed, sync_chosen, dome_count, status, prior, points, undone_on,"
+            " undone_why) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
             " ST_SetSRID(ST_MakePoint(%s, %s), 2154), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
-            " %s, %s)",
+            " %s, %s, CASE WHEN %s = 'undone' THEN current_date END,"
+            " CASE WHEN %s = 'undone' THEN 'alert' END)",
             (uid, kind, camera_id, cam.osm_type, cam.osm_id, cam.osm_version,
              cam.osm_timestamp, body.build_id, who.id, body.day, body.on_site,
              answer, target, x, y, json.dumps(payload), digest, direction_deg, operator_name,
              json.dumps(tags), batch, proposed, sync_chosen(conn, who.id),
              getattr(body, "dome_count", None), status,
-             None if prior is None else json.dumps(prior), points),
+             None if prior is None else json.dumps(prior), points, status, status),
         )  # fmt: skip
+        if status == "undone":
+            return {"uuid": uid, "status": "held", "new": True}
         if held_name is not None:
-            game.hold(conn, game.new_uuid(), camera_id, who.id, held_name, "add")
+            game.hold_added_name(conn, uid, camera_id, who.id, held_name, body.build_id,
+                                 body.day, x, y)  # fmt: skip
         if status == "published" and kind in state.GEOMETRY_KINDS:
             state.store_field(conn, camera_id)
         recompute(conn, camera_id)

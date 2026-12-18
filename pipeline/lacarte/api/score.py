@@ -44,26 +44,32 @@ def pending_days() -> int:
 ROWS_SQL = """
 SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
        c.published_on, c.points, c.payload->'game',
-       (SELECT min(o.published_on) FROM contributions o
-        WHERE o.camera_id = c.camera_id AND o.status = 'published'
-          AND o.published_on >= c.published_on
-          AND o.author_id IS DISTINCT FROM c.author_id
-          AND ((o.kind = 'verify' AND o.answer = 'present')
-               OR (o.kind = c.kind AND c.kind IN ('shape', 'operator', 'height', 'tilt',
-                                                  'direction')
-                   AND o.answer IS NOT DISTINCT FROM c.answer
-                   AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg))),
+       least(
+        (SELECT min(o.published_on) FROM contributions o
+         WHERE o.camera_id = c.camera_id AND o.kind = 'verify' AND o.status = 'published'
+           AND o.published_on >= c.published_on AND o.answer = 'present'
+           AND o.author_id IS DISTINCT FROM c.author_id),
+        (SELECT min(o.published_on) FROM contributions o
+         WHERE c.kind IN ('shape', 'operator', 'height', 'tilt', 'direction')
+           AND o.camera_id = c.camera_id AND o.kind = c.kind AND o.status = 'published'
+           AND o.published_on >= c.published_on
+           AND o.author_id IS DISTINCT FROM c.author_id
+           AND o.answer IS NOT DISTINCT FROM c.answer
+           AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg)),
        EXISTS (SELECT FROM contributions o
-        WHERE o.camera_id = c.camera_id AND o.author_id IS DISTINCT FROM c.author_id
-          AND ((o.status = 'published' AND o.published_seq > c.published_seq
-                AND o.published_on <= c.published_on + %(days)s
-                AND o.kind = (CASE c.kind WHEN 'add' THEN 'move' ELSE c.kind END)
-                AND o.kind IN ('move', 'shape', 'operator', 'height', 'tilt', 'direction')
-                AND coalesce(o.answer, '') NOT IN ('unknown', 'not_visible')
-                AND (o.kind = 'move' OR (o.answer, o.direction_deg)
-                                        IS DISTINCT FROM (c.answer, c.direction_deg)))
-               OR (o.status = 'pending' AND o.kind = 'verify' AND o.answer = 'not_found'
-                   AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))))
+        WHERE o.camera_id = c.camera_id AND o.status = 'published'
+          AND o.published_on BETWEEN c.published_on AND c.published_on + %(days)s
+          AND o.published_seq > c.published_seq
+          AND o.author_id IS DISTINCT FROM c.author_id
+          AND o.kind = (CASE c.kind WHEN 'add' THEN 'move' ELSE c.kind END)
+          AND o.kind IN ('move', 'shape', 'operator', 'height', 'tilt', 'direction')
+          AND coalesce(o.answer, '') NOT IN ('unknown', 'not_visible')
+          AND (o.kind = 'move' OR (o.answer, o.direction_deg)
+                                  IS DISTINCT FROM (c.answer, c.direction_deg)))
+       OR EXISTS (SELECT FROM contributions o
+        WHERE o.camera_id = c.camera_id AND o.status = 'pending' AND o.kind = 'verify'
+          AND o.answer = 'not_found' AND o.author_id IS DISTINCT FROM c.author_id
+          AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))
 FROM contributions c
 WHERE c.points > 0 AND c.author_id IS NOT NULL AND c.status IN ('published', 'pending') {f}
 """
@@ -144,8 +150,31 @@ def legacy_earned(conn, account: str | None = None) -> list[Earned]:
     return out
 
 
+# What everyone's earned items depend on, read in one cheap pass: a new publication, an undo
+# or « rétablir » (an event), a deletion signal received or decided, a decision, an account
+# deleted (its rows without author) change it. Everyone's items are kept for the last one
+# (per process), so the leaderboard, the dashboards and the profiles read them once per
+# change, not once per request.
+FINGERPRINT_SQL = (
+    "SELECT max(published_seq), count(*), count(author_id),"
+    " count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'undone'),"
+    " count(*) FILTER (WHERE status IN ('validated', 'applied', 'superseded')),"
+    " max(decision_seq), sum(published_on - DATE '2000-01-01'),"
+    " sum(received_on - DATE '2000-01-01'), (SELECT max(seq) FROM contribution_events)"
+    " FROM contributions"
+)
+_everyone: list = [None]  # (key, items), replaced whole
+
+
 def earned(conn, today: date, account: str | None = None) -> list[Earned]:
-    return [*legacy_earned(conn, account), *new_rows(conn, today, account)]
+    if account is not None:
+        return [*legacy_earned(conn, account), *new_rows(conn, today, account)]
+    key = (today, pending_days(), *conn.execute(FINGERPRINT_SQL).fetchone())
+    cached = _everyone[0]
+    if cached is None or cached[0] != key:
+        cached = (key, [*legacy_earned(conn), *new_rows(conn, today)])
+        _everyone[0] = cached
+    return list(cached[1])
 
 
 def this_month(today: date) -> str:
