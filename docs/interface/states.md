@@ -142,7 +142,11 @@ six punk row states (`chip-answer`, `chip-contribution`, `chip-wrap`, `chip-osm`
 further notice).
 `shots-states.mjs` checks this table against the rows below. The settings screens, which
 no code produces yet, are in 1.8.
-The « go » of /revue (2026-10-17) adds `review-journal-filtered` and `review-stats-figures` to /revue (improvised, reachable, captured; `bench/shots-revue-journal-stats.mjs` captures both views at the boards' sizes) and changes `review-journal` (an activity feed), `review-stats` and `review-stats-empty` (S6's spans): their API answers mocked by the page until S6 is integrated.
+The suivi (2026-12-18, boards V-Suivi-*) replaces /revue's views: the `review-*` rows below
+are the old /revue's, kept until the catalogue (`bench/states/catalogue.mjs`) captures the
+suivi's tabs; `bench/smoke-suivi.mjs` draws each tab in both modes and sizes meanwhile
+(participation.md « Suivi: the page »). /revue's statistics, withdrawals and camera view left
+the page (their API routes stay).
 The fixes of 2026-10-15 add 2 states, improvised, reachable, not captured by this script:
 `map-roads-lifted` to the map (`bench/shots-roads.mjs`, on an IDF build); then `map-water-over`
 (`bench/shots-water.mjs`, on an IDF build).

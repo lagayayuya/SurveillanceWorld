@@ -52,52 +52,15 @@ Journeys (« Toujours là ? », add, « Modifier »), the send queue and the rev
   matched by uuid in GET /api/osm/sync's history, asked when « Vos contributions » opens
   (never when a sheet opens) and kept for the page; one sent since, from its send's answer
   (`osm: "will_publish"`): « partira après relecture » (`mine-sync`).
-- `/revue`, reviewers and administrators only, by its own entry (lot 2 « Administrer »,
-  1.7: anyone else reads « Connexion à la revue » and its form); redesigned by lots 1
-  « Modérer », 2 « Administrer » and 4 « Statistiques » (2026-10-16, plan-revue, boards P1
-  to P6; no mockup):
-  views at their own addresses, each with one h1 focused when it opens, the browser's back
-  button between them, phone first; tabs by role (GET /api/review/me: a reviewer « File »;
-  an administrator « File · Comptes · Retraits · Réglages · Statistiques · Journal », on a
-  phone a row of their own, scrolling sideways).
-  « Statistiques » (lot 4, board P6, `review/stats.ts`, GET /api/review/stats): one block
-  per question (« Le site est-il utilisé ? », « La file grossit-elle ? », « Qui contribue ? »,
-  « Quelle part part sur OSM ? », « Retraits »), its sentence first, a one-line ink chart
-  where a curve helps (map loads a day, sends waiting each day), « Voir les chiffres » (its
-  tables), and under the API's threshold only « Pas encore assez de données (n = …) »;
-  publishing not offered, « Publication non ouverte. » whatever the count.
-  The site's counters (`hit.ts`): the map page sends POST /api/hit
+- `/revue`, reviewers and administrators only, by its own entry (POST /api/review/session;
+  anyone else reads its sign-in): the suivi since 2026-12-18 (« Suivi: the page » below,
+  boards V-Suivi-*). The old views (« File », a camera, « Statistiques », « Retraits »,
+  « Comptes », « Réglages », « Journal »; lots 1, 2 and 4 of 2026-10-16) left with it.
+- The site's counters (`hit.ts`): the map page sends POST /api/hit
   {"event":"map"} once it is shown (at once, at its first visibilitychange to visible, after
   a prerender's activation; never for a page never shown), the punk welcome
   {"event":"welcome"} each time it shows; nothing under navigator.webdriver, no cookie
   (credentials omitted), nothing stored on the device, fire and forget.
-  « File » (`review/queue.ts`, GET /api/review/queue): « N en attente · la plus ancienne :
-  D jours », the filters À traiter (default: confirmed on site first, then the oldest) /
-  Conflits / Noms / OSM / Tout with their counts (« OSM », `?file=osm`, the OSM
-  synchronisation: the cameras with a publication in conflict or uncertain, their rows
-  tagged « conflit OSM » / « envoi OSM incertain » on 26a's yellow; `review-queue-osm`), a search (street, commune, pseudonym, id),
-  both in the address (`?file=conflicts&q=…`; the map's `?status=conflict` and
-  `&kind=add` open « Conflits »); one row per camera, a link: its label (kind, operator,
-  street and commune; never an id), what waits in one line, its signals, age, author and
-  record (the CSV left for the administrator's « Réglages » in lot 2).
-  A camera (`review/camera.ts`, `?camera=<id>`, the queue's filter kept; GET
-  /api/review/camera): « ‹ File » and its label as h1, the small map (`review/map.ts`,
-  its legend naming shapes), the signals, the author's record, and the oldest waiting send
-  to decide — a « Modifier » send, an add with its author's answers, or one contribution —
-  as a « Sur la carte | Proposé » table of the fields it touches (with where « sur la
-  carte » comes from), its notes (neighbours, no effect, a conflict's reason), the
-  operator name's choice, its destination; the other waiting sends listed, decided one by
-  one after it. A bar fixed at the bottom decides in one tap (Rejeter · Valider; « Valider
-  ce qui est fait sur place (N) » only when it does more than Valider); after a decision
-  taken from `pending`, « Validée. » / « Rejetée. » with « Annuler (8 s) » (POST
-  /api/review/undo), read aloud and reached by Tab; then the camera's next send, else the
-  queue's next camera in the order it was shown, else « File » with « File vide » (« Fin de
-  la liste. » under a search or a filter other than « À traiter »). An error
-  is said above the bar and aloud, never a greyed button. « Détails »: the id with
-  « Copier », OpenStreetMap's version, history and tags, the decisions with « Changer la
-  décision » (two steps), the withdrawn ones. The statistics, the histograms, the
-  gesture's duration, « Retirées » and « Ajouts » are gone (the statistics come back for
-  the admin in lot 4).
 - « Me localiser »: off, « Localisation… » (from the tap to the first position, `aria-busy`; a tap cancels), « Suivi », « Recentrer », « Position indisponible » (2026-10-02), « Pas de position : réessayez » (no position 15 s after permission, 4 s, then off). The first position known moves the map in a 400 ms ease (a jump when it is out of view or under reduced motion), a coarse one first then the precise one; later positions move it only beyond max(5 m, half the accuracy radius) (lot M, 2026-10-17). Any gesture on the map (a drag, a pinch, the wheel, the keyboard, the zoom buttons, a tap) leaves « Suivi » for « Recentrer »: no position moves the map after it (lot U, 2026-10-18; `locate.ts` movestart and wheel).
 - Punk, signed in (lot « comptes », board 26a; 2026-10-10: the account's screen is the
   leaderboard and only it — 25b's profile is not shipped, one's contributions stay in each
@@ -164,8 +127,8 @@ the tiles' meta.json does not carry it). The interface above still runs on it.
 
 ### Suivi: the team page's API (2026-12-17, migration 030)
 
-The API only (`lacarte.api.suivi`); the page that replaces /revue comes next, at the same
-address and behind the same protection. Every route under `/api/review/suivi/`, a privileged
+The API (`lacarte.api.suivi`), read by the page below, at /revue, behind the same
+protection. Every route under `/api/review/suivi/`, a privileged
 session (as /revue's). Days only, never a time of day; a test account's rows out of the
 figures.
 
@@ -245,6 +208,37 @@ figures.
   nothing is sent; `GET digest` is what it would say, `quiet` when nothing waits), the
   thresholds within their bounds (422 `bounds`: burst and brake 1–1000, disagreement 2–50,
   duplicate 1–100 m), « noms » (`names_hold`, 0 or 1).
+
+### Suivi: the page (2026-12-18, boards V-Suivi-*)
+
+/revue is the suivi (`web/src/review/main.ts`, `web/src/go/suivi/`): Surveillance Go's
+tokens (`data-ui="go"`), the boards' markup through the template engine, every string in
+`fr.json` (`go.suivi.*`). Its sign-in (C-Connexion's vocabulary) opens only a reviewer's or an
+administrator's session; a contributor signed in on the map is told so.
+
+- The head: « Suivi », « équipe · vous êtes {role} · au jour près, jamais l'heure », the
+  morning e-mail (an administrator's: what it would say, as a section under the tabs; it is
+  never sent) and « se déconnecter »; four figures from `GET summary`; the tabs (a reviewer's
+  two, an administrator's four; « registre » fifth in a build with the index).
+- « à regarder » (`GET watch`): one row per item (rafale, suppression, désaccord, doublon,
+  nom retenu, and « ancienne file » for what waits from before the suivi), its gestures in
+  the row, its detail beside the list (on a phone under it): figures, rows, the gestures in
+  words, « sur la carte → » for a small map of its cameras (`GET map`).
+- journal (`GET journal`): filters, 7 or 30 days, a line per group, change or team gesture;
+  « défaire », « tout défaire », « rétablir » where the API allows them; « les N autres → ».
+- comptes (`GET accounts`, `GET account`): search, the active accounts, a sheet with its
+  figures and gestures (its cameras on the map, role, limit or block, undo all, delete).
+- réglages (`GET`/`POST settings`): the switches as oui/non, the thresholds as fields.
+- After every gesture the lists and the head are read again; a gesture the API refuses is
+  said in the status line under the tabs, in the catalogue's words; a destructive one asks
+  the password again (403 `reauth`: the dialog, then the gesture once more).
+- What left the page with the old /revue: statistics, withdrawals (hidden cameras), the CSV
+  export and the camera view; their API routes stay. The old queue's waiting sends are
+  « ancienne file » rows (accepter, refuser).
+- The register's reports (`review/registre.ts`) stay as the fifth tab in a build with the
+  index, in their punk skin inside their container (`.review-punk[data-ui="punk"]`,
+  `review/review.css` restates the punk tokens it reads, light and dark).
+- Bench: `web/bench/smoke-suivi.mjs` (the gate's step « suivi »), on the API run live.
 
 ### Surveillance Go: the game (2026-12-18, migration 029)
 
@@ -342,45 +336,24 @@ screen in the punk tokens.
 | No pending add's sheet | « Caméra proposée » lists the answers its field is computed from, « pas de réponse » where none; the field outlined in the ink, dashed | DECISIONS 2026-10-08 « … a pending add draws on the map the field computed from its proposed answers and its sheet lists those answers » |
 | « Rechercher un exploitant » in « Modifier » 14 px (20a) | 14 px, 16 px on a phone | an iPhone zooms the whole page on a focused field whose text is under 16 px (WebKit, `WKWebViewIOS.mm` `_zoomToFocusRect`: scale = 16 / the field's font size, on a phone only) and does not zoom back out when it is let go: the page stayed zoomed, the controls off the screen (the author's report of 2026-10-23, « Zoom bloqué ») |
 
-### /revue (lot 3.5)
+### Suivi (boards V-Suivi-*)
 
-No mockup draws /revue: lots 1 « Modérer », 2 « Administrer » and 4 « Statistiques »
-(2026-10-16) are a drawing of their own (dessin propre, plan-revue), on its boards P1 to P6 (kept outside the repository), which give the direction, not the pixels. The rows below are where the code
-leaves the boards.
+Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes,reglages}.
 
-| Mockup | Code | Reason |
+| Board | Code | Reason |
 |---|---|---|
-| P1: the phone's tabs end on a « ☰ » | no menu: a reviewer has one tab, « File »; an administrator's six tabs take a row of their own under « Revue » and who is in, 44 px high, scrolling sideways when they do not fit (at 390 px the row scrolls: lot 4 added « Statistiques »), the current one brought in sight | the contract of lot 2 (« tabs scroll horizontally (or a menu) »): every view one tap away, nothing hidden behind a menu |
-| P1: « Tube », « Dôme » as the label's kind | the served build's words, short: « Fixe », « Dôme », « Multi-boules », « Motorisée », « Panoramique », « Lecteur de plaques », « Sonnette », « Caméra » for an unknown kind | data: the label reads the build's kind (`fixed`), not the contributor's shape (« Tube » is one of its answers) |
-| P1: « marie_k · 1re contribution » | « marie_k · aucune contribution décidée » | data: the queue counts the author's accepted and refused contributions, not the pending ones: « 1re » could be false |
-| P2: « Rond rose : position proposée · éventail : champ proposé · losange : caméra existante à 7 m » | the shapes only (« rond plein », « rond cerclé », « contour pointillé », « zone pleine », « losange », « carré »), and only those drawn | RGAA 3.1 / WCAG 1.4.1 (no information by colour alone; the plan's §7) |
-| P2: « À 7 m : n10772052370 (Dôme, OSM) — doublon possible. » | « À 7 m : Dôme, déjà sur la carte — doublon possible. »; the id only under « Détails » | the contract of lot 1 (no raw id in titles or rows; the id under « Détails » with a copy button) |
-| P2: the bar Rejeter · Valider (and « Masquer la caméra… » on a wide screen) | Rejeter · Valider; « Valider ce qui est fait sur place (N) » above them only when it does more than Valider; « Fiche suivante » when nothing waits; « Masquer cette caméra » (an administrator's) in a block « Retrait » under « Détails », two taps, in both widths | a third button doing what Valider does, on a 390 px bar, said nothing more; hiding is rare and not a decision on the send: kept off the decision bar, where a slip would hide a camera (DECISIONS 2026-10-13, retraits on request) |
-| P2: one table for the camera | one table for the oldest waiting send; the camera's other waiting sends listed under it, decided one by one | data: two accounts may propose different values for one field; one decision per send (DECISIONS 2026-10-08) |
-| P2: « Validée. » and « ANNULER (8 S) » with a fixed « 8 s » | the seconds left, counting down; the time stops while the pointer or the focus is on the toast | WCAG 2.2.1 (timing adjustable: a keyboard or screen reader user reaching « Annuler ») |
-| P5: « Caméras masquées » and « Réglages » side by side under the tab « Retraits » | two views, two tabs (« Retraits »: « Caméras masquées »; « Réglages »), each its own h1 and address | the contract's nav (Retraits and Réglages are two tabs); one h1 per view (plan-revue §7) |
-| P5 (phone), P4 (phone): the head « Revue » and the current tab only, no pseudonym nor « Se déconnecter » | the head « Revue », who is in and « Se déconnecter »; the six tabs on a row under it | the contract of lot 1 (who is signed in and « Se déconnecter » in the head); every tab one tap away |
-| P4: « Admin » | « Administrateur » | the role's word everywhere (the account sheet, the role's choice, the journal) |
-| P4 (wide): an « État » column (« actif ») in « Équipe » | the state as a tag beside the pseudonym, in both tables, only when it is not « actif » (« désactivé », « jamais activé »; « test », « vous ») | one rule for both tables at 390 px, where a fifth column does not fit; « actif » says nothing |
-| P4: « Contributeurs récents » without column heads (« 3 acceptées », « 9 refusées » in red) | a table with its heads (Pseudonyme, Dernière, Acceptées, En attente, Refusées), the numbers in columns, a refused count above 0 in the error colour and bold | WCAG 1.3.1 (a table's cells named by `th scope`; plan-revue §7); the words are in the heads, the colour only repeats them (1.4.1) |
-| P3: « Compte »: Rôle…, Désactiver, Couper l'accès, Exporter ses données, Supprimer… | the same and « Réinitialiser le mot de passe »; on one's own sheet or the last administrator's, only what the API allows (Couper l'accès, Exporter ses données) with the reason in a line | the contract of lot 2 (reset shown once); the API's refusals (self, last_admin) said before a tap rather than after |
-| P3: « Chaque action redemande votre mot de passe (10 min) et entre au journal. » | « Chaque action demande votre mot de passe s'il n'a pas été donné depuis 10 minutes, et entre au journal. » | data: the password given is valid 10 minutes (review.reauth_minutes); it is not asked again within them |
-| P3: « Désactive le compte, coupe ses sessions, rejette ses 14 envois en attente. Réversible décision par décision. » | the same, « (« Changer la décision » sur la fiche de chaque caméra). Entre au journal. » | the contract of lot 2 (every destructive action says it enters the journal); how to reverse it named |
-| P3: no list of the account's contributions | « Ses N dernières contributions » (closed), each a link to its camera's view | plan-revue §4 P3 (« contributions par statut (liens vers les fiches caméra) ») |
-| P3: « Rôle… » opens nothing drawn | a group of three radios under the buttons (the current role checked), Annuler · Changer le rôle | no board: the native control that names the roles |
-| P5: a switch, dark track and pink square, nothing written | the same, « Oui » / « Non » written on it (role switch) | WCAG 1.4.1: the state said in words, not by the square's side and colour alone |
-| P5: the hidden list Caméra · Depuis · Sur la carte | the same, the camera's label under its id while the database knows it, and « Démasquer » on each line; what a typed id is, said under the field | the contract of lot 2 (« preview of what it is », démasquer) |
-| No board for the password asked again | a modal dialog « Confirmez avec votre mot de passe » on the page's tokens, the rest inert, Annuler · Confirmer (pink) | the contract of lot 2 and plan-revue §5 (reauth, 10 minutes); a native `<dialog>` keeps the focus inside and gives it back |
-| P6: « 17 comptes actifs en octobre » | « 17 comptes actifs ces 30 derniers jours » | data: the API's count (and its threshold, rules/stats.yaml `contributors.window_days`) is over the last 30 days, not the calendar month; the months are in the table |
-| P6: « La file grossit-elle ? », a curve without a name | the curve is the sends waiting each day over 90 days (its text alternative says so); the weekly in and decided are the sentence (this week) and a table behind « Voir les chiffres », not a second line | the `dataviz` method: two series would need a categorical pair the theme's ink cannot give (ink fails its chroma check), and the board draws one line; one series in ink needs no legend |
-| P6: curves without scale | the scale's top and 0 at the chart's left, the first and last day under it, each point's value on hover (its title) | the `dataviz` method (ticks carry the values not labelled); the values for everyone are in the table (WCAG 1.1.1, the chart's text alternative names its range and last value) |
-| P6: the map loads' curve and its 7 days' average up to today | both on whole days: today's count, still running, is only in the table (« 16/10 (en cours) ») | data: a partial day drew a fall at the curve's end and lowered the average |
-| P6: « Voir les chiffres » under « Le site est-il utilisé ? » only, a link | « Voir les chiffres » under every block that has data, a disclosure (`<details>`) that opens its tables in place, 44 px high | plan-revue §6 bis (every curve its table, for screen readers) and the contract of lot 4 (« Voir les chiffres » per block); a link would leave the page |
-| P6: « joe 41 · lea.b 12 · marie_k 9 », plain text | the top 5, each pseudonym a link to its « Fiche utilisateur » (44 px), its accepted sends beside it, muted | the contract of lot 4 (« the top 5 linking to their account sheet ») |
-| P6: « Retraits », « 2 caméras masquées en octobre » | the same, « N masquées en tout » under it, the months behind « Voir les chiffres » | plan-revue §6 bis (« caméras masquées par mois »); this month alone said nothing of the others |
-| P6: « Quelle part part sur OSM ? » when publishing is not offered | « Publication non ouverte. » in its dashed box whatever the count, before « Pas encore assez de données » | data: nothing can leave while it is not offered; the box is the answer, a count would say there is too little yet |
-| P6: « Le site est-il utilisé ? », one curve of the map's loads | four blocks: « Les dernières 24 heures » (bars an hour, a tick on each for the same hour's mean over the 7 days before), « Les 30 derniers jours » and « Les semaines, sur 13 mois » (the map's loads; contributions solid and decisions dashed on one axis), « Inscriptions par mois » (bars); welcomes and sign-ins in each block's muted line and tables | the « go » of 17/10 (S6's spans); two series on one axis told by their mark and a legend, never by a colour (WCAG 1.4.1); the map's loads never on the sends' axis (one scale a chart) |
-| P6: nothing under the blocks | « On compte des visites et des connexions, jamais des personnes. » under the h1; « Les comptes de test n'entrent dans aucun chiffre. Heures et jours de Paris ; les heures sont gardées 7 jours… » under the blocks | the « go » of 17/10 (the screen says it counts visits and sign-ins, never people), plan-revue §6 bis (test accounts left out) |
-| P6 (phone): the head « Revue » and the current tab only | the head, who is in and « Se déconnecter », the six tabs on a row that scrolls | lot 2's rule (every view one tap away), as P4 and P5 |
-| No board for « Journal » | the queue's head; the type's chips (Tout · Contributions · Décisions · Administration, the queue's) and Personne with « Filtrer »; a feed, one line per entry « 17/10 · ana · a proposé un déplacement de 7 m · Fixe · Avenue de l'Arche, Courbevoie », the camera's id at its end as a link; « Plus » | the « go » of 17/10 (an activity feed; « Plus aucun identifiant brut comme texte principal de « Sur quoi » ») over plan-revue §4's table |
-| No board for the sign-in | « Connexion à la revue », a line saying who may enter, the form (Identifiant, Mot de passe, Entrer), « Retour à la carte » | lot 1's sign-in, its words changed for the privileged entry (lot 2) |
+| « vous êtes administratrice », « contributrice » | inclusive words: « administrateur·rice », « relecteur·rice », « contributeur·rice » | data: the API knows no gender |
+| « un compte créé ce matin » | « créé aujourd'hui », « hier », « il y a N jours » | the page's rule (« au jour près, jamais l'heure ») and the API's days |
+| the top bar: search, filtres, ?, theme, account | the brand (to the map) and the theme only; « se déconnecter » beside « l'e-mail du matin » | the map's tools have no use here; a phone's bar has no room for the sign-out |
+| the logo L3 | the site's favicon until the logo's files ship with the shell | the logo's assets are the shell's |
+| the alerts' values in a box | the same box, a number field | the thresholds are settings to change |
+| « limiter ce compte à 10 par jour » | N is the burst threshold (`burst_per_day`) | data: the API serves no proposed limit |
+| the phone boards cut long lines (« au jour prè… ») | the lines wrap | WCAG 1.4.10 (reflow): nothing hidden |
+| fields at 13 px | 16 px on a phone | an iPhone zooms the page on a smaller field |
+| no line for what a gesture did | a status line under the tabs, read aloud | WCAG 4.1.3 (status messages) |
+| the morning e-mail as a link | a section under the tabs, « fermer » | no board for its content; nothing is sent |
+| the five types | a sixth, « ancienne file » (accepter, refuser) | data: sends waiting from before the suivi |
+| details for rafale and suppression | a detail for each type, in the same grammar | no board for the others |
+| a row's title | a button holding the row's words | the keyboard opens the detail |
+| no map in the detail | « sur la carte → » opens a small map in the detail | the brief: the small map of the old /revue, reused |
+| the nav's label « Sections de la fiche » | kept as drawn (a sheet's word on a page) | board text kept; to decide |

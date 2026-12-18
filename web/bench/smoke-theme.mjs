@@ -502,7 +502,8 @@ try {
     await page.emulateMedia({ colorScheme: "dark" });
     // The page reloads: read it once the new document has its tokens.
     let bg = "";
-    for (let i = 0; i < 30 && bg !== "#1c1a1f"; i++) {
+    // The suivi wears Surveillance Go: its dark page is go's.
+    for (let i = 0; i < 30 && bg !== "#050506"; i++) {
       await page.waitForTimeout(500);
       bg = await page
         .evaluate(() =>
@@ -513,7 +514,7 @@ try {
         .catch(() => "");
     }
     const followed = bg !== "";
-    check("/revue: dark mid-session, its tokens too", followed && bg === "#1c1a1f", bg);
+    check("/revue: dark mid-session, its tokens too", followed && bg === "#050506", bg);
     await context.close();
   }
 
