@@ -73,6 +73,18 @@ const FROZEN_TILT = [
   { kind: "height", answer: "first" },
   { kind: "tilt", answer: "slight", aim_height: "first" },
 ].map((b) => ({ camera: "n1", build_id: "B", day: "DAY", on_site: null, batch: "BATCH", ...b }));
+// FROZEN.listed and FROZEN.multidome: a listed name with its class; « Multi-boules » and 3.
+const FROZEN_LISTED = [
+  { kind: "operator", answer: "business", operator_name: "Exemple Sécurité" },
+].map((b) => ({ camera: "n1", build_id: "B", day: "DAY", on_site: null, batch: "BATCH", ...b }));
+const FROZEN_MULTIDOME = [{ kind: "shape", answer: "multidome", dome_count: 3 }].map((b) => ({
+  camera: "n1",
+  build_id: "B",
+  day: "DAY",
+  on_site: null,
+  batch: "BATCH",
+  ...b,
+}));
 const normal = (b) => {
   const { uuid: _, ...rest } = b;
   return { ...rest, camera: "n1", build_id: "B", day: "DAY", on_site: null, batch: "BATCH" };
@@ -111,7 +123,7 @@ async function visit(url, { camera = answer() } = {}) {
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON();
       posts.push({ path: u.pathname, body });
-      const line = body.kind === "tilt" ? "tilt" : "height";
+      const line = { tilt: "tilt", shape: "shape", operator: "owner" }[body.kind] ?? "height";
       return json(200, {
         uuid: body.uuid,
         status: "published",
@@ -331,7 +343,7 @@ try {
       move: { allowed: false, missing: 120, own: false },
       request_removal: { allowed: false, missing: 300 },
     };
-    const { context, page, errors } = await visit(`${APP}?cam=${CAM}${AT}`, {
+    const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
       camera: answer({ rights }),
     });
     check(
@@ -356,21 +368,23 @@ try {
       check("a phone: the name's field 16 px at least", size >= 16, `${size}`);
     await page.waitForSelector(hook("modifier.name"), { timeout: 5000 }).catch(() => {});
     await tap(page, hook("modifier.operator"));
-    await page.keyboard.type("essai");
+    await page.keyboard.type("exemple");
     await settle(page);
     const names = await page
       .locator(hook("modifier.name"))
       .evaluateAll((bs) => bs.map((b) => b.dataset.name));
-    check("the name's search finds a listed name", names.join() === "Régie Essai", names.join());
-    await tap(page, `${hook("modifier.name")}[data-name='Régie Essai']`);
+    check(
+      "the name's search finds a listed name",
+      names.join() === "Exemple Sécurité",
+      names.join(),
+    );
+    const named = `${hook("modifier.name")}[data-name='Exemple Sécurité']`;
+    await tap(page, named);
     await settle(page);
     check(
       "a name picked: pressed, its class with it, counted",
-      (await page.getAttribute(
-        `${hook("modifier.name")}[data-name='Régie Essai']`,
-        "aria-pressed",
-      )) === "true" &&
-        (await page.getAttribute(choice("operator", "public"), "aria-pressed")) === "true" &&
+      (await page.getAttribute(named, "aria-pressed")) === "true" &&
+        (await page.getAttribute(choice("operator", "business"), "aria-pressed")) === "true" &&
         (await footText(page))?.startsWith("1 modification"),
     );
     await axe(page, "who films open");
@@ -380,6 +394,63 @@ try {
       );
       check("a phone: no horizontal overflow, who films open", over <= 0, `${over} px`);
     }
+    await tap(page, hook("modifier.send"));
+    await page
+      .waitForFunction(() => document.querySelector("[data-go='fiche.sent']"), null, {
+        timeout: 15000,
+      })
+      .catch(() => {});
+    const sent = posts.filter((p) => p.path === "/api/contributions").map((p) => p.body);
+    check(
+      "« envoyer »: who films posted as the old editor did",
+      sent.map((b) => sorted(normal(b))).join() === FROZEN_LISTED.map(sorted).join(),
+      JSON.stringify(sent).slice(0, 240),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // The shape: « Multi-boules », its number of domes; the lines it offers (G-Modif-multi).
+    const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`);
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "multidome"));
+    await settle(page);
+    check(
+      "« Multi-boules »: its number of domes asked under the shape",
+      (await page.locator(choice("count", "3")).count()) === 1,
+    );
+    await tap(page, choice("count", "3"));
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "the shape changed; the direction and the tilt offered (li.chg, li.auto)",
+      (await liClass(page, "shape")) === "chg" &&
+        (await liClass(page, "direction")) === "auto" &&
+        (await liClass(page, "tilt")) === "auto",
+      `${await liClass(page, "shape")} ${await liClass(page, "direction")} ${await liClass(page, "tilt")}`,
+    );
+    check(
+      "the gauge: the two offered lines dashed, « 5 / 6 relevés »",
+      (await dashed(page)) === 2 &&
+        (await page.textContent(hook("fiche.count")))?.trim().startsWith("5"),
+    );
+    check(
+      "the foot: « 1 modification +79 » (the shape, and the two lines offered)",
+      (await footText(page)) === "1 modification+79",
+      String(await footText(page)),
+    );
+    await tap(page, hook("modifier.send"));
+    await page
+      .waitForFunction(() => document.querySelector("[data-go='fiche.sent']"), null, {
+        timeout: 15000,
+      })
+      .catch(() => {});
+    const sent = posts.filter((p) => p.path === "/api/contributions").map((p) => p.body);
+    check(
+      "« envoyer »: the shape posted as the old editor did",
+      sent.map((b) => sorted(normal(b))).join() === FROZEN_MULTIDOME.map(sorted).join(),
+      JSON.stringify(sent).slice(0, 240),
+    );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }

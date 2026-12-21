@@ -46,7 +46,16 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
   const a = sheet.answer();
   const at = sheet.at() ?? [0, 0];
   const props = sheet.props();
-  if (props) return { id: sheet.id, lngLat: at, props };
+  // The API's kind first: the tiles' may be older than a send of this session.
+  if (props)
+    return {
+      id: sheet.id,
+      lngLat: at,
+      props:
+        a && a.kind !== props.k
+          ? { ...props, k: a.kind, kc: a.lines.shape.status === "surveyed" ? 2 : 0 }
+          : props,
+    };
   const codes = RULES.rarity.tile_codes as Record<string, string>;
   const owner = a?.lines.owner;
   const cls =
