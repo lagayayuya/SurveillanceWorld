@@ -534,6 +534,8 @@ try {
     // The direction's pencil: its line in place, the target over the map. The camera's point
     // comes from the map after the API's answer: before it the pencil opens nothing.
     for (let i = 0; i < 10; i++) {
+      // A tap slower to open than the wait: not tapped again (the pencil would close it).
+      if (await page.locator(mapLine("direction")).count()) break;
       await tap(page, pencil("direction"));
       const opened = await page
         .waitForSelector(mapLine("direction"), { timeout: 1000 })
@@ -585,7 +587,15 @@ try {
       await page.evaluate(() => window.__map.panBy([70, -100], { duration: 0 }));
       await settle(page, 400);
       // A finger's tap on the map brings its point under the target: the shell chooses nothing.
+      const before = await page.evaluate(() => window.__map.getCenter().toArray());
       await page.touchscreen.tap(130, 260);
+      await settle(page, 600);
+      const after = await page.evaluate(() => window.__map.getCenter().toArray());
+      check(
+        "a phone's tap on the map while aiming reaches the map: its point brought under the target",
+        Math.hypot(after[0] - before[0], after[1] - before[1]) > 1e-6,
+        JSON.stringify([before, after]),
+      );
     } else {
       const b = await page.locator(hook("modifier.map-camera")).boundingBox();
       await page.mouse.click(b.x + b.width / 2 + 90, b.y + b.height / 2 - 100);
