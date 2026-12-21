@@ -3,12 +3,14 @@
 // /api/me/settings, drawn from the answer, never ahead of it), the theme (theme.ts, kept on
 // the device), the OpenStreetMap link (account/osm.ts: link with the password asked again,
 // unlink), the export (GET /api/me/export), signing out, and deleting the account (POST
-// /api/me/delete: the password, or the pseudonym retyped for an account without one). The
-// publication on OpenStreetMap and the password's change stay on the older sheet
-// (?compte=osm) until they are drawn.
+// /api/me/delete: the password, or the pseudonym retyped for an account without one), the
+// password's change (POST /api/me/password) and the publication on OpenStreetMap (GET and
+// POST /api/osm/sync: the consent, its start with the password asked again, its stop and the
+// states OSM leaves it in; nothing of it when /api/config or the API does not offer it).
 
-import { startLink, unlink } from "../../account/osm";
+import { readSync, type Sync, startLink, startSync, stopSync, unlink } from "../../account/osm";
 import { loadSession, logout, type Me } from "../../account/session";
+import { loadConfig, siteConfig } from "../../config";
 import { t } from "../../i18n";
 import { ApiError } from "../../participate/api";
 import { deleteAccount, EXPORT_FILE, exportData } from "../../profile/api";
@@ -44,6 +46,13 @@ export function deleteError(status: number, code: string | null, byName: boolean
   return "board.delete.failed";
 }
 
+/** What leaves, in rules/publish.yaml's order: go.reglages.publish_leaves.*. */
+const LEAVES = ["add", "shape", "direction", "operator", "verify"];
+
+/** "2026-10" -> "octobre 2026" (months only: never a day or an hour). */
+const monthYear = (m: string) =>
+  new Date(`${m}-15T12:00:00`).toLocaleDateString("fr", { month: "long", year: "numeric" });
+
 type Props = { ctx: Ctx; me: Me; changed: () => void };
 type State = {
   s: Settings | null;
@@ -72,6 +81,13 @@ type State = {
   pwBusy: boolean;
   pwError: string | null;
   pwLine: string | null;
+  sync: Sync | null;
+  pubOpen: "enable" | "stop" | null;
+  pubPassword: string;
+  pubBad: boolean;
+  pubBusy: boolean;
+  pubError: string | null;
+  pubLine: string | null;
 };
 
 class Reglages extends View<Props, State> {
@@ -105,6 +121,13 @@ class Reglages extends View<Props, State> {
       pwBusy: false,
       pwError: null,
       pwLine: null,
+      sync: null,
+      pubOpen: null,
+      pubPassword: "",
+      pubBad: false,
+      pubBusy: false,
+      pubError: null,
+      pubLine: null,
     };
   }
 
@@ -118,7 +141,16 @@ class Reglages extends View<Props, State> {
     (this.box.querySelector(`[data-go='${hook}']`) as HTMLElement | null)?.focus();
   }
 
+  /** The publication's state: nothing unless the site offers it and the API says `offered`. */
+  private async loadSync(): Promise<void> {
+    await loadConfig();
+    if (!siteConfig().sync) return;
+    const sync = await readSync();
+    if (this.live && sync?.offered) this.setState({ sync });
+  }
+
   async load(): Promise<void> {
+    void this.loadSync();
     this.setState({ loading: true, error: null });
     try {
       const s = await this.props.ctx.call<Settings>("GET", "/api/me/settings");
@@ -223,6 +255,63 @@ class Reglages extends View<Props, State> {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     this.setState({ exporting: false });
+  }
+
+  /** « Autoriser sur OpenStreetMap »: the password asked again for an account that has one,
+   * then OSM's page (scope write_api). */
+  private async sendPublish(): Promise<void> {
+    const ask = this.props.me.password !== false;
+    if (ask && !this.state.pubPassword) {
+      this.focus = "reglages.publish-password";
+      this.setState({ pubBad: true, pubError: t("go.reglages.publish_empty") });
+      return;
+    }
+    this.setState({ pubBusy: true, pubError: null, pubBad: false });
+    try {
+      const { url } = await startSync(ask ? this.state.pubPassword : null);
+      window.location.assign(url);
+    } catch (err) {
+      if (!this.live) return;
+      const st = err instanceof ApiError ? err.status : 0;
+      const code = err instanceof ApiError ? err.code : null;
+      const wrong = ask && st === 401;
+      if (wrong) this.focus = "reglages.publish-password";
+      this.setState({
+        pubBusy: false,
+        pubBad: wrong,
+        pubError: t(
+          st === 401
+            ? "go.reglages.publish_wrong"
+            : code === "test_account"
+              ? "go.reglages.publish_test_account"
+              : code === "closed"
+                ? "go.reglages.publish_closed"
+                : "go.reglages.publish_failed",
+        ),
+      });
+    }
+  }
+
+  /** « Rester sur … »: POST /api/osm/sync {on: false}; what is published stays on OSM. */
+  private async sendStop(): Promise<void> {
+    this.setState({ pubBusy: true, pubError: null });
+    let sync: Sync;
+    try {
+      sync = await stopSync();
+    } catch {
+      if (this.live)
+        this.setState({ pubBusy: false, pubError: t("go.reglages.publish_stop_failed") });
+      return;
+    }
+    if (!this.live) return;
+    this.props.me.publish = false;
+    this.focus = "reglages.publish";
+    this.setState({
+      sync,
+      pubBusy: false,
+      pubOpen: null,
+      pubLine: t("go.reglages.publish_stopped"),
+    });
   }
 
   /** The password's change (POST /api/me/password): the other sessions end; 401 a wrong
@@ -339,8 +428,17 @@ class Reglages extends View<Props, State> {
         passwordNew: t("go.reglages.password_new"),
         passwordSubmit: t("go.reglages.password_submit"),
         passwordCancel: t("go.reglages.password_cancel"),
-        more: t("go.reglages.more"),
-        moreLink: t("go.reglages.more_link"),
+        publish: t("go.reglages.publish"),
+        publishAgain: t("go.reglages.publish_again"),
+        pubInfo: t("go.reglages.publish_info"),
+        pubLeaves: t("go.reglages.publish_leaves"),
+        pubNever: t("go.reglages.publish_never"),
+        pubPublic: t("go.reglages.publish_public"),
+        pubPassword: t("go.reglages.publish_password"),
+        pubAuthorise: t("go.reglages.publish_authorise"),
+        pubCancel: t("go.reglages.publish_cancel"),
+        pubStopWarn: t("go.reglages.publish_stop_warn"),
+        pubStay: t("go.reglages.publish_stay"),
         data: t("go.reglages.data"),
         export: t("go.reglages.export"),
         session: t("go.reglages.session"),
@@ -436,11 +534,7 @@ class Reglages extends View<Props, State> {
               error: s.pwError,
               line: s.pwLine,
             },
-      moreHref: ctx.href({ compte: "osm" }),
-      moreOpen: (e: DcEvent) => {
-        e.preventDefault();
-        void ctx.go({ compte: "osm" });
-      },
+      pub: this.publication(),
       exporting: s.exporting,
       exportData: () => void this.exportAll(),
       exportLine: s.exportLine,
@@ -463,10 +557,75 @@ class Reglages extends View<Props, State> {
     };
   }
 
+  /** The publication's rows; null when the site or the API does not offer it. */
+  private publication() {
+    const s = this.state;
+    const sync = s.sync;
+    if (!sync) return null;
+    const on = sync.on;
+    const open = (which: "enable" | "stop" | null) => {
+      const next = s.pubOpen === which ? null : which;
+      this.focus =
+        next === "enable"
+          ? this.props.me.password === false
+            ? "reglages.publish-send"
+            : "reglages.publish-password"
+          : next === "stop"
+            ? "reglages.publish-stop-send"
+            : "reglages.publish";
+      this.setState({
+        pubOpen: next,
+        pubPassword: "",
+        pubBad: false,
+        pubError: null,
+        pubLine: null,
+      });
+    };
+    const states: { hook: string; text: string }[] = [];
+    const state = (key: string, text = key) =>
+      states.push({
+        hook: `reglages.publish-state-${key}`,
+        text: t(`go.reglages.publish_${text}`),
+      });
+    if (sync.suspended) state("suspended");
+    if (sync.last_error === "revoked" && !on) state("revoked");
+    if (on && sync.last_error && sync.last_error !== "revoked") state(sync.last_error);
+    if (sync.server === "dev") state("dev");
+    const blocked = on && sync.last_error === "blocked";
+    const ask = this.props.me.password !== false;
+    return {
+      state: on
+        ? sync.since
+          ? t("go.reglages.publish_on_since", { month: monthYear(sync.since) })
+          : t("go.reglages.publish_on")
+        : t("go.reglages.publish_off"),
+      main: () => open(on ? "stop" : "enable"),
+      mainText: t(on ? "go.reglages.publish_stop" : "go.reglages.publish_start"),
+      openMain: String(s.pubOpen === (on ? "stop" : "enable")),
+      mainForm: on ? "go-rg-pub-off" : "go-rg-pub-on",
+      again: blocked ? () => open("enable") : null,
+      openAgain: String(s.pubOpen === "enable"),
+      states,
+      enable: s.pubOpen === "enable",
+      stop: s.pubOpen === "stop",
+      leaves: LEAVES.map((k) => ({ text: t(`go.reglages.publish_leaves.${k}`) })),
+      ask,
+      type: (e: DcEvent) => this.setState({ pubPassword: e.value }),
+      bad: s.pubBad ? "true" : null,
+      described: s.pubError ? "go-rg-pub-error" : null,
+      busy: s.pubBusy,
+      error: s.pubError,
+      cancel: () => open(s.pubOpen),
+      line: s.pubLine,
+    };
+  }
+
   /** A form sent (Enter or its button): the one its hook names. */
   submit(form: string | undefined): void {
     if (form === "reglages.pseudonym-form") void this.saveName();
     else if (form === "reglages.osm-form") void this.sendLink();
+    else if (form === "reglages.publish-form") void this.sendPublish();
+    else if (form === "reglages.publish-stop-form") void this.sendStop();
     else if (form === "reglages.password-form") void this.sendPassword();
     else if (form === "reglages.delete-form") void this.sendDelete();
   }

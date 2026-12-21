@@ -35,6 +35,19 @@ function check(name, ok, detail = "") {
   );
 }
 
+/** GET /api/osm/sync as the server shipped it (account/osm.ts Sync). */
+const SYNC = {
+  offered: true,
+  server: "live",
+  url: null,
+  suspended: false,
+  on: false,
+  since: null,
+  last_error: null,
+  history: [],
+};
+const CONFIG = { contributions: true, signups: true, publish: true, sync: true };
+
 const ME = {
   author: "rev",
   pseudonym: "rev",
@@ -205,6 +218,22 @@ async function visit(path, opts = {}) {
         api.settings = { ...api.settings, ...body };
       }
       return json(r, 200, api.settings);
+    }
+    if (p === "/api/config")
+      return api.config ? json(r, 200, api.config) : json(r, 404, { error: "not_here" });
+    if (p === "/api/osm/sync") {
+      if (!api.sync) return json(r, 503, { error: "not_offered" });
+      if (r.request().method() === "GET") return json(r, 200, api.sync);
+      const body = r.request().postDataJSON();
+      api.posted = [...(api.posted ?? []), `sync ${JSON.stringify(body)}`];
+      if (api.syncFail) return json(r, api.syncFail.status, { error: api.syncFail.error });
+      if (body.on === false) {
+        api.sync = { ...api.sync, on: false, since: null };
+        return json(r, 200, api.sync);
+      }
+      if ("password" in body && body.password !== "ancien-mot-de-passe")
+        return json(r, 401, { error: "wrong" });
+      return json(r, 200, { url: `${APP}?compte=reglages&osm=write_on` });
     }
     if (p === "/api/me/password") {
       const body = r.request().postDataJSON();
@@ -802,6 +831,10 @@ try {
       (await page.locator(hook("reglages.osm-unlink")).count()) === 0 &&
         (await page.locator(hook("reglages.password")).count()) === 0,
     );
+    check(
+      "no publication row while /api/config does not offer it",
+      (await page.locator(hook("reglages.publish")).count()) === 0,
+    );
     await axe(page, "« réglages »", "[data-go='compte.reglages-dialog']");
     await sizes(page, "« réglages »", "[data-go='compte.reglages-dialog']");
     await press(page.locator(hook("reglages.delete")));
@@ -917,6 +950,217 @@ try {
       String(api.posted.at(-1)),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages »: the publication on OpenStreetMap, started (the consent read, the password
+    // asked again, the refusals said, OSM's page opened) by an account with a password.
+    const { context, page, errors, api } = await visit("?compte=reglages", {
+      me: { password: true },
+      config: CONFIG,
+      sync: { ...SYNC, server: "dev" },
+    });
+    await page.waitForSelector(hook("reglages.publish"), { timeout: 20000 });
+    const text = (h) => page.locator(hook(h)).innerText();
+    // A key's words as written (innerText follows the key's capitals).
+    const raw = (h) => page.locator(hook(h)).textContent();
+    check(
+      "the publication row: « non », the test server's note, no consent before the choice",
+      (await raw("reglages.publish")) === "activer" &&
+        /^non/.test(await page.locator("#go-rg-pub").textContent()) &&
+        /Serveur de test/.test(await text("reglages.publish-state-dev")) &&
+        (await page.locator(hook("reglages.publish-form")).count()) === 0,
+    );
+    await press(page.locator(hook("reglages.publish")));
+    await page.waitForSelector(hook("reglages.publish-form"));
+    const info = await text("reglages.publish-info");
+    check(
+      "« activer »: the consent (public and permanent, what leaves), the password field focused",
+      /public et permanent/.test(info) &&
+        /camera:direction/.test(info) &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) ===
+          "reglages.publish-password" &&
+        (await page.locator(hook("reglages.publish-password")).getAttribute("autocomplete")) ===
+          "current-password",
+    );
+    if (device === "phone") {
+      const f = await page
+        .locator(hook("reglages.publish-password"))
+        .evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+      check("the publication's password field is at least 16 px on a phone", f >= 16, String(f));
+    }
+    await axe(
+      page,
+      "« réglages », the publication's consent",
+      "[data-go='compte.reglages-dialog']",
+    );
+    await sizes(
+      page,
+      "« réglages », the publication's consent",
+      "[data-go='compte.reglages-dialog']",
+    );
+    await press(page.locator(hook("reglages.publish-send")));
+    await page.waitForSelector(hook("reglages.publish-error"));
+    check(
+      "no password: said, nothing sent",
+      /Entrez votre mot de passe/.test(await text("reglages.publish-error")) &&
+        !api.posted?.some((x) => x.startsWith("sync")),
+      String(api.posted),
+    );
+    const pw = page.locator(hook("reglages.publish-password"));
+    await pw.fill("faux");
+    await press(page.locator(hook("reglages.publish-send")));
+    await page.waitForFunction(() =>
+      /incorrect/.test(
+        document.querySelector("[data-go='reglages.publish-error']")?.textContent ?? "",
+      ),
+    );
+    check(
+      "a wrong password (401): said, the field marked",
+      (await pw.getAttribute("aria-invalid")) === "true",
+    );
+    for (const [fail, re] of [
+      [{ status: 409, error: "test_account" }, /compte de test/],
+      [{ status: 403, error: "closed" }, /fermées/],
+      [{ status: 502, error: "x" }, /hors ligne/],
+    ]) {
+      api.syncFail = fail;
+      await pw.fill("ancien-mot-de-passe");
+      await press(page.locator(hook("reglages.publish-send")));
+      await page.waitForFunction(
+        (src) =>
+          new RegExp(src).test(
+            document.querySelector("[data-go='reglages.publish-error']")?.textContent ?? "",
+          ),
+        re.source,
+      );
+      check(`the API's « ${fail.error} »: said, nothing changed`, true);
+    }
+    api.syncFail = null;
+    await pw.fill("ancien-mot-de-passe");
+    await press(page.locator(hook("reglages.publish-send")));
+    await page.waitForURL(/osm=write_on/, { timeout: 10000 });
+    check(
+      "the right password: POST /api/osm/sync {on: true} with it, OSM's page opened",
+      api.posted.some((x) => /^sync \{"on":true,"password":"ancien-mot-de-passe"/.test(x)),
+      String(api.posted.at(-1)),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages »: the publication on, held back (suspended, blocked), stopped; an account
+    // without a password is not asked for one.
+    const { context, page, errors, api } = await visit("?compte=reglages", {
+      config: CONFIG,
+      sync: { ...SYNC, on: true, since: "2026-10", suspended: true, last_error: "blocked" },
+    });
+    await page.waitForSelector(hook("reglages.publish"), { timeout: 20000 });
+    const text = (h) => page.locator(hook(h)).innerText();
+    const raw = (h) => page.locator(hook(h)).textContent();
+    check(
+      "publishing on: « depuis octobre 2026 », « arrêter », the team's suspension and OSM's block said",
+      /depuis octobre 2026/.test(await page.locator("#go-rg-pub").textContent()) &&
+        (await raw("reglages.publish")) === "arrêter" &&
+        /suspendus par l'équipe/.test(await text("reglages.publish-state-suspended")) &&
+        /compte y est bloqué/.test(await text("reglages.publish-state-blocked")),
+    );
+    await press(page.locator(hook("reglages.publish-again")));
+    await page.waitForSelector(hook("reglages.publish-form"));
+    check(
+      "blocked: « autoriser à nouveau » opens the consent, no password field for this account",
+      (await page.locator(hook("reglages.publish-password")).count()) === 0 &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "reglages.publish-send",
+    );
+    await press(page.locator(hook("reglages.publish-send")));
+    await page.waitForURL(/osm=write_on/, { timeout: 10000 });
+    check(
+      "authorising again sends {on: true} without a password",
+      api.posted.some((x) => /^sync \{"on":true,"then"/.test(x)),
+      String(api.posted.at(-1)),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages »: publishing stopped (what stopping does said, a failure kept, the row back).
+    const { context, page, errors, api } = await visit("?compte=reglages", {
+      config: CONFIG,
+      sync: { ...SYNC, on: true, since: "2026-10" },
+    });
+    await page.waitForSelector(hook("reglages.publish"), { timeout: 20000 });
+    const text = (h) => page.locator(hook(h)).innerText();
+    const raw = (h) => page.locator(hook(h)).textContent();
+    await press(page.locator(hook("reglages.publish")));
+    await page.waitForSelector(hook("reglages.publish-stop-form"));
+    check(
+      "« arrêter »: what stopping does, said, the key focused",
+      /ne partira pas/.test(await text("reglages.publish-stop-form")) &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) ===
+          "reglages.publish-stop-send",
+    );
+    await axe(page, "« réglages », the publication's stop", "[data-go='compte.reglages-dialog']");
+    api.syncFail = { status: 502, error: "x" };
+    await press(page.locator(hook("reglages.publish-stop-send")));
+    await page.waitForSelector(hook("reglages.publish-error"));
+    check(
+      "a stop that fails: « la publication reste activée »",
+      /reste activée/.test(await text("reglages.publish-error")) &&
+        /depuis octobre 2026/.test(await page.locator("#go-rg-pub").textContent()),
+    );
+    api.syncFail = null;
+    await press(page.locator(hook("reglages.publish-stop-send")));
+    await page.waitForSelector(hook("reglages.publish-line"));
+    check(
+      "a stop: POST {on: false}, « plus rien ne part », the row back to « activer », the focus on it",
+      api.posted.includes('sync {"on":false}') &&
+        /plus rien ne part/.test(await text("reglages.publish-line")) &&
+        (await raw("reglages.publish")) === "activer" &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "reglages.publish",
+      String(api.posted),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  for (const [state, extra, key, re] of [
+    ["authorisation withdrawn", { last_error: "revoked" }, "revoked", /autorisez à nouveau/],
+    [
+      "OSM limiting",
+      { on: true, since: "2026-10", last_error: "rate_limited" },
+      "rate_limited",
+      /limite les envois/,
+    ],
+    [
+      "OSM down",
+      { on: true, since: "2026-10", last_error: "osm_down" },
+      "osm_down",
+      /ne répond pas/,
+    ],
+  ]) {
+    // « réglages »: the states OSM leaves the choice in.
+    const { context, page } = await visit("?compte=reglages", {
+      config: CONFIG,
+      sync: { ...SYNC, ...extra },
+    });
+    await page.waitForSelector(hook("reglages.publish"), { timeout: 20000 });
+    check(
+      `${state} (${key}): said in the row`,
+      re.test(await page.locator(hook(`reglages.publish-state-${key}`)).innerText()),
+    );
+    await context.close();
+  }
+  for (const [what, config, sync] of [
+    ["the site's synchronisation closed", { ...CONFIG, sync: false }, SYNC],
+    ["the API not offering it", CONFIG, { ...SYNC, offered: false }],
+    ["an older API without it", CONFIG, null],
+  ]) {
+    const { context, page } = await visit("?compte=reglages", { config, sync });
+    await page.waitForSelector(hook("reglages.list"), { timeout: 20000 });
+    await settle(page, 300);
+    check(
+      `${what}: no publication row`,
+      (await page.locator(hook("reglages.publish")).count()) === 0,
+    );
     await context.close();
   }
   {

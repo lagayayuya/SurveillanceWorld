@@ -114,6 +114,17 @@
   font: 400 13px / 1.4 var(--font-text);
   color: var(--text);
 }
+:where(.go) .go-compte .rgl .fm .wl {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font: 400 13px / 1.4 var(--font-text);
+  color: var(--text);
+}
+/* The consent's paragraphs and list, one under the other. */
+:where(.go) .go-compte .rgl .fm .wn + .wn,
+:where(.go) .go-compte .rgl .fm .wl + .wn {
+  margin-top: 6px;
+}
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-compte .bpd.rg {
     width: auto;
