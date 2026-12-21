@@ -74,7 +74,6 @@ import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
 import * as registreEntree from "./registre/entree";
-import type { CameraProps } from "./sheet";
 import "./style.css";
 import { basemap, basemapLayers } from "./basemap";
 import {
@@ -124,6 +123,9 @@ const loadTile: AddProtocolAction = async (params, abortController) => {
 // the map exists.
 const prefetch = prefetching(loadTile);
 addProtocol("pmtiles", prefetch.loader);
+
+/** A camera's tile properties, as the map's features give them. */
+type CameraProps = Record<string, string | number | undefined>;
 
 // The theme first: Surveillance Go's (html[data-ui="go"], its tokens and kit), the stickers drawn
 // from them once they are in, before the map's style is built (icons.ts reads the ui). The old
