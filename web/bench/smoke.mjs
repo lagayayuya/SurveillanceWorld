@@ -1380,7 +1380,7 @@ try {
     ];
     // Press `keep`'s choice in « qui filme ? » or « quelle forme ? »; returns the codes it
     // keeps. C-Filtres' « privées » keeps the professional and the private operators
-    // together; a shape the panel has no tile for (the doorbell) keeps every shape.
+    // together; a shape the panel has no tile for (the doorbell) keeps every shape, unpressed.
     const WHO = { pub: "pub", pro: "priv", pri: "priv", unk: "unk" };
     const only = async (codes, keep, prefix) => {
       await openPanel(page);
@@ -1465,6 +1465,9 @@ try {
         const kept = { ...spec };
         if (spec.op) kept.ops = await only(OPS, spec.op, "op");
         if (spec.kind) kept.kinds = await only(KINDS, spec.kind, "kind");
+        // A shape the panel has no tile for (the doorbell): nothing pressed, nothing filtered,
+        // no street marked: nothing to measure.
+        if ((spec.op && kept.ops === OPS) || (spec.kind && kept.kinds === KINDS)) continue;
         for (const left of [kept.ops, kept.kinds])
           if (left?.length > 1) widened.add(`${spec.name}: ${left.join("+")}`);
         await page
@@ -1563,11 +1566,41 @@ try {
   };
   const ghost = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   ghost.on("pageerror", (e) => errors.push(String(e)));
-  await ghost.route("**/api/**", (r) =>
-    r.request().url().includes("/api/proposals")
-      ? r.fulfill({ json: { type: "FeatureCollection", features: [add] } })
-      : r.fulfill({ json: { name: "smoke", review: false } }),
-  );
+  // The pending camera's sheet reads GET /api/camera (fictitious: a bench camera).
+  const pending = {
+    camera: add.properties.c,
+    kind: "dome",
+    name: "Banc en attente",
+    lines: {
+      position: { value: at, status: "surveyed", changed: false },
+      shape: { value: "dome", status: "surveyed", changed: false },
+      owner: { value: "public", status: "surveyed", changed: false, name: null },
+      height: { value: 4, status: "assumed", changed: false },
+      direction: { value: null, status: "empty", changed: false },
+      tilt: { value: null, status: "empty", changed: false },
+    },
+    surveyed: { n: 3, of: 6 },
+    added: true,
+    moved: false,
+    reshaped: false,
+    removed: false,
+    osm: false,
+    bands: null,
+    rarity: null,
+    commune: null,
+    points: {},
+    rights: null,
+    pending_points: null,
+    history: [],
+    participants: { signed: [], anonymous: 0, osm: false },
+  };
+  await ghost.route("**/api/**", (r) => {
+    const url = r.request().url();
+    if (url.includes("/api/proposals"))
+      return r.fulfill({ json: { type: "FeatureCollection", features: [add] } });
+    if (url.includes("/api/camera?")) return r.fulfill({ json: pending });
+    return r.fulfill({ json: { name: "smoke", review: false } });
+  });
   const answers = [];
   for (const [z, dx] of [
     [14.2, 0],
@@ -1582,19 +1615,15 @@ try {
     await ghost.waitForTimeout(300);
     const cursor = await ghost.evaluate(() => window.__map.getCanvas().style.cursor);
     await ghost.mouse.click(box.x + p.x + dx, box.y + p.y);
-    await ghost
-      .waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 5000 })
-      .catch(() => {});
-    answers.push({
-      z,
-      dx,
-      cursor,
-      sheet: await ghost.evaluate(() => !document.getElementById("sheet").hidden),
-    });
+    // The camera's sheet is the shell's panel (go/fiche).
+    const opened = () =>
+      document.querySelector("[data-go='shell.panel']:not([hidden]) [data-go='fiche']") !== null;
+    await ghost.waitForFunction(opened, null, { timeout: 5000 }).catch(() => {});
+    answers.push({ z, dx, cursor, sheet: await ghost.evaluate(opened) });
   }
   await ghost.close();
   check(
-    "punk: a pending add takes the hand and opens its sheet from z15, its ghost 17 px off; nothing below",
+    "a pending add takes the hand and opens its sheet from z15, its ghost 17 px off; nothing below",
     answers[0].cursor === "" &&
       !answers[0].sheet &&
       answers[1].cursor === "pointer" &&
