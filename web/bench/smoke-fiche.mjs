@@ -229,7 +229,11 @@ try {
     check("a line is 44 px high at least", row && row.height >= 44, JSON.stringify(row));
     await axe(page);
 
-    // 2.2: the history tab, its address.
+    // 2.2: the history tab, its address. On a phone's half sheet the tabs may stand behind the
+    // fixed foot: scrolled to the middle of the paper first, as a thumb would.
+    await page
+      .locator(hook("fiche.tab-history"))
+      .evaluate((e) => e.scrollIntoView({ block: "center" }));
     await tap(page, hook("fiche.tab-history"));
     await settle(page);
     check(
