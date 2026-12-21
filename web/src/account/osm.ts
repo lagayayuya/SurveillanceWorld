@@ -8,11 +8,9 @@
 // « Compte »; choosing it is a second passage through OSM (scope `write_api`, on the write
 // server), the outcome coming back as `?osm=write_*`; then the API's job sends each of her
 // accepted on-site contributions in her name, no gesture more (GET/POST /api/osm/sync).
-import { DEBUG } from "../debug";
-import { t } from "../i18n";
 import { ApiError, call } from "../participate/api";
 import { writeParams } from "../url";
-import { parseReturn, type Return, type Why } from "./back";
+import { parseReturn, type Return } from "./back";
 
 export type { Outcome, Return, Why } from "./back";
 
@@ -159,18 +157,6 @@ export async function stopSync(): Promise<Sync> {
   const read = { ...s, history: s.history ?? [] };
   sync = Promise.resolve(read);
   return read;
-}
-
-/** The server's reason for a failed return, under `?debug=1` only (« raison :
- * client_refuse », in a monospace face; theme/punk/account.css): nothing
- * otherwise, never logged. */
-export function whyLine(why: Why | null | undefined): HTMLElement | null {
-  if (!DEBUG || !why) return null;
-  const p = document.createElement("p");
-  p.className = "account-why";
-  p.id = "account-why";
-  p.textContent = t("account.osm.why", { code: why });
-  return p;
 }
 
 /** The return the page was opened with, its parameters removed from the address at once (a

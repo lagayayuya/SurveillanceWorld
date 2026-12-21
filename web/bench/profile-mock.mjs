@@ -1,5 +1,5 @@
 // The account routes of the lot « comptes » answered by the page itself (Playwright route
-// mocks), for the account screen, the leaderboard (board 26a): smoke-profile.mjs,
+// mocks), for the old account screen and « Modifier »'s bench (fields.mjs),
 // the states catalogue and the fidelity captures. The data is the boards' example (ju_93,
 // « 38 acceptées », the ten places of 26a) on cameras of the CI extract, so that their
 // sheets open; the lot's contract (GET /api/me, /api/me/score,

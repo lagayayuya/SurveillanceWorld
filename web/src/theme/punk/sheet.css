@@ -863,7 +863,7 @@ body:not(.focus-far)
   }
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
     .sheet-head.compact
-    :is(.cutout, .sheet-operator, .area-line, .profile-since) {
+    :is(.cutout, .sheet-operator, .area-line) {
     display: none;
   }
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)

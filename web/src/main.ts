@@ -1183,16 +1183,13 @@ declare global {
 window.__map = map;
 if (prefetchWanted()) prefetch.install(map);
 // The register over the map, its doors and its addresses (registre/hote.ts). One modal at a time
-// (v2.1 A9): as it opens, the site's own close — the welcome, a legal page, the account's sheet,
-// « Vos contributions ». The map's panels (a camera's or an area's sheet, the filters, an add or a
+// (v2.1 A9): as it opens, the site's own close — the welcome, a legal page, « Vos contributions ». The map's panels (a camera's or an area's sheet, the filters, an add or a
 // move under way) stay as they are, put away under it (registre.css) and back when it closes.
 // With the index only (index-flag.ts).
 if (registreKit) {
   addEventListener(registreKit.OUVERTURE, () => {
     if (router.route?.name === "accueil" || router.route?.name === "legal") void router.close();
     document.getElementById("mine")?.remove();
-    // the account's sheet (account/index.ts marks its paper), not a camera's or an area's
-    if (!sheet.hidden && sheet.querySelector("[data-account]")) closeSheet("register");
   });
   registreKit.brancher(map);
 }
@@ -1201,11 +1198,6 @@ window.__palette = palette;
 // --- the screens (go/views.ts): each route mounted in its host, the old screens through their
 // adapters (go/legacy/*.ts) and these hooks.
 const estimateListeners = new Set<() => void>();
-const sheetShows = (): string | null => {
-  if (sheet.hidden) return null;
-  if (sheet.querySelector("[data-account]")) return "account";
-  return null;
-};
 // « Modifier » in the sheet
 void import("./go/modifier/modifier.ts").then((m) => {
   m.install();
@@ -1250,12 +1242,6 @@ const cameraMap: CameraMap = {
 };
 const legacy: LegacyHooks = {
   camera: cameraMap,
-  // After the next screen's mount (a tap from one camera to another keeps the sheet open).
-  release: (what) => {
-    setTimeout(() => {
-      if (sheetShows() === what) hideSheet("route");
-    }, 0);
-  },
 };
 async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
   const def = route(m.name);

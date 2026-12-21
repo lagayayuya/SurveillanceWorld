@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { KINDS as COLLECTION } from "../src/profile/collection.ts";
 
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
 const FR = JSON.parse(read("../src/locales/fr.json")) as Record<string, string>;
@@ -30,14 +29,6 @@ test("the build's kinds include the multi-dome", () => {
 
 test("icons.ts KINDS is the build's list, in its order", () => {
   assert.deepEqual(listAfter(read("../src/icons.ts"), "export const KINDS ="), BUILD);
-});
-
-test("every other list of kinds holds the build's kinds", () => {
-  const sorted = (l: readonly string[]) => [...l].sort();
-  const lists: [string, readonly string[]][] = [
-    ["profile/collection.ts KINDS", COLLECTION],
-  ];
-  for (const [name, list] of lists) assert.deepEqual(sorted(list), sorted(BUILD), name);
 });
 
 test("every kind has its words in fr.json", () => {

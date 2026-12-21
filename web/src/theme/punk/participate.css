@@ -981,3 +981,11 @@ body.modifying #ticket:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
     display: none;
   }
 }
+
+/* The changeset's link under a contribution sent to OpenStreetMap (account/syncline.ts,
+   « Vos contributions »). */
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sync-changeset {
+  color: var(--fg);
+  text-decoration: underline wavy var(--link-line);
+  text-underline-offset: 3px;
+}

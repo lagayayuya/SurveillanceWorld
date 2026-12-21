@@ -8,9 +8,6 @@ import type { Ctx } from "../views.ts";
 export type LegacyHooks = {
   /** The camera's sheet's map side (go/fiche/hooks.ts). */
   camera: CameraMap;
-  /** The route showing `what` in #sheet is gone: #sheet closed if it still shows it once the
-   * next screen is mounted (a camera's id, an area's code, "account"). */
-  release(what: string): void;
 };
 
 /** The context an adapter reads: the views' context and the hooks. */

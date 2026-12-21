@@ -702,77 +702,6 @@ async function welcome(k) {
   await k.page.waitForTimeout(800);
 }
 
-/** « Compte » (25a frame 1), from the square, signed out. */
-async function accountAsk(k) {
-  await signedOutMap(k);
-  await k.tap('[data-go="shell.account"]');
-  await k.page.waitForSelector('#sheet [data-account="ask"]');
-  await k.page.waitForTimeout(800);
-}
-
-/** « Entrer » (25a frame 2): no longer in « Compte » (28a), at the address nothing links to,
- * `?compte=motdepasse`. */
-async function accountForm(k) {
-  await k.page.route("**/api/me", SESSION_401);
-  await k.open(`?compte=motdepasse${hash(STREET, 16.5)}`);
-  await k.page.waitForSelector('#sheet [data-account="form"]');
-  await k.page.waitForTimeout(800);
-}
-
-/** « Entrer » sent, POST /api/session answered by `answer`. */
-async function accountLogin(k, answer) {
-  await k.page.route("**/api/session", answer);
-  await accountForm(k);
-  await k.page.fill("#account-pseudonym", "ana");
-  await k.page.fill("#account-password", "mauvais");
-  await k.tap("#sheet .account-submit");
-  await k.page.waitForTimeout(1200);
-}
-
-// Sign-in with OpenStreetMap (OSM lot 1): its routes answered by the page, never
-// openstreetmap.org (the callback's outcome is the `?osm=` the page is opened with).
-const OSM_ON = (r) => r.fulfill({ status: 200, json: { login: true } });
-const OSM_SIGNUP = { suggestion: "Jean_Dupont", osm_name: "Jean Dupont" };
-
-/** « Compte » with the OpenStreetMap key. */
-async function osmAsk(k) {
-  await k.page.route("**/api/osm/status", OSM_ON);
-  await accountAsk(k);
-}
-
-/** Signed out, the page opened as the API's callback leaves it (`?osm=<outcome>`); GET
- * /api/osm/signup answered by `read` (default the suggestion), POST by `post`. */
-async function osmLanding(k, outcome, { read, post } = {}) {
-  await k.page.route("**/api/me", SESSION_401);
-  await k.page.route("**/api/osm/status", OSM_ON);
-  await k.page.route("**/api/osm/signup", (r) =>
-    r.request().method() === "GET"
-      ? read
-        ? read(r)
-        : r.fulfill({ status: 200, json: OSM_SIGNUP })
-      : post
-        ? post(r)
-        : r.fulfill({ status: 204, body: "" }),
-  );
-  await k.open(`?osm=${outcome}${hash(STREET, 16.5)}`);
-  await k.page.waitForSelector(
-    '#sheet [data-account="signup"], #sheet .account-notice:not(:empty)',
-    {
-      timeout: 15000,
-    },
-  );
-  await k.page.waitForTimeout(800);
-}
-
-/** « Choisissez votre pseudonyme », `pseudonym` typed and « Valider » sent. */
-async function osmSignup(k, pseudonym, post) {
-  await osmLanding(k, "signup", { post });
-  await k.page.fill("#account-signup-pseudonym", pseudonym);
-  await k.tap("#sheet .account-submit");
-  await k.page.waitForSelector("#account-signup-error:not([hidden])", { timeout: 10000 });
-  await k.page.waitForTimeout(600);
-}
-
 // --- the states, by screen, as in docs/interface/states.md ----------------------------------
 
 export const STATES = [
@@ -1860,92 +1789,11 @@ export const STATES = [
   // Account (lot « comptes », board 25a), punk; the API's answers simulated where the
   // state needs them (signed out: /api/me 401; the login's answer).
   { id: "account-square", run: (k) => signedOutMap(k) },
-  { id: "account-ask", run: (k) => accountAsk(k) },
-  { id: "account-form", run: (k) => accountForm(k) },
-  {
-    id: "account-form-error",
-    run: (k) =>
-      accountLogin(k, (r) =>
-        r.fulfill({
-          status: 401,
-          contentType: "application/json",
-          body: '{"error":"credentials"}',
-        }),
-      ),
-  },
-  {
-    // The server's delay after refusals (1 s, 2 s, 4 s… up to 30 s): no answer yet.
-    id: "account-form-waiting",
-    run: (k) => accountLogin(k, () => {}),
-  },
-  {
-    id: "account-form-offline",
-    run: (k) => accountLogin(k, (r) => r.abort("internetdisconnected")),
-  },
-  {
-    id: "account-form-failed",
-    run: (k) => accountLogin(k, (r) => r.fulfill({ status: 500, body: "" })),
-  },
   {
     id: "account-sheet-visitor",
     async run(k) {
       await k.page.route("**/api/me", SESSION_401);
       await sheet(k, FIXED);
-    },
-  },
-  // Sign-in with OpenStreetMap (OSM lot 1), its routes answered by the page.
-  { id: "account-osm-key", run: (k) => osmAsk(k) },
-  { id: "account-osm-signup", run: (k) => osmLanding(k, "signup") },
-  {
-    id: "account-osm-signup-taken",
-    run: (k) =>
-      osmSignup(k, "pris", (r) => r.fulfill({ status: 409, json: { error: "pseudonym_taken" } })),
-  },
-  { id: "account-osm-signup-invalid", run: (k) => osmSignup(k, "é") },
-  {
-    id: "account-osm-signup-failed",
-    run: (k) => osmSignup(k, "Jean_Dupont", (r) => r.abort("internetdisconnected")),
-  },
-  {
-    id: "account-osm-signup-expired",
-    run: (k) =>
-      osmLanding(k, "signup", {
-        read: (r) => r.fulfill({ status: 401, json: { error: "signup_expired" } }),
-      }),
-  },
-  { id: "account-osm-status", run: (k) => osmLanding(k, "denied") },
-  {
-    // Sign-ups closed in /revue's « Réglages » (GET /api/config `signups`): « Compte » says
-    // only existing accounts enter.
-    id: "account-osm-signups-closed",
-    async run(k) {
-      await k.page.route("**/api/config", (r) =>
-        r.fulfill({
-          json: { contributions: true, signups: false, publish: false, publisher: null },
-        }),
-      );
-      await osmAsk(k);
-    },
-  },
-  {
-    // Back from OpenStreetMap the first time while sign-ups are closed: 403 signups_closed.
-    id: "account-osm-signup-closed",
-    run: (k) =>
-      osmLanding(k, "signup", {
-        read: (r) => r.fulfill({ status: 403, json: { error: "signups_closed" } }),
-      }),
-  },
-  {
-    // A first sign-in while sign-ups are closed, said by the API's callback itself
-    // (?osm=signups_closed: no account made, lot 4 of /revue), sign-ups closed in /api/config.
-    id: "account-osm-return-closed",
-    async run(k) {
-      await k.page.route("**/api/config", (r) =>
-        r.fulfill({
-          json: { contributions: true, signups: false, publish: false, publisher: null },
-        }),
-      );
-      await osmLanding(k, "signups_closed");
     },
   },
 
