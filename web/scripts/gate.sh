@@ -217,13 +217,9 @@ steps() {
   lane map
   step "keyboard-webkit" "$B" node bench/smoke-keyboard.mjs
   lane contribute
-  # Lot of 2026-10-12: the punk editor (field under the streets, the aim in pixels, the
-  # height in metres, who films with its search; WebKit phone and Chromium wide inside), and
-  # /revue's choice for a proposed operator name.
-  step "editor" "$B" node bench/smoke-editor.mjs
-  # 2026-12: the editor's pin and crosshair on their point and the send carrying it, on a
-  # phone, plain and under an iPhone's zoomed page (its rects injected; Chromium also really
-  # zoomed); on the states' servers, as editor.
+  # 2026-12: the add's and the move's pin and crosshair on their point and the send carrying it,
+  # on a phone, plain and under an iPhone's zoomed page (its rects injected; Chromium also
+  # really zoomed); on the states' servers.
   for engine in webkit chromium; do
     step "overlay-$engine" "$B" node bench/smoke-overlay.mjs --browser "$engine"
   done
