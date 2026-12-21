@@ -1,94 +1,75 @@
 # Participation and /revue
 
-Journeys (« Toujours là ? », add, « Modifier »), the send queue and the review screen.
+The journeys on the camera's sheet (« toujours là ? », « modifier », « ajouter », the names), the
+send queue, then the API of the game and of the areas, and the team's page.
 
 ## In force
 
-### 1.6 Journeys
+### The journeys (Surveillance Go)
 
-- « Toujours là ? »: three answers, « Je ne la trouve pas » confirmed in two steps
-  (2026-09-29); punk, on a camera verified gone, two: « Elle n'est plus là (je confirme) »
-  and « Elle est toujours là » (2026-10-08, « Punk, until further notice… »).
-- « Modifier » and the punk « ＋ Ajouter », one component (2026-10-08): a sheet whose
-  lines — the shape (five tiles, « Multi-boules » last, then its « Nombre de boules »: « Je
-  ne sais pas », 2 to 6, 2026-10-23), the direction (« Je ne sais pas », or a crosshair posed
-  on the map from where the send puts the camera), the height (every shape but the big
-  ball), the tilt (a tube or a small dome, on the line under it: 2026-10-13, « The tilt is
-  asked for a tube and a small dome… », rules/questions.yaml tilt.kinds, questions@5), who
-  films — show their choices
-  under them (2026-10-08, « The add / « Modifier » sheet shows each line's choices under
-  it… »: all of them in an add; in « Modifier » what the camera assumes, the others
-  unfold on a tap); « Je ne sais pas » first on every line, checked when nothing else is
-  (2026-10-09: an add sends it, the absence of information; « Modifier » sends nothing for
-  it and shows the camera's own value pressed); the position ticket opens the map; the
-  sheet is the summary. The
-  position is always free (no magnet), its field computed once the pin stops when its
-  direction is known (the lot of 2026-10-12, `modify-field-under`); until then, the pin
-  being placed or no direction chosen, only its possible field, thin and dotted over a very
-  light fill (2026-10-13, « While a camera is placed and no direction is chosen… »,
-  `modify-possible-field`); an add starts
-  there and lists the cameras within 5 m. « Modifier »'s changed pieces leave in one send
-  (one batch, idempotent, in the queue), the review decides it whole and its author
-  withdraws it whole; a validated send wins over the OSM version it saw and is a conflict
-  when the node changes since (2026-10-05, « Corriger »). The add and its answers leave in
-  one queue transaction, « je ne sais pas » included.
-- Proposals (moves, « introuvable », adds) for every account: a dot, then a badge and a pale
-  pictogram; « Je confirme » / « Ce n'est pas ça »; « Valider » / « Rejeter » in two steps for
-  the review account (2026-09-29); « Retirer » (2026-10-02); a pending add's field from its
-  answers (2026-10-05), in punk outlined and its answers listed on its sheet (2026-10-08).
-  A pending proposal is dated by its month: `GET /api/proposals` gives
-  the public its month, never its day (2026-10-13, « The public API dates a pending
-  proposal by its month… », refining 2026-09-30); the reviewers' routes and the person's
-  own « Vos contributions » keep the day.
-- The send queue (IndexedDB, resent on reconnect) and its counter (2026-09-29); « sur place »
-  from « Me localiser »'s last fix only (2026-10-02). A send answered 401 (no session) is
-  never dropped: the queue keeps it and sends nothing more until a login; punk's counter
-  says « Reconnectez-vous pour envoyer N contributions » and leads to the login
-  (`queue-relogin`; lot « comptes », 1.7).
-- « Vos contributions »: what is stored and what never is, every contribution with its
-  status, « Retirer » (2026-09-29, 2026-10-02). Punk, the OSM synchronisation offered
-  (2026-10-16): under a contribution that went or may still go to OSM, a line of its own
-  « OSM : partira après relecture », « OSM : publiée · changeset n° N ↗ »… (1.7's words),
-  matched by uuid in GET /api/osm/sync's history, asked when « Vos contributions » opens
-  (never when a sheet opens) and kept for the page; one sent since, from its send's answer
-  (`osm: "will_publish"`): « partira après relecture » (`mine-sync`).
-- `/revue`, reviewers and administrators only, by its own entry (POST /api/review/session;
-  anyone else reads its sign-in): the suivi since 2026-12-18 (« Suivi: the page » below,
-  boards V-Suivi-*). The old views (« File », a camera, « Statistiques », « Retraits »,
-  « Comptes », « Réglages », « Journal »; lots 1, 2 and 4 of 2026-10-16) left with it.
-- The site's counters (`hit.ts`): the map page sends POST /api/hit
-  {"event":"map"} once it is shown (at once, at its first visibilitychange to visible, after
-  a prerender's activation; never for a page never shown), the punk welcome
-  {"event":"welcome"} each time it shows; nothing under navigator.webdriver, no cookie
-  (credentials omitted), nothing stored on the device, fire and forget.
-- « Me localiser »: off, « Localisation… » (from the tap to the first position, `aria-busy`; a tap cancels), « Suivi », « Recentrer », « Position indisponible » (2026-10-02), « Pas de position : réessayez » (no position 15 s after permission, 4 s, then off). The first position known moves the map in a 400 ms ease (a jump when it is out of view or under reduced motion), a coarse one first then the precise one; later positions move it only beyond max(5 m, half the accuracy radius) (lot M, 2026-10-17). Any gesture on the map (a drag, a pinch, the wheel, the keyboard, the zoom buttons, a tap) leaves « Suivi » for « Recentrer »: no position moves the map after it (lot U, 2026-10-18; `locate.ts` movestart and wheel).
-- Punk, signed in (lot « comptes », board 26a; 2026-10-10: the account's screen is the
-  leaderboard and only it — 25b's profile is not shipped, one's contributions stay in each
-  camera's « Vos contributions » with « Retirer »): the account square opens in place of the
-  camera sheet the pseudonym cut out, « Compte · depuis <mois> », this month or « Depuis le
-  début », Total or one sort with its colour, the podium rising (none under reduced motion),
-  « Vous · Ne » with its detail and its points awaiting review, ranks, pseudonyms and points
-  only, « Apparaître dans le classement des autres » (off by default), the scale the API
-  reads from rules/leaderboard.yaml, « Changer le mot de passe » (the current one and a new
-  one of 12 characters at least), « Se déconnecter », « Supprimer mon compte » with the
-  password. `src/profile/leaderboard.ts` openLeaderboard(ctx), called by the account square
-  (`account/index.ts`). Lot U (2026-10-18): « Afficher mon pseudonyme sur les caméras que
-  j'ai relevées » under the first switch, off by default, what it reveals said under it;
-  « Mes caméras ↓ » before the scale unfolds the person's collection (its numbers, the
-  stickers by kind, a little map drawn on the paper, 25b's cameras by commune and their
-  journal, each contribution « en attente », « acceptée », « sur la carte », « publiée sur
-  OSM » or « refusée »), GET /api/me/contributions asked when it unfolds; a tap on a camera
-  opens its sheet in place of the screen, « ← Mes caméras » back: a button of the head's
-  top row beside ↑ and ×, as high, the sticker and the title under it where every camera
-  sheet has them (lot U2; `src/profile/cameras.ts` backLink, theme/punk/sheet.css
-  `.has-return`).
+All of them go through the participation's queue (`web/src/participate/queue.ts`): every
+contribution is stored in IndexedDB under its uuid, sent with `POST /api/contributions` (the uuid
+in the body, idempotent on it), sent again when the network comes back, at start, when the page
+shows again and every 15 s while something waits. A definitive refusal (a 4xx other than 401
+and 429) drops the item; a 401 never does: the queue keeps everything and sends nothing more
+until a login. A piece of a send takes the whole send with it; an add leaves first, the answers
+about the camera it creates naming it by its id. 
+- **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
+  request), « annuler ».
+- **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
+  G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
+  opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet.
+  Each line shows its choices as buttons (`aria-pressed`), « je ne sais pas » first, then the
+  rules' values: the shape with its stickers (« Multi-boules » then its « nombre de boules »),
+  the height (« vers 2 m », « vers 4 m », « 6 m et + »), the tilt (drawn), who films (« publique »,
+  « commerce ou entreprise », « particulier »), then « exploitant »: a field, the names it finds
+  (a list of eight at most), and « proposer « <nom> » » for a name not in the list once a public or
+  business class is chosen (a proposed name is read before it shows: « à relire »). The position
+  and the direction are answered on the map (`carte.ts`, hooks `modifier.map-*`): the sheet stays
+  (a phone's at half), « valider » / « annuler »; the direction's target follows the pointer (a
+  phone: it stands at the map's free centre and the map slides under it, the arrows move it),
+  its field drawn live; the position's pin is fixed at the map's free centre, always free (no
+  magnet), « valider » waiting only for a move too far (`move_max_m`) or out of the region.
+  What is drawn at a point of the map lives in the map's container (`participate/overlay.ts`).
+  The draft (`draft.ts`, pure) makes one contribution per changed line; the panel's foot says
+  « n modifications », « +points », « abandonner », « envoyer »; the send queues the pieces in
+  one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). Benches:
+  `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`.
+- **« ajouter »** (`web/src/go/ajouter/`; boards G-Ajouter, G-Ajouter-infos, G-Noms a; `?ajouter`,
+  route `ajouter`, the shell's panel, on a phone its sheet; hooks `data-go="ajouter.*"`): the
+  steps are the module's. « Nouvelle caméra »: « Placez l'épingle sous la caméra. » (the map
+  slides under the fixed pin); if cameras are near (the tiles' and the living layer's, within
+  the rules' radius), « déjà sur la carte ? » lists them, each opening its sheet, « non, une autre → »
+  going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
+  as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
+  asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
+  add and its answers in one transaction and opens the new camera's sheet once the API answers
+  (`aftersend.ts`). Signed out, or a build without the questions: the screen closes at once; no queue
+  (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: « L'ajout
+  n'est pas passé : vérifiez le nom, puis renvoyez. » (the draft is kept). Benches:
+  `smoke-ajouter.mjs`, `smoke-formats-add.mjs` (every touch format, sideways too).
+- **The names** (`go/ajouter/noms.ts`, `renommer.ts`; boards G-Noms; hooks `data-go="noms.*"`): one
+  dialog (focus trapped and given back, Escape closes) for the draw at an add and for « renommer »
+  from the sheet's name (shown when the API's rights allow it). A written name is checked as the API
+  checks it (`go/game/names.ts checkName`); a rename is posted at once, not queued, so that the
+  verdict comes back to the dialog: held for the team's look, refused, rights, offline, failed.
+- **« Me localiser »** (`web/src/locate.ts`): off; « Localisation… » from the tap to the first
+  position (`aria-busy`); « Suivi » (the map follows the dot); « Recentrer » after any gesture on the
+  map or any framing by the app; « Position indisponible » or « Pas de position : réessayez » (no
+  position within the wait, then off). The first position moves the map in at most 400 ms (at once
+  when it is out of view), later ones only when they differ noticeably; the position is never
+  stored nor sent.
+- **The site's counters** (`web/src/hit.ts`): `POST /api/hit` {"event": "map"} once the map page is
+  shown, {"event": "welcome"} when the welcome shows; nothing under `navigator.webdriver`, no
+  cookie, nothing stored on the device, fire and forget.
+- **/revue** is the team's page, the suivi (« Suivi: the page » below), by its own entry (POST
+  /api/review/session).
 
 ### Surveillance Go: the lifecycle and the living layer (2026-12-17, migration 028)
 
-The API's core; the map draws the living layer (map.md 1.7), the other screens come with the
-new interface. The mode is the API's (rules/participation.yaml `validation: live`, read by
+The API's core; the map draws the living layer (map.md 1.7). The mode is the API's (rules/participation.yaml `validation: live`, read by
 `lacarte.api.lifecycle.mode()`; `/api/config` and `/api/me` say it as `validation`, the
-tiles' meta.json does not). The interface above still runs on it.
+tiles' meta.json does not).
 
 - Received (`POST /api/contributions`): an add or a change is `published` at once, its day
   and publication number written by the database (published_on, published_seq); a
@@ -350,54 +331,18 @@ a time of day, nor an author who does not sign.
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 
-### Participation (lot 3.4)
+### « modifier » and « ajouter » (Surveillance Go)
 
-Boards: 3a (wide screen) and 4a (phone): step 1 for the position, step 2 for the add's
-sheet, its tiles and tickets, step 3 for the direction, screen 4 « Corriger » for
-« Modifier »; 16a for the stickers; 8a for the send; 17a for the button. Adding and
-« Modifier » are one component (DECISIONS 2026-10-08); « Toujours là ? » is the current
-screen in the punk tokens.
-
-| Mockup | Code | Reason |
+| Board | Code | Reason |
 |---|---|---|
-| « Corriger » (3a, 4a screen 4, 8a); 17a's « Compléter » and « Déplacer » on the sheet | « Modifier », one button always shown, in place of both | DECISIONS 2026-10-08 « « Modifier » replaces « Compléter », « Déplacer » and « Corriger »… » |
-| 17a's « ? » on « Compléter » always | on « Modifier » only while a value is assumed that it asks (a dome's height included) | the « ? » means « à compléter » (the lot 3.2 row above); the button itself is always there (DECISIONS 2026-10-08) |
-| The add's sheet holds every choice inline (tiles, tickets, « Viser sur la carte › »), « Corriger »'s rows open their tickets under them | the same for both: an add shows every line's choices, « Modifier » the lines the camera assumes and the touched ones, the others unfold on a tap; only the direction opens the map | DECISIONS 2026-10-08 « The add / « Modifier » sheet shows each line's choices under it… » |
-| « Corriger »: four rows, no position | the position ticket first (4a step 2's card: the sticker, the street, « Position actuelle » or « Déplacée de N m » and the commune, « Modifier ») | DECISIONS 2026-10-08 (the position included in « Modifier ») |
-| 4a step 2's card: « Allée Baltard · Position posée · Les Halles » | the nearest named street within 50 m (the basemap's streets and paths; railways, tramways and metro lines left out), « Position posée · » the commune (ours, IGN: a Paris arrondissement in place of its commune), never a district; « Position posée » alone when no street is near | DECISIONS 2026-10-08 « The add / « Modifier » sheet shows each line's choices under it… » (from the tiles already loaded); no geocoder, no third-party runtime service (CLAUDE.md) |
-| Forme: five tiles and more (Je ne sais pas, Petit dôme, Tube, Grosse boule, Œil 360°, Lecteur de plaques, Sonnette) in a scrolled row, « Je ne sais pas » first (4a), last (3a) | five tiles, Je ne sais pas, Petit dôme, Tube, Grosse boule (4a's order), then Multi-boules, on one row | DECISIONS 2026-10-08 (four answers); 2026-10-09 « « Je ne sais pas » comes first… »; 2026-10-04 (the rare kinds are not told apart from the pavement); the user's decision of 2026-10-23 (DECISIONS 2026-10-23, the multi-dome: a new category, last so that 4a's four keep their places) |
-| No multi-dome anywhere (16a's stickers, 3a/4a's tiles, no number of domes) | its own sticker in 16a's vocabulary (the dome's half-disc three times under one housing bar, its ceiling plate and rod, the middle eye half-closed); « Nombre de boules » on a line under « Forme » when the shape is « Multi-boules »: « Je ne sais pas » first, then « 2 » to « 6 » as tickets, no direction line choices (« toutes (plusieurs boules) »), no tilt | the user's decision of 2026-10-23 (DECISIONS 2026-10-23: a new category, published with its number of domes only); the line in 4a's own vocabulary (a line and its tickets, « Je ne sais pas » first: DECISIONS 2026-10-09) |
-| 8a: the badge alone under the tickets | for a multi-dome sent without its number by someone who publishes on OSM, a line under the badge: « Sans le nombre de boules, cette réponse reste sur Surveillance World : elle ne sera pas publiée sur OpenStreetMap. » (the « Sera publiée sur OSM… » strip's place and look) | DECISIONS 2026-10-23 (camera:count only with a known number: the API answers `osm: "kept"`); the strip is the OSM synchronisation's own (`score-osm`) |
-| Hauteur: RDC / 1er étage / 2e et + / Poteau | « Je ne sais pas » first, then « ~2 m », « ~4 m », « 6 m et + » (the same three classes, ground, first, upper, 2, 4 and 7 m), no « Poteau », for every shape but the big ball (rules/questions.yaml height.modify_excludes); the tilt under it for a tube or a small dome (questions@5), its line absent otherwise | the author's request of 2026-10-12, point 5 (« Poteau » did not say the height; a pole is stored as ~4 m, no `camera:mount` published), its DECISIONS line proposed with this lot (it supersedes, for the punk editor, the classes of 2026-10-08 « … the height classes (RDC, 1er, 2e et +, poteau, je ne sais pas)… »); DECISIONS 2026-10-13 « The tilt is asked for a tube and a small dome… » (supersedes 2026-10-08 « The tilt is asked for a tube only… ») |
-| Values in capitals, metres included (17a's « ~3 M ») | in the editor the height's three choices and its value in metres keep a lower-case m (« ~2 m », « ~4 m », « 6 m et + »), the rest in capitals | « 4 M » reads mega: the unit is the metre's symbol, m (SI); the author's request of 2026-10-12, point 5 (the choices in metres) |
-| Exploitant: Public / Commerce / Particulier, « Public » preselected | Je ne sais pas / Public / Commerce ou entreprise / Particulier, « Je ne sais pas » checked when nothing else is (never « Public »), then (not after « Particulier ») 20a's « Exploitant précis » search over every listed name, the names around first, a name setting its class; a name not listed proposed after « Public » or « Commerce ou entreprise » only, « Nom (à relire) », shown nowhere before /revue accepts it | DECISIONS 2026-10-09 « « Je ne sais pas » comes first… »; 2026-10-08 (the operator's four answers, nothing preselected, then the nearby operators); 2026-10-06 « No answer is preselected… »; the author's request of 2026-10-12, point 6 (RATP could not be chosen; no private individual's name in the database), its DECISIONS line proposed with this lot; the search is 20a's own component (its tokens, machine.css #adv-operator) |
-| « Je ne sais pas » preselected for the direction (4a step 2) | the same: « Je ne sais pas » first on every line, checked when nothing else is; in « Modifier » a line whose value a choice says shows that choice, and « Je ne sais pas » sends nothing; « Je ne vois pas » in the direction's view too | DECISIONS 2026-10-09 « « Je ne sais pas » comes first… » (supersedes « nothing preselected ») — no deviation left |
-| A line a kind does not take | no choices, no button, its value said (a big ball's direction « toutes (motorisée) », its height « — ») | data: a direction rule and a height rule per kind (rules/direction.yaml, rules/questions.yaml) |
-| Rows 34 px and tickets 40 px high (4a), about 30 px on a wide screen (3a) | rows 44 px; tickets 44 px on a phone, 36 px on a wide screen | DECISIONS 2026-10-07 « Fidelity to the mockup comes first… » (44 px for what is touched on a phone); with a mouse, 44 px tickets pushed « Viser sur la carte › » under « Je ne sais pas » in 3a's 336 px |
-| « Envoyer 1 correction » | « Envoyer N modifications », off while nothing changed; the add: « Envoyer » | DECISIONS 2026-10-08 (the changed pieces leave in one send; the sheet is its summary) |
-| 8a (export of 2026-10-09): the sheet crumpled into a paper ball, thrown, a « Correction envoyée » ticket stamped « Reçu » | none: 8a as redrawn for the lot of 2026-10-11 (« Envoyer et marquer des points »), the paper ball removed everywhere (it was never built) | the author's request of 2026-10-11, point 11 |
-| 8a: « Envoyer » pressed 120 ms, then the sheet slides down in 440 ms | the slide starts at the tap and lasts 400 ms (the press is the buttons' own, 90 ms); 8a's later times counted from the sheet gone | DECISIONS 2026-10-06, « Animations: at most 400 ms… » (the map behind is a content the slide reveals) |
-| 8a: the field a conic wedge (56°) turning from 27° to 300° | the field the send gives (POST /api/modify/preview, cut by the buildings, its three levels) turned around the camera from its direction to the one sent, 700 ms on 8a's spring; none when the direction is unchanged, not sent, or was unknown, nor for an add | data: the map draws exact fields, never wedges (DECISIONS 2026-10-05, « Redesign "Carte punk"… »); a turn needs a direction before |
-| 8a: the three tickets and the total at fixed places of its 390 × 844 frame | a column at the bottom of a phone, centred (the row « 8a's phone frame » below); on a wide screen the column of the sheet that just slid away (its left and width: « Modifier »'s or the add's paper, the camera sheet for « Toujours là ? »); more than three tickets share 8a's 990 ms; a stack higher than the screen gathers its added infos on one ticket, « Fiche · 5 infos ajoutées »; « Voir le classement » 346 px wide at most | data: an add sends up to six pieces and a bonus (seven tickets: higher than a 581 px screen); the author's request of 2026-10-12, point 2 (the tickets pressed against the left edge of a wide screen; the stack too high) |
-| — (8a draws no bonus) | « Tout y est · Bonus caméra complète » as a ticket of its own after the add's answers, when the server gives it; the add's own ticket « Ajout · Caméra ajoutée » | data: the leaderboard's bonus is an award of its own (DECISIONS 2026-10-10, « Points (26a…) »: « every info its shape asks 10 more »), and the tickets must add up to the total; no word twice on a ticket (« Caméra · Caméra ajoutée », « Bonus · Bonus caméra complète »): the author's request of 2026-10-12, point 2 |
-| 8a: the tickets pink, light blue, yellow in the order they fall (two corrections in two colours) | each ticket in its category's colour, the leaderboard's (add pink, info light blue, correction yellow, verification the paper, bonus yellow on ink), the line starting with the legend's word, from its first frame: the category told by the phone (profile/award.ts, the server's rule over the camera's tile), the server's answer replacing it where they differ | the author's retouch of 2026-10-11 (« mêmes valeurs, mêmes couleurs, mêmes mots que la légende du classement »): one source, tokens.css --k-*; the author's request of 2026-10-12, point 2 (white tickets until the server answered) |
-| 8a: the cannon at (324, 640), over « PTS » | to the right of « PTS » (8a's 324 px when the total leaves room, further right when it is wider), 28 px under the total's top; on a phone smaller (the row below) | the author's request of 2026-10-11 (« le canon recouvre « PTS » : évite-le ») |
-| 8a's phone frame: the stack and the total at the left (22 px, its tickets 18 px), the cannon at full size beside the total | on a phone the column centred, its stack and its total centred in it, a margin on each side; the cannon at 0.65, at least 34 px right of « PTS », its mouth up to 10 px from the screen's edge (its body partly beyond with a four-digit total at 375 px); on every screen each stub's number raised by 22 px of padding, above the part the next ticket covers | DECISIONS 2026-10-13, « 8a on a phone… » (the author's iPhone capture: the stack off the left edge, « +50 » cut by the ticket under it: 8a's 14 px overlap and the tilts cover about 30 px of the stub) |
-| 8a: online only | offline, the points route failing, or no answer within 2 s of the request (`POINTS_TIMEOUT_MS`; the pieces' own sending, before it, is not bounded), the tickets without points, no total; offline the queued wording in the badge's place and no « Voir le classement » | the contract of the lot (« never a number the server did not give »); the leaderboard needs the network; the author's request of 2026-10-12, point 2 (a short delay, then no numbers, as offline: 2 s, the API answering in tens of ms) |
-| 8a: no reduced-motion version | under reduced motion the tickets, the total and « Voir le classement » at once, straight, the field at its new direction, no cannon | the author's request of 2026-10-11; DECISIONS 2026-10-06, « Animations… » |
-| 8a: « Modifier »'s send only | the same scene for the add and for « Toujours là ? » on site (one ticket: « Toujours là · Vérification · vue sur place », « Disparue · Vérification · introuvable sur place »); a piece that earns nothing has no ticket, and a send that earns nothing no scene: « Envoyé · en attente de revue » alone (from afar, the sheet stays and says it) | the author's request of 2026-10-11 (« partout où elle a le même sens »); the launch lot, the author's request of 2026-10-13, point 1 (the author's iPhone showed a white « Direction · je ne vois pas » ticket without points) |
-| 8a's live line « Envoyé. Direction corrigée +20, … Total +50 points, en attente de revue. » | the send's existing thanks (« Merci, 3 modifications envoyées : elles attendent la revue. ») then each ticket and the total as shown, in the scene's role=status line (`#modify-done`, where a refusal is said) | the thanks were the improvised state's words, kept for the refusal and the offline wording |
-| 8a: the field turned to the new direction, with no end drawn | turned only while the tickets are shown, under « en attente de revue »; put away, the map draws the camera as the last build did and the send as a proposal (its ghost) | DECISIONS 2026-10-06, « Every state… » (nothing shown as accepted before the review), relaxed for the scene by the author's request (a DECISIONS line proposed with the lot) |
-| The position (step 1): « Nouvelle caméra », « Placez l'épingle… », « Annuler » / « Ici » | the same for an add; for « Modifier »: « ← », « Position », the same sentence and buttons; no façade / libre, no magnet, no « Me localiser »; « Ici » off past 50 m for « Modifier » | DECISIONS 2026-10-08 « Placing a camera is always free… »; rules/participation.yaml move_max_m (a camera moved farther is another camera) |
-| The direction (step 3): the target posed, the dotted line, the yellow tag | the same; with a mouse the target follows it until a click poses it, a drag on it moves it; on a phone it is fixed at the free map's centre and the map slides under it (a tap brings its point there), the dotted line from the camera to the centre, the field following live, « Valider » on once the target is 48 px from the camera on the screen, whatever the zoom (direction.min_target_px; 5 m, direction.min_target_m, refused at z21 a target clearly away); the arrows on it from the keyboard (on a phone they move the map) | DECISIONS 2026-10-09 « « Je ne sais pas » comes first… » (the aim under a fixed centre, after the iPhone test); 2026-10-08 (« the direction's aim a dotted line with a crosshair »); WCAG 2.1.1 (the keyboard), 2.5.7 (a tap as the drag's alternative); the author's request of 2026-10-12, point 4 (only the bearing counts) |
-| 3a, 4a: the field drawn in the map's pink | each level's outline (dotted, dashed, solid) under its fill, the map's halftone pattern when the theme has it (chantier A's), else --map-field-N, else the field's pink | DECISIONS 2026-10-08 « One palette… » (the levels told by the halftone and the outline) |
-| 3a, 4a: the field a pink shape laid over the map's picture | in the editor, under the buildings, the streets and every name (drawn where the map draws its own fields), its fill at 0.55 opacity, its outline kept; drawn only once its direction is known (aimed, chosen, the camera's own in « Modifier »); before, the possible field (the row below) | the author's request of 2026-10-12, point 3 (the field hid the streets and their names; a large star around a pin not aimed yet); DECISIONS 2026-10-08 « Unknown direction leaves no trace on the punk map… » |
-| 3a, 4a: no field while the pin is placed nor before the direction (step 1, step 2) | the possible field: the preview's « détecte » level without a direction, a 1.5 px dotted outline over a fill of the fields' pink at 0.1, under the buildings, the streets and every name; gone once aimed | DECISIONS 2026-10-13, « While a camera is placed and no direction is chosen… » (the author's point 4 of the return on Temps 1; supersedes, for the placement, « not at all before a direction is known » of 2026-10-12) |
-| 3a: the other cameras small and grey behind the paper | the same: the cameras, fields and filmed streets around dimmed as in focus (16a's dimmed stickers, the fields' one dimmed colour), the camera at hand its pin (16a's sticker whole on the stem) with the field the send gives; the proposals hidden (a pending ghost or field would read as the one at hand) | DECISIONS 2026-10-09 « « Je ne sais pas » comes first… » (supersedes for punk 2026-10-01 « During "Compléter" every field, pictogram and proposal is hidden… »); 2026-10-08 (the sticker whole, as on the map) |
-| The direction's tag says only the bearing | the same, and its words said to screen readers (« Direction : 68°, à l'est »), « Visez plus loin de la caméra. » while too close, and why a field is missing (out of the region, offline, the server failing or busy, slow, a wall, the camera inside a building), each said and shown under the target on the tag's yellow paper | WCAG 4.1.3 (status messages); the author's request of 2026-10-12, point 4 (the message near the target, every case without a field its own words); « Valider » waits only while too close (DECISIONS 2026-10-01, in screen pixels since this lot) |
-| The map's zoom buttons beside the paper (3a) | hidden while a paper over the map's right is open; back for the position and the direction | they would sit under the paper's right edge (WCAG 2.4.11), as lot 3.2 measured for the sheet |
-| No pending add's sheet | « Caméra proposée » lists the answers its field is computed from, « pas de réponse » where none; the field outlined in the ink, dashed | DECISIONS 2026-10-08 « … a pending add draws on the map the field computed from its proposed answers and its sheet lists those answers » |
-| « Rechercher un exploitant » in « Modifier » 14 px (20a) | 14 px, 16 px on a phone | an iPhone zooms the whole page on a focused field whose text is under 16 px (WebKit, `WKWebViewIOS.mm` `_zoomToFocusRect`: scale = 16 / the field's font size, on a phone only) and does not zoom back out when it is let go: the page stayed zoomed, the controls off the screen (the author's report of 2026-10-23, « Zoom bloqué ») |
+| « modifier » (the sheet): the choices are links | buttons (`aria-pressed`) | accessibility: an action that does not change the address is a button |
+| « modifier », tilt: four tiles in degrees | « je ne sais pas » and the API's three classes in words | data: the API knows three classes (`rules/`), not degrees |
+| « modifier », who films: two tiles (public / private) | « je ne sais pas » and three classes | the rules have one class more; a rules value the board does not draw stays offered |
+| « modifier »: the operators' names list, « proposer » and the « nombre de boules » legend are not on the boards | kept, in the open line's vocabulary | existing functions kept |
+| « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
+| « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
+| « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
+| « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused | to reread (tone) |
 
 ### Suivi (boards V-Suivi-*)
 
@@ -422,16 +367,3 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes
 | no tab drawn as the current one (its `.on` rule unused) | the current tab filled, `aria-pressed` | WCAG 2.4.8 / 4.1.2: where the reader is, shown and said |
 | « Surveillance Go » in the brand | the site's name from the catalogue (`app.name`) | the name is the shell's to change |
 | the nav's label « Sections de la fiche » | kept as drawn (a sheet's word on a page) | board text kept; to decide |
-
-### « modifier » and « ajouter » (Surveillance Go)
-
-| Board | Code | Reason |
-|---|---|---|
-| « modifier » (the sheet): the choices are links | buttons (`aria-pressed`) | accessibility: an action that does not change the address is a button |
-| « modifier », tilt: four tiles in degrees | « je ne sais pas » and the API's three classes in words | data: the API knows three classes (`rules/`), not degrees |
-| « modifier », who films: two tiles (public / private) | « je ne sais pas » and three classes | the rules have one class more; a rules value the board does not draw stays offered |
-| « modifier »: the operators' names list, « proposer » and the « nombre de boules » legend are not on the boards | kept, in the open line's vocabulary | existing functions kept |
-| « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
-| « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
-| « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
-| « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused | to reread (tone) |

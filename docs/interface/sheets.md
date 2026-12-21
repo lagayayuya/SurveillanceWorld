@@ -125,7 +125,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Fiche-rare: the plate reader's tilt « non relevée +35 » | « offerte », no points | the question rules: a plate reader's tilt is never asked (rules/game.yaml `offered`) |
 | History: « Surveillance Go · nom tiré au sort : … » | not drawn | the API's history has no draw entry (a drawn name has no contribution) |
 | History: « 5 m, supposée » after an arrow | the value alone | the history holds the value given, not its certainty |
-| Participants as links | plain pseudonyms | the public profile page is not drawn yet (route `profil` without a view) |
+| Participants as links | plain pseudonyms | not linked in the sheet, although the public profile page exists (`?profil=`) |
 | ✕ 40 px wide | the shell's, 40 px with a mouse, 44 px on a phone | shell.css; WCAG 2.5.8 |
 | Address « rue …, Lyon 2<sup>e</sup> » | « street, Commune » without superscript | the API's commune name; « Arrondissement » cut |
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
