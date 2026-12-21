@@ -12,6 +12,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
 import { Protocol } from "pmtiles";
+import { forgetSync } from "./account/osm";
 import { loadSession, onSession, session } from "./account/session";
 import type { AreaProps } from "./area";
 import { BottomSheet } from "./bottomsheet";
@@ -130,8 +131,6 @@ addProtocol("pmtiles", prefetch.loader);
 const themed = initTheme("go");
 const stickers = themed.then(() => loadStickers());
 scopeLegacy();
-// Its account square and sheets (account/index.ts, lot « comptes »), beside it.
-const accountModule = import("./account");
 // The legal pages' links and opener (legal/index.ts; the pages: go/pages/legal.ts), beside it.
 const legalModule = import("./legal");
 // The register (registre/hote.ts): a register page's address opens it over the map, its code
@@ -158,7 +157,6 @@ if (!metaRead) {
 const meta: Meta = metaRead;
 await stickers;
 const site = (await siteAsked) ?? DEFAULT_CONFIG;
-const accountKit = await accountModule;
 const legalKit = await legalModule;
 const sprite = (name: string) => `${base}/basemap/sprites/${name}`;
 const startBasemap = basemap();
@@ -418,46 +416,15 @@ fabLocate.id = "fab-locate";
 fabLocate.className = "fab";
 fabLocate.dataset.go = "shell.locate";
 byId("fabs").append(fabLocate);
-// The account's screen in the camera sheet's place (showAccount, below); signing in is
-// go/connexion/. Contributions closed (config.ts): no account at all, and the way back from
-// OpenStreetMap or to the password form taken from the address unread; else read once, now
-// (go/connexion/land.ts), before any screen is shown.
+// Signing in is go/connexion/. Contributions closed (config.ts): no account at all, and the
+// way back from OpenStreetMap or to the password form taken from the address unread; else
+// read once, now (go/connexion/land.ts), before any screen is shown.
 if (!site.contributions) writeParams({ osm: null, osm_why: null, compte: null });
 else takeLanding();
-const account =
-  accountKit && site.contributions
-    ? new accountKit.Account({
-        sheet: byId("sheet"),
-        show: (state) => showAccount(state),
-        close: () => closeSheet("close button"),
-        step: () => sheetPanel.step(),
-        // « Mes caméras » (lot U): its sheet when its tile is loaded, else the map goes to
-        // where it stands at the street level (400 ms), then its sheet; a pending add's sheet
-        // from the proposals.
-        openCamera: async (id, at) => {
-          if (await openById(id, "account")) return true;
-          if (!at) return false;
-          return new Promise<boolean>((done) => {
-            locate.release();
-            // A map already there gives no further « idle »: given up after 8 s.
-            const late = setTimeout(() => done(false), 8000);
-            map.once(
-              "idle",
-              () =>
-                void openById(id, "account").then((ok) => {
-                  clearTimeout(late);
-                  done(ok);
-                }),
-            );
-            map.easeTo({
-              center: at,
-              zoom: Math.max(map.getZoom(), DETAIL_MIN + 2),
-              duration: 400,
-            });
-          });
-        },
-      })
-    : null;
+const account = site.contributions;
+// Another account, or none: the OSM synchronisation's answer kept for the page was the
+// previous one's.
+onSession(() => forgetSync());
 // 8a's « Voir le classement » (participate/score.ts): the account's screen, the leaderboard.
 if (account) setLeaderboardOpener(() => void router.go({ classement: "" }));
 // The welcome (go/accueil/) on a first visit; not over a return from OpenStreetMap or the
@@ -798,7 +765,7 @@ map.on("moveend", () => {
   if (revealPending) requestAnimationFrame(revealNow);
 });
 /** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
-const SHEET_ROUTES = new Set(["camera", "compte.osm"]);
+const SHEET_ROUTES = new Set(["camera"]);
 const closeSheet = (reason = "close") => {
   if (router.route && SHEET_ROUTES.has(router.route.name)) {
     debugEvent(`close: ${reason}`);
@@ -1106,20 +1073,6 @@ map.on("click", (e: MapLayerMouseEvent) => {
 map.on("movestart", () => debugEvent("movestart"));
 let shown: CameraProps | null = null;
 
-/** A sheet of the account (account/index.ts, profile/leaderboard.ts), rendered in #sheet,
- * shown in place of the camera's or the area's: their focus and outline let go, the
- * machine closed, the link's parameters gone. */
-function showAccount(state: "peek" | "half" | "full" = "half"): void {
-  debugEvent("account sheet");
-  participation?.select(null);
-  // Only what is held (a return from OpenStreetMap opens it before the map is in, whose
-  // layers cannot be filtered yet).
-  if (panel.focus) setFocus(null);
-  shownGap = null;
-  stopProbe();
-  shown = null;
-  sheetPanel.open(state);
-}
 for (const id of [...AREA_LAYERS, FOCUS_MARKER_RING]) {
   map.on("mouseenter", id, () => {
     map.getCanvas().style.cursor = "pointer";
@@ -1283,7 +1236,6 @@ const cameraMap: CameraMap = {
 };
 const legacy: LegacyHooks = {
   camera: cameraMap,
-  account,
   // After the next screen's mount (a tap from one camera to another keeps the sheet open).
   release: (what) => {
     setTimeout(() => {

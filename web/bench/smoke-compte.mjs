@@ -1164,6 +1164,22 @@ try {
     await context.close();
   }
   {
+    // The older sheet's address opens « réglages ».
+    const { context, page } = await visit("?compte=osm");
+    await page.waitForSelector(hook("reglages.list"), { timeout: 20000 });
+    check(
+      "?compte=osm opens « réglages » over the account's page",
+      await page.evaluate(() =>
+        Boolean(
+          document
+            .querySelector("[data-go='compte.reglages-dialog']")
+            ?.closest("[data-go='compte.page']"),
+        ),
+      ),
+    );
+    await context.close();
+  }
+  {
     // The badges' table (G-Badges) at ?compte=badges.
     const { context, page, errors } = await visit("?compte=badges");
     await page.waitForSelector(hook("badges.table"), { timeout: 20000 });

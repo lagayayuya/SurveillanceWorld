@@ -594,7 +594,8 @@ class Compte extends View<Props, State> {
 /** The dialog an address asks for. */
 function dialogOf(params: Params): Dialog {
   if (params.compte === "droits") return { kind: "droits" };
-  if (params.compte === "reglages") return { kind: "reglages" };
+  // ?compte=osm (the older sheet's address) opens the same dialog.
+  if (params.compte === "reglages" || params.compte === "osm") return { kind: "reglages" };
   if (params.compte === "badges" && FAMILIES.includes(params.badge ?? ""))
     return { kind: "badge", family: params.badge as string };
   return null;
