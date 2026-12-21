@@ -453,8 +453,6 @@ map.on("sourcedata", (e) => {
 // hand, a ring; a tap is answered in selectAt.
 let hoveredProposal: string | null = null;
 const hoverProposal = (c: string | null) => {
-  // While adding or modifying, the proposals are hidden (participate/slide.ts): no hover.
-  if (c !== null && moving()) return;
   if (c === hoveredProposal) return;
   hoveredProposal = c;
   if (map.getLayer(PROPOSAL_HIT))
@@ -528,9 +526,8 @@ map.once("load", () => {
   });
 });
 const locate = new Locate(map, fabLocate, () => freePadding());
-// Participation (phase D1): verify and move a camera, from its sheet.
+// Participation: « ＋ Ajouter », the send queue, the proposals on the map.
 let participation: Participation | null = null;
-const moving = () => participation?.busy() === true;
 /** « Modifier »'s position or direction on the map (go/modifier/carte.ts): a tap or a click
  * there is the line's, it chooses no camera. */
 let modifierOnMap = (): boolean => false;
@@ -984,7 +981,7 @@ canvasBox.addEventListener("pointerup", (e) => {
   const d = downs.get(e.pointerId);
   if (!d) return;
   downs.delete(e.pointerId);
-  if (moving() || modifierOnMap()) {
+  if (modifierOnMap()) {
     if (!downs.size) pinch = false;
     return; // the map slides under the reticle: no selection
   }
@@ -1035,7 +1032,7 @@ function keepMarkerFree(e: { originalEvent?: unknown }): void {
   if (nudgePending) requestAnimationFrame(nudgeMarker);
 }
 function nudgeMarker(): void {
-  if (!nudgePending || downs.size > 0 || moving() || map.isMoving()) return;
+  if (!nudgePending || downs.size > 0 || map.isMoving()) return;
   nudgePending = false;
   if (!panel.focus || !document.body.classList.contains("focus-far")) return;
   const canvas = map.getCanvas();
@@ -1054,7 +1051,7 @@ function nudgeMarker(): void {
 }
 map.on("moveend", keepMarkerFree);
 map.on("click", (e: MapLayerMouseEvent) => {
-  if (moving() || modifierOnMap()) return;
+  if (modifierOnMap()) return;
   if (performance.now() - lastTapAt < TAP_CLICK_DEDUP_MS) {
     debugEvent("click ignored (same tap)");
     return;
@@ -1094,8 +1091,7 @@ panel.onEstimate = () => {
 };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (moving()) participation?.escape();
-  else closeSheet("Escape");
+  closeSheet("Escape");
 });
 debugInit(() => {
   // The sheet in view: the shell's panel (a camera, an area), else the old one (the account).
@@ -1199,7 +1195,6 @@ const cameraMap: CameraMap = {
     areaCodeAt(map.querySourceFeatures("admin", { sourceLayer: "communes" }), at) ?? null,
   gap: (id, at) => (SITE_INDEX ? cameraGap(id, at) : null),
   queue: () => participation?.queue ?? null,
-  busy: () => moving(),
 };
 const legacy: LegacyHooks = {
   camera: cameraMap,

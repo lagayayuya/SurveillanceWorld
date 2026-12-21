@@ -198,14 +198,6 @@ export class Participation {
     return box;
   }
 
-  /** No mode holds the map any more (the old editor is gone): nothing is ever busy. */
-  busy(): boolean {
-    return false;
-  }
-
-  /** Escape: no mode to step back from. */
-  escape(): void {}
-
   /** No participation at all: signed out without a way to sign in. */
   get hidden(): boolean {
     return this.visitor && !this.hooks.login;
