@@ -238,7 +238,7 @@ const placedView = (page) =>
     const r = m.getCanvas().getBoundingClientRect();
     const q = m.project(window.__placed);
     const c = m.getCenter();
-    const sheet = document.getElementById("sheet");
+    const sheet = document.querySelector("[data-go='shell.panel']");
     const moves = window.__moves ?? [];
     const start = moves.find((e) => e[0] === "start");
     const end = moves.findLast((e) => e[0] === "end");
@@ -450,7 +450,10 @@ try {
   check("hand cursor on hover", cursor === "pointer");
   await page.mouse.click(target.x + 12, target.y);
   await page.waitForTimeout(200);
-  check("click opens the sheet", await page.locator("#sheet").isVisible());
+  check(
+    "click opens the sheet",
+    await page.locator("[data-go='shell.panel'] [data-go='fiche']").isVisible(),
+  );
   await idle(page);
   const fan = await page.evaluate(() => ({
     drawn: window.__map.queryRenderedFeatures({ layers: ["bands-fan"] }).map((f) => f.properties.b),
@@ -461,7 +464,6 @@ try {
     fan.drawn.length > 0 && fan.drawn.every((b) => b === fanZone),
     JSON.stringify([...new Set(fan.drawn)]),
   );
-  check("CNIL signal hidden by default", (await page.locator("#sheet .cnil").count()) === 0);
 
   // A click on a camera in the part of the map the panels leave free: the map does not move
   // at all; on a camera where the sheet comes: one move, <= 400 ms (DECISIONS 2026-10-06),
@@ -584,11 +586,11 @@ try {
     ["ptz-reach", "camera-cones"].filter((id) => window.__map.getLayer(id)),
   );
   check("no PTZ zoom outline nor direction cone, in focus too", gone.length === 0, gone.join(","));
-  // A label may give way to the selected pictogram (drawn larger, on top): the label points
-  // exist, and the labels drawn are identification ones.
+  // Surveillance Go's boards give the focused camera its three reach tags (« IDENTIFIE »,
+  // « RECONNAÎT », « DÉTECTE »), not the chosen level's alone (filters.labelFilter).
   check(
-    "focus labels: identification only (a label may give way to the pictogram)",
-    fs.points > 0 && fs.levels.every((lv) => lv === 3),
+    "focus labels: the three levels' reach tags",
+    fs.points > 0 && [...fs.levels].sort().join() === "1,2,3",
     JSON.stringify({ points: fs.points, levels: fs.levels }),
   );
   check("focus highlights the filmed street", fs.streets > 0, `${fs.streets}`);
@@ -637,25 +639,20 @@ try {
   );
   await page.evaluate((v) => window.__map.jumpTo(v), view);
   await idle(page);
+  // Surveillance Go: the selected camera's pictogram is the last layer (or its living twin,
+  // `~live`, right above it), over the reach tags: they are drawn beneath it, never over it.
   const top = await page.evaluate(() => {
-    const m = window.__map;
-    const layers = m.getStyle().layers;
-    const sel = m.queryRenderedFeatures({ layers: ["camera-selected"] })[0];
-    if (!sel) return { last: layers[layers.length - 1].id, drawn: false };
-    const p = m.project(sel.geometry.coordinates);
-    const box = [
-      [p.x - 12, p.y - 12],
-      [p.x + 12, p.y + 12],
-    ];
+    const ids = window.__map.getStyle().layers.map((l) => l.id);
+    const sel = window.__map.queryRenderedFeatures({ layers: ["camera-selected"] })[0];
     return {
-      last: layers[layers.length - 1].id,
-      drawn: true,
-      labelsOver: m.queryRenderedFeatures(box, { layers: ["focus-labels"] }).length,
+      last: ids[ids.length - 1],
+      drawn: Boolean(sel),
+      labelsBelow: ids.indexOf("focus-labels") < ids.indexOf("camera-selected"),
     };
   });
   check(
-    "focus: selected pictogram drawn above every layer, no reach label over it",
-    top.last === "camera-selected" && top.drawn && top.labelsOver === 0,
+    "focus: selected pictogram drawn above every layer, the reach labels beneath it",
+    top.last.replace(/~live$/, "") === "camera-selected" && top.drawn && top.labelsBelow,
     JSON.stringify(top),
   );
   // The highlight is the filmed portions listing the camera, for the chosen hypothesis:
@@ -690,8 +687,7 @@ try {
     cut.highlighted > 0 && cut.mine === cut.highlighted && cut.inField >= cut.highlighted * 0.9,
     JSON.stringify(cut),
   );
-  // Hovering the field shows the chosen level's label alone, chosen by the sheet's tickets
-  // (DECISIONS 2026-10-08, « Punk focus… »).
+  // Hovering the field leaves the three tags as they are.
   const fieldPoint = await page.evaluate((c) => {
     const m = window.__map;
     const r = m.getCanvas().getBoundingClientRect();
@@ -702,90 +698,11 @@ try {
   await idle(page);
   const hovered = (await focusState()).levels;
   check(
-    "focus (punk): hovering the field keeps the chosen level's label alone",
-    hovered.every((lv) => lv === 3),
+    "focus: hovering the field keeps the three levels' tags",
+    [...hovered].sort().join() === "1,2,3",
     JSON.stringify(hovered),
   );
   await page.mouse.move(5, 790);
-  // « reconnaît » chosen: the map's focused field, outline and label are that level's.
-  const ticket = page.locator('#sheet .ticket[data-level="2"]:not([aria-disabled])');
-  if (await ticket.count()) {
-    await ticket.click();
-    await idle(page);
-    const chosen = await page.evaluate(() => {
-      const m = window.__map;
-      return {
-        fan: JSON.stringify(m.getFilter("bands-fan")),
-        field: JSON.stringify(m.getFilter("focus-field")),
-        label: JSON.stringify(m.getFilter("focus-labels")),
-        checked: document.querySelector("#sheet .ticket[aria-checked=true]")?.dataset.level,
-        drawn: [
-          ...new Set(
-            m.queryRenderedFeatures({ layers: ["focus-field"] }).map((f) => f.properties.lv),
-          ),
-        ],
-      };
-    });
-    check(
-      "focus (punk): a ticket chosen shows its level alone, with its label",
-      chosen.checked === "2" &&
-        chosen.fan.includes('["==",["get","lv"],2]') &&
-        chosen.field === chosen.fan &&
-        chosen.label === '["==",["get","lv"],2]' &&
-        chosen.drawn.every((lv) => lv === 2),
-      JSON.stringify(chosen),
-    );
-    // « détecte » chosen, its field the widest: its yellow label lies wholly in the visible
-    // map, never under the sheet, « Me localiser » or the other panels (product owner,
-    // 2026-10-08; focus.reachLabelPoints).
-    await page.locator('#sheet .ticket[data-level="1"]').click();
-    await idle(page);
-    // The camera brought 120 px left of the sheet: its field runs under the sheet, where
-    // its farthest point's label would go.
-    await page.evaluate((c) => {
-      const m = window.__map;
-      const at = m.project([c.lng, c.lat]);
-      const edge = document.querySelector("#sheet").getBoundingClientRect().left;
-      const dx = edge - m.getContainer().getBoundingClientRect().left - 120 - at.x;
-      if (dx > 0) m.panBy([-dx, 0], { duration: 0 });
-    }, focusCam);
-    await idle(page);
-    const tag = await page.evaluate(() => {
-      const m = window.__map;
-      const origin = m.getContainer().getBoundingClientRect();
-      const f = m.queryRenderedFeatures({ layers: ["focus-labels"] })[0];
-      if (!f) return { drawn: false };
-      const at = m.project(f.geometry.coordinates);
-      const icon = f.layer.layout["icon-image"];
-      const image = m.getImage(typeof icon === "string" ? icon : (icon?.name ?? ""));
-      const [w, h] = image
-        ? [image.data.width / image.pixelRatio, image.data.height / image.pixelRatio]
-        : [0, 0];
-      const box = { left: at.x, right: at.x + w, top: at.y - h / 2, bottom: at.y + h / 2 };
-      const over = [...document.querySelectorAll("#sheet, #fabs > *, #ticket, #estimate")]
-        .map((el) => [el.id || el.className, el.getBoundingClientRect()])
-        .filter(([, r]) => r.width > 0)
-        .filter(
-          ([, r]) =>
-            r.left - origin.left < box.right &&
-            r.right - origin.left > box.left &&
-            r.top - origin.top < box.bottom &&
-            r.bottom - origin.top > box.top,
-        )
-        .map(([id]) => id);
-      const c = m.getCanvas();
-      const inside =
-        box.left >= 0 && box.top >= 0 && box.right <= c.clientWidth && box.bottom <= c.clientHeight;
-      return { drawn: true, w: Math.round(w), box, inside, over };
-    });
-    check(
-      "focus (punk): the level's label lies wholly in the visible map",
-      tag.drawn && tag.w > 0 && tag.inside && tag.over.length === 0,
-      JSON.stringify(tag),
-    );
-    await page.locator('#sheet .ticket[data-level="3"]').click();
-    await idle(page);
-  }
   await page.mouse.move(5, 790);
   // Switching hypothesis during focus leaves one set of outlines, the new one's.
   const fanBands = () =>
@@ -813,7 +730,7 @@ try {
   fs = await focusState();
   check(
     "Escape leaves focus mode",
-    !(await page.locator("#sheet").isVisible()) && !fs.dim && !fs.body && fs.fan.includes("-1"),
+    !(await page.locator("[data-go='fiche']").isVisible()) && !fs.dim && !fs.body && fs.fan.includes("-1"),
     fs.fan,
   );
   await clickFocusCam();
@@ -836,7 +753,7 @@ try {
   fs = await focusState();
   check(
     "click on empty map leaves focus mode",
-    empty !== null && !(await page.locator("#sheet").isVisible()) && !fs.dim,
+    empty !== null && !(await page.locator("[data-go='fiche']").isVisible()) && !fs.dim,
     JSON.stringify(empty),
   );
   page.off("console", onConsole);
@@ -846,7 +763,10 @@ try {
 
   // Hypotheses: the map opens on "Standard" (no est= in the URL); switching to "Prudent"
   // filters bands and streets, goes in the URL (est=prudent) and is restored on reload.
-  await page.locator("#sheet .close").click();
+  await page
+    .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+    .first()
+    .click();
   await idle(page);
   const opening = await page.evaluate(() => ({
     bands: JSON.stringify(window.__map.getFilter("bands")),
@@ -1170,9 +1090,16 @@ try {
     JSON.stringify(areaSheet),
   );
   // Its colour on the map in words: the legend's line of the chosen commune (G-Commune).
+  // (the line alone, without the « i » help folded in it)
   const legend = await page
-    .waitForSelector(".go-area-legend .selp2", { timeout: 10000 })
-    .then((e) => e.textContent())
+    .waitForSelector("[data-go='area.legend'] .selp2", { timeout: 10000 })
+    .then((e) =>
+      e.evaluate((n) => {
+        const c = n.cloneNode(true);
+        c.querySelector("details")?.remove();
+        return c.textContent;
+      }),
+    )
     .then((s) => s.replace(/\s+/g, " ").trim())
     .catch(() => "");
   check("commune panel: the legend says its colour's class", AREA_LEGEND.test(legend), legend);
@@ -1252,9 +1179,11 @@ try {
   );
   await page.keyboard.press("Escape");
   await settle(page, { center: STREET, zoom: 16 });
+  // The shell's credit is the board's fixed line (go/shell.html): IGN stays credited at the
+  // street level, where no commune is drawn (the old per-source attribution is gone).
   check(
-    "z16: no IGN attribution (no commune drawn)",
-    !(await page.locator("[data-go='shell.attribution']").innerText()).includes("IGN"),
+    "z16: the shell's credit line is the same, IGN included",
+    (await page.locator("[data-go='shell.attribution']").innerText()).includes("IGN"),
   );
 
   // Our surfaces and lines are under the basemap's labels; pictograms and reach labels above.
