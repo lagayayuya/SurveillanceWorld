@@ -45,7 +45,6 @@ test("every kind has its words in fr.json", () => {
     "kind",
     "sheet.kind",
     "filters.kind",
-    "area.punk.kind",
     "sheet.punk.title",
   ];
   const missing = BUILD.flatMap((k) =>

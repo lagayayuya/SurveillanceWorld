@@ -1,46 +1,8 @@
-/* The commune and département sheets, board 12 · Fiches de la carte (v3), ported from its
-   mockups (Carte3-Commune, Carte3-Departement; areapunk.ts draws them) on 24a's paper (lot 3.3):
-   the camera sheet's (theme/punk/sheet.css: its frame, tapes, torn edge, head, links and a
-   phone's bottom sheet) at 400 px, one column. The board's own rules (the three figures, the
-   100 m street, « Combien en manque-t-il ? » which the camera sheet shares, the folds, the
-   doors, « Où sont-elles ? », the map's legend) are at the end, as the mockups write them, on
-   the punk tokens in light and dark; a deviation is in docs/interface/sheets.md « Écarts à la
-   maquette ». */
+/* What the register's blocks keep of the old commune and département sheets (board 12 · Fiches
+   de la carte, v3): « Combien en manque-t-il ? » and the doors, in `.go-registre` (the camera
+   panel's and the area panels' slot), on the punk tokens in light and dark. The sheets
+   themselves are the Go panels' (go/commune, go/fiche). */
 
-/* --- the paper: 24a's 400 px, 16 px from the top, 7 px between its parts --------------- */
-@media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine),
-  (min-width: 601px) and (pointer: none) {
-  #sheet:has(.area-paper):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-    width: min(400px, calc(100vw - 32px));
-  }
-  body[data-sheet]:has(#sheet .area-paper)
-    #fabs:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *),
-  body[data-sheet]:has(#sheet .area-paper)
-    .maplibregl-ctrl-bottom-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-    right: calc(min(400px, 100vw - 32px) + 34px);
-  }
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper.area-paper {
-    gap: 7px;
-    padding: 16px 18px 24px;
-  }
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-    .area-paper
-    :is(.sheet-top, .sheet-body) {
-    gap: 7px;
-  }
-}
-@media (min-width: 960px) {
-  #sheet:has(.area-paper):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-    top: 16px;
-  }
-  body[data-sheet]:has(#sheet .area-paper)
-    .maplibregl-ctrl-top-right:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-    right: calc(400px + 34px);
-  }
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-paper .sheet-title {
-  gap: 7px;
-}
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-label {
   align-self: flex-start;
   margin: 0;
@@ -57,81 +19,8 @@
   font: 400 12.5px / 1.2 var(--font-text);
 }
 
-/* --- what a finger touches: 44 px ------------------------------------------------------ */
-
-@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  /* The body scrolls: room for the panel's offset shadow and its tilt. */
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-paper .sheet-body {
-    gap: 9px 8px;
-  }
-}
-
 /* --- board 12 · Fiches de la carte (v3): its own rules, as the mockups write them ------- */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 7px 10px;
-  border: 2px solid var(--line);
-  border-left-style: dashed;
-  border-radius: 0;
-  background: var(--bg-2);
-  color: var(--fg);
-  box-shadow: var(--shadow-ticket-off);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .area-label {
-  flex: none;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .v {
-  min-width: 0;
-  font: 900 22px / 1 var(--font-display);
-  font-stretch: 68%;
-  text-transform: uppercase;
-  text-shadow: var(--shadow-title);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .k {
-  flex: 1;
-  min-width: 0;
-  font: 400 12.5px / 1.15 var(--font-text);
-  color: var(--muted);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .sg {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--ink-tile-bg);
-  color: var(--ink-tile-fg);
-  font: 900 16px / 22px var(--font-display);
-  text-align: center;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open {
-  background: var(--accent-fill);
-  color: var(--on-accent);
-  box-shadow: var(--shadow-ticket);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open .k {
-  color: inherit;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open .v {
-  text-shadow: var(--shadow-ticket-value-on);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .t {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
+
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap {
   box-sizing: border-box;
   background: var(--bg-2);
@@ -154,46 +43,7 @@
   flex-direction: column;
   gap: 6px;
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gr {
-  display: grid;
-  grid-template-columns: 86px 1fr 58px;
-  align-items: center;
-  gap: 8px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gl {
-  font: 400 12.5px / 1.1 var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gt {
-  height: 18px;
-  display: block;
-  position: relative;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb {
-  display: block;
-  height: 100%;
-  box-sizing: border-box;
-  border: 1.5px solid var(--line);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb.c {
-  background: var(--accent-fill);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb.a {
-  background: repeating-linear-gradient(45deg, var(--fg) 0 1.5px, transparent 1.5px 6px);
-  opacity: 0.85;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gb.nl {
-  border-style: dashed;
-  width: 100%;
-  font: 400 11px / 15px var(--font-text);
-  color: var(--muted);
-  padding-left: 6px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gv {
-  font: 800 18px / 1 var(--font-display);
-  font-stretch: 70%;
-  text-align: right;
-  text-shadow: var(--shadow-value);
-}
+
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big {
   margin: 0;
   display: flex;
@@ -275,82 +125,11 @@
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta span {
   font: 400 12.5px / 1.25 var(--font-text);
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .cta {
-  flex: none;
-  border: 2px solid var(--line);
-  background: var(--accent-fill);
-  color: var(--on-accent);
-  box-shadow: var(--shadow-ticket);
-  font: 900 15px / 1 var(--font-display);
-  font-stretch: 70%;
-  text-transform: uppercase;
-  padding: 9px 12px;
-  cursor: pointer;
-}
+
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .more {
   align-self: flex-start;
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street {
-  box-sizing: border-box;
-  background: var(--bg-2);
-  box-shadow: var(--shadow-box);
-  border: 2px solid var(--line);
-  padding: 11px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street h3 {
-  margin: 0;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows li {
-  display: grid;
-  grid-template-columns: 16px 62px 1fr auto;
-  gap: 8px;
-  align-items: center;
-  font: 400 12.5px / 1.2 var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows b {
-  font: 800 18px / 1 var(--font-display);
-  font-stretch: 70%;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .rows i {
-  font-style: normal;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .sw {
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--line);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .sw.on {
-  background: var(--accent-fill);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .sw.off {
-  background: #77727d;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .fine {
-  margin: 0;
-  color: var(--muted);
-  font: 400 11.5px / 1.3 var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .go {
-  align-self: flex-start;
-}
+
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .doors {
   display: flex;
   flex-direction: column;
@@ -393,47 +172,7 @@
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr .k {
   color: inherit;
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li {
-  display: grid;
-  grid-template-columns: 118px 1fr 44px 42px;
-  gap: 8px;
-  align-items: center;
-  font: 400 12.5px / 1.2 var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li a {
-  color: inherit;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops .tb {
-  height: 12px;
-  background: var(--accent-fill);
-  border: 1.5px solid var(--line);
-  display: block;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops b {
-  font: 800 15px / 1 var(--font-display);
-  font-stretch: 70%;
-  text-align: right;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops i {
-  font-style: normal;
-  color: var(--muted);
-  font-size: 11px;
-  text-align: right;
-}
-@media (max-width: 699px) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li,
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head {
-    grid-template-columns: 96px 1fr 40px 38px;
-  }
-}
+
 /* « Voir ces rues sur la carte » is a button that reads as the board's link. */
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button.sheet-link.go {
   align-self: flex-start;
@@ -454,47 +193,8 @@
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot > .gap {
   margin: 2px 0 6px;
 }
-/* « Où sont-elles ? »: the bar's track as the board's empty cell. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li > span {
-  display: block;
-  min-width: 0;
-}
 /* What is touched (RGAA 10.x, the repository's 44 px rule; « Écarts à la maquette »): the add
    key, the folds and the doors at 44 px; under a finger, the list's names too. */
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.cta, .acc, .rdoor) {
   min-height: 44px;
-}
-@media (pointer: coarse), (max-width: 600px) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li {
-    min-height: 44px;
-  }
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
-}
-
-/* Lyon, Paris, Marseille from a département's list: their arrondissements, each a link to its
-   sheet (« Rues à portée : calculées par arrondissement »). */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .arrs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font: 400 13px / 1.3 var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .arrs a {
-  color: inherit;
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-}
-@media (pointer: coarse), (max-width: 600px) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .arrs a {
-    min-height: 44px;
-    min-width: 44px;
-  }
 }

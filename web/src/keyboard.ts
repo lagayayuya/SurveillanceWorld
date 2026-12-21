@@ -5,12 +5,11 @@
 // and each focus: `data-keyboard="open"` on the root while a field is focused over a
 // keyboard; the camera sheet follows (bottomsheet.ts: on a phone, while one of its fields is
 // focused and, in punk, until the keyboard has gone, as high as the visible part allows,
-// standing on the keyboard); the filters
-// machine ends above it; and the focused field, with its form's submit button when both
+// standing on the keyboard); and the focused field, with its form's submit button when both
 // fit, is scrolled into the visible part of its panel (under a phone sheet's pinned head),
 // again once the panel has its new height. The fields: the password form, the pseudonym's
 // choice, the account screen's passwords and the publication's comment (#sheet), the
-// filters' operator (#filters). A browser without `visualViewport` keeps its own behaviour.
+// filters' operator (the shell's panel). A browser without `visualViewport` keeps its own behaviour.
 
 import { isPhone } from "./layout";
 
@@ -103,9 +102,6 @@ export function installKeyboard(): void {
     const up = field !== null && cover > 0;
     if (up) root.dataset.keyboard = "open";
     else delete root.dataset.keyboard;
-    // The filters machine (a phone: fixed from its top to the map's foot) ends above it.
-    const machine = document.getElementById("filters");
-    if (machine) machine.style.marginBottom = up && machine.contains(field) ? `${cover}px` : "";
     // The bottom sheet follows (bottomsheet.ts listens to this event), when what it reads
     // changes: which field, and how much the keyboard covers.
     const now = `${field ? field.id || field.tagName : "-"}:${cover}`;

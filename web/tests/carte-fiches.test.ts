@@ -17,7 +17,6 @@ import {
   etatCam,
   euros,
   per1000,
-  rankInEpci,
   tops,
 } from "../src/placedata.ts";
 
@@ -127,12 +126,7 @@ const DEP: DepFile = {
   couverture: { etat: "collecte", depuis: "2025-09-30" },
 };
 
-test("rank per 1 000 inhabitants in the intercommunality: the map's own count, the others' register's", () => {
-  // Moyenne: 120 / 20 000 = 6 ‰, Grande 4 ‰, Petite 0: first of three.
-  assert.deepEqual(rankInEpci(DEP, "99002", 120), { r: 1, sur: 3 });
-  assert.deepEqual(rankInEpci(DEP, "99001", 200), { r: 2, sur: 3 });
-  // no intercommunality: no rank
-  assert.equal(rankInEpci(DEP, "99004", 5), null);
+test("cameras per 1 000 inhabitants, to the tenth", () => {
   assert.equal(per1000(230, 53_069), 4.3);
   assert.equal(per1000(5, undefined), null);
 });

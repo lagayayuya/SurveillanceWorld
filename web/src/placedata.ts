@@ -35,7 +35,6 @@ export type DepFile = {
 
 // --- loading -------------------------------------------------------------------------------------
 const files = new Map<string, Promise<DepFile | null>>();
-const ready = new Map<string, DepFile | null>();
 /** The département's file, or null when the register has none (or it cannot be read). Without
  * the index (index-flag.ts) the site serves no register file: null at once, nothing asked. */
 export function loadDep(code: string): Promise<DepFile | null> {
@@ -46,20 +45,11 @@ export function loadDep(code: string): Promise<DepFile | null> {
       `${window.location.origin}/data/registre/departement/${encodeURIComponent(code)}.json`,
     )
       .then((r) => (r.ok ? (r.json() as Promise<DepFile>) : null))
-      .catch(() => null)
-      .then((f) => {
-        ready.set(code, f);
-        return f;
-      });
+      .catch(() => null);
     files.set(code, p);
   }
   return p;
 }
-/** The file when already in (undefined: not asked yet or still on its way; null without the
- * index: never asked). */
-export const depNow = (code: string): DepFile | null | undefined =>
-  SITE_INDEX ? ready.get(code) : null;
-
 // --- places --------------------------------------------------------------------------------------
 /** « À Lyon », « Au Havre », « Aux Lilas », « À La Rochelle ». */
 export function aCommune(nom: string): string {
@@ -121,49 +111,9 @@ export function autOf(raw: unknown): Autorisees | null {
   };
 }
 
-/** « 4,0 »: a ratio to the tenth, its decimal always written (the board's « 4,0 »). */
-export const tenth = (v: number): string =>
-  new Intl.NumberFormat("fr", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
-
 /** Cameras per 1 000 inhabitants, to the tenth; null without a population. */
 export const per1000 = (n: number, pop: number | undefined): number | null =>
   pop && pop > 0 ? Math.round((10000 * n) / pop) / 10 : null;
-
-/** The commune's rank by cameras per 1 000 inhabitants among the communes of its
- * intercommunality that the département's file lists (its own count, `n`, the map's; the others'
- * the register's `carte`). Null without an intercommunality or a population. */
-export function rankInEpci(
-  dep: DepFile,
-  insee: string,
-  n: number,
-): { r: number; sur: number } | null {
-  const me = dep.communes[insee];
-  if (!me?.epci || !me.pop) return null;
-  const mine = n / me.pop;
-  let r = 1;
-  let sur = 0;
-  for (const [k, c] of Object.entries(dep.communes)) {
-    if (c.epci !== me.epci || !c.pop) continue;
-    sur++;
-    if (k === insee) continue;
-    if ((dep.stats.communes[k]?.carte ?? 0) / c.pop > mine) r++;
-  }
-  return sur > 1 ? { r, sur } : null;
-}
-
-/** The intercommunality is a métropole (« 5e sur 51 de la Métropole », the board's words). */
-export const isMetropole = (dep: DepFile, insee: string): boolean => {
-  const epci = dep.communes[insee]?.epci;
-  return Boolean(epci && dep.acheteurs?.[epci]?.categorie === "metropole");
-};
-
-/** The intercommunality's short name, for the line. */
-export function epciNom(dep: DepFile, insee: string): string | null {
-  const epci = dep.communes[insee]?.epci;
-  if (!epci) return null;
-  const a = dep.acheteurs?.[epci];
-  return a?.nom_court ?? a?.nom ?? null;
-}
 
 export type Top = { insee: string; nom: string; carte: number; per1000: number | null };
 /** The communes with the most cameras on the map, and the département's total. */
