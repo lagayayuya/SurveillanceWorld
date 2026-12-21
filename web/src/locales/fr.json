@@ -6568,5 +6568,22 @@
   "go.departement.row_unit.per_1000": " caméras pour 1 000 habitants",
   "go.legende.title_dep": "couleur d’un département",
   "go.legende.info_dep": "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France.",
-  "go.legende.hint_dep": "la part de ses rues dans le champ d’une caméra · un clic ouvre ses communes"
+  "go.legende.hint_dep": "la part de ses rues dans le champ d’une caméra · un clic ouvre ses communes",
+  "go.modifier.map.deg": "{deg}°",
+  "go.modifier.map.tag": "{deg}° · {dir}",
+  "go.modifier.map.value": "{deg}° {dir}",
+  "go.modifier.map.hint": "Posez la cible sur ce que regarde l’objectif.",
+  "go.modifier.map.ok": "valider",
+  "go.modifier.map.cancel": "annuler",
+  "go.modifier.map.moved": "{street} · à {m} m",
+  "go.modifier.map.target": "Cible, à déplacer avec les flèches.",
+  "go.modifier.map.closer": "Visez plus loin de la caméra.",
+  "go.modifier.map.too_far": "Trop loin : {max} m au plus. Est-ce bien la même caméra ?",
+  "go.modifier.map.field.outside": "Hors de la zone de la carte : aucun champ ici.",
+  "go.modifier.map.field.offline": "Hors ligne : champ indisponible, l'envoi reste possible.",
+  "go.modifier.map.field.error": "Champ indisponible pour l'instant, l'envoi reste possible.",
+  "go.modifier.map.field.busy": "Trop de calculs à la suite : bougez la cible dans un instant.",
+  "go.modifier.map.field.slow": "Le champ tarde à venir, l'envoi reste possible.",
+  "go.modifier.map.field.blocked": "Un mur cache tout dans cette direction : aucun champ.",
+  "go.modifier.map.field.inside": "La caméra est dans un bâtiment : aucun champ."
 }

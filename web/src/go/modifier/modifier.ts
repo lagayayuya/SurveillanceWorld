@@ -4,7 +4,7 @@
 // lines answered marked, those a new shape offers too; the panel's foot « n modifications
 // +points · abandonner · envoyer ». The send goes through the queue as the old editor's does
 // (draft.ts items), then the sheet plays the points (aftersend.ts). The position and the
-// direction stay with the old editor (participate/modify.ts), on the map.
+// direction open in the sheet too and are answered on the map (carte.ts).
 import { t } from "../../i18n.ts";
 import { isNetworkError } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
@@ -15,6 +15,8 @@ import { collectSent } from "../fiche/aftersend.ts";
 import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts";
 import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
+import type { LegacyCtx } from "../legacy/hooks.ts";
+import { compassWord, type MapLine, MapMode } from "./carte.ts";
 import { Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
 import lineTemplate from "./ligne.html?raw";
 import { drawStickers, type LineHost, LineView } from "./ligne.ts";
@@ -30,6 +32,8 @@ type Session = {
   /** The line last opened: where the focus goes back. */
   last: Info | null;
   line: Mounted<LineView> | null;
+  /** The line answered on the map, open. */
+  mode: MapMode | null;
   foot: Mounted<FootView> | null;
   footBox: HTMLElement;
   operators: Operators | null;
@@ -86,6 +90,7 @@ function sessionFor(sheet: FicheSheet): Session | null {
     open: null,
     last: null,
     line: null,
+    mode: null,
     foot: null,
     footBox: document.createElement("div"),
     operators: null,
@@ -107,6 +112,7 @@ function drop(): void {
   if (!s) return;
   session = null;
   window.removeEventListener("keydown", onKey, true);
+  s.mode?.close();
   s.line?.unmount();
   s.foot?.unmount();
 }
@@ -132,9 +138,32 @@ function lineValue(d: Draft, info: Info): { value: string; small?: string } {
     }
     case "height":
       return { value: t(`go.modifier.height.${c.height}`) };
+    case "direction": {
+      const deg = c.direction;
+      if (typeof deg !== "number") return { value: t("go.modifier.dunno") };
+      return { value: t("go.modifier.map.value", { deg, dir: compassWord(deg) }) };
+    }
+    case "position": {
+      const m = c.move;
+      if (!m) return { value: "" };
+      return { value: movedText(m.at, m.m) };
+    }
     default:
       return { value: t(`go.fiche.tilt.${c.tilt}`) };
   }
+}
+
+/** The lines answered on the map (carte.ts). */
+const ON_MAP: readonly MapLine[] = ["direction"];
+const onMap = (info: Info): info is MapLine => (ON_MAP as readonly Info[]).includes(info);
+/** A line the editor opens for the camera as the draft makes it. */
+const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields(info).length > 0;
+
+/** « rue … · à 6 m »: where a move takes the camera, in the sheet's words. */
+function movedText(at: [number, number], m: number): string {
+  const ctx = session?.sheet.ctx as LegacyCtx | undefined;
+  const street = ctx?.legacy?.camera.street(at) ?? t("go.fiche.unread");
+  return t("go.modifier.map.moved", { street, m: Math.round(m) });
 }
 
 /** The lines as the draft marks them, the gauge's dashed segments, the foot. */
@@ -143,14 +172,20 @@ function refresh(s: Session): void {
   const answered = d.answered();
   const offered = d.offered().filter((i) => !answered.includes(i));
   const looks: Partial<Record<Info, LineLook>> = {};
-  for (const info of IN_SHEET) {
-    if (!d.fields(info).length) continue;
+  for (const info of [...IN_SHEET, ...ON_MAP]) {
+    if (!opens(d, info)) continue;
     const changed = answered.includes(info);
     const open = s.open === info;
+    // A line open on the map says what is aimed or placed now (G-Viser « 204° sud-ouest »).
+    const live = open ? (s.mode?.live() ?? null) : null;
     looks[info] = {
       ...(open ? { cls: "opn" } : changed ? { cls: "chg" } : {}),
       expanded: open,
-      ...(changed ? { ...lineValue(d, info), ok: true } : {}),
+      ...(live !== null
+        ? { value: live, ok: true }
+        : changed
+          ? { ...lineValue(d, info), ok: true }
+          : {}),
     };
   }
   for (const info of offered) {
@@ -213,8 +248,38 @@ function openLine(s: Session, info: Info): void {
   first?.focus();
 }
 
+/** The position or the direction: the line opened in the sheet, answered on the map. */
+function openOnMap(s: Session, info: MapLine): void {
+  closeLine(s, false);
+  const slot = s.sheet.slot(info);
+  if (!slot) return;
+  s.open = info;
+  s.last = info;
+  const ctx = s.sheet.ctx;
+  s.mode = new MapMode(
+    {
+      map: ctx.map,
+      draft: s.draft,
+      padding: () => ctx.freePadding(),
+      est: () => ctx.estimate(),
+      half: () => ctx.host.sheet("half"),
+      done: () => {
+        if (session === s) closeLine(s, true);
+      },
+      changed: () => {
+        if (session === s && s.mode) refresh(s);
+      },
+    },
+    info,
+    slot,
+  );
+  refresh(s);
+}
+
 function closeLine(s: Session, focus: boolean): void {
   const was = s.open;
+  s.mode?.close();
+  s.mode = null;
   s.line?.unmount();
   s.line = null;
   s.open = null;
@@ -318,13 +383,20 @@ async function send(s: Session): Promise<void> {
 // --- the seam -----------------------------------------------------------------------------
 
 /** What a line's pencil opens: the shape, who films, the height, the tilt in the sheet; the
- * position and the direction on the map (false: the old editor). A line the kind does not
- * ask (offered) opens nothing. */
+ * position and the direction in the sheet and on the map (carte.ts). A line the kind does not
+ * ask (offered) opens nothing (false: contributions closed, the old editor says so). */
 function editor(sheet: FicheSheet, info: Info): boolean {
-  if (!IN_SHEET.includes(info)) {
-    const s = session?.sheet === sheet ? session : null;
+  if (info === "position") return false;
+  if (onMap(info)) {
     // A direction the new shape offers: nothing to aim.
-    return s ? s.draft.offered().includes(info) : false;
+    if (session?.sheet === sheet && session.draft.offered().includes(info)) return true;
+    if (!sheet.at()) return true;
+    const s = sessionFor(sheet);
+    if (!s) return false;
+    if (!opens(s.draft, info)) return true;
+    if (s.open === info) closeLine(s, true);
+    else openOnMap(s, info);
+    return true;
   }
   const s = sessionFor(sheet);
   if (!s) return false;

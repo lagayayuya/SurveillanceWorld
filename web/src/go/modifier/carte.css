@@ -1,0 +1,159 @@
+/* « Modifier », the lines answered on the map (G-Viser, G-Modif-position and their phone boards):
+   the boards' own rules, their cascade resolved, colours as tokens. The opened line's block in
+   the sheet (.ged.go-carte: .aimv, .aimh, .aimb; the rest is ligne.css's .ged); what is drawn
+   over the map (.go-carte-over: the aim's line, the target, its tag, the camera's mark, the
+   pin), in the map's container, which is not under the shell's root: its rules are scoped by
+   their own class under the page's go mode, where the tokens are defined. Phone rules at the
+   end, in the site's phone query. */
+
+/* --- the block in the sheet (G-Viser .ged) ------------------------------------------------ */
+:where(.go) .go-carte .aimv {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 12px 10px 0;
+}
+:where(.go) .go-carte .aimv b {
+  font: 400 40px / 1 var(--font-display);
+  color: var(--text);
+}
+:where(.go) .go-carte .aimv span {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-carte .aimh {
+  margin: 0 12px 12px 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-carte .nt9 {
+  margin: 0 12px 12px 0;
+}
+:where(.go) .go-carte .nt9:empty {
+  display: none;
+}
+:where(.go) .go-carte .aimb {
+  display: flex;
+  gap: 8px;
+  padding-right: 12px;
+}
+:where(.go) .go-carte .aimb .bk {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+}
+:where(.go) .go-carte .aimb .bk[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* --- over the map ------------------------------------------------------------------------- */
+:root[data-ui="go"] .go-carte-over {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+:root[data-ui="go"] .go-carte-over > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+/* The aim from the camera to the target (G-Viser .aim line), the move from the camera to the
+   pin (G-Modif-position .mv9). */
+:root[data-ui="go"] .go-carte-over .ln9 {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+:root[data-ui="go"] .go-carte-over .ln9 line {
+  stroke: var(--action);
+  stroke-width: 2;
+}
+:root[data-ui="go"] .go-carte-over .ln9 .aim {
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+:root[data-ui="go"] .go-carte-over .ln9 .mv {
+  stroke-dasharray: 4 4;
+}
+/* The target (G-Viser .aim circle and cross), 44 px to be touched. */
+:root[data-ui="go"] .go-carte-over .tg9 {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: crosshair;
+  touch-action: none;
+  pointer-events: auto;
+}
+:root[data-ui="go"] .go-carte-over .tg9[data-centred="true"] {
+  pointer-events: none;
+}
+:root[data-ui="go"] .go-carte-over .tg9 svg {
+  display: block;
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--action);
+  stroke-width: 2;
+}
+:root[data-ui="go"] .go-carte-over .tg9:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+/* The bearing beside the target (G-Viser .aimt). */
+:root[data-ui="go"] .go-carte-over .aimt {
+  padding: 3px 7px 2px;
+  border: 1px solid var(--frame);
+  background: var(--field);
+  color: var(--action);
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+:root[data-ui="go"] .go-carte-over .aimt[hidden] {
+  display: none;
+}
+/* The camera where the field starts (G-Viser .mk7.sel: its sticker, four corners). */
+:root[data-ui="go"] .go-carte-over .mk7 {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+}
+:root[data-ui="go"] .go-carte-over .mk7 .sk {
+  display: block;
+}
+:root[data-ui="go"] .go-carte-over .mk7 .c {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 0 solid var(--action);
+}
+:root[data-ui="go"] .go-carte-over .mk7 .c.tl {
+  left: 0;
+  top: 0;
+  border-width: 3px 0 0 3px;
+}
+:root[data-ui="go"] .go-carte-over .mk7 .c.tr {
+  right: 0;
+  top: 0;
+  border-width: 3px 3px 0 0;
+}
+:root[data-ui="go"] .go-carte-over .mk7 .c.bl {
+  left: 0;
+  bottom: 0;
+  border-width: 0 0 3px 3px;
+}
+:root[data-ui="go"] .go-carte-over .mk7 .c.br {
+  right: 0;
+  bottom: 0;
+  border-width: 0 3px 3px 0;
+}
