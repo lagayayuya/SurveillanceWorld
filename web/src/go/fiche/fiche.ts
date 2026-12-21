@@ -697,7 +697,9 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   open = sheet;
 
   const located = (props: Record<string, unknown>, at: [number, number]) => {
-    view.setState({ props, at, street: cmap.street(at) });
+    // Found on the map after the API said it did not know it: the sheet stays the map's.
+    const gone = view.state.gone === "unknown" ? null : view.state.gone;
+    view.setState({ props, at, street: cmap.street(at), gone });
     lm.update();
     showFoot();
     void tables().then((tabs) => {
@@ -717,12 +719,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   let missing: Mounted | null = null;
   // The map first (the tiles', or the living layer's), then the API.
   const api = view.reload().then(() => {
-    // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
-    if (view.state.gone === "unknown" && !view.state.props) {
-      m.unmount();
-      missing = mountMissing(host, ctx, "camera");
-      return;
-    }
     const c = view.state.answer?.commune;
     if (c) {
       void place(depOf(c.town ?? c.code)).then((p) => {
@@ -764,6 +760,21 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       view.setState({ at, street: cmap.street(at) });
     }
   })();
+  // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
+  // Not before the map's tiles are in: the API may be the faster of the two.
+  void api.then(async () => {
+    if (!alive || view.state.gone !== "unknown" || view.state.props) return;
+    if (!ctx.map.loaded()) await new Promise<void>((done) => ctx.map.once("idle", () => done()));
+    if (!alive || view.state.props) return;
+    const held =
+      ctx.live?.liveState(id) != null ||
+      ctx.map
+        .querySourceFeatures("detail", { sourceLayer: "cameras" })
+        .some((f) => String(f.properties?.id ?? "") === id);
+    if (held) return;
+    m.unmount();
+    missing = mountMissing(host, ctx, "camera");
+  });
   offs.push(
     ctx.onSession(() => {
       void sheet.reload();
