@@ -78,6 +78,24 @@ body {
   font-size: 13px;
   cursor: pointer;
 }
+.chip[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+/* The register's « how it was found » card (contrat). */
+.how summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.how p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0;
+}
 #debug {
   position: fixed;
   left: calc(4px + env(safe-area-inset-left, 0px));
@@ -86,10 +104,9 @@ body {
   z-index: 9;
   margin: 0;
   padding: 4px 6px;
-  font: 11px / 1.3 var(--font-mono);
-  background: var(--debug-bg);
-  color: var(--debug-fg);
-  border-radius: var(--radius-box);
+  font: 11px / 1.3 ui-monospace, monospace;
+  background: rgba(17, 17, 17, 0.85);
+  color: #f2efe6;
   pointer-events: none;
   white-space: pre-wrap;
 }

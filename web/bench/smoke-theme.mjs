@@ -250,7 +250,8 @@ try {
         faces.some((f) => /vt323/i.test(f)) &&
         faces.some((f) => /jetbrains-mono/i.test(f)) &&
         // The old theme's faces (Archivo, Special Elite) are the register's: the public map page
-        // never asks for them.
+        // never asks for them (this bench serves the public build, as the gate does; a build with
+        // the index loads them, for the register).
         !faces.some((f) => /archivo|special-elite/i.test(f)) &&
         urls.every((u) => u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")),
       JSON.stringify({ ...s, faces, want: [t.bg, t.text] }),
