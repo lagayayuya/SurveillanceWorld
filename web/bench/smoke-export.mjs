@@ -166,6 +166,9 @@ async function exportFlow(who, other) {
     "",
   );
   check(`${kind}: no page error`, errors.length === 0, errors.join(" | "));
+  // A request still on its way through the route above when the context goes would reject
+  // unhandled and stop the bench, its servers left running.
+  await context.unrouteAll({ behavior: "ignoreErrors" });
   await context.close();
   return c.length;
 }
