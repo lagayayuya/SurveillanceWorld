@@ -14,4 +14,16 @@
 <div class="pb9"><a class="bk" href="#" onclick="{{cancel}}" data-go="ajouter.near-cancel">{{t.cancel}}</a><a class="bk pri" href="#" onclick="{{other}}" data-go="ajouter.near-other">{{t.other}}</a></div>
 </section>
 </sc-if>
+<sc-if value="{{onInfos}}">
+<div class="gtop">
+<svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="ajouter.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
+<span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="116"></span>
+<p class="gnum" data-go="ajouter.count"><b>{{n}}</b> {{t.of6}}</p>
+</div>
+<h2 class="gname" data-go="ajouter.name">{{name}}<a class="gnp" href="#" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="ajouter.rename"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z"></path></svg></a></h2>
+<p class="grr" aria-label="{{rar.label}}" data-go="ajouter.rarity"><span class="rr" aria-hidden="true"><sc-for list="{{rar.diamonds}}" as="d"><i class="{{d.cls}}"></i></sc-for></span><span class="{{rar.wordCls}}">{{rar.word}}</span><span class="m">{{rar.mult}}</span></p>
+<div class="gbody">
+<ul class="gl2" data-go="ajouter.lines"><sc-for list="{{rows}}" as="r"><li class="{{r.liCls}}" data-go="ajouter.line" data-line="{{r.info}}"><a href="{{r.href}}" aria-label="{{r.label}}" aria-expanded="{{r.expanded}}" onclick="{{r.edit}}" onkeydown="{{r.key9}}" class="{{r.cls}}" data-go="ajouter.edit"><svg class="{{r.iconCls}}" viewBox="0 0 40 40" aria-hidden="true"><sc-for list="{{r.icon}}" as="e"><sc-if value="{{e.path}}"><path class="{{e.cls}}" d="{{e.path}}"></path></sc-if><sc-if value="{{e.r}}"><circle class="{{e.cls}}" cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}"></circle></sc-if><sc-if value="{{e.text}}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="middle">{{e.text}}</text></sc-if></sc-for></svg><span class="k">{{r.key}}</span><span class="{{r.vCls}}">{{r.value}}<sc-if value="{{r.small}}"><small>{{r.small}}</small></sc-if></span><span class="pt" data-go="ajouter.points">{{r.points}}</span><sc-if value="{{r.pencil}}"><span class="pc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z" stroke-linejoin="round"></path><path d="M9.4 3.9l2.7 2.7"></path></svg></span></sc-if></a><div class="go-fiche-slot" data-dc-keep="" data-go="ajouter.slot-line" data-slot="{{r.info}}"></div></li></sc-for></ul>
+</div>
+</sc-if>
 </div>

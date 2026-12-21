@@ -79,6 +79,9 @@ export class Participation {
       /** The login form in the sheet, then `then` once signed in; `back` is its
        * « ← Retour ». None when contributions are closed. */
       login?: (then: () => void, back?: () => void) => void;
+      /** « ＋ Ajouter »: the new screens' add (go/ajouter/), once signed in and at the street
+       * zoom. */
+      startAdd?: () => void;
     },
   ) {
     this.counter = document.createElement("button");
@@ -212,7 +215,8 @@ export class Participation {
         map.stop();
         map.once("moveend", () => {
           if (map.getZoom() < minZoom - 0.01) return;
-          if (this.modify) this.modify.startAdd();
+          if (hooks.startAdd) hooks.startAdd();
+          else if (this.modify) this.modify.startAdd();
           else this.add?.begin();
         });
         map.easeTo({ zoom: minZoom, duration: 400 });
@@ -222,7 +226,8 @@ export class Participation {
       if (map.getZoom() < activeFrom) return;
       hooks.closeSheet();
       // DECISIONS 2026-10-08: adding and « Modifier » are one component.
-      if (this.modify) this.modify.startAdd();
+      if (hooks.startAdd) hooks.startAdd();
+      else if (this.modify) this.modify.startAdd();
       else this.add.begin();
     });
     // Who is signed in (account/session.ts, asked by main.ts at start). Signed in, one may

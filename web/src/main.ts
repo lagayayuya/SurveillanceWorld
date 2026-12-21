@@ -533,6 +533,8 @@ map.once("load", () => {
       return street ? `${word} · ${street}` : word;
     },
     open: (id) => void openById(id, "list"),
+    // « ＋ Ajouter »: the new screens' add (go/ajouter/), through the address.
+    startAdd: () => void router.go({ ajouter: "" }),
     // Signed out, a contribution opens the sign-in window (go/connexion/).
     login: account
       ? (then) => {

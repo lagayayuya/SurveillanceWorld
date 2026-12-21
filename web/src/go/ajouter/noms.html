@@ -1,0 +1,16 @@
+<div class="mback" data-go="noms.back">
+<sc-if value="{{onDraw}}"><section class="mdlg nm" role="dialog" aria-modal="true" aria-label="{{t.drawLabel}}" data-go="noms.dialog" data-view="draw">
+<div class="nmc"><span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="104"></span><p class="nmn" data-go="noms.name">{{name}}</p><p class="nms" data-go="noms.where">{{where}}</p>
+<div class="nma"><a class="bk pri" href="#" onclick="{{keep}}" aria-disabled="{{busy}}" data-go="noms.keep">{{t.keep}}</a><a class="bk" href="#" onclick="{{another}}" data-go="noms.another">{{t.another}}</a></div>
+<a class="nml" href="#" onclick="{{write}}" data-go="noms.write">{{t.write}}</a>
+<sc-if value="{{said}}"><p class="mrule" role="status" data-go="noms.said">{{said}}</p></sc-if></div>
+</section></sc-if>
+<sc-if value="{{onWrite}}"><section class="mdlg nm" role="dialog" aria-modal="true" aria-label="{{t.writeLabel}}" data-go="noms.dialog" data-view="write">
+<div class="mh"><sc-if value="{{t.title}}"><h2>{{t.title}}</h2></sc-if><button class="x" type="button" aria-label="{{t.close}}" onclick="{{close}}" data-go="noms.close">✕</button></div>
+<sc-if value="{{prior}}"><p class="nmo" data-go="noms.prior">{{prior}}</p></sc-if>
+<div class="mf"><div><label class="ldsr" for="go-noms-in">{{t.label}}</label><div class="fq"><span class="pr" aria-hidden="true">&gt;</span><input id="go-noms-in" type="text" value="{{text}}" autocomplete="off" spellcheck="false" aria-describedby="go-noms-rule" aria-invalid="{{invalid}}" oninput="{{input}}" onkeydown="{{enter}}" data-go="noms.input"><span class="cn" aria-hidden="true" data-go="noms.count">{{count}}</span></div></div></div>
+<p class="mrule" id="go-noms-rule" data-go="noms.rule">{{t.rule}}</p>
+<sc-if value="{{said}}"><p class="mrule bad" role="status" data-go="noms.said">{{said}}</p></sc-if>
+<div class="mact"><a class="bk pri" href="#" onclick="{{submit}}" aria-disabled="{{off}}" data-go="noms.submit">{{t.submit}}</a></div>
+</section></sc-if>
+</div>

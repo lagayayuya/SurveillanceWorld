@@ -6505,5 +6505,22 @@
   "go.ajouter.near.at": "à {m} m",
   "go.ajouter.near.marker": "{name}",
   "go.ajouter.near.cancel": "annuler",
-  "go.ajouter.near.other": "non, une autre →"
+  "go.ajouter.near.other": "non, une autre →",
+  "go.ajouter.name.rename_aria": "Renommer {name}",
+  "go.ajouter.name.draw_label": "Le nom tiré au sort",
+  "go.ajouter.name.keep": "garder",
+  "go.ajouter.name.another": "↻ un autre",
+  "go.ajouter.name.write": "écrire le mien →",
+  "go.ajouter.name.field": "nouveau nom",
+  "go.ajouter.name.rename_label": "Renommer",
+  "go.ajouter.name.rename_title": "renommer",
+  "go.ajouter.name.rename": "renommer",
+  "go.ajouter.name.close": "Fermer",
+  "go.ajouter.name.count": "{n} / {max}",
+  "go.ajouter.name.rule": "{min} à {max} signes : ni lien, ni numéro, ni nom de personne.",
+  "go.ajouter.foot.count": "{n, plural, one {# info} other {# infos}}",
+  "go.ajouter.foot.points": "+{n}",
+  "go.ajouter.foot.abandon": "abandonner",
+  "go.ajouter.foot.send": "envoyer",
+  "go.ajouter.send.closed": "Les contributions sont fermées pour l’instant."
 }

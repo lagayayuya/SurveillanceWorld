@@ -1,0 +1,237 @@
+/* A camera's name (G-Noms a and b, and their phone boards): the boards' own rules, their cascade
+   resolved, colours as tokens. A dialog over the page (the board's .mback is absolute in its
+   frame: here fixed under the bar). The kit's .bk is not repeated. Phone rules at the end. */
+:where(.go) .go-noms .mback {
+  position: fixed;
+  inset: var(--go-bar-h, 40px) 0 0;
+  z-index: 200;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 28px;
+  background: var(--backdrop-dim);
+  overflow: auto;
+}
+:where(.go) .go-noms .mdlg {
+  position: relative;
+  flex: 0 0 auto;
+  width: 520px;
+  margin-top: 84px;
+  padding: 22px 26px;
+  background: var(--bg);
+  border: 1px solid var(--frame);
+  color: var(--text);
+}
+:where(.go) .go-noms .mdlg.nm {
+  box-sizing: border-box;
+  width: 404px;
+}
+:where(.go) .go-noms .mh {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+:where(.go) .go-noms .mh h2 {
+  margin: 4px 0 0;
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-noms .mdlg .x {
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font-size: 13px;
+  cursor: pointer;
+}
+:where(.go) .go-noms .mdlg .x:focus-visible,
+:where(.go) .go-noms .nml:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .go-noms .ldsr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:where(.go) .go-noms .mf {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+:where(.go) .go-noms .fq {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--action);
+  background: var(--field);
+}
+:where(.go) .go-noms .fq:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .go-noms .fq .pr {
+  font: 400 20px var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-noms .fq input {
+  flex: 1 1 0;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  font: 400 13px var(--font-text);
+}
+:where(.go) .go-noms .fq input::placeholder {
+  color: var(--text-2);
+}
+:where(.go) .go-noms .fq input[aria-invalid="true"] {
+  color: var(--action);
+}
+:where(.go) .go-noms .mf .cn {
+  font: 400 15px var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-noms .mrule {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+:where(.go) .go-noms .mrule.bad {
+  color: var(--text);
+}
+:where(.go) .go-noms .mact {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 18px;
+}
+:where(.go) .go-noms .mact .bk {
+  flex: 1 1 0;
+}
+:where(.go) .go-noms .mact .bk[aria-disabled="true"],
+:where(.go) .go-noms .nma .bk[aria-disabled="true"] {
+  border-style: dashed;
+  opacity: 0.6;
+  cursor: default;
+}
+:where(.go) .go-noms .nmc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+:where(.go) .go-noms .nmc .gs {
+  display: block;
+  margin: 4px 0 8px;
+}
+:where(.go) .go-noms .nmn {
+  margin: 0 0 4px;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-noms .nms {
+  margin: 0 0 16px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-noms .nma {
+  display: flex;
+  gap: 10px;
+  align-self: stretch;
+}
+:where(.go) .go-noms .nma .bk {
+  flex: 1 1 0;
+}
+:where(.go) .go-noms .nml {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+:where(.go) .go-noms .nmo {
+  margin: 0 0 4px;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+/* --- the name's pencil in the sheet's heading (G-Ajouter-infos .gname .gnp) ---------------- */
+:where(.go) .go-fiche .gname .gnp {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action);
+}
+:where(.go) .go-fiche .gname .gnp svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+:where(.go) .go-fiche .gname .gnp:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-noms .mback {
+    display: block;
+    padding: 24px 0;
+  }
+  .go .go-noms .mdlg,
+  .go .go-noms .mdlg.nm {
+    width: auto;
+    margin: 0 0 24px;
+    border-left: 0;
+    border-right: 0;
+    padding: 18px 16px 24px;
+  }
+  .go .go-noms .mdlg .x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .go .go-fiche .gname .gnp {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .go .go-noms .fq {
+    min-height: 44px;
+  }
+  .go .go-noms .fq input {
+    font-size: 16px;
+  }
+  .go .go-noms .nma a,
+  .go .go-noms .nml {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-noms * {
+    transition: none;
+    animation: none;
+  }
+}

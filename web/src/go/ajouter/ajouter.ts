@@ -1,22 +1,30 @@
 // « + ajouter » on the new screens (G-Ajouter, G-Ajouter-infos, G-Noms a): the camera's place on
 // the map (the map slides under the fixed pin: modifier/carte.ts MapMode, the line « position »
 // of an add), « déjà sur la carte ? » when cameras are near (a pick opens its sheet, « non, une
-// autre → » goes on), what is seen, the name, the send, the after-send. One screen of the shell's
-// panel (on a phone its sheet), `?ajouter`; the steps are this module's. Everything drawn at a
-// point of the map lives in the map's container through participate/overlay.ts. Test hooks:
-// data-go="ajouter.*".
+// autre → » goes on), what is seen (the sheet's lines, answered in place as « Modifier »'s are),
+// the name, the send, the after-send. One screen of the shell's panel (on a phone its sheet),
+// `?ajouter`; the steps are this module's. Everything drawn at a point of the map lives in the
+// map's container through participate/overlay.ts. Test hooks: data-go="ajouter.*".
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
-import { metresBetween } from "../../participate/onsite.ts";
+import { isNetworkError } from "../../participate/api.ts";
+import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
-import { addedId } from "../../participate/queue.ts";
+import type { Listed, Operators } from "../../participate/questions.ts";
+import { addedId, type Queue, today } from "../../participate/queue.ts";
 import { type Mounted as Dc, mount as mountDc, View } from "../dc.ts";
-import { factsFromTile, lineText } from "../fiche/model.ts";
+import { collectSent } from "../fiche/aftersend.ts";
+import { ARC6, factsFromTile, ICONS, lineText, multiplier, rarityLook } from "../fiche/model.ts";
 import { cameraName } from "../game/names.ts";
+import { contributionPoints, linePoints, lineStates } from "../game/points.ts";
+import { type Info, RULES } from "../game/rules.ts";
+import type { LegacyCtx } from "../legacy/hooks.ts";
 import { LIVE_CAMERAS } from "../livelayers.ts";
-import { MapMode, ProposedPin } from "../modifier/carte.ts";
-import { Draft } from "../modifier/draft.ts";
+import { compassWord, type MapLine, MapMode, ProposedPin } from "../modifier/carte.ts";
+import { Draft, type Part } from "../modifier/draft.ts";
+import lineTemplate from "../modifier/ligne.html?raw";
+import { drawStickers, type LineHost, LineView } from "../modifier/ligne.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -24,13 +32,19 @@ import "../fiche/fiche.css";
 import "../modifier/ligne.css";
 import "./ajouter.css";
 import template from "./ajouter.html?raw";
+import { type Dialog, type NameChoice, openNames } from "./noms.ts";
+import footTemplate from "./pied.html?raw";
 
-/** Where a add's duplicate check looks when the build gives no radius (rules/participation.yaml
+/** Where an add's duplicate check looks when the build gives no radius (rules/participation.yaml
  * add.duplicate_m, the old editor's default). */
 const DUPLICATE_M = 5;
 const SVG = "http://www.w3.org/2000/svg";
+/** The add's answer awaited before the camera's sheet opens (ms): the sheet asks the API. */
+const ADDED_WAIT_MS = 3000;
+/** The listed names last received in this session: offline, the search still has them. */
+let lastAll: Listed[] = [];
 
-export type Step = "place" | "near";
+export type Step = "place" | "near" | "infos";
 
 /** A camera near the place: what « déjà sur la carte ? » lists. */
 export type Near = {
@@ -155,10 +169,12 @@ type Props = { add: Add };
 class AddView extends View<Props, object> {
   renderVals() {
     const a = this.props.add;
+    const infos = a.step === "infos" ? a.infosVals() : {};
     return {
       step: a.step,
       onPlace: a.step === "place",
       onNear: a.step === "near",
+      onInfos: a.step === "infos",
       where: a.where(),
       near: a.near.map((n) => ({
         id: n.id,
@@ -180,6 +196,7 @@ class AddView extends View<Props, object> {
         e.preventDefault();
         a.other();
       },
+      ...infos,
       t: {
         title: t("go.ajouter.place.title"),
         hint: t("go.ajouter.place.hint"),
@@ -187,26 +204,68 @@ class AddView extends View<Props, object> {
         nearTitle: t("go.ajouter.near.title"),
         cancel: t("go.ajouter.near.cancel"),
         other: t("go.ajouter.near.other"),
+        of6: t("go.fiche.of6"),
+        renameAria: t("go.ajouter.name.rename_aria", { name: a.nameNow() }),
       },
     };
   }
 }
 
+class FootView extends View<{ add: Add }, object> {
+  renderVals() {
+    const a = this.props.add;
+    const { count, points } = a.tally();
+    return {
+      count: t("go.ajouter.foot.count", { n: count }),
+      points: points > 0 ? t("go.ajouter.foot.points", { n: points }) : "",
+      busy: a.busy,
+      abandon: (e: Event) => {
+        e.preventDefault();
+        a.abandon();
+      },
+      send: (e: Event) => {
+        e.preventDefault();
+        a.ask();
+      },
+      t: { abandon: t("go.ajouter.foot.abandon"), send: t("go.ajouter.foot.send") },
+    };
+  }
+}
+
+/** A line the editor opens for the camera as the draft makes it. */
+const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields(info).length > 0;
+const ON_MAP: readonly MapLine[] = ["position", "direction"];
+const onMap = (info: Info): info is MapLine => (ON_MAP as readonly Info[]).includes(info);
+
 /** The add under way: its draft, its step, what it drew on the map. */
 export class Add {
   step: Step = "place";
   near: Near[] = [];
+  busy = false;
   readonly draft: Draft;
+  /** The place's mode (the first step), then a line's on the map. */
   private mode: MapMode | null = null;
   private pin: ProposedPin | null = null;
   private layer: NearLayer | null = null;
   private view: Dc<AddView> | null = null;
+  private foot: Dc<FootView> | null = null;
+  private footBox = document.createElement("div");
+  private line: Dc<LineView> | null = null;
+  private open: Info | null = null;
+  private operators: Operators | null = null;
+  private operatorsAsked = false;
+  private failed: "offline" | "error" | null = null;
+  private dialog: Dialog | null = null;
+  /** The name: the n-th draw, or one written. */
+  private nameN = 0;
+  private custom: string | null = null;
   private alive = true;
 
   constructor(
     readonly ctx: Ctx,
     private root: HTMLElement,
     private street: (at: [number, number]) => string | null,
+    private queue: () => Queue | null,
   ) {
     const q = ctx.meta.participation.questions;
     if (!q) throw new Error("ajouter: no questions");
@@ -228,25 +287,31 @@ export class Add {
       afterRender: (r) => this.rendered(r),
     });
     this.ctx.host.label(t("go.ajouter.panel_label"));
-    this.crumbs();
-  }
-
-  private crumbs(): void {
     this.ctx.host.crumbs([
       { label: t("go.fiche.crumb_map"), onPick: () => void this.ctx.close() },
       { label: t("go.ajouter.crumb") },
     ]);
+    window.addEventListener("keydown", this.onKey, true);
   }
 
-  /** The street and the commune's words for the place (« non lu » when none). */
+  /** The street of the place (« non lu » when none). */
   where(): string {
-    const at = this.draft.changes.move?.at ?? this.draft.cam.lngLat;
-    return this.street(at) ?? t("go.fiche.unread");
+    return this.street(this.at()) ?? t("go.fiche.unread");
+  }
+
+  private at(): [number, number] {
+    return this.draft.changes.move?.at ?? this.draft.cam.lngLat;
+  }
+
+  nameNow(): string {
+    const d = this.draft;
+    return this.custom ?? cameraName(d.cam.id, d.kindNow(), this.nameN).text;
   }
 
   /** The view drawn: what the step needs in it (the map mode's slot, the stickers). */
   private rendered(root: Element): void {
     if (!this.alive) return;
+    drawStickers(root);
     for (const slot of root.querySelectorAll<HTMLElement>("[data-sticker]")) {
       const kind = slot.dataset.sticker ?? "";
       if (!kind || slot.dataset.drawn === kind) continue;
@@ -257,37 +322,58 @@ export class Add {
     if (this.step === "place" && slot && !this.mode) this.openPlace(slot);
   }
 
-  private update(): void {
+  /** Draw again (the step, the lines, the foot). */
+  private refresh(): void {
     this.view?.update();
+    this.line?.update();
+    this.pinAt();
+    if (this.step !== "infos") return;
+    const foot = this.ctx.host.foot;
+    if (!this.foot) {
+      this.foot = mountDc(this.footBox, FootView, { add: this as Add }, footTemplate);
+      foot.replaceChildren(this.footBox);
+    } else this.foot.update();
+    foot.hidden = false;
+  }
+
+  /** The pin on the place sent, once placed (a line's own mode draws its own). */
+  private pinAt(): void {
+    if (this.step === "place") return;
+    this.pin ??= new ProposedPin(this.ctx.map);
+    this.pin.show(this.mode ? null : this.at());
   }
 
   // --- the place ------------------------------------------------------------------------
 
   private openPlace(slot: HTMLElement): void {
-    const ctx = this.ctx;
     const before = this.draft.changes.move;
-    this.layer?.remove();
-    this.layer = null;
-    this.pin?.show(null);
     this.mode = new MapMode(
-      {
-        map: ctx.map,
-        draft: this.draft,
-        est: () => ctx.estimate(),
-        half: () => ctx.host.sheet("half"),
-        moveMax: ctx.meta.participation.move_max_m,
-        moved: (at) => this.street(at) ?? t("go.fiche.unread"),
-        done: () => {
-          if (!this.alive) return;
-          // « valider » posts a new move; « annuler » leaves the add.
-          if (this.draft.changes.move === before) this.abandon();
-          else this.placed();
-        },
-        changed: () => undefined,
-      },
+      this.mapHost(() => {
+        // « valider » posts a new move; « annuler » leaves the add.
+        if (this.draft.changes.move === before) this.abandon();
+        else this.placed();
+      }),
       "position",
       slot,
     );
+  }
+
+  private mapHost(done: () => void) {
+    const ctx = this.ctx;
+    return {
+      map: ctx.map,
+      draft: this.draft,
+      est: () => ctx.estimate(),
+      half: () => ctx.host.sheet("half"),
+      moveMax: ctx.meta.participation.move_max_m,
+      moved: (at: [number, number]) => this.street(at) ?? t("go.fiche.unread"),
+      done: () => {
+        if (this.alive) done();
+      },
+      changed: () => {
+        if (this.alive && this.step === "infos") this.refresh();
+      },
+    };
   }
 
   /** The place validated: the cameras near it, else on to what is seen. */
@@ -295,8 +381,6 @@ export class Add {
     this.mode?.close();
     this.mode = null;
     const at = this.draft.cam.lngLat;
-    this.pin ??= new ProposedPin(this.ctx.map);
-    this.pin.show(at);
     const m = this.ctx.meta.participation.add?.duplicate_m ?? DUPLICATE_M;
     this.near = nearby(this.ctx.map, at, m, (id) => this.ctx.live.liveState(id) === "removed");
     if (this.near.length) {
@@ -309,7 +393,7 @@ export class Add {
         (id) => this.openCamera(id),
         (id) => this.ctx.href({ cam: id }),
       );
-      this.update();
+      this.refresh();
       this.root.querySelector<HTMLElement>("[data-go='ajouter.near-other']")?.focus();
       return;
     }
@@ -320,7 +404,10 @@ export class Add {
   other(): void {
     this.layer?.remove();
     this.layer = null;
-    this.update();
+    this.step = "infos";
+    // The lines to read and answer: a phone's sheet opens full (a line on the map brings it to half).
+    this.ctx.host.sheet("full");
+    this.refresh();
   }
 
   openCamera(id: string): void {
@@ -332,27 +419,357 @@ export class Add {
     void this.ctx.close();
   }
 
+  // --- what is seen -----------------------------------------------------------------------
+
+  /** The lines answered, and what the send is expected to earn (a new camera: the common
+   * step). */
+  tally(): { count: number; points: number } {
+    const d = this.draft;
+    const answered = d.answered();
+    const points = contributionPoints("unknown", d.kindNow(), {}, answered, "common", true);
+    return {
+      count: answered.length,
+      points: answered.reduce((sum, i) => sum + (points[i] ?? 0), 0),
+    };
+  }
+
+  /** A line's value as the draft holds it, in the sheet's words. */
+  private value(info: Info): { value: string; small?: string } {
+    const d = this.draft;
+    const c = d.changes;
+    const said = (v: string | undefined, f: (a: string) => string) =>
+      v === undefined || v === "unknown" ? t("go.modifier.dunno") : f(v);
+    switch (info) {
+      case "position":
+        return { value: this.street(this.at()) ?? t("go.fiche.unread") };
+      case "shape": {
+        const n = typeof c.domes === "number" ? c.domes : undefined;
+        return {
+          value: c.shape === "unknown" ? t("go.modifier.dunno") : t(`go.fiche.kind.${d.kindNow()}`),
+          ...(n !== undefined ? { small: t("go.modifier.count_value", { n }) } : {}),
+        };
+      }
+      case "owner": {
+        const op = c.operator;
+        if (!op) return { value: t("go.modifier.dunno") };
+        if (op.proposed)
+          return { value: t("go.modifier.operator.proposed", { name: op.proposed }) };
+        return { value: op.name ?? said(op.answer, (a) => t(`go.modifier.owner.${a}`)) };
+      }
+      case "height":
+        return { value: said(c.height, (a) => t(`go.modifier.height.${a}`)) };
+      case "direction": {
+        const deg = c.direction;
+        if (typeof deg !== "number") return { value: t("go.modifier.dunno") };
+        return { value: t("go.modifier.map.value", { deg, dir: compassWord(deg) }) };
+      }
+      default:
+        return { value: said(c.tilt, (a) => t(`go.fiche.tilt.${a}`)) };
+    }
+  }
+
+  /** What the infos step shows: the gauge, the name, the rarity, the six lines. */
+  infosVals() {
+    const d = this.draft;
+    const answered = d.answered();
+    const offered = d.offered().filter((i) => !answered.includes(i));
+    const pending = d.pending().length;
+    const states = lineStates(d.kindNow(), {}, true);
+    const arc = ARC6.map((p, i) => ({ d: p, cls: i < pending ? "pd" : "" }));
+    const rar = rarityLook("common", t);
+    const rows = (RULES.infos as Info[]).map((info) => {
+      const can = opens(d, info);
+      const changed = answered.includes(info);
+      const open = this.open === info;
+      const auto = offered.includes(info);
+      const word = info === "direction" || info === "tilt";
+      const live = open ? (this.mode?.live() ?? null) : null;
+      const read: { value: string; small?: string } = auto
+        ? {
+            value: word ? t(`go.modifier.offered.${info}`) : t("go.fiche.offered"),
+            ...(word ? { small: t("go.modifier.offered.small") } : {}),
+          }
+        : live !== null
+          ? { value: live }
+          : changed
+            ? this.value(info)
+            : { value: t("go.fiche.not_surveyed") };
+      const small = read.small ?? "";
+      const line = t(`go.fiche.line.${info}`);
+      const pts = linePoints(states[info], "common");
+      const verb = t(
+        `go.fiche.verb.${changed ? (info === "position" ? "move" : "modify") : "survey"}`,
+      );
+      const shown = small ? `${read.value}, ${small}` : read.value;
+      const edit = (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        this.edit(info);
+      };
+      return {
+        info,
+        liCls: open ? "opn" : changed ? "chg" : auto ? "auto" : "",
+        icon: ICONS[info],
+        iconCls: changed || auto || live !== null ? "g7 ok" : "g7",
+        key: `${line} `,
+        value: `${read.value} `,
+        small: small ? `${small} ` : "",
+        vCls: !changed && !auto && live === null ? "v no" : "v",
+        points: pts > 0 ? t("go.fiche.points", { n: pts }) : "",
+        label:
+          pts > 0
+            ? t("go.fiche.row_label", { line, value: shown, verb, points: pts })
+            : t("go.fiche.row_label_done", { line, value: shown, verb }),
+        cls: "",
+        href: can ? "#" : null,
+        pencil: can,
+        expanded: can ? open : undefined,
+        edit: can ? edit : null,
+        key9: can
+          ? (e: { preventDefault(): void; key: string }) => {
+              if (e.key === " ") edit(e);
+            }
+          : null,
+      };
+    });
+    return {
+      kind: kindOf(d.kindNow()),
+      gaugeLabel: t(pending ? "go.fiche.gauge_pending" : "go.fiche.gauge", { n: 0, m: pending }),
+      arc,
+      n: pending,
+      name: this.nameNow(),
+      rename: (e: Event) => {
+        e.preventDefault();
+        this.askName(false);
+      },
+      rar: { ...rar, mult: multiplier(100) },
+      rows,
+    };
+  }
+
+  /** A row's pencil: its choices in place, or the map for the place and the direction. */
+  private edit(info: Info): void {
+    if (this.open === info) {
+      this.closeLine(true);
+      return;
+    }
+    if (!opens(this.draft, info)) return;
+    if (onMap(info)) this.openOnMap(info);
+    else this.openLine(info);
+  }
+
+  private slot(info: Info): HTMLElement | null {
+    return this.root.querySelector<HTMLElement>(
+      `[data-go='ajouter.slot-line'][data-slot='${info}']`,
+    );
+  }
+
+  private pencil(info: Info): HTMLElement | null {
+    return (
+      this.slot(info)?.parentElement?.querySelector<HTMLElement>("[data-go='ajouter.edit']") ?? null
+    );
+  }
+
+  private openLine(info: Info): void {
+    this.closeLine(false);
+    const slot = this.slot(info);
+    if (!slot) return;
+    this.open = info;
+    const host: LineHost = {
+      draft: this.draft,
+      pick: (part: Part, a: string) => {
+        this.draft.set(part, a);
+        this.refresh();
+      },
+      pickName: (n) => {
+        this.draft.pickName(n);
+        this.refresh();
+      },
+      propose: (name) => {
+        if (this.draft.propose(name)) this.refresh();
+      },
+      operators: () => ({
+        list: this.operators ?? (lastAll.length ? { near: [], all: lastAll } : null),
+        failed: this.failed,
+      }),
+    };
+    this.line = mountDc(slot, LineView, { info, host }, lineTemplate, {
+      afterRender: drawStickers,
+    });
+    if (info === "owner" && !this.operatorsAsked) void this.loadOperators();
+    this.refresh();
+    const first =
+      slot.querySelector<HTMLElement>("[data-go='modifier.choice'][aria-pressed='true']") ??
+      slot.querySelector<HTMLElement>("[data-go='modifier.choice']");
+    first?.focus();
+  }
+
+  private openOnMap(info: MapLine): void {
+    this.closeLine(false);
+    const slot = this.slot(info);
+    if (!slot) return;
+    this.open = info;
+    this.mode = new MapMode(
+      this.mapHost(() => this.closeLine(true)),
+      info,
+      slot,
+    );
+    this.refresh();
+  }
+
+  private closeLine(focus: boolean): void {
+    const was = this.open;
+    this.mode?.close();
+    this.mode = null;
+    this.line?.unmount();
+    this.line = null;
+    this.open = null;
+    this.refresh();
+    if (focus && was) this.pencil(was)?.focus();
+  }
+
+  /** Every listed name and the ones around (POST /api/operators, the add's place: the camera
+   * does not exist yet). */
+  private async loadOperators(): Promise<void> {
+    this.operatorsAsked = true;
+    this.failed = null;
+    const m = this.draft.changes.move;
+    try {
+      const r = await this.ctx.call<Operators>("POST", "/api/operators", {
+        lon: m?.lon ?? this.at()[0],
+        lat: m?.lat ?? this.at()[1],
+        placement: "free",
+      });
+      if (!Array.isArray(r?.all) || !Array.isArray(r?.near)) throw new Error("operators");
+      this.operators = r;
+      lastAll = r.all;
+    } catch (e) {
+      this.operators = null;
+      this.failed = isNetworkError(e) ? "offline" : "error";
+    }
+    if (this.alive) this.line?.update();
+  }
+
+  /** Escape closes the open line before the shell closes the panel. */
+  private onKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || !this.open || this.dialog) return;
+    e.stopPropagation();
+    e.preventDefault();
+    this.closeLine(true);
+  };
+
+  // --- the name and the send --------------------------------------------------------------
+
+  /** « envoyer »: the name first (the draw; « garder » sends). */
+  ask(): void {
+    this.askName(true);
+  }
+
+  /** The name's dialog: from « envoyer » it sends once kept; from the pencil it only keeps. */
+  private askName(send: boolean): void {
+    if (this.dialog || this.busy) return;
+    const d = this.draft;
+    const trigger = document.activeElement as HTMLElement | null;
+    this.dialog = openNames({
+      mode: "draw",
+      kind: kindOf(d.kindNow()),
+      where: this.where(),
+      start: this.nameN,
+      drawn: (n) => cameraName(d.cam.id, d.kindNow(), n).text,
+      submit: async (choice) => {
+        this.choose(choice);
+        return send ? this.send(choice) : null;
+      },
+      closed: () => {
+        this.dialog = null;
+        if (!this.alive) return;
+        this.refresh();
+        if (trigger?.isConnected) trigger.focus();
+      },
+    });
+  }
+
+  private choose(choice: NameChoice): void {
+    if ("text" in choice) this.custom = choice.text;
+    else {
+      this.custom = null;
+      this.nameN = choice.draw;
+    }
+  }
+
+  /** The add and its answers queued in one transaction, the name with the add; then the
+   * camera's sheet, which plays the points (collectSent). */
+  private async send(choice: NameChoice): Promise<string | null> {
+    const queue = this.queue();
+    if (!queue) return t("go.ajouter.send.closed");
+    this.busy = true;
+    this.refresh();
+    const ctx = this.ctx;
+    const d = this.draft;
+    const items = d.items({
+      build_id: ctx.meta.build_id,
+      day: today(),
+      on_site: await onSite(d.origin(), ctx.meta.participation),
+    });
+    const add = items[0];
+    if ("text" in choice) add.body.name = choice.text;
+    else if (choice.draw > 0) add.body.name_draw = choice.draw;
+    const added = new Promise<void>((done) => {
+      const off = queue.onSent((uuid) => {
+        if (uuid !== add.uuid) return;
+        off();
+        done();
+      });
+      window.setTimeout(() => {
+        off();
+        done();
+      }, ADDED_WAIT_MS);
+    });
+    await queue.addAll(items);
+    collectSent(
+      queue,
+      items.map((i) => i.uuid),
+      d.cam.id,
+      true,
+    );
+    // The API has the camera by the time its sheet asks for it (else the sheet waits and asks).
+    await added;
+    this.busy = false;
+    if (this.alive) await ctx.go({ cam: d.cam.id });
+    return null;
+  }
+
   stop(): void {
     this.alive = false;
+    window.removeEventListener("keydown", this.onKey, true);
+    this.dialog?.close();
     this.mode?.close();
+    this.line?.unmount();
     this.layer?.remove();
     this.pin?.remove();
+    this.foot?.unmount();
     this.view?.unmount();
-    this.mode = this.layer = this.pin = this.view = null;
+    const foot = this.ctx.host.foot;
+    if (this.footBox.parentElement === foot) {
+      foot.replaceChildren();
+      foot.hidden = true;
+    }
+    this.mode = this.layer = this.pin = this.view = this.foot = this.line = null;
   }
 }
 
 export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
-  // Signed out, or contributions without questions (a build before them): nothing to add.
+  // Signed out, or a build without the questions (before them): nothing to add.
   if (ctx.session().state !== "signed" || !ctx.meta.participation?.questions) {
     queueMicrotask(() => void ctx.close());
     return { unmount() {} };
   }
-  const street = (at: [number, number]) =>
-    (
-      ctx as Ctx & { legacy?: { camera: { street(at: [number, number]): string | null } } }
-    ).legacy?.camera.street(at) ?? null;
-  const add = new Add(ctx, host, street);
+  const camera = (ctx as LegacyCtx).legacy?.camera;
+  const add = new Add(
+    ctx,
+    host,
+    (at) => camera?.street(at) ?? null,
+    () => camera?.queue() ?? null,
+  );
   add.start();
   const root = document.getElementById("go");
   if (root) root.dataset.adding = "";

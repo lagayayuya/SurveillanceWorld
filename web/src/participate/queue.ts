@@ -70,6 +70,10 @@ export type Contribution = {
   lon?: number;
   lat?: number;
   placement?: "facade" | "free";
+  // add (Surveillance Go): the name chosen at creation, hand-written (the rules' check) or the
+  // n-th draw kept (« ↻ un autre » n times), never both
+  name?: string;
+  name_draw?: number;
   // agree / disagree
   target?: string;
   // height, tilt (phase D3): what the same journey answered before, for /revue's field
