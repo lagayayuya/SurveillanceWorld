@@ -1,8 +1,8 @@
 // « Télécharger mes données » end to end, the page on the production build of the CI extract
 // and the real API on a throwaway database (web/bench/states/apiserver.py, tests/apiserver.py's
 // accounts and password): two accounts each write a contribution, one with a password and
-// one opened with OpenStreetMap (no password, an OSM id). Each presses the button on its
-// account's screen; the browser saves the API's file under its name, the same bytes the API
+// one opened with OpenStreetMap (no password, an OSM id). Each presses the button in
+// « réglages » (?compte=reglages); the browser saves the API's file under its name, the same bytes the API
 // sent, and the file holds that account (pseudonym, role, password or not, its OSM link),
 // its contribution and its session's count and date, the secrets only signalled (no
 // password hash, no session token or its hash), and nothing of the other account.
@@ -31,6 +31,7 @@ const STREET = [2.2377, 48.8977];
 const BUILD = JSON.parse(readFileSync(join(DIST, "tiles/meta.json"), "utf8")).build_id;
 const FILE = "surveillance-world-mes-donnees.json";
 const TODAY = new Date().toISOString().slice(0, 10);
+const hook = (name) => `[data-go='${name}']`;
 const DEVICE =
   engine === "webkit"
     ? { ...devices["iPhone 14"], viewport: { width: 390, height: 845 } }
@@ -108,13 +109,11 @@ async function exportFlow(who, other) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`${APP}/#18/${STREET[1]}/${STREET[0]}`);
-  await page.waitForSelector('#account-square[data-signed="true"]', { timeout: 60000 });
-  await page.locator("#account-square").click();
-  await page.waitForSelector("#sheet .board-export", { timeout: 20000 });
+  await page.goto(`${APP}/?compte=reglages#18/${STREET[1]}/${STREET[0]}`);
+  await page.waitForSelector(hook("reglages.export"), { timeout: 60000 });
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 20000 }),
-    page.locator("#sheet .board-export").click(),
+    page.locator(hook("reglages.export")).click(),
   ]);
   const text = readFileSync(await download.path(), "utf8");
   const got = JSON.parse(text);

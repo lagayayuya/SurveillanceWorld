@@ -2,9 +2,9 @@
 // the real API on a throwaway database (web/bench/states/apiserver.py, tests/apiserver.py's
 // accounts and password): for an account with a password and for an account opened with
 // OpenStreetMap (no password: the pseudonym retyped), each with a contribution of its own.
-// The account's screen asks the confirmation before any request; a wrong one is said (401
-// for a password, 400 for a pseudonym) and keeps the account; the right one closes the
-// sheet, the account square goes back to « se connecter », the session is refused
+// « Réglages » (?compte=reglages) asks the confirmation before any request; a wrong one is said
+// (401 for a password, 400 for a pseudonym) and keeps the account; the right one leaves the
+// page, ?compte opens the sign-in window, the session is refused
 // (GET /api/me 401), the account is gone from the database and its contribution stays,
 // without author. Exits non-zero if a check failed.
 //   node bench/smoke-delete.mjs [--browser webkit|chromium] [--port N] [--api N]
@@ -29,6 +29,7 @@ const API = `http://127.0.0.1:${API_PORT}`;
 const ROOT = resolve(WEB, "..");
 const STREET = [2.2377, 48.8977];
 const BUILD = JSON.parse(readFileSync(join(DIST, "tiles/meta.json"), "utf8")).build_id;
+const hook = (name) => `[data-go='${name}']`;
 const DEVICE =
   engine === "webkit"
     ? { ...devices["iPhone 14"], viewport: { width: 390, height: 845 } }
@@ -84,7 +85,7 @@ async function api(token, method, path, body) {
 }
 
 let browser;
-/** `who` signs in, writes a contribution, opens the account's screen and deletes the
+/** `who` signs in, writes a contribution, opens « réglages » and deletes the
  * account, `wrong` then the right confirmation. `osm`: the account has no password, an
  * OpenStreetMap id instead (what an account opened with OpenStreetMap is). */
 async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
@@ -124,37 +125,33 @@ async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`${APP}/#18/${STREET[1]}/${STREET[0]}`);
-  await page.waitForSelector('#account-square[data-signed="true"]', { timeout: 60000 });
-  await page.locator("#account-square").click();
-  await page.waitForSelector("#sheet .board-delete", { timeout: 20000 });
-  await page.locator("#sheet .board-delete").click();
-  const input = page.locator("#sheet .board-delete-form input");
+  await page.goto(`${APP}/?compte=reglages#18/${STREET[1]}/${STREET[0]}`);
+  await page.waitForSelector(hook("reglages.delete"), { timeout: 60000 });
+  await page.locator(hook("reglages.delete")).click();
+  const input = page.locator(hook("reglages.delete-input"));
   const type = await input.getAttribute("type");
   const before = psql(`SELECT count(*) FROM accounts WHERE pseudonym = '${who}'`);
   await input.fill(wrong);
-  await page.locator("#sheet .board-delete-confirm").click();
+  await page.locator(hook("reglages.delete-confirm")).click();
   await page.waitForFunction(
-    () => document.querySelector("#sheet .board-delete-error")?.textContent,
-    null,
+    (h) => document.querySelector(h)?.textContent,
+    hook("reglages.delete-error"),
     { timeout: 20000 },
   );
-  const error = await page.locator("#sheet .board-delete-error").textContent();
+  const error = await page.locator(hook("reglages.delete-error")).textContent();
   const kept = psql(`SELECT count(*) FROM accounts WHERE pseudonym = '${who}'`);
   const held = psql(
     `SELECT count(*) FROM sessions WHERE token_sha256 = sha256(convert_to('${token}', 'UTF8'))`,
   );
   await input.fill(right);
-  await page.locator("#sheet .board-delete-confirm").click();
-  await page.waitForFunction(() => document.getElementById("sheet").hidden, null, {
+  await page.locator(hook("reglages.delete-confirm")).click();
+  await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
     timeout: 20000,
   });
-  await page.waitForFunction(
-    () => !document.getElementById("account-square")?.dataset.signed,
-    null,
-    { timeout: 10000 },
-  );
-  const square = await page.locator("#account-square").getAttribute("aria-label");
+  // Signed out: ?compte is now the sign-in window.
+  await page.goto(`${APP}/?compte#18/${STREET[1]}/${STREET[0]}`);
+  await page.waitForSelector(hook("connexion.dialog"), { timeout: 10000 }).catch(() => {});
+  const square = await page.evaluate(() => window.__go.current());
   const me = await api(token, "GET", "/api/me");
   const gone = psql(`SELECT count(*) FROM accounts WHERE pseudonym = '${who}'`);
   const left = psql(
@@ -176,12 +173,8 @@ async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
     JSON.stringify({ error, kept, held }),
   );
   check(
-    `${kind}: the right one closes the sheet, the square says « se connecter », GET /api/me 401, the account gone, its contribution kept without author, its session gone`,
-    /se connecter/.test(square ?? "") &&
-      me === 401 &&
-      gone === "0" &&
-      left === "1" &&
-      sessions === "0",
+    `${kind}: the right one leaves the page, ?compte opens the sign-in window, GET /api/me 401, the account gone, its contribution kept without author, its session gone`,
+    square === "connexion" && me === 401 && gone === "0" && left === "1" && sessions === "0",
     JSON.stringify({ square, me, gone, left, sessions }),
   );
   check(`${kind}: no page error`, errors.length === 0, errors.join(" | "));
