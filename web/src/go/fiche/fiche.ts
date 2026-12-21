@@ -210,7 +210,7 @@ class FicheView extends View<Props, State> {
     // The API's rights: a move the reader may not make shows no pencil (rights.move).
     const rights = s.answer?.rights ?? null;
     // Contributions closed, or a build that asks no questions: no line opens, no pencil.
-    const closed = !ctx.site.contributions || !ctx.meta.participation.questions;
+    const closed = !ctx.site.contributions || !ctx.meta.participation?.questions;
     const forbidden = (info: Info) =>
       closed || (info === "position" && rights?.move?.allowed === false);
     const rows = facts
