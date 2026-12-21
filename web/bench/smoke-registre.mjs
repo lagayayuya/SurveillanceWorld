@@ -17,7 +17,7 @@
 // /registre path is answered with the page, as Caddy does. The commune: --commune, else Lyon
 // (69123), else the first of the data with arrêtés and contracts. The map's region is the CI
 // extract's (--region ci), as the other benches': the register does not read its tiles.
-// - the map's commune sheet with the index: « Combien en manque-t-il ? » (each authorised count a
+// - the map's commune panel with the index: « Combien en manque-t-il ? » (each authorised count a
 //   number, « non lu » or « non rattaché », never empty), the commune's two doors and its link to
 //   the register (the public build's absence of them: bench/smoke.mjs).
 // The build must have the index (SITE_INDEX=on: the gate's build/gate/index; bench/dist.mjs
@@ -167,13 +167,12 @@ const modals = (page) =>
       const r = x.getBoundingClientRect();
       return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
     };
-    const sheet = document.getElementById("sheet");
     const all = {
       registre: document.getElementById("registre"),
       welcome: document.querySelector("[data-go='accueil']"),
       legal: document.querySelector("[data-go='pages']"),
-      account: sheet?.querySelector("[data-account]") ? sheet : null,
-      mine: document.getElementById("mine"),
+      // signed out, the account is the sign-in window (go/connexion/)
+      account: document.querySelector("[data-go='connexion.dialog'], [data-go='compte.page']"),
       dialogue: document.querySelector("body > .dialogue"),
     };
     // the register's root holds its frame, fixed: the frame is what shows
@@ -213,25 +212,30 @@ try {
     await context.close();
   }
 
-  // --- the map's commune sheet with the index (board 12): its « manque » block, its doors -----
+  // --- the map's commune panel with the index (board 12): its « manque » block, its doors -----
+  // (commune/registre.ts fills the panel's `area.registre` slot.)
+  const REG = "[data-go='shell.panel'] [data-go='area.registre']";
   // (Courbevoie, the CI extract's; its département's file from the register's data.)
   {
     const { context, page, errors } = await visit("/?insee=92026");
-    await page.waitForSelector("#sheet .gap", { timeout: 30000 }).catch(() => null);
-    await page.waitForSelector("#sheet .doors", { timeout: 10000 }).catch(() => null);
-    const gap = await page.evaluate(() => ({
-      label: document.querySelector("#sheet .gap")?.getAttribute("aria-label") ?? "",
-      carte: document.querySelector("#sheet .gap .gv")?.textContent ?? "",
-      aut: [...document.querySelectorAll("#sheet .gap-split > div:nth-child(2) li b")].map(
-        (b) => b.textContent,
-      ),
-      doors: [...document.querySelectorAll("#sheet .doors .rdoor")].map((a) =>
-        new URL(a.href).pathname.replace(/\d+/, "N"),
-      ),
-      link: document.querySelector("#sheet .gap a.more")?.getAttribute("href") ?? "",
-    }));
+    await page.waitForSelector(`${REG} .gap`, { timeout: 30000 }).catch(() => null);
+    await page.waitForSelector(`${REG} .doors`, { timeout: 10000 }).catch(() => null);
+    const gap = await page.evaluate(
+      (REG) => ({
+        label: document.querySelector(`${REG} .gap`)?.getAttribute("aria-label") ?? "",
+        carte: document.querySelector(`${REG} .gap .gv`)?.textContent ?? "",
+        aut: [...document.querySelectorAll(`${REG} .gap-split > div:nth-child(2) li b`)].map(
+          (b) => b.textContent,
+        ),
+        doors: [...document.querySelectorAll(`${REG} .doors .rdoor`)].map((a) =>
+          new URL(a.href).pathname.replace(/\d+/, "N"),
+        ),
+        link: document.querySelector(`${REG} .gap a.more`)?.getAttribute("href") ?? "",
+      }),
+      REG,
+    );
     check(
-      "the map's commune sheet with the index: « Combien en manque-t-il ? », each authorised count a number or « non lu », never empty; its two doors and its register link",
+      "the map's commune panel with the index: « Combien en manque-t-il ? », each authorised count a number or « non lu », never empty; its two doors and its register link",
       gap.label.length > 0 &&
         gap.carte !== "" &&
         gap.aut.length >= 3 &&
@@ -264,7 +268,7 @@ try {
         a.click();
         a.remove();
       }),
-    account: (page) => page.locator("#account-square").click(),
+    account: (page) => page.locator("[data-go='shell.account']").click(),
   };
   for (const [name, open] of Object.entries(OPENERS)) {
     const { context, page, errors } = await visit(COMMUNE);
