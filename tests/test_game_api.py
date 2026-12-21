@@ -567,6 +567,8 @@ def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, p
     assert c["camera"] == domes[0].camera_id and c["kind"] == "dome" and c["rarity"] == "common"
     assert c["surveyed"]["of"] == 6 and c["created"] is False
     assert c["commune"]["code"] in UNITS and "street" not in c and "day" not in c
+    # Her own page alone carries the camera's point (the commune's plan); a profile's does not.
+    assert len(c["at"]) == 2 and all(isinstance(v, float) for v in c["at"])
     assert d["cameras"] == 1 and len(d["communes"]) == 1
     # Not listed (private): her rank as if she were, among those listed (none yet).
     assert d["rank"]["listed"] is False and d["rank"]["all"] == 1

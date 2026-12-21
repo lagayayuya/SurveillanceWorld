@@ -201,6 +201,13 @@ export function mountPlan(host: HTMLElement, ctx: Ctx, afterRender: (root: Eleme
     const want = new Set(place.items.map((c) => c.id));
     const at = new Map(v.state.at);
     let got = false;
+    // The API's own points first (the account's page: game.py inventory `at`); the map's
+    // loaded tiles fill what an older answer lacks.
+    for (const c of f.cameras) {
+      if (!c.at || !want.has(c.camera) || at.has(c.camera)) continue;
+      at.set(c.camera, c.at);
+      got = true;
+    }
     for (const f2 of map.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
       const id = String(f2.properties?.id ?? "");
       if (!want.has(id) || f2.geometry.type !== "Point" || at.has(id)) continue;

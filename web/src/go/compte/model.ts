@@ -29,6 +29,8 @@ export type InvCamera = {
   commune: { code: string; name: string; town: string; town_name: string } | null;
   surveyed: { n: number; of: number };
   created: boolean;
+  /** The camera's point [lon, lat]: on the account's own page only (the commune's plan). */
+  at?: [number, number];
 };
 export type Which = "all" | "created" | "modified";
 export type Inventory = {

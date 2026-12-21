@@ -398,11 +398,12 @@ ORDER BY 3 DESC, 1
 
 
 def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
-              where: dict | None = None) -> dict:  # fmt: skip
+              where: dict | None = None, *, with_at: bool = False) -> dict:  # fmt: skip
     """The account's cameras, newest first: those it created (its add stands) and those it
     modified (a published or accepted change of a line, not its own add) — disjoint —, how
     many of each, and a page of `which` (all, created, modified): name, kind, rarity step,
-    commune, n / 6. Never an address nor a day."""
+    commune, n / 6. Never an address nor a day. `with_at` (the account's own page, for its
+    commune's plan): each camera's point as the map draws it, `at` [lon, lat]."""
     rows = conn.execute(INVENTORY_SQL, (account_id,)).fetchall()
     created = [c for c, add, _ in rows if add]
     chosen = [c for c, add, _ in rows if which == "all" or add == (which == "created")]
@@ -421,6 +422,9 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
             "surveyed": {"n": st["surveyed"], "of": len(state.LINES)},
             "created": cam in created,
         })  # fmt: skip
+        if with_at:
+            lon, lat = st["lines"]["position"]["value"]
+            items[-1]["at"] = [lon, lat]
     return {
         "counts": {"all": len(rows), "created": len(created), "modified": len(rows) - len(created)},
         "which": which, "offset": offset, "limit": limit, "cameras": items,
@@ -544,7 +548,7 @@ def install(api: ModuleType) -> None:
             tabs = gametables.get(conn)
             items = scoring.earned(conn, today)
             b = board_of(conn, tabs, who.id, today, items, scoring.ranked_accounts(conn))
-            inv = inventory(conn, tabs, who.id, which, *page(offset, limit))
+            inv = inventory(conn, tabs, who.id, which, *page(offset, limit), with_at=True)
             where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
             pending = pending_rows(conn, tabs, b["mine"])
