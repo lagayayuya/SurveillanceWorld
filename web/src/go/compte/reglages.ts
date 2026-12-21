@@ -65,6 +65,13 @@ type State = {
   delValue: string;
   delBusy: boolean;
   delError: string | null;
+  pwOpen: boolean;
+  pwCurrent: string;
+  pwNew: string;
+  pwBad: "current" | "new" | null;
+  pwBusy: boolean;
+  pwError: string | null;
+  pwLine: string | null;
 };
 
 class Reglages extends View<Props, State> {
@@ -91,7 +98,24 @@ class Reglages extends View<Props, State> {
       delValue: "",
       delBusy: false,
       delError: null,
+      pwOpen: false,
+      pwCurrent: "",
+      pwNew: "",
+      pwBad: null,
+      pwBusy: false,
+      pwError: null,
+      pwLine: null,
     };
+  }
+
+  /** The dialog's body, and the control to focus after the next draw (data-go). */
+  box: Element | null = null;
+  private focus: string | null = null;
+  componentDidUpdate(): void {
+    const hook = this.focus;
+    if (!hook || !this.box) return;
+    this.focus = null;
+    (this.box.querySelector(`[data-go='${hook}']`) as HTMLElement | null)?.focus();
   }
 
   async load(): Promise<void> {
@@ -201,6 +225,54 @@ class Reglages extends View<Props, State> {
     this.setState({ exporting: false });
   }
 
+  /** The password's change (POST /api/me/password): the other sessions end; 401 a wrong
+   * current password, 400 a new one under 12 characters (the server's rule). */
+  private async sendPassword(): Promise<void> {
+    const { pwCurrent, pwNew } = this.state;
+    const refuse = (bad: "current" | "new", key: string) => {
+      this.focus = `reglages.password-${bad}`;
+      this.setState({ pwBad: bad, pwError: t(key) });
+    };
+    if (!pwCurrent || !pwNew)
+      return refuse(pwCurrent ? "new" : "current", "go.reglages.password_empty");
+    if (pwNew.length < 12) return refuse("new", "go.reglages.password_short");
+    this.setState({ pwBusy: true, pwError: null, pwBad: null });
+    try {
+      await this.props.ctx.call<null>("POST", "/api/me/password", {
+        current: pwCurrent,
+        new: pwNew,
+      });
+    } catch (err) {
+      if (!this.live) return;
+      const st = err instanceof ApiError ? err.status : 0;
+      const bad = st === 401 ? "current" : st === 400 ? "new" : null;
+      if (bad) this.focus = `reglages.password-${bad}`;
+      this.setState({
+        pwBusy: false,
+        pwBad: bad,
+        pwError: t(
+          st === 401
+            ? "go.reglages.password_wrong"
+            : st === 400
+              ? "go.reglages.password_short"
+              : "go.reglages.password_failed",
+        ),
+      });
+      return;
+    }
+    if (!this.live) return;
+    this.focus = "reglages.password";
+    this.setState({
+      pwOpen: false,
+      pwBusy: false,
+      pwCurrent: "",
+      pwNew: "",
+      pwBad: null,
+      pwError: null,
+      pwLine: t("go.reglages.password_done"),
+    });
+  }
+
   private async sendDelete(): Promise<void> {
     const byName = this.props.me.password === false;
     const value = this.state.delValue;
@@ -261,6 +333,12 @@ class Reglages extends View<Props, State> {
         link: t("go.reglages.link"),
         linkPassword: t("board.osm.link_password"),
         linkSubmit: t("board.osm.link_submit"),
+        password: t("go.reglages.password"),
+        passwordChange: t("go.reglages.password_change"),
+        passwordCurrent: t("go.reglages.password_current"),
+        passwordNew: t("go.reglages.password_new"),
+        passwordSubmit: t("go.reglages.password_submit"),
+        passwordCancel: t("go.reglages.password_cancel"),
         more: t("go.reglages.more"),
         moreLink: t("go.reglages.more_link"),
         data: t("go.reglages.data"),
@@ -331,6 +409,33 @@ class Reglages extends View<Props, State> {
               line: s.osmLine,
             }
           : null,
+      // An account made with OpenStreetMap has no password to change.
+      pw:
+        me.password === false
+          ? null
+          : {
+              open: String(s.pwOpen),
+              form: s.pwOpen,
+              toggle: () => {
+                this.focus = s.pwOpen ? "reglages.password" : "reglages.password-current";
+                this.setState({
+                  pwOpen: !s.pwOpen,
+                  pwCurrent: "",
+                  pwNew: "",
+                  pwBad: null,
+                  pwError: null,
+                  pwLine: null,
+                });
+              },
+              typeCurrent: (e: DcEvent) => this.setState({ pwCurrent: e.value }),
+              typeNew: (e: DcEvent) => this.setState({ pwNew: e.value }),
+              badCurrent: s.pwBad === "current" ? "true" : null,
+              badNew: s.pwBad === "new" ? "true" : null,
+              described: s.pwError ? "go-rg-pw-error" : null,
+              busy: s.pwBusy,
+              error: s.pwError,
+              line: s.pwLine,
+            },
       moreHref: ctx.href({ compte: "osm" }),
       moreOpen: (e: DcEvent) => {
         e.preventDefault();
@@ -362,6 +467,7 @@ class Reglages extends View<Props, State> {
   submit(form: string | undefined): void {
     if (form === "reglages.pseudonym-form") void this.saveName();
     else if (form === "reglages.osm-form") void this.sendLink();
+    else if (form === "reglages.password-form") void this.sendPassword();
     else if (form === "reglages.delete-form") void this.sendDelete();
   }
 
@@ -378,6 +484,7 @@ export function mountReglages(
   changed: () => void,
 ): DcMounted<Reglages> {
   const m = mountView(box, Reglages, { ctx, me, changed }, template);
+  m.view.box = box;
   // The forms' submit (dc.ts binds no submit): read here, the page never reloads.
   const submit = (e: Event) => {
     e.preventDefault();

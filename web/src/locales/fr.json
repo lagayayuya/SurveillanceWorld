@@ -6606,5 +6606,16 @@
   "go.reglages.mine": "mon compte",
   "go.reglages.delete_info": "Ce qui reste",
   "go.reglages.delete_info_text": "Vos caméras restent sur la carte, sans votre pseudonyme.",
-  "go.reglages.delete": "supprimer"
+  "go.reglages.delete": "supprimer",
+  "go.reglages.password": "mot de passe",
+  "go.reglages.password_change": "changer",
+  "go.reglages.password_current": "Mot de passe actuel",
+  "go.reglages.password_new": "Nouveau mot de passe (12 caractères au moins)",
+  "go.reglages.password_submit": "changer",
+  "go.reglages.password_cancel": "annuler",
+  "go.reglages.password_empty": "Entrez l'ancien et le nouveau mot de passe.",
+  "go.reglages.password_short": "Le nouveau mot de passe doit faire 12 caractères au moins : rien n'a changé.",
+  "go.reglages.password_wrong": "Mot de passe actuel incorrect : rien n'a changé.",
+  "go.reglages.password_failed": "Changement impossible pour l'instant (hors ligne ?) : rien n'a changé.",
+  "go.reglages.password_done": "Mot de passe changé. Vos autres sessions sont fermées."
 }

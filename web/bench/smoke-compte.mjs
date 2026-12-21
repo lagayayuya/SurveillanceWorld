@@ -180,7 +180,9 @@ async function visit(path, opts = {}) {
   await page.route("**/api/**", async (r) => {
     const p = new URL(r.request().url()).pathname;
     if (p === "/api/me")
-      return api.signed ? json(r, 200, ME) : json(r, 401, { error: "no_session" });
+      return api.signed
+        ? json(r, 200, { ...ME, ...api.me })
+        : json(r, 401, { error: "no_session" });
     if (p === "/api/me/dashboard") {
       // A session gone meanwhile: /api/me says so from then on.
       if (api.dash === 401) api.signed = false;
@@ -203,6 +205,14 @@ async function visit(path, opts = {}) {
         api.settings = { ...api.settings, ...body };
       }
       return json(r, 200, api.settings);
+    }
+    if (p === "/api/me/password") {
+      const body = r.request().postDataJSON();
+      api.posted = [...(api.posted ?? []), `password ${body.current}>${body.new}`];
+      if (api.passwordDown) return json(r, 503, { error: "down" });
+      if (body.current !== "ancien-mot-de-passe") return json(r, 401, { error: "wrong" });
+      if (body.new.length < 12) return json(r, 400, { error: "password_short" });
+      return json(r, 200, {});
     }
     if (p === "/api/me/delete") {
       const body = r.request().postDataJSON();
@@ -788,8 +798,9 @@ try {
       (await page.evaluate(() => document.documentElement.dataset.mode)) === "light",
     );
     check(
-      "no « délier » for an account without a password",
-      (await page.locator(hook("reglages.osm-unlink")).count()) === 0,
+      "no « délier » and no « mot de passe » for an account without a password",
+      (await page.locator(hook("reglages.osm-unlink")).count()) === 0 &&
+        (await page.locator(hook("reglages.password")).count()) === 0,
     );
     await axe(page, "« réglages »", "[data-go='compte.reglages-dialog']");
     await sizes(page, "« réglages »", "[data-go='compte.reglages-dialog']");
@@ -811,6 +822,99 @@ try {
       "the pseudonym retyped deletes the account, the session ends, the page leaves",
       api.posted.includes('delete {"pseudonym":"rev"}') && api.posted.at(-1) === "signout",
       String(api.posted),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages », an account with a password: its change (POST /api/me/password), the API's
+    // refusals said in the form, the fields typed for a password manager.
+    const { context, page, errors, api } = await visit("?compte=reglages", {
+      me: { password: true },
+    });
+    await page.waitForSelector(hook("reglages.list"), { timeout: 20000 });
+    await press(page.locator(hook("reglages.password")));
+    await page.waitForSelector(hook("reglages.password-form"));
+    const cur = page.locator(hook("reglages.password-current"));
+    const nxt = page.locator(hook("reglages.password-new"));
+    const send = page.locator(hook("reglages.password-send"));
+    const kinds = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='reglages.password-form'] input")].map(
+        (i) => `${i.type}:${i.autocomplete}`,
+      ),
+    );
+    check(
+      "the password's change: two password fields, current-password and new-password, the first focused",
+      kinds.join(",") === "password:current-password,password:new-password" &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) ===
+          "reglages.password-current",
+      kinds.join(","),
+    );
+    if (device === "phone") {
+      const f = await page.evaluate(() =>
+        [...document.querySelectorAll("[data-go='reglages.password-form'] input")].map((e) =>
+          parseFloat(getComputedStyle(e).fontSize),
+        ),
+      );
+      check(
+        "the password fields are at least 16 px on a phone",
+        f.every((x) => x >= 16),
+        String(f),
+      );
+    }
+    await axe(page, "« réglages », the password's form", "[data-go='compte.reglages-dialog']");
+    await sizes(page, "« réglages », the password's form", "[data-go='compte.reglages-dialog']");
+    await press(send);
+    await page.waitForSelector(hook("reglages.password-error"));
+    check(
+      "both fields empty: said, nothing sent",
+      /Entrez l'ancien/.test(await page.locator(hook("reglages.password-error")).innerText()) &&
+        !api.posted?.some((x) => x.startsWith("password")),
+      String(api.posted),
+    );
+    await cur.fill("ancien-mot-de-passe");
+    await nxt.fill("court");
+    await press(send);
+    check(
+      "a new password under 12 characters: said at the field, nothing sent",
+      /12 caractères/.test(await page.locator(hook("reglages.password-error")).innerText()) &&
+        (await nxt.getAttribute("aria-invalid")) === "true" &&
+        !api.posted?.some((x) => x.startsWith("password")),
+      String(api.posted),
+    );
+    await cur.fill("faux");
+    await nxt.fill("un-nouveau-mot-de-passe");
+    await press(send);
+    await page.waitForFunction(() =>
+      /incorrect/.test(
+        document.querySelector("[data-go='reglages.password-error']")?.textContent ?? "",
+      ),
+    );
+    check(
+      "a wrong current password (401): said, the field marked, nothing else changed",
+      (await cur.getAttribute("aria-invalid")) === "true" &&
+        api.posted.at(-1) === "password faux>un-nouveau-mot-de-passe",
+      String(api.posted),
+    );
+    api.passwordDown = true;
+    await cur.fill("ancien-mot-de-passe");
+    await press(send);
+    await page.waitForFunction(() =>
+      /hors ligne/.test(
+        document.querySelector("[data-go='reglages.password-error']")?.textContent ?? "",
+      ),
+    );
+    check("the API down: « rien n'a changé », the form stays open", true);
+    api.passwordDown = false;
+    await press(send);
+    await page.waitForSelector(hook("reglages.password-line"));
+    check(
+      "the right current password: « Mot de passe changé », the form closed, the focus back on its key",
+      /Mot de passe changé/.test(await page.locator(hook("reglages.password-line")).innerText()) &&
+        (await page.locator(hook("reglages.password-form")).count()) === 0 &&
+        api.posted.at(-1) === "password ancien-mot-de-passe>un-nouveau-mot-de-passe" &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "reglages.password",
+      String(api.posted.at(-1)),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
