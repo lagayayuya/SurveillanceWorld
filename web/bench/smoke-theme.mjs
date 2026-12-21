@@ -1,20 +1,20 @@
-// Smoke test of the interface and its theme (redesign, phase 2), on the production build:
-// one interface since 2026-10-23, ?ui= (the classique's old links, ?ui=punk) and a choice
-// kept on the device change nothing; its tokens and fonts load; its mode follows the phone,
-// or ?mode=; a change of the phone's mode mid-session, either way, repaints the map exactly
-// as a page opened in that mode (every layer's paint, filter and order, with a camera in
-// focus; communes and départements opaque in both); a focused
-// camera zoomed out below the street level is marked, the map's own pixels as without
-// focus but for the marker, and « Revenir à la caméra » (or a tap on the marker) brings its
-// field back; a gesture leaving the marker under the estimate bar brings it back into view,
-// our own moves never; less motion stops the sheet's animation; the focus is a dashed outline; the
-// punk basemap has no road shields, and every label in one colour on the map's halo; the
-// punk buttons (theme/punk/buttons.css) transition
-// listed properties briefly, move on hover without selecting or recolouring (a pressed one
-// untilted), sink onto their shadow when pressed, move not at all under less motion, and
-// are 44 px at least. Exits non-zero if a check failed.
+// Smoke test of the interface and its theme, on the production build: one interface
+// (Surveillance Go, html[data-ui="go"], theme/go/) whatever ?ui= says: the classique's old
+// links (?ui=classic, ?ui=classique, ?ui=punk) and a choice kept on the device change nothing,
+// nothing is written for them; its tokens (read from theme/go/tokens.css, never held here) are
+// the page's ground and ink in light and dark; the map's names are in the mode's ink on its
+// ground in both modes, opened or switched; its fonts (VT323, JetBrains Mono) are the site's
+// own, no request leaves its host; its mode follows the phone, or ?mode=; the mode button (the
+// bar's on a wide screen, « ⋯ »'s menu entry on a phone) names the other mode, a tap keeps the
+// choice; a change of the phone's mode mid-session, either way, repaints the map exactly as a
+// page opened in that mode (every layer's paint, filter and order, with a camera in focus); a
+// focused camera zoomed out below the street level is marked, the map's own pixels as without
+// focus but for the marker; a gesture leaving the marker under the bar brings it back into
+// view, our own moves never; less motion stops every transition and animation of the shell;
+// the focus is an outline in the action colour. Exits non-zero if a check failed.
 //   node bench/smoke-theme.mjs [--region idf|ci] [--browser chromium|webkit] [--port N]
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { chromium, devices, webkit } from "playwright";
 import { launchOptions, returning } from "./ui.mjs";
 
@@ -29,6 +29,40 @@ const CAMERA =
   region === "ci"
     ? { id: "n9622344410", hash: "#18/48.897761/2.239972" } // on it: a phone opens it
     : { id: "n13205053278", hash: "#18/48.857247/2.361873" };
+
+// The tokens the page must wear, read from the sources: theme/go/tokens.css (the dark block
+// over the light one) and the French words from locales/fr.json.
+const SRC = new URL("../src/", import.meta.url);
+const read = (path) => readFileSync(new URL(path, SRC), "utf8");
+const FR = JSON.parse(read("locales/fr.json"));
+/** `#abc` as `#aabbcc`, lower case (the build's minifier writes #111111 as #111). */
+const hex = (c) => {
+  const v = c.trim().toLowerCase();
+  return /^#[0-9a-f]{3}$/.test(v) ? `#${[...v.slice(1)].map((d) => d + d).join("")}` : v;
+};
+/** `#aabbcc` as the computed `rgb(170, 187, 204)`. */
+const rgb = (c) => {
+  const h = hex(c);
+  return `rgb(${[1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)).join(", ")})`;
+};
+const declared = (css) =>
+  Object.fromEntries(
+    [...css.matchAll(/--([a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+  );
+const TOKENS = (() => {
+  const css = read("theme/go/tokens.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const light = declared(css.match(/:root\[data-ui="go"\]\s*\{([^}]*)\}/)[1]);
+  const dark = declared(css.match(/:root\[data-ui="go"\]\[data-mode="dark"\]\s*\{([^}]*)\}/)[1]);
+  return { light, dark: { ...light, ...dark } };
+})();
+const tokens = (mode) => TOKENS[mode === "dark" ? "dark" : "light"];
+// The basemap's label colours and halos the map theme names (theme/go/map.css).
+const LABEL_TOKENS = [
+  "basemap-water",
+  ...new Set(
+    [...read("theme/go/map.css").matchAll(/--(basemap-[a-z_]*label[a-z_]*):/g)].map((m) => m[1]),
+  ),
+];
 const checks = [];
 
 function check(name, ok, detail = "") {
@@ -49,85 +83,44 @@ async function idle(page) {
   await page.waitForTimeout(300);
 }
 
-/** The map's text as styled: every text layer of the basemap (its colour, halo colour, width
- * and blur), the reach labels', and the tokens they should follow (punk: --map-label on
- * --map-halo, --map-label-halo-width). The build's minifier writes #111111 as #111. */
+/** The map's text as styled: every text layer of the basemap (its colour and halo colour) and
+ * the label tokens the page wears, as normalised hex colours. */
 const labelStyle = (page) =>
-  page.evaluate(() => {
+  page.evaluate((names) => {
     const s = getComputedStyle(document.documentElement);
-    const token = (name) => {
-      const v = s.getPropertyValue(name).trim();
-      return v.length === 4 ? `#${[...v.slice(1)].map((d) => d + d).join("")}` : v;
+    const norm = (v) => {
+      const c = String(v ?? "")
+        .trim()
+        .toLowerCase();
+      return /^#[0-9a-f]{3}$/.test(c) ? `#${[...c.slice(1)].map((d) => d + d).join("")}` : c;
     };
-    const m = window.__map;
-    const texts = m
+    const texts = window.__map
       .getStyle()
       .layers.filter(
         (l) => l.source === "protomaps" && l.type === "symbol" && l.layout?.["text-field"],
       );
-    const paint = (l) => ({
-      color: l.paint?.["text-color"],
-      halo: l.paint?.["text-halo-color"],
-      width: l.paint?.["text-halo-width"],
-      blur: l.paint?.["text-halo-blur"],
-    });
     return {
-      want: {
-        color: token("--map-label"),
-        ink: token("--map-ink"),
-        halo: token("--map-halo"),
-        width: Number(token("--map-label-halo-width")) || null,
-      },
-      layers: texts.map((l) => ({ id: l.id, ...paint(l) })),
-      reach: {
-        color: m.getPaintProperty("focus-labels", "text-color"),
-        halo: m.getPaintProperty("focus-labels", "text-halo-color"),
-        width: m.getPaintProperty("focus-labels", "text-halo-width"),
-        // Punk (lot 3.1): 17a's yellow tag, one image per text (icons.ts TAG_PREFIX).
-        tag: JSON.stringify(m.getLayoutProperty("focus-labels", "icon-image") ?? null).includes(
-          "punk-tag:",
-        ),
-        text: m.getLayoutProperty("focus-labels", "text-field") ?? null,
-      },
+      tokens: Object.fromEntries(names.map((n) => [n, norm(s.getPropertyValue(`--${n}`))])),
+      layers: texts.map((l) => ({
+        id: l.id,
+        color: norm(l.paint?.["text-color"]),
+        halo: norm(l.paint?.["text-halo-color"]),
+      })),
     };
-  });
-/** Punk: every text of the basemap in the ink on the halo, 2 px; the reach labels are 17a's
- * yellow tag, ink on yellow (its contrast: web/tests/theme.test.ts), with no text of their
- * own (DECISIONS 2026-10-07, « Lots after 3.0… »: the level's yellow label on the map). */
-const oneColour = (l) =>
-  l.want.color === l.want.ink &&
-  l.want.width >= 2 &&
-  l.layers.length >= 10 &&
-  l.layers.every(
-    (x) =>
-      x.color === l.want.color &&
-      x.halo === l.want.halo &&
-      x.width === l.want.width &&
-      x.blur === 0,
-  ) &&
-  l.reach.tag &&
-  l.reach.text === null;
-const offColour = (l) =>
-  JSON.stringify({
-    want: l.want,
-    off: l.layers.filter((x) => x.color !== l.want.color || x.halo !== l.want.halo).slice(0, 3),
-    n: l.layers.length,
-    reach: l.reach,
-  });
-
-/** The départements' and communes' fill opacity at the end of their fade in (the highest
- * output of their zoom curve): punk draws them opaque. */
-const areaOpacity = (page) =>
-  page.evaluate(() =>
-    ["deps", "communes"].map((id) =>
-      Math.max(
-        ...window.__map
-          .getPaintProperty(id, "fill-opacity")
-          .slice(3)
-          .filter((_, i) => i % 2 === 1),
-      ),
-    ),
+  }, LABEL_TOKENS);
+/** Every name of the basemap in the mode's ink (--text, or --text-2 for the streets' and
+ * numbers') on the ground's halo (--bg, or the water's), the tokens of theme/go/map.css as tokens.css gives
+ * them; what is off, as a list. */
+const offLabels = (l, mode) => {
+  const t = tokens(mode);
+  const inks = [hex(t.text), hex(t["text-2"])];
+  // The water's names sit on the water: its colour (--basemap-water) is their halo.
+  const halos = [hex(t.bg), l.tokens["basemap-water"]];
+  const off = l.layers.filter(
+    (x) => !inks.includes(x.color) || (x.halo && !halos.includes(x.halo)),
   );
+  return { n: l.layers.length, off: off.slice(0, 4), inks, halos };
+};
 
 /** What a theme changes on the map: the sprite, then by layer in order its paint, filter
  * and visibility. */
@@ -189,23 +182,24 @@ try {
       mode: document.documentElement.dataset.mode,
       bg: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
       kept: localStorage.getItem("lacarte.ui"),
-      sheet: !document.getElementById("sheet").hidden,
+      bar: Boolean(document.querySelector("[data-go='shell.bar']")),
     }));
-    const punkCss = urls.some((u) => /\/assets\/punk-.*\.css$/.test(new URL(u).pathname));
+    const goCss = urls.some((u) => /\/assets\/go-.*\.css$/.test(new URL(u).pathname));
     check(
       `${query || "no ?ui="}${kept ? `, « ${kept} » kept on the device` : ""}: the site as any visit, no error`,
-      state.ui === "punk" &&
+      state.ui === "go" &&
         state.mode === "light" &&
-        state.bg === "#f2efe6" &&
-        punkCss &&
+        hex(state.bg) === hex(tokens("light").bg) &&
+        state.bar &&
+        goCss &&
         state.kept === kept &&
         errors.length === 0,
-      JSON.stringify({ ...state, punkCss, errors }),
+      JSON.stringify({ ...state, goCss, errors }),
     );
     await context.close();
   }
 
-  // --- punk: tokens, fonts, mode from the phone or ?mode= -----------------------------
+  // --- go: tokens, fonts, mode from the phone or ?mode= -------------------------------
   {
     const context = await browser.newContext({ ...device, colorScheme: "light" });
     const page = await context.newPage();
@@ -215,12 +209,10 @@ try {
     page.on("request", (r) => urls.push(r.url()));
     await page.goto(`${APP}${CAMERA.hash}`);
     await idle(page);
-    // The fonts load once the map is drawn (theme/fonts.ts).
+    // The faces load as the page uses them.
     await page
       .waitForFunction(
-        () =>
-          document.fonts.check('800 16px "Archivo"') &&
-          document.fonts.check('16px "Special Elite"'),
+        () => document.fonts.check('16px "VT323"') && document.fonts.check('16px "JetBrains Mono"'),
         null,
         { timeout: 20000 },
       )
@@ -228,29 +220,37 @@ try {
     const s = await page.evaluate(async () => {
       await document.fonts.ready;
       const root = getComputedStyle(document.documentElement);
+      const body = getComputedStyle(document.body);
+      const shell = getComputedStyle(document.getElementById("go"));
       return {
         ui: document.documentElement.dataset.ui,
         mode: document.documentElement.dataset.mode,
         bg: root.getPropertyValue("--bg").trim(),
-        archivo: document.fonts.check('800 16px "Archivo"'),
-        caps: getComputedStyle(document.querySelector("#estimate button")).textTransform,
-        elite: document.fonts.check('16px "Special Elite"'),
+        ink: root.getPropertyValue("--text").trim(),
+        ground:
+          body.backgroundColor === "rgba(0, 0, 0, 0)" ? root.backgroundColor : body.backgroundColor,
+        color: shell.color,
+        vt323: document.fonts.check('16px "VT323"'),
+        mono: document.fonts.check('16px "JetBrains Mono"'),
       };
     });
-    const fonts = urls.filter((u) => u.endsWith(".woff2")).length;
-    const shields = await page.evaluate(() => Boolean(window.__map.getLayer("roads_shields")));
-    check("punk light: no road shields layer", !shields);
+    const faces = urls.filter((u) => u.endsWith(".woff2")).map((u) => new URL(u).pathname);
+    const t = tokens("light");
     check(
-      "punk tokens, light, both fonts self-hosted (after the map), buttons in capitals",
-      s.ui === "punk" &&
+      "go tokens, light: the page's ground and the shell's ink are the tokens', VT323 and JetBrains Mono " +
+        "the site's own, nothing from another host",
+      s.ui === "go" &&
         s.mode === "light" &&
-        s.bg === "#f2efe6" &&
-        s.archivo &&
-        s.elite &&
-        s.caps === "uppercase" &&
-        fonts === 2 &&
+        hex(s.bg) === hex(t.bg) &&
+        hex(s.ink) === hex(t.text) &&
+        s.ground === rgb(t.bg) &&
+        s.color === rgb(t.text) &&
+        s.vt323 &&
+        s.mono &&
+        faces.some((f) => /vt323/i.test(f)) &&
+        faces.some((f) => /jetbrains-mono/i.test(f)) &&
         urls.every((u) => u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")),
-      JSON.stringify({ ...s, fonts }),
+      JSON.stringify({ ...s, faces, want: [t.bg, t.text] }),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
@@ -274,46 +274,59 @@ try {
     );
     await context.close();
   }
-  // The sun / moon button (DECISIONS 2026-10-09): a first visit follows the phone, the
-  // button names the other mode, a tap switches and keeps it on the device.
+  // The mode button (DECISIONS 2026-10-09): a first visit follows the phone, the button names
+  // the other mode, a tap switches and keeps it on the device. A wide screen has it in the
+  // bar; a phone, as an entry of the « ⋯ » menu.
   {
+    const wide = engine !== "webkit";
+    const hook = (name) => `[data-go='${name}']`;
     const context = await browser.newContext({ ...device, colorScheme: "dark" });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.goto(`${APP}${CAMERA.hash}`);
     await idle(page);
-    const state = () =>
-      page.evaluate(() => {
-        const b = document.querySelector("#mode-toggle");
-        const r = b?.getBoundingClientRect();
-        return {
-          mode: document.documentElement.dataset.mode,
-          name: b?.getAttribute("aria-label"),
-          size: r ? [Math.round(r.width), Math.round(r.height)] : null,
-          stored: localStorage.getItem("lacarte.mode"),
-          keys: document.querySelectorAll(".mode-key").length,
-        };
-      });
+    const press = async (target) => (wide ? target.click() : target.tap());
+    const openMenu = async () => {
+      if (!wide) await press(page.locator(hook("shell.menu")));
+    };
+    const state = async () => {
+      await openMenu();
+      const out = await page.evaluate(
+        (name) => {
+          const b = document.querySelector(`[data-go='${name}']`);
+          const r = b?.getBoundingClientRect();
+          return {
+            mode: document.documentElement.dataset.mode,
+            name: b?.getAttribute("aria-label"),
+            size: r ? [Math.round(r.width), Math.round(r.height)] : null,
+            stored: localStorage.getItem("lacarte.mode"),
+          };
+        },
+        wide ? "shell.mode" : "shell.menu.theme",
+      );
+      if (!wide) await page.keyboard.press("Escape");
+      return out;
+    };
     const first = await state();
-    await page.locator("#mode-toggle").click();
+    await openMenu();
+    await press(page.locator(hook(wide ? "shell.mode" : "shell.menu.theme")));
     await page.waitForTimeout(600);
     const after = await state();
     await page.reload();
     await idle(page);
     const reloaded = await state();
     check(
-      "the sun / moon button: the phone's dark first, a tap keeps light, named for the other mode",
+      `the mode button${wide ? "" : " (« ⋯ »'s menu)"}: the phone's dark first, a tap keeps light, named for the other mode`,
       first.mode === "dark" &&
-        first.name === "Passer en mode clair" &&
+        first.name === FR["go.shell.to_light"] &&
         first.stored === null &&
-        first.keys === 0 &&
-        first.size?.every((v) => v >= 44) &&
+        (wide || first.size?.every((v) => v >= 44)) &&
         after.mode === "light" &&
-        after.name === "Passer en mode sombre" &&
+        after.name === FR["go.shell.to_dark"] &&
         after.stored === "clair" &&
         reloaded.mode === "light" &&
-        reloaded.name === "Passer en mode sombre" &&
+        reloaded.name === FR["go.shell.to_dark"] &&
         errors.length === 0,
       JSON.stringify({ first, after, reloaded, errors }),
     );
@@ -356,29 +369,20 @@ try {
     await other.evaluate((v) => window.__map.jumpTo(v), view);
     await idle(other);
     const opened = await mapPaint(other);
-    check(
-      `punk ${then}, opened or switched: no road shields layer`,
-      [opened, switched].every((s) => !s.some((l) => l.id === "roads_shields")),
-    );
-    // Communes and départements opaque, opened in that mode or switched to it (the layer
-    // comparison above holds their whole paint).
-    const areas = { opened: await areaOpacity(other), switched: await areaOpacity(page) };
-    check(
-      `punk ${then}, opened or switched: départements and communes opaque`,
-      [...areas.opened, ...areas.switched].every((a) => a === 1),
-      JSON.stringify(areas),
-    );
-    // Names, one colour: every text of the basemap in the ink on the map's halo, 2 px, the
-    // reach labels 17a's yellow tag, on the page opened in that mode and on the switched one.
+    // Names: every text of the basemap in the mode's ink on its ground's halo (tokens.css),
+    // on the page opened in that mode and on the switched one.
     const labels = { opened: await labelStyle(other), switched: await labelStyle(page) };
+    const offs = {
+      opened: offLabels(labels.opened, then),
+      switched: offLabels(labels.switched, then),
+    };
     check(
-      `punk ${then}, opened or switched: every label in the ink (${labels.opened.want.ink}) ` +
-        `on the halo (${labels.opened.want.halo}), ${labels.opened.want.width} px, unblurred; ` +
-        "the reach labels yellow tags",
-      oneColour(labels.opened) &&
-        oneColour(labels.switched) &&
-        labels.opened.want.ink === labels.switched.want.ink,
-      `${offColour(labels.opened)} ${offColour(labels.switched)}`.slice(0, 900),
+      `${then}, opened or switched: every name of the map in the mode's ink (${offs.opened.inks.join(", ")}) on the ground's or the water's halo (${offs.opened.halos.join(", ")})`,
+      offs.opened.n >= 10 &&
+        offs.opened.off.length === 0 &&
+        offs.switched.n === offs.opened.n &&
+        offs.switched.off.length === 0,
+      JSON.stringify(offs).slice(0, 900),
     );
     const differ = opened
       .map((l, i) => [l, switched[i]])
@@ -388,27 +392,6 @@ try {
       `${first} to ${then} mid-session: every layer as on a page opened in ${then}`,
       before === first && opened.length === switched.length && differ.length === 0,
       differ.length ? JSON.stringify(differ.slice(0, 3)).slice(0, 900) : `${opened.length} layers`,
-    );
-    // The legend's levels: three samples with their names, in both modes, no sentence (the
-    // legend the punk ticket prints, machine.ts renderLegend).
-    const levels = async (p) =>
-      p.evaluate(() => ({
-        names: [...document.querySelectorAll("#legend canvas.sample.level")].map(
-          (c) => c.nextElementSibling?.textContent,
-        ),
-        sentence: /Foncé|Le plus vif/.test(document.querySelector("#legend").textContent),
-        pixels: [...document.querySelectorAll("#legend canvas.sample.level")]
-          .map((c) => c.toDataURL())
-          .join(),
-      }));
-    const legends = { switched: await levels(page), opened: await levels(other) };
-    check(
-      `punk legend: three level samples named identifier, reconnaître, détecter (${then}), ` +
-        `redrawn by the live switch as on a page opened ${then}`,
-      Object.values(legends).every(
-        (l) => l.names.join() === "identifier,reconnaître,détecter" && !l.sentence,
-      ) && legends.switched.pixels === legends.opened.pixels,
-      JSON.stringify(Object.values(legends).map(({ names, sentence }) => ({ names, sentence }))),
     );
     const missing = errors.filter((e) => /missing image|becomes both/.test(e));
     check(
@@ -518,7 +501,7 @@ try {
     await context.close();
   }
 
-  // --- a camera in focus, then zooming out (punk): below the street level the camera is
+  // --- a camera in focus, then zooming out: below the street level the camera is
   // marked and the rest of the map is drawn as without focus; a tap on the marker goes
   // back to its field; Escape still leaves the focus ------------------------------------
   {
@@ -557,19 +540,23 @@ try {
         const opacity = (id, prop) =>
           m.getLayer(id).paint.get(prop).evaluate({ type: 2, properties: {} }, {});
         const n = (id) => m.queryRenderedFeatures({ layers: [id] }).length;
-        const c = m
-          .getLayer("portions")
-          .paint.get("line-color")
-          .evaluate({ type: 2, properties: { lv: 1 } }, {});
         const hex = (v) =>
           Math.round(v * 255)
             .toString(16)
             .padStart(2, "0");
+        // The colour of a portion of level `lv` (1 to 3) as the layer paints it now.
+        const colour = (lv) => {
+          const c = m
+            .getLayer("portions")
+            .paint.get("line-color")
+            .evaluate({ type: 2, properties: { lv } }, {});
+          return `#${hex(c.r)}${hex(c.g)}${hex(c.b)}`;
+        };
         return {
           focus: document.body.classList.contains("focus"),
           portions: opacity("portions", "line-opacity"),
-          portionColour: `#${hex(c.r)}${hex(c.g)}${hex(c.b)}`,
-          dimColour: window.__palette().fieldDimLine,
+          portionColour: colour(3),
+          level: window.__palette().level,
           streets: opacity("streets", "line-opacity"),
           marker: n("focus-marker"),
           selected: n("camera-selected"),
@@ -683,16 +670,18 @@ try {
       );
     }
     const [f16, o16] = [focused[16], free[16]];
-    // The other cameras' streets as their fields: one opaque dimmed colour, no opacity
-    // (DECISIONS 2026-10-08, « The palette of the second round is validated »).
+    // The other cameras' streets as the boards draw them (« dans le champ d'une autre »): every
+    // portion in the first level's colour (--map-level-1), opaque, where without focus a
+    // third-level portion has the third's; the grey streets dimmed.
     check(
       "focus at the street level: the camera's own pictogram, no marker, the rest dimmed, " +
-        "the streets in an opaque dimmed colour",
+        "the portions in the first level's opaque colour",
       f16.marker === 0 &&
         f16.selected === 1 &&
         f16.portions === o16.portions &&
-        f16.portionColour === f16.dimColour &&
-        o16.portionColour !== o16.dimColour &&
+        f16.portionColour === f16.level[0] &&
+        o16.portionColour === o16.level[2] &&
+        f16.level[0] !== f16.level[2] &&
         f16.streets < o16.streets,
       JSON.stringify({ focus: f16, without: o16 }),
     );
@@ -705,65 +694,8 @@ try {
     await context.close();
   }
 
-  // --- « Revenir à la caméra »: the keyboard's and screen readers' way back to the field
-  // from below the street level (punk), as a tap on the marker ------------------------------
-  {
-    const context = await browser.newContext({
-      ...device,
-      colorScheme: "light",
-      reducedMotion: "reduce",
-    });
-    const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
-    await page.goto(`${APP}?mode=clair&cam=${CAMERA.id}${CAMERA.hash}`);
-    await idle(page);
-    await page.waitForFunction(() => document.body.classList.contains("focus"), null, {
-      timeout: 20000,
-    });
-    await idle(page);
-    // A real button, named by its text.
-    const back = page.getByRole("button", { name: "Revenir à la caméra" });
-    const atStreet = await back.isVisible();
-    await page.evaluate(() => window.__map.zoomTo(13, { duration: 0 }));
-    await idle(page);
-    const far = await back.isVisible();
-    // By the keyboard: the next stop after the distance tickets (one stop, a radiogroup:
-    // DECISIONS 2026-10-08, « Punk focus… »), the close button and the tickets before them
-    // (Safari moves the focus with Option+Tab).
-    await page.focus('#sheet .ticket[aria-checked="true"]');
-    await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
-    const reached = await page.evaluate(
-      () => document.activeElement?.classList.contains("sheet-back") === true,
-    );
-    await page.keyboard.press("Enter");
-    await page.waitForTimeout(1500);
-    await idle(page);
-    const after = await page.evaluate(() => ({
-      zoom: window.__map.getZoom(),
-      focus: document.body.classList.contains("focus"),
-      active: `${document.activeElement?.tagName}.${document.activeElement?.className}`,
-    }));
-    const gone = !(await back.isVisible());
-    check(
-      "« Revenir à la caméra »: hidden at the street level, shown at 13, reached by the " +
-        "keyboard; Enter goes back to the field, still in focus, the button gone and the " +
-        "focus on the sheet's headline",
-      !atStreet &&
-        far &&
-        reached &&
-        after.zoom >= 15 &&
-        after.focus &&
-        gone &&
-        after.active === "H2.headline" &&
-        errors.length === 0,
-      JSON.stringify({ atStreet, far, reached, ...after, gone, errors }),
-    );
-    await context.close();
-  }
-
-  // --- the focused camera's marker kept clear of the panels after a gesture (punk): a zoom
-  // out that leaves it under the estimate bar brings it just back under it, at once under
+  // --- the focused camera's marker kept clear of the panels after a gesture : a zoom
+  // out that leaves it under the bar brings it just back under it, at once under
   // reduced motion; our own moves never do, nor a marker off the screen ----------------------
   {
     const context = await browser.newContext({
@@ -798,17 +730,9 @@ try {
           // The map's answer to a gesture starts at the next frame (main.ts keepMarkerFree).
           const frames = () =>
             new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          // The header: the estimate bar, and beside it the punk ticket unless it slid away
-          // under an open sheet on a phone (main.ts freePadding, theme/punk/map.css).
+          // The header: the shell's top bar (main.ts freePadding, shell.barBottom).
           const bar = {
-            bottom: Math.max(
-              ...["estimate", "ticket"].map((id) => {
-                const el = document.getElementById(id);
-                return el && getComputedStyle(el).visibility !== "hidden"
-                  ? el.getBoundingClientRect().bottom
-                  : 0;
-              }),
-            ),
+            bottom: document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
           };
           const out = { bar: bar.bottom, steps: [] };
           let moves = [];
@@ -841,8 +765,8 @@ try {
         },
         [at, steps, gesture],
       );
-    // The marker's top edge 12 px under the bar (the header's bottom: the bar, and the punk
-    // ticket beside it), its radius 23.5 px (layers.ts).
+    // The marker's top edge 12 px under the bar (the header's bottom), its radius 23.5 px
+    // (layers.ts).
     const free = (r) => r.bar + 12 + 23.5;
     // Our own moves: the camera 30 px under the bar (the marker across its lower edge), then
     // our own zoom out around the top: left where they put it.
@@ -866,7 +790,7 @@ try {
     await idle(page);
     const settled = await page.evaluate((at) => window.__map.project(at), at);
     check(
-      "focus marker: a gesture leaving it under the estimate bar brings it just under it " +
+      "focus marker: a gesture leaving it under the bar brings it just under it " +
         "(at once under reduced motion), the zoom kept, one move of ours, then no more",
       after.under < g.bar &&
         Math.abs(after.y - free(g)) < 1 &&
@@ -881,16 +805,9 @@ try {
     // brought in once the map is still (main.ts nudgePending).
     const snap = await page.evaluate(async (at) => {
       const m = window.__map;
-      // The header: the estimate bar, and beside it the punk ticket (main.ts freePadding).
+      // The header: the shell's top bar (main.ts freePadding).
       const bar = {
-        bottom: Math.max(
-          ...["estimate", "ticket"].map((id) => {
-            const el = document.getElementById(id);
-            return el && getComputedStyle(el).visibility !== "hidden"
-              ? el.getBoundingClientRect().bottom
-              : 0;
-          }),
-        ),
+        bottom: document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
       };
       m.jumpTo({ zoom: 13, bearing: 0 });
       m.panBy([0, m.project(at).y - (bar.bottom + 30)], { duration: 0 });
@@ -931,200 +848,36 @@ try {
     await context.close();
   }
 
-  // --- buttons (theme/punk/buttons.css): their transitions listed and short, a hover that
-  // moves (where a pointer hovers) but neither selects nor recolours, nor tilts a pressed
-  // button, a press that sinks a floating button onto its shadow, nothing moving under less
-  // motion, every button of the map and the sheet 44 px at least -------------------------
-  for (const motion of ["no-preference", "reduce"]) {
-    const context = await browser.newContext({ ...device, reducedMotion: motion });
-    const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
-    await page.goto(`${APP}?mode=clair&cam=${CAMERA.id}${CAMERA.hash}`);
-    await idle(page);
-    await page.waitForSelector("#sheet:not([hidden]) .close", { timeout: 20000 });
-    // The camera sheet's rows are not buttons (lot 3.2): its × stands for its buttons.
-    const SAMPLE = ["#estimate button", "#fab-locate", "#sheet .close"];
-    const motions = await page.evaluate(
-      (sel) =>
-        sel.map((s) => {
-          const c = getComputedStyle(document.querySelector(s));
-          const seconds = (d) =>
-            d.endsWith("ms") ? Number.parseFloat(d) / 1000 : Number.parseFloat(d);
-          return {
-            s,
-            props: c.transitionProperty,
-            longest: Math.max(...c.transitionDuration.split(",").map((d) => seconds(d.trim()))),
-          };
-        }),
-      SAMPLE,
-    );
-    if (motion === "no-preference")
-      check(
-        "buttons: transitioned properties listed (never all), each 400 ms at most",
-        motions.every(
-          (m) => !/\ball\b/.test(m.props) && /translate/.test(m.props) && m.longest <= 0.4,
-        ),
-        JSON.stringify(motions),
-      );
-    else
-      check(
-        "buttons, less motion: no transition",
-        motions.every((m) => m.longest === 0),
-        JSON.stringify(motions),
-      );
-
-    /** A button's moves and colours as computed, `aria-pressed` with them. */
-    const look = (sel) =>
-      page.evaluate((s) => {
-        const el = document.querySelector(s);
-        const c = getComputedStyle(el);
-        return {
-          translate: c.translate,
-          rotate: c.rotate,
-          scale: c.scale,
-          shadow: c.boxShadow,
-          bg: c.backgroundColor,
-          fg: c.color,
-          border: c.borderColor,
-          pressed: el.getAttribute("aria-pressed"),
-        };
-      }, sel);
-    const settle = () => page.waitForTimeout(500);
-    const hovers = await page.evaluate(() => matchMedia("(hover: hover)").matches);
-    const off = '#estimate button[aria-pressed="false"]';
-    const on = '#estimate button[aria-pressed="true"]';
-    const offRest = await look(off);
-    const onRest = await look(on);
-    await page.hover(off);
-    await settle();
-    const offHover = await look(off);
-    await page.hover(on);
-    await settle();
-    const onHover = await look(on);
-    const sameColours = (a, b) => a.bg === b.bg && a.fg === b.fg && a.border === b.border;
-    check(
-      `buttons: a hover never selects nor recolours (${hovers ? "hover: hover" : "no hover"})`,
-      offHover.pressed === "false" &&
-        sameColours(offRest, offHover) &&
-        sameColours(onRest, onHover),
-      JSON.stringify({ offRest, offHover, onRest, onHover }),
-    );
-    // A pressed pastille keeps the tilt it rests at (17a draws « Standard » at -8°): a hover
-    // grows it and tilts it no further.
-    if (motion === "no-preference" && hovers)
-      check(
-        "buttons: a hover tilts and grows the estimate button, a pressed one grows untilted",
-        offHover.rotate === "8deg" &&
-          offHover.scale === "1.06" &&
-          onHover.rotate === onRest.rotate &&
-          onHover.scale === "1.06",
-        JSON.stringify({ offHover, onRest, onHover }),
-      );
-    // As at rest (17a's pastilles rest tilted, and the other smaller, where motion is
-    // welcome; straight under less motion).
-    else
-      check(
-        `buttons: no move on hover (${motion === "reduce" ? "less motion" : "no hover"})`,
-        [
-          [offRest, offHover],
-          [onRest, onHover],
-        ].every(
-          ([r, l]) => l.rotate === r.rotate && l.scale === r.scale && l.translate === r.translate,
-        ) &&
-          (motion !== "reduce" ||
-            [offHover, onHover].every(
-              (l) => l.rotate === "none" && l.scale === "none" && l.translate === "none",
-            )),
-        JSON.stringify({ offRest, offHover, onRest, onHover }),
-      );
-    if (motion === "no-preference") {
-      // Every button shown on the map and in the camera sheet (MapLibre's own controls
-      // apart), 44 px at least each way; but, with a mouse (a fine pointer), the punk
-      // ticket's links and the camera sheet's links and ×: 17a's 28 px (the × 36), 24 px
-      // at least (WCAG 2.5.8), 44 under a finger.
-      const fine = await page.evaluate(() => matchMedia("(pointer: fine)").matches);
-      const KNOWN = fine
-        ? {
-            "#fab-filters": "the ticket's « Filtres et légende », 17a's 28 px with a mouse",
-            "#list-open": "the ticket's « Liste des caméras », 17a's 28 px with a mouse",
-            "#sheet .sheet-head .close": "the sheet's ×, 17a's 36 px with a mouse",
-            "#sheet .sheet-paper :is(.sheet-link, .sheet-back, .osm-edit)":
-              "the sheet's links, 28 px with a mouse",
-            "#sheet .part-slot > :is(.part-link, .part-move)":
-              "the sheet's « Déplacer » and « Vos contributions », links, 28 px with a mouse",
-          }
-        : {};
-      const small = await page.evaluate(
-        (known) =>
-          [...document.querySelectorAll("button")]
-            .filter((b) => !b.closest(".maplibregl-ctrl") && b.getClientRects().length > 0)
-            .map((b) => {
-              const r = b.getBoundingClientRect();
-              const as = known.find((s) => b.matches(s));
-              return {
-                b: b.id || b.className || b.textContent.trim(),
-                as,
-                w: r.width,
-                h: r.height,
-              };
-            })
-            .filter((r) => r.w < 44 || r.h < 44),
-        Object.keys(KNOWN),
-      );
-      const known = small.filter((r) => r.as && r.w >= 24 && r.h >= 24);
-      check(
-        "buttons: every button of the map and the sheet 44 px at least",
-        small.length === known.length,
-        JSON.stringify({ small, known: known.map((r) => `${r.b}: ${KNOWN[r.as]}`) }),
-      );
-    }
-    // The press: the sheet closed (on a wide screen it covers the floating buttons), the
-    // mouse held down on "Me localiser" (it asks for nothing until the button is released).
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("#sheet", { state: "hidden", timeout: 10000 }).catch(() => null);
-    await page.mouse.move(0, 0);
-    await settle();
-    const fabRest = await look("#fab-locate");
-    const box = (await page.locator("#fab-locate").boundingBox()) ?? { x: 0, y: 0, width: 0 };
-    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-    const hit = await page.evaluate(
-      ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest("#fab-locate")),
-      [cx, cy],
-    );
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await settle();
-    const fabDown = await look("#fab-locate");
-    await page.mouse.move(0, 0);
-    await page.mouse.up();
-    const flat = /0px 0px 0px$|^rgb\([^)]+\) 0px 0px 0px/.test(fabDown.shadow);
-    if (motion === "no-preference")
-      check(
-        "buttons: a press sinks a floating button 3 px onto its shadow, which shrinks to none",
-        hit && fabDown.translate === "3px 3px" && flat && fabRest.shadow !== fabDown.shadow,
-        JSON.stringify({ hit, fabRest, fabDown }),
-      );
-    else
-      check(
-        "buttons, less motion: a press does not move, its shadow still shrinks",
-        hit && fabDown.translate === "none" && fabDown.rotate === "none" && flat,
-        JSON.stringify({ hit, fabRest, fabDown }),
-      );
-    check(`buttons (${motion}): no page error`, errors.length === 0, errors.join(" | "));
-    await context.close();
-  }
-
   // --- less motion, and the focus ---------------------------------------------------------
+  // The shell's transitions and animations stop under prefers-reduced-motion (the logo's blink
+  // has its own check in smoke-shell.mjs); the focus is an outline in the action colour.
   {
     const context = await browser.newContext({ ...device, reducedMotion: "reduce" });
     const page = await context.newPage();
     await page.goto(`${APP}${CAMERA.hash}`);
     await idle(page);
-    const dur = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--dur-sheet").trim(),
+    const moving = await page.evaluate(() => {
+      const seconds = (d) =>
+        d.endsWith("ms") ? Number.parseFloat(d) / 1000 : Number.parseFloat(d);
+      return [...document.querySelectorAll("#go, #go *")]
+        .filter((e) => e.checkVisibility?.({ visibilityProperty: true }))
+        .map((e) => {
+          const c = getComputedStyle(e);
+          const t = Math.max(...c.transitionDuration.split(",").map((d) => seconds(d.trim())));
+          const a =
+            c.animationName === "none"
+              ? 0
+              : Math.max(...c.animationDuration.split(",").map((d) => seconds(d.trim())));
+          return { e: e.dataset.go ?? `${e.tagName.toLowerCase()}.${e.className}`, t, a };
+        })
+        .filter((x) => x.t > 0 || x.a > 0)
+        .slice(0, 6);
+    });
+    check(
+      "less motion: no transition or animation left in the shell",
+      moving.length === 0,
+      JSON.stringify(moving),
     );
-    check("less motion: the sheet does not animate", dur === "0s", dur);
     let outline = null;
     for (let i = 0; i < 6 && !outline; i++) {
       // Safari (WebKit) moves the focus to buttons with Option+Tab, as macOS by default.
@@ -1133,34 +886,26 @@ try {
         const el = document.activeElement;
         if (!el || el === document.body || el.tagName === "CANVAS") return null;
         const s = getComputedStyle(el);
-        return `${el.tagName} ${s.outlineStyle} ${s.outlineWidth}`;
+        return {
+          el: el.dataset.go ?? el.tagName,
+          style: s.outlineStyle,
+          width: s.outlineWidth,
+          colour: s.outlineColor,
+        };
       });
     }
-    check("keyboard focus: a dashed 3 px outline", /dashed 3px$/.test(outline ?? ""), outline);
-    // 17a's round pastilles: the chosen one's edge solid and its ✓ shown, the other's
-    // edge dashed and no ✓ (machine.ts estimateBar), whatever their colours.
-    const bar = await page.evaluate(() => {
-      const look = (b) => ({
-        edge: getComputedStyle(b).borderTopStyle,
-        check: b.querySelector(".pastille-check")?.getClientRects().length > 0,
-      });
-      return {
-        overflow: getComputedStyle(document.getElementById("estimate")).overflow,
-        pressed: look(document.querySelector('#estimate [aria-pressed="true"]')),
-        other: look(document.querySelector('#estimate [aria-pressed="false"]')),
-      };
-    });
+    const action = rgb(tokens("light").action);
     check(
-      "estimate bar: focus not clipped, the pressed button framed, not only coloured",
-      bar.overflow === "visible" &&
-        bar.pressed.edge === "solid" &&
-        bar.pressed.check &&
-        bar.other.edge === "dashed" &&
-        !bar.other.check,
-      JSON.stringify(bar),
+      "keyboard focus: a solid outline in the action colour, 2 px at least",
+      outline?.style === "solid" &&
+        Number.parseFloat(outline.width) >= 2 &&
+        outline.colour === action,
+      JSON.stringify({ outline, action }),
     );
     await context.close();
   }
+} catch (e) {
+  check("the run", false, String(e).split("\n")[0]);
 } finally {
   await browser.close();
   server.kill();
