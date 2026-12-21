@@ -270,7 +270,11 @@ export class MapMode {
     );
     const panel = this.panel;
     if (panel) {
-      const ro = new ResizeObserver(follow);
+      // The sheet resized (a phone's brought to half): the padding, and the block in view.
+      const ro = new ResizeObserver(() => {
+        follow();
+        this.reveal();
+      });
       ro.observe(panel);
       this.undo.push(() => ro.disconnect());
     }
@@ -280,8 +284,14 @@ export class MapMode {
     this.block = mount(slot, BlockView, { mode: this as MapMode }, template);
     if (line === "direction") this.enterAim();
     else this.enterPlace();
-    // The line in view in the sheet (a phone's half).
-    slot.closest("li")?.scrollIntoView({ block: "nearest" });
+    this.reveal();
+  }
+
+  /** The line and its block in view in the sheet (a phone's half): its buttons on the screen. */
+  private reveal(): void {
+    if (!this.alive) return;
+    this.slot.closest("li")?.scrollIntoView({ block: "nearest" });
+    this.slot.scrollIntoView({ block: "nearest" });
   }
 
   /** Everything the mode put on the map taken back; the map's padding as it was, the point at

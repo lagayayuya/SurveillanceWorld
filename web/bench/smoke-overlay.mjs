@@ -10,8 +10,11 @@
 //             server draws the field from) and the crosshair on the map's centre (the point
 //             aimed, on a phone), each within TOL_PX; the direction sent is the bearing from
 //             the apex to the point under the crosshair as drawn, within TOL_DEG.
-// Two journeys: « ＋ Ajouter » from the map, no sheet open; « Modifier » from a camera's
-// sheet (its Position, then its Direction).
+// Two journeys: « ＋ Ajouter » from the map, no sheet open (the old editor); « Modifier » from
+// a camera's sheet (go/modifier: its position's pencil, the map sliding under the pin,
+// « valider »; its direction's pencil, the target, « valider »; « envoyer » in the sheet's
+// foot), three ways: the sheet as it opens put at full first (the editor brings it to half),
+// the sheet left at half, and a line (the height) opened and answered before.
 // Three conditions per engine:
 //   plain     the page as it opens;
 //   ios-rect  the fault of an iPhone's zoomed page injected (WebKit bug 257375, « elem.
@@ -35,6 +38,7 @@ import { COOKIE } from "./session.mjs";
 import {
   APP,
   closeProxy,
+  givePoints,
   login,
   resetContributions,
   startServers,
@@ -46,15 +50,27 @@ import { launchOptions } from "./ui.mjs";
 
 /** The interface's hooks: what is tapped, and the two marks measured on the screen. */
 const HOOKS = {
+  // « Modifier » in the camera's sheet (go/modifier/carte.ts).
+  sheet: "[data-go='shell.panel']",
+  /** The handle's bar (its first child), which steps the sheet when tapped. */
+  grab: "[data-go='shell.grab'] > :first-child",
+  pencil: (info) => `[data-go='fiche.line'][data-line='${info}'] [data-go='fiche.edit']`,
+  mapLine: (info) => `[data-go='modifier.line'][data-line='${info}']`,
+  mapOk: "[data-go='modifier.line'] [data-go='modifier.map-ok']:not([aria-disabled='true'])",
+  heightFirst: "[data-go='modifier.choice'][data-field='mount'][data-answer='first']",
+  sheetSend: "[data-go='modifier.send']:not([aria-disabled='true'])",
+  /** The pin's tip: its centre is the point placed. */
+  sheetPinTip: "[data-go='modifier.pin'] [data-go='modifier.pin-tip']",
+  /** The camera's mark: its centre is the point the field starts from. */
+  sheetCamera: "[data-go='modifier.map-camera']",
+  sheetTarget: "[data-go='modifier.target']",
+  // The old editor (« ＋ Ajouter »).
   addButton: "#fab-add:not([hidden]):not([aria-disabled='true'])",
-  modifyButton: "#part-modify",
   /** The editor's paper (the zoomed page's visible part is moved onto it). */
   paper: "#modify-panel",
   view: (v) => `#modify-panel[data-view="${v}"]`,
-  positionOpen: "#modify-position",
   here: "#modify-here",
   shapeDome: '#modify-panel .modify-tile[data-answer="dome"]',
-  directionLine: '#modify-panel .modify-line[data-field="direction"]',
   aimOpen: "#modify-aim-open",
   aimSubmit: "#aim-submit:not([disabled])",
   send: "#modify-send:not([disabled])",
@@ -160,6 +176,7 @@ const metres = (a, b) => {
   return Math.hypot((b[0] - a[0]) * 111320 * k, (b[1] - a[1]) * 111320);
 };
 const fmt = (p) => (p ? p.map((v) => Math.round(v * 10) / 10) : p);
+const fmtBox = (b) => (b ? fmt([b.x, b.y, b.width, b.height]) : b);
 
 /** The map slid by (dx, dy) CSS px as a finger slides it (no animation), then at rest with
  * the server's answer for where it rests. */
@@ -172,9 +189,9 @@ async function slide(page, dx, dy) {
 }
 
 /** The position view, the map slid: the pin's tip against the map, the point under it. */
-async function positionStep(page, frame, label) {
+async function positionStep(page, frame, label, pinTip = HOOKS.pinTip) {
   const answer = await slide(page, 23, -31);
-  const tip = await centre(page, HOOKS.pinTip);
+  const tip = await centre(page, pinTip);
   const pinAt = answer?.position ?? null;
   const drawn = pinAt ? await frame.toScreen(pinAt) : null;
   check(
@@ -186,15 +203,14 @@ async function positionStep(page, frame, label) {
 }
 
 /** The aim view, the map slid: the pin on the field's apex, the crosshair on the centre. */
-async function aimStep(page, frame, label) {
-  await page.waitForSelector(HOOKS.view("aim"), { timeout: 20000 });
+async function aimStep(page, frame, label, marks = { pin: HOOKS.pinTip, target: HOOKS.target }) {
   await page.waitForTimeout(1200);
   // The crosshair ~120 px north-east of the camera, well past the minimum.
   const answer = await slide(page, 70, -100);
   // The apex: the preview's position (both journeys place the camera first).
   const apex = answer?.position ?? null;
-  const tip = await centre(page, HOOKS.pinTip);
-  const target = await centre(page, HOOKS.target);
+  const tip = await centre(page, marks.pin);
+  const target = await centre(page, marks.target);
   const apexDrawn = apex ? await frame.toScreen(apex) : null;
   const centreDrawn = await frame.toScreen(
     await page.evaluate(() => window.__map.getCenter().toArray()),
@@ -264,6 +280,7 @@ async function addJourney(page, k, frame, onEditor) {
   await k.tap(HOOKS.shapeDome);
   await page.waitForTimeout(500);
   await k.tap(HOOKS.aimOpen);
+  await page.waitForSelector(HOOKS.view("aim"), { timeout: 20000 });
   const aim = await aimStep(page, frame, label);
   await k.tap(HOOKS.aimSubmit);
   await page.waitForSelector(HOOKS.view("sheet"), { timeout: 20000 });
@@ -273,38 +290,82 @@ async function addJourney(page, k, frame, onEditor) {
   checkSent(label, bodies, "add", pos, aim);
 }
 
-/** « Modifier » from a camera's sheet: its Position moved, « Ici », its Direction aimed,
- * « Valider », « Envoyer ». */
-async function modifyJourney(page, k, frame, onEditor) {
-  const label = "« Modifier », from the sheet";
-  const bodies = sends(page);
-  await k.open(`?cam=${DOME.id}#19/${DOME.at[0]}/${DOME.at[1]}`, { sheet: true });
-  await k.tap(HOOKS.modifyButton);
-  await page.waitForSelector(HOOKS.view("sheet"), { timeout: 20000 });
-  await page.waitForTimeout(500);
-  await k.tap(HOOKS.positionOpen);
-  await page.waitForSelector(HOOKS.view("position"), { timeout: 20000 });
-  await page.waitForTimeout(1000);
-  await onEditor();
-  const pos = await positionStep(page, frame, label);
-  await k.tap(HOOKS.here);
-  await page.waitForSelector(HOOKS.view("sheet"), { timeout: 20000 });
-  await page.waitForTimeout(500);
-  const line = page.locator(HOOKS.directionLine);
-  if (await line.evaluate((e) => e.tagName === "BUTTON")) await k.tap(line);
-  await page.waitForTimeout(300);
-  await k.tap(HOOKS.aimOpen);
-  const aim = await aimStep(page, frame, label);
-  await k.tap(HOOKS.aimSubmit);
-  await page.waitForSelector(HOOKS.view("sheet"), { timeout: 20000 });
-  await page.waitForTimeout(500);
-  await k.tap(HOOKS.send);
-  await waitSent(page, bodies, ["move", "direction"]);
-  checkSent(label, bodies, "move", pos, aim);
+/** The phone's sheet stepped by its handle until it is at `state` (peek, half, full). */
+async function sheetAt(page, state) {
+  for (let i = 0; i < 6; i++) {
+    if ((await page.evaluate(() => document.body.dataset.sheet)) === state) return;
+    const b = await page.locator(HOOKS.grab).boundingBox();
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`the sheet never at ${state}`);
+}
+
+/** « Modifier » from a camera's sheet (`way`: "full", the sheet put at full first; "half",
+ * left at half; "line", the height answered before): its position's pencil, the map slid,
+ * « valider », its direction's pencil, the target, « valider », « envoyer ». */
+function modifyJourney(way) {
+  return async (page, k, frame, onEditor) => {
+    const label = `« Modifier », from the sheet (${way})`;
+    const bodies = sends(page);
+    // « déplacer la caméra d'un·e autre » is the arpenteur's (rules/game.yaml): the sheet shows
+    // the position's pencil to an account that has it.
+    givePoints("ana", 300);
+    await k.open(`?cam=${DOME.id}#19/${DOME.at[0]}/${DOME.at[1]}`);
+    await page.waitForSelector(HOOKS.pencil("position"), { timeout: 30000 });
+    // The sheet's answer, then the editor's module (main.ts loads it apart).
+    await page.waitForTimeout(1500);
+    if (way === "full") await sheetAt(page, "full");
+    if (way === "half") await sheetAt(page, "half");
+    if (way === "line") {
+      await k.tap(HOOKS.pencil("height"));
+      await k.tap(HOOKS.heightFirst);
+      await page.waitForTimeout(300);
+    }
+    await k.tap(HOOKS.pencil("position"));
+    await page.waitForSelector(HOOKS.mapLine("position"), { timeout: 20000 });
+    await page.waitForTimeout(1000);
+    const shown = await page.evaluate(() => document.body.dataset.sheet);
+    const boxes = await Promise.all(
+      ["modifier.map-back", "modifier.map-ok"].map((h) =>
+        page.locator(`[data-go='modifier.line'] [data-go='${h}']`).boundingBox(),
+      ),
+    );
+    check(
+      `${label}: on the map the sheet at half, its line's buttons inside the screen`,
+      shown === "half" &&
+        boxes.every(
+          (b) =>
+            b &&
+            b.x >= 0 &&
+            b.y >= 0 &&
+            b.x + b.width <= PHONE.width &&
+            b.y + b.height <= PHONE.height,
+        ),
+      `${shown} ${JSON.stringify(boxes.map(fmtBox))}`,
+    );
+    await onEditor();
+    const pos = await positionStep(page, frame, label, HOOKS.sheetPinTip);
+    await k.tap(HOOKS.mapOk);
+    await page.waitForSelector(HOOKS.mapLine("position"), { state: "detached", timeout: 20000 });
+    await page.waitForTimeout(500);
+    await k.tap(HOOKS.pencil("direction"));
+    await page.waitForSelector(HOOKS.mapLine("direction"), { timeout: 20000 });
+    const aim = await aimStep(page, frame, label, {
+      pin: HOOKS.sheetCamera,
+      target: HOOKS.sheetTarget,
+    });
+    await k.tap(HOOKS.mapOk);
+    await page.waitForSelector(HOOKS.mapLine("direction"), { state: "detached", timeout: 20000 });
+    await page.waitForTimeout(500);
+    await k.tap(HOOKS.sheetSend);
+    await waitSent(page, bodies, ["move", "direction", ...(way === "line" ? ["height"] : [])]);
+    checkSent(label, bodies, "move", pos, aim);
+  };
 }
 
 /** A phone page under `condition` (`zoomed`: from the editor's first screen on). */
-async function run(browser, condition, journey) {
+async function run(browser, condition, journey, paper) {
   const context = await frameContext(browser, PHONE, { login, cookie: COOKIE, app: APP });
   try {
     if (condition === "ios-rect") await injectIosRects(context);
@@ -319,7 +380,7 @@ async function run(browser, condition, journey) {
       if (!cdp) return;
       await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.25 });
       await page.waitForTimeout(300);
-      await page.locator(HOOKS.paper).evaluate((e) => e.scrollIntoView({ block: "end" }));
+      await page.locator(paper).evaluate((e) => e.scrollIntoView({ block: "end" }));
       await page.waitForTimeout(300);
       vv = await page.evaluate(() => [visualViewport.scale, visualViewport.offsetTop]);
     };
@@ -372,9 +433,13 @@ try {
     if (only && only !== condition) continue;
     where = condition;
     // Each journey on an empty database: an add before would be a duplicate here.
-    for (const journey of [addJourney, modifyJourney]) {
+    const journeys = [
+      [addJourney, HOOKS.paper],
+      ...["full", "half", "line"].map((way) => [modifyJourney(way), HOOKS.sheet]),
+    ];
+    for (const [journey, paper] of journeys) {
       resetContributions();
-      await run(browser, condition, journey);
+      await run(browser, condition, journey, paper);
     }
   }
 } catch (e) {
