@@ -1,22 +1,6 @@
-/* Rules every punk screen shares: less motion, the keyboard focus, MapLibre's own controls,
-   no pinch-zoom of the interface. */
-
-/* Less motion asked for: nothing moves (the sheet jumps to its height). */
-@media (prefers-reduced-motion: reduce) {
-  [data-ui="punk"]:is(:root, *) {
-    --dur-sheet: 0s;
-  }
-}
-
-/* The page pinned to the visible screen (style.css: a fixed body, 100 % high): its height
-   the dynamic viewport's, where a browser has it, so that what sits at its bottom (the
-   floating buttons, the attribution, the sheets) follows a phone's bars as they come and go
-   (lot M, 2026-10-17). A browser without `dvh` drops the line and keeps style.css's 100 %,
-   not `100vh`, which an older Safari takes as the screen with its toolbar hidden (the
-   bottom under the toolbar). */
-body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-  height: 100dvh;
-}
+/* Rules every punk element shares: the keyboard focus (what the register keeps of the old
+   map page, a build with the index; the register's frame and the camera panel's register
+   blocks carry data-ui="punk"). */
 
 /* Focus: a dashed outline, as the mockup's accessible sheet (7b), on every control. */
 :focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
@@ -29,29 +13,3 @@ body:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
 :is(h1, h2, h3)[tabindex="-1"]:focus-visible:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
   outline: none;
 }
-
-/* MapLibre's own controls (attribution, zoom buttons) in the theme's paper and ink. */
-.maplibregl-ctrl.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-  background: var(--bg);
-  color: var(--fg);
-}
-.maplibregl-ctrl-attrib:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) a {
-  color: var(--fg);
-}
-.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-  background: var(--bg);
-  border: var(--border-w) solid var(--line);
-  border-radius: 0;
-  box-shadow: var(--shadow-fab);
-}
-.maplibregl-ctrl-group:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button + button {
-  border-top: var(--border-w) solid var(--line);
-}
-.maplibregl-ctrl-icon:is([data-ui="punk"], [data-ui="punk"] *):is(
-  [data-mode="dark"],
-  [data-mode="dark"] *
-):is(:root, *) {
-  filter: invert(1);
-}
-
-/* The page's gestures (touch-action) are the site's, whatever the theme: style.css. */

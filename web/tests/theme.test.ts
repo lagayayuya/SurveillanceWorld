@@ -608,35 +608,12 @@ function styleRules(css: string): { at: string[]; selector: string; body: string
   return out;
 }
 
-// The punk buttons' motion (theme/punk/buttons.css; DECISIONS 2026-10-06, animations): no
-// !important, transitions of listed properties (never all), every duration token 400 ms at
-// most, every hover where a pointer hovers and motion is welcome, every move (translate,
-// rotate, scale) and transition only where motion is welcome, the press a move like the
-// others (a press under less motion only changes a shadow).
-// Fixed decorations of the punk theme: a transform that never changes (no state, no
-// transition), allowed outside the motion query.
-const FIXED_DECOR = new Set([
-  ':root[data-ui="punk"] #sheet .chip-tag',
-  // The camera sheet after 17a (lot 3.2, theme/punk/sheet.css and chips.css): the sheet
-  // tilted 1° on a wide screen (straight on a phone), its two tapes, the stamps, the
-  // « Supposé » box, the « ? » of a default value.
-  ':root[data-ui="punk"] #sheet:has(> .sheet-frame)',
-  ':root[data-ui="punk"] #sheet:has(> .sheet-frame)::before',
-  ':root[data-ui="punk"] #sheet:has(> .sheet-frame)::after',
-  ':root[data-ui="punk"] #sheet .sheet-stamp',
-  ':root[data-ui="punk"] #sheet .sheet-stamp.gone',
-  ':root[data-ui="punk"] #sheet .sheet-assumed',
-  ':root[data-ui="punk"] #sheet .fact .q',
-].map((s) => s.replace(/\s+/g, " ")));
-
-test("punk buttons: hover, press and motion as the norm says", () => {
+// What is left of the punk theme moves by the norm (DECISIONS 2026-10-06, animations): no
+// !important, transitions of listed properties (never all), every hover where a pointer hovers
+// and motion is welcome, every move (translate, rotate, scale) and transition only where
+// motion is welcome.
+test("punk: hover and motion as the norm says", () => {
   assert.equal((PUNK.match(/!important/g) ?? []).length, 0, "!important in the punk theme");
-  const seconds = (v: string) =>
-    v.endsWith("ms") ? Number.parseFloat(v) / 1000 : Number.parseFloat(v);
-  for (const name of ["--dur-sheet", "--dur-button", "--dur-press"]) {
-    const v = punkLight.get(name);
-    assert.ok(v && seconds(v) > 0 && seconds(v) <= 0.4, `${name} ${v}`);
-  }
   const rules = styleRules(PUNK);
   const hovering = (r: { at: string[] }) => r.at.some((a) => /\(hover:\s*hover\)/.test(a));
   const moving = (r: { at: string[] }) =>
@@ -646,14 +623,12 @@ test("punk buttons: hover, press and motion as the norm says", () => {
     const props = [...r.body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)].map((m) => [m[1], m[2]]);
     if (r.selector.includes(":hover") && !(hovering(r) && moving(r)))
       failures.push(`hover outside (hover: hover) and no-preference: ${r.selector}`);
-    // Anything that moves or animates does so only when motion is welcome, but for the
-    // fixed decorations named here, which have no state and never move (17a's tilted source
-    // tag, the leader's offset): a state can come from a pseudo-class, an attribute or a
-    // class, so every other rule is held to the query.
+    // Anything that moves or animates does so only when motion is welcome: a state can come
+    // from a pseudo-class, an attribute or a class, so every rule is held to the query.
     for (const [p, v] of props) {
       if (/^(transition|animation)[\w-]*$/.test(p) && !moving(r))
         failures.push(`${p} outside no-preference: ${r.selector}`);
-      if (/^(translate|rotate|scale|transform)$/.test(p) && !moving(r) && !FIXED_DECOR.has(r.selector.replace(/\s+/g, " ")))
+      if (/^(translate|rotate|scale|transform)$/.test(p) && !moving(r))
         failures.push(`${p} outside no-preference: ${r.selector}`);
       if (/^transition(-property)?$/.test(p) && /\ball\b/.test(v))
         failures.push(`transition of all: ${r.selector}`);
@@ -663,10 +638,6 @@ test("punk buttons: hover, press and motion as the norm says", () => {
     }
   }
   assert.deepEqual(failures, []);
-  // The norm reaches the buttons of the map, the sheets and the panels.
-  const buttons = rules.find((r) => moving(r) && /:active$/.test(r.selector))?.selector ?? "";
-  for (const b of ["#estimate button", ".fab", "#sheet .close", ".part-btn", "button.panel-head"])
-    assert.ok(buttons.includes(b), `${b} not pressed like the others`);
 });
 
 test("punk hides the same basemap layers in light and dark (a change of mode keeps them)", () => {

@@ -3,7 +3,7 @@
    panel's and the area panels' slot), on the punk tokens in light and dark. The sheets
    themselves are the Go panels' (go/commune, go/fiche). */
 
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-label {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-label {
   align-self: flex-start;
   margin: 0;
   padding: 0 6px;
@@ -14,14 +14,14 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-sub {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-sub {
   color: var(--muted);
   font: 400 12.5px / 1.2 var(--font-text);
 }
 
 /* --- board 12 · Fiches de la carte (v3): its own rules, as the mockups write them ------- */
 
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap {
   box-sizing: border-box;
   background: var(--bg-2);
   box-shadow: var(--shadow-box);
@@ -32,19 +32,19 @@
   padding: 11px 12px 12px;
   border: 2px solid var(--line);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-head {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-bars {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-bars {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big {
   margin: 0;
   display: flex;
   align-items: baseline;
@@ -53,27 +53,27 @@
   border-top: 1.5px dashed var(--muted);
   padding-top: 8px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big b {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big b {
   font: 900 30px / 0.95 var(--font-display);
   font-stretch: 68%;
   text-transform: uppercase;
   text-shadow: var(--shadow-title);
   white-space: nowrap;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big span {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-big span {
   font: 400 13px / 1.25 var(--font-text);
   flex: 1;
   min-width: 160px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split {
   display: grid;
   grid-template-columns: 1fr;
   gap: 8px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split p {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split p {
   margin: 0 0 3px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split ul {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -81,19 +81,16 @@
   flex-direction: column;
   gap: 3px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li {
   display: flex;
   align-items: baseline;
   gap: 4px;
   font: 400 12px / 1.2 var(--font-text);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li .k {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li .k {
   flex: 0 1 auto;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-  .gap-split
-  li
-  .lead {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li .lead {
   flex: 1;
   border-bottom: 1px dotted var(--muted);
   min-width: 6px;
@@ -101,41 +98,41 @@
   position: relative;
   top: -3px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li b {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-split li b {
   font: 700 12.5px / 1.2 var(--font-text);
   white-space: nowrap;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .fine {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .fine {
   margin: 0;
   color: var(--muted);
   font: 400 11.5px / 1.3 var(--font-text);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .nl {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .nl {
   display: inline-block;
   border: 1.5px dashed currentColor;
   padding: 0 4px;
   font: 400 11px / 1.4 var(--font-text);
   color: var(--muted);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta span {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-cta span {
   font: 400 12.5px / 1.25 var(--font-text);
 }
 
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .more {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .more {
   align-self: flex-start;
 }
 
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .doors {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .doors {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -146,55 +143,41 @@
   text-decoration: none;
   box-shadow: var(--shadow-ticket-off);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .t {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .t {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .v {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .v {
   font: 900 18px / 1 var(--font-display);
   font-stretch: 70%;
   text-transform: uppercase;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .k {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .k {
   font: 400 12px / 1.2 var(--font-text);
   color: var(--muted);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .go {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor .go {
   font: 900 22px / 1 var(--font-display);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr {
   background: var(--accent-fill);
   color: var(--on-accent);
   box-shadow: var(--shadow-ticket);
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr .k {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .rdoor.dr .k {
   color: inherit;
 }
 
-/* « Voir ces rues sur la carte » is a button that reads as the board's link. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button.sheet-link.go {
-  align-self: flex-start;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  text-align: left;
-}
-/* The camera sheet's slot of the block: a whole line of its body. */
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot {
+/* The camera panel's slot of the block: a whole line of its body. */
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot {
   flex: 1 0 100%;
   min-width: 0;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot:empty {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot:empty {
   display: none;
 }
-:is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot > .gap {
+.go-registre:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap-slot > .gap {
   margin: 2px 0 6px;
-}
-/* What is touched (RGAA 10.x, the repository's 44 px rule; « Écarts à la maquette »): the add
-   key, the folds and the doors at 44 px; under a finger, the list's names too. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) :is(.cta, .acc, .rdoor) {
-  min-height: 44px;
 }

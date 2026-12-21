@@ -15,7 +15,6 @@
   --muted: #5a5650;
   --line: #111111;
   /* 25a's dashed rule over a sheet's foot (decoration; the light one is the muted ink) */
-  --rule-dashed: #5a5650;
   --handle: #111111;
   --accent: #b8005f;
   --accent-fill: #ff48b0;
@@ -27,23 +26,17 @@
   --warn-line: #111111;
   --warn-bg: #fff6bf;
   --conflict-bg: #fff6bf;
-  --cnil-line: #ffe800;
   --cnil-bg: #fff6bf;
   --blue: #0060a0;
   --proposal-bg: #e3f5ff;
-  --halo: #f2efe6;
-  --legend-hatch: #0078bf;
-  --legend-hatch-bg: #f2efe6;
   --debug-bg: rgba(17, 17, 17, 0.85);
   --debug-fg: #f2efe6;
   --focus: #111111;
   --ok: #1d6b3d;
-  --ok-line: #1d6b3d;
   --bad: #b00020;
   --bad-line: #b00020;
   --pick-bg: #ffd6ec;
   --tag-bg: #e6e2d6;
-  --chart-line: #111111;
   --chart-other: #6b6b6b;
 
   /* type: condensed capitals for what acts and titles, typewriter for the rest */
@@ -55,12 +48,8 @@
   /* figures in /revue and the debug panel */
   --font-mono: ui-monospace, monospace;
   --font-size: 14px;
-  --line-height: 1.45;
-  --size-xxs: 12.5px;
-  --size-xs: 12.5px;
   --size-s: 12.5px;
   /* The typewriter face is wider: the move's status takes three lines. */
-  --status-min-height: 4.35em;
   --display-case: uppercase;
   --display-stretch: 70%;
   --display-spacing: 0.01em;
@@ -71,24 +60,11 @@
   --border-w: 2px;
   --radius-panel: 0;
   --radius-pill: 0;
-  --radius-pill-small: 0;
-  --radius-sheet: 0;
-  --radius-card: 0;
   --radius-box: 0;
-  --radius-note: 0;
   --radius-swatch: 0;
-  --radius-handle: 0;
   --radius-button-small: 0;
-  --radius-review-chip: 0;
-  --radius-review-card: 0;
   --shadow-panel: 3px 3px 0 #7fd4ff;
-  --shadow-sheet: 6px 6px 0 #7fd4ff;
-  --shadow-fab: 3px 3px 0 #ff48b0;
-  --shadow-fab-off: 2px 2px 0 #7fd4ff;
   --shadow-small: 2px 2px 0 #7fd4ff;
-  --shadow-bottom: 0 -4px 0 #7fd4ff;
-  --shadow-pin: 2px 2px 0 #111111;
-  --shadow-disc: 2px 2px 0 #111111;
 
   /* The second accent (mockup 17a): a light blue, near the pink's complement. On paper it is
      1.4:1, so in light it decorates (offset shadows, the grid) and is a text only on the
@@ -99,31 +75,16 @@
      (11.5:1 on the ink; product owner, 2026-10-07), its shadow the pink. */
   --accent-2-fill: #111111;
   --on-accent-2: #7fd4ff;
-  --shadow-accent-2: 3px 3px 0 #ff48b0;
   /* Links' wavy underline: what tells a link, so 3:1 at least (17a's #ff48b0 is 2.7:1 on
      paper): the text pink. */
   --link-line: #b8005f;
   /* Offsets of titles and values (text-shadow), and the tickets' offset shadows (pressed,
      then not): decoration. */
   --shadow-title: 1.5px 1px 0 #ff48b0;
-  --shadow-value: 1px 0.7px 0 #ff48b0;
   --shadow-ticket: 3px 3px 0 #111111;
   --shadow-ticket-off: 1.5px 1.5px 0 #7fd4ff;
   /* The grid of a box of guessed values (17a « Supposé · à compléter »): decoration. */
   --grid-line: rgba(127, 212, 255, 0.18);
-
-  /* motion: short, and none when the phone asks for less (below) */
-  --dur-sheet: 0.22s;
-  /* Buttons (punk/buttons.css): hover and release on 17a's spring (11 % past the end, then
-     back), the press quicker; a press sinks a button 3 px onto its offset shadow, which
-     shrinks to nothing, in its colour (the floating buttons' is 3 px: it stays where it
-     was; the queue counter's, 2 px, is passed by 1 px). */
-  --dur-button: 0.3s;
-  --dur-press: 0.09s;
-  --ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
-  --press-shift: 3px;
-  --shadow-fab-press: 0 0 0 #ff48b0;
-  --shadow-small-press: 0 0 0 #7fd4ff;
 
   /* the map */
   /* One palette for communes, départements, streets and fields (DECISIONS 2026-10-08, « The
@@ -248,27 +209,14 @@
   --basemap-landcover-glacier: #f2efe6;
 
   /* lot 3.2 */
-  /* The camera sheet after mockup 17a (theme/punk/sheet.css, chips.css). Its title's
+  /* The camera sheet after mockup 17a (removed). Its title's
      cut-out letters: an ink tile (also the « Supposé » box's title), a light blue tile
      under an ink letter (11.5:1; the tile decorates), an italic serif letter in pink
      (17a #c2006b, large text). Georgia is a system face: nothing downloaded. */
-  --font-serif: Georgia, "Times New Roman", serif;
   --ink-tile-bg: #111111;
   --ink-tile-fg: #f2efe6;
-  --cut-blue: #7fd4ff;
-  --cut-serif: #c2006b;
-  /* The « Vérifié ✓ » stamp's double border (17a #0078bf, 4.1:1 on paper). */
-  --stamp-line: #0078bf;
-  /* The pink ticket's value offset (17a: light blue in both modes): decoration. */
-  --shadow-ticket-value-on: 1.5px 1px 0 #7fd4ff;
   /* The « Supposé · à compléter » box's offset shadow. */
   --shadow-box: 2px 2px 0 #111111;
-  /* The phone's sheet: its waved top edge over the map (4b), as --shadow-sheet is a wide
-     screen's torn bottom edge. Decoration. */
-  --shadow-sheet-top: 0 -6px 0 #7fd4ff;
-  /* 17a's yellow scotch: tapes, a pending proposal's line, a pending add's status. */
-  --sheet-tape: rgba(255, 232, 0, 0.62);
-  --sheet-tape-blend: multiply;
   /* lot 3.1 */
   /* The map's screen after mockup 20a (wide screen), 18a (phone) and 17a's map side: the
      header ticket, the filters machine, the list of cameras (theme/punk/map.css,
@@ -279,45 +227,14 @@
   /* 20a's dot screen, the light blue a dot every 5 px: on the machine's paper; the map's
      earth has its lighter own since lot U2 (--map-paper-dots, stickers.ts paperDots). */
   --paper-dots: rgba(127, 212, 255, 0.22);
-  --machine-drop: drop-shadow(6px 6px 0 #7fd4ff);
-  --ticket-drop: drop-shadow(4px 4px 0 #7fd4ff);
   /* 20a's keys: released, white and raised on a 4 px ink shadow; pressed, pink, sunk onto a
      1 px one. The drawer's chips: released on the light blue's 1.5 px offset (decoration). */
   --key-off: #ffffff;
-  --key-shadow: 4px 4px 0 #111111;
-  --key-shadow-on: 1px 1px 0 #111111;
-  --key-shadow-mid: 3px 3px 0 #111111;
-  --chip-shadow-off: 1.5px 1.5px 0 #7fd4ff;
-  --chip-shadow-on: 2px 2px 0 #111111;
-  /* The keys' count, offset in the light blue when pressed (on pink), in pink when not. */
-  --count-ghost-on: 1.5px 1px 0 #7fd4ff;
-  --count-ghost-off: 1.5px 1px 0 #ff48b0;
-  /* Pink under the counter, the « Plus de filtres » key and the reset, in both modes. */
-  --shadow-pink: 3px 3px 0 #ff48b0;
   /* The cut-out title's light blue piece of paper (17a « M », 20a « L »). */
   --paper-blue: #7fd4ff;
   /* « BOUM ! » (20a): yellow on ink, in both modes. */
   --boom-bg: #111111;
   --boom-ink: #ffe800;
-  /* A phone's attribution (18a): an ink inset, cream type, in both modes. */
-  --attrib-inset: #111111;
-  --on-attrib-inset: #f2efe6;
-  /* The leaderboard's categories (26a's legend: its dots, bars and scale) and the send's
-     tickets (8a): one colour and one ink per category, read by both screens, the same in
-     both modes (17a's pink, light blue and yellow, the paper, « BOUM ! »'s yellow on ink).
-     --k-none: a ticket the server gave no points. */
-  --k-add: #ff48b0;
-  --k-add-ink: #111111;
-  --k-info: #7fd4ff;
-  --k-info-ink: #111111;
-  --k-correction: #ffe800;
-  --k-correction-ink: #111111;
-  --k-verification: #f2efe6;
-  --k-verification-ink: #111111;
-  --k-bonus: #111111;
-  --k-bonus-ink: #ffe800;
-  --k-none: #ffffff;
-  --k-none-ink: #111111;
   /* The count label and the map's level label: 17a's yellow arrow tag, ink text. */
   --tag: #ffe800;
   --on-tag: #111111;
@@ -387,7 +304,6 @@
   --fg: #f2efe6;
   --muted: #a8a29a;
   --line: #f2efe6;
-  --rule-dashed: #6d6874;
   --handle: #f2efe6;
   --accent: #ff7cc6;
   --accent-fill: #ff48b0;
@@ -399,42 +315,26 @@
   --warn-line: #ffe800;
   --warn-bg: #2b2610;
   --conflict-bg: #2b2610;
-  --cnil-line: #ffe800;
   --cnil-bg: #2b2610;
   --blue: #7fd4ff;
   --proposal-bg: #0f2a36;
-  --halo: #141216;
-  --legend-hatch: #7fd4ff;
-  --legend-hatch-bg: #1c1a1f;
   --debug-bg: rgba(242, 239, 230, 0.9);
   --debug-fg: #111111;
   --focus: #ffe800;
   --ok: #6fdc9a;
-  --ok-line: #6fdc9a;
   --bad: #ff8a8a;
   --bad-line: #ff8a8a;
   --pick-bg: #3a1029;
   --tag-bg: #26232a;
-  --chart-line: #f2efe6;
   --chart-other: #8a8591;
   --shadow-panel: 3px 3px 0 #ff48b0;
-  --shadow-sheet: 6px 6px 0 #ff48b0;
-  --shadow-fab: 3px 3px 0 #7fd4ff;
-  --shadow-fab-off: 2px 2px 0 #ff48b0;
   --shadow-small: 2px 2px 0 #ff48b0;
-  --shadow-bottom: 0 -4px 0 #ff48b0;
-  --shadow-pin: 2px 2px 0 #ff48b0;
-  --shadow-disc: 2px 2px 0 #ff48b0;
-  --shadow-fab-press: 0 0 0 #7fd4ff;
-  --shadow-small-press: 0 0 0 #ff48b0;
   /* The second accent (17a, dark): the primary button in the light blue with ink text, the
      links' underline, the titles' and values' offsets, the tickets' shadows. */
   --accent-2-fill: #7fd4ff;
   --on-accent-2: #111111;
-  --shadow-accent-2: 3px 3px 0 #ff48b0;
   --link-line: #7fd4ff;
   --shadow-title: 1.5px 1px 0 #7fd4ff;
-  --shadow-value: 1px 0.7px 0 #7fd4ff;
   --shadow-ticket: 3px 3px 0 #7fd4ff;
   --shadow-ticket-off: 1.5px 1.5px 0 #7fd4ff;
   --grid-line: rgba(127, 212, 255, 0.18);
@@ -540,14 +440,7 @@
      light blue, the phone sheet's edge in pink, the tapes lighter and not multiplied. */
   --ink-tile-bg: #f2efe6;
   --ink-tile-fg: #111111;
-  --cut-blue: #7fd4ff;
-  --cut-serif: #ff7cc6;
-  --shadow-ticket-value-on: 1.5px 1px 0 #7fd4ff;
-  --stamp-line: #7fd4ff;
   --shadow-box: 2px 2px 0 #7fd4ff;
-  --shadow-sheet-top: 0 -6px 0 #ff48b0;
-  --sheet-tape: rgba(255, 232, 0, 0.5);
-  --sheet-tape-blend: normal;
   /* lot 3.1 */
   /* Dark as 20a draws it (ink and cream swap: the machine cream, its paper #111) but for
      the shadows under the surfaces, pink as 17a's dark (DECISIONS 2026-10-07, « Second
@@ -555,35 +448,10 @@
      marker is ink on its cream disc: the mockup's yellow on cream is 1.2:1. */
   --machine-paper: #111111;
   --paper-dots: rgba(127, 212, 255, 0.12);
-  --machine-drop: drop-shadow(6px 6px 0 #ff48b0);
-  --ticket-drop: drop-shadow(4px 4px 0 #ff48b0);
   --key-off: #1c1a1f;
-  --key-shadow: 4px 4px 0 #f2efe6;
-  --key-shadow-on: 1px 1px 0 #f2efe6;
-  --key-shadow-mid: 3px 3px 0 #f2efe6;
-  --chip-shadow-off: 1.5px 1.5px 0 #7fd4ff;
-  --chip-shadow-on: 2px 2px 0 #f2efe6;
-  --count-ghost-on: 1.5px 1px 0 #7fd4ff;
-  --count-ghost-off: 1.5px 1px 0 #ff48b0;
-  --shadow-pink: 3px 3px 0 #ff48b0;
   --paper-blue: #7fd4ff;
   --boom-bg: #111111;
   --boom-ink: #ffe800;
-  --attrib-inset: #111111;
-  --on-attrib-inset: #f2efe6;
-  /* The leaderboard's categories and the send's tickets: as in light. */
-  --k-add: #ff48b0;
-  --k-add-ink: #111111;
-  --k-info: #7fd4ff;
-  --k-info-ink: #111111;
-  --k-correction: #ffe800;
-  --k-correction-ink: #111111;
-  --k-verification: #f2efe6;
-  --k-verification-ink: #111111;
-  --k-bonus: #111111;
-  --k-bonus-ink: #ffe800;
-  --k-none: #ffffff;
-  --k-none-ink: #111111;
   --tag: #ffe800;
   --on-tag: #111111;
   --tape: rgba(255, 232, 0, 0.88);
