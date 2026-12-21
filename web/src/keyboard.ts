@@ -8,8 +8,9 @@
 // standing on the keyboard); and the focused field, with its form's submit button when both
 // fit, is scrolled into the visible part of its panel (under a phone sheet's pinned head),
 // again once the panel has its new height. The fields: the password form, the pseudonym's
-// choice, the account screen's passwords and the publication's comment (#sheet), the
-// filters' operator (the shell's panel). A browser without `visualViewport` keeps its own behaviour.
+// choice and the account's passwords (the shell's dialogs and page, which stand above the
+// keyboard: --kb-cover), the publication's comment (#sheet), the filters' operator (the
+// shell's panel). A browser without `visualViewport` keeps its own behaviour.
 
 import { isPhone } from "./layout";
 
@@ -102,6 +103,10 @@ export function installKeyboard(): void {
     const up = field !== null && cover > 0;
     if (up) root.dataset.keyboard = "open";
     else delete root.dataset.keyboard;
+    // What the keyboard covers, for the shell's page and dialogs to stand above it (go/shell.css).
+    const standing = up ? `${cover}px` : "0px";
+    if (root.style.getPropertyValue("--kb-cover") !== standing)
+      root.style.setProperty("--kb-cover", standing);
     // The bottom sheet follows (bottomsheet.ts listens to this event), when what it reads
     // changes: which field, and how much the keyboard covers.
     const now = `${field ? field.id || field.tagName : "-"}:${cover}`;

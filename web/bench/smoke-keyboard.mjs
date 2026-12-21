@@ -1,7 +1,7 @@
 // Smoke test of a phone's keyboard over the panels' fields (the author's request of
 // 2026-10-11, point 4; src/keyboard.ts, bottomsheet.ts), in WebKit at a phone's size
 // (390 × 845, punk), on the production build of the CI extract, the API answered by the
-// page (bench/account.mjs mockApi, bench/profile-mock.mjs mockProfile). WebKit headless has
+// page (bench/account.mjs mockApi, bench/compte-mock.mjs mockCompte). WebKit headless has
 // no software keyboard: each field is focused, then the keyboard is played two ways —
 //   resize  the viewport shrinks to 509 px (what an iPhone's 336 px keyboard leaves), as a
 //           browser that resizes its layout viewport does;
@@ -13,9 +13,10 @@
 // leaving after it, the sheet's top, read at every frame, goes straight from where it was to
 // where it ends, never past either (the author's point 3 of 2026-10-15). Only a
 // real iPhone shows the real keyboard (its height, the accessory bar, Safari's own scroll).
-// Fields: the password form (?compte=motdepasse), the pseudonym's choice after a first OSM
-// sign-in, the account screen's « Changer le mot de passe », « Supprimer mon compte »,
+// Fields: the sign-in's password form (?compte=motdepasse), the pseudonym's choice after a first
+// OSM sign-in, « réglages »' « Changer le mot de passe », « Supprimer mon compte »,
 // « Relier à OpenStreetMap », « Publier aussi sur OpenStreetMap en mon nom » (passwords),
+// (the dialog or the page that holds each stands above the keyboard: --kb-cover, keyboard.ts)
 // and the filters' operator (C-Filtres; no submit button). Then no pinch-zoom of the
 // interface (point 7; src/gestures.ts, theme/punk/base.css): every panel, sheet, ticket and
 // button container says `touch-action: pan-x pan-y` (or less: `pan-y`, `none`), the map's
@@ -59,18 +60,18 @@ function check(name, ok, detail = "") {
 const CASES = fieldCases(APP, AT).filter((c) => c.keyboard !== false);
 
 /** The sheet's top at every frame from now on (null while hidden), until `seen` reads it. */
-const watch = (page) =>
-  page.evaluate(() => {
+const watch = (page, box = "#sheet") =>
+  page.evaluate((sel) => {
     const tops = [];
     window.__tops = tops;
-    const sheet = document.getElementById("sheet");
     const tick = () => {
       if (window.__tops !== tops) return;
-      tops.push(sheet.hidden ? null : Math.round(sheet.getBoundingClientRect().top));
+      const sheet = document.querySelector(sel);
+      tops.push(!sheet || sheet.hidden ? null : Math.round(sheet.getBoundingClientRect().top));
       requestAnimationFrame(tick);
     };
     tick();
-  });
+  }, box);
 const seen = (page) =>
   page.evaluate(() => {
     const tops = window.__tops;
@@ -99,7 +100,7 @@ const span = (tops) => {
 /** Where the field, its key, the sheet and the visible part are, after the keyboard. */
 const measure = (page, c) =>
   page.evaluate(
-    ([field, submit]) => {
+    ([field, submit, boxSel]) => {
       const box = (el) => {
         if (!el) return null;
         const r = el.getBoundingClientRect();
@@ -108,18 +109,18 @@ const measure = (page, c) =>
       const vv = window.visualViewport;
       const head = document.querySelector("#sheet .sheet-head");
       const pinned = head && getComputedStyle(head).position === "absolute";
-      const sheet = document.getElementById("sheet");
+      const sheet = document.querySelector(boxSel);
       return {
         band: [Math.round(vv.offsetTop), Math.round(vv.offsetTop + vv.height)],
-        head: pinned && sheet.contains(document.querySelector(field)) ? box(head) : null,
+        head: pinned && sheet?.contains(document.querySelector(field)) ? box(head) : null,
         field: box(document.querySelector(field)),
         submit: box(submit ? document.querySelector(submit) : null),
-        sheet: sheet.hidden ? null : box(sheet),
+        sheet: !sheet || sheet.hidden ? null : box(sheet),
         focused: document.activeElement === document.querySelector(field),
         keyboard: document.documentElement.dataset.keyboard ?? null,
       };
     },
-    [c.field, c.submit],
+    [c.field, c.submit, c.box ?? "#sheet"],
   );
 
 const inside = (m) => {
@@ -150,7 +151,7 @@ async function gestures() {
           .find((c) => /^[nwr]\d+$/.test(c)) ?? null,
     );
     await page.goto(`${APP}?cam=${id}${AT}`);
-    await page.waitForSelector("#sheet #part-modify", { timeout: 30_000 });
+    await page.waitForSelector("[data-go='fiche.name']", { timeout: 30_000 });
     const read = () =>
       page.evaluate(() => {
         const ta = (sel) => {
@@ -167,12 +168,11 @@ async function gestures() {
           });
         };
         const panels = [
-          "#estimate",
+          "[data-go='shell.estimate']",
           "[data-go='shell.bar']",
-          "#fabs",
-          "#sheet",
-          "#queue-count",
-          ".maplibregl-ctrl",
+          "[data-go='shell.madd']",
+          "[data-go='shell.panel']",
+          "[data-go='shell.controls']",
         ];
         const meta = document.querySelector('meta[name="viewport"]')?.getAttribute("content");
         const html = getComputedStyle(document.documentElement);
@@ -181,10 +181,10 @@ async function gestures() {
           canvas: ta(".maplibregl-canvas-container"),
           onPanels: Object.fromEntries(
             [
-              "#sheet .part-verify",
+              "[data-go='fiche.name']",
               "[data-go='shell.bar']",
-              "#fab-locate",
-              "#sheet .sheet-body",
+              "[data-go='shell.zoom-in']",
+              "[data-go='shell.panel']",
             ].map((p) => [p, cancelled(p)]),
           ),
           onMap: cancelled(".maplibregl-canvas"),
@@ -211,7 +211,8 @@ async function gestures() {
       JSON.stringify({ meta: m.meta, adjust: m.adjust }),
     );
     // The filters open (?filtres, go/filtres/): their panel, and the map still free beside it.
-    await page.locator("#sheet .sheet-head .close").tap();
+    await page.goto(`${APP}${AT}`);
+    await page.waitForSelector("[data-go='shell.menu']", { timeout: 30_000 });
     await page.locator("[data-go='shell.menu']").tap();
     await page.locator("[data-go='shell.menu.filters']").tap();
     await page.waitForSelector("[data-go='filters.kind']", { state: "visible", timeout: 15_000 });
@@ -251,7 +252,7 @@ try {
         if (how === "resize") {
           await page.setViewportSize({ width: PHONE.viewport.width, height: LEFT });
         } else {
-          await watch(page);
+          await watch(page, c.box);
           await page.evaluate((left) => {
             const vv = window.visualViewport;
             Object.defineProperty(vv, "height", { configurable: true, get: () => left });
@@ -274,7 +275,7 @@ try {
           );
           // The keyboard goes as on a phone: a tap outside lets the field go first, the
           // keyboard leaves after; the sheet back down, nothing left scrolled.
-          await watch(page);
+          await watch(page, c.box);
           await page.evaluate(() => document.activeElement?.blur());
           await page.waitForTimeout(150);
           await page.evaluate((h) => {

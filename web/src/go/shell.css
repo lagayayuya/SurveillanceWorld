@@ -321,7 +321,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
 }
 .go-shell .go-page {
   position: absolute;
-  inset: var(--go-bar-h) 0 0;
+  inset: var(--go-bar-h) 0 var(--kb-cover, 0px);
   z-index: 55;
   overflow: auto;
   overscroll-behavior: contain;
@@ -335,7 +335,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
 }
 .go-shell .go-modal {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--kb-cover, 0px);
   z-index: 81;
   pointer-events: none;
 }
