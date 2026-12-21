@@ -46,6 +46,7 @@ const SYNC = {
   last_error: null,
   history: [],
 };
+const EXPORT_FILE = "surveillance-world-mes-donnees.json";
 const CONFIG = { contributions: true, signups: true, publish: true, sync: true };
 
 const ME = {
@@ -162,6 +163,7 @@ async function visit(path, opts = {}) {
   const api = { signed: true, dash: 200, ...opts };
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
+    acceptDownloads: true,
     locale: "fr-FR",
     colorScheme: "light",
     reducedMotion: "reduce",
@@ -250,6 +252,26 @@ async function visit(path, opts = {}) {
       api.signed = false;
       return json(r, 200, {});
     }
+    if (p === "/api/osm/link") {
+      const body = r.request().postDataJSON();
+      api.posted = [...(api.posted ?? []), `link ${JSON.stringify(body)}`];
+      if (body.password !== "ancien-mot-de-passe") return json(r, 401, { error: "wrong" });
+      return json(r, 200, { url: `${APP}fake-osm/authorize` });
+    }
+    if (p === "/api/osm/unlink") {
+      api.posted = [...(api.posted ?? []), "unlink"];
+      return json(r, 200, {});
+    }
+    if (p === "/api/me/export") {
+      api.exports = (api.exports ?? 0) + 1;
+      if (api.exportStatus) return json(r, api.exportStatus, { error: "session" });
+      return r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "content-disposition": `attachment; filename="${EXPORT_FILE}"` },
+        body: JSON.stringify({ account: { pseudonym: "rev" }, contributions: [] }),
+      });
+    }
     if (p === "/api/session" && r.request().method() === "DELETE") {
       api.posted = [...(api.posted ?? []), "signout"];
       api.signed = false;
@@ -300,6 +322,10 @@ async function visit(path, opts = {}) {
     }
     return json(r, 404, { error: "not_here" });
   });
+  // OpenStreetMap's page, a local stand-in (the API's `url`; never openstreetmap.org).
+  await page.route("**/fake-osm/**", (r) =>
+    r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>osm</title>" }),
+  );
   await page.goto(`${APP}${path}`);
   await page.waitForSelector("[data-go='shell.bar']");
   return { context, page, errors, sent, api };
@@ -809,6 +835,24 @@ try {
       api.posted?.at(-1) === '{"public":false}',
       String(api.posted),
     );
+    await press(page.locator(hook("reglages.leaderboard")).nth(1));
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-go='reglages.leaderboard']")?.getAttribute("aria-pressed") ===
+        "false",
+    );
+    await press(page.locator(hook("reglages.leaderboard")).nth(0));
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-go='reglages.leaderboard']")?.getAttribute("aria-pressed") ===
+        "true",
+    );
+    check(
+      "« au classement »: leaderboard: false then true, each alone",
+      api.posted?.at(-2) === '{"leaderboard":false}' &&
+        api.posted?.at(-1) === '{"leaderboard":true}',
+      String(api.posted),
+    );
     const field = page.locator(hook("reglages.pseudonym"));
     await field.fill("ana");
     await press(page.locator(hook("reglages.pseudonym-save")));
@@ -948,6 +992,104 @@ try {
         api.posted.at(-1) === "password ancien-mot-de-passe>un-nouveau-mot-de-passe" &&
         (await page.evaluate(() => document.activeElement?.dataset.go)) === "reglages.password",
       String(api.posted.at(-1)),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages », an account with a password not linked to OpenStreetMap: « relier » asks the
+    // password again (empty and wrong said), then opens OSM's page with this page as `then`.
+    const { context, page, errors, api } = await visit("?compte=reglages", {
+      me: { osm: false, password: true },
+    });
+    await page.waitForSelector(hook("reglages.osm-link"), { timeout: 20000 });
+    const linkLine = () => page.locator(hook("reglages.osm-line")).innerText();
+    const state = await page.locator(hook("reglages.osm-link")).evaluate((e) => {
+      const row = e.closest("li");
+      return row?.querySelector(".t")?.textContent ?? "";
+    });
+    await press(page.locator(hook("reglages.osm-link")));
+    const field = page.locator(hook("reglages.osm-password"));
+    await field.waitFor();
+    await press(page.locator(hook("reglages.osm-send")));
+    await page.waitForSelector(hook("reglages.osm-line"));
+    const empty = await linkLine();
+    await field.fill("pas le bon");
+    await press(page.locator(hook("reglages.osm-send")));
+    await page.waitForFunction(
+      (h) => /incorrect/.test(document.querySelector(h)?.textContent ?? ""),
+      hook("reglages.osm-line"),
+    );
+    const wrong = await linkLine();
+    await field.fill("ancien-mot-de-passe");
+    await press(page.locator(hook("reglages.osm-send")));
+    await page.waitForURL(/fake-osm\/authorize/, { timeout: 10000 });
+    check(
+      "« relier à OpenStreetMap »: the password asked again (empty, wrong said), then OSM's page opened",
+      /non lié/.test(state) &&
+        /mot de passe/i.test(empty) &&
+        /incorrect/.test(wrong) &&
+        api.posted.filter((x) => x.startsWith("link ")).length === 2 &&
+        api.posted.at(-1).startsWith('link {"password":"ancien-mot-de-passe","then":"/'),
+      JSON.stringify({ state, empty, wrong, posted: api.posted }),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages », linked: « délier » (POST /api/osm/unlink), the row says it is not linked.
+    const { context, page, errors, api } = await visit("?compte=reglages", {
+      me: { osm: true, password: true },
+    });
+    await page.waitForSelector(hook("reglages.osm-unlink"), { timeout: 20000 });
+    const linked = await page.locator("#go-rg-osm").innerText();
+    await press(page.locator(hook("reglages.osm-unlink")));
+    await page.waitForSelector(hook("reglages.osm-link"));
+    const line = await page.locator(hook("reglages.osm-line")).innerText();
+    check(
+      "« délier »: POST /api/osm/unlink, the row back to « non lié » with « relier », « délié » said",
+      /compte lié/.test(linked) &&
+        api.posted.at(-1) === "unlink" &&
+        /^Délié d'OpenStreetMap/.test(line) &&
+        /non lié/.test(await page.locator("#go-rg-osm").innerText()),
+      JSON.stringify({ linked, line, posted: api.posted }),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages »: « se déconnecter » (DELETE /api/session) leaves the page; « télécharger
+    // mes données » says a session gone and saves nothing, then saves the API's file under its name.
+    const { context, page, errors, api } = await visit("?compte=reglages", { exportStatus: 401 });
+    await page.waitForSelector(hook("reglages.export"), { timeout: 20000 });
+    const saved = [];
+    page.on("download", (d) => saved.push(d));
+    await press(page.locator(hook("reglages.export")));
+    await page.waitForSelector(hook("reglages.export-line"));
+    const said = await page.locator(hook("reglages.export-line")).innerText();
+    api.exportStatus = null;
+    const [file] = await Promise.all([
+      page.waitForEvent("download", { timeout: 10000 }),
+      press(page.locator(hook("reglages.export"))),
+    ]);
+    check(
+      "« télécharger mes données »: a session gone said, nothing saved; then the API's file under its name, the page kept",
+      /reconnectez-vous/.test(said) &&
+        saved.length === 1 &&
+        file.suggestedFilename() === EXPORT_FILE &&
+        api.exports === 2 &&
+        (await page.locator(hook("reglages.export-line")).count()) === 0 &&
+        new URLSearchParams(await search(page)).get("compte") === "reglages",
+      JSON.stringify({ said, saved: saved.length, name: file.suggestedFilename() }),
+    );
+    await press(page.locator(hook("reglages.signout")));
+    await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
+      timeout: 10000,
+    });
+    check(
+      "« se déconnecter »: DELETE /api/session, the page leaves",
+      api.posted.at(-1) === "signout",
+      String(api.posted),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();

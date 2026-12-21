@@ -38,7 +38,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = workflow_dispatch ]; then
-            echo 'smoke=["desktop","phone-webkit","phone-chromium","theme-webkit","theme-chromium","fiche-webkit","fiche-chromium","profile-webkit","profile-chromium"]' >> "$GITHUB_OUTPUT"
+            echo 'smoke=["desktop","phone-webkit","phone-chromium","theme-webkit","theme-chromium","fiche-webkit","fiche-chromium"]' >> "$GITHUB_OUTPUT"
             echo 'engines=["webkit","chromium"]' >> "$GITHUB_OUTPUT"
           else
             echo 'smoke=["phone-webkit"]' >> "$GITHUB_OUTPUT"
@@ -126,8 +126,6 @@ jobs:
             theme-chromium) script="smoke-theme.mjs --region ci --browser chromium" ;;
             fiche-webkit) script="smoke-fiche.mjs --browser webkit" ;;
             fiche-chromium) script="smoke-fiche.mjs --browser chromium" ;;
-            profile-webkit) script="smoke-profile.mjs --browser webkit" ;;
-            profile-chromium) script="smoke-profile.mjs --browser chromium" ;;
             *) echo "unknown smoke test $NAME"; exit 1 ;;
           esac
           cd web

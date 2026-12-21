@@ -198,10 +198,6 @@ steps() {
   for engine in webkit chromium; do
     step "modifier-$engine" "$B" node bench/smoke-modifier.mjs --browser "$engine"
   done
-  # The punk account screen, the leaderboard (board 26a), the account routes mocked, axe-core.
-  for engine in webkit chromium; do
-    step "profile-$engine" "$B" node bench/smoke-profile.mjs --browser "$engine"
-  done
   # Lot of 2026-10-11: the welcome panel (28a), and the phone keyboard and gestures (WebKit
   # only: an iPhone's).
   for engine in webkit chromium; do
