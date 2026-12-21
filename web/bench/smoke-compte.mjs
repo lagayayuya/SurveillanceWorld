@@ -69,6 +69,15 @@ const FAMILIES = {
   pionnier: { level: 0, count: 1, next: 3 },
   cameraphile: { level: 2, count: 5, next: 7 },
 };
+const place = (code, name) => ({ code, name, town: code, town_name: name });
+const COMMUNE_OF = {
+  n1: place("92026", "Courbevoie"),
+  n2: place("92026", "Courbevoie"),
+  n3: place("92026", "Courbevoie"),
+  n4: place("92004", "Asnières-sur-Seine"),
+  n5: place("92004", "Asnières-sur-Seine"),
+  n6: place("92051", "Neuilly-sur-Seine"),
+};
 /** A bench account's dashboard (pipeline/lacarte/api/game.py's shape). */
 const DASH = {
   pseudonym: "rev",
@@ -138,21 +147,24 @@ const DASH = {
       name,
       kind,
       rarity,
-      commune: null,
+      // Courbevoie (3), Asnières (2), Neuilly (1): the block's switcher has three communes.
+      commune: COMMUNE_OF[camera] ?? null,
       surveyed: { n: 2, of: 6 },
       created,
     })),
   },
 };
-/** The dashboard with the inventory's page of `which` (game.py inventory). */
-const dashOf = (which) => ({
+/** The dashboard with the inventory's page of `which` (game.py inventory); `ids` gives the
+ * first cameras the ids of cameras the map's tiles hold (the plan puts a pin where the tiles
+ * say a camera stands: the API's inventory carries no position). */
+const dashOf = (which, ids = []) => ({
   ...DASH,
   inventory: {
     ...DASH.inventory,
     which,
-    cameras: DASH.inventory.cameras.filter(
-      (c) => which === "all" || c.created === (which === "created"),
-    ),
+    cameras: DASH.inventory.cameras
+      .map((c, i) => (ids[i] ? { ...c, camera: ids[i] } : c))
+      .filter((c) => which === "all" || c.created === (which === "created")),
   },
 });
 /** The device's position the near list is computed from (web/bench/locate.mjs's: in the CI
@@ -166,7 +178,7 @@ async function visit(path, opts = {}) {
     acceptDownloads: true,
     locale: "fr-FR",
     colorScheme: "light",
-    reducedMotion: "reduce",
+    reducedMotion: api.motion ? "no-preference" : "reduce",
     ...(api.geo ? { geolocation: HERE, permissions: ["geolocation"] } : {}),
   });
   await context.addInitScript(() => {
@@ -175,6 +187,16 @@ async function visit(path, opts = {}) {
     } catch {}
     // Every request for the position counted (none before a tap).
     window.__geoAsks = 0;
+    // When the lists and the plan first stood in the page (the plan comes after the lists).
+    window.__seen = {};
+    new MutationObserver(() => {
+      for (const [k, sel] of [
+        ["lists", "[data-go='compte.cameras']"],
+        ["plan", "[data-go='compte.plan-view']"],
+      ])
+        if (!(k in window.__seen) && document.querySelector(sel))
+          window.__seen[k] = performance.now();
+    }).observe(document, { childList: true, subtree: true });
     const geo = navigator.geolocation;
     if (geo)
       for (const k of ["getCurrentPosition", "watchPosition"]) {
@@ -189,9 +211,9 @@ async function visit(path, opts = {}) {
   const errors = [];
   const sent = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("request", (q) => sent.push(`${q.url()} ${q.postData() ?? ""}`));
   const json = (r, status, body) =>
     r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const ids = async () => (typeof api.ids === "function" ? api.ids(page) : api.ids);
   await page.route("**/api/**", async (r) => {
     const p = new URL(r.request().url()).pathname;
     if (p === "/api/me")
@@ -203,7 +225,9 @@ async function visit(path, opts = {}) {
       if (api.dash === 401) api.signed = false;
       const which = new URL(r.request().url()).searchParams.get("which") ?? "all";
       api.asked = [...(api.asked ?? []), which];
-      return api.dash === 200 ? json(r, 200, dashOf(which)) : json(r, api.dash, { error: "x" });
+      return api.dash === 200
+        ? json(r, 200, dashOf(which, await ids()))
+        : json(r, api.dash, { error: "x" });
     }
     if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
     if (p === "/api/me/settings") {
@@ -360,6 +384,29 @@ async function sizes(page, what, sel) {
     return out;
   }, sel);
   check(`${what}: targets 44 px`, bad.length === 0, bad.join(", "));
+}
+
+/** The ids of cameras the map's tiles hold around the position (the plan stands them where
+ * the tiles say): the first six, once the map has drawn them. */
+async function tileIds(page) {
+  await page.waitForFunction(
+    () =>
+      window.__map?.getZoom() >= 15 &&
+      window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" }).length >= 6,
+    null,
+    { timeout: 30000 },
+  );
+  return page.evaluate(() =>
+    [
+      ...new Set(
+        window.__map
+          .querySourceFeatures("detail", { sourceLayer: "cameras" })
+          .map((f) => String(f.properties.id)),
+      ),
+    ]
+      .sort()
+      .slice(0, 6),
+  );
 }
 
 const server = given ? null : spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
@@ -681,6 +728,296 @@ try {
     );
     await axe(page, "the account's lists", "[data-go='compte.page'] .dc.r");
     await sizes(page, "the account's lists", "[data-go='compte.page'] .dc.r");
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The commune « in 3D » (G-Compte's middle column): the plan, its pins, the switcher, the
+    // rotation. The tiles' cameras stand for the account's (the inventory has no position).
+    const { context, page, errors } = await visit("?compte#16/48.8977/2.2377", {
+      geo: true,
+      ids: tileIds,
+    });
+    await page.waitForSelector(hook("compte.plan-view"), { timeout: 30000 });
+    await settle(page, 800);
+    const plan = () =>
+      page.evaluate(() => {
+        const v = document.querySelector("[data-go='compte.plan-view']");
+        const cs = getComputedStyle(document.querySelector("[data-go='compte.plan-scene']"));
+        return {
+          role: v.getAttribute("role"),
+          label: v.getAttribute("aria-label"),
+          name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
+          live: document.querySelector("[data-go='compte.plan-name']")?.getAttribute("aria-live"),
+          dashes: [...document.querySelectorAll("[data-go='compte.plan-dash']")].map((i) =>
+            i.classList.contains("on"),
+          ),
+          pins: [...document.querySelectorAll("[data-go='compte.plan-pin']")].map((a) => ({
+            mark: a.dataset.mark,
+            label: a.getAttribute("title"),
+            hidden: a.getAttribute("aria-hidden"),
+            cam: a.dataset.cam,
+            sticker: Boolean(a.querySelector("svg[data-go^='sticker.']")),
+          })),
+          todo: [...document.querySelectorAll("[data-go='compte.plan-todo']")].map((a) =>
+            a.getAttribute("title"),
+          ),
+          outline: document.querySelector("[data-go='compte.plan-outline']")?.getAttribute("d"),
+          kind: document.querySelector("[data-go='compte.plan-outline']")?.dataset.outline,
+          name2: cs.animationName,
+          state: cs.animationPlayState,
+          rot: document.querySelector("[data-go='compte.plan-rot']")?.getAttribute("aria-pressed"),
+          rotOff: document.querySelector("[data-go='compte.plan-rot']")?.disabled,
+        };
+      });
+    let v = await plan();
+    check(
+      "the plan: an image named with the commune's name, the board's sentence",
+      v.role === "img" &&
+        /^Vue 3D de Courbevoie/.test(v.label ?? "") &&
+        /Les listes disent la même chose\.$/.test(v.label ?? ""),
+      `${v.role} ${v.label}`,
+    );
+    check(
+      "the commune first is the one with the most cameras; the switcher names it, one dash a commune, the name is a live region",
+      v.name === "Courbevoie" &&
+        JSON.stringify(v.dashes) === JSON.stringify([true, false, false]) &&
+        v.live === "polite",
+      `${v.name} ${JSON.stringify(v.dashes)} ${v.live}`,
+    );
+    check(
+      "its cameras' pins: three, numbered as the list (1, 2, 3), each named (a tooltip), a sticker, out of the reader's tree (the lists are its links: no interactive control inside the image)",
+      JSON.stringify(v.pins.map((p) => p.mark)) === JSON.stringify(["1", "2", "3"]) &&
+        v.pins.every((p) => /^Votre caméra n° \d$/.test(p.label) && p.hidden === "true" && p.cam) &&
+        v.pins.every((p) => p.sticker),
+      JSON.stringify(v.pins),
+    );
+    check(
+      "the outline: a closed path (the tiles' polygon or the bounds' frame)",
+      /^M[-\d.,L]+Z/.test(v.outline ?? "") && (v.kind === "tiles" || v.kind === "frame"),
+      `${v.kind} ${(v.outline ?? "").slice(0, 60)}`,
+    );
+    const order = await page.evaluate(() => ({
+      seen: window.__seen,
+      areas: performance
+        .getEntriesByType("resource")
+        .filter((e) => /\/tiles\/areas\.json/.test(e.name))
+        .map((e) => e.startTime),
+    }));
+    check(
+      "the plan comes after the lists, and the index of areas after the lists too (never at the page's opening)",
+      order.seen.lists !== undefined &&
+        order.seen.plan > order.seen.lists &&
+        (order.areas.length === 0 || order.areas[0] > order.seen.lists),
+      JSON.stringify(order),
+    );
+    // Reduced motion: nothing turns, the button says so and cannot be pressed.
+    check(
+      "asked for less motion: no animation, the rotation's button off and said so",
+      v.name2 === "none" && v.rotOff === true && v.rot === "false",
+      `${v.name2} ${v.rotOff} ${v.rot}`,
+    );
+    // The switcher.
+    await press(page.locator(hook("compte.plan-next")));
+    await settle(page, 300);
+    v = await plan();
+    check(
+      "« › »: the next commune, its name, its dash, its pins (two), the sentence rebuilt",
+      v.name === "Asnières-sur-Seine" &&
+        JSON.stringify(v.dashes) === JSON.stringify([false, true, false]) &&
+        JSON.stringify(v.pins.map((p) => p.mark)) === JSON.stringify(["4", "5"]) &&
+        /^Vue 3D de Asnières-sur-Seine/.test(v.label),
+      `${v.name} ${JSON.stringify(v.dashes)} ${JSON.stringify(v.pins.map((p) => p.mark))}`,
+    );
+    await press(page.locator(hook("compte.plan-prev")));
+    await press(page.locator(hook("compte.plan-prev")));
+    await settle(page, 300);
+    v = await plan();
+    check(
+      "« ‹ » twice from the second: the last commune (it wraps), one pin",
+      v.name === "Neuilly-sur-Seine" && v.pins.length === 1,
+      `${v.name} ${v.pins.length}`,
+    );
+    check(
+      "the buttons are named, 44 px",
+      await page.evaluate(() =>
+        [...document.querySelectorAll("[data-go='compte.plan-switch'] button")].every(
+          (b) => b.getAttribute("aria-label") && b.getBoundingClientRect().height >= 44 - 0.5,
+        ),
+      ),
+    );
+    // What is to do nearby, lettered, once the position is known.
+    await press(page.locator(hook("compte.near-ask")));
+    await page.waitForSelector(hook("compte.near-row"), { timeout: 20000 }).catch(() => {});
+    await press(page.locator(hook("compte.plan-prev")));
+    await press(page.locator(hook("compte.plan-prev")));
+    await settle(page, 400);
+    const rows = await page.evaluate(
+      () => [...document.querySelectorAll("[data-go='compte.near-row']")].length,
+    );
+    v = await plan();
+    check(
+      "what is to do nearby: its pins lettered A, B… as the list, inside the commune drawn",
+      rows > 0 &&
+        v.name === "Courbevoie" &&
+        v.todo.length > 0 &&
+        v.todo.length <= rows &&
+        v.todo.every((l, i) => l === `À faire, ${String.fromCharCode(65 + i)}`),
+      `${rows} ${JSON.stringify(v.todo)}`,
+    );
+    await axe(page, "the plan", "[data-go='compte.page'] .mp");
+    await sizes(page, "the plan", "[data-go='compte.page'] .mp");
+    if (device === "phone") {
+      const o = await page.evaluate(() => ({
+        sw: document.documentElement.scrollWidth,
+        w: window.innerWidth,
+        mp: document.querySelector("[data-go='compte.plan']").parentElement.getBoundingClientRect(),
+      }));
+      check(
+        "on a phone: no horizontal overflow, the block as wide as the screen and 420 px high",
+        o.sw <= o.w && Math.round(o.mp.width) === o.w && Math.round(o.mp.height) === 420,
+        JSON.stringify(o),
+      );
+    }
+    // A tap on a pin opens its camera's sheet (for a pointer: the lists are the keyboard's).
+    await press(page.locator(hook("compte.plan-pin")).first());
+    await settle(page, 600);
+    check(
+      "a pin opens its camera's sheet",
+      /[?&]cam=/.test(await search(page)),
+      await search(page),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The outline from the map's own admin tiles, when the map under the page is at a zoom
+    // that holds them (the map is never moved): the commune's polygon, not the bounds' frame.
+    const { context, page, errors } = await visit("?compte#12/48.8977/2.2377");
+    await page.waitForSelector(hook("compte.plan-view"), { timeout: 30000 });
+    const kind = () =>
+      page.evaluate(() => {
+        const o = document.querySelector("[data-go='compte.plan-outline']");
+        return [o?.dataset.outline, o?.getAttribute("d")?.length ?? 0];
+      });
+    await page
+      .waitForFunction(
+        () =>
+          document.querySelector("[data-go='compte.plan-outline']")?.dataset.outline === "tiles",
+        null,
+        { timeout: 15000 },
+      )
+      .catch(() => {});
+    const [k, len] = await kind();
+    check(
+      "the map at the commune's zoom: the outline is the admin tiles' polygon (more than a frame's four points)",
+      k === "tiles" && len > 60,
+      `${k} ${len}`,
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The rotation (motion allowed): it turns, the pins stand against it, the button, the
+    // tab hidden, the plan off screen on a phone.
+    const { context, page, errors } = await visit("?compte#16/48.8977/2.2377", {
+      motion: true,
+      ids: tileIds,
+    });
+    await page.waitForSelector(hook("compte.plan-view"), { timeout: 30000 });
+    await settle(page, 600);
+    const turn = () =>
+      page.evaluate(() => {
+        const pl = document.querySelector("[data-go='compte.plan-plane']");
+        const sc = document.querySelector("[data-go='compte.plan-scene']");
+        const pb = document.querySelector("[data-go='compte.plan-pin']")?.closest(".pin");
+        const rot = document.querySelector("[data-go='compte.plan-rot']");
+        return {
+          pl: getComputedStyle(pl).transform,
+          pb: pb ? getComputedStyle(pb).transform : "",
+          state: getComputedStyle(sc).animationPlayState,
+          pressed: rot.getAttribute("aria-pressed"),
+          off: rot.disabled,
+          label: document.querySelector("[data-go='compte.plan-view']").getAttribute("aria-label"),
+        };
+      });
+    if (device === "phone") {
+      // Below the first screen of the page the plan does not run (nobody sees it); brought into view it does.
+      const first = await turn();
+      check(
+        "on a phone, the plan below the fold does not run",
+        first.state === "paused",
+        first.state,
+      );
+      await page.evaluate(() =>
+        document
+          .querySelector("[data-go='compte.plan-view']")
+          .scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await settle(page, 500);
+    }
+    const a = await turn();
+    await settle(page, 700);
+    const b = await turn();
+    check(
+      "it turns by itself: the plane's and the pins' transforms move, the button pressed",
+      a.state === "running" &&
+        a.pl !== b.pl &&
+        a.pb !== b.pb &&
+        a.pressed === "true" &&
+        !a.off &&
+        /qui tourne seule/.test(a.label),
+      JSON.stringify({ a, b }).slice(0, 400),
+    );
+    await press(page.locator(hook("compte.plan-rot")));
+    await settle(page, 200);
+    const c = await turn();
+    await settle(page, 600);
+    const d = await turn();
+    check(
+      "« tourne seule » off: paused, still, the button not pressed, the sentence no longer says it turns",
+      c.pressed === "false" &&
+        c.state === "paused" &&
+        c.pl === d.pl &&
+        !/qui tourne seule/.test(c.label),
+      JSON.stringify({ c, d }).slice(0, 400),
+    );
+    await press(page.locator(hook("compte.plan-rot")));
+    await settle(page, 700);
+    const e = await turn();
+    check("« tourne seule » on again: it turns", e.pressed === "true" && e.state === "running");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle(page, 300);
+    const f = await turn();
+    check("the tab hidden: paused", f.state === "paused", f.state);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle(page, 300);
+    check("the tab shown again: it turns", (await turn()).state === "running");
+    if (device === "phone") {
+      const off = await page.evaluate(async () => {
+        const v3 = document.querySelector("[data-go='compte.plan-view']");
+        for (let el = v3.parentElement; el; el = el.parentElement) el.scrollTop = 0;
+        window.scrollTo(0, 0);
+        await new Promise((r) => setTimeout(r, 600));
+        const r = v3.getBoundingClientRect();
+        return {
+          off: r.bottom <= 0 || r.top >= innerHeight,
+          state: getComputedStyle(document.querySelector("[data-go='compte.plan-scene']"))
+            .animationPlayState,
+        };
+      });
+      check(
+        "on a phone, the plan scrolled off screen: no animation runs",
+        off.off && off.state === "paused",
+        JSON.stringify(off),
+      );
+    }
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }
