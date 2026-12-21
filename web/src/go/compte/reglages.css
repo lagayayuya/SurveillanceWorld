@@ -93,6 +93,11 @@
   min-height: 0;
   padding: 8px 0 10px;
 }
+:where(.go) .go-compte .rgl > li.ln p a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 :where(.go) .go-compte .rgl > li.ln p,
 :where(.go) .go-compte .rgl .fm .wn,
 :where(.go) .go-compte .rgl .fm .er {
@@ -149,6 +154,12 @@
   .go .go-compte .rgl .fm .nmf {
     flex: 1 1 100%;
     width: auto;
+  }
+  .go .go-compte .rgl > li.ln p a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-inline-start: 0.25em;
   }
   .go .go-compte .rgl .bk,
   .go .go-compte .rgl .seg button {

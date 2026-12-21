@@ -39,32 +39,44 @@ export function changesetLink(url: string, n: number): HTMLAnchorElement {
   return a;
 }
 
-/** What became of `item` on OSM, as text and, once published, the changeset's link (`url`
- * the write server's address). */
-export function stateParts(item: SyncItem, url: string | null): (string | Node)[] {
+/** What became of `item` on OSM in words, and its changeset when it is published there (the
+ * link is the caller's: a node on the camera sheet, a line's anchor in « réglages »). */
+export function stateWords(item: SyncItem): { words: string; changeset: number | null } {
   switch (item.state) {
     case "waiting":
-      return [waiting(item.status)];
+      return { words: waiting(item.status), changeset: null };
     case "gone":
-      if (item.changeset !== null && url)
-        return [`${t("sync.state.gone")} · `, changesetLink(url, item.changeset)];
-      return [item.changeset === null ? t("sync.state.gone_same") : t("sync.state.gone")];
+      return item.changeset === null
+        ? { words: t("sync.state.gone_same"), changeset: null }
+        : { words: t("sync.state.gone"), changeset: item.changeset };
     case "conflict":
-      return [t("sync.state.conflict", { reason: reasonText(item.reason) })];
+      return {
+        words: t("sync.state.conflict", { reason: reasonText(item.reason) }),
+        changeset: null,
+      };
     case "kept_rule":
       // A rule keeps it here whatever the review says (« Multi-boules » without its number).
-      return [
-        t("sync.state.kept_rule", {
+      return {
+        words: t("sync.state.kept_rule", {
           reason: t(
             item.reason && has(`sync.kept.${item.reason}`)
               ? `sync.kept.${item.reason}`
               : "sync.kept.other",
           ),
         }),
-      ];
+        changeset: null,
+      };
     default:
-      return [t(`sync.state.${item.state}`)];
+      return { words: t(`sync.state.${item.state}`), changeset: null };
   }
+}
+
+/** What became of `item` on OSM, as text and, once published, the changeset's link (`url`
+ * the write server's address). */
+export function stateParts(item: SyncItem, url: string | null): (string | Node)[] {
+  const { words, changeset } = stateWords(item);
+  if (changeset !== null && url) return [`${words} · `, changesetLink(url, changeset)];
+  return [words];
 }
 
 /** « Dôme · Ville de Courbevoie · Rue de Bezons, Courbevoie »: the punk sheet's title for

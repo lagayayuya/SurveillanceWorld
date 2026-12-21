@@ -6484,5 +6484,7 @@
   "go.modifier.map.field.busy": "Trop de calculs à la suite : bougez la cible dans un instant.",
   "go.modifier.map.field.slow": "Le champ tarde à venir, l'envoi reste possible.",
   "go.modifier.map.field.blocked": "Un mur cache tout dans cette direction : aucun champ.",
-  "go.modifier.map.field.inside": "La caméra est dans un bâtiment : aucun champ."
+  "go.modifier.map.field.inside": "La caméra est dans un bâtiment : aucun champ.",
+  "go.reglages.sent_title": "Vos envois vers OSM :",
+  "go.reglages.new_window": "(nouvelle fenêtre)"
 }

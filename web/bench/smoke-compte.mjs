@@ -1111,7 +1111,9 @@ try {
       (await raw("reglages.publish")) === "activer" &&
         /^non/.test(await page.locator("#go-rg-pub").textContent()) &&
         /Serveur de test/.test(await text("reglages.publish-state-dev")) &&
-        (await page.locator(hook("reglages.publish-form")).count()) === 0,
+        (await page.locator(hook("reglages.publish-form")).count()) === 0 &&
+        (await page.locator(hook("reglages.sent")).count()) === 0 &&
+        (await page.locator(hook("reglages.sent-title")).count()) === 0,
     );
     await press(page.locator(hook("reglages.publish")));
     await page.waitForSelector(hook("reglages.publish-form"));
@@ -1221,6 +1223,72 @@ try {
       api.posted.some((x) => /^sync \{"on":true,"then"/.test(x)),
       String(api.posted.at(-1)),
     );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « réglages »: what was sent to OpenStreetMap, one line a camera under the publication
+    // row (the API's history: published with its changeset, waiting, in conflict).
+    const camera = (kind) => ({
+      add: false,
+      built: true,
+      kind,
+      operator: null,
+      operator_class: null,
+      street: "Rue du Banc",
+      commune: "Courbevoie",
+    });
+    const item = (n, state, extra = {}) => ({
+      uuid: `s${n}`,
+      camera: `n${n}`,
+      label: camera("dome"),
+      kind: "verify",
+      status: "applied",
+      state,
+      changeset: null,
+      reason: null,
+      month: "2026-10",
+      ...extra,
+    });
+    const { context, page, errors } = await visit("?compte=reglages", {
+      config: CONFIG,
+      sync: {
+        ...SYNC,
+        on: true,
+        since: "2026-10",
+        url: "https://osm.invalid",
+        history: [
+          item(1, "gone", { changeset: 12345 }),
+          item(2, "waiting", { status: "pending" }),
+          item(3, "conflict", { reason: "osm_tags" }),
+        ],
+      },
+    });
+    await page.waitForSelector(hook("reglages.sent"), { timeout: 20000 });
+    // innerText breaks a line around a flex link (the phone's 44 px target): read the words.
+    const rows = (await page.locator(hook("reglages.sent")).allInnerTexts()).map((r) =>
+      r.replace(/\s+/g, " ").trim(),
+    );
+    const link = page.locator(hook("reglages.sent-link"));
+    check(
+      "what was sent to OSM: a line a camera under the publication row, its state in words, the changeset's link on the published one only",
+      rows.length === 3 &&
+        /^Dôme · Rue du Banc, Courbevoie · publiée · ?changeset n° 12345/.test(rows[0]) &&
+        /partira après relecture$/.test(rows[1]) &&
+        /^Dôme · Rue du Banc, Courbevoie · conflit : la caméra a changé sur OSM/.test(rows[2]) &&
+        (await link.count()) === 1 &&
+        (await link.getAttribute("href")) === "https://osm.invalid/changeset/12345" &&
+        (await link.getAttribute("target")) === "_blank" &&
+        /Vos envois vers OSM/.test(await page.locator(hook("reglages.sent-title")).innerText()),
+      JSON.stringify(rows),
+    );
+    check(
+      "what was sent to OSM: months only, never a day or an hour",
+      rows.every((r) => !/\d{4}-\d{2}-\d{2}|\d{1,2}[h:]\d{2}/.test(r)),
+      JSON.stringify(rows),
+    );
+    await axe(page, "« réglages », what was sent", "[data-go='compte.reglages-dialog']");
+    await sizes(page, "« réglages », what was sent", "[data-go='compte.reglages-dialog']");
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }

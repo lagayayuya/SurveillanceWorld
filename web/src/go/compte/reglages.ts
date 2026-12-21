@@ -8,8 +8,17 @@
 // POST /api/osm/sync: the consent, its start with the password asked again, its stop and the
 // states OSM leaves it in; nothing of it when /api/config or the API does not offer it).
 
-import { readSync, type Sync, startLink, startSync, stopSync, unlink } from "../../account/osm";
+import {
+  readSync,
+  type Sync,
+  type SyncItem,
+  startLink,
+  startSync,
+  stopSync,
+  unlink,
+} from "../../account/osm";
 import { loadSession, logout, type Me } from "../../account/session";
+import { cameraName, stateWords } from "../../account/syncline";
 import { loadConfig, siteConfig } from "../../config";
 import { t } from "../../i18n";
 import { ApiError } from "../../participate/api";
@@ -44,6 +53,27 @@ export function deleteError(status: number, code: string | null, byName: boolean
   if (status === 409 && code === "last_admin") return "board.delete.last_admin";
   if (status === 409) return "board.delete.test";
   return "board.delete.failed";
+}
+
+/** One camera sent to OpenStreetMap (or waiting to be): its name, what became of it there in
+ * words, and once published its changeset's link on the write server `url` (none without it). */
+function sentRows(history: SyncItem[], url: string | null) {
+  return history.map((item) => {
+    const { words, changeset } = stateWords(item);
+    const link =
+      changeset !== null && url
+        ? {
+            href: `${url}/changeset/${changeset}`,
+            text: t("sync.changeset", { n: String(changeset) }),
+          }
+        : null;
+    return {
+      uuid: item.uuid,
+      name: cameraName(item.label),
+      state: link ? `${words} · ` : words,
+      link,
+    };
+  });
 }
 
 /** What leaves, in rules/publish.yaml's order: go.reglages.publish_leaves.*. */
@@ -439,6 +469,8 @@ class Reglages extends View<Props, State> {
         pubCancel: t("go.reglages.publish_cancel"),
         pubStopWarn: t("go.reglages.publish_stop_warn"),
         pubStay: t("go.reglages.publish_stay"),
+        sentTitle: t("go.reglages.sent_title"),
+        newWindow: t("go.reglages.new_window"),
         data: t("go.reglages.data"),
         export: t("go.reglages.export"),
         session: t("go.reglages.session"),
@@ -606,6 +638,7 @@ class Reglages extends View<Props, State> {
       again: blocked ? () => open("enable") : null,
       openAgain: String(s.pubOpen === "enable"),
       states,
+      sent: sync.history.length ? sentRows(sync.history, sync.url) : null,
       enable: s.pubOpen === "enable",
       stop: s.pubOpen === "stop",
       leaves: LEAVES.map((k) => ({ text: t(`go.reglages.publish_leaves.${k}`) })),
