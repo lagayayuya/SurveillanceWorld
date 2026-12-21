@@ -730,7 +730,10 @@ try {
   fs = await focusState();
   check(
     "Escape leaves focus mode",
-    !(await page.locator("[data-go='fiche']").isVisible()) && !fs.dim && !fs.body && fs.fan.includes("-1"),
+    !(await page.locator("[data-go='fiche']").isVisible()) &&
+      !fs.dim &&
+      !fs.body &&
+      fs.fan.includes("-1"),
     fs.fan,
   );
   await clickFocusCam();
