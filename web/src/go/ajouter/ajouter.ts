@@ -7,7 +7,7 @@
 // map's container through participate/overlay.ts. Test hooks: data-go="ajouter.*".
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
-import { KINDS, type Kind } from "../../icons.ts";
+import type { Kind } from "../../icons.ts";
 import { isNetworkError } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
@@ -32,7 +32,7 @@ import "../fiche/fiche.css";
 import "../modifier/ligne.css";
 import "./ajouter.css";
 import template from "./ajouter.html?raw";
-import { type Dialog, type NameChoice, openNames } from "./noms.ts";
+import { type Dialog, kindOf, type NameChoice, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
 
 /** Where an add's duplicate check looks when the build gives no radius (rules/participation.yaml
@@ -55,9 +55,6 @@ export type Near = {
   name: string;
   sub: string;
 };
-
-const kindOf = (k: unknown): Kind =>
-  (KINDS as readonly string[]).includes(String(k)) ? (String(k) as Kind) : "unknown";
 
 /** The cameras within `m` metres of `at`, nearest first: the tiles' and the living layer's
  * (an add published since the build), once each. */
@@ -394,7 +391,11 @@ export class Add {
         (id) => this.ctx.href({ cam: id }),
       );
       this.refresh();
-      this.root.querySelector<HTMLElement>("[data-go='ajouter.near-other']")?.focus();
+      // After the map mode's own close has given the focus back to what it came from.
+      setTimeout(() => {
+        if (this.alive && this.step === "near")
+          this.root.querySelector<HTMLElement>("[data-go='ajouter.near-other']")?.focus();
+      }, 0);
       return;
     }
     this.other();

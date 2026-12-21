@@ -6522,5 +6522,10 @@
   "go.ajouter.foot.points": "+{n}",
   "go.ajouter.foot.abandon": "abandonner",
   "go.ajouter.foot.send": "envoyer",
-  "go.ajouter.send.closed": "Les contributions sont fermées pour l’instant."
+  "go.ajouter.send.closed": "Les contributions sont fermées pour l’instant.",
+  "go.ajouter.name.verdict.held": "Ce nom est retenu : l’équipe le regarde avant qu’il s’affiche.",
+  "go.ajouter.name.verdict.refused": "Ce nom est refusé.",
+  "go.ajouter.name.verdict.rights": "Renommer n’est pas permis pour l’instant sur cette caméra.",
+  "go.ajouter.name.verdict.offline": "Hors ligne : le nom n’est pas parti.",
+  "go.ajouter.name.verdict.error": "Le nom n’est pas parti : réessayez dans un instant."
 }

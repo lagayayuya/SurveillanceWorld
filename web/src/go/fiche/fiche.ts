@@ -83,6 +83,10 @@ export type FicheSheet = {
   /** Replace the panel's foot (« n modifications +points · abandonner · envoyer »); null puts
    * « toujours là ? » back. */
   setFoot(el: HTMLElement | null): void;
+  /** The camera's name as the sheet shows it, its kind, the street it stands in. */
+  name(): string;
+  kind(): string;
+  street(): string | null;
   /** The API's answer once in (the lines' values and statuses, the points, the rights). */
   answer(): CameraAnswer | null;
   /** The feature the map gave (the tiles' properties, or the living layer's). */
@@ -103,6 +107,13 @@ let open: FicheSheet | null = null;
  * through main.ts). Returns false to let the old editor open. */
 export function setLineEditor(editor: LineEditor | null): void {
   lineEditor = editor;
+}
+type NameEditor = (sheet: FicheSheet) => void;
+let nameEditor: NameEditor | null = null;
+/** The renaming's lot (go/ajouter/renommer.ts): what the name's pencil opens. The pencil shows
+ * only once it is set and the API's rights allow a rename. */
+export function setNameEditor(editor: NameEditor | null): void {
+  nameEditor = editor;
 }
 /** The camera's sheet open now, if any. */
 export const currentSheet = (): FicheSheet | null => open;
@@ -277,6 +288,13 @@ class FicheView extends View<Props, State> {
       // « 4 / 6 relevés » while a line is being answered (G-Modifier): the dashed ones count.
       n: n + pendingN,
       name,
+      // « renommer »: the name's pencil, only when the API's rights allow it (rights.rename).
+      canRename: nameEditor !== null && s.answer?.rights?.rename?.allowed === true,
+      rename: (e: Event) => {
+        e.preventDefault();
+        const sheet = open;
+        if (sheet && nameEditor) nameEditor(sheet);
+      },
       rar,
       renamed: renamed
         ? {
@@ -334,6 +352,7 @@ class FicheView extends View<Props, State> {
       },
       t: {
         of6: t("go.fiche.of6"),
+        renameAria: t("go.ajouter.name.rename_aria", { name }),
         tabs: t("go.fiche.tabs"),
         tabMain: t("go.fiche.tab_main"),
         tabHistory: t("go.fiche.tab_history"),
@@ -630,6 +649,9 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       footEl = el;
       showFoot();
     },
+    name: () => view.name(),
+    kind: () => view.kind(),
+    street: () => view.state.street,
     answer: () => view.state.answer,
     props: () => view.state.props,
     at: () => view.state.at,

@@ -7,7 +7,7 @@
 <p class="gnum" data-go="fiche.count"><b>{{n}}</b> {{t.of6}}</p>
 </div>
 <sc-if value="{{renamed}}"><p class="rn9" data-go="fiche.renamed"><s>{{renamed.prior}}</s><span>{{renamed.text}}</span></p></sc-if>
-<h2 class="gname" data-go="fiche.name">{{name}}</h2>
+<h2 class="gname" data-go="fiche.name">{{name}}<sc-if value="{{canRename}}"><a class="gnp" href="#" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="fiche.rename"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z"></path></svg></a></sc-if></h2>
 <p class="grr" aria-label="{{rar.label}}" data-go="fiche.rarity"><span class="rr" aria-hidden="true"><sc-for list="{{rar.diamonds}}" as="d"><i class="{{d.cls}}"></i></sc-for></span><span class="{{rar.wordCls}}">{{rar.word}}</span><span class="m">{{rar.mult}}</span></p>
 <div class="gtab" role="tablist" aria-label="{{t.tabs}}">
 <button type="button" role="tab" id="{{ids.tab1}}" aria-controls="{{ids.body}}" aria-selected="{{onMain}}" class="{{mainCls}}" onclick="{{pickMain}}" data-go="fiche.tab-main">{{t.tabMain}}</button>

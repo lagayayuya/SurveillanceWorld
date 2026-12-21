@@ -86,7 +86,7 @@ const answer = (id, extra = {}) => ({
 
 let browser;
 /** A page on the app, the API mocked; `added`: what the sheet of an added camera answers. */
-async function visit(url, { camera = null, contribution = null } = {}) {
+async function visit(url, { extra = {}, contribution = null } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
@@ -110,8 +110,7 @@ async function visit(url, { camera = null, contribution = null } = {}) {
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/camera") {
       const id = u.searchParams.get("camera");
-      if (camera) return camera(id, posts);
-      return json(200, answer(id));
+      return json(200, answer(id, extra));
     }
     if (u.pathname === "/api/modify/preview") {
       const b = r.request().postDataJSON();
@@ -170,6 +169,10 @@ const text = async (page, selector) =>
 const dashed = (page) => page.locator(`${hook("ajouter.gauge")} path.pd`).count();
 const state = (page) =>
   page.evaluate(() => ({ q: location.search, sheet: document.body.dataset.sheet }));
+
+/** The add is over: the shell no longer says « adding ». */
+const addEnded = (page) =>
+  page.evaluate(() => !document.querySelector("#go")?.hasAttribute("data-adding"));
 
 /** « + ajouter » on the map at a place: the button ready, tapped, the place step open. */
 async function startAdd(page, at) {
@@ -415,6 +418,236 @@ try {
     const centre = await page.evaluate(() => window.__map.getCenter().toArray());
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     void centre;
+    await context.close();
+  }
+  // --- a camera near: « déjà sur la carte ? » -------------------------------------------------------
+  {
+    const { context, page, posts } = await visit(`${APP}?load=2`);
+    await startAdd(page, [CAM_AT[1], CAM_AT[0]]);
+    await page.waitForFunction(
+      () => window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" }).length > 0,
+      null,
+      { timeout: 30000 },
+    );
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 });
+    check(
+      "« valider » next to a camera: « déjà sur la carte ? », its row and its mark on the map",
+      (await page.locator(hook("ajouter.near-camera")).count()) >= 1 &&
+        (await page.locator(hook("ajouter.near-mark")).count()) >= 1 &&
+        (await page.locator(hook("ajouter.near-camera")).first().getAttribute("data-camera")) ===
+          CAM,
+      await page
+        .locator(hook("ajouter.near-camera"))
+        .evaluateAll((l) => l.map((a) => a.dataset.camera).join()),
+    );
+    check(
+      "the dialog is named, the radius drawn over the map, in its container",
+      (await page.getAttribute(hook("ajouter.near"), "aria-label")) === "Déjà sur la carte ?" &&
+        (await page.locator(`.maplibregl-map ${hook("ajouter.near-layer")} circle`).count()) === 1,
+    );
+    await shot(page, "4-near");
+    await phoneChecks(page, "déjà sur la carte ?");
+    await axe(page, "déjà sur la carte ?");
+    check(
+      "the focus on « non, une autre → »",
+      await page.evaluate(() => document.activeElement?.dataset.go === "ajouter.near-other"),
+    );
+    // A pick opens its sheet and sends nothing.
+    await tap(page, `${hook("ajouter.near-camera")}[data-camera='${CAM}']`);
+    await page.waitForFunction((c) => new URLSearchParams(location.search).get("cam") === c, CAM, {
+      timeout: 10000,
+    });
+    check(
+      "a row opens its camera's sheet and posts nothing",
+      (await page.locator(hook("ajouter.near")).count()) === 0 &&
+        posts.filter((p) => p.path === "/api/contributions").length === 0 &&
+        (await addEnded(page)),
+    );
+    // « non, une autre → » goes on; « abandonner » posts nothing and leaves.
+    await page.goBack();
+    await page.waitForSelector(hook("ajouter.place"), { timeout: 5000 }).catch(() => {});
+    await context.close();
+  }
+  {
+    const { context, page, errors, posts } = await visit(`${APP}?load=3`);
+    await startAdd(page, [CAM_AT[1], CAM_AT[0]]);
+    await page.waitForFunction(
+      () => window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" }).length > 0,
+      null,
+      { timeout: 30000 },
+    );
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 });
+    await tap(page, hook("ajouter.near-other"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 5000 });
+    check(
+      "« non, une autre → » goes on to what is seen, the pin kept on the map",
+      (await page.locator(hook("ajouter.near")).count()) === 0 &&
+        (await page.locator(`${hook("modifier.pin")}`).count()) === 1 &&
+        (await page.locator(`.maplibregl-map ${hook("ajouter.near-layer")}`).count()) === 0,
+    );
+    // The direction on the map from the line, then « abandonner ».
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "dome"));
+    await tap(page, pencil("direction"));
+    await page.waitForSelector(`${hook("modifier.line")}[data-line='direction']`, {
+      timeout: 5000,
+    });
+    await shot(page, "5-direction");
+    await phoneChecks(page, "the direction on the map");
+    await page.keyboard.press("Escape");
+    await settle(page);
+    await tap(page, hook("ajouter.abandon"));
+    await page.waitForFunction(() => !location.search.includes("ajouter"), null, { timeout: 5000 });
+    check(
+      "« abandonner »: back to the map, nothing posted, the add's button back",
+      posts.filter((p) => p.path === "/api/contributions").length === 0 &&
+        (await page.locator("#fab-add").isVisible()) &&
+        (await page.locator(hook("modifier.pin")).count()) === 0,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- the other names: none chosen (the draw kept), one written ----------------------------
+  for (const way of ["draw", "written"]) {
+    const { context, page, errors, posts } = await visit(`${APP}?load=4`);
+    await startAdd(page, FREE);
+    await slide(page, 40, 20);
+    const point = await page.evaluate(() => window.__map.getCenter().toArray());
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+    if (way === "written") {
+      await tap(page, hook("noms.write"));
+      await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
+      await page.fill(hook("noms.input"), "Essai Neuf");
+      await page.press(hook("noms.input"), "Enter");
+    } else await tap(page, hook("noms.keep"));
+    await page.waitForFunction(
+      () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
+      null,
+      { timeout: 15000 },
+    );
+    await page.waitForSelector(hook("fiche"), { timeout: 10000 }).catch(() => {});
+    const add = posts.find((p) => p.body?.kind === "add")?.body;
+    const pos = add ? [add.lon, add.lat] : null;
+    const sameAs = (a, b) => Math.hypot((a[0] - b[0]) * 73000, (a[1] - b[1]) * 111320) < 0.5;
+    check(
+      way === "draw"
+        ? "the draw kept: the add carries no name, no draw (the default)"
+        : "a name written: the add carries it as `name`, no draw",
+      !!add &&
+        (way === "draw"
+          ? add.name === undefined && add.name_draw === undefined
+          : add.name === "Essai Neuf" && add.name_draw === undefined),
+      JSON.stringify(add),
+    );
+    check(
+      "the add carries the point under the pin (the map's centre when « valider » was tapped)",
+      !!pos && sameAs(pos, point),
+      `${JSON.stringify(pos)} ${JSON.stringify(point)}`,
+    );
+    check(
+      "the new camera's sheet opens on its id, the add is over (a phone's sheet hides the button by the shell's rule)",
+      (await page.locator(hook("fiche")).count()) === 1 && (await addEnded(page)),
+      "",
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- « renommer » from the camera's sheet ----------------------------------------------------
+  {
+    // Not allowed: no pencil.
+    const none = await visit(`${APP}?cam=${CAM}#19/${CAM_AT[1]}/${CAM_AT[0]}`);
+    await none.page.waitForSelector(hook("fiche.name"), { timeout: 20000 });
+    await settle(none.page);
+    check(
+      "rights say no: no « renommer » pencil",
+      (await none.page.locator(hook("fiche.rename")).count()) === 0,
+    );
+    await none.context.close();
+  }
+  {
+    const rights = { rename: { allowed: true, missing: 0, needs_change: false } };
+    let verdict = "taken";
+    const { context, page, errors, posts } = await visit(
+      `${APP}?cam=${CAM}#19/${CAM_AT[1]}/${CAM_AT[0]}`,
+      {
+        extra: { rights },
+        contribution: (body, json) => {
+          if (verdict === "link") return json(422, { error: "name_link" });
+          if (verdict === "rights") return json(403, { error: "rename_needs_change" });
+          if (verdict === "held") return json(200, { uuid: body.uuid, status: "held", new: false });
+          return json(200, { uuid: body.uuid, status: "published", new: true });
+        },
+      },
+    );
+    await page.waitForSelector(hook("fiche.rename"), { timeout: 20000 });
+    check(
+      "rights allow: the name's pencil, labelled with the name",
+      /^Renommer /.test((await page.getAttribute(hook("fiche.rename"), "aria-label")) ?? ""),
+    );
+    await shot(page, "6-sheet-rename");
+    const size = await page.locator(hook("fiche.rename")).boundingBox();
+    check(
+      "the pencil is 44 px at least on a phone, 40 on a wide screen",
+      !!size &&
+        size.width >= (device === "phone" ? 44 : 40) &&
+        size.height >= (device === "phone" ? 44 : 40),
+      JSON.stringify(size),
+    );
+    await tap(page, hook("fiche.rename"));
+    await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
+    check(
+      "« renommer »: the old name struck, a field, the rules' sentence, a counter, the button waits",
+      (await page.locator(hook("noms.prior")).count()) === 1 &&
+        /3 à 16/.test((await text(page, hook("noms.rule"))) ?? "") &&
+        (await text(page, hook("noms.count")))?.endsWith("/ 16") &&
+        (await page.getAttribute(hook("noms.submit"), "aria-disabled")) === "true",
+    );
+    await shot(page, "7-rename");
+    await phoneChecks(page, "renaming");
+    await axe(page, "renaming");
+    for (const [v, want, label] of [
+      ["link", /3 à 16 signes/, "a name the API refuses: the rules' sentence"],
+      ["rights", /pas permis/, "a rename the rights refuse: said"],
+      ["held", /retenu/, "a name held for a look: said"],
+    ]) {
+      verdict = v;
+      await page.fill(hook("noms.input"), "Essai Neuf");
+      await tap(page, hook("noms.submit"));
+      await page
+        .waitForFunction(
+          (w) =>
+            new RegExp(w).test(document.querySelector("[data-go='noms.said']")?.textContent ?? ""),
+          want.source,
+          { timeout: 5000 },
+        )
+        .catch(() => {});
+      check(
+        label,
+        want.test((await text(page, hook("noms.said"))) ?? ""),
+        String(await text(page, hook("noms.said"))),
+      );
+      check("the dialog stays open", (await page.locator(hook("noms.dialog")).count()) === 1);
+    }
+    verdict = "taken";
+    await page.fill(hook("noms.input"), "Essai Neuf");
+    await tap(page, hook("noms.submit"));
+    await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+    const body = posts.filter((p) => p.body?.kind === "name").at(-1)?.body;
+    check(
+      "taken: the name goes as a `name` contribution on the camera, the dialog closes",
+      body?.camera === CAM && body.answer === "Essai Neuf" && !!body.uuid,
+      JSON.stringify(body),
+    );
+    check(
+      "the focus goes back to the pencil",
+      await page.evaluate(() => document.activeElement?.dataset.go === "fiche.rename"),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
 } catch (e) {

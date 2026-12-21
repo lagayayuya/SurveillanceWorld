@@ -5,13 +5,17 @@
 // (go/game/names.ts checkName); what the API says of it comes back through `submit` and is
 // said in the dialog. Test hooks: data-go="noms.*".
 import { t } from "../../i18n.ts";
-import type { Kind } from "../../icons.ts";
+import { KINDS, type Kind } from "../../icons.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { checkName, normalised } from "../game/names.ts";
 import { RULES } from "../game/rules.ts";
 import { stickerSvg } from "../stickers.ts";
 import template from "./noms.html?raw";
 import "./noms.css";
+
+/** A camera's kind as a sticker's (« inconnue » for what the stickers do not draw). */
+export const kindOf = (k: unknown): Kind =>
+  (KINDS as readonly string[]).includes(String(k)) ? (String(k) as Kind) : "unknown";
 
 /** What the dialog hands back: the n-th draw kept, or a name written. */
 export type NameChoice = { draw: number } | { text: string };
