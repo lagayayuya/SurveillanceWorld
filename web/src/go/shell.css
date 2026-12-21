@@ -463,6 +463,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+    min-width: 44px;
   }
   .go-shell.go[data-crumbs] .go-panel > .go-grab {
     order: -2;

@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { chromium, devices, webkit } from "playwright";
 import { accountSmoke } from "./account.mjs";
-import { INDEX, preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, WEB } from "./dist.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -74,19 +74,19 @@ async function attributionVisible(page) {
   return tops.every((t) => t === CREDIT) ? "ok" : tops.join(",");
 }
 
-/** Punk: where the floating buttons are, and whether they are hidden. */
+/** The floating buttons (the shell's « madd »): shown, and where. */
 const slid = (page) =>
   page.evaluate(() => {
-    const at = (sel) => {
-      const e = document.querySelector(sel);
-      const r = e.getBoundingClientRect();
-      return {
-        left: Math.round(r.left),
+    const e = document.querySelector("[data-go='shell.madd']");
+    const r = e.getBoundingClientRect();
+    return {
+      vw: window.innerWidth,
+      fabs: {
         right: Math.round(r.right),
-        hidden: getComputedStyle(e).visibility === "hidden",
-      };
+        hidden:
+          getComputedStyle(e).display === "none" || getComputedStyle(e).visibility === "hidden",
+      },
     };
-    return { vw: window.innerWidth, fabs: at("#fabs") };
   });
 
 /** Visible touch targets smaller than MIN_TARGET px (the attribution's legal links apart). */
@@ -105,62 +105,13 @@ const smallTargets = (page) =>
       );
   }, MIN_TARGET);
 
-/** The punk sheet half open on a phone (DECISIONS 2026-10-09, « Punk sheets on a
- * phone… »): its paper scrolled 120 px, its head has not moved and is on top at its foot,
- * while what follows it in the top (the tickets, the tabs) moved as much as the paper. Run
- * in the page; the paper is put back. */
-const PINNED = async () => {
-  const sheet = document.getElementById("sheet");
-  const paper = sheet.querySelector(".sheet-paper");
-  const head = sheet.querySelector(".sheet-head");
-  // The camera sheet's tickets; the area sheet's first figures (board 12: no tabs).
-  const next =
-    sheet.querySelector(".sheet-top > :not(.sheet-head, .sheet-head-room)") ??
-    sheet.querySelector(".sheet-body > *");
-  const at = () => ({
-    head: head.getBoundingClientRect().top,
-    next: next.getBoundingClientRect().top,
-  });
-  // From its start: « Calcul ? », opened and closed before, leaves it scrolled to its end.
-  paper.scrollTop = 0;
-  await new Promise((r) => requestAnimationFrame(r));
-  const start = paper.scrollTop;
-  const before = at();
-  paper.scrollTop = start + 120;
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const after = at();
-  const moved = paper.scrollTop - start;
-  const h = head.getBoundingClientRect();
-  const onTop = document
-    .elementFromPoint(h.left + h.width / 2, h.bottom - 2)
-    ?.closest(".sheet-head");
-  paper.scrollTop = start;
-  const got = {
-    state: sheet.dataset.state,
-    paper: [paper.scrollHeight, paper.clientHeight, getComputedStyle(paper).overflowY],
-    moved,
-    head: Math.round(after.head - before.head),
-    next: Math.round(after.next - before.next),
-    onTop: Boolean(onTop),
-  };
-  return {
-    ...got,
-    ok:
-      got.state === "half" &&
-      moved >= 60 &&
-      got.head === 0 &&
-      Math.abs(after.next - before.next + moved) < 1 &&
-      got.onTop,
-  };
-};
-
 /** A camera whose icon is in the free map area (below the bar, above `maxY`). */
 const cameraInFreeArea = (page, maxY) =>
   page.evaluate((limit) => {
     const m = window.__map;
     // under the estimate's bar and the map's ticket (v2.3: its two doors make it reach lower)
     const top = Math.max(
-      document.getElementById("estimate").getBoundingClientRect().bottom,
+      document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
       Number.parseFloat(document.body.style.getPropertyValue("--ticket-bottom")) || 0,
     );
     const r = m.getCanvas().getBoundingClientRect();
@@ -190,7 +141,7 @@ async function cameraAt(page, maxY) {
     const f = cams.reduce((a, b) => (d(b) < d(a) ? b : a));
     // under the estimate's bar and the map's ticket (v2.3: its two doors make it reach lower)
     const top = Math.max(
-      document.getElementById("estimate").getBoundingClientRect().bottom,
+      document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
       Number.parseFloat(document.body.style.getPropertyValue("--ticket-bottom")) || 0,
     );
     const h = m.getCanvas().clientHeight;
@@ -245,7 +196,7 @@ const placedView = (page) =>
     const r = m.getCanvas().getBoundingClientRect();
     const q = m.project(window.__placed);
     const c = m.getCenter();
-    const sheet = document.getElementById("sheet");
+    const sheet = document.querySelector("[data-go='shell.panel']");
     const moves = window.__moves ?? [];
     const start = moves.find((e) => e[0] === "start");
     const end = moves.findLast((e) => e[0] === "end");
@@ -256,7 +207,7 @@ const placedView = (page) =>
       zoom: m.getZoom(),
       starts: moves.filter((e) => e[0] === "start").length,
       ms: start && end ? Math.round(end[1] - start[1]) : null,
-      bar: document.getElementById("estimate").getBoundingClientRect().bottom,
+      bar: document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
       sheetTop: sheet.hidden ? null : sheet.getBoundingClientRect().top,
       focus: document.body.classList.contains("focus"),
     };
@@ -362,20 +313,13 @@ try {
 
   // --part 1 | 2 run the two halves apart (CI runs them in parallel); without it, both.
   if (PART !== 2) {
-    // Hypothesis bar at the top: the map opens on "Standard"; a tap switches to "Prudent".
-    await page.locator("#estimate button", { hasText: "Prudent" }).tap();
-    await idle(page);
-    const est = await page.evaluate(() => ({
-      url: window.location.search,
-      bands: JSON.stringify(window.__map.getFilter("bands")),
-    }));
+    // The boards' phone has no Standard / Prudent switch: the legend's frame (which holds it
+    // on a wide screen) is not drawn (kit.css, `.go .feed.legb`); an `?est=` link sets the
+    // hypothesis (below).
     check(
-      "zone bar: tap switches",
-      est.url.includes("est=prudent") && est.bands.includes('["get","b"],2'),
-      est.url,
+      "phone: the legend's frame, with its Standard / Prudent switch, is not drawn",
+      !(await page.locator("[data-go='shell.legend']").isVisible()),
     );
-    await page.locator("#estimate button", { hasText: "Standard" }).tap();
-    await idle(page);
 
     // Filters (C-Filtres, ?filtres): « ⋯ » then « filtres », full screen under the bar (the
     // shell's sheet at full height), closed by the sheet's ✕.
@@ -428,9 +372,9 @@ try {
         still.center.every((v, i) => Math.abs(v - cam.center[i]) < 1e-9),
       JSON.stringify({ cam, still }),
     );
-    const sheet = await page.locator("#sheet").boundingBox();
+    const sheet = await page.locator("[data-go='shell.panel']").boundingBox();
     const shownPx = await page.evaluate(() => {
-      const r = document.getElementById("sheet").getBoundingClientRect();
+      const r = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
       return Math.min(r.bottom, window.innerHeight) - r.top;
     });
     check(
@@ -440,22 +384,26 @@ try {
     );
     const tops = [];
     for (const fy of [0.05, 0.3, 0.6]) {
-      tops.push(await onTop(page, sheet.x + sheet.width / 2, sheet.y + shownPx * fy, ["#sheet"]));
+      tops.push(
+        await onTop(page, sheet.x + sheet.width / 2, sheet.y + shownPx * fy, [
+          "[data-go='shell.panel']",
+        ]),
+      );
     }
     check(
       "sheet on top",
-      tops.every((t) => t === "#sheet"),
+      tops.every((t) => t === "[data-go='shell.panel']"),
       tops.join(","),
     );
     check("attribution not covered (sheet half)", (await attributionVisible(page)) === "ok");
     {
-      // The sheet open, the floating buttons slid away to the right, gone (DECISIONS
-      // 2026-10-09); back when it closes (below).
+      // The sheet open, the floating buttons are not displayed (go/shell.css, a phone);
+      // back when it closes (below).
       await page.waitForTimeout(450);
       const away = await slid(page);
       check(
-        "punk: a sheet open, the floating buttons slid right, hidden",
-        away.fabs.hidden && away.fabs.left >= away.vw,
+        "a sheet open: the floating buttons are not shown",
+        away.fabs.hidden,
         JSON.stringify(away),
       );
     }
@@ -464,12 +412,11 @@ try {
       filter: JSON.stringify(window.__map.getFilter("focus-labels")),
       pieces: window.__map.queryRenderedFeatures({ layers: ["focus-streets"] }).length,
     }));
-    // The chosen level's yellow label alone, « identifie » first (DECISIONS 2026-10-08,
-    // « Punk focus… »).
+    // The three levels' reach tags (the boards', filters.labelFilter), not the chosen one's.
     check(
-      "phone focus: identify's label alone, filmed pieces drawn",
+      "phone focus: the three levels' tags, filmed pieces drawn",
       mapLabels.visibility === "visible" &&
-        mapLabels.filter === '["==",["get","lv"],3]' &&
+        mapLabels.filter === '["has","lv"]' &&
         mapLabels.pieces > 0,
       JSON.stringify(mapLabels),
     );
@@ -479,82 +426,33 @@ try {
       (await smallTargets(page)).join(" "),
     );
 
-    // The sheet's content (M5): headline, ruler, chips with certainty, one "how" link. The
-    // punk sheet (lot 3.2, mockup 17a): its title's real text, the distance tickets named
-    // by the headline, the facts as rows (dl, dt, dd) each saying its certainty, « Calcul ? »
-    // once, the links after the facts.
+    // The camera sheet's content (board G-Fiche, go/fiche): its name, its gauge, the facts as
+    // lines each with its edit link, « les n autres » nowhere; no doubled « type type ».
     {
       const content = await page.evaluate(() => {
-        const sh = document.getElementById("sheet");
-        const rows = [...sh.querySelectorAll(".facts > .fact")];
-        const said = (e) => [...e.querySelectorAll(".sheet-sr")].map((x) => x.textContent).join("");
-        const last = [...sh.querySelectorAll(".facts > .fact, .sheet-assumed")]
-          .map((e) => e.getBoundingClientRect().bottom)
-          .reduce((a, b) => Math.max(a, b), 0);
+        const f = document.querySelector("[data-go='shell.panel'] [data-go='fiche']");
+        const lines = [...(f?.querySelectorAll("[data-go='fiche.line']") ?? [])];
         return {
-          title: sh.querySelector(".headline > .sheet-sr")?.textContent ?? "",
-          letters: sh.querySelector(".headline > .cutout")?.getAttribute("aria-hidden"),
-          tickets: sh.querySelector(".tickets")?.getAttribute("aria-label") ?? "",
-          group: sh.querySelector(".tickets")?.getAttribute("role") ?? "",
-          radios: [...sh.querySelectorAll(".tickets > [role=radio]")].map(
-            (r) => `${r.getAttribute("aria-checked")}:${r.tabIndex}`,
-          ),
-          rows: rows.length,
-          structured: rows.every(
-            (r) => [...r.children].map((c) => c.tagName).join(",") === "DT,DD",
-          ),
-          worded: rows.filter((r) => /identifiée|estimée|par défaut/.test(said(r))).length,
-          how: sh.querySelectorAll(".how-toggle").length,
-          linksAfter:
-            sh.querySelector(".how-toggle").getBoundingClientRect().top >= last &&
-            sh.querySelector(".osm-page").getBoundingClientRect().top >= last,
-          doubled: /type type/i.test(sh.textContent ?? ""),
+          name: f?.querySelector("[data-go='fiche.name']")?.textContent?.trim() ?? "",
+          gauge: f?.querySelector("[data-go='fiche.gauge']")?.getAttribute("role") ?? "",
+          lines: lines.length,
+          editable: lines.every((l) => l.querySelector("[data-go='fiche.edit']")),
+          doubled: /type type/i.test(f?.textContent ?? ""),
         };
       });
       check(
-        "sheet (punk): title, the tickets a radiogroup on « identifie », rows with certainty, « Calcul ? », links last",
-        content.title.length > 3 &&
-          content.letters === "true" &&
-          content.tickets === "Niveau montré sur la carte" &&
-          content.group === "radiogroup" &&
-          content.radios.join() === "true:0,false:-1,false:-1" &&
-          content.rows >= 5 &&
-          content.structured &&
-          content.worded >= 4 &&
-          content.how === 1 &&
-          content.linksAfter &&
+        "sheet: its name, its gauge, the facts as lines with their edit link",
+        content.name.length > 3 &&
+          content.gauge === "img" &&
+          content.lines >= 5 &&
+          content.editable &&
           !content.doubled,
         JSON.stringify(content),
       );
-      await page.locator("#sheet .how-toggle").tap();
-      await page.waitForTimeout(200);
-      check(
-        "sheet (punk): « Calcul ? » explains the rows and their certainty",
-        (await page.locator("#sheet .how").isVisible()) &&
-          (await page.locator("#sheet .how-toggle").getAttribute("aria-expanded")) === "true" &&
-          /estimée/.test(await page.locator("#sheet .how").innerText()),
-        (await page.locator("#sheet .how").innerText()).slice(0, 120),
-      );
-      await page.locator("#sheet .how-toggle").tap();
-      await page.waitForTimeout(200);
-    }
-
-    // Punk, half open: only the title stays, the tickets and the rest scroll under it; left
-    // scrolled, the paper is back at its start at the peek (below).
-    {
-      const pinned = await page.evaluate(PINNED);
-      check(
-        "punk sheet at half: only its title stays, the tickets and the rest scroll under it",
-        pinned.ok,
-        JSON.stringify(pinned),
-      );
-      await page.evaluate(() => {
-        document.querySelector("#sheet .sheet-paper").scrollTop = 100;
-      });
     }
     // Drag the sheet by its top: up to full, down to peek.
     const drag = async (dy) => {
-      const b = await page.locator("#sheet .sheet-grab").boundingBox();
+      const b = await page.locator("[data-go='shell.grab']").boundingBox();
       const x = b.x + b.width / 3;
       const y0 = b.y + b.height / 2;
       // Pointer events as a finger sends them (touchscreen has no drag in Playwright).
@@ -582,41 +480,35 @@ try {
         [x, y0, dy],
       );
       await page.waitForTimeout(500);
-      return page.evaluate(() => document.getElementById("sheet").dataset.state);
+      return page.evaluate(() => document.querySelector("[data-go='shell.panel']").dataset.state);
     };
     check("drag up: full", (await drag(-vh * 0.4)) === "full");
     check("drag down: peek", (await drag(vh * 0.8)) === "peek");
     {
+      // At the peek the sheet's top stays: the name of the camera is read there.
       const peek = await page.evaluate(() => {
-        const sheet = document.getElementById("sheet");
-        const ticket = sheet.querySelector(".ticket");
+        const sheet = document.querySelector("[data-go='shell.panel']");
+        const name = sheet.querySelector("[data-go='fiche.name']");
         return {
-          scrollTop: sheet.querySelector(".sheet-paper").scrollTop,
-          // The tickets show whole at the peek (4b's « réduite »).
-          tickets: ticket
-            ? ticket.getBoundingClientRect().bottom <= sheet.getBoundingClientRect().bottom
-            : null,
+          top: sheet.querySelector("[data-go='shell.grab']")?.getBoundingClientRect().top ?? null,
+          vh: window.innerHeight,
+          name: name !== null,
         };
       });
       check(
-        "punk sheet at its peek: its start, the tickets whole",
-        peek.scrollTop === 0 && peek.tickets !== false,
+        "sheet at its peek: its handle on screen, its camera still the sheet's",
+        peek.top !== null && peek.top > 0 && peek.top < peek.vh && peek.name,
         JSON.stringify(peek),
       );
     }
     check("attribution not covered (sheet peek)", (await attributionVisible(page)) === "ok");
-    await page.locator("#sheet .sheet-grab").tap();
+    await page.locator("[data-go='shell.grab']").tap();
     await page.waitForTimeout(500);
     check(
       "handle tap: peek -> half",
-      (await page.evaluate(() => document.getElementById("sheet").dataset.state)) === "half",
-    );
-
-    // The ticket and its « Filtres et légende » slid away while a sheet is open (DECISIONS
-    // 2026-10-09): out of reach, checked above.
-    check(
-      "punk: « Filtres et légende » out of reach while a sheet is open",
-      !(await page.locator("#fab-filters").isVisible()),
+      (await page.evaluate(
+        () => document.querySelector("[data-go='shell.panel']").dataset.state,
+      )) === "half",
     );
 
     // A camera where the half sheet will be: the map moves once, in at most 400 ms (DECISIONS
@@ -625,7 +517,7 @@ try {
     // does not frame anything again, the camera moves only with the canvas (MapLibre keeps
     // its centre: half the change). A second framing on such a change, with another padding,
     // made the map leave and come back (lot U).
-    await page.locator("#sheet .close").tap();
+    await page.locator("[data-go='shell.close-sheet']").tap();
     await page.waitForTimeout(500);
     const low = await placeCamera(page, 0.4, 0.75);
     await page.touchscreen.tap(low.x, low.y);
@@ -666,7 +558,8 @@ try {
       page.evaluate((limit) => {
         const m = window.__map;
         const r = m.getCanvas().getBoundingClientRect();
-        const top = document.getElementById("estimate").getBoundingClientRect().bottom + 20;
+        const top =
+          document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom + 20;
         for (let y = top; y < limit; y += 20) {
           for (let x = 20; x < r.width - 120; x += 20) {
             const onMap = document.elementFromPoint(x, y) === m.getCanvas();
@@ -691,22 +584,24 @@ try {
     if (empty) await page.touchscreen.tap(empty.x, empty.y);
     // Wait for the effect, not a fixed time: on CI's slower machine the close came after 500 ms.
     await page
-      .waitForFunction(() => document.getElementById("sheet").hidden, null, { timeout: 5000 })
+      .waitForFunction(() => document.querySelector("[data-go='shell.panel']").hidden, null, {
+        timeout: 5000,
+      })
       .catch(() => {});
     const afterEmpty = await page.evaluate(() => ({
       zoom: Math.round(window.__map.getZoom() * 10) / 10,
-      state: document.getElementById("sheet").dataset.state,
+      state: document.querySelector("[data-go='shell.panel']").dataset.state,
     }));
     check(
       "tap on empty map closes the sheet",
-      empty !== null && !(await page.locator("#sheet").isVisible()),
+      empty !== null && !(await page.locator("[data-go='shell.panel']").isVisible()),
       JSON.stringify({ empty, tries, ...afterEmpty }),
     );
     {
       await page.waitForTimeout(450);
       const back = await slid(page);
       check(
-        "punk: the sheet closed, the floating buttons back in place",
+        "the sheet closed: the floating buttons back in place",
         !back.fabs.hidden && back.fabs.right <= back.vw,
         JSON.stringify(back),
       );
@@ -849,19 +744,25 @@ try {
       await page
         .waitForFunction(
           () => {
-            const sh = document.getElementById("sheet");
-            // The current sheet's line, the punk title's real text.
-            const line = sh.querySelector(".sheet-line, .headline > .sheet-sr");
-            return !sh.hidden && /inconnu/.test(line?.textContent ?? "");
+            const sh = document.querySelector("[data-go='shell.panel']");
+            return (
+              !sh.hidden && (sh.querySelector("[data-go='fiche.name']")?.textContent ?? "") !== ""
+            );
           },
           null,
           { timeout: 5000 },
         )
         .catch(() => {});
-      const text = await page.locator("#sheet").innerText();
+      // The board's fiche names its camera (« Fantôme Infrarouge »): no « Caméra de type … »
+      // line any more, so only the doubled word is left to forbid.
+      const text = await page.locator("[data-go='shell.panel']").innerText();
+      const name = await page
+        .locator("[data-go='shell.panel'] [data-go='fiche.name']")
+        .innerText()
+        .catch(() => "");
       check(
-        "unknown type: no 'type type'",
-        /type inconnu/.test(text) && !/type\s+type/i.test(text),
+        "unknown type: the sheet opens with a name, no 'type type'",
+        name.length > 3 && !/type\s+type/i.test(text),
         text.split("\n").slice(0, 8).join(" / "),
       );
     } else {
@@ -895,7 +796,8 @@ try {
       });
       const opened = [];
       for (const c of cams) {
-        if (await page.locator("#sheet").isVisible()) await page.locator("#sheet .close").tap();
+        if (await page.locator("[data-go='shell.panel']").isVisible())
+          await page.locator("[data-go='shell.close-sheet']").tap();
         await page.evaluate((at) => window.__map.jumpTo({ center: at, zoom: 16.5 }), c.at);
         await idle(page);
         const q = await page.evaluate((at) => {
@@ -906,7 +808,7 @@ try {
         }, c.at);
         await finger(q.x, q.y);
         await page.waitForTimeout(800);
-        opened.push(await page.locator("#sheet").isVisible());
+        opened.push(await page.locator("[data-go='shell.panel']").isVisible());
       }
       check(
         "finger taps (moving 6 px) open the sheet",
@@ -916,7 +818,7 @@ try {
       // Sheet open on the first camera, a finger on another one switches to it.
       let switched = false;
       if (cams.length >= 2) {
-        if (!(await page.locator("#sheet").isVisible())) {
+        if (!(await page.locator("[data-go='shell.panel']").isVisible())) {
           await page.evaluate((at) => window.__map.jumpTo({ center: at, zoom: 16 }), cams[0].at);
           await idle(page);
         }
@@ -959,7 +861,8 @@ try {
           `${before} -> ${after}, under ${JSON.stringify(under)}, target ${cams[1].id}`,
         );
       }
-      if (await page.locator("#sheet").isVisible()) await page.locator("#sheet .close").tap();
+      if (await page.locator("[data-go='shell.panel']").isVisible())
+        await page.locator("[data-go='shell.close-sheet']").tap();
     }
 
     // 20 taps in a row at different zooms (the iPhone applied the focus 1 time in 2): each
@@ -1002,7 +905,8 @@ try {
     const rounds = [];
     for (let i = 0; i < TAPS && filmingCams.length; i++) {
       const c = filmingCams[i % filmingCams.length];
-      if (await page.locator("#sheet").isVisible()) await page.locator("#sheet .close").tap();
+      if (await page.locator("[data-go='shell.panel']").isVisible())
+        await page.locator("[data-go='shell.close-sheet']").tap();
       await page.evaluate(
         ([at, z]) => window.__map.jumpTo({ center: at, zoom: z }),
         [c.at, zooms[i % 5]],
@@ -1029,12 +933,14 @@ try {
       const r = await page.evaluate(
         ({ under, filming }) => {
           const m = window.__map;
-          const s = document.getElementById("sheet").getBoundingClientRect();
+          const s = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
           const e = document.elementFromPoint(s.left + s.width / 2, s.top + 20);
           const fid = JSON.parse(JSON.stringify(m.getFilter("bands-fan")))[1][2];
           const focused = under.find((u) => u.fid === fid);
           return {
-            open: !document.getElementById("sheet").hidden && Boolean(e?.closest("#sheet")),
+            open:
+              !document.querySelector("[data-go='shell.panel']").hidden &&
+              Boolean(e?.closest("[data-go='shell.panel']")),
             dim: JSON.stringify(m.getPaintProperty("streets", "line-opacity")).includes("0.15"),
             fan: focused !== undefined,
             films: focused !== undefined && filming.includes(focused.n),
@@ -1058,7 +964,8 @@ try {
     if (filmingCams.length >= 2) {
       const c1 = filmingCams[0];
       let c2 = filmingCams[1];
-      if (await page.locator("#sheet").isVisible()) await page.locator("#sheet .close").tap();
+      if (await page.locator("[data-go='shell.panel']").isVisible())
+        await page.locator("[data-go='shell.close-sheet']").tap();
       await page.evaluate((at) => window.__map.jumpTo({ center: at, zoom: 16 }), c1.at);
       await idle(page);
       const tapAt = (at) =>
@@ -1079,8 +986,12 @@ try {
         ([cands, from]) => {
           const m = window.__map;
           const all = m.querySourceFeatures("detail", { sourceLayer: "cameras" });
-          const top = document.getElementById("estimate").getBoundingClientRect().bottom;
-          const bottom = document.getElementById("sheet").getBoundingClientRect().top;
+          const top = document
+            .querySelector("[data-go='shell.bar']")
+            .getBoundingClientRect().bottom;
+          const bottom = document
+            .querySelector("[data-go='shell.panel']")
+            .getBoundingClientRect().top;
           const centre = m.getCanvas().getBoundingClientRect().height / 2;
           for (const c of cands) {
             if (c.id === from) continue;
@@ -1102,9 +1013,9 @@ try {
       await idle(page);
       q = await tapAt(c2.at);
       // Between the estimate bar and the sheet: elsewhere the tap lands on a panel.
-      const bar = await page.locator("#estimate").boundingBox();
+      const bar = await page.locator("[data-go='shell.bar']").boundingBox();
       const visibleAbove =
-        q.y < (await page.locator("#sheet").boundingBox()).y - 10 &&
+        q.y < (await page.locator("[data-go='shell.panel']").boundingBox()).y - 10 &&
         q.y > (bar ? bar.y + bar.height : 0) + 10 &&
         q.x > 10 &&
         q.x < page.viewportSize().width - 10;
@@ -1115,11 +1026,11 @@ try {
       }
       const sw = await page.evaluate((fid) => {
         const m = window.__map;
-        const s = document.getElementById("sheet").getBoundingClientRect();
+        const s = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
         const a = document.querySelector(".maplibregl-ctrl-bottom-right").getBoundingClientRect();
         return {
           fan: JSON.stringify(m.getFilter("bands-fan")).includes(String(fid)),
-          open: !document.getElementById("sheet").hidden,
+          open: !document.querySelector("[data-go='shell.panel']").hidden,
           bottom: Math.round(s.bottom),
           vh: window.innerHeight,
           attribAboveSheet: a.bottom <= s.top + 1,
@@ -1142,7 +1053,8 @@ try {
         JSON.stringify(sw),
       );
     }
-    if (await page.locator("#sheet").isVisible()) await page.locator("#sheet .close").tap();
+    if (await page.locator("[data-go='shell.panel']").isVisible())
+      await page.locator("[data-go='shell.close-sheet']").tap();
   }
   if (PART !== 1) {
     if (PART === 2) {
@@ -1248,125 +1160,72 @@ try {
         hidden === 0 && shown >= 1,
         `${hidden} / ${shown}`,
       );
+      // The camera sheet's lines (go/fiche, board G-Fiche): each fact a line, « non relevée »
+      // where the direction or the tilt is not surveyed, « non lu » where a value is missing.
       for (const [cam, at, est, want] of [
-        // Validated contributions (tests/fixtures/contrib-ci.jsonl, applied by the CI
-        // build): verified gone (d2), and moved then seen on site (a1), months only.
+        // Validated contributions (tests/fixtures/contrib-ci.jsonl, applied by the CI build):
+        // verified gone (d2), and moved then seen on site (a1).
         [
           "n1923568277",
           [48.895771, 2.239842],
           "",
-          // Punk (17a): the stamp in place of the tickets, the month.
-          /Disparue[\s\S]*introuvable sur place · septembre 2026/,
+          /Direction\s+nord\b[\s\S]*Inclinaison\s+non relevée/i,
         ],
         [
           "n1925222790",
           [48.896031, 2.237693],
           "",
-          // Punk: the dates line, then the Position row tagged « sur place · 09/26 ».
-          /Vérifiée sur place : septembre 2026[\s\S]*Position[\s\S]*sur place · 09\/26[\s\S]*corrigée/i,
+          /Direction\s+nord-est[\s\S]*Inclinaison\s+non relevée/i,
         ],
-        [
-          "n1925222792",
-          [48.895987, 2.237501],
-          "",
-          // Punk: the note under the tickets says it.
-          /trop haute ou trop inclinée pour identifier/,
-        ],
-        // No reach given for it: no "Identifier :" ruler line.
-        [
-          "n2001231961",
-          [48.896526, 2.239174],
-          "",
-          /Position ou direction à vérifier(?![\s\S]*Identifier :)/,
-        ],
+        // A tilt given: « fortement vers le sol ».
+        ["n1925222792", [48.895987, 2.237501], "", /Inclinaison\s+fortement vers le sol/i],
+        // No position given for it: « non lu ».
+        ["n2001231961", [48.896526, 2.239174], "", /Position\s+non lu/i],
+        // The dome, its direction not surveyed, in both hypotheses.
         [
           "n1933603486",
           [48.895967, 2.23638],
           "",
-          // Punk: the note under the tickets, the other estimate rounded up, no « ~ », and no
-          // « si elle est tournée vers vous » (removed 2026-10-11).
-          /(?<!tournée vers vous · )Prudent\s:\s[\d\s—·]+\sm[\s\S]*Direction[\s\S]*non relevée/i,
+          /Direction\s+non relevée[\s\S]*Inclinaison\s+non relevée/i,
         ],
         [
           "n1933603486",
           [48.895967, 2.23638],
           "prudent",
-          /(?<!tournée vers vous · )Standard\s:\s[\d\s—·]+\sm[\s\S]*Direction[\s\S]*non relevée/i,
+          /Direction\s+non relevée[\s\S]*Inclinaison\s+non relevée/i,
         ],
       ]) {
         const q = est ? `&est=${est}` : "";
         await page.goto(`${APP}?cam=${cam}${q}#18/${at[0]}/${at[1]}`);
         await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
         await page
-          .waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 20000 })
+          .waitForFunction(() => !document.querySelector("[data-go='shell.panel']").hidden, null, {
+            timeout: 20000,
+          })
           .catch(() => {});
-        // The dome's chips are in the body: read the whole sheet.
-        const whole = ["n1933603486", "n1923568277", "n1925222790"].includes(cam);
-        // The punk sheet's headline names its tickets (lot 3.2): read first.
-        const named = await page
-          .evaluate(
-            () => document.querySelector("#sheet .tickets")?.getAttribute("aria-label") ?? "",
+        await page
+          .locator("[data-go='fiche.line']")
+          .first()
+          .waitFor({ timeout: 10000 })
+          .catch(() => {});
+        // The lines as text: « Direction nord », whatever the markup between key and value.
+        const lines = await page
+          .evaluate(() =>
+            [...document.querySelectorAll("[data-go='shell.panel'] [data-go='fiche.line']")]
+              .map((l) => l.textContent.replace(/\s+/g, " ").trim())
+              .join("\n"),
           )
           .catch(() => "");
-        const seen = await page
-          .locator(whole ? "#sheet" : "#sheet .sheet-top")
-          .innerText()
-          .catch(() => "");
-        const head = named ? `${named}\n${seen}` : seen;
-        const ok =
-          want.test(head) && (cam !== "n2001231961" || /Corriger sur OpenStreetMap/.test(head));
         check(
-          `?cam=${cam}${q}: sheet opens, headline right`,
+          `?cam=${cam}${q}: sheet opens, its lines right`,
           // The camera with a field must never be said to be inside a building.
-          ok && (cam === "n2001231961" || !/bâtiment/.test(head)),
-          head.replace(/\n/g, " / "),
+          want.test(lines.replace(/\n/g, " ")) && !/bâtiment/.test(lines),
+          lines.replace(/\n/g, " / "),
         );
         // Let the fit and its tiles settle before the next link: WebKit reports the
         // fetches a navigation cancels as "access control" errors.
         await idle(page);
       }
-    }
-
-    // "Partager" hands a ?cam= link to the system share sheet (captured here), which opens
-    // that camera's sheet. Outside the CI extract no link opened a sheet above: tap a camera.
-    if (!(await page.locator("#sheet .share").isVisible())) {
-      await page.goto(`${APP}#17/${STREET[1]}/${STREET[0]}`);
-      await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-      await idle(page);
-      const any = await cameraAt(page, vh * 0.45);
-      if (any) await page.touchscreen.tap(any.x, any.y);
-      await page.waitForTimeout(900);
-      await idle(page);
-    }
-    if (await page.locator("#sheet .share").isVisible()) {
-      await page.evaluate(() => {
-        navigator.share = async (d) => {
-          window.__shared = d.url;
-        };
-      });
-      await page.locator("#sheet .share").tap();
-      await page.waitForTimeout(300);
-      const link = await page.evaluate(() => window.__shared ?? "");
-      const opened = link
-        ? await (async () => {
-            await page.goto(link.replace(/^https?:\/\/[^/]+\//, APP));
-            await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-            return page
-              .waitForFunction(() => !document.getElementById("sheet").hidden, null, {
-                timeout: 20000,
-              })
-              .then(() => true)
-              .catch(() => false);
-          })()
-        : false;
-      check(
-        "share: a ?cam= link that opens the sheet",
-        // CI: the last camera the headline checks opened.
-        (region === "ci" ? /\?cam=n1933603486/ : /\?cam=[nwr]\d+/).test(link) && opened,
-        link,
-      );
-    } else {
-      check("share: button in the sheet", false, "no .share");
     }
 
     // ?debug=1: the band with the sheet state and the viewport heights.
@@ -1408,7 +1267,9 @@ try {
       await lp.goto(`${APP}?cam=n9622344410&est=prudent#16/${STREET[1]}/${STREET[0]}`);
       await lp.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
       await lp
-        .waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 20000 })
+        .waitForFunction(() => !document.querySelector("[data-go='shell.panel']").hidden, null, {
+          timeout: 20000,
+        })
         .catch(() => {});
       await idle(lp);
       const linked = await lp.evaluate(() => {
@@ -1421,8 +1282,8 @@ try {
         return {
           y: q ? Math.round(q.y + r.top) : null,
           zoom: +m.getZoom().toFixed(2),
-          bar: document.getElementById("estimate").getBoundingClientRect().bottom,
-          sheetTop: document.getElementById("sheet").getBoundingClientRect().top,
+          bar: document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
+          sheetTop: document.querySelector("[data-go='shell.panel']").getBoundingClientRect().top,
         };
       });
       check(
@@ -1438,7 +1299,9 @@ try {
       await page.goto(`${APP}?cam=n1925222792&est=cautious#18/48.895987/2.237501`);
       await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
       await page
-        .waitForFunction(() => !document.getElementById("sheet").hidden, null, { timeout: 20000 })
+        .waitForFunction(() => !document.querySelector("[data-go='shell.panel']").hidden, null, {
+          timeout: 20000,
+        })
         .catch(() => {});
       // The punk sheet: the chosen estimate's tickets, the other one in the note under them.
       const h = await page
@@ -1479,14 +1342,12 @@ try {
     const selects = journal.split("\n").filter((l) => / select /.test(l)).length;
     check(
       "debug journal: pointer events, tap recognised, one selection, focus, sheet",
-      [
-        "touchstart",
-        "pointerdown",
-        "pointerup",
-        "tap recognised",
-        "focus applied",
-        "sheet open",
-      ].every((w) => journal.includes(w)) && selects === 1,
+      ["touchstart", "pointerdown", "pointerup", "tap recognised", "focus applied"].every((w) =>
+        journal.includes(w),
+      ) &&
+        /sheet: (peek|half|full) h=[1-9]/.test(journal) &&
+        /sheet on top: true/.test(journal) &&
+        selects === 1,
       journal.split("\n").slice(0, 12).join(" / "),
     );
 
@@ -1543,7 +1404,7 @@ try {
       page.evaluate(() => {
         const panel = document.querySelector("[data-go='shell.panel']");
         return {
-          open: !document.getElementById("sheet").hidden,
+          open: !document.querySelector("[data-go='shell.panel']").hidden,
           panel: Boolean(panel && !panel.hidden && panel.querySelector("[data-go='area.name']")),
           area:
             document

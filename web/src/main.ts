@@ -1130,12 +1130,14 @@ document.addEventListener("keydown", (e) => {
   else closeSheet("Escape");
 });
 debugInit(() => {
-  const r = sheet.getBoundingClientRect();
+  // The sheet in view: the shell's panel (a camera, an area), else the old one (the account).
+  const open = shellPanel.hidden ? sheet : shellPanel;
+  const r = open.getBoundingClientRect();
   const mid = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 40));
   return {
     camera: shown ? `${shown.id} ${shown.k} d=${shown.d}` : "none",
-    sheet: `${sheetPanel.state ?? "closed"} h=${r.height.toFixed(0)} top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)}`,
-    "sheet on top": sheet.hidden ? "-" : String(Boolean(mid?.closest("#sheet"))),
+    sheet: `${(shellPanel.hidden ? sheetPanel.state : shellPanel.dataset.state) ?? "closed"} h=${r.height.toFixed(0)} top=${r.top.toFixed(0)} bottom=${r.bottom.toFixed(0)}`,
+    "sheet on top": open.hidden ? "-" : String(Boolean(mid && open.contains(mid))),
     "send queue": participation?.debugState() ?? "-",
     position: `${tracker.describe()}, ${locate.state}`,
     site: `contributions ${site.contributions ? "open" : "closed"}, publish ${site.publish}`,

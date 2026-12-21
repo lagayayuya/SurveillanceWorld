@@ -224,18 +224,23 @@ export class Shell {
     );
     for (const b of [close, closeSheet]) b.addEventListener("click", () => this.onDismiss("panel"));
     const grab = el("div", "grab", { "aria-hidden": "true" });
-    grab.addEventListener("click", () => this.sheet.step());
+    // The whole handle zone steps the sheet (the bar is 4 px high: not a target for a finger),
+    // the ✕ apart.
+    const grabZone = el(
+      "div",
+      "go-grab sheet-top",
+      { "data-go": "shell.grab" },
+      grab,
+      el("div", "shx", {}, closeSheet),
+    );
+    grabZone.addEventListener("click", (e) => {
+      if (!(e.target as Element).closest(".shx")) this.sheet.step();
+    });
     this.panelBody = el("div", "go-body sheet-body", { "data-go": "shell.panel-body" });
     this.panelFoot = el("div", "go-foot", { "data-go": "shell.panel-foot", hidden: "" });
     this.panel.append(
       el("div", "ph2 sheet-top", {}, this.crumbsNav, close),
-      el(
-        "div",
-        "go-grab sheet-top",
-        { "data-go": "shell.grab" },
-        grab,
-        el("div", "shx", {}, closeSheet),
-      ),
+      grabZone,
       this.panelBody,
       this.panelFoot,
     );
