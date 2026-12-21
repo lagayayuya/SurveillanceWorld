@@ -9,16 +9,8 @@ import medalParts from "../badges/medal.html?raw";
 import "../badges/medal.css";
 import { FAMILIES, medal, roman } from "../badges/medal.ts";
 import "../compte/compte.css";
-import {
-  bigName,
-  fillShapes,
-  INV_LIMIT,
-  type Inventory,
-  inventoryVals,
-  month,
-  n,
-  type Which,
-} from "../compte/compte.ts";
+import { fillShapes, inventoryVals } from "../compte/compte.ts";
+import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import type { Params } from "../router.ts";

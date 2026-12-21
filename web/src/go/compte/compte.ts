@@ -31,101 +31,26 @@ import {
   type Todo,
   todoNear,
 } from "./lists.ts";
+import {
+  bigName,
+  type Dashboard,
+  day,
+  INV_LIMIT,
+  type Inventory,
+  month,
+  n,
+  type Pending,
+  tierBar,
+  WHICH,
+  type Which,
+} from "./model.ts";
 import { mountReglages } from "./reglages.ts";
 
-// --- the API's answer (pipeline/lacarte/api/game.py, GET /api/me/dashboard) ---------------
-
-type Tier = {
-  tier: string;
-  points: number;
-  rights: string[];
-  next: { tier: string; points: number; rights: string[]; missing: number } | null;
-};
-type Family = { level: number; count: number; next: number | null };
-export type Pending = {
-  uuid: string;
-  camera: string;
-  name: string | null;
-  points: number;
-  published_on: string | null;
-  counts_on: string | null;
-  waits: string | null;
-};
-/** A camera of the inventory (game.py inventory): never an address nor a day. */
-export type InvCamera = {
-  camera: string;
-  name: string | null;
-  kind: string;
-  rarity: string | null;
-  commune: { code: string; name: string; town: string; town_name: string } | null;
-  surveyed: { n: number; of: number };
-  created: boolean;
-};
-export type Which = "all" | "created" | "modified";
-export type Inventory = {
-  counts: Record<Which, number>;
-  which: Which;
-  offset: number;
-  limit: number;
-  cameras: InvCamera[];
-};
-export type Dashboard = {
-  pseudonym: string;
-  since: string | null;
-  points: { total: number; month: number; legacy: number; pending: number };
-  rank: { month: number | null; all: number | null; period: string; listed: boolean };
-  tier: Tier;
-  cameras: number;
-  communes: { code: string; name: string; cameras: number }[];
-  pending: Pending[];
-  badges: { earned: number; of: number; families: Record<string, Family>; shapes: string[] };
-  inventory?: Inventory;
-};
-
-/** The inventory's page: the API's largest (game.py PAGE_MAX), the newest first. */
-export const INV_LIMIT = 100;
-const WHICH: Which[] = ["all", "created", "modified"];
-
 // --- the words ------------------------------------------------------------------------------
-
-export const month = (ym: string | null, style: "long" | "short"): string => {
-  const m = /^(\d{4})-(\d{2})/.exec(ym ?? "");
-  if (!m) return "";
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 15));
-  return new Intl.DateTimeFormat("fr-FR", {
-    month: style,
-    ...(style === "long" ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  }).format(d);
-};
-const day = (iso: string | null): string => {
-  if (!iso) return "";
-  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(d);
-};
-export const n = (x: number): string => new Intl.NumberFormat("fr-FR").format(x);
 
 export const tierName = (tier: string): string => t(`go.tiers.${tier}`);
 export const rightName = (right: string): string => t(`go.rights.${right}`);
 export const familyName = (family: string): string => t(`go.badges.family.${family}`);
-
-/** The tier's bar: the share of the way from this tier to the next one done, and the
- * pending points' share after it (hatched), both in % of the way; the top tier full. */
-export function tierBar(
-  total: number,
-  pending: number,
-  tier: Tier,
-): { done: number; wait: number } {
-  if (!tier.next) return { done: 100, wait: 0 };
-  const span = Math.max(1, tier.next.points - tier.points);
-  const done = Math.min(100, Math.max(0, ((total - tier.points) / span) * 100));
-  const wait = Math.min(100 - done, Math.max(0, (pending / span) * 100));
-  return { done: Math.round(done), wait: Math.round(wait) };
-}
 
 /** The pending row's line: the day published, what it waits for, the day it counts. */
 export function waitLine(p: Pending): string {
@@ -139,16 +64,6 @@ export function waitLine(p: Pending): string {
           ? t("go.compte.droits.waits_until", { day: day(p.counts_on) })
           : t("go.compte.droits.waits_confirmation");
   return from ? `${from} · ${what}` : what;
-}
-
-/** The pseudonym drawn big (the boards' pixel title with its hatched shadow): its box. */
-let titles = 0;
-export function bigName(pseudonym: string) {
-  titles += 1;
-  const text = pseudonym.toUpperCase();
-  const w = Math.round((text.length * 49.65 + 9.4) * 10) / 10;
-  const pid = `go-pt${titles}`;
-  return { text, w, h: 122.2, box: `0 0 ${w} 122.2`, pid, fill: `url(#${pid})` };
 }
 
 /** « mes caméras » / « ses caméras » (G-Compte, G-Profil): the filter (toutes / créées /
