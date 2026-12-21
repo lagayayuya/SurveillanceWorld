@@ -70,7 +70,6 @@ import { nudge } from "./nudge";
 import { Participation } from "./participate";
 import { call } from "./participate/api";
 import { areaCodeAt, nearestStreet } from "./participate/place";
-import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
 import * as registreEntree from "./registre/entree";
@@ -427,8 +426,6 @@ const account = site.contributions;
 // Another account, or none: the OSM synchronisation's answer kept for the page was the
 // previous one's.
 onSession(() => forgetSync());
-// 8a's « Voir le classement » (participate/score.ts): the account's screen, the leaderboard.
-if (account) setLeaderboardOpener(() => void router.go({ classement: "" }));
 // The welcome (go/accueil/) on a first visit; not over a return from OpenStreetMap or the
 // account's own address, whose sheet opens, nor over a screen's address (a legal page, a camera…).
 const screenAtStart = resolve(new URLSearchParams(window.location.search)) !== null;

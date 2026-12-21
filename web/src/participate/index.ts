@@ -16,7 +16,6 @@ import { onSite } from "./onsite";
 import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
 import type { Questions } from "./questions";
 import { Queue, today } from "./queue";
-import { sceneOf } from "./score";
 
 /** How long the counter says a send was refused. */
 const REFUSED_MS = 12_000;
@@ -93,7 +92,7 @@ export class Participation {
         } else this.proposals?.draw();
         waiting = q.items.length;
       },
-      (batch) => this.sayRefused(batch),
+      () => this.sayRefused(),
     );
     this.proposals = new ProposalsLayer(
       map,
@@ -228,11 +227,8 @@ export class Participation {
   /** A « Modifier » send refused by the server (the queue dropped all of it): said where
    * its thanks still shows, and on the counter for a while (a tap opens « Vos
    * contributions »). */
-  private sayRefused(batch: string): void {
-    // In the shown send's place only when it is that send (8a's scene of another one, a
-    // verify's, keeps its points); the counter says it anyway.
-    const thanks = sceneOf(batch) ? document.getElementById("modify-done") : null;
-    if (thanks) thanks.textContent = t("part.batch_refused");
+  private sayRefused(): void {
+    // The counter says it.
     clearTimeout(this.refused);
     this.refused = window.setTimeout(() => this.endRefused(), REFUSED_MS);
     this.counter.setAttribute("aria-live", "polite");
