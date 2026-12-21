@@ -1,0 +1,272 @@
+/* The account page's commune « in 3D » (board G-Compte, the middle column: .mp > .v3 .sw3
+   .rot): the board's used rules, colours as tokens, every selector under the page's root. The
+   plane is a square of 580 px in 3D (tilted 58°, turning); the pins stand up on it and turn
+   back against its turn (--a, registered below so that it is animated, on the scene). The phone's rules
+   (.tel9 X) in the site's phone query, written .go .go-compte X: the block is 420 px high, in
+   the page's flow, between the lists. */
+/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept */
+/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
+
+@property --a {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+:where(.go) .go-compte .mp > .plan {
+  display: contents;
+}
+:where(.go) .go-compte .mp .v3 {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+:where(.go) .go-compte .mp .scn {
+  --a: 36deg;
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 0;
+  height: 0;
+  perspective: 1500px;
+  animation: go-compte-turn 90s linear -9s infinite;
+}
+@keyframes go-compte-turn {
+  0% {
+    --a: 0deg;
+  }
+  100% {
+    --a: 360deg;
+  }
+}
+:where(.go) .go-compte .mp .scn.still {
+  animation-play-state: paused;
+}
+:where(.go) .go-compte:has(.hv:hover) .mp .scn,
+:where(.go) .go-compte .mp .v3:hover .scn {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-compte .mp .scn {
+    animation: none;
+  }
+}
+/* The plane is flat, tilted and turned by --a; each pin carries the same turn and then the
+   opposite one itself (one transform list, no nested 3D context: WebKit flattens a pin that
+   is a child of a preserve-3d plane, which stands it down on the plane). */
+:where(.go) .go-compte .mp .pl {
+  position: absolute;
+  left: -290px;
+  top: -290px;
+  width: 580px;
+  height: 580px;
+  transform: rotateX(58deg) rotateZ(var(--a));
+}
+:where(.go) .go-compte .mp .pl svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+:where(.go) .go-compte .mp .nb .cur {
+  fill: var(--map-ramp-2);
+  fill-rule: evenodd;
+  stroke: var(--cam);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+:where(.go) .go-compte .mp .nb .rg {
+  fill: none;
+  stroke: var(--map-grid);
+  stroke-width: 1;
+  stroke-dasharray: 2, 6;
+  vector-effect: non-scaling-stroke;
+}
+:where(.go) .go-compte .mp .pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform: rotateX(58deg) rotateZ(var(--a))
+    translate3d(calc((var(--x) - 50) * 5.8px), calc((var(--y) - 50) * 5.8px), 1px)
+    rotateZ(calc(-1 * var(--a))) rotateX(-58deg);
+}
+:where(.go) .go-compte .mp .pb {
+  position: absolute;
+  left: -19px;
+  bottom: 0;
+  width: 38px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+:where(.go) .go-compte .mp .icb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid var(--action);
+  background: var(--bg);
+  transition: transform 0.12s;
+  cursor: pointer;
+}
+:where(.go) .go-compte .mp .icb:hover {
+  background: var(--action);
+  transform: scale(1.35);
+  text-decoration: none;
+}
+:where(.go) .go-compte .mp .stm {
+  width: 1.5px;
+  height: 26px;
+  background: var(--action);
+}
+:where(.go) .go-compte .mp .pin.t .icb {
+  border: 1.5px dashed var(--cam);
+}
+:where(.go) .go-compte .mp .pin.t .stm {
+  width: 0;
+  background: none;
+  border-left: 1.5px dashed var(--cam);
+}
+:where(.go) .go-compte .mp .gs {
+  display: block;
+  line-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-compte .mp .icb {
+    transition: none;
+  }
+}
+
+/* --- the switcher, the rotation's button --- */
+:where(.go) .go-compte .mp .sw3 {
+  position: absolute;
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--action);
+  background: var(--field);
+  z-index: 3;
+}
+:where(.go) .go-compte .mp .sw3 button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  color: var(--action);
+  font: 400 26px / 1 var(--font-display);
+}
+:where(.go) .go-compte .mp .sw3 button:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+:where(.go) .go-compte .mp .sw3 .nm3 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 210px;
+  padding: 6px 18px;
+  border-left: 1px solid var(--action);
+  border-right: 1px solid var(--action);
+}
+:where(.go) .go-compte .mp .sw3 .nm3 b {
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+:where(.go) .go-compte .mp .sw3 .nm3 span {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+:where(.go) .go-compte .mp .sw3 .nm3 i {
+  width: 18px;
+  height: 4px;
+  background: var(--line-3);
+}
+:where(.go) .go-compte .mp .sw3 .nm3 i.on {
+  background: var(--action);
+}
+:where(.go) .go-compte .mp .rot {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+:where(.go) .go-compte .mp .rot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action);
+  font: 400 15px / 15px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .go-compte .mp .rot button[aria-pressed="false"] {
+  border-color: var(--line-3);
+  color: var(--text-2);
+}
+:where(.go) .go-compte .mp .rot button:disabled {
+  cursor: default;
+}
+:where(.go) .go-compte .mp .pn {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 24px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-compte .mp {
+    height: 420px;
+  }
+  .go .go-compte .mp .scn {
+    scale: 0.6;
+  }
+  .go .go-compte .mp .sw3 {
+    left: 16px;
+    right: 16px;
+    transform: none;
+  }
+  .go .go-compte .mp .sw3 .nm3 {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .go .go-compte .mp .rot {
+    bottom: 12px;
+  }
+  .go .go-compte .mp .rot button {
+    min-height: 44px;
+    font-size: 16px;
+    line-height: 16px;
+  }
+  .go .go-compte .mp .icb {
+    width: 44px;
+    height: 44px;
+  }
+}

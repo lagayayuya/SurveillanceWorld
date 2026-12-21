@@ -212,10 +212,10 @@ test("a pin where its camera stands; none for a camera the tiles do not hold", (
   const at = (id: string): [number, number] | null => (id === "a" ? [2.3, 48.85] : null);
   const pins = cameraPins(place, at, BOX);
   assert.equal(pins.length, 1);
-  assert.deepEqual([pins[0].mark, pins[0].left, pins[0].top], ["1", "50%", "50%"]);
+  assert.deepEqual([pins[0].mark, pins[0].x, pins[0].y], ["1", 50, 50]);
   // Kept inside the plane.
   const edge = cameraPins(place, () => [9, 9], BOX);
-  assert.equal(edge[0].left, "98%");
+  assert.equal(edge[0].x, 98);
 });
 
 test("what is to do nearby keeps its letters, only inside the commune drawn", () => {

@@ -158,12 +158,12 @@ export type Pin = {
   kind: string;
   /** « 3 » for the account's camera, « B » for what is to do. */
   mark: string;
-  /** « 62.73% ». */
-  left: string;
-  top: string;
+  /** Where it stands on the plane, 0 to 100 from its top left corner (kept inside). */
+  x: number;
+  y: number;
 };
 
-const pct = (x: number): string => `${round(Math.min(98, Math.max(2, x)))}%`;
+const inPlane = (x: number): number => round(Math.min(98, Math.max(2, x)));
 
 /** The account's cameras of a place at their positions: a camera whose position is not known
  * (the map's tiles do not hold it) has no pin. */
@@ -178,7 +178,7 @@ export function cameraPins(
     const p = at(c.id);
     if (!p) continue;
     const [x, y] = proj(p[0], p[1]);
-    out.push({ id: c.id, kind: c.kind, mark: String(c.n), left: pct(x), top: pct(y) });
+    out.push({ id: c.id, kind: c.kind, mark: String(c.n), x: inPlane(x), y: inPlane(y) });
   }
   return out;
 }
@@ -197,7 +197,7 @@ export function todoPins(
     .filter((r) => inside(b, r.lngLat))
     .map((r) => {
       const [x, y] = proj(r.lngLat[0], r.lngLat[1]);
-      return { id: r.id, kind: r.kind, mark: r.letter, left: pct(x), top: pct(y) };
+      return { id: r.id, kind: r.kind, mark: r.letter, x: inPlane(x), y: inPlane(y) };
     });
 }
 

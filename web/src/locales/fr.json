@@ -6486,5 +6486,14 @@
   "go.modifier.map.field.blocked": "Un mur cache tout dans cette direction : aucun champ.",
   "go.modifier.map.field.inside": "La caméra est dans un bâtiment : aucun champ.",
   "go.reglages.sent_title": "Vos envois vers OSM :",
-  "go.reglages.new_window": "(nouvelle fenêtre)"
+  "go.reglages.new_window": "(nouvelle fenêtre)",
+  "go.compte.plan.label": "Vue 3D de {name}, qui tourne seule : vos caméras, numérotées, et ce qu’il y a à faire tout près, en lettres. Les listes disent la même chose.",
+  "go.compte.plan.label_still": "Vue 3D de {name} : vos caméras, numérotées, et ce qu’il y a à faire tout près, en lettres. Les listes disent la même chose.",
+  "go.compte.plan.group": "Commune affichée",
+  "go.compte.plan.prev": "Commune précédente",
+  "go.compte.plan.next": "Commune suivante",
+  "go.compte.plan.rot": "tourne seule",
+  "go.compte.plan.cam": "Votre caméra n° {n}",
+  "go.compte.plan.todo": "À faire, {letter}",
+  "go.compte.plan.none": "Vos communes s’afficheront ici dès que vous aurez une caméra."
 }

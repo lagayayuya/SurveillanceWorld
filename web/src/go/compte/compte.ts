@@ -44,6 +44,7 @@ import {
   WHICH,
   type Which,
 } from "./model.ts";
+import { mountPlan } from "./planview.ts";
 import { mountReglages } from "./reglages.ts";
 
 // --- the words ------------------------------------------------------------------------------
@@ -562,14 +563,52 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       settings = { box, unmount: () => r.unmount() };
     }
   };
+  // The commune « in 3D »: mounted after the lists are drawn (a frame and a task later), fed
+  // by each render of the page.
+  let plan: ReturnType<typeof mountPlan> | null = null;
+  let planWait = false;
+  let alive = true;
+  let ready = false;
+  const planFeed = () => {
+    const st = m.view.state;
+    if (!plan || !st.d) return;
+    plan.feed({
+      communes: st.d.communes,
+      cameras: st.d.inventory?.cameras ?? [],
+      near: st.near.rows,
+    });
+  };
+  const planOf = (root: Element) => {
+    if (!ready) return;
+    const box = root.querySelector<HTMLElement>("[data-go='compte.plan']");
+    if (plan && plan.box !== box) {
+      plan.unmount();
+      plan = null;
+    }
+    if (box && !plan && !planWait && m.view.state.d) {
+      planWait = true;
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          planWait = false;
+          const now = host.querySelector<HTMLElement>("[data-go='compte.plan']");
+          if (!alive || plan || !now) return;
+          plan = mountPlan(now, ctx, fillShapes);
+          planFeed();
+        }, 0),
+      );
+    }
+    planFeed();
+  };
   const m = mountView(host, Compte, { ctx }, template, {
     parts: PARTS,
     afterRender: (root) => {
       fillShapes(root);
       reglages(root);
+      planOf(root);
     },
   });
   const view = m.view;
+  ready = true;
   view.open(dialogOf(params));
   void view.load().then(() => view.nearAtMount());
   const stopNear = tracker.listen(() => view.nearFix());
@@ -627,6 +666,9 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       phone.removeEventListener("change", resized);
       stopNear();
       settings?.unmount();
+      alive = false;
+      plan?.unmount();
+      plan = null;
       m.unmount();
     },
   };
