@@ -1,27 +1,26 @@
 // The formats' smoke test (smoke-formats.mjs) after « ＋ Ajouter », chained (lot V, the
 // author's report of 2026-10-23: « les étiquettes décentrées après l'ajout d'une caméra… il
-// arrive au hasard, et parfois un bouton sort de l'écran »: the points' tickets of board 8a,
-// participate/score.ts). On the states' servers (states/harness.mjs: the throwaway API on the
+// arrive au hasard, et parfois un bouton sort de l'écran »). Ported to the new screens
+// (go/ajouter, T-B3): on the states' servers (states/harness.mjs: the throwaway API on the
 // CI build; the sends and GET /api/me/points answered in the page, as the API's 30 writes a
 // minute would refuse a chain of adds), one page per format, the add made as a hand
-// makes it (real taps on a touch screen: « ＋ Ajouter », « Ici », a dome, the direction, the
-// height, « Public », « Envoyer »), then the scene put away. A variant per add, in turn:
-//   watch       the scene watched to its end, then Escape;
-//   escape-mid  put away 1 s after « Envoyer », the tickets mid-fall (an animation cut short);
+// makes it (real taps on a touch screen: « + ajouter », « valider » on the place, a dome, the
+// height, « Public », « envoyer », the drawn name kept), then the after-send played and put
+// away. A variant per add, in turn:
+//   watch       the after-send watched to its end, then Escape;
+//   escape-mid  Escape 1 s after the name is kept;
 //   tap-mid     a touch on the map 2 s after;
-//   search      the operator's search typed in before « Envoyer » (its field focused);
-//   aim         the direction aimed on the map (« Viser sur la carte › », « Valider »);
-//   rotate      the screen turned (or the window resized) 1.5 s after « Envoyer », the
-//               scene still up, turned back once put away.
-// Through the scene and at its end: on a phone's layout the column, its stack and its total
-// centred on the visible screen (within 1 px); on a wide one the column where the sheet
-// stood (22 px from the right edge); every ticket that has landed inside the screen
-// sideways; every button shown inside the visible screen; the page neither scrolled, zoomed
-// nor wider than the screen. Once put away: nothing of the scene or the editor left (the
-// scene, the editor's sheet, its tag, the map's padding), and the floating controls apart
-// and inside the screen (layout-kit.mjs, smoke-formats.mjs's own check). A ticket above the
-// screen's top is said (« note »), not failed: on a phone held sideways 375 px high or less
-// the stack of an add does not fit even gathered (score.ts tooHigh), an open question.
+//   search      the operator's search typed in before « envoyer » (its field focused);
+//   aim         the direction aimed on the map (its pencil, the map slid, « valider »);
+//   rotate      the screen turned (or the window resized) 1.5 s after, the scene still up,
+//               turned back once put away.
+// Through the scene and at its end: every button shown inside the visible screen (the
+// sheet's own rows scroll; its foot and the map line's buttons are measured); the after-send
+// inside the screen; the page neither scrolled, zoomed nor wider than the screen. Once put
+// away: nothing of the add left (its mode, its pin, its radius, its dialog, the map's
+// padding). The floating controls' apartness (layout-kit.mjs SHAPES) reads the old page's
+// controls and is not run here. The old points' scene (#score) and its centring measures
+// are the deleted editor's: not driven here.
 // The gate's budget (measured 2026-10-23, an M-series Mac: an add takes 9 s in WebKit and
 // Firefox, 25 to 40 s in Chromium, whose headless map draws slowly):
 //   webkit    every format, one add turned mid-scene each (a new context per format: a cold
@@ -39,7 +38,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, devices, firefox, webkit } from "playwright";
-import { FORMATS, problems, SHAPES } from "./layout-kit.mjs";
+import { FORMATS } from "./layout-kit.mjs";
 import { COOKIE } from "./session.mjs";
 import {
   APP,
@@ -92,7 +91,7 @@ function check(name, ok, detail = "") {
 }
 
 /** What is wrong on the screen now (run in the page): `bad`, and `notes` (said only). */
-const MEASURE = () => {
+const MEASURE = (atRest) => {
   const PHONE = "(max-width: 600px), (pointer: coarse) and (max-height: 500px)";
   const vv = window.visualViewport;
   // What the eye sees: the visual viewport (a zoomed or shifted page moves it off the
@@ -148,22 +147,37 @@ const MEASURE = () => {
       else if (r.top - oy < -0.5) notes.push(`ticket above the screen ${box}`);
     }
   }
-  for (const b of document.querySelectorAll("button")) {
+  // The after-send hangs on its camera's point on the map: where the map has settled (not while
+  // a turned screen's map resizes).
+  const sent = atRest ? document.querySelector("[data-go='fiche.sent']") : null;
+  if (sent) {
+    const r = sent.getBoundingClientRect();
+    if (r.left - ox < -0.5 || r.right - ox > vw + 0.5 || r.bottom - oy > vh + 0.5)
+      bad.push(
+        `the after-send out of the screen (${r.left | 0},${r.top | 0})-(${r.right | 0},${r.bottom | 0})`,
+      );
+  }
+  // Every button and link of the add (and the page's buttons): inside the screen sideways;
+  // vertically too, but for the panel's rows, which scroll (a row below the fold is clipped,
+  // not out of reach): its foot and the map line's buttons stay put and are measured whole.
+  const THINGS =
+    "button, a[data-go^='ajouter.'], a[data-go^='noms.'], a[data-go^='modifier.'], a[data-go='fiche.rename'], input";
+  for (const b of document.querySelectorAll(THINGS)) {
     if (!b.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-    // The editor's sheet slides away once sent (inert, then hidden), its paper scrolls; the
-    // camera sheet, the filters and the machine are not open here; the credit is
-    // smoke-formats.mjs's.
-    if (b.closest(".maplibregl-ctrl-attrib, #sheet, #filters, .machine, #modify-panel")) continue;
+    // The camera sheet, the filters and the machine are not open here.
+    if (b.closest(".maplibregl-ctrl-attrib, #sheet, #filters, .machine")) continue;
     const r = b.getBoundingClientRect();
     if (!r.width || !r.height) continue;
-    if (
+    const scrolls =
+      b.closest("[data-go='shell.panel']") &&
+      !b.closest("[data-go='ajouter.foot'], [data-go='modifier.line'] [data-go^='modifier.map-']");
+    const out =
       r.left - ox < -0.5 ||
-      r.top - oy < -0.5 ||
       r.right - ox > vw + 0.5 ||
-      r.bottom - oy > vh + 0.5
-    )
+      (!scrolls && (r.top - oy < -0.5 || r.bottom - oy > vh + 0.5));
+    if (out)
       bad.push(
-        `« ${b.textContent.trim() || b.id} » out of the screen (${r.left | 0},${r.top | 0})-(${r.right | 0},${r.bottom | 0})`,
+        `« ${b.textContent.trim() || b.getAttribute("aria-label") || b.id} » out of the screen (${r.left | 0},${r.top | 0})-(${r.right | 0},${r.bottom | 0})`,
       );
   }
   return { bad, notes };
@@ -172,9 +186,9 @@ const MEASURE = () => {
 /** Nothing of the scene or the editor left once put away (run in the page). */
 const LEFT = () => {
   const out = [];
-  if (document.body.classList.contains("scoring")) out.push("body.scoring left");
-  for (const id of ["score", "modify-panel", "edit-tag", "edit-pin"])
-    if (document.getElementById(id)) out.push(`#${id} left`);
+  if (document.querySelector("#go")?.hasAttribute("data-adding")) out.push("#go[data-adding] left");
+  for (const h of ["ajouter", "ajouter.near-layer", "modifier.pin", "noms.dialog", "fiche.sent"])
+    if (document.querySelector(`[data-go='${h}']`)) out.push(`[data-go='${h}'] left`);
   const p = window.__map.getPadding();
   if (p.top || p.bottom || p.left || p.right) out.push(`map padding ${JSON.stringify(p)} left`);
   return out;
@@ -219,8 +233,69 @@ async function newPage(browser, [, w, h, dpr, touch], cpu) {
     if (req.method() !== "POST") return route.fallback();
     const body = req.postDataJSON();
     sent.set(body.uuid, body);
-    return route.fulfill({ status: 201, contentType: "application/json", body: "{}" });
+    // What the API answers a published send: the points the after-send plays.
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        uuid: body.uuid,
+        status: "published",
+        game: {
+          points: 20,
+          lines: { [body.kind === "add" ? "position" : body.kind]: 20 },
+          pending: true,
+        },
+      }),
+    });
   });
+  // The camera just added is not in the throwaway database (the send was answered here): its
+  // sheet reads this, as the API would say it (fictitious: the bench's own).
+  // Where an added camera stands: where its add said.
+  const where = () => {
+    const add = [...sent.values()].reverse().find((b) => b.kind === "add");
+    return add ? [add.lon, add.lat] : [FREE[1], FREE[0]];
+  };
+  await page.route(/\/api\/camera\?camera=c[0-9a-f]{12}/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        camera: new URL(route.request().url()).searchParams.get("camera"),
+        kind: "dome",
+        name: "Méduse Essai",
+        lines: {
+          position: { value: where(), status: "surveyed", changed: false },
+          shape: { value: "dome", status: "surveyed", changed: false },
+          owner: { value: "public", status: "surveyed", changed: false, name: null },
+          height: { value: 4.0, status: "assumed", changed: false },
+          direction: { value: null, status: "empty", changed: false },
+          tilt: { value: null, status: "empty", changed: false },
+        },
+        surveyed: { n: 3, of: 6 },
+        added: true,
+        moved: false,
+        reshaped: false,
+        removed: false,
+        osm: false,
+        bands: null,
+        rarity: { step: "common", multiplier_pct: 100 },
+        commune: null,
+        points: {
+          position: 9,
+          shape: 9,
+          owner: 9,
+          height: 35,
+          direction: 35,
+          tilt: 35,
+          still_there: 9,
+        },
+        rights: null,
+        pending_points: null,
+        history: [],
+        participants: { signed: [], anonymous: 0, osm: false },
+      }),
+    }),
+  );
   await page.route(/\/api\/me\/points\?/, (route) => {
     const items = new URL(route.request().url()).searchParams
       .getAll("uuid")
@@ -254,8 +329,17 @@ async function tap(page, touch, target) {
   // « Envoyer »), that paper alone: scrollIntoView would scroll the body too (a box whose
   // overflow is hidden still scrolls by script), which no finger can do.
   await loc.evaluate((e) => {
-    const paper = e.closest(".modify-paper");
-    if (!paper) return;
+    // The panel's list that scrolls (the nearest ancestor that does).
+    let paper = e.parentElement;
+    while (
+      paper &&
+      !(
+        /(auto|scroll)/.test(getComputedStyle(paper).overflowY) &&
+        paper.scrollHeight > paper.clientHeight + 1
+      )
+    )
+      paper = paper.parentElement;
+    if (!paper || paper === document.body || paper === document.documentElement) return;
     const r = e.getBoundingClientRect();
     const p = paper.getBoundingClientRect();
     paper.scrollTop += r.top + r.height / 2 - (p.top + p.height / 2);
@@ -276,8 +360,8 @@ async function tap(page, touch, target) {
   else await page.mouse.click(x, y);
 }
 
-const view = (page, v) =>
-  page.waitForSelector(`#modify-panel[data-view="${v}"]`, { timeout: 30000 });
+const MAP_LINE = (info) => `[data-go='modifier.line'][data-line='${info}']`;
+const OK = "[data-go='modifier.map-ok']:not([aria-disabled='true'])";
 
 /** Turn the screen: its width and height swapped. */
 async function turn(page) {
@@ -289,8 +373,8 @@ async function turn(page) {
 async function oneAdd(page, touch, variant, label) {
   const wrong = [];
   const notes = [];
-  const look = async (when) => {
-    const m = await page.evaluate(MEASURE);
+  const look = async (when, atRest = false) => {
+    const m = await page.evaluate(MEASURE, atRest);
     wrong.push(...m.bad.map((b) => `${when}: ${b}`));
     notes.push(...m.notes.map((n) => `${when}: ${n}`));
     return m.bad.length > 0;
@@ -299,60 +383,65 @@ async function oneAdd(page, touch, variant, label) {
     timeout: 60000,
   });
   await tap(page, touch, "#fab-add");
-  await view(page, "position");
+  await page.waitForSelector(MAP_LINE("position"), { timeout: 30000 });
   await page.waitForTimeout(600);
-  await tap(page, touch, "#modify-here");
-  await page.waitForSelector('#modify-panel:is([data-view="sheet"], [data-view="duplicates"])', {
+  // The point placed: the map's centre, where the pin stands.
+  const placed = await page.evaluate(() => window.__map.getCenter().toArray());
+  await tap(page, touch, OK);
+  await page.waitForSelector("[data-go='ajouter.lines'], [data-go='ajouter.near']", {
     timeout: 30000,
   });
-  if (await page.locator("#add-other").count()) {
-    await tap(page, touch, "#add-other");
-    await view(page, "sheet");
+  if (await page.locator("[data-go='ajouter.near-other']").count()) {
+    await tap(page, touch, "[data-go='ajouter.near-other']");
+    await page.waitForSelector("[data-go='ajouter.lines']", { timeout: 10000 });
   }
-  const choose = async (selector) => {
-    await tap(page, touch, `#modify-panel :is(.modify-tile, .modify-chip)${selector}`);
+  const pencil = (info) => `[data-go='ajouter.line'][data-line='${info}'] [data-go='ajouter.edit']`;
+  const choose = async (field, answer) => {
+    await tap(
+      page,
+      touch,
+      `[data-go='modifier.choice'][data-field='${field}'][data-answer='${answer}']`,
+    );
     await page.waitForTimeout(150);
   };
-  const unfold = async (field) => {
-    const line = page.locator(`#modify-panel .modify-line[data-field="${field}"]`);
-    if ((await line.count()) && (await line.evaluate((e) => e.tagName === "BUTTON")))
-      await tap(page, touch, line);
-  };
-  await choose('[data-answer="dome"]');
-  await unfold("direction");
+  await tap(page, touch, pencil("shape"));
+  await choose("shape", "dome");
   if (variant === "aim") {
-    // « Viser sur la carte › »: the map slid so that a point 16 m east-north-east is under
-    // the target (a phone's stays at the map's centre), posed by a click on a wide screen.
-    await tap(page, touch, "#modify-aim-open");
-    await view(page, "aim");
+    // The direction on the map: the map slid so that a point 16 m east-north-east of the
+    // camera is under the target (a phone's stays at the map's centre), posed by a click on
+    // a wide screen.
+    await tap(page, touch, pencil("direction"));
+    await page.waitForSelector(MAP_LINE("direction"), { timeout: 15000 });
     await page.waitForTimeout(1200);
-    const at = await page.evaluate(() => {
-      const pin = document.getElementById("edit-pin");
-      const [lon, lat] = [Number(pin.dataset.lng), Number(pin.dataset.lat)];
+    const at = await page.evaluate(([lon, lat]) => {
       const k = Math.cos((lat * Math.PI) / 180);
       const m = window.__map;
       m.jumpTo({ center: [lon + 15 / (111320 * k), lat + 6 / 111320] });
       const r = m.getCanvas().getBoundingClientRect();
       const q = m.project(m.getCenter());
       return { x: r.left + q.x, y: r.top + q.y };
-    });
+    }, placed);
     if (!touch) await page.mouse.click(at.x, at.y);
-    await page.waitForSelector("#aim-submit:not([disabled])", { timeout: 15000 });
-    await tap(page, touch, "#aim-submit");
-    await view(page, "sheet");
-  } else await choose('[data-answer="unknown"][data-part="direction"]');
-  await choose('[data-answer="first"][data-part="height"]');
-  await unfold("operator");
-  await choose('[data-answer="public"][data-part="operator"]');
+    await page.waitForSelector(OK, { timeout: 15000 });
+    await tap(page, touch, OK);
+    await page.waitForSelector(MAP_LINE("direction"), { state: "detached", timeout: 15000 });
+  }
+  await tap(page, touch, pencil("height"));
+  await choose("mount", "first");
+  await tap(page, touch, pencil("owner"));
+  await choose("operator", "public");
   if (variant === "search") {
-    await tap(page, touch, "#modify-operator-search");
+    await tap(page, touch, "[data-go='modifier.operator']");
     await page.keyboard.type("Vil", { delay: 60 });
     await page.waitForTimeout(400);
   }
   await page.waitForTimeout(300);
-  await look("before « Envoyer »");
-  await tap(page, touch, "#modify-send");
-  await page.waitForSelector("#score", { timeout: 20000 });
+  await look("before « envoyer »");
+  await tap(page, touch, "[data-go='ajouter.send']:not([aria-disabled='true'])");
+  await page.waitForSelector("[data-go='noms.keep']", { timeout: 20000 });
+  await look("the name's dialog");
+  await tap(page, touch, "[data-go='noms.keep']");
+  await page.waitForSelector("[data-go='fiche.sent']", { state: "attached", timeout: 30000 });
   const sent = Date.now();
   if (variant === "escape-mid" || variant === "tap-mid") {
     await page.waitForTimeout(
@@ -376,21 +465,32 @@ async function oneAdd(page, touch, variant, label) {
       await page.waitForTimeout(150);
     }
     await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
+      // The finite ones (the new screens keep a few going for good: a never-resolving wait).
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? 0))
+          .map((a) => a.finished.catch(() => {})),
+      ),
     );
     await page.waitForTimeout(300);
-    if ((await look("the scene at rest")) && OUT)
+    if ((await look("the scene at rest", true)) && OUT)
       await page.screenshot({ path: `${OUT}/${label}-scene.png` });
     await page.keyboard.press("Escape");
   }
-  await page.waitForSelector("#score", { state: "detached", timeout: 10000 }).catch(() => {});
+  // Escape closes the sheet; the after-send goes with its time (9 s at most).
+  await page
+    .waitForSelector("[data-go='fiche.sent']", { state: "detached", timeout: 12000 })
+    .catch(() => {});
+  if (await page.locator("[data-go='fiche']").count()) await page.keyboard.press("Escape");
   await page.waitForTimeout(800);
   const after = await look("put away");
   const left = await page.evaluate(LEFT);
-  const controls = problems(await page.evaluate(SHAPES));
-  wrong.push(...left.map((l) => `put away: ${l}`), ...controls.map((c) => `put away: ${c}`));
-  if (OUT && (after || left.length || controls.length))
-    await page.screenshot({ path: `${OUT}/${label}-after.png` });
+  // layout-kit's SHAPES still reads the old page's controls (#ticket, #estimate, the map's own
+  // credit): on the shell it throws. The shell's buttons are measured by `look` (every button
+  // inside the screen); the controls' apartness is the shell's bench.
+  wrong.push(...left.map((l) => `put away: ${l}`));
+  if (OUT && (after || left.length)) await page.screenshot({ path: `${OUT}/${label}-after.png` });
   if (variant === "rotate") {
     await turn(page);
     await page.waitForTimeout(500);

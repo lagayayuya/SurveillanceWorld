@@ -198,6 +198,11 @@ steps() {
   for engine in webkit chromium; do
     step "modifier-$engine" "$B" node bench/smoke-modifier.mjs --browser "$engine"
   done
+  # « + ajouter » on the new screens (go/ajouter: G-Ajouter, G-Ajouter-infos, G-Noms): the place, « déjà sur
+  # la carte ? », what is seen, the name, the send, the rename; the API mocked, axe-core.
+  for engine in webkit chromium; do
+    step "ajouter-$engine" "$B" node bench/smoke-ajouter.mjs --browser "$engine"
+  done
   # Lot of 2026-10-11: the welcome panel (28a), and the phone keyboard and gestures (WebKit
   # only: an iPhone's).
   for engine in webkit chromium; do

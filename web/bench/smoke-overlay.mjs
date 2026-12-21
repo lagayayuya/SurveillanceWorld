@@ -10,7 +10,8 @@
 //             server draws the field from) and the crosshair on the map's centre (the point
 //             aimed, on a phone), each within TOL_PX; the direction sent is the bearing from
 //             the apex to the point under the crosshair as drawn, within TOL_DEG.
-// Two journeys: « ＋ Ajouter » from the map, no sheet open (the old editor); « Modifier » from
+// Two journeys: « ＋ Ajouter » from the map, no sheet open (go/ajouter: the place, what is seen,
+// the direction on the map, the name, the send); « Modifier » from
 // a camera's sheet (go/modifier: its position's pencil, the map sliding under the pin,
 // « valider »; its direction's pencil, the target, « valider »; « envoyer » in the sheet's
 // foot), three ways: the sheet as it opens put at full first (the editor brings it to half),
@@ -64,20 +65,13 @@ const HOOKS = {
   /** The camera's mark: its centre is the point the field starts from. */
   sheetCamera: "[data-go='modifier.map-camera']",
   sheetTarget: "[data-go='modifier.target']",
-  // The old editor (« ＋ Ajouter »).
+  // « ＋ Ajouter » (go/ajouter): its place is a map line as « Modifier »'s, the lines are the
+  // sheet's own, the name's dialog asks before the send.
   addButton: "#fab-add:not([hidden]):not([aria-disabled='true'])",
-  /** The editor's paper (the zoomed page's visible part is moved onto it). */
-  paper: "#modify-panel",
-  view: (v) => `#modify-panel[data-view="${v}"]`,
-  here: "#modify-here",
-  shapeDome: '#modify-panel .modify-tile[data-answer="dome"]',
-  aimOpen: "#modify-aim-open",
-  aimSubmit: "#aim-submit:not([disabled])",
-  send: "#modify-send:not([disabled])",
-  /** The pin's tip: its centre is the camera's point. */
-  pinTip: "#edit-pin .edit-pin-tip",
-  /** The crosshair: its centre is the point aimed. */
-  target: "#edit-target",
+  addLine: (info) => `[data-go='ajouter.line'][data-line='${info}'] [data-go='ajouter.edit']`,
+  shapeDome: "[data-go='modifier.choice'][data-field='shape'][data-answer='dome']",
+  addSend: "[data-go='ajouter.send']:not([aria-disabled='true'])",
+  nameKeep: "[data-go='noms.keep']",
 };
 /** On the screen, in CSS px: a pin or a crosshair this far from its point is a bug. */
 const TOL_PX = 2;
@@ -189,7 +183,7 @@ async function slide(page, dx, dy) {
 }
 
 /** The position view, the map slid: the pin's tip against the map, the point under it. */
-async function positionStep(page, frame, label, pinTip = HOOKS.pinTip) {
+async function positionStep(page, frame, label, pinTip = HOOKS.sheetPinTip) {
   const answer = await slide(page, 23, -31);
   const tip = await centre(page, pinTip);
   const pinAt = answer?.position ?? null;
@@ -203,7 +197,12 @@ async function positionStep(page, frame, label, pinTip = HOOKS.pinTip) {
 }
 
 /** The aim view, the map slid: the pin on the field's apex, the crosshair on the centre. */
-async function aimStep(page, frame, label, marks = { pin: HOOKS.pinTip, target: HOOKS.target }) {
+async function aimStep(
+  page,
+  frame,
+  label,
+  marks = { pin: HOOKS.sheetCamera, target: HOOKS.sheetTarget },
+) {
   await page.waitForTimeout(1200);
   // The crosshair ~120 px north-east of the camera, well past the minimum.
   const answer = await slide(page, 70, -100);
@@ -262,32 +261,59 @@ function checkSent(label, bodies, kind, pos, aim) {
   );
 }
 
-/** « ＋ Ajouter » from the map (no sheet): place, « Ici », a dome, aim, « Valider »,
- * « Envoyer ». */
+/** « ＋ Ajouter » from the map (no sheet): the place and « valider », a dome, the direction on
+ * the map and « valider », « envoyer », the drawn name kept. */
 async function addJourney(page, k, frame, onEditor) {
   const label = "« Ajouter », no sheet";
   const bodies = sends(page);
+  const answers = [];
+  page.on("response", (r) => {
+    if (r.request().method() === "POST" && /\/api\/contributions$/.test(r.url()))
+      answers.push(r.status());
+  });
   await k.open(`#19/${FREE[0]}/${FREE[1]}`);
   await page.waitForSelector(HOOKS.addButton, { timeout: 30000 });
   await k.tap(HOOKS.addButton);
-  await page.waitForSelector(HOOKS.view("position"), { timeout: 20000 });
+  await page.waitForSelector(HOOKS.mapLine("position"), { timeout: 20000 });
   await page.waitForTimeout(1000);
   await onEditor();
-  const pos = await positionStep(page, frame, label);
-  await k.tap(HOOKS.here);
-  await page.waitForSelector(HOOKS.view("sheet"), { timeout: 20000 });
+  const pos = await positionStep(page, frame, label, HOOKS.sheetPinTip);
+  await k.tap(HOOKS.mapOk);
+  await page.waitForSelector(HOOKS.addLine("shape"), { timeout: 20000 });
   await page.waitForTimeout(500);
+  await k.tap(HOOKS.addLine("shape"));
   await k.tap(HOOKS.shapeDome);
   await page.waitForTimeout(500);
-  await k.tap(HOOKS.aimOpen);
-  await page.waitForSelector(HOOKS.view("aim"), { timeout: 20000 });
-  const aim = await aimStep(page, frame, label);
-  await k.tap(HOOKS.aimSubmit);
-  await page.waitForSelector(HOOKS.view("sheet"), { timeout: 20000 });
+  await k.tap(HOOKS.addLine("direction"));
+  await page.waitForSelector(HOOKS.mapLine("direction"), { timeout: 20000 });
+  const aim = await aimStep(page, frame, label, {
+    pin: HOOKS.sheetCamera,
+    target: HOOKS.sheetTarget,
+  });
+  await k.tap(HOOKS.mapOk);
+  await page.waitForSelector(HOOKS.mapLine("direction"), { state: "detached", timeout: 20000 });
   await page.waitForTimeout(500);
-  await k.tap(HOOKS.send);
+  await k.tap(HOOKS.addSend);
+  await page.waitForSelector(HOOKS.nameKeep, { timeout: 20000 });
+  await k.tap(HOOKS.nameKeep);
   await waitSent(page, bodies, ["add", "direction"]);
   checkSent(label, bodies, "add", pos, aim);
+  // The real API took the add (every answer 2xx: a refused one would still have left), and the
+  // sheet of the new camera opens at its address. (The states' throwaway database holds no
+  // « add_camera » template and takes the bench's accounts in review: GET /api/camera answers
+  // 404 for the added camera there, so its sheet's content and the living layer's drawing of it
+  // are proven by smoke-ajouter's mocked API, not here.)
+  await page
+    .waitForFunction(() => /[?&]cam=c[0-9a-f]{12}/.test(location.search), null, { timeout: 20000 })
+    .catch(() => {});
+  check(
+    `${label}: the real API took the add (2xx), the new camera's sheet opens at ?cam=c…`,
+    answers.length > 0 &&
+      answers.every((st) => st >= 200 && st < 300) &&
+      /[?&]cam=c[0-9a-f]{12}/.test(await page.evaluate(() => location.search)) &&
+      (await page.locator("[data-go='fiche']").count()) === 1,
+    `statuses ${JSON.stringify(answers)}`,
+  );
 }
 
 /** The phone's sheet stepped by its handle until it is at `state` (peek, half, full). */
@@ -434,7 +460,7 @@ try {
     where = condition;
     // Each journey on an empty database: an add before would be a duplicate here.
     const journeys = [
-      [addJourney, HOOKS.paper],
+      [addJourney, HOOKS.sheet],
       ...["full", "half", "line"].map((way) => [modifyJourney(way), HOOKS.sheet]),
     ];
     for (const [journey, paper] of journeys) {

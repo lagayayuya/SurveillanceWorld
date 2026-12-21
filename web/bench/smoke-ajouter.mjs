@@ -9,12 +9,12 @@
 // opens the new camera's sheet. A camera's sheet shows « renommer » only when its rights allow,
 // the API's verdict said in the dialog. No horizontal overflow on a phone, 44 px targets, fields
 // 16 px, the page not zoomed; axe-core WCAG 2.2 A/AA. Selects by data-go hooks only. WebKit on a
-// phone, Chromium wide.
-//   node bench/smoke-ajouter.mjs [--browser webkit|chromium] [--port 4681]
+// phone, Chromium wide, Firefox on a phone's size (clicks).
+//   node bench/smoke-ajouter.mjs [--browser webkit|chromium|firefox] [--port 4681]
 // Exits non-zero if a check failed.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { chromium, devices, webkit } from "playwright";
+import { chromium, devices, firefox, webkit } from "playwright";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions } from "./ui.mjs";
 
@@ -32,6 +32,9 @@ const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const device = engine === "chromium" ? "wide" : "phone";
+// Firefox has no touch emulation (Playwright: « isMobile is not supported in Firefox »): the
+// phone's size and pixel ratio, clicks for taps.
+const TOUCH = engine !== "firefox";
 /** `--shots <folder>`: a capture of each step, for the fidelity stop point. */
 const SHOTS = arg("--shots", null);
 const shot = (page, name) =>
@@ -88,7 +91,11 @@ let browser;
 /** A page on the app, the API mocked; `added`: what the sheet of an added camera answers. */
 async function visit(url, { extra = {}, contribution = null } = {}) {
   const context = await browser.newContext({
-    ...(device === "phone" ? PHONE : WIDE),
+    ...(device === "phone"
+      ? TOUCH
+        ? PHONE
+        : { viewport: PHONE.viewport, deviceScaleFactor: PHONE.deviceScaleFactor }
+      : WIDE),
     locale: "fr-FR",
     colorScheme: "dark",
   });
@@ -102,7 +109,6 @@ async function visit(url, { extra = {}, contribution = null } = {}) {
   const posts = [];
   const previews = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("framenavigated", () => {});
   await page.route("**/api/**", (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) =>
@@ -110,6 +116,14 @@ async function visit(url, { extra = {}, contribution = null } = {}) {
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/camera") {
       const id = u.searchParams.get("camera");
+      // A camera just added stands where the add said (the API's own answer would).
+      const added = posts.find((p) => p.body?.kind === "add" && id.startsWith("c"))?.body;
+      if (added) {
+        const base = answer(id, extra);
+        base.lines.position.value = [added.lon, added.lat];
+        base.added = true;
+        return json(200, base);
+      }
       return json(200, answer(id, extra));
     }
     if (u.pathname === "/api/modify/preview") {
@@ -160,7 +174,7 @@ const choice = (field, a) =>
   `${hook("modifier.choice")}[data-field='${field}'][data-answer='${a}']`;
 const tap = async (page, selector) => {
   const target = page.locator(selector).first();
-  if (device === "phone") await target.tap({ timeout: 10000 });
+  if (device === "phone" && TOUCH) await target.tap({ timeout: 10000 });
   else await target.click({ timeout: 10000 });
 };
 const settle = (page, ms = 300) => page.waitForTimeout(ms);
@@ -251,7 +265,7 @@ async function phoneChecks(page, what) {
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 2500));
-browser = await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine));
+browser = await { chromium, webkit, firefox }[engine].launch(launchOptions(engine));
 try {
   // --- the whole flow, no camera near ---------------------------------------------------------
   {
@@ -415,9 +429,23 @@ try {
         sent.some((b) => b.kind === "shape" && b.answer === "dome" && b.camera?.startsWith("c")),
       JSON.stringify(sent).slice(0, 300),
     );
-    const centre = await page.evaluate(() => window.__map.getCenter().toArray());
+    await page.waitForSelector(hook("fiche.sent-sticker"), { timeout: 15000 }).catch(() => {});
+    check(
+      "the after-send plays on the new camera's sheet, on its point",
+      (await page.locator(hook("fiche.sent")).count()) === 1 &&
+        (await page.locator(hook("fiche.sent-sticker")).isVisible()) &&
+        (await page.locator(hook("fiche.sent-total")).isVisible()),
+    );
+    // Closing the new camera's sheet leaves the map: the add's step is not in the history.
+    await page.keyboard.press("Escape");
+    await settle(page, 800);
+    check(
+      "closing the new camera's sheet does not bring the add back",
+      (await page.locator(hook("ajouter")).count()) === 0 &&
+        !(await page.evaluate(() => location.search)).includes("ajouter"),
+      await page.evaluate(() => location.search),
+    );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
-    void centre;
     await context.close();
   }
   // --- a camera near: « déjà sur la carte ? » -------------------------------------------------------
@@ -554,6 +582,34 @@ try {
       (await page.locator(hook("fiche")).count()) === 1 && (await addEnded(page)),
       "",
     );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- a written name the API still refuses on the add: said in the dialog, nothing opens ---------
+  {
+    const { context, page, errors, posts } = await visit(`${APP}?load=5`, {
+      contribution: (body, json) =>
+        body.kind === "add"
+          ? json(422, { error: "name_link" })
+          : json(200, { uuid: body.uuid, status: "published" }),
+    });
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+    await tap(page, hook("noms.write"));
+    await page.fill(hook("noms.input"), "Essai Neuf");
+    await page.press(hook("noms.input"), "Enter");
+    await page.waitForSelector(hook("noms.said"), { timeout: 15000 }).catch(() => {});
+    check(
+      "an add the API refuses: the dialog says so, the add is still there, no sheet opened",
+      (await page.locator(hook("noms.said")).count()) === 1 &&
+        (await page.locator(hook("ajouter.lines")).count()) === 1 &&
+        !(await page.evaluate(() => location.search)).includes("cam="),
+      String(await text(page, hook("noms.said"))),
+    );
+    check("the add was posted once", posts.filter((p) => p.body?.kind === "add").length === 1);
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }

@@ -714,15 +714,15 @@ export class Add {
     const add = items[0];
     if ("text" in choice) add.body.name = choice.text;
     else if (choice.draw > 0) add.body.name_draw = choice.draw;
-    const added = new Promise<void>((done) => {
+    const added = new Promise<boolean>((done) => {
       const off = queue.onSent((uuid) => {
         if (uuid !== add.uuid) return;
         off();
-        done();
+        done(true);
       });
       window.setTimeout(() => {
         off();
-        done();
+        done(false);
       }, ADDED_WAIT_MS);
     });
     await queue.addAll(items);
@@ -733,9 +733,17 @@ export class Add {
       true,
     );
     // The API has the camera by the time its sheet asks for it (else the sheet waits and asks).
-    await added;
+    const sent = await added;
+    // Neither answered nor still waiting in the queue: the API refused it (the queue drops what
+    // a 4xx says no to), the draft is kept for another try.
+    if (!sent && !queue.items.some((i) => i.uuid === add.uuid)) {
+      this.busy = false;
+      this.refresh();
+      return t("go.ajouter.send.refused");
+    }
     this.busy = false;
-    if (this.alive) await ctx.go({ cam: d.cam.id });
+    // Replacing the add's step: closing the new camera's sheet must not bring the add back.
+    if (this.alive) await ctx.go({ cam: d.cam.id }, { replace: true });
     return null;
   }
 

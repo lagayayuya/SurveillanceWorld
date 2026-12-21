@@ -662,7 +662,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     },
     sent: (s) => {
       void sheet.reload().then(() => {
-        const at = view.state.at;
+        // A camera just added may not be in the tiles nor the living layer yet: the API's own
+        // position then.
+        const pos = view.state.answer?.lines?.position?.value;
+        const at =
+          view.state.at ??
+          (Array.isArray(pos) && pos.length === 2 ? (pos as [number, number]) : null);
         const facts = view.facts();
         if (!at || !facts) return;
         // Each line's value in words, as its row says it now.
