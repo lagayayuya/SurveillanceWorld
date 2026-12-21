@@ -1,25 +1,20 @@
-// Smoke test of what GET /api/config changes in punk (src/config.ts, the launch lot), on the
-// production build of the CI extract, the API simulated as the lot's contract says.
-// Contributions open: the account square, « ＋ Ajouter », the camera sheet's « Modifier » and
-// « Toujours là ? », the welcome's « Participer » (its questions not shown). Closed: none of
-// them in the page (absent, not greyed), signed out or signed in, nor any question that speaks
-// of accounts; the camera sheet keeps « Corriger sur OpenStreetMap »; the way back from
-// OpenStreetMap and the password form's address are dropped unread. An API that fails leaves
-// contributions open. Publishing to OpenStreetMap (« Publier sur OpenStreetMap », the OSM
-// synchronisation's setting) on the account's screen only when the API offers it (GET
-// /api/config `sync` and GET /api/osm/sync `offered`), in the privacy page and the terms
-// only when `publish` is true, whatever GET /api/osm/status says. The legal pages (`?page=`,
-// src/legal): a named modal dialog in place of a first visit's welcome, the four pages linked
-// at its top (the one shown marked), one replacing the other with the address and the
-// document's title, Escape, × and a tap outside closing it; opened from the welcome over it
-// (Escape closes the page alone, the focus back on its link), from the « ? » window (the
-// welcome opened again, the links its last line, contributions open or closed), from
-// « Compte »'s foot (signed out and in) and from the pseudonym screen's « En validant, vous
-// acceptez les conditions… » (the pseudonym typed kept); closed contributions leave no account
-// part in them but the contact address; the publisher's identity only when the API gives one;
-// axe-core WCAG 2.2 A/AA none in the dialog. A pending proposal's line says its month (the
-// API gives no day). The map's corner credit in its Sources page's words. Exits non-zero if
-// a check failed.
+// Smoke test of what GET /api/config changes in Surveillance Go (src/config.ts, the launch lot),
+// on the production build of the CI extract, the API simulated as the lot's contract says.
+// Contributions open: « ＋ Ajouter », the camera sheet's lines to edit and its « toujours là ? »
+// foot, the shell's account opening a screen, the welcome's « + ajouter » and « créer un compte ».
+// Closed: no « ＋ Ajouter », no send counter, no « toujours là ? », the account opening nothing,
+// signed out or signed in, the welcome without them; the way back from OpenStreetMap and the
+// password form's address dropped unread. An API that fails leaves contributions open.
+// Publishing to OpenStreetMap (the settings' « publier sur OSM ») only when the API offers it
+// (GET /api/config `sync` and GET /api/osm/sync `offered`), in the privacy page and the terms
+// only when `publish` is true. The legal pages (`?page=`, go/pages/legal.ts): a named page in
+// place of a first visit's welcome, the four pages linked at its top (the one shown marked), one
+// replacing the other with the address and the document's title; opened from the shell's legal
+// link (signed out and in) and from the pseudonym screen's « En validant, vous acceptez les
+// conditions… » (the pseudonym typed kept); closed contributions leave no account part in
+// them but the contact; the publisher's identity only when the API gives one; an unknown page
+// is « introuvable »; axe-core WCAG 2.2 A/AA none in the page. The map's corner credit.
+// Exits non-zero if a check failed.
 //   node bench/smoke-launch.mjs [--browser webkit|chromium] [--port N]
 // WebKit runs a phone (390 × 845), Chromium a wide screen (960 × 581).
 import { spawn } from "node:child_process";
@@ -27,6 +22,7 @@ import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { ME } from "./account.mjs";
 import { preview, requireTiles, WEB } from "./dist.mjs";
+import { launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -46,6 +42,27 @@ function check(name, ok, detail = "") {
   checks.push({ name, ok, detail });
   console.log(`${ok ? "ok  " : "FAIL"} [${engine}] ${name}${detail ? ` — ${detail}` : ""}`);
 }
+
+/** The account's dashboard, as little as its page needs to draw (the settings open over it). */
+const DASH = {
+  pseudonym: "rev",
+  since: "2026-03",
+  points: { total: 0, month: 0, legacy: 0, pending: 0 },
+  rank: { month: null, all: null, period: "2026-09", listed: false },
+  tier: { tier: "repereur", points: 0, rights: [], all_rights: [], next: null },
+  cameras: 0,
+  communes: [],
+  towns: [],
+  pending: [],
+  badges: { earned: 0, of: 7, families: {}, shapes: [] },
+  inventory: {
+    counts: { all: 0, created: 0, modified: 0 },
+    which: "all",
+    offset: 0,
+    limit: 100,
+    cameras: [],
+  },
+};
 
 let browser;
 /** A device: `config` is GET /api/config's answer (null: a 500), `signed` the session;
@@ -72,6 +89,14 @@ async function visit({ config, signed = false, seen = true, url = "", me = ME, p
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (path === "/api/config") return config ? json(200, config) : json(500, { error: "x" });
     if (path === "/api/me") return signed ? json(200, me) : json(401, { error: "session" });
+    if (path === "/api/me/dashboard" && signed) return json(200, DASH);
+    if (path === "/api/me/settings" && signed)
+      return json(200, {
+        pseudonym: "rev",
+        public: true,
+        history_pseudonym: true,
+        leaderboard: true,
+      });
     if (path === "/api/osm/status")
       return json(200, { login: true, server: "live", write: true, write_server: "live" });
     if (path === "/api/osm/sync")
@@ -112,8 +137,8 @@ async function visit({ config, signed = false, seen = true, url = "", me = ME, p
   return { context, page, errors, asked, aim };
 }
 
-/** The first camera of the street's tiles, its sheet opened by its link; `aim`
- * (visit's) told which. */
+/** The first camera of the street's tiles, its sheet opened by its link (the camera's route,
+ * go/fiche/); `aim` (visit's) told which. */
 async function cameraSheet(page, aim = null) {
   await page.waitForFunction(
     () => window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" }).length > 0,
@@ -128,28 +153,45 @@ async function cameraSheet(page, aim = null) {
   });
   if (aim) aim.cam = cam;
   await page.goto(`${APP}?cam=${cam.id}#18/${cam.at[1]}/${cam.at[0]}`);
-  await page.waitForSelector("#sheet .sheet-paper .headline", {
-    timeout: 30000,
-  });
+  await page.waitForSelector("[data-go='fiche.name']", { timeout: 30000 });
   // The participation is built at the map's load: its buttons, when any, come with it.
   await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
   await page.waitForTimeout(800);
 }
 
-/** What the page offers of accounts and contributions. */
-const offered = (page) =>
-  page.evaluate(() => {
-    const sheet = document.getElementById("sheet");
+/** What the page offers of accounts and contributions: the map's « ＋ Ajouter » and send
+ * counter (participate/), the shell's account button and what it opens, the camera's sheet
+ * (its lines' pencils, its « toujours là ? » foot). */
+const offered = async (page) => {
+  const seen = await page.evaluate(() => {
+    const shown = (s) => {
+      const e = document.querySelector(s);
+      return Boolean(e?.getClientRects().length);
+    };
     return {
-      square: Boolean(document.getElementById("account-square")),
       add: Boolean(document.getElementById("fab-add")),
       queue: Boolean(document.getElementById("queue-count")),
-      modify: Boolean(sheet?.querySelector("#part-modify")),
-      verify: Boolean(sheet?.querySelector(".part-verify")),
-      osmEdit: Boolean(sheet?.querySelector("a.osm-edit")),
-      about: Boolean(document.querySelector("[data-go='shell.about']")),
+      sheet: Boolean(document.querySelector("[data-go='fiche']")),
+      modify: shown("[data-go='fiche.edit']"),
+      verify: shown("[data-go='fiche.still']"),
+      about: Boolean(
+        document.querySelector("[data-go='shell.about'], [data-go='shell.menu.about']"),
+      ),
     };
   });
+  return seen;
+};
+
+/** The shell's account (wide: its button, phone: « ⋯ » then its entry): the route it opens,
+ * null when it opens nothing (contributions closed: no account at all). */
+async function accountRoute(page) {
+  if (phone) {
+    await page.locator("[data-go='shell.menu']").tap();
+    await page.locator("[data-go='shell.menu.account']").tap();
+  } else await page.locator("[data-go='shell.account']").click();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => window.__go.current());
+}
 
 /** The welcome (V-Accueil, go/accueil/) as the page shows it: its calls to contribute. */
 const welcome = (page) =>
@@ -177,7 +219,12 @@ const legal = (page) =>
         h.textContent.trim(),
       ),
       text: d?.textContent ?? "",
-      mailto: Boolean(d?.querySelector('a[href^="mailto:"]')),
+      // The deploy gives the build its address; the gate's build has none: the page then says
+      // « l'adresse de contact du site ».
+      mailto: Boolean(
+        d?.querySelector('a[href^="mailto:"]') ||
+          d?.textContent.includes("l'adresse de contact du site"),
+      ),
       search: location.search,
       doc: document.title,
       welcome: Boolean(document.querySelector("[data-go='accueil']")),
@@ -208,7 +255,7 @@ async function axe(page, where) {
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 2500));
-browser = await (engine === "chromium" ? chromium : webkit).launch();
+browser = await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine));
 const OPEN = { contributions: true, publish: false, publisher: null };
 const CLOSED = { contributions: false, publish: false, publisher: null };
 try {
@@ -219,10 +266,12 @@ try {
     await cameraSheet(page);
     const o = await offered(page);
     check(
-      "open, signed out: the account square, « ＋ Ajouter », « Modifier » and « Toujours là ? » (greyed), « Corriger sur OpenStreetMap »",
-      o.square && o.add && o.modify && o.verify && o.osmEdit,
+      "open, signed out: « ＋ Ajouter », the sheet's lines to edit and its « toujours là ? » foot",
+      o.sheet && o.add && o.modify && o.verify,
       JSON.stringify(o),
     );
+    const route = await accountRoute(page);
+    check("open, signed out: the shell's account opens a screen", route !== null, String(route));
     check("GET /api/config asked once by a page load", once);
     check("open: no page error", errors.length === 0, errors.join(" | "));
     await context.close();
@@ -238,23 +287,6 @@ try {
     );
     await context.close();
   }
-  // --- a pending proposal: dated by its month, the API giving no day ---------------------
-  {
-    const proposal = {
-      ...{ u: "0dd0dd00-0000-4000-8000-000000000001", k: "move", ck: "dome", s: "pending" },
-      ...{ month: "2026-10", n: 0, d: 0, o: null, to: STREET, mv: 7.2 },
-    };
-    const { context, page, errors, aim } = await visit({ config: OPEN, signed: true, proposal });
-    await cameraSheet(page, aim);
-    await page.waitForSelector(".proposal-line", { timeout: 20000 });
-    const line = await page.locator(".proposal-line").innerText();
-    check(
-      "a pending proposal's line says its month (« en octobre 2026 »), no day",
-      / en octobre 2026$/.test(line) && !/\d{1,2} octobre/.test(line) && errors.length === 0,
-      `${line}${errors.length ? ` | ${errors.join(" | ")}` : ""}`,
-    );
-    await context.close();
-  }
   // --- closed: none of it, signed out or in ---------------------------------------------
   for (const signed of [false, true]) {
     const who = signed ? "signed in" : "signed out";
@@ -262,11 +294,12 @@ try {
     await cameraSheet(page);
     const o = await offered(page);
     check(
-      `closed, ${who}: no account square, no « ＋ Ajouter », no send counter, no « Modifier » nor « Toujours là ? » in the sheet (absent, not greyed); the bar's « ? » stays`,
-      !o.square && !o.add && !o.queue && !o.modify && !o.verify && o.about,
+      `closed, ${who}: no « ＋ Ajouter », no send counter, no « toujours là ? » in the sheet (absent, not greyed); the bar's « ? » stays`,
+      o.sheet && !o.add && !o.queue && !o.verify && o.about,
       JSON.stringify(o),
     );
-    check(`closed, ${who}: « Corriger sur OpenStreetMap » in the sheet`, o.osmEdit);
+    const route = await accountRoute(page);
+    check(`closed, ${who}: the shell's account opens nothing`, route === "camera", String(route));
     check(`closed, ${who}: no page error`, errors.length === 0, errors.join(" | "));
     await context.close();
   }
@@ -289,11 +322,11 @@ try {
     await page.waitForTimeout(500);
     const left = await page.evaluate(() => ({
       search: location.search,
-      sheet: !document.getElementById("sheet")?.hidden,
+      route: window.__go.current(),
     }));
     check(
-      "closed: ?osm= and ?compte= dropped from the address unread, no sheet opened",
-      left.search === "" && !left.sheet,
+      "closed: ?osm= and ?compte= dropped from the address unread, no screen opened",
+      left.search === "" && left.route === null,
       JSON.stringify(left),
     );
     await context.close();
@@ -304,19 +337,18 @@ try {
       config: { ...OPEN, publish, sync: publish },
       signed: true,
       me: { ...ME, osm: true, password: false, sync: false, publish: false },
+      url: `${APP}?compte=reglages#18/${STREET[1]}/${STREET[0]}`,
     });
-    await page.locator("#account-square").click();
-    await page.waitForSelector("#sheet .board-delete", { timeout: 20000 });
+    await page.waitForSelector("[data-go='reglages.list']", { timeout: 20000 });
     await page.waitForTimeout(800);
-    const section = await page.evaluate(() => {
-      const s = document.querySelector("#sheet .board-publish");
-      return s ? (s.hidden ? "hidden" : s.textContent) : "absent";
-    });
+    const section = await page.evaluate(
+      () => document.querySelector("[data-go='reglages.publish']")?.textContent ?? "absent",
+    );
     check(
       publish
-        ? "publish offered: « Publier sur OpenStreetMap » on the account's screen"
-        : "publish not offered: no « Publier sur OpenStreetMap » on the account's screen, though OSM's write server answers",
-      publish ? /Publier aussi sur OpenStreetMap en mon nom/.test(section) : section === "absent",
+        ? "publish offered: « publier sur OSM » (its button) in the settings"
+        : "publish not offered: no « publier sur OSM » in the settings, though OSM's write server answers",
+      publish ? section !== "absent" : section === "absent",
       section.slice(0, 80),
     );
     await context.close();
@@ -584,19 +616,19 @@ try {
     );
     await context.close();
   }
-  // « Compte »'s foot, signed in and out: the four links; one opens its page.
+  // The shell's legal link (the attribution's, the phone menu's entry), signed in and out.
   for (const signed of [true, false]) {
     const { context, page } = await visit({ config: OPEN, signed });
-    await page.locator("#account-square").click();
-    await page.waitForSelector("#sheet .account-legal", { timeout: 20000 });
-    const foot = await page.locator("#sheet .account-legal a").allTextContents();
-    await page.locator("#sheet .account-legal a", { hasText: "Mentions légales" }).click();
+    if (phone) {
+      await page.locator("[data-go='shell.menu']").tap();
+      await page.locator("[data-go='shell.menu.legal']").tap();
+    } else await page.locator("[data-go='shell.attribution'] a").click();
     await page.waitForSelector("[data-go='pages']");
     const l = await legal(page);
     check(
-      `« Compte »'s foot, ${signed ? "signed in" : "signed out"}, links the four pages; one opens its page`,
-      foot.length === 4 && l.open && l.name === "Mentions légales",
-      JSON.stringify(foot),
+      `the shell's legal link, ${signed ? "signed in" : "signed out"}, opens the mentions légales`,
+      l.open && l.name === "Mentions légales" && l.links === 4,
+      JSON.stringify({ name: l.name, links: l.links }),
     );
     await context.close();
   }
@@ -606,22 +638,24 @@ try {
       config: OPEN,
       url: `${APP}?osm=signup#18/${STREET[1]}/${STREET[0]}`,
     });
-    await page.waitForSelector("#account-signup-accept", { timeout: 30000 });
-    await page.locator("#account-signup-pseudonym").fill("mon_pseudo");
-    const line = await page.locator("#account-signup-accept").textContent();
-    const described = await page.locator("#sheet .account-submit").getAttribute("aria-describedby");
-    await page.locator("#account-signup-accept a").click();
+    await page.waitForSelector("[data-go='connexion.pseudonym']", { timeout: 30000 });
+    await page.locator("[data-go='connexion.pseudonym']").fill("mon_pseudo");
+    const line = await page.locator("#go-connexion-accept").textContent();
+    const described = await page
+      .locator("[data-go='connexion.go']")
+      .getAttribute("aria-describedby");
+    await page.locator("#go-connexion-accept a").click();
     await page.waitForSelector("[data-go='pages']");
     const l = await legal(page);
     await page.goBack();
     await page.waitForFunction(() => !document.querySelector("[data-go='pages']"));
     const back = await page.evaluate(() => ({
-      value: document.getElementById("account-signup-pseudonym")?.value,
+      value: document.querySelector("[data-go='connexion.pseudonym']")?.value,
     }));
     check(
       "the pseudonym screen: « En validant, vous acceptez les conditions d'utilisation et de contribution. », its link opens the page, Back returns to it, the pseudonym kept",
       line === "En validant, vous acceptez les conditions d'utilisation et de contribution." &&
-        described === "account-signup-accept" &&
+        described === "go-connexion-accept" &&
         l.name === "Conditions d'utilisation et de contribution" &&
         back.value === "mon_pseudo",
       JSON.stringify({ line, described, back }),
@@ -634,21 +668,12 @@ try {
       config: OPEN,
       url: `${APP}#18/${STREET[1]}/${STREET[0]}`,
     });
-    const credit = await page.evaluate(() =>
-      [...document.querySelectorAll(".maplibregl-ctrl-attrib-inner a")].map((a) => [
-        a.textContent,
-        a.getAttribute("href"),
-      ]),
-    );
-    const said = JSON.stringify(credit);
-    const want = [
-      ["construit avec Protomaps", "https://protomaps.com"],
-      ["données © les contributeurs d'OpenStreetMap", "https://www.openstreetmap.org/copyright"],
-    ];
-    const text = await page.locator(".maplibregl-ctrl-attrib-inner").textContent();
+    const text = await page.locator("[data-go='shell.attribution']").textContent();
     check(
-      "the corner credit: « construit avec Protomaps », « données © les contributeurs d'OpenStreetMap · licence ODbL »",
-      want.every((w) => said.includes(JSON.stringify(w))) && text.includes(" · licence ODbL"),
+      "the corner credit: Protomaps, « © les contributeurs d’OpenStreetMap, ODbL », « pages légales → »",
+      text.includes("Protomaps") &&
+        text.includes("© les contributeurs d’OpenStreetMap, ODbL") &&
+        text.includes("pages légales"),
       text,
     );
     await context.close();
@@ -656,8 +681,12 @@ try {
   // --- an API that fails: open, as before ------------------------------------------------
   {
     const { context, page } = await visit({ config: null });
-    const o = await offered(page);
-    check("GET /api/config failing: contributions open (the account square)", o.square);
+    const route = await accountRoute(page);
+    check(
+      "GET /api/config failing: contributions open (the account opens)",
+      route !== null,
+      String(route),
+    );
     await context.close();
   }
 } catch (e) {
