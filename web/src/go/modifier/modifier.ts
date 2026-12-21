@@ -422,3 +422,7 @@ function editor(sheet: FicheSheet, info: Info): boolean {
 export function install(): void {
   setLineEditor(editor);
 }
+
+/** A line open on the map (the position, the direction): a tap or a click there is the line's,
+ * not the shell's (no camera chosen, the sheet kept). */
+export const mapOpen = (): boolean => session?.mode != null;

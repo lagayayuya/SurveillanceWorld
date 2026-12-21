@@ -546,6 +546,9 @@ const locate = new Locate(map, fabLocate, () => freePadding());
 // Participation (phase D1): verify and move a camera, from its sheet.
 let participation: Participation | null = null;
 const moving = () => participation?.busy() === true;
+/** « Modifier »'s position or direction on the map (go/modifier/carte.ts): a tap or a click
+ * there is the line's, it chooses no camera. */
+let modifierOnMap = (): boolean => false;
 
 // --- cameras: hover highlight, hand cursor, enlarged click target -----------------------
 const sheet = byId("sheet");
@@ -996,7 +999,7 @@ canvasBox.addEventListener("pointerup", (e) => {
   const d = downs.get(e.pointerId);
   if (!d) return;
   downs.delete(e.pointerId);
-  if (moving()) {
+  if (moving() || modifierOnMap()) {
     if (!downs.size) pinch = false;
     return; // the map slides under the reticle: no selection
   }
@@ -1066,7 +1069,7 @@ function nudgeMarker(): void {
 }
 map.on("moveend", keepMarkerFree);
 map.on("click", (e: MapLayerMouseEvent) => {
-  if (moving()) return;
+  if (moving() || modifierOnMap()) return;
   if (performance.now() - lastTapAt < TAP_CLICK_DEDUP_MS) {
     debugEvent("click ignored (same tap)");
     return;
@@ -1203,7 +1206,11 @@ const sheetShows = (): string | null => {
   if (sheet.querySelector("[data-account]")) return "account";
   return null;
 };
-void import("./go/modifier/modifier.ts").then((m) => m.install()); // « Modifier » in the sheet
+// « Modifier » in the sheet
+void import("./go/modifier/modifier.ts").then((m) => {
+  m.install();
+  modifierOnMap = m.mapOpen;
+});
 /** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the old editor. */
 const cameraMap: CameraMap = {
   focus: async (id) => {
