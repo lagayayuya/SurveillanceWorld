@@ -1,0 +1,17 @@
+<div class="go-fiche go-ajouter" data-go="ajouter" data-step="{{step}}">
+<sc-if value="{{onPlace}}">
+<div class="gbody" data-go="ajouter.place">
+<h2 class="gname" data-go="ajouter.title">{{t.title}}</h2>
+<p class="ah9" data-go="ajouter.hint">{{t.hint}}</p>
+<div class="go-ajouter-slot" data-dc-keep="" data-go="ajouter.slot"></div>
+</div>
+</sc-if>
+<sc-if value="{{onNear}}">
+<section class="pop9" role="dialog" aria-label="{{t.nearLabel}}" data-go="ajouter.near">
+<p class="pl" data-go="ajouter.where">{{where}}</p>
+<h3>{{t.nearTitle}}</h3>
+<ul class="nr9"><sc-for list="{{near}}" as="n"><li><a href="{{n.href}}" onclick="{{n.open}}" data-go="ajouter.near-camera" data-camera="{{n.id}}"><span class="ib"><span data-dc-keep="" data-sticker="{{n.kind}}" data-size="34"></span></span><span class="t1">{{n.name}}</span><span class="d">{{n.at}}</span><span class="t2">{{n.sub}}</span></a></li></sc-for></ul>
+<div class="pb9"><a class="bk" href="#" onclick="{{cancel}}" data-go="ajouter.near-cancel">{{t.cancel}}</a><a class="bk pri" href="#" onclick="{{other}}" data-go="ajouter.near-other">{{t.other}}</a></div>
+</section>
+</sc-if>
+</div>

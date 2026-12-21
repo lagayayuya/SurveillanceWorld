@@ -6495,5 +6495,15 @@
   "go.compte.plan.rot": "tourne seule",
   "go.compte.plan.cam": "Votre caméra n° {n}",
   "go.compte.plan.todo": "À faire, {letter}",
-  "go.compte.plan.none": "Vos communes s’afficheront ici dès que vous aurez une caméra."
+  "go.compte.plan.none": "Vos communes s’afficheront ici dès que vous aurez une caméra.",
+  "go.ajouter.panel_label": "Ajouter une caméra",
+  "go.ajouter.crumb": "nouvelle caméra",
+  "go.ajouter.place.title": "Nouvelle caméra",
+  "go.ajouter.place.hint": "Placez l’épingle sous la caméra.",
+  "go.ajouter.near.label": "Déjà sur la carte ?",
+  "go.ajouter.near.title": "déjà sur la carte ?",
+  "go.ajouter.near.at": "à {m} m",
+  "go.ajouter.near.marker": "{name}",
+  "go.ajouter.near.cancel": "annuler",
+  "go.ajouter.near.other": "non, une autre →"
 }

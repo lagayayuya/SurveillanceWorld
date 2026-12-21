@@ -108,6 +108,7 @@ export const ROUTES: readonly RouteDef[] = [
   { name: "compte.noms", host: "page", params: ["compte"], when: compte("noms"), example: null, lot: "compte", load: null },
   { name: "compte.badges", host: "page", params: ["compte"], when: (q) => q.get("compte") === "badges" && !q.get("badge"), example: "/?compte=badges", lot: "compte", load: () => import("./badges/table.ts") },
   { name: "compte", host: "page", params: ["compte", "badge"], when: compte("", "moi", "droits", "reglages", "osm", "badges"), example: "/?compte", lot: "compte", load: () => import("./compte/compte.ts") },
+  { name: "ajouter", host: "panel", params: ["ajouter"], example: null, lot: "camera", load: () => import("./ajouter/ajouter.ts") },
   { name: "filtres", host: "panel", params: ["filtres"], example: "/?filtres", lot: "commune", load: () => import("./filtres/filtres.ts") },
   { name: "camera", host: "panel", params: ["cam", "onglet"], key: (q) => q.get("cam") ?? "", example: "/?cam=n998633844#18/48.897281/2.238582", lot: "camera", load: () => import("./fiche/fiche.ts") },
   { name: "commune", host: "panel", params: ["insee", "onglet"], key: (q) => q.get("insee") ?? "", example: "/?insee=92026", lot: "commune", load: () => import("./commune/commune.ts") },

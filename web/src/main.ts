@@ -1201,7 +1201,8 @@ const estimateListeners = new Set<() => void>();
 // « Modifier » in the sheet
 void import("./go/modifier/modifier.ts").then((m) => {
   m.install();
-  modifierOnMap = m.mapOpen;
+  // A tap on the map during an add (« + ajouter », go/ajouter/) is the add's, never a camera's.
+  modifierOnMap = () => m.mapOpen() || router.route?.name === "ajouter";
 });
 /** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the old editor. */
 const cameraMap: CameraMap = {

@@ -500,6 +500,19 @@ export class MapMode {
   private previewBody(at?: [number, number], direction?: number) {
     const c = this.host.draft.changes;
     const where = at ?? (c.move ? ([c.move.lon, c.move.lat] as [number, number]) : null);
+    // An add: the camera does not exist yet, the point alone (the old editor's body).
+    if (this.host.draft.adding) {
+      const [lon, lat] = where ?? this.host.draft.cam.lngLat;
+      return {
+        add: true,
+        lon,
+        lat,
+        shape: known(c.shape),
+        direction: direction ?? (typeof c.direction === "number" ? c.direction : undefined),
+        height: known(c.height),
+        tilt: known(c.tilt),
+      };
+    }
     return {
       camera: this.host.draft.cam.id,
       ...(where ? { lon: where[0], lat: where[1], placement: "free" } : {}),
@@ -517,7 +530,7 @@ export class MapMode {
     if (aiming !== undefined || !d.aims()) return true;
     const c = d.changes.direction;
     if (c !== undefined) return c !== "not_visible";
-    return Number(d.cam.props.d ?? -1) >= 0;
+    return !d.adding && Number(d.cam.props.d ?? -1) >= 0;
   }
 
   /** The field the send gives, as the build would draw it once validated. */
@@ -622,7 +635,9 @@ export class MapMode {
     return this.placed?.position ?? this.centre();
   }
 
+  /** A move too far from the camera: none for an add, placed anywhere in the region. */
   private far(): boolean {
+    if (this.host.draft.adding) return false;
     return metresBetween(this.host.draft.cam.lngLat, this.centre()) > this.host.moveMax;
   }
 
@@ -654,7 +669,8 @@ export class MapMode {
     this.ray.setAttribute("y1", String(o.y));
     this.ray.setAttribute("x2", String(p.x));
     this.ray.setAttribute("y2", String(p.y));
-    this.ray.style.display = "";
+    // An add moves from nowhere: no dashed line.
+    this.ray.style.display = this.host.draft.adding ? "none" : "";
   }
 
   /** « valider » waits only for a move too far, or out of the region. */
@@ -672,9 +688,17 @@ export class MapMode {
     if (!this.ready()) return;
     const [lon, lat] = this.centre();
     const at = this.placed?.position ?? ([lon, lat] as [number, number]);
-    const m = metresBetween(this.host.draft.cam.lngLat, at);
+    const d = this.host.draft;
+    // An add keeps its place whatever happens: the send makes the camera from it.
+    if (d.adding) {
+      d.cam.lngLat = at;
+      d.setMove({ lon, lat, at, m: 0 });
+      this.host.done();
+      return;
+    }
+    const m = metresBetween(d.cam.lngLat, at);
     if (m > this.host.moveMax) return;
-    this.host.draft.setMove(m < SAME_M ? undefined : { lon, lat, at, m });
+    d.setMove(m < SAME_M ? undefined : { lon, lat, at, m });
     this.host.done();
   }
 
@@ -709,7 +733,7 @@ export class MapMode {
     // centres the map there, else on the camera (« Visez plus loin… » until it slides).
     const d = this.host.draft;
     const c = d.changes.direction;
-    const deg = typeof c === "number" ? c : Number(d.cam.props.d ?? -1);
+    const deg = typeof c === "number" ? c : d.adding ? -1 : Number(d.cam.props.d ?? -1);
     const ahead = deg >= 0 ? along(this.origin(), deg, TARGET_M) : null;
     const zoom = Math.max(map.getZoom(), MAP_ZOOM);
     map.jumpTo({ center: centred ? (ahead ?? this.origin()) : this.origin(), zoom });
