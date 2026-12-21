@@ -10,7 +10,7 @@ Boards G-Fiche, G-Fiche-histo, G-Fiche-rare, G-Ajoutee, G-Noms c (wide, phone; d
 One view, `go/fiche/fiche.ts` on the route `camera` (`?cam=`, `onglet=historique`), in the
 shell's panel (the sheet on a phone). A tap or a link opens the route; the map's side (the
 focus, the field and its reach tags, the framing) stays main.ts's, lent through
-`go/fiche/hooks.ts` (`CameraMap`, read as `legacy.camera`).
+`go/fiche/hooks.ts` (`CameraMap`).
 
 - **Data.** The sheet opens at once from the map's feature (the tiles', or the living layer's
   `ctx.live.cameraFeature` for a camera the tiles do not draw), then `GET /api/camera` wins
@@ -52,16 +52,17 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   reconnaît, détecte at the chosen estimate, the two street colours, « en prudent : a · b · c m »
   (the other estimate) and « direction non relevée » when the API's direction is empty.
 - **Register (index only).** « Combien en manque-t-il ? » stays at the sheet's end in a
-  `data-ui="punk"` container (main.ts `cameraGap`).
+  `data-ui="punk"` container (`fiche.ts cameraGap`).
 
-**Seams for the editor's lot** (`fiche.ts`): `currentSheet()` gives the open `FicheSheet`
-(`id`, `answer()`, `props()`, `reload()`); `slot(info)` is the empty `[data-go='fiche.slot']`
-under each of the six rows, where an editor opens a line; `setPendingLines(infos)` draws those
-lines dashed in the gauge (« n relevées sur 6, m en cours »); `setFoot(el)` replaces the panel's
-foot (« n modifications +points · abandonner · envoyer »), `null` puts « toujours là ? » back;
-`setLineEditor(fn)` decides what a pencil opens (false: the old editor through
-`CameraMap.edit`); `sent({added, lines, total, pending, account})` plays 2.12 from the API's
-answers. Until then the old editor's send reaches it through `aftersend.ts collectSent`.
+**Seams for the editors** (`fiche.ts`): `currentSheet()` gives the open `FicheSheet` (`id`,
+`answer()`, `props()`, `reload()`); `slot(info)` is the empty `[data-go='fiche.slot']` under
+each of the six rows, where « modifier » (go/modifier/) opens a line; `setPendingLines(infos)`
+draws those lines dashed in the gauge (« n relevées sur 6, m en cours »); `setFoot(el)`
+replaces the panel's foot (« n modifications +points · abandonner · envoyer »), `null` puts
+« toujours là ? » back; `setLineEditor(fn)` decides what a pencil opens; `setNameEditor(fn)`
+what the name's pencil opens (go/ajouter/renommer.ts: the pencil shows once it is set and the
+API's rights allow a rename); `sent({added, lines, total, pending, account})` plays 2.12 from
+the API's answers (an editor's send reaches it through `aftersend.ts collectSent`).
 
 **Checks**: `web/tests/go-fiche.test.ts` (the model), `web/bench/smoke-fiche.mjs` (WebKit phone,
 Chromium wide; the API mocked; axe-core).
@@ -112,11 +113,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Breadcrumbs on the phone | none | the shell hides the panel's crumbs on a phone (shared.md 1.4) |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
-
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |
 | C-Histo's legend « derniers changements » without Standard / Prudent | the shell's legend box keeps its estimate toggle | the toggle is the shell's (shared.md 1.4); the map behind still depends on it |
-
-
 
 ### Camera sheet (lot A: G-Fiche, G-Fiche-histo, G-Fiche-rare, G-Ajoutee, G-Noms c)
 
@@ -134,33 +132,21 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | « non » of « toujours là ? » | posts at once, « annuler » beside the thanks | the board draws no confirmation; the undo makes a slip harmless |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
-### Map sheets v3: camera, commune, département (board 12, 2026-11-10)
+### The register's block on the sheets (board 12, « Combien en manque-t-il ? »)
 
-Board: « 12 · Fiches de la carte (v3) », its mockups Carte3-Camera, Carte3-Commune,
-Carte3-Departement (wide screen and phone, dark; built on the production of 2026-10-31, only the
-sheets' content changing), ported as rendered (theme/punk/area.css, gap.ts,
-go/commune/registre.ts). Its figures are examples (05/11 extracts); the code reads the tiles
-and the register's département file (placedata.ts). Since lot C only the « manque » block and
-the doors remain of it (with the index); the rest of the commune's and the département's sheet
-is the panel above.
+Only with the index (`SITE_INDEX`, `index-flag.ts`; DECISIONS 2026-12-17): the block
+(`web/src/gap.ts`, `go/commune/registre.ts`) and its doors close the camera's, the commune's and
+the département's sheets. Without the index none of it is drawn: the département's cameras alone, the
+commune's « pour 1 000 hab. » and rank « non lu ».
 
 | Mockup | Code | Reason |
 |---|---|---|
-| « Autorisées » 6 356 (Lyon: mairie 404, commerces et banques 3 739, autres 2 213) and « + 4 243 »; Vaulx-en-Velin 609 and « au moins + 379 » | the register's `cam_aut` (from ae7c813): « + N » when every category and file is read and the acts tied, « au moins + N » otherwise (`dossiers_non_lus` > 0, acts `non_rattache`); a category not read « non lu »; a fourth row « bénéficiaire non lu » for `non_classees`, counted in the total; where nothing is served the dashed « non lu » bar, and « non rattaché » (never 0) where the acts are not tied to their commune | real data: the reading rises night after night (2026-11-11: 76 % of the totals, 57 % of the holders, 19 % of the street); the brief's rule « non lu, et jamais 0 »; Ju, 2026-11-11 (« au moins » or « non rattaché », never 0) |
-| Vaulx-en-Velin « Sur la carte » publiques / autres « non lu » | the tiles' counts (`n_pub`, `n` − `n_pub`): 75 / 155 | real data the tiles serve |
-| A camera in Lyon: « À Lyon », publiques 982 / autres 1 131 | « À Lyon » with the register's map count (2 113), publiques / autres « non lu » | the tiles count by municipal arrondissement; Lyon's split needs its 1.3 MB file |
-| The département's « à Lyon : + 4 243 … Le total du département n'est pas encore calculé. », « Lyon seule », « Vaulx-en-Velin (commerces) » under « Autorisées » | the block of the département alone, its categories « non lu » | example content, not a rule; a département's block counts the département |
-| « 5e sur 51 de la Métropole » | the same for a métropole; « … de l'intercommunalité » otherwise, cut at its syllables in the figure's box; « non lu » without a population (an arrondissement) | real data: most intercommunalities are not métropoles |
-| « Drones : 2 arrêtés · de déc. 2025 à juil. 2026 · les zones et les jours, en 3D » | « Drones : N arrêtés · les zones et les jours de vol, en 3D », no dates; « Drones : non lu » when the acts are not read | the dates are in the commune's own file only |
-| « Dans le registre · 1,4 M€ de contrats (Serfim T.I.C.) · 29 arrêtés de caméras » | without the company's name; « les contrats et les arrêtés de la commune » when its acts are not read | the company is in the commune's own file only |
-| The département's « 127 arrêtés de drones »; its drone door to the 3D | `dr_commune` (the acts that fly in its communes), or `dr_autorite` « signés par ses autorités » when it is 0; the door opens the département's page | donnees-pour-l-interface 09/11 (the two counts); the register has no 3D view of a département |
-| « 141 communes dans le registre » | the communes of the file with a document | the same count, read |
-| « + Ajouter une caméra » about 37 px high; « Qui filme ? » 40 px; « Où sont-elles ? »'s names 17 px | 44 px; the names 44 px under a finger | RGAA 13.x / the repository's 44 px rule for what is touched |
-| « Voir ces rues sur la carte → » a link | a button that reads as the board's link: the commune framed at a zoom where its streets within reach are drawn (z ≥ 11.75), the sheet kept (a phone lowers it to its peek) | it acts, it does not go anywhere (RGAA 7.1, a button's role); the board does not say what « allume la couche » does: the streets layer is the map's from z11.5 |
-| « + Ajouter une caméra » always drawn | drawn when the map's « ＋ Ajouter » is offered (session known, contributions open); from a commune's or a département's panel the panel closes and the map goes to the street level in the middle of the area as the panel framed it (since lot C the position shared is no longer read there) | the add's own rule (participate/index.ts); the owner, 2026-11-11 |
-
-| The 100 m street's two cameras at 9 m and 61 m | the same while the share fits; moved in towards the ends when it is longer (each stretch half of it) | real data: a share above 80 % does not fit the board's places |
-| No legend on the phone mockups | hidden under 700 px | as the board |
-| Every sheet with « Combien en manque-t-il ? », its doors and register links; the département's three figures and « Où sont-elles ? »; the commune's population and rank | without the index (`SITE_INDEX` off, the public default) none of them: the département's cameras alone, the commune's « pour 1 000 hab. » and rank « non lu » | the index hidden on the public site until it reopens (DECISIONS 2026-12-17); the figures come from the register's file, not shipped then |
-| Lyon's sheet (the list's first commune) not drawn | the commune drawn from the register alone (state `area-parent`): « 9 / arrondissements, rues à portée calculées pour chacun », « Rues à portée : calculées par arrondissement » with each arrondissement a link to its sheet | the tiles split Lyon, Paris and Marseille into arrondissements; Ju, 2026-11-11 (no « non lu » for their streets) |
-| The département's sheet over the map at the communes' level, « Couleur d'une commune », « Le Rhône : contour bleu » | a click on a département frames it whole in the free map (at most z10.5): over its communes when it fits at their zoom (Rhône, Territoire de Belfort on a wide screen), else lower, over the départements' colours, the legend then « Couleur d'un département » (Gironde; most départements on a phone); its outline from `admin-deps`, the same tiles read up to z8 and drawn larger beyond, shown only while a département is open | Ju, 2026-11-11: never crop a département; the départements are in the tiles up to z8 only |
+| The board's example figures for « Autorisées » and its total | the register's `cam_aut`: « + N » when every category and file is read and the acts tied, « au moins + N » otherwise (`dossiers_non_lus` > 0, acts `non_rattache`); a category not read « non lu »; a fourth row « bénéficiaire non lu » for `non_classees`, counted in the total; where nothing is served the dashed « non lu » bar, and « non rattaché » (never 0) where the acts are not tied to their commune | real data: the reading rises night after night; the rule « non lu, et jamais 0 » (2026-11-11) |
+| « Sur la carte » public / other counts as example figures | the tiles' counts (`n_pub`, `n` − `n_pub`) | real data the tiles serve |
+| A camera in a city split into arrondissements: the city's own split | « À <city> » with the register's map count, public / other « non lu » | the tiles count by municipal arrondissement; the city's split needs its own large file |
+| The département's example block (a city's figure aside) | the block of the département alone, its categories « non lu » | example content, not a rule; a département's block counts the département |
+| « Drones : N arrêtés · de <date> à <date> · les zones et les jours, en 3D » | « Drones : N arrêtés · les zones et les jours de vol, en 3D », no dates; « Drones : non lu » when the acts are not read | the dates are in the commune's own file only |
+| « Dans le registre · <amount> de contrats (<company>) · N arrêtés de caméras » | without the company's name; « les contrats et les arrêtés de la commune » when its acts are not read | the company is in the commune's own file only |
+| The département's drone count and its door to the 3D | `dr_commune` (the acts that fly in its communes), or `dr_autorite` « signés par ses autorités » when it is 0; the door opens the département's page | the register has no 3D view of a département |
+| « N communes dans le registre » | the communes of the file with a document | the same count, read |
+| « + Ajouter une caméra » about 37 px high; « Qui filme ? » 40 px | 44 px | the repository's 44 px rule for what is touched |
