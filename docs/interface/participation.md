@@ -13,7 +13,8 @@ in the body, idempotent on it), sent again when the network comes back, at start
 shows again and every 15 s while something waits. A definitive refusal (a 4xx other than 401
 and 429) drops the item; a 401 never does: the queue keeps everything and sends nothing more
 until a login. A piece of a send takes the whole send with it; an add leaves first, the answers
-about the camera it creates naming it by its id. 
+about the camera it creates naming it by its id.
+
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
   request), « annuler ».
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
