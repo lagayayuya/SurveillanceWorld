@@ -145,6 +145,11 @@ const WAIT_MS = 6000;
  * itself): each piece's answer collected as it leaves the queue (Queue.onSent), then given to
  * the camera's sheet once it is open on `camera` — G-Ajoutee's animation and points. Offline,
  * nothing comes back: nothing is played (the pending box says it once the API has it). */
+/** The cameras this page added: their sheet never says « introuvable », whatever the API
+ * answers while the add settles (fiche.ts). */
+const addedHere = new Set<string>();
+export const wasAddedHere = (camera: string): boolean => addedHere.has(camera);
+
 export function collectSent(
   queue: {
     onSent(w: (uuid: string, body: unknown, answer: unknown) => void): () => void;
@@ -153,6 +158,7 @@ export function collectSent(
   camera: string,
   added: boolean,
 ): void {
+  if (added) addedHere.add(camera);
   const games = new Map<string, Game>();
   const start = performance.now();
   const off = queue.onSent((uuid, _body, answer) => {

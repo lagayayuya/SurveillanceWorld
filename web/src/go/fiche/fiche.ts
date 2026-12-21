@@ -22,7 +22,7 @@ import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
-import { type SentInput, setSentReceiver, showSent } from "./aftersend.ts";
+import { type SentInput, setSentReceiver, showSent, wasAddedHere } from "./aftersend.ts";
 import "./fiche.css";
 import template from "./fiche.html?raw";
 import footTemplate from "./foot.html?raw";
@@ -763,7 +763,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
   // Not before the map's tiles are in: the API may be the faster of the two.
   void api.then(async () => {
-    if (!alive || view.state.gone !== "unknown" || view.state.props) return;
+    if (!alive || view.state.gone !== "unknown" || view.state.props || wasAddedHere(id)) return;
     if (!ctx.map.loaded()) await new Promise<void>((done) => ctx.map.once("idle", () => done()));
     if (!alive || view.state.props) return;
     const held =
