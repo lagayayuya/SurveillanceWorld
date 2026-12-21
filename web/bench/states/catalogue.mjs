@@ -10,10 +10,8 @@
 // Journeys that would send but are captured before or without it answer the API's
 // POST /api/contributions themselves (`fakeSend`): nothing is stored, the screens behave as
 // online.
-import { COLLECTION, DOME_CAM, mockProfile, AT as PROFILE_AT } from "../profile-mock.mjs";
-import { holdAt, mockPoints } from "../score-kit.mjs";
 import { api } from "./harness.mjs";
-import { ADD, addedId, CAM } from "./seed.mjs";
+import { ADD, CAM } from "./seed.mjs";
 
 const hash = ([lat, lon], z = 18) => `#${z}/${lat}/${lon}`;
 const cam = (c, extra = "", z = 18) => `?cam=${c.id}${extra}${hash(c.at, z)}`;
@@ -42,10 +40,11 @@ const ADDED_ON_SITE = C("cadd000010000", 48.895957, 2.240695);
 const ADDED_ANSWERED = C("cadd000020000", 48.897519, 2.234453);
 const STREET = [48.8963, 2.2382]; // the cluster of the extract
 const FREE = [48.8981364, 2.2403746]; // a facade, no camera within 20 m
-const NEAR = [48.8967635, 2.2384109]; // 1.8 m from n1925222797
 
 // --- gestures shared by the states ---------------------------------------------------
 
+/** The shell's « ＋ Ajouter » (the column of buttons' own, by its container). */
+const ADD_BUTTON = "[data-go='shell.madd'] > button:not([data-go])";
 const sheetBtn = (k, text) => k.page.locator("#sheet button", { hasText: text }).first();
 // The sheet's facts: its rows (lot 3.2) and its box of
 // default values.
@@ -137,129 +136,7 @@ async function notFound(k) {
   await k.tap(sheetBtn(k, "Je ne la trouve pas"));
   await k.tap(sheetBtn(k, "J'ai bien cherché"));
   await k.page.waitForSelector(".part-done");
-  // Punk on site: 8a's ticket on the map, the sheet gone (held at rest); from afar (no
-  // position here) it earns nothing: no scene, the sheet says so.
-  if (await k.page.$("#score")) await scene(k);
-  else await k.page.waitForTimeout(800);
-}
-
-// Punk (DECISIONS 2026-10-08): adding and « Modifier » are one component (modify.ts).
-const editView = (k, view) =>
-  k.page.waitForSelector(`#modify-panel[data-view="${view}"]`, { timeout: 20000 });
-/** A step of the editor: [field] unfolds its line in « Modifier » when it is folded
- * (« position »: the position ticket; « direction »: then « Viser sur la carte »), [answer]
- * or [answer, part] taps a choice. */
-async function editSteps(k, steps) {
-  for (const [what, part] of steps) {
-    if (what === "position" && !part) await k.tap('#modify-panel [data-field="position"]');
-    else if (["shape", "direction", "mount", "tilt", "operator"].includes(what) && !part) {
-      const line = k.page.locator(`#modify-panel .modify-line[data-field="${what}"]`);
-      if (await line.evaluate((e) => e.tagName === "BUTTON")) await k.tap(line);
-      if (what === "direction") await k.tap("#modify-aim-open");
-    } else
-      await k.tap(
-        `#modify-panel :is(.modify-tile, .modify-chip)[data-answer="${what}"]${part ? `[data-part="${part}"]` : ""}`,
-      );
-    await k.page.waitForTimeout(400);
-  }
-}
-/** « Modifier » on a camera (punk), from its sheet, then `steps` (editSteps). */
-async function modify(k, c, steps = []) {
-  await sheet(k, c);
-  await k.tap("#part-modify");
-  await editView(k, "sheet");
-  await editSteps(k, steps);
-  await k.page.waitForTimeout(1500);
-}
-/** The field the editor's send gives, drawn once the pin or the target stops. */
-const editField = (k) =>
-  k.page
-    .waitForFunction(() => window.__map.querySourceFeatures("edit-field").length > 0, null, {
-      timeout: 20000,
-    })
-    .catch(() => {});
-/** « Modifier »'s position view on fx.camera, the map slid to `to` (lon, lat). */
-async function editPosition(k, fx, to) {
-  await modify(k, { id: fx.camera, at: [fx.at[1], fx.at[0]] }, [["position"]]);
-  await editView(k, "position");
-  if (to) await k.jump({ center: to }, 400);
-  await editField(k);
-  await k.page.waitForTimeout(1200);
-}
-/** « ＋ Ajouter » (punk) at (lat, lon): the position view; `here`: past it to the sheet
- * (or the duplicates). */
-async function editAdd(k, at, here = false) {
-  await k.open(hash(at, 18));
-  await k.page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])", {
-    timeout: 30000,
-  });
-  await k.tap("#fab-add");
-  await editView(k, "position");
-  await editField(k);
-  if (here) {
-    await k.tap("#modify-here");
-    await k.page.waitForSelector('#modify-panel:is([data-view="sheet"], [data-view="duplicates"])');
-  }
-  await k.page.waitForTimeout(1200);
-}
-/** The punk add at FREE filled: a dome aimed 15 m east, at the first floor, public. */
-async function editAddFilled(k) {
-  await editAdd(k, FREE, true);
-  await editSteps(k, [["dome"], ["direction"]]);
-  await editView(k, "aim");
-  // A phone's tap brings the point under the fixed crosshair: « Valider » once its bearing is in.
-  await k.tapAt(offsetLngLat(FREE, 15, 0));
-  await k.page.waitForSelector("#aim-submit:not([disabled])", { timeout: 10000 });
-  await k.tap("#aim-submit");
-  await editView(k, "sheet");
-  await editSteps(k, [
-    ["first", "height"],
-    ["public", "operator"],
-  ]);
-  await k.page.waitForSelector("#modify-panel [data-operator]", { timeout: 15000 }).catch(() => {});
-  if (await k.page.locator("#modify-panel [data-operator]").count())
-    await k.tap(k.page.locator("#modify-panel [data-operator]").first());
-  await editView(k, "sheet");
-  await k.page.waitForTimeout(1200);
-}
-
-/** Punk: « Modifier », its position slid to fx.target, « Ici », « Envoyer 1 modification »
- * (offline first when `queued`), « Terminer ». */
-async function editMove(k, fx, queued = false) {
-  await editPosition(k, fx, fx.target);
-  await k.tap("#modify-here");
-  await editView(k, "sheet");
-  if (queued) await offline(k);
-  await k.tap("#modify-send");
-  await k.page.waitForSelector('#modify-panel[data-view="sent"]', { state: "attached" });
-  await k.page.keyboard.press("Escape");
-  await k.page.waitForFunction(() => !document.getElementById("modify-panel"));
-}
-
-/** 8a's scene after « Envoyer » (participate/score.ts), the points from score-kit.mjs's
- * mock of GET /api/me/points, held at its rest (the confetti fallen, « Voir le classement »
- * in). */
-async function scene(k) {
-  await k.page.waitForSelector("#score #modify-done", { state: "attached" });
-  await k.page.waitForTimeout(1500);
-  await holdAt(k.page, 6000);
-  await k.page.waitForTimeout(300);
-}
-
-/** The real API's answer to a « Multi-boules » sent without its number, as it answers
- * someone who publishes on OSM (`osm: "kept"`, `osm_reason`): the bench's accounts do not
- * publish (smoke-score.mjs adds `will_publish` the same way). */
-async function keptMultidome(page) {
-  await page.route("**/api/contributions", async (route) => {
-    const body = route.request().postDataJSON();
-    const real = await route.fetch();
-    const answer = await real.json().catch(() => ({}));
-    const kept = body?.kind === "shape" && body.answer === "multidome" && !body.dome_count;
-    return route.fulfill({
-      response: real,
-      json: kept ? { ...answer, osm: "kept", osm_reason: "multidome_count_unknown" } : answer,
-    });
-  });
+  await k.page.waitForTimeout(800);
 }
 
 /** The CI extract has no multi-dome (tests/fixtures/ci.osm.pbf): the camera `id`'s tile
@@ -288,23 +165,10 @@ async function asMultidome(page, id, extra) {
   );
 }
 
-/** An add sent (offline first when `queued`): the filled sheet's « Envoyer », « Terminer ». */
-async function addSent(k, queued = false) {
-  await editAddFilled(k);
-  if (queued) await offline(k);
-  await k.tap("#modify-send");
-  await k.page.waitForSelector('#modify-panel[data-view="sent"]', { state: "attached" });
-  await k.page.keyboard.press("Escape");
-  await k.page.waitForFunction(() => !document.getElementById("modify-panel"));
-}
 const offsetLngLat = ([lat, lon], dx, dy) => [
   lon + dx / (111320 * Math.cos((lat * Math.PI) / 180)),
   lat + dy / 111320,
 ];
-
-/** A pending add's sheet, opened by its id (?cam=c…: no build has it yet). */
-const pendingAdd = (k, uuid, at) =>
-  k.open(`?cam=${addedId(uuid)}${hash(at, 18.5)}`, { sheet: true });
 
 /** "Vos contributions", from a camera's sheet. */
 async function mine(k) {
@@ -321,60 +185,6 @@ async function suivi(k, query, hook) {
   await k.page.waitForSelector(`[data-go="${hook}"]`, { timeout: 20000 });
   await k.page.waitForTimeout(400);
 }
-
-// --- the account's screen: the leaderboard (lot « comptes », board 26a) ----------------
-// The account routes answered by the page (bench/profile-mock.mjs: the board's example on
-// CI cameras, nothing stored); the account square, « Votre profil », opens it.
-
-/** The account's screen (the square, « Votre profil »): the leaderboard of 26a, alone;
- * `opts`: the mock's (profile-mock.mjs mockProfile). */
-async function board(k, opts = {}) {
-  await mockProfile(k.page, opts);
-  await k.open(PROFILE_AT);
-  await k.tap(k.page.getByRole("button", { name: "Votre profil" }));
-  await k.page.waitForSelector("#sheet .board-paper :is(.board-you:not([hidden]), .board-note)", {
-    timeout: 15000,
-  });
-  await k.page.waitForTimeout(1500);
-}
-
-/** Lot U: « Mes caméras » unfolded on the account's screen, the mock's fuller collection
- * (profile-mock.mjs COLLECTION), its paper in view. */
-async function myCameras(k, opts = {}) {
-  await board(k, { contributions: COLLECTION, signed: false, ...opts });
-  await k.show("#sheet .board-cameras-toggle");
-  await k.tap("#sheet .board-cameras-toggle");
-  await k.page.waitForSelector("#sheet .board-cameras :is(.profile-numbers, .profile-note)", {
-    timeout: 15000,
-  });
-  await k.fullSheet();
-  await k.show("#sheet .board-cameras .profile-numbers");
-}
-
-const CAMERAS_STATES = [
-  // « Mes caméras » (lot U), on the account's screen
-  { id: "cameras-open", run: (k) => myCameras(k) },
-  {
-    id: "cameras-list",
-    async run(k) {
-      await myCameras(k);
-      await k.show("#sheet .board-cameras .profile-group");
-    },
-  },
-  {
-    id: "cameras-back",
-    async run(k) {
-      await myCameras(k);
-      const dome = `#sheet [data-camera="${DOME_CAM}"] button.profile-cam`;
-      await k.show(dome);
-      await k.tap(dome);
-      await k.page.waitForSelector("#sheet .sheet-paper:not(.profile-paper) .sheet-return", {
-        timeout: 15000,
-      });
-      await k.page.waitForTimeout(800);
-    },
-  },
-];
 
 /** The API's answer without a session (lot « comptes »). */
 const SESSION_401 = (r) =>
@@ -541,8 +351,8 @@ export const STATES = [
     async run(k) {
       // Punk: « ＋ Ajouter » is active from the street level (DECISIONS 2026-10-09).
       await k.open(hash(FREE, 14.6));
-      await k.page.waitForSelector("#fab-add:not([hidden])", { timeout: 30000 });
-      await k.tap("#fab-add");
+      await k.page.waitForSelector(ADD_BUTTON, { timeout: 30000 });
+      await k.tap(ADD_BUTTON);
       await k.page.waitForTimeout(400);
     },
   },
@@ -552,11 +362,11 @@ export const STATES = [
     id: "map-add-zooms-in",
     async run(k) {
       await k.open(hash(FREE, 16.4));
-      await k.page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])", {
+      await k.page.waitForSelector(`${ADD_BUTTON}:not([aria-disabled='true'])`, {
         timeout: 30000,
       });
-      await k.tap("#fab-add");
-      await k.page.waitForSelector("#modify-panel", { timeout: 20000 });
+      await k.tap(ADD_BUTTON);
+      await k.page.waitForSelector("[data-go='ajouter.place']", { timeout: 20000 });
       await k.page.waitForTimeout(800);
     },
   },
@@ -1121,29 +931,6 @@ export const STATES = [
     },
   },
 
-  // A pending add's sheet (seed: full)
-  {
-    id: "add-pending-other",
-    seed: "full",
-    who: "bob",
-    run: (k) => pendingAdd(k, ADD.a1.uuid, ADD.a1.at),
-  },
-  { id: "add-pending-mine", seed: "full", run: (k) => pendingAdd(k, ADD.a1.uuid, ADD.a1.at) },
-  {
-    id: "add-pending-reviewer",
-    seed: "full",
-    who: "rev",
-    run: (k) => pendingAdd(k, ADD.a1.uuid, ADD.a1.at),
-  },
-  { id: "add-pending-on-site", seed: "full", run: (k) => pendingAdd(k, ADD.a2.uuid, ADD.a2.at) },
-  { id: "add-pending-validated", seed: "full", run: (k) => pendingAdd(k, ADD.a3.uuid, ADD.a3.at) },
-  {
-    id: "add-pending-conflict",
-    seed: "full",
-    who: "rev",
-    run: (k) => pendingAdd(k, ADD.dup.uuid, ADD.dup.at),
-  },
-
   // "Toujours là ?"
   {
     id: "verify-question",
@@ -1180,9 +967,7 @@ export const STATES = [
       await k.tap(sheetBtn(k, "Toujours là"));
       await k.tap(sheetBtn(k, "Elle est là"));
       await k.page.waitForSelector(".part-done");
-      // From afar a check earns nothing: punk shows no scene then, only its confirmation.
-      if (await k.page.$("#score")) await scene(k);
-      else await k.page.waitForTimeout(800);
+      await k.page.waitForTimeout(800);
     },
   },
   {
@@ -1204,199 +989,11 @@ export const STATES = [
       await k.show("#sheet .part-onsite-help");
     },
   },
-
-  {
-    id: "move-sent",
-    who: "eve",
-    writes: true,
-    async run(k, fx) {
-      await editMove(k, fx);
-      await k.page.waitForFunction(() => !document.body.classList.contains("moving"));
-      await k.page.waitForTimeout(2000);
-      await k.idle();
-    },
-  },
-  {
-    id: "move-queued",
-    async run(k, fx) {
-      await editMove(k, fx, true);
-      await k.page.waitForFunction(() => !document.body.classList.contains("moving"));
-      await k.page.waitForTimeout(1500);
-    },
-  },
-
-  // Adding and « Modifier » (punk, DECISIONS 2026-10-08): one component
-  { id: "modify-open", run: (k) => modify(k, FIXED) },
-  { id: "modify-row-open", run: (k) => modify(k, FIXED, [["mount"]]) },
-  // 4a-f4: only what the camera assumes unfolded (an applied add's dome: its height).
-  { id: "modify-assumed", run: (k) => modify(k, ADDED_ANSWERED) },
-  {
-    id: "modify-height-dome",
-    run: (k) => modify(k, UNKNOWN, [["shape"], ["dome"], ["mount"]]),
-  },
-  {
-    id: "modify-changed",
-    run: (k) => modify(k, FIXED, [["mount"], ["first", "height"], ["tilt"], ["slight", "tilt"]]),
-  },
-  { id: "modify-shapes", run: (k) => modify(k, UNKNOWN, [["shape"]]) },
-  {
-    id: "modify-aim-waiting",
-    async run(k) {
-      await modify(k, UNKNOWN, [["shape"], ["dome"], ["direction"]]);
-      await editView(k, "aim");
-    },
-  },
-  {
-    id: "modify-aim",
-    async run(k) {
-      await modify(k, UNKNOWN, [["shape"], ["dome"], ["direction"]]);
-      await editView(k, "aim");
-      await k.tapAt(offsetLngLat(UNKNOWN.at, 20, 8));
-      await editField(k);
-      await k.page.waitForTimeout(1500);
-    },
-  },
-  {
-    id: "modify-operator-names",
-    async run(k) {
-      await modify(k, UNKNOWN, [["operator"], ["public"]]);
-      await k.page
-        .waitForSelector("#modify-panel [data-operator]", { timeout: 15000 })
-        .catch(() => {});
-    },
-  },
-  {
-    id: "modify-abandon",
-    async run(k) {
-      await modify(k, FIXED, [["mount"], ["first", "height"], ["tilt"], ["slight", "tilt"]]);
-      await k.tap("#modify-panel .modify-head .modify-close");
-      await k.page.waitForSelector("#modify-panel .part-abandon");
-    },
-  },
-  {
-    id: "modify-done",
-    who: "hal",
-    writes: true,
-    async run(k) {
-      await mockPoints(k.page);
-      await modify(k, FIXED, [["mount"], ["first", "height"], ["tilt"], ["slight", "tilt"]]);
-      await k.tap("#modify-send");
-      await scene(k);
-    },
-  },
-  {
-    id: "modify-done-offline",
-    async run(k) {
-      await modify(k, FIXED, [["mount"], ["first", "height"], ["tilt"], ["slight", "tilt"]]);
-      await offline(k);
-      await k.tap("#modify-send");
-      await scene(k);
-    },
-  },
-  { id: "modify-position", run: (k, fx) => editPosition(k, fx, fx.inside) },
-  {
-    id: "modify-position-too-far",
-    run: (k, fx) => editPosition(k, fx, offsetLngLat([fx.at[1], fx.at[0]], 60, 0)),
-  },
-  { id: "add-place", run: (k) => editAdd(k, FREE) },
-  { id: "add-place-duplicates", run: (k) => editAdd(k, NEAR, true) },
-  { id: "add-sheet", run: (k) => editAdd(k, FREE, true) },
-  { id: "add-sheet-filled", run: (k) => editAddFilled(k) },
-  {
-    id: "add-sheet-abandon",
-    async run(k) {
-      await editAdd(k, FREE, true);
-      await editSteps(k, [["shape"], ["dome"]]);
-      await k.tap("#modify-panel .modify-head .modify-close");
-      await k.page.waitForSelector("#modify-panel .part-abandon");
-    },
-  },
-  // « Multi-boules » (DECISIONS 2026-10-23): its tile, the pin's sticker, « Nombre de
-  // boules »; then « 3 »; then sent with « Je ne sais pas », the API's `osm: "kept"`.
-  {
-    id: "add-multidome",
-    async run(k) {
-      await editAdd(k, FREE, true);
-      await editSteps(k, [["multidome"]]);
-    },
-  },
-  {
-    id: "add-multidome-count",
-    async run(k) {
-      await editAdd(k, FREE, true);
-      await editSteps(k, [["multidome"], ["3", "count"]]);
-    },
-  },
-  {
-    id: "add-multidome-kept",
-    who: "fay",
-    writes: true,
-    async run(k) {
-      await mockPoints(k.page);
-      await keptMultidome(k.page);
-      await editAdd(k, FREE, true);
-      await editSteps(k, [["multidome"], ["first", "height"]]);
-      await k.tap("#modify-send");
-      await k.page.waitForSelector("#modify-done .score-kept", { timeout: 15000 });
-      await scene(k);
-    },
-  },
   {
     id: "sheet-multidome",
     async run(k) {
       await asMultidome(k.page, DOME.id, { dn: 3, dnc: 1, km: "2026-10" });
       await sheet(k, DOME);
-    },
-  },
-  {
-    id: "add-done",
-    who: "fay",
-    writes: true,
-    async run(k) {
-      await mockPoints(k.page);
-      await editAddFilled(k);
-      await k.tap("#modify-send");
-      await scene(k);
-    },
-  },
-  {
-    id: "add-done-offline",
-    async run(k) {
-      await editAddFilled(k);
-      await offline(k);
-      await k.tap("#modify-send");
-      await scene(k);
-    },
-  },
-
-  {
-    id: "add-sent",
-    who: "fay",
-    writes: true,
-    async run(k) {
-      await addSent(k);
-      await k.page.waitForFunction(() => !document.body.classList.contains("moving"));
-      await k.page.waitForTimeout(2500);
-      await k.idle();
-    },
-  },
-  {
-    id: "add-queued",
-    async run(k) {
-      await addSent(k, true);
-      await k.page.waitForFunction(() => !document.body.classList.contains("moving"));
-      await k.page.waitForTimeout(1500);
-    },
-  },
-  {
-    id: "add-pending-queued",
-    async run(k) {
-      await addSent(k, true);
-      await k.page.waitForFunction(() => !document.body.classList.contains("moving"));
-      await k.page.waitForTimeout(1000);
-      await k.tapAt([FREE[1], FREE[0]]);
-      await k.page.waitForSelector("#sheet:not([hidden])", { timeout: 10000 });
-      await k.page.waitForTimeout(800);
     },
   },
 
@@ -1785,7 +1382,6 @@ export const STATES = [
       await k.page.waitForTimeout(1500);
     },
   },
-  ...CAMERAS_STATES,
   // The welcome (V-Accueil): a device that has not seen it (the harness marks
   // every other capture a returning visit).
   { id: "welcome-first", run: (k) => welcome(k) },
