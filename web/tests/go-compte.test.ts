@@ -13,7 +13,19 @@ import {
   type TileCamera,
   todoNear,
 } from "../src/go/compte/lists.ts";
-import { bigName, day, month, n, type Tier, tierBar } from "../src/go/compte/model.ts";
+import { bigName, day, type InvCamera, month, n, type Tier, tierBar } from "../src/go/compte/model.ts";
+import {
+  type Bounds,
+  boundsAround,
+  cameraPins,
+  framePath,
+  outlinePath,
+  type Piece,
+  places,
+  projector,
+  todoPins,
+  wholeOutline,
+} from "../src/go/compte/plan.ts";
 
 test("a rarity step lights one bar per step reached, none when unknown", () => {
   assert.deepEqual(rarityBars("common"), ["on", "", "", "", ""]);
@@ -114,4 +126,135 @@ test("the big pseudonym: upper case, its box grows with its letters, a pattern i
   assert.ok(b.w > a.w);
   assert.notEqual(a.pid, b.pid);
   assert.equal(a.fill, `url(#${a.pid})`);
+});
+
+// --- the commune « in 3D » (plan.ts) ---------------------------------------------------------
+
+const BOX: Bounds = [2.2, 48.8, 2.4, 48.9];
+const inv = (camera: string, code: string | null, kind = "fixed"): InvCamera => ({
+  camera,
+  name: null,
+  kind,
+  rarity: null,
+  commune: code ? { code, name: `C${code}`, town: code, town_name: `C${code}` } : null,
+  surveyed: { n: 1, of: 6 },
+  created: false,
+});
+
+test("the projection keeps the bounds' proportions, centred, the longer side at 87 %", () => {
+  const p = projector(BOX);
+  assert.deepEqual(p(2.3, 48.85), [50, 50]);
+  // 0.2° of longitude is wider than 0.1° of latitude at this latitude: the width rules.
+  const [west] = p(2.2, 48.85);
+  const [east] = p(2.4, 48.85);
+  assert.ok(Math.abs(east - west - 87) < 0.1);
+  const [, top] = p(2.3, 48.9);
+  const [, bottom] = p(2.3, 48.8);
+  assert.ok(bottom - top < 87 && bottom - top > 60);
+  // The plane is a square: a wide commune fills the width, a tall one the height.
+  const wide = projector([0, 45, 1, 45.01]);
+  assert.ok(Math.abs(wide(1, 45)[0] - wide(0, 45)[0] - 87) < 0.1);
+  const tall = projector([0, 45, 0.01, 46]);
+  assert.ok(Math.abs(tall(0, 46)[1] - tall(0, 45)[1] + 87) < 0.1);
+});
+
+test("an outline is a closed path of the plane; a ring too short is dropped", () => {
+  const ring: [number, number][] = [
+    [2.2, 48.8],
+    [2.4, 48.8],
+    [2.4, 48.9],
+    [2.2, 48.9],
+    [2.2, 48.8],
+  ];
+  const d = outlinePath([ring], BOX);
+  assert.match(d, /^M[\d.,-]+(L[\d.,-]+){3}Z$/);
+  assert.equal(outlinePath([[[2.2, 48.8], [2.3, 48.8]]], BOX), "");
+  // Points on a line are simplified away.
+  const line: [number, number][] = [];
+  for (let i = 0; i <= 50; i++) line.push([2.2 + i * 0.004, 48.8]);
+  line.push([2.4, 48.9], [2.2, 48.9]);
+  assert.ok((outlinePath([line], BOX).match(/L/g) ?? []).length <= 4);
+});
+
+test("no outline: the frame has the bounds' proportions", () => {
+  const d = framePath([2.2, 48.8, 2.4, 48.81]);
+  const nums = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+  assert.equal(nums.length, 8);
+  const w = Math.abs(nums[2] - nums[0]);
+  const h = Math.abs(nums[5] - nums[1]);
+  assert.ok(w > h * 5);
+});
+
+test("communes, most cameras first; cameras numbered as the list shows them", () => {
+  const list = [inv("a", "2"), inv("b", "1"), inv("c", "2"), inv("d", null), inv("e", "1")];
+  const got = places(
+    [
+      { code: "1", name: "Un", cameras: 2 },
+      { code: "2", name: "Deux", cameras: 5 },
+    ],
+    list,
+  );
+  assert.deepEqual(
+    got.map((p) => [p.code, p.items.map((i) => i.n)]),
+    [
+      ["2", [1, 3]],
+      ["1", [2, 5]],
+    ],
+  );
+  // A commune only the page names is added, at the count the page shows.
+  const more = places([], [inv("a", "9"), inv("b", "9")]);
+  assert.deepEqual([more[0].code, more[0].cameras], ["9", 2]);
+  assert.deepEqual(places([], []), []);
+});
+
+test("a pin where its camera stands; none for a camera the tiles do not hold", () => {
+  const place = places([{ code: "1", name: "Un", cameras: 2 }], [inv("a", "1"), inv("b", "1")])[0];
+  const at = (id: string): [number, number] | null => (id === "a" ? [2.3, 48.85] : null);
+  const pins = cameraPins(place, at, BOX);
+  assert.equal(pins.length, 1);
+  assert.deepEqual([pins[0].mark, pins[0].left, pins[0].top], ["1", "50%", "50%"]);
+  // Kept inside the plane.
+  const edge = cameraPins(place, () => [9, 9], BOX);
+  assert.equal(edge[0].left, "98%");
+});
+
+test("what is to do nearby keeps its letters, only inside the commune drawn", () => {
+  const rows = [
+    { id: "x", kind: "dome", lngLat: [2.25, 48.85] as [number, number], letter: "A" },
+    { id: "y", kind: "fixed", lngLat: [3, 49] as [number, number], letter: "B" },
+  ];
+  const pins = todoPins(rows, BOX);
+  assert.deepEqual(
+    pins.map((p) => p.mark),
+    ["A"],
+  );
+});
+
+test("bounds drawn around points, never thinner than a few hundred metres", () => {
+  assert.equal(boundsAround([]), null);
+  const b = boundsAround([[2.3, 48.85]]) as Bounds;
+  assert.ok(b[2] - b[0] >= 0.006 && b[3] - b[1] >= 0.004);
+});
+
+test("an outline from the tiles counts when one piece spans the commune, else it is cut", () => {
+  const sq = (w: number, s: number, e: number, n: number): [number, number][][] => [
+    [
+      [w, s],
+      [e, s],
+      [e, n],
+      [w, n],
+      [w, s],
+    ],
+  ];
+  const of = (c: string): Bounds | null => (c === "1" ? BOX : null);
+  const whole: Piece = { code: "1", rings: sq(2.2, 48.8, 2.4, 48.9) };
+  const half: Piece = { code: "1", rings: sq(2.2, 48.8, 2.3, 48.9) };
+  assert.deepEqual(wholeOutline([half, whole], ["1"], of), whole.rings);
+  assert.equal(wholeOutline([half], ["1"], of), null);
+  assert.equal(wholeOutline([whole], ["2"], of), null);
+  assert.equal(wholeOutline([whole], [], of), null);
+  // Two units (a city's arrondissements): both whole, or none.
+  const both = (c: string): Bounds | null => (c === "1" || c === "2" ? BOX : null);
+  assert.equal(wholeOutline([whole], ["1", "2"], both), null);
+  assert.equal(wholeOutline([whole, { ...whole, code: "2" }], ["1", "2"], both)?.length, 2);
 });
