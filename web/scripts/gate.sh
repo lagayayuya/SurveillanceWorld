@@ -194,6 +194,10 @@ steps() {
   for engine in webkit chromium; do
     step "fiche-$engine" "$B" node bench/smoke-fiche.mjs --browser "$engine"
   done
+  # « Modifier » inside the sheet (go/modifier: G-Modifier, G-Modif-*), the API mocked, axe-core.
+  for engine in webkit chromium; do
+    step "modifier-$engine" "$B" node bench/smoke-modifier.mjs --browser "$engine"
+  done
   # The punk account screen, the leaderboard (board 26a), the account routes mocked, axe-core.
   for engine in webkit chromium; do
     step "profile-$engine" "$B" node bench/smoke-profile.mjs --browser "$engine"
