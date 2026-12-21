@@ -127,11 +127,11 @@ addProtocol("pmtiles", prefetch.loader);
 type CameraProps = Record<string, string | number | undefined>;
 
 // The theme first: Surveillance Go's (html[data-ui="go"], its tokens and kit), the stickers drawn
-// from them once they are in, before the map's style is built (icons.ts reads the ui). The old
-// screens keep their punk skin inside the page (go/legacy/scope.ts).
+// from them once they are in, before the map's style is built (icons.ts reads the ui). The
+// register (a build with the index) keeps its punk skin inside the page (go/legacy/scope.ts).
 const themed = initTheme("go");
 const stickers = themed.then(() => loadStickers());
-scopeLegacy();
+if (SITE_INDEX) scopeLegacy();
 // The legal pages' links and opener (legal/index.ts; the pages: go/pages/legal.ts), beside it.
 const legalModule = import("./legal");
 // The register (registre/hote.ts): a register page's address opens it over the map, its code
@@ -566,7 +566,7 @@ const setFocus = (focus: Focus | null) => {
 };
 /** A camera in focus while the map is below the street level, where neither it nor its
  * field is drawn: its marker stands in (layers.ts), and the sheet's « Revenir à la
- * caméra » (shown by the body's `focus-far`, theme/punk/sheet.css) does what a tap on the marker
+ * caméra » (shown by the body's `focus-far`) does what a tap on the marker
  * does, for the keyboard and screen readers. The button gone, its keyboard focus goes to
  * the sheet's headline rather than to the page. */
 function markFar(): void {

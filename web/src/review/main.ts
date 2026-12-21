@@ -15,7 +15,7 @@ import { errorWord, mountSuivi } from "../go/suivi/suivi";
 import "../go/suivi/suivi.css";
 import { LOGO } from "../go/brand";
 import { t } from "../i18n";
-import { loadReviewRegistre, SITE_INDEX } from "../index-flag";
+import { loadPunkFonts, loadReviewRegistre, SITE_INDEX } from "../index-flag";
 import { ApiError } from "../participate/api";
 import { followMode, modeChoice, toggleMode } from "../theme";
 import "../theme/go/go.css";
@@ -56,7 +56,7 @@ function registreInto(host: HTMLElement, who: Who): void {
   if (!load) return;
   host.classList.add("review", "review-punk");
   // Its punk faces (theme/fonts.ts, the site's own files), loaded only for this tab.
-  void import("../theme/fonts").then((f) => f.loadFonts());
+  void loadPunkFonts()?.then((f) => f.loadFonts());
   const nav: AdminNav = {
     who,
     head: () => el("div"),

@@ -5,6 +5,8 @@
 // button is used, then the choice kept on the device (DECISIONS 2026-10-09; ?mode=clair|
 // sombre|auto sets it too). Each theme's tokens are its tokens.css: the map's colours are the
 // --map-* tokens and its basemap the --basemap* ones of the page's theme, read here.
+import { loadPunkFonts, loadPunkTheme } from "./index-flag.ts";
+
 export type Mode = "light" | "dark";
 export type ModeChoice = "auto" | "clair" | "sombre";
 
@@ -53,9 +55,9 @@ export type Ui = "punk" | "go";
 export const ui = (): Ui => (document.documentElement.dataset.ui === "go" ? "go" : "punk");
 
 /** Mark the page with its design and its mode, and load the tokens and rules (and the fonts'
- * loader), a chunk of their own fetched as the code starts. `go` (the map's page): go.css, and
- * punk.css for the screens still in punk (every rule of theme/punk/ applies inside an element
- * carrying data-ui="punk", or on the page when it wears punk). The mark is set at once, before
+ * loader), a chunk of their own fetched as the code starts. `go` (the map's page): go.css, and,
+ * in a build with the index, punk.css and the old faces for the register (every rule of
+ * theme/punk/ applies inside an element carrying data-ui="punk"). The mark is set at once, before
  * anything reads ui() (icons.ts loadStickers, the map's style). */
 export async function initTheme(design: Ui = "punk"): Promise<void> {
   const root = document.documentElement;
@@ -63,15 +65,15 @@ export async function initTheme(design: Ui = "punk"): Promise<void> {
   root.dataset.mode = resolvedMode(modeChoice());
   // Safari on iOS applies :active on a tap only when a touchstart listener exists on the
   // element or an ancestor (product owner, 2026-10-07; to check on the iPhone): one,
-  // passive, so that the buttons show their press (theme/punk/buttons.css).
+  // passive, so that the buttons show their press.
   document.addEventListener("touchstart", () => {}, { passive: true });
   const [, , fonts] = await Promise.all([
-    import("./theme/punk/punk.css"),
+    loadPunkTheme(),
     design === "go" ? import("./theme/go/go.css") : null,
-    import("./theme/fonts"),
+    loadPunkFonts(),
   ]);
-  loadFonts = fonts.loadFonts;
-  if (fonts.seen()) void loadFonts();
+  loadFonts = fonts?.loadFonts ?? null;
+  if (fonts?.seen()) void loadFonts?.();
   // The tokens are in: drop the page's waiting colours set by index.html.
   root.style.removeProperty("--page");
   root.style.removeProperty("color-scheme");
@@ -80,7 +82,7 @@ export async function initTheme(design: Ui = "punk"): Promise<void> {
 
 let loadFonts: (() => Promise<void>) | null = null;
 
-/** The punk fonts, once the first display is done (theme/fonts.ts). */
+/** The register's faces (a build with the index), once the first display is done (theme/fonts.ts). */
 export function themeFonts(): void {
   void loadFonts?.();
 }

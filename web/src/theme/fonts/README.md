@@ -1,6 +1,6 @@
 # Fonts of the themes
 
-Self-hosted. Archivo and Special Elite are loaded only by the punk interface and the register (`../fonts.ts`; the families are named in `../punk/tokens.css`); VT323 and JetBrains Mono by the Surveillance Go theme (`../go/fonts.css`, the families named in `../go/tokens.css`). Every file is a
+Self-hosted. Archivo and Special Elite are loaded only by the register, in a build with the index (`../fonts.ts` through `index-flag.ts`; the families are named in `../punk/tokens.css`); the public build ships neither; VT323 and JetBrains Mono by the Surveillance Go theme (`../go/fonts.css`, the families named in `../go/tokens.css`). Every file is a
 **modified** version of the upstream font: cut by `web/scripts/fonts.sh` (fontTools 4.66.1) to the
 Latin set (`U+0000-00FF`, French punctuation, `U+2000-206F`, `€`…) and, for Archivo, to the
 axes the theme uses; Surveillance Go's also keep the other characters its screens show (→ ↔ ↗ │ └ ├ █ ░ ▒ ▴ ▶ ▸ ▾ ◎ ● ✕, those each font has).

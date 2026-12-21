@@ -38,7 +38,7 @@ function visibleBand(): [number, number] {
   return vv ? [vv.offsetTop, vv.offsetTop + vv.height] : [0, window.innerHeight];
 }
 
-/** Longer than the sheet's change of height (theme/punk/tokens.css --dur-sheet, 0.22 s). */
+/** Longer than the sheet's change of height (0.22 s). */
 const SETTLE_MS = 300;
 
 /** The nearest ancestor of `el` that scrolls vertically. */
@@ -65,7 +65,7 @@ export function reveal(field: HTMLElement): void {
   const r = box.getBoundingClientRect();
   let top = Math.max(r.top, vTop);
   const bottom = Math.min(r.bottom, vBottom);
-  // A phone sheet's head stays over its paper (theme/punk/sheet.css: pinned, absolute).
+  // A phone sheet's head stays over its paper (pinned, absolute).
   const head = box.querySelector<HTMLElement>(".sheet-head");
   if (head && getComputedStyle(head).position === "absolute")
     top = Math.max(top, head.getBoundingClientRect().bottom);
@@ -118,7 +118,7 @@ export function installKeyboard(): void {
     // A phone's panels (a wide screen's browser scrolls its own field into view).
     if (field && (up || isPhone())) {
       reveal(field);
-      // Once a panel has reached its new height (the sheet's transition, --dur-sheet),
+      // Once a panel has reached its new height (the sheet's transition),
       // again.
       clearTimeout(settle);
       settle = window.setTimeout(() => {

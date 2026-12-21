@@ -25,3 +25,14 @@ export const loadCameraGap = () =>
 /** /revue's « Registre » (review/registre.ts); null without the index. */
 export const loadReviewRegistre = () =>
   typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__ ? import("./review/registre.ts") : null;
+
+/** The old theme's tokens and rules (theme/punk/): the register's frame and its blocks in the
+ * map's panels are the only things left that wear them, so only a build with the index asks for
+ * them; null without it (the public map page ships none of it). */
+export const loadPunkTheme = () =>
+  typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__ ? import("./theme/punk/punk.css") : null;
+
+/** The old theme's faces, Archivo and Special Elite (theme/fonts.ts), the register's alone: a
+ * build with the index loads them after the map's first display; null without it. */
+export const loadPunkFonts = () =>
+  typeof __SITE_INDEX__ === "boolean" && __SITE_INDEX__ ? import("./theme/fonts") : null;

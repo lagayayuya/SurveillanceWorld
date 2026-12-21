@@ -109,7 +109,7 @@ const registreCatalogue: Plugin = {
 // (every code path that reads them is the index's alone, src/index-flag.ts). /revue's journal
 // keeps its lines for the register's past decisions (review.feed.registre_*).
 const INDEX_KEYS =
-  /^(gap\.registre_|area\.v3\.door\.|area\.v3\.kf\.dep_(drones|actes)|area\.v3\.tops\.all$|area\.v3\.line_dep$|door\.registre|legal\.privacy\.registre\.|review\.tab\.registre$|review\.registre\.)/;
+  /^(gap\.registre_|area\.v3\.door\.|area\.v3\.kf\.dep_(drones|actes)|area\.v3\.tops\.all$|area\.v3\.line_dep$|door\.registre|legal\.privacy\.registre\.|legal\.sources\.fonts\.2$|review\.tab\.registre$|review\.registre\.)/;
 const siteCatalogue: Plugin = {
   name: "site-catalogue",
   enforce: "pre",

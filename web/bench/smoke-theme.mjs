@@ -238,7 +238,7 @@ try {
     const t = tokens("light");
     check(
       "go tokens, light: the page's ground and the shell's ink are the tokens', VT323 and JetBrains Mono " +
-        "the site's own, nothing from another host",
+        "the site's own and the only faces asked, nothing from another host",
       s.ui === "go" &&
         s.mode === "light" &&
         hex(s.bg) === hex(t.bg) &&
@@ -249,6 +249,9 @@ try {
         s.mono &&
         faces.some((f) => /vt323/i.test(f)) &&
         faces.some((f) => /jetbrains-mono/i.test(f)) &&
+        // The old theme's faces (Archivo, Special Elite) are the register's: the public map page
+        // never asks for them.
+        !faces.some((f) => /archivo|special-elite/i.test(f)) &&
         urls.every((u) => u.startsWith(APP) || u.startsWith("data:") || u.startsWith("blob:")),
       JSON.stringify({ ...s, faces, want: [t.bg, t.text] }),
     );

@@ -149,7 +149,7 @@ export const MARKS = {
 export const TAG_PREFIX = "punk-tag:";
 /** Go's reach tag (the boards' « IDENTIFIE 6 M »): `go-tag:<level>|<metres>`. */
 export const GO_TAG_PREFIX = "go-tag:";
-const TAG_FONT = '400 13px "Special Elite", "Courier New", Courier, monospace';
+const TAG_FONT = '400 13px "JetBrains Mono", "Courier New", Courier, monospace';
 const tags = new Set<string>();
 
 /** The inks of the punk map's marks, from the tokens (both modes: theme/punk/tokens.css). */

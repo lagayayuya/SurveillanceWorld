@@ -83,7 +83,7 @@ export const PAGES: Page[] = [
       section("sources", "areas", 1),
       section("sources", "layer", 1),
       section("sources", "code", 3),
-      section("sources", "fonts", 1),
+      section("sources", "fonts", [null, "index"]),
       // The coats of arms last: their credits' long list follows it (go/pages/legal.ts).
       section("sources", "blasons", 5),
     ],
