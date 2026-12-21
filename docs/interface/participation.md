@@ -422,3 +422,16 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes
 | no tab drawn as the current one (its `.on` rule unused) | the current tab filled, `aria-pressed` | WCAG 2.4.8 / 4.1.2: where the reader is, shown and said |
 | « Surveillance Go » in the brand | the site's name from the catalogue (`app.name`) | the name is the shell's to change |
 | the nav's label « Sections de la fiche » | kept as drawn (a sheet's word on a page) | board text kept; to decide |
+
+### « modifier » and « ajouter » (Surveillance Go)
+
+| Board | Code | Reason |
+|---|---|---|
+| « modifier » (the sheet): the choices are links | buttons (`aria-pressed`) | accessibility: an action that does not change the address is a button |
+| « modifier », tilt: four tiles in degrees | « je ne sais pas » and the API's three classes in words | data: the API knows three classes (`rules/`), not degrees |
+| « modifier », who films: two tiles (public / private) | « je ne sais pas » and three classes | the rules have one class more; a rules value the board does not draw stays offered |
+| « modifier »: the operators' names list, « proposer » and the « nombre de boules » legend are not on the boards | kept, in the open line's vocabulary | existing functions kept |
+| « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
+| « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
+| « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
+| « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused | to reread (tone) |

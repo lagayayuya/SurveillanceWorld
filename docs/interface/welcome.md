@@ -233,6 +233,8 @@ Boards V-Accueil (1440 × 900) and V-Accueil-tel (390 × 844), light and dark, p
 | The count « 76 987 » | the cameras' count of the build's tables (`go/data.ts`), « non lu » without them | sample data on the boards is never text (the common brief) |
 | On a phone, the field's placeholder centred on two lines, about 14 px | one line at 16 px, cut with an ellipsis | phone inputs at 16 px at least (no zoom on focus); an input's placeholder cannot wrap |
 | The old welcome's credit line | none | the boards draw no credit; no person's name in the product |
+| The bare map's legend: five classes drawn (V-Accueil) | six classes | the sixth is « 0 » (no street filmed), a real class of the data |
+| The bare map's legend: the board's last sentence (« Sur cette maquette… ») | not taken | it speaks of the mockup, not of the site |
 
 ### Loading (G-Chargement)
 

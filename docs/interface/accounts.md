@@ -314,13 +314,17 @@ the screens behave as before accounts, a send waits in the queue).
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
 | Each column fixed at the board's 900 px (overflow hidden) | each column scrolls | real lists are longer than the board's |
 | The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
+| The commune's plan: the landmarks are links | pastilles without a link (title on hover, click) | accessibility: no interactive element inside a `role="img"`, targets too small for 44 px; the lists beside it say the same |
+| The commune's plan on a phone (the board does not fit 390 px) | plan scaled to 0.6, a block 420 px high | the phone board does not fit 390 px otherwise |
+| The commune's plan: neighbouring communes, labels, a hover linked to the lists | none | data absent in the browser (only the commune's outline is readable in the tiles); to take up when a board asks |
+| The commune's plan: its outline | the real outline when one tile of the map holds the whole commune, otherwise the frame of its bounds | no outline file is served to the browser; no new download |
 
 ### « réglages » (G-Reglages)
 
 | Board | Code | Reason |
 |---|---|---|
 | « animations oui / réduites » | not drawn | no setting holds it yet: the system's reduced motion is followed; a switch that stops nothing would lie |
-| No row for the publication on OpenStreetMap nor the password | « publication, mot de passe · ouvrir → », the older sheet at `?compte=osm` | the consent's sentences are kept as written until drawn in the kit |
+| Password and publication on OpenStreetMap not drawn on G-Reglages | built with the board's own rows (export, OSM link, deletion form) | the board does not draw them; the rows keep the kit's vocabulary |
 | No way to sign out | « session · se déconnecter » | signing out stays reachable |
 | OpenStreetMap only « compte lié · délier » | « compte non lié · relier » (the password asked in the row); no « délier » without a password | data: an account made with OpenStreetMap would be locked out (API 409) |
 | « supprimer » alone | its confirmation under the row (password, or the pseudonym retyped) | the API asks it; nothing undoes a deletion |

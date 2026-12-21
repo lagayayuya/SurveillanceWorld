@@ -132,6 +132,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Address « rue …, Lyon 2<sup>e</sup> » | « street, Commune » without superscript | the API's commune name; « Arrondissement » cut |
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
 | « non » of « toujours là ? » | posts at once, « annuler » beside the thanks | the board draws no confirmation; the undo makes a slip harmless |
+| Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
 ### Map sheets v3: camera, commune, département (board 12, 2026-11-10)
 
