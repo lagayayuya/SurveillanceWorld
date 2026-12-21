@@ -3,7 +3,6 @@
 //   node bench/smoke.mjs [--region idf|ci] [--port N]
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
-import { accountSmoke } from "./account.mjs";
 import { INDEX, preview, requireTiles, WEB } from "./dist.mjs";
 import { benchBrowser } from "./ui.mjs";
 
@@ -1468,11 +1467,20 @@ try {
         if (spec.kind) kept.kinds = await only(KINDS, spec.kind, "kind");
         for (const left of [kept.ops, kept.kinds])
           if (left?.length > 1) widened.add(`${spec.name}: ${left.join("+")}`);
-        await page.waitForFunction(() =>
-          JSON.stringify(window.__map.getPaintProperty("portions", "line-opacity")).includes(
-            "feature-state",
-          ),
-        );
+        await page
+          .waitForFunction(
+            () =>
+              JSON.stringify(window.__map.getPaintProperty("portions", "line-opacity")).includes(
+                "feature-state",
+              ),
+            null,
+            { timeout: 8000 },
+          )
+          .catch(async () => {
+            bad.push(
+              `${spec.name} (${est || "standard"}): streets not marked ${await page.evaluate(() => `${window.location.search} ${JSON.stringify(window.__map.getPaintProperty("portions", "line-opacity")).slice(0, 80)}`)}`,
+            );
+          });
         // Streets fade in over z12-12.5 (layers.STREET_FADE): nothing is drawn at z12 itself.
         for (const z of [12.5, 13, 14, 15, 16]) {
           await settle(page, { center: STREET, zoom: z });
@@ -1630,15 +1638,9 @@ try {
     );
   }
 
-  // The account's screens (lot « comptes », board 25a), the API simulated
-  // (bench/account.mjs).
-  await accountSmoke(browser, {
-    app: APP,
-    street: STREET,
-    phone: false,
-    check,
-    context: { viewport: { width: 1280, height: 800 } },
-  });
+  // The account's screens, the sign-in and the camera sheet's editing are checked by
+  // smoke-compte.mjs, smoke-connexion.mjs and smoke-fiche.mjs (accountSmoke, bench/account.mjs,
+  // drove the old punk sheet: `#sheet #part-modify`).
 
   // Narrow screen: the filters behind « ⋯ » (the phone itself is covered by
   // smoke-mobile.mjs).

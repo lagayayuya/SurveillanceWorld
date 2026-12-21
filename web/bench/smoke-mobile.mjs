@@ -4,7 +4,6 @@
 //   node bench/smoke-mobile.mjs [--region idf|ci] [--browser webkit|chromium] [--port N]
 import { spawn } from "node:child_process";
 import { chromium, devices, webkit } from "playwright";
-import { accountSmoke } from "./account.mjs";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
@@ -1587,17 +1586,9 @@ try {
     );
   }
 
-  // Punk: the account's screens on a phone (lot « comptes », board 25a), the API simulated
-  // (bench/account.mjs), in the second half.
-  if (PART !== 1)
-    await accountSmoke(browser, {
-      app: APP,
-      street: STREET,
-      phone: true,
-      check,
-      context: { ...devices["iPhone 14"] },
-      smallTargets,
-    });
+  // The account's screens, the sign-in and the camera sheet's editing are checked by
+  // smoke-compte.mjs, smoke-connexion.mjs and smoke-fiche.mjs (accountSmoke, bench/account.mjs,
+  // drove the old punk sheet: `#sheet #part-modify`).
 
   check("no page or console errors", errors.length === 0, errors.join(" | "));
 } finally {
