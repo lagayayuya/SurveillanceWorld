@@ -1,0 +1,172 @@
+// « Modifier » inside the camera's sheet, its pure part (go/modifier/draft.ts): the fields a
+// line opens, the choices (« je ne sais pas » first), the count, the points expected, and the
+// contributions — frozen from the old editor's send (participate/modify.ts ModifyMode.send) for
+// the same answers: day, batch and uuids normalised. Fictitious cameras and names.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Draft, type DraftCamera } from "../src/go/modifier/draft.ts";
+import type { Questions } from "../src/participate/questions.ts";
+
+// rules/questions.yaml as a build's meta gives it (questions@6).
+const Q: Questions = {
+  shape_kinds: { dome: "dome", bullet: "fixed", ptz: "ptz", multi: "panorama", multidome: "multidome" },
+  dome_count: { min: 2, max: 6 },
+  direction_kinds: ["dome", "fixed", "unknown", "alpr"],
+  operator_codes: ["unk", "pro", "pri"],
+  category_unknown: ["inconnu", "private", "public"],
+  min_target_m: 5,
+  min_target_px: 48,
+  height_m: { ground: 2, first: 4, upper: 7, pole: 4 },
+  tilt_classes: ["horizon", "slight", "steep"],
+  tilt_kinds: ["fixed"],
+  editor_tilt_kinds: ["fixed", "dome"],
+  height_excluded_kinds: ["ptz"],
+};
+const UNKNOWN = { k: "unknown", kc: 0, d: -1, o: "unk", hc: 0 };
+const cam = (props: Record<string, unknown>): DraftCamera => ({
+  id: "n1",
+  lngLat: [2.35, 48.85],
+  props,
+});
+const BASE = { build_id: "B", day: "DAY", on_site: null };
+const piece = (body: Record<string, unknown>) => ({ camera: "n1", ...BASE, batch: "BATCH", ...body });
+const send = (d: Draft) => d.contributions(BASE, "BATCH");
+
+// The old editor's send for the same answers (ModifyMode with its pick / pickName / propose).
+const FROZEN = {
+  shape: [piece({ kind: "shape", answer: "bullet" }), piece({ kind: "height", answer: "ground", aim_kind: "fixed" })],
+  multidome: [piece({ kind: "shape", answer: "multidome", dome_count: 3 })],
+  owner: [piece({ kind: "operator", answer: "household" })],
+  proposed: [piece({ kind: "operator", answer: "public", operator_proposed: "Régie Exemple" })],
+  listed: [piece({ kind: "operator", answer: "business", operator_name: "Exemple Sécurité" })],
+  height: [piece({ kind: "height", answer: "upper" })],
+  tilt: [piece({ kind: "height", answer: "first" }), piece({ kind: "tilt", answer: "slight", aim_height: "first" })],
+};
+
+test("the shape, then a height on the tube it makes: the height says the kind", () => {
+  const d = new Draft(cam(UNKNOWN), Q);
+  d.set("shape", "bullet");
+  d.set("height", "ground");
+  assert.equal(d.count(), 2);
+  assert.deepEqual(send(d), FROZEN.shape);
+});
+
+test("« Multi-boules » with its number of domes: one piece", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
+  assert.deepEqual(d.fields("shape"), ["shape"]);
+  d.set("shape", "multidome");
+  assert.deepEqual(d.fields("shape"), ["shape", "count"]);
+  d.set("count", "3");
+  assert.equal(d.count(), 1);
+  assert.deepEqual(send(d), FROZEN.multidome);
+});
+
+test("who films: a class, a proposed name, a listed name", () => {
+  const dome = cam({ ...UNKNOWN, k: "dome", kc: 2 });
+  const a = new Draft(dome, Q);
+  a.set("operator", "household");
+  assert.deepEqual(send(a), FROZEN.owner);
+  const b = new Draft(dome, Q);
+  assert.equal(b.propose("Régie Exemple"), false, "a name only after public or business");
+  b.set("operator", "public");
+  assert.equal(b.propose("-x"), false, "refused as the API would");
+  assert.equal(b.propose("Régie Exemple"), true);
+  assert.deepEqual(send(b), FROZEN.proposed);
+  const c = new Draft(dome, Q);
+  c.set("operator", "public");
+  c.pickName({ name: "Exemple Sécurité", class: "business" });
+  assert.deepEqual(send(c), FROZEN.listed);
+  c.pickName({ name: "Exemple Sécurité", class: "business" });
+  assert.deepEqual(c.changes.operator, { answer: "business" }, "a second pick leaves the class");
+});
+
+test("the height; the tilt with the height it is answered with", () => {
+  const h = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
+  h.set("height", "upper");
+  assert.deepEqual(send(h), FROZEN.height);
+  const t = new Draft(cam({ ...UNKNOWN, k: "fixed", kc: 2 }), Q);
+  t.set("height", "first");
+  assert.equal(t.count(), 1);
+  t.set("tilt", "slight");
+  assert.equal(t.count(), 2);
+  assert.deepEqual(send(t), FROZEN.tilt);
+});
+
+test("« je ne sais pas » sends nothing and shows pressed; clear takes an answer back", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2, hc: 2, hk: "first" }), Q);
+  assert.equal(d.pressed("height", "first"), true, "the camera's own value");
+  d.set("height", "upper");
+  d.set("height", "unknown");
+  d.set("shape", "unknown");
+  assert.equal(d.count(), 0);
+  assert.deepEqual(send(d), []);
+  assert.equal(d.pressed("height", "unknown"), true);
+  assert.equal(d.pressed("height", "first"), false);
+  d.set("tilt", "steep");
+  d.clear("tilt");
+  assert.equal(d.count(), 0);
+  assert.equal(d.pressed("tilt", "unknown"), true);
+});
+
+test("a shape whose kind asks no height nor tilt drops them", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "fixed", kc: 2 }), Q);
+  d.set("height", "first");
+  d.set("tilt", "steep");
+  d.set("shape", "ptz");
+  assert.deepEqual(send(d), [piece({ kind: "shape", answer: "ptz" })]);
+  assert.deepEqual(d.fields("height"), []);
+  assert.deepEqual(d.fields("tilt"), []);
+});
+
+test("the choices: the rules' values, « je ne sais pas » first", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "fixed", kc: 2 }), Q);
+  assert.deepEqual(d.choices("shape"), ["unknown", "dome", "bullet", "ptz", "multidome"]);
+  assert.deepEqual(d.choices("count"), ["unknown", "2", "3", "4", "5", "6"]);
+  assert.deepEqual(d.choices("mount"), ["unknown", "ground", "first", "upper"]);
+  assert.deepEqual(d.choices("tilt"), ["unknown", "horizon", "slight", "steep"]);
+  assert.deepEqual(d.choices("operator"), ["unknown", "public", "business", "household"]);
+  const old = new Draft(cam(UNKNOWN), { ...Q, shape_kinds: { dome: "dome", bullet: "fixed", ptz: "ptz", multi: "panorama" } as Questions["shape_kinds"] });
+  assert.deepEqual(old.choices("shape"), ["unknown", "dome", "bullet", "ptz"], "no « Multi-boules » unnamed");
+});
+
+test("the gauge: the lines answered, and those a multi-dome newly offers", () => {
+  const pts = { position: 5, shape: 5, owner: 5, height: 20, direction: 20, tilt: 20 };
+  const states = {
+    position: "surveyed",
+    shape: "surveyed",
+    owner: "surveyed",
+    height: "empty",
+    direction: "empty",
+    tilt: "empty",
+  };
+  const d = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2, o: "pub" }), Q);
+  d.set("shape", "multidome");
+  assert.deepEqual(d.answered(), ["shape"]);
+  assert.deepEqual(d.offered(), ["direction", "tilt"]);
+  assert.deepEqual(d.pending(), ["shape", "direction", "tilt"]);
+  assert.equal(d.points(pts, states), 45);
+  const h = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
+  h.set("height", "first");
+  assert.deepEqual(h.pending(), ["height"]);
+  assert.equal(h.points(pts, states), 20);
+  // A direction surveyed before: the multi-dome offers it, worth nothing more.
+  const s = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
+  s.set("shape", "multidome");
+  assert.equal(s.points(pts, { ...states, direction: "surveyed" }), 25);
+});
+
+test("the map's setters: a move and a direction aimed from it, in the old send's order", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
+  d.setMove({ lon: 2.351, lat: 48.851, at: [2.3511, 48.8511], m: 12 });
+  d.setDirection(90);
+  d.set("height", "first");
+  assert.deepEqual(d.origin(), [2.3511, 48.8511]);
+  assert.deepEqual(send(d), [
+    piece({ kind: "move", lon: 2.351, lat: 48.851, placement: "free" }),
+    piece({ kind: "direction", direction: 90, from_lon: 2.3511, from_lat: 48.8511 }),
+    piece({ kind: "height", answer: "first", aim_direction: 90 }),
+  ]);
+  const items = d.items(BASE);
+  assert.equal(new Set(items.map((i) => i.body.batch)).size, 1, "one batch");
+  assert.equal(new Set(items.map((i) => i.uuid)).size, 3, "a uuid each");
+});
