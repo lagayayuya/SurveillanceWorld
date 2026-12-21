@@ -423,7 +423,7 @@ class Compte extends View<Props, State> {
     // A step to the bare map (Back comes to the account again), shown before the tap: the
     // add is the map's own (participate/index.ts « ＋ Ajouter », #fab-add, as gap.ts taps it).
     await this.props.ctx.go({});
-    document.getElementById("fab-add")?.click();
+    (await addButton())?.click();
   }
 
   private figures(d: Dashboard) {
@@ -589,6 +589,28 @@ class Compte extends View<Props, State> {
   componentWillUnmount(): void {
     this.live = false;
   }
+}
+
+/** The map's « ＋ Ajouter »: not there yet when the page was opened from its address and
+ * the map's participation is still loading, so waited for (up to 8 s) rather than missed. */
+function addButton(): Promise<HTMLElement | null> {
+  const find = () => document.getElementById("fab-add");
+  const there = find();
+  if (there) return Promise.resolve(there);
+  return new Promise((done) => {
+    const watch = new MutationObserver(() => {
+      const fab = find();
+      if (!fab) return;
+      watch.disconnect();
+      clearTimeout(late);
+      done(fab);
+    });
+    const late = setTimeout(() => {
+      watch.disconnect();
+      done(null);
+    }, 8000);
+    watch.observe(document.body, { childList: true, subtree: true });
+  });
 }
 
 /** The dialog an address asks for. */
