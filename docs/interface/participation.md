@@ -344,6 +344,7 @@ a time of day, nor an author who does not sign.
 | « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused | to reread (tone) |
+| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; its counter stands in the map's column of buttons | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
 ### Suivi (boards V-Suivi-*)
 
