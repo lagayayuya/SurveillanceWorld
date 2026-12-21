@@ -74,7 +74,7 @@ import { setLeaderboardOpener } from "./participate/score";
 import { tracker } from "./position";
 import { prefetching, wanted as prefetchWanted } from "./prefetch";
 import * as registreEntree from "./registre/entree";
-import { type CameraProps, headLine } from "./sheet";
+import type { CameraProps } from "./sheet";
 import "./style.css";
 import { basemap, basemapLayers } from "./basemap";
 import {
@@ -1102,26 +1102,6 @@ void land()?.then((l) => {
     void router.go({ compte: "connexion" }, { replace: true });
 });
 // The sheet shows the chosen estimate and the camera's reaches read from its bands.
-/** The focused camera as the old editor takes it (participate/modify.ts start). */
-const editTarget = () =>
-  shown && panel.focus
-    ? {
-        id: String(shown.id),
-        fid: panel.focus.id,
-        lngLat: panel.focus.lngLat,
-        mg: String(shown.mg ?? "unknown"),
-        k: String(shown.k ?? "unknown"),
-        kc: Number(shown.kc ?? 0),
-        o: String(shown.o ?? "unk"),
-        d: Number(shown.d ?? -1),
-        hc: Number(shown.hc ?? 0),
-        t: shown.t === undefined ? undefined : String(shown.t),
-        ok: shown.ok === undefined ? undefined : String(shown.ok),
-        opName: shown.op === undefined ? undefined : meta.operators[Number(shown.op)],
-        label: headLine(shown),
-        check: Number(shown.pv) === 1 || Number(shown.ib) === 1,
-      }
-    : null;
 // The legend and the framing speak of the chosen estimate: the screens told, the focused
 // camera's field framed again.
 panel.onEstimate = () => {
@@ -1208,7 +1188,7 @@ void import("./go/modifier/modifier.ts").then((m) => {
 });
 // « renommer » from the sheet's name (go/ajouter/renommer.ts)
 void import("./go/ajouter/renommer.ts").then((m) => m.install());
-/** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the old editor. */
+/** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the queue. */
 const cameraMap: CameraMap = {
   focus: async (id) => {
     const show = takePicked(`cam:${id}`);
@@ -1236,13 +1216,6 @@ const cameraMap: CameraMap = {
     areaCodeAt(map.querySourceFeatures("admin", { sourceLayer: "communes" }), at) ?? null,
   gap: (id, at) => (SITE_INDEX ? cameraGap(id, at) : null),
   queue: () => participation?.queue ?? null,
-  edit: (id) => {
-    const target = editTarget();
-    if (!participation?.modify || !target || target.id !== id) return false;
-    closeSheet("modify");
-    participation.modify.start(target);
-    return true;
-  },
   busy: () => moving(),
 };
 const legacy: LegacyHooks = {

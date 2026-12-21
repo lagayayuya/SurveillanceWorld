@@ -1,7 +1,7 @@
 // What main.ts lends the camera's sheet (go/fiche/fiche.ts) of the map page: the camera's focus
 // on the map (its field, its reach tags, the rest dimmed), the framing, the basemap's streets,
-// the participation's queue and, until the editor's lot draws its own, the old editor. Read
-// through the legacy hooks (go/legacy/hooks.ts `camera`), which go with the last adapter.
+// the participation's queue. Read through the legacy hooks (go/legacy/hooks.ts `camera`), which
+// go with the last adapter.
 
 import type { Queue } from "../../participate/queue";
 import type { CameraFeature } from "../livelayers.ts";
@@ -27,8 +27,6 @@ export type CameraMap = {
   gap(id: string, at: [number, number]): HTMLElement | null;
   /** The participation's queue (null when contributions are closed). */
   queue(): Queue | null;
-  /** Open the old editor on the focused camera (participate/modify.ts): false when it cannot. */
-  edit(id: string): boolean;
   /** A placing (move, add) runs: the sheet stays as it is. */
   busy(): boolean;
 };

@@ -104,8 +104,8 @@ type LineEditor = (sheet: FicheSheet, info: Info) => boolean;
 let lineEditor: LineEditor | null = null;
 let open: FicheSheet | null = null;
 
-/** The editor's lot: what a line's pencil opens (null: the old editor, participate/modify.ts,
- * through main.ts). Returns false to let the old editor open. */
+/** What a line's pencil opens (go/modifier/modifier.ts); false when no session can open (the
+ * build asks no questions, contributions closed): nothing opens. */
 export function setLineEditor(editor: LineEditor | null): void {
   lineEditor = editor;
 }
@@ -209,7 +209,10 @@ class FicheView extends View<Props, State> {
     }));
     // The API's rights: a move the reader may not make shows no pencil (rights.move).
     const rights = s.answer?.rights ?? null;
-    const forbidden = (info: Info) => info === "position" && rights?.move?.allowed === false;
+    // Contributions closed, or a build that asks no questions: no line opens, no pencil.
+    const closed = !ctx.site.contributions || !ctx.meta.participation.questions;
+    const forbidden = (info: Info) =>
+      closed || (info === "position" && rights?.move?.allowed === false);
     const rows = facts
       ? INFOS.map((info) => {
           const f = facts[info];
@@ -374,10 +377,7 @@ class FicheView extends View<Props, State> {
 
   edit(info: Info): void {
     const sheet = open;
-    if (sheet && lineEditor?.(sheet, info)) return;
-    // Once the click is over: the old editor closes this sheet, and a view unmounted while its
-    // click still bubbles would get it again from the shell's own root (dc.ts fire).
-    window.setTimeout(() => this.props.cmap.edit(this.props.id), 0);
+    if (sheet) lineEditor?.(sheet, info);
   }
 
   async undo(uuids: string[]): Promise<void> {
