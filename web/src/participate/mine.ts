@@ -12,6 +12,7 @@ import { siteConfig } from "../config";
 import { tp as t } from "../i18n";
 import { ApiError, mine, SETTLED, shortBuild } from "./api";
 import { twoStep } from "./decide";
+import "./mine.css";
 import type { OnSiteRules } from "./onsite";
 import type { Queue } from "./queue";
 
@@ -22,25 +23,56 @@ export function openMine(
   onSite: OnSiteRules,
 ): void {
   document.getElementById("mine")?.remove();
+  // Surveillance Go's dialog (the names' one, go/ajouter/noms.css): a veil over the map, a box
+  // under the bar; its own, so the register's marking never gives it the old theme's tokens.
   const page = document.createElement("section");
   page.id = "mine";
+  page.className = "go go-mine";
+  page.dataset.ui = "go";
   page.setAttribute("role", "dialog");
   page.setAttribute("aria-label", t("part.mine.title"));
+  const box = document.createElement("div");
+  box.className = "mdlg";
+  const head = document.createElement("div");
+  head.className = "mh";
   const close = document.createElement("button");
-  close.className = "close";
+  close.className = "x";
+  close.type = "button";
   close.setAttribute("aria-label", t("part.mine.close"));
-  close.textContent = "×";
-  close.addEventListener("click", () => page.remove());
+  close.textContent = "✕";
+  const opener = document.activeElement;
+  const dismiss = () => {
+    page.remove();
+    if (opener instanceof HTMLElement) opener.focus();
+  };
+  close.addEventListener("click", dismiss);
+  // A modal: Escape closes it, Tab stays inside it.
+  page.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      dismiss();
+    } else if (e.key === "Tab") {
+      const stops = [...page.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+      const [first, last] = [stops[0], stops[stops.length - 1]];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
   const h = document.createElement("h2");
   h.textContent = t("part.mine.title");
+  head.append(h, close);
   const p = (key: string, params = {}) => {
     const e = document.createElement("p");
     e.textContent = t(key, params);
     return e;
   };
-  page.append(
-    close,
-    h,
+  box.append(
+    head,
     p("part.mine.stored"),
     p("part.mine.not_stored", {
       m: onSite.on_site_m,
@@ -49,7 +81,7 @@ export function openMine(
     }),
     p("part.mine.osm"),
   );
-  if (queue.items.length) page.append(p("part.mine.queue", { n: queue.items.length }));
+  if (queue.items.length) box.append(p("part.mine.queue", { n: queue.items.length }));
   /** "Retirer" on one line; the line says "retirée" once done. */
   const withdrawable = (
     li: HTMLElement,
@@ -61,7 +93,7 @@ export function openMine(
     const b = twoStep(
       "part.mine.withdraw",
       "part.mine.withdraw_confirm",
-      "part-btn quiet mine-withdraw",
+      "mine-withdraw",
       async () => {
         try {
           await withdraw(uuid, batch);
@@ -97,8 +129,10 @@ export function openMine(
   }
   const list = document.createElement("ul");
   list.className = "mine-list";
-  page.append(waiting, list);
+  box.append(waiting, list);
+  page.append(box);
   document.body.append(page);
+  close.focus();
   const sync: Promise<Sync | null> = siteConfig().sync ? readSync() : Promise.resolve(null);
   /** « OSM : … » under a contribution, when it went or may still go there. */
   const osmLine = (s: Sync | null, uuid: string, status: string): HTMLElement | null => {

@@ -72,7 +72,9 @@ export class Participation {
       }
       openMine(this.queue, (u, b) => this.withdraw(u, b), this.meta.participation);
     });
-    document.body.append(this.counter);
+    // In the shell's column of buttons (#fabs, beside « ＋ Ajouter »): drawn as its buttons are
+    // (go/shell.css .madd).
+    (document.getElementById("fabs") ?? document.body).append(this.counter);
     let waiting = 0;
     let asked = false;
     this.queue = new Queue(
