@@ -880,11 +880,24 @@ try {
       );
     }
     // A tap on a pin opens its camera's sheet (for a pointer: the lists are the keyboard's).
-    // The plan turns: another pin may stand over this one at the instant of the tap — whichever
-    // is on top opens its own camera's sheet, so the tap is not held back until they part.
+    // The plan turns and its pins may stand over one another: the turning stopped, the tap
+    // goes to a pin nothing covers.
     {
-      const pin = page.locator(hook("compte.plan-pin")).first();
-      await (device === "phone" ? pin.tap({ force: true }) : pin.click({ force: true }));
+      const rot = page.locator(hook("compte.plan-rot"));
+      if ((await rot.getAttribute("aria-pressed")) === "true" && (await rot.isEnabled())) {
+        await press(rot);
+        await settle(page, 400);
+      }
+      const free = await page.evaluate(() => {
+        const pins = [...document.querySelectorAll("[data-go='compte.plan-pin']")];
+        return pins.findIndex((p) => {
+          const b = p.getBoundingClientRect();
+          const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          return top !== null && p.contains(top);
+        });
+      });
+      check("the plan stopped, a pin stands free of the others", free >= 0, String(free));
+      await press(page.locator(hook("compte.plan-pin")).nth(Math.max(free, 0)));
     }
     await settle(page, 600);
     check(
