@@ -6151,8 +6151,6 @@
   "go.departement.most": "les plus relevées",
   "go.departement.sort.cameras": "plus de caméras",
   "go.departement.sort.per_1000": "pour 1 000 hab.",
-  "go.departement.row_label.cameras": "{name} : {n} caméras relevées",
-  "go.departement.row_label.per_1000": "{name} : {n} caméras pour 1 000 habitants",
   "go.departement.legend_hint": "un clic sur une commune ouvre son panneau",
   "go.commune.rank_sup_first": "er",
   "go.search.label": "Chercher",
@@ -6677,5 +6675,7 @@
   "go.modifier.foot.count": "{n, plural, one {# modification} other {# modifications}}",
   "go.modifier.foot.points": "+{n}",
   "go.modifier.foot.abandon": "abandonner",
-  "go.modifier.foot.send": "envoyer"
+  "go.modifier.foot.send": "envoyer",
+  "go.departement.row_unit.cameras": " caméras relevées",
+  "go.departement.row_unit.per_1000": " caméras pour 1 000 habitants"
 }

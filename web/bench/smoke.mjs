@@ -1,8 +1,7 @@
 // Smoke test of the map interactions on the production build (needs the region's tiles and
 // basemap in web/public). Exits non-zero if any check failed.
-//   node bench/smoke.mjs [--region idf|ci]
+//   node bench/smoke.mjs [--region idf|ci] [--port N]
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { accountSmoke } from "./account.mjs";
 import { INDEX, preview, requireTiles, WEB } from "./dist.mjs";
@@ -11,26 +10,24 @@ import { benchBrowser } from "./ui.mjs";
 const args = process.argv.slice(2);
 const region = args.includes("--region") ? args[args.indexOf("--region") + 1] : "idf";
 requireTiles(region);
-const PORT = 4177;
+const PORT = Number(args.includes("--port") ? args[args.indexOf("--port") + 1] : 4177);
 const APP = `http://localhost:${PORT}/`;
 // A street with cameras in each region: Châtelet; La Défense for the CI extract.
 const STREET = region === "ci" ? [2.2377, 48.8977] : [2.3485, 48.8597];
 const checks = [];
-// The panel is mockup 20a's machine (machine.ts): closed until « Filtres et légende » opens
-// it, its keys and chips written as 20a writes them (fr.json filters.*, adv.chip.*).
-const W = {
-  pubOnly: "Publiques seules",
-  all: "Toutes",
-  dir: "la direction",
-  height: "la hauteur",
-  never: "jamais",
-  scope: "ne suivent que",
+// The filters are C-Filtres' panel (go/filtres/, route ?filtres): the bar's « filtres »
+// opens it; its choices are buttons pressed (data-go filters.who, filters.kind,
+// filters.remain), the operator a field (filters.operator).
+const F = {
+  who: (id) => `[data-go='filters.who'][data-id='${id}']`,
+  remain: (id) => `[data-go='filters.remain'][data-id='${id}']`,
+  operator: "[data-go='filters.operator']",
 };
-/** The machine opened (a camera's sheet closes it), before the panel is used. */
+/** The filters' panel open (a camera's sheet replaces it), before it is used. */
 async function openPanel(page) {
-  if (await page.evaluate(() => document.body.classList.contains("machine-open"))) return;
-  await page.locator("#fab-filters").click();
-  await page.waitForTimeout(400);
+  if (await page.locator("[data-go='filters']").count()) return;
+  await page.locator("[data-go='shell.filters']").click();
+  await page.waitForSelector(F.who("pub"), { timeout: 15000 });
 }
 
 function check(name, ok, detail = "") {
@@ -265,17 +262,12 @@ const areaFramed = (page, code) =>
     const r = m.getCanvas().getBoundingClientRect();
     const x = p.x + r.left;
     const y = p.y + r.top;
-    const bar = document.getElementById("estimate").getBoundingClientRect().bottom;
-    const sheet = document.getElementById("sheet").getBoundingClientRect();
-    // The machine, closed, covers nothing (only its ticket, at the top left).
-    const closed = !document.body.classList.contains("machine-open");
-    const panel = closed
-      ? { right: 0 }
-      : document.getElementById("filters").getBoundingClientRect();
-    const phone = sheet.width >= r.width - 1;
+    const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom;
+    const panel = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+    const phone = panel.width >= r.width - 1;
     const free = phone
-      ? y > bar && y < sheet.top && x > 0 && x < r.width
-      : y > bar && y < r.height && x > panel.right && x < sheet.left;
+      ? y > bar && y < panel.top && x > 0 && x < r.width
+      : y > bar && y < r.height && x > 0 && x < panel.left;
     return { free, at: [Math.round(x), Math.round(y)], z: +m.getZoom().toFixed(2) };
   }, code);
 
@@ -295,7 +287,7 @@ try {
   // Attribution always visible.
   for (const zoom of [8, 14, 18]) {
     await settle(page, { center: STREET, zoom });
-    const text = await page.locator(".maplibregl-ctrl-attrib").innerText();
+    const text = await page.locator("[data-go='shell.attribution']").innerText();
     check(`attribution at z${zoom}`, text.includes("OpenStreetMap") && text.includes("ODbL"));
   }
 
@@ -309,7 +301,7 @@ try {
   // Who films, below z15: switching to public cameras swaps the aggregate set.
   await settle(page, { center: STREET, zoom: 10 });
   await openPanel(page);
-  await page.getByLabel(W.pubOnly).check();
+  await page.locator(F.who("pub")).click();
   const filter = await page.evaluate(() => JSON.stringify(window.__map.getFilter("communes")));
   check("public-only switch uses n_pub", filter.includes("n_pub"), filter);
   // Public cameras only is a filter on what is filmed, like the others: at z12 the merged
@@ -323,9 +315,9 @@ try {
     pubPaint.includes('"fb"') && !pubPaint.includes('"cp'),
     pubPaint.slice(0, 120),
   );
-  await page.getByLabel(W.all).check();
+  await page.locator(F.who("pub")).click();
 
-  // Street level: a type filter removes cameras, the panel only lists what is in view.
+  // Street level: a shape pressed keeps its cameras alone, the panel counts what is in view.
   await settle(page, { center: STREET, zoom: 17 });
   const count = () =>
     page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ["cameras"] }).length);
@@ -343,40 +335,30 @@ try {
     portionsDrawn.portions > 0 && portionsDrawn.grey,
     JSON.stringify(portionsDrawn),
   );
-  // A sample per level, in the legend its ticket prints (20a: « identifier · reconnaître ·
-  // détecter »).
-  const levels = await page.evaluate(() => {
-    // Rows holding a level sample canvas (machine.ts renderLegend), not the swatches alone.
-    const names = [...document.querySelectorAll("#legend .legend-levels dt")]
-      .filter((r) => r.querySelector("canvas.sample.level"))
-      .map((r) => r.textContent.trim());
-    return names.join() === "identifier,reconnaître,détecter";
-  });
-  check("panel shows observation levels", levels);
+  // The map's legend at the street level: the three levels, the map's colours (go/filtres/
+  // legende.ts; the filters' panel closed, the legend is the map's).
+  const levels = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-go='map.legend'] .ls")]
+      .map((i) => i.parentElement.textContent.trim())
+      .join(),
+  );
+  check("the legend shows the three levels", levels === "identifie,reconnaît,détecte", levels);
   const before = await count();
-  // The first type listed in the panel (types are listed only when in view).
+  // The shape with the fewest cameras in view (a shape with none is greyed, not pressed).
   await openPanel(page);
-  const types = page
-    .locator("#filters label", { has: page.locator("canvas.sample") })
-    .filter({ visible: true });
-  check("panel lists types in view", (await types.count()) >= 1);
-  const first = types.first();
-  const name = (await first.locator(".label").innerText()).toLowerCase();
-  const kindOf = {
-    dôme: "dome",
-    fixe: "fixed",
-    motorisée: "ptz",
-    panoramique: "panorama",
-    "lecture de plaques": "alpr",
-    plaques: "alpr",
-    sonnette: "doorbell",
-    "type inconnu": "unknown",
-    inconnu: "unknown",
-  };
-  await first.locator("input").uncheck();
+  const shapes = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-go='filters.kind']")]
+      .map((b) => ({ id: b.dataset.id, n: Number(b.querySelector("b")?.textContent) || 0 }))
+      .filter((k) => k.n > 0)
+      .sort((a, b) => a.n - b.n),
+  );
+  check("panel counts the shapes in view", shapes.length >= 1, JSON.stringify(shapes));
+  const name = shapes[0]?.id ?? "";
+  const first = page.locator(`[data-go='filters.kind'][data-id='${name}']`);
+  await first.click();
   await idle(page);
   const after = await count();
-  check(`unchecking ${name} hides them`, after < before, `${before} -> ${after}`);
+  check(`pressing ${name} keeps its cameras alone`, after < before, `${before} -> ${after}`);
   const bandsAfter = await bandsCount();
   check("…and their bands", bandsAfter < bandsBefore, `${bandsBefore} -> ${bandsAfter}`);
   // Streets follow the filters: a portion is kept iff a camera of another type films it
@@ -388,7 +370,7 @@ try {
   );
   await idle(page);
   const streetsFiltered = await page.evaluate(
-    async ([hidden, est]) => {
+    async ([pressed, est]) => {
       const m = window.__map;
       const t = await fetch("/tiles/cameras.json").then((r) => r.json());
       let kept = 0;
@@ -400,7 +382,7 @@ try {
           .split(";")
           .filter(Boolean)
           .map((tok) => Number.parseInt(tok, 36))
-          .some((v) => v % 3 <= est && t.kinds[t.k[Math.floor(v / 3)]] !== hidden);
+          .some((v) => v % 3 <= est && t.kinds[t.k[Math.floor(v / 3)]] === pressed);
         const sel =
           m.getFeatureState({ source: "streets", sourceLayer: f.sourceLayer, id: f.id }).sel ===
           true;
@@ -408,21 +390,20 @@ try {
         if (sel) kept++;
         else out++;
       }
-      const text = document.querySelector("#filters .streets-count")?.textContent ?? "";
-      return { kept, out, wrong, text };
+      return { kept, out, wrong };
     },
-    [kindOf[name], await chosenBand(page)],
+    [name, await chosenBand(page)],
   );
   check(
     "filters mark streets (from z15), as recomputed",
-    streetsFiltered.kept > 0 && streetsFiltered.wrong === 0 && /tronçon/.test(streetsFiltered.text),
+    streetsFiltered.kept > 0 && streetsFiltered.wrong === 0,
     JSON.stringify(streetsFiltered),
   );
-  await first.locator("input").check();
+  await first.click();
   await idle(page);
-  // Punk: the machine is patched at each idle, never rebuilt: a key keeps the keyboard focus
-  // while the map moves and settles again (machine.ts render).
-  await first.locator("input").focus();
+  // The panel is patched at each idle (go/dc.ts), never rebuilt: a key keeps the keyboard
+  // focus while the map moves and settles again.
+  await first.focus();
   const focusKept = await page.evaluate(async () => {
     const before = document.activeElement;
     const m = window.__map;
@@ -433,15 +414,19 @@ try {
         setTimeout(r, 8000);
       });
     }
-    return before?.tagName === "INPUT" && document.activeElement === before;
+    return before?.tagName === "BUTTON" && document.activeElement === before;
   });
-  check("punk: a key keeps the keyboard focus while the map moves and settles", focusKept);
+  check("a key keeps the keyboard focus while the map moves and settles", focusKept);
   const unfiltered = await page.evaluate(() =>
     JSON.stringify(window.__map.getPaintProperty("portions", "line-color")).includes(
       "feature-state",
     ),
   );
   check("no filter: streets as usual", !unfiltered);
+  // The panel closed (on the right, it would take the camera clicks below).
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  check("Escape closes the filters", (await page.locator("[data-go='filters']").count()) === 0);
 
   // Hover highlight, hand cursor and enlarged click target (click 12 px off the icon).
   const target = await page.evaluate(() => {
@@ -809,10 +794,10 @@ try {
         window.__map.queryRenderedFeatures({ layers: ["bands-fan"] }).map((f) => f.properties.b),
       ),
     ]);
-  await page.locator("#estimate button", { hasText: "Prudent" }).click();
+  await page.locator("[data-go='shell.estimate']", { hasText: "Prudent" }).click();
   await idle(page);
   const afterHigh = await fanBands();
-  await page.locator("#estimate button", { hasText: "Standard" }).click();
+  await page.locator("[data-go='shell.estimate']", { hasText: "Standard" }).click();
   await idle(page);
   const afterTypical = await fanBands();
   check(
@@ -866,16 +851,16 @@ try {
   const opening = await page.evaluate(() => ({
     bands: JSON.stringify(window.__map.getFilter("bands")),
     url: window.location.search,
-    pressed: document.querySelector("#estimate button[aria-pressed=true]")?.textContent,
+    pressed: document.querySelector("[data-go='shell.estimate'][aria-pressed=true]")?.textContent,
   }));
   check(
     "opens on Standard",
     opening.bands.includes('["get","b"],1') &&
       !opening.url.includes("est=") &&
-      opening.pressed === "Standard",
+      opening.pressed?.trim().toLowerCase() === "standard",
     JSON.stringify(opening),
   );
-  await page.locator("#estimate button", { hasText: "Prudent" }).click();
+  await page.locator("[data-go='shell.estimate']", { hasText: "Prudent" }).click();
   await idle(page);
   const est = await page.evaluate(() => ({
     bands: JSON.stringify(window.__map.getFilter("bands")),
@@ -893,7 +878,7 @@ try {
   check(
     "estimate restored from the URL",
     (await page
-      .locator("#estimate button", { hasText: "Prudent" })
+      .locator("[data-go='shell.estimate']", { hasText: "Prudent" })
       .getAttribute("aria-pressed")) === "true" &&
       JSON.stringify(await page.evaluate(() => window.__map.getFilter("bands"))).includes(
         '["get","b"],2',
@@ -917,32 +902,21 @@ try {
     check(`est=${value} opens band ${band}`, bands.includes(`["get","b"],${band}`), bands);
   }
   await idle(page);
-  await page.locator("#estimate button", { hasText: "Standard" }).click();
+  await page.locator("[data-go='shell.estimate']", { hasText: "Standard" }).click();
   await idle(page);
   check(
     "back to Standard: no est= in the URL",
     !(await page.evaluate(() => window.location.search)).includes("est="),
   );
 
-  // Advanced filters: collapsed drawer, counts in view, a row restricts cameras and bands,
-  // state in the URL and restored on reload.
+  // « que reste-t-il à savoir ? »: a chip restricts cameras and bands, its state in the URL
+  // and restored on reload.
   await settle(page, { center: STREET, zoom: 17 });
   await idle(page);
   await openPanel(page);
-  check(
-    "drawer collapsed by default",
-    !(await page.locator("#filters .advanced details").evaluate((d) => d.open)),
-  );
-  await page.locator("#filters .advanced summary").click();
-  const dirRow = page.locator("#filters .advanced label", { hasText: W.dir });
-  const dirCount = Number(await dirRow.locator(".count").innerText());
-  check("drawer rows count cameras in view", dirCount >= 0, `${dirCount}`);
-  check(
-    "scope line under the drawer",
-    (await page.locator("#filters", { hasText: W.scope }).count()) === 1,
-  );
+  const dirRow = page.locator(F.remain("direction_unknown"));
   const camsBefore = await count();
-  await dirRow.locator("input").check();
+  await dirRow.click();
   await idle(page);
   const camsAfter = await count();
   const advUrl = await page.evaluate(() => window.location.search);
@@ -962,10 +936,10 @@ try {
   await idle(page);
   await openPanel(page);
   check(
-    "advanced filter restored from the URL",
-    await page.locator("#filters .advanced label", { hasText: W.dir }).locator("input").isChecked(),
+    "« que reste-t-il » restored from the URL",
+    (await dirRow.getAttribute("aria-pressed")) === "true",
   );
-  await page.locator("#filters .advanced label", { hasText: W.dir }).locator("input").uncheck();
+  await dirRow.click();
   await idle(page);
   // Operator search: a name typed in the box restricts to that operator.
   const opName = await page.evaluate(() => {
@@ -977,7 +951,7 @@ try {
   if (opName !== null) {
     const meta = await page.evaluate(() => fetch("/tiles/meta.json").then((r) => r.json()));
     const name = meta.operators[opName];
-    await page.locator("#adv-operator").fill(name);
+    await page.locator(F.operator).fill(name);
     await idle(page);
     const ops = await page.evaluate(() =>
       window.__map.queryRenderedFeatures({ layers: ["cameras"] }).map((f) => f.properties.op),
@@ -990,7 +964,7 @@ try {
       ops.length > 0 && ops.every((o) => ids.includes(o)),
       `${name}: ${ops.length}`,
     );
-    await page.locator("#adv-operator").fill("");
+    await page.locator(F.operator).fill("");
     await idle(page);
   }
 
@@ -1033,7 +1007,7 @@ try {
     JSON.stringify(images),
   );
   await settle(page, { center: STREET, zoom: 17 });
-  // A fingerprint of every sticker image and of the filter panel's samples.
+  // A fingerprint of every sticker image (the panel's stickers are SVG in the mode's tokens).
   const prints = (p) =>
     p.evaluate((ks) => {
       const m = window.__map;
@@ -1043,12 +1017,8 @@ try {
         return (h >>> 0).toString(16);
       };
       const names = ks.flatMap((k) => [`sticker-${k}-full`, `sticker-${k}-dim`, `cam-${k}`]);
-      const samples = [...document.querySelectorAll("#filters canvas.sample")].map((c) =>
-        hash(new TextEncoder().encode(c.toDataURL())),
-      );
       return {
         map: names.map((n) => hash(m.style.getImage(n).data.data)).join(" "),
-        samples: samples.join(" "),
         water: JSON.stringify(
           ["water-over-fields", "water-shore"].map(
             (id) => m.getStyle().layers.find((l) => l.id === id)?.paint,
@@ -1076,17 +1046,11 @@ try {
   await idle(page);
   const back = await prints(page);
   check(
-    "punk: a change of mode draws the stickers again (map and panel), as a page opened in it",
-    switched.map !== light.map &&
-      switched.map === opened.map &&
-      switched.samples === opened.samples &&
-      switched.samples !== light.samples &&
-      back.map === light.map &&
-      back.samples === light.samples,
+    "punk: a change of mode draws the map's stickers again, as a page opened in it",
+    switched.map !== light.map && switched.map === opened.map && back.map === light.map,
     JSON.stringify({
-      samples: light.samples.split(" ").length,
-      darkEqual: [switched.map === opened.map, switched.samples === opened.samples],
-      lightEqual: [back.map === light.map, back.samples === light.samples],
+      darkEqual: switched.map === opened.map,
+      lightEqual: back.map === light.map,
     }),
   );
   check(
@@ -1098,16 +1062,12 @@ try {
     JSON.stringify({ light: light.water, dark: switched.water, opened: opened.water }),
   );
 
-  // Filters act on the merged axes too (z11-13): the "direction unknown" row keeps axes
-  // whose bit is set in fb<zone> (recomputed here from the tiles' bit layout); two groups
-  // combined say they are approximate; the operator search says it waits for z14.
+  // Filters act on the merged axes too (z11-13): « direction inconnue » keeps axes whose bit
+  // is set in fb<zone> (recomputed here from the tiles' bit layout).
   await settle(page, { center: STREET, zoom: 12.5 });
   await idle(page);
   await openPanel(page);
-  if (!(await page.locator("#filters .advanced details").evaluate((d) => d.open))) {
-    await page.locator("#filters .advanced summary").click();
-  }
-  await page.locator("#filters .advanced label", { hasText: W.dir }).locator("input").check();
+  await page.locator(F.remain("direction_unknown")).click();
   await idle(page);
   const low = await page.evaluate(
     async (zone) => {
@@ -1136,28 +1096,7 @@ try {
     low.usesBits && low.kept > 0 && low.dimmed > 0,
     JSON.stringify(low),
   );
-  await page.locator("#filters .advanced label", { hasText: W.height }).locator("input").check();
-  await idle(page);
-  check(
-    "z12: two criteria in one group stay exact (no approximation line)",
-    (await page.locator("#filters .filter-approx").count()) === 0,
-  );
-  await page.locator("#filters .advanced label", { hasText: W.never }).locator("input").check();
-  await idle(page);
-  check(
-    "z12: two groups combined say they are approximate",
-    (await page.locator("#filters .filter-approx").count()) === 1,
-  );
-  for (const row of [W.dir, W.height, W.never]) {
-    await page.locator("#filters .advanced label", { hasText: row }).locator("input").uncheck();
-  }
-  await page.locator("#adv-operator").fill("Ville");
-  await idle(page);
-  check(
-    "z12: the operator search says it applies from z15",
-    (await page.locator("#filters", { hasText: "qu'à partir du zoom rue" }).count()) === 1,
-  );
-  await page.locator("#adv-operator").fill("");
+  await page.locator(F.remain("direction_unknown")).click();
   await idle(page);
 
   // Every camera in view has its pictogram drawn (no symbol placement hides one), with or
@@ -1173,17 +1112,17 @@ try {
     );
   }
   await openPanel(page);
-  const domeRow = page.locator("#filters label.toggle", { hasText: /dôme/i });
+  const domeRow = page.locator("[data-go='filters.kind'][data-id='dome']");
   if (await domeRow.count()) {
-    await domeRow.locator("input").uncheck();
+    await domeRow.click();
     await idle(page);
     const filtered = await missingPictos(page);
     check(
-      "z18, a type filtered out: every kept camera has its pictogram",
+      "z18, one shape pressed: every kept camera has its pictogram",
       !filtered.missing.length,
       JSON.stringify(filtered),
     );
-    await domeRow.locator("input").check();
+    await domeRow.click();
     await idle(page);
   }
 
@@ -1207,7 +1146,7 @@ try {
   check("z10: communes drawn", city.communes > 0 && city.code !== null, JSON.stringify(city));
   check(
     "z10: IGN attribution shown",
-    (await page.locator(".maplibregl-ctrl-attrib").innerText()).includes("IGN"),
+    (await page.locator("[data-go='shell.attribution']").innerText()).includes("IGN"),
   );
   await page.mouse.click(city.point[0], city.point[1]);
   await page
@@ -1315,7 +1254,7 @@ try {
   await settle(page, { center: STREET, zoom: 16 });
   check(
     "z16: no IGN attribution (no commune drawn)",
-    !(await page.locator(".maplibregl-ctrl-attrib").innerText()).includes("IGN"),
+    !(await page.locator("[data-go='shell.attribution']").innerText()).includes("IGN"),
   );
 
   // Our surfaces and lines are under the basemap's labels; pictograms and reach labels above.
@@ -1466,8 +1405,8 @@ try {
     await settle(page, { center: STREET, zoom });
     await idle(page);
     await openPanel(page);
-    const row = await page.locator("#filters label.toggle", { hasText: W.all });
-    const n = Number((await row.locator(".count").innerText()).replace(/[^0-9]/g, ""));
+    const shown = page.locator("[data-go='filters.count'] b");
+    const n = Number((await shown.innerText()).replace(/[^0-9]/g, ""));
     const hex = await page.evaluate(() =>
       window.__map.getStyle().layers.some((l) => l.source === "cells"),
     );
@@ -1481,7 +1420,6 @@ try {
   // sampled frame by frame: the kept streets vanished there on an iPhone while zooming
   // (unmarked portions hidden until the map was idle).
   {
-    const fr = JSON.parse(readFileSync(new URL("../src/locales/fr.json", import.meta.url)));
     const OPS = ["pub", "pro", "pri", "unk"];
     const KINDS = ["dome", "multidome", "fixed", "ptz", "panorama", "alpr", "doorbell", "unknown"];
     const ROWS = [
@@ -1509,28 +1447,21 @@ try {
       { name: "who=pub + direction_unknown", op: "pub", row: "direction_unknown" },
       { name: "type=dome + fresh_never", kind: "dome", row: "fresh_never" },
     ];
-    // Uncheck every row of a "who" or "type" list but `keep`'s; returns the codes left
-    // checked. The panel lists only the categories with a camera in view: one without a row
-    // stays checked, and the streets it films are kept wherever they come into view (the
-    // whole CI extract is in view at z15; on IDF a type absent from the street's z15 view
-    // may film streets of the z12.5-13 view around it).
-    // Punk: its keys write 20a's short names (fr.json filters.who.*, filters.kind.*), and
-    // « Inconnu » names both a key of « Qui filme » and a type: each set is its own rows.
+    // Press `keep`'s choice in « qui filme ? » or « quelle forme ? »; returns the codes it
+    // keeps. C-Filtres' « privées » keeps the professional and the private operators
+    // together; a shape the panel has no tile for (the doorbell) keeps every shape.
+    const WHO = { pub: "pub", pro: "priv", pri: "priv", unk: "unk" };
     const only = async (codes, keep, prefix) => {
-      const left = [];
       await openPanel(page);
-      for (const c of codes) {
-        const key = `filters.${prefix === "op" ? "who" : "kind"}.${c}`;
-        const label = fr[key].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const set = prefix === "op" ? "[data-op]" : "[data-kind]";
-        const row = page
-          .locator(`#filters label.toggle${set}`)
-          .filter({ has: page.locator(".label", { hasText: new RegExp(`^${label}$`) }) })
-          .filter({ visible: true });
-        if (c !== keep && (await row.count())) await row.first().locator("input").uncheck();
-        else left.push(c);
-      }
-      return left;
+      const b = page.locator(
+        prefix === "op"
+          ? `[data-go='filters.who'][data-id='${WHO[keep]}']`
+          : `[data-go='filters.kind'][data-id='${keep}']`,
+      );
+      if (!(await b.count())) return codes;
+      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
+      if (prefix !== "op") return [keep];
+      return WHO[keep] === "priv" ? ["pro", "pri"] : [keep];
     };
     // In the page: portions of the chosen estimate rendered now, kept (by their bits when
     // merged, by their cameras otherwise) and drawn.
@@ -1655,53 +1586,24 @@ try {
     }
   }
 
-  // Punk (DECISIONS 2026-10-09): filters that hide every camera or every filmed street of
-  // the view say so on the map with « Tout réafficher »; filters set in the street view are
-  // told in the machine at every zoom, and counted on « Filtres et légende (N) ».
+  // An old link's row (?f=ptz, a filter C-Filtres does not draw) still applies, is counted
+  // on the bar's « filtres · 1 », and « tout effacer » clears it from the address.
   {
-    const told = () =>
-      page.evaluate(() => {
-        const empty = document.getElementById("filters-empty");
-        const line = document.querySelector("#filters .street-active");
-        return {
-          z: Math.round(window.__map.getZoom() * 10) / 10,
-          empty: empty && !empty.hidden ? empty.innerText.replace(/\s+/g, " ").trim() : null,
-          line: line && !line.hidden ? line.innerText.replace(/\s+/g, " ").trim() : null,
-          fab: document.getElementById("fab-filters").innerText.trim(),
-        };
-      });
-    // A filter with a bit no camera here sets (PTZ): it hides the streets below z15 too,
-    // where the operator search no longer applies to them (lot P).
+    const bar = async () =>
+      (await page.locator("[data-go='shell.filters']").innerText()).trim().toLowerCase();
     await page.goto(`${APP}?f=ptz#16.5/${STREET[1]}/${STREET[0]}`);
-    await page.reload();
     await page.waitForFunction(() => window.__map?.loaded());
     await idle(page);
-    const street = await told();
-    await settle(page, { center: STREET, zoom: 14.5 });
-    await idle(page);
-    const streets = await told();
-    await settle(page, { center: STREET, zoom: 13 });
-    await idle(page);
+    const counted = await bar();
     await openPanel(page);
-    const low = await told();
-    await page.locator("#filters .street-active .reset-link").click();
+    await page.locator("[data-go='filters.clear']").click();
     await idle(page);
-    const reset = await told();
     const search = await page.evaluate(() => window.location.search);
+    const cleared = await bar();
     check(
-      "punk: filters hiding every camera, then every filmed street, told on the map (at z13 too); told in the machine at z13; « Tout réafficher » clears them",
-      street.empty === "Les filtres cachent toutes les caméras de la vue. Tout réafficher" &&
-        streets.empty ===
-          "Les filtres cachent toutes les rues filmées de la vue. Tout réafficher" &&
-        // PTZ is a bit: it hides the streets at z13 too (an operator search did not).
-        low.empty?.startsWith("Les filtres cachent toutes les rues filmées de la vue.") &&
-        low.line === "1 filtre actif en vue rue · Tout réafficher" &&
-        low.fab === "Filtres et légende (1)" &&
-        reset.line === null &&
-        reset.empty === null &&
-        reset.fab === "Filtres et légende" &&
-        !search.includes("f="),
-      JSON.stringify({ street, streets, low, reset, search }),
+      "an old link's ?f= row counted on « filtres · 1 »; « tout effacer » clears it",
+      counted === "filtres · 1" && cleared === "filtres" && !search.includes("f="),
+      JSON.stringify({ counted, cleared, search }),
     );
     await page.keyboard.press("Escape");
   }
@@ -1806,17 +1708,17 @@ try {
     context: { viewport: { width: 1280, height: 800 } },
   });
 
-  // Narrow screen: the panel is a full-screen layer behind the "Filtres" button (the phone
-  // itself is covered by smoke-mobile.mjs).
+  // Narrow screen: the filters behind « ⋯ » (the phone itself is covered by
+  // smoke-mobile.mjs).
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.reload();
+  await page.goto(`${APP}#16/${STREET[1]}/${STREET[0]}`);
   await page.waitForFunction(() => window.__map?.loaded());
   await page.waitForTimeout(500);
   check(
-    "narrow: filters hidden behind their button",
-    !(await page.locator("#filters").isVisible()),
+    "narrow: the filters closed, « ⋯ » shown",
+    (await page.locator("[data-go='filters']").count()) === 0 &&
+      (await page.locator("[data-go='shell.menu']").isVisible()),
   );
-  check("narrow: 'Filtres' button shown", await page.locator("#fab-filters").isVisible());
 
   check("no page errors", errors.length === 0, errors.join(" | "));
 } finally {

@@ -416,7 +416,7 @@ class AreaView extends View<Props, State> {
             name: c.name ?? insee,
             n: shown,
             bar: `width:${Math.round((100 * (v ?? 0)) / max)}%`,
-            label: t(`go.departement.row_label.${key}`, { name: c.name ?? insee, n: shown }),
+            unit: t(`go.departement.row_unit.${key}`),
             blason: blasonVals(s.depBlasons[insee] ?? null, 22, 28),
             href: this.props.ctx.href({ insee }),
             open: (e: { preventDefault(): void }) => {

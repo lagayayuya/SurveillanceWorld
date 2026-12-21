@@ -456,6 +456,19 @@
   border-bottom: 1px solid var(--line);
   color: var(--text);
 }
+/* The figure's unit, for a screen reader (the link's name is its visible text, WCAG 2.5.3). */
+:where(.go) .go-area .dl9 .sr9 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The history's links underlined: told from the text by more than their colour (WCAG 1.4.1). */
+:where(.go) .go-area .hl .w a {
+  text-decoration: underline;
+}
 :where(.go) .go-area .dl9 li a:hover {
   background: var(--action-tint);
   text-decoration: none;
@@ -504,6 +517,10 @@
 
 /* --- a phone: the sheet holds the panel, 16 px margins, the name at 26 px --------------- */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  /* « les exploitants » is touched: 44 px (the board's 40). */
+  .go .go-area .fold4 > summary {
+    min-height: 44px;
+  }
   .go .go-area .ctop,
   .go .go-area .gname,
   .go .go-area .g3.fx3,

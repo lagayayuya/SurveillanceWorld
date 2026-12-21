@@ -241,6 +241,11 @@ steps() {
   for engine in webkit chromium; do
     step "compte-$engine" "$B" node bench/smoke-compte.mjs --browser "$engine"
   done
+  # Lot C's screens (G-Commune, C-Histo, G-Departement, C-Recherche, C-Filtres) in both
+  # modes, the API simulated, axe-core.
+  for engine in webkit chromium; do
+    step "territoires-$engine" "$B" node bench/smoke-territoires.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

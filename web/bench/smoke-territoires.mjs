@@ -1,0 +1,349 @@
+// Smoke test of lot C's screens (src/go/commune/, src/go/recherche/, src/go/filtres/) on the
+// production build of the CI extract, the API simulated (GET /api/area/cameras,
+// /api/area/history, /api/search with bench rows): in light and dark, a commune's panel
+// (?insee=, G-Commune) named, its figures, the cameras' list filtered by a shape, sorted,
+// « les n autres → » asking the next page; its « historique » tab (C-Histo) and its next
+// page; a département's panel (?dep=, G-Departement) and its communes; the search (?q=,
+// C-Recherche) by keyboard on a wide screen (↓, entrée opens, échap closes), by touch on a
+// phone; the filters (?filtres, C-Filtres): « publiques » pressed, counted on the bar, cleared.
+// axe-core on each screen, targets 44 px on a phone, no page error. Exits non-zero if a check
+// failed.
+//   node bench/smoke-territoires.mjs [--browser webkit|chromium] [--port N]
+// The gate runs it twice: WebKit on a phone, Chromium on a wide screen.
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { chromium, devices, webkit } from "playwright";
+import { preview, requireTiles, WEB } from "./dist.mjs";
+import { launchOptions } from "./ui.mjs";
+
+const args = process.argv.slice(2);
+const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const engine = arg("--browser", "webkit");
+const PORT = Number(arg("--port", "4634"));
+requireTiles("ci");
+const APP = `http://localhost:${PORT}/`;
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
+const WIDE = { viewport: { width: 1440, height: 900 } };
+const device = engine === "chromium" ? "wide" : "phone";
+const INSEE = "92026";
+const DEP = "92";
+const AT = [2.2377, 48.8977];
+
+const checks = [];
+function check(name, ok, detail = "") {
+  checks.push({ name, ok, detail });
+  console.log(
+    `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}`,
+  );
+}
+
+// The simulated API: bench rows (no real camera, street or person).
+const KINDS = ["fixed", "dome", "ptz"];
+const COUNTS = { fixed: 7, dome: 5, ptz: 2 };
+const row = (i, kind) => ({
+  camera: `n9${String(i).padStart(8, "0")}`,
+  name: `Banc ${i}`,
+  kind,
+  surveyed: { n: i % 7, of: 6 },
+  street: "rue du Banc",
+  position: [AT[0] + i * 0.0002, AT[1]],
+  day: `2026-11-${String((i % 27) + 1).padStart(2, "0")}`,
+  rarity: null,
+  added: false,
+});
+function cameras(q) {
+  const kind = q.get("kind") || null;
+  const page = Number(q.get("page") || 0);
+  const matched = kind ? COUNTS[kind] : 14;
+  const all = Array.from({ length: matched }, (_, i) => row(i + 1, kind ?? KINDS[i % 3]));
+  return {
+    area: q.get("dep")
+      ? { insee: null, dep: DEP, units: [INSEE] }
+      : { insee: INSEE, dep: DEP, units: [INSEE] },
+    total: 14,
+    counts: COUNTS,
+    kind,
+    sort: q.get("sort") || "recent",
+    matched,
+    page,
+    per_page: 8,
+    rows: all.slice(page * 8, page * 8 + 8),
+    todo: { total: 0, rows: [] },
+  };
+}
+function history(q) {
+  const before = q.get("before");
+  const entry = (i, day) => ({
+    what: i % 2 ? "named" : "seen",
+    status: "published",
+    day,
+    by: i % 3 ? "ivo" : null,
+    camera: { camera: `n9${String(i).padStart(8, "0")}`, name: `Banc ${i}`, position: AT },
+    count: 1,
+    on_site: i % 2 === 0,
+    ...(i % 2 ? { prior: "Banc", value: `Banc ${i}` } : {}),
+  });
+  return before
+    ? { area: { insee: INSEE }, history: [entry(9, "2026-10-02")], next: null }
+    : {
+        area: { insee: INSEE },
+        history: [1, 2, 3].map((i) => entry(i, `2026-12-0${i}`)),
+        next: "2026-11-01",
+      };
+}
+const SEARCH = {
+  communes: {
+    total: 1,
+    rows: [
+      {
+        insee: INSEE,
+        name: "Courbevoie",
+        dep: DEP,
+        dep_name: null,
+        population: null,
+        cameras: null,
+        parent: null,
+        match: [0, 4],
+      },
+    ],
+  },
+  cameras: {
+    total: 1,
+    rows: [{ ...row(1, "dome"), name: "Cour du banc", insee: INSEE, commune: "Courbevoie" }],
+  },
+  places: { total: 0, rows: [] },
+};
+
+async function visit(path, mode) {
+  const context = await browser.newContext({
+    ...(device === "phone" ? PHONE : WIDE),
+    colorScheme: mode === "sombre" ? "dark" : "light",
+  });
+  const page = await context.newPage();
+  const errors = [];
+  const asked = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const json = (r, status, body) =>
+    r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/**", async (r) => {
+    const u = new URL(r.request().url());
+    asked.push(`${u.pathname}${u.search}`);
+    if (u.pathname === "/api/area/cameras") return json(r, 200, cameras(u.searchParams));
+    if (u.pathname === "/api/area/history") return json(r, 200, history(u.searchParams));
+    if (u.pathname === "/api/search") return json(r, 200, SEARCH);
+    return json(r, 401, { error: "no_session" });
+  });
+  await page.goto(`${APP}${path}`);
+  await page.waitForSelector("[data-go='shell.bar']");
+  return { context, page, errors, asked };
+}
+
+const hook = (name) => `[data-go='${name}']`;
+const current = (page) => page.evaluate(() => window.__go.current());
+const press = (loc) => (device === "phone" ? loc.tap() : loc.click());
+/** Whether the page asked the API a path matching `re` (5 s at most). */
+async function waitAsked(page, asked, re) {
+  for (let i = 0; i < 50 && !asked.some((a) => re.test(a)); i++) await page.waitForTimeout(100);
+  return asked.some((a) => re.test(a));
+}
+
+async function axe(page, what, sel) {
+  await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate(async (s) => {
+    const r = await window.axe.run(document.querySelector(s), {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    });
+    return r.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(" ")}`));
+  }, sel);
+  check(`axe WCAG 2.2 A/AA: none in ${what}`, found.length === 0, found.slice(0, 4).join("; "));
+}
+
+async function sizes(page, what, sel) {
+  if (device !== "phone") return;
+  const bad = await page.evaluate((s) => {
+    const out = [];
+    for (const e of document.querySelector(s).querySelectorAll("a, button, select, summary")) {
+      const r = e.getBoundingClientRect();
+      if (r.height && e.checkVisibility() && r.height < 44)
+        out.push(`${e.dataset.go ?? e.textContent.trim().slice(0, 20)} ${Math.round(r.height)}`);
+    }
+    return out;
+  }, sel);
+  check(`${what}: targets 44 px`, bad.length === 0, bad.join(", "));
+}
+
+const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
+await new Promise((r) => setTimeout(r, 2500));
+const browser = await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine));
+try {
+  for (const mode of ["clair", "sombre"]) {
+    // A commune's panel: named, its figures, the list filtered, sorted, paged; its history.
+    {
+      const { context, page, errors, asked } = await visit(`?insee=${INSEE}&mode=${mode}`, mode);
+      const panel = hook("shell.panel");
+      await page.waitForSelector(`${panel} ${hook("commune.camera")}`, { timeout: 30000 });
+      const d = await page.evaluate(() => ({
+        name: document.querySelector("[data-go='area.name']")?.textContent.trim(),
+        figures: Boolean(document.querySelector("[data-go='area.figures']")),
+        rows: document.querySelectorAll("[data-go='commune.camera']").length,
+        kinds: document.querySelectorAll("[data-go='commune.kind']").length,
+        mode: document.documentElement.dataset.mode,
+      }));
+      check(
+        `${mode}: ?insee= opens the commune's panel, named, its figures, 8 cameras, the shapes`,
+        d.name === "Courbevoie" && d.figures && d.rows === 8 && d.kinds >= 3,
+        JSON.stringify(d),
+      );
+      await axe(page, `${mode}: the commune's panel`, panel);
+      await sizes(page, `${mode}: the commune's panel`, panel);
+      // « les n autres → »: the next page asked, its rows added.
+      await press(page.locator(hook("commune.more")));
+      const paged = await waitAsked(page, asked, /cameras\?.*page=1/);
+      await page.waitForTimeout(300);
+      const more = await page.locator(hook("commune.camera")).count();
+      check("« les n autres → » asks the next page, its rows added", paged && more === 14, more);
+      // A shape pressed: its cameras alone asked; then a sort.
+      const shape = page.locator(hook("commune.kind")).nth(1);
+      await press(shape);
+      const kind = await waitAsked(page, asked, /cameras\?.*kind=/);
+      check(
+        "a shape pressed asks its cameras alone, pressed",
+        kind && (await shape.getAttribute("aria-pressed")) === "true",
+        asked.filter((a) => a.includes("kind=")).join(" "),
+      );
+      await page.locator(hook("commune.sort")).selectOption("rare");
+      const sorted = await waitAsked(page, asked, /cameras\?.*sort=rare/);
+      check("the sort asks the rarest first", sorted, asked.slice(-1).join(""));
+      // « historique »: its entries, then the next page.
+      await press(page.locator(hook("area.tab-history")));
+      await page
+        .waitForSelector(`${hook("area.history")} li`, { timeout: 15000 })
+        .catch(() => null);
+      const h1 = await page.locator(`${hook("area.history")} li`).count();
+      await axe(page, `${mode}: the commune's history`, panel);
+      await press(page.locator(hook("area.history-more")));
+      const older = await waitAsked(page, asked, /history\?.*before=2026-11-01/);
+      check(
+        "« historique »: the entries, then the older ones asked",
+        h1 > 0 && older,
+        `${h1} entries`,
+      );
+      check(`${mode}: no page error (commune)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+    // A département's panel: named, its communes.
+    {
+      const { context, page, errors } = await visit(`?dep=${DEP}&mode=${mode}`, mode);
+      const panel = hook("shell.panel");
+      const ok = await page
+        .waitForSelector(`${panel} ${hook("departement.commune")}`, { timeout: 30000 })
+        .then(() => true)
+        .catch(() => false);
+      const d = await page.evaluate(() => ({
+        name: document.querySelector("[data-go='area.name']")?.textContent.trim(),
+        communes: document.querySelectorAll("[data-go='departement.commune']").length,
+      }));
+      check(
+        `${mode}: ?dep= opens the département's panel and its communes`,
+        ok && Boolean(d.name) && d.communes > 0,
+        JSON.stringify(d),
+      );
+      await axe(page, `${mode}: the département's panel`, panel);
+      await sizes(page, `${mode}: the département's panel`, panel);
+      check(`${mode}: no page error (département)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+    // The search: by keyboard on a wide screen, by touch on a phone.
+    {
+      const { context, page, errors } = await visit(
+        `?q=cour&mode=${mode}#14/${AT[1]}/${AT[0]}`,
+        mode,
+      );
+      await page.waitForSelector(hook("search.row"), { timeout: 30000 });
+      const rows = await page.locator(hook("search.row")).count();
+      await axe(page, `${mode}: the search`, hook("search"));
+      await sizes(page, `${mode}: the search`, hook("search"));
+      if (device === "wide") {
+        await page.locator(hook("search.input")).focus();
+        const sel = () =>
+          page.evaluate(() =>
+            [...document.querySelectorAll("[data-go='search.row']")].findIndex(
+              (r) => r.getAttribute("aria-selected") === "true",
+            ),
+          );
+        const first = await sel();
+        await page.keyboard.press("ArrowDown");
+        const second = await sel();
+        await page.keyboard.press("ArrowUp");
+        await page.keyboard.press("Enter");
+        await page.waitForTimeout(800);
+        const opened = await current(page);
+        check(
+          `${mode}: the search by keyboard: ↓ moves, entrée opens the commune`,
+          rows === 2 && first === 0 && second === 1 && opened === "commune",
+          JSON.stringify({ rows, first, second, opened }),
+        );
+        await page.goto(`${APP}?q=cour&mode=${mode}`);
+        await page.waitForSelector(hook("search.row"), { timeout: 30000 });
+        await page.locator(hook("search.input")).focus();
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(500);
+        check(
+          `${mode}: échap closes the search, the query gone`,
+          (await page.locator(hook("search")).count()) === 0 &&
+            !(await page.evaluate(() => window.location.search)).includes("q="),
+        );
+      } else {
+        await page.locator(hook("search.row")).first().tap();
+        await page.waitForTimeout(800);
+        check(
+          `${mode}: the search by touch opens the commune`,
+          rows === 2 && (await current(page)) === "commune",
+          String(await current(page)),
+        );
+      }
+      check(`${mode}: no page error (search)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+    // The filters: « publiques » pressed, counted on the bar, cleared by « tout effacer ».
+    {
+      const { context, page, errors } = await visit(
+        `?filtres&mode=${mode}#16/${AT[1]}/${AT[0]}`,
+        mode,
+      );
+      await page.waitForSelector(hook("filters.who"), { timeout: 30000 });
+      await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+      await axe(page, `${mode}: the filters`, hook("filters"));
+      await sizes(page, `${mode}: the filters`, hook("filters"));
+      const pub = page.locator(`${hook("filters.who")}[data-id='pub']`);
+      await press(pub);
+      await page.waitForTimeout(400);
+      const pressed = await pub.getAttribute("aria-pressed");
+      const label = await page.evaluate(
+        () =>
+          document
+            .querySelector("[data-go='shell.filters'], [data-go='shell.menu.filters']")
+            ?.textContent.trim()
+            .toLowerCase() ?? "",
+      );
+      await press(page.locator(hook("filters.clear")));
+      await page.waitForTimeout(400);
+      check(
+        `${mode}: « publiques » pressed, « filtres · 1 », « tout effacer » releases it`,
+        pressed === "true" &&
+          label.includes("1") &&
+          (await pub.getAttribute("aria-pressed")) === "false",
+        JSON.stringify({ pressed, label }),
+      );
+      check(`${mode}: no page error (filters)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+const failed = checks.filter((c) => !c.ok).length;
+console.log(`${checks.length - failed} ok, ${failed} FAIL`);
+process.exit(failed ? 1 : 0);

@@ -99,7 +99,7 @@ const varsRead = (css: string) => new Set([...css.matchAll(/var\((--[\w-]+)/g)].
 // Set by the code at run time (main.ts, bottomsheet.ts, review/camera.ts, machine.ts,
 // participate/score.ts), with a fallback; the register's --c and --tc are a type's colour, a
 // --type-* token (registre/types.ts), given by its markup.
-const RUNTIME = new Set(["--attrib-h", "--sheet-covered", "--foot-h", "--machine-top", "--ticket-bottom", "--digit", "--column-right", "--column-width", "--c", "--tc"]);
+const RUNTIME = new Set(["--attrib-h", "--sheet-covered", "--foot-h", "--digit", "--column-right", "--column-width", "--c", "--tc"]);
 
 // The register (over the map, registre/modale.ts) reads the punk tokens too: its stylesheet, its templates' inline
 // styles (the mockups' markup) and its views' code (a style computed in TypeScript).

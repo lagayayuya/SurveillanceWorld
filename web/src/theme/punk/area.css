@@ -41,26 +41,6 @@
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-paper .sheet-title {
   gap: 7px;
 }
-/* « Commune · Seine-Saint-Denis (93) » (24a: 14 px, the typewriter). */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-line {
-  margin: 0;
-  font: 400 14px / 1.3 var(--font-text);
-}
-
-/* A name longer than 24a's « DIRIF »: smaller, on two lines at most. */
-
-/* 24a's second lines are short (« rues, au plus »); a longer one (« des rues, au plus »,
-   « exploitant nommé ») wraps inside its ticket rather than run out of it. */
-
-/* --- the panels' heads, labels and keys (24a) ------------------------------------------ */
-
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-panel-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 8px;
-}
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-label {
   align-self: flex-start;
   margin: 0;
@@ -72,161 +52,17 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-panel-head .area-label {
-  align-self: auto;
-  white-space: nowrap;
-}
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-sub {
   color: var(--muted);
   font: 400 12.5px / 1.2 var(--font-text);
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-empty,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-note {
-  margin: 0;
-  font: 400 12.5px / 1.3 var(--font-text);
-}
-
-/* « Toutes / Publiques »: 24a's two keys, 26 px with a mouse, 44 px under a finger. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-counted {
-  display: flex;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
-  margin: 0 0 0 -1.5px;
-  min-height: 26px;
-  padding: 0 8px;
-  border: 1.5px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--fg);
-  font: 400 12.5px var(--font-text);
-  cursor: pointer;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle[aria-pressed="true"] {
-  background: var(--fg);
-  color: var(--bg);
-}
-
-/* The 100 m street: an ink road (dark: the night's) with its dashed middle, what may be
-   filmed in the light blue (11.5:1 on the ink: on the paper it would be 1.4:1). */
-
-/* The rows: information, not buttons (24a's « Montrer sur la rue »: nothing to isolate). */
-
-/* « La liste des caméras »: 16a's sticker, label, dotted leader, count (24a's list by
-   type); the operator classes of « Qui filme ? » the same without sticker. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 25px;
-  font: 400 13px var(--font-text);
-}
-
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-leader {
-  flex: 1;
-  align-self: center;
-  margin-top: 8px;
-  border-bottom: 1.5px dotted var(--line);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-count {
-  font: 800 17px / 1 var(--font-display);
-  font-stretch: 70%;
-  text-shadow: var(--shadow-value);
-}
-
-/* « Qui filme ? »: name and count, a bar its share of the cameras; those without a name
-   apart under a dashed rule, their bar grey. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops li.unnamed {
-  margin-top: 3px;
-  padding-top: 6px;
-  border-top: 1.5px dashed var(--muted);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-op {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font: 400 12.5px var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-op .area-count {
-  font-size: 15px;
-  text-shadow: none;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-bar {
-  display: block;
-  height: 9px;
-  min-width: 5px;
-  box-sizing: border-box;
-  background: var(--accent-fill);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-ops li.unnamed .area-bar {
-  background: var(--muted);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-classes-head {
-  margin: 6px 0 0;
-}
-
-/* The name, never wider than the ramp (« … » when longer), placed by areapunk.ts so that it
-   stays over it; the ▾ under it on the class's middle. */
 
 /* --- what a finger touches: 44 px ------------------------------------------------------ */
-@media (pointer: coarse) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
-    min-height: 44px;
-  }
-}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
-    min-height: 44px;
-  }
   /* The body scrolls: room for the panel's offset shadow and its tilt. */
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-paper .sheet-body {
     gap: 9px 8px;
-  }
-}
-
-/* --- motion: the tickets' and keys' spring, hover lifts, a press sinks (buttons.css) ---- */
-@media (prefers-reduced-motion: no-preference) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .area-toggle {
-    transition:
-      transform var(--dur-button) var(--ease-spring),
-      translate var(--dur-button) var(--ease-spring),
-      box-shadow var(--dur-button) var(--ease-spring);
-  }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-    .area-toggle:not(:disabled, [aria-disabled="true"]):hover {
-    translate: 0 -2px;
-  }
-}
-/* Press: after the hover, which it overrides while a mouse button is down. (Written
-   :active:not(…): theme.test.ts takes the first rule ending in :active for buttons.css's.) */
-@media (prefers-reduced-motion: no-preference) {
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-    .area-toggle:active:not(:disabled, [aria-disabled="true"]) {
-    translate: var(--press-shift) var(--press-shift);
-    transition-duration: var(--dur-press);
-    transition-timing-function: ease-out;
   }
 }
 
@@ -288,29 +124,6 @@
 }
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc.open .v {
   text-shadow: var(--shadow-ticket-value-on);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc-body {
-  box-sizing: border-box;
-  background: var(--bg-2);
-  box-shadow: var(--shadow-box);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: -3px;
-  padding: 10px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-  .sheet-paper
-  .sheet-body
-  > .sheet-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  align-items: center;
-  margin-top: 6px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-foot .sheet-link {
-  margin: 0;
 }
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc .t {
   flex: 1;
@@ -477,39 +290,6 @@
 :is(#sheet, .go-registre):is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .gap .more {
   align-self: flex-start;
 }
-
-/* commune et département */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin: 0 0 4px;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 > div {
-  box-sizing: border-box;
-  border: 2px solid var(--line);
-  background: var(--bg-2);
-  box-shadow: var(--shadow-ticket-off);
-  padding: 7px 8px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 b {
-  font: 900 25px / 0.95 var(--font-display);
-  font-stretch: 68%;
-  text-transform: uppercase;
-  text-shadow: var(--shadow-title);
-  white-space: nowrap;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 span {
-  font: 400 11.5px / 1.2 var(--font-text);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 em {
-  font-style: normal;
-  color: var(--muted);
-}
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street {
   box-sizing: border-box;
   background: var(--bg-2);
@@ -522,10 +302,6 @@
 }
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street h3 {
   margin: 0;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street .lead-t {
-  margin: 0;
-  font: 400 13px / 1.35 var(--font-text);
 }
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street svg {
   display: block;
@@ -652,132 +428,11 @@
   font-size: 11px;
   text-align: right;
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head {
-  display: grid;
-  grid-template-columns: 118px 1fr 44px 42px;
-  gap: 8px;
-  font: 400 10.5px var(--font-text);
-  color: var(--muted);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head span:nth-child(3),
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head span:nth-child(4) {
-  text-align: right;
-}
-
-/* la légende de la carte */
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-  position: absolute;
-  left: 18px;
-  bottom: 44px;
-  z-index: 25;
-  width: 300px;
-  box-sizing: border-box;
-  background: var(--bg-2);
-  color: var(--fg);
-  border: 2px solid var(--line);
-  box-shadow: var(--shadow-ticket-off);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .lead {
-  margin: 0;
-  font: 400 11.5px / 1.25 var(--font-text);
-}
-/* « l'intercommunalité » is longer than a figure's box: cut at its syllables. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 em {
-  hyphens: auto;
-  overflow-wrap: anywhere;
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) h4 {
-  margin: 0;
-  font: 900 14px / 1.05 var(--font-display);
-  font-stretch: 70%;
-  text-transform: uppercase;
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .ramp {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0;
-  border: 1.5px solid var(--line);
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .ramp span {
-  height: 14px;
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .lab {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  font: 400 10.5px / 1.1 var(--font-text);
-  color: var(--muted);
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: 400 11.5px / 1.2 var(--font-text);
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row i {
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--line);
-  display: inline-block;
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row i.h {
-  background: repeating-linear-gradient(
-    45deg,
-    var(--legend-hatch) 0 1.5px,
-    var(--legend-hatch-bg) 1.5px 6px
-  );
-}
-.mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .row i.s {
-  background: transparent;
-  border: 3px solid var(--map-area-selected);
-}
 @media (max-width: 699px) {
-  .mlegend:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) {
-    display: none;
-  }
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .kf3 b {
-    font-size: 22px;
-  }
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops li,
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .tops-head {
     grid-template-columns: 96px 1fr 40px 38px;
   }
-}
-
-/* A fold closed: its body hidden (the board's display:flex would show it). */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .acc-body[hidden] {
-  display: none;
-}
-/* The 100 m street (areapunk.ts streetSvg): the board's drawing, its colours on the tokens. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .road {
-  fill: var(--map-street-none);
-  stroke: var(--line);
-  stroke-width: 1.5;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .mid {
-  stroke: #77727d;
-  stroke-width: 1.5;
-  stroke-dasharray: 10 8;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 :is(.on, .cam) {
-  fill: var(--accent-fill);
-  stroke: var(--line);
-  stroke-width: 1.5;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .cone {
-  fill: var(--accent-fill);
-  fill-opacity: 0.35;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .lens {
-  fill: #0c0b0d;
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .street100 .scale {
-  font: 400 11px var(--font-display);
-  fill: currentColor;
-  opacity: 0.7;
 }
 /* « Voir ces rues sur la carte » is a button that reads as the board's link. */
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) button.sheet-link.go {

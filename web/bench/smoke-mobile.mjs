@@ -63,20 +63,15 @@ const onTop = (page, x, y, selectors) =>
     [x, y, selectors],
   );
 
-/** The attribution's text is not covered by anything; punk folds it to its « ⓘ » on a phone
- * (DECISIONS 2026-10-09): then the « ⓘ » is not covered. */
+/** The shell's credit (its .attr, lot M) is not covered by anything. */
+const CREDIT = "[data-go='shell.attribution']";
 async function attributionVisible(page) {
-  const folded = await page
-    .locator(".maplibregl-ctrl-attrib:not(.attrib-open) #attrib-toggle")
-    .isVisible();
-  const b = await page
-    .locator(folded ? "#attrib-toggle .attrib-i" : ".maplibregl-ctrl-attrib-inner")
-    .boundingBox();
+  const b = await page.locator(CREDIT).boundingBox();
   if (!b) return "no attribution";
   const points = [0.1, 0.5, 0.9].map((fx) => [b.x + b.width * fx, b.y + b.height / 2]);
   const tops = [];
-  for (const [x, y] of points) tops.push(await onTop(page, x, y, [".maplibregl-ctrl-attrib"]));
-  return tops.every((t) => t === ".maplibregl-ctrl-attrib") ? "ok" : tops.join(",");
+  for (const [x, y] of points) tops.push(await onTop(page, x, y, [CREDIT]));
+  return tops.every((t) => t === CREDIT) ? "ok" : tops.join(",");
 }
 
 /** Punk: where the floating buttons are, and whether they are hidden. */
@@ -99,7 +94,7 @@ const smallTargets = (page) =>
   page.evaluate((min) => {
     const sel = "button, a[href], summary, input[type=search], label.toggle, [role=button]";
     return [...document.querySelectorAll(sel)]
-      .filter((e) => !e.closest(".maplibregl-ctrl-attrib"))
+      .filter((e) => !e.closest("[data-go='shell.attribution'] a"))
       .map((e) => ({ e, r: e.getBoundingClientRect() }))
       .filter(({ e, r }) => r.width > 0 && r.height > 0 && e.checkVisibility?.() !== false)
       .filter(({ r }) => r.bottom > 0 && r.top < window.innerHeight)
@@ -109,29 +104,6 @@ const smallTargets = (page) =>
           `${e.tagName.toLowerCase()}.${e.className || e.id}:${r.width | 0}x${r.height | 0}`,
       );
   }, MIN_TARGET);
-
-/** The open area sheet holds in its width (DECISIONS 2026-10-09, « Punk sheets on a
- * phone… »): nothing scrolls sideways and the title ends left of ↑ and ×. Run in the page;
- * smoke.mjs has its twin. */
-const AREA_FIT = () => {
-  const box = (e) => e.getBoundingClientRect();
-  const words = [...document.querySelectorAll("#sheet .cut-word")].map((w) => box(w).right);
-  const buttons = [...document.querySelectorAll("#sheet .sheet-head :is(.sheet-grab, .close)")]
-    .map(box)
-    .filter((r) => r.width > 0)
-    .map((r) => r.left);
-  // What runs out of the paper's sides (which clip sideways: a width measure would hide it).
-  const paper = box(document.querySelector("#sheet .sheet-paper"));
-  const sideways = [...document.querySelectorAll("#sheet .sheet-paper *")]
-    .map((e) => [e, box(e)])
-    .filter(([, r]) => r.width > 0 && (r.left < paper.left - 1 || r.right > paper.right + 1))
-    .map(([e, r]) => `${e.tagName.toLowerCase()}.${e.className} ${r.left | 0}-${r.right | 0}`);
-  return {
-    sideways,
-    title: Math.round(Math.max(...words)),
-    buttons: Math.round(Math.min(...buttons)),
-  };
-};
 
 /** The punk sheet half open on a phone (DECISIONS 2026-10-09, « Punk sheets on a
  * phone… »): its paper scrolled 120 px, its head has not moved and is on top at its foot,
@@ -301,13 +273,12 @@ const areaFramed = (page, code) =>
     const r = m.getCanvas().getBoundingClientRect();
     const x = p.x + r.left;
     const y = p.y + r.top;
-    const bar = document.getElementById("estimate").getBoundingClientRect().bottom;
-    const sheet = document.getElementById("sheet").getBoundingClientRect();
-    const panel = document.getElementById("filters").getBoundingClientRect();
-    const phone = sheet.width >= r.width - 1;
+    const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom;
+    const panel = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+    const phone = panel.width >= r.width - 1;
     const free = phone
-      ? y > bar && y < sheet.top && x > 0 && x < r.width
-      : y > bar && y < r.height && x > panel.right && x < sheet.left;
+      ? y > bar && y < panel.top && x > 0 && x < r.width
+      : y > bar && y < r.height && x > 0 && x < panel.left;
     return { free, at: [Math.round(x), Math.round(y)], z: +m.getZoom().toFixed(2) };
   }, code);
 
@@ -369,41 +340,18 @@ try {
   }
   check("attribution not covered (map)", (await attributionVisible(page)) === "ok");
   {
-    // The credit folded to a compact « ⓘ » (44 px), a tap unfolds it at 11 px at least,
-    // another folds it again (DECISIONS 2026-10-09).
-    const credit = () =>
-      page.evaluate(() => {
-        const t = document.getElementById("attrib-toggle");
-        const inner = document.querySelector(".maplibregl-ctrl-attrib-inner");
-        const r = t?.getBoundingClientRect();
-        return {
-          expanded: t?.getAttribute("aria-expanded"),
-          name: t?.getAttribute("aria-label"),
-          size: r ? [Math.round(r.width), Math.round(r.height)] : null,
-          text: inner?.checkVisibility() ? inner.innerText : "",
-          px: Number.parseFloat(getComputedStyle(inner).fontSize),
-        };
-      });
-    const folded = await credit();
-    await page.locator("#attrib-toggle").tap();
-    const open = await credit();
-    const uncovered = await attributionVisible(page);
-    await page.locator("#attrib-toggle").tap();
-    const again = await credit();
+    // The shell's credit, always shown (lot M): OpenStreetMap and ODbL, 11 px at least.
+    const credit = await page.evaluate((sel) => {
+      const e = document.querySelector(sel);
+      return {
+        text: e?.innerText ?? "",
+        px: e ? Number.parseFloat(getComputedStyle(e).fontSize) : 0,
+      };
+    }, CREDIT);
     check(
-      "punk: the credit folded to a 44 px « ⓘ », a tap unfolds it (11 px, OSM and ODbL), another folds it",
-      folded.expanded === "false" &&
-        folded.text === "" &&
-        folded.size?.every((v) => v >= 44) &&
-        folded.name === "Sources et licence de la carte" &&
-        open.expanded === "true" &&
-        open.text.includes("OpenStreetMap") &&
-        open.text.includes("ODbL") &&
-        open.px >= 11 &&
-        uncovered === "ok" &&
-        again.expanded === "false" &&
-        again.text === "",
-      JSON.stringify({ folded, open, uncovered, again }),
+      "the credit shown: OpenStreetMap and ODbL, 11 px at least",
+      credit.text.includes("OpenStreetMap") && credit.text.includes("ODbL") && credit.px >= 11,
+      JSON.stringify(credit),
     );
   }
   check(
@@ -1561,20 +1509,21 @@ try {
     check("locate refused: the button says so", said, await dp.locator("#fab-locate").innerText());
     await denied.close();
 
-    // Communes: a tap opens the commune's sheet; then a camera (its sheet replaces the
-    // commune's, the outline goes); then the commune again (camera focus cleared).
+    // Communes (G-Commune, the shell's panel as a sheet on a phone): a tap opens the commune's
+    // panel, outlined and framed above it; then a camera (its sheet replaces the panel, the
+    // outline goes); then the commune again (camera focus cleared).
     const INSEE = region === "ci" ? "92026" : "75101";
-    /** Put STREET at zoom `z` above a half sheet, below the map's ticket (v2.3: its two doors under
-     * the squares make it taller; the finger lands on the map, 60 px under the ticket at least). */
+    /** Put STREET at zoom `z` above a half sheet, under the top bar (the finger lands on the
+     * map, 60 px under the bar at least). */
     const placeStreet = (z) =>
       page.evaluate(
         ([c, zoom]) => {
           const m = window.__map;
           m.jumpTo({ center: c, zoom });
           const h = m.getCanvas().clientHeight;
-          const ticket =
-            Number.parseFloat(document.body.style.getPropertyValue("--ticket-bottom")) || 0;
-          const y = Math.max(h * 0.25, ticket + 60);
+          const bar =
+            document.querySelector("[data-go='shell.bar']")?.getBoundingClientRect().bottom ?? 0;
+          const y = Math.max(h * 0.25, bar + 60);
           m.panBy([0, h / 2 - y], { animate: false });
         },
         [STREET, z],
@@ -1591,14 +1540,36 @@ try {
           : null;
       }, STREET);
     const sheetState = () =>
-      page.evaluate(() => ({
-        open: !document.getElementById("sheet").hidden,
-        area: document.querySelector("#sheet .area-name")?.textContent ?? null,
-        head: document.querySelector("#sheet .headline")?.textContent ?? "",
-        selected: JSON.stringify(window.__map.getFilter("communes-selected")),
-        fan: JSON.stringify(window.__map.getFilter("bands-fan")),
-        focus: document.body.classList.contains("focus"),
-      }));
+      page.evaluate(() => {
+        const panel = document.querySelector("[data-go='shell.panel']");
+        return {
+          open: !document.getElementById("sheet").hidden,
+          panel: Boolean(panel && !panel.hidden && panel.querySelector("[data-go='area.name']")),
+          area:
+            document
+              .querySelector("[data-go='shell.panel']:not([hidden]) [data-go='area.name']")
+              ?.textContent.trim() ?? null,
+          selected: JSON.stringify(window.__map.getFilter("communes-selected")),
+          fan: JSON.stringify(window.__map.getFilter("bands-fan")),
+          focus: document.body.classList.contains("focus"),
+        };
+      });
+    /** The panel holds in the phone's width: none of its parts past its sides. */
+    const panelFit = () =>
+      page.evaluate(() => {
+        const panel = document.querySelector("[data-go='shell.panel']");
+        const box = panel.getBoundingClientRect();
+        return {
+          width: Math.round(box.width),
+          vw: window.innerWidth,
+          sideways: [...panel.querySelectorAll("*")]
+            .filter((e) => e.checkVisibility?.() !== false)
+            .map((e) => [e, e.getBoundingClientRect()])
+            .filter(([, r]) => r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1))
+            .map(([e]) => `${e.tagName.toLowerCase()}.${e.className}`)
+            .slice(0, 5),
+        };
+      });
     await page.goto(`${APP}#10/${STREET[1]}/${STREET[0]}`);
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
     await placeStreet(10);
@@ -1606,80 +1577,49 @@ try {
     const commune = await communeAt();
     check("z10: a commune under the finger", commune !== null, JSON.stringify(commune));
     if (commune) await page.touchscreen.tap(commune.x, commune.y);
+    await page
+      .waitForSelector("[data-go='shell.panel'] [data-go='area.name']", { timeout: 15000 })
+      .catch(() => null);
     await page.waitForTimeout(700);
     let st = await sheetState();
     check(
-      "tap on a commune: its sheet, outlined",
-      st.open && st.area === commune.name && st.selected.includes(`"${commune.code}"`),
+      "tap on a commune: its panel, outlined",
+      st.panel && st.area === commune?.name && st.selected.includes(`"${commune?.code}"`),
       JSON.stringify(st),
     );
     await page.waitForTimeout(900);
     await idle(page);
-    const framedC = await areaFramed(page, commune.code);
-    check("tapped commune framed above its sheet", framedC.free, JSON.stringify(framedC));
+    const framedC = await areaFramed(page, commune?.code);
+    check("tapped commune framed above its panel", framedC.free, JSON.stringify(framedC));
     check(
-      "touch targets >= 44 px (commune sheet)",
+      "touch targets >= 44 px (commune panel)",
       (await smallTargets(page)).length === 0,
       (await smallTargets(page)).join(" "),
     );
     {
-      // The sheet holds in the phone's width (2026-10-09, « Punk sheets on a phone… »).
-      // Its « manque » block, the last part drawn, with the index (bench/dist.mjs INDEX); its
-      // « Qui filme ? » without it.
-      await page
-        .waitForSelector(INDEX ? "#sheet .gap" : "#sheet .acc", { timeout: 10000 })
-        .catch(() => null);
-      const fit = await page.evaluate(AREA_FIT);
+      // The panel holds in the phone's width; its tabs by touch (« historique » and back),
+      // the panel kept open.
+      const fit = await panelFit();
       check(
-        "commune sheet: no sideways scroll, title left of ↑ and ×",
-        fit.sideways.length === 0 && fit.title <= fit.buttons,
+        "commune panel: the phone's width, nothing past its sides",
+        fit.width <= fit.vw && fit.sideways.length === 0,
         JSON.stringify(fit),
       );
-      const pinned = await page.evaluate(PINNED);
+      await page.locator("[data-go='area.tab-history']").tap();
+      const history = await page
+        .waitForSelector("[data-go='area.history']", { timeout: 15000 })
+        .then(() => true)
+        .catch(() => false);
+      await page.locator("[data-go='area.tab-main']").tap();
+      await page.waitForTimeout(300);
+      st = await sheetState();
       check(
-        "commune sheet at half: only its title stays, the rest scrolls under it",
-        pinned.ok,
-        JSON.stringify(pinned),
-      );
-      // Board 12 (v3): one column, Y as a maximum (« 1 sur 5 », « rues à portée, au plus »);
-      // « Qui filme ? » a fold a finger opens, « Toutes / Publiques » recounts the street (the
-      // sheet stays open, its size kept); no map legend on a phone.
-      const before = await page.evaluate(() => document.getElementById("sheet").offsetHeight);
-      await page.locator("#sheet .acc").tap();
-      await page.waitForTimeout(300);
-      const opened = await page.evaluate(
-        () => document.querySelector("#sheet .acc")?.getAttribute("aria-expanded") ?? "",
-      );
-      await page.locator("#sheet .acc").tap();
-      await page.waitForTimeout(300);
-      await page.locator('.area-toggle[data-set="public"]').tap();
-      await page.waitForTimeout(300);
-      const tabbed = await page.evaluate(() => ({
-        open: !document.getElementById("sheet").hidden,
-        height: document.getElementById("sheet").offsetHeight,
-        folded: document.querySelector("#sheet .acc")?.getAttribute("aria-expanded") ?? "",
-        streets: document.querySelector("#sheet .kf3 > div:nth-child(3) b")?.textContent ?? "",
-        pressed: document.querySelector(".area-toggle[aria-pressed=true]")?.dataset.set ?? "",
-        text: document.getElementById("sheet").innerText,
-        legend: (() => {
-          const l = document.querySelector(".mlegend");
-          return l ? getComputedStyle(l).display : "none";
-        })(),
-      }));
-      check(
-        "commune sheet: « Qui filme ? » and « Publiques » by touch, Y a maximum, no legend",
-        tabbed.open &&
-          tabbed.height === before &&
-          opened === "true" &&
-          tabbed.folded === "false" &&
-          tabbed.pressed === "public" &&
-          /^(1 sur [\d\s]+|\d+ sur 10|\d+\s%|Aucune)$/i.test(tabbed.streets) &&
-          !/Entre [\d,]+ %|à coup sûr/.test(tabbed.text) &&
-          tabbed.legend === "none",
-        JSON.stringify({ ...tabbed, text: undefined, before, opened }),
+        "commune panel: « historique » and back by touch, the panel still open",
+        history && st.panel && st.area === commune?.name,
+        JSON.stringify({ history, ...st }),
       );
     }
-    // A département (z6): its sheet, and it is framed above the sheet too.
+    // A département (z6): its panel, and it is framed above it too.
     await placeStreet(6);
     await idle(page);
     const dep = await page.evaluate((at) => {
@@ -1694,8 +1634,10 @@ try {
     await idle(page);
     const framedD = dep ? await areaFramed(page, dep.code) : null;
     check(
-      "tapped département: its sheet, framed above it",
-      dep !== null && framedD.free && (await page.locator("#sheet .area-name").isVisible()),
+      "tapped département: its panel, framed above it",
+      dep !== null &&
+        framedD.free &&
+        (await page.locator("[data-go='shell.panel'] [data-go='area.name']").isVisible()),
       JSON.stringify({ dep, framedD }),
     );
     await page.evaluate((c) => window.__map.jumpTo({ center: c, zoom: 17 }), STREET);
@@ -1708,14 +1650,14 @@ try {
     }
     st = await sheetState();
     check(
-      "then a camera: the camera's sheet replaces it, no commune outlined",
-      cam2 !== null && st.open && st.area === null && st.focus && st.selected.includes('""'),
+      "then a camera: the camera's sheet replaces the panel, no area outlined",
+      cam2 !== null && st.open && !st.panel && st.focus && st.selected.includes("[]"),
       JSON.stringify(st),
     );
     await placeStreet(10);
     await idle(page);
-    // The commune again, away from the camera in focus: in punk its marker stands in the
-    // camera's place below z15, and a tap on it goes back to the camera (main.ts).
+    // The commune again, away from the camera in focus: its marker stands in the camera's
+    // place below z15, and a tap on it goes back to the camera (main.ts).
     const again = await page.evaluate((at) => {
       const m = window.__map;
       const p0 = m.project(at);
@@ -1742,51 +1684,48 @@ try {
       return null;
     }, STREET);
     if (again) await page.touchscreen.tap(again.x, again.y);
+    await page
+      .waitForSelector("[data-go='shell.panel'] [data-go='area.name']", { timeout: 15000 })
+      .catch(() => null);
     await page.waitForTimeout(700);
     st = await sheetState();
     check(
-      "then the commune again: its sheet, camera focus cleared",
-      again !== null && st.open && st.area === again.name && !st.focus && st.fan.includes("-1"),
+      "then the commune again: its panel, camera focus cleared",
+      again !== null && st.panel && st.area === again.name && !st.focus && st.fan.includes("-1"),
       JSON.stringify(st),
     );
 
-    // ?insee=: the map frames the commune (drawn) and opens its sheet.
+    // ?insee=: the map frames the commune (drawn) and opens its panel.
     await page.goto(`${APP}?insee=${INSEE}`);
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
     const linked = await page
-      .waitForFunction(() => document.querySelector("#sheet .area-name"), null, { timeout: 20000 })
+      .waitForSelector("[data-go='shell.panel'] [data-go='area.name']", { timeout: 20000 })
       .then(() => true)
       .catch(() => false);
+    await page.waitForTimeout(900);
+    await idle(page);
     const view = await page.evaluate(async (code) => {
       const m = window.__map;
       const [, , [w, s, e, n]] = (await fetch("/tiles/areas.json").then((r) => r.json()))[code];
-      // The commune's middle is in the map the sheet leaves free, under the estimate bar.
+      // The commune's middle is in the map the panel leaves free, under the top bar.
       const p = m.project([(w + e) / 2, (s + n) / 2]);
-      const top = document.getElementById("estimate").getBoundingClientRect().bottom;
-      const sheetTop = document.getElementById("sheet").getBoundingClientRect().top;
+      const top = document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom;
+      const panelTop = document
+        .querySelector("[data-go='shell.panel']")
+        .getBoundingClientRect().top;
       return {
         z: m.getZoom(),
-        free: p.y > top && p.y < sheetTop && p.x > 0 && p.x < m.getCanvas().clientWidth,
+        free: p.y > top && p.y < panelTop && p.x > 0 && p.x < m.getCanvas().clientWidth,
         at: [Math.round(p.x), Math.round(p.y)],
-        sheetTop: Math.round(sheetTop),
-        name: document.querySelector("#sheet .area-name")?.textContent,
+        panelTop: Math.round(panelTop),
+        name: document.querySelector("[data-go='area.name']")?.textContent,
       };
     }, INSEE);
     check(
-      `?insee=${INSEE}: the commune framed above the sheet, drawn, sheet open`,
+      `?insee=${INSEE}: the commune framed above the panel, drawn, panel open`,
       linked && view.free && view.z >= 8 && view.z <= 11.5,
       JSON.stringify(view),
     );
-    // "Partager" gives a ?insee= link.
-    await page.evaluate(() => {
-      navigator.share = async (d) => {
-        window.__sharedArea = d.url;
-      };
-    });
-    await page.locator("#sheet .share").tap();
-    await page.waitForTimeout(300);
-    const areaLink = await page.evaluate(() => window.__sharedArea ?? "");
-    check("commune share: a ?insee= link", areaLink.includes(`?insee=${INSEE}`), areaLink);
   }
 
   // Punk: the account's screens on a phone (lot « comptes », board 25a), the API simulated
