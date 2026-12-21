@@ -880,7 +880,12 @@ try {
       );
     }
     // A tap on a pin opens its camera's sheet (for a pointer: the lists are the keyboard's).
-    await press(page.locator(hook("compte.plan-pin")).first());
+    // The plan turns: another pin may stand over this one at the instant of the tap — whichever
+    // is on top opens its own camera's sheet, so the tap is not held back until they part.
+    {
+      const pin = page.locator(hook("compte.plan-pin")).first();
+      await (device === "phone" ? pin.tap({ force: true }) : pin.click({ force: true }));
+    }
     await settle(page, 600);
     check(
       "a pin opens its camera's sheet",
