@@ -119,6 +119,8 @@ const t0 = Date.now();
 await page.goto(`${APP}#${START.zoom}/${START.center[1]}/${START.center[0]}`, {
   waitUntil: "load",
 });
+// Surveillance Go's shell is the page's first mark (go/shell.ts), then the map's first idle.
+await page.waitForSelector("[data-go='shell.bar']", { timeout: 60000 });
 await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 120000 });
 const firstLoad = Date.now() - t0;
 
