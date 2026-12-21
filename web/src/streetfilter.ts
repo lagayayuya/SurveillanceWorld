@@ -51,6 +51,22 @@ export class StreetFilter {
         this.refresh();
       });
     });
+    // Tiles kept in memory come back without a "sourcedata" of their own (a filter chosen
+    // below the marks' zoom, then a zoom in over tiles already seen): their portions stayed
+    // unmarked, hence hidden, until the map stopped. Marked while zooming too, a few times a
+    // second.
+    let last = 0;
+    map.on("zoom", () => {
+      if (!this.pass || this.pending || map.getZoom() < STREET_FILTER_MIN) return;
+      const now = performance.now();
+      if (now - last < 200) return;
+      last = now;
+      this.pending = true;
+      requestAnimationFrame(() => {
+        this.pending = false;
+        this.refresh();
+      });
+    });
   }
 
   get active(): boolean {
