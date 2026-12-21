@@ -92,9 +92,8 @@
   font-size: 15px;
 }
 
-/* style.css's rules for the punk page's #fabs, #fab-filters and .fab: the shell's own ids
-   carry them on (the participation's « + ajouter » lands in #fabs, main.ts reads the ids), the
-   shell's rules above them by its root's id. */
+/* The shell's own ids for the buttons the participation and the locate control put in #fabs
+   (main.ts reads the ids). */
 #go #fab-filters {
   display: inline-flex;
 }
@@ -206,6 +205,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
+  cursor: pointer;
 }
 #go.go-shell .madd > #fab-add {
   background: var(--action);
