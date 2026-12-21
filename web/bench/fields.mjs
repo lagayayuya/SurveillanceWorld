@@ -4,9 +4,9 @@
 // both. Each case opens its screen in a fresh context (the API answered by the page:
 // account.mjs mockApi, compte-mock.mjs mockCompte, profile-mock.mjs mockProfile) and names its
 // field and its form's submit button; `box`, the window the keyboard must leave the field in
-// view of (the sign-in's and « réglages »' dialogs: go/; none, the camera sheet #sheet);
+// view of (the sign-in's and « réglages »' dialogs: go/; none, the camera sheet);
 // `keyboard: false`, a field smoke-keyboard does not play the keyboard over (« Modifier »'s
-// panel is not a sheet). /revue's fields are a desktop tool's: not here.
+// line is inside the camera's sheet). /revue's fields are a desktop tool's: not here.
 import { mockApi, OSM_SIGNUP } from "./account.mjs";
 import { mockCompte } from "./compte-mock.mjs";
 import { DOME_CAM, mockProfile, AT as PROFILE_AT } from "./profile-mock.mjs";
@@ -99,16 +99,14 @@ export function fieldCases(app, at) {
         await mockProfile(context, { account: { password: true } });
         const page = await context.newPage();
         await page.goto(`${app}?cam=${DOME_CAM}${PROFILE_AT}`);
-        await page.waitForSelector("#sheet #part-modify", { timeout: 30_000 });
+        const pencil = "[data-go='fiche.line'][data-line='owner'] [data-go='fiche.edit']";
+        await page.waitForSelector(pencil, { timeout: 30_000 });
         await page.waitForTimeout(800);
-        await page.locator("#part-modify").tap();
-        await page.waitForSelector("#modify-panel", { timeout: 20_000 });
-        const line = page.locator('#modify-panel .modify-line[data-field="operator"]');
-        if (await line.evaluate((e) => e.tagName === "BUTTON")) await line.tap();
-        await page.waitForSelector("#modify-operator-search", { timeout: 10_000 });
+        await page.locator(pencil).tap();
+        await page.waitForSelector("[data-go='modifier.operator']", { timeout: 20_000 });
         return page;
       },
-      field: "#modify-operator-search",
+      field: "[data-go='modifier.operator']",
       submit: null,
     },
   ];

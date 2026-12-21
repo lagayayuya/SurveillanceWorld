@@ -1,17 +1,17 @@
-// Smoke test of the punk map's layout on every screen format (lot M, 2026-10-17: on a
+// Smoke test of Surveillance Go's layout on every screen format (lot M, 2026-10-17: on a
 // 360 px Android phone the header ticket covered « Standard », and « ＋ Ajouter » and « Me
 // localiser » floated high above the bottom, nearly touching). From 320 px to 1920 px wide,
 // phones held upright and sideways, tablets, desktops, in light and dark: the floating
-// controls — the ticket, Standard / Prudent, « ＋ Ajouter », « Me localiser », the zoom
-// buttons where shown, the attribution's « ⓘ » (its strip on a wide screen) — keep clear of
-// each other (MIN_GAP), stay inside the screen, and the floating buttons sit at the visible
-// bottom (visualViewport). A control hidden on purpose at a format (the zoom buttons on a
-// phone) is skipped. Shapes are measured as drawn: each control's own box turned by its
-// tilt and scaled as the CSS says (rotate, scale, transform), a pastille as its circle, so
-// a tilt counts and a bounding box's corners do not. Then, on each format, a camera
-// sheet's head with the longest title there is (lot U2, longestTitle below), and on each
-// touch format the page never zoomed (« Zoom bloqué », 2026-10-23, noZoom below). With
-// --out, a capture of each format and mode.
+// controls of the shell (go/shell.html) — the bar, the legend box (« Standard / Prudent »),
+// « + », « − » and « 3D » where shown, « ＋ Ajouter », « Me localiser », the attribution
+// line — keep clear of each other (MIN_GAP), stay inside the screen, and the floating buttons
+// sit at the visible bottom (visualViewport). A control hidden on purpose at a format (the
+// zoom buttons on a phone) is skipped. Shapes are measured as drawn: each control's own box
+// turned by its tilt and scaled as the CSS says (rotate, scale, transform), a pastille as its
+// circle, so a tilt counts and a bounding box's corners do not (layout-kit.mjs). Then, on
+// each format, a camera sheet's name with the longest title there is (lot U2, longestTitle
+// below), and on each touch format the page never zoomed (« Zoom bloqué », 2026-10-23,
+// noZoom below). With --out, a capture of each format and mode.
 //   node bench/smoke-formats.mjs [--browser chromium|webkit|firefox] [--region ci]
 //                                [--port N] [--out DIR] [--only NAME] [--zoom 1.3]
 //                                [--fields some|all|none]
@@ -19,8 +19,7 @@
 // against visualViewport, which on a real phone follows them; the harness cannot show the
 // bars themselves (a real Android's address bar, a real iPhone's toolbar).
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
+import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
 import { preview, requireTiles, WEB } from "./dist.mjs";
@@ -38,9 +37,8 @@ const APP = `http://localhost:${PORT}/`;
 const OUT = arg("--out", null) && resolve(arg("--out"));
 const ONLY = arg("--only", null);
 // --zoom 1.3: each format seen through a page zoom (the browser's, which divides the CSS
-// width and height and multiplies the pixel ratio); not run by the gate. The punk controls
-// are sized in px, so a larger root font size (`html { font-size: 130% }`) would not move
-// them: a system text size is not simulated here.
+// width and height and multiplies the pixel ratio); not run by the gate. A system text size
+// (`html { font-size: 130% }`) is not simulated here.
 const ZOOM = Number(arg("--zoom", "1"));
 if (OUT) mkdirSync(OUT, { recursive: true });
 // The user's report was at zoom 13 (« ＋ Ajouter » shown, muted, below z15).
@@ -70,21 +68,21 @@ async function idle(page) {
 
 // --- the page never zoomed (the author's report of 2026-10-23, « Zoom bloqué »: on a phone
 // the page ended up zoomed, its buttons off the screen, with no way back; gestures.ts,
-// theme/punk/base.css). On every touch format, on the map then on a camera sheet:
+// theme/go/base.css). On every touch format, on the map then on a camera sheet:
 //   - statically, in every engine: the root says pan-x pan-y, the map's canvas none, and no
 //     element shown (but the map's) lets a pinch or a double tap zoom the page, read both as
 //     the Pointer Events spec says (the chain up to the root) and as WebKit does (the chain
-//     cut at the nearest scroll container, StyleAdjuster.cpp computeUsedTouchAction: a
-//     sheet's scrolling paper started afresh at `auto`); the mark `data-page-zoomed` set by
+//     cut at the nearest scroll container, StyleAdjuster.cpp computeUsedTouchAction: the
+//     panel's scrolling body started afresh at `auto`); the mark `data-page-zoomed` set by
 //     hand gives every element back to the browser (`auto`), the canvas kept;
-//   - a double tap on the ticket, the estimate bar and the sheet's paper (two taps 80 ms
+//   - a double tap on the bar and the panel's body (two taps 80 ms
 //     apart), then, in Chromium only, a pinch out on them and on the map
 //     (Input.synthesizePinchGesture, touch): visualViewport.scale stays 1 and every control
 //     shown stays reachable (CONTROLS: inside the visible part, or inside a scrolling paper
 //     that is);
 //   - Chromium only, the way back out: the page forced to a scale of 2
-//     (Emulation.setPageScaleFactor), the mark comes, the ticket says auto, and a pinch in on
-//     the ticket brings the page back to 1 and the mark goes;
+//     (Emulation.setPageScaleFactor), the mark comes, the bar says auto, and a pinch in on
+//     the bar brings the page back to 1 and the mark goes;
 //   - in each field (bench/fields.mjs), tapped then typed in, then let go: every text field
 //     of its screen 16 px or more where the phone layout applies (WebKit zooms an iPhone's
 //     page on a field to 16 / its size, WKWebViewIOS.mm _zoomToFocusRect, and leaves it
@@ -157,8 +155,8 @@ const ZOOM_STATE = () => {
 
 /** The controls shown that a finger cannot reach in the visible part (run in the page): a
  * control must lie inside the visual viewport across, and down too unless the page itself
- * brings it up: a scrolling paper shown in the visible part, or the phone's sheet (pulled
- * up by its grip). A zoomed page fails it: the visible part is a piece of the screen. */
+ * brings it up: a scrolling body shown in the visible part, or the phone's sheet (pulled
+ * up by its handle). A zoomed page fails it: the visible part is a piece of the screen. */
 const CONTROLS = () => {
   const vv = window.visualViewport;
   const [L, T, W, H] = vv
@@ -191,7 +189,7 @@ const CONTROLS = () => {
     if (r.width === 0 || r.height === 0) continue;
     shown++;
     const s = scroller(e);
-    const sheet = e.closest("#sheet");
+    const sheet = e.closest("[data-go='shell.panel']");
     const brought =
       (s && meets(s.getBoundingClientRect())) || (sheet && meets(sheet.getBoundingClientRect()));
     if (across(r) && (down(r) || brought)) continue;
@@ -341,7 +339,13 @@ async function wayOut(page, cdp, name, paper) {
   let pinched = 0;
   let back = await page.evaluate(ZOOM_STATE);
   for (let i = 0; i < 3 && back.scale > 1.01; i++) {
-    if (!(await pinch(page, cdp, paper, 0.7, true))) break;
+    // On a screen 320 px high the paper under the bar leaves no room for two fingers once the
+    // page is zoomed: the shell's whole (the bar is the interface too, not the map) then does.
+    if (
+      !(await pinch(page, cdp, paper, 0.7, true)) &&
+      !(await pinch(page, cdp, "[data-go='shell']", 0.7, true))
+    )
+      break;
     pinched++;
     back = await page.evaluate(ZOOM_STATE);
   }
@@ -365,7 +369,7 @@ async function wayOut(page, cdp, name, paper) {
 async function overlays(browser, name, options) {
   const screens = [
     ["welcome", `${APP}?mode=clair${HASH}`, '[data-go="accueil.dialog"]', true],
-    ["legal page", `${APP}?mode=clair&page=conditions${HASH}`, "#legal [role=dialog]", false],
+    ["legal page", `${APP}?mode=clair&page=conditions${HASH}`, "[data-go='shell.page']", false],
   ];
   for (const [what, url, paper, first] of screens) {
     const context = await browser.newContext(options);
@@ -405,24 +409,28 @@ async function fields(browser, format, options) {
       const page = await c.open(context);
       await page.waitForSelector(c.field, { state: "visible", timeout: 15000 });
       await page.waitForTimeout(400);
-      const list = await page.evaluate(() => {
-        const text =
-          'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select, [contenteditable="true"]';
-        return {
-          phone: matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)")
-            .matches,
-          fields: [...document.querySelectorAll(text)]
-            .filter((e) => e.checkVisibility({ visibilityProperty: true }))
-            .map((e, i) => {
-              e.dataset.zoomField = String(i);
-              return {
-                i,
-                id: e.id || e.getAttribute("autocomplete") || e.type,
-                px: Number.parseFloat(getComputedStyle(e).fontSize),
-              };
-            }),
-        };
-      });
+      // The fields of the screen in document order; a view that draws again as one types in
+      // it (go/'s dc templates) drops the marks, so each one is marked again before its turn.
+      const mark = () =>
+        page.evaluate(() => {
+          const text =
+            'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select, [contenteditable="true"]';
+          return {
+            phone: matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)")
+              .matches,
+            fields: [...document.querySelectorAll(text)]
+              .filter((e) => e.checkVisibility({ visibilityProperty: true }))
+              .map((e, i) => {
+                e.dataset.zoomField = String(i);
+                return {
+                  i,
+                  id: e.id || e.getAttribute("autocomplete") || e.type,
+                  px: Number.parseFloat(getComputedStyle(e).fontSize),
+                };
+              }),
+          };
+        });
+      const list = await mark();
       const small = list.fields.filter((f) => f.px < 16);
       check(
         `${label}: every text field ${list.phone ? "16 px or more (phone layout)" : "measured (not the phone layout: no iPhone's focus zoom)"}`,
@@ -430,6 +438,7 @@ async function fields(browser, format, options) {
         JSON.stringify(list.fields.map((f) => `${f.id} ${f.px}px`)),
       );
       for (const f of list.fields) {
+        await mark();
         const field = page.locator(`[data-zoom-field="${f.i}"]`);
         await field.scrollIntoViewIfNeeded();
         await field.tap();
@@ -462,82 +471,86 @@ async function fields(browser, format, options) {
   }
 }
 
-// --- the camera sheet's head with the longest title there is (lot U2: « CAMÉRA FIXE PRIVÉE »
+// --- the camera sheet's name with the longest title there is (lot U2: « CAMÉRA FIXE PRIVÉE »
 // on three lines seemed to cover « Je confirme / Ce n'est pas ça » on a phone, the paper
-// scrolled under its pinned head). The longest of the catalogue's titles, the kind's word
-// and the class of who films (chips.ts shortTitle, fr.json): « Lecteur de plaques de
-// particulier » (33 characters, five words; « Caméra panoramique de particulier » and
-// « Sonnette connectée de particulier » as long, with fewer words), drawn by chips.ts in a
-// real sheet of the CI extract (the household camera of shots-theme.mjs). In each place the
-// sheet takes (a phone's half and full heights; a wide screen's column): the letters inside
-// the head, apart from ↑ and ×, the first line under it below its letters; then, the paper
-// scrolled (made longer if it was not), the pinned head of a phone folded to one bar (its
-// title on one line, cut short), so that nothing scrolls under a title of several lines.
-const CHIPS_JS = stripTypeScriptTypes(readFileSync(resolve(WEB, "src/chips.ts"), "utf8"));
+// scrolled under its pinned head). The longest of the catalogue's titles, the kind's word and
+// the class of who films (fr.json): « Lecteur de plaques de particulier » (33 characters, five
+// words), put in the name of a real sheet of the CI extract (the household camera of
+// shots-theme.mjs: go/fiche, data-go="fiche.name"). In each place the sheet takes (a phone's
+// half and full heights; a wide screen's panel): the name wraps inside the panel, apart from
+// the handle and the ✕ (and the breadcrumb), nothing drawn over its letters, the first line
+// under it below them; then, the panel's body scrolled (made longer if it was not), the panel's
+// head (the handle and its ✕ on a phone) stays where it was and nothing scrolls above it.
 const LONGEST = "Lecteur de plaques de particulier";
 const HOUSEHOLD = "cam=n1864927349#18/48.897241/2.239254";
 
-/** The head as laid out (run in the page). */
+/** The name as laid out against the panel's head (run in the page). */
 const HEAD = () => {
   const box = (e) => e.getBoundingClientRect();
-  const head = document.querySelector("#sheet .sheet-head");
-  const letters = [...head.querySelectorAll(".cut")].map(box).filter((r) => r.width > 0);
-  const buttons = [...head.querySelectorAll(":scope > :is(.sheet-grab, .close, .sheet-back)")]
-    .map(box)
-    .filter((r) => r.width > 0);
-  const room = document.querySelector("#sheet .sheet-head-room");
-  const pinned = !!room && room.offsetHeight > 0;
-  // The first thing under the head, in the flow (the room on a phone is the head's place).
-  const next = [...document.querySelectorAll("#sheet .sheet-top > *, #sheet .sheet-body > *")]
-    .filter((e) => !e.matches(".sheet-head, .sheet-head-room") && e.offsetHeight > 0)
-    .map(box)[0];
+  const hook = (n) => document.querySelector(`[data-go='${n}']`);
+  const shown = (e) => e?.checkVisibility({ visibilityProperty: true });
+  const panel = hook("shell.panel");
+  const name = hook("fiche.name");
+  const body = hook("shell.panel-body");
+  // What the panel keeps on top of its body: the handle and its ✕ (phone), the breadcrumb and
+  // its ✕ (wide).
+  const top = [
+    ...panel.querySelectorAll(
+      ":scope > .ph2 :is(a, button), :scope > .go-grab :is(button, .grab), :scope > .ph2",
+    ),
+  ].filter(shown);
   const meet = (a, b) =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  const h = box(head);
-  const said = head.querySelector(".headline > .sheet-sr");
+  const n = box(name);
+  const p = box(panel);
+  const visible = box(body);
+  // The part of the name the body shows (the rest is scrolled out of its clip).
+  const clipped = {
+    left: Math.max(n.left, visible.left),
+    right: Math.min(n.right, visible.right),
+    top: Math.max(n.top, visible.top),
+    bottom: Math.min(n.bottom, visible.bottom),
+  };
+  const next = [...name.parentElement.children]
+    .filter((e) => e !== name && box(e).top >= n.top && e.offsetHeight > 0)
+    .map(box)
+    .sort((a, b) => a.top - b.top)[0];
+  const lineHeight = Number.parseFloat(getComputedStyle(name).lineHeight) || n.height;
+  const head = Math.max(0, ...top.map((e) => box(e).bottom));
   return {
-    pinned,
-    head: [Math.round(h.top), Math.round(h.bottom)],
-    // A letter's tilt and lift (chips.ts TILT, LIFT: 3 px at most) may pass its line's box.
-    lettersOut: letters.filter((r) => r.top < h.top - 4 || r.bottom > h.bottom + 4).length,
-    onButtons: letters.filter((r) => buttons.some((b) => meet(r, b))).length,
-    lettersBottom: Math.round(Math.max(0, ...letters.map((r) => r.bottom))),
+    state: panel.dataset.state ?? "open",
+    panel: [Math.round(p.left), Math.round(p.right)],
+    name: [Math.round(n.left), Math.round(n.right), Math.round(n.top), Math.round(n.bottom)],
+    lines: Math.round(n.height / lineHeight),
+    across:
+      n.left >= p.left - 1 && n.right <= p.right + 1 && name.scrollWidth <= name.clientWidth + 1,
+    onHead: clipped.bottom > clipped.top && top.some((e) => meet(clipped, box(e))),
     nextTop: next ? Math.round(next.top) : null,
-    lines: [...head.querySelectorAll(".cut-word")].length,
-    folded: head.classList.contains("compact"),
-    saidHeight: said ? Math.round(box(said).height) : 0,
-    shownLetters: letters.length,
+    nameBottom: Math.round(n.bottom),
+    headBottom: Math.round(head),
+    bodyTop: Math.round(visible.top),
+    scrollable: body.scrollHeight > body.clientHeight + 1,
   };
 };
 
 async function longestTitle(page, name) {
   await page.goto(`${APP}?mode=clair&${HOUSEHOLD}`);
-  await page.waitForSelector("#sheet .sheet-head .headline", { timeout: 30000 });
+  await page.waitForSelector("[data-go='fiche.name']", { timeout: 30000 });
   await idle(page);
-  await page.evaluate(
-    async ([code, title]) => {
-      const m = await import(
-        `data:text/javascript;base64,${btoa(String.fromCharCode(...new TextEncoder().encode(code)))}`
-      );
-      const h2 = m.cutout(title, title);
-      document.querySelector("#sheet .sheet-head .headline").replaceWith(h2);
-      m.fitTitle(h2);
-      await document.fonts.ready;
-      await new Promise((r) => setTimeout(r, 400));
-    },
-    [CHIPS_JS, LONGEST],
-  );
-  const places = [];
+  await page.evaluate(async (title) => {
+    document.querySelector("[data-go='fiche.name']").textContent = title;
+    await document.fonts.ready;
+    await new Promise((r) => setTimeout(r, 400));
+  }, LONGEST);
   const at = async (place) => {
     const h = await page.evaluate(HEAD);
-    places.push(place);
     const bad = [];
-    if (h.lettersOut) bad.push(`${h.lettersOut} letters out of the head ${h.head}`);
-    if (h.onButtons) bad.push(`${h.onButtons} letters on ↑ / ×`);
-    if (h.nextTop !== null && h.nextTop < h.lettersBottom)
-      bad.push(`the next line at ${h.nextTop}, the letters down to ${h.lettersBottom}`);
+    if (!h.across) bad.push(`the name ${h.name} outside the panel ${h.panel}`);
+    if (h.onHead) bad.push("letters on the handle, the ✕ or the breadcrumb");
+    if (h.nextTop !== null && h.nextTop < h.nameBottom - 1)
+      bad.push(`the next line at ${h.nextTop}, the letters down to ${h.nameBottom}`);
     check(
-      `${name} ${place}: the longest title in its head, apart from ↑ and ×, the content under it`,
+      `${name} ${place}: the longest title in its name, apart from the handle and ✕, the content under it`,
       bad.length === 0,
       bad.length ? `${bad.join("; ")} ${JSON.stringify(h)}` : "",
     );
@@ -545,34 +558,37 @@ async function longestTitle(page, name) {
     return h;
   };
   const first = await at(
-    await page.evaluate(() => document.getElementById("sheet").dataset.state ?? "open"),
+    await page.evaluate(
+      () => document.querySelector("[data-go='shell.panel']").dataset.state ?? "open",
+    ),
   );
-  if (!first.pinned) return;
-  // A phone: its full height, then the paper scrolled.
-  await page.evaluate(() => document.querySelector("#sheet .sheet-grab")?.click());
+  if (first.state === "open") return;
+  // A phone: its full height, then the body scrolled.
+  await page.evaluate(() => document.querySelector("[data-go='shell.grab']")?.click());
   await page.waitForTimeout(700);
-  await at(await page.evaluate(() => document.getElementById("sheet").dataset.state));
+  await at(
+    await page.evaluate(() => document.querySelector("[data-go='shell.panel']").dataset.state),
+  );
+  const before = await page.evaluate(HEAD);
   const scrolled = await page.evaluate(async () => {
-    const paper = document.querySelector("#sheet .sheet-paper");
-    if (paper.scrollHeight - paper.clientHeight < 300) {
+    const body = document.querySelector("[data-go='shell.panel-body']");
+    if (body.scrollHeight - body.clientHeight < 300) {
       const more = document.createElement("div");
-      more.style.height = `${paper.clientHeight}px`;
-      document.querySelector("#sheet .sheet-body").append(more);
+      more.style.height = `${body.clientHeight}px`;
+      body.append(more);
     }
-    paper.scrollTop = 300;
+    body.scrollTop = 300;
     await new Promise((r) => setTimeout(r, 300));
-    return paper.scrollTop;
+    return body.scrollTop;
   });
   const h = await page.evaluate(HEAD);
   check(
-    `${name} scrolled: the pinned head folds to one bar (no letters, its title on one line), at most 72 px`,
+    `${name} scrolled: the panel's head stays put, the body starts under it, the name scrolled out of the way of it`,
     scrolled > 0 &&
-      h.folded &&
-      h.shownLetters === 0 &&
-      h.saidHeight > 0 &&
-      h.saidHeight <= 30 &&
-      h.head[1] - h.head[0] <= 72,
-    JSON.stringify({ scrolled, ...h }),
+      h.headBottom === before.headBottom &&
+      h.bodyTop >= h.headBottom - 1 &&
+      !h.onHead,
+    JSON.stringify({ scrolled, before: before.headBottom, ...h }),
   );
   if (OUT) await page.screenshot({ path: resolve(OUT, `${engine}-${name}-title-scrolled.png`) });
 }
@@ -606,7 +622,7 @@ try {
     await page.goto(`${APP}?mode=clair${HASH}`);
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
     await page
-      .waitForFunction(() => !document.getElementById("fab-add")?.hidden, null, {
+      .waitForFunction(() => document.querySelector(".madd #fab-add")?.hidden === false, null, {
         timeout: 10000,
       })
       .catch(() => {
@@ -615,8 +631,14 @@ try {
     await idle(page);
     for (const mode of ["clair", "sombre"]) {
       if (mode === "sombre") {
-        // The ticket's sun / moon, as a tap would (a JS click: no focus ring in the capture).
-        await page.evaluate(() => document.getElementById("mode-toggle").click());
+        // The mode button of the bar (a wide screen's) or the menu's « mode » entry (a phone's,
+        // under « ⋯ »), as a tap would (a JS click: no focus ring in the capture).
+        await page.evaluate(() => {
+          const go = (n) => document.querySelector(`[data-go='${n}']`);
+          if (go("shell.mode")?.checkVisibility()) return go("shell.mode").click();
+          go("shell.menu").click();
+          go("shell.menu.theme").click();
+        });
         await page.waitForFunction(() => document.documentElement.dataset.mode === "dark");
         await idle(page);
       }
@@ -631,30 +653,18 @@ try {
       );
       if (OUT) await page.screenshot({ path: resolve(OUT, `${engine}-${name}-${mode}.png`) });
     }
-    // A phone's credit unfolded (its « ⓘ » tapped): the floating buttons rise above it
-    // where they would meet it, and nothing else does.
-    if (await page.locator("#attrib-toggle").isVisible()) {
-      await page.evaluate(() => document.getElementById("attrib-toggle").click());
-      await page.waitForTimeout(300);
-      const m = await page.evaluate(SHAPES, true);
-      const bad = problems(m, false);
-      check(
-        `${name}: the credit unfolded, on top, controls apart and inside the screen`,
-        bad.length === 0,
-        bad.join("; "),
-      );
-      if (OUT) await page.screenshot({ path: resolve(OUT, `${engine}-${name}-credit.png`) });
-      await page.evaluate(() => document.getElementById("attrib-toggle").click());
-    }
     if (touch) {
       // The mark first, the bar at rest; then the gestures.
       await wayOut(page, null, `${name} map`, "[data-go='shell.bar']");
       await noZoom(page, cdp, `${name} map`, ["#map .maplibregl-canvas", "[data-go='shell.bar']"]);
     }
     await longestTitle(page, name);
-    // The sheet still open, once its title is checked (a tap on its paper may move it).
+    // The sheet still open, once its title is checked (a tap on its body may move it).
     if (touch)
-      await noZoom(page, cdp, `${name} sheet`, ["#sheet .sheet-body", "#sheet .sheet-paper"]);
+      await noZoom(page, cdp, `${name} sheet`, [
+        "[data-go='shell.panel-body']",
+        "[data-go='shell.panel']",
+      ]);
     await context.close();
     if (touch) {
       const options = {

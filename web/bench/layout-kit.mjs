@@ -1,12 +1,15 @@
-// The punk map's layout checks shared by smoke-formats.mjs (each screen format at rest) and
+// The map's layout checks shared by smoke-formats.mjs (each screen format at rest) and
 // smoke-formats-add.mjs (the same formats after « ＋ Ajouter » chained): the formats, and the
-// floating controls measured as drawn (each one's box turned by its tilt and scaled as the
-// CSS says), apart from each other and inside the screen.
+// floating controls of Surveillance Go's shell (the bar, the legend box that holds the
+// estimate buttons, the map's « + », « − » and « 3D », « ＋ Ajouter » and « Me localiser », the attribution line)
+// measured as drawn (each one's box turned by its tilt and scaled as the CSS says), apart
+// from each other and inside the screen.
 
 // Clearance between two controls, in CSS px: tilted toward each other, two buttons closer
 // than this read as touching (the report's « nearly overlap »).
 export const MIN_GAP = 4;
-// The floating buttons' foot above the visible bottom, at most: 18a's 34 px, plus a tilt.
+// The floating buttons' foot above the attribution line, and that line's above the visible
+// bottom, at most: a margin of 34 px plus a tilt.
 export const MAX_FOOT = 40;
 
 // [name, width, height, device pixel ratio, touch]. Phones held upright and sideways.
@@ -28,9 +31,9 @@ export const FORMATS = [
   ["desktop-1920x1080", 1920, 1080, 1, false],
 ];
 
-/** Every floating control shown, as a polygon in CSS px (run in the page); with `whole`, the
- * attribution's whole control (its credit unfolded) rather than its « ⓘ ». */
-export const SHAPES = (whole) => {
+/** Every floating control shown, as a polygon in CSS px (run in the page). The argument is the
+ * old page's « credit unfolded » flag: the attribution is one line now, it is not read. */
+export const SHAPES = () => {
   const deg = (v) => {
     if (!v || v === "none") return 0;
     const n = Number.parseFloat(v);
@@ -71,42 +74,31 @@ export const SHAPES = (whole) => {
     };
   };
   const q = (s) => document.querySelector(s);
-  const attribToggle = q("#attrib-toggle");
+  const hook = (name) => q(`[data-go='${name}']`);
   const shapes = [
-    shape("ticket", q("#ticket")),
-    shape("Standard", q("#estimate button:nth-child(1)")),
-    shape("Prudent", q("#estimate button:nth-child(2)")),
-    shape("Ajouter", q("#fab-add")),
-    shape("Me localiser", q("#fab-locate")),
-    shape("zoom +", q(".maplibregl-ctrl-zoom-in")),
-    shape("zoom −", q(".maplibregl-ctrl-zoom-out")),
-    attribToggle?.checkVisibility() && !whole
-      ? shape("ⓘ", attribToggle)
-      : shape("attribution", q(".maplibregl-ctrl-attrib")),
+    shape("bar", hook("shell.bar")),
+    shape("legend", hook("shell.legend")),
+    shape("zoom +", hook("shell.zoom-in")),
+    shape("zoom −", hook("shell.zoom-out")),
+    shape("3D", hook("shell.3d")),
+    shape("Ajouter", q(".madd #fab-add")),
+    shape("Me localiser", q(".madd #fab-locate")),
+    shape("attribution", hook("shell.attribution")),
   ].filter(Boolean);
-  // What the ticket holds stays within its paper sideways (a narrower ticket must wrap, not
-  // spill).
-  const paper = q("#ticket .ticket-paper")?.getBoundingClientRect();
-  const spill = paper
-    ? [...document.querySelectorAll("#ticket .ticket-paper *")]
+  // What the bar holds stays within it sideways (a narrower screen must wrap or fold into
+  // « ⋯ », not spill).
+  const bar = hook("shell.bar")?.getBoundingClientRect();
+  const spill = bar
+    ? [...document.querySelectorAll("[data-go='shell.bar'] *")]
         .filter((e) => e.checkVisibility?.({ visibilityProperty: true }) !== false)
         .map((e) => [e, e.getBoundingClientRect()])
-        .filter(([, r]) => r.width > 0 && (r.left < paper.left - 1 || r.right > paper.right + 1))
+        .filter(([, r]) => r.width > 0 && (r.left < bar.left - 1 || r.right > bar.right + 1))
         .map(([e, r]) => `${e.tagName.toLowerCase()}.${e.className} ${r.left | 0}-${r.right | 0}`)
     : [];
-  // The credit unfolded: nothing over it (nine points of its box).
-  const credit = q(".maplibregl-ctrl-attrib").getBoundingClientRect();
-  const covered = [0.1, 0.5, 0.9]
-    .flatMap((fx) => [0.1, 0.5, 0.9].map((fy) => [fx, fy]))
-    .map(([fx, fy]) => [credit.left + credit.width * fx, credit.top + credit.height * fy])
-    .map(([x, y]) => document.elementFromPoint(x, y))
-    .filter((e) => !e?.closest(".maplibregl-ctrl-attrib"))
-    .map((e) => e?.closest("[id]")?.id ?? e?.tagName ?? "nothing");
   const vv = window.visualViewport;
   return {
     shapes,
     spill,
-    covered: whole ? covered : [],
     vw: vv?.width ?? window.innerWidth,
     vh: vv?.height ?? window.innerHeight,
     phone: matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)").matches,
@@ -138,16 +130,13 @@ const gap = (a, b) =>
     ? Math.min(...a.map((pt) => toPolygon(pt, b)), ...b.map((pt) => toPolygon(pt, a)))
     : 0;
 
-/** What is wrong with the layout measured (an empty list: nothing). With the credit unfolded
- * (`foot` false: the floating buttons rise above it where it would meet them), it may lie
- * over the ticket's foot on a short screen, on top of it (map.css), never under anything. */
+/** What is wrong with the layout measured (an empty list: nothing). With `foot` false the
+ * floating buttons' foot is not held to the bottom. */
 export function problems(m, foot = true) {
   const out = [];
   const { shapes, vw, vh } = m;
-  const over = (a, b) => !foot && [a, b].includes("ticket") && [a, b].includes("attribution");
   for (let i = 0; i < shapes.length; i++)
     for (let j = i + 1; j < shapes.length; j++) {
-      if (over(shapes[i].name, shapes[j].name)) continue;
       const g = gap(shapes[i].points, shapes[j].points);
       if (g < MIN_GAP) out.push(`${shapes[i].name}/${shapes[j].name} ${g.toFixed(1)} px apart`);
     }
@@ -158,13 +147,21 @@ export function problems(m, foot = true) {
     if (l < -0.5 || t < -0.5 || r > vw + 0.5 || b > vh + 0.5)
       out.push(`${name} out of the screen (${l | 0},${t | 0})-(${r | 0},${b | 0})`);
   }
+  // The floating buttons stand on the attribution line, which stands at the visible bottom
+  // (the line is the screen's last strip: « ＋ Ajouter » and « Me localiser » sit just above it).
+  const ys = (s) => s.points.map(([, y]) => y);
+  const credit = shapes.find((s) => s.name === "attribution");
+  const floor = credit ? Math.min(...ys(credit)) : vh;
   const feet = shapes
     .filter((s) => s.name === "Ajouter" || s.name === "Me localiser")
-    .map((s) => vh - Math.max(...s.points.map(([, y]) => y)));
+    .map((s) => floor - Math.max(...ys(s)));
   if (foot && feet.length && Math.min(...feet) > MAX_FOOT)
-    out.push(`floating buttons ${Math.min(...feet).toFixed(0)} px above the bottom`);
+    out.push(`floating buttons ${Math.min(...feet).toFixed(0)} px above the attribution line`);
+  if (foot && credit && vh - Math.max(...ys(credit)) > MAX_FOOT)
+    out.push(
+      `the attribution line ${(vh - Math.max(...ys(credit))).toFixed(0)} px above the bottom`,
+    );
   if (!shapes.some((s) => s.name === "Me localiser")) out.push("no « Me localiser »");
-  if (m.spill.length) out.push(`out of the ticket: ${m.spill.join(", ")}`);
-  if (m.covered.length) out.push(`the credit under ${[...new Set(m.covered)].join(", ")}`);
+  if (m.spill.length) out.push(`out of the bar: ${m.spill.join(", ")}`);
   return out;
 }
