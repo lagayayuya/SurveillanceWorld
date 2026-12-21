@@ -1,0 +1,12 @@
+<div class="ged go-modifier" role="group" aria-label="{{label}}" data-go="modifier.line" data-line="{{info}}">
+<sc-for list="{{groups}}" as="g">
+<sc-if value="{{g.caption}}"><p class="cap9">{{g.caption}}</p></sc-if>
+<ul class="{{g.cls}}" aria-label="{{g.aria}}" data-go="modifier.choices" data-field="{{g.field}}"><sc-for list="{{g.choices}}" as="c"><li><button type="button" class="{{c.cls}}" aria-pressed="{{c.on}}" onclick="{{c.pick}}" data-go="modifier.choice" data-field="{{g.field}}" data-answer="{{c.answer}}"><sc-if value="{{c.sticker}}"><span class="sk9" data-dc-keep="" data-sticker="{{c.sticker}}" data-size="36"></span></sc-if><sc-if value="{{c.tilt}}"><svg viewBox="0 0 44 36" width="44" height="36" aria-hidden="true"><path class="ax" d="M4 2V34M4 34H42"></path><g transform="{{c.tilt}}"><rect x="6" y="5" width="13" height="8"></rect><path class="ray" d="M19 9H44"></path></g></svg></sc-if>{{c.label}}</button></li></sc-for></ul>
+</sc-for>
+<sc-if value="{{op}}">
+<label class="ex9"><span>{{t.operator}}</span><input type="text" autocomplete="off" spellcheck="false" value="{{op.query}}" aria-label="{{t.operatorAria}}" oninput="{{op.input}}" data-go="modifier.operator"></label>
+<sc-if value="{{op.some}}"><ul class="nm9" aria-label="{{t.results}}" data-go="modifier.names"><sc-for list="{{op.names}}" as="n"><li><button type="button" aria-pressed="{{n.on}}" onclick="{{n.pick}}" data-go="modifier.name" data-name="{{n.name}}">{{n.name}}</button></li></sc-for></ul></sc-if>
+<sc-if value="{{op.propose}}"><button type="button" class="pp9" aria-pressed="{{op.propose.on}}" disabled="{{op.propose.off}}" onclick="{{op.propose.pick}}" data-go="modifier.propose">{{op.propose.label}}</button></sc-if>
+<sc-for list="{{op.notes}}" as="x"><p class="{{x.cls}}">{{x.text}}</p></sc-for>
+</sc-if>
+</div>

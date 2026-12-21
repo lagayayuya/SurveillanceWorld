@@ -1197,6 +1197,7 @@ const sheetShows = (): string | null => {
   if (sheet.querySelector("[data-account]")) return "account";
   return null;
 };
+void import("./go/modifier/modifier.ts").then((m) => m.install()); // « Modifier » in the sheet
 /** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the old editor. */
 const cameraMap: CameraMap = {
   focus: async (id) => {

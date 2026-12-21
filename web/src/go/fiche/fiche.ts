@@ -11,7 +11,7 @@ import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { ApiError } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
-import { type Contribution, today } from "../../participate/queue.ts";
+import { type Contribution, type Queue, today } from "../../participate/queue.ts";
 import { place, tables } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { cameraName } from "../game/names.ts";
@@ -38,6 +38,7 @@ import {
   historyLine,
   ICONS,
   INFOS,
+  type LineStatus,
   lineText,
   modifiedOn,
   originOf,
@@ -52,9 +53,29 @@ import {
 
 // --- the seams the editor's lot opens a line through -------------------------------------
 
+/** How the editor shows a line (G-Modifier `li.opn`, G-Modif-multi `li.chg`, `li.auto`): its
+ * class, whether its choices are unfolded, the value the send gives it, its icon lit. */
+export type LineLook = {
+  cls?: "opn" | "chg" | "auto";
+  expanded?: boolean;
+  value?: string;
+  small?: string;
+  ok?: boolean;
+};
+
 /** The open sheet, as the editor's lot takes it (docs/interface/sheets.md « Coutures »). */
 export type FicheSheet = {
   readonly id: string;
+  /** The screen's context (the build's meta, the API). */
+  readonly ctx: Ctx;
+  /** The send queue (null: contributions closed). */
+  queue(): Queue | null;
+  /** The lines' states and the points each is worth to the reader, as the rows show them. */
+  lines(): { states: Record<Info, LineStatus>; points: Record<string, number> } | null;
+  /** How the editor draws the lines (none given: as the sheet reads them). */
+  setLooks(looks: Partial<Record<Info, LineLook>>): void;
+  /** Told once when the sheet goes (unmounted, another camera). */
+  onLeave(f: () => void): void;
   /** The empty slot under a line, where an editor opens it (null: no such line drawn). */
   slot(info: Info): HTMLElement | null;
   /** The lines being answered: the gauge draws them dashed after the surveyed ones. */
@@ -66,6 +87,8 @@ export type FicheSheet = {
   answer(): CameraAnswer | null;
   /** The feature the map gave (the tiles' properties, or the living layer's). */
   props(): Record<string, unknown> | null;
+  /** Where the camera is (null: not yet known). */
+  at(): [number, number] | null;
   /** Ask the API again and redraw (after a send, an undo). */
   reload(): Promise<void>;
   /** After a send: the map's animation and the points (G-Ajoutee), from the API's answers. */
@@ -98,6 +121,7 @@ type State = {
   street: string | null;
   localStep: Step;
   pendingLines: Info[];
+  looks: Partial<Record<Info, LineLook>>;
   undoing: boolean;
 };
 
@@ -117,6 +141,7 @@ class FicheView extends View<Props, State> {
       street: null,
       localStep: "common",
       pendingLines: [],
+      looks: {},
       undoing: false,
     };
   }
@@ -170,18 +195,32 @@ class FicheView extends View<Props, State> {
       d,
       cls: i < n ? "on" : i < n + pendingN ? "pd" : "",
     }));
+    // The API's rights: a move the reader may not make shows no pencil (rights.move).
+    const rights = s.answer?.rights ?? null;
+    const forbidden = (info: Info) => info === "position" && rights?.move?.allowed === false;
     const rows = facts
       ? INFOS.map((info) => {
           const f = facts[info];
-          const text = lineText(info, f, t, info === "position" ? s.street : null);
+          const look = s.looks[info] ?? {};
+          const read = lineText(info, f, t, info === "position" ? s.street : null);
+          const text =
+            look.value !== undefined
+              ? { value: look.value, small: look.small ?? "", no: false }
+              : read;
           const p = pts[info] ?? 0;
           const verb = t(`go.fiche.verb.${verbOf(info, f)}`);
           const value = text.small ? `${text.value}, ${text.small}` : text.value;
           const line = t(`go.fiche.line.${info}`);
+          const edit = (e: { preventDefault(): void }) => {
+            e.preventDefault();
+            this.edit(info);
+          };
+          const no = forbidden(info);
           return {
             info,
+            liCls: look.cls ?? "",
             icon: ICONS[info],
-            iconCls: f.status === "surveyed" || f.status === "offered" ? "g7 ok" : "g7",
+            iconCls: look.ok || f.status === "surveyed" || f.status === "offered" ? "g7 ok" : "g7",
             // Trailing spaces, unseen in the grid: the row's text reads as words for the
             // label-in-name check (its name starts with what it shows, WCAG 2.5.3).
             key: `${line} `,
@@ -194,10 +233,16 @@ class FicheView extends View<Props, State> {
                 ? t("go.fiche.row_label", { line, value, verb, points: p })
                 : t("go.fiche.row_label_done", { line, value, verb }),
             cls: "",
-            edit: (e: Event) => {
-              e.preventDefault();
-              this.edit(info);
-            },
+            href: no ? null : "#",
+            pencil: !no,
+            expanded: no ? undefined : look.expanded,
+            edit: no ? null : edit,
+            // A link opens on Enter; Space too, as a disclosure does.
+            key9: no
+              ? null
+              : (e: { preventDefault(): void; key: string }) => {
+                  if (e.key === " ") edit(e);
+                },
           };
         })
       : [];
@@ -229,7 +274,8 @@ class FicheView extends View<Props, State> {
         ? t("go.fiche.gauge_pending", { n, m: pendingN })
         : t("go.fiche.gauge", { n }),
       kind,
-      n,
+      // « 4 / 6 relevés » while a line is being answered (G-Modifier): the dashed ones count.
+      n: n + pendingN,
       name,
       rar,
       renamed: renamed
@@ -562,8 +608,22 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     }),
   );
 
+  const leaving: (() => void)[] = [];
   const sheet: FicheSheet = {
     id,
+    ctx,
+    queue: () => cmap.queue(),
+    lines: () => {
+      const facts = view.facts();
+      if (!facts) return null;
+      const states = {} as Record<Info, LineStatus>;
+      for (const info of INFOS) states[info] = facts[info].status;
+      return { states, points: view.points(facts) };
+    },
+    setLooks: (looks) => view.setState({ looks }),
+    onLeave: (f) => {
+      leaving.push(f);
+    },
     slot: (info) => host.querySelector<HTMLElement>(`[data-go='fiche.slot'][data-slot='${info}']`),
     setPendingLines: (infos) => view.setState({ pendingLines: infos }),
     setFoot: (el) => {
@@ -572,6 +632,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     },
     answer: () => view.state.answer,
     props: () => view.state.props,
+    at: () => view.state.at,
     reload: async () => {
       await view.reload();
       fm.update();
@@ -694,6 +755,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     },
     unmount() {
       if (open === sheet) open = null;
+      for (const f of leaving.splice(0)) f();
       for (const off of offs) off();
       fm.unmount();
       foot.replaceChildren();

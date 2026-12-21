@@ -1,0 +1,255 @@
+/* « Modifier » inside the camera's sheet (G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
+   G-Modif-multi): the boards' own rules, their cascade resolved, colours as tokens. The sheet's
+   lines as the editor marks them (li.opn, li.chg, li.auto, under .go-fiche); the opened line's
+   choices (.ged.go-modifier); the panel's foot (.gfe.go-modifier-foot). The kit's .bk is not
+   repeated. Phone rules at the end, in the site's phone query. */
+
+/* --- the lines: open, changed, offered by the new shape -------------------------------- */
+:where(.go) .go-fiche .gl2 > li.opn,
+:where(.go) .go-fiche .gl2 > li.chg {
+  margin: 8px 0;
+}
+:where(.go) .go-fiche .gl2 > li.opn > a,
+:where(.go) .go-fiche .gl2 > li.chg > a {
+  border-bottom-color: transparent;
+  background: var(--action-tint);
+  box-shadow: var(--action) 3px 0 0 inset;
+}
+:where(.go) .go-fiche .gl2 li.opn .pt,
+:where(.go) .go-fiche .gl2 li.chg .pt,
+:where(.go) .go-fiche .gl2 li.auto .pt {
+  color: var(--cam);
+}
+:where(.go) .go-fiche .gl2 li.auto > a {
+  box-shadow: none;
+}
+:where(.go) .go-fiche .gl2 li.auto .pc svg {
+  opacity: 0.35;
+}
+:where(.go) .go-fiche .gl2 .g7.ok .fl {
+  fill: var(--cam);
+}
+:where(.go) .go-fiche .gl2 .g7.ok text {
+  fill: var(--cam);
+}
+
+/* --- the opened line's choices (.ged .ops) -------------------------------------------- */
+:where(.go) .go-modifier.ged {
+  padding: 12px 0 14px 12px;
+  border-bottom: 1px solid var(--line);
+  box-shadow: var(--action) 3px 0 0 inset;
+  background: var(--action-wash);
+}
+:where(.go) .go-modifier .ops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 0 0;
+}
+:where(.go) .go-modifier .ops + .cap9,
+:where(.go) .go-modifier .ops + .ops {
+  margin-top: 10px;
+}
+/* G-Modif-proprio: the owner's classes two by two. */
+:where(.go) .go-modifier .ops.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:where(.go) .go-modifier .ops button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 4px;
+  border: 1px solid var(--action);
+  background: transparent;
+  text-align: center;
+  font: 400 15px / 1.05 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--action);
+  cursor: pointer;
+}
+:where(.go) .go-modifier .ops.two button {
+  min-height: 40px;
+  padding: 4px 10px;
+}
+:where(.go) .go-modifier .ops button:hover {
+  background: var(--hover-strong);
+}
+:where(.go) .go-modifier .ops button.on {
+  background: var(--action);
+  color: var(--on-action);
+}
+:where(.go) .go-modifier .ops button:focus-visible,
+:where(.go) .go-modifier .nm9 button:focus-visible,
+:where(.go) .go-modifier .pp9:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+/* G-Modif-inclinaison: the tilt drawn in each choice. */
+:where(.go) .go-modifier .ops svg {
+  overflow: hidden;
+  fill: none;
+}
+:where(.go) .go-modifier .ops svg .ax {
+  stroke: var(--text-2);
+  stroke-width: 2;
+}
+:where(.go) .go-modifier .ops svg rect {
+  fill: currentcolor;
+}
+:where(.go) .go-modifier .ops svg .ray {
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 3;
+}
+:where(.go) .go-modifier .ops button.on svg .ax {
+  stroke: var(--on-action-2);
+}
+:where(.go) .go-modifier .sk9 {
+  display: block;
+  line-height: 0;
+}
+:where(.go) .go-modifier .cap9 {
+  margin: 0 0 8px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+/* --- who films: the operator's name, its list (G-Modif-proprio .ex9) ------------------- */
+:where(.go) .go-modifier .ex9 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 12px 0 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--frame);
+}
+:where(.go) .go-modifier .ex9 span {
+  flex: 0 0 auto;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+:where(.go) .go-modifier .ex9 input {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 42px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: 400 13px var(--font-text);
+}
+:where(.go) .go-modifier .ex9:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .go-modifier .ex9 input:focus-visible {
+  outline: none;
+}
+:where(.go) .go-modifier .nm9 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 12px 0 0;
+  padding: 0;
+}
+:where(.go) .go-modifier .nm9 button,
+:where(.go) .go-modifier .pp9 {
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 1px solid var(--frame);
+  background: transparent;
+  font: 400 13px var(--font-text);
+  color: var(--text);
+  cursor: pointer;
+}
+:where(.go) .go-modifier .pp9 {
+  margin: 8px 12px 0 0;
+  border-color: var(--action);
+  color: var(--action);
+}
+:where(.go) .go-modifier .nm9 button[aria-pressed="true"],
+:where(.go) .go-modifier .pp9[aria-pressed="true"] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+:where(.go) .go-modifier .pp9:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:where(.go) .go-modifier .nt9 {
+  margin: 8px 12px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* --- the panel's foot: « n modifications +points · abandonner · envoyer » (.gfe) -------- */
+:where(.go) .go-modifier-foot.gfe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px 14px;
+  background: var(--bg);
+}
+:where(.go) .go-modifier-foot .n {
+  flex: 1 1 0%;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .go-modifier-foot .n b {
+  font-weight: 400;
+  color: var(--cam);
+  margin-left: 6px;
+}
+:where(.go) .go-modifier-foot .bk {
+  min-height: 44px;
+  padding: 6px 14px;
+}
+
+/* --- a phone: what is touched 44 px, fields 16 px, the foot on two rows (-tel boards) ---- */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-modifier .ops button,
+  .go .go-modifier .ops.two button,
+  .go .go-modifier .nm9 button,
+  .go .go-modifier .pp9 {
+    min-height: 44px;
+  }
+  .go .go-modifier .ex9 input {
+    font-size: 16px;
+  }
+  .go .go-modifier-foot.gfe {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 12px 16px 16px;
+  }
+  .go .go-modifier-foot .n {
+    white-space: nowrap;
+    flex: 1 0 100%;
+  }
+  .go .go-modifier-foot .bk {
+    justify-content: center;
+    text-align: center;
+    flex: 1 1 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-modifier *,
+  :where(.go) .go-modifier-foot * {
+    transition: none;
+    animation: none;
+  }
+}
