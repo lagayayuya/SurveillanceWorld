@@ -1303,21 +1303,19 @@ try {
           timeout: 20000,
         })
         .catch(() => {});
-      // The punk sheet: the chosen estimate's tickets, the other one in the note under them.
+      // The sheet's lines carry no reach (the board's fiche gives the facts, not the headline):
+      // the chosen hypothesis is the map's, its bands (b = 2: Prudent) and the address.
       const h = await page
-        .evaluate(() => {
-          const top = document.querySelector("#sheet .sheet-top");
-          return document.querySelector("#sheet .tickets")
-            ? (top?.innerText ?? "").replace(/\s+/g, " ")
-            : document.querySelector("#sheet .headline")?.innerText;
-        })
-        .catch(() => "");
+        .evaluate(() => ({
+          bands: JSON.stringify(window.__map.getFilter("bands")),
+          url: window.location.search,
+          open: !document.querySelector("[data-go='shell.panel']").hidden,
+        }))
+        .catch(() => null);
       check(
-        "Prudent chosen: headline (punk: the tickets) starts with its reach",
-        // 10.4 m, stored rounded up to the metre since 2026-10-08 (optics.label_m).
-        /^Peut identifier jusqu'à ~11\sm \(en standard, trop haute/.test(h) ||
-          /11\sm identifie[\s\S]*Standard\s:\s—/.test(h),
-        h,
+        "an old est=cautious link: Prudent chosen, the sheet open on its camera",
+        Boolean(h?.open && h.bands.includes('["get","b"],2') && /est=prudent/.test(h.url)),
+        JSON.stringify(h),
       );
       // The sheet's fit to the field moves the map: let it settle before leaving the page,
       // or WebKit logs the tile requests the navigation cancels as console errors (seen in

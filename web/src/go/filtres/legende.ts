@@ -7,7 +7,7 @@
 // own, and again once that screen is gone (main.ts, at each change of route).
 import type { FilterView, Skin } from "../../filters.ts";
 import { t } from "../../i18n.ts";
-import { CITY_FADE } from "../../layers.ts";
+import { AREA_FADE, CITY_FADE } from "../../layers.ts";
 import { palette } from "../../theme.ts";
 import { classLabels } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
@@ -15,7 +15,7 @@ import "./legende.css";
 import template from "./legende.html?raw";
 
 type Props = { breaks: readonly number[] };
-type State = { streets: boolean; mode: string };
+type State = { streets: boolean; deps: boolean; mode: string };
 
 class LegendView extends View<Props, State> {
   renderVals() {
@@ -24,6 +24,7 @@ class LegendView extends View<Props, State> {
     return {
       areas: !streets,
       streets,
+      hint: this.state.deps ? t("go.legende.hint_dep") : "",
       classes: classLabels(this.props.breaks, t),
       levels: [
         { colour: level[2], label: t("go.filtres.legend.identify") },
@@ -32,7 +33,7 @@ class LegendView extends View<Props, State> {
       ],
       t: {
         infoLabel: t("go.commune.legend.info_label"),
-        info: t("go.commune.legend.info"),
+        info: t(this.state.deps ? "go.legende.info_dep" : "go.commune.legend.info"),
       },
     };
   }
@@ -42,6 +43,8 @@ export class MapLegend implements Skin {
   private drawn: { root: Element | null; m: ReturnType<typeof mountDc<Props, LegendView>> } | null =
     null;
   private streets = false;
+  /** The départements' colours are the ones drawn (below the communes'). */
+  private deps = false;
 
   /** `body`: the box's body (the shell's); `show`: its title, the box shown. */
   constructor(
@@ -52,6 +55,7 @@ export class MapLegend implements Skin {
 
   render(v: FilterView): void {
     this.streets = v.zoom >= CITY_FADE[1];
+    this.deps = v.zoom < AREA_FADE[0];
     this.draw();
   }
 
@@ -61,7 +65,7 @@ export class MapLegend implements Skin {
     const body = this.body();
     const own = this.drawn?.root ?? null;
     if (body.childElementCount && (!own || body.firstElementChild !== own)) return;
-    this.show(t("go.commune.legend.title"));
+    this.show(t(this.deps && !this.streets ? "go.legende.title_dep" : "go.commune.legend.title"));
     if (!own?.isConnected) {
       this.drawn?.m.unmount();
       body.replaceChildren();
@@ -69,6 +73,6 @@ export class MapLegend implements Skin {
       this.drawn = { m, root: body.firstElementChild };
     }
     const mode = document.documentElement.dataset.mode ?? "";
-    this.drawn?.m.view.setState({ streets: this.streets, mode });
+    this.drawn?.m.view.setState({ streets: this.streets, deps: this.deps, mode });
   }
 }

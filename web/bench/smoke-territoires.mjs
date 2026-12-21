@@ -339,6 +339,51 @@ try {
       check(`${mode}: no page error (filters)`, errors.length === 0, errors.join(" | "));
       await context.close();
     }
+    // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
+    // the départements' colours, the board's title, its classes and its sentence (not the
+    // mockup's last one); the boards draw none on a phone. The classes are the build's five
+    // and « 0 ».
+    {
+      const { context, page, errors } = await visit(`?mode=${mode}#6/46.6/2.4`, mode);
+      await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+      if (device === "phone") {
+        check(
+          `${mode}: the bare map's legend is not drawn on a phone (the boards have none)`,
+          !(await page.locator(hook("shell.legend")).isVisible()),
+        );
+      } else {
+        await page.waitForSelector(`${hook("shell.legend-body")} ${hook("map.legend")} .leg li`, {
+          timeout: 30000,
+        });
+        const d = await page.evaluate(() => {
+          const body = document.querySelector("[data-go='shell.legend-body']");
+          return {
+            title: document.querySelector("[data-go='shell.legend-title']")?.textContent.trim(),
+            classes: body.querySelectorAll(".leg li").length,
+            swatches: body.querySelectorAll(".leg li .sw").length,
+            hint: body.querySelector("[data-go='map.legend-note'] > span")?.textContent.trim(),
+            info: body.querySelector("details.i > div")?.textContent.trim(),
+            shown: document.querySelector("[data-go='shell.legend']").checkVisibility(),
+          };
+        });
+        check(
+          `${mode}: the bare map's legend at z6: « couleur d’un département », its classes, its sentence`,
+          d.shown &&
+            d.title === "couleur d’un département" &&
+            d.classes === 6 &&
+            d.swatches === 6 &&
+            d.hint ===
+              "la part de ses rues dans le champ d’une caméra · un clic ouvre ses communes" &&
+            d.info ===
+              "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France." &&
+            !/maquette/i.test(d.info),
+          JSON.stringify(d),
+        );
+        await axe(page, `${mode}: the bare map's legend`, hook("shell.legend"));
+      }
+      check(`${mode}: no page error (legend)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
   }
 } finally {
   await browser.close();

@@ -6677,5 +6677,8 @@
   "go.modifier.foot.abandon": "abandonner",
   "go.modifier.foot.send": "envoyer",
   "go.departement.row_unit.cameras": " caméras relevées",
-  "go.departement.row_unit.per_1000": " caméras pour 1 000 habitants"
+  "go.departement.row_unit.per_1000": " caméras pour 1 000 habitants",
+  "go.legende.title_dep": "couleur d’un département",
+  "go.legende.info_dep": "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France.",
+  "go.legende.hint_dep": "la part de ses rues dans le champ d’une caméra · un clic ouvre ses communes"
 }
