@@ -57,16 +57,6 @@
 :where(.go) .go-profil .bze {
   fill: var(--tile);
 }
-:where(.go) .go-profil .gn {
-  margin: 0 0 8px;
-  font: 400 26px / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text);
-}
-:where(.go) .go-profil [data-go="profil.gone"] p::before {
-  content: none;
-}
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-profil .vgd a {

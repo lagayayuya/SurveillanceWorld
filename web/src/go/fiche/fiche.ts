@@ -18,6 +18,7 @@ import { cameraName } from "../game/names.ts";
 import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
+import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -713,8 +714,15 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     });
   };
 
+  let missing: Mounted | null = null;
   // The map first (the tiles', or the living layer's), then the API.
   const api = view.reload().then(() => {
+    // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
+    if (view.state.gone === "unknown" && !view.state.props) {
+      m.unmount();
+      missing = mountMissing(host, ctx, "camera");
+      return;
+    }
     const c = view.state.answer?.commune;
     if (c) {
       void place(depOf(c.town ?? c.code)).then((p) => {
@@ -787,7 +795,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       fm.unmount();
       foot.replaceChildren();
       foot.hidden = true;
-      m.unmount();
+      (missing ?? m).unmount();
       cmap.blur(id);
     },
   };

@@ -115,7 +115,7 @@ const SEARCH = {
   places: { total: 0, rows: [] },
 };
 
-async function visit(path, mode) {
+async function visit(path, mode, before = null) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     colorScheme: mode === "sombre" ? "dark" : "light",
@@ -134,6 +134,7 @@ async function visit(path, mode) {
     if (u.pathname === "/api/search") return json(r, 200, SEARCH);
     return json(r, 401, { error: "no_session" });
   });
+  if (before) await before(page);
   await page.goto(`${APP}${path}`);
   await page.waitForSelector("[data-go='shell.bar']");
   return { context, page, errors, asked };
@@ -384,6 +385,29 @@ try {
       check(`${mode}: no page error (legend)`, errors.length === 0, errors.join(" | "));
       await context.close();
     }
+  }
+  // « introuvable »: a code absent from the places file (the file read) is the shared screen in
+  // the panel; the places file not read (offline) is not: the panel stays, its figures « non lu ».
+  for (const path of ["?insee=92999", "?dep=92", "?dep=92&down"]) {
+    const down = path.includes("down");
+    const { context, page, errors } = await visit(path.replace("&down", ""), "clair", (p) =>
+      down ? p.route("**/data/jeu/places/**", (r) => r.abort()) : null,
+    );
+    await page.waitForTimeout(2500);
+    const d = await page.evaluate(() => ({
+      text: document.querySelector("[data-go='shell.panel'] [data-go='missing.text']")?.textContent,
+      panel: Boolean(document.querySelector("[data-go='shell.panel'] [data-go='area.name']")),
+    }));
+    const unknown = path.startsWith("?insee");
+    check(
+      unknown
+        ? "an unknown commune: the « introuvable » screen in the panel, « Ce lieu n’est pas sur la carte. »"
+        : `a known département${down ? ", its places file unreachable" : ""}: its panel, no « introuvable »`,
+      unknown ? d.text === "Ce lieu n’est pas sur la carte." && !d.panel : !d.text && d.panel,
+      JSON.stringify(d),
+    );
+    check("introuvable: no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
   }
 } finally {
   await browser.close();

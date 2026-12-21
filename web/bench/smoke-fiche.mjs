@@ -304,6 +304,29 @@ try {
     );
     await context.close();
   }
+  for (const status of [404, 500]) {
+    // A camera the API does not know (404, not on the map) is the « introuvable » screen; an API
+    // failing (500) is not: no such screen.
+    const { context, page } = await visit(`${APP}${AT}`);
+    await page.route("**/api/camera*", (r) =>
+      r.fulfill({ status, contentType: "application/json", body: '{"error":"x"}' }),
+    );
+    await page.goto(`${APP}?cam=n404${AT}`);
+    await page.waitForSelector(hook("shell.bar"));
+    await settle(page, 2500);
+    const said = await page.textContent(hook("missing.text")).catch(() => null);
+    check(
+      status === 404
+        ? "an unknown camera (404): the « introuvable » screen in the panel, « Cette caméra n’est pas sur la carte. »"
+        : "an API failing (500): not the « introuvable » screen",
+      status === 404
+        ? said === "Cette caméra n’est pas sur la carte." &&
+            (await page.locator(`${hook("shell.panel")} ${hook("missing")}`).count()) === 1
+        : said === null,
+      String(said),
+    );
+    await context.close();
+  }
 } catch (e) {
   check("ran to the end", false, String(e).split("\n")[0]);
 } finally {

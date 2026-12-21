@@ -9,6 +9,7 @@ import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
+import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -747,7 +748,16 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     ),
   );
   crumbs(view.name(), null, depCode);
+  let missing: Mounted | null = null;
   void place(depCode).then((places) => {
+    // The places file read and holding no such code, nor the map's index: « introuvable ». A file
+    // not read (offline, not served) says nothing: the panel stays, its figures « non lu ».
+    if (places && !(dep ? places.departement : places.communes[code]) && !units.length) {
+      m.unmount();
+      ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.close() }]);
+      missing = mountMissing(host, ctx, "commune");
+      return;
+    }
     view.setState({ places });
     crumbs(view.name(), places?.departement?.name ?? null, depCode);
     view.legend();
@@ -758,11 +768,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
 
   return {
     update(p: Params) {
-      view.pick(p.onglet === "historique" ? "history" : "main");
+      if (!missing) view.pick(p.onglet === "historique" ? "history" : "main");
     },
     unmount() {
       for (const off of offs) off();
-      m.unmount();
+      (missing ?? m).unmount();
     },
   };
 }

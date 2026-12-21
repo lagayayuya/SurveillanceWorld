@@ -1131,8 +1131,30 @@ try {
     await axe(page, "a profile", "[data-go='profil.page']");
     await sizes(page, "a profile", "[data-go='profil.page']");
     await page.goto(`${APP}?profil=nobody`);
-    await page.waitForSelector(hook("profil.gone"), { timeout: 20000 });
-    check("an unknown or private profile: « profil introuvable »", true);
+    await page.waitForSelector(hook("missing"), { timeout: 20000 });
+    const gone = await page.evaluate(() => ({
+      text: document.querySelector("[data-go='missing.text']")?.textContent,
+      profile: Boolean(document.querySelector("[data-go='profil.page']")),
+      focus: document.activeElement?.dataset.go,
+    }));
+    check(
+      "an unknown or private profile: the shared « introuvable » screen, « Ce profil est privé, ou n’existe pas. »",
+      gone.text === "Ce profil est privé, ou n’existe pas." &&
+        !gone.profile &&
+        gone.focus === "missing.title",
+      JSON.stringify(gone),
+    );
+    // An API failing is not « introuvable »: the profile's error and « réessayer ».
+    await page.route("**/api/profile*", (r) =>
+      r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"x"}' }),
+    );
+    await page.goto(`${APP}?profil=ana`);
+    await page.waitForSelector(hook("profil.error"), { timeout: 20000 });
+    check(
+      "a profile whose API fails: its error and « réessayer », not « introuvable »",
+      (await page.locator(hook("missing")).count()) === 0 &&
+        (await page.locator(`${hook("profil.error")} button`).count()) === 1,
+    );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }

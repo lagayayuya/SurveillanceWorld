@@ -1,6 +1,5 @@
 <div class="go-compte go-profil" data-go="profil.page" aria-busy="{{busy}}">
 <sc-if value="{{waiting}}"><p class="wt" role="status" data-go="profil.waiting">{{t.loading}}</p></sc-if>
-<sc-if value="{{gone}}"><div class="er" role="status" data-go="profil.gone"><h1 tabindex="-1" class="gn">{{gone}}</h1><p>{{t.goneText}}</p><a class="bk" href="{{hrefClassement}}" onclick="{{toClassement}}">{{t.classement}}</a></div></sc-if>
 <sc-if value="{{error}}"><div class="er" role="alert" data-go="profil.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></div></sc-if>
 <sc-if value="{{d}}">
 <div class="dg">

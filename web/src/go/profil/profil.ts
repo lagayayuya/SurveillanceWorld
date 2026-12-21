@@ -13,6 +13,7 @@ import { fillShapes, inventoryVals } from "../compte/compte.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
+import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./profil.html?raw";
@@ -34,14 +35,13 @@ export type Profile = {
 type State = {
   d: Profile | null;
   waiting: boolean;
-  gone: boolean;
   error: string | null;
   which: Which;
   invBusy: boolean;
   /** The coats of arms' addresses (null: none, the empty shield), by town code. */
   arms: Record<string, string | null>;
 };
-type Props = { ctx: Ctx; pseudonym: string };
+type Props = { ctx: Ctx; pseudonym: string; onGone: () => void };
 
 class Profil extends View<Props, State> {
   constructor(props: Props) {
@@ -49,7 +49,6 @@ class Profil extends View<Props, State> {
     this.state = {
       d: null,
       waiting: true,
-      gone: false,
       error: null,
       which: "all",
       invBusy: false,
@@ -63,7 +62,7 @@ class Profil extends View<Props, State> {
   async load(which: Which = this.state.which): Promise<void> {
     const ask = ++this.asked;
     if (this.state.d) this.setState({ which, invBusy: true });
-    else this.setState({ which, waiting: true, error: null, gone: false });
+    else this.setState({ which, waiting: true, error: null });
     const q = new URLSearchParams({
       pseudonym: this.props.pseudonym,
       which,
@@ -78,15 +77,16 @@ class Profil extends View<Props, State> {
     } catch (e) {
       if (!this.live || ask !== this.asked) return;
       const status = (e as { status?: number }).status;
+      // A private, unknown or closed account alike (404, 422): the « introuvable » screen.
+      if (status === 404 || status === 422) {
+        this.props.onGone();
+        return;
+      }
       this.setState({
         waiting: false,
         invBusy: false,
         which: this.state.d?.inventory?.which ?? "all",
-        gone: status === 404 || status === 422,
-        error:
-          status === 404 || status === 422 || this.state.d
-            ? null
-            : t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
+        error: this.state.d ? null : t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
       });
     }
   }
@@ -112,8 +112,6 @@ class Profil extends View<Props, State> {
       t: {
         loading: t("go.profil.loading"),
         retry: t("go.compte.retry"),
-        goneText: t("go.profil.gone_text"),
-        classement: t("go.profil.classement"),
         summary: t("go.profil.summary"),
         points: t("go.compte.points"),
         cameras: t("go.compte.cameras"),
@@ -126,11 +124,8 @@ class Profil extends View<Props, State> {
       },
       busy: s.waiting,
       waiting: s.waiting && !d,
-      gone: s.gone ? t("go.profil.gone") : null,
       error: s.error,
       retry: () => void this.load(),
-      hrefClassement: ctx.href({ classement: "" }),
-      toClassement: this.nav({ classement: "" }),
       d: d ? this.figures(d) : null,
       inv: d
         ? inventoryVals(ctx, d.inventory, d.cameras, {
@@ -188,7 +183,13 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   const pseudonym = params.profil ?? "";
   ctx.host.label(t("go.profil.label", { name: pseudonym }));
   endFirstLoad();
-  const m = mountView(host, Profil, { ctx, pseudonym }, template, {
+  let missing: Mounted | null = null;
+  // The API's 404: the shared « introuvable » screen in the page's place (pages/missing.ts).
+  const onGone = () => {
+    m.unmount();
+    missing = mountMissing(host, ctx, "profil");
+  };
+  const m = mountView(host, Profil, { ctx, pseudonym, onGone }, template, {
     parts: PARTS,
     afterRender: (root) => fillShapes(root),
   });
@@ -196,10 +197,8 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     .load()
     .then(() =>
       requestAnimationFrame(() =>
-        host
-          .querySelector<HTMLElement>("[data-go='profil.title'], .gn")
-          ?.focus({ preventScroll: true }),
+        host.querySelector<HTMLElement>("[data-go='profil.title']")?.focus({ preventScroll: true }),
       ),
     );
-  return { unmount: () => m.unmount() };
+  return { unmount: () => (missing ?? m).unmount() };
 }
