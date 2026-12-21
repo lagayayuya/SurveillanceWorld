@@ -1,6 +1,6 @@
 <div class="ged go-modifier go-carte" role="group" aria-label="{{label}}" data-go="modifier.line" data-line="{{info}}" data-mode="{{mode}}">
 <sc-if value="{{aim}}"><sc-if value="{{aim.deg}}"><p class="aimv" data-go="modifier.bearing"><b>{{aim.deg}}</b><span>{{aim.dir}}</span></p></sc-if>
-<p class="aimh">{{aim.hint}}</p></sc-if>
+<p class="aimh" data-go="modifier.hint">{{aim.hint}}</p></sc-if>
 <p class="nt9" role="status" data-go="modifier.map-status">{{status}}</p>
 <div class="aimb"><a class="bk" href="#" onclick="{{back}}" data-go="modifier.map-back">{{t.back}}</a><a class="bk pri" href="#" onclick="{{ok}}" aria-disabled="{{off}}" data-go="modifier.map-ok">{{t.ok}}</a></div>
 </div>

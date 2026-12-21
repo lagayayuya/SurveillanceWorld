@@ -7,6 +7,11 @@
 // (tests/go-modifier.test.ts's frozen case), then the after-send shows. Who films: the name's
 // field (16 px on a phone), its list, a name picked. A move the API's rights forbid shows no
 // pencil. No horizontal overflow on a phone; 44 px choices there; axe-core WCAG 2.2 A/AA.
+// On the map (carte.ts, boards G-Viser, G-Modif-position): the direction's pencil opens its line
+// and the target, Escape gives the sheet back untouched; the direction aimed, the position slid,
+// then a line in the sheet: « 3 modifications », the bodies the draft makes for them
+// (tests/go-modifier.test.ts « the map's setters »); a phone in map mode: no horizontal
+// overflow, every button inside the screen, the page not zoomed, fields 16 px.
 // Selects by data-go hooks only. WebKit on a phone, Chromium wide.
 //   node bench/smoke-modifier.mjs [--browser webkit|chromium] [--port 4671]
 // Exits non-zero if a check failed.
@@ -24,6 +29,7 @@ const PORT = Number(arg("--port", "4671"));
 const APP = `http://localhost:${PORT}/`;
 const CAM = "n998633844";
 const AT = "#18/48.897281/2.238582";
+const CAM_AT = [2.238582, 48.897281];
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
 const WIDE = { viewport: { width: 1440, height: 900 } };
@@ -112,6 +118,21 @@ async function visit(url, { camera = answer() } = {}) {
     const json = (status, body) =>
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (u.pathname === "/api/camera") return json(200, camera);
+    if (u.pathname === "/api/modify/preview") {
+      // Placed where asked (free), no field drawn: the bench measures the sheet, not the field.
+      const b = r.request().postDataJSON();
+      return json(200, {
+        position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
+        pulled: false,
+        facade: null,
+        facade_m: null,
+        move_m: 0,
+        inside_footprint: false,
+        origin: null,
+        bands: { type: "FeatureCollection", features: [] },
+        build_id: "B",
+      });
+    }
     if (u.pathname === "/api/operators")
       return json(200, {
         near: [{ name: "Exemple Sécurité", class: "business" }],
@@ -123,7 +144,9 @@ async function visit(url, { camera = answer() } = {}) {
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON();
       posts.push({ path: u.pathname, body });
-      const line = { tilt: "tilt", shape: "shape", operator: "owner" }[body.kind] ?? "height";
+      const line =
+        { tilt: "tilt", shape: "shape", operator: "owner", move: "position" }[body.kind] ??
+        (body.kind === "direction" ? "direction" : "height");
       return json(200, {
         uuid: body.uuid,
         status: "published",
@@ -450,6 +473,215 @@ try {
       "« envoyer »: the shape posted as the old editor did",
       sent.map((b) => sorted(normal(b))).join() === FROZEN_MULTIDOME.map(sorted).join(),
       JSON.stringify(sent).slice(0, 240),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // On the map: the direction, then the position, then a line in the sheet.
+    const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`);
+    const mapLine = (info) => `${hook("modifier.line")}[data-line='${info}']`;
+    const ok = `${hook("modifier.line")} ${hook("modifier.map-ok")}`;
+    // The pin is a 0 px box, its tip on its point: the 2 px tip is what shows.
+    const pinTip = `${hook("modifier.pin")} ${hook("modifier.pin-tip")}`;
+    /** A phone in map mode: no horizontal overflow, every button inside the screen (the
+     * line's two wholly), the page not zoomed, every field 16 px. */
+    const phoneOnMap = async (what) => {
+      if (device !== "phone") return;
+      const m = await page.evaluate(() => {
+        const W = document.documentElement.clientWidth;
+        const H = window.innerHeight;
+        const shown = (e) => {
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden";
+        };
+        const out = [
+          ...document.querySelectorAll(
+            "[data-go='shell'] :is(button, a[href]), [data-go='modifier.target']",
+          ),
+        ]
+          .filter(shown)
+          .filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.left < -0.5 || r.right > W + 0.5;
+          })
+          .map((e) => e.dataset.go ?? e.className);
+        const line = [
+          ...document.querySelectorAll(
+            "[data-go='modifier.line'] :is([data-go='modifier.map-back'], [data-go='modifier.map-ok'])",
+          ),
+        ].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.top < 0 || r.bottom > H + 0.5 || r.left < 0 || r.right > W + 0.5;
+        }).length;
+        const small = [...document.querySelectorAll("input, select, textarea")]
+          .filter(shown)
+          .filter((e) => Number.parseFloat(getComputedStyle(e).fontSize) < 16).length;
+        return {
+          over: document.documentElement.scrollWidth - W,
+          out,
+          line,
+          small,
+          scale: window.visualViewport?.scale ?? 1,
+        };
+      });
+      check(
+        `a phone, ${what}: no horizontal overflow, every button inside the screen, not zoomed, fields 16 px`,
+        m.over <= 0 && m.out.length === 0 && m.line === 0 && m.small === 0 && m.scale === 1,
+        JSON.stringify(m),
+      );
+    };
+    // The direction's pencil: its line in place, the target over the map. The camera's point
+    // comes from the map after the API's answer: before it the pencil opens nothing.
+    for (let i = 0; i < 10; i++) {
+      await tap(page, pencil("direction"));
+      const opened = await page
+        .waitForSelector(mapLine("direction"), { timeout: 1000 })
+        .then(() => true)
+        .catch(() => false);
+      if (opened) break;
+    }
+    await page.waitForSelector(mapLine("direction"), { timeout: 5000 });
+    await settle(page, 600);
+    check(
+      "the direction's pencil opens its line in place and the target over the map",
+      (await liClass(page, "direction")) === "opn" &&
+        (await page.getAttribute(pencil("direction"), "aria-expanded")) === "true" &&
+        (await page.locator(hook("modifier.target")).count()) === 1 &&
+        (await page.locator(hook("modifier.map-camera")).count()) === 1,
+    );
+    const words = await page
+      .locator(
+        `${mapLine("direction")} :is(${hook("modifier.hint")}, ${hook("modifier.map-back")}, ${hook("modifier.map-ok")})`,
+      )
+      .evaluateAll((es) => es.map((e) => e.textContent?.trim()));
+    check(
+      "its block: the sentence, « je ne sais pas », « valider »",
+      words.join("|") === "Posez la cible sur ce que regarde l’objectif.|je ne sais pas|valider",
+      words.join("|"),
+    );
+    await phoneOnMap("the direction on the map");
+    await axe(page, "the direction on the map");
+    // Escape: the sheet back, the draft untouched, the focus on the pencil, the map cleared.
+    await page.keyboard.press("Escape");
+    await settle(page);
+    check(
+      "Escape gives the sheet back: the line closed, nothing counted, the focus on its pencil",
+      (await page.locator(hook("modifier.line")).count()) === 0 &&
+        (await page.locator(hook("modifier.target")).count()) === 0 &&
+        (await page.locator(hook("modifier.foot")).count()) === 0 &&
+        (await page.locator(hook("fiche")).count()) === 1 &&
+        (await page.evaluate(
+          () =>
+            document.activeElement?.dataset.go === "fiche.edit" &&
+            document.activeElement.closest("[data-line]")?.dataset.line === "direction",
+        )),
+    );
+    // Aimed: a phone slides the map under the fixed target; a mouse clicks where it looks.
+    await tap(page, pencil("direction"));
+    await page.waitForSelector(mapLine("direction"), { timeout: 5000 });
+    await settle(page, 600);
+    if (device === "phone") {
+      await page.evaluate(() => window.__map.panBy([70, -100], { duration: 0 }));
+      await settle(page, 400);
+      // A finger's tap on the map brings its point under the target: the shell chooses nothing.
+      await page.touchscreen.tap(130, 260);
+    } else {
+      const b = await page.locator(hook("modifier.map-camera")).boundingBox();
+      await page.mouse.click(b.x + b.width / 2 + 90, b.y + b.height / 2 - 100);
+    }
+    await settle(page, 600);
+    check(
+      "a tap or a click on the map while aiming keeps the line, the sheet and the camera",
+      (await page.locator(mapLine("direction")).count()) === 1 &&
+        (await page.locator(hook("fiche")).count()) === 1 &&
+        page.url().includes(`cam=${CAM}`),
+      page.url(),
+    );
+    const deg = Number.parseInt(
+      (await page.textContent(`${hook("modifier.bearing")} b`).catch(() => "")) ?? "",
+      10,
+    );
+    check(
+      "the bearing and its word in the block, the row and the tag say it",
+      Number.isInteger(deg) &&
+        ((await page.getAttribute(pencil("direction"), "aria-label")) ?? "").includes(
+          `: ${deg}° `,
+        ) &&
+        ((await page.textContent(hook("modifier.tag"))) ?? "").startsWith(`${deg}° · `),
+      String(deg),
+    );
+    await tap(page, ok);
+    await page.waitForSelector(mapLine("direction"), { state: "detached", timeout: 5000 });
+    await settle(page);
+    check(
+      "« valider »: the direction kept, its line changed, counted",
+      (await liClass(page, "direction")) === "chg" &&
+        (await footText(page))?.startsWith("1 modification"),
+      String(await footText(page)),
+    );
+    // The position: the map slides under the pin, « valider ».
+    await tap(page, pencil("position"));
+    await page.waitForSelector(mapLine("position"), { timeout: 5000 });
+    await settle(page, 600);
+    await phoneOnMap("the position on the map");
+    await page.evaluate(() => window.__map.panBy([23, -31], { duration: 0 }));
+    await settle(page, 800);
+    const centre = await page.evaluate(() => window.__map.getCenter().toArray());
+    await tap(page, ok);
+    await page.waitForSelector(mapLine("position"), { state: "detached", timeout: 5000 });
+    await settle(page);
+    check(
+      "« valider »: the move kept, « · à n m » on its line, the pin on the proposed place",
+      (await liClass(page, "position")) === "chg" &&
+        / · à \d+ m/.test((await page.getAttribute(pencil("position"), "aria-label")) ?? "") &&
+        (await page.locator(pinTip).isVisible()),
+      String(await page.getAttribute(pencil("position"), "aria-label")),
+    );
+    // A line in the sheet: three modifications.
+    await tap(page, pencil("height"));
+    await tap(page, choice("mount", "first"));
+    await settle(page);
+    check(
+      "the foot: « 3 modifications »",
+      (await footText(page))?.startsWith("3 modifications"),
+      String(await footText(page)),
+    );
+    await tap(page, hook("modifier.send"));
+    await page
+      .waitForFunction(() => document.querySelector("[data-go='fiche.sent']"), null, {
+        timeout: 15000,
+      })
+      .catch(() => {});
+    const sent = posts.filter((p) => p.path === "/api/contributions").map((p) => p.body);
+    // The draft's bodies for these answers (tests/go-modifier.test.ts « the map's setters »):
+    // the move where the map's free centre was, the direction from the place it proposes.
+    const want = [
+      { kind: "move", lon: centre[0], lat: centre[1], placement: "free" },
+      { kind: "direction", direction: deg, from_lon: centre[0], from_lat: centre[1] },
+      { kind: "height", answer: "first", aim_direction: deg },
+    ].map((b) => ({
+      camera: "n1",
+      build_id: "B",
+      day: "DAY",
+      on_site: null,
+      batch: "BATCH",
+      ...b,
+    }));
+    check(
+      "« envoyer » posts the draft's bodies: the move, the direction from it, the height",
+      sent
+        .map((b) => sorted(normal(b)))
+        .sort()
+        .join() === want.map(sorted).sort().join() &&
+        sent.every((b) => b.camera === CAM && b.uuid) &&
+        new Set(sent.map((b) => b.batch)).size === 1,
+      JSON.stringify(sent).slice(0, 300),
+    );
+    check(
+      "once sent: no pin, no foot",
+      !(await page.locator(pinTip).isVisible()) &&
+        (await page.locator(hook("modifier.foot")).count()) === 0,
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
