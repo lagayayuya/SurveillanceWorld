@@ -13,6 +13,12 @@
 //   brings the point tapped there; the arrows on the focused target. The field is drawn live
 //   from the camera (where the draft puts it), « valider » waits for a target
 //   direction.min_target_px from it on the screen.
+// - position: the map slides under the pin, fixed at the map's free centre (the point the send
+//   carries: the map's centre with the sheet's padding, as the old editor's); the server's
+//   place asked as soon as it stops; always free (no magnet: « Placing a camera is always
+//   free… »); « valider » waits only for a move too far (rules/participation.yaml move_max_m)
+//   or out of the region. Once validated the pin stays on the proposed place until the draft
+//   is sent or dropped (ProposedPin).
 // The sheet's side (the draft, the looks, the focus) is modifier.ts's.
 import type { GeoJSONSource, LayerSpecification, Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { t } from "../../i18n.ts";
@@ -61,6 +67,8 @@ const FILL_OPACITY = 0.55;
 const POSSIBLE_OPACITY = 0.1;
 const POSSIBLE_WIDTH = 1.5;
 const POSSIBLE_DASH = [0, 2.5];
+/** A position less than this from the served one is no move. */
+const SAME_M = 0.1;
 const SVG = "http://www.w3.org/2000/svg";
 
 /** Why no field is drawn (fr.json go.modifier.map.field.*). */
@@ -71,16 +79,18 @@ export type MapLine = "direction" | "position";
 export type MapHost = {
   map: MlMap;
   draft: Draft;
-  /** The part of the map the sheet and the bar leave free. */
-  padding(): PaddingOptions;
   /** The estimate shown (the preview's band). */
   est(): number;
   /** The phone's sheet at half (the map in view above it). */
   half(): void;
   /** The answer kept (or not): back to the sheet, the line closed. */
   done(): void;
-  /** The line's value as aimed now changed (the row says it live). */
+  /** The line's value as aimed or placed now changed (the row says it live). */
   changed(): void;
+  /** The rules' farthest move (m). */
+  moveMax: number;
+  /** « rue … · à 6 m »: a move in the sheet's words. */
+  moved(at: [number, number], m: number): string;
 };
 
 const known = <T>(v: T | "unknown" | undefined): T | undefined => (v === "unknown" ? undefined : v);
@@ -114,6 +124,46 @@ export const compassWord = (deg: number): string =>
   t(`go.fiche.compass.${Math.round(deg / 45) % 8}`);
 
 /** The camera's mark where the field starts (G-Viser `.mk7.sel`: its sticker, four corners). */
+/** The pin (G-Modif-position .pin7), its tip on its point; a 2 px mark there (the benches'
+ * measure). */
+function pinMark(): HTMLElement {
+  const pin = el("span", "pin7", "modifier.pin");
+  pin.setAttribute("aria-hidden", "true");
+  const s = svgEl("svg", { viewBox: "0 0 34 46", width: 34, height: 46 });
+  s.append(
+    svgEl("path", { d: "M17 44C7 30 2 23 2 16a15 15 0 0130 0c0 7-5 14-15 28z" }),
+    svgEl("circle", { cx: 17, cy: 16, r: 5 }),
+  );
+  pin.append(s, el("i", "tip", "modifier.pin-tip"));
+  return pin;
+}
+
+/** The place a validated move proposes, on the map until the draft is sent or dropped. */
+export class ProposedPin {
+  private over = el("div", "go go-carte-over");
+  private pin = pinMark();
+  private at: [number, number] | null = null;
+  constructor(private map: MlMap) {
+    this.over.append(this.pin);
+    this.over.hidden = true;
+    overMap(map, this.over);
+    map.on("move", this.place);
+  }
+  /** Shown at `at` (null: hidden). */
+  show(at: [number, number] | null): void {
+    this.at = at;
+    this.over.hidden = at === null;
+    this.place();
+  }
+  remove(): void {
+    this.map.off("move", this.place);
+    this.over.remove();
+  }
+  private place = (): void => {
+    if (this.at) placeOnMap(this.map, this.pin, this.at);
+  };
+}
+
 function cameraMark(kind: string): HTMLElement {
   const mark = el("span", "mk7 sel", "modifier.map-camera");
   mark.setAttribute("aria-hidden", "true");
@@ -196,7 +246,7 @@ export class MapMode {
   constructor(
     private host: MapHost,
     line: MapLine,
-    slot: HTMLElement,
+    private slot: HTMLElement,
   ) {
     this.line = line;
     this.map = host.map;
@@ -215,20 +265,21 @@ export class MapMode {
     // The padding follows the sheet (a phone's moves to half, a status line appears).
     const follow = paddingFollower(
       map,
-      () => (this.alive ? host.padding() : null),
+      () => (this.alive ? this.padding() : null),
       () => this.onMove(),
     );
-    const panel = slot.closest<HTMLElement>("[data-go='shell.panel']");
+    const panel = this.panel;
     if (panel) {
       const ro = new ResizeObserver(follow);
       ro.observe(panel);
       this.undo.push(() => ro.disconnect());
     }
-    map.setPadding(host.padding());
+    map.setPadding(this.padding());
     map.on("move", this.onMove);
     this.undo.push(() => map.off("move", this.onMove));
     this.block = mount(slot, BlockView, { mode: this as MapMode }, template);
-    this.enterAim();
+    if (line === "direction") this.enterAim();
+    else this.enterPlace();
     // The line in view in the sheet (a phone's half).
     slot.closest("li")?.scrollIntoView({ block: "nearest" });
   }
@@ -253,6 +304,26 @@ export class MapMode {
     map.jumpTo({ center: map.unproject([x, y]), padding: s });
   }
 
+  /** The sheet (the shell's panel; on a phone its bottom sheet). */
+  private get panel(): HTMLElement | null {
+    return this.slot.closest<HTMLElement>("[data-go='shell.panel']");
+  }
+
+  /** The part of the map the bar and the sheet leave free, as the old editor's padding():
+   * from their own layout sizes (offsetHeight, offsetWidth, the sheet's computed bottom),
+   * never a page rect (short of the visual viewport's offset on an iPhone's zoomed page). */
+  private padding(): PaddingOptions {
+    const bar = document.querySelector<HTMLElement>("[data-go='shell.bar']");
+    const top = (bar?.offsetHeight ?? 0) + 8;
+    const panel = this.panel;
+    if (!panel) return { top, bottom: 0, left: 0, right: 0 };
+    if (isPhone()) {
+      const gap = Number.parseFloat(getComputedStyle(panel).bottom) || 0;
+      return { top, bottom: panel.offsetHeight + gap + 8, left: 0, right: 0 };
+    }
+    return { top, bottom: 0, left: 0, right: panel.offsetWidth + 30 };
+  }
+
   // --- what the block reads -------------------------------------------------------------
 
   bearingNow(): number | null {
@@ -260,6 +331,7 @@ export class MapMode {
   }
 
   ready(): boolean {
+    if (this.line === "position") return !this.far() && this.problem !== "outside";
     return this.aimPosed();
   }
 
@@ -267,13 +339,22 @@ export class MapMode {
     return this.said;
   }
 
-  /** « je ne sais pas » (the card's « je ne la vois pas »: the draft's not_visible). */
+  /** « annuler » (the position: nothing kept); « je ne sais pas » (the direction: the
+   * draft's not_visible, as the card says). */
   back(): void {
-    this.host.draft.setDirection("not_visible");
+    // Once: the click that closed the block still bubbles to the sheet's root, which would
+    // find this handler again on the detached button (dc.ts fire).
+    if (!this.alive) return;
+    if (this.line === "direction") this.host.draft.setDirection("not_visible");
     this.host.done();
   }
 
   ok(): void {
+    if (!this.alive) return;
+    if (this.line === "position") {
+      this.here();
+      return;
+    }
     const deg = this.aimBearing();
     if (deg === null || !this.aimPosed()) return;
     this.host.draft.setDirection(deg);
@@ -282,6 +363,10 @@ export class MapMode {
 
   /** The row's value while the line is open (null: the draft's). */
   live(): string | null {
+    if (this.line === "position") {
+      const at = this.placedAt();
+      return this.host.moved(at, metresBetween(this.host.draft.cam.lngLat, at));
+    }
     const deg = this.bearingNow();
     return deg === null ? null : t("go.modifier.map.value", { deg, dir: compassWord(deg) });
   }
@@ -290,6 +375,10 @@ export class MapMode {
 
   private onMove = (): void => {
     if (!this.alive) return;
+    if (this.line === "position") {
+      this.placeMoved();
+      return;
+    }
     this.placeMark();
     const a = this.aim;
     if (!a) return;
@@ -457,6 +546,11 @@ export class MapMode {
       this.set(FIELD, EMPTY);
       this.set(POSSIBLE, EMPTY);
       const code = e instanceof ApiError ? e.code : "";
+      // Too far: the position's own check says it (the move's rule, the same on both sides).
+      if (code === "too_far") {
+        this.why(null);
+        return null;
+      }
       this.why(
         code === "outside_region"
           ? "outside"
@@ -479,7 +573,99 @@ export class MapMode {
   }
 
   protected status(): void {
-    this.aimStatus();
+    if (this.line === "position") this.placeStatus();
+    else this.aimStatus();
+  }
+
+  /** The block and the row say what changed (the row only when its words do). */
+  private told = "";
+  private tell(): void {
+    this.block?.update();
+    const live = this.live() ?? "";
+    if (live === this.told) return;
+    this.told = live;
+    this.host.changed();
+  }
+
+  // --- the position -----------------------------------------------------------------------
+
+  private pin: HTMLElement | null = null;
+  /** The server's answer for where the pin rests (null: moving, or not in yet). */
+  private placed: Preview | null = null;
+
+  private enterPlace(): void {
+    const map = this.map;
+    this.undo.push(slideMode(map));
+    const m = this.host.draft.changes.move;
+    const at: [number, number] = m ? [m.lon, m.lat] : this.host.draft.cam.lngLat;
+    map.jumpTo({ center: at, zoom: Math.max(map.getZoom(), MAP_ZOOM) });
+    this.pin = pinMark();
+    this.over.append(this.pin);
+    this.placeMoved();
+    this.slot.querySelector<HTMLElement>("[data-go='modifier.map-ok']")?.focus({
+      preventScroll: true,
+    });
+  }
+
+  /** Where the pin stands: the server's place once in, else the map's free centre. */
+  private placedAt(): [number, number] {
+    return this.placed?.position ?? this.centre();
+  }
+
+  private far(): boolean {
+    return metresBetween(this.host.draft.cam.lngLat, this.centre()) > this.host.moveMax;
+  }
+
+  /** The pin follows the map; once it stops, the server places it and draws the field. */
+  private placeMoved(): void {
+    // An answer still on its way is about a point the pin has left.
+    this.inflight?.abort();
+    this.placed = null;
+    this.drawPin(this.centre());
+    this.placeStatus();
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(async () => {
+      const r = await this.preview(this.centre());
+      if (!r || !this.alive) return;
+      this.placed = r;
+      if (r.position) this.drawPin(r.position);
+      this.tell();
+    }, DEBOUNCE_MS);
+  }
+
+  /** The pin on `at`, the dashed move from where the camera is. */
+  private drawPin(at: [number, number]): void {
+    if (!this.pin) return;
+    const p = placeOnMap(this.map, this.pin, at);
+    this.pin.dataset.lng = String(at[0]);
+    this.pin.dataset.lat = String(at[1]);
+    const o = this.map.project(this.host.draft.cam.lngLat);
+    this.ray.setAttribute("x1", String(o.x));
+    this.ray.setAttribute("y1", String(o.y));
+    this.ray.setAttribute("x2", String(p.x));
+    this.ray.setAttribute("y2", String(p.y));
+    this.ray.style.display = "";
+  }
+
+  /** « valider » waits only for a move too far, or out of the region. */
+  private placeStatus(): void {
+    this.said = this.far()
+      ? t("go.modifier.map.too_far", { max: this.host.moveMax })
+      : this.problem
+        ? t(`go.modifier.map.field.${this.problem}`)
+        : "";
+    this.tell();
+  }
+
+  /** « valider »: the move kept in the draft (none when it stays where it is). */
+  private here(): void {
+    if (!this.ready()) return;
+    const [lon, lat] = this.centre();
+    const at = this.placed?.position ?? ([lon, lat] as [number, number]);
+    const m = metresBetween(this.host.draft.cam.lngLat, at);
+    if (m > this.host.moveMax) return;
+    this.host.draft.setMove(m < SAME_M ? undefined : { lon, lat, at, m });
+    this.host.done();
   }
 
   // --- the direction ----------------------------------------------------------------------
@@ -740,7 +926,6 @@ export class MapMode {
         ? t("go.modifier.map.target")
         : `${t("go.modifier.map.target")} ${t("go.modifier.map.value", { deg, dir: compassWord(deg) })}`,
     );
-    this.block?.update();
-    this.host.changed();
+    this.tell();
   }
 }

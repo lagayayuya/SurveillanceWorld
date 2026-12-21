@@ -16,7 +16,7 @@ import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts
 import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
-import { compassWord, type MapLine, MapMode } from "./carte.ts";
+import { compassWord, type MapLine, MapMode, ProposedPin } from "./carte.ts";
 import { Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
 import lineTemplate from "./ligne.html?raw";
 import { drawStickers, type LineHost, LineView } from "./ligne.ts";
@@ -34,6 +34,8 @@ type Session = {
   line: Mounted<LineView> | null;
   /** The line answered on the map, open. */
   mode: MapMode | null;
+  /** A validated move's place on the map, until sent or dropped. */
+  pin: ProposedPin | null;
   foot: Mounted<FootView> | null;
   footBox: HTMLElement;
   operators: Operators | null;
@@ -91,6 +93,7 @@ function sessionFor(sheet: FicheSheet): Session | null {
     last: null,
     line: null,
     mode: null,
+    pin: null,
     foot: null,
     footBox: document.createElement("div"),
     operators: null,
@@ -113,6 +116,7 @@ function drop(): void {
   session = null;
   window.removeEventListener("keydown", onKey, true);
   s.mode?.close();
+  s.pin?.remove();
   s.line?.unmount();
   s.foot?.unmount();
 }
@@ -154,7 +158,7 @@ function lineValue(d: Draft, info: Info): { value: string; small?: string } {
 }
 
 /** The lines answered on the map (carte.ts). */
-const ON_MAP: readonly MapLine[] = ["direction"];
+const ON_MAP: readonly MapLine[] = ["position", "direction"];
 const onMap = (info: Info): info is MapLine => (ON_MAP as readonly Info[]).includes(info);
 /** A line the editor opens for the camera as the draft makes it. */
 const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields(info).length > 0;
@@ -204,6 +208,12 @@ function refresh(s: Session): void {
     d.pending().filter((i) => lines?.states[i] !== "surveyed" && lines?.states[i] !== "offered"),
   );
   s.line?.update();
+  // The proposed place on the map while the move waits in the draft (the map mode draws its own).
+  const move = d.changes.move;
+  if (move && !s.mode) {
+    s.pin ??= new ProposedPin(s.sheet.ctx.map);
+    s.pin.show(move.at);
+  } else s.pin?.show(null);
   if (d.count()) {
     if (!s.foot) s.foot = mount(s.footBox, FootView, { session: s }, footTemplate);
     else s.foot.update();
@@ -260,9 +270,10 @@ function openOnMap(s: Session, info: MapLine): void {
     {
       map: ctx.map,
       draft: s.draft,
-      padding: () => ctx.freePadding(),
       est: () => ctx.estimate(),
       half: () => ctx.host.sheet("half"),
+      moveMax: ctx.meta.participation.move_max_m,
+      moved: movedText,
       done: () => {
         if (session === s) closeLine(s, true);
       },
@@ -386,10 +397,11 @@ async function send(s: Session): Promise<void> {
  * position and the direction in the sheet and on the map (carte.ts). A line the kind does not
  * ask (offered) opens nothing (false: contributions closed, the old editor says so). */
 function editor(sheet: FicheSheet, info: Info): boolean {
-  if (info === "position") return false;
   if (onMap(info)) {
     // A direction the new shape offers: nothing to aim.
     if (session?.sheet === sheet && session.draft.offered().includes(info)) return true;
+    // A move the API's rights forbid (the row shows no pencil; « modifier » of a pending one).
+    if (info === "position" && sheet.answer()?.rights?.move?.allowed === false) return true;
     if (!sheet.at()) return true;
     const s = sessionFor(sheet);
     if (!s) return false;

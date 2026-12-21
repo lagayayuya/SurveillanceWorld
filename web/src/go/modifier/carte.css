@@ -157,3 +157,32 @@
   bottom: 0;
   border-width: 0 3px 3px 0;
 }
+/* The pin (G-Modif-position .pin7): its tip on its point. */
+:root[data-ui="go"] .go-carte-over .pin7 {
+  width: 0;
+  height: 0;
+}
+:root[data-ui="go"] .go-carte-over .pin7 svg {
+  position: absolute;
+  left: -17px;
+  top: -44px;
+  overflow: visible;
+}
+:root[data-ui="go"] .go-carte-over .pin7 path {
+  fill: var(--action);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+:root[data-ui="go"] .go-carte-over .pin7 circle {
+  fill: var(--bg);
+}
+:root[data-ui="go"] .go-carte-over .pin7 .tip {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 2px;
+  height: 2px;
+}
+:root[data-ui="go"] .go-carte-over[hidden] {
+  display: none;
+}
