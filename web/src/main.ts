@@ -699,17 +699,21 @@ const fitField = () => {
  * visible height changing under Safari's toolbars) — a second framing while the first ran
  * made the map leave and come back (DECISIONS 2026-10-18). */
 let settle: "fit" | "reveal" = "reveal";
-// The old sheet's size, for the shell's controls and credit beside or above it (go/shell.css).
-new ResizeObserver(() =>
+// The open sheet's size (the shell's panel, else the old sheet), for the shell's controls and
+// credit beside or above it (go/shell.css).
+const shellPanel = shell.part("shell.panel");
+const measureSheet = () =>
   requestAnimationFrame(() => {
-    const r = sheet.getBoundingClientRect();
+    const open = shellPanel.hidden ? sheet : shellPanel;
+    const r = open.hidden ? new DOMRect() : open.getBoundingClientRect();
     shell.root.style.setProperty("--legacy-sheet-w", `${Math.round(r.width)}px`);
     shell.root.style.setProperty(
       "--legacy-sheet-h",
-      `${Math.max(0, Math.round(innerHeight - r.top))}px`,
+      `${r.height ? Math.max(0, Math.round(innerHeight - r.top)) : 0}px`,
     );
-  }),
-).observe(sheet);
+  });
+new ResizeObserver(measureSheet).observe(sheet);
+new ResizeObserver(measureSheet).observe(shellPanel);
 const sheetPanel = new BottomSheet(
   sheet,
   (state) => {

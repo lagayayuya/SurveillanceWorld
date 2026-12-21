@@ -75,15 +75,19 @@ export class BottomSheet {
     return isLandscapePhone() ? Math.min(room, Math.round(vh * 0.6)) : room;
   }
 
-  private get top(): HTMLElement | null {
-    return this.root.querySelector(".sheet-top");
+  /** The height of what stays at the sheet's top: every `.sheet-top` shown (the shell's
+   * panel has two, the breadcrumb's bar and the handle, one of them hidden by the layout);
+   * null when there is none. */
+  private get topHeight(): number | null {
+    const tops = [...this.root.querySelectorAll<HTMLElement>(".sheet-top")];
+    return tops.length ? tops.reduce((sum, e) => sum + e.offsetHeight, 0) : null;
   }
 
   /** Height left visible by each position (while typing in it, and on its keyboard until it
    * has gone, the tallest). */
   visible(state: SheetState): number {
     if (this.raised) return this.max;
-    const peek = this.top?.offsetHeight ?? 120;
+    const peek = this.topHeight || 120;
     if (state === "peek") return Math.min(peek, this.max);
     if (state === "half") return Math.min(Math.round(visibleHeight() * 0.5), this.max);
     return this.max;
@@ -152,7 +156,7 @@ export class BottomSheet {
   /** Only the visible part of the body scrolls. */
   private fitBody(shown: number): void {
     const body = this.root.querySelector<HTMLElement>(".sheet-body");
-    if (body) body.style.maxHeight = `${Math.max(0, shown - (this.top?.offsetHeight ?? 0))}px`;
+    if (body) body.style.maxHeight = `${Math.max(0, shown - (this.topHeight ?? 0))}px`;
   }
 
   private bindDrag(): void {
