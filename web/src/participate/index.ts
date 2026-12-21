@@ -189,16 +189,12 @@ export class Participation {
     // DECISIONS 2026-10-09: active as soon as the stickers show (the street level); a tap
     // below min_zoom first zooms there, centred where it is, then opens the add.
     const activeFrom = DETAIL_MIN;
-    let saying = 0;
     const label = () => {
       const near = map.getZoom() >= activeFrom;
       this.addButton.setAttribute("aria-disabled", String(!near));
       this.addButton.setAttribute("aria-label", t(near ? "fab.add.aria" : "fab.add_zoom"));
-      if (!saying || near) {
-        clearTimeout(saying);
-        saying = 0;
-        this.addButton.textContent = t("fab.add");
-      }
+      // Zoomed out, the button says why it is off (V-Accueil: « zoomez pour ajouter », dashed).
+      this.addButton.textContent = t(near ? "fab.add" : "fab.add_zoom");
     };
     map.on("zoom", label);
     label();
@@ -222,15 +218,8 @@ export class Participation {
         map.easeTo({ zoom: minZoom, duration: 400 });
         return;
       }
-      if (map.getZoom() < activeFrom) {
-        this.addButton.textContent = t("fab.add_zoom");
-        clearTimeout(saying);
-        saying = window.setTimeout(() => {
-          saying = 0;
-          label();
-        }, 3000);
-        return;
-      }
+      // Zoomed out: the button already says « zoomez pour ajouter »; nothing opens.
+      if (map.getZoom() < activeFrom) return;
       hooks.closeSheet();
       // DECISIONS 2026-10-08: adding and « Modifier » are one component.
       if (this.modify) this.modify.startAdd();

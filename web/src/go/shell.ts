@@ -53,8 +53,10 @@ export type Host = {
   kind: HostKind;
   /** The screen's own element. */
   el: HTMLElement;
-  /** The panel's breadcrumb (panel only; the phone's sheet has none). */
-  crumbs(list: Crumb[]): void;
+  /** The panel's breadcrumb (panel only). On a phone it heads the sheet with its ✕ where the
+   * board draws it (G-Commune-tel, C-Histo-tel, G-Fiche-histo-tel): `onPhone` false keeps the
+   * handle and its ✕ alone (G-Fiche-tel, C-Filtres-tel). */
+  crumbs(list: Crumb[], onPhone?: boolean): void;
   /** The panel's fixed foot, shown while it has content (panel only). */
   foot: HTMLElement;
   /** The host's accessible name (the panel, the page, the dialog). */
@@ -210,7 +212,7 @@ export class Shell {
     });
     const close = el(
       "button",
-      "x",
+      "x close",
       { type: "button", "aria-label": t("go.shell.close_panel"), "data-go": "shell.close" },
       "✕",
     );
@@ -226,7 +228,7 @@ export class Shell {
     this.panelBody = el("div", "go-body sheet-body", { "data-go": "shell.panel-body" });
     this.panelFoot = el("div", "go-foot", { "data-go": "shell.panel-foot", hidden: "" });
     this.panel.append(
-      el("div", "ph2", {}, this.crumbsNav, close),
+      el("div", "ph2 sheet-top", {}, this.crumbsNav, close),
       el(
         "div",
         "go-grab sheet-top",
@@ -299,6 +301,7 @@ export class Shell {
       this.panelFoot.replaceChildren();
       this.panelFoot.hidden = true;
       this.crumbsNav.replaceChildren();
+      delete this.root.dataset.crumbs;
       this.root.dataset.panel = "";
       this.sheet.open(isPhone() ? "half" : "full");
       target = this.panelBody;
@@ -326,7 +329,7 @@ export class Shell {
       kind,
       el: target,
       foot: this.panelFoot,
-      crumbs: (list) => this.crumbs(list),
+      crumbs: (list, onPhone) => this.crumbs(list, onPhone),
       label: (text) => frame.setAttribute("aria-label", text),
       sheet: (state) => {
         if (kind === "panel" && isPhone()) this.sheet.place(state);
@@ -344,14 +347,24 @@ export class Shell {
       this.sheet.close();
       this.panelBody.replaceChildren();
       delete this.root.dataset.panel;
+      delete this.root.dataset.crumbs;
     } else {
       was.el.replaceChildren();
       was.el.hidden = true;
       if (kind === "modal") this.dim.hidden = true;
       if (kind === "page" || kind === "modal") this.inertBehind(null);
     }
-    if (was.opener instanceof HTMLElement && was.opener.isConnected)
-      was.opener.focus({ preventScroll: true });
+    const back =
+      was.opener instanceof HTMLElement && was.opener.isConnected && was.opener !== document.body
+        ? was.opener
+        : null;
+    // Opened by no control (a first visit's welcome, a link): the keyboard lands on the bar,
+    // not on the page's body.
+    const first =
+      kind === "modal" || kind === "page"
+        ? this.part("shell.bar").querySelector<HTMLElement>(FOCUSABLE)
+        : null;
+    (back ?? first)?.focus({ preventScroll: true });
   }
 
   /** What the open panel hides of the map (main.ts freePadding): its width at the right on a
@@ -367,7 +380,9 @@ export class Shell {
     return kind ? this.open.has(kind) : PANEL_KINDS.some((k) => this.open.has(k));
   }
 
-  private crumbs(list: Crumb[]): void {
+  private crumbs(list: Crumb[], onPhone = true): void {
+    if (onPhone && list.length) this.root.dataset.crumbs = "";
+    else delete this.root.dataset.crumbs;
     const nodes: Node[] = [];
     list.forEach((c, i) => {
       if (i) nodes.push(el("span", "", { "aria-hidden": "true" }, "›"));

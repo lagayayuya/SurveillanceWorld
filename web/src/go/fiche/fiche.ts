@@ -142,9 +142,13 @@ class FicheView extends View<Props, State> {
     return this.state.answer?.rarity?.step ?? this.state.localStep;
   }
 
+  /** Told when the tab changes (the phone's header: mount's breadcrumb). */
+  onTab: (() => void) | null = null;
+
   pick(tab: Tab): void {
     if (tab === this.state.tab) return;
     this.setState({ tab });
+    this.onTab?.();
     this.props.ctx.note({ onglet: tab === "history" ? "historique" : null });
   }
 
@@ -523,9 +527,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       });
     }
     list.push({ label: t("go.fiche.crumb_camera") });
-    ctx.host.crumbs(list);
+    ctx.host.crumbs(list, view.state.tab === "history");
   };
   let depName: string | null = null;
+  view.onTab = crumbs;
   crumbs();
 
   // The foot: « toujours là ? » (contributions open, the camera on the map).

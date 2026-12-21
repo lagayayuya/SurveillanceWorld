@@ -104,11 +104,11 @@
 :root[data-ui="go"] #estimate {
   display: none !important;
 }
-body[data-sheet] .go-shell .mctl,
-body[data-sheet] #go.go-shell .madd {
+body[data-sheet] .go-shell:not([data-panel]) .mctl,
+body[data-sheet] #go.go-shell:not([data-panel]) .madd {
   right: calc(var(--legacy-sheet-w, 0px) + 24px);
 }
-body[data-sheet] .go-shell .attr {
+body[data-sheet] .go-shell:not([data-panel]) .attr {
   right: var(--legacy-sheet-w, 0px);
 }
 /* An add, a move, « Modifier » or « Compléter » under way (participate/: body.adding,
@@ -216,8 +216,14 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
 }
 #go.go-shell .madd > button[aria-disabled="true"] {
   border-style: dashed;
-  background: var(--field);
+  border-color: var(--line-3);
+  background: var(--sunken);
   color: var(--text-2);
+  cursor: default;
+}
+/* The boards' « me localiser » is words alone. */
+#go.go-shell .madd .locate-icon {
+  display: none;
 }
 
 /* The attribution line (G-Fiche .attr): the build's day, the sources, the legal pages. */
@@ -433,6 +439,44 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
     transition: none;
   }
   .go-shell.go .go-panel > .ph2 {
+    display: none;
+  }
+  /* G-Commune-tel, C-Histo-tel, G-Fiche-histo-tel: the handle (.grab9), then the breadcrumb
+     and its ✕ (44 px); the handle's own ✕ gives way. */
+  .go-shell.go[data-crumbs] .go-panel > .ph2 {
+    display: flex;
+    order: -1;
+    flex: none;
+    margin: 0 16px;
+    touch-action: none;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .ph2 .x {
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .ph2 .crumbs2 {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .ph2 .crumbs2 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .go-grab {
+    order: -2;
+    min-height: 0;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .go-grab .grab {
+    width: 44px;
+    margin: 8px auto 2px;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .go-grab .shx {
+    display: none;
+  }
+  /* … and the map keeps no « 3D » square above an area's sheet (.tel9 .mctl). */
+  .go-shell.go[data-crumbs] .mctl {
     display: none;
   }
   .go-shell.go .go-panel > .go-grab {

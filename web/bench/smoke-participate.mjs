@@ -1803,7 +1803,7 @@ try {
   const panelOpened = await page6.locator("#move-panel, #modify-panel").count();
   check(
     "add: « ＋ Ajouter » greyed below z17 (punk z15), a tap says « Zoomez pour ajouter », nothing opens",
-    greyed[0] === "＋ Ajouter" &&
+    greyed[0] === "Zoomez pour ajouter" &&
       greyed[1] === "true" &&
       zoomSaid === "Zoomez pour ajouter" &&
       !panelOpened,

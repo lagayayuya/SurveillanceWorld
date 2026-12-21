@@ -172,10 +172,13 @@ function drawFoot(foot: HTMLElement, panel: FilterPanel, ctx: Ctx): (v: FilterVi
 export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
   const panel = filtersOf(ctx.map);
   if (!panel) return { unmount() {} };
-  ctx.host.crumbs([
-    { label: t("go.filtres.crumb_map"), onPick: () => void ctx.close() },
-    { label: t("go.filtres.crumb") },
-  ]);
+  ctx.host.crumbs(
+    [
+      { label: t("go.filtres.crumb_map"), onPick: () => void ctx.close() },
+      { label: t("go.filtres.crumb") },
+    ],
+    false,
+  );
   ctx.host.label(t("go.filtres.label"));
   ctx.host.sheet("full");
   let mineOn = false;

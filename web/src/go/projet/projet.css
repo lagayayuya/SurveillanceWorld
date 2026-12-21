@@ -39,7 +39,12 @@
 /* A section's title: the plain heading on a wide screen; on a phone a button that folds it. */
 :where(.go) .go-projet .pjf {
   all: unset;
+  /* `all` unsets the page's rule too (style.css: the page never zooms). */
+  touch-action: pan-x pan-y;
   cursor: pointer;
+}
+:root[data-page-zoomed] .go-projet .pjf {
+  touch-action: auto;
 }
 :where(.go) .go-projet .pjf::after {
   content: "";
@@ -390,7 +395,7 @@
 }
 :where(.go) .go-projet .q3 h3 {
   margin: 0 0 10px;
-  font: 400 20px / 1 var(--font-display);
+  font: 400 20px / 1.1 var(--font-display);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text);
