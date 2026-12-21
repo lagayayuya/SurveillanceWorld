@@ -229,6 +229,22 @@
   }
 }
 
+/* A phone held sideways (320 to 390 px high): the sticker gives way so the name and its three
+   choices fit the screen with no scrolling (deviation from the phone boards, which are upright). */
+@media (max-height: 500px) {
+  .go .go-noms .mback {
+    padding: 8px 0;
+  }
+  .go .go-noms .mdlg,
+  .go .go-noms .mdlg.nm {
+    margin-bottom: 8px;
+    padding: 10px 16px 12px;
+  }
+  .go .go-noms .nmc .gs {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :where(.go) .go-noms * {
     transition: none;
