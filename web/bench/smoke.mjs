@@ -1511,6 +1511,9 @@ try {
       // while the z15 ones load.
       const slow = (route) => setTimeout(() => route.continue().catch(() => {}), 600);
       await page.route("**/tiles/streets.pmtiles", slow);
+      // A first measure before the zoom: it fetches the tables the next ones reuse, so the
+      // frames below fall during the zoom, not after it.
+      await measure(kept);
       const frames = [];
       await page.evaluate(() =>
         window.__map.easeTo({ zoom: 15.9, duration: 2500, easing: (x) => x }),
@@ -1523,7 +1526,8 @@ try {
       const short = frames.filter((r) => r.kept && r.drawn < 0.9 * r.kept);
       check(
         `${est || "standard"}: "publique" streets drawn at every sampled frame zooming across z15`,
-        short.length === 0 && frames.some((r) => r.z >= 15 && r.drawn),
+        // Not a pass by default: some frames were taken past z15 while the map still zoomed.
+        short.length === 0 && frames.filter((r) => r.z > 15 && r.z < 15.85 && r.drawn).length >= 2,
         JSON.stringify(frames.map((r) => [r.z, r.kept, r.drawn])),
       );
     }
