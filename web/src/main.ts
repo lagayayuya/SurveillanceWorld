@@ -514,24 +514,7 @@ map.once("load", () => {
   if (!site.contributions) return;
   participation = new Participation(map, meta, {
     est: () => panel.mode.est,
-    closeSheet: () => closeSheet("move"),
-    afterMove: () => undefined,
-    label: (id) => {
-      const f = map
-        .querySourceFeatures("detail", { sourceLayer: "cameras" })
-        .find((c) => c.properties.id === id);
-      // The type and where it is (« Caméra fixe · Rue de Paris », the nearest street
-      // in the tiles, as the Position ticket), never a raw id; « Caméra » unknown.
-      const kind = String(f?.properties.k ?? "unknown");
-      const word = t(`sheet.punk.title.${kind}`);
-      if (!f) return word;
-      const at = (f.geometry as Point).coordinates as [number, number];
-      const street = nearestStreet(
-        map.querySourceFeatures("protomaps", { sourceLayer: "roads" }),
-        at,
-      );
-      return street ? `${word} · ${street}` : word;
-    },
+    closeSheet: () => closeSheet("add"),
     open: (id) => void openById(id, "list"),
     // « ＋ Ajouter »: the new screens' add (go/ajouter/), through the address.
     startAdd: () => void router.go({ ajouter: "" }),

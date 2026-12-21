@@ -1,12 +1,12 @@
 // « Modifier » inside the camera's sheet (G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
 // G-Modif-multi): the draft of one camera's changes, pure (tests/go-modifier.test.ts). The same
-// answers make the same contributions as the old editor's send (participate/modify.ts
-// ModifyMode.send): one piece per changed line, sharing a « Modifier » send's batch. The lines
+// answers make the same contributions as the old editor's send (since removed; frozen in
+// tests/go-modifier.test.ts): one piece per changed line, sharing a « Modifier » send's batch. The lines
 // each field answers, its choices (the rules' values, « je ne sais pas » first), the count and
 // the points the sheet's gauge expects (game/points.ts contributionPoints, on the sheet's own
 // amounts). The caller gives the day, on_site, the build and the uuids: no DOM, no clock here.
 
-import type { OperatorClass } from "../../participate/complete.ts";
+import type { OperatorClass } from "../../participate/camera.ts";
 import {
   editorParts,
   type Listed,
@@ -49,7 +49,7 @@ export type DraftCamera = {
   props: Record<string, unknown>;
   opName?: string;
 };
-/** What every piece of one send shares (ModifyMode.send `base`, the camera's id aside). */
+/** What every piece of one send shares (the old editor's `base`, the camera's id aside). */
 export type Base = { build_id: string; day: string; on_site: boolean | null };
 
 /** The lines of the sheet and the fields each one opens, in this order. */
@@ -407,7 +407,7 @@ export class Draft {
     return sum;
   }
 
-  /** The send, as ModifyMode.send makes it: a « Modifier »: every changed piece, the
+  /** The send, as the old editor made it: a « Modifier »: every changed piece, the
    * contribution of its kind, sharing `batch`; an add: the add (its uuid the draft's), then its
    * answers on the camera it creates. */
   items(

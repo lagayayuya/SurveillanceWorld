@@ -1,31 +1,22 @@
-// Participation (phases D1, D2, "Ajouter"): the camera sheet's actions, "Toujours là ?",
-// "Déplacer" and "Compléter" (shape, direction, who films; complete.ts), "Ajouter une
-// caméra" (add.ts, a floating button from add.min_zoom, for the accounts the API knows),
-// the proposals on the map and in the sheet (confirm / dispute for other accounts, validate
-// / reject for the review account; a pending add has a sheet of its own), the send queue
-// and its discreet counter, and the "Vos contributions" page. Nothing is sent to
-// OpenStreetMap.
+// Participation: « ＋ Ajouter » (the map's button; the add itself is the new screens',
+// go/ajouter/), the proposals on the map and in a pending add's sheet (confirm / dispute for
+// other accounts, validate / reject for the review account), the send queue and its discreet
+// counter, and the "Vos contributions" page. Nothing is sent to OpenStreetMap.
 import type { Map as MlMap } from "maplibre-gl";
-import { cameraAddress, comeBackTo } from "../account/osm";
 import { loadSession, type Me, onSession, pseudonym } from "../account/session";
 import { debugEvent } from "../debug";
 import { refreshLive } from "../go/livelayers";
 import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
-import { awardOf } from "../profile/award";
-import { AddMode, type Nearby } from "./add";
-import { ApiError, call, withdrawSent } from "./api";
-import { CompleteMode, type CompleteTarget, type Questions } from "./complete";
+import { ApiError, withdrawSent } from "./api";
+import type { CompleteTarget, Rules } from "./camera";
 import { decisionButtons, twoStep } from "./decide";
 import { answerText, openMine } from "./mine";
-import { ModifyMode } from "./modify";
-import { MoveMode, type MoveTarget, type Rules } from "./move";
-import { metresBetween, onSite } from "./onsite";
+import { onSite } from "./onsite";
 import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
-import { editorAnswerable, editorAssumed } from "./questions";
-import { type Contribution, Queue, today } from "./queue";
-import { columnOf, Score, sceneOf } from "./score";
-import { verifyPanel } from "./verify";
+import type { Questions } from "./questions";
+import { Queue, today } from "./queue";
+import { sceneOf } from "./score";
 
 /** How long the counter says a send was refused. */
 const REFUSED_MS = 12_000;
@@ -34,19 +25,11 @@ export type ParticipationMeta = {
   build_id: string;
   participation: Rules & { questions?: Questions };
 };
-/** `check`: position or direction to check on site; "Déplacer" comes first. */
+/** `check`: position or direction to check on site. */
 export type SheetCamera = CompleteTarget & { label: string; check?: boolean };
 
 export class Participation {
   readonly queue: Queue;
-  readonly move: MoveMode;
-  /** "Compléter"; null with a build made before phase D2 (no questions in its meta). */
-  readonly complete: CompleteMode | null;
-  /** "Ajouter une caméra"; null with a build made before the phase (no add rules). */
-  readonly add: AddMode | null;
-  /** « Modifier » (the punk sheet: it replaces « Compléter » and « Déplacer » there); null
-   * with a build made before phase D2 (no questions in its meta). */
-  readonly modify: ModifyMode | null;
   private addButton: HTMLButtonElement;
   private proposals: ProposalsLayer;
   /** A pending add's proposal opened from a link or the review (not in the view's list). */
@@ -58,30 +41,24 @@ export class Participation {
   /** No session, said by the API (account/session.ts): a login is asked where a
    * contribution would start. */
   private visitor = false;
-  /** The review account: conflicts of each camera opened (the build found its OSM element
-   * changed or gone), fetched once per camera. */
-  private conflicts = new Map<string, number>();
-  /** The camera whose sheet shows participation, the box its proposal goes in, and the
-   * punk sheet's slots (actionSlots) when it reads them in its own order. */
-  private shown: { cam: SheetCamera; box: HTMLElement; slots?: ActionSlots } | null = null;
+  /** The pending add whose sheet shows its proposal, and the box it goes in. */
+  private shown: { cam: SheetCamera; box: HTMLElement } | null = null;
 
   constructor(
     private map: MlMap,
     private meta: ParticipationMeta,
     private hooks: {
       est: () => number;
-      /** Hide the sheet while moving; bring it back (with a message) afterwards. */
+      /** Close the sheet (before the add; a withdrawn add's sheet). */
       closeSheet: () => void;
-      afterMove: (sent: boolean) => void;
-      label: (id: string) => string;
-      /** A camera's sheet by id: the map's, or a pending add's (the duplicates list). */
+      /** A camera's sheet by id: the map's, or a pending add's. */
       open: (id: string) => void;
       /** The login form in the sheet, then `then` once signed in; `back` is its
        * « ← Retour ». None when contributions are closed. */
       login?: (then: () => void, back?: () => void) => void;
       /** « ＋ Ajouter »: the new screens' add (go/ajouter/), once signed in and at the street
        * zoom. */
-      startAdd?: () => void;
+      startAdd: () => void;
     },
   ) {
     this.counter = document.createElement("button");
@@ -132,59 +109,6 @@ export class Participation {
     this.addButton.className = "fab";
     this.addButton.hidden = true;
     document.getElementById("fabs")?.prepend(this.addButton);
-    this.move = new MoveMode(map, meta.participation, {
-      queue: this.queue,
-      buildId: meta.build_id,
-      est: hooks.est,
-      onExit: (sent) => {
-        void this.proposals.refresh();
-        hooks.afterMove(sent);
-      },
-    });
-    const questions = meta.participation.questions;
-    this.complete = questions
-      ? new CompleteMode(map, questions, {
-          queue: this.queue,
-          buildId: meta.build_id,
-          onSite: meta.participation,
-          est: hooks.est,
-          onExit: (sent) => {
-            void this.proposals.refresh();
-            hooks.afterMove(sent > 0);
-          },
-        })
-      : null;
-    this.modify = questions
-      ? new ModifyMode(map, meta.participation, questions, {
-          queue: this.queue,
-          buildId: meta.build_id,
-          est: hooks.est,
-          reopen: (id) => hooks.open(id),
-          onExit: (sent) => {
-            void this.proposals.refresh();
-            hooks.afterMove(sent > 0);
-          },
-          nearby: (at, m) => this.nearby(at, m),
-        })
-      : null;
-    this.add = meta.participation.add
-      ? new AddMode(map, meta.participation, {
-          queue: this.queue,
-          buildId: meta.build_id,
-          est: hooks.est,
-          onExit: (sent) => {
-            void this.proposals.refresh();
-            hooks.afterMove(sent);
-          },
-          nearby: (at, m) => this.nearby(at, m),
-          open: (id) => hooks.open(id),
-          added: (cam, draft) => {
-            // A build before phase D2 has no questions: the add leaves at once.
-            if (this.complete) this.complete.start(cam, draft, (d) => this.add?.resume(d));
-            else void this.queue.addAll([{ uuid: draft.uuid, body: draft.body }]);
-          },
-        })
-      : null;
     // "＋ Ajouter", short: a long pill reached over the map's middle and hid the followed
     // dot. Below min_zoom it stays greyed (aria-disabled, so a tap still comes) and a tap
     // says "Zoomez pour ajouter" for a few seconds.
@@ -201,8 +125,9 @@ export class Participation {
     };
     map.on("zoom", label);
     label();
+    const offered = meta.participation.add !== undefined;
     this.addButton.addEventListener("click", () => {
-      if (!this.add) return;
+      if (!offered) return;
       // Signed out: the login, then this same tap once signed in.
       if (this.visitor && hooks.login) {
         hooks.login(() => this.addButton.click());
@@ -215,9 +140,7 @@ export class Participation {
         map.stop();
         map.once("moveend", () => {
           if (map.getZoom() < minZoom - 0.01) return;
-          if (hooks.startAdd) hooks.startAdd();
-          else if (this.modify) this.modify.startAdd();
-          else this.add?.begin();
+          hooks.startAdd();
         });
         map.easeTo({ zoom: minZoom, duration: 400 });
         return;
@@ -225,10 +148,7 @@ export class Participation {
       // Zoomed out: the button already says « zoomez pour ajouter »; nothing opens.
       if (map.getZoom() < activeFrom) return;
       hooks.closeSheet();
-      // DECISIONS 2026-10-08: adding and « Modifier » are one component.
-      if (hooks.startAdd) hooks.startAdd();
-      else if (this.modify) this.modify.startAdd();
-      else this.add.begin();
+      hooks.startAdd();
     });
     // Who is signed in (account/session.ts, asked by main.ts at start). Signed in, one may
     // add a camera; a visitor in punk too, the button asking for a login first; unknown
@@ -239,7 +159,7 @@ export class Participation {
       this.me = s.state === "signed" ? s.me : null;
       this.visitor = s.state === "visitor";
       if (s.state === "unknown") debugEvent("me: unavailable (offline?)");
-      this.addButton.hidden = this.add === null || !(this.me || (this.visitor && hooks.login));
+      this.addButton.hidden = !offered || !(this.me || (this.visitor && hooks.login));
       // Signed in now (a login): what waited for it leaves. Asked again while signed in
       // (after a 401), nothing more: the same 401 would come back.
       // On a shared phone, each account's sends wait for that account (queue.ts owner).
@@ -254,37 +174,6 @@ export class Participation {
       this.renderCounter();
       this.renderProposal();
     });
-  }
-
-  /** Cameras within `m` metres of a point, nearest first: the map's (loaded tiles), the
-   * adds others proposed, and moves' proposed positions. */
-  private nearby(at: [number, number], m: number): Nearby[] {
-    const best = new Map<string, Nearby>();
-    const keep = (n: Nearby) => {
-      const old = best.get(n.id);
-      if (n.m <= m && (!old || n.m < old.m)) best.set(n.id, n);
-    };
-    // The label (punk: the nearest street, read from the tiles) only for what is near: one
-    // per camera in the view would cost seconds on a phone in a dense one.
-    for (const f of this.map.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
-      const id = String(f.properties.id);
-      const lngLat = (f.geometry as GeoJSON.Point).coordinates as [number, number];
-      const d = metresBetween(at, lngLat);
-      if (d > m) continue;
-      const k = String(f.properties.k ?? "unknown");
-      keep({ id, label: "", k, m: d, proposed: false });
-    }
-    for (const p of this.proposals.all) {
-      const where = p.k === "add" ? p.at : p.to;
-      if (!where || p.s === "queued") continue;
-      const d = metresBetween(at, where);
-      if (d > m) continue;
-      const label = p.k === "add" ? t("part.add.duplicates.proposed") : "";
-      keep({ id: p.c, label, k: p.ck, m: d, proposed: true });
-    }
-    const out = [...best.values()].sort((a, b) => a.m - b.m);
-    for (const n of out) if (!n.label) n.label = this.hooks.label(n.id);
-    return out;
   }
 
   /** A pending add's proposal, by its camera id: from the view's list, else the API. */
@@ -309,25 +198,13 @@ export class Participation {
     return box;
   }
 
-  /** The camera sheet's facts marked « ? »: the lines « Modifier » would unfold
-   * (questions.ts editorAnswerable), else what « Compléter » can answer. */
-  answerable(cam: CompleteTarget): string[] {
-    const q = this.meta.participation.questions;
-    if (this.modify && q) return editorAnswerable(cam, q);
-    return this.complete?.answerable(cam) ?? [];
-  }
-
-  /** A mode holds the map (move, « Compléter », « Modifier »): a tap selects nothing. */
+  /** No mode holds the map any more (the old editor is gone): nothing is ever busy. */
   busy(): boolean {
-    return this.move.active || this.complete?.active === true || this.modify?.active === true;
+    return false;
   }
 
-  /** Escape: the mode's own step back (an add, or « Modifier » with changes, asks first). */
-  escape(): void {
-    if (this.modify?.active) this.modify.escape();
-    else if (this.complete?.active) this.complete.escape();
-    else if (this.move.active) this.move.exit(false);
-  }
+  /** Escape: no mode to step back from. */
+  escape(): void {}
 
   /** No participation at all: signed out without a way to sign in. */
   get hidden(): boolean {
@@ -400,16 +277,12 @@ export class Participation {
   /** The proposal block of the open sheet, rendered again when the data changes. */
   private renderProposal(): void {
     if (!this.shown) return;
-    const { cam, box, slots } = this.shown;
-    // The punk sheet's slot holds the review's conflict then the proposal (the conflict,
-    // fetched later, goes before it); the box puts the proposal first.
-    const into = slots?.head ?? box;
-    let block = into.querySelector<HTMLElement>(".part-proposal");
+    const { cam, box } = this.shown;
+    let block = box.querySelector<HTMLElement>(".part-proposal");
     if (!block) {
       block = document.createElement("div");
       block.className = "part-proposal";
-      if (slots) into.append(block);
-      else into.prepend(block);
+      box.prepend(block);
     }
     let list = this.proposals.forCamera(cam.id);
     if (!list.length && this.opened?.c === cam.id) list = [this.opened];
@@ -580,229 +453,6 @@ export class Participation {
     p.o = kind; // until the next refresh says so
     this.renderProposal();
   }
-
-  /** The block under the camera sheet's headline. With `slots` (the punk sheet), the
-   * proposal and the review's conflict, « Déplacer » when it is a link and « Vos
-   * contributions » go in them, where that sheet reads them (chips.ts); what replaces the
-   * buttons (a question, a list, thanks) empties them, as it empties the box. */
-  actions(cam: SheetCamera, slots?: ActionSlots): HTMLElement {
-    const box = document.createElement("div");
-    box.className = "participate";
-    this.shown = { cam, box, slots };
-    const clearSlots = () => {
-      if (slots) for (const slot of Object.values(slots)) slot.replaceChildren();
-    };
-    const clear = () => {
-      box.replaceChildren();
-      clearSlots();
-    };
-    const idle = () => {
-      clear();
-      this.renderProposal();
-      const row = document.createElement("div");
-      row.className = "part-answers";
-      const verify = button("part.verify", "part-btn part-verify");
-      // Signed out: « Compte », then back to this sheet (a password login runs
-      // `back`; OpenStreetMap comes back to this camera's address).
-      const back = () => this.hooks.open(cam.id);
-      const signIn = () => {
-        if (this.visitor && this.hooks.login) comeBackTo(cameraAddress(cam.id));
-        return this.loginFirst(back, back);
-      };
-      verify.addEventListener("click", () => {
-        if (signIn()) return;
-        clearSlots();
-        verifyPanel(
-          box,
-          cam,
-          {
-            queue: this.queue,
-            buildId: this.meta.build_id,
-            onSite: this.meta.participation,
-            onDone: (offline, sent) => done(offline, sent),
-          },
-          idle,
-        );
-      });
-      const move = button(
-        "part.move",
-        cam.check ? "part-btn part-move primary" : "part-btn part-move",
-      );
-      move.addEventListener("click", () => this.chooseAndMove(clear, box, cam, idle));
-      const mine = button("part.mine", "part-link");
-      mine.addEventListener("click", () =>
-        openMine(this.queue, (u, b) => this.withdraw(u, b), this.meta.participation),
-      );
-      let complete: HTMLButtonElement | null = null;
-      if (this.complete?.offers(cam)) {
-        complete = button("part.complete", "part-btn");
-        complete.id = "part-complete";
-        complete.addEventListener("click", () => {
-          this.hooks.closeSheet();
-          this.complete?.start(cam);
-        });
-      }
-      if (slots && this.modify) {
-        // The punk sheet (DECISIONS 2026-10-08): « Modifier », always, in place of
-        // « Compléter » and « Déplacer » (17a's « Compléter »: its « ? » while a value is
-        // assumed that the editor asks, a dome's height included), then « Toujours là ? »;
-        // « Vos contributions » in its slot. A position or direction to check: « Modifier »
-        // filled as « Déplacer » was (`primary`), since it now moves the camera.
-        // Signed out (the author's request of 2026-10-11, point 3): both buttons greyed
-        // (aria-disabled: still reached by the keyboard and said, a tap opens « Compte »),
-        // « Connectez-vous pour participer » under them; no « Vos contributions ».
-        const modify = button("part.modify", "part-btn part-modify");
-        modify.id = "part-modify";
-        const q = this.meta.participation.questions;
-        if (!this.visitor && q && editorAssumed(cam, q).length) modify.classList.add("asks");
-        if (!this.visitor && cam.check) modify.classList.add("primary");
-        modify.addEventListener("click", () => {
-          if (signIn()) return;
-          this.hooks.closeSheet();
-          this.modify?.start(cam);
-        });
-        row.append(modify, verify);
-        if (!this.visitor) slots.mine.append(mine);
-        box.append(row);
-        if (this.visitor && this.hooks.login) {
-          const line = document.createElement("p");
-          line.className = "part-signin";
-          line.id = "part-signin";
-          line.textContent = t("account.login_to_participate");
-          for (const b of [modify, verify]) {
-            b.setAttribute("aria-disabled", "true");
-            b.setAttribute("aria-describedby", line.id);
-          }
-          box.append(line);
-        }
-      } else if (slots) {
-        // The punk sheet's order (17a): « Déplacer » first when filled, « Compléter »,
-        // « Toujours là ? »; « Déplacer » as a link and « Vos contributions » in their slots.
-        if (cam.check) row.append(move);
-        else slots.move.append(move);
-        if (complete) row.append(complete);
-        row.append(verify);
-        slots.mine.append(mine);
-        box.append(row);
-      }
-      if (this.me?.reviewer) void this.renderConflicts(cam, box);
-    };
-    const done = (offline: boolean, sent?: { uuid: string; body: Contribution }) => {
-      // Board 8a: the sheet goes, the ticket falls on the map with its points; a check that
-      // earns nothing (from afar, « Je ne sais pas »: profile/award.ts) has no ticket nor
-      // scene, the sheet says « Envoyé · en attente de revue ».
-      const category = sent ? awardOf(sent.body, {}) : null;
-      if (sent && category) {
-        void this.proposals.refresh();
-        // Wide screen: the ticket falls where the camera's sheet stood.
-        const column = columnOf(document.getElementById("sheet"));
-        this.hooks.closeSheet();
-        // Earned on site only, « Elle est là » or « Je ne la trouve pas ».
-        const answer = sent.body.answer;
-        new Score({
-          tickets: [
-            {
-              uuid: sent.uuid,
-              what: t(`score.what.${answer}`),
-              value: t(`score.det.${answer}_on_site`),
-              category,
-            },
-          ],
-          column,
-          queue: this.queue,
-          offline,
-          thanks: t(offline ? "part.queued" : "part.sent"),
-          map: this.map,
-          onEnd: () => undefined,
-        });
-        return;
-      }
-      clear();
-      const p = document.createElement("p");
-      p.className = "part-done";
-      p.setAttribute("role", "status");
-      p.textContent = t(offline ? "part.queued" : sent ? "score.sent" : "part.sent");
-      box.append(p);
-      void this.proposals.refresh();
-    };
-    idle();
-    return box;
-  }
-
-  /** The review account only: "N contributions en conflit…" with a link to /revue. */
-  private async renderConflicts(cam: SheetCamera, box: HTMLElement): Promise<void> {
-    let n = this.conflicts.get(cam.id);
-    if (n === undefined) {
-      try {
-        const q = `/api/review/contributions?status=conflict&camera=${encodeURIComponent(cam.id)}`;
-        n = (await call<{ contributions: unknown[] }>("GET", q)).contributions.length;
-      } catch {
-        return; // offline: nothing to say
-      }
-      this.conflicts.set(cam.id, n);
-    }
-    const into = this.shown?.slots?.head ?? box;
-    if (!n || this.shown?.box !== box || into.querySelector(".part-conflict")) return;
-    const line = document.createElement("p");
-    line.className = "part-conflict";
-    line.textContent = `${t("sheet.review_conflict", { n })} `;
-    const link = document.createElement("a");
-    link.href = "/revue?status=conflict";
-    link.textContent = t("sheet.review_conflict.link");
-    line.append(link);
-    into.prepend(line);
-  }
-
-  /** Several cameras within nearby_m: say which one moves first. */
-  private chooseAndMove(
-    clear: () => void,
-    box: HTMLElement,
-    cam: SheetCamera,
-    back: () => void,
-  ): void {
-    const near = this.move.nearby(cam);
-    debugEvent(`move: ${near.length} camera(s) within ${this.meta.participation.nearby_m} m`);
-    if (near.length === 1) {
-      this.startMove(cam);
-      return;
-    }
-    clear();
-    const q = document.createElement("p");
-    q.className = "part-question";
-    q.textContent = t("part.nearby.title");
-    const list = document.createElement("div");
-    list.className = "part-nearby";
-    for (const c of near) {
-      const b = document.createElement("button");
-      b.className = "part-btn";
-      b.textContent = this.hooks.label(c.id);
-      b.addEventListener("click", () => this.startMove(c));
-      list.append(b);
-    }
-    const cancel = button("part.cancel", "part-btn quiet");
-    cancel.addEventListener("click", back);
-    box.append(q, list, cancel);
-  }
-
-  private startMove(cam: MoveTarget): void {
-    this.hooks.closeSheet();
-    this.move.start(cam);
-  }
-}
-
-/** Where the punk camera sheet reads the participation's parts that are not its buttons
- * (chips.ts punkSheet): the review's conflict and the proposal under the tickets,
- * « Déplacer » as a link after « Partager », « Vos contributions » after « Calcul ? »,
- * so that the sheet's DOM is in its visual order (WCAG 1.3.2, 2.4.3). */
-export type ActionSlots = { head: HTMLElement; move: HTMLElement; mine: HTMLElement };
-
-export function actionSlots(): ActionSlots {
-  const slot = (cls: string) => {
-    const e = document.createElement("div");
-    e.className = `part-slot ${cls}`;
-    return e;
-  };
-  return { head: slot("part-head"), move: slot("part-move-slot"), mine: slot("part-mine-slot") };
 }
 
 /** DECISIONS 2026-10-08: a pending add's answers under its proposal's line, as

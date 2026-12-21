@@ -1,7 +1,7 @@
-// What move mode and the direction question share: the map slides under a fixed point
-// (pan and pinch stay the map's own, without inertia, no rotation), and every other
-// camera's field and street highlight is dimmed, since it
-// would read as the one at hand.
+// What « Modifier »'s position and direction on the map share (go/modifier/carte.ts): the map
+// slides under a fixed point (pan and pinch stay the map's own, without inertia, no rotation),
+// and every other camera's field and street highlight is dimmed, since it would read as the
+// one at hand.
 import type { AllPaintProperties, ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { fieldPaint, focusedPortionColour, NO_CAMERA, opacities, stickerImage } from "../layers";
@@ -36,20 +36,6 @@ function zero(map: MlMap, sources: string[], symbols: boolean): Saved {
 const put = (map: MlMap, saved: Saved) => {
   for (const [id, prop, v] of saved) if (map.getLayer(id)) map.setPaintProperty(id, prop, v);
 };
-
-/** Hide the fields and street highlights (with `everything`, the pictograms and proposals
- * too); returns what puts them back. Hidden by
- * opacity, not visibility: MapLibre leaves hidden layers out of the tiles it parses, and
- * tiles loaded meanwhile came back without fields (smoke test, WebKit). */
-export function hideFields(map: MlMap, everything = false): () => void {
-  // `everything` ("Compléter"): every camera's pictogram, the focus marks and the
-  // proposals too; only the basemap stays, with the camera the questions are about.
-  const sources = everything
-    ? ["detail", "streets", "focus-points", ...PROPOSALS]
-    : ["detail", "streets"];
-  const hidden = zero(map, sources, everything);
-  return () => put(map, hidden);
-}
 
 /** Punk, while adding or modifying (DECISIONS 2026-10-09, « « Je ne sais pas » comes
  * first… »): the cameras, their fields and the filmed streets around stay, dimmed as the

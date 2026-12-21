@@ -619,7 +619,7 @@ const FIXED_DECOR = new Set([
   ':root[data-ui="punk"] #sheet .chip-tag',
   // The camera sheet after 17a (lot 3.2, theme/punk/sheet.css and chips.css): the sheet
   // tilted 1° on a wide screen (straight on a phone), its two tapes, the stamps, the
-  // « Supposé » box, the « ? » of a default value and of « Compléter ».
+  // « Supposé » box, the « ? » of a default value.
   ':root[data-ui="punk"] #sheet:has(> .sheet-frame)',
   ':root[data-ui="punk"] #sheet:has(> .sheet-frame)::before',
   ':root[data-ui="punk"] #sheet:has(> .sheet-frame)::after',
@@ -627,29 +627,6 @@ const FIXED_DECOR = new Set([
   ':root[data-ui="punk"] #sheet .sheet-stamp.gone',
   ':root[data-ui="punk"] #sheet .sheet-assumed',
   ':root[data-ui="punk"] #sheet .fact .q',
-  ':root[data-ui="punk"] #sheet #part-complete::after',
-  // Adding and « Modifier » (lot 3.4, theme/punk/participate.css): 3a's paper tilted 0.8°
-  // (straight on a phone), its tapes, ← and ×, the source tags, the « Corrigé » stamp, the
-  // bearing's tag, the « ? » of its button, 4a's position ticket, the shape tiles' tilts,
-  // the pin's sticker, the ← or × over the map on a phone.
-  ':root[data-ui="punk"] #modify-panel',
-  ':root[data-ui="punk"] #modify-panel .modify-tape.left',
-  ':root[data-ui="punk"] #modify-panel .modify-tape.right',
-  ':root[data-ui="punk"]\n    #modify-panel:is([data-view="aim"], [data-view="position"], [data-view="done"])\n    .modify-tape.left',
-  ':root[data-ui="punk"] #modify-panel .modify-position',
-  ':root[data-ui="punk"] #modify-panel .modify-tile',
-  ':root[data-ui="punk"] #modify-panel .modify-tile:nth-child(2)',
-  ':root[data-ui="punk"] #modify-panel .modify-tile:nth-child(3)',
-  ':root[data-ui="punk"] #modify-panel .modify-tile:nth-child(4)',
-  ':root[data-ui="punk"] #modify-panel .modify-tile:nth-child(5)',
-  ':root[data-ui="punk"] #edit-pin .edit-pin-picto',
-  ':root[data-ui="punk"] #edit-float',
-  ':root[data-ui="punk"] #modify-panel .modify-back',
-  ':root[data-ui="punk"] #modify-panel .modify-close',
-  ':root[data-ui="punk"] #modify-panel .chip-tag',
-  ':root[data-ui="punk"] #modify-panel .modify-stamp',
-  ':root[data-ui="punk"] #modify-panel .modify-bearing',
-  ':root[data-ui="punk"] #sheet #part-modify.asks::after',
 ].map((s) => s.replace(/\s+/g, " ")));
 
 test("punk buttons: hover, press and motion as the norm says", () => {

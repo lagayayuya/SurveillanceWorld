@@ -60,8 +60,8 @@ export const POINTS_TIMEOUT_MS = 2000;
  * .score-total's animations). */
 const QUIET_DELAY = `${LAND}ms, ${LAND}ms`;
 
-/** Room the stack leaves above it, in px (the sheet's own top margin, theme/punk/
- * participate.css #modify-panel): higher, its added infos go on one ticket. */
+/** Room the stack leaves above it, in px (the old editor's sheet's own top margin): higher,
+ * its added infos go on one ticket. */
 const TOP_ROOM = 16;
 /** On a phone (score.css draws the cannon at 0.65 there): from « PTS » to the cannon's
  * mouth, its body's left edge 30 px left of the mouth once tilted; the mouth's least
@@ -88,7 +88,7 @@ export function columnOf(e: HTMLElement | null): Column | null {
   };
 }
 
-/** A camera's detail tile properties, as the editor reads them (modify.ts tileProps). */
+/** A camera's detail tile properties, as the old editor read them. */
 function tileProps(map: MlMap, id: string | undefined): TileProps {
   if (!id || !map.getSource("detail")) return {};
   const f = map
@@ -162,7 +162,7 @@ export class Score {
       /** The « Modifier » send's batch: a refusal of another batch leaves this scene. */
       batch?: string;
       /** The sheet that slid away (wide screen: the tickets fall in its column); left out:
-       * the editor's, #modify-panel, read now, before it is hidden. */
+       * none, the column centred. */
       column?: Column | null;
       onEnd: () => void;
     },
@@ -174,8 +174,7 @@ export class Score {
     root.id = "score";
     root.setAttribute("aria-label", t("score.region"));
     if (!moving) root.classList.add("still");
-    const column =
-      opts.column !== undefined ? opts.column : columnOf(document.getElementById("modify-panel"));
+    const column = opts.column ?? null;
     const col = el("div", "score-col");
     // Applied by score.css on a wide layout only: on a phone's (the window narrowed since)
     // the column is centred whatever stood there.

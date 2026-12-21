@@ -40,19 +40,10 @@ function debugDraw(): void {
     ...Object.entries(state()).map(([k, v]) => `${k}: ${v}`),
     `visualViewport.height: ${vv ? vv.height.toFixed(0) : "n/a"} (offsetTop ${vv ? vv.offsetTop.toFixed(0) : "-"})`,
     `innerHeight: ${window.innerHeight}`,
-    // The page must never scroll; a participation panel must reach the visible bottom.
+    // The page must never scroll.
     `scroll: ${Math.round(window.scrollY)} / ${Math.round(document.documentElement.scrollTop)}`,
-    panelGap(vv),
     `safe-area-inset-bottom: ${probe ? probe.offsetHeight : 0}px`,
     ...events,
   ];
   box.textContent = lines.join("\n");
-}
-
-/** Gap between the open participation panel and the bottom of the visible viewport. */
-function panelGap(vv: VisualViewport | null): string {
-  const panel = document.querySelector<HTMLElement>("#complete-panel, #move-panel");
-  if (!panel) return "panel: none";
-  const bottom = vv ? vv.height + vv.offsetTop : window.innerHeight;
-  return `panel: bottom gap ${Math.round(bottom - panel.getBoundingClientRect().bottom)} px`;
 }

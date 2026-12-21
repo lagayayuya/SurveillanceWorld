@@ -261,14 +261,7 @@ for (const [name, tokens] of [
     on("ticket's edge", of("#sheet .ticket", "border"), paper, LARGE);
     on("band", of("#sheet .sheet-band .band", "color"), of("#sheet .sheet-band .band", "background"), TEXT);
     on("band's tag", of("#sheet .sheet-band .chip-tag", "color"), of("#sheet .sheet-band .chip-tag", "background"), TEXT);
-    on("review conflict", of("#sheet .sheet-paper .part-conflict", "color"), of("#sheet .sheet-paper .part-conflict", "background"), TEXT);
     on("close", of("#sheet .sheet-head .close", "color"), of("#sheet .sheet-head .close", "background"), LARGE);
-    const complete = "#sheet .participate > .part-answers:not(.stack) > #part-complete";
-    on("Compléter", of(complete, "color"), of(complete, "background"), LARGE);
-    on("its « ? »", of("#sheet #part-complete::after", "color"), of("#sheet #part-complete::after", "background"), TEXT);
-    const still =
-      "#sheet .participate > .part-answers:not(.stack) > .part-verify";
-    on("Toujours là ?", of(still, "color"), of(still, "background"), LARGE);
     on("links", of("#sheet .sheet-paper .sheet-link", "color"), paper, TEXT);
     const measured = pairs.map(([what, fg, bg, min]) => ({
       what,

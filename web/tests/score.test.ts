@@ -69,7 +69,7 @@ test("every string the scene says is in fr.json", () => {
   const fr = JSON.parse(
     readFileSync(new URL("../src/locales/fr.json", import.meta.url), "utf8"),
   ) as Record<string, string>;
-  const code = ["participate/score.ts", "participate/modify.ts", "participate/index.ts"]
+  const code = ["participate/score.ts", "participate/index.ts"]
     .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"))
     .join("\n");
   const keys = [...code.matchAll(/t\(\s*"(score\.[\w.]+)"/g)].map((m) => m[1]);

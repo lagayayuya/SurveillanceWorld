@@ -13,10 +13,8 @@
      0      the map (#map, its canvas and controls; the attribution's open credit 4, map.css)
      1–9    the map's panels: #filters 2 (a phone 5), #estimate 3, #fabs 3 (4), #ticket 3,
             .filters-empty 3, #queue-count 3, #sheet 4 (the camera's, the area's, the account's),
-            .camlist 4 (5), #filters.machine 4 (5); a contribution under way: #move-pin 3,
-            #edit-pin 3, #complete-camera 3, #aim-target 3, #move-panel 4, #complete-panel 4,
-            #edit-target 4, #edit-tag 4, #edit-warn 4, #modify-panel 5, #edit-float 5,
-            #mine 6 (« Vos contributions »); the poppers' spray 7; #debug 9
+            .camlist 4 (5), #filters.machine 4 (5), #mine 6 (« Vos contributions »); the poppers'
+            spray 7; #debug 9
      40     the points scored at a send (.score, score.css: no pointer, no focus)
      50     the first load (#loading, go/chargement/chargement.css: never with the register, which it skips)
      50     the register (.rg's frame, cadre.css): a modal, a sheet, or a panel beside a live map;

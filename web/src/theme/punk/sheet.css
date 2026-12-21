@@ -514,18 +514,6 @@
   mix-blend-mode: normal;
   clip-path: none;
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-conflict {
-  margin: 0;
-  padding: 3px 10px 2px 16px;
-  border-radius: 0;
-  background: var(--warn-fill);
-  color: var(--on-warn);
-  font: 400 13px / 17px var(--font-text);
-  clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 50%);
-}
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-conflict a {
-  color: var(--on-warn);
-}
 
 /* « Revenir à la caméra »: in the camera sheet while the map is below the street level
    with a camera in focus (main.ts markFar), as a tap on its marker; a link of 17a with its
@@ -554,8 +542,7 @@ body.focus-far .sheet-back:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
   gap: 9px 8px;
 }
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-body > *,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .participate > *,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-slot > * {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .participate > * {
   flex: 0 0 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -566,8 +553,7 @@ body.focus-far .sheet-back:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
   .sheet-paper
   .participate
-  > .part-answers:not(.stack, [hidden]),
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-slot {
+  > .part-answers:not(.stack, [hidden]) {
   display: contents;
 }
 /* The participation's row (« Déplacer » first and filled when the position is to check,
@@ -595,45 +581,6 @@ body.focus-far .sheet-back:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
   background: var(--accent-fill);
   color: var(--on-accent);
 }
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-  .participate
-  > .part-answers:not(.stack)
-  > #part-complete {
-  position: relative;
-  border: 0;
-  background: var(--accent-2-fill);
-  color: var(--on-accent-2);
-  box-shadow: var(--shadow-accent-2);
-}
-/* Its « ? »: something is left to complete (it is shown only then). */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) #part-complete::after {
-  content: "?";
-  /* biome-ignore lint/suspicious/noDuplicateProperties: its alternative text, where the
-     browser has the syntax (the « ? » is drawn, not said: the button says « Compléter ») */
-  content: "?" / "";
-  position: absolute;
-  top: -8px;
-  right: -6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--accent-fill);
-  color: var(--on-accent);
-  font: 900 13px / 1 var(--font-display);
-  text-shadow: none;
-  transform: rotate(-8deg);
-}
-/* « Toujours là ? »: yellow (17a). */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-  .participate
-  > .part-answers:not(.stack)
-  > .part-verify {
-  background: var(--warn-fill);
-  color: var(--on-warn);
-}
 /* Where the buttons' line ends: a line of no height (a flex line is never shorter). */
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-break {
   height: 0;
@@ -643,12 +590,7 @@ body.focus-far .sheet-back:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
    the rule of the map's ticket links (theme/punk/map.css). */
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-link,
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-back,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .osm-edit,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-slot > .part-link,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-  .sheet-paper
-  .part-slot
-  > .part-move:not(.primary) {
+#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .osm-edit {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -672,24 +614,17 @@ body.focus-far .sheet-back:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
    back the two gaps of the break's line; with a mouse their text is then 6 px under the
    buttons, as 17a writes them), a second line of them one link's height under the first,
    the touch areas side by side, never over each other. */
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-body > .sheet-link,
-#sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-slot > .part-link,
 #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
   .sheet-paper
-  .part-slot
-  > .part-move:not(.primary) {
+  .sheet-body
+  > .sheet-link {
   margin-top: -18px;
   margin-bottom: 9px;
 }
 @media (pointer: coarse) {
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-link,
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .sheet-back,
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .osm-edit,
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .part-slot > .part-link,
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-    .sheet-paper
-    .part-slot
-    > .part-move:not(.primary) {
+  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-paper .osm-edit {
     min-height: 44px;
   }
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *) .sheet-head .close {
@@ -917,11 +852,7 @@ body:not(.focus-far)
   }
   #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
     .sheet-paper
-    :is(.sheet-link, .sheet-back, .osm-edit),
-  #sheet:is([data-ui="punk"], [data-ui="punk"] *):is(:root, *)
-    .sheet-paper
-    .part-slot
-    > :is(.part-link, .part-move:not(.primary)) {
+    :is(.sheet-link, .sheet-back, .osm-edit) {
     min-height: 44px;
   }
   /* The handle is 4b's « ↑ » (« ↓ » at full height): an ink square beside the close. */

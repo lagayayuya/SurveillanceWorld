@@ -25,7 +25,7 @@ import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
 import { isPhone } from "../../layout.ts";
 import { ApiError, call, isNetworkError, type Preview } from "../../participate/api.ts";
-import { bearing } from "../../participate/complete.ts";
+import { bearing } from "../../participate/camera.ts";
 import { metresBetween } from "../../participate/onsite.ts";
 import { mapWidth, overMap, placeOnMap } from "../../participate/overlay.ts";
 import { dimAround, paddingFollower, slideMode } from "../../participate/slide.ts";
