@@ -104,7 +104,9 @@ body {
   z-index: 9;
   margin: 0;
   padding: 4px 6px;
-  font: 11px / 1.3 ui-monospace, monospace;
+  font:
+    11px / 1.3 ui-monospace,
+    monospace;
   background: rgba(17, 17, 17, 0.85);
   color: #f2efe6;
   pointer-events: none;
