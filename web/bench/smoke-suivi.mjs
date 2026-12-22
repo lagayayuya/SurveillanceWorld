@@ -293,6 +293,24 @@ try {
     );
     await context.close();
   }
+  {
+    const { context, page } = await open(browsers, "phone", "clair", "rev");
+    await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
+    await page.reload();
+    await page.waitForSelector(hook("suivi.failed"), { timeout: 20000 });
+    const lines = await page.$eval(hook("suivi.failed"), (n) =>
+      Math.round(n.getBoundingClientRect().height),
+    );
+    const retry = await page.$eval(hook("suivi.retry"), (n) =>
+      Math.round(n.getBoundingClientRect().height),
+    );
+    done(
+      "phone: the failed read is two lines, its « réessayer » still 44 px",
+      lines <= 40 && retry >= 44,
+      `${lines} px, retry ${retry} px`,
+    );
+    await context.close();
+  }
 
   // --- who sees what -------------------------------------------------------------------------
   {

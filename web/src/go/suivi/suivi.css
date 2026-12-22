@@ -611,6 +611,11 @@ body.go {
   margin: 12px 48px 0;
   font-size: 13px;
 }
+/* « réessayer » keeps its 44 px without pushing the sentence's lines apart. */
+.go .sv .sv-state .lk {
+  padding-block: 12px;
+  margin-block: -12px;
+}
 /* What a gesture will do, asked where its button was: the sentence, « confirmer »,
    « annuler ». */
 .sv .sv-confirm {
