@@ -694,9 +694,9 @@ class FicheView extends View<Props, State> {
         cmap.forget(id);
         this.onGone?.();
       } else if (status === 410) this.setState({ gone: "removed" });
-      // The tiles' sheet stays; a camera unknown, or an id that is none's (422), says so when
-      // nothing is shown.
-      else if ((status === 404 || status === 422) && !this.state.props)
+      // The tiles' sheet stays; a camera unknown, or an id that is none's (« 5632485885 », its
+      // letter lost: 422, 400 from an older API), says so when nothing is shown.
+      else if ([400, 404, 422].includes(status) && !this.state.props)
         this.setState({ gone: "unknown" });
       else this.setState({ failed: true });
     }
@@ -1234,10 +1234,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     }
   })();
   // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
-  // Not before the map's tiles are in: the API may be the faster of the two.
+  // Not before the map's tiles are in, where it draws cameras: the API may be the faster of the
+  // two. From farther (a link without a place), it holds none: the panel stayed empty meanwhile.
   void api.then(async () => {
     if (!alive || view.state.gone !== "unknown" || view.state.props || wasAddedHere(id)) return;
-    if (!ctx.map.loaded()) await new Promise<void>((done) => ctx.map.once("idle", () => done()));
+    if (ctx.map.getZoom() >= DETAIL_MIN && !ctx.map.loaded())
+      await new Promise<void>((done) => ctx.map.once("idle", () => done()));
     if (!alive || view.state.props) return;
     const held =
       ctx.live?.liveState(id) != null ||
@@ -1246,10 +1248,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         .some((f) => String(f.properties?.id ?? "") === id);
     if (held) return;
     m.unmount();
-    ctx.host.crumbs([
-      { label: t("go.fiche.crumb_map"), onPick: () => void ctx.go({}) },
-      { label: t("go.pages.missing.title") },
-    ]);
     missing = mountMissing(host, ctx, "camera");
   });
   offs.push(

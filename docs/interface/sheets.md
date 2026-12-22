@@ -15,7 +15,9 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **Data.** The sheet opens at once from the map's feature (the tiles', or the living layer's
   `ctx.live.cameraFeature` for a camera the tiles do not draw), then `GET /api/camera` wins
   (`model.ts`: `factsFromTile`, `factsFromApi`). A failing API stays silent; 410 says the
-  camera is gone, 404 with nothing on the map says it is not on the map. A camera out of view
+  camera is gone, 404 with nothing on the map, or
+  an id that is none's (`?cam=5632485885`), is « introuvable » (`pages/missing.ts`; in a panel, the panel's own
+  breadcrumb « carte › introuvable », no legend). A camera out of view
   (« mes caméras », a link without a place) takes the map to it, at the API's position. An add
   taken back: « Ajout annulé », no line, no foot, its field gone. What is not known yet is « … »,
   and keeps its room: the lines do not move when the town, the street or the date come. A press on

@@ -473,27 +473,41 @@ try {
     );
     await context.close();
   }
-  for (const status of [404, 500]) {
-    // A camera the API does not know (404, not on the map) is the « introuvable » screen; an API
-    // failing (500) is not: no such screen.
+  for (const [status, id] of [
+    [404, "n404"],
+    [422, "5632485885"],
+    [400, "5632485885"],
+    [500, "n404"],
+  ]) {
+    // A camera the API does not know (404, not on the map), or an id that is none's (its letter
+    // lost), is the « introuvable » screen; an API failing (500) is not: no such screen.
     const { context, page } = await visit(`${APP}${AT}`);
     await page.route("**/api/camera*", (r) =>
       r.fulfill({ status, contentType: "application/json", body: '{"error":"x"}' }),
     );
-    await page.goto(`${APP}?cam=n404${AT}`);
+    await page.goto(`${APP}?cam=${id}${AT}`);
     await page.waitForSelector(hook("shell.bar"));
     await settle(page, 2500);
     const said = await page.textContent(hook("missing.text")).catch(() => null);
+    // One breadcrumb: the panel's; the page's own stood under it.
+    const crumbs = await page
+      .locator(`${hook("shell.crumbs")}, ${hook("missing")} .crb`)
+      .evaluateAll((es) =>
+        es
+          .filter((e) => e.getBoundingClientRect().height > 0)
+          .map((e) => e.textContent.replace(/\s+/g, "")),
+      );
     check(
-      status === 404
-        ? "an unknown camera (404): the « introuvable » screen in the panel, « Cette caméra n’est pas sur la carte. », no legend"
+      status !== 500
+        ? `${id} (${status}): the « introuvable » screen in the panel, « Cette caméra n’est pas sur la carte. », one breadcrumb, no legend`
         : "an API failing (500): not the « introuvable » screen",
-      status === 404
-        ? said === "Cette caméra n’est pas sur la carte." &&
+      status !== 500
+        ? crumbs.join() === "carte›introuvable" &&
+            said === "Cette caméra n’est pas sur la carte." &&
             !(await page.isVisible(hook("shell.legend"))) &&
             (await page.locator(`${hook("shell.panel")} ${hook("missing")}`).count()) === 1
         : said === null,
-      String(said),
+      `${said} ${crumbs.join(" | ")}`,
     );
     await context.close();
   }
@@ -701,7 +715,7 @@ try {
     await tap(page, `${hook("modifier.choice")}[data-field='mount'][data-answer='first']`);
     check(
       "answered: its points lit",
-      (await page.getAttribute(line("height"), "class")) === "opn got",
+      (await page.getAttribute(`${line("height")} ${hook("fiche.points")}`, "class")) === "pt got",
     );
     await tap(page, pencil("position"));
     await settle(page, 600);
@@ -801,6 +815,9 @@ try {
       // under the name; lowered, its top says whose sheet it is.
       const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
         size: { width: 390, height },
+        camera: {
+          commune: { code: "75109", name: "Paris 9e", town: "75056", town_name: "Paris" },
+        },
       });
       await named(page);
       // The foot is there with the API's answer.

@@ -69,7 +69,17 @@
   overflow-wrap: anywhere;
 }
 
+/* « introuvable » in a panel: the panel's own margins (its breadcrumb's). */
+.go .go-panel .go-pages :is(.hd, .one) {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go .go-panel .go-pages :is(.hd, .one) {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
   .go .go-pages .h1 {
     font-size: 40px;
   }

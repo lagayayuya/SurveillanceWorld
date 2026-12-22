@@ -15,7 +15,7 @@ import tpl from "./missing.html?raw";
 
 export type MissingKind = "page" | "camera" | "commune" | "overseas" | "profil" | "offline";
 
-type Props = { ctx: Ctx; kind: MissingKind };
+type Props = { ctx: Ctx; kind: MissingKind; panel: boolean };
 
 const titleOf = (kind: MissingKind): string =>
   t(kind === "offline" ? "go.pages.missing.offline_title" : "go.pages.missing.title");
@@ -56,7 +56,7 @@ class Missing extends View<Props, State> {
   }
 
   renderVals() {
-    const { ctx, kind } = this.props;
+    const { ctx, kind, panel } = this.props;
     const to =
       (change: Record<string, string | null>): Handler =>
       (e) => {
@@ -71,6 +71,8 @@ class Missing extends View<Props, State> {
         map: t("go.pages.missing.map"),
         retry: t("go.compte.retry"),
       },
+      // A panel has its own, over its body (mountMissing).
+      crumbs: !panel,
       retry: kind === "offline" ? () => void this.retry() : null,
       trying: String(this.state.trying),
       still: this.state.still ? t("go.pages.missing.offline_still") : "",
@@ -87,7 +89,13 @@ export function mountMissing(host: HTMLElement, ctx: Ctx, kind: MissingKind): Mo
   ctx.host.label(titleOf(kind));
   const title = document.title;
   document.title = `${titleOf(kind)} · ${t("app.name")}`;
-  const m = dcMount(host, Missing, { ctx, kind }, tpl);
+  const panel = host.closest("[data-go='shell.panel']") !== null;
+  if (panel)
+    ctx.host.crumbs([
+      { label: t("go.fiche.crumb_map"), onPick: () => void ctx.go({}) },
+      { label: titleOf(kind) },
+    ]);
+  const m = dcMount(host, Missing, { ctx, kind, panel }, tpl);
   host.querySelector<HTMLElement>("[data-go='missing.title']")?.focus({ preventScroll: true });
   return {
     unmount() {

@@ -525,7 +525,8 @@ export class Add {
       };
       return {
         info,
-        liCls: `${open ? "opn" : changed ? "chg" : auto ? "auto" : ""}${changed || auto ? " got" : ""}`,
+        liCls: open ? "opn" : changed ? "chg" : auto ? "auto" : "",
+        ptCls: changed || auto ? "pt got" : "pt",
         icon: ICONS[info],
         iconCls: changed || auto || live !== null ? "g7 ok" : "g7",
         key: `${line} `,
