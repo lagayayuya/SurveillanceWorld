@@ -354,7 +354,7 @@ try {
         layer.x <= 1 &&
         layer.x + layer.width >= vw - 1 &&
         layer.y >= bar.y + bar.height - 1 &&
-        layer.y < bar.y + bar.height + 24 &&
+        layer.y <= bar.y + bar.height + 1 &&
         layer.y + layer.height >= vh - 1,
       JSON.stringify({ layer, bar }),
     );

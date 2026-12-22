@@ -78,6 +78,19 @@ export async function initTheme(design: Ui = "punk"): Promise<void> {
   root.style.removeProperty("--page");
   root.style.removeProperty("color-scheme");
   current = null;
+  paintBrowser();
+}
+
+/** The browser's own band (an iPhone's, behind the hour and the battery) in the page's ground.
+ * Without it Safari keeps the colour of the phone's mode, or of the page before its tokens. */
+function paintBrowser(): void {
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.append(meta);
+  }
+  meta.content = getComputedStyle(document.body).backgroundColor;
 }
 
 let loadFonts: (() => Promise<void>) | null = null;
@@ -100,6 +113,7 @@ function switchTo(choice: ModeChoice): void {
   const from = palette();
   document.documentElement.dataset.mode = next;
   current = null;
+  paintBrowser();
   repaint?.(from);
   window.dispatchEvent(new Event(THEME_EVENT));
 }

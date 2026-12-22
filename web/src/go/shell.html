@@ -1,4 +1,4 @@
-<div class="osd3" role="banner" data-go="shell.bar" data-go-obstacle="">
+<div class="osd3" role="banner" tabindex="-1" data-go="shell.bar" data-go-obstacle="">
 <a class="brand" href="/" aria-label="{{t.home}}" onclick="{{home}}" data-go="shell.home">
 <span class="lgo" aria-hidden="true"><picture><source media="(max-width: 600px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.on48}}"><img src="{{logo.on}}" alt=""></picture><picture><source media="(max-width: 600px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.off48}}"><img class="off" src="{{logo.off}}" alt=""></picture></span>{{name.first}} <b>{{name.last}}</b>
 </a>
@@ -9,7 +9,7 @@
 <sc-if value="{{index}}"><a class="ib lab" href="/registre/" data-go="shell.register"><span>{{t.register}}</span></a></sc-if>
 <button class="ib" id="mode-toggle" type="button" aria-label="{{modeLabel}}" data-mode="{{mode}}" onclick="{{toggleMode}}" data-go="shell.mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 0 0 0 16z" class="fillc"></path></svg></button>
 <button class="ib" type="button" aria-label="{{t.account}}" onclick="{{account}}" data-go="shell.account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c.9-3.9 3.7-6 7-6s6.1 2.1 7 6"></path></svg></button>
-<button class="mn9" type="button" aria-label="{{t.menu}}" aria-expanded="{{menuOpen}}" aria-controls="go-menu" onclick="{{menu}}" data-go="shell.menu"><span aria-hidden="true">⋯</span></button>
+<button class="mn9" type="button" aria-label="{{t.menu}}" aria-expanded="{{menuOpen}}" aria-controls="go-menu" onclick="{{menu}}" data-go="shell.menu"><span aria-hidden="true">⋯</span><sc-if value="{{filtersOn}}"><b aria-hidden="true">{{filtersOn}}</b></sc-if></button>
 </span>
 </div>
 <nav class="feed go-menu" id="go-menu" aria-label="{{t.menuLabel}}" hidden="{{menuClosed}}" data-go="shell.menu-list">

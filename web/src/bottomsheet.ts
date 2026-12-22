@@ -71,7 +71,9 @@ export class BottomSheet {
       56;
     // Over a keyboard: from the visible part's bottom up to its top (or the bar).
     const shown = this.lift ? (window.visualViewport?.offsetTop ?? 0) : 0;
-    const room = vh + shown - this.gap - Math.max(top, shown) - 8;
+    // Up to the shell's bar, its line shared (8 px of map between them read as a stripe).
+    const air = this.topOf ? 0 : 8;
+    const room = vh + shown - this.gap - Math.max(top, shown) - air;
     return isLandscapePhone() ? Math.min(room, Math.round(vh * 0.6)) : room;
   }
 

@@ -249,6 +249,17 @@ try {
       `${JSON.stringify(before)} → ${JSON.stringify(after)}`,
     );
 
+    // An iPhone's band behind the hour takes the page's ground, in the mode chosen (T57).
+    const band = await page.evaluate(() => [
+      document.querySelector("meta[name='theme-color']")?.content,
+      getComputedStyle(document.querySelector("[data-go='shell.bar']")).backgroundColor,
+    ]);
+    check(
+      "the browser's own band has the bar's ground after a change of mode",
+      band[0] === band[1],
+      band.join(" / "),
+    );
+
     // The phone's menu.
     if (device === "phone") {
       await tap(page, hook("shell.menu"));
@@ -295,6 +306,64 @@ try {
       open.route === "filtres" && /[?&]filtres(&|$)/.test(open.search) && drawn,
       JSON.stringify(open),
     );
+    // The bar's button filled, no « + ajouter » beside the panel's own action; on a phone the
+    // sheet touches the bar.
+    const look = await page.evaluate(() => {
+      const box = (h) => document.querySelector(`[data-go='${h}']`).getBoundingClientRect();
+      const button = getComputedStyle(document.querySelector("[data-go='shell.filters']"));
+      return {
+        filled: button.backgroundColor === button.borderTopColor || button.backgroundColor,
+        action: getComputedStyle(document.documentElement).getPropertyValue("--action").trim(),
+        add: Boolean(document.getElementById("fab-add")?.checkVisibility()),
+        gap: Math.round(box("shell.panel").top - box("shell.bar").bottom),
+      };
+    });
+    check(
+      device === "phone"
+        ? "the filters' sheet touches the bar"
+        : "the bar's « filtres » filled while its panel is open, no « + ajouter »",
+      device === "phone"
+        ? Math.abs(look.gap) <= 1
+        : look.filled !== "rgba(0, 0, 0, 0)" && !look.add,
+      JSON.stringify(look),
+    );
+    // A choice made, the panel closed: its number on the bar, or on « ⋯ » and in its menu.
+    await tap(page, `${hook("filters.who")}[data-id='pub']`);
+    await page.goBack();
+    await settle(page, 700);
+    const told = async () =>
+      page.evaluate(() => {
+        const text = (h) =>
+          document.querySelector(`[data-go='${h}']`)?.textContent.trim().toLowerCase();
+        return {
+          bar: text("shell.filters"),
+          dots: text("shell.menu"),
+          menu: text("shell.menu.filters"),
+          kept: window.location.search,
+        };
+      });
+    const said = await told();
+    await page.reload();
+    await page.waitForSelector(hook("shell.bar"));
+    await settle(page, 700);
+    const again = await told();
+    check(
+      "an active filter said with its panel closed, after a reload too",
+      [said, again].every(
+        (x) =>
+          /[?&]qui=pub(&|$)/.test(x.kept) &&
+          (device === "phone"
+            ? /1$/.test(x.dots) && x.menu === "filtres · 1"
+            : x.bar === "filtres · 1"),
+      ),
+      JSON.stringify({ said, again }),
+    );
+    if (device === "phone") {
+      await tap(page, hook("shell.menu"));
+      await tap(page, hook("shell.menu.filters"));
+    } else await tap(page, hook("shell.filters"));
+    await settle(page, 700);
+    await tap(page, hook("filters.clear"));
     await page.goBack();
     await settle(page, 700);
     const back = { route: await current(page), search: await search(page) };

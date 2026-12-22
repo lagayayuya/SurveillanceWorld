@@ -121,7 +121,9 @@ class ShellView extends View<Props, State> {
         lost: t("go.shell.map_lost"),
         reload: t("go.shell.map_reload"),
         account: t("go.shell.account"),
-        menu: t("go.shell.menu"),
+        menu: d.filtersCount
+          ? t("go.shell.menu_filtered", { n: d.filtersCount })
+          : t("go.shell.menu"),
         menuLabel: t("go.shell.menu_label"),
         register: t("go.shell.register"),
         controls: t("go.shell.controls"),
@@ -141,10 +143,13 @@ class ShellView extends View<Props, State> {
       filtersOpen: d.filtersOpen,
       menuOpen: this.state.menuOpen,
       menuClosed: !this.state.menuOpen,
+      filtersOn: d.filtersCount || null,
       menuItems: [
         { text: t("go.shell.menu.search"), hook: "shell.menu.search", pick: closeMenu(a.search) },
         {
-          text: t("go.shell.menu.filters"),
+          text: d.filtersCount
+            ? t("go.shell.filters_n", { n: d.filtersCount })
+            : t("go.shell.menu.filters"),
           hook: "shell.menu.filters",
           pick: closeMenu(a.filters),
         },
@@ -429,13 +434,10 @@ export class Shell {
       was.opener instanceof HTMLElement && was.opener.isConnected && was.opener !== document.body
         ? was.opener
         : null;
-    // Opened by no control (a first visit's welcome, a link): the keyboard lands on the bar,
-    // not on the page's body.
-    const first =
-      kind === "modal" || kind === "page"
-        ? this.part("shell.bar").querySelector<HTMLElement>(FOCUSABLE)
-        : null;
-    (back ?? first)?.focus({ preventScroll: true });
+    // Opened by no control (a first visit's welcome, a link): the keyboard lands on the bar
+    // itself, before its first link, not on the page's body.
+    const bar = kind === "modal" || kind === "page" ? this.part("shell.bar") : null;
+    (back ?? bar)?.focus({ preventScroll: true });
   }
 
   /** What the open panel hides of the map (main.ts freePadding): its width at the right on a

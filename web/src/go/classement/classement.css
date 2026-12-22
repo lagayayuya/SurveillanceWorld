@@ -6,10 +6,6 @@
    that the same rules win as on the boards */
 /* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
 
-/* The veil starts under the bar, as over the account's dialogs. */
-:where(.go)[data-host~="modal"][data-route="classement"] > .go-dim {
-  top: var(--go-bar-h);
-}
 :where(.go) .go-classement {
   position: absolute;
   inset: var(--go-bar-h, 40px) 0 0;

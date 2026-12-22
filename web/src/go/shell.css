@@ -33,6 +33,10 @@
   pointer-events: none;
 }
 
+/* The keyboard's landing place once a dialog has closed (shell.ts release): no control, no ring. */
+.go-shell .osd3:focus {
+  outline: none;
+}
 /* The top bar's brand and buttons (G-Fiche) */
 .go-shell .brand {
   display: flex;
@@ -114,6 +118,18 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 /* « ⋯ » on a phone only (the boards' desktop bar has none). */
 .go-shell .mn9 {
   display: none;
+}
+/* The filters' choices, on the one button a phone's closed panel leaves (the bar's « filtres · n »
+   is a wide screen's). */
+.go-shell .mn9 b {
+  position: absolute;
+  top: 5px;
+  right: 1px;
+  min-width: 16px;
+  padding: 0 3px;
+  background: var(--action);
+  color: var(--on-action);
+  font: 400 15px / 16px var(--font-display);
 }
 
 /* The phone's menu (« ⋯ »): no board draws it open; the kit's frame (.feed, its corners) and
@@ -499,11 +515,13 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   overscroll-behavior: contain;
   background: var(--bg);
 }
+/* The veil is drawn from under the bar (the boards' .o3dim), and takes a tap on the bar too: the
+   dialog closes. */
 .go-shell .go-dim {
   position: absolute;
   inset: 0;
   z-index: 80;
-  background: var(--backdrop-dim);
+  background: linear-gradient(var(--backdrop-dim) 0 0) 0 var(--go-bar-h) no-repeat;
 }
 .go-shell .go-modal {
   position: absolute;
@@ -539,6 +557,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     bottom: var(--legacy-sheet-h, 0px);
   }
   .go-shell.go .mn9 {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;

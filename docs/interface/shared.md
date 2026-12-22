@@ -16,7 +16,8 @@ page is its zone's file (README).
 - **Light or dark**: following the phone on a first visit, then the mode button's choice,
   kept on the device (`lacarte.mode`) and written in the link as `?mode=clair|sombre|auto`
   (`theme.ts` modeChoice). A change of the phone's mode repaints the open map in place
-  (`main.ts` restyle).
+  (`main.ts` restyle). The browser's own band (an iPhone's, behind the hour) takes the page's
+  ground in the mode shown (`theme-color`, theme.ts paintBrowser).
 - **The product's name** is « Surveillance World » (`app.name`). It is written at build time
   from `fr.json` into `index.html` by `web/vite.config.ts`'s head-strings plugin (`%t:key%`;
   an unknown key stops the build): the title, the description, the Open Graph tags
@@ -99,13 +100,18 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `.map-vignette`, and `.mlost` (`shell.map-lost`): some of the map's tiles do not come, asked
   for again by themselves and with « réessayer » (`tilewatch.ts`). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
   `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
-  rest inert), `modal` (`.o3dim`, focus kept inside and given back, the rest inert); Escape
-  and ✕ close the top one.
+  rest inert), `modal` (`.o3dim`, its veil starting under the bar, which stays as lit as on the
+  boards; focus kept inside and given back, the rest inert); Escape
+  and ✕ close the top one. Closed with no control to give the focus back to (the first visit's
+  welcome, a link), it goes to the bar itself, without a ring. The bar's « filtres · n » and, on a
+  phone, the number on « ⋯ » and in its menu say the active filters; « filtres » and « chercher »
+  are filled while their screen is open. « me localiser » refused: the button says « position
+  refusée », and a box in `.mlost`'s frame why and what to do (`locate.ts` explain).
 - **The router** (`go/router.ts`): query parameters only, each screen one step of the history
   (`history.state.go.depth`); Back closes it, ✕ steps back when the screen was opened in the
   page, otherwise replaces the address by its parent's; a deep link mounts its screen at
   start. A screen's parameters are cleared when another screen opens; every other
-  parameter (`est`, `f`, `op`, `mode`…) stays. While the register holds the address (`url.ts`
+  parameter (`est`, `qui`, `forme`, `f`, `op`, `mode`…) stays. While the register holds the address (`url.ts`
   aside) the router writes the map's aside; a `/registre` path is the register's.
 - **The registry** (`go/views.ts` ROUTES, read it for the list): one route per line, in
   precedence order, each loading its module lazily and naming its host. The screens by
@@ -131,6 +137,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 | Surveillance Go: the phone's « ⋯ » menu (no board draws it open) | the kit's frame (`.feed`, its corners) under the bar at the right, one `.bk` per line: chercher, filtres, mon compte, le projet, thème, pages légales | the boards draw the button, not its menu: the kit's vocabulary rather than a new component (CLAUDE.md, redesign) |
 | Surveillance Go: the credit hidden on a phone (G-Commune-tel, .tel9 .attr) | one line at the bottom, or on the sheet: « © les contributeurs d’OpenStreetMap, ODbL » and an « i » that says the day, IGN, Protomaps and « pages légales » | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-12-18) |
 | Surveillance Go, a phone: the legend box hidden, its content nowhere | a « légende [+] » button at the right over the credit, which unfolds the same box (its Standard / Prudent switch with it); the same button on a wide screen when the panel leaves less than 720 px to the map | without it no phone says what the greens, the hatching, « identifie » mean, nor lets the estimate be chosen; [+] / [−] are V-Projet's |
+| No board for a refused position (the button's words alone, for four seconds) | why and what to do, in the same frame, until closed | « position indisponible » said neither who refused nor how to change it |
 | No board for a map that does not come (it stayed white without a word) | one sentence and « réessayer » in the legend's frame (`.feed`, its corners, a `.bk`), under the bar | a failure is said, with a way on; the kit's vocabulary |
 | Surveillance Go, the map's credit on one line, cut by the panel (G-Commune, 1440 px) | one line, never cut: where it does not fit, the sources, then the day, then the legal link go behind the « i » | the notices must be readable (ODbL, Licence Ouverte), and two or three lines cover the map |
 | Surveillance Go, the credit's « pages légales → » by its colour alone (.attr a) | underlined | a link in a line of text told by more than its colour (WCAG 1.4.1), as the history's |
