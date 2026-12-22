@@ -174,7 +174,7 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
   if (!panel) return { unmount() {} };
   ctx.host.crumbs(
     [
-      { label: t("go.filtres.crumb_map"), onPick: () => void ctx.close() },
+      { label: t("go.filtres.crumb_map"), onPick: () => void ctx.go({}) },
       { label: t("go.filtres.crumb") },
     ],
     false,

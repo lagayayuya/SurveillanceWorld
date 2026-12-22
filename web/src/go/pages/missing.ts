@@ -13,7 +13,7 @@ import type { Ctx, Mounted } from "../views.ts";
 import "./pages.css";
 import tpl from "./missing.html?raw";
 
-export type MissingKind = "page" | "camera" | "commune" | "profil" | "offline";
+export type MissingKind = "page" | "camera" | "commune" | "overseas" | "profil" | "offline";
 
 type Props = { ctx: Ctx; kind: MissingKind };
 

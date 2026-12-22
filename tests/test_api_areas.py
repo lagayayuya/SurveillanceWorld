@@ -216,7 +216,8 @@ def signs(pg_dsn, who, on=True):
 def test_an_area_s_cameras_their_shape_and_counts(client):
     body = cams(client, insee="98001")
     n = len(client.by["98001"])
-    assert set(body) == {"area", "total", "counts", "kind", "sort", "matched", "page",
+    assert body["units"] == {"98001": n}
+    assert set(body) == {"area", "total", "counts", "units", "kind", "sort", "matched", "page",
                          "per_page", "rows", "todo"}  # fmt: skip
     assert body["area"] == {"insee": "98001", "dep": None, "units": ["98001"]}
     assert body["total"] == body["matched"] == n and sum(body["counts"].values()) == n
@@ -259,6 +260,24 @@ def test_a_city_folds_its_arrondissements_a_departement_its_communes(client):
     assert dep["area"] == {"insee": None, "dep": "98", "units": ["98001", "98002"]}
     assert dep["total"] == len(client.by["98001"])
     assert cams(client, insee="98002")["total"] == 0  # a commune without camera
+
+
+def test_one_count_per_area_wherever_it_is_read(client, build_id, pg_dsn):
+    """An add, a removal and a hidden camera change the commune's panel, its row in its
+    département's list, its city's and the search alike (Paris was 5,653 by the build in one
+    panel and 5,655 by the contributions in another)."""
+    unit = client.by["99101"]
+    add(client, build_id, unit[5], pg_dsn)
+    ana = sessions.account_id("ana", pg_dsn)
+    legacy(pg_dsn, unit[3], ana, answer="not_found", status="published", published=True)
+    hide(pg_dsn, unit[4])
+    one, two = cams(client, insee="99101")["total"], cams(client, insee="99102")["total"]
+    assert one + two == len(unit) + len(client.by["99102"]) + 1 - 2
+    for body in (cams(client, insee="99100"), cams(client, dep="99")):
+        assert body["total"] == one + two
+        assert body["units"] == {"99101": one, "99102": two}
+    rows = {r["insee"]: r["cameras"] for r in search(client, "ville")["communes"]["rows"]}
+    assert rows == {"99100": one + two, "99101": one, "99102": two}
 
 
 @pytest.mark.parametrize(("params", "status"), [
@@ -520,7 +539,7 @@ def test_search_communes_accents_case_prefix_first(client):
         "dep": "99",
         "dep_name": None,
         "population": None,
-        "cameras": None,
+        "cameras": len(client.by["99101"]) + len(client.by["99102"]),
         "parent": None,
         "match": [0, 5],
     }

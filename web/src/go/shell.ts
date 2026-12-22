@@ -210,6 +210,9 @@ export class Shell {
   private panelFoot: HTMLElement;
   private crumbsNav: HTMLElement;
   private open = new Map<HostKind, { host: Host; opener: Element | null }>();
+  /** The screen just gone held the keyboard: the next one takes it (main.ts clears it when none
+   * follows). */
+  carry = false;
   /** ✕, Escape and a click on a modal's backdrop: what the route open in that host does. */
   onDismiss: (kind: HostKind) => void = () => {};
 
@@ -228,6 +231,7 @@ export class Shell {
       () => root.isConnected,
     );
     this.panel = this.part("shell.panel");
+    this.panel.tabIndex = -1;
     this.crumbsNav = el("nav", "crumbs2", {
       "aria-label": t("go.shell.crumbs"),
       "data-go": "shell.crumbs",
@@ -342,6 +346,10 @@ export class Shell {
       this.root.dataset.panel = "";
       this.sheet.open(isPhone() ? "half" : "full");
       target = this.panelBody;
+      // A link followed inside a screen: its row is gone, the keyboard goes on in the panel it
+      // opened, not at the top of the page (2026-12-22).
+      if (this.carry) this.panel.focus({ preventScroll: true });
+      this.carry = false;
     } else if (kind === "legacy") {
       target = document.createElement("div");
     } else {
@@ -384,6 +392,7 @@ export class Shell {
     const was = this.open.get(kind);
     // The place taken over since by another screen (two opened in a row) stays open.
     if (was?.host !== host) return;
+    this.carry = (kind === "panel" ? this.panel : el).contains(document.activeElement);
     this.open.delete(kind);
     this.root.dataset.host = [...this.open.keys()].join(" ");
     if (kind === "panel") {

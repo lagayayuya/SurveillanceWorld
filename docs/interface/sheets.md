@@ -82,7 +82,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 
 - The head: the gauge (ten arcs, the share of the area's lines surveyed in the places file),
   the coat of arms (`data.ts blason`, an empty shield without one), « N caméras répertoriées »
-  (the API's live count once in, the build's before), the name, three figures. A commune:
+  (the API's live count once in, the build's before; its communes' in a département's list, and the
+  search's, the same one, `model.ts liveRows`: one number per territory), the name, three figures. A commune:
   « pour 1 000 hab. », « N % des rues filmées » (Y, the tile's `hi`: streets within reach of at least one camera, rounded down, whatever the
   estimate; DECISIONS 2026-10-06)
 , its rank in its intercommunality
@@ -105,6 +106,14 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 - The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›
   commune › an arrondissement by its number; Paris once. A commune without a camera has no rank
   (« non classée »). The outline waits for the map's layers when the panel is there first.
+- What is not there is said by why: « … » and « chargement… » while the answer is on its way;
+  « inconnu » for a figure nobody has; an answer that did not come, once, « Pas de réponse : le
+  réseau manque, ou le site est occupé. » with « réessayer » (`area.failed`), asked again by itself
+  when the network or the tab comes back. A code the map has not: « introuvable »; overseas: « La
+  carte couvre la France métropolitaine… » (`missing.ts`).
+- The keyboard: the tabs by ← → Home End, one Tab stop; a link followed in the panel leaves the
+  focus in the panel it opens (`shell.ts carry`). « carte » in the breadcrumb is the map, not the
+  screen before.
 - With the index, the register's « Combien en manque-t-il ? » and its doors close the
   caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).
 
@@ -119,7 +128,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | History entries by day | the day for the site's changes, the month for an OpenStreetMap import | the import keeps the month only (/api/area/history) |
 | Seven shape tiles | « toutes » and the seven drawn shapes, « sonnette » only when the area has one | real data: doorbells exist; an empty tile would be a dead button |
 | Département legend « caméras relevées pour 1 000 habitants » with its own classes | the map's « rues filmées » classes, its hint kept | the map colours areas by streets filmed (tiles' `hi`); per-1 000 classes are in no tile |
-| One count for the header, the tab and the figures | the header and the tab the API's live count; per 1 000 and the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
+| One count for the header, the tab and the figures | the header, the tab, the lists and « pour 1 000 hab. » the API's live count; the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
+| « non lu » for any missing figure (the rules, 7) | « … », « inconnu », or one sentence and « réessayer » | read by whom, and is it coming? The same two words said a wait, a failure and a figure that does not exist |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |

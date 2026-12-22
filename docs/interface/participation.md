@@ -294,7 +294,8 @@ effective state (`lacarte.api.state`, computed in bulk): name, kind and « relev
 a time of day, nor an author who does not sign.
 
 - `GET /api/area/cameras?insee=|dep=&kind=&sort=recent|rare|empty&page=`: `area`
-  {insee, dep, units}, `total` and `counts` by kind (the whole area), `kind`, `sort`,
+  {insee, dep, units}, `total` and `counts` by kind (the whole area), `units` {code: its
+  cameras} (a city's arrondissements, a département's communes), `kind`, `sort`,
   `matched` (the rows `kind` keeps), `page` (0-based), `per_page` 8, `rows` {camera, name,
   kind, surveyed {n, of}, street, position [lon, lat], day (the day of the latest published
   change, by a non-test account; null when none), rarity {step, multiplier_pct} | null,
@@ -324,9 +325,9 @@ a time of day, nor an author who does not sign.
   `cameras`, `places`, each {total, rows}; q folded (case, accents, punctuation as spaces),
   under 2 characters nothing. Rows: the name starts with q, then a word of it does, then q
   is inside; `match` [start, end) in the original name. Communes: every unit and city of
-  the tables {insee, name, dep, dep_name, population, cameras, parent} — `dep_name`,
-  `population` and `cameras` null (`jeu/places/` is the site's, not the API release's; the
-  browser reads them there). Cameras: by their name now (a drawn name, a published rename,
+  the tables {insee, name, dep, dep_name, population, cameras, parent} — `cameras` as
+  /api/area/cameras counts them, `dep_name` and `population` null (`jeu/places/` is the site's,
+  not the API release's; the browser reads them there). Cameras: by their name now (a drawn name, a published rename,
   an add's), {camera, name, kind, street, insee, commune, position}; a renamed camera by
   its new name only; not by its street. Places: a commune's street from the build
   (`cameras.street`), {name, insee, commune, position (its cameras' centroid), cameras,

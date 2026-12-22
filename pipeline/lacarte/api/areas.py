@@ -170,9 +170,11 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
     last = dict(conn.execute(LAST_CHANGE_SQL, (ids, list(CHANGE_KINDS))).fetchall())
     seen = {r[0] for r in conn.execute(ON_SITE_SQL, (ids, list(ACCEPTED)))}
     counts: dict[str, int] = {}
+    units: dict[str, int] = {}
     rows, todo = [], []
     for cam in ids:
         st = states[cam]
+        units[where[cam]] = units.get(where[cam], 0) + 1
         counts[st["kind"]] = counts.get(st["kind"], 0) + 1
         step = game.step_of(tabs, st, where[cam])
         base = {
@@ -208,6 +210,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         "area": area.answer(),
         "total": len(ids),
         "counts": {k: counts[k] for k in order if counts.get(k)},
+        "units": {u: units.get(u, 0) for u in area.units},
         "kind": kind, "sort": sort, "matched": len(rows),
         "page": page, "per_page": PER_PAGE, "rows": page_rows,
         "todo": {"total": len(todo), "rows": [t[1] for t in todo[:TODO_ROWS]]},
@@ -523,6 +526,16 @@ UNION SELECT camera_id FROM hidden_cameras
 """
 
 
+def standing(conn, tabs, units, states: dict[str, dict], gone: set[str]) -> int:
+    """How many cameras stand in these units now, as cameras_answer counts them, without
+    reading every camera's state: the build's less the hidden and removed ones (`gone`), the
+    published adds (`states`: the touched cameras') of these units."""
+    communes = tabs.index.get("communes", {})
+    build = {cam for u in units for cam in communes.get(u, ())}
+    adds = area_cameras(conn, tabs, units).keys() - build
+    return len(build - gone) + sum(1 for cam in adds if cam in states)
+
+
 def ranked(cands: list[tuple], limit: int) -> list[tuple]:
     cands.sort(key=lambda c: c[0])
     return cands[:limit]
@@ -536,6 +549,11 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
         return out
     tabs = idx.tabs
     parents = tabs.tables.get("parents", {})
+    # The cameras the contributions touched, their state now; those gone.
+    touched = {r[0] for r in conn.execute(TOUCHED_SQL)}
+    states = {c: st for c, st in state.effective_many(conn, sorted(touched)).items()
+              if not st["removed"]}  # fmt: skip
+    gone = touched - set(states)
     # Communes.
     hits = []
     for code, f in idx.communes:
@@ -545,13 +563,12 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
     hits.sort(key=lambda h: h[0])
     out["communes"] = {"total": len(hits), "rows": [{
         "insee": code, "name": f.text, "dep": scoring.departement(code), "dep_name": None,
-        "population": None, "cameras": None, "parent": parents.get(code),
+        "population": None,
+        "cameras": standing(conn, tabs, idx.children.get(code, [code]), states, gone),
+        "parent": parents.get(code),
         "match": f.span(start, len(fq)),
     } for _, code, f, start in hits[:limit]]}  # fmt: skip
-    # Cameras: the build's drawn names, less the touched ones, and the touched ones' state.
-    touched = {r[0] for r in conn.execute(TOUCHED_SQL)}
-    states = {c: st for c, st in state.effective_many(conn, sorted(touched)).items()
-              if not st["removed"]}  # fmt: skip
+    # Cameras: the build's drawn names, less the touched ones, and the touched ones' own.
     total, cands = 0, []
     for f, ids in idx.names:
         if fq not in f.folded:
@@ -581,7 +598,6 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
                      "match": f.span(start, len(fq))})  # fmt: skip
     out["cameras"] = {"total": total, "rows": rows}
     # Places: a commune's street, its build cameras less the hidden and removed ones.
-    gone = touched - set(states)
     hits = []
     for f, code, ids in idx.places:
         if fq not in f.folded:

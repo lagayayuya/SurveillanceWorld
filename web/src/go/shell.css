@@ -386,6 +386,10 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
 .go-shell .go-panel > .ph2 {
   min-height: 40px;
 }
+/* Focused by the screens' change alone (shell.ts carry), never by Tab. */
+.go-shell .go-panel:focus {
+  outline: none;
+}
 .go-shell .go-panel > .go-grab {
   display: none;
 }

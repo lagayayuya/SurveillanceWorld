@@ -17,6 +17,7 @@ import {
   int,
   kindTiles,
   lit,
+  liveRows,
   marks,
   owners,
   readOps,
@@ -47,6 +48,28 @@ test("the gauge lights the surveyed share of the lines, rounded, none without a 
   assert.equal(gaugeOn(5, 0), 0);
   assert.equal(gaugeOn(null, 60), 0);
   assert.equal(gaugeOn(70, 60), 10);
+});
+
+test("the rows carry the API's counts, a city its arrondissements' sum, and the figure that follows", () => {
+  const c = (cameras: number, population: number | null, per_1000: number | null) => ({
+    cameras,
+    population,
+    per_1000,
+  });
+  const list: [string, ReturnType<typeof c>][] = [
+    ["69123", c(3, 1000, 3)],
+    ["69256", c(5, null, null)],
+    ["69000", c(7, 1000, 7)],
+  ];
+  assert.deepEqual(
+    liveRows(list, { "69381": 2, "69382": 3, "69256": 6 }).map(([k, x]) => [k, x.cameras, x.per_1000]),
+    [
+      ["69123", 5, 5],
+      ["69256", 6, null],
+      ["69000", 7, 7],
+    ],
+  );
+  assert.equal(liveRows(list, undefined), list);
 });
 
 test("a département's rows: its communes; Paris, one city, its arrondissements", () => {

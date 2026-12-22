@@ -10,7 +10,7 @@ import { SITE_INDEX } from "../../index-flag.ts";
 import { CITY_FADE } from "../../layers.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
-import { mount as mountDc, View } from "../dc.ts";
+import { type DcEvent, mount as mountDc, View } from "../dc.ts";
 import { streetLevels } from "../filtres/legende.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
@@ -49,8 +49,10 @@ import {
   int,
   kindTiles,
   lit,
+  liveRows,
   marks,
   owners,
+  ratio,
   readOps,
   STEPS,
   shortDay,
@@ -75,6 +77,8 @@ type Todo = Omit<Row, "day" | "rarity"> & { task: "still_there" | "complete"; po
 export type AreaCameras = {
   total: number;
   counts: Record<string, number>;
+  /** Its units' own counts: a city's arrondissements, a département's communes. */
+  units?: Record<string, number>;
   kind: string | null;
   sort: string;
   matched: number;
@@ -116,6 +120,8 @@ type State = {
   tab: "main" | "history";
   places: PlacesFile | null | undefined;
   tile: AreaTile | null;
+  /** The tile had its time to come. */
+  tileLate: boolean;
   blason: string | null;
   cams: AreaCameras | null | undefined;
   extra: AreaCameras["rows"];
@@ -129,7 +135,10 @@ type State = {
   est: number;
 };
 
-const unread = () => t("go.commune.unread");
+/** What a figure says when it is not there: « … » while its answer is on its way, « inconnu » when
+ * nobody has it. A read that failed is said once, with « réessayer » (area.failed): fourteen
+ * « non lu » in a row said neither which it was nor what to do (2026-12-22). */
+const blank = (waits: boolean) => (waits ? "…" : t("go.commune.no_data"));
 
 class AreaView extends View<Props, State> {
   constructor(props: Props) {
@@ -138,6 +147,7 @@ class AreaView extends View<Props, State> {
       tab: "main",
       places: undefined,
       tile: null,
+      tileLate: false,
       blason: null,
       cams: undefined,
       extra: [],
@@ -177,7 +187,9 @@ class AreaView extends View<Props, State> {
   /** The département's rows: its communes, a city's arrondissements left out (their city stands
    * for them); a département that is one city (Paris), its arrondissements. */
   rows(): { list: [string, PlaceCommune][]; arrondissements: boolean } {
-    return this.state.places ? areaRows(this.state.places) : { list: [], arrondissements: false };
+    if (!this.state.places) return { list: [], arrondissements: false };
+    const { list, arrondissements } = areaRows(this.state.places);
+    return { list: liveRows(list, this.state.cams?.units), arrondissements };
   }
 
   renderVals() {
@@ -187,6 +199,8 @@ class AreaView extends View<Props, State> {
     const units = this.rows();
     const unitWord = units.arrondissements ? "arrondissements" : "communes";
     const count = s.cams ? s.cams.total : (own?.cameras ?? null);
+    const noFile = () => blank(s.places === undefined);
+    const noCount = () => blank(s.places === undefined || s.cams === undefined);
     const on = gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
     const share = streetShare(s.tile);
     const hrefOf = (change: Record<string, string | null>) => ctx.href(change);
@@ -199,7 +213,7 @@ class AreaView extends View<Props, State> {
     const figure = (v: string, words: string, sup = "", rest = "") => ({ v, sup, rest, words });
     // No camera, no rank: every commune without one shared the place after the last that has
     // (« 0 caméra », « 1er / 15 » where no commune has any).
-    const none = own?.cameras === 0;
+    const none = count === 0;
     const rank = (r: number | null | undefined, of: number | null | undefined) =>
       none
         ? figure(t("go.commune.unranked"), "")
@@ -210,21 +224,19 @@ class AreaView extends View<Props, State> {
               t(r === 1 ? "go.commune.rank_sup_first" : "go.commune.rank_sup"),
               ` / ${of}`,
             )
-          : figure(unread(), "");
-    const per1000 = figure(
-      own?.per_1000 === null || own?.per_1000 === undefined ? unread() : dec1(own.per_1000),
-      t("go.commune.per_1000"),
-    );
+          : figure(noFile(), "");
+    const each = ratio(count, own);
+    const per1000 = figure(each === null ? noFile() : dec1(each), t("go.commune.per_1000"));
     let fig2: ReturnType<typeof figure>;
     let fig3: ReturnType<typeof figure>;
     if (dep) {
       const d = s.places?.departement;
       fig2 = { ...rank(d?.rank, d?.of), words: t("go.departement.rank_of") };
       const n = s.places ? units.list.length : null;
-      fig3 = figure(n === null ? unread() : int(n), t(`go.departement.${unitWord}`));
+      fig3 = figure(n === null ? noFile() : int(n), t(`go.departement.${unitWord}`));
     } else {
       fig2 = figure(
-        share === null ? unread() : t("go.commune.share_value", { n: share }),
+        share === null ? blank(!s.tile && !s.tileLate) : t("go.commune.share_value", { n: share }),
         t("go.commune.share"),
       );
       // An arrondissement ranks among its city's, a commune in its intercommunality.
@@ -236,12 +248,15 @@ class AreaView extends View<Props, State> {
             words: e?.kind ? t(`go.commune.epci.${e.kind}`) : t("go.commune.epci.none"),
           };
     }
+    // Nobody has the count: the words say so, without a figure before them.
+    const waits = s.places === undefined || s.cams === undefined;
+    const knows = count !== null || waits;
     const tabCount = dep
       ? s.places
         ? int(units.list.length)
-        : unread()
+        : noFile()
       : count === null
-        ? unread()
+        ? noCount()
         : int(count);
     const ids = {
       tab1: `go-area-tab-1-${code}`,
@@ -251,7 +266,7 @@ class AreaView extends View<Props, State> {
     return {
       hook: dep ? "departement" : "commune",
       t: {
-        listed: t("go.commune.listed"),
+        listed: t(knows ? "go.commune.listed" : "go.commune.listed_no_data"),
         tabs: t(dep ? "go.departement.tabs" : "go.commune.tabs"),
         tabMain: t(dep ? `go.departement.${unitWord}` : "go.commune.tab_cameras"),
         tabHistory: t("go.commune.tab_history"),
@@ -265,13 +280,18 @@ class AreaView extends View<Props, State> {
         sortLabel: t("go.commune.sort_label"),
         mostSurveyed: t(`go.departement.most_${unitWord}`),
         allHistory: t("go.commune.history.all"),
+        failed: t("go.commune.failed"),
+        retry: t("go.commune.retry"),
       },
+      failed: this.failed(),
+      retry: () => this.retry(),
       ids,
       tabId: s.tab === "main" ? ids.tab1 : ids.tab2,
       arc: ARC.map((d, i) => ({ d, cls: i < on ? "on" : "" })),
-      gaugeLabel: t("go.commune.gauge", { n: count === null ? unread() : int(count) }),
+      gaugeLabel: t("go.commune.gauge", { n: count === null ? noCount() : int(count) }),
       blason: blasonVals(s.blason, dep ? 57 : 65, dep ? 71 : 82),
-      count: count === null ? unread() : int(count),
+      count: count !== null ? int(count) : waits ? blank(true) : "",
+      tabCounted: dep ? s.places !== null : knows,
       name: this.name(),
       fig1: per1000,
       fig2,
@@ -282,9 +302,14 @@ class AreaView extends View<Props, State> {
       historyCls: s.tab === "history" ? "on" : "",
       pickMain: () => this.pick("main"),
       pickHistory: () => this.pick("history"),
+      mainTab: s.tab === "main" ? "0" : "-1",
+      historyTab: s.tab === "history" ? "0" : "-1",
+      tabKey: (e: DcEvent) => this.tabKey(e, ids),
       tabCount,
       showCommune: !dep && s.tab === "main",
+      showCams: s.cams !== null,
       showDep: dep && s.tab === "main",
+      showList: s.places !== null,
       showHistory: s.tab === "history",
       registre: SITE_INDEX && s.tab === "main",
       ...(dep ? this.depVals() : this.communeVals(openCamera, hrefOf)),
@@ -298,6 +323,7 @@ class AreaView extends View<Props, State> {
   ) {
     const s = this.state;
     const cams = s.cams;
+    const noCams = () => blank(cams === undefined);
     const todoRows = cams?.todo.rows ?? [];
     const parts = owners(s.tile);
     const total = parts.reduce((a, p) => a + p.n, 0);
@@ -312,15 +338,10 @@ class AreaView extends View<Props, State> {
         : t(n === 1 ? `go.commune.kind.${k}` : `go.commune.kinds.${k}`);
     return {
       todo: {
-        total: cams ? int(cams.todo.total) : unread(),
+        total: cams ? int(cams.todo.total) : noCams(),
         some: todoRows.length > 0,
         none: todoRows.length === 0,
-        empty:
-          cams === undefined
-            ? t("go.commune.loading")
-            : cams
-              ? t("go.commune.todo_none")
-              : unread(),
+        empty: t(cams ? "go.commune.todo_none" : "go.commune.loading"),
         rows: todoRows.map((r) => ({
           kind: r.kind,
           kindWord: t(`go.commune.kind_cap.${r.kind}`),
@@ -336,7 +357,7 @@ class AreaView extends View<Props, State> {
           ? t("go.commune.who_label", {
               list: shown.map((p) => t(`go.commune.who_aria.${p.key}`, { n: int(p.n) })).join(", "),
             })
-          : unread(),
+          : blank(!s.tileLate),
         bar:
           total > 0
             ? shown.map((p) => ({
@@ -348,7 +369,7 @@ class AreaView extends View<Props, State> {
         parts: parts.map((p) => ({
           sq: `sq ${p.cls}`,
           words: t(`go.commune.owner.${p.key}`),
-          n: s.tile ? int(p.n) : unread(),
+          n: s.tile ? int(p.n) : blank(!s.tileLate),
         })),
       },
       ops: {
@@ -373,7 +394,7 @@ class AreaView extends View<Props, State> {
       },
       kinds: kinds.map((k) => ({
         kind: k.kind,
-        n: cams ? int(k.n) : unread(),
+        n: cams ? int(k.n) : noCams(),
         on: k.on,
         cls: [k.kind === null ? "all" : "", k.on ? "on" : ""].filter(Boolean).join(" "),
         words: k.kind === null ? t("go.commune.kind.all") : t(`go.commune.kind.${k.kind}`),
@@ -382,21 +403,16 @@ class AreaView extends View<Props, State> {
       sorts: SORTS.map((v) => ({ value: v, words: t(`go.commune.sort.${v}`), on: s.sort === v })),
       pickSort: (e: { value: string }) => this.setSort(e.value as State["sort"]),
       list: {
-        title: cams ? `${int(matched)} ${kindWords(s.kind, matched)}` : unread(),
+        title: cams ? `${int(matched)} ${kindWords(s.kind, matched)}` : noCams(),
         some: rows.length > 0,
         none: rows.length === 0,
-        empty:
-          cams === undefined
-            ? t("go.commune.loading")
-            : cams
-              ? t("go.commune.list_none")
-              : unread(),
+        empty: t(cams ? "go.commune.list_none" : "go.commune.loading"),
         rows: rows.map((r) => ({
           kind: r.kind,
           name: r.name,
           label: t("go.commune.camera_label", {
             name: r.name,
-            rarity: r.rarity ? t(`go.commune.rarity.${r.rarity.step}`) : unread(),
+            rarity: r.rarity ? t(`go.commune.rarity.${r.rarity.step}`) : blank(false),
           }),
           dots: STEPS.map((_, i) => (i < lit(r.rarity?.step) ? "on" : "")),
           href: hrefOf({ cam: r.camera }),
@@ -433,7 +449,7 @@ class AreaView extends View<Props, State> {
         rows: top.map(([insee, c], i) => {
           const v = c[key];
           const shown =
-            v === null || v === undefined ? unread() : key === "cameras" ? int(v) : dec1(v);
+            v === null || v === undefined ? blank(false) : key === "cameras" ? int(v) : dec1(v);
           return {
             rank: String(i + 1),
             name: shortPlace(c.name ?? insee),
@@ -497,11 +513,9 @@ class AreaView extends View<Props, State> {
         some: rows.length > 0,
         none: rows.length === 0,
         empty:
-          s.history === undefined
-            ? t("go.commune.loading")
-            : s.history === null
-              ? unread()
-              : t("go.commune.history.none"),
+          rows.length > 0 || s.history === null
+            ? ""
+            : t(s.history ? "go.commune.history.none" : "go.commune.loading"),
         rows,
         more: !!s.historyNext,
         next: (e: { preventDefault(): void }) => {
@@ -513,6 +527,42 @@ class AreaView extends View<Props, State> {
   }
 
   // --- actions --------------------------------------------------------------------------------
+
+  /** An answer the open tab needs did not come. */
+  failed(): boolean {
+    const s = this.state;
+    return s.tab === "history" ? s.history === null : s.places === null || s.cams === null;
+  }
+
+  /** The place's figures asked again (mount's). */
+  readPlaces: () => void = () => {};
+
+  /** Asks again for what did not come (« réessayer », the network or the tab back). */
+  retry(): void {
+    const s = this.state;
+    if (s.places === null) {
+      this.setState({ places: undefined });
+      this.readPlaces();
+    }
+    if (s.cams === null) {
+      this.setState({ cams: undefined });
+      void this.loadCameras();
+    }
+    if (s.history === null) {
+      this.setState({ history: undefined });
+      void this.loadHistory();
+    }
+  }
+
+  /** The tabs' keys (ARIA's pattern): the arrows, Home and End move and open. */
+  tabKey(e: DcEvent, ids: { tab1: string; tab2: string }): void {
+    const main = this.state.tab === "main";
+    const to = { ArrowRight: !main, ArrowLeft: !main, Home: true, End: false }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    this.pick(to ? "main" : "history");
+    document.getElementById(to ? ids.tab1 : ids.tab2)?.focus();
+  }
 
   pick(tab: State["tab"]): void {
     if (tab === this.state.tab) return;
@@ -703,6 +753,9 @@ function drawStickers(root: Element): void {
   }
 }
 
+/** After this long without the area's tile, what it says is « inconnu » (it still comes after). */
+const TILE_WAIT = 12_000;
+
 // --- the route -----------------------------------------------------------------------------
 
 export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
@@ -759,7 +812,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // The panel's frame: its name, its breadcrumb.
   const crumbs = (name: string, depName: string | null, depCode: string | null) => {
     const list: { label: string; onPick?: () => void }[] = [
-      { label: t("go.commune.crumb_map"), onPick: () => void ctx.close() },
+      { label: t("go.commune.crumb_map"), onPick: () => void ctx.go({}) },
     ];
     const steps = placeSteps({ code, name, dep: depCode, depName, cityName: view.cityName() });
     // The last step is this panel: no link.
@@ -786,12 +839,17 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     framed = boundsOf(idx, code);
     offs.push(outline(ctx.map, units, dep));
     if (framed) frame(ctx.map, framed, ctx.freePadding());
+    const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
+    offs.push(() => window.clearTimeout(late));
     offs.push(
       whenTile(
         ctx.map,
         () => tileOf(ctx.map, code, units, dep, view.name()),
         (tile) => {
           view.setState({ tile });
+          // The tile names it too, when its places file did not come.
+          const depName = view.state.places?.departement?.name ?? tile.dn;
+          crumbs(view.name(), depName ? String(depName) : null, depCode);
           view.legend();
         },
       ),
@@ -801,25 +859,40 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   let missing: Mounted | null = null;
   const file = place(depCode);
   // Its name and figures as soon as its places file is read: the map's index weighs far more.
-  void file.then((places) => {
+  const named = (places: PlacesFile | null) => {
     if (gone || missing) return;
     view.setState({ places });
     crumbs(view.name(), places?.departement?.name ?? null, depCode);
     view.legend();
+  };
+  void file.then(named);
+  view.readPlaces = () => void place(depCode).then(named);
+  // The network or the tab back: what did not come is asked again.
+  const back = () => {
+    if (!gone && !missing && !document.hidden && view.failed()) view.retry();
+  };
+  window.addEventListener("online", back);
+  document.addEventListener("visibilitychange", back);
+  offs.push(() => {
+    window.removeEventListener("online", back);
+    document.removeEventListener("visibilitychange", back);
   });
   void Promise.all([file, index]).then(([places, idx]) => {
     if (gone) return;
-    // The places file read and holding no such code, nor the map's index: « introuvable ». A file
-    // not read (offline, not served) says nothing: the panel stays, its figures « non lu ».
+    // Neither the map's index nor the places file has the code: « introuvable », and overseas, which
+    // has no places file, says so. Neither one read (offline) says nothing: the panel stays.
     const known = dep ? places?.departement : places?.communes[code];
-    if (places && !known && !unitsOf(idx, code).length) {
+    const read = places !== null || Object.keys(idx).length > 0;
+    if (read && !known && !unitsOf(idx, code).length) {
       m.unmount();
-      ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.close() }]);
-      missing = mountMissing(host, ctx, "commune");
+      ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.go({}) }]);
+      missing = mountMissing(host, ctx, /^9[78]/.test(code) ? "overseas" : "commune");
     }
   });
   void blason(code).then((src) => view.setState({ blason: src }));
-  if (!dep) void view.loadCameras();
+  // A département's too: its count and its communes' are the API's, as each commune's own panel
+  // (Paris was 5,653 in one panel and 5,655 in the other).
+  void view.loadCameras();
   view.afterTab();
 
   return {

@@ -63,6 +63,7 @@ function cameras(q) {
       : { insee: INSEE, dep: DEP, units: [INSEE] },
     total: 14,
     counts: COUNTS,
+    units: { [INSEE]: 14 },
     kind,
     sort: q.get("sort") || "recent",
     matched,
@@ -397,9 +398,104 @@ try {
       await context.close();
     }
   }
+  // One number per territory: the département's list and its header read the API's counts, as the
+  // commune's own panel does.
+  {
+    const { context, page } = await visit(`?dep=${DEP}`, "clair");
+    await page.waitForFunction(
+      () => document.querySelector("[data-go='area.count']")?.textContent === "14",
+      null,
+      { timeout: 30000 },
+    );
+    const link = page.locator(`${hook("departement.commune")}[href*='${INSEE}']`);
+    const row = await link.locator(".c").textContent();
+    check("a commune's row in its département says what its own panel says", row === "14", row);
+    // Followed by the keyboard, it leaves the keyboard in the panel it opened.
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(hook("commune.camera"), { timeout: 30000 });
+    const at = () =>
+      page.evaluate(() => {
+        const e = document.activeElement;
+        return e.dataset.go ?? e.tagName;
+      });
+    const landed = await at();
+    check(
+      "a commune opened by the keyboard: the keyboard in its panel",
+      landed === "shell.panel",
+      landed,
+    );
+    // The tabs by the arrows, one Tab stop for both.
+    await page.locator(hook("area.tab-main")).focus();
+    await page.keyboard.press("ArrowRight");
+    const on = await at();
+    const stops = await page.locator(".go-area [role='tab'][tabindex='0']").count();
+    await page.keyboard.press("ArrowLeft");
+    check(
+      "the tabs: → opens « historique », ← comes back, one Tab stop",
+      on === "area.tab-history" && stops === 1 && (await at()) === "area.tab-main",
+      `${on} ${stops}`,
+    );
+    // « carte » of the breadcrumb is the map, not the screen before.
+    await press(page.locator(`${hook("shell.crumbs")} a`).first());
+    await page.waitForTimeout(500);
+    const left = await page.evaluate(() => window.location.search);
+    check(
+      "the breadcrumb's « carte » after a département: the map",
+      (await current(page)) === null && !/insee|dep=/.test(left),
+      left,
+    );
+    await context.close();
+  }
+  // An API that does not answer: one sentence and « réessayer », never a word repeated in every
+  // block; slow, the panel says it is loading; answering again, the blocks come.
+  for (const path of [`?insee=${INSEE}`, `?dep=${DEP}`]) {
+    let up = false;
+    const { context, page } = await visit(path, "sombre", (p) =>
+      p.route("**/api/area/cameras*", (r) => (up ? r.fallback() : r.abort())),
+    );
+    const failed = page.locator(hook("area.failed"));
+    await failed.waitFor({ timeout: 30000 });
+    const text = (await page.locator(hook("shell.panel")).innerText()).toLowerCase();
+    await axe(page, `${path}, no answer`, hook("shell.panel"));
+    up = true;
+    await press(page.locator(hook("area.retry")));
+    await failed.waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    const count = await page.locator(hook("area.count")).textContent();
+    check(
+      `${path}: no answer, said once; « réessayer » brings it`,
+      !text.includes("non lu") &&
+        (text.match(/inconnu/g) ?? []).length <= 1 &&
+        (await failed.count()) === 0 &&
+        count === "14",
+      JSON.stringify({ count, inconnu: text.match(/inconnu/g) }),
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await visit(`?insee=${INSEE}`, "clair", (p) =>
+      p.route("**/api/area/cameras*", async (r) => {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        await r.fallback();
+      }),
+    );
+    await page.waitForFunction(
+      () => /^[A-ZÀ-Ü]/i.test(document.querySelector("[data-go='area.name']")?.textContent ?? ""),
+      null,
+      { timeout: 30000 },
+    );
+    const todo = (await page.locator(hook("commune.todo")).innerText()).toLowerCase();
+    check(
+      "a slow answer: « chargement… », not a failure",
+      todo.includes("chargement") && (await page.locator(hook("area.failed")).count()) === 0,
+      todo.replace(/\s+/g, " "),
+    );
+    await context.close();
+  }
   // « introuvable »: a code absent from the places file (the file read) is the shared screen in
-  // the panel; the places file not read (offline) is not: the panel stays, its figures « non lu ».
-  for (const path of ["?insee=92999", "?dep=92", "?dep=92&down"]) {
+  // the panel, and overseas, which has no file, says that the map does not cover it; the places
+  // file not read (offline) is not: the panel stays, « réessayer » in it.
+  for (const path of ["?insee=92999", "?dep=92", "?dep=92&down", "?dep=974", "?insee=97411"]) {
     const down = path.includes("down");
     const { context, page, errors } = await visit(path.replace("&down", ""), "clair", (p) =>
       down ? p.route("**/data/jeu/places/**", (r) => r.abort()) : null,
@@ -409,7 +505,16 @@ try {
       text: document.querySelector("[data-go='shell.panel'] [data-go='missing.text']")?.textContent,
       panel: Boolean(document.querySelector("[data-go='shell.panel'] [data-go='area.name']")),
     }));
-    const unknown = path.startsWith("?insee");
+    const unknown = path === "?insee=92999";
+    if (path.includes("=97")) {
+      check(
+        `${path}: overseas is said not to be on the map`,
+        /l’outre-mer n’y est pas/.test(d.text ?? "") && !d.panel,
+        JSON.stringify(d),
+      );
+      await context.close();
+      continue;
+    }
     check(
       unknown
         ? "an unknown commune: the « introuvable » screen in the panel, « Ce lieu n’est pas sur la carte. »"

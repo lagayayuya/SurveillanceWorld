@@ -9,6 +9,7 @@
 // - the API (/api/area/cameras, /api/area/history): the cameras as they are today.
 
 import { parentCommune } from "../../arrondissements.ts";
+import { per1000 } from "../../placedata.ts";
 import { int } from "../numbers.ts";
 
 /** The catalogue (i18n.ts t), given by the caller: this module reads no file (node's tests). */
@@ -233,7 +234,7 @@ const LINE_WORDS = new Set(["shape", "direction", "operator", "height", "tilt", 
 
 /** A line's value as words: a shape, an owner class, metres, degrees; null unread. */
 export function valueWords(what: string, v: unknown, t: T): string {
-  if (v === null || v === undefined || v === "") return t("go.commune.unread");
+  if (v === null || v === undefined || v === "") return t("go.commune.no_data");
   if (what === "shape") return t(`go.commune.kind.${String(v)}`);
   if (what === "operator") return t(`go.commune.owner_value.${String(v)}`);
   if (what === "height") return t("go.commune.history.metres", { n: String(v) });
@@ -341,6 +342,29 @@ export function areaRows<C extends { parent?: string | null }>(file: {
     ? { list: parts, arrondissements: true }
     : { list: towns, arrondissements: false };
 }
+
+/** The rows with the counts the API reads now (`units`, its answer's), a city's its arrondissements'
+ * together, and the figure per inhabitant that follows; the places file's when it has none: one
+ * territory, one number wherever it is read. */
+export function liveRows<
+  C extends { cameras: number | null; population: number | null; per_1000: number | null },
+>(list: [string, C][], units: Record<string, number> | undefined): [string, C][] {
+  if (!units) return list;
+  const sums: Record<string, number> = {};
+  for (const [u, n] of Object.entries(units))
+    for (const code of new Set([u, parentCommune(u)])) sums[code] = (sums[code] ?? 0) + n;
+  return list.map(([code, c]) => [
+    code,
+    code in sums ? { ...c, cameras: sums[code], per_1000: ratio(sums[code], c) } : c,
+  ]);
+}
+
+/** Cameras per 1,000 inhabitants as counted now; the file's figure without a population. */
+export const ratio = (
+  n: number | null,
+  c: { population: number | null; per_1000: number | null } | null | undefined,
+): number | null =>
+  (n === null ? null : per1000(n, c?.population ?? undefined)) ?? c?.per_1000 ?? null;
 
 /** tiles/areas.json: code -> [name, département, [west, south, east, north]]. */
 export type AreaIndex = Record<string, [string, string, [number, number, number, number]]>;

@@ -286,7 +286,7 @@ export class Add {
     });
     this.ctx.host.label(t("go.ajouter.panel_label"));
     this.ctx.host.crumbs([
-      { label: t("go.fiche.crumb_map"), onPick: () => void this.ctx.close() },
+      { label: t("go.fiche.crumb_map"), onPick: () => void this.ctx.go({}) },
       { label: t("go.ajouter.crumb") },
     ]);
     window.addEventListener("keydown", this.onKey, true);

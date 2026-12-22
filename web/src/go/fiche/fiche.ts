@@ -616,7 +616,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const crumbs = () => {
     const c = view.state.answer?.commune;
     const list: { label: string; onPick?: () => void }[] = [
-      { label: t("go.fiche.crumb_map"), onPick: () => void ctx.close() },
+      { label: t("go.fiche.crumb_map"), onPick: () => void ctx.go({}) },
     ];
     if (c)
       for (const s of placeSteps({

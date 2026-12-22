@@ -381,7 +381,10 @@ shell.onDismiss = () => void router.close();
 router.onChange((m) => {
   shell.update();
   if (m) shell.root.dataset.route = m.name;
-  else delete shell.root.dataset.route;
+  else {
+    delete shell.root.dataset.route;
+    shell.carry = false;
+  }
   // A screen that drew the legend box is gone: the bare map's takes it again.
   mapLegend.draw();
 });
