@@ -112,11 +112,14 @@ test("an unread count is no number, never 0, and puts nothing out of reach", () 
 
 test("what the map shows of the choices is said below the street level", () => {
   const v = { ...view({ street: false }), active: 1, areas: false } as FilterView;
-  assert.equal(mapNote({ ...v, active: 0 }, true), null);
+  // a sentence before any choice too: the first one moves nothing under the finger
+  assert.equal(mapNote({ ...v, active: 0 }, true), "ahead");
+  assert.equal(mapNote({ ...v, shown: 0 }, true), "ahead");
   assert.equal(mapNote({ ...v, street: true }, false), null);
-  // « publiques » alone: the areas' own shares, then the streets'
+  assert.equal(mapNote({ ...v, street: true, active: 0 }, false), null);
+  // « publiques » alone: the areas' own shares, then dots like any choice
   assert.equal(mapNote({ ...v, areas: true }, true), "areas");
-  assert.equal(mapNote({ ...v, areas: true, streets: "kept" }, false), null);
+  assert.equal(mapNote({ ...v, areas: true, streets: "kept" }, false), "dots");
   assert.equal(mapNote({ ...v, streets: "kept" }, true), "dots_streets");
   assert.equal(mapNote({ ...v, streets: "kept" }, false), "dots");
   assert.equal(mapNote({ ...v, streets: "zoom" }, false), "dots_streets");
@@ -139,6 +142,16 @@ test("what is left to survey, the pressed count, the hidden ones, the operator's
   const v = view({ ops: ["pub"], kinds: ["fixed", "dome"], adv: ["ptz"] });
   assert.equal(pressedCount(v), 4);
   assert.equal(pressedCount(view()), 0);
+  // what no chip shows pressed is counted as well: one of the two classes of « privées », the
+  // doorbells, the cameras verified gone (?qui=pri, ?forme=doorbell, ?f=gone)
+  const none = view({ ops: ["pri"] });
+  assert.ok(whoChips(none).every((c) => !c.on));
+  assert.equal(pressedCount(none), 1);
+  assert.equal(pressedCount(view({ ops: ["pri", "unk"] })), 2);
+  assert.equal(pressedCount(view({ ops: ["pub", "pro", "pri"] })), 2);
+  assert.equal(pressedCount(view({ kinds: ["doorbell"] })), 1);
+  assert.equal(pressedCount(view({ kinds: ["fixed", "doorbell"] })), 2);
+  assert.equal(pressedCount({ ...view(), active: 1 }), 1);
   assert.equal(hiddenCount(view()), 6);
   assert.equal(operatorExamples(view()), "Ville A, Société B");
 });

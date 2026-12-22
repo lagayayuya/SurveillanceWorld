@@ -12,11 +12,13 @@
   text-transform: uppercase;
   color: var(--text);
 }
+/* One height whatever it says: on a narrow panel its texts take two lines, up from the number's
+   own (the board lets the second hang under it), and « tout réafficher » moves nothing as it comes. */
 :where(.go) .go-filtres .o3c {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
+  align-items: last baseline;
+  gap: 10px;
+  min-height: calc(var(--size-name) + 11px);
   margin: 8px 0 0;
   padding: 0 0 10px;
   border-bottom: 1px solid var(--line);
@@ -29,20 +31,25 @@
   font: 400 var(--size-label) / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  white-space: nowrap;
   color: var(--text-2);
+}
+/* « caméras à », then « l’écran »: it gives way before the link does. */
+:where(.go) .go-filtres .o3c b + span {
+  flex-shrink: 100;
+  min-width: 5.2em;
 }
 :where(.go) .go-filtres .o3c a {
   margin-left: auto;
   font-size: 12px;
+  line-height: 1.3;
   color: var(--action);
 }
-/* The bar's button while the panel is open (the board's .ib.on3). */
 /* The panel's own action (« voir les n caméras ») is the only full button: the board has no
    « + ajouter » beside it. */
 #go.go-shell[data-route="filtres"] .madd > #fab-add {
   display: none;
 }
+/* The bar's button while the panel is open (the board's .ib.on3). */
 #go.go-shell[data-route="filtres"] #fab-filters {
   background: var(--action);
   color: var(--on-action);
@@ -50,22 +57,31 @@
 #go.go-shell[data-route="filtres"] #fab-filters svg {
   stroke: var(--on-action);
 }
-/* What the map shows of the choices; an operator nobody has. */
+/* What the map shows of the choices, below the street level; an operator nobody has. */
 :where(.go) .go-filtres .nt9 {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-2);
 }
-:where(.go) .go-filtres > .nt9 {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
 :where(.go) .go-filtres .nt9:not(:empty) {
   margin-top: 8px;
 }
-:where(.go) .go-filtres > .nt9 {
+/* It keeps the room of the longest sentence, written under it unseen: another one moves nothing
+   under the finger (filtres.ts noteRoom). */
+:where(.go) .go-filtres > .say:not(:empty) {
+  display: grid;
   margin-top: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .go-filtres > .say > span,
+:where(.go) .go-filtres > .say:not(:empty)::after {
+  grid-area: 1 / 1;
+}
+:where(.go) .go-filtres > .say:not(:empty)::after {
+  content: attr(data-room);
+  visibility: hidden;
 }
 :where(.go) .go-filtres .o3s {
   padding: 10px 0;
@@ -86,7 +102,7 @@
 }
 :where(.go) .go-filtres .o3s h3 a {
   margin-left: auto;
-  font: 400 12px var(--font-text);
+  font: 400 12px / 1 var(--font-text);
   letter-spacing: 0;
   text-transform: none;
   color: var(--action);
@@ -114,7 +130,6 @@
   font-style: normal;
   color: var(--text-2);
 }
-/* A chip pressed: the board draws pressed shape tiles only; the chips take the same fill. */
 /* Nothing in view: out of reach, told as the shapes' (.z). */
 :where(.go) .go-filtres .o3ch button[aria-disabled="true"] {
   border-color: var(--frame);
@@ -124,6 +139,7 @@
 :where(.go) .go-filtres .o3ch button[aria-disabled="true"] i {
   color: inherit;
 }
+/* A chip pressed: the board draws pressed shape tiles only; the chips take the same fill. */
 :where(.go) .go-filtres .o3ch button.on {
   background: var(--action);
   color: var(--on-action);
@@ -207,7 +223,9 @@
   display: flex;
   flex-direction: column;
 }
+/* Its box, unseen, scrolls with it. */
 :where(.go) .go-filtres .o3tg label {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -253,6 +271,7 @@
   white-space: nowrap;
 }
 :where(.go) .go-filtres-foot {
+  container: go-filtres-foot / inline-size;
   display: flex;
   gap: 10px;
   padding: 12px 24px;
@@ -270,6 +289,7 @@
   font: 400 var(--size-label) / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
 }
@@ -286,6 +306,31 @@
 @container go-filtres (max-width: 440px) {
   :where(.go) .go-filtres .o3fm {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container go-filtres (max-width: 300px) {
+  :where(.go) .go-filtres .o3c b {
+    font-size: 32px;
+    line-height: var(--size-name);
+  }
+}
+/* « voir les 76 987 caméras » on its one line, as on the board, down to 320 px wide. */
+@container go-filtres-foot (max-width: 370px) {
+  :where(.go) .go-filtres-foot .o3b {
+    padding: 0 10px;
+  }
+  :where(.go) .go-filtres-foot .o3b.w {
+    padding: 0 2px;
+  }
+}
+@container go-filtres-foot (max-width: 335px) {
+  :where(.go) .go-filtres-foot .o3b {
+    letter-spacing: 0.02em;
+  }
+}
+@container go-filtres-foot (max-width: 300px) {
+  :where(.go) .go-filtres-foot .o3b {
+    font-size: var(--size-text);
   }
 }
 
@@ -305,11 +350,17 @@
   .go .go-filtres .o3s button {
     min-height: 44px;
   }
-  .go .go-filtres .o3s h3 a,
   .go .go-filtres .o3s a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+  /* « effacer » comes with the first shape chosen: it is as tall to touch, its heading no taller,
+     and it stops above the shapes. */
+  .go .go-filtres .o3s h3 a {
+    align-items: flex-end;
+    padding-bottom: 10px;
+    margin-block: -20px -10px;
   }
   /* An iPhone zooms the page on a field under 16 px (shared.md 1.2, « No zoom of the page »). */
   .go .go-filtres .o3in input {

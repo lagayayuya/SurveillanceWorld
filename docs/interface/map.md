@@ -41,16 +41,25 @@ mostly never asked for; at rest, the archives' directories of the next two level
   names), « seulement mes caméras » (« connectez-vous » when signed out); in the foot « tout
   effacer » and « voir les N caméras » (back to the map; « voir la carte » when there is none, or
   no number). A choice counted at 0 is out of reach (`aria-disabled`), whatever its group, unless
-  it is pressed. An operator nobody has is said (« Aucun exploitant relevé ne porte ce nom. »).
+  it is pressed. One rule everywhere (`filters.ts`, `advanced.ts`): the choices of one question
+  add up (« sans direction » or « jamais vérifiée »), the questions cross (publiques, and of these
+  the domes); each chip's number counts its cameras whatever is pressed. No press moves a control
+  under the finger: the count's line, « effacer » and the sentence below keep their room, and at
+  the street level the numbers stay while MapLibre reads the tiles again. An operator nobody has
+  is said (« Aucun exploitant relevé ne porte ce nom. »).
   Opened over a commune or a département, they keep its outline (`behind.ts`).
 - What a filter shows, at every zoom. From z15 the tiles' cameras and the streets they film,
   exactly. Below, where the tiles hold no camera: each camera kept is a dot
-  (`go/filtres/points.ts`) and the areas lose their colours, which count every camera;
+  (`go/filtres/points.ts`) and the areas lose their colours, which count every camera, and their
+  borders the cameras' green (`--map-area-plain`);
   « publiques » alone recolours them from their precomputed public shares instead, its dots
-  from the streets' zoom. A filmed street stays when its filter bits answer exactly (one group of
-  choices); with two groups, an operator or « mes caméras » none is drawn. The panel says which
-  (« Chaque point est une caméra choisie. Zoomez pour voir les rues qu'elles filment. »), and the
-  legend box, over an open area too, explains what is drawn.
+  from the streets' zoom. A filmed street stays when its filter bits answer exactly (one
+  question); with two, an operator or « mes caméras » none is drawn. Below the street level the
+  panel always says what the map shows (« D'ici, la carte montrera un point par caméra
+  choisie. », then « Chaque point est une caméra choisie. Zoomez pour voir les rues
+  filmées. »), and the legend box, over an open area too, explains what is drawn; the class it
+  says of a commune is read from the fields that paint it (`go/commune/model.ts` areaFields:
+  every camera, or the public ones alone).
 - The numbers count cameras one by one, in the part of the map the bar, the credit and the panel
   leave free (a phone: without its sheet, as « voir les N caméras » shows it), none a sum of
   communes. From z15 from the tiles
@@ -61,13 +70,14 @@ mostly never asked for; at rest, the archives' directories of the next two level
   come, « le compte n'est pas arrivé · réessayer », « zoomez pour compter vos caméras » (the
   account's cameras are dots where their contributions placed them; no table counts them).
 - An active filter shows with the panel closed: « filtres · n » in the bar, its number on the
-  phone's « ⋯ » and « filtres · n » in its menu; the bar's button is filled while the panel is
+  phone's « ⋯ » and « filtres · n » in its menu, counted from what the filters keep (a link may
+  keep what no chip draws: `?forme=doorbell`); the bar's button is filled while the panel is
   open. The address keeps the filters through every screen and a reload: `?qui` (pub, pro, pri,
   unk), `?forme` (the shapes' codes), `?f` (the rows), `?op`, `?est`; « mes caméras », which
   depends on who is signed in, is not in it.
   Benches `smoke.mjs` (the counts at every zoom against the files), `smoke-mobile.mjs`,
   `smoke-shell.mjs`, `smoke-territoires.mjs`; tests `tests/go-filtres.test.ts`,
-  `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
+  `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
   draws its own): « rues filmées », the six fixed classes of the communes' and départements'
   colours; from the streets' zoom, the streets' colours by what a camera can do there
@@ -209,8 +219,9 @@ while the dialog is open, the veil starts under the bar. Benches `smoke-territoi
 |---|---|---|
 | A shape's number at the tile's corner, beside its drawing (at most three figures) | on a line of its own above it, the tile 9 px taller | « 24 388 » over a whole region hid the drawing |
 | Seven shapes to a row | four in a panel under 440 px (a tablet held upright); « panora-mique » broken in two | the longest names were written over their neighbours |
-| « 34 caméras à l'écran · tout réafficher · 52 cachées » on one line | the link goes to a second line when the number is long | the counts of a whole region |
-| Nothing said of what the map shows | a sentence under the count below the street level, a line under the operator nobody has | the board is drawn at the street level, where the map needs no explanation |
+| Phone: the count's label and its link on two lines, the second under the number | the second line level with the number, the first above it | « tout réafficher » comes with the first choice: the line keeps one height, nothing moves under the finger |
+| « tout effacer » and « voir les 36 caméras », 16 px each side | 10 px and less under 370 px of foot, their letters closer under 335, 13 px under 300 | « voir les 76 987 caméras » stays on its one line down to 320 px |
+| Nothing said of what the map shows | always a sentence under the count below the street level, a line under the operator nobody has | the board is drawn at the street level, where the map needs no explanation |
 | Phone: « ⋯ » alone | the number of active choices beside it | a filter forgotten empties the map without a word |
 
 ### Surveillance Go's map (lot M)

@@ -6117,11 +6117,11 @@
   "go.filtres.uncounted.failed": "le compte n’est pas arrivé",
   "go.filtres.uncounted.zoom": "zoomez pour compter vos caméras",
   "go.filtres.retry": "réessayer",
-  "go.filtres.reshow": "{n, plural, one {tout réafficher · # cachée} other {tout réafficher · # cachées}}",
+  "go.filtres.reshow": "{n, plural, one {tout réafficher · # cachée} other {tout réafficher · # cachées}}",
   "go.filtres.reshow_all": "tout réafficher",
   "go.filtres.note.areas": "Les couleurs ne comptent plus que les caméras publiques.",
   "go.filtres.note.dots": "Chaque point est une caméra choisie.",
-  "go.filtres.note.dots_streets": "Chaque point est une caméra choisie. Zoomez pour voir les rues qu’elles filment.",
+  "go.filtres.note.dots_streets": "Chaque point est une caméra choisie. Zoomez pour voir les rues filmées.",
   "go.filtres.note.closer": "Zoomez pour voir les caméras choisies.",
   "go.filtres.who": "qui filme ?",
   "go.filtres.who.pub": "publiques",
@@ -6558,5 +6558,6 @@
   "go.fiche.history.restored_seen": "« toujours là » rétabli",
   "go.fiche.history.restored_removed": "« disparue » rétabli",
   "go.fiche.history.restored_added": "ajout rétabli",
-  "go.commune.legend.none_public": "aucune caméra publique relevée"
+  "go.commune.legend.none_public": "aucune caméra publique relevée",
+  "go.filtres.note.ahead": "D’ici, la carte montrera un point par caméra choisie."
 }

@@ -125,6 +125,235 @@ const NOTHING = { departements: none, communes: none, cameras: none, places: non
 /** What the simulated search does next: out of reach, or this slow (ms). */
 const searchState = { down: false, wait: 0 };
 
+/** The filters at zoom `z`: typed letter by letter, the operator's name stays whole in its field;
+ * a chip pressed by the keyboard keeps it; and no press moves a control, at any frame after it. */
+async function underTheFinger(z) {
+  const { context, page } = await visit(`?filtres&mode=clair#${z}/${AT[1]}/${AT[0]}`, "clair");
+  await page.waitForFunction(
+    () =>
+      window.__map?.loaded() &&
+      /\d/.test(document.querySelector("[data-go='filters.count']")?.textContent ?? ""),
+    null,
+    { timeout: 60000 },
+  );
+  await page.waitForTimeout(600);
+  const pressed = [];
+  for (const [what, id] of [
+    ["who", "pub"],
+    ["kind", "fixed"],
+    ["remain", "direction_unknown"],
+    ["who", "pub"],
+    ["kind", "fixed"],
+  ]) {
+    const chip = page.locator(`${hook(`filters.${what}`)}[data-id='${id}']`);
+    if ((await chip.getAttribute("aria-disabled")) === "true") continue;
+    await chip.scrollIntoViewIfNeeded();
+    const moved = page.evaluate(
+      () =>
+        new Promise((done) => {
+          const places = () => {
+            const top = document.querySelector("#go-filtres > h2").getBoundingClientRect().top;
+            return [...document.querySelectorAll("#go-filtres :is(h3, button, input)")].map((e) => {
+              const r = e.getBoundingClientRect();
+              return [r.left, r.top - top];
+            });
+          };
+          const before = places();
+          const end = performance.now() + 900;
+          let most = 0;
+          const look = () => {
+            const now = places();
+            if (now.length !== before.length) most = 999;
+            else
+              now.forEach(([x, y], i) => {
+                most = Math.max(most, Math.abs(x - before[i][0]), Math.abs(y - before[i][1]));
+              });
+            if (performance.now() < end) requestAnimationFrame(look);
+            else done(Math.round(most));
+          };
+          look();
+        }),
+    );
+    await page.waitForTimeout(50);
+    await press(chip);
+    pressed.push([id, await moved]);
+  }
+  check(
+    `clair: z${z}, a choice in the filters moves nothing under the finger`,
+    pressed.length >= 3 && pressed.every(([, px]) => px <= 1),
+    JSON.stringify(pressed),
+  );
+  await press(page.locator(hook("filters.clear")));
+  await page.waitForTimeout(500);
+  const field = page.locator(hook("filters.operator"));
+  await press(field);
+  const at = () =>
+    page.evaluate(() => {
+      const e = document.activeElement;
+      return [e.dataset.go ?? e.tagName, e.dataset.id, e.value].filter(Boolean).join(" ");
+    });
+  await page.keyboard.type("ratp", { delay: 120 });
+  await page.waitForTimeout(400);
+  const typed = await at();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace", { delay: 80 });
+  await page.keyboard.type("sn", { delay: 120 });
+  const again = await at();
+  check(
+    `clair: z${z}, an operator's name typed letter by letter stays whole, the keyboard in its field`,
+    typed === "filters.operator ratp" && again === "filters.operator sn",
+    JSON.stringify({ typed, again }),
+  );
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Backspace", { delay: 80 });
+  const spaced = [];
+  for (const [what, id] of [
+    ["who", "priv"],
+    ["kind", "dome"],
+  ]) {
+    await page.locator(`${hook(`filters.${what}`)}[data-id='${id}']`).focus();
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(350);
+      spaced.push((await at()) === `filters.${what} ${id}`);
+    }
+  }
+  check(
+    `clair: z${z}, a filter pressed by the keyboard keeps it`,
+    spaced.every(Boolean),
+    JSON.stringify(spaced),
+  );
+  await context.close();
+}
+
+/** « voir les 76 987 caméras » on one line, in the middle of its button, at every width. */
+async function footLines() {
+  const { context, page } = await visit(`?filtres&mode=clair#16/${AT[1]}/${AT[0]}`, "clair");
+  await page.waitForSelector(hook("filters.see"), { timeout: 30000 });
+  await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+  const off = [];
+  for (const width of device === "phone" ? [320, 360, 375, 390, 430] : [601, 768, 900, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(250);
+    const d = await page.evaluate(() => {
+      const see = document.querySelector("[data-go='filters.see']");
+      const was = see.textContent;
+      see.textContent = "voir les 76 987 caméras";
+      const words = document.createRange();
+      words.selectNodeContents(see);
+      const [w, b] = [words.getBoundingClientRect(), see.getBoundingClientRect()];
+      const lines = words.getClientRects().length;
+      see.textContent = was;
+      return {
+        lines,
+        beside: Math.round(Math.abs(w.left + w.right - b.left - b.right) / 2),
+        room: Math.round(b.width - w.width),
+        out: Math.round(b.right - window.innerWidth),
+      };
+    });
+    if (d.lines !== 1 || d.beside > 1 || d.room < 2 || d.out > 0) off.push([width, d]);
+  }
+  check(
+    "clair: the filters' « voir les 76 987 caméras » on one line, centred, at every width",
+    off.length === 0,
+    JSON.stringify(off),
+  );
+  await context.close();
+}
+
+/** A link that keeps what no chip shows pressed: the bar counts it all the same. Several choices of
+ * one question add up. */
+async function linksOfAnotherHand() {
+  const said = {};
+  for (const link of ["qui=pri", "forme=doorbell", "f=gone", "qui=pub&forme=fixed"]) {
+    const { context, page } = await visit(
+      `?${link}&mode=clair#16/${AT[1]}/${AT[0]}`,
+      "clair",
+      (p) => p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1")),
+    );
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+    if (device === "phone") await page.locator(hook("shell.menu")).tap();
+    said[link] = await page.evaluate(
+      () =>
+        document
+          .querySelector("[data-go='shell.menu.filters'], [data-go='shell.filters']")
+          ?.textContent.match(/\d+/)?.[0] ?? null,
+    );
+    await context.close();
+  }
+  check(
+    "clair: the bar counts what a hand-written link filters, whatever the chips show",
+    said["qui=pri"] === "1" &&
+      said["forme=doorbell"] === "1" &&
+      said["f=gone"] === "1" &&
+      said["qui=pub&forme=fixed"] === "2",
+    JSON.stringify(said),
+  );
+}
+
+/** « publiques » alone: the commune under the pointer is said in the class it is painted in. Any
+ * other filter takes the colours away, and the borders' green with them. */
+async function publicColours() {
+  const { context, page } = await visit(
+    `?filtres&qui=pub&mode=clair#10.6/${AT[1]}/${AT[0]}`,
+    "clair",
+  );
+  await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+  await page.waitForTimeout(800);
+  const over = [];
+  for (const [x, y] of [
+    [720, 450],
+    [700, 440],
+    [745, 465],
+    [725, 480],
+    [690, 470],
+  ]) {
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.waitForTimeout(350);
+    over.push(
+      await page.evaluate(
+        ([x, y]) => {
+          const m = window.__map;
+          const layers = ["communes", "communes-none", "near", "near-none"];
+          const p = m.queryRenderedFeatures([x, y], { layers })[0]?.properties;
+          const words = document.querySelector("[data-go='shell.legend-body']").innerText;
+          const range = /entre (\d+) et|(moins de)|(\d+) % et plus|(aucune)/.exec(words);
+          const low = range?.[1] ?? range?.[3] ?? (range?.[2] ? "0" : range?.[4] ? "none" : "?");
+          const painted = !p
+            ? "?"
+            : p.n_pub > 0
+              ? String([50, 30, 15, 5, 0].find((b) => p.hi_pub >= b))
+              : "none";
+          return { nm: p?.nm, painted, low, all: p?.hi };
+        },
+        [x, y],
+      ),
+    );
+  }
+  check(
+    "clair: « publiques » alone, a commune is said in the class it is painted in",
+    over.every((o) => o.painted === o.low) && over.some((o) => o.painted !== "?"),
+    JSON.stringify(over),
+  );
+  const line = () =>
+    page.evaluate(() => {
+      const css = getComputedStyle(document.documentElement);
+      const hex = (name) => css.getPropertyValue(name).trim();
+      const names = { [hex("--map-area-border")]: "border", [hex("--map-area-plain")]: "plain" };
+      return names[window.__map.getPaintProperty("communes-line", "line-color")] ?? "other";
+    });
+  const kept = await line();
+  await press(page.locator(`${hook("filters.kind")}[data-id='fixed']`));
+  await page.waitForTimeout(400);
+  const taken = await line();
+  await press(page.locator(hook("filters.clear")));
+  await page.waitForTimeout(400);
+  check(
+    "clair: under a filter that takes their colours, the communes' borders are the ground's, then green again",
+    kept === "border" && taken === "plain" && (await line()) === "border",
+    JSON.stringify({ kept, taken }),
+  );
+  await context.close();
+}
+
 async function visit(path, mode, before = null) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
@@ -392,6 +621,8 @@ try {
         page.evaluate(() => ({
           rows: document.querySelectorAll("[data-go='search.row']").length,
           text: document.querySelector("[data-go='search.none']").textContent.trim(),
+          keys: document.querySelectorAll("[data-go='search.keys']").length,
+          at: document.activeElement?.dataset.go ?? document.activeElement?.tagName,
         }));
       searchState.wait = 1500;
       await field.fill("zzzz");
@@ -404,6 +635,13 @@ try {
       await field.fill("zzz");
       await page.waitForTimeout(700);
       const failed = await state();
+      // « réessayer » goes as it is pressed: the keyboard goes back to the field.
+      if (device === "wide") {
+        await page.locator(hook("search.retry")).focus();
+        await page.keyboard.press("Enter");
+      } else await page.locator(hook("search.retry")).tap();
+      await page.waitForTimeout(700);
+      const again = await state();
       searchState.down = false;
       await field.fill("92");
       await page.waitForTimeout(700);
@@ -418,6 +656,15 @@ try {
           back.rows === 3 &&
           back.text === "",
         JSON.stringify({ late, empty, failed, back }),
+      );
+      check(
+        `${mode}: no answer: the spelling to check, no key named for an empty list; « réessayer » gives the field back`,
+        /orthographe/.test(empty.text) &&
+          empty.keys === 0 &&
+          back.keys === 1 &&
+          again.at === "search.input" &&
+          /réessayer/.test(again.text),
+        JSON.stringify({ empty, again }),
       );
       if (device === "wide") {
         check(
@@ -473,6 +720,13 @@ try {
       );
       check(`${mode}: no page error (filters)`, errors.length === 0, errors.join(" | "));
       await context.close();
+    }
+    if (mode === "clair") {
+      await underTheFinger(11);
+      await underTheFinger(16);
+      await footLines();
+      await linksOfAnotherHand();
+      if (device === "wide") await publicColours();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
     // the départements' colours, the board's title, its classes and its sentence (not the
@@ -621,8 +875,6 @@ try {
     up = true;
     if (await lost.count()) await press(lost);
     await lost.waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
-          keys: document.querySelectorAll("[data-go='search.keys']").length,
-          at: document.activeElement?.dataset.go ?? document.activeElement?.tagName,
     const drawn = await page
       .waitForFunction(
         (id) =>
@@ -635,13 +887,6 @@ try {
       .then(() => true)
       .catch(() => false);
     check(
-      // « réessayer » goes as it is pressed: the keyboard goes back to the field.
-      if (device === "wide") {
-        await page.locator(hook("search.retry")).focus();
-        await page.keyboard.press("Enter");
-      } else await page.locator(hook("search.retry")).tap();
-      await page.waitForTimeout(700);
-      const again = await state();
       `${archive}'s tiles do not come: said over the map; « réessayer » brings them`,
       /n’arrive pas/.test(said) && (await lost.count()) === 0 && drawn,
       JSON.stringify({ said, drawn }),
@@ -657,15 +902,6 @@ try {
     );
     await page.waitForFunction(
       () => /^[A-ZÀ-Ü]/i.test(document.querySelector("[data-go='area.name']")?.textContent ?? ""),
-      check(
-        `${mode}: no answer: the spelling to check, no key named for an empty list; « réessayer » gives the field back`,
-        /orthographe/.test(empty.text) &&
-          empty.keys === 0 &&
-          back.keys === 1 &&
-          again.at === "search.input" &&
-          /réessayer/.test(again.text),
-        JSON.stringify({ empty, again }),
-      );
       null,
       { timeout: 30000 },
     );

@@ -80,28 +80,36 @@ export function remainChips(v: FilterView): Chip[] {
   return REMAIN.map((id) => chip(id, by.get(id)?.n ?? null, by.get(id)?.on ?? false));
 }
 
-/** The bar's « filtres · n »: every choice pressed, an old link's undrawn rows included. */
+/** The bar's « filtres · n »: the choices in force, read from what the filters keep and not from the
+ * chips pressed (a link may keep what no chip draws: ?qui=pri, ?forme=doorbell, ?f=gone). Never 0
+ * while a filter acts. */
 export function pressedCount(v: FilterView): number {
-  return (
-    whoChips(v).filter((c) => c.on).length +
-    kindTiles(v).filter((k) => k.on).length +
+  const who = WHO.filter((w) => v.ops.some((o) => o.on && w.ops.some((op) => op === o.op)));
+  const choices =
+    (allOn(v.ops) ? 0 : who.length) +
+    (allOn(v.kinds) ? 0 : v.kinds.filter((k) => k.on).length) +
     v.adv.filter((r) => r.on).length +
     (v.operatorQuery.trim() ? 1 : 0) +
-    (v.mine ? 1 : 0)
-  );
+    (v.mine ? 1 : 0);
+  return Math.max(choices, v.active);
 }
 
 /** The cameras in view the filters hide; null: not counted. */
 export const hiddenCount = (v: FilterView): number | null =>
   v.total === null || v.shown === null ? null : v.total - v.shown;
 
-/** What the map does with the choices, in a word (`go.filtres.note.…`), null when it needs none:
+/** What the map does with the choices, in a word (`go.filtres.note.…`); null at the street level,
+ * where it needs none. Below it there is always one, so that a first choice moves nothing under the
+ * finger:
+ * - `ahead`: no choice yet, or none in view: what one will show;
  * - `areas`: the areas' colours are the public cameras' alone;
  * - `dots`, `dots_streets`: a dot per camera kept; the streets they film further in;
  * - `closer`: further in only (« mes caméras » with another choice, or the tables did not come). */
-export function mapNote(v: FilterView, areasDrawn: boolean): string | null {
-  if (!v.active || v.street || v.shown === 0) return null;
-  if (v.areas) return areasDrawn ? "areas" : null;
+export const NOTES = ["ahead", "areas", "dots", "dots_streets", "closer"] as const;
+export function mapNote(v: FilterView, areasDrawn: boolean): (typeof NOTES)[number] | null {
+  if (v.street) return null;
+  if (!v.active || v.shown === 0) return "ahead";
+  if (v.areas && areasDrawn) return "areas";
   if (v.counted === "failed" || (v.mine && v.active > 1)) return "closer";
   return v.streets === "kept" && !areasDrawn ? "dots" : "dots_streets";
 }

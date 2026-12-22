@@ -22,6 +22,7 @@ import {
   hiddenCount,
   kindTiles,
   mapNote,
+  NOTES,
   operatorExamples,
   remainChips,
   toggledKinds,
@@ -108,6 +109,10 @@ class FiltersView extends View<Props, State> {
           ? t("go.filtres.reshow", { n: hidden })
           : t("go.filtres.reshow_all"),
       note: note && t(`go.filtres.note.${note}`),
+      // The longest of them, unseen: the line keeps its height whichever is said.
+      noteRoom: NOTES.map((n) => t(`go.filtres.note.${n}`)).reduce((a, b) =>
+        b.length > a.length ? b : a,
+      ),
       operatorUnknown: v?.operatorUnknown ?? false,
       reset: pick(() => panel.reset()),
       who,

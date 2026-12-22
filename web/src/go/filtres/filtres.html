@@ -1,7 +1,7 @@
 <div class="go-filtres" id="go-filtres" data-go="filters">
 <h2 class="t3">{{t.title}}</h2>
 <p class="o3c" data-go="filters.count" aria-busy="{{waiting}}"><sc-if value="{{shown}}"><b>{{shown}}</b></sc-if><span>{{t.onScreen}}</span><sc-if value="{{failed}}"><a href="#" data-go="filters.retry" onclick="{{retry}}">{{t.retry}}</a></sc-if><sc-if value="{{hidden}}"><a href="#" data-go="filters.reshow" onclick="{{reset}}">{{hidden}}</a></sc-if></p>
-<sc-if value="{{note}}"><p class="nt9" data-go="filters.note">{{note}}</p></sc-if>
+<p class="nt9 say" data-go="filters.note" data-room="{{noteRoom}}"><sc-if value="{{note}}"><span>{{note}}</span></sc-if></p>
 <section class="o3s" aria-labelledby="go-filtres-who">
 <h3 id="go-filtres-who">{{t.who}}</h3>
 <div class="o3ch" role="group" aria-labelledby="go-filtres-who">

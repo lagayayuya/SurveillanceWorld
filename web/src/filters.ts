@@ -10,6 +10,9 @@
 // recolours them from their precomputed public shares instead; a street stays when its filter
 // bits answer exactly (one group of choices), else none is shown and the panel says to zoom.
 // The numbers are counted camera by camera, or not given (Counted).
+//
+// One rule everywhere: the choices of one question add up (publiques, inconnu: either), the
+// questions cross (publiques, and of these the domes).
 
 import type {
   ExpressionSpecification,
@@ -27,10 +30,10 @@ import { cameraBands, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers"
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
+  AREA_BORDERS,
   anyBit,
   areaColour,
   areaCountKey,
-  AREA_BORDERS,
   areaKey,
   areasEmpty,
   areasMapped,
@@ -361,7 +364,7 @@ export class FilterPanel {
     return !same;
   }
 
-  /** Groups of active criteria as segment-bit names: who, type, then each advanced group
+  /** The active criteria as segment-bit names, a list per question: who, shape, then advanced.ts's
    * (not the operator search). */
   private bitGroups(): string[][] {
     const groups: string[][] = [];
@@ -372,7 +375,7 @@ export class FilterPanel {
 
   /** Merged portions (z12-14) kept by the filters: the bits of a portion say that a camera of
    * a category films it (portions are cut where camera profiles change). They answer exactly
-   * for one group of choices; for two, one camera may answer the first and another the second,
+   * for one question; for two, one camera may answer the first and another the second,
    * and no bit knows an operator or the account's cameras: no portion then, rather than wrong
    * ones (StreetsShown "zoom"). null: no filter. */
   private lowKept(): ExpressionSpecification | null {
@@ -447,13 +450,13 @@ export class FilterPanel {
         known ? areaColour(areaKey(mode), this.breaks(kind)) : noAreaColour(areaKey(mode)),
       );
     }
-    m.setFilter(FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
-    m.setPaintProperty(
-      FAR_LAYER,
     // Their borders in the ground's own line then: green, they read as the streets filmed, and the
     // dots were lost among them.
     const border = known ? palette().areaBorder : palette().areaPlain;
     for (const id of AREA_BORDERS) m.setPaintProperty(id, "line-color", border);
+    m.setFilter(FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
+    m.setPaintProperty(
+      FAR_LAYER,
       "fill-color",
       known ? areaColour(areaKey(mode), this.breaks("communes")) : noAreaColour(areaKey(mode)),
     );
@@ -734,6 +737,11 @@ export class FilterPanel {
     return [at(0, top), at(w, top), at(w, foot), at(0, foot)];
   }
 
+  /** The cameras last counted at the street level, and where. A choice has MapLibre read the tiles
+   * again: the view has the same cameras meanwhile, counted from here (the numbers went and came
+   * back, and the chips with them). */
+  private seen: { at: string; cameras: CameraProps[] } | null = null;
+
   /** The cameras in view: the chips count those having the property whatever the filters, the
    * counter those the filters keep. */
   private counts(): Counts | Exclude<Counted, "ok"> {
@@ -768,20 +776,29 @@ export class FilterPanel {
       return c;
     }
     // The tiles', and the living layer's in place of those it redraws.
-    if (!m.isSourceLoaded("detail")) return "wait";
+    const outline = this.outline();
+    const at = JSON.stringify(outline);
+    if (!m.isSourceLoaded("detail")) {
+      if (this.seen?.at !== at) return "wait";
+      for (const p of this.seen.cameras) add(p);
+      return c;
+    }
     const seen = new Set<string | number>();
-    const inView = inside(this.outline());
+    const cameras: CameraProps[] = [];
+    const inView = inside(outline);
     const tally = (f: GeoJSON.Feature, live: boolean) => {
       if (f.geometry.type !== "Point" || f.id === undefined || seen.has(f.id)) return;
       if (!live && isLive(Number(f.id))) return;
       const [lng, lat] = f.geometry.coordinates;
       if (!inView(...mercator(lng, lat))) return;
       seen.add(f.id);
-      add(f.properties as unknown as CameraProps);
+      cameras.push(f.properties as unknown as CameraProps);
     };
     for (const f of m.querySourceFeatures("detail", { sourceLayer: "cameras" })) tally(f, false);
     if (m.getSource(LIVE_CAMERAS))
       for (const f of m.querySourceFeatures(LIVE_CAMERAS)) tally(f, true);
+    this.seen = { at, cameras };
+    for (const p of cameras) add(p);
     return c;
   }
 
