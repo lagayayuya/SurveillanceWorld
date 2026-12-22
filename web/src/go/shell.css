@@ -366,7 +366,15 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   border-color: transparent;
   background: none;
 }
-.go-shell .legb[data-fold="open"] .lgw,
+/* « légende » said still, the box's title in its place: the sign alone names nothing. */
+.go-shell .legb[data-fold="open"] .lgw {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .go-shell .legb[data-fold="closed"] > .vf,
 .go-shell .legb[data-fold="closed"] > .fb,
 .go-shell .legb[data-fold="closed"] .fh > :not(.lgf) {

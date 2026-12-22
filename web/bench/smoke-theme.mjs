@@ -569,7 +569,17 @@ try {
     };
     /** The map's own pixels at zoom `z` centred on the camera: its WebGL canvas, read in the
      * frame that drew it (no overlay, the sheet's included), kept in the page as `name`. */
+    // Without the basemap's names: they keep clear of the camera's panel (labelroom.ts), so they
+    // are not in the same places once it is closed.
+    const names = (visibility) =>
+      page.evaluate((v) => {
+        const m = window.__map;
+        for (const l of m.getStyle().layers)
+          if (l.source === "protomaps" && l.type === "symbol")
+            m.setLayoutProperty(l.id, "visibility", v);
+      }, visibility);
     const shoot = async (z, name) => {
+      await names("none");
       await page.evaluate(([zz, c]) => window.__map.jumpTo({ center: c, zoom: zz }), [z, at]);
       await idle(page);
       await page.evaluate(
@@ -585,6 +595,7 @@ try {
           }),
         name,
       );
+      await names("visible");
     };
     /** Pixels of two shots that differ outside a disc of `r` CSS px on the camera (its
      * marker: 23.5 px with its edge), and inside it. */
