@@ -434,6 +434,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes
 | no line for what a gesture did | a status line under the tabs, read aloud | WCAG 4.1.3 (status messages) |
 | the morning e-mail as a link | a section under the tabs, « fermer » | no board for its content; nothing is sent |
 | the five types | a sixth, « ancienne file » (accepter, refuser) | data: sends waiting from before the suivi |
+| « supprimer le compte efface son pseudonyme » (the accounts' foot) | « … retire son pseudonyme du site (le journal de l’équipe le garde 12 mois) » | the journal keeps it, as the privacy page says: the team is not told otherwise |
 | details for rafale and suppression | a detail for each type, in the same grammar | no board for the others |
 | a row's title | a button holding the row's words | the keyboard opens the detail |
 | no map in the detail | « sur la carte → » opens a small map in the detail | the brief: the small map of the old /revue, reused |

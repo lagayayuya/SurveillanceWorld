@@ -5538,7 +5538,7 @@
   "go.suivi.accounts.watched": "à regarder",
   "go.suivi.accounts.undone": "{n, plural, =0 {aucun annulé} one {# annulé} other {# annulés}}",
   "go.suivi.accounts.more": "les {n} autres →",
-  "go.suivi.accounts.foot": "supprimer le compte efface son pseudonyme ; ses caméras restent, signées « anonyme »",
+  "go.suivi.accounts.foot": "supprimer le compte retire son pseudonyme du site (le journal de l’équipe le garde 12 mois) ; ses caméras restent, signées « anonyme »",
   "go.suivi.limit.label": "Au plus, changements par jour (vide : aucune limite)",
   "go.suivi.limit.hint": "par jour",
   "go.suivi.settings.site": "le site",
