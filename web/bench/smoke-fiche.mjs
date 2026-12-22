@@ -812,11 +812,12 @@ try {
   if (device === "phone")
     for (const height of [844, 664]) {
       // The sheet as it opens (half the screen, Safari's bars shown or not): the address in view
-      // under the name; lowered, its top says whose sheet it is.
+      // under the name (a camera never renamed, a breadcrumb of one line); lowered, its top says whose sheet it is.
       const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
         size: { width: 390, height },
         camera: answer({
-          commune: { code: "75109", name: "Paris 9e", town: "75056", town_name: "Paris" },
+          commune: null,
+          history: [{ what: "osm", month: "2021-06" }],
         }),
       });
       await named(page);

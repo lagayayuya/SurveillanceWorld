@@ -84,6 +84,16 @@ test("a label keeps clear of the other cameras where its field allows it", () =>
   apart(drawn([band(1, 56)], { ...room(), cameras: [all] }), room(), "crowded");
 });
 
+test("other cameras all over one side: the label goes to the other", () => {
+  for (const left of [true, false]) {
+    const side = left
+      ? { left: 0, right: CAMERA.x + 5, top: 0, bottom: H }
+      : { left: CAMERA.x - 5, right: W, top: 0, bottom: H };
+    const [box] = drawn([band(1, 56)], { ...room(), cameras: [side] });
+    assert.ok(!meet(box, side), left ? "the right" : "the left");
+  }
+});
+
 test("with room, a label stands where its reach is reached", () => {
   const [{ at }] = placeLabels([band(1, 150)], CAMERA, room());
   assert.ok(Math.abs(Math.hypot(at.x - CAMERA.x, at.y - CAMERA.y) - 150) < 1);

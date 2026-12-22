@@ -70,15 +70,26 @@ export function overflow(box: Box, room: Box, obstacles: Box[]): number {
   );
 }
 
-/** The clear place nearest to a field's outline, at most `far` px from it, the least covered when
- * nothing near is. */
-function beside(outline: Point[], far: number, covered: (at: Point) => number): Point {
+/** The clear place nearest to a field's outline, the label at most `far` px from it (on its left
+ * as on its right: the label itself is measured, not its point), the least covered when nothing
+ * near is. */
+function beside(
+  outline: Point[],
+  size: [number, number],
+  far: number,
+  covered: (at: Point) => number,
+): Point {
   let best = outline[0];
   let least = Number.POSITIVE_INFINITY;
   // An outline has hundreds of points: twenty, spread along it, are enough here.
   const some = outline.filter((_, i) => i % Math.ceil(outline.length / 20) === 0);
+  // Its point stands at the shift's start: how far the label is from it.
+  const away = ([x, y]: [number, number]) => {
+    const b = labelBox({ x, y }, size);
+    return Math.hypot(Math.max(b.left, -b.right, 0), Math.max(b.top, -b.bottom, 0));
+  };
   for (const [dx, dy] of ASIDE) {
-    if (Math.hypot(dx, dy) > far) break;
+    if (away([dx, dy]) > far) continue;
     for (const p of some) {
       const at = { x: p.x + dx, y: p.y + dy };
       const out = covered(at);
@@ -127,9 +138,9 @@ export function placeLabels(
       const cost = (p: Point) => 100 * hidden(p) + crossed(p);
       let at: Point = seen.length
         ? farthest(seen.filter((s) => s.by <= least).map((s) => s.v))
-        : beside(outline, Number.POSITIVE_INFINITY, cost);
+        : beside(outline, size, Number.POSITIVE_INFINITY, cost);
       if (seen.length && least) {
-        const near = beside(outline, NEAR, cost);
+        const near = beside(outline, size, NEAR, cost);
         if (!cost(near)) at = near;
       }
       taken.push(labelBox(at, size));
