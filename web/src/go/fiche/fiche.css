@@ -262,8 +262,7 @@
 :where(.go) .go-fiche .gl2 .v small::before {
   content: " ";
 }
-/* A narrow panel (a tablet upright): the phone's columns, so that no word of a value is cut; on
-   the narrowest phones without the icons, which say what the line's name says. */
+/* A narrow panel (a tablet upright): the phone's columns, so that no word of a value is cut. */
 @container (max-width: 400px) {
   :where(.go) .go-fiche .g3.fx3 > div:first-child b {
     font-size: 15px;
@@ -272,14 +271,6 @@
   :where(.go) .go-fiche .gl2 > li > a {
     grid-template-columns: 30px 100px minmax(0, 1fr) 32px 16px;
     gap: 8px;
-  }
-}
-@container (max-width: 310px) {
-  .go .go-fiche .gl2 > li > a {
-    grid-template-columns: 100px minmax(0, 1fr) 32px 16px;
-  }
-  .go .go-fiche .gl2 > li > a > .g7 {
-    display: none;
   }
 }
 :where(.go) .go-fiche .gl2 .v.no {
@@ -823,6 +814,16 @@
     top: 44px;
     /* The room beside « 3D » (aftersend.ts EDGE): the board's 320 px on its 390 px phone. */
     width: min(320px, 100vw - 70px);
+  }
+}
+/* The narrowest phones: without the icons, which say what the line's name says (after the phone's
+   own columns, which would win). */
+@container (max-width: 310px) {
+  .go .go-fiche .gl2 > li > a {
+    grid-template-columns: 100px minmax(0, 1fr) 32px 16px;
+  }
+  .go .go-fiche .gl2 > li > a > .g7 {
+    display: none;
   }
 }
 
