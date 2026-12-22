@@ -29,10 +29,22 @@ about the camera it creates naming it by its id.
   (a list of eight at most), and « proposer « <nom> » » for a name not in the list once a public or
   business class is chosen (a proposed name is read before it shows: « à relire »). The position
   and the direction are answered on the map (`carte.ts`, hooks `modifier.map-*`): the sheet stays
-  (a phone's at half), « valider » / « annuler »; the direction's target follows the pointer (a
-  phone: it stands at the map's free centre and the map slides under it, the arrows move it),
-  its field drawn live, the field before the change off meanwhile (`participate/slide.ts`); the position's pin is fixed at the map's free centre, always free (no
-  magnet), « valider » waiting only for a move too far (`move_max_m`) or out of the region.
+  (a phone's at half), « valider » / « annuler »; the map lies flat meanwhile, 3D or not. The
+  direction's target follows the pointer (a phone: it stands at the map's free centre and the map
+  slides under it, the arrows move it), its field drawn live (`field.ts`). The position has no
+  pin: the camera itself is taken up (`lifted.ts`, hooks `modifier.pin`, `modifier.lift`). Its
+  sticker floats over a point on the ground, by its shadow and in its four corners; where it
+  stands today its grey shape stays in a dashed circle, joined by a dashed line that carries the
+  distance. With a mouse it is held and put down (by the gesture's deltas), or put where one
+  clicks; on a phone it floats at the middle of the free part and the map slides under it (a pinch
+  zooms around it), a tap brings the point tapped there; the arrows step it (8 px, 40 with Shift),
+  « Entrée » validates. The point on the ground is the point drawn, the one the field starts from
+  and the one sent. Its field goes with it, paled while it moves, and is computed again as it goes
+  and once it rests; the old sticker, field, streets and reaches are off (`participate/slide.ts`).
+  Always free (no magnet); « valider » waits while it has not moved, for a move too far
+  (`move_max_m`) or out of the region. Once a line is answered, the draft stands on the map until it
+  is sent or dropped (`standing.ts`): the camera at its place, in its shape, with its field, the
+  grey shape and the dashed line if it moved.
   What is drawn at a point of the map lives in the map's container (`participate/overlay.ts`).
   The draft (`draft.ts`, pure) makes one contribution per changed line; the panel's foot says
   « n modifications », « +points », « abandonner », « envoyer »; the send queues the pieces in
@@ -40,8 +52,9 @@ about the camera it creates naming it by its id.
   `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`.
 - **« ajouter »** (`web/src/go/ajouter/`; boards G-Ajouter, G-Ajouter-infos, G-Noms a; `?ajouter`,
   route `ajouter`, the shell's panel, on a phone its sheet; hooks `data-go="ajouter.*"`): the
-  steps are the module's. « Nouvelle caméra »: « Placez l'épingle sous la caméra. » (the map
-  slides under the fixed pin); if cameras are near (the tiles' and the living layer's, within
+  steps are the module's. « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
+  same object as a move's, « ? » until a shape is chosen, no grey shape nor dashed line: it comes
+  from nowhere); if cameras are near (the tiles' and the living layer's, within
   the rules' radius), « déjà sur la carte ? » lists them, each opening its sheet, « non, une autre → »
   going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
   as « modifier »'s are; the foot « n infos », « +points » (as the API pays them, the lines a shape
@@ -346,6 +359,10 @@ a time of day, nor an author who does not sign.
 | « modifier », tilt: four tiles in degrees | « je ne sais pas » and the API's three classes in words | data: the API knows three classes (`rules/`), not degrees |
 | « modifier », who films: two tiles (public / private) | « je ne sais pas » and three classes | the rules have one class more; a rules value the board does not draw stays offered |
 | « modifier »: the operators' names list, « proposer » and the « nombre de boules » legend are not on the boards | kept, in the open line's vocabulary | existing functions kept |
+| « modifier », the position: a pale dotted disc around the point on the ground, the camera's wide field left at its old place | the field computed for the new place, from the point on the ground; the disc only while there is none (not computed yet, offline, a wall) | the board draws the disc for a field it could not compute; left at its old place the field said the camera had not moved |
+| « modifier », the position: « 12 m » on the dashed line | on the line when it is long enough, else beside the point on the ground, away from the grey shape | under 9 m or so on the screen it covered the camera's point or its grey shape |
+| « modifier », the phone's position: the camera drawn off the map's centre | at the middle of the free part, the map sliding under it | a finger would hide the point it moves; the board says no gesture |
+| « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |
 | « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
 | « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |

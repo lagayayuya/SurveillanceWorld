@@ -16,11 +16,12 @@ import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts
 import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
-import { compassWord, type MapLine, MapMode, ProposedPin } from "./carte.ts";
+import { compassWord, type MapLine, MapMode } from "./carte.ts";
 import { Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
 import lineTemplate from "./ligne.html?raw";
 import { drawStickers, type LineHost, LineView } from "./ligne.ts";
 import footTemplate from "./pied.html?raw";
+import { Standing, stands } from "./standing.ts";
 
 /** The listed names last received in this session: offline, the search still has them. */
 let lastAll: Listed[] = [];
@@ -34,8 +35,8 @@ type Session = {
   line: Mounted<LineView> | null;
   /** The line answered on the map, open. */
   mode: MapMode | null;
-  /** A validated move's place on the map, until sent or dropped. */
-  pin: ProposedPin | null;
+  /** The camera as the draft makes it, on the map until sent or dropped. */
+  standing: Standing | null;
   foot: Mounted<FootView> | null;
   footBox: HTMLElement;
   operators: Operators | null;
@@ -93,7 +94,7 @@ function sessionFor(sheet: FicheSheet): Session | null {
     last: null,
     line: null,
     mode: null,
-    pin: null,
+    standing: null,
     foot: null,
     footBox: document.createElement("div"),
     operators: null,
@@ -116,7 +117,7 @@ function drop(): void {
   session = null;
   window.removeEventListener("keydown", onKey, true);
   s.mode?.close();
-  s.pin?.remove();
+  stand(s, false);
   s.line?.unmount();
   s.foot?.unmount();
 }
@@ -208,12 +209,7 @@ function refresh(s: Session): void {
     d.pending().filter((i) => lines?.states[i] !== "surveyed" && lines?.states[i] !== "offered"),
   );
   s.line?.update();
-  // The proposed place on the map while the move waits in the draft (the map mode draws its own).
-  const move = d.changes.move;
-  if (move && !s.mode) {
-    s.pin ??= new ProposedPin(s.sheet.ctx.map);
-    s.pin.show(move.at);
-  } else s.pin?.show(null);
+  stand(s, !s.mode && stands(d));
   if (d.count()) {
     if (!s.foot) s.foot = mount(s.footBox, FootView, { session: s }, footTemplate);
     else s.foot.update();
@@ -222,6 +218,19 @@ function refresh(s: Session): void {
     s.foot?.unmount();
     s.foot = null;
     s.sheet.setFoot(null);
+  }
+}
+
+/** The camera drawn as the draft makes it, or left as the map has it (nothing of it changed; a
+ * line answered on the map draws its own). */
+function stand(s: Session, on: boolean): void {
+  if (!on) {
+    s.standing?.remove();
+    s.standing = null;
+  } else if (s.standing) s.standing.show(s.draft);
+  else {
+    const ctx = s.sheet.ctx;
+    s.standing = new Standing(ctx.map, s.draft, () => ctx.estimate());
   }
 }
 
@@ -266,6 +275,7 @@ function openOnMap(s: Session, info: MapLine): void {
   s.open = info;
   s.last = info;
   const ctx = s.sheet.ctx;
+  stand(s, false);
   s.mode = new MapMode(
     {
       map: ctx.map,
@@ -275,7 +285,9 @@ function openOnMap(s: Session, info: MapLine): void {
       moveMax: ctx.meta.participation.move_max_m,
       moved: movedText,
       done: () => {
-        if (session === s) closeLine(s, true);
+        if (session !== s) return;
+        closeLine(s, true);
+        if (info === "position") s.standing?.land();
       },
       changed: () => {
         if (session === s && s.mode) refresh(s);

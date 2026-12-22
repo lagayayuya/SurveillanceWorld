@@ -6322,7 +6322,7 @@
   "go.modifier.map.hint": "Posez la cible sur ce que regarde l’objectif.",
   "go.modifier.map.ok": "valider",
   "go.modifier.map.cancel": "annuler",
-  "go.modifier.map.moved": "{street} · à {m} m",
+  "go.modifier.map.moved": "{street} · à {m} m",
   "go.modifier.map.target": "Cible, à déplacer avec les flèches.",
   "go.modifier.map.closer": "Visez plus loin de la caméra.",
   "go.modifier.map.too_far": "Trop loin : {max} m au plus. Est-ce bien la même caméra ?",
@@ -6347,7 +6347,7 @@
   "go.ajouter.panel_label": "Ajouter une caméra",
   "go.ajouter.crumb": "nouvelle caméra",
   "go.ajouter.place.title": "Nouvelle caméra",
-  "go.ajouter.place.hint": "Placez l’épingle sous la caméra.",
+  "go.ajouter.place.hint": "Posez la caméra là où elle se trouve.",
   "go.ajouter.near.label": "Déjà sur la carte ?",
   "go.ajouter.near.title": "déjà sur la carte ?",
   "go.ajouter.near.at": "à {m} m",
@@ -6376,5 +6376,10 @@
   "go.ajouter.name.verdict.rights": "Renommer n’est pas permis pour l’instant sur cette caméra.",
   "go.ajouter.name.verdict.offline": "Hors ligne : le nom n’est pas parti.",
   "go.ajouter.name.verdict.error": "Le nom n’est pas parti : réessayez dans un instant.",
-  "go.ajouter.send.refused": "L’ajout n’est pas passé : vérifiez le nom, puis renvoyez."
+  "go.ajouter.send.refused": "L’ajout n’est pas passé : vérifiez le nom, puis renvoyez.",
+  "go.modifier.map.ghost": "Où elle est aujourd’hui",
+  "go.modifier.map.lifted": "La caméra soulevée, à sa place.",
+  "go.modifier.map.lifted_at": "La caméra soulevée, à {m} m de sa place.",
+  "go.modifier.map.lifted_new": "La nouvelle caméra, à poser.",
+  "go.modifier.map.lifted_keys": "Flèches pour la déplacer, Entrée pour valider."
 }

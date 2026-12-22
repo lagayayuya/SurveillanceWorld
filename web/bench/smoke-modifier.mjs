@@ -107,6 +107,30 @@ const ME = {
   validation: "live",
 };
 
+/** The mock's field: at each estimate the three levels, squares of 4, 8 and 16 m around the
+ * point asked, so that where it is drawn from can be read back. */
+function bandsAround([lon, lat]) {
+  const features = [];
+  for (const b of [0, 1, 2])
+    for (const lv of [1, 2, 3]) {
+      const m = 32 / 2 ** lv;
+      const [x, y] = [m / (111320 * Math.cos((lat * Math.PI) / 180)), m / 111320];
+      const ring = [
+        [lon - x, lat - y],
+        [lon + x, lat - y],
+        [lon + x, lat + y],
+        [lon - x, lat + y],
+        [lon - x, lat - y],
+      ];
+      features.push({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [ring] },
+        properties: { b, lv, r: m },
+      });
+    }
+  return { type: "FeatureCollection", features };
+}
+
 let browser;
 async function visit(url, { camera = answer() } = {}) {
   const context = await browser.newContext({
@@ -130,7 +154,7 @@ async function visit(url, { camera = answer() } = {}) {
     if (u.pathname === "/api/camera") return json(200, camera);
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/modify/preview") {
-      // Placed where asked (free), no field drawn: the bench measures the sheet, not the field.
+      // Placed where asked (free), its field around it.
       const b = r.request().postDataJSON();
       return json(200, {
         position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
@@ -140,7 +164,7 @@ async function visit(url, { camera = answer() } = {}) {
         move_m: 0,
         inside_footprint: false,
         origin: null,
-        bands: { type: "FeatureCollection", features: [] },
+        bands: bandsAround([b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]]),
         build_id: "B",
       });
     }
@@ -666,23 +690,217 @@ try {
         (await footText(page))?.startsWith("1 modification"),
       String(await footText(page)),
     );
-    // The position: the map slides under the pin, « valider ».
+    // The position: the camera itself taken up over its point on the ground.
     await tap(page, pencil("position"));
     await page.waitForSelector(mapLine("position"), { timeout: 5000 });
-    await settle(page, 600);
-    await phoneOnMap("the position on the map");
-    await page.evaluate(() => window.__map.panBy([23, -31], { duration: 0 }));
     await settle(page, 800);
-    const centre = await page.evaluate(() => window.__map.getCenter().toArray());
+    await phoneOnMap("the position on the map");
+    /** The camera's point on the ground: on the screen, and the map's point drawn there. */
+    const ground = () =>
+      page.evaluate((sel) => {
+        const m = window.__map;
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        if (!r) return null;
+        const c = m.getContainer().getBoundingClientRect();
+        const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+        return { x, y, at: m.unproject([x - c.left, y - c.top]).toArray() };
+      }, pinTip);
+    /** Where the drawn field starts, on the screen: the middle of its levels as computed, and
+     * the shift they are drawn with. */
+    const fieldAt = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const f = m.querySourceFeatures("go-carte-field").find((x) => x.properties.lv === 3);
+        if (!f) return null;
+        const xs = f.geometry.coordinates.flat(2).filter((_, i) => i % 2 === 0);
+        const ys = f.geometry.coordinates.flat(2).filter((_, i) => i % 2 === 1);
+        const mid = (v) => (Math.min(...v) + Math.max(...v)) / 2;
+        const p = m.project([mid(xs), mid(ys)]);
+        const [dx, dy] = m.getPaintProperty("go-carte-field-3", "fill-translate") ?? [0, 0];
+        const c = m.getContainer().getBoundingClientRect();
+        return { x: c.left + p.x + dx, y: c.top + p.y + dy };
+      });
+    const gap = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : Number.NaN);
+    const taken = await ground();
+    /** The camera is drawn by the draft alone: not by the tiles' layers nor their living twins,
+     * even once the filters have set the map's paint again. */
+    const oldSticker = () =>
+      page.evaluate(async () => {
+        const m = window.__map;
+        m.setPaintProperty("portions", "line-color", "#123456");
+        m.triggerRepaint();
+        await new Promise((r) => {
+          m.once("idle", r);
+          setTimeout(r, 3000);
+        });
+        return m
+          .getStyle()
+          .layers.filter((l) => /^(cameras|camera-selected|camera-gone)(~live)?$/.test(l.id))
+          .map((l) => [l.id, JSON.stringify(m.getPaintProperty(l.id, "icon-opacity") ?? null)]);
+      });
+    const hidden = await oldSticker();
+    check(
+      "the camera is taken up: over its point, its grey shape left where it stands, its old sticker gone",
+      (await page.locator(hook("modifier.pin")).count()) === 1 &&
+        (await page.locator(hook("modifier.ghost")).getAttribute("aria-label")) ===
+          "Où elle est aujourd’hui" &&
+        hidden.length >= 3 &&
+        hidden.every(([, v]) => /^\["case",\["==",\["id"\],\d+\],0,1\]$/.test(v)),
+      JSON.stringify(hidden),
+    );
+    check(
+      "its new field starts from its point on the ground",
+      gap(await fieldAt(), taken) < 2,
+      JSON.stringify([await fieldAt(), taken]),
+    );
+    check(
+      "not moved yet: « valider » waits, the focus on the camera, its name says how to move it",
+      (await page.getAttribute(ok, "aria-disabled")) === "true" &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "modifier.lift" &&
+        ((await page.getAttribute(hook("modifier.lift"), "aria-label")) ?? "").includes("Flèches"),
+    );
+    const floating = () =>
+      page.evaluate(
+        (sel) =>
+          document
+            .querySelector(sel)
+            .getAnimations({ subtree: true })
+            .filter((a) => a.playState === "running").length,
+        hook("modifier.pin"),
+      );
+    const moving = await floating();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await settle(page, 100);
+    const still = await floating();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    check(
+      "it floats, and is still when less motion is asked",
+      moving > 0 && still === 0,
+      `${moving} then ${still}`,
+    );
+    if (device === "phone") {
+      // The map slides under the camera, which stays: a tap brings its point there, an arrow
+      // steps the map.
+      await page.evaluate(() => window.__map.panBy([23, -31], { duration: 0 }));
+      await settle(page, 800);
+      const slid = await ground();
+      const aim = await page.evaluate(
+        ([x, y]) => {
+          const c = window.__map.getContainer().getBoundingClientRect();
+          return window.__map.unproject([x - c.left, y - c.top]).toArray();
+        },
+        [slid.x + 60, slid.y - 50],
+      );
+      await page.touchscreen.tap(slid.x + 60, slid.y - 50);
+      await settle(page, 800);
+      const tapped = await ground();
+      check(
+        "a phone: the camera stays, the map slides under it; a tap brings its point there",
+        gap(slid, taken) < 1 &&
+          gap(tapped, taken) < 1 &&
+          Math.hypot(tapped.at[0] - aim[0], tapped.at[1] - aim[1]) < 2e-6,
+        JSON.stringify([taken, slid, tapped, aim]),
+      );
+    } else {
+      // Held by its sticker, well above its point: it goes by the gesture, never to the pointer.
+      await page.mouse.move(taken.x + 8, taken.y - 70);
+      await page.mouse.down();
+      const under = [];
+      for (let i = 1; i <= 8; i++) {
+        await page.mouse.move(taken.x + 8 + i * 9, taken.y - 70 - i * 6);
+        await settle(page, 60);
+        under.push(gap(await fieldAt(), await ground()));
+      }
+      const dragged = await ground();
+      await page.mouse.up();
+      check(
+        "held by the mouse, the camera goes where the gesture goes",
+        gap(dragged, { x: taken.x + 72, y: taken.y - 48 }) < 1,
+        JSON.stringify([taken, dragged]),
+      );
+      check(
+        "its field goes with it, from its point on the ground, at every step",
+        under.every((d) => d < 2),
+        under.map((d) => d.toFixed(1)).join(" "),
+      );
+      const view = await page.evaluate(() => window.__map.getCenter().toArray());
+      await page.mouse.click(taken.x - 90, taken.y + 40);
+      await settle(page, 600);
+      const put = await ground();
+      check(
+        "a click on the map puts it there, the map still",
+        gap(put, { x: taken.x - 90, y: taken.y + 40 }) < 1 &&
+          (await page.evaluate(() => window.__map.getCenter().toArray())).join() === view.join(),
+        JSON.stringify(put),
+      );
+    }
+    // The arrows, right after a press on the map: a step of 8 px, 40 with Shift.
+    const before = await ground();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Shift+ArrowUp");
+    await settle(page, 800);
+    const stepped = await ground();
+    const wasAt = await page.evaluate((at) => {
+      const c = window.__map.getContainer().getBoundingClientRect();
+      const p = window.__map.project(at);
+      return { x: c.left + p.x, y: c.top + p.y };
+    }, before.at);
+    check(
+      "the arrows move it: 8 px left, 40 px up with Shift",
+      gap({ x: stepped.x + 8, y: stepped.y + 40 }, wasAt) < 1,
+      JSON.stringify([wasAt, stepped]),
+    );
+    check(
+      "at rest its field is the one of its place",
+      gap(await fieldAt(), stepped) < 2 &&
+        String(
+          await page.evaluate(() =>
+            window.__map.getPaintProperty("go-carte-field-3", "fill-translate"),
+          ),
+        ) === "0,0",
+    );
+    // The mode changed meanwhile: the streets take the new one's colours, and keep them after.
+    const stray = () =>
+      page.evaluate(() => {
+        const known = new Set(Object.values(window.__palette()).flat());
+        const c = JSON.stringify(window.__map.getPaintProperty("portions", "line-color"));
+        return (c.match(/#[0-9a-f]{6}/gi) ?? []).filter((x) => !known.has(x));
+      });
+    const flip = () =>
+      page.evaluate(() =>
+        document.querySelector("[data-go='shell.mode'], [data-go='shell.menu.theme']").click(),
+      );
+    if (device === "wide") {
+      await flip();
+      await settle(page, 1200);
+      const during = await stray();
+      await flip();
+      await settle(page, 1200);
+      check(
+        "the mode changed meanwhile: the streets in its colours",
+        during.length === 0,
+        during.join(),
+      );
+    }
+    // The point drawn is the point sent.
+    const centre = (await ground()).at;
     await tap(page, ok);
     await page.waitForSelector(mapLine("position"), { state: "detached", timeout: 5000 });
-    await settle(page);
+    await settle(page, 600);
     check(
-      "« valider »: the move kept, « · à n m » on its line, the pin on the proposed place",
+      "« valider »: the move kept, « · à n m » on its line, the camera put down on its new place",
       (await liClass(page, "position")) === "chg" &&
-        / · à \d+ m/.test((await page.getAttribute(pencil("position"), "aria-label")) ?? "") &&
-        (await page.locator(pinTip).isVisible()),
+        / · à\s\d+\sm/.test((await page.getAttribute(pencil("position"), "aria-label")) ?? "") &&
+        (await page.locator(pinTip).isVisible()) &&
+        Math.hypot(...(await ground()).at.map((v, i) => v - centre[i])) < 2e-6,
       String(await page.getAttribute(pencil("position"), "aria-label")),
+    );
+    check(
+      "the draft on the map: its field from there, one camera, its grey shape where it stands",
+      gap(await fieldAt(), await ground()) < 2 &&
+        (await page.locator(hook("modifier.pin")).count()) === 1 &&
+        (await page.locator(hook("modifier.ghost")).count()) === 1 &&
+        (await oldSticker()).every(([, v]) => v !== "null"),
     );
     // A line in the sheet: three modifications.
     await tap(page, pencil("height"));
@@ -701,7 +919,7 @@ try {
       .catch(() => {});
     const sent = posts.filter((p) => p.path === "/api/contributions").map((p) => p.body);
     // The draft's bodies for these answers (tests/go-modifier.test.ts « the map's setters »):
-    // the move where the map's free centre was, the direction from the place it proposes.
+    // the move where the camera's point on the ground was drawn, the direction from there.
     const want = [
       { kind: "move", lon: centre[0], lat: centre[1], placement: "free" },
       { kind: "direction", direction: deg, from_lon: centre[0], from_lat: centre[1] },
@@ -714,19 +932,28 @@ try {
       batch: "BATCH",
       ...b,
     }));
+    // The point read on the screen is a rounded pixel's: the same point within 0.2 m.
+    const near = (a, b) => Math.abs(a - b) < 2e-6;
+    const same = (a, b) => {
+      const [x, y] = [normal(a), b];
+      const num = (k) => /^(from_)?(lon|lat)$/.test(k);
+      const keys = [...new Set([...Object.keys(x), ...Object.keys(y)])];
+      return keys.every((k) =>
+        num(k) ? near(x[k], y[k]) : sorted({ v: x[k] }) === sorted({ v: y[k] }),
+      );
+    };
     check(
-      "« envoyer » posts the draft's bodies: the move, the direction from it, the height",
-      sent
-        .map((b) => sorted(normal(b)))
-        .sort()
-        .join() === want.map(sorted).sort().join() &&
+      "« envoyer » posts the draft's bodies: the move where the camera was drawn, the direction from there, the height",
+      sent.length === want.length &&
+        want.every((w) => sent.filter((b) => same(b, w)).length === 1) &&
         sent.every((b) => b.camera === CAM && b.uuid) &&
         new Set(sent.map((b) => b.batch)).size === 1,
       JSON.stringify(sent).slice(0, 300),
     );
     check(
-      "once sent: no pin, no foot",
+      "once sent: no camera put down, no grey shape, no foot",
       !(await page.locator(pinTip).isVisible()) &&
+        (await page.locator(hook("modifier.ghost")).count()) === 0 &&
         (await page.locator(hook("modifier.foot")).count()) === 0,
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));

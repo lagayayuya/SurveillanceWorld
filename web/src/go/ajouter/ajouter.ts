@@ -1,6 +1,6 @@
 // « + ajouter » on the new screens (G-Ajouter, G-Ajouter-infos, G-Noms a): the camera's place on
-// the map (the map slides under the fixed pin: modifier/carte.ts MapMode, the line « position »
-// of an add), « déjà sur la carte ? » when cameras are near (a pick opens its sheet, « non, une
+// the map (the camera itself, « ? » until its shape is said, put where it stands:
+// modifier/carte.ts MapMode, the line « position » of an add), « déjà sur la carte ? » when cameras are near (a pick opens its sheet, « non, une
 // autre → » goes on), what is seen (the sheet's lines, answered in place as « Modifier »'s are),
 // the name, the send, the after-send. One screen of the shell's panel (on a phone its sheet),
 // `?ajouter`; the steps are this module's. Everything drawn at a point of the map lives in the
@@ -21,10 +21,11 @@ import { contributionPoints, linePoints, lineStates } from "../game/points.ts";
 import { type Info, RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { LIVE_CAMERAS } from "../livelayers.ts";
-import { compassWord, type MapLine, MapMode, ProposedPin } from "../modifier/carte.ts";
+import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Part } from "../modifier/draft.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, type LineHost, LineView } from "../modifier/ligne.ts";
+import { Standing } from "../modifier/standing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -243,7 +244,8 @@ export class Add {
   readonly draft: Draft;
   /** The place's mode (the first step), then a line's on the map. */
   private mode: MapMode | null = null;
-  private pin: ProposedPin | null = null;
+  /** The new camera on its place, once put there. */
+  private standing: Standing | null = null;
   private layer: NearLayer | null = null;
   private view: Dc<AddView> | null = null;
   private foot: Dc<FootView> | null = null;
@@ -329,7 +331,7 @@ export class Add {
   private refresh(): void {
     this.view?.update();
     this.line?.update();
-    this.pinAt();
+    this.stand(!this.mode);
     if (this.step !== "infos") return;
     const foot = this.ctx.host.foot;
     if (!this.foot) {
@@ -339,11 +341,16 @@ export class Add {
     foot.hidden = false;
   }
 
-  /** The pin on the place sent, once placed (a line's own mode draws its own). */
-  private pinAt(): void {
-    if (this.step === "place") return;
-    this.pin ??= new ProposedPin(this.ctx.map);
-    this.pin.show(this.mode ? null : this.at());
+  /** The new camera on the place sent, once put there (a line's own mode draws its own). */
+  private stand(on: boolean): void {
+    if (!on || this.step === "place") {
+      this.standing?.remove();
+      this.standing = null;
+      return;
+    }
+    const up = this.step === "near";
+    if (this.standing) this.standing.show(this.draft, up);
+    else this.standing = new Standing(this.ctx.map, this.draft, () => this.ctx.estimate(), up);
   }
 
   // --- the place ------------------------------------------------------------------------
@@ -374,7 +381,8 @@ export class Add {
         if (this.alive) done();
       },
       changed: () => {
-        if (this.alive && this.step === "infos") this.refresh();
+        // Not while the mode is being made (it says its value from its start).
+        if (this.alive && this.mode && this.step === "infos") this.refresh();
       },
     };
   }
@@ -617,6 +625,7 @@ export class Add {
     const slot = this.slot(info);
     if (!slot) return;
     this.open = info;
+    this.stand(false);
     this.mode = new MapMode(
       this.mapHost(() => this.closeLine(true)),
       info,
@@ -762,7 +771,7 @@ export class Add {
     this.mode?.close();
     this.line?.unmount();
     this.layer?.remove();
-    this.pin?.remove();
+    this.stand(false);
     this.foot?.unmount();
     this.view?.unmount();
     const foot = this.ctx.host.foot;
@@ -770,7 +779,7 @@ export class Add {
       foot.replaceChildren();
       foot.hidden = true;
     }
-    this.mode = this.layer = this.pin = this.view = this.foot = this.line = null;
+    this.mode = this.layer = this.view = this.foot = this.line = null;
   }
 }
 

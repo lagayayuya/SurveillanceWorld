@@ -13,26 +13,28 @@
 //   brings the point tapped there; the arrows on the focused target. The field is drawn live
 //   from the camera (where the draft puts it), « valider » waits for a target
 //   direction.min_target_px from it on the screen.
-// - position: the map slides under the pin, fixed at the map's free centre (the point the send
-//   carries: the map's centre with the sheet's padding, as the old editor's); the server's
-//   place asked as soon as it stops; always free (no magnet: « Placing a camera is always
-//   free… »); « valider » waits only for a move too far (rules/participation.yaml move_max_m)
-//   or out of the region. Once validated the pin stays on the proposed place until the draft
-//   is sent or dropped (ProposedPin).
+// - position: the camera itself is taken up (lifted.ts): with a mouse it is held and put down, or
+//   put where one clicks; on a phone it floats at the map's free centre and the map slides under
+//   it, a tap brings the point tapped there; the arrows on the focused camera, « Entrée »
+//   validates. The point on the ground under it is the point the send carries (`ground`), and
+//   its field starts there; always free (no magnet: « Placing a camera is always free… »);
+//   « valider » waits only for a move too far (rules/participation.yaml move_max_m), out of the
+//   region, or none. Once validated the draft stands on the map until sent or dropped
+//   (standing.ts).
 // The sheet's side (the draft, the looks, the focus) is modifier.ts's.
-import type { GeoJSONSource, LayerSpecification, Map as MlMap, PaddingOptions } from "maplibre-gl";
+import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { t } from "../../i18n.ts";
-import { KINDS, type Kind } from "../../icons.ts";
 import { isPhone } from "../../layout.ts";
-import { ApiError, call, isNetworkError, type Preview } from "../../participate/api.ts";
+import type { Preview } from "../../participate/api.ts";
 import { bearing } from "../../participate/camera.ts";
 import { metresBetween } from "../../participate/onsite.ts";
 import { mapWidth, overMap, placeOnMap } from "../../participate/overlay.ts";
-import { dimAround, paddingFollower, slideMode } from "../../participate/slide.ts";
-import { palette } from "../../theme.ts";
+import { dimAround, flatten, paddingFollower, slideMode } from "../../participate/slide.ts";
 import { type Mounted, mount, View } from "../dc.ts";
-import { stickerSvg } from "../stickers.ts";
+import { numericId } from "../live.ts";
 import type { Draft } from "./draft.ts";
+import { DraftField, type Problem } from "./field.ts";
+import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
 import "./carte.css";
 import template from "./carte.html?raw";
 
@@ -45,6 +47,8 @@ const KEY_STEP = 8;
 /** A tap or a click on the map: a press that moves less than this and ends sooner. */
 const TAP_PX = 8;
 const TAP_MS = 600;
+/** Two taps this close are one double tap: the second brings nothing. */
+const DOUBLE_MS = 350;
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -53,26 +57,17 @@ const ARROWS: Record<string, [number, number]> = {
 };
 /** The room the bearing's tag needs on the target's right (px). */
 const TAG_ROOM = 170;
-/** A field asked this long ago is said slow (the answer is still drawn when it comes). */
-const SLOW_MS = 3000;
-const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
-const FIELD = "go-carte-field";
-const POSSIBLE = "go-carte-possible";
-const LEVELS = [1, 2, 3] as const;
-/** The levels' outlines: détecte dotted, reconnaît dashed, identifie solid. */
-const DASH: Record<1 | 2 | 3, number[] | null> = { 1: [0, 2], 2: [3, 2], 3: null };
-/** The field goes under the first of these the style has (the streets and their names). */
-const UNDER = ["buildings", "streets", "portions"];
-const FILL_OPACITY = 0.55;
-const POSSIBLE_OPACITY = 0.1;
-const POSSIBLE_WIDTH = 1.5;
-const POSSIBLE_DASH = [0, 2.5];
+/** The room the camera held takes over its point on the ground, and under it (px); the least
+ * kept under the point where the map's free part is too low for both (a phone lying down). */
+const LIFT = { over: 112, under: 14, side: 45 };
+/** A field asked again at most this often while the camera is held and moved (the build's
+ * answer for a place passed is worth showing, not each pixel). */
+const LIVE_MS = 350;
+/** The sheet says where it is at most this often meanwhile. */
+const TELL_MS = 120;
 /** A position less than this from the served one is no move. */
 const SAME_M = 0.1;
-const SVG = "http://www.w3.org/2000/svg";
 
-/** Why no field is drawn (fr.json go.modifier.map.field.*). */
-type Problem = "outside" | "offline" | "error" | "busy" | "slow" | "blocked" | "inside";
 export type MapLine = "direction" | "position";
 
 /** What the map mode asks of the editor. */
@@ -93,8 +88,6 @@ export type MapHost = {
   moved(at: [number, number], m: number): string;
 };
 
-const known = <T>(v: T | "unknown" | undefined): T | undefined => (v === "unknown" ? undefined : v);
-
 /** The point `m` metres from `from` towards `deg` (degrees from north). */
 function along(from: [number, number], deg: number, m: number): [number, number] {
   const rad = Math.PI / 180;
@@ -103,77 +96,9 @@ function along(from: [number, number], deg: number, m: number): [number, number]
   return [from[0] + dLon, from[1] + dLat];
 }
 
-function svgEl<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const e = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
-}
-
-function el(tag: string, cls: string, go?: string): HTMLElement {
-  const e = document.createElement(tag);
-  e.className = cls;
-  if (go) e.dataset.go = go;
-  return e;
-}
-
 /** The bearing in the sheet's words: « 204° », « sud-ouest ». */
 export const compassWord = (deg: number): string =>
   t(`go.fiche.compass.${Math.round(deg / 45) % 8}`);
-
-/** The camera's mark where the field starts (G-Viser `.mk7.sel`: its sticker, four corners). */
-/** The pin (G-Modif-position .pin7), its tip on its point; a 2 px mark there (the benches'
- * measure). */
-function pinMark(): HTMLElement {
-  const pin = el("span", "pin7", "modifier.pin");
-  pin.setAttribute("aria-hidden", "true");
-  const s = svgEl("svg", { viewBox: "0 0 34 46", width: 34, height: 46 });
-  s.append(
-    svgEl("path", { d: "M17 44C7 30 2 23 2 16a15 15 0 0130 0c0 7-5 14-15 28z" }),
-    svgEl("circle", { cx: 17, cy: 16, r: 5 }),
-  );
-  pin.append(s, el("i", "tip", "modifier.pin-tip"));
-  return pin;
-}
-
-/** The place a validated move proposes, on the map until the draft is sent or dropped. */
-export class ProposedPin {
-  private over = el("div", "go go-carte-over");
-  private pin = pinMark();
-  private at: [number, number] | null = null;
-  constructor(private map: MlMap) {
-    this.over.append(this.pin);
-    this.over.hidden = true;
-    overMap(map, this.over);
-    map.on("move", this.place);
-  }
-  /** Shown at `at` (null: hidden). */
-  show(at: [number, number] | null): void {
-    this.at = at;
-    this.over.hidden = at === null;
-    this.place();
-  }
-  remove(): void {
-    this.map.off("move", this.place);
-    this.over.remove();
-  }
-  private place = (): void => {
-    if (this.at) placeOnMap(this.map, this.pin, this.at);
-  };
-}
-
-function cameraMark(kind: string): HTMLElement {
-  const mark = el("span", "mk7 sel", "modifier.map-camera");
-  mark.setAttribute("aria-hidden", "true");
-  const k = (KINDS as readonly string[]).includes(kind) ? (kind as Kind) : "unknown";
-  const sk = stickerSvg(k, { size: 54 });
-  sk.classList.add("sk");
-  mark.append(sk);
-  for (const c of ["tl", "tr", "bl", "br"]) mark.append(el("i", `c ${c}`));
-  return mark;
-}
 
 // --- the block in the sheet -----------------------------------------------------------------
 
@@ -227,21 +152,22 @@ export class MapMode {
   private map: MlMap;
   private block: Mounted<BlockView>;
   private over: HTMLElement;
-  private lineSvg: SVGSVGElement;
-  private ray: SVGLineElement;
   private target: HTMLButtonElement | null = null;
   private tag: HTMLElement | null = null;
   private mark: HTMLElement | null = null;
+  private ray = svgEl("line", { class: "aim" });
   private aim: Aim | null = null;
+  private field: DraftField;
   private problem: Problem | null = null;
-  private field: GeoJSON.FeatureCollection = EMPTY;
-  private possible: GeoJSON.FeatureCollection = EMPTY;
-  private inflight: AbortController | null = null;
   private timer = 0;
   private alive = true;
   private saved: PaddingOptions;
   private undo: (() => void)[] = [];
   private said = "";
+  /** A phone: what is chosen stands at the map's free centre, the map slides under it. */
+  private centred = isPhone();
+  /** Someone has moved something: before, nothing of theirs to remark on. */
+  private touched = false;
 
   constructor(
     private host: MapHost,
@@ -251,16 +177,19 @@ export class MapMode {
     this.line = line;
     this.map = host.map;
     const map = this.map;
-    if (isPhone()) host.half();
+    if (this.centred) host.half();
     this.saved = map.getPadding();
-    this.undo.push(dimAround(map));
-    this.addLayers();
+    const { adding, cam } = host.draft;
+    this.undo.push(dimAround(map, adding ? null : numericId(cam.id)));
+    this.undo.push(flatten(map));
+    this.field = new DraftField(
+      map,
+      () => host.draft,
+      () => host.est(),
+      (problem) => this.why(problem),
+    );
+    this.undo.push(() => this.field.remove());
     this.over = el("div", "go go-carte-over");
-    this.lineSvg = svgEl("svg", { class: "ln9", "aria-hidden": "true" });
-    this.ray = svgEl("line", { class: line === "direction" ? "aim" : "mv" });
-    this.ray.style.display = "none";
-    this.lineSvg.append(this.ray);
-    this.over.append(this.lineSvg);
     overMap(map, this.over);
     // The padding follows the sheet (a phone's moves to half, a status line appears).
     const follow = paddingFollower(
@@ -270,12 +199,14 @@ export class MapMode {
     );
     const panel = this.panel;
     if (panel) {
-      // The sheet resized (a phone's brought to half): the padding, and the block in view.
+      // The sheet resized (a phone's brought to half) or the block grown (the bearing, a
+      // message): the padding, and the block's buttons in view.
       const ro = new ResizeObserver(() => {
         follow();
         this.reveal();
       });
       ro.observe(panel);
+      ro.observe(slot);
       this.undo.push(() => ro.disconnect());
     }
     map.setPadding(this.padding());
@@ -300,11 +231,9 @@ export class MapMode {
     if (!this.alive) return;
     this.alive = false;
     clearTimeout(this.timer);
-    this.inflight?.abort();
+    clearTimeout(this.telling);
     for (const f of this.undo.splice(0).reverse()) f();
     const map = this.map;
-    for (const id of this.layerIds()) if (map.getLayer(id)) map.removeLayer(id);
-    for (const id of [FIELD, POSSIBLE]) if (map.getSource(id)) map.removeSource(id);
     this.over.remove();
     this.block.unmount();
     const c = map.getContainer();
@@ -329,9 +258,21 @@ export class MapMode {
     if (!panel) return { top, bottom: 0, left: 0, right: 0 };
     if (isPhone()) {
       const gap = Number.parseFloat(getComputedStyle(panel).bottom) || 0;
-      return { top, bottom: panel.offsetHeight + gap + 8, left: 0, right: 0 };
+      // The attribution lies on the map, right above the sheet.
+      const credit = document.querySelector<HTMLElement>("[data-go='shell.attribution']");
+      const bottom = panel.offsetHeight + gap + (credit?.offsetHeight ?? 0) + 8;
+      return { top: this.lowered(top, bottom), bottom, left: 0, right: 0 };
     }
     return { top, bottom: 0, left: 0, right: panel.offsetWidth + 30 };
+  }
+
+  /** The top padding that puts the camera held and its point on the ground, together, at the
+   * middle of the free part (the point is the map's centre, the camera floats over it). */
+  private lowered(top: number, bottom: number): number {
+    if (this.line === "direction") return top;
+    const end = this.map.getContainer().clientHeight - bottom;
+    const ground = Math.min(end - LIFT.under, (top + end + LIFT.over - LIFT.under) / 2);
+    return Math.max(top, 2 * ground - end);
   }
 
   // --- what the block reads -------------------------------------------------------------
@@ -341,7 +282,7 @@ export class MapMode {
   }
 
   ready(): boolean {
-    if (this.line === "position") return !this.far() && this.problem !== "outside";
+    if (this.line === "position") return !this.far() && !this.still() && this.problem !== "outside";
     return this.aimPosed();
   }
 
@@ -412,197 +353,24 @@ export class MapMode {
     if (this.mark) placeOnMap(this.map, this.mark, this.origin(), "translate(-50%, -50%)");
   }
 
-  /** The field the send gives, by level as the map draws it, under the streets and their
-   * names; the possible field (no direction known yet) dotted and light. */
-  private addLayers(): void {
-    const map = this.map;
-    for (const id of [FIELD, POSSIBLE])
-      if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: EMPTY });
-    const p = palette();
-    const below =
-      UNDER.find((id) => map.getLayer(id)) ??
-      map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-    const style = getComputedStyle(document.documentElement);
-    for (const lv of LEVELS) {
-      const dash = DASH[lv];
-      map.addLayer(
-        {
-          id: `${FIELD}-${lv}-line`,
-          type: "line",
-          source: FIELD,
-          filter: ["==", ["get", "lv"], lv],
-          layout: { "line-join": "round", "line-cap": dash?.[0] === 0 ? "round" : "butt" },
-          paint: {
-            "line-color": p.fieldLine,
-            "line-width": 3.2,
-            ...(dash ? { "line-dasharray": ["literal", dash] } : {}),
-          },
-        } as LayerSpecification,
-        below,
-      );
-      const pattern = `punk-field-${lv}`;
-      const ground = style.getPropertyValue(`--map-field-${lv}`).trim();
-      const paint = map.hasImage(pattern)
-        ? { "fill-pattern": pattern, "fill-opacity": FILL_OPACITY }
-        : ground
-          ? { "fill-color": ground, "fill-opacity": FILL_OPACITY }
-          : { "fill-color": p.field, "fill-opacity": 0.1 + 0.04 * lv };
-      map.addLayer(
-        {
-          id: `${FIELD}-${lv}`,
-          type: "fill",
-          source: FIELD,
-          filter: ["==", ["get", "lv"], lv],
-          paint,
-        } as LayerSpecification,
-        below,
-      );
-    }
-    map.addLayer(
-      {
-        id: POSSIBLE,
-        type: "fill",
-        source: POSSIBLE,
-        paint: { "fill-color": p.field, "fill-opacity": POSSIBLE_OPACITY },
-      },
-      below,
-    );
-    map.addLayer(
-      {
-        id: `${POSSIBLE}-line`,
-        type: "line",
-        source: POSSIBLE,
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": p.fieldLine,
-          "line-width": POSSIBLE_WIDTH,
-          "line-dasharray": ["literal", POSSIBLE_DASH],
-        },
-      } as LayerSpecification,
-      below,
-    );
-  }
-
-  private layerIds(): string[] {
-    return [
-      ...LEVELS.flatMap((lv) => [`${FIELD}-${lv}-line`, `${FIELD}-${lv}`]),
-      POSSIBLE,
-      `${POSSIBLE}-line`,
-    ];
-  }
-
-  private set(id: string, data: GeoJSON.FeatureCollection): void {
-    (this.map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
-  }
-
-  /** The body /api/modify/preview reads: the camera, where the draft puts it (`at`: the pin
-   * being placed), its answers (`direction`: the one being aimed). */
-  private previewBody(at?: [number, number], direction?: number) {
-    const c = this.host.draft.changes;
-    const where = at ?? (c.move ? ([c.move.lon, c.move.lat] as [number, number]) : null);
-    // An add: the camera does not exist yet, the point alone (the old editor's body).
-    if (this.host.draft.adding) {
-      const [lon, lat] = where ?? this.host.draft.cam.lngLat;
-      return {
-        add: true,
-        lon,
-        lat,
-        shape: known(c.shape),
-        direction: direction ?? (typeof c.direction === "number" ? c.direction : undefined),
-        height: known(c.height),
-        tilt: known(c.tilt),
-      };
-    }
-    return {
-      camera: this.host.draft.cam.id,
-      ...(where ? { lon: where[0], lat: where[1], placement: "free" } : {}),
-      shape: known(c.shape),
-      direction: direction ?? (typeof c.direction === "number" ? c.direction : undefined),
-      height: known(c.height),
-      tilt: known(c.tilt),
-    };
-  }
-
-  /** Whether the field is drawn: its direction known (the one being aimed; else the draft's,
-   * or the camera's own), or none asked of its kind. Else the possible field. */
-  private aimed(aiming?: number): boolean {
-    const d = this.host.draft;
-    if (aiming !== undefined || !d.aims()) return true;
-    const c = d.changes.direction;
-    if (c !== undefined) return c !== "not_visible";
-    return !d.adding && Number(d.cam.props.d ?? -1) >= 0;
-  }
-
-  /** The field the send gives, as the build would draw it once validated. */
-  protected async preview(at?: [number, number], direction?: number): Promise<Preview | null> {
-    this.inflight?.abort();
-    const ctrl = new AbortController();
-    this.inflight = ctrl;
-    const slow = window.setTimeout(() => this.why("slow"), SLOW_MS);
-    try {
-      const r = await call<Preview>(
-        "POST",
-        "/api/modify/preview",
-        this.previewBody(at, direction),
-        ctrl.signal,
-      );
-      if (ctrl.signal.aborted || !this.alive) return null;
-      const est = this.host.est();
-      this.field = {
-        type: "FeatureCollection",
-        features: (r.bands?.features ?? []).filter((f) => f.properties?.b === est),
-      };
-      const shown = this.aimed(direction);
-      this.set(FIELD, shown ? this.field : EMPTY);
-      if (!shown)
-        this.possible = {
-          type: "FeatureCollection",
-          features: this.field.features.filter((f) => f.properties?.lv === 1),
-        };
-      this.set(POSSIBLE, shown ? EMPTY : this.possible);
-      // Aimed, and nothing to draw: a wall in the way, or the camera inside a building.
-      const none = shown && !this.field.features.length;
-      this.why(none ? (r.inside_footprint ? "inside" : "blocked") : null);
-      return r;
-    } catch (e) {
-      if (ctrl.signal.aborted || !this.alive) return null;
-      this.set(FIELD, EMPTY);
-      this.set(POSSIBLE, EMPTY);
-      const code = e instanceof ApiError ? e.code : "";
-      // Too far: the position's own check says it (the move's rule, the same on both sides).
-      if (code === "too_far") {
-        this.why(null);
-        return null;
-      }
-      this.why(
-        code === "outside_region"
-          ? "outside"
-          : e instanceof ApiError && e.status === 429
-            ? "busy"
-            : isNetworkError(e)
-              ? "offline"
-              : "error",
-      );
-      return null;
-    } finally {
-      clearTimeout(slow);
-    }
-  }
-
   /** Why there is no field (null: nothing to say), said in the block's status line. */
   private why(problem: Problem | null): void {
     this.problem = problem;
     this.status();
   }
 
-  protected status(): void {
+  private status(): void {
     if (this.line === "position") this.placeStatus();
     else this.aimStatus();
   }
 
   /** The block and the row say what changed (the row only when its words do). */
   private told = "";
+  private toldAt = 0;
+  private telling = 0;
   private tell(): void {
+    clearTimeout(this.telling);
+    this.toldAt = performance.now();
     this.block?.update();
     const live = this.live() ?? "";
     if (live === this.told) return;
@@ -610,83 +378,300 @@ export class MapMode {
     this.host.changed();
   }
 
-  // --- the position -----------------------------------------------------------------------
+  /** The same, at most every TELL_MS while something moves (the street's name is looked for
+   * among the map's). */
+  private tellSoon(): void {
+    clearTimeout(this.telling);
+    const wait = this.toldAt + TELL_MS - performance.now();
+    if (wait <= 0) this.tell();
+    else this.telling = window.setTimeout(() => this.alive && this.tell(), wait);
+  }
 
-  private pin: HTMLElement | null = null;
-  /** The server's answer for where the pin rests (null: moving, or not in yet). */
-  private placed: Preview | null = null;
+  // --- the pointer and the keys ---------------------------------------------------------
 
-  private enterPlace(): void {
-    const map = this.map;
-    this.undo.push(slideMode(map));
-    const m = this.host.draft.changes.move;
-    const at: [number, number] = m ? [m.lon, m.lat] : this.host.draft.cam.lngLat;
-    map.jumpTo({ center: at, zoom: Math.max(map.getZoom(), MAP_ZOOM) });
-    this.pin = pinMark();
-    this.over.append(this.pin);
-    this.placeMoved();
-    this.slot.querySelector<HTMLElement>("[data-go='modifier.map-ok']")?.focus({
-      preventScroll: true,
+  /** A tap or a click on the map, given as the point there; the second of a double one apart.
+   * Returns what removes the listeners. */
+  private taps(put: (at: [number, number]) => void): () => void {
+    const canvas = this.map.getCanvasContainer();
+    let press: { id: number; x: number; y: number; t: number } | null = null;
+    let last: { x: number; y: number; t: number } | null = null;
+    const pressed = (e: PointerEvent) => {
+      this.touched = true;
+      // A second finger: a pinch, no tap.
+      press = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    };
+    const released = (e: PointerEvent) => {
+      const p = press;
+      press = null;
+      if (!p || p.id !== e.pointerId || e.button > 0) return;
+      const near = (a: { x: number; y: number }, px: number) =>
+        Math.hypot(e.clientX - a.x, e.clientY - a.y) <= px;
+      if (!near(p, TAP_PX) || e.timeStamp - p.t > TAP_MS) return;
+      const at = this.canvasPoint(e);
+      if (!at) return;
+      const again = last !== null && near(last, 3 * TAP_PX) && e.timeStamp - last.t < DOUBLE_MS;
+      last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      if (!again) put(this.toLngLat(at));
+    };
+    canvas.addEventListener("pointerdown", pressed);
+    canvas.addEventListener("pointerup", released);
+    return () => {
+      canvas.removeEventListener("pointerdown", pressed);
+      canvas.removeEventListener("pointerup", released);
+    };
+  }
+
+  /** `handle` dragged: `put` gets the container's point where what it holds goes, from where it
+   * stood (`from`) by the pointer's deltas. */
+  private drags(
+    handle: HTMLElement,
+    from: () => { x: number; y: number },
+    put: (p: { x: number; y: number }) => void,
+    held: (on: boolean) => void = () => {},
+  ): void {
+    let drag: { id: number; x: number; y: number; from: { x: number; y: number } } | null = null;
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || drag) return;
+      e.preventDefault();
+      this.touched = true;
+      handle.focus({ preventScroll: true });
+      handle.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: from() };
+      held(true);
+      put(drag.from);
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (drag?.id !== e.pointerId) return;
+      put({ x: drag.from.x + e.clientX - drag.x, y: drag.from.y + e.clientY - drag.y });
+    });
+    const up = (e: PointerEvent) => {
+      if (drag?.id !== e.pointerId) return;
+      drag = null;
+      held(false);
+    };
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+    // Over the handle the wheel is still the map's (it stands beside the canvas, not in it).
+    handle.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        this.map.getCanvas().dispatchEvent(new WheelEvent("wheel", e));
+      },
+      { passive: false },
+    );
+  }
+
+  /** The arrows on the focused `handle`: a step, five with Shift; « Entrée » validates. */
+  private keys(handle: HTMLElement, step: (x: number, y: number) => void): void {
+    handle.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.repeat) {
+        e.preventDefault();
+        this.ok();
+        return;
+      }
+      const s = ARROWS[e.key];
+      if (!s) return;
+      e.preventDefault();
+      this.touched = true;
+      const n = e.shiftKey ? KEY_STEP * 5 : KEY_STEP;
+      step(s[0] * n, s[1] * n);
     });
   }
 
-  /** Where the pin stands: the server's place once in, else the map's free centre. */
+  /** A pointer event's point in the map's container, read on its canvas (its own offset: no
+   * page rect); null elsewhere. */
+  private canvasPoint(e: PointerEvent): [number, number] | null {
+    return e.target === this.map.getCanvas() ? [e.offsetX, e.offsetY] : null;
+  }
+
+  private toLngLat(p: [number, number]): [number, number] {
+    const ll = this.map.unproject(p);
+    return [ll.lng, ll.lat];
+  }
+
+  // --- the position -----------------------------------------------------------------------
+
+  private lift: Lifted | null = null;
+  /** With a mouse, where the camera is put (a phone's is the map's free centre). */
+  private spot: [number, number] | null = null;
+  /** The point last drawn, the time its field was last asked. */
+  private last: [number, number] | null = null;
+  private asked = 0;
+  /** The server's answer for where the camera rests (null: moving, or not in yet). */
+  private placed: Preview | null = null;
+
+  /** The point on the ground under the camera: the one drawn, the one its field starts from,
+   * the one sent. */
+  private ground(): [number, number] {
+    return this.spot ?? this.centre();
+  }
+
+  private enterPlace(): void {
+    const map = this.map;
+    const d = this.host.draft;
+    const m = d.changes.move;
+    const at: [number, number] = m ? [m.lon, m.lat] : d.cam.lngLat;
+    const lift = new Lifted(
+      map,
+      this.over,
+      d.adding ? null : { at: d.cam.lngLat, kind: String(d.cam.props.k ?? "unknown") },
+      d.kindNow(),
+    );
+    this.lift = lift;
+    const zoom = Math.max(map.getZoom(), MAP_ZOOM);
+    if (this.centred) {
+      this.undo.push(slideMode(map));
+      map.jumpTo({ center: at, zoom });
+      // A jump: MapLibre stops a camera animation on the touch events that follow.
+      this.undo.push(
+        this.taps((to) => {
+          map.jumpTo({ center: to });
+          lift.land();
+          lift.focus();
+        }),
+      );
+      this.keys(lift.grip, (x, y) => map.panBy([x, y], { duration: 0 }));
+      const held = (on: boolean) => () => lift.held(on);
+      const [taken, left] = [held(true), held(false)];
+      map.on("dragstart", taken);
+      map.on("dragend", left);
+      this.undo.push(() => map.off("dragstart", taken).off("dragend", left));
+    } else {
+      this.spot = at;
+      const box = map.getContainer();
+      box.dataset.goPlacing = "";
+      this.undo.push(() => delete box.dataset.goPlacing);
+      map.easeTo({ center: at, zoom, duration: lessMotion() ? 0 : 300 });
+      const put = (p: { x: number; y: number }) => {
+        this.spot = this.toLngLat(this.within(p));
+        this.placeMoved();
+      };
+      this.drags(
+        lift.grip,
+        () => map.project(this.ground()),
+        put,
+        (on) => {
+          lift.held(on);
+          if (on) box.dataset.goPlacing = "held";
+          else box.dataset.goPlacing = "";
+        },
+      );
+      this.keys(lift.grip, (x, y) => {
+        const p = map.project(this.ground());
+        this.spot = this.toLngLat([p.x + x, p.y + y]);
+        this.placeMoved();
+        this.keepInView();
+      });
+      this.undo.push(
+        this.taps((to) => {
+          this.spot = to;
+          this.placeMoved();
+          lift.land();
+          // The press gave the focus to the map, whose arrows would slide it.
+          lift.focus();
+        }),
+      );
+    }
+    this.placeMoved();
+    lift.rise();
+    lift.focus();
+  }
+
+  /** The free part of the map where the camera held is wholly seen, for its point on the
+   * ground. */
+  private room(): { x: [number, number]; y: [number, number] } {
+    const c = this.map.getContainer();
+    const p = { top: 0, bottom: 0, left: 0, right: 0, ...this.padding() };
+    return {
+      x: [p.left + LIFT.side, c.clientWidth - p.right - LIFT.side],
+      y: [p.top + LIFT.over, c.clientHeight - p.bottom - LIFT.under],
+    };
+  }
+
+  /** `p` brought back into it: the camera held never goes under the sheet or the bar. */
+  private within(p: { x: number; y: number }): [number, number] {
+    const r = this.room();
+    const clamp = (v: number, [a, b]: [number, number]) => Math.max(a, Math.min(b, v));
+    return [clamp(p.x, r.x), clamp(p.y, r.y)];
+  }
+
+  /** Moved out of it by the arrows: the map comes along. */
+  private keepInView(): void {
+    const p = this.map.project(this.ground());
+    const [x, y] = this.within(p);
+    if (x !== p.x || y !== p.y) this.map.panBy([p.x - x, p.y - y], { duration: 0 });
+  }
+
+  /** Where the camera is put: the server's place once in, else the point on the ground. */
   private placedAt(): [number, number] {
-    return this.placed?.position ?? this.centre();
+    return this.placed?.position ?? this.ground();
+  }
+
+  /** How far it is from where it stands today (0 for a new camera, which comes from nowhere). */
+  private away(): number {
+    const d = this.host.draft;
+    return d.adding ? 0 : metresBetween(d.cam.lngLat, this.ground());
   }
 
   /** A move too far from the camera: none for an add, placed anywhere in the region. */
   private far(): boolean {
-    if (this.host.draft.adding) return false;
-    return metresBetween(this.host.draft.cam.lngLat, this.centre()) > this.host.moveMax;
+    return this.away() > this.host.moveMax;
   }
 
-  /** The pin follows the map; once it stops, the server places it and draws the field. */
+  /** Not moved: nothing to validate (a move already in the draft may be taken back). */
+  private still(): boolean {
+    const d = this.host.draft;
+    return !d.adding && !d.changes.move && this.away() < SAME_M;
+  }
+
+  /** The camera and what it carries drawn on its point; the point changed, its field asked. */
   private placeMoved(): void {
-    // An answer still on its way is about a point the pin has left.
-    this.inflight?.abort();
+    const at = this.ground();
+    this.lift?.draw(at);
+    this.field.follow(at);
+    if (this.last && this.last[0] === at[0] && this.last[1] === at[1]) return;
+    this.last = at;
     this.placed = null;
-    this.drawPin(this.centre());
-    this.placeStatus();
+    this.placeSaid();
+    this.tellSoon();
+    // Once it rests, and now and then on its way.
+    const now = performance.now();
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(async () => {
-      const r = await this.preview(this.centre());
-      if (!r || !this.alive) return;
-      this.placed = r;
-      if (r.position) this.drawPin(r.position);
-      this.tell();
-    }, DEBOUNCE_MS);
+    this.timer = window.setTimeout(
+      () => void this.askPlace(at),
+      Math.max(0, Math.min(DEBOUNCE_MS, this.asked + LIVE_MS - now)),
+    );
   }
 
-  /** The pin on `at`, the dashed move from where the camera is. */
-  private drawPin(at: [number, number]): void {
-    if (!this.pin) return;
-    const p = placeOnMap(this.map, this.pin, at);
-    this.pin.dataset.lng = String(at[0]);
-    this.pin.dataset.lat = String(at[1]);
-    const o = this.map.project(this.host.draft.cam.lngLat);
-    this.ray.setAttribute("x1", String(o.x));
-    this.ray.setAttribute("y1", String(o.y));
-    this.ray.setAttribute("x2", String(p.x));
-    this.ray.setAttribute("y2", String(p.y));
-    // An add moves from nowhere: no dashed line.
-    this.ray.style.display = this.host.draft.adding ? "none" : "";
+  private async askPlace(at: [number, number]): Promise<void> {
+    this.asked = performance.now();
+    const r = await this.field.ask(at);
+    if (!this.alive) return;
+    this.lift?.bare(this.field.empty);
+    if (!r || this.last !== at) return;
+    this.placed = r;
+    this.tell();
   }
 
   /** « valider » waits only for a move too far, or out of the region. */
-  private placeStatus(): void {
+  private placeSaid(): void {
     this.said = this.far()
       ? t("go.modifier.map.too_far", { max: this.host.moveMax })
       : this.problem
         ? t(`go.modifier.map.field.${this.problem}`)
         : "";
+  }
+
+  private placeStatus(): void {
+    this.placeSaid();
     this.tell();
   }
 
   /** « valider »: the move kept in the draft (none when it stays where it is). */
   private here(): void {
     if (!this.ready()) return;
-    const [lon, lat] = this.centre();
+    const [lon, lat] = this.ground();
     const at = this.placed?.position ?? ([lon, lat] as [number, number]);
     const d = this.host.draft;
     // An add keeps its place whatever happens: the send makes the camera from it.
@@ -706,7 +691,7 @@ export class MapMode {
 
   private enterAim(): void {
     const map = this.map;
-    const centred = isPhone();
+    const centred = this.centred;
     const target = document.createElement("button");
     target.type = "button";
     target.className = "tg9";
@@ -723,7 +708,10 @@ export class MapMode {
     tag.setAttribute("aria-hidden", "true");
     tag.hidden = true;
     this.mark = cameraMark(this.host.draft.kindNow());
-    this.over.append(this.mark, target, tag);
+    const svg = svgEl("svg", { class: "ln9", "aria-hidden": "true" });
+    this.ray.style.display = "none";
+    svg.append(this.ray);
+    this.over.append(svg, this.mark, target, tag);
     this.target = target;
     this.tag = tag;
     this.aim = { at: null, following: !centred, centred };
@@ -748,82 +736,34 @@ export class MapMode {
     target.focus({ preventScroll: true });
   }
 
-  /** The container's point of a pointer event on the map's canvas (its own offset: no page
-   * rect); null elsewhere. */
-  private canvasPoint(e: PointerEvent): [number, number] | null {
-    return e.target === this.map.getCanvas() ? [e.offsetX, e.offsetY] : null;
-  }
-
-  private toLngLat(p: [number, number]): [number, number] {
-    const ll = this.map.unproject(p);
-    return [ll.lng, ll.lat];
-  }
-
   /** A mouse: the target follows it until a click poses it; a finger: a tap poses it; a drag
-   * on the target moves it (by the pointer's deltas from where it stood); the arrows on the
-   * focused target. Returns what removes the listeners. */
+   * on the target moves it; the arrows on the focused target. Returns what removes the
+   * listeners. */
   private pointerInput(target: HTMLElement): () => void {
     const map = this.map;
     const canvas = map.getCanvasContainer();
-    let press: { id: number; x: number; y: number; t: number } | null = null;
-    const pose = (at: [number, number]) => this.aimAt(at);
+    const from = () => map.project(this.aim?.at ?? this.centre());
+    const pose = (at: [number, number]) => {
+      if (this.aim) this.aim.following = false;
+      this.aimAt(at);
+    };
     const hover = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || e.buttons || !this.aim?.following) return;
       const p = this.canvasPoint(e);
-      if (p) pose(this.toLngLat(p));
-    };
-    const pressed = (e: PointerEvent) => {
-      if (e.isPrimary) press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
-    };
-    const released = (e: PointerEvent) => {
-      const p = press;
-      press = null;
-      if (!p || p.id !== e.pointerId || !this.aim) return;
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_PX || e.timeStamp - p.t > TAP_MS)
-        return;
-      const at = this.canvasPoint(e);
-      if (!at) return;
-      this.aim.following = false;
-      pose(this.toLngLat(at));
-    };
-    let drag: { id: number; x: number; y: number; from: { x: number; y: number } } | null = null;
-    const down = (e: PointerEvent) => {
-      if (!this.aim) return;
-      e.preventDefault();
-      target.setPointerCapture(e.pointerId);
-      const from = map.project(this.aim.at ?? this.centre());
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from };
-      this.aim.following = false;
-      pose(this.toLngLat([from.x, from.y]));
-    };
-    const move = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id || !this.aim) return;
-      pose(this.toLngLat([drag.from.x + e.clientX - drag.x, drag.from.y + e.clientY - drag.y]));
-    };
-    const up = (e: PointerEvent) => {
-      if (drag?.id === e.pointerId) drag = null;
-    };
-    const key = (e: KeyboardEvent) => {
-      const s = ARROWS[e.key];
-      if (!s || !this.aim) return;
-      e.preventDefault();
-      const n = e.shiftKey ? KEY_STEP * 5 : KEY_STEP;
-      const from = map.project(this.aim.at ?? this.centre());
-      this.aim.following = false;
-      pose(this.toLngLat([from.x + s[0] * n, from.y + s[1] * n]));
+      if (!p) return;
+      this.touched = true;
+      this.aimAt(this.toLngLat(p));
     };
     canvas.addEventListener("pointermove", hover);
-    canvas.addEventListener("pointerdown", pressed);
-    canvas.addEventListener("pointerup", released);
-    target.addEventListener("pointerdown", down);
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
-    target.addEventListener("pointercancel", up);
-    target.addEventListener("keydown", key);
+    this.drags(target, from, (p) => pose(this.toLngLat([p.x, p.y])));
+    this.keys(target, (x, y) => {
+      const p = from();
+      pose(this.toLngLat([p.x + x, p.y + y]));
+    });
+    const taps = this.taps(pose);
     return () => {
       canvas.removeEventListener("pointermove", hover);
-      canvas.removeEventListener("pointerdown", pressed);
-      canvas.removeEventListener("pointerup", released);
+      taps();
     };
   }
 
@@ -832,35 +772,9 @@ export class MapMode {
    * step. Returns what removes the listeners. */
   private centredInput(target: HTMLElement): () => void {
     const map = this.map;
-    const canvas = map.getCanvasContainer();
-    let press: { id: number; x: number; y: number; t: number } | null = null;
-    const pressed = (e: PointerEvent) => {
-      if (e.isPrimary) press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
-    };
-    const released = (e: PointerEvent) => {
-      const p = press;
-      press = null;
-      if (!p || p.id !== e.pointerId || !this.aim) return;
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_PX || e.timeStamp - p.t > TAP_MS)
-        return;
-      const at = this.canvasPoint(e);
-      // A jump: MapLibre stops a camera animation on the touch events that follow.
-      if (at) map.jumpTo({ center: this.toLngLat(at) });
-    };
-    const key = (e: KeyboardEvent) => {
-      const s = ARROWS[e.key];
-      if (!s) return;
-      e.preventDefault();
-      const n = e.shiftKey ? KEY_STEP * 5 : KEY_STEP;
-      map.panBy([s[0] * n, s[1] * n], { duration: 0 });
-    };
-    canvas.addEventListener("pointerdown", pressed);
-    canvas.addEventListener("pointerup", released);
-    target.addEventListener("keydown", key);
-    return () => {
-      canvas.removeEventListener("pointerdown", pressed);
-      canvas.removeEventListener("pointerup", released);
-    };
+    this.keys(target, (x, y) => map.panBy([x, y], { duration: 0 }));
+    // A jump: MapLibre stops a camera animation on the touch events that follow.
+    return this.taps((at) => map.jumpTo({ center: at }));
   }
 
   /** The target is `at`: drawn, said, the field aimed that way once it stops. */
@@ -925,18 +839,14 @@ export class MapMode {
 
   /** The target moved: the status, the field aimed that way once it stops. */
   private aimChanged(): void {
-    this.inflight?.abort(); // the field for a target left behind, and what it said
+    this.field.abort(); // the field for a target left behind, and what it said
     this.problem = null;
     this.aimStatus();
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => {
       const deg = this.aimBearing();
-      if (deg !== null) void this.preview(undefined, deg);
-      else {
-        // No target yet, or too close: the possible field while no direction is chosen.
-        this.set(FIELD, EMPTY);
-        this.set(POSSIBLE, this.aimed() ? EMPTY : this.possible);
-      }
+      if (deg !== null) void this.field.ask(undefined, deg);
+      else this.field.none(); // no target yet, or too close
     }, DEBOUNCE_MS);
   }
 
@@ -948,7 +858,7 @@ export class MapMode {
     this.tag.textContent = text;
     this.tag.hidden = deg === null;
     // Too close: « valider » waits; else what the last answer said (« valider » does not).
-    const why = deg === null ? (a.at ? "closer" : "") : (this.problem ?? "");
+    const why = deg === null ? (a.at && this.touched ? "closer" : "") : (this.problem ?? "");
     this.said = !why
       ? ""
       : why === "closer"
