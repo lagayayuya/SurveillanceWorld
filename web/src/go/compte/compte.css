@@ -21,9 +21,11 @@
   color: var(--action);
   text-decoration: none;
 }
-:where(.go) .go-compte a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  :where(.go) .go-compte a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 :where(.go) .go-compte :focus-visible {
   outline: 2px solid var(--action);
@@ -61,14 +63,16 @@
   background: var(--action);
   color: var(--on-action) !important;
 }
-:where(.go) .go-compte .bk:hover {
-  background: var(--action);
-  color: var(--on-action) !important;
-}
-:where(.go) .go-compte .bk.pri:hover {
-  box-shadow:
-    0 0 0 2px var(--field),
-    0 0 0 3px var(--action);
+@media (hover: hover) {
+  :where(.go) .go-compte .bk:hover {
+    background: var(--action);
+    color: var(--on-action) !important;
+  }
+  :where(.go) .go-compte .bk.pri:hover {
+    box-shadow:
+      0 0 0 2px var(--field),
+      0 0 0 3px var(--action);
+  }
 }
 :where(.go) .go-compte .tag {
   margin: 0 0 16px;
@@ -242,9 +246,11 @@
   border-top: 1px solid var(--line);
   color: var(--text) !important;
 }
-:where(.go) .go-compte a.lv9:hover {
-  background: var(--hover-soft);
-  text-decoration: none !important;
+@media (hover: hover) {
+  :where(.go) .go-compte a.lv9:hover {
+    background: var(--hover-soft);
+    text-decoration: none !important;
+  }
 }
 :where(.go) .go-compte .rv9 {
   margin: 0;
@@ -315,11 +321,13 @@
   text-align: center;
   color: var(--text);
 }
-:where(.go) .go-compte .bgd a:hover {
-  text-decoration: none;
-}
-:where(.go) .go-compte .bgd a:hover .md .mo {
-  stroke: var(--action);
+@media (hover: hover) {
+  :where(.go) .go-compte .bgd a:hover {
+    text-decoration: none;
+  }
+  :where(.go) .go-compte .bgd a:hover .md .mo {
+    stroke: var(--action);
+  }
 }
 :where(.go) .go-compte .bgd b {
   white-space: nowrap;
@@ -370,9 +378,11 @@
   border: 1px solid var(--action);
   color: var(--action);
 }
-:where(.go) .go-compte .bpd .x:hover {
-  background: var(--action);
-  color: var(--on-action);
+@media (hover: hover) {
+  :where(.go) .go-compte .bpd .x:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 :where(.go) .go-compte .bpd h2 {
   margin: 18px 0 4px;
@@ -611,8 +621,10 @@
 :where(.go) .go-compte .seg button:last-child {
   border-right: 0;
 }
-:where(.go) .go-compte .seg button:not(:disabled):hover {
-  background: var(--action-tint-on);
+@media (hover: hover) {
+  :where(.go) .go-compte .seg button:not(:disabled):hover {
+    background: var(--action-tint-on);
+  }
 }
 /* The chosen one filled (kit.css's .seg button.on, which the scoped rule above outweighs). */
 :where(.go) .go-compte .seg button.on,
@@ -690,6 +702,14 @@
   margin: 0;
   padding: 0 14px 14px;
 }
+/* Brought in view after its tap, with some room under it. */
+:where(.go) .go-compte .nask .bk {
+  scroll-margin: 60px 0 16px;
+}
+:where(.go) .go-compte .nask .bk[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
 :where(.go) .go-compte .cd > h2:has(details.i) {
   position: relative;
 }
@@ -761,10 +781,12 @@
 :where(.go) .go-compte .tf3 li:last-child a {
   border-bottom: 0;
 }
-:where(.go) .go-compte .tf3 a:hover {
-  text-decoration: none !important;
-  box-shadow: inset 3px 0 0 var(--action);
-  background: var(--action-tint-on);
+@media (hover: hover) {
+  :where(.go) .go-compte .tf3 a:hover {
+    text-decoration: none !important;
+    box-shadow: inset 3px 0 0 var(--action);
+    background: var(--action-tint-on);
+  }
 }
 :where(.go) .go-compte .tf3 .ib2 {
   grid-row: span 2;
@@ -924,8 +946,19 @@
     min-height: 44px;
   }
 }
-/* The narrowest phones (320 px): the figures' words and long numbers in their quarter. */
+/* A narrow phone (360 px): two long badges' names apart. */
+@media (max-width: 379px) {
+  .go .go-compte .bgd b {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+}
+/* The narrowest phones (320 px): the figures' words and long numbers in their quarter, a
+   card's link under its title. */
 @media (max-width: 359px) {
+  .go .go-compte .cd > h2 {
+    flex-wrap: wrap;
+  }
   .go .go-compte .s9 > div {
     padding-left: 8px;
   }

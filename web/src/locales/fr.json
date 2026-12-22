@@ -6440,5 +6440,7 @@
   "go.compte.near.open_map": "ouvrir la carte autour de moi →",
   "go.profil.private": "C’est votre profil, et il est privé : personne ne peut l’ouvrir.",
   "go.profil.private_link": "réglages →",
-  "go.badges.table.close": "Fermer"
+  "go.badges.table.close": "Fermer",
+  "go.compte.inv.offline": "Hors ligne : la liste reste celle d’avant.",
+  "go.compte.inv.error": "Pas de réponse : la liste reste celle d’avant, réessayez dans un moment."
 }

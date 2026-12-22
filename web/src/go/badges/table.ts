@@ -69,6 +69,10 @@ class Table extends View<Props, State> {
     }
   }
 
+  leave(): void {
+    void this.props.ctx.close({ compte: "" });
+  }
+
   renderVals() {
     const { d, waiting, error } = this.state;
     return {
@@ -85,7 +89,7 @@ class Table extends View<Props, State> {
       closeHref: this.props.ctx.href({ compte: "" }),
       close: ((e) => {
         e.preventDefault();
-        void this.props.ctx.close({ compte: "" });
+        this.leave();
       }) as Handler,
       who: d?.pseudonym ?? "",
       line: waiting && !d ? t("go.compte.loading") : null,
@@ -106,6 +110,7 @@ class Table extends View<Props, State> {
   }
 }
 
+const MENU_OPEN = "[data-go='shell.menu'][aria-expanded='true']";
 const PARTS = parseParts(`${medalParts}\n${template}`);
 
 export async function mount(host: HTMLElement, _params: Params, ctx: Ctx): Promise<Mounted> {
@@ -122,5 +127,19 @@ export async function mount(host: HTMLElement, _params: Params, ctx: Ctx): Promi
   requestAnimationFrame(() =>
     host.querySelector<HTMLElement>("#go-badges-title")?.focus({ preventScroll: true }),
   );
-  return { unmount: () => m.unmount() };
+  // Escape goes where ✕ goes: the account, also when the table was opened from its address (the
+  // shell's own Escape, on the document, closes to the map). Its open menu keeps its Escape.
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || document.querySelector(MENU_OPEN)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    m.view.leave();
+  };
+  window.addEventListener("keydown", key, true);
+  return {
+    unmount() {
+      window.removeEventListener("keydown", key, true);
+      m.unmount();
+    },
+  };
 }

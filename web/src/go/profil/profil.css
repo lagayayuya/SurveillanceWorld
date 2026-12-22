@@ -76,11 +76,9 @@
     display: contents;
   }
   .go .go-profil .idn {
-    order: 1;
     padding: 18px 16px 10px;
   }
   .go .go-profil .sg9 {
-    order: 2;
     border: 0;
     border-bottom: 1px solid var(--line);
     background: none;
@@ -102,15 +100,12 @@
     letter-spacing: 0.04em;
   }
   .go .go-profil .mp {
-    order: 3;
     height: 330px;
   }
   .go .go-profil .dc.l > .cd:not(.sg9) {
-    order: 4;
     margin: 22px 16px 0;
   }
   .go .go-profil .dc.r {
-    order: 5;
     padding-top: 22px;
   }
   .go .go-profil .cd:not(.sg9) {

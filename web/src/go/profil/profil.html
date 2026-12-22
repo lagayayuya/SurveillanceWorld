@@ -13,6 +13,7 @@
 <section class="cd sg9" aria-label="{{t.summary}}" data-go="profil.summary">
 <dl class="s9{{d.sum.cls}}"><sc-for list="{{d.sum.cells}}" as="c"><div><dd class="{{c.cls}}">{{c.value}}<sc-if value="{{c.sup}}"><sup>{{c.sup}}</sup></sc-if></dd><dt>{{c.word}}</dt></div></sc-for></dl>
 </section>
+<sc-if value="{{planFirst}}"><div class="mp"><div class="plan" data-go="profil.plan" data-dc-keep=""></div></div></sc-if>
 <sc-if value="{{d.badges}}"><section class="cd" data-go="profil.badges">
 <h2>{{t.badges}}</h2>
 <div class="bgd"><sc-for list="{{d.badges}}" as="m"><div data-go="profil.badge"><dc-include src="medal"></dc-include><b>{{m.name}}</b><i>{{m.roman}}</i></div></sc-for></div>
@@ -22,11 +23,12 @@
 <div class="vgd"><sc-for list="{{d.places}}" as="v"><a href="{{v.href}}" onclick="{{v.open}}" data-go="profil.town"><span class="bz"><sc-if value="{{v.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{v.src}}" width="37" height="46"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="37" height="46" aria-hidden="true" focusable="false"><sc-if value="{{v.empty}}"><path class="bze" d="M23 1L23 20L22 20L22 22L21 22L21 23L20 23L20 24L19 24L19 25L18 25L18 26L16 26L16 27L15 27L15 28L13 28L13 29L11 29L11 28L9 28L9 27L7 27L7 26L6 26L6 25L5 25L5 24L4 24L4 23L3 23L3 22L2 22L2 19L1 19L1 1Z"></path></sc-if><path class="bzo" fill-rule="evenodd" d="M24 0L24 21L23 21L23 23L22 23L22 24L21 24L21 25L20 25L20 26L19 26L19 27L17 27L17 28L16 28L16 29L14 29L14 30L10 30L10 29L8 29L8 28L6 28L6 27L5 27L5 26L4 26L4 25L3 25L3 24L2 24L2 23L1 23L1 20L0 20L0 0ZM23 1L23 20L22 20L22 22L21 22L21 23L20 23L20 24L19 24L19 25L18 25L18 26L16 26L16 27L15 27L15 28L13 28L13 29L11 29L11 28L9 28L9 27L7 27L7 26L6 26L6 25L5 25L5 24L4 24L4 23L3 23L3 22L2 22L2 19L1 19L1 1Z"></path></svg></span><b>{{v.name}}</b><span>{{v.cameras}}<span class="sr">{{v.after}}</span></span></a></sc-for></div>
 </section></sc-if>
 </div>
-<div class="mp"><div class="plan" data-go="profil.plan" data-dc-keep=""></div></div>
+<sc-if value="{{planBeside}}"><div class="mp"><div class="plan" data-go="profil.plan" data-dc-keep=""></div></div></sc-if>
 <div class="dc r">
 <section class="cd" aria-busy="{{inv.busy}}" data-go="profil.inventory">
 <h2>{{t.invTitle}} <span class="ct2">{{inv.count}}</span></h2>
 <div class="flt3"><div class="seg" role="group" aria-label="{{t.filter}}"><sc-for list="{{inv.filters}}" as="f"><button type="button" class="{{f.on}}" aria-pressed="{{f.pressed}}" aria-label="{{f.label}}" onclick="{{f.pick}}" data-go="profil.filter">{{f.text}}</button></sc-for></div></div>
+<sc-if value="{{inv.failed}}"><p class="em" role="alert" data-go="profil.filter-failed">{{inv.failed}}</p></sc-if>
 <sc-if value="{{inv.items}}"><ul class="inv" data-go="profil.cameras"><sc-for list="{{inv.items}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" aria-label="{{c.label}}" data-go="profil.camera"><span class="ib9"><span class="gs" data-kind="{{c.kind}}" data-size="60" data-dc-keep=""></span><sc-if value="{{c.created}}"><span class="chp"><i class="cp c" aria-hidden="true"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"></path></svg></i></span></sc-if><span class="rr" aria-hidden="true"><sc-for list="{{c.bars}}" as="b"><i class="{{b}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
 <sc-if value="{{inv.empty}}"><p class="em">{{inv.empty}}</p></sc-if>
 <sc-if value="{{inv.more}}"><p class="em">{{inv.more}}</p></sc-if>

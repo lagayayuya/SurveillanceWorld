@@ -38,9 +38,11 @@
   font-size: 13px;
   text-decoration: none;
 }
-:where(.go) .go-badges .x:hover {
-  background: var(--action);
-  color: var(--on-action);
+@media (hover: hover) {
+  :where(.go) .go-badges .x:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 :where(.go) .go-badges h1 {
   margin: 0;

@@ -26,9 +26,11 @@
   color: var(--action);
   text-decoration: none;
 }
-:where(.go) .go-classement a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  :where(.go) .go-classement a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 :where(.go) .go-classement :focus-visible {
   outline: 2px solid var(--action);
@@ -63,9 +65,11 @@
   border: 1px solid var(--action);
   color: var(--action);
 }
-:where(.go) .go-classement .bpd .x:hover {
-  background: var(--action);
-  color: var(--on-action);
+@media (hover: hover) {
+  :where(.go) .go-classement .bpd .x:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 :where(.go) .go-classement .bpd h2 {
   display: flex;
@@ -107,8 +111,10 @@
 :where(.go) .go-classement .seg button:last-child {
   border-right: 0;
 }
-:where(.go) .go-classement .seg button:not(:disabled):hover {
-  background: var(--action-tint-on);
+@media (hover: hover) {
+  :where(.go) .go-classement .seg button:not(:disabled):hover {
+    background: var(--action-tint-on);
+  }
 }
 /* The chosen one filled (kit.css's .seg button.on, which the scoped rule above outweighs). */
 :where(.go) .go-classement .seg button.on,
@@ -333,8 +339,12 @@
     padding: 4px 10px;
     white-space: nowrap;
   }
+  .go .go-classement .rkc {
+    flex-wrap: wrap;
+  }
+  /* Under the periods where a name would not hold beside them (« France », 96 px). */
   .go .go-classement .sel9 {
-    flex: 0 1 auto;
+    flex: 1 1 96px;
     min-width: 0;
   }
   .go .go-classement details.i > summary::after {

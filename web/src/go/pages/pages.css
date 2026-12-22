@@ -16,6 +16,13 @@
 :where(.go) .go-pages .crb a {
   color: var(--action);
 }
+/* « pas de réponse » in the place of a dialog that did not load: a page, under the bar. */
+:where(.go) .go-modal > .go-pages {
+  position: absolute;
+  inset: var(--go-bar-h, 40px) 0 0;
+  min-height: 0;
+  overflow: auto;
+}
 :where(.go) .go-pages .h1 {
   margin-top: 14px;
 }
@@ -82,6 +89,9 @@
   }
   .go .go-pages .h1 {
     font-size: 40px;
+  }
+  .go .go-pages .crb {
+    align-items: center;
   }
   .go .go-pages .crb a {
     display: inline-flex;

@@ -83,6 +83,10 @@ export function waitLine(p: Pending): string {
 /** « mes caméras » / « ses caméras » (G-Compte, G-Profil): the filter (toutes / créées /
  * modifiées, the API's counts) and the page of the one chosen, each camera's sticker, « + »
  * when created, its rarity bars, a link to its sheet. */
+/** Why the filter chosen shows the same list: no network, or no answer. */
+export const invFailed = (): string =>
+  t(navigator.onLine ? "go.compte.inv.error" : "go.compte.inv.offline");
+
 export function inventoryVals(
   ctx: Ctx,
   inv: Inventory | undefined,
@@ -90,6 +94,8 @@ export function inventoryVals(
   o: {
     which: Which;
     busy: boolean;
+    /** The filter chosen did not come: why. */
+    failed: string | null;
     pick: (w: Which) => void;
     nav: (c: Record<string, string | null>) => (e: { preventDefault(): void }) => void;
   },
@@ -122,6 +128,7 @@ export function inventoryVals(
       },
     })),
     items: items.length ? items : null,
+    failed: o.failed,
     empty: items.length || o.busy ? null : t("go.compte.inv.none"),
     more:
       inv && inv.cameras.length < counts[o.which]
@@ -179,6 +186,8 @@ type State = {
   /** The inventory's filter, and its page while another filter's is asked. */
   which: Which;
   invBusy: boolean;
+  /** Another filter's page did not come: said under the filter. */
+  invFailed: string | null;
   /** « à faire tout près »: no position known (a tap asks it), waiting for it, refused or
    * lost, or the rows (maybe none). */
   near: { state: "ask" | "wait" | "denied" | "fail" | "far" | "rows"; rows: Todo[] };
@@ -223,6 +232,7 @@ class Compte extends View<Props, State> {
       phone: matchMedia(PHONE_QUERY).matches,
       which: back?.which ?? "all",
       invBusy: false,
+      invFailed: null,
       near: back?.near ?? { state: "ask", rows: [] },
     };
   }
@@ -234,7 +244,7 @@ class Compte extends View<Props, State> {
   /** `quiet`: what is shown is asked again without a word (a return by Back). */
   async load(which: Which = this.state.which, quiet = false): Promise<void> {
     const ask = ++this.asked;
-    if (this.state.d) this.setState({ which, invBusy: !quiet });
+    if (this.state.d) this.setState({ which, invBusy: !quiet, invFailed: null });
     else this.setState({ which, waiting: true, error: null });
     try {
       if (session().state === "unknown") await loadSession();
@@ -256,6 +266,7 @@ class Compte extends View<Props, State> {
         waiting: false,
         invBusy: false,
         which: this.state.d?.inventory?.which ?? "all",
+        invFailed: this.state.d && !quiet ? invFailed() : null,
         error: this.state.d ? null : t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
       });
     }
@@ -274,8 +285,14 @@ class Compte extends View<Props, State> {
     if (fix && covers(this.props.ctx, fix.lngLat)) this.nearCompute(fix.lngLat);
   }
 
+  /** What the tap gave is in view, its next button with it (mount). */
+  nearShow: (() => void) | null = null;
+  private tapped = false;
+
   /** « me localiser »: the device's position (the browser asks, on this tap only). */
   nearAsk(): void {
+    if (this.state.near.state === "wait") return;
+    this.tapped = true;
     if (!tracker.fix && !tracker.on && !tracker.start()) {
       this.setState({ near: { state: "fail", rows: [] } });
       return;
@@ -329,6 +346,12 @@ class Compte extends View<Props, State> {
       e.preventDefault();
       void this.props.ctx.go(change);
     };
+  }
+
+  componentDidUpdate(): void {
+    if (!this.tapped || this.state.near.state === "wait") return;
+    this.tapped = false;
+    this.nearShow?.();
   }
 
   renderVals() {
@@ -464,6 +487,7 @@ class Compte extends View<Props, State> {
     return inventoryVals(this.props.ctx, d.inventory, d.cameras, {
       which: this.state.which,
       busy: this.state.invBusy,
+      failed: this.state.invFailed,
       pick: (w) => void this.load(w),
       nav: (c) => this.nav(c),
     });
@@ -490,12 +514,16 @@ class Compte extends View<Props, State> {
           : t("go.compte.near.none", { m: NEAR_M })
         : t(`go.compte.near.${near.state}`);
     const far = near.state === "far";
-    const locate = ["ask", "denied", "fail"].includes(near.state);
+    // The button stays while the position is looked for: the card keeps its height, and the
+    // page its scroll.
+    const wait = near.state === "wait";
+    const locate = wait || ["ask", "denied", "fail"].includes(near.state);
     return {
       count: near.state === "rows" ? t("go.compte.inv.count", { n: rows.length }) : "",
       rows: rows.length ? rows : null,
       line,
       ask: far ? t("go.compte.near.open_map") : locate ? t("go.compte.near.locate") : null,
+      wait: String(wait),
       tap: () => (far ? void this.nearMap() : this.nearAsk()),
     };
   }
@@ -647,6 +675,8 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // by each render of the page.
   let plan: ReturnType<typeof mountPlan> | null = null;
   const kept: Keeper<Shown> = keeper(host, "compte", faceOf(params));
+  // The plan's commune, known before it is mounted and once it is gone.
+  let commune = kept.back?.plan ?? 0;
   let planWait = false;
   let alive = true;
   let ready = false;
@@ -663,6 +693,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     if (!ready) return;
     const box = root.querySelector<HTMLElement>("[data-go='compte.plan']");
     if (plan && plan.box !== box) {
+      commune = plan.view.state.idx;
       plan.unmount();
       plan = null;
     }
@@ -681,7 +712,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
             },
           };
           const of = { words: "go.compte.plan", own: true, add } as const;
-          plan = mountPlan(now, ctx, of, fillShapes, kept.back?.plan);
+          const drawn = (root: Element) => {
+            fillShapes(root);
+            kept.again();
+          };
+          plan = mountPlan(now, ctx, of, drawn, commune);
           planFeed();
         }, 0),
       );
@@ -698,6 +733,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   });
   const view = m.view;
   ready = true;
+  view.nearShow = () => {
+    const card = host.querySelector("[data-go='compte.near']");
+    const to = card?.querySelector("[data-go='compte.near-ask']") ?? card;
+    to?.scrollIntoView({ block: "nearest" });
+  };
   view.open(dialogOf(params));
   void view.load(undefined, kept.back !== null).then(() => {
     if (view.state.near.state === "ask") view.nearAtMount();
@@ -744,7 +784,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   if (kept.back)
     requestAnimationFrame(() => {
       kept.scroll();
-      if (!kept.refocus() && view.state.dialog) focusOn("#go-compte-dlg");
+      if (!kept.refocus(true) && view.state.dialog) focusOn("#go-compte-dlg");
     });
   else if (view.state.dialog) focusDialog();
   return {
@@ -765,7 +805,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       settings?.unmount();
       alive = false;
       const { d, which, near } = view.state;
-      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan?.view.state.idx ?? 0 });
+      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan?.view.state.idx ?? commune });
       plan?.unmount();
       plan = null;
       m.unmount();

@@ -12,7 +12,7 @@ import "../badges/medal.css";
 import { FAMILIES, medal, roman } from "../badges/medal.ts";
 import "../compte/bar.css";
 import "../compte/compte.css";
-import { fillShapes, inventoryVals, summaryVals } from "../compte/compte.ts";
+import { fillShapes, inventoryVals, invFailed, summaryVals } from "../compte/compte.ts";
 import { keeper } from "../compte/kept.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
 import { mountPlan } from "../compte/planview.ts";
@@ -43,6 +43,7 @@ type State = {
   error: string | null;
   which: Which;
   invBusy: boolean;
+  invFailed: string | null;
   /** The coats of arms' addresses (null: none, the empty shield), by town code. */
   arms: Record<string, string | null>;
   phone: boolean;
@@ -61,6 +62,7 @@ class Profil extends View<Props, State> {
       error: null,
       which: props.back?.which ?? "all",
       invBusy: false,
+      invFailed: null,
       arms: props.back?.arms ?? {},
       phone: matchMedia(PHONE_QUERY).matches,
       own: false,
@@ -73,7 +75,7 @@ class Profil extends View<Props, State> {
   /** `quiet`: what is shown is asked again without a word (a return by Back). */
   async load(which: Which = this.state.which, quiet = false): Promise<void> {
     const ask = ++this.asked;
-    if (this.state.d) this.setState({ which, invBusy: !quiet });
+    if (this.state.d) this.setState({ which, invBusy: !quiet, invFailed: null });
     else this.setState({ which, waiting: true, error: null });
     const q = new URLSearchParams({
       pseudonym: this.props.pseudonym,
@@ -105,6 +107,7 @@ class Profil extends View<Props, State> {
         waiting: false,
         invBusy: false,
         which: this.state.d?.inventory?.which ?? "all",
+        invFailed: this.state.d && !quiet ? invFailed() : null,
         error: this.state.d ? null : t(navigator.onLine ? "go.profil.error" : "go.profil.offline"),
       });
     }
@@ -149,11 +152,15 @@ class Profil extends View<Props, State> {
           }
         : null,
       retry: () => void this.load(),
+      // On a phone the plan is read where it is seen: after the figures, before the lists.
+      planFirst: s.phone,
+      planBeside: !s.phone,
       d: d ? this.figures(d) : null,
       inv: d
         ? inventoryVals(ctx, d.inventory, d.cameras, {
             which: s.which,
             busy: s.invBusy,
+            failed: s.invFailed,
             pick: (w) => void this.load(w),
             nav: (c) => this.nav(c),
           })
@@ -223,14 +230,25 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // communes and how many cameras each, as the profile says them.
   let plan: ReturnType<typeof mountPlan> | null = null;
   const kept = keeper<Shown>(host, `profil ${pseudonym}`);
+  let commune = kept.back?.plan ?? 0;
+  const drawn = (root: Element) => {
+    fillShapes(root);
+    kept.again();
+  };
   const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
     parts: PARTS,
     afterRender: (root) => {
       fillShapes(root);
       const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
       if (!box) return; // the first render, before the figures
+      if (plan && plan.box !== box) {
+        // A phone turned: the plan's other place, the same commune.
+        commune = plan.view.state.idx;
+        plan.unmount();
+        plan = null;
+      }
       const of = { words: "go.profil.plan", own: false } as const;
-      plan ??= mountPlan(box, ctx, of, fillShapes, kept.back?.plan);
+      plan ??= mountPlan(box, ctx, of, drawn, commune);
       const d = m.view.state.d;
       if (d) plan.feed({ communes: d.communes, cameras: NO_CAMERA, near: NO_ROW });
     },
@@ -239,7 +257,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   if (kept.back)
     requestAnimationFrame(() => {
       kept.scroll();
-      kept.refocus();
+      kept.refocus(true);
     });
   void m.view.load(undefined, kept.back !== null).then(() => {
     if (kept.back) return;
@@ -254,7 +272,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     unmount() {
       phone.removeEventListener("change", resized);
       const { d, which, arms } = m.view.state;
-      kept.leave({ d, which, arms, plan: plan?.view.state.idx ?? 0 });
+      kept.leave({ d, which, arms, plan: plan?.view.state.idx ?? commune });
       plan?.unmount();
       (missing ?? m).unmount();
     },

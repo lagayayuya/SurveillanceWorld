@@ -105,6 +105,21 @@ const OUTLINES = {
     92051: ["Neuilly-sur-Seine", 2258, 48879, [[2]]],
   },
 };
+/** The same Courbevoie, small, among communes that run far past the plan (Paris's
+ * arrondissements beside theirs): what is drawn of them must end before the eye. */
+const VAST = {
+  ...OUTLINES,
+  arcs: [
+    OUTLINES.arcs[0],
+    [2274, 48910, 900, -40, 0, 700, -1500, 0, 580, -673, 20, 13],
+    [2231, 48885, -900, 60, 0, -900, 1700, 0, 0, 780, -757, 60, -4, 0, -19, 2, -20, -2],
+  ],
+  communes: {
+    92004: ["Asnières-sur-Seine-et-ses-environs", 2500, 49200, [[1]]],
+    92026: OUTLINES.communes[92026],
+    92051: ["Neuilly-sur-Seine-et-ses-environs", 2100, 48500, [[2]]],
+  },
+};
 /** A bench account's dashboard (pipeline/lacarte/api/game.py's shape). */
 const DASH = {
   pseudonym: "rev",
@@ -389,7 +404,7 @@ async function visit(path, opts = {}) {
     return json(r, 404, { error: "not_here" });
   });
   await page.route("**/data/jeu/places/92-outlines.json*", (r) =>
-    api.outlines === false ? json(r, 404, {}) : json(r, 200, OUTLINES),
+    api.outlines === false ? json(r, 404, {}) : json(r, 200, api.outlines ?? OUTLINES),
   );
   // OpenStreetMap's page, a local stand-in (the API's `url`; never openstreetmap.org).
   await page.route("**/fake-osm/**", (r) =>
@@ -2487,7 +2502,456 @@ try {
         order === "since summary plan badges towns inventory",
         order,
       );
+      const read = await page.evaluate(() =>
+        [...document.querySelectorAll("[data-go='profil.page'] [data-go]")]
+          .map((e) => e.dataset.go.slice(7))
+          .filter((h) => ["summary", "plan", "badges", "towns", "inventory"].includes(h))
+          .join(" "),
+      );
+      check(
+        "a profile on a phone: read and gone through in the order it is seen",
+        read === "summary plan badges towns inventory",
+        read,
+      );
+      // Turned to a wide screen, the plan's other place: the same commune, one plan.
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await settle(page, 400);
+      const wide = await page.evaluate(() => {
+        const all = document.querySelectorAll("[data-go='profil.plan']");
+        const side = all[0].closest(".dc") === null;
+        return [
+          all.length,
+          side,
+          all[0].querySelector("[data-go='compte.plan-name']")?.textContent,
+        ];
+      });
+      check(
+        "a profile widened: its plan drawn again beside the lists",
+        wide[0] === 1 && wide[1] === true && wide[2] === "Courbevoie",
+        JSON.stringify(wide),
+      );
     }
+    await context.close();
+  }
+  {
+    // The plan's ground among very large communes: at every angle of the turn the buttons stand
+    // over it, by what a finger meets and by what is painted (Chrome painted the ground over
+    // them once the plane ran behind the eye), and no name shows through a pin.
+    const { context, page, errors } = await visit("?compte", { outlines: VAST });
+    await page.waitForSelector(`${hook("compte.plan-outline")}[data-outline='commune']`, {
+      timeout: 30000,
+    });
+    await settle(page, 400);
+    await page.evaluate(() =>
+      document
+        .querySelector("[data-go='compte.plan']")
+        .parentElement.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    await settle(page, 200);
+    const boxes = await page.evaluate(() =>
+      [...document.querySelectorAll(".mp .mb :is(a, button), .mp .sw3")]
+        .filter((e) => e.offsetWidth)
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          return {
+            x: Math.ceil(r.left) + 1,
+            y: Math.ceil(r.top) + 1,
+            width: Math.floor(r.width) - 3,
+            height: Math.floor(r.height) - 3,
+          };
+        }),
+    );
+    const shots = async () => {
+      const out = [];
+      for (const clip of boxes) out.push((await page.screenshot({ clip })).toString("base64"));
+      return out;
+    };
+    const scene = (on) =>
+      page.evaluate((v) => {
+        for (const e of document.querySelectorAll(".mp .scn > *")) e.style.visibility = v;
+      }, on);
+    await scene("hidden");
+    await settle(page, 100);
+    const bare = await shots();
+    await scene("");
+    const eye = await context.newPage(); // compares the pictures
+    const changed = (a, b) =>
+      eye.evaluate(
+        async (two) => {
+          const [m, n] = await Promise.all(
+            two.map(async (s) => {
+              const i = new Image();
+              i.src = `data:image/png;base64,${s}`;
+              await i.decode();
+              const c = document.createElement("canvas");
+              c.width = i.width;
+              c.height = i.height;
+              const g = c.getContext("2d");
+              g.drawImage(i, 0, 0);
+              return g.getImageData(0, 0, i.width, i.height).data;
+            }),
+          );
+          let d = 0;
+          for (let i = 0; i < m.length; i += 4)
+            if (
+              Math.abs(m[i] - n[i]) +
+                Math.abs(m[i + 1] - n[i + 1]) +
+                Math.abs(m[i + 2] - n[i + 2]) >
+              12
+            )
+              d++;
+          return d;
+        },
+        [a, b],
+      );
+    const covered = [];
+    const through = [];
+    let named = 0;
+    for (let a = 0; a < 360; a += 30) {
+      await page.evaluate((deg) => {
+        document
+          .querySelector("[data-go='compte.plan-scene']")
+          .style.setProperty("--a", `${deg}deg`);
+      }, a);
+      await settle(page, 450); // the names hide within 200 ms, and fade
+      const now = await shots();
+      for (const [i, s] of now.entries()) {
+        const d = await changed(bare[i], s);
+        if (d > 20) covered.push(`${a}° ${i}: ${d} px`);
+      }
+      const met = await page.evaluate((all) => {
+        const under = all.filter((r) => {
+          const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !e?.closest(".mb, .sw3");
+        }).length;
+        // Three points of each name shown, as they stand on the screen.
+        const pins = [...document.querySelectorAll(".mp .pin .icb")].map((e) =>
+          e.getBoundingClientRect(),
+        );
+        let names = 0;
+        const bad = [];
+        for (const e of document.querySelectorAll("[data-go='compte.plan-ground']")) {
+          if (e.classList.contains("off")) continue;
+          names++;
+          for (const at of [8, 50, 92]) {
+            const dot = document.createElement("i");
+            dot.style.cssText = `position:absolute;left:${at}%;top:50%;width:0;height:0`;
+            e.append(dot);
+            const p = dot.getBoundingClientRect();
+            dot.remove();
+            if (pins.some((r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom))
+              bad.push(`${e.textContent} ${at} %`);
+          }
+        }
+        return { under, names, bad };
+      }, boxes);
+      if (met.under) covered.push(`${a}°: ${met.under} not met`);
+      named += met.names;
+      through.push(...met.bad.map((x) => `${a}° ${x}`));
+    }
+    check(
+      "the plan among very large communes: its buttons over the ground at every angle, met and painted",
+      boxes.length >= 3 && covered.length === 0,
+      `${boxes.length} ${covered.slice(0, 6).join(", ")}`,
+    );
+    check(
+      "the names on the ground: shown, and none under a pin at any angle",
+      named >= 6 && through.length === 0,
+      `${named} ${through.slice(0, 6).join(", ")}`,
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // « me localiser » at the bottom of the screen: what it gives comes with its next button in
+    // view; and the plan's own return: the pin whose list opened the camera, the commune kept
+    // even when the page is left before its plan is drawn.
+    const { context, page, errors, api } = await visit("?compte#6/46.6/2.4", {
+      geo: true,
+      ...(device === "wide" ? { view: { width: 1300, height: 440 } } : {}),
+    });
+    const ask = page.locator(hook("compte.near-ask"));
+    await ask.waitFor({ timeout: 20000 });
+    await page.waitForSelector(hook("compte.plan-group"), { timeout: 20000 });
+    await ask.evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await settle(page, 200);
+    await press(ask);
+    await page
+      .waitForFunction(
+        () =>
+          /ouvrir la carte/.test(
+            document.querySelector("[data-go='compte.near-ask']")?.textContent ?? "",
+          ),
+        null,
+        { timeout: 10000 },
+      )
+      .catch(() => {});
+    await settle(page, 300);
+    const next = await ask.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return {
+        text: e.textContent,
+        bottom: Math.round(r.bottom),
+        high: innerHeight,
+        met: e === top,
+      };
+    });
+    check(
+      "« me localiser » at the bottom of the screen: the button that follows comes in view",
+      /ouvrir la carte/.test(next.text) && next.bottom <= next.high && next.met,
+      JSON.stringify(next),
+    );
+    const group = page.locator(hook("compte.plan-group")).first();
+    await group.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    const cam = await group.getAttribute("data-cam");
+    await press(group);
+    await press(page.locator(hook("compte.plan-list-row")).last());
+    await page.waitForFunction(() => window.__go.current() === "camera");
+    await page.goBack();
+    await page.waitForSelector(hook("compte.plan-group"), { timeout: 20000 });
+    await settle(page, 300);
+    const on = await page.evaluate(() => {
+      const e = document.activeElement;
+      return [e?.dataset.go, e?.dataset.cam];
+    });
+    check(
+      "a camera opened from a gathered pin's list, then Back: the focus on that pin",
+      on[0] === "compte.plan-group" && on[1] === cam,
+      JSON.stringify([on, cam]),
+    );
+    await press(page.locator(hook("compte.plan-next")));
+    await settle(page, 200);
+    await press(page.locator(hook("compte.camera")).first());
+    await page.waitForFunction(() => window.__go.current() === "camera");
+    // Back, then forward as soon as the account is there: its plan had no time to be drawn.
+    const quick = await page.evaluate(async () => {
+      const until = async (f) => {
+        while (!f()) await new Promise((r) => setTimeout(r, 0));
+      };
+      history.back();
+      await until(() => document.querySelector("[data-go='compte.page']"));
+      const drawn = Boolean(document.querySelector("[data-go='compte.plan-view']"));
+      history.forward();
+      await until(() => !document.querySelector("[data-go='compte.page']"));
+      return drawn;
+    });
+    await page.goBack();
+    await page.waitForSelector(hook("compte.plan-view"), { timeout: 20000 });
+    await settle(page, 300);
+    const kept = await page.locator(hook("compte.plan-name")).textContent();
+    check(
+      "left again before the plan is drawn, then come back to: the commune that was shown",
+      !quick && kept === "Asnières-sur-Seine",
+      `${quick} ${kept}`,
+    );
+    // Another filter without an answer, then without a network: said under it.
+    api.dash = 503;
+    const filter = page.locator(hook("compte.filter")).nth(1);
+    const said = () =>
+      page.evaluate(() => ({
+        text: document.querySelector("[data-go='compte.filter-failed']")?.textContent ?? "",
+        role: document.querySelector("[data-go='compte.filter-failed']")?.getAttribute("role"),
+        on: document.querySelector("[data-go='compte.filter'][aria-pressed='true']")?.textContent,
+        cams: document.querySelectorAll("[data-go='compte.camera']").length,
+      }));
+    await press(filter);
+    await settle(page, 300);
+    const down = await said();
+    await context.setOffline(true);
+    await press(filter);
+    await settle(page, 300);
+    const off = await said();
+    await context.setOffline(false);
+    api.dash = 200;
+    await press(filter);
+    await settle(page, 300);
+    const up = await said();
+    check(
+      "a filter without an answer, then offline: said where it was touched, the list as it was",
+      /^Pas de réponse/.test(down.text) &&
+        /^Hors ligne/.test(off.text) &&
+        off.role === "alert" &&
+        /^toutes/.test(off.on ?? "") &&
+        off.cams > 0 &&
+        up.text === "" &&
+        /^créées/.test(up.on ?? ""),
+      JSON.stringify([down, off, up]),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // What the narrowest phones and the longest words do to the account's rows.
+    const long = "surveillante-des-rues-de-paris13";
+    for (const width of device === "phone" ? [390, 360, 320] : [1440]) {
+      const { context, page } = await visit("?compte", { view: { width, height: 800 } });
+      await page.waitForSelector(hook("compte.badges"), { timeout: 20000 });
+      const account = await page.evaluate(() => {
+        const out = [];
+        for (const e of document.querySelectorAll(".go-compte .cd > h2 > *")) {
+          const card = e.closest(".cd").getBoundingClientRect();
+          if (e.getBoundingClientRect().right > card.right) out.push(e.textContent);
+        }
+        const line = (e) => {
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          return r.getBoundingClientRect();
+        };
+        const words = [...document.querySelectorAll("[data-go='compte.badge'] b")].map(line);
+        for (const a of words)
+          for (const b of words)
+            if (a !== b && Math.abs(a.top - b.top) < 4 && b.left > a.left && b.left - a.right < 5)
+              out.push(`${Math.round(b.left - a.right)} px between two badges`);
+        return out;
+      });
+      check(
+        `the account at ${width} px: the cards' links inside, the badges' names apart`,
+        account.length === 0,
+        account.join(", "),
+      );
+      await leaveFor(page, `${APP}?classement`);
+      await page.waitForSelector(hook("classement.table"), { timeout: 20000 });
+      const place = await page.evaluate(() => {
+        const s = document.querySelector("[data-go='classement.area']");
+        const cs = getComputedStyle(s);
+        const g = document.createElement("canvas").getContext("2d");
+        g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const word = s.selectedOptions[0].text;
+        const letters = g.measureText(cs.textTransform === "uppercase" ? word.toUpperCase() : word);
+        const room =
+          s.clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight);
+        const box = s.closest("[role='dialog']");
+        return {
+          word,
+          room: Math.round(room),
+          needs: Math.round(
+            letters.width + word.length * (Number.parseFloat(cs.letterSpacing) || 0),
+          ),
+          wide: Math.max(document.documentElement.scrollWidth, box.scrollWidth) - innerWidth,
+        };
+      });
+      check(
+        `the leaderboard at ${width} px: the place shown read whole, nothing past the edge`,
+        place.room >= place.needs && place.wide <= 0,
+        JSON.stringify(place),
+      );
+      await context.close();
+      const s = await visit("?compte=reglages", {
+        view: { width, height: 800 },
+        settings: { pseudonym: long, public: true, history_pseudonym: true, leaderboard: true },
+      });
+      await s.page.waitForSelector(hook("reglages.pseudonym"), { timeout: 20000 });
+      await press(s.page.locator(hook("reglages.delete")));
+      await settle(s.page, 300);
+      const rows = await s.page.evaluate(() => {
+        const out = [];
+        const field = document.querySelector("[data-go='reglages.pseudonym']");
+        if (field.scrollWidth > field.clientWidth)
+          out.push(`pseudonym ${field.scrollWidth} in ${field.clientWidth}`);
+        for (const li of document.querySelectorAll(".rgl > li")) {
+          const k = li.querySelector(":scope > .k");
+          const boxes = [k, ...li.querySelectorAll(":scope > .v > *")]
+            .filter(Boolean)
+            .map((e) => e.getBoundingClientRect());
+          for (const [i, a] of boxes.entries())
+            for (const b of boxes.slice(i + 1))
+              if (
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+              )
+                out.push(`over one another: ${k?.textContent}`);
+          if (boxes.some((r) => r.right > innerWidth)) out.push(`past the edge: ${k?.textContent}`);
+        }
+        const typed = document.querySelector("[data-go='reglages.delete-input']");
+        const width = typed.getBoundingClientRect().width;
+        if (width < 240) out.push(`delete's field ${Math.round(width)} px`);
+        return out;
+      });
+      check(
+        `« réglages » at ${width} px: 32 letters read whole, no word over another, a password's field at least 240 px`,
+        rows.length === 0,
+        rows.join(", "),
+      );
+      await s.context.close();
+    }
+  }
+  {
+    // The badges' table opened from its address: Escape goes where ✕ goes, the account.
+    const { context, page } = await visit("?compte=badges");
+    await page.waitForSelector(hook("badges.row"), { timeout: 20000 });
+    await page.keyboard.press("Escape");
+    await page
+      .waitForFunction(() => window.__go.current() === "compte", null, { timeout: 5000 })
+      .catch(() => {});
+    check(
+      "the badges' table opened from its address: Escape goes to the account, as ✕",
+      (await current(page)) === "compte",
+      String(await current(page)),
+    );
+    // What answers a pointer answers only where there is one: a finger's tap leaves it behind.
+    await leaveFor(page, `${APP}?classement`);
+    await page.waitForSelector(hook("classement.table"), { timeout: 20000 });
+    await leaveFor(page, `${APP}?compte=reglages`);
+    await page.waitForSelector(hook("reglages.pseudonym"), { timeout: 20000 });
+    const hovers = await page.evaluate(() => {
+      const bare = [];
+      let n = 0;
+      const read = (rules, pointer) => {
+        for (const r of rules) {
+          const on = pointer || /hover:\s*hover/.test(r.conditionText ?? r.media?.mediaText ?? "");
+          // The same look without the pointer (« the chosen one, under it or not ») is no hover.
+          const all = (r.selectorText ?? "").split(/,\s*/);
+          const own = all.filter(
+            (x) =>
+              x.includes(":hover") &&
+              /go-(compte|classement|badges|profil)/.test(x) &&
+              !all.includes(x.replaceAll(":hover", "")),
+          );
+          n += own.length;
+          if (!on) bare.push(...own);
+          if (r.cssRules?.length) read(r.cssRules, on);
+        }
+      };
+      for (const s of document.styleSheets) read(s.cssRules, false);
+      return { n, bare };
+    });
+    check(
+      "the account's hovers: only where there is a pointer",
+      hovers.n > 0 && hovers.bare.length === 0,
+      JSON.stringify(hovers),
+    );
+    await context.close();
+  }
+  {
+    // The leaderboard's code that does not come: « pas de réponse » under the bar, its trail on
+    // one line.
+    const { context, page } = await visit("?compte");
+    await page.waitForSelector(hook("compte.classement"), { timeout: 20000 });
+    await page.route(/\/assets\/classement[^/]*\.js/, (r) => r.abort());
+    await press(page.locator(hook("compte.classement")));
+    await page.waitForSelector(hook("missing.title"), { timeout: 20000 });
+    const m = await page.evaluate(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const bar = box("[data-go='shell.bar']");
+      const line = (e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        const b = r.getBoundingClientRect();
+        return b.top + b.height / 2;
+      };
+      const trail = document.querySelector("[data-go='missing']").querySelector(".crb");
+      const mids = [...trail.children].map(line);
+      return {
+        under: box("[data-go='missing']").top >= bar.bottom - 1,
+        apart: Math.round((Math.max(...mids) - Math.min(...mids)) * 10) / 10,
+      };
+    });
+    check(
+      "the leaderboard without an answer: its page under the bar, its trail on one line",
+      m.under && m.apart <= 2,
+      JSON.stringify(m),
+    );
     await context.close();
   }
 } finally {

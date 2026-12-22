@@ -26,7 +26,8 @@ Sessions, the account's screen, settings and about, the leaderboard.
   on that camera signed in, `signup` signed out on « Bienvenue », the others signed out on the
   window with their line (what did not go through: role alert, a « ! » before it; the reason
   under `?debug=1` only).
-- « Bienvenue » (first sign-in): « votre pseudonyme », the API's suggestion in the field,
+- « Bienvenue » (first sign-in): « votre pseudonyme », the API's suggestion in the field
+  (the OpenStreetMap name, `compte_<number>` for one the sign-up would refuse),
   « ↻ un autre » (the suggestion with `_2`, `_3`…, as the API numbers a taken one), « votre
   compte est » privé (chosen by default) / public, the conditions' sentence, « c'est parti »:
   POST /api/osm/signup, then POST /api/me/settings `{public: true}` when public was chosen
@@ -50,12 +51,14 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 - « réglages » (`src/go/compte/reglages.ts`, its own view in the account page's dialog; hooks
   `data-go="reglages.*"`; the former OpenStreetMap address of the account is an alias of it):
   the pseudonym (a field and « modifier »: POST /api/me/settings, a name taken — the team's and
-  the site's are, rules/names.yaml `reserved_pseudonyms` — or invalid said under it with the
-  sign-up's sentences, what was typed kept in the field; the top bar and the page follow),
+  the site's are, rules/names.yaml `reserved_pseudonyms`, with digits, signs or words such as
+  « officiel » beside them too — or invalid said under it with the sign-up's sentences, what was
+  typed kept in the field; the top bar and the page follow; past 9 letters on a phone, 18 on a
+  wide screen, the field has its own line, where 32 read whole),
   « compte » public / privé, « signer mes caméras », « au classement » (each choice sent alone,
   drawn from the answer, one the API did not keep said under its own row; a private account's
   « au classement » is « non » and cannot be chosen: « Le classement ne montre que les comptes
-  publics. »), « thème » sombre / clair / auto (kept on the device, theme.ts),
+  publics. »; made public it stays « non » until she says otherwise, whatever was chosen before), « thème » sombre / clair / auto (kept on the device, theme.ts),
   OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier » with the
   password asked again), « publier sur OSM » (below), « mot de passe » (« changer »: the
   current one and a new one of 12 characters at least, POST /api/me/password, the other
@@ -94,12 +97,17 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   it, each a link to its sheet named « <nom>, votre caméra », and what is to do nearby, lettered
   as the list (a row and its pin answer each other under the pointer). Pins that would cover one
   another at any moment of the turn are one, with their number: a button that lists them, each
-  a link. « ‹ » and « › » go from one of the account's communes to the next, one dash each, past
+  a link. The ground ends on a circle (`plan.ts` REACH) well before the eye: a layer that ran
+  behind it was painted by Chrome over the page's own buttons, twenty-four communes in sixty-four.
+  A name is written where it holds inside its own commune, clear of every other, as far as it can
+  be from the pins; the commune's own is placed first; one that does not hold is not written, and
+  one a pin passes over as the plan turns fades meanwhile. « ‹ » and « › » go from one of the account's communes to the next, one dash each, past
   eight « 3 / 24 »; « ouvrir sur la carte → » opens the commune's panel. None: « Vos communes
   s'afficheront ici dès que vous aurez une caméra. ».
 - The widths: three columns from 1200 px (the board); from 900 px two, the plan over the lists on
-  the right; under 900 px, or on a window lower than 620 px, one column that scrolls; the phone
-  (and a phone lying down) its board's. The dialogs stay over the page at each but the phone's.
+  the right; under 900 px, or under 1200 px on a window of 620 px or lower, one column that
+  scrolls (three columns from 1200 px whatever the height: each scrolls); the phone (and a phone
+  lying down) its board's. The dialogs stay over the page at each but the phone's.
 - « Mon bilan »: this month's rank (« <n>e », « 1er »; « — » without a point this month) « en
   <mois> », only of an account that is in the leaderboard (three figures otherwise), the points
   in all (the tier's own figure), the cameras, the communes (Paris, Lyon and Marseille one each,
@@ -130,7 +138,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   asks the dashboard again with `which=`, an older answer arriving late dropped), each camera
   its sticker, « + » when created, its rarity bars (one lit per step: courante, peu courante,
   rare, très rare, unique), its name (« caméra sans nom » when none), a link to its sheet named
-  « <nom>, créée|modifiée, <rareté> »; none: « aucune caméra ici pour l'instant ».
+  « <nom>, créée|modifiée, <rareté> »; none: « aucune caméra ici pour l'instant »; a choice that
+  gets no answer: the list and its filter as they were, « Hors ligne : la liste reste celle
+  d'avant. » or « Pas de réponse… » under the filter (role alert; a profile's too).
 - « à faire tout près » (go/compte/lists.ts, tests/go-compte.test.ts): computed in the page
   from the cameras of the map's loaded tiles around the device's position, which never leaves
   the device (position.ts keeps it in memory; no request carries it). Nothing is asked at
@@ -144,11 +154,13 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   view says « La carte n'est pas ouverte autour de vous… » with « ouvrir la carte autour de
   moi → », which on that tap opens the map near there, not on the spot (its middle rounded to
   1/200 of a degree, up to some 300 m away: the map's requests carry its view, never her
-  position, as the card says); Back finds the rows. Refused or lost, a line and « me localiser » again.
+  position, as the card says); Back finds the rows. Refused or lost, a line and « me localiser » again. The button stays,
+  dimmed, while the position is looked for, and what the tap gives comes in view with its own
+  button.
 - One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard): Back from
   a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
-  (asked again quietly), each column's scroll, the focus on the link used, the plan's commune,
-  the filter, the leaderboard's pages; a dialog closed too. In the page's memory only, under a
+  (asked again quietly), each column's scroll, the focus on the link used (the pin, for a camera
+  chosen in a grouped pin's list, once the plan is drawn), the plan's commune, the filter, the leaderboard's pages; a dialog closed too. In the page's memory only, under a
   mark on the history's step, forgotten when the account changes; opened anew, a page starts anew.
 - The API failing on GET /api/me (not a 401) is not a session gone: the page says « Votre compte
   ne s'ouvre pas… », « réessayer » asks who is signed in again. Contributions closed (GET
@@ -158,7 +170,10 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 - « + ajouter une caméra » (wide only, as on the board): the map, then its own « ＋ Ajouter ».
 - Bench: `web/bench/smoke-compte.mjs` (Chromium wide, WebKit phone; API simulated): the
   inventory and its filter, no geolocation call before the tap, the rows from the CI tiles,
-  no request from the tap on carrying the position.
+  no request from the tap on carrying the position; the plan's buttons over the ground at twelve
+  angles, by what a finger meets and by what is painted. Playwright's WebKit draws the tilted
+  plan without its perspective in a screenshot (software painting); its layout and its hits have
+  it, and so has an iPhone's Safari: judge the plan's look in Chromium or on an iPhone.
 
 ### The leaderboard, a profile, the badges' table, Surveillance Go (boards G-Classement, G-Profil, G-Badges; 2026-12-18)
 
@@ -179,16 +194,16 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   go/data.ts `blason`, in its frame, the empty shield without one; its count; a link to its
   commune); her communes on the account's plan, a sign saying how many of her cameras each has,
   never where; « ses caméras » (the account's inventory and filter). A private, unknown or closed
-  account is one 404: « profil introuvable », « Ce compte n'existe pas, ou son profil n'est pas
-  public. », « classement → »; one's own, private: « C'est votre profil, et il est privé… » and
+  account is one 404: « introuvable », « Ce profil est privé, ou n'existe pas. », « la carte → »;
+  one's own, private: « C'est votre profil, et il est privé… » and
   « réglages → » (the page compares with who is signed in; the API's answer is the same 404).
-  On a phone, the board's one column: the figures from edge to edge, the plan, then each list
-  under its title, unframed.
+  On a phone, the board's one column, read and gone through in the order it is seen: the figures
+  from edge to edge, the plan, then each list under its title, unframed.
 - The badges' table (`src/go/badges/table.ts`, route `compte.badges`, `?compte=badges` without
   `badge`, page host; hooks `data-go="badges.*"`): the seven families, what each counts, their
   three levels with their thresholds (rules/game.yaml), the levels reached drawn, the last one
   marked; the person's progress (GET /api/me/dashboard's badges): « n / seuil » and its bar, the
-  count alone at the top level; ✕ goes back to the account. Fluid between the boards' widths
+  count alone at the top level; ✕ and Escape go back to the account, also from its address. Fluid between the boards' widths
   (under 900 px the bar over its count). Signed out: the sign-in window.
 - Bench: `web/bench/smoke-compte.mjs` (the three, API simulated).
 
@@ -204,8 +219,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   leaderboard?}. Every account starts private (`accounts.public` false): its profile is the
   same 404 as an unknown one, it is in no leaderboard, its pseudonym on no history unless
   chosen. A new pseudonym: the sign-up's rule, 2 to 32 of `A-Z a-z 0-9 . _ -` (422
-  `pseudonym_invalid`), not another's in any case (409 `pseudonym_taken`); the histories show it
-  at once. The score, tiers and leaderboard: participation.md, « the game ».
+  `pseudonym_invalid`), not another's in any case nor one of the team's (409 `pseudonym_taken`); the histories show it
+  at once. `public: true` on a private account sets `leaderboard` to false unless the same request
+  gives it. The score, tiers and leaderboard: participation.md, « the game ».
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 
@@ -249,6 +265,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
 | The commune's plan: each camera its numbered pin | the pins that would cover one another are one, with their number, a button that lists them; a pin apart is a link named by its camera | a real commune's cameras stand in the same streets (17 in one centre): covered, they are neither seen nor reached (44 px on a phone) |
 | The commune's plan on a phone: its three controls on one line | « ouvrir sur la carte → » on a second line under « tourne seule » | both at 44 px do not hold in 358 px |
+| The commune's plan: seven neighbours, each named | the names that hold inside their commune, clear of the others and of the pins; the ground cut on a circle | data: real communes are small and many (Besançon has 100 around it): their names wrote over one another and over hers |
+| The names of a card's title on one line | under 360 px « tous les niveaux → » goes under « badges · N sur 7 »; under 1200 px nothing else moves | at 320 px it left its frame |
 | No board between 390 and 1440 px | two columns from 900 px, one under it | the three columns crushed the plan to a strip |
 
 ### « réglages » (G-Reglages)
@@ -260,7 +278,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | No way to sign out | « session · se déconnecter » | signing out stays reachable |
 | OpenStreetMap only « compte lié · délier » | « compte non lié · relier » (the password asked in the row); no « délier » without a password | data: an account made with OpenStreetMap would be locked out (API 409) |
 | « supprimer » alone | its confirmation under the row (password, or the pseudonym retyped) | the API asks it; nothing undoes a deletion |
-| The pseudonym a box | a field and « modifier », the answer's line under it | the change is typed; 16 px on a phone |
+| The pseudonym a box | a field and « modifier », the answer's line under it; a long one has its own line | the change is typed; 16 px on a phone; 32 letters are allowed, the box shows 9 |
+| G-Reglages on a phone: the key at the left, its value at the right | the same, the value under its key where both do not hold (320 px) | « OpenStreetMap » and « compte non lié » wrote over one another |
 
 ### The leaderboard, a profile, the badges' table (G-Classement, G-Profil, G-Badges)
 
@@ -268,6 +287,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 |---|---|---|
 | G-Classement: the dialog over the account's page | over the map (the shell's modal host) | one screen per address (the shell's router): `?classement` replaces `?compte`; ✕ and Back come back to the account |
 | G-Classement: « <ville> ▾ », the person's town chosen | « France » first; the département and the town once the first answer names her town | data: the town is known from GET /api/classement's `me.town` only |
+| G-Classement on a phone: the periods and the area on one line | the area under the periods when it would not be read (360 px, the commonest Android width) | « France » read « Fran » |
 | G-Classement: the area a link with « ▾ » | a native select under the same box, 16 px on a phone | WCAG 4.1.2; an iPhone zooms on a smaller field |
 | G-Classement: « les N suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
 | G-Profil: the cameras' numbered pins on the 3D commune | the account's plan without them: a sign with their number stands in the commune, « ouvrir sur la carte → » under it | privacy: a profile lists communes, not places (DECISIONS 2026-12-21; `/api/profile` carries no point) |

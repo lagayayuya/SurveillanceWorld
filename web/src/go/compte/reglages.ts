@@ -84,6 +84,9 @@ const LEAVES = ["add", "shape", "direction", "operator", "verify"];
 const monthYear = (m: string) =>
   new Date(`${m}-15T12:00:00`).toLocaleDateString("fr", { month: "long", year: "numeric" });
 
+/** The letters the field shows beside « modifier » (reglages.css .nmf): on a phone, wide. */
+const NAME_BESIDE = [9, 18];
+
 type Props = { ctx: Ctx; me: Me; changed: () => void };
 type State = {
   s: Settings | null;
@@ -164,6 +167,10 @@ class Reglages extends View<Props, State> {
       pubLine: null,
     };
   }
+
+  /** A pseudonym longer than its field beside the button has its own line: once it had one it
+   * keeps it, the field does not move back under the fingers. */
+  private long = 0;
 
   /** The dialog's body, and the control to focus after the next draw (data-go). */
   box: Element | null = null;
@@ -477,6 +484,7 @@ class Reglages extends View<Props, State> {
     });
     const modes: ModeChoice[] = ["sombre", "clair", "auto"];
     const byName = me.password === false;
+    this.long = Math.max(this.long, NAME_BESIDE.filter((n) => s.name.length > n).length);
     return {
       t: {
         loading: t("go.reglages.loading"),
@@ -526,6 +534,7 @@ class Reglages extends View<Props, State> {
       s: s.s,
       // What was typed, a refusal under it (the account's own name came back over it).
       name: s.name,
+      nameLong: ["", "lg", "lg xl"][this.long],
       nameBad: s.nameLine !== null && !s.nameOk ? "true" : null,
       nameLine: s.nameLine,
       nameCls: s.nameOk ? "ok" : "er",

@@ -11,7 +11,7 @@ type Kept = {
   /** Per face of the screen (« » or its dialog's), per scroller, how far. */
   scrolls: Map<string, Map<string, number>>;
   /** Per face, the control last used. */
-  used: Map<string, { hook: string; href: string | null; at: number }>;
+  used: Map<string, { hook: string; href: string | null; cam: string | null; at: number }>;
 };
 const memory = new Map<string, Kept>();
 const MOST = 12;
@@ -56,8 +56,11 @@ export type Keeper<T> = {
   /** The scroll of the screen left, once what it showed is drawn again. */
   scroll(): void;
   /** The focus on the control last used on this face (a tap gives none in Safari, so the
-   * focused element does not tell); false when there is none. */
-  refocus(): boolean;
+   * focused element does not tell); false when there is none. `wait`: it may be drawn later
+   * (the plan's pins are): `again()` looks for it, until a key or a finger does something. */
+  refocus(wait?: boolean): boolean;
+  /** Something more is drawn: the control waited for, if it is there now. */
+  again(): void;
   /** The screen is left: what it shows, for its return. */
   leave(data: T): void;
 };
@@ -82,13 +85,34 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
   };
   const chosen = (e: Event) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(CONTROLS);
-    const hook = el?.dataset.go;
+    // A list that opens from a control and is gone at the return: the control (data-from).
+    const hook = el?.dataset.from ?? el?.dataset.go;
     if (!el || !hook) return;
+    const cam = el.dataset.cam ?? null;
+    const same = [...host.querySelectorAll<HTMLElement>(`[data-go='${hook}']`)];
     kept.used.set(shown, {
       hook,
-      href: el.getAttribute("href"),
-      at: [...host.querySelectorAll(`[data-go='${hook}']`)].indexOf(el),
+      href: el.dataset.from ? null : el.getAttribute("href"),
+      cam,
+      at: same.indexOf(same.find((x) => x === el || (cam && x.dataset.cam === cam)) ?? el),
     });
+  };
+  let waited = false;
+  const over = () => {
+    waited = false;
+    window.removeEventListener("keydown", over, true);
+    window.removeEventListener("pointerdown", over, true);
+  };
+  const find = (): boolean => {
+    const f = kept.used.get(shown);
+    if (!f) return false;
+    const same = [...host.querySelectorAll<HTMLElement>(`[data-go='${f.hook}']`)];
+    const to =
+      same.find((x) => f.cam !== null && x.dataset.cam === f.cam) ??
+      same.find((x) => f.href !== null && x.getAttribute("href") === f.href) ??
+      same[f.at];
+    to?.focus({ preventScroll: true });
+    return to !== undefined;
   };
   const put = () => {
     for (const [key, top] of [...own()]) {
@@ -114,16 +138,20 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
       });
     },
     scroll: put,
-    refocus() {
-      const f = kept.used.get(shown);
-      if (!f) return false;
-      const same = [...host.querySelectorAll<HTMLElement>(`[data-go='${f.hook}']`)];
-      const el = same.find((x) => f.href !== null && x.getAttribute("href") === f.href);
-      const to = el ?? same[f.at];
-      to?.focus({ preventScroll: true });
-      return to !== undefined;
+    refocus(wait = false) {
+      const done = find();
+      if (!done && wait && kept.used.has(shown)) {
+        waited = true;
+        window.addEventListener("keydown", over, true);
+        window.addEventListener("pointerdown", over, true);
+      }
+      return done;
+    },
+    again() {
+      if (waited && find()) over();
     },
     leave(data) {
+      over();
       host.removeEventListener("scroll", scrolled, true);
       host.removeEventListener("click", chosen, true);
       kept.data = data;

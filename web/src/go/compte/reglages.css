@@ -82,12 +82,14 @@
   border-color: var(--text-2);
   color: var(--text) !important;
 }
-/* Under the pointer as any other key (a finger leaves it so: grey under white did not read). */
-:where(.go) .go-compte .rgl .bk.dz:hover,
-:where(.go) .go-compte .rgl .dz .bk:hover {
-  border-color: var(--action);
-  background: var(--action);
-  color: var(--on-action) !important;
+/* Under the pointer as any other key. */
+@media (hover: hover) {
+  :where(.go) .go-compte .rgl .bk.dz:hover,
+  :where(.go) .go-compte .rgl .dz .bk:hover {
+    border-color: var(--action);
+    background: var(--action);
+    color: var(--on-action) !important;
+  }
 }
 /* A line under its row (what a change gave), and the inline forms (link, delete). */
 :where(.go) .go-compte .rgl > li.ln,
@@ -121,6 +123,13 @@
 :where(.go) .go-compte .rgl .fm .er {
   margin-top: 8px;
 }
+/* A field typed in, then its buttons: beside it when they hold, else under it. */
+:where(.go) .go-compte .rgl .fm .v {
+  flex-wrap: wrap;
+}
+:where(.go) .go-compte .rgl .fm .nmf {
+  flex: 1 1 280px;
+}
 :where(.go) .go-compte .rgw > .em {
   margin: 12px 0 0;
   font: 400 13px / 1.4 var(--font-text);
@@ -137,18 +146,27 @@
 :where(.go) .go-compte .rgl .fm .wl + .wn {
   margin-top: 6px;
 }
+/* A long pseudonym is read whole: its field under its key. */
+:where(.go) .go-compte .rgl > li.xl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-compte .bpd.rg {
     width: auto;
     padding: 18px 16px;
   }
-  /* The key on the left, its value on the right (the phone board). */
-  .go .go-compte .rgl > li {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
+  /* The key on the left, its value on the right (the phone board), under it where both do not
+     hold on one line. */
+  .go .go-compte .rgl > li:not(.ln, .fm) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .go .go-compte .rgl > li > .v {
+    margin-left: auto;
   }
   .go .go-compte .rgl .fm .v {
-    flex-wrap: wrap;
     justify-content: flex-start;
   }
   /* An iPhone zooms into a field under 16 px. */
@@ -157,6 +175,15 @@
     width: 7em;
     font-size: 16px;
     min-height: 44px;
+  }
+  /* Its field alone on its line, the button under it. */
+  .go .go-compte .rgl > li.lg > .v {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .go .go-compte .rgl > li.lg .nmf {
+    flex: 1 1 100%;
+    padding: 0 10px;
   }
   .go .go-compte .rgl .fm .nmf {
     flex: 1 1 100%;
@@ -171,5 +198,12 @@
   .go .go-compte .rgl .bk,
   .go .go-compte .rgl .seg button {
     min-height: 44px;
+  }
+}
+/* The narrowest phones (320 px): 32 letters in the field. */
+@media (max-width: 359px) {
+  .go .go-compte .rgl > li.lg .nmf {
+    padding: 0 6px;
+    letter-spacing: 0;
   }
 }
