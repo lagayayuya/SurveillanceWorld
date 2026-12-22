@@ -183,7 +183,7 @@ const otherPicto = (page) =>
 /** The commune panel's second figure, the share of streets filmed rounded down (G-Commune,
  * go/commune/model.ts streetShare), and the legend's line of the chosen area (« Courbevoie ·
  * entre 15 et 30 % »). */
-const AREA_FIGURE = /^(\d+\s%|non lu)$/;
+const AREA_FIGURE = /^(\d+\s%|inconnu)$/;
 const AREA_LEGEND =
   /^.+ · (entre \d+ et \d+\s%|moins de \d+\s%|\d+\s% et plus|aucune caméra relevée)$/;
 /** The open area panel holds in its width: nothing scrolls sideways. Run in the page. */

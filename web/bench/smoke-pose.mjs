@@ -699,6 +699,19 @@ try {
       Object.assign(c, { cameras: 0, epci: { ...c.epci, kind: "metropole", rank: 1, of: 15 } });
       await r.fulfill({ json: body });
     });
+    // The count read is the API's, one for the whole panel: none there either.
+    await page.route("**/api/area/cameras*", (r) =>
+      r.fulfill({
+        json: {
+          ...AREA,
+          total: 0,
+          matched: 0,
+          counts: {},
+          rows: [],
+          todo: { total: 0, rows: [] },
+        },
+      }),
+    );
     await page.goto(`${APP}?insee=${INSEE}&mode=clair`);
     await page.waitForFunction(
       () => document.querySelector("[data-go='area.name']")?.textContent === "Courbevoie",
