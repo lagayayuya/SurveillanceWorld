@@ -34,8 +34,8 @@ export class Participation {
   /** A pending add's proposal opened from a link or the review (not in the view's list). */
   private opened: Proposal | null = null;
   private counter: HTMLButtonElement;
-  /** While a refused send is said on the counter: its timer. */
-  private refused = 0;
+  /** While a refused send is said on the counter: its camera, its timer. */
+  private refused: { camera: string; timer: number } | null = null;
   private me: Me | null = null;
   /** No session, said by the API (account/session.ts): a login is asked where a
    * contribution would start. */
@@ -64,7 +64,13 @@ export class Participation {
     this.counter.id = "queue-count";
     this.counter.hidden = true;
     this.counter.addEventListener("click", () => {
+      // A refused send: its camera's sheet says why, and takes it up again.
+      const refused = this.refused?.camera;
       this.endRefused();
+      if (refused) {
+        hooks.open(refused);
+        return;
+      }
       // Punk: sends waiting for a login lead to it; they leave once signed in.
       if (this.queue.needsLogin && this.queue.items.length && hooks.login) {
         hooks.login(() => this.queue.resume());
@@ -94,7 +100,7 @@ export class Participation {
         } else this.proposals?.draw();
         waiting = q.items.length;
       },
-      () => this.sayRefused(),
+      (camera) => this.sayRefused(camera),
     );
     this.proposals = new ProposalsLayer(
       map,
@@ -223,24 +229,22 @@ export class Participation {
       ? t("part.batch_refused")
       : relogin
         ? t("account.queue.relogin", { n })
-        : t("part.pending_count", { n });
+        : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
   }
 
-  /** A « Modifier » send refused by the server (the queue dropped all of it): said where
-   * its thanks still shows, and on the counter for a while (a tap opens « Vos
-   * contributions »). */
-  private sayRefused(): void {
-    // The counter says it.
-    clearTimeout(this.refused);
-    this.refused = window.setTimeout(() => this.endRefused(), REFUSED_MS);
+  /** A send refused by the server (the queue dropped all of it) while its camera's sheet is
+   * closed: said on the counter for a while; a tap opens the sheet, which says why. */
+  private sayRefused(camera: string): void {
+    if (this.refused) clearTimeout(this.refused.timer);
+    this.refused = { camera, timer: window.setTimeout(() => this.endRefused(), REFUSED_MS) };
     this.counter.setAttribute("aria-live", "polite");
     this.renderCounter();
   }
 
   private endRefused(): void {
     if (!this.refused) return;
-    clearTimeout(this.refused);
-    this.refused = 0;
+    clearTimeout(this.refused.timer);
+    this.refused = null;
     this.counter.removeAttribute("aria-live");
     this.renderCounter();
   }

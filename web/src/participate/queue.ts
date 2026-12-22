@@ -97,6 +97,12 @@ const STORE = "outbox";
 // once), so the queue also tries again on this timer, when the page shows again, and when
 // another API call has just succeeded.
 const RETRY_MS = 15_000;
+// The day's limit reached (429 `brake`, `daily_limit`): nothing leaves before tomorrow.
+const LIMITED_MS = 10 * 60_000;
+
+/** Sends about one camera that the API refused for good: nothing of them is kept, their author
+ * reads why on the camera's sheet and may take them up again. */
+export type Refusal = { code: string; items: Item[] };
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -148,24 +154,74 @@ export class Queue {
    * its number), since the page loaded. */
   private keptReasons = new Map<string, string>();
   private keptWatchers = new Set<(uuid: string, reason: string) => void>();
+  /** The day on which the API said the account's limit is reached: what waits leaves later. */
+  private limitDay: string | null = null;
+  /** By camera, what was refused since the page loaded and not read nor taken up yet. */
+  private refusals = new Map<string, Refusal>();
+  private watchers = new Set<() => void>();
+  private sendOf = new Map<string, Item[]>();
+  private refusalWatchers = new Set<(camera: string) => boolean>();
 
   constructor(
     private onChange: (q: Queue) => void,
-    /** A « Modifier » send refused: none of it is kept (its author is told). */
-    private onRefused: (batch: string) => void = () => {},
+    /** A send refused, none of it kept, that no open sheet says (`onRefusal`): its camera. */
+    private onRefused: (camera: string) => void = () => {},
   ) {
     // Waiting for a login, none of these sends: each would be answered 401 again.
     window.addEventListener("online", () => {
       if (!this.needsLogin) void this.flush("online");
     });
     onReachable(() => {
-      if (this.items.length && !this.flushing && !this.needsLogin) void this.flush("reachable");
+      if (this.items.length && !this.flushing && !this.needsLogin && !this.limited)
+        void this.flush("reachable");
     });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && this.items.length && !this.needsLogin)
         void this.flush("visible");
     });
     void this.flush("startup");
+  }
+
+  /** The account's sends of the day are used up: what waits leaves tomorrow. */
+  get limited(): boolean {
+    return this.limitDay === today();
+  }
+
+  /** What waits on the phone about a camera (its own add included). */
+  waiting(camera: string): Item[] {
+    return this.items.filter(
+      (i) => i.body.camera === camera || (i.body.kind === "add" && addedId(i.uuid) === camera),
+    );
+  }
+
+  /** `watch` told whenever what waits, or why it waits, changes; the returned function stops
+   * it. */
+  onItems(watch: () => void): () => void {
+    this.watchers.add(watch);
+    return () => this.watchers.delete(watch);
+  }
+
+  /** What was refused about a camera, until taken (`forget`). */
+  refusal(camera: string): Refusal | null {
+    return this.refusals.get(camera) ?? null;
+  }
+
+  forgetRefusal(camera: string): void {
+    if (this.refusals.delete(camera)) for (const w of this.watchers) w();
+  }
+
+  /** `watch` told of a camera whose send was refused; true when it says so itself (its sheet,
+   * open): the map's counter then keeps quiet. The returned function stops it. */
+  onRefusal(watch: (camera: string) => boolean): () => void {
+    this.refusalWatchers.add(watch);
+    return () => this.refusalWatchers.delete(watch);
+  }
+
+  private sayRefused(items: Item[], code: string): void {
+    const camera = items[0]?.body.camera;
+    if (!camera) return;
+    this.refusals.set(camera, { code, items });
+    if (![...this.refusalWatchers].map((w) => w(camera)).some(Boolean)) this.onRefused(camera);
   }
 
   /** Signed in (again): what waited for a login leaves. */
@@ -217,6 +273,7 @@ export class Queue {
       this.items = [];
     }
     this.onChange(this);
+    for (const w of this.watchers) w();
   }
 
   /** Take a contribution out unsent (withdrawn by its author), with, for an add, the
@@ -302,7 +359,7 @@ export class Queue {
   /** A send refused by the server: the pieces that had already arrived are withdrawn, or
    * undone when they were published on receipt, so that none of it lands (best effort:
    * offline, they stay, and its author can still take them back), then its author is told. */
-  private async refuse(batch: string): Promise<void> {
+  private async refuse(batch: string, items: Item[], code: string): Promise<void> {
     try {
       await takeBack(batch);
     } catch (e) {
@@ -310,7 +367,7 @@ export class Queue {
       if (!(e instanceof ApiError && e.status === 404))
         debugEvent(`queue refused send kept (${e})`);
     }
-    this.onRefused(batch);
+    this.sayRefused(items, code);
   }
 
   private held(item: Item): boolean {
@@ -350,6 +407,12 @@ export class Queue {
     debugEvent(`queue flush (${why}): ${this.items.length} waiting`);
     const adds = this.items.filter((i) => i.body.kind === "add");
     const closed = new Set<string>(); // sends dropped during this run
+    // Each send whole, the pieces that will have left when a later one is refused included.
+    this.sendOf.clear();
+    for (const i of this.items) {
+      const b = i.body.batch;
+      if (b) this.sendOf.set(b, [...(this.sendOf.get(b) ?? []), i]);
+    }
     for (const item of [...adds, ...this.items.filter((i) => i.body.kind !== "add")]) {
       const batch = item.body.batch;
       if (this.held(item) || (batch && closed.has(batch))) continue;
@@ -365,6 +428,7 @@ export class Queue {
             uuid: item.uuid,
           },
         );
+        this.limitDay = null;
         for (const w of this.sentWatchers) w(item.uuid, item.body, answer);
         if (answer?.osm === "will_publish") {
           this.willPublish.add(item.uuid);
@@ -395,16 +459,22 @@ export class Queue {
           if (batch) {
             // A piece of a « Modifier » send: the whole send goes, never part of it.
             closed.add(batch);
+            const pieces = this.sendOf.get(batch) ?? [];
             this.dropped += (await this.removeBatch(batch)).length;
             // Withdrawn meanwhile (batch_closed): its author's own doing, nothing to say.
-            if (e.code !== "batch_closed") await this.refuse(batch);
+            if (e.code !== "batch_closed") await this.refuse(batch, pieces, e.code);
             continue;
           }
           this.dropped++;
           await tx("readwrite", (s) => s.delete(item.uuid));
+          // An add's own refusal is its screen's to say (go/ajouter/).
+          if (["verify", "agree", "disagree"].includes(item.body.kind))
+            this.sayRefused([item], e.code);
           continue;
         }
         await tx("readwrite", (s) => s.put({ ...item, tries: item.tries + 1 }));
+        if (e instanceof ApiError && (e.code === "brake" || e.code === "daily_limit"))
+          this.limitDay = today();
         debugEvent(`queue keeps ${this.items.length} (${isNetworkError(e) ? "offline" : e})`);
         break; // offline or server busy: the next ones would fail the same way
       }
@@ -412,7 +482,10 @@ export class Queue {
     await this.refresh();
     clearTimeout(this.timer);
     if (this.items.length && !this.needsLogin)
-      this.timer = window.setTimeout(() => void this.flush("timer"), RETRY_MS);
+      this.timer = window.setTimeout(
+        () => void this.flush("timer"),
+        this.limited ? LIMITED_MS : RETRY_MS,
+      );
   }
 }
 
