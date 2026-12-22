@@ -950,7 +950,9 @@ const showCamera = (f: MapGeoJSONFeature, how: string) => {
   // A proposed move's field is drawn only while its camera is selected.
   participation?.select(String(p.id));
   locate.release();
-  if (how === "tap" || how === "click") revealCamera();
+  // Just added: seen as it was put, close by, not from as far as its field reaches.
+  const still = how === "added" && map.getZoom() >= DETAIL_MIN && map.getBounds().contains(lngLat);
+  if (how === "tap" || how === "click" || still) revealCamera();
   else fitField();
 };
 /** A camera's sheet by id: the map's camera (its tile loaded), else the sheet asks the API (a
@@ -986,12 +988,12 @@ const openArea = (code: string, how: string) => {
 /** ?cam=<id> (a link, Back): the camera focused once its tile (or the living layer's camera) is
  * there; null when the map has none after a few settled views (unknown, out of the view, below
  * the street zoom: the sheet asks the API). */
-const showCameraLink = (id: string): Promise<MapGeoJSONFeature | null> =>
+const showCameraLink = (id: string, how = "link"): Promise<MapGeoJSONFeature | null> =>
   new Promise((done) => {
     const tryOpen = () => {
       // A tiles' camera may have moved or gone: the living layer's answer first.
       const f = live.busy() ? null : (live.find(id) as MapGeoJSONFeature | null);
-      if (f) showCamera(f, "link");
+      if (f) showCamera(f, how);
       return f;
     };
     const now = map.loaded() ? tryOpen() : null;
@@ -1292,9 +1294,9 @@ const letGo = () => {
 };
 /** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the queue. */
 const cameraMap: CameraMap = {
-  focus: async (id) => {
+  focus: async (id, still) => {
     const show = takePicked(`cam:${id}`);
-    if (!show) return showCameraLink(id);
+    if (!show) return showCameraLink(id, still ? "added" : "link");
     show();
     return live.find(id);
   },

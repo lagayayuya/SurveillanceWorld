@@ -16,13 +16,14 @@ import { addedId, type Queue, today } from "../../participate/queue.ts";
 import { type GoTables, tables } from "../data.ts";
 import { type Mounted as Dc, mount as mountDc, View } from "../dc.ts";
 import { collectSent } from "../fiche/aftersend.ts";
-import { ARC6, factsFromTile, ICONS, lineText, rarityLook } from "../fiche/model.ts";
+import { ARC6, factsFromTile, ICONS, lineText, rarityLook, unknownRarity } from "../fiche/model.ts";
 import { cameraName } from "../game/names.ts";
 import { type Info, RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { LIVE_CAMERAS } from "../livelayers.ts";
 import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Part } from "../modifier/draft.ts";
+import { type KeptAdd, keepAdd, keptAdd } from "../modifier/kept.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
 import { Standing } from "../modifier/standing.ts";
@@ -36,6 +37,7 @@ import "./ajouter.css";
 import template from "./ajouter.html?raw";
 import { type Dialog, kindOf, type NameChoice, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
+import { whyAddRefused } from "./refus.ts";
 
 /** Where an add's duplicate check looks when the build gives no radius (rules/participation.yaml
  * add.duplicate_m, the old editor's default). */
@@ -233,15 +235,6 @@ class FootView extends View<{ add: Add }, object> {
   }
 }
 
-/** The rarity's line before it is known: no diamond lit, `word` in its place. */
-const unknownRarity = (word: string): ReturnType<typeof rarityLook> => ({
-  diamonds: RULES.rarity.steps.map(() => ({ cls: "" })),
-  word,
-  wordCls: "k0",
-  mult: "",
-  label: word,
-});
-
 /** A line the editor opens for the camera as the draft makes it. */
 const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields(info).length > 0;
 const ON_MAP: readonly MapLine[] = ["position", "direction"];
@@ -272,6 +265,9 @@ export class Add {
   private nameN = 0;
   private custom: string | null = null;
   private alive = true;
+  /** The add taken up again (kept.ts). */
+  private back: KeptAdd | null = null;
+  private done = false;
 
   constructor(
     readonly ctx: Ctx,
@@ -281,17 +277,51 @@ export class Add {
   ) {
     const q = ctx.meta.participation.questions;
     if (!q) throw new Error("ajouter: no questions");
-    const uuid = crypto.randomUUID();
+    // One left under way here (the page loaded again, Back, a camera looked at): taken up again.
+    // The map elsewhere: she adds another.
+    const kept = keptAdd(this.who());
+    this.back = kept && ctx.map.getBounds().contains(kept.at) ? kept : null;
+    const uuid = this.back?.uuid ?? crypto.randomUUID();
     const c = ctx.map.getCenter();
     this.draft = new Draft(
       {
         id: addedId(uuid),
-        lngLat: [c.lng, c.lat],
+        lngLat: this.back?.at ?? [c.lng, c.lat],
         props: { k: "unknown", kc: 0, d: -1, o: "unk", hc: 0 },
       },
       q,
       uuid,
     );
+    if (this.back) {
+      this.draft.take(this.back);
+      this.nameN = this.back.draw;
+      this.custom = this.back.name ?? null;
+      this.step = this.back.near ? "near" : "infos";
+    }
+  }
+
+  private who(): string {
+    const s = this.ctx.session();
+    return s.state === "signed" ? s.me.pseudonym : "";
+  }
+
+  /** The add as the tab keeps it from its place on, until it is sent or dropped. */
+  private keep(): void {
+    if (this.step === "place" || this.done) return;
+    keepAdd(this.who(), {
+      ...this.draft.kept(),
+      uuid: this.draft.adding ?? "",
+      at: this.draft.cam.lngLat,
+      draw: this.nameN,
+      ...(this.custom === null ? {} : { name: this.custom }),
+      ...(this.step === "near" ? { near: true } : {}),
+    });
+  }
+
+  /** Sent or dropped: nothing of it is kept. */
+  private drop(): void {
+    this.done = true;
+    keepAdd(this.who(), null);
   }
 
   start(): void {
@@ -305,11 +335,23 @@ export class Add {
     ]);
     window.addEventListener("keydown", this.onKey, true);
     window.addEventListener("online", this.onOnline);
+    // The sheet the send opens: its code here before the network may go.
+    void import("../fiche/fiche.ts").catch(() => {});
+    if (!this.back) return;
+    if (!this.back.near) {
+      void this.locate();
+      this.other();
+    } else if (this.ctx.map.loaded()) this.placed();
+    // The cameras around are the map's, once it has them.
+    else
+      this.ctx.map.once("idle", () => {
+        if (this.alive && this.step === "near" && !this.layer) this.placed();
+      });
   }
 
-  /** The street of the place (« non lu » when none). */
+  /** The street of the place (« sans rue proche » when none). */
   where(): string {
-    return this.street(this.at()) ?? t("go.fiche.unread");
+    return this.street(this.at()) ?? t("go.fiche.no_street");
   }
 
   private at(): [number, number] {
@@ -345,6 +387,7 @@ export class Add {
     this.view?.update();
     this.line?.update();
     this.stand(!this.mode);
+    this.keep();
     if (this.step !== "infos") return;
     const foot = this.ctx.host.foot;
     if (!this.foot) {
@@ -389,7 +432,7 @@ export class Add {
       est: () => ctx.estimate(),
       half: () => ctx.host.sheet("half"),
       moveMax: ctx.meta.participation.move_max_m,
-      moved: (at: [number, number]) => this.street(at) ?? t("go.fiche.unread"),
+      moved: (at: [number, number]) => this.street(at) ?? t("go.fiche.no_street"),
       done: () => {
         if (this.alive) done();
       },
@@ -445,6 +488,7 @@ export class Add {
 
   /** Nothing sent: back to the map. */
   abandon(): void {
+    this.drop();
     void this.ctx.close();
   }
 
@@ -519,7 +563,7 @@ export class Add {
       v === undefined || v === "unknown" ? t("go.modifier.dunno") : f(v);
     switch (info) {
       case "position":
-        return { value: this.street(this.at()) ?? t("go.fiche.unread") };
+        return { value: this.street(this.at()) ?? t("go.fiche.no_street") };
       case "shape": {
         const n = typeof c.domes === "number" ? c.domes : undefined;
         return {
@@ -798,17 +842,23 @@ export class Add {
     const add = items[0];
     if ("text" in choice) add.body.name = choice.text;
     else if (choice.draw > 0) add.body.name_draw = choice.draw;
-    const added = new Promise<boolean>((done) => {
-      const off = queue.onSent((uuid) => {
-        if (uuid !== add.uuid) return;
-        off();
-        done(true);
+    // Answered, refused, or long in coming (the sheet then says what waits).
+    const added = new Promise<void>((done) => {
+      const end = () => {
+        offSent();
+        offItems();
+        done();
+      };
+      const offSent = queue.onSent((uuid) => {
+        if (uuid === add.uuid) end();
       });
-      window.setTimeout(() => {
-        off();
-        done(false);
-      }, ADDED_WAIT_MS);
+      const offItems = queue.onItems(() => {
+        if (queue.refusal(d.cam.id)) end();
+      });
+      window.setTimeout(end, ADDED_WAIT_MS);
     });
+    // Refused while the dialog is there, the dialog says it: not the map's counter too.
+    const hush = queue.onRefusal((camera) => camera === d.cam.id);
     await queue.addAll(items);
     collectSent(
       queue,
@@ -817,15 +867,19 @@ export class Add {
       true,
     );
     // The API has the camera by the time its sheet asks for it (else the sheet waits and asks).
-    const sent = await added;
-    // Neither answered nor still waiting in the queue: the API refused it (the queue drops what
-    // a 4xx says no to), the draft is kept for another try.
-    if (!sent && !queue.items.some((i) => i.uuid === add.uuid)) {
+    await added;
+    hush();
+    // The API refused it (the queue drops what a 4xx says no to): the draft is there for another
+    // try, and the name's own rule is said by the name.
+    const refused = queue.refusal(d.cam.id);
+    if (refused) {
+      queue.forgetRefusal(d.cam.id);
       this.busy = false;
       this.refresh();
-      return t("go.ajouter.send.refused");
+      return whyAddRefused(refused.code);
     }
     this.busy = false;
+    this.drop();
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
     if (this.alive) await ctx.go({ cam: d.cam.id }, { replace: true });
     return null;

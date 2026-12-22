@@ -11,8 +11,8 @@ import { floating, overMap, placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx } from "../views.ts";
 import { boxAt } from "./sentbox.ts";
+import { type Game, linesOf, type Piece, type SentLine } from "./sentlines.ts";
 
-export type SentLine = { info: string; value: string; points: number };
 export type Sent = {
   camera: string;
   at: [number, number];
@@ -33,16 +33,9 @@ export type Sent = {
 /** A phone: this close to the screen's sides, its box has the board's width beside « 3D » (px). */
 const EDGE = 8;
 
-/** POST /api/contributions `game` (pipeline/lacarte/api/game.py sent_answer). */
-export type Game = {
-  points: number;
-  lines: Record<string, number>;
-  pending: boolean;
-  camera?: { name: string | null };
-  account?: { points: number; pending: number };
-};
-
 const SHOWN_MS = 9000;
+/** A phone's window at rest once put down (its slide, go/shell.css). */
+const SETTLE_MS = 600;
 let shown: (() => void) | null = null;
 let shownFor: string[] | null = null;
 
@@ -53,14 +46,6 @@ function el(tag: string, cls: string, text = ""): HTMLElement {
   return e;
 }
 
-/** The lines of a send from its answers: each piece's points by line, summed. */
-export function linesOf(games: Game[], values: Record<string, string>): SentLine[] {
-  const sum = new Map<string, number>();
-  for (const g of games)
-    for (const [line, p] of Object.entries(g.lines ?? {})) sum.set(line, (sum.get(line) ?? 0) + p);
-  return [...sum].map(([info, points]) => ({ info, value: values[info] ?? "", points }));
-}
-
 /** The words of the map's box and of its label (G-Ajoutee .lg7, .bu7 aria-label). */
 export function sentWords(s: Sent): { head: string; rows: string[]; label: string } {
   const head = t(s.added ? "go.fiche.sent.added" : "go.fiche.sent.changed", { name: s.name });
@@ -69,12 +54,12 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
     const mark = i === s.lines.length - 1 ? "└" : "├";
     return `${mark} ${l.value ? t("go.fiche.sent.line", { line, value: l.value }) : line}`;
   });
-  const label = t("go.fiche.sent.label", {
+  const label = t(s.total > 0 ? "go.fiche.sent.label" : "go.fiche.sent.label_none", {
     name: head,
     lines: s.lines
       .map(
         (l) =>
-          `${t(`go.fiche.line.${l.info}`)}${l.value ? `, ${l.value}` : ""}, ${t("go.fiche.sent.total", { n: l.points })}`,
+          `${t(`go.fiche.line.${l.info}`)}${l.value ? `, ${l.value}` : ""}${l.points ? `, ${t("go.fiche.sent.total", { n: l.points })}` : ""}`,
       )
       .join(" ; "),
     total: s.total,
@@ -83,9 +68,32 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
   return { head, rows, label };
 }
 
+/** A phone: the window put down at the bottom, the map whole while the points are played on it;
+ * what the returned function does at their end: the window as a sheet opens, unless somebody has
+ * touched the screen since (what they look at does not move under their finger). */
+function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
+  const was = document.body.dataset.sheet;
+  if (!isPhone() || !was || was === "peek") return () => {};
+  ctx.host.sheet("peek");
+  let touched = false;
+  const touch = () => {
+    touched = true;
+  };
+  const events = ["pointerdown", "keydown"] as const;
+  for (const e of events) window.addEventListener(e, touch, true);
+  return () => {
+    for (const e of events) window.removeEventListener(e, touch, true);
+    if (!touched && ctx.current() && document.body.dataset.sheet === "peek") ctx.host.sheet("half");
+  };
+}
+
 /** Play the after-send on the map (and by the account's button); a second call replaces it. */
-export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
+export function showSent(
+  ctx: Pick<Ctx, "map" | "freePadding" | "host" | "current">,
+  s: Sent,
+): void {
   shown?.();
+  const standUp = putDown(ctx);
   const map = ctx.map;
   const words = sentWords(s);
   const root = el("div", "bu7 go-sent");
@@ -100,17 +108,22 @@ export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
   const box = el("div", "lg7 r");
   box.append(el("span", "h", words.head));
   words.rows.forEach((row, i) => {
-    const l = el("span", `l l${Math.min(3, i + 1)} in`);
+    const l = el(
+      "span",
+      `l l${Math.min(3, i + 1)} in${s.lines[i].offered ? " of" : ""}${s.lines[i].points ? "" : " nil"}`,
+    );
     const what = el("i", "");
     what.append(el("span", "", row));
-    l.append(what, el("b", "", t("go.fiche.points", { n: s.lines[i].points })));
+    const n = s.lines[i].points;
+    l.append(what, el("b", "", n ? t("go.fiche.points", { n }) : ""));
     box.append(l);
   });
   const total = el("span", "t");
   total.dataset.go = "fiche.sent-total";
   total.append(el("b", "", t("go.fiche.points", { n: s.total })));
   total.append(document.createTextNode(s.pending ? t("go.fiche.sent.pending") : ""));
-  box.append(total);
+  // Nothing earned (her own answer corrected): what changed is said, no « +0 ».
+  if (s.total > 0) box.append(total);
   root.append(el("span", "rg r1"), el("span", "rg r2"), corners, sticker, box);
   overMap(map, root);
   const place = () => placeOnMap(map, root, s.at);
@@ -131,6 +144,13 @@ export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
   };
   place();
   side();
+  // The window goes down: the box follows the room it leaves.
+  const until = performance.now() + SETTLE_MS;
+  const settle = () => {
+    if (shown !== done || performance.now() > until) return;
+    side();
+    requestAnimationFrame(settle);
+  };
   map.on("move", place);
   map.on("moveend", side);
 
@@ -153,9 +173,11 @@ export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
     pill?.remove();
     window.clearTimeout(timer);
     if (shown === done) shown = null;
+    standUp();
   };
   const timer = window.setTimeout(done, SHOWN_MS);
   shown = done;
+  requestAnimationFrame(settle);
   shownFor = s.uuids ?? null;
 }
 
@@ -169,72 +191,84 @@ export function setSentReceiver(get: () => Receiver | null): void {
   receiver = get;
 }
 
-const WAIT_MS = 6000;
-
-/** The editor's send (participate/modify.ts, until the editor's lot hands the API's answers
- * itself): each piece's answer collected as it leaves the queue (Queue.onSent), then given to
- * the camera's sheet once it is open on `camera` — G-Ajoutee's animation and points. Offline,
- * nothing comes back: nothing is played (the pending box says it once the API has it). */
 /** The cameras this page added: their sheet never says « introuvable », whatever the API
  * answers while the add settles (fiche.ts). */
 const addedHere = new Set<string>();
 export const wasAddedHere = (camera: string): boolean => addedHere.has(camera);
 
-export function collectSent(
-  queue: {
-    onSent(w: (uuid: string, body: unknown, answer: unknown) => void): () => void;
-  },
-  uuids: string[],
-  camera: string,
-  added: boolean,
-): void {
+/** Every piece has answered: the camera's sheet may still be opening. */
+const SHEET_MS = 12_000;
+
+type Outbox = {
+  readonly items: readonly { uuid: string }[];
+  onSent(w: (uuid: string, body: unknown, answer: unknown) => void): () => void;
+  onItems(w: () => void): () => void;
+};
+
+/** An editor's send: each piece's answer collected as it leaves the queue (Queue.onSent), then
+ * given to the camera's sheet once it is open on `camera` — G-Ajoutee's animation and points.
+ * Never before every piece has answered: a total in part would be a false one. What waits on the
+ * device (offline, the day's limit) is played when it leaves; refused or taken back, nothing. */
+export function collectSent(queue: Outbox, uuids: string[], camera: string, added: boolean): void {
   if (added) addedHere.add(camera);
-  const games = new Map<string, Game>();
-  const start = performance.now();
-  let back = false;
-  const offs = [
-    queue.onSent((uuid, _body, answer) => {
-      const g = (answer as { game?: Game } | null)?.game;
-      if (uuids.includes(uuid) && g) games.set(uuid, g);
-    }),
-    // One piece refused, or the send undone at once: nothing to play.
-    onTakenBack((gone) => {
-      if (gone.some((u) => uuids.includes(u))) back = true;
-    }),
-  ];
+  const games = new Map<string, Game | null>();
+  const bodies = new Map<string, Piece>();
+  let offs: (() => void)[] = [];
   const off = () => {
     for (const f of offs) f();
+    offs = [];
   };
-  const tick = () => {
-    if (back) {
-      off();
-      return;
-    }
+  let back = false;
+  const heard = onTakenBack((gone) => {
+    if (!gone.some((u) => uuids.includes(u))) return;
+    back = true;
+    off();
+    heard();
+  });
+  const play = (since: number) => {
+    if (back) return;
     const sheet = receiver?.();
-    const all = games.size === uuids.length;
-    if ((all || performance.now() - start > WAIT_MS) && games.size && sheet?.id === camera) {
-      off();
-      const list = [...games.values()];
-      const lines = linesOf(list, {});
-      const last = list[list.length - 1];
-      sheet.sent({
-        added,
-        lines,
-        total: lines.reduce((a, l) => a + l.points, 0),
-        pending: list.some((g) => g.pending),
-        account: list.reduce((a, g) => a + (g.points ?? 0), 0) || null,
-        name: last.camera?.name ?? undefined,
-        uuids,
-      });
+    if (sheet?.id !== camera) {
+      if (performance.now() - since < SHEET_MS) window.setTimeout(() => play(since), 250);
+      else heard();
       return;
     }
-    if (performance.now() - start > WAIT_MS * 2) {
-      off();
-      return;
-    }
-    window.setTimeout(tick, 250);
+    heard();
+    const list = uuids.flatMap((u) => games.get(u) ?? []);
+    if (!list.length) return;
+    const lines = linesOf(
+      list,
+      {},
+      uuids.map((u) => bodies.get(u)),
+    );
+    if (!lines.length) return;
+    sheet.sent({
+      added,
+      lines,
+      total: lines.reduce((a, l) => a + l.points, 0),
+      pending: list.some((g) => g.pending),
+      account: list.reduce((a, g) => a + (g.points ?? 0), 0) || null,
+      name: list[list.length - 1].camera?.name ?? undefined,
+      uuids,
+    });
   };
-  window.setTimeout(tick, 250);
+  offs = [
+    queue.onSent((uuid, body, answer) => {
+      if (!uuids.includes(uuid)) return;
+      bodies.set(uuid, body as Piece);
+      games.set(uuid, (answer as { game?: Game } | null)?.game ?? null);
+      if (games.size < uuids.length) return;
+      off();
+      play(performance.now());
+    }),
+    // A piece gone without an answer (refused, taken out unsent): nothing to play.
+    queue.onItems(() => {
+      const held = new Set(queue.items.map((i) => i.uuid));
+      if (uuids.every((u) => games.has(u) || held.has(u))) return;
+      off();
+      heard();
+    }),
+  ];
 }
 
 /** Sends taken back (`gone`): the after-send that speaks of one of them goes at once. */

@@ -184,6 +184,8 @@ export class MapMode {
     this.map = host.map;
     const map = this.map;
     if (this.centred) host.half();
+    // What draws the camera should its send have to wait: here before the network may go.
+    if (line === "position") void import("./waiting.ts").catch(() => {});
     this.saved = map.getPadding();
     const { adding, cam } = host.draft;
     this.undo.push(drawsIt(cam.id));

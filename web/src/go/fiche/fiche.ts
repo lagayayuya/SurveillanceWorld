@@ -15,6 +15,8 @@ import { DETAIL_MIN } from "../../layers.ts";
 import { ApiError, onTakenBack, takeBack } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Item, type Queue, today } from "../../participate/queue.ts";
+import type { Refusal } from "../../participate/refusals.ts";
+import { whyAddRefused } from "../ajouter/refus.ts";
 import { placeSteps } from "../crumbs.ts";
 import { place, tables } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
@@ -22,7 +24,8 @@ import { cameraName } from "../game/names.ts";
 import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
-import { asks } from "../modifier/draft.ts";
+import { asks, changesOf } from "../modifier/draft.ts";
+import { keepAdd } from "../modifier/kept.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
@@ -54,6 +57,7 @@ import {
   reachTexts,
   renamedBy,
   surveyedOf,
+  unknownRarity,
   verbOf,
   waitingLine,
 } from "./model.ts";
@@ -192,6 +196,8 @@ const REFUSED = new Set([
 const onlyStill = (items: Item[]): boolean => items.every((i) => i.body.kind === "verify");
 const whyRefused = (code: string): string =>
   t(`go.fiche.refused.${REFUSED.has(code) ? code : "other"}`);
+/** The after-send waits this long for the map to know the street (ms). */
+const STREET_MS = 1500;
 /** Twice the same place, but for the rounding of its two sources (the tiles, the API). */
 const SAME_M = 0.5;
 /** An address longer than this is written smaller (G-Fiche's fixed row, two lines). */
@@ -245,6 +251,12 @@ class FicheView extends View<Props, State> {
       if (!held.has(uuid) && !this.left.has(uuid)) this.going.delete(uuid);
     for (const uuid of this.away.keys())
       if (!held.has(uuid) && !this.flying.has(uuid)) this.away.delete(uuid);
+    // A camera only this device knows: where its add puts it.
+    const add = this.addWaits();
+    if (add?.lon !== undefined && add.lat !== undefined && !this.state.at) {
+      const at: [number, number] = [add.lon, add.lat];
+      this.setState({ at, street: this.props.cmap.street(at), looked: true, gone: null });
+    }
   }
 
   /** The map has been asked again after the sheet: it shows what the sheet has read. */
@@ -264,6 +276,22 @@ class FicheView extends View<Props, State> {
     return true;
   }
 
+  /** This camera's own add, still on the device or not read back yet: all that is known of it. */
+  addWaits(): Contribution | null {
+    return this.told().find((b) => b.kind === "add") ?? null;
+  }
+
+  /** What this device alone says of the camera: what is on its way, or its add refused. */
+  private told(): Contribution[] {
+    const going = [...this.going.values()];
+    return going.length ? going : (this.refusedAdd()?.items.map((i) => i.body) ?? []);
+  }
+
+  private refusedAdd(): Refusal | null {
+    const r = this.props.cmap.queue()?.refusal(this.props.id);
+    return r?.items.some((i) => i.body.kind === "add") ? r : null;
+  }
+
   /** The lines on their way, in words. */
   waitingLines(): Partial<Record<Info, { value: string; small: string }>> {
     const kinds = (this.props.ctx.meta.participation?.questions?.shape_kinds ?? {}) as Record<
@@ -271,7 +299,7 @@ class FicheView extends View<Props, State> {
       string
     >;
     const out: Partial<Record<Info, { value: string; small: string }>> = {};
-    for (const body of this.going.values()) {
+    for (const body of this.told()) {
       const l = waitingLine(body, t, kinds, (at) => this.placeText(at));
       if (l) out[l.info] = l;
     }
@@ -298,7 +326,8 @@ class FicheView extends View<Props, State> {
 
   facts(): Facts | null {
     const { answer, props } = this.state;
-    return answer ? factsFromApi(answer) : props ? factsFromTile(props) : null;
+    if (answer) return factsFromApi(answer);
+    return props || this.addWaits() ? factsFromTile(props ?? { k: "unknown" }) : null;
   }
 
   kind(): string {
@@ -311,7 +340,7 @@ class FicheView extends View<Props, State> {
     const kinds = this.props.ctx.meta.participation?.questions?.shape_kinds as
       | Record<string, string>
       | undefined;
-    for (const b of this.going.values())
+    for (const b of this.told())
       if (b.kind === "shape" && kinds?.[String(b.answer)]) return kinds[String(b.answer)];
     return this.kind();
   }
@@ -320,6 +349,9 @@ class FicheView extends View<Props, State> {
     const { answer, props } = this.state;
     if (answer?.name) return answer.name;
     if (props?.name) return String(props.name);
+    const add = this.addWaits();
+    if (add)
+      return add.name ?? cameraName(this.props.id, this.kindShown(), add.name_draw ?? 0).text;
     // Before the API's answer: the default name (the tiles' `n` is the build's own numbering,
     // not a name's draw).
     return cameraName(this.props.id, this.kind()).text;
@@ -355,7 +387,9 @@ class FicheView extends View<Props, State> {
     const move = s.answer?.rights?.move ?? null;
     // Contributions closed, or a build that asks no questions: nothing to answer, nothing to earn.
     const closed = !ctx.site.contributions || !q;
-    const stuck = this.stuck();
+    const stuck = this.stuck() || this.refusedAdd();
+    // Not on the map yet: nothing to answer about it before it has left.
+    const adding = !s.answer && this.addWaits() !== null;
     return INFOS.map((info) => {
       const f = facts[info];
       const look = s.looks[info] ?? {};
@@ -389,11 +423,12 @@ class FicheView extends View<Props, State> {
       // her tier does not allow, nor one she has just answered. (Nor before the camera's place
       // is known: a line opened then would start from nowhere.)
       const open = !closed && asked && !barred && !wait && look.cls !== "auto";
-      const worth = (open || look.cls === "auto") && !closed ? (look.points ?? pts[info] ?? 0) : 0;
+      const worth =
+        (open || look.cls === "auto") && !closed && !adding ? (look.points ?? pts[info] ?? 0) : 0;
       const verb = t(`go.fiche.verb.${verbOf(info, f)}`);
       const value = text.small ? `${text.value}, ${text.small}` : text.value;
       const line = t(`go.fiche.line.${info}`);
-      const no = !open || s.at === null;
+      const no = !open || s.at === null || adding;
       const edit = (e: { preventDefault(): void }) => {
         e.preventDefault();
         this.edit(info);
@@ -449,6 +484,22 @@ class FicheView extends View<Props, State> {
     });
     const refused = queue?.refusal(id);
     if (this.state.editing) return null;
+    const add = queue && this.refusedAdd();
+    if (add) {
+      return {
+        hook: "fiche.refused",
+        role: "alert",
+        title: whyAddRefused(add.code),
+        why: "",
+        actions: [
+          act("go.fiche.refused.resume", "refused-resume", () => this.resumeAdd(queue, add)),
+          act("go.fiche.pending.undo", "refused-close", () => {
+            queue.forgetRefusal(id);
+            this.lost();
+          }),
+        ],
+      };
+    }
     if (queue && refused && !onlyStill(refused.items)) {
       return {
         hook: "fiche.refused",
@@ -523,10 +574,57 @@ class FicheView extends View<Props, State> {
   /** « annuler » of what waits on the device: the lines taken out unsent (« toujours là ? » is the
    * foot's to take back). */
   async takeOut(queue: Queue): Promise<void> {
-    for (const i of queue
-      .waiting(this.props.id)
-      .filter((i) => !["add", "verify"].includes(i.body.kind)))
-      await queue.remove(i.uuid);
+    const items = queue.waiting(this.props.id);
+    const add = items.find((i) => i.body.kind === "add");
+    if (!add) {
+      for (const i of items.filter((i) => i.body.kind !== "verify")) await queue.remove(i.uuid);
+      return;
+    }
+    // The camera itself: its answers go with it (Queue.remove), nothing is left to show.
+    if (!(await queue.remove(add.uuid)).length) return;
+    this.lost();
+  }
+
+  /** « reprendre » an add the API refused: « + ajouter » where it was left, its answers there. */
+  private resumeAdd(queue: Queue, { items }: Refusal): void {
+    const { ctx, id } = this.props;
+    const me = ctx.session();
+    const add = items.find((i) => i.body.kind === "add");
+    if (!add || me.state !== "signed" || add.body.lon === undefined || add.body.lat === undefined)
+      return;
+    const at: [number, number] = [add.body.lon, add.body.lat];
+    keepAdd(me.me.pseudonym, {
+      uuid: add.uuid,
+      at,
+      changes: {
+        ...changesOf(
+          items.map((i) => i.body),
+          () => 0,
+        ),
+        move: { lon: at[0], lat: at[1], at, m: 0 },
+      },
+      dunno: [],
+      draw: add.body.name_draw ?? 0,
+      ...(add.body.name ? { name: add.body.name } : {}),
+    });
+    queue.forgetRefusal(id);
+    void ctx.go({ ajouter: "" }, { replace: true });
+  }
+
+  /** The camera's add taken back: it is no more. */
+  private lost(): void {
+    this.setState({ gone: "undone", answer: null, props: null, at: null });
+    this.props.cmap.forget(this.props.id);
+    this.onGone?.();
+  }
+
+  /** Her own camera just added, or a line she has just answered (nobody has confirmed it, or it is
+   * still on the device): she is not asked whether it is still there. */
+  own(): boolean {
+    return (
+      (this.state.answer?.pending_points?.lines?.length ?? 0) > 0 ||
+      Object.keys(this.waitingLines()).length > 0
+    );
   }
 
   /** « modifier » of the box: the history tab has no lines, the sheet's has. */
@@ -541,15 +639,18 @@ class FicheView extends View<Props, State> {
     const facts = this.facts();
     const kind = this.kindShown();
     const name = facts ? this.name() : "";
-    const n = facts ? (s.answer?.surveyed.n ?? surveyedOf(facts)) : 0;
-    const rar = rarityLook(this.step(), t);
+    // An add still on the device: its lines are all on their way, the map has none.
+    const adding = s.answer ? null : this.addWaits();
+    const n = facts && !adding ? (s.answer?.surveyed.n ?? surveyedOf(facts)) : 0;
+    const rar =
+      adding && !s.props ? unknownRarity(t("go.ajouter.rarity_later")) : rarityLook(this.step(), t);
     const waits = this.waitingLines();
     const pendingN = facts
       ? Math.min(
           new Set([
             ...s.pendingLines,
             ...(Object.keys(waits) as Info[]).filter(
-              (i) => facts[i].status !== "surveyed" && facts[i].status !== "offered",
+              (i) => adding || (facts[i].status !== "surveyed" && facts[i].status !== "offered"),
             ),
           ]).size,
           6 - n,
@@ -565,19 +666,21 @@ class FicheView extends View<Props, State> {
     const unread = t(s.answer || s.failed ? "go.fiche.unread" : "go.fiche.reading");
     const history = s.answer?.history ?? [];
     const origin = s.answer ? originOf(s.answer) : null;
+    const me = ctx.session();
     const from = !origin
-      ? unread
+      ? adding && me.state === "signed"
+        ? me.me.pseudonym
+        : unread
       : origin.osm
         ? t("go.fiche.origin_osm")
         : (origin.by ?? t("go.fiche.origin_anonymous"));
-    const modified = s.answer ? modifiedOn(s.answer.history) : null;
+    const modified = s.answer ? modifiedOn(s.answer.history) : (adding?.day ?? null);
     const town = s.answer?.commune?.name ? shortPlace(s.answer.commune.name) : null;
     const address =
       s.street && town
         ? t("go.fiche.address", { street: s.street, town })
-        : (s.street ?? town ?? unread);
+        : (s.street ?? town ?? (adding ? t("go.fiche.no_street") : unread));
     const parts = s.answer?.participants;
-    const me = ctx.session();
     const renamed = renamedBy(history, me.state === "signed" ? me.me.pseudonym : null);
     const histRows = history.map((e) => {
       const h = historyLine(e, t, s.street);
@@ -713,7 +816,7 @@ class FicheView extends View<Props, State> {
   }
 
   async reload(): Promise<void> {
-    const { ctx, id, cmap } = this.props;
+    const { ctx, id } = this.props;
     const read = [...this.left];
     try {
       const answer = await ctx.call<CameraAnswer>(
@@ -729,14 +832,11 @@ class FicheView extends View<Props, State> {
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       // An add taken back: the map no longer has it, whatever was read of it before.
-      if (status === 404 && this.state.answer?.added) {
-        this.setState({ gone: "undone", answer: null, props: null, at: null });
-        cmap.forget(id);
-        this.onGone?.();
-      } else if (status === 410) this.setState({ gone: "removed" });
+      if (status === 404 && this.state.answer?.added) this.lost();
+      else if (status === 410) this.setState({ gone: "removed" });
       // The tiles' sheet stays; a camera unknown, or an id that is none's (« 5632485885 », its
       // letter lost: 422, 400 from an older API), says so when nothing is shown.
-      else if ([400, 404, 422].includes(status) && !this.state.props)
+      else if ([400, 404, 422].includes(status) && !this.state.props && !this.addWaits())
         this.setState({ gone: "unknown" });
       else this.setState({ failed: true });
     }
@@ -1024,7 +1124,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       cmap.queue() !== null &&
       view.state.at !== null &&
       view.state.answer?.removed !== true &&
-      !view.state.gone;
+      !view.state.gone &&
+      (!view.own() || fm.view.said() !== null);
     const el = footEl ?? footBox;
     if (foot.firstElementChild !== el || foot.childElementCount !== 1) foot.replaceChildren(el);
     foot.hidden = !(footEl || ok);
@@ -1036,7 +1137,11 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const legendBody = ctx.legend(t("go.fiche.legend.title"));
   let legendOn = true;
   const showLegend = () => {
-    const on = !view.state.editing && !view.state.gone;
+    // Nor for one the map does not hold yet: nothing is computed of what it sees.
+    const on =
+      !view.state.editing &&
+      !view.state.gone &&
+      (view.state.answer !== null || view.state.props !== null || !view.addWaits());
     if (on === legendOn) return;
     legendOn = on;
     ctx.legend(on ? t("go.fiche.legend.title") : null);
@@ -1108,23 +1213,30 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       settleFrame();
     },
     sent: (s) => {
-      void sheet.reload().then(() => {
+      void sheet.reload().then(async () => {
+        if (!alive) return;
         // Where the API says it is now: a move takes it away from where the map showed it, a
         // camera just added may not be on the map yet.
         const at = placeOf(view.state.answer) ?? view.state.at;
         const facts = view.facts();
         if (!at || !facts) return;
+        // The street, as the sheet will say it once the map has it: not « sans rue proche » for a
+        // map still drawing itself.
+        let street = view.state.street ?? cmap.street(at);
+        if (!street && s.lines.some((l) => l.info === "position") && !ctx.map.areTilesLoaded()) {
+          await Promise.race([
+            new Promise<void>((done) => ctx.map.once("idle", () => done())),
+            new Promise<void>((done) => window.setTimeout(done, STREET_MS)),
+          ]);
+          if (!alive) return;
+          street = cmap.street(at);
+        }
         // Each line's value in words, as its row says it now.
         const lines = s.lines.map((l) => {
           const info = l.info as Info;
           if (l.value || !(info in facts)) return l;
-          const text = lineText(
-            info,
-            facts[info],
-            t,
-            info === "position" ? view.state.street : null,
-          );
-          return { ...l, value: text.value };
+          const text = lineText(info, facts[info], t, info === "position" ? street : null);
+          return { ...l, value: text.value, offered: facts[info].status === "offered" };
         });
         showSent(ctx, {
           ...s,
@@ -1153,6 +1265,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       view.followQueue(queue);
       m.update();
       fm.update();
+      showFoot();
+      showLegend();
       // What did not leave is brought into view: the box is over the line just answered.
       const said = view.stuck() || (queue.refusal(id) ? "refused" : "");
       if (said && said !== told)
@@ -1180,6 +1294,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
           void sheet
             .reload()
             .then(() => ctx.live?.refresh())
+            .then(() => {
+              // An add that had waited: on the map from now on.
+              if (alive && !view.state.props && view.state.answer) return find();
+            })
             .finally(() => {
               view.landed();
               for (const f of away) f();
@@ -1263,12 +1381,13 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     settleFrame();
     if (alive) ready();
   });
+  // An add that waits on the device is where it was put: the page loaded again looks there.
   // A link without a place, « mes caméras » of the account: the map looks elsewhere, and holds
   // nothing of this camera to focus. The API's answer gives its place: the map goes there (at
   // once: it may be hundreds of kilometres away), and the focus, still waiting, finds it.
   void api.then(() => {
-    if (!alive || view.state.at) return;
-    const at = placeOf(view.state.answer);
+    if (!alive || (view.state.at && !view.addWaits())) return;
+    const at = placeOf(view.state.answer) ?? view.state.at;
     if (!at) return;
     if (!ctx.map.getBounds().contains(at) || ctx.map.getZoom() < DETAIL_MIN)
       ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
@@ -1276,8 +1395,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     settleFrame();
     ready();
   });
-  void (async () => {
-    const f = await cmap.focus(id);
+  const find = async () => {
+    const f = await cmap.focus(id, wasAddedHere(id));
     if (!alive) return;
     if (f && f.geometry.type === "Point") {
       located(f.properties ?? {}, f.geometry.coordinates as [number, number]);
@@ -1292,7 +1411,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         void cmap.focus(id).then(() => alive && lm.update());
       }
     }
-  })();
+  };
+  void find();
   // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
   // Not before the map's tiles are in, where it draws cameras: the API may be the faster of the
   // two. From farther (a link without a place), it holds none: the panel stayed empty meanwhile.
@@ -1300,7 +1420,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (!alive || view.state.gone !== "unknown" || view.state.props || wasAddedHere(id)) return;
     if (ctx.map.getZoom() >= DETAIL_MIN && !ctx.map.loaded())
       await new Promise<void>((done) => ctx.map.once("idle", () => done()));
-    if (!alive || view.state.props) return;
+    // The device's queue, read: an add of its own may wait there.
+    hear();
+    await cmap.queue()?.refresh();
+    if (!alive || view.state.props || view.addWaits()) return;
     const held =
       ctx.live?.liveState(id) != null ||
       ctx.map

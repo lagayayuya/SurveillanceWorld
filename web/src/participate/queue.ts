@@ -223,7 +223,7 @@ export class Queue {
   }
 
   private sayRefused(items: Item[], code: string): void {
-    const camera = items[0]?.body.camera;
+    const camera = cameraOf(items[0]);
     if (!camera) return;
     this.refusals.set(camera, { code, items });
     if (![...this.refusalWatchers].map((w) => w(camera)).some(Boolean)) this.onRefused(camera);
@@ -419,7 +419,7 @@ export class Queue {
     if (!this.items.length) return;
     debugEvent(`queue flush (${why}): ${this.items.length} waiting`);
     const adds = this.items.filter((i) => i.body.kind === "add");
-    const closed = new Set<string>(); // sends dropped during this run
+    const closed = new Set<string>(); // sends and pieces dropped during this run
     // Each send whole, the pieces that will have left when a later one is refused included.
     this.sendOf.clear();
     for (const i of this.items) {
@@ -428,7 +428,7 @@ export class Queue {
     }
     for (const item of [...adds, ...this.items.filter((i) => i.body.kind !== "add")]) {
       const batch = item.body.batch;
-      if (this.held(item) || (batch && closed.has(batch))) continue;
+      if (this.held(item) || closed.has(batch ?? item.uuid)) continue;
       // An account's send leaves under that account's session only (who is signed in may
       // not be known yet at startup: it waits for onSession, which sends it then).
       if (item.owner && item.owner !== this.owner) continue;
@@ -478,11 +478,16 @@ export class Queue {
             if (e.code !== "batch_closed") await this.refuse(batch, pieces, e.code);
             continue;
           }
-          this.dropped++;
-          await tx("readwrite", (s) => s.delete(item.uuid));
-          // An add's own refusal is its screen's to say (go/ajouter/).
-          if (["verify", "agree", "disagree"].includes(item.body.kind))
-            this.sayRefused([item], e.code);
+          // An add goes with the answers about the camera it was to create.
+          const camera = item.body.kind === "add" ? addedId(item.uuid) : null;
+          const gone = [item, ...this.items.filter((i) => camera && i.body.camera === camera)];
+          this.dropped += gone.length;
+          for (const i of gone) {
+            closed.add(i.uuid);
+            await tx("readwrite", (s) => s.delete(i.uuid));
+          }
+          if (["add", "verify", "agree", "disagree"].includes(item.body.kind))
+            this.sayRefused(gone, e.code);
           continue;
         }
         await tx("readwrite", (s) => s.put({ ...item, tries: item.tries + 1 }));
@@ -514,6 +519,10 @@ export function today(): string {
 export function addedId(uuid: string): string {
   return `c${uuid.replaceAll("-", "").slice(0, 12)}`;
 }
+
+/** The camera a contribution is about: an add's own. */
+const cameraOf = (i: Item | undefined): string | undefined =>
+  i?.body.kind === "add" ? addedId(i.uuid) : i?.body.camera;
 
 /** An added camera's id (no OSM element): never n, w or r. */
 export const isAdded = (id: string) => /^c[0-9a-f]{12}$/.test(id);

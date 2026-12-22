@@ -131,6 +131,8 @@ async function visit(url, { extra = {}, contribution = null, place = PLACE } = {
         base.added = true;
         return json(200, base);
       }
+      // Its add has not come: the API knows nothing of it.
+      if (id.startsWith("c")) return json(404, { error: "unknown_camera" });
       return json(200, answer(id, extra));
     }
     if (u.pathname === "/api/modify/preview") {
@@ -394,6 +396,36 @@ try {
       (await page.getAttribute(hook("noms.submit"), "aria-disabled")) === "true" &&
         (await page.getAttribute(hook("noms.input"), "aria-invalid")) === "true",
     );
+    // The rule in the way, by the field as it is typed; the box does not move for it.
+    const high = () => page.locator(hook("noms.dialog")).evaluate((e) => e.offsetHeight);
+    const before = await high();
+    const why = {};
+    for (const [typed, want] of [
+      ["ab", /^3 signes au moins$/],
+      ["Une Caméra Trop Longue", /^16 signes au plus$/],
+      ["exemple.fr", /lien/],
+      ["Méduse 7", /chiffre/],
+      ["Méduse !", /lettres/],
+      ["Essai Neuf", /^$/],
+    ]) {
+      await page.fill(hook("noms.input"), typed);
+      await settle(page, 80);
+      const said = (await text(page, hook("noms.why"))) ?? "?";
+      if (!want.test(said)) why[typed] = said;
+    }
+    check(
+      "a name refused says which rule is in the way, and nothing moves",
+      Object.keys(why).length === 0 && (await high()) === before,
+      JSON.stringify(why),
+    );
+    await page.fill(hook("noms.input"), "ab");
+    await settle(page, 80);
+    check(
+      "too short while it is typed: no fault yet",
+      (await page.getAttribute(hook("noms.input"), "aria-invalid")) === "false",
+    );
+    await page.fill(hook("noms.input"), "x1");
+    await settle(page, 80);
     check(
       "the rules' sentence is shown, the counter counts",
       /3 à 16 signes/.test((await text(page, hook("noms.rule"))) ?? "") &&
@@ -425,6 +457,7 @@ try {
       "✕ in the written name goes back to the draw",
       (await text(page, hook("noms.name"))) === second,
     );
+    const zoom = await page.evaluate(() => window.__map.getZoom());
     await tap(page, hook("noms.keep"));
     await page.waitForFunction(
       () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
@@ -457,6 +490,63 @@ try {
         (await page.locator(hook("fiche.sent-sticker")).isVisible()) &&
         (await page.locator(hook("fiche.sent-total")).isVisible()),
     );
+    await settle(page, 1200);
+    const seen = await page.evaluate(() => {
+      const box = document.querySelector("[data-go='fiche.sent'] .lg7")?.getBoundingClientRect();
+      if (!box) return null;
+      const sticker = document
+        .querySelector("[data-go='fiche.sent-sticker']")
+        .getBoundingClientRect();
+      const over = [...document.querySelectorAll("[data-go-obstacle], #fabs > *")]
+        .map((e) => [e.dataset.go ?? e.id, e.getBoundingClientRect()])
+        .filter(([, r]) => r.width && r.height)
+        .filter(
+          ([, r]) =>
+            r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top,
+        )
+        .map(([name]) => name);
+      const top = document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom;
+      const low = document
+        .querySelector("[data-go='shell.attribution']")
+        .getBoundingClientRect().top;
+      return {
+        over,
+        room: [box.top - top, low - box.bottom, box.left, innerWidth - box.right],
+        apart: Math.max(
+          box.left - sticker.right,
+          sticker.left - box.right,
+          box.top - sticker.bottom,
+          sticker.top - box.bottom,
+        ),
+        lines: [...document.querySelectorAll("[data-go='fiche.sent'] .l i span")].map(
+          (e) => e.textContent.split(" ")[1],
+        ),
+        zoom: window.__map.getZoom(),
+        sheet: document.body.dataset.sheet,
+      };
+    });
+    check(
+      "its box is seen whole, its total too: in the map's free part, off its buttons, off the camera",
+      !!seen && seen.over.length === 0 && seen.room.every((r) => r >= 0) && seen.apart >= 0,
+      JSON.stringify(seen),
+    );
+    check(
+      "its lines follow the sheet's; the map stays as close as when the camera was put",
+      seen?.lines.join() === "position,forme" && Math.abs(seen.zoom - zoom) < 0.05,
+      `${seen?.lines} ${zoom} → ${seen?.zoom}`,
+    );
+    if (device === "phone") {
+      check("a phone: the map whole while the points are played", seen?.sheet === "peek");
+      await page
+        .waitForSelector(hook("fiche.sent"), { state: "detached", timeout: 15000 })
+        .catch(() => {});
+      await settle(page, 400);
+      check(
+        "then its sheet comes up by itself, nobody having touched the screen",
+        (await state(page)).sheet === "half",
+        String((await state(page)).sheet),
+      );
+    }
     // Closing the new camera's sheet leaves the map: the add's step is not in the history.
     await page.keyboard.press("Escape");
     await settle(page, 800);
@@ -525,6 +615,139 @@ try {
     );
     await context.close();
   }
+  // --- the add that waits on the device, then leaves; its refusal; the draft kept -----------------
+  {
+    const { context, page, errors } = await visit(`${APP}?load=1d`);
+    let down = true;
+    let refuse = "";
+    await page.route("**/api/contributions", (r) =>
+      down
+        ? r.abort()
+        : refuse
+          ? r.fulfill({
+              status: 422,
+              contentType: "application/json",
+              body: JSON.stringify({ error: refuse }),
+            })
+          : r.fallback(),
+    );
+    const add = async () => {
+      await startAdd(page, FREE);
+      await tap(page, hook("modifier.map-ok"));
+      await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+      await tap(page, pencil("shape"));
+      await page.waitForSelector(choice("shape", "bullet"), { timeout: 5000 });
+      await tap(page, choice("shape", "bullet"));
+      await settle(page, 200);
+    };
+    const keepName = async () => {
+      await tap(page, hook("ajouter.send"));
+      await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
+      const name = await text(page, hook("noms.name"));
+      await tap(page, hook("noms.keep"));
+      await page.waitForSelector(hook("fiche.waiting"), { timeout: 15000 }).catch(() => {});
+      await settle(page, 500);
+      return name;
+    };
+    const row = (info) => text(page, `${hook("fiche.line")}[data-line='${info}'] .v`);
+    await add();
+    // Loaded again in the middle: the add is where it was left.
+    await page.reload();
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 30000 }).catch(() => {});
+    await settle(page, 600);
+    check(
+      "the page loaded again: the add goes on, its place and its answers there",
+      (await text(page, `${line("shape")} .v`)) === "tube" && (await dashed(page)) === 2,
+      `${await text(page, `${line("shape")} .v`)} ${await dashed(page)}`,
+    );
+    const name = await keepName();
+    check(
+      "the network gone: the new camera's sheet all the same, its name, its lines « pas envoyée »",
+      (await text(page, hook("fiche.name"))) === name &&
+        /pas envoyée/.test((await row("position")) ?? "") &&
+        /^tube pas envoyée/.test((await row("shape")) ?? "") &&
+        /pas encore envoyé/.test((await text(page, hook("fiche.waiting"))) ?? ""),
+      `${name} / ${await text(page, hook("fiche.name"))} / ${await row("shape")}`,
+    );
+    check(
+      "it stands on the map, « pas envoyée » by it; nobody asks its author whether it is there",
+      (await page.locator(hook("modifier.waiting")).count()) === 1 &&
+        !(await page.locator(hook("fiche.still")).isVisible()),
+    );
+    check(
+      "nothing is played before it has left",
+      (await page.locator(hook("fiche.sent")).count()) === 0,
+    );
+    down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.waitForSelector(hook("fiche.sent-total"), { timeout: 15000 }).catch(() => {});
+    check(
+      "the network back: it leaves, its points are played, both pieces'",
+      /^\+40/.test((await text(page, hook("fiche.sent-total"))) ?? "") &&
+        !(await page.locator(hook("fiche.waiting")).isVisible()),
+      String(await text(page, hook("fiche.sent-total"))),
+    );
+    // Another, refused once the network is back.
+    await page.keyboard.press("Escape");
+    await settle(page, 800);
+    down = true;
+    await add();
+    await keepName();
+    refuse = "name_link";
+    down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.waitForSelector(hook("fiche.refused-resume"), { timeout: 15000 }).catch(() => {});
+    check(
+      "refused later: its sheet says why",
+      /ne passe pas : pas de lien/.test((await text(page, hook("fiche.refused"))) ?? ""),
+      String(await text(page, hook("fiche.refused"))),
+    );
+    await tap(page, hook("fiche.refused-resume"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 }).catch(() => {});
+    await settle(page);
+    check(
+      "« reprendre »: the add again, its answers there",
+      (await text(page, `${line("shape")} .v`)) === "tube",
+    );
+    await tap(page, hook("ajouter.abandon"));
+    await settle(page, 600);
+    await startAdd(page, FREE).catch(() => {});
+    check(
+      "« abandonner » drops it: the next one starts from its place",
+      (await page.locator(hook("ajouter.place")).count()) === 1,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- « toujours là ? » is not asked to the one who has just answered ------------------------------
+  for (const [what, lines, asked] of [
+    ["a line just answered", ["shape"], false],
+    ["« toujours là ? » alone", [], true],
+  ]) {
+    const { context, page } = await visit(`${APP}?cam=${CAM}#19/${CAM_AT[1]}/${CAM_AT[0]}`, {
+      extra: {
+        pending_points: {
+          points: 20,
+          lines,
+          counts_on: "2026-12-29",
+          waits: ["days"],
+          uuids: ["00000000-0000-4000-8000-000000000001"],
+          undo: true,
+        },
+      },
+    });
+    await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
+    // The question comes once the map and the device's queue are there.
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+    await page
+      .waitForSelector(hook("fiche.still"), { state: "visible", timeout: asked ? 15000 : 2000 })
+      .catch(() => {});
+    check(
+      `${what}: « toujours là ? » ${asked ? "stays" : "is not asked to its author"}`,
+      (await page.locator(hook("fiche.still")).isVisible()) === asked,
+    );
+    await context.close();
+  }
   // --- a camera near: « déjà sur la carte ? » -------------------------------------------------------
   {
     const { context, page, posts } = await visit(`${APP}?load=2`);
@@ -569,9 +792,12 @@ try {
         posts.filter((p) => p.path === "/api/contributions").length === 0 &&
         (await addEnded(page)),
     );
-    // « non, une autre → » goes on; « abandonner » posts nothing and leaves.
     await page.goBack();
-    await page.waitForSelector(hook("ajouter.place"), { timeout: 5000 }).catch(() => {});
+    await page.waitForSelector(hook("ajouter.near-camera"), { timeout: 15000 }).catch(() => {});
+    check(
+      "Back from that sheet: the add where it was, the question asked again",
+      (await page.locator(hook("ajouter.near-camera")).count()) >= 1,
+    );
     await context.close();
   }
   {
@@ -754,7 +980,7 @@ try {
     await phoneChecks(page, "renaming");
     await axe(page, "renaming");
     for (const [v, want, label] of [
-      ["link", /3 à 16 signes/, "a name the API refuses: the rules' sentence"],
+      ["link", /pas de lien/, "a name the API refuses: the rule in the way"],
       ["rights", /pas permis/, "a rename the rights refuse: said"],
       ["held", /retenu/, "a name held for a look: said"],
     ]) {

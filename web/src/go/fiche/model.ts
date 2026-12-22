@@ -196,6 +196,15 @@ export function rarityLook(
   };
 }
 
+/** The rarity's line before it is known: no diamond lit, `word` in its place. */
+export const unknownRarity = (word: string): ReturnType<typeof rarityLook> => ({
+  diamonds: RULES.rarity.steps.map(() => ({ cls: "" })),
+  word,
+  wordCls: "k0",
+  mult: "",
+  label: word,
+});
+
 /** « ×1 », « ×1,75 »: the multiplier in hundredths, written the French way. */
 export function multiplier(pct: number): string {
   const whole = Math.floor(pct / 100);

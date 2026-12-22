@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boxAt } from "../src/go/fiche/sentbox.ts";
+import { linesOf } from "../src/go/fiche/sentlines.ts";
 import { type Box, overflow } from "../src/reachlabels.ts";
 
 const WIDE = { left: 20, top: 52, right: 900, bottom: 860 };
@@ -87,4 +88,33 @@ test("nowhere clear: the least covered", () => {
   const low = { left: 0, top: 48, right: 320, bottom: 200 };
   const b = placed({ x: 160, y: 120 }, [320, 112], true, buttons, low);
   assert.ok(b.covered > 0);
+});
+
+test("the lines of a send: the sheet's order, the offered ones paid with their shape, a correction said without a figure", () => {
+  const game = (lines: Record<string, number>) => ({ points: 0, lines, pending: true });
+  // The API gives a shape's lines as Postgres orders an object's keys: by length.
+  assert.deepEqual(
+    linesOf(
+      [game({ position: 25 }), game({ tilt: 25, shape: 25, direction: 25 }), game({ owner: 40 })],
+      {},
+    ).map((l) => [l.info, l.points]),
+    [
+      ["position", 25],
+      ["shape", 25],
+      ["owner", 40],
+      ["direction", 25],
+      ["tilt", 25],
+    ],
+  );
+  assert.deepEqual(
+    linesOf([game({}), game({ height: 40 }), game({})], {}, [
+      { kind: "shape", answer: "dome" },
+      { kind: "height", answer: "first" },
+      { kind: "tilt", answer: "unknown" },
+    ]).map((l) => [l.info, l.points]),
+    [
+      ["shape", 0],
+      ["height", 40],
+    ],
+  );
 });

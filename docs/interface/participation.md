@@ -20,7 +20,9 @@ about the camera it creates naming it by its id.
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
   request), « annuler ». The foot and the lines' pencils show once the camera's place is known
   (the map's tiles, else the API's answer): an answer says whether its author stands there, and
-  a line opened before would start from nowhere.
+  a line opened before would start from nowhere. Not asked to the one who has just added the camera
+  or answered one of its lines, for as long as her points on it wait (`pending_points.lines`) or
+  her answers are on the device (`fiche.ts own`).
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
@@ -82,8 +84,16 @@ about the camera it creates naming it by its id.
   asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
   add and its answers in one transaction and opens the new camera's sheet once the API answers
   (`aftersend.ts`). Signed out, or a build without the questions: the screen closes at once; no queue
-  (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: « L'ajout
-  n'est pas passé : vérifiez le nom, puis renvoyez. » (the draft is kept). Benches:
+  (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: why, in
+  the name's window (`refus.ts`: the rule its name does not follow, a place out of the region).
+  Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
+  only): the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
+  takes it up again, the question asked again if it was not answered; elsewhere on the map (its
+  place out of view) she adds another; « abandonner » or its send drops it.
+  An add that waits on the device (offline, the day's limit, a session that has ended) has its sheet
+  all the same (`fiche.ts addWaits`: its name, its lines « pas envoyée », why, « annuler »), its
+  sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Refused then,
+  its sheet says why; « reprendre » opens the add where it was. Benches:
   `smoke-ajouter.mjs`, `smoke-formats-add.mjs` (every touch format, sideways too).
 - **The points announced** (`go/modifier/worth.ts`, on `go/game/points.ts sendPoints`): what the
   foot, the lines and the rarity say before a send of « ajouter » or « modifier » is what the API
@@ -95,10 +105,17 @@ about the camera it creates naming it by its id.
   `game`); without its answer, or with another build's tables, no figure: « points calculés à
   l’envoi », « rareté calculée à l’envoi ». Held to the server's by `tests/fixtures/game-cases.json`
   (`sends`) and `tests/test_game_api.py`; `web/tests/go-worth.test.ts`.
+- **After a send** (`go/fiche/aftersend.ts`, `sentlines.ts`, `sentbox.ts`; board G-Ajoutee; hooks
+  `fiche.sent*`): once every piece has answered, never a part of them, on the camera: « « Nom »
+  ajoutée » or « modifiée », a line per answer in the sheet's order with what it earned (one's own
+  answer corrected: no figure; a line the shape offers, paled), the total. A new camera is seen as
+  close as it was put. A phone: its sheet goes down while the points are played (9 s), the map
+  whole; it comes up again by itself unless the screen has been touched.
 - **The names** (`go/ajouter/noms.ts`, `renommer.ts`; boards G-Noms; hooks `data-go="noms.*"`): one
   dialog (focus trapped and given back, Escape closes) for the draw at an add and for « renommer »
   from the sheet's name (shown when the API's rights allow it). A written name is checked as the API
-  checks it (`go/game/names.ts checkName`); a rename is posted at once, not queued, so that the
+  checks it (`go/game/names.ts checkName`), the rule in the way said under the field as it is typed
+  (`refus.ts`), and that a name that looks like a person's waits for the team; a rename is posted at once, not queued, so that the
   verdict comes back to the dialog: held for the team's look, refused, rights, offline, failed.
 - **« Me localiser »** (`web/src/locate.ts`): off; « Localisation… » from the tap to the first
   position (`aria-busy`); « Suivi » (the map follows the dot); « Recentrer » after any gesture on the
@@ -433,7 +450,7 @@ a time of day, nor an author who does not sign.
 | « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
 | « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
-| « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused | to reread (tone) |
+| « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
 | « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme », « annuler »), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
 ### Suivi (boards V-Suivi-*)

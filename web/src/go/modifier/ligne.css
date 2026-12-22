@@ -270,6 +270,20 @@ body.go-editing #go.go-shell .madd > #fab-add {
   }
 }
 
+/* A phone held sideways: the foot on one row, the height is for the lines. */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .go .go-modifier-foot.gfe {
+    flex-wrap: nowrap;
+    padding: 8px 16px;
+  }
+  .go .go-modifier-foot .n {
+    flex: 1 1 0;
+  }
+  .go .go-modifier-foot .bk {
+    flex: 0 1 180px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :where(.go) .go-modifier *,
   :where(.go) .go-modifier-foot * {

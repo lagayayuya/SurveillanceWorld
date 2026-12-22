@@ -580,6 +580,13 @@
 .go-sent .lg7 .l b {
   font-weight: 400;
 }
+.go-sent .lg7 .l.nil i::after {
+  content: none;
+}
+.go-sent .lg7 .l.of,
+.go-sent .lg7 .l.of b {
+  color: var(--text-2);
+}
 .go-sent .lg7 .l2 {
   animation-name: go-sent-l2;
 }

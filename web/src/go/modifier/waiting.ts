@@ -2,12 +2,13 @@
 // sheet closed: the map keeps showing them where they go, as the sheet says it — the camera put
 // down on its new place, « pas envoyée » by it, its grey shape and the dashed way left where it
 // stands. A press opens its sheet. While the sheet is open the draft's own drawing does it, its
-// field with it (standing.ts, carte.ts: `drawsIt`).
+// field with it (standing.ts, carte.ts: `drawsIt`). A camera added that has not left either: no
+// map holds it, this drawing is all there is of it, its sheet open or not.
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { DETAIL_MIN } from "../../layers.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
-import type { Item, Queue } from "../../participate/queue.ts";
+import { addedId, type Item, type Queue } from "../../participate/queue.ts";
 import { numericId } from "../live.ts";
 import { cameraPlace } from "../livelayers.ts";
 import { stickerSvg } from "../stickers.ts";
@@ -36,17 +37,18 @@ const SIZE = 40;
 class Waiting {
   private over = el("div", "go go-carte-over");
   private spot = el("div", "ps9");
-  private trail: Trail;
+  private trail: Trail | null;
   private unsent: Unsent;
 
   constructor(
     private map: MlMap,
-    from: [number, number],
+    /** Where it stands on the map (null: a new camera, nowhere yet). */
+    from: [number, number] | null,
     readonly at: [number, number],
     kind: string,
     open: () => void,
   ) {
-    this.trail = new Trail(map, this.over, from, kind, false);
+    this.trail = from ? new Trail(map, this.over, from, kind, false) : null;
     const mark = document.createElement("button");
     mark.type = "button";
     mark.className = "wt9";
@@ -61,7 +63,7 @@ class Waiting {
     mark.addEventListener("click", open);
     this.spot.append(mark);
     this.over.append(this.spot);
-    this.unsent = new Unsent(map, this.over, from);
+    this.unsent = new Unsent(map, this.over, from ?? at);
     overMap(map, this.over);
     this.place();
   }
@@ -70,7 +72,7 @@ class Waiting {
     this.over.hidden = this.map.getZoom() < DETAIL_MIN;
     if (this.over.hidden) return;
     placeOnMap(this.map, this.spot, this.at);
-    this.trail.draw(this.at);
+    this.trail?.draw(this.at);
     this.unsent.draw(this.at);
   }
 
@@ -81,7 +83,7 @@ class Waiting {
 
 let started = false;
 
-/** Draw them on `map` from now on (participate/index.ts, once a move waits). `kinds`: the kind
+/** Draw them on `map` from now on (participate/index.ts, once a move or an add waits). `kinds`: the kind
  * each shape answer makes. */
 export function keepWaiting(
   map: MlMap,
@@ -92,25 +94,32 @@ export function keepWaiting(
   if (started) return;
   started = true;
   const drawn = new Map<string, { said: string; mark: Waiting }>();
-  const kindNow = (id: number, sent: Item[]): string => {
+  const kindNow = (id: number | null, sent: Item[]): string => {
     const shape = sent.find((i) => i.body.kind === "shape")?.body.answer;
-    const [f] = map.querySourceFeatures("detail", {
-      sourceLayer: "cameras",
-      filter: ["==", ["id"], id],
-    });
+    const [f] =
+      id === null
+        ? []
+        : map.querySourceFeatures("detail", {
+            sourceLayer: "cameras",
+            filter: ["==", ["id"], id],
+          });
     return kinds[String(shape)] ?? String(f?.properties.k ?? "unknown");
   };
   const draw = () => {
     const now = new Set<string>();
-    for (const { body } of queue.items) {
-      const { camera, lon, lat } = body;
-      if (body.kind !== "move" || !camera || lon === undefined || lat === undefined) continue;
-      if (held.has(camera)) continue;
+    for (const { uuid, body, tries } of queue.items) {
+      const { lon, lat } = body;
+      const adds = body.kind === "add";
+      const camera = adds ? addedId(uuid) : body.camera;
+      if (!(adds || body.kind === "move") || !camera || lon === undefined || lat === undefined)
+        continue;
+      // An add on its way is on the map in a moment.
+      if (held.has(camera) || (adds && !(tries || queue.needsLogin || queue.limited))) continue;
       now.add(camera);
       const id = numericId(camera);
       // Out of view, or its tiles not in yet: as it was drawn, if it was.
-      const from = id === null ? null : cameraPlace(map, id);
-      if (id === null || !from) continue;
+      const from = adds || id === null ? null : cameraPlace(map, id);
+      if (!adds && !from) continue;
       const kind = kindNow(id, queue.waiting(camera));
       const said = `${from} ${lon} ${lat} ${kind}`;
       if (drawn.get(camera)?.said === said) continue;

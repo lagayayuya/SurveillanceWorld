@@ -31,6 +31,38 @@ export function keep(camera: string, who: string, draft: Kept | null): void {
   write(draft ? [...others, { ...draft, camera, who }] : others);
 }
 
+/** A new camera under way (« + ajouter »), once put on its place: the tab keeps one. */
+export type KeptAdd = Kept & {
+  /** The add's own, never sent yet: its camera's id, so its drawn names, come from it. */
+  uuid: string;
+  at: [number, number];
+  draw: number;
+  name?: string;
+  /** « déjà sur la carte ? » not answered yet. */
+  near?: boolean;
+};
+const ADD_KEY = "go-add";
+
+/** Keep the add `who` has under way; null: sent or dropped. */
+export function keepAdd(who: string, add: KeptAdd | null): void {
+  try {
+    if (add) sessionStorage.setItem(ADD_KEY, JSON.stringify({ ...add, who }));
+    else sessionStorage.removeItem(ADD_KEY);
+  } catch {
+    // No storage: it lives with its screen.
+  }
+}
+
+/** The add kept, hers only. */
+export function keptAdd(who: string): KeptAdd | null {
+  try {
+    const add = JSON.parse(sessionStorage.getItem(ADD_KEY) ?? "null");
+    return add?.who === who && add.uuid && Array.isArray(add.at) && add.changes ? add : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The draft kept for `camera`, hers only (a shared device). */
 export function kept(camera: string, who: string): Kept | null {
   return read().find((e) => e.camera === camera && e.who === who) ?? null;
