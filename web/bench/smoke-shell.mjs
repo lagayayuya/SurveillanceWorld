@@ -373,6 +373,41 @@ try {
       JSON.stringify(back),
     );
 
+    // A link to another place, followed in the page itself: the map goes there, back from there
+    // with Back; Back over a screen leaves it where it is (url.ts onArrival).
+    const place = () =>
+      page.evaluate(() => {
+        const c = window.__map.getCenter();
+        return [window.__map.getZoom(), c.lat, c.lng].map((n) => n.toFixed(2)).join("/");
+      });
+    const start = await place();
+    await page.evaluate(() => {
+      const a = document.createElement("a");
+      a.href = "#13.5/48.9/2.25";
+      document.body.append(a);
+      a.click();
+      a.remove();
+    });
+    await settle(page, 700);
+    const there = await place();
+    await page.evaluate(() => window.__map.jumpTo({ zoom: 14 }));
+    if (device === "phone") {
+      await tap(page, hook("shell.menu"));
+      await tap(page, hook("shell.menu.filters"));
+    } else await tap(page, hook("shell.filters"));
+    await settle(page, 700);
+    await page.goBack();
+    await settle(page, 700);
+    const stays = await place();
+    await page.goBack();
+    await settle(page, 700);
+    const home = await place();
+    check(
+      "a link to another place followed in the page moves the map, Back over it brings it back",
+      there === "13.50/48.90/2.25" && stays === "14.00/48.90/2.25" && home === start,
+      JSON.stringify({ start, there, stays, home }),
+    );
+
     // The attribution's legal pages.
     if (device === "wide") {
       await tap(page, hook("shell.legal"));

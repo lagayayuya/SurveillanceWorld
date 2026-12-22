@@ -114,7 +114,9 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   page, otherwise replaces the address by its parent's; a deep link mounts its screen at
   start. A screen's parameters are cleared when another screen opens; every other
   parameter (`est`, `qui`, `forme`, `f`, `op`, `mode`…) stays. While the register holds the address (`url.ts`
-  aside) the router writes the map's aside; a `/registre` path is the register's.
+  aside) the router writes the map's aside; a `/registre` path is the register's. A link that
+  changes only the end of the address (`#zoom/lat/lng`), followed in the page, moves the map, and
+  Back over it brings the map back; no other step moves it (`url.ts` onArrival).
 - **The registry** (`go/views.ts` ROUTES, read it for the list): one route per line, in
   precedence order, each loading its module lazily and naming its host. The screens by
   address: `?compte=connexion|motdepasse`, `?page=`, `?accueil`, `?projet`, `?q=`,

@@ -95,9 +95,34 @@ export function writeParams(params: Record<string, string | null>): void {
 /** The map's address set as a whole (the router, go/router.ts): a step pushed or the current one
  * replaced, with its history state. */
 export function writeAddress(url: string, state: unknown, push: boolean): void {
-  if (push) window.history.pushState(state, "", url);
-  else window.history.replaceState(state, "", url);
+  const step = { ...(state as object | null), arrival };
+  if (push) window.history.pushState(step, "", url);
+  else window.history.replaceState(step, "", url);
   last = url;
+}
+
+/** Which arrival on the map this step of the history belongs to: the page's opening, or a link
+ * followed since (onArrival). */
+let arrival = 0;
+
+/** A link to this screen elsewhere on the map changes the end of the address alone: the browser
+ * loads nothing, it adds a step (without a state) and says so (`hashchange`). `go` shows that place,
+ * and the one before when the reader steps back over the link. Every other step (a screen opened,
+ * closed, Back) stays in its arrival and leaves the map where it is. */
+export function onArrival(go: () => void): void {
+  const mark = () => window.history.replaceState({ ...window.history.state, arrival }, "");
+  arrival = window.history.state?.arrival ?? 0;
+  mark();
+  window.addEventListener("hashchange", () => {
+    if (aside || /^\/registre(\/|$)/.test(window.location.pathname)) return;
+    const step = window.history.state;
+    const at = step ? (step.arrival ?? arrival) : Date.now();
+    if (at === arrival) return;
+    arrival = at;
+    mark();
+    last = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    go();
+  });
 }
 
 /** Map position from the hash, in MapLibre's form #zoom/lat/lng. */

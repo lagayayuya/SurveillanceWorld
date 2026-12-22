@@ -96,6 +96,7 @@ import { tileWatch } from "./tilewatch";
 import {
   isAside,
   mapAddress,
+  onArrival,
   readHash,
   readParam,
   setAside,
@@ -279,6 +280,11 @@ if (meta.bounds) {
 map.on("moveend", () => {
   const c = map.getCenter();
   writeHash(map.getZoom(), c.lat, c.lng);
+});
+// A link to another place of the map, followed in this very page (url.ts).
+onArrival(() => {
+  const to = readHash();
+  if (to) map.jumpTo(to);
 });
 // The level labels are drawn when asked for (icons.ts, `punk-tag:<text>`, `go-tag:<text>`).
 map.on("styleimagemissing", (e: { id: string }) => {
