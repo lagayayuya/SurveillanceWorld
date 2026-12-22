@@ -112,6 +112,8 @@ The decisions in force, by theme: `date — decision — reason`. A decision tha
 - 2026-12-18 — /revue is the suivi alone: the old queue's waiting sends arrive in « à regarder » as « ancienne file » rows; statistics, withdrawals (hidden cameras), the CSV export and the camera view leave the page, their API routes stay; the register's reports are a fifth tab only with the index — one team page as the boards draw it, nothing invented for views they do not draw.
 - 2026-10-16 — Contributions and sign-ups open/closed are database settings changed from /revue; an administrator can suspend an account and reject its waiting sends in one gesture, reversible — user decision.
 - 2026-12-17 — The author withdraws a pending contribution and undoes a published one at any time; test accounts (TEST_AUTHORS) are stored and marked, never exported nor published — user decision.
+- 2026-12-22 — A contribution asks for an account first (the sheet's « toujours là ? » and pencils too): sent without one it waited on the device, thanked for, and never left — the mission's diagnosis.
+- 2026-12-22 — The account and a public profile show the points in all, as the tier does; only the rank is a month's — two figures of points contradicted each other.
 - 2026-12-21 — Adding, completing, modifying and renaming a camera happen on Surveillance Go's screens alone (the add's steps, the sheet's lines, the map's place and direction modes); the punk editor and its modes, the old camera sheet and the points scene are deleted — one interface.
 - 2026-12-21 — The account's own dashboard gives each of its cameras' point (the commune's plan on the account page); a public profile's inventory never does — a profile lists communes, not places.
 

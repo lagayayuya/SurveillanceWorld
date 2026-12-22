@@ -11,7 +11,8 @@
 import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
-import { ApiError } from "../../participate/api.ts";
+import { DETAIL_MIN } from "../../layers.ts";
+import { ApiError, takeBack } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Queue, today } from "../../participate/queue.ts";
 import { placeSteps } from "../crumbs.ts";
@@ -130,7 +131,7 @@ type State = {
   props: Record<string, unknown> | null;
   at: [number, number] | null;
   answer: CameraAnswer | null;
-  gone: "removed" | "unknown" | null;
+  gone: "removed" | "unknown" | "undone" | null;
   tab: Tab;
   street: string | null;
   localStep: Step;
@@ -140,6 +141,9 @@ type State = {
 };
 
 let seq = 0;
+
+/** What the sheet says when its camera is not there (go.fiche.*). */
+const GONE = { removed: "removed", unknown: "not_found", undone: "add_undone" } as const;
 
 class FicheView extends View<Props, State> {
   ids = { tab1: `fiche-tab1-${++seq}`, tab2: `fiche-tab2-${seq}`, body: `fiche-body-${seq}` };
@@ -184,6 +188,8 @@ class FicheView extends View<Props, State> {
 
   /** Told when the tab changes (the phone's header: mount's breadcrumb). */
   onTab: (() => void) | null = null;
+  /** Told when the sheet's camera is no more (its add taken back): the foot goes. */
+  onGone: (() => void) | null = null;
 
   pick(tab: Tab): void {
     if (tab === this.state.tab) return;
@@ -287,7 +293,7 @@ class FicheView extends View<Props, State> {
     const pending = s.answer?.pending_points ?? null;
     return {
       shown: facts !== null,
-      gone: s.gone ? t(s.gone === "removed" ? "go.fiche.removed" : "go.fiche.not_found") : "",
+      gone: s.gone ? t(`go.fiche.${GONE[s.gone]}`) : "",
       arc,
       gaugeLabel: pendingN
         ? t("go.fiche.gauge_pending", { n, m: pendingN })
@@ -381,21 +387,37 @@ class FicheView extends View<Props, State> {
 
   edit(info: Info): void {
     const sheet = open;
+    if (this.loginFirst()) return;
     if (sheet) lineEditor?.(sheet, info);
   }
 
-  async undo(uuids: string[]): Promise<void> {
-    if (this.state.undoing || !uuids.length) return;
+  /** Signed out: the login window, before anything is typed or said to be noted. What was sent
+   * without an account waited on the device for one, with a « merci » (2026-12-22). True when it
+   * opened; unknown (the API out of reach) goes on: the device keeps the send. */
+  loginFirst(): boolean {
+    if (this.props.ctx.session().state !== "visitor") return false;
+    void this.props.ctx.go({ compte: "connexion" });
+    return true;
+  }
+
+  /** Take the sends back, published on receipt or still waiting for the team (« non », a
+   * deletion asked for); false when one stands. */
+  async undo(uuids: string[]): Promise<boolean> {
+    if (this.state.undoing || !uuids.length) return false;
     this.setState({ undoing: true });
-    try {
-      for (const uuid of uuids)
-        await this.props.ctx.call("POST", "/api/contributions/undo", { uuid });
-    } catch {
-      // Already counted, or gone: the API's answer below says what stands.
+    let done = true;
+    for (const uuid of uuids) {
+      try {
+        await takeBack(uuid);
+      } catch {
+        // Already counted, or gone: the API's answer below says what stands.
+        done = false;
+      }
     }
     this.setState({ undoing: false });
     await this.reload();
     await this.props.ctx.live?.refresh();
+    return done;
   }
 
   async reload(): Promise<void> {
@@ -411,6 +433,12 @@ class FicheView extends View<Props, State> {
       if (e instanceof ApiError && (e.status === 410 || e.status === 404) && !this.state.props)
         this.setState({ gone: e.status === 410 ? "removed" : "unknown" });
       if (e instanceof ApiError && e.status === 410) this.setState({ gone: "removed" });
+      // An add taken back: the map no longer has it, whatever was read of it before.
+      if (e instanceof ApiError && e.status === 404 && this.state.answer?.added) {
+        this.setState({ gone: "undone", answer: null, props: null, at: null });
+        this.props.cmap.forget(id);
+        this.onGone?.();
+      }
     }
   }
 }
@@ -465,7 +493,7 @@ class FootView extends View<FootProps, FootState> {
     const { ctx, cmap, id } = v.props;
     const queue = cmap.queue();
     const at = v.state.at;
-    if (!queue || !at || this.state.busy) return;
+    if (!queue || !at || this.state.busy || v.loginFirst()) return;
     this.setState({ busy: true });
     const body: Contribution = {
       kind: "verify",
@@ -495,7 +523,10 @@ class FootView extends View<FootProps, FootState> {
     const queue = v.props.cmap.queue();
     // Still on the phone: taken out; else undone on the server.
     const kept = queue ? await queue.remove(uuid) : [];
-    if (!kept.length) await v.undo([uuid]);
+    if (!kept.length && !(await v.undo([uuid]))) {
+      this.setState({ said: t("go.fiche.still.undo_failed") });
+      return;
+    }
     this.setState({ said: "", undo: null });
   }
 }
@@ -604,6 +635,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   };
   let depName: string | null = null;
   view.onTab = crumbs;
+  view.onGone = () => showFoot();
   crumbs();
 
   // The foot: « toujours là ? » (contributions open, the camera on the map).
@@ -710,6 +742,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   open = sheet;
 
   const located = (props: Record<string, unknown>, at: [number, number]) => {
+    if (view.state.gone === "undone") return;
     // Found on the map after the API said it did not know it: the sheet stays the map's.
     const gone = view.state.gone === "unknown" ? null : view.state.gone;
     view.setState({ props, at, street: cmap.street(at), gone });
@@ -749,6 +782,19 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(() => {
     alive = false;
   });
+  // A link without a place, « mes caméras » of the account: the map looks elsewhere, and holds
+  // nothing of this camera to focus. The API's answer gives its place: the map goes there (at
+  // once: it may be hundreds of kilometres away), and the focus, still waiting, finds it.
+  void api.then(() => {
+    if (!alive || view.state.at) return;
+    const pos = view.state.answer?.lines?.position?.value;
+    if (!Array.isArray(pos) || pos.length !== 2) return;
+    const at = pos as [number, number];
+    if (!ctx.map.getBounds().contains(at) || ctx.map.getZoom() < DETAIL_MIN)
+      ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+    view.setState({ at, street: cmap.street(at) });
+    showFoot();
+  });
   void (async () => {
     const f = await cmap.focus(id);
     if (!alive) return;
@@ -764,14 +810,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         ctx.map.easeTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
         void cmap.focus(id).then(() => alive && lm.update());
       }
-    }
-    await api;
-    if (!alive) return;
-    const pos = view.state.answer?.lines?.position?.value;
-    if (!view.state.at && Array.isArray(pos) && pos.length === 2) {
-      const at = pos as [number, number];
-      view.setState({ at, street: cmap.street(at) });
-      showFoot();
     }
   })();
   // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).

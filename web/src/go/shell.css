@@ -476,8 +476,8 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   .go-shell.go[data-crumbs] .go-panel > .go-grab .shx {
     display: none;
   }
-  /* … and the map keeps no « 3D » square above an area's sheet (.tel9 .mctl). */
-  .go-shell.go[data-crumbs] .mctl {
+  /* … and the map keeps no « 3D » square above an area's sheet (.tel9 .mctl); a camera's does. */
+  .go-shell.go[data-crumbs]:has(.go-area) .mctl {
     display: none;
   }
   .go-shell.go .go-panel > .go-grab {

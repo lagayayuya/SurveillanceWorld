@@ -319,6 +319,13 @@ try {
     // The shape, in place.
     await tap(page, pencil("shape"));
     await page.waitForSelector(choice("shape", "dome"), { timeout: 5000 });
+    await tap(page, choice("shape", "multidome"));
+    await settle(page);
+    check(
+      "a multi-dome: what its send earns, the direction and the tilt it offers with it (+80)",
+      /^2 infos\s*\+80/.test((await text(page, hook("ajouter.foot-count"))) ?? ""),
+      String(await text(page, hook("ajouter.foot-count"))),
+    );
     await tap(page, choice("shape", "dome"));
     await settle(page);
     check(

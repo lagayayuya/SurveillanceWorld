@@ -44,6 +44,8 @@ export type HistoryEntry = {
   by_team?: boolean;
   of?: string;
   status?: string;
+  /** « osm »: the month is a later edit's, not the addition's (the API knows no other). */
+  edited?: boolean;
 };
 export type Participants = { signed: string[]; anonymous: number; osm: boolean };
 export type Rarity = { step: Step; multiplier_pct: number };
@@ -298,9 +300,11 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
       day: e.month ? dayText(e.month) : t("go.fiche.unread"),
       who: { text: t("go.fiche.history.osm"), signed: false, site: false },
       ...empty,
-      plain: origin
-        ? t("go.fiche.history.osm_added_at", { street: origin })
-        : t("go.fiche.history.osm_added"),
+      plain: e.edited
+        ? t("go.fiche.history.osm_edited")
+        : origin
+          ? t("go.fiche.history.osm_added_at", { street: origin })
+          : t("go.fiche.history.osm_added"),
       undone: false,
     };
   const day = e.day ? dayText(e.day) : t("go.fiche.unread");

@@ -3,8 +3,10 @@
 // `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
 // d/<code>.png), made offline by `lacarte-blasons build` and possibly absent. Each file is asked
 // once per page, with the served build's id (?v=), and kept; a missing or unreadable file is null
-// (« non lu » for the views), never an error. No side effect on import: the build id is asked on
-// the first read (tiles/meta.json, or the getter given to goData).
+// (« non lu » for the views), never an error. A read that failed (no network, a server's error) is
+// null too but not kept: the next screen asks again — kept, one lost request emptied every coat of
+// arms until the page was loaded again (2026-12-22). No side effect on import: the build id is
+// asked on the first read (tiles/meta.json, or the getter given to goData).
 import { parentCommune } from "../arrondissements.ts";
 import type { Tables } from "./game/rarity.ts";
 
@@ -107,12 +109,13 @@ export function goData(opts: GoDataOptions = {}): GoData {
   const files = new Map<string, Promise<unknown>>();
   let build: Promise<string | null> | null = null;
 
-  /** The JSON of `url`, or null (a failed fetch, an error status, a page that is not JSON). */
-  const json = (url: string): Promise<unknown> =>
-    Promise.resolve()
-      .then(() => get(url))
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
+  /** The JSON of `url`, or null (missing, or a page that is not JSON); throws when the read
+   * failed and may succeed later (no network, a server's error). */
+  const json = async (url: string): Promise<unknown> => {
+    const r = await get(url);
+    if (r.status >= 500 || r.status === 429) throw new Error(`${r.status}`);
+    return r.ok ? r.json().catch(() => null) : null;
+  };
 
   const buildId = (): Promise<string | null> => {
     build ??= Promise.resolve()
@@ -123,7 +126,10 @@ export function goData(opts: GoDataOptions = {}): GoData {
               isObject(m) && typeof m.build_id === "string" ? m.build_id : null,
             ),
       )
-      .catch(() => null);
+      .catch(() => {
+        build = null;
+        return null;
+      });
     return build;
   };
 
@@ -133,24 +139,28 @@ export function goData(opts: GoDataOptions = {}): GoData {
     return `${base}/data/${path}${id ? `?v=${encodeURIComponent(id)}` : ""}`;
   };
 
-  /** `path`'s JSON when it is an object, asked once. */
+  /** `path`'s JSON when it is an object, asked once (again after a failure). */
   const read = <T>(path: string): Promise<T | null> => {
     let p = files.get(path);
     if (!p) {
       p = address(path)
         .then(json)
-        .then((x) => (isObject(x) ? x : null));
+        .then((x) => (isObject(x) ? x : null))
+        .catch(() => {
+          files.delete(path);
+          return null;
+        });
       files.set(path, p);
     }
     return p as Promise<T | null>;
   };
 
-  let index: Promise<{ c: Set<string>; d: Set<string> } | null> | null = null;
-  const blasons = () => {
-    index ??= read<BlasonIndex>("blasons/index.json").then((i) =>
-      i && Array.isArray(i.c) && Array.isArray(i.d) ? { c: new Set(i.c), d: new Set(i.d) } : null,
-    );
-    return index;
+  let sets: { of: BlasonIndex; c: Set<string>; d: Set<string> } | null = null;
+  const blasons = async () => {
+    const i = await read<BlasonIndex>("blasons/index.json");
+    if (!i || !Array.isArray(i.c) || !Array.isArray(i.d)) return null;
+    if (sets?.of !== i) sets = { of: i, c: new Set(i.c), d: new Set(i.d) };
+    return sets;
   };
 
   return {

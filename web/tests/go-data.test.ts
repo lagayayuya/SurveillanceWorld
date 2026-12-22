@@ -86,6 +86,22 @@ test("a missing file, a failed fetch or a page that is not JSON is null, never a
   assert.equal(s.asked.at(-1), "/data/jeu/places/92.json");
 });
 
+test("a read that failed is asked again by the next screen; one that is missing is not", async () => {
+  let down = true;
+  const s = server(ALL);
+  const flaky = (async (input: string) => {
+    if (!down) return s.fetch(input);
+    if (input.includes("index.json")) throw new TypeError("offline");
+    return new Response("bad gateway", { status: 502 });
+  }) as typeof fetch;
+  const d = goData({ buildId: () => BUILD, fetch: flaky });
+  assert.equal(await d.blason("92026"), null);
+  assert.equal(await d.place("92"), null);
+  down = false;
+  assert.equal(await d.blason("92026"), `/data/blasons/c/92026.png?v=${BUILD}`);
+  assert.deepEqual(await d.place("92"), PLACES);
+});
+
 test("a coat of arms: a commune's, a département's, an arrondissement's city's, or null", async () => {
   const s = server(ALL);
   const d = goData({ buildId: () => BUILD, fetch: s.fetch });

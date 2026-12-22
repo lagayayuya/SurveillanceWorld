@@ -224,6 +224,11 @@ function api(answers: ((path: string) => unknown)[]) {
 
 const VIEW = { zoom: 17, box: [2.238, 48.896, 2.242, 48.898] as Box };
 
+/** Wait for `ready`, whatever the machine is doing meanwhile (a fixed 30 ms failed on a busy one). */
+async function until(ready: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !ready(); i++) await new Promise((r) => setTimeout(r, 5));
+}
+
 test("the client asks once per settled view, keeps its cells fresh, asks again on refresh", async () => {
   let t = 0;
   const { call, asked } = api([() => ({ features: [POINT("n10", [2.24, 48.897])] })]);
@@ -233,7 +238,7 @@ test("the client asks once per settled view, keeps its cells fresh, asks again o
   c.moved();
   c.moved(); // a fling: several moveends, one request
   assert.ok(c.busy());
-  await new Promise((r) => setTimeout(r, 30));
+  await until(() => told > 0);
   assert.equal(asked.length, 1);
   assert.match(asked[0], /^\/api\/live\?bbox=[-0-9.]+,[-0-9.]+,[-0-9.]+,[-0-9.]+$/);
   assert.equal(c.state.get("n10")?.p.reshaped, true);
@@ -247,7 +252,7 @@ test("the client asks once per settled view, keeps its cells fresh, asks again o
   // Past it: asked again; the same answer draws nothing new.
   t += 2;
   c.moved();
-  await new Promise((r) => setTimeout(r, 30));
+  await until(() => asked.length > 1 && !c.busy());
   assert.equal(asked.length, 2);
   assert.equal(told, 1);
   // refresh: asked now, resolved once drawn.
@@ -268,7 +273,7 @@ test("below the served zoom nothing is asked; a failure is silent and asked agai
   assert.equal(asked.length, 1);
   assert.equal(c.state.size, 0);
   c.moved(); // the failed cells were not marked fresh
-  await new Promise((r) => setTimeout(r, 30));
+  await until(() => asked.length > 1);
   assert.equal(asked.length, 2);
 });
 

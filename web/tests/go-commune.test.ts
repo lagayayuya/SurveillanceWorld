@@ -204,6 +204,10 @@ test("history lines as the board writes them", () => {
     "anonyme · qui filmeinconnu → publique",
   );
   assert.equal(text({ month: "2026-10", what: "osm", count: 12 }), "OpenStreetMap · 12 caméras ajoutées");
+  assert.equal(
+    text({ month: "2026-10", what: "osm", count: 5, edited: true }),
+    "OpenStreetMap · 5 caméras modifiées",
+  );
   // A signed pseudonym is a link's text; anonymous is not.
   assert.equal(historyBits({ what: "moved", by: "rev", camera: { camera: "n2", name: "X" } })[0].k, "who");
   const who = historyBits({ what: "moved", by: null, camera: { camera: "n2", name: "X" } })[0];

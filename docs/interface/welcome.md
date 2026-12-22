@@ -109,5 +109,6 @@ No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
 | — (no board for the legal pages) | « le projet »'s breadcrumb, title and section frames; the four pages' links under the title | meet a rule with the mockup's own vocabulary before inventing a component (CLAUDE.md) |
 | — | the coats of arms' credits a hundred at a time, « afficher la suite » | 1 136 rows (1 111 communes, 25 départements) in one page would be slow on a phone |
 | — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
+| — | a screen whose code did not come (`missing.ts`, kind `offline`): « pas de réponse », « réessayer » (the lost files asked for again; the page loaded again only once they answer) | a tap that did nothing, for as long as the page lived; without a network a reload would lose the page |
 | — | the first load's failure: one sentence and « réessayer », centred | without the map's data nothing else can be built; the page was left empty |
 | G-Logo's images (white or black ground) | the logo's SVG on nothing (2026-12-22); the favicons, Apple icon, 192 / 512 and `og.jpg` drawn from them by `web/scripts/icons.mjs`; `og.jpg` adds the name in VT323 | the share image needs the name; the old SVG favicon (logo L3) goes |

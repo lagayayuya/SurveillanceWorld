@@ -31,10 +31,18 @@ export function addInside(
 }
 
 let index: Promise<AreaIndex> | null = null;
+/** The areas' names and bounds (tiles/areas.json), read once per page; empty when the read
+ * failed, and asked again by the next panel (kept, no area was framed nor outlined any more). */
 export const areaIndex = (): Promise<AreaIndex> => {
   index ??= fetch(`${window.location.origin}/tiles/areas.json`)
-    .then((r) => (r.ok ? r.json() : {}))
-    .catch(() => ({}));
+    .then((r) => {
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r.json() as Promise<AreaIndex>;
+    })
+    .catch(() => {
+      index = null;
+      return {};
+    });
   return index;
 };
 

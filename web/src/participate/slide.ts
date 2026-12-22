@@ -12,19 +12,23 @@ type Saved = [string, PaintName, AllPaintProperties[PaintName]][];
 /** The proposals: a pending ghost, its move or its field. */
 const PROPOSALS = ["proposals", "proposal-moves", "proposal-field"];
 
-/** Set `prop` of every layer of `sources` to 0 (`symbols`: their icons and texts too);
- * returns what was there. */
-function zero(map: MlMap, sources: string[], symbols: boolean): Saved {
+/** The open camera's own field as it stands: its levels, its streets, its reaches in words (and
+ * their twins of the living layer). Left on while its direction or its place is chosen, they lay
+ * in full colour over the field computed for the new one, which could not be made out. */
+const OPEN_CAMERA = /^focus-(zone|field|streets|labels)/;
+
+/** Every layer `of` holds drawn at 0; returns what was there. */
+function zero(map: MlMap, of: (layer: { id: string; source: string }) => boolean): Saved {
   const props: Record<string, PaintName[]> = {
     fill: ["fill-opacity"],
     line: ["line-opacity"],
     circle: ["circle-opacity", "circle-stroke-opacity"],
-    ...(symbols ? { symbol: ["icon-opacity", "text-opacity"] as PaintName[] } : {}),
+    symbol: ["icon-opacity", "text-opacity"],
   };
   const hidden: Saved = [];
   for (const layer of map.getStyle().layers) {
     const source = "source" in layer ? String(layer.source) : "";
-    if (!sources.includes(source)) continue;
+    if (!of({ id: layer.id, source })) continue;
     for (const prop of props[layer.type] ?? []) {
       hidden.push([layer.id, prop, map.getPaintProperty(layer.id, prop)]);
       map.setPaintProperty(layer.id, prop, 0);
@@ -41,7 +45,7 @@ const put = (map: MlMap, saved: Saved) => {
  * first… »): the cameras, their fields and the filmed streets around stay, dimmed as the
  * map dims them around a camera in focus (filters.ts apply), no camera in focus — the one
  * at hand is the editor's own pin and field; the proposals hidden (a pending ghost or field
- * would read as the one at hand). Kept on every idle: the filters may set the map's own
+ * would read as the one at hand), as the open camera's field before the change. Kept on every idle: the filters may set the map's own
  * paint meanwhile (setting an equal value is a no-op, MapLibre's Style.setPaintProperty).
  * Returns what puts the map back. */
 export function dimAround(map: MlMap): () => void {
@@ -62,7 +66,7 @@ export function dimAround(map: MlMap): () => void {
       map.setLayoutProperty("cameras", "icon-image", dimImage);
   };
   apply();
-  const hidden = zero(map, PROPOSALS, true);
+  const hidden = zero(map, (l) => PROPOSALS.includes(l.source) || OPEN_CAMERA.test(l.id));
   map.on("idle", apply);
   return () => {
     map.off("idle", apply);

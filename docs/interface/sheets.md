@@ -16,7 +16,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   `ctx.live.cameraFeature` for a camera the tiles do not draw), then `GET /api/camera` wins
   (`model.ts`: `factsFromTile`, `factsFromApi`). A failing API stays silent; 410 says the
   camera is gone, 404 with nothing on the map says it is not on the map. A camera out of view
-  takes the map to it.
+  (« mes caméras », a link without a place) takes the map to it, at the API's position. An add
+  taken back: « Ajout annulé », no line, no foot, its field gone.
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
@@ -34,15 +35,19 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   « line : value, +n points. verb » (déplacer, modifier, relever).
 - **History tab (G-Fiche-histo).** The participants (signed pseudonyms, « n anonyme »,
   OpenStreetMap), then one row per entry: the day (the month for OSM), who, the line,
-  `prior → value` or a sentence; an undone entry struck.
+  `prior → value` or a sentence; an undone entry struck. OpenStreetMap gives the month of its
+  last edit, not the camera's first: « ajoutée » only for a first version, « dernière
+  modification » otherwise.
 - **Foot: « toujours là ? ».** In the panel's foot when contributions are open: « oui » posts a
   `verify` present, « non » a `verify` not_found (a removal request, said « disparition
-  demandée »), through the participation's queue; « annuler » takes it out of the queue or
-  undoes it (`POST /api/contributions/undo`). The sheet asks the API again and the living
-  layer refreshes once the verify has left.
+  demandée »), through the participation's queue; « annuler » takes it out of the queue, else
+  takes it back (`participate/api.ts takeBack`: withdrawn while it waits for the team, undone
+  once published), and says so when it could not. The sheet asks the API again and the living
+  layer refreshes once the verify has left. Signed out, « oui », « non » and a line's pencil open
+  the sign-in window: nothing is said to be noted without an account.
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
-  attente de confirmation (i) · modifier · annuler » (undo of its uuids, then the living
-  layer refreshed). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
+  attente de confirmation (i) · modifier · annuler » (undo of its uuids, a later correction of
+  the same line among them, then the living layer refreshed). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
   camera (overlay.ts, absolute in the map's container): the viewfinder locks, two pings, the
   box « « Nom » ajoutée / modifiée », a line per piece with its points (POST answers' `game`,
   read through `Queue.onSent`), the total and « en attente »; « +n » by the account button.

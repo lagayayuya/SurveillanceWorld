@@ -97,6 +97,16 @@ const normal = (b) => {
 };
 const sorted = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
 
+/** Who is signed in (fictitious): a contribution asks for an account first. */
+const ME = {
+  author: "a1",
+  pseudonym: "ivo",
+  reviewer: false,
+  since: "2026-01",
+  leaderboard: true,
+  validation: "live",
+};
+
 let browser;
 async function visit(url, { camera = answer() } = {}) {
   const context = await browser.newContext({
@@ -118,6 +128,7 @@ async function visit(url, { camera = answer() } = {}) {
     const json = (status, body) =>
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (u.pathname === "/api/camera") return json(200, camera);
+    if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/modify/preview") {
       // Placed where asked (free), no field drawn: the bench measures the sheet, not the field.
       const b = r.request().postDataJSON();
@@ -162,6 +173,8 @@ async function visit(url, { camera = answer() } = {}) {
     null,
     { timeout: 20000 },
   );
+  // The pencils are lit once the camera's place is known (the tiles in): a tap before is lost.
+  await page.waitForSelector(`${pencil("shape")}[href='#']`, { timeout: 20000 });
   // The editor's module (main.ts loads it apart).
   await page.waitForTimeout(600);
   return { context, page, errors, posts };
@@ -564,6 +577,23 @@ try {
     );
     await phoneOnMap("the direction on the map");
     await axe(page, "the direction on the map");
+    // The field before the change is off while the new one is chosen (its levels, its streets,
+    // its reaches in words): it lay over the one being aimed.
+    const oldField = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const props = { fill: "fill-opacity", line: "line-opacity", symbol: "icon-opacity" };
+        return m
+          .getStyle()
+          .layers.filter((l) => /^focus-(zone|streets|labels)[^~]*$/.test(l.id) && props[l.type])
+          .map((l) => [l.id, m.getPaintProperty(l.id, props[l.type])]);
+      });
+    const aiming = await oldField();
+    check(
+      "aiming: the open camera's old field, its streets and its reaches are off",
+      aiming.length >= 5 && aiming.every(([, v]) => v === 0),
+      JSON.stringify(aiming.filter(([, v]) => v !== 0)),
+    );
     // Escape: the sheet back, the draft untouched, the focus on the pencil, the map cleared.
     await page.keyboard.press("Escape");
     await settle(page);
@@ -578,6 +608,12 @@ try {
             document.activeElement?.dataset.go === "fiche.edit" &&
             document.activeElement.closest("[data-line]")?.dataset.line === "direction",
         )),
+    );
+    const back = await oldField();
+    check(
+      "the line closed: its field is back",
+      back.length === aiming.length && back.every(([, v]) => v !== 0),
+      JSON.stringify(back),
     );
     // Aimed: a phone slides the map under the fixed target; a mouse clicks where it looks.
     await tap(page, pencil("direction"));

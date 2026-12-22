@@ -346,7 +346,10 @@ try {
       (await smallTargets(page)).length === 0,
       (await smallTargets(page)).join(" "),
     );
-    await page.locator("[data-go='shell.close-sheet']").tap();
+    await page
+      .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+      .first()
+      .tap();
     await page
       .locator("[data-go='filters']")
       .waitFor({ state: "detached", timeout: 3000 })
@@ -516,7 +519,10 @@ try {
     // does not frame anything again, the camera moves only with the canvas (MapLibre keeps
     // its centre: half the change). A second framing on such a change, with another padding,
     // made the map leave and come back (lot U).
-    await page.locator("[data-go='shell.close-sheet']").tap();
+    await page
+      .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+      .first()
+      .tap();
     await page.waitForTimeout(500);
     const low = await placeCamera(page, 0.4, 0.75);
     await page.touchscreen.tap(low.x, low.y);
@@ -796,7 +802,10 @@ try {
       const opened = [];
       for (const c of cams) {
         if (await page.locator("[data-go='shell.panel']").isVisible())
-          await page.locator("[data-go='shell.close-sheet']").tap();
+          await page
+            .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+            .first()
+            .tap();
         await page.evaluate((at) => window.__map.jumpTo({ center: at, zoom: 16.5 }), c.at);
         await idle(page);
         const q = await page.evaluate((at) => {
@@ -861,7 +870,10 @@ try {
         );
       }
       if (await page.locator("[data-go='shell.panel']").isVisible())
-        await page.locator("[data-go='shell.close-sheet']").tap();
+        await page
+          .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+          .first()
+          .tap();
     }
 
     // 20 taps in a row at different zooms (the iPhone applied the focus 1 time in 2): each
@@ -905,7 +917,10 @@ try {
     for (let i = 0; i < TAPS && filmingCams.length; i++) {
       const c = filmingCams[i % filmingCams.length];
       if (await page.locator("[data-go='shell.panel']").isVisible())
-        await page.locator("[data-go='shell.close-sheet']").tap();
+        await page
+          .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+          .first()
+          .tap();
       await page.evaluate(
         ([at, z]) => window.__map.jumpTo({ center: at, zoom: z }),
         [c.at, zooms[i % 5]],
@@ -964,7 +979,10 @@ try {
       const c1 = filmingCams[0];
       let c2 = filmingCams[1];
       if (await page.locator("[data-go='shell.panel']").isVisible())
-        await page.locator("[data-go='shell.close-sheet']").tap();
+        await page
+          .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+          .first()
+          .tap();
       await page.evaluate((at) => window.__map.jumpTo({ center: at, zoom: 16 }), c1.at);
       await idle(page);
       const tapAt = (at) =>
@@ -1053,7 +1071,10 @@ try {
       );
     }
     if (await page.locator("[data-go='shell.panel']").isVisible())
-      await page.locator("[data-go='shell.close-sheet']").tap();
+      await page
+        .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+        .first()
+        .tap();
   }
   if (PART !== 1) {
     if (PART === 2) {
@@ -1074,7 +1095,10 @@ try {
     const unlisted = [];
     await page.locator("[data-go='filters.who'][data-id='pub']").tap();
     await idle(page);
-    await page.locator("[data-go='shell.close-sheet']").tap();
+    await page
+      .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+      .first()
+      .tap();
     await idle(page);
     const pubOnly = await page.evaluate(async (unlisted) => {
       const m = window.__map;
@@ -1116,7 +1140,10 @@ try {
     // Back to every operator: « publiques » released.
     await openFilters();
     await page.locator("[data-go='filters.who'][data-id='pub']").tap();
-    await page.locator("[data-go='shell.close-sheet']").tap();
+    await page
+      .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+      .first()
+      .tap();
     const width16 = await page.evaluate(() =>
       JSON.stringify(window.__map.getPaintProperty("portions", "line-width")),
     );

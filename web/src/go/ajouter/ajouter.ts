@@ -436,7 +436,9 @@ export class Add {
     const points = contributionPoints("unknown", d.kindNow(), {}, answered, "common", true);
     return {
       count: answered.length,
-      points: answered.reduce((sum, i) => sum + (points[i] ?? 0), 0),
+      // Every line's: a shape that offers the direction and the tilt pays them with it, as the
+      // API does (rules/game.yaml offered).
+      points: Object.values(points).reduce((sum, p) => sum + p, 0),
     };
   }
 

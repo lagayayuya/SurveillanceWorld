@@ -184,6 +184,14 @@ try {
       const { context, page, errors, asked } = await visit(`?insee=${INSEE}&mode=${mode}`, mode);
       const panel = hook("shell.panel");
       await page.waitForSelector(`${panel} ${hook("commune.camera")}`, { timeout: 30000 });
+      // Its name comes with the places file; until then « … », never its code.
+      const early = await page.textContent(hook("area.name"));
+      check(`${mode}: never its code as its name`, !/\d/.test(early ?? ""), early);
+      await page.waitForFunction(
+        () => document.querySelector("[data-go='area.name']")?.textContent !== "…",
+        null,
+        { timeout: 30000 },
+      );
       const d = await page.evaluate(() => ({
         name: document.querySelector("[data-go='area.name']")?.textContent.trim(),
         figures: Boolean(document.querySelector("[data-go='area.figures']")),

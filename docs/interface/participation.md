@@ -31,7 +31,7 @@ about the camera it creates naming it by its id.
   and the direction are answered on the map (`carte.ts`, hooks `modifier.map-*`): the sheet stays
   (a phone's at half), « valider » / « annuler »; the direction's target follows the pointer (a
   phone: it stands at the map's free centre and the map slides under it, the arrows move it),
-  its field drawn live; the position's pin is fixed at the map's free centre, always free (no
+  its field drawn live, the field before the change off meanwhile (`participate/slide.ts`); the position's pin is fixed at the map's free centre, always free (no
   magnet), « valider » waiting only for a move too far (`move_max_m`) or out of the region.
   What is drawn at a point of the map lives in the map's container (`participate/overlay.ts`).
   The draft (`draft.ts`, pure) makes one contribution per changed line; the panel's foot says
@@ -44,7 +44,8 @@ about the camera it creates naming it by its id.
   slides under the fixed pin); if cameras are near (the tiles' and the living layer's, within
   the rules' radius), « déjà sur la carte ? » lists them, each opening its sheet, « non, une autre → »
   going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
-  as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
+  as « modifier »'s are; the foot « n infos », « +points » (as the API pays them, the lines a shape
+  offers with it), « abandonner », « envoyer ». « envoyer »
   asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
   add and its answers in one transaction and opens the new camera's sheet once the API answers
   (`aftersend.ts`). Signed out, or a build without the questions: the screen closes at once; no queue

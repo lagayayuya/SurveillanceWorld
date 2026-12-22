@@ -76,8 +76,21 @@ const answer = (extra = {}) => ({
   ...extra,
 });
 
+/** Who is signed in (fictitious): a contribution asks for an account first. */
+const ME = {
+  author: "a1",
+  pseudonym: "ivo",
+  reviewer: false,
+  since: "2026-01",
+  leaderboard: true,
+  validation: "live",
+};
+
 let browser;
-async function visit(url, { camera = answer(), reduced = false } = {}) {
+async function visit(
+  url,
+  { camera = answer(), reduced = false, signed = true, stuck = false } = {},
+) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
@@ -108,15 +121,29 @@ async function visit(url, { camera = answer(), reduced = false } = {}) {
         body: JSON.stringify(camera),
       });
     }
+    if (u.pathname === "/api/me" && signed)
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ME) });
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON();
       posts.push({ path: u.pathname, body });
+      // As the server: what was published is undone, what waits for the team (a deletion asked
+      // for) is withdrawn; the other route refuses it (409).
+      const waits = posts.some((p) => p.body.uuid === body.uuid && p.body.answer === "not_found");
+      const route = u.pathname.split("/").pop();
+      if (stuck && (route === "withdraw" || route === "undo"))
+        return r.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+      if ((route === "withdraw" && !waits) || (route === "undo" && waits))
+        return r.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: `{"error":"${waits ? "not_published" : "not_pending"}"}`,
+        });
       const out =
-        u.pathname === "/api/contributions/undo"
-          ? { uuid: body.uuid, undone: [body.uuid], status: "undone" }
+        route === "undo" || route === "withdraw"
+          ? { uuid: body.uuid, undone: [body.uuid], withdrawn: [], status: `${route}n` }
           : {
               uuid: body.uuid,
-              status: "published",
+              status: waits ? "pending" : "published",
               game: { points: 9, lines: { still_there: 9 } },
             };
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(out) });
@@ -134,7 +161,10 @@ async function visit(url, { camera = answer(), reduced = false } = {}) {
 
 const hook = (name) => `[data-go='${name}']`;
 const tap = async (page, selector) => {
-  const box = await page.locator(selector).first().boundingBox();
+  // On a phone the sheet opens at half: a row below its fold is scrolled to first, as a finger does.
+  const target = page.locator(selector).first();
+  await target.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
+  const box = await target.boundingBox();
   if (!box) throw new Error(`nothing to tap: ${selector}`);
   if (device === "phone") await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   else await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -216,7 +246,8 @@ try {
     const legend = await page.textContent(hook("fiche.legend"));
     check("the legend box: the three reaches", /identifie.*reconnaît.*détecte/s.test(legend ?? ""));
     // Touch targets: the rows, the ✕ (the shell's, the phone's « Fermer »).
-    const closeSel = device === "phone" ? hook("shell.close-sheet") : hook("shell.close");
+    // The breadcrumb's row holds the ✕, on a phone too (2026-12-22).
+    const closeSel = hook("shell.close");
     const box = await page.locator(closeSel).boundingBox();
     // 44 px where it is touched (a phone), WCAG 2.5.8's 24 px with a mouse (the board's 40).
     const least = device === "phone" ? 44 : 24;
@@ -278,6 +309,50 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
+  for (const stuck of [false, true]) {
+    // « non » asks the team for a deletion, which waits: taking it back withdraws it, and says so
+    // when it could not be.
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { stuck });
+    await page.waitForSelector(hook("fiche.still-yes"), { timeout: 10000 });
+    await tap(page, hook("fiche.still-no"));
+    await page.waitForSelector(hook("fiche.still-undo"), { timeout: 10000 });
+    await settle(page, 800);
+    await tap(page, hook("fiche.still-undo"));
+    await settle(page, 1000);
+    const said = await page
+      .textContent(hook("fiche.still-said"), { timeout: 500 })
+      .catch(() => null);
+    check(
+      stuck
+        ? "« non », « annuler » while the server fails: said not taken back, « annuler » still there"
+        : "« non », « annuler »: the deletion asked for is withdrawn on the server, the question back",
+      posts.some((p) => p.path === "/api/contributions/withdraw") &&
+        (stuck
+          ? /pas annulé/.test(said ?? "") && (await page.isVisible(hook("fiche.still-undo")))
+          : said === null && (await page.isVisible(hook("fiche.still-yes")))),
+      JSON.stringify([said, posts.map((p) => p.path)]),
+    );
+    await context.close();
+  }
+  // Signed out: the account first, nothing said to be noted, nothing kept.
+  for (const what of ["fiche.still-yes", "fiche.edit"]) {
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { signed: false });
+    // A pencil is lit once the camera's place is known (the tiles in).
+    const lit = what === "fiche.edit" ? `${hook(what)}[href='#']` : hook(what);
+    await page.waitForSelector(lit, { timeout: 20000 });
+    await settle(page, 800);
+    await tap(page, hook(what));
+    const login = await page
+      .waitForSelector(hook("connexion.title"), { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `signed out, ${what === "fiche.edit" ? "a line's pencil" : "« oui »"} opens « se connecter »`,
+      login && posts.length === 0,
+      page.url(),
+    );
+    await context.close();
+  }
   {
     // 2.12: the pending box and its undo (GET /api/camera pending_points).
     const pending = { points: 60, counts_on: null, waits: ["confirm"], uuids: ["u-1"], undo: true };
@@ -292,6 +367,52 @@ try {
       "2.12: « annuler » undoes the pending send",
       posts.some((p) => p.path === "/api/contributions/undo" && p.body.uuid === "u-1"),
     );
+    await context.close();
+  }
+  {
+    // An add taken back: the camera is no longer there, and the sheet says so.
+    const pending = { points: 60, counts_on: null, waits: ["confirm"], uuids: ["u-2"], undo: true };
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ pending_points: pending, added: true }),
+    });
+    await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
+    await page.waitForFunction(() => document.body.classList.contains("focus"), null, {
+      timeout: 20000,
+    });
+    await page.route("**/api/camera*", (r) =>
+      r.fulfill({ status: 404, contentType: "application/json", body: '{"error":"unknown"}' }),
+    );
+    await tap(page, hook("fiche.pending-undo"));
+    await settle(page, 1200);
+    check(
+      "an add taken back: « ajout annulé », no line, no pencil, no « toujours là ? », no field",
+      /annulé/.test((await page.textContent(hook("fiche.gone")).catch(() => "")) ?? "") &&
+        (await page.locator(hook("fiche.line")).count()) === 0 &&
+        !(await page.isVisible(hook("fiche.still-yes"))) &&
+        !(await page.evaluate(() => document.body.classList.contains("focus"))),
+      JSON.stringify([
+        await page.textContent(hook("fiche.gone")).catch(() => null),
+        await page.locator(hook("fiche.line")).count(),
+        await page.isVisible(hook("fiche.still-yes")),
+        await page.evaluate(() => document.body.className),
+      ]),
+    );
+    await context.close();
+  }
+  {
+    // A link without a place (« mes caméras » gives none): the map goes to the camera.
+    const { context, page } = await visit(`${APP}?cam=${CAM}#18/48.8800/2.1900`);
+    const here = async () =>
+      page.evaluate(([lon, lat]) => {
+        const m = window.__map;
+        return m.getBounds().contains([lon, lat]) && document.body.classList.contains("focus");
+      }, answer().lines.position.value);
+    let there = false;
+    for (let i = 0; i < 40 && !there; i++) {
+      await settle(page, 250);
+      there = await here();
+    }
+    check("a camera out of the view: the map goes to it, its field drawn", there);
     await context.close();
   }
   {

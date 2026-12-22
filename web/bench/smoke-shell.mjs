@@ -334,6 +334,44 @@ try {
     await settle(page, 800);
     check("a deep link ?page=sources mounts the legal route", (await current(page)) === "legal");
     await context.close();
+    // A screen whose code does not come (no network): said, with a way to try again; a tap did
+    // nothing, then nothing more until the page was loaded again.
+    const cut = await visit(APP);
+    await cut.context.setOffline(true);
+    await cut.page.evaluate(() => {
+      history.pushState(null, "", "?classement");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    const retry = cut.page.locator(hook("missing.retry"));
+    const said = await retry.waitFor({ timeout: 8000 }).then(
+      () => true,
+      () => false,
+    );
+    check("a screen that did not load says so, with « réessayer »", said);
+    if (said) {
+      await retry.click();
+      const still = cut.page.locator(hook("missing.still"));
+      check(
+        "« réessayer » without a network: said, the page still there",
+        await still
+          .filter({ hasText: "réseau" })
+          .waitFor({ timeout: 5000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+      );
+      await cut.context.setOffline(false);
+      await Promise.all([cut.page.waitForEvent("load"), retry.click()]);
+      check(
+        "« réessayer », the network back: the screen itself",
+        await cut.page.waitForSelector(hook("classement.dialog"), { timeout: 15000 }).then(
+          () => true,
+          () => false,
+        ),
+      );
+    }
+    await cut.context.close();
     const cam = await visit(`${APP}?cam=n998633844#18/48.897281/2.238582`);
     await cam.page.waitForSelector("[data-go='fiche.name']", { timeout: 15000 }).catch(() => {});
     const opened = await cam.page.evaluate(() => ({
@@ -345,7 +383,8 @@ try {
       opened.route === "camera" && opened.sheet,
       JSON.stringify(opened),
     );
-    await tap(cam.page, hook(device === "phone" ? "shell.close-sheet" : "shell.close"));
+    // The breadcrumb's row holds the ✕, on a phone too.
+    await tap(cam.page, hook("shell.close"));
     await settle(cam.page, 800);
     const closed = await cam.page.evaluate(() => ({
       route: window.__go.current(),

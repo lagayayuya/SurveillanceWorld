@@ -143,6 +143,9 @@ test("the history's lines (G-Fiche-histo)", () => {
   const osm = historyLine({ what: "osm", month: "2019-06" }, t, "rue des Essais");
   assert.equal(osm.who.text, "OpenStreetMap");
   assert.equal(osm.plain, "ajoutée, rue des Essais");
+  // Edited since: the month is the last edit's, never said to be the addition's.
+  const edited = historyLine({ what: "osm", month: "2024-11", edited: true }, t, "rue des Essais");
+  assert.equal(edited.plain, "dernière modification");
   const undone = historyLine(
     { what: "direction", line: "direction", value: [0], day: "2026-03-04", status: "undone" },
     t,

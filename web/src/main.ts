@@ -31,6 +31,8 @@ import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
 import { is3d, setMap3d } from "./go/map3d";
+import { mountMissing } from "./go/pages/missing";
+import type { Params } from "./go/router";
 import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
@@ -1180,6 +1182,14 @@ void import("./go/modifier/modifier.ts").then((m) => {
 });
 // « renommer » from the sheet's name (go/ajouter/renommer.ts)
 void import("./go/ajouter/renommer.ts").then((m) => m.install());
+/** The shown camera let go: no focus, no field. */
+const letGo = () => {
+  participation?.select(null);
+  setFocus(null);
+  shown = null;
+  shownGap = null;
+  stopProbe();
+};
 /** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the queue. */
 const cameraMap: CameraMap = {
   focus: async (id) => {
@@ -1192,12 +1202,11 @@ const cameraMap: CameraMap = {
     // After the next screen's mount (a tap from one camera to another keeps the focus).
     setTimeout(() => {
       if (router.route?.name === "camera" || !shown || String(shown.id) !== id) return;
-      participation?.select(null);
-      setFocus(null);
-      shown = null;
-      shownGap = null;
-      stopProbe();
+      letGo();
     }, 0);
+  },
+  forget: (id) => {
+    if (shown && String(shown.id) === id) letGo();
   },
   fit: () => fitField(),
   reaches: () => (panel.focus ? cameraReaches(map, panel.focus.id, meta.estimates.length) : []),
@@ -1215,7 +1224,14 @@ const legacy: LegacyHooks = {
 async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
   const def = route(m.name);
   if (!def?.load) return null;
-  const mod = await def.load();
+  // Its code not come (no network, a version replaced since): the screen says so, with a way to
+  // try again, instead of a tap that does nothing for as long as the page lives.
+  const mod = await def.load().catch((e: unknown) => {
+    console.error("screen", m.name, e);
+    return {
+      mount: (host: HTMLElement, _p: Params, c: LegacyCtx) => mountMissing(host, c, "offline"),
+    };
+  });
   const current = () => router.route?.name === m.name && router.route.key === m.key;
   // Another screen opened while this one's code was coming: the host is that one's.
   if (!current()) return null;

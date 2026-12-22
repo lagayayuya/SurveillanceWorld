@@ -12,6 +12,8 @@ export type CameraMap = {
   focus(id: string): Promise<CameraFeature | null>;
   /** The sheet of `id` is gone: its focus let go, unless the next screen focuses another. */
   blur(id: string): void;
+  /** The camera is no longer on the map (its add taken back): its focus let go at once. */
+  forget(id: string): void;
   /** Frame the focused camera's field in the part of the map the panels leave free. */
   fit(): void;
   /** The focused camera's reaches by estimate and level (identifies, recognises, detects), in

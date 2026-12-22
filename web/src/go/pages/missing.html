@@ -7,6 +7,7 @@
 <section class="cd3" aria-labelledby="go-missing-title">
 <div class="bd">
 <p class="tx" id="go-missing-title" data-go="missing.text">{{t.text}}</p>
+<sc-if value="{{retry}}"><p class="tx"><button class="bk" type="button" aria-disabled="{{trying}}" onclick="{{retry}}" data-go="missing.retry">{{t.retry}}</button></p><p class="tx" role="status" data-go="missing.still">{{still}}</p></sc-if>
 <p class="tx"><a href="{{mapHref}}" onclick="{{toMap}}" data-go="missing.map">{{t.map}}</a></p>
 </div>
 </section>

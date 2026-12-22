@@ -7,7 +7,9 @@
 // - the game's places file (/data/jeu/places/<dép>.json: population, per 1,000, the rank in the
 //   intercommunality or among the départements, the gauge `surveyed / lines`);
 // - the API (/api/area/cameras, /api/area/history): the cameras as they are today.
+
 import { parentCommune } from "../../arrondissements.ts";
+import { int } from "../numbers.ts";
 
 /** The catalogue (i18n.ts t), given by the caller: this module reads no file (node's tests). */
 export type T = (key: string, params?: Record<string, string | number>) => string;
@@ -41,13 +43,12 @@ export function gaugeOn(surveyed: number | null, lines: number | null, n = ARC.l
   return Math.max(0, Math.min(n, Math.round((n * surveyed) / lines)));
 }
 
-const intFmt = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const decFmt = new Intl.NumberFormat("fr-FR", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-/** « 5 038 » (a no-break space between thousands, as the boards). */
-export const int = (n: number): string => intFmt.format(n).replace(/\s/g, " ");
+
+export { int };
 /** « 4,3 ». */
 export const dec1 = (x: number): string => decFmt.format(x);
 
@@ -208,6 +209,8 @@ export type HistoryEntry = {
   day?: string;
   month?: string;
   what: string;
+  /** « osm »: the month is a later edit's, not the addition's. */
+  edited?: boolean;
   by?: string | null;
   camera?: CamRef | null;
   cameras?: CamRef[];
@@ -252,7 +255,10 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
   if (e.what === "osm")
     return [
       { k: "who", text: t("go.commune.history.osm"), pseudo: null },
-      { k: "text", text: ` · ${t("go.commune.history.osm_added", { n: int(e.count ?? 0) })}` },
+      {
+        k: "text",
+        text: ` · ${t(`go.commune.history.osm_${e.edited ? "edited" : "added"}`, { n: int(e.count ?? 0) })}`,
+      },
     ];
   const who: Bit = e.by
     ? { k: "who", text: e.by, pseudo: e.by }

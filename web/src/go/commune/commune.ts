@@ -162,7 +162,10 @@ class AreaView extends View<Props, State> {
 
   name(): string {
     const own = this.own();
-    return shortPlace(own?.name ?? String(this.state.tile?.nm ?? this.props.code));
+    const known = own?.name ?? this.state.tile?.nm;
+    // Not read yet: « … », not its code, which would stand a moment as its name.
+    if (known === undefined && this.state.places === undefined) return "…";
+    return shortPlace(String(known ?? this.props.code));
   }
 
   /** An arrondissement's city's name, once the places file is read. */
@@ -791,7 +794,15 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   });
   crumbs(view.name(), null, depCode);
   let missing: Mounted | null = null;
-  void Promise.all([place(depCode), index]).then(([places, idx]) => {
+  const file = place(depCode);
+  // Its name and figures as soon as its places file is read: the map's index weighs far more.
+  void file.then((places) => {
+    if (gone || missing) return;
+    view.setState({ places });
+    crumbs(view.name(), places?.departement?.name ?? null, depCode);
+    view.legend();
+  });
+  void Promise.all([file, index]).then(([places, idx]) => {
     if (gone) return;
     // The places file read and holding no such code, nor the map's index: « introuvable ». A file
     // not read (offline, not served) says nothing: the panel stays, its figures « non lu ».
@@ -800,11 +811,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       m.unmount();
       ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.close() }]);
       missing = mountMissing(host, ctx, "commune");
-      return;
     }
-    view.setState({ places });
-    crumbs(view.name(), places?.departement?.name ?? null, depCode);
-    view.legend();
   });
   void blason(code).then((src) => view.setState({ blason: src }));
   if (!dep) void view.loadCameras();
