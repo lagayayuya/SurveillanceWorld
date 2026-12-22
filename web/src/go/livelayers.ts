@@ -44,7 +44,7 @@ export const twinId = (id: string) => `${id}~live`;
 /** The old proposals' sources (participate/proposals.ts). */
 const PROPOSALS = new Set(["proposals", "proposal-moves", "proposal-field"]);
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
-const NOTHING: FilterSpecification = ["==", 1, 0];
+const NOTHING: FilterSpecification = ["literal", false];
 
 /** A camera as the map's layers give it (a tiles' feature, or the living layer's in its shape). */
 export type CameraFeature = Pick<MapGeoJSONFeature, "id" | "geometry" | "properties" | "type">;
