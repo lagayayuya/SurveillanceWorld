@@ -3,6 +3,10 @@
 <ul class="leg"><sc-for list="{{classes}}" as="c"><li><i class="{{c.cls}}"></i>{{c.label}}</li></sc-for></ul>
 <div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{hintCls}}">{{hint}}</span><sc-if value="{{over}}"><span data-go="map.legend-over"><b>{{over.name}}</b> · {{over.range}}</span></sc-if></span><details class="i up"><summary aria-label="{{t.infoLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.info}}</div></details></div>
 </sc-if>
+<sc-if value="{{kept}}">
+<ul class="leg"><sc-if value="{{kept.dots}}"><li><i class="dt9" style="{{dot}}"></i>{{t.camera}}</li></sc-if><sc-if value="{{kept.streets}}"><li><i class="ls" style="{{dot}}"></i>{{t.street}}</li></sc-if></ul>
+<sc-if value="{{kept.closer}}"><div class="selp2" data-go="map.legend-note"><span>{{t.closer}}</span></div></sc-if>
+</sc-if>
 <sc-if value="{{streets}}">
 <ul class="leg"><sc-for list="{{levels}}" as="l"><li><i class="ls" style="background: {{l.colour}}"></i>{{l.label}}</li></sc-for></ul>
 </sc-if>

@@ -6,6 +6,7 @@ import type { FilterView } from "../src/filters.ts";
 import {
   hiddenCount,
   kindTiles,
+  mapNote,
   operatorExamples,
   pressedCount,
   remainChips,
@@ -27,18 +28,21 @@ function view(o: { ops?: string[]; kinds?: string[]; adv?: string[]; street?: bo
   return {
     zoom: o.street === false ? 13 : 16,
     street: o.street !== false,
-    approx: o.street === false,
+    counted: "ok",
+    streets: "all",
+    areas: true,
     publicOnly: ops.length === 1 && ops[0] === "pub",
     ops: OPS.map((op) => ({ op, n: N[op], on: ops.includes(op) })),
     kinds: KINDS.map((kind, i) => ({ kind, n: i, on: kinds.includes(kind) })),
     adv: ["fresh_never", "maybe_gone", "direction_unknown", "height_unknown", "ptz"].map((id) => ({
       id,
       group: "g",
-      n: o.street === false ? null : 3,
+      n: 3,
       on: (o.adv ?? []).includes(id),
     })),
     operatorQuery: "",
     operators: ["Ville A", "Société B", "Ville C"],
+    operatorUnknown: false,
     mine: false,
     shown: 30,
     total: 36,
@@ -68,25 +72,56 @@ test("who films: three chips, « privées » the professional and private ones",
   assert.deepEqual(toggledOps(pub, "pub"), []);
 });
 
-test("shapes: the boards' seven in their order, pressed restricts, counted at the street level", () => {
+test("shapes: the boards' seven in their order, pressed restricts", () => {
   const tiles = kindTiles(view());
   assert.deepEqual(
-    tiles.map((k) => k.kind),
+    tiles.map((k) => k.id),
     ["fixed", "dome", "ptz", "multidome", "panorama", "alpr", "unknown"],
   );
   assert.ok(tiles.every((k) => !k.on));
-  assert.equal(tiles.find((k) => k.kind === "dome")?.zero, true); // KINDS[0] counted 0
+  // none in view: out of reach, unless it is pressed (it can then be released)
+  assert.equal(tiles.find((k) => k.id === "dome")?.off, true); // KINDS[0] counted 0
+  assert.equal(kindTiles(view({ kinds: ["dome"] })).find((k) => k.id === "dome")?.off, false);
   assert.deepEqual(toggledKinds(view(), "fixed"), ["fixed"]);
   const two = view({ kinds: ["fixed", "dome"] });
   assert.deepEqual(
     kindTiles(two)
       .filter((k) => k.on)
-      .map((k) => k.kind),
+      .map((k) => k.id),
     ["fixed", "dome"],
   );
   assert.deepEqual(toggledKinds(two, "dome"), ["fixed"]);
-  // below the street level: no count (unread), never 0
-  assert.ok(kindTiles(view({ street: false })).every((k) => k.n === null && !k.zero));
+});
+
+test("an unread count is no number, never 0, and puts nothing out of reach", () => {
+  const v = view();
+  const unread: FilterView = {
+    ...v,
+    counted: "wait",
+    ops: v.ops.map((o) => ({ ...o, n: null })),
+    kinds: v.kinds.map((k) => ({ ...k, n: null })),
+    adv: v.adv.map((r) => ({ ...r, n: null })),
+    shown: null,
+    total: null,
+  };
+  for (const list of [whoChips(unread), kindTiles(unread), remainChips(unread)])
+    assert.ok(list.every((c) => c.n === null && !c.off));
+  assert.equal(hiddenCount(unread), null);
+});
+
+test("what the map shows of the choices is said below the street level", () => {
+  const v = { ...view({ street: false }), active: 1, areas: false } as FilterView;
+  assert.equal(mapNote({ ...v, active: 0 }, true), null);
+  assert.equal(mapNote({ ...v, street: true }, false), null);
+  // « publiques » alone: the areas' own shares, then the streets'
+  assert.equal(mapNote({ ...v, areas: true }, true), "areas");
+  assert.equal(mapNote({ ...v, areas: true, streets: "kept" }, false), null);
+  assert.equal(mapNote({ ...v, streets: "kept" }, true), "dots_streets");
+  assert.equal(mapNote({ ...v, streets: "kept" }, false), "dots");
+  assert.equal(mapNote({ ...v, streets: "zoom" }, false), "dots_streets");
+  assert.equal(mapNote({ ...v, counted: "failed" }, true), "closer");
+  assert.equal(mapNote({ ...v, mine: true, active: 2, counted: "zoom" }, true), "closer");
+  assert.equal(mapNote({ ...v, mine: true, counted: "zoom", streets: "zoom" }, true), "dots_streets");
 });
 
 test("what is left to survey, the pressed count, the hidden ones, the operator's examples", () => {

@@ -1,7 +1,8 @@
 // The filters' panel (C-Filtres) read from the filters' state (filters.ts FilterView): pure, no
 // DOM (tests/go-filtres.test.ts). The board's chips restrict when pressed (none pressed in a
 // group: every camera), where the state keeps the classes shown (every one: no restriction):
-// the translation is here, both ways.
+// the translation is here, both ways. A number the state does not give (null) is not drawn; a
+// choice counted at 0 is out of reach, whatever its group: pressed, it would empty the map.
 import type { FilterView } from "../../filters.ts";
 import { KIND_ORDER } from "../commune/model.ts";
 
@@ -19,17 +20,25 @@ export const REMAIN = ["fresh_never", "maybe_gone", "direction_unknown", "height
 
 const allOn = (list: readonly { on: boolean }[]) => list.every((x) => x.on);
 
-export type Chip = { id: string; n: number | null; on: boolean };
+/** `off`: none in view, and not pressed: out of reach until the map moves. */
+export type Chip = { id: string; n: number | null; on: boolean; off: boolean };
+const chip = (id: string, n: number | null, on: boolean): Chip => ({
+  id,
+  n,
+  on,
+  off: n === 0 && !on,
+});
 
 export function whoChips(v: FilterView): Chip[] {
   const every = allOn(v.ops);
   const on = new Set(v.ops.filter((o) => o.on).map((o) => o.op));
   const n = new Map(v.ops.map((o) => [o.op, o.n]));
-  return WHO.map((w) => ({
-    id: w.id,
-    n: w.ops.reduce((a, op) => a + (n.get(op) ?? 0), 0),
-    on: !every && w.ops.every((op) => on.has(op)),
-  }));
+  const sum = (ops: readonly string[]) =>
+    ops.reduce<number | null>((a, op) => {
+      const c = n.get(op) ?? null;
+      return a === null || c === null ? null : a + c;
+    }, 0);
+  return WHO.map((w) => chip(w.id, sum(w.ops), !every && w.ops.every((op) => on.has(op))));
 }
 
 /** The operators' classes kept once chip `id` is pressed or released (empty: every one). */
@@ -44,17 +53,14 @@ export function toggledOps(v: FilterView, id: WhoId): string[] {
   return WHO.filter((w) => pressed.has(w.id)).flatMap((w) => [...w.ops]);
 }
 
-export type Tile = { kind: string; n: number | null; on: boolean; zero: boolean };
-
 /** « Quelle forme ? »: the boards' seven shapes in their order (the doorbell, which no board
- * draws, is never a tile); counted from the street level only. */
-export function kindTiles(v: FilterView): Tile[] {
+ * draws, is never a tile). */
+export function kindTiles(v: FilterView): Chip[] {
   const every = allOn(v.kinds);
   const by = new Map(v.kinds.map((k) => [k.kind as string, k]));
-  return KIND_ORDER.map((kind) => {
-    const n = v.street ? (by.get(kind)?.n ?? 0) : null;
-    return { kind, n, on: !every && (by.get(kind)?.on ?? false), zero: n === 0 };
-  });
+  return KIND_ORDER.map((kind) =>
+    chip(kind, by.get(kind)?.n ?? null, !every && (by.get(kind)?.on ?? false)),
+  );
 }
 
 /** The shapes kept once `kind` is pressed or released (empty: every one). */
@@ -62,7 +68,7 @@ export function toggledKinds(v: FilterView, kind: string): string[] {
   const pressed = new Set(
     kindTiles(v)
       .filter((k) => k.on)
-      .map((k) => k.kind),
+      .map((k) => k.id),
   );
   if (pressed.has(kind)) pressed.delete(kind);
   else pressed.add(kind);
@@ -71,7 +77,7 @@ export function toggledKinds(v: FilterView, kind: string): string[] {
 
 export function remainChips(v: FilterView): Chip[] {
   const by = new Map(v.adv.map((r) => [r.id, r]));
-  return REMAIN.map((id) => ({ id, n: by.get(id)?.n ?? null, on: by.get(id)?.on ?? false }));
+  return REMAIN.map((id) => chip(id, by.get(id)?.n ?? null, by.get(id)?.on ?? false));
 }
 
 /** The bar's « filtres · n »: every choice pressed, an old link's undrawn rows included. */
@@ -85,8 +91,20 @@ export function pressedCount(v: FilterView): number {
   );
 }
 
-/** The cameras in view the filters hide. */
-export const hiddenCount = (v: FilterView): number => Math.max(0, v.total - v.shown);
+/** The cameras in view the filters hide; null: not counted. */
+export const hiddenCount = (v: FilterView): number | null =>
+  v.total === null || v.shown === null ? null : v.total - v.shown;
+
+/** What the map does with the choices, in a word (`go.filtres.note.…`), null when it needs none:
+ * - `areas`: the areas' colours are the public cameras' alone;
+ * - `dots`, `dots_streets`: a dot per camera kept; the streets they film further in;
+ * - `closer`: further in only (« mes caméras » with another choice, or the tables did not come). */
+export function mapNote(v: FilterView, areasDrawn: boolean): string | null {
+  if (!v.active || v.street || v.shown === 0) return null;
+  if (v.areas) return areasDrawn ? "areas" : null;
+  if (v.counted === "failed" || (v.mine && v.active > 1)) return "closer";
+  return v.streets === "kept" && !areasDrawn ? "dots" : "dots_streets";
+}
 
 /** The operator field's examples: the build's first two names (named ones first, then by
  * frequency: pipeline camerafilters.py). */

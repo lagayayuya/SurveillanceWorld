@@ -2,6 +2,7 @@
    (.go-filtres in the shell's panel body, .go-filtres-foot in its foot), colours as tokens.
    The kit carries .o3b.pri, .o3in, .o3in::before; the shell the panel, its breadcrumb and ✕. */
 :where(.go) .go-filtres {
+  container: go-filtres / inline-size;
   padding: 0 24px;
 }
 :where(.go) .go-filtres h2.t3 {
@@ -13,8 +14,9 @@
 }
 :where(.go) .go-filtres .o3c {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 4px 10px;
   margin: 8px 0 0;
   padding: 0 0 10px;
   border-bottom: 1px solid var(--line);
@@ -27,12 +29,43 @@
   font: 400 var(--size-label) / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--text-2);
 }
 :where(.go) .go-filtres .o3c a {
   margin-left: auto;
   font-size: 12px;
   color: var(--action);
+}
+/* The bar's button while the panel is open (the board's .ib.on3). */
+/* The panel's own action (« voir les n caméras ») is the only full button: the board has no
+   « + ajouter » beside it. */
+#go.go-shell[data-route="filtres"] .madd > #fab-add {
+  display: none;
+}
+#go.go-shell[data-route="filtres"] #fab-filters {
+  background: var(--action);
+  color: var(--on-action);
+}
+#go.go-shell[data-route="filtres"] #fab-filters svg {
+  stroke: var(--on-action);
+}
+/* What the map shows of the choices; an operator nobody has. */
+:where(.go) .go-filtres .nt9 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+:where(.go) .go-filtres > .nt9 {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .go-filtres .nt9:not(:empty) {
+  margin-top: 8px;
+}
+:where(.go) .go-filtres > .nt9 {
+  margin-top: 0;
 }
 :where(.go) .go-filtres .o3s {
   padding: 10px 0;
@@ -101,7 +134,7 @@
   align-items: center;
   gap: 4px;
   min-height: 72px;
-  padding: 8px 2px 6px;
+  padding: 4px 2px 6px;
   background: var(--field);
   border: 1px solid var(--action);
   color: var(--action);
@@ -121,9 +154,10 @@
   height: 100%;
 }
 :where(.go) .go-filtres .o3fm button b {
-  position: absolute;
-  top: 4px;
-  right: 5px;
+  /* A line of its own: over the shape, « 24 388 » hid it (the board's are at most 3 figures). */
+  align-self: flex-end;
+  min-height: 15px;
+  margin-right: 3px;
   font: 400 var(--size-label) / 1 var(--font-display);
   color: var(--text-2);
 }
@@ -236,6 +270,14 @@
 }
 :where(.go) .go-filtres-foot .o3b.w {
   flex: 1;
+}
+
+/* --- a narrower panel (a tablet held upright): the longest shape, « panoramique », needs 58 px,
+   seven to a row leave it 44 ------------------------------------------------------------------ */
+@container go-filtres (max-width: 440px) {
+  :where(.go) .go-filtres .o3fm {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 /* --- a phone: full screen under the bar, 16 px margins, the shapes three a row ------------ */

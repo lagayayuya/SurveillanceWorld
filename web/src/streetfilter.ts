@@ -6,21 +6,11 @@
 // used. Portions are marked with feature-state `sel`; only changed states are written:
 // every write repaints, and this runs on each idle.
 import type { Map as MlMap } from "maplibre-gl";
+import { type CameraProps, type CameraTable, cameraTable, propsOf } from "./cameratable";
 
 // The street level (pipeline tiles.PORTIONS_MIN): portions list their cameras from there.
 export const STREET_FILTER_MIN = 15;
 
-type CameraTable = {
-  ops: string[];
-  kinds: string[];
-  o: number[];
-  k: number[];
-  fl: number[];
-  op: number[];
-};
-/** A camera as the filters see it (the same keys as on camera features; `n` its compact
- * number, the table's index). */
-export type CameraProps = { o: string; k: string; fl: number; op?: number; n?: number };
 export type Predicate = (p: CameraProps) => boolean;
 
 export class StreetFilter {
@@ -37,7 +27,6 @@ export class StreetFilter {
 
   constructor(
     private map: MlMap,
-    private base: string,
     private onLoaded: () => void,
   ) {
     // Mark the portions of each streets tile as it arrives, not only when the map is idle:
@@ -92,25 +81,22 @@ export class StreetFilter {
     }
     const t = this.table;
     const pass = new Uint8Array(t.o.length);
-    for (let i = 0; i < pass.length; i++) {
-      const p: CameraProps = { o: t.ops[t.o[i]], k: t.kinds[t.k[i]], fl: t.fl[i], n: i };
-      if (t.op[i] >= 0) p.op = t.op[i];
-      pass[i] = test(p) ? 1 : 0;
-    }
+    for (let i = 0; i < pass.length; i++) pass[i] = test(propsOf(t, i)) ? 1 : 0;
     this.pass = pass;
     this.refresh();
   }
 
+  /** Not come: asked again at the next change of filter or the next idle (refresh). */
   private load(): void {
     if (this.loading) return;
     this.loading = true;
-    fetch(`${this.base}/tiles/cameras.json`)
-      .then((r) => r.json())
-      .then((t: CameraTable) => {
+    cameraTable()
+      .then((t) => {
         this.table = t;
         this.set(this.test, this.est);
         this.onLoaded();
       })
+      .catch(() => {})
       .finally(() => {
         this.loading = false;
       });

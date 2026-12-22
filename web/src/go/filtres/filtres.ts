@@ -1,22 +1,27 @@
 // The filters (C-Filtres): the panel of `?filtres` (the shell's panel host: 500 px at the right,
 // the phone's sheet at full height), « N caméras à l'écran » and « tout réafficher · n
-// cachées », qui filme ?, quelle forme ?, que reste-t-il à relever ?, quel exploitant ?,
-// « seulement mes caméras »; in the foot « tout effacer » and « voir les N caméras » (back to
-// the map). The state and the map's filtering are filters.ts's (FilterPanel, one per map,
+// cachées », what the map shows of the choices at this zoom, qui filme ?, quelle forme ?, que
+// reste-t-il à relever ?, quel exploitant ?, « seulement mes caméras »; in the foot « tout
+// effacer » and « voir les N caméras » (back to the map). The state and the map's filtering are filters.ts's (FilterPanel, one per map,
 // reached by the map: filtersOf); the panel is one of its skins, drawn again at each render
-// (the map's idle and zoom). The links' `?est`, `?f`, `?op` keep their meaning.
-import type { FilterPanel, FilterView } from "../../filters.ts";
+// (the map's idle and zoom). The address keeps them (`?qui`, `?forme`, `?f`,
+// `?op`, `?est`).
+import type { FilterPanel, FilterView, MyCamera } from "../../filters.ts";
 import { filtersOf } from "../../filters.ts";
+import { communesDrawn } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { mount as mountDc, View } from "../dc.ts";
+import { int } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
+import { dropOutline } from "./behind.ts";
 import "./filtres.css";
 import template from "./filtres.html?raw";
 import {
   hiddenCount,
   kindTiles,
+  mapNote,
   operatorExamples,
   remainChips,
   toggledKinds,
@@ -27,8 +32,11 @@ import {
 
 type Props = { ctx: Ctx; panel: FilterPanel };
 type State = { v: FilterView | null; signed: boolean };
+type Mine = { camera: string | null; lng?: number | null; lat?: number | null };
 
-const count = (n: number | null): string | null => (n === null ? null : String(n));
+const count = (n: number | null): string | null => (n === null ? null : int(n));
+/** A choice's look: pressed, or none in view (out of reach). */
+const look = (c: { on: boolean; off: boolean }) => (c.on ? "on" : c.off ? "z" : "");
 
 class FiltersView extends View<Props, State> {
   renderVals() {
@@ -42,34 +50,42 @@ class FiltersView extends View<Props, State> {
       ? whoChips(v).map((c) => ({
           ...c,
           n: count(c.n),
-          cls: c.on ? "on" : "",
+          cls: look(c),
           label: t(`go.filtres.who.${c.id}`),
-          pick: () => panel.setOps(toggledOps(v, c.id as WhoId)),
+          pick: () => c.off || panel.setOps(toggledOps(v, c.id as WhoId)),
         }))
       : [];
     const tiles = v ? kindTiles(v) : [];
     const kinds = tiles.map((k) => ({
       ...k,
       n: count(k.n),
-      cls: [k.on ? "on" : "", k.zero ? "z" : ""].join(" ").trim(),
-      label: t(`go.commune.kind.${k.kind}`),
-      pick: () => v && panel.setKinds(toggledKinds(v, k.kind)),
+      cls: look(k),
+      // « panora-mique » may break: seven to a row leave a word 57 px.
+      label: k.id === "panorama" ? t("go.filtres.kind.panorama") : t(`go.commune.kind.${k.id}`),
+      pick: () => v && !k.off && panel.setKinds(toggledKinds(v, k.id)),
     }));
     const remain = v
       ? remainChips(v).map((c) => ({
           ...c,
           n: count(c.n),
-          cls: c.on ? "on" : "",
+          cls: look(c),
           label: t(`go.filtres.remain.${c.id}`),
-          pick: () => panel.toggleAdv(c.id, !c.on),
+          pick: () => c.off || panel.toggleAdv(c.id, !c.on),
         }))
       : [];
     const hidden = v ? hiddenCount(v) : 0;
     const examples = v ? operatorExamples(v) : "";
+    const note = v ? mapNote(v, communesDrawn()) : null;
+    const shown = v?.shown ?? null;
     return {
       t: {
         title: t("go.filtres.title"),
-        onScreen: t("go.filtres.on_screen"),
+        onScreen:
+          !v || v.counted === "ok" || v.counted === "wait"
+            ? t("go.filtres.on_screen", { n: shown ?? 2 })
+            : t(`go.filtres.uncounted.${v.counted}`),
+        retry: t("go.filtres.retry"),
+        unknown: t("go.filtres.operator_unknown"),
         who: t("go.filtres.who"),
         kind: t("go.filtres.kind"),
         clear: t("go.filtres.clear"),
@@ -82,8 +98,17 @@ class FiltersView extends View<Props, State> {
         mine: t("go.filtres.mine"),
         signin: t("go.filtres.signin"),
       },
-      shown: v ? String(v.shown) : "",
-      hidden: v?.active && hidden ? t("go.filtres.reshow", { n: hidden }) : null,
+      shown: count(shown) ?? (!v || v.counted === "wait" ? "…" : null),
+      waiting: shown === null && (!v || v.counted === "wait"),
+      failed: v?.counted === "failed",
+      retry: pick(() => panel.retry()),
+      hidden: !v?.active
+        ? null
+        : hidden
+          ? t("go.filtres.reshow", { n: hidden })
+          : t("go.filtres.reshow_all"),
+      note: note && t(`go.filtres.note.${note}`),
+      operatorUnknown: v?.operatorUnknown ?? false,
       reset: pick(() => panel.reset()),
       who,
       kinds,
@@ -112,12 +137,16 @@ class FiltersView extends View<Props, State> {
       return;
     }
     try {
-      const r = await ctx.call<{ contributions: { camera: string | null }[] }>(
-        "GET",
-        "/api/me/contributions",
-      );
-      const ids = [...new Set(r.contributions.flatMap((c) => (c.camera ? [c.camera] : [])))];
-      panel.setMine(ids);
+      const r = await ctx.call<{ contributions: Mine[] }>("GET", "/api/me/contributions");
+      // The latest contribution first (the API's order): its place is the camera's.
+      const mine = new Map<string, MyCamera>();
+      for (const c of r.contributions)
+        if (c.camera && !mine.has(c.camera))
+          mine.set(c.camera, {
+            id: c.camera,
+            at: typeof c.lng === "number" && typeof c.lat === "number" ? [c.lng, c.lat] : null,
+          });
+      panel.setMine([...mine.values()]);
     } catch {
       // Unread (signed out meanwhile, offline): every camera, the box released.
       panel.setMine(null);
@@ -139,7 +168,8 @@ function drawStickers(root: Element): void {
   }
 }
 
-/** The foot: « tout effacer », « voir les N caméras ». */
+/** The foot: « tout effacer », « voir les N caméras » (« voir la carte » when there is none to
+ * see, or no number to give). */
 function drawFoot(foot: HTMLElement, panel: FilterPanel, ctx: Ctx): (v: FilterView) => void {
   const clear = document.createElement("a");
   clear.className = "o3b";
@@ -164,7 +194,7 @@ function drawFoot(foot: HTMLElement, panel: FilterPanel, ctx: Ctx): (v: FilterVi
   foot.replaceChildren(box);
   foot.hidden = false;
   return (v) => {
-    const text = t("go.filtres.see", { n: v.shown });
+    const text = v.shown ? t("go.filtres.see", { n: v.shown }) : t("go.filtres.see_map");
     if (see.textContent !== text) see.textContent = text;
   };
 }
@@ -198,6 +228,7 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
     if (!signed() && m.view.state.v?.mine) panel.setMine(null);
   });
   const offSkin = panel.addSkin({
+    counts: true,
     render: (v) => {
       mineOn = v.mine;
       m.view.setState({ v });
@@ -208,6 +239,7 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
     unmount() {
       offSkin();
       offSession();
+      dropOutline();
       m.unmount();
     },
   };

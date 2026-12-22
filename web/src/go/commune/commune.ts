@@ -11,7 +11,8 @@ import { SITE_INDEX } from "../../index-flag.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
-import { streetLevels } from "../filtres/legende.ts";
+import { leaveOutline } from "../filtres/behind.ts";
+import { legendUnderFilters, streetLevels } from "../filtres/legende.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
@@ -736,6 +737,12 @@ const legends = new WeakMap<AreaView, { body: HTMLElement; m: ReturnType<typeof 
 function legendFor(view: AreaView): void {
   const { ctx } = view.props;
   const history = view.state.tab === "history";
+  if (!history && legendUnderFilters(ctx.map, () => ctx.legend(""))) {
+    legends.get(view)?.m.unmount();
+    legends.delete(view);
+    showMarks(ctx.map, []);
+    return;
+  }
   const body = ctx.legend(
     t(history ? "go.commune.legend.history_title" : "go.commune.legend.title"),
   );
@@ -848,7 +855,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (gone) return;
     const units = unitsOf(idx, code);
     framed = boundsOf(idx, code);
-    offs.push(outline(ctx.map, units, dep));
+    const off = outline(ctx.map, units, dep);
+    offs.push(() => leaveOutline(off));
     if (framed) offs.push(framing(ctx.map, framed, ctx.freePadding));
     const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
     offs.push(() => window.clearTimeout(late));

@@ -66,6 +66,14 @@ export function readParam(name: string): string | null {
   return new URLSearchParams(here().search).get(name);
 }
 
+/** A query as the map's links write it: a name without its « = » when it has no value, commas as
+ * they are. */
+export const plain = (q: URLSearchParams): string =>
+  q
+    .toString()
+    .replace(/=(?=&|$)/g, "")
+    .replace(/%2C/gi, ",");
+
 /** Set (or remove, with null) query parameters, keeping the hash and without a reload. */
 export function writeParams(params: Record<string, string | null>): void {
   const q = new URLSearchParams(here().search);
@@ -73,7 +81,8 @@ export function writeParams(params: Record<string, string | null>): void {
     if (v === null || v === "") q.delete(k);
     else q.set(k, v);
   }
-  const search = q.toString();
+  // As the router writes it: « ?filtres », « qui=pro,pri ».
+  const search = plain(q);
   if (aside) {
     aside.search = search;
     return;

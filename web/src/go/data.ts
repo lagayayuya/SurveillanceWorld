@@ -1,6 +1,7 @@
 // Surveillance Go's static files, served beside the map: the game tables
 // (/data/jeu/tables.json), a département's panels (/data/jeu/places/<dép>.json) and its communes'
-// outlines (/data/jeu/places/<dép>-outlines.json), made by `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
+// outlines (/data/jeu/places/<dép>-outlines.json), where each camera stands
+// (/data/jeu/places/positions.json), made by `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
 // d/<code>.png), made offline by `lacarte-blasons build` and possibly absent. Each file is asked
 // once per page, with the served build's id (?v=), and kept; a missing or unreadable file is null
 // (« non lu » for the views), never an error. A read that failed (no network, a server's error) is
@@ -8,6 +9,7 @@
 // arms until the page was loaded again (2026-12-22). No side effect on import: the build id is
 // asked on the first read (tiles/meta.json, or the getter given to goData).
 import { parentCommune } from "../arrondissements.ts";
+import type { PositionsFile } from "../cameratable.ts";
 import type { Outlines } from "./compte/outlines.ts";
 import type { Tables } from "./game/rarity.ts";
 
@@ -96,6 +98,8 @@ export type GoData = {
   place(dep: string): Promise<PlacesFile | null>;
   /** The communes' outlines of a département and those that touch it (the account's plan). */
   outlines(dep: string): Promise<Outlines | null>;
+  /** Where each camera stands, for the filters (cameratable.ts). */
+  positions(): Promise<PositionsFile | null>;
   /** The coat of arms' image address for a commune (5 characters; an arrondissement is its
    * city's) or a département, or null when it has none (or the index cannot be read). */
   blason(code: string): Promise<string | null>;
@@ -170,6 +174,7 @@ export function goData(opts: GoDataOptions = {}): GoData {
     tables: () => read<GoTables>("jeu/tables.json"),
     place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`),
     outlines: (dep) => read<Outlines>(`jeu/places/${encodeURIComponent(dep)}-outlines.json`),
+    positions: () => read<PositionsFile>("jeu/places/positions.json"),
     blason: async (code) => {
       const i = await blasons();
       if (!i) return null;
@@ -194,5 +199,6 @@ const reader = (): GoData => {
 export const tables = (): Promise<GoTables | null> => reader().tables();
 export const place = (dep: string): Promise<PlacesFile | null> => reader().place(dep);
 export const outlines = (dep: string): Promise<Outlines | null> => reader().outlines(dep);
+export const positions = (): Promise<PositionsFile | null> => reader().positions();
 export const blason = (code: string): Promise<string | null> => reader().blason(code);
 export const credits = (): Promise<BlasonCredits | null> => reader().credits();

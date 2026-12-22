@@ -19,6 +19,12 @@
   font-size: 13px;
   color: var(--text-caption);
 }
+/* A camera a filter keeps, as the map's dot (go/filtres/points.ts). */
+:where(.go) .go-area-legend .dt9 {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
 /* The area under the mouse takes the line's place, the box's height kept. */
 :where(.go) .go-area-legend .nt {
   display: grid;

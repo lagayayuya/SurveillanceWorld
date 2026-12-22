@@ -1342,18 +1342,111 @@ try {
     JSON.stringify(water),
   );
 
-  // Below the street level the panel counts the cameras of the communes in view (no more
-  // hexagons): at z10 where they are drawn, at z13 from the invisible counting layer.
-  for (const zoom of [10, 13]) {
-    await settle(page, { center: STREET, zoom });
-    await idle(page);
-    await openPanel(page);
-    const shown = page.locator("[data-go='filters.count'] b");
-    const n = Number((await shown.innerText()).replace(/[^0-9]/g, ""));
-    const hex = await page.evaluate(() =>
-      window.__map.getStyle().layers.some((l) => l.source === "cells"),
+  // The panel's numbers, at every zoom, are the cameras of the free part of the map counted one
+  // by one: counted again here from the build's own files (tiles/cameras.json, places/
+  // positions.json), without a filter, with one, with two, with an operator. The whole region
+  // without a filter is the build's own number (tables.json). At z16 the page counts the tiles'
+  // cameras, not these files: the two ways agree.
+  {
+    const wrong = [];
+    let whole = null;
+    for (const [q, spec] of [
+      ["", {}],
+      ["qui=pub", { ops: ["pub"] }],
+      ["qui=pro,pri&forme=dome", { ops: ["pro", "pri"], kinds: ["dome"] }],
+      ["f=direction_unknown", { flag: "direction_unknown" }],
+      ["op=courbevoie", { operator: "courbevoie" }],
+      ["op=zzzz", { operator: "zzzz" }],
+    ])
+      for (const zoom of [8, 10.5, 13, 14.6, 16]) {
+        await page.goto(`${APP}?filtres${q && `&${q}`}#${zoom}/${STREET[1]}/${STREET[0]}`);
+        await page.reload();
+        await page.waitForFunction(() => window.__map?.loaded());
+        await idle(page);
+        await page
+          .waitForFunction(
+            () =>
+              /\d/.test(document.querySelector("[data-go='filters.count'] b")?.textContent ?? ""),
+            null,
+            { timeout: 15000 },
+          )
+          .catch(() => {});
+        const r = await page.evaluate(async (spec) => {
+          const read = (u) => fetch(u).then((x) => x.json());
+          const [t, at, meta, tables] = await Promise.all([
+            read("/tiles/cameras.json"),
+            read("/data/jeu/places/positions.json"),
+            read("/tiles/meta.json"),
+            read("/data/jeu/tables.json"),
+          ]);
+          const m = window.__map;
+          const off = new Set([...at.skip, ...at.gone]);
+          const right = document.querySelector(".go-panel").getBoundingClientRect().left;
+          let [x, y, total, kept] = [0, 0, 0, 0];
+          for (let n = 0; n < t.o.length; n++) {
+            x += at.x[n];
+            y += at.y[n];
+            if (off.has(n)) continue;
+            const p = m.project([x / at.scale, y / at.scale]);
+            if (p.x < 0 || p.x > right || p.y < 0 || p.y > m.getContainer().clientHeight) continue;
+            total++;
+            const flag = (name) => Math.floor(t.fl[n] / 2 ** meta.flag_bits[name]) % 2 === 1;
+            if (spec.ops && !spec.ops.includes(t.ops[t.o[n]])) continue;
+            if (spec.kinds && !spec.kinds.includes(t.kinds[t.k[n]])) continue;
+            if (spec.flag && !flag(spec.flag)) continue;
+            const name = t.op[n] < 0 ? "" : meta.operators[t.op[n]].toLowerCase();
+            if (spec.operator && !name.includes(spec.operator)) continue;
+            kept++;
+          }
+          const text = (h) => document.querySelector(`[data-go='${h}']`)?.textContent ?? "";
+          const digits = (s) => (/\d/.test(s) ? Number(s.replace(/\D/g, "")) : null);
+          return {
+            build: tables.cameras,
+            total,
+            kept,
+            shown: digits(text("filters.count").split("à l’écran")[0]),
+            hidden: digits(text("filters.reshow")) ?? 0,
+            see: digits(text("filters.see")),
+            seeText: text("filters.see"),
+            unknown: text("filters.operator-unknown"),
+            dots: m.getLayer("kept-cameras")
+              ? new Set(
+                  m
+                    .queryRenderedFeatures(
+                      [
+                        [0, 0],
+                        [right, m.getContainer().clientHeight],
+                      ],
+                      {
+                        layers: ["kept-cameras"],
+                      },
+                    )
+                    .map((f) => f.layer.id),
+                ).size > 0
+              : false,
+          };
+        }, spec);
+        if (!q && zoom === 8) whole = r;
+        // A camera on the very edge of the view: the files' positions are rounded (1.4 m).
+        const near = (a, b) => a === b || (zoom === 16 && a !== null && Math.abs(a - b) <= 1);
+        const right =
+          near(r.shown, r.kept) &&
+          near(r.hidden, q ? r.total - r.kept : 0) &&
+          (r.kept > 1 ? near(r.see, r.kept) : /la carte|la caméra/.test(r.seeText)) &&
+          r.dots === (zoom < 15 && r.kept > 0 && q !== "" && !(q === "qui=pub" && zoom < 11.5)) &&
+          (r.unknown !== "") === (spec.operator === "zzzz");
+        if (!right) wrong.push({ q, zoom, ...r });
+      }
+    check(
+      "the filters' numbers are the cameras in view, counted one by one, at every zoom; a dot for each below the street level",
+      wrong.length === 0,
+      JSON.stringify(wrong.slice(0, 4)),
     );
-    check(`z${zoom}: camera count from the communes (≈ ${n}), no hexagon layer`, n > 0 && !hex);
+    check(
+      "the whole region, unfiltered: the build's own number",
+      whole?.shown === whole?.build,
+      JSON.stringify(whole),
+    );
   }
 
   // Streets under every simple filter (and two combined), at each half zoom from 12 to 16,
@@ -1363,7 +1456,7 @@ try {
   // sampled frame by frame: the kept streets vanished there on an iPhone while zooming
   // (unmarked portions hidden until the map was idle).
   {
-    const OPS = ["pub", "pro", "pri", "unk"];
+    const OPS = ["pub", "pro", "pri", "unk"]; // the address's codes, one at a time
     const KINDS = ["dome", "multidome", "fixed", "ptz", "panorama", "alpr", "doorbell", "unknown"];
     const ROWS = [
       "fresh_lt1",
@@ -1390,22 +1483,6 @@ try {
       { name: "who=pub + direction_unknown", op: "pub", row: "direction_unknown" },
       { name: "type=dome + fresh_never", kind: "dome", row: "fresh_never" },
     ];
-    // Press `keep`'s choice in « qui filme ? » or « quelle forme ? »; returns the codes it
-    // keeps. C-Filtres' « privées » keeps the professional and the private operators
-    // together; a shape the panel has no tile for (the doorbell) keeps every shape, unpressed.
-    const WHO = { pub: "pub", pro: "priv", pri: "priv", unk: "unk" };
-    const only = async (codes, keep, prefix) => {
-      await openPanel(page);
-      const b = page.locator(
-        prefix === "op"
-          ? `[data-go='filters.who'][data-id='${WHO[keep]}']`
-          : `[data-go='filters.kind'][data-id='${keep}']`,
-      );
-      if (!(await b.count())) return codes;
-      if ((await b.getAttribute("aria-pressed")) !== "true") await b.click();
-      if (prefix !== "op") return [keep];
-      return WHO[keep] === "priv" ? ["pro", "pri"] : [keep];
-    };
     // In the page: portions of the chosen estimate rendered now, kept (by their bits when
     // merged, by their cameras otherwise) and drawn.
     const measure = (spec) =>
@@ -1432,7 +1509,11 @@ try {
           const b = meta.segment_bits[name];
           return b !== undefined && Math.floor(fb / 2 ** b) % 2 === 1;
         };
+        // Below the street level a portion's bits answer for one choice only: with two, a
+        // camera may answer the first and another the second, none is drawn (filters.ts).
+        const one = [spec.ops, spec.kinds, spec.row].filter(Boolean).length === 1;
         const mergedOk = (fb) =>
+          one &&
           (!spec.ops || spec.ops.some((o) => bit(fb, `op:${o}`))) &&
           (!spec.kinds || spec.kinds.some((k) => bit(fb, `kind:${k}`))) &&
           (!spec.row ||
@@ -1463,25 +1544,26 @@ try {
     // Every filter in Standard; in Prudent "publique" and a combination (CI time).
     for (const est of ["", "prudent"]) {
       const bad = [];
-      const widened = new Set(); // a filter that keeps categories without a row
       let tested = 0;
       for (const spec of est ? [specs[0], specs.at(-2)] : specs) {
-        const f = spec.row ? `f=${spec.row}` : "";
-        const q = [est && "est=prudent", f].filter(Boolean).join("&");
+        const q = [
+          est && "est=prudent",
+          spec.op && `qui=${spec.op}`,
+          spec.kind && `forme=${spec.kind}`,
+          spec.row && `f=${spec.row}`,
+        ]
+          .filter(Boolean)
+          .join("&");
         // A fresh page each time: goto alone keeps the document when only the hash changes.
-        await page.goto(`${APP}${q ? `?${q}` : ""}#15/${STREET[1]}/${STREET[0]}`);
+        await page.goto(`${APP}?${q}#15/${STREET[1]}/${STREET[0]}`);
         await page.reload();
         await page.waitForFunction(() => window.__map?.loaded());
         await idle(page);
-        // What the panel now keeps: the spec's category and those without a row.
-        const kept = { ...spec };
-        if (spec.op) kept.ops = await only(OPS, spec.op, "op");
-        if (spec.kind) kept.kinds = await only(KINDS, spec.kind, "kind");
-        // A shape the panel has no tile for (the doorbell): nothing pressed, nothing filtered,
-        // no street marked: nothing to measure.
-        if ((spec.op && kept.ops === OPS) || (spec.kind && kept.kinds === KINDS)) continue;
-        for (const left of [kept.ops, kept.kinds])
-          if (left?.length > 1) widened.add(`${spec.name}: ${left.join("+")}`);
+        const kept = {
+          ...spec,
+          ops: spec.op ? [spec.op] : undefined,
+          kinds: spec.kind ? [spec.kind] : undefined,
+        };
         await page
           .waitForFunction(
             () =>
@@ -1507,16 +1589,18 @@ try {
       check(
         `${est || "standard"}: filters draw the streets they keep at z12-16, none they exclude`,
         bad.length === 0 && tested >= (est ? 8 : 60),
-        JSON.stringify({ tested, bad: bad.slice(0, 6), widened: [...widened] }),
+        JSON.stringify({ tested, bad: bad.slice(0, 6) }),
       );
       // Across z15 while zooming (the merged portions end at z14, lot P): some kept street
       // drawn at every frame.
       const spec = specs[0];
-      await page.goto(`${APP}${est ? "?est=prudent" : ""}#15/${STREET[1]}/${STREET[0]}`);
+      await page.goto(
+        `${APP}?qui=${spec.op}${est ? "&est=prudent" : ""}#15/${STREET[1]}/${STREET[0]}`,
+      );
       await page.reload();
       await page.waitForFunction(() => window.__map?.loaded());
       await idle(page);
-      const kept = { ...spec, ops: await only(OPS, spec.op, "op") };
+      const kept = { ...spec, ops: [spec.op] };
       await settle(page, { center: STREET, zoom: 14.2 });
       await idle(page);
       // Streets tiles answer 600 ms late, as on a phone: the z14 tiles stay drawn past z15

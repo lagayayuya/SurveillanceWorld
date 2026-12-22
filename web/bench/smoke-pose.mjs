@@ -11,6 +11,8 @@
 //   the credit on one line with OpenStreetMap read, the rest behind its « i »; the legend on an
 //   opaque ground, folded into a button where it has no room (a phone, a tablet with its panel),
 //   which leaves half the screen to the map and « + ajouter » uncovered;
+//   the filters' shapes: a whole country's number, the drawing and the longest name each in its
+//   place inside its box, on a wide panel, a tablet's and a phone;
 //   an open area whole, in the middle of the part of the map left free, as close as its size
 //   allows, its outline over the colours at every zoom, and kept when another area opened before
 //   it is only then taken down.
@@ -821,6 +823,44 @@ try {
       "the tab's icons are see-through at their corners",
       corners.length >= 4 && corners.every((a) => a === 0),
       corners.join(" "),
+    );
+    await context.close();
+  }
+
+  // --- the filters' shapes ---------------------------------------------------------------------
+  for (const width of device === "wide" ? [1440, 900, 768] : [390, 320]) {
+    const { context, page } = await visit(`?filtres&mode=clair`, "clair");
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForSelector(`${hook("filters.kind")} svg`);
+    const out = await page.evaluate(() => {
+      const bad = [];
+      for (const b of document.querySelectorAll("[data-go='filters.kind']")) {
+        const box = b.getBoundingClientRect();
+        // The extract counts tens; the country, tens of thousands.
+        const number = b.querySelector("b");
+        number.textContent = "24\u00a0388";
+        const range = document.createRange();
+        range.selectNodeContents(number);
+        const n = range.getBoundingClientRect();
+        const g = b.querySelector(".gs svg").getBoundingClientRect();
+        range.selectNode(b.lastChild);
+        const name = range.getBoundingClientRect();
+        const inside = [n, g, name].every(
+          (r) =>
+            r.left >= box.left - 0.5 &&
+            r.right <= box.right + 0.5 &&
+            r.top >= box.top - 0.5 &&
+            r.bottom <= box.bottom + 0.5,
+        );
+        const apart = n.bottom <= g.top + 1 && g.bottom <= name.top + 1;
+        if (!inside || !apart) bad.push([b.dataset.id, Math.round(box.width), inside, apart]);
+      }
+      return { n: document.querySelectorAll("[data-go='filters.kind']").length, bad };
+    });
+    check(
+      `${width} px: the filters' shapes, their number, drawing and name apart and inside their box`,
+      out.n >= 6 && out.bad.length === 0,
+      JSON.stringify(out),
     );
     await context.close();
   }

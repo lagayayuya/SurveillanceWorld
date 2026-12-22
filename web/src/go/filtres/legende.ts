@@ -1,11 +1,14 @@
 // The bare map's legend (the shell's legend box, while no screen draws its own): « rues
 // filmées », the six fixed classes of the communes' and départements' colours (G-Commune's
 // box without a chosen commune); from the streets' zoom, the streets' colours by what a camera
-// can do there (« identifie », « reconnaît », « détecte », the map's own colours). A skin of
+// can do there (« identifie », « reconnaît », « détecte », the map's own colours). Under a
+// filter those colours are gone: what is drawn instead (a dot per camera kept, the streets they
+// film in one colour, or « zoomez » when none can be said), over an open commune too. A skin of
 // the filters (filters.ts): drawn again at each render, the zoom deciding. A screen that takes
 // the box (a commune, a département) empties it; this one draws only in an empty box or its
 // own, and again once that screen is gone (main.ts, at each change of route).
-import type { FilterView, Skin } from "../../filters.ts";
+import type { Map as MlMap } from "maplibre-gl";
+import { type FilterView, filtersOf, type Skin } from "../../filters.ts";
 import { communesDrawn } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { AREA_FADE } from "../../layers.ts";
@@ -29,20 +32,35 @@ export function streetLevels(): { colour: string; label: string }[] {
   ];
 }
 
-type State = { streets: boolean; deps: boolean; mode: string };
+/** Under a filter: the dots of the cameras kept, their streets; `closer`: said from further in. */
+type Kept = { dots: boolean; streets: boolean; closer: boolean };
+type State = { streets: boolean; deps: boolean; mode: string; kept: Kept | null };
+
+/** What the map draws of the filters, null when it is its own colours (no filter, or
+ * « publiques » alone over the areas, whose classes stay). */
+export function keptLegend(v: FilterView | null, areasDrawn: boolean): Kept | null {
+  if (!v?.active || (v.areas && areasDrawn)) return null;
+  const streets = v.streets === "kept" && !areasDrawn;
+  return { dots: !v.street, streets, closer: !streets };
+}
 
 class LegendView extends View<Props, State> {
   renderVals() {
-    const streets = this.state.streets;
+    const { streets, kept } = this.state;
     return {
-      areas: !streets,
-      streets,
+      areas: !streets && !kept,
+      streets: streets && !kept,
+      kept,
+      dot: `background: ${palette().kept}`,
       hint: t(this.state.deps ? "go.legende.hint_dep" : "go.departement.legend_hint_communes"),
       hintCls: hovered() ? "off" : "",
       over: areaNote(hovered(), this.props.breaks, t),
       classes: classLabels(this.props.breaks, t),
       levels: streetLevels(),
       t: {
+        camera: t("go.filtres.legend.camera"),
+        street: t("go.filtres.legend.street"),
+        closer: t("go.filtres.legend.closer"),
         infoLabel: t("go.commune.legend.info_label"),
         info: t(this.state.deps ? "go.legende.info_dep" : "go.commune.legend.info"),
       },
@@ -55,6 +73,7 @@ export class MapLegend implements Skin {
     null;
   /** The départements' colours are the ones drawn (below the communes'). */
   private deps = false;
+  private view: FilterView | null = null;
 
   /** `body`: the box's body (the shell's); `show`: its title, the box shown. */
   constructor(
@@ -63,9 +82,15 @@ export class MapLegend implements Skin {
     private breaks: readonly number[],
   ) {
     onHover(() => this.drawn?.m.update());
+    bare = this;
+  }
+
+  get root(): Element | null {
+    return this.drawn?.root ?? null;
   }
 
   render(v: FilterView): void {
+    this.view = v;
     this.deps = v.zoom < AREA_FADE[0];
     this.draw();
   }
@@ -77,7 +102,10 @@ export class MapLegend implements Skin {
     const own = this.drawn?.root ?? null;
     if (body.childElementCount && (!own || body.firstElementChild !== own)) return;
     const streets = !communesDrawn();
-    this.show(t(this.deps && !streets ? "go.legende.title_dep" : "go.commune.legend.title"));
+    const kept = keptLegend(this.view, !streets);
+    const title = this.deps && !streets ? "go.legende.title_dep" : "go.commune.legend.title";
+    const filtered = kept ? "go.filtres.legend.title" : "go.filtres.legend.title_public";
+    this.show(t(this.view?.active ? filtered : title));
     if (!own?.isConnected) {
       this.drawn?.m.unmount();
       body.replaceChildren();
@@ -85,6 +113,17 @@ export class MapLegend implements Skin {
       this.drawn = { m, root: body.firstElementChild };
     }
     const mode = document.documentElement.dataset.mode ?? "";
-    this.drawn?.m.view.setState({ streets, deps: this.deps, mode });
+    this.drawn?.m.view.setState({ streets, deps: this.deps, mode, kept });
   }
+}
+
+let bare: MapLegend | null = null;
+/** Under a filter an open commune or département leaves the box, emptied, to the filter's legend
+ * (the map no longer has the colours it explains); true: taken. */
+export function legendUnderFilters(map: MlMap, box: () => HTMLElement): boolean {
+  if (!bare || !filtersOf(map)?.activeCount) return false;
+  const body = box();
+  if (body.firstElementChild !== bare.root) body.replaceChildren();
+  bare.draw();
+  return true;
 }

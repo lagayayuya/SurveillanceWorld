@@ -408,6 +408,7 @@ watch.install(map, (lost) => shell.lost(lost));
 watchHandover(map, () => watch.lacks("streets"));
 shell.onDismiss = () => void router.close();
 router.onChange((m) => {
+  panel.writeAddress();
   shell.update();
   if (m) shell.root.dataset.route = m.name;
   else {

@@ -2,9 +2,14 @@
 // (advanced.ts: freshness, what is missing, what a camera can do, the operator), « mes
 // caméras », and the reach estimate. It follows the zoom and counts what is on screen; its
 // drawing is a skin's (go/filtres/: the filters' panel ?filtres and the map's legend), told
-// at each render. « Public only » (who films reduced to the public cameras) recolours the
-// communes and départements from their precomputed public counts; below the street level the
-// other filters keep the streets by their filter bits, from it by the cameras' own marks.
+// at each render.
+//
+// What a filter shows, by zoom. From the street level (DETAIL_MIN): the tiles' cameras and the
+// streets they film, exactly. Below it: each camera kept is a dot (go/filtres/points.ts, from
+// cameratable.ts), the areas lose their colours, which count every camera — « publiques » alone
+// recolours them from their precomputed public shares instead; a street stays when its filter
+// bits answer exactly (one group of choices), else none is shown and the panel says to zoom.
+// The numbers are counted camera by camera, or not given (Counted).
 
 import type {
   ExpressionSpecification,
@@ -13,8 +18,11 @@ import type {
   Map as MlMap,
 } from "maplibre-gl";
 import { AdvancedFilters, type FilterMeta } from "./advanced";
+import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
-import { cameraPlace, isLive } from "./go/livelayers";
+import { drawKept, paintKept } from "./go/filtres/points";
+import { numericId } from "./go/live";
+import { cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -24,7 +32,7 @@ import {
   areaKey,
   areasEmpty,
   areasMapped,
-  COMMUNES_MIN,
+  CITY_FADE,
   DEFAULT_LEVEL,
   DETAIL_MIN,
   detailFilters,
@@ -69,7 +77,7 @@ export type Meta = FilterMeta &
     opening_estimate: number;
     /** Cameras of these kinds without a direction are drawn light (rules/direction.yaml). */
     unknown_direction: { kinds: string[] };
-    /** Farthest filled field (m): "Qui filme" widens the view by it. */
+    /** Farthest filled field (m). */
     max_range_m: number;
     /** Median wide field of view of PTZ cameras (catalogue), for their sheet. */
     ptz_hfov_p50: number;
@@ -114,13 +122,19 @@ export function withoutDirection(meta: Meta, p: Record<string, unknown>): boolea
   return Number(p.d ?? -1) < 0 && meta.unknown_direction.kinds.includes(String(p.k));
 }
 
+/** Are the cameras in view counted? `ok`; `wait` (the tables or the tiles are coming); `failed`
+ * (they did not come: retry()); `zoom`: « mes caméras » below the street level, whose cameras no
+ * table lists. A count that is not `ok` is not given. */
+export type Counted = "ok" | "wait" | "failed" | "zoom";
+/** The filmed streets shown: `all` (no filter), `kept` (those the kept cameras film), `zoom`
+ * (none: which they are is known from the street level only). */
+export type StreetsShown = "all" | "kept" | "zoom";
+
 type Counts = {
   byOp: Record<string, number>;
   byKind: Record<string, number>;
   byRow: Record<string, number>;
-  byOperator: number;
-  approx: boolean;
-  /** Cameras in view, and those the filters keep (punk counter). */
+  /** Cameras in view, and those the filters keep. */
   total: number;
   shown: number;
 };
@@ -130,27 +144,34 @@ export type PanelElements = { estimate: HTMLElement };
 /** What the filters' skins (go/filtres/) are given at each render: the counts in view and the
  * state of every filter. */
 export type FilterView = {
-  /** The map's zoom; from the street level (`street`) types and rows are counted. */
+  /** The map's zoom; `street`: the street level, whose tiles hold the cameras. */
   zoom: number;
   street: boolean;
-  /** Counts summed by commune (below the street level). */
-  approx: boolean;
+  counted: Counted;
+  streets: StreetsShown;
+  /** The areas keep their colours: no filter, or « publiques » alone (its own shares). */
+  areas: boolean;
   publicOnly: boolean;
-  ops: { op: string; n: number; on: boolean }[];
-  kinds: { kind: Kind; n: number; on: boolean }[];
+  ops: { op: string; n: number | null; on: boolean }[];
+  kinds: { kind: Kind; n: number | null; on: boolean }[];
   adv: { id: string; group: string; n: number | null; on: boolean }[];
   operatorQuery: string;
   operators: string[];
+  /** A name typed that no operator's holds. */
+  operatorUnknown: boolean;
   /** « Seulement mes caméras » on. */
   mine: boolean;
-  shown: number;
-  total: number;
+  shown: number | null;
+  total: number | null;
   /** Active restrictions, whatever draws them (an old link's rows included). */
   active: number;
 };
 
-/** A drawing of the filters (go/filtres/), told at each render. */
-export type Skin = { render(view: FilterView): void };
+/** A drawing of the filters (go/filtres/), told at each render; `counts`: it shows the numbers
+ * (they are counted only then). */
+export type Skin = { counts?: boolean; render(view: FilterView): void };
+/** One of the account's cameras, where its contribution placed it. */
+export type MyCamera = { id: string; at: [number, number] | null };
 /** « État de la fiche » (punk, mockup 20a): what a key hides when released. */
 type SheetState = "maybe_gone" | "pending";
 const MAYBE_GONE_BIT = 4;
@@ -184,17 +205,22 @@ export class FilterPanel {
   /** Cameras with a pending proposal in the loaded tiles: feature ids and compact numbers. */
   private pendingIds: number[] = [];
   private pendingNs = new Set<number>();
-  /** « Seulement mes caméras »: the account's camera ids (null: off), and the feature ids of
-   * those in the loaded tiles. */
+  /** « Seulement mes caméras »: the account's camera ids (null: off), their feature ids (the
+   * tiles' and the living layer's), and their places. */
   private mine: Set<string> | null = null;
   private mineIds: number[] = [];
+  private mineAt: [number, number][] = [];
+  /** Every camera of the build, placed: read when a filter or a count below the street level
+   * needs it; null: not yet, "failed": it did not come. */
+  private cameras: Cameras | null | "failed" = null;
+  private reading = false;
 
   constructor(
     private map: MlMap,
     private els: PanelElements,
     private meta: Meta,
   ) {
-    this.streets = new StreetFilter(map, window.location.origin, () => {
+    this.streets = new StreetFilter(map, () => {
       this.apply();
       this.render();
     });
@@ -202,6 +228,8 @@ export class FilterPanel {
     this.est = initialEstimate(meta);
     this.adv = new AdvancedFilters(meta);
     this.adv.fromParams(readParam("f"), readParam("op"));
+    const listed = (name: string) => (readParam(name) ?? "").split(",");
+    this.keep(listed("qui"), listed("forme"));
     map.on("idle", () => this.render());
     map.on("zoomend", () => this.render());
   }
@@ -242,20 +270,27 @@ export class FilterPanel {
   // --- what the filters' panel does (go/filtres/) -----------------------------------------
   /** Who films: the operators' classes kept (none or every one: no restriction). */
   setOps(ops: readonly string[]): void {
-    const kept = OPERATORS.filter((o) => ops.includes(o));
-    this.ops = new Set(kept.length ? kept : OPERATORS);
+    this.keep(ops, null);
     this.changed();
   }
   /** The shapes kept (none or every one: no restriction). */
   setKinds(kinds: readonly string[]): void {
-    const kept = KINDS.filter((k) => kinds.includes(k));
-    this.kinds = new Set(kept.length ? kept : KINDS);
+    this.keep(null, kinds);
     this.changed();
   }
-  /** « Seulement mes caméras »: the account's camera ids, null for every camera. */
-  setMine(ids: readonly string[] | null): void {
-    this.mine = ids ? new Set(ids) : null;
-    this.findMine();
+  private keep(ops: readonly string[] | null, kinds: readonly string[] | null): void {
+    const some = <T extends string>(all: readonly T[], list: readonly string[]) => {
+      const kept = all.filter((x) => list.includes(x));
+      return new Set(kept.length ? kept : all);
+    };
+    if (ops) this.ops = some(OPERATORS, ops);
+    if (kinds) this.kinds = some(KINDS, kinds);
+  }
+  /** « Seulement mes caméras »: the account's cameras, null for every camera. */
+  setMine(mine: readonly MyCamera[] | null): void {
+    this.mine = mine ? new Set(mine.map((c) => c.id)) : null;
+    this.mineIds = (mine ?? []).flatMap((c) => numericId(c.id) ?? []);
+    this.mineAt = (mine ?? []).flatMap((c) => (c.at ? [c.at] : []));
     this.changed();
   }
   /** A state's key pressed (`on`: its cameras shown) or released (hidden). */
@@ -283,6 +318,12 @@ export class FilterPanel {
     this.hiddenStates.clear();
     this.mine = null;
     this.mineIds = [];
+    this.mineAt = [];
+    this.changed();
+  }
+  /** The tables asked again after a failure. */
+  retry(): void {
+    if (this.cameras === "failed") this.cameras = null;
     this.changed();
   }
   private changed(): void {
@@ -317,20 +358,6 @@ export class FilterPanel {
     return !same;
   }
 
-  /** The feature ids of the account's cameras in the loaded tiles; true when they changed. */
-  private findMine(): boolean {
-    const ids: number[] = [];
-    if (this.mine)
-      for (const f of this.map.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
-        if (f.id === undefined || !this.mine.has(String(f.properties.id))) continue;
-        if (!ids.includes(Number(f.id))) ids.push(Number(f.id));
-      }
-    ids.sort((a, b) => a - b);
-    const same = ids.length === this.mineIds.length && ids.every((v, i) => v === this.mineIds[i]);
-    this.mineIds = ids;
-    return !same;
-  }
-
   /** Groups of active criteria as segment-bit names: who, type, then each advanced group
    * (not the operator search). */
   private bitGroups(): string[][] {
@@ -340,13 +367,15 @@ export class FilterPanel {
     return [...groups, ...this.adv.bitGroups(this.est)];
   }
 
-  /** Merged portions (z12-14) kept by the filters: every group has a camera of one of its
-   * categories all along the portion (portions are cut where camera profiles change).
-   * Exact with one group; with several, the cameras may differ (said in the panel).
-   * null: no group active. */
+  /** Merged portions (z12-14) kept by the filters: the bits of a portion say that a camera of
+   * a category films it (portions are cut where camera profiles change). They answer exactly
+   * for one group of choices; for two, one camera may answer the first and another the second,
+   * and no bit knows an operator or the account's cameras: no portion then, rather than wrong
+   * ones (StreetsShown "zoom"). null: no filter. */
   private lowKept(): ExpressionSpecification | null {
     const groups = this.bitGroups();
-    if (!groups.length) return null;
+    if (!this.activeCount) return null;
+    if (this.streetsShown(0) === "zoom") return ["literal", false];
     const bits = this.meta.segment_bits;
     const key = "fb";
     // A criterion without a segment bit (verified gone: films nothing) keeps no street.
@@ -354,7 +383,24 @@ export class FilterPanel {
       const ids = g.map((name) => bits[name]).filter((b) => b !== undefined);
       return ids.length ? anyBit(key, ids) : ["literal", false];
     });
-    return tests.length === 1 ? tests[0] : (["all", ...tests] as ExpressionSpecification);
+    return tests[0];
+  }
+
+  /** The filmed streets shown at zoom `z` (StreetsShown). */
+  private streetsShown(z: number): StreetsShown {
+    if (!this.activeCount) return "all";
+    if (z >= DETAIL_MIN) return "kept";
+    const one =
+      this.bitGroups().length === 1 &&
+      !this.adv.operatorQuery.trim() &&
+      !this.mine &&
+      !this.hiddenStates.size;
+    return one ? "kept" : "zoom";
+  }
+
+  /** « Publiques » and nothing else: the areas have their public shares. */
+  private get areasKnow(): boolean {
+    return !this.activeCount || (this.activeCount === 1 && this.mode.publicOnly);
   }
 
   /** Number of active restrictions (who, type, advanced), for the button label. */
@@ -387,11 +433,18 @@ export class FilterPanel {
       ["near", "communes"],
       ["deps", "departements"],
     ];
+    // A filter the areas do not know: no colour and no hatching, still there to be opened.
+    const known = this.areasKnow;
     for (const [id, kind] of areas) {
-      m.setFilter(id, areasMapped(ck));
-      m.setFilter(`${id}-none`, areasEmpty(ck));
-      m.setPaintProperty(id, "fill-color", areaColour(areaKey(mode), this.breaks(kind)));
+      m.setFilter(id, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
+      m.setFilter(`${id}-none`, known ? areasEmpty(ck) : ["<", ["get", ck], 0]);
+      m.setPaintProperty(
+        id,
+        "fill-color",
+        known ? areaColour(areaKey(mode), this.breaks(kind)) : noAreaColour(areaKey(mode)),
+      );
     }
+    this.applyKept();
     // Filmed portions follow every filter, "public only" included: from their filter bits at
     // z12-14, from the exact marks from z15 once cameras.json is in (streetfilter.ts).
     const opIds = new Set(this.adv.operatorIds());
@@ -470,7 +523,69 @@ export class FilterPanel {
     ])
       if (m.getLayer(id) && m.getLayoutProperty(id, "visibility") !== shown)
         m.setLayoutProperty(id, "visibility", shown);
-    writeParams({ est: estimateParam(this.meta, this.est), ...this.adv.toParams() });
+    this.writeAddress();
+  }
+
+  /** The filters in the address, so that a link or a reload keeps them; again after each change
+   * of screen (main.ts): closing one steps back to an address written before the choice. « Mes
+   * caméras » is not a link's: it depends on who is signed in. */
+  writeAddress(): void {
+    const some = <T>(kept: ReadonlySet<T>, all: readonly T[]) =>
+      kept.size < all.length ? [...kept].join(",") : null;
+    writeParams({
+      est: estimateParam(this.meta, this.est),
+      qui: some(this.ops, OPERATORS),
+      forme: some(this.kinds, KINDS),
+      ...this.adv.toParams(),
+    });
+  }
+
+  private keptKey = "";
+  /** The dots of the kept cameras, below the street level (go/filtres/points.ts). */
+  private applyKept(): void {
+    const others = this.activeCount - (this.mine ? 1 : 0);
+    if (this.activeCount) this.read();
+    const cams = this.cameras === "failed" ? null : this.cameras;
+    // « Mes caméras » with another choice: which of them it keeps, no table says.
+    const which = !this.activeCount || (this.mine && others) || (!this.mine && !cams);
+    const key = which
+      ? ""
+      : JSON.stringify([
+          [...this.ops],
+          [...this.kinds],
+          this.adv.toParams(),
+          [...this.hiddenStates],
+          this.adv.active.has("identifies_far") ? this.est : 0,
+          this.mineAt,
+        ]);
+    if (key !== this.keptKey) {
+      this.keptKey = key;
+      const opIds = new Set(this.adv.operatorIds());
+      const at: [number, number][] = [];
+      if (key && this.mine) at.push(...this.mineAt);
+      else if (key && cams)
+        for (let n = 0; n < cams.size; n++) {
+          const p = cams.props(n);
+          if (p && this.keeps(p, opIds)) at.push([cams.lng[n], cams.lat[n]]);
+        }
+      drawKept(this.map, key ? at : null, this.areasKnow ? CITY_FADE[1] : 0);
+    } else paintKept(this.map);
+  }
+
+  /** passes(), and the camera is drawn: one verified gone only with its own row. */
+  private keeps(p: CameraProps, opIds: Set<number>): boolean {
+    return (p.gm === undefined || this.adv.active.has("gone")) && this.passes(p, opIds);
+  }
+
+  /** The build's cameras, asked for once. */
+  private read(): void {
+    if (this.cameras || this.reading) return;
+    this.reading = true;
+    void readCameras().then((c) => {
+      this.reading = false;
+      this.cameras = c ?? "failed";
+      this.changed();
+    });
   }
 
   /** The chosen level's reach label alone. */
@@ -571,83 +686,80 @@ export class FilterPanel {
     return this.meta[kind]?.[this.mode.publicOnly ? "hi_pub" : "hi"]?.breaks ?? [];
   }
 
-  /** The kind of area drawn at zoom `z` (below the street level). */
-  areaKind(z: number): AreaKind {
-    return z < COMMUNES_MIN ? "departements" : "communes";
+  /** The part of the map the open panel leaves free (its right edge, on a wide screen: a phone's
+   * sheet closes to show the whole map), a convex outline in cameratable.ts's unit square. */
+  private outline(): [number, number][] {
+    const box = this.map.getContainer().getBoundingClientRect();
+    const panel = document.querySelector(".go-panel")?.getBoundingClientRect();
+    const beside = panel && panel.width > 0 && panel.left > box.left + 1 ? panel.left : box.right;
+    const w = Math.min(box.right, beside) - box.left;
+    const at = (x: number, y: number) => {
+      const p = this.map.unproject([x, y]);
+      return mercator(p.lng, p.lat);
+    };
+    return [at(0, 0), at(w, 0), at(w, box.height), at(0, box.height)];
   }
 
-  private counts(): Counts {
+  /** The cameras in view: the chips count those having the property whatever the filters, the
+   * counter those the filters keep. */
+  private counts(): Counts | Exclude<Counted, "ok"> {
     const m = this.map;
-    // The view widened by the farthest filled field: a camera just outside reaches in.
-    const b = m.getBounds();
-    const pad = this.meta.max_range_m / 111_320;
-    const padLng = pad / Math.cos((b.getCenter().lat * Math.PI) / 180);
-    b.extend([b.getWest() - padLng, b.getSouth() - pad]).extend([
-      b.getEast() + padLng,
-      b.getNorth() + pad,
-    ]);
-    const byOp: Record<string, number> = {};
-    const byKind: Record<string, number> = {};
-    const byRow: Record<string, number> = {};
-    let byOperator = 0;
-    let [total, shown] = [0, 0];
-    if (m.getZoom() >= DETAIL_MIN) {
-      const seen = new Set<string | number>();
-      const opIds = new Set(this.adv.operatorIds());
-      const goneShown = this.adv.active.has("gone");
-      for (const f of m.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
-        if (f.geometry.type !== "Point" || f.id === undefined || seen.has(f.id)) continue;
-        const [lng, lat] = f.geometry.coordinates;
-        if (!b.contains([lng, lat])) continue;
-        seen.add(f.id);
-        const p = f.properties;
-        // A camera verified gone counts only in its own row (it is hidden otherwise).
-        // The counter: what is in view, what the filters keep.
-        const tally = () => {
-          total++;
-          if (this.passes(p as Focus["props"], opIds)) shown++;
-        };
-        if (p.gm !== undefined) {
-          byRow.gone = (byRow.gone ?? 0) + 1;
-          if (goneShown) tally();
-          continue;
-        }
-        tally();
-        byOp[p.o] = (byOp[p.o] ?? 0) + 1;
-        byKind[p.k] = (byKind[p.k] ?? 0) + 1;
-        // Advanced rows count the cameras in view having the property, whatever the filters.
-        for (const row of this.adv.rows) {
-          if (row.test(p, this.est)) byRow[row.id] = (byRow[row.id] ?? 0) + 1;
-        }
-        if (this.adv.matchesOperator(p, opIds)) byOperator++;
+    const street = m.getZoom() >= DETAIL_MIN;
+    const c: Counts = { byOp: {}, byKind: {}, byRow: {}, total: 0, shown: 0 };
+    const opIds = new Set(this.adv.operatorIds());
+    const add = (p: CameraProps) => {
+      // A camera verified gone counts only in its own row (it is hidden otherwise).
+      if (p.gm === undefined || this.adv.active.has("gone")) {
+        c.total++;
+        if (this.passes(p, opIds)) c.shown++;
       }
-      return { byOp, byKind, byRow, byOperator, approx: false, total, shown };
+      if (p.gm !== undefined) {
+        c.byRow.gone = (c.byRow.gone ?? 0) + 1;
+        return;
+      }
+      c.byOp[p.o] = (c.byOp[p.o] ?? 0) + 1;
+      c.byKind[p.k] = (c.byKind[p.k] ?? 0) + 1;
+      for (const row of this.adv.rows)
+        if (row.test(p, this.est)) c.byRow[row.id] = (c.byRow[row.id] ?? 0) + 1;
+    };
+    if (!street) {
+      if (this.mine) return "zoom";
+      this.read();
+      if (this.cameras === "failed") return "failed";
+      if (!this.cameras) return "wait";
+      for (const n of this.cameras.in(this.outline())) {
+        const p = this.cameras.props(n);
+        if (p) add(p);
+      }
+      return c;
     }
-    // Lower zooms: sum the communes (départements in the wide view) whose inner point is in
-    // view (approximate at the screen's edges).
-    const seen = new Set<string>();
-    const layer = this.areaKind(m.getZoom());
-    for (const f of m.querySourceFeatures("admin", { sourceLayer: layer })) {
-      const p = f.properties;
-      if (seen.has(p.c) || !b.contains([Number(p.lx), Number(p.ly)])) continue;
-      seen.add(p.c);
-      for (const op of OPERATORS) byOp[op] = (byOp[op] ?? 0) + Number(p[`n_${op}`] ?? 0);
-    }
-    total = OPERATORS.reduce((a, op) => a + (byOp[op] ?? 0), 0);
-    shown = this.mode.publicOnly ? (byOp.pub ?? 0) : total;
-    return { byOp, byKind, byRow, byOperator, approx: true, total, shown };
+    // The tiles', and the living layer's in place of those it redraws.
+    if (!m.isSourceLoaded("detail")) return "wait";
+    const seen = new Set<string | number>();
+    const inView = inside(this.outline());
+    const tally = (f: GeoJSON.Feature, live: boolean) => {
+      if (f.geometry.type !== "Point" || f.id === undefined || seen.has(f.id)) return;
+      if (!live && isLive(Number(f.id))) return;
+      const [lng, lat] = f.geometry.coordinates;
+      if (!inView(...mercator(lng, lat))) return;
+      seen.add(f.id);
+      add(f.properties as unknown as CameraProps);
+    };
+    for (const f of m.querySourceFeatures("detail", { sourceLayer: "cameras" })) tally(f, false);
+    if (m.getSource(LIVE_CAMERAS))
+      for (const f of m.querySourceFeatures(LIVE_CAMERAS)) tally(f, true);
+    return c;
   }
 
   /** The skins draw the counts and the state (go/filtres/). */
   render(): void {
     this.streets.refresh();
-    // The pending corrections and the account's cameras in view may have changed (proposals
-    // refreshed, tiles in).
-    const pending = this.findPending();
-    if (this.findMine() || pending) this.apply();
+    // The pending corrections in view may have changed (proposals refreshed, tiles in).
+    if (this.findPending()) this.apply();
     this.renderEstimateBar();
     if (!this.skins.size) return;
-    const view = this.view(this.map.getZoom(), this.counts());
+    const counted = [...this.skins].some((k) => k.counts);
+    const view = this.view(this.map.getZoom(), counted ? this.counts() : "wait");
     for (const skin of this.skins) skin.render(view);
   }
 
@@ -685,30 +797,40 @@ export class FilterPanel {
   }
 
   /** What the skins draw, from the counts and the state. */
-  private view(z: number, c: Counts): FilterView {
-    const street = z >= DETAIL_MIN;
+  private view(z: number, counts: Counts | Exclude<Counted, "ok">): FilterView {
+    const c = typeof counts === "string" ? null : counts;
+    const n = (by: "byOp" | "byKind" | "byRow", key: string) => (c ? (c[by][key] ?? 0) : null);
     return {
       zoom: z,
-      street,
-      approx: c.approx,
+      street: z >= DETAIL_MIN,
+      counted: typeof counts === "string" ? counts : "ok",
+      streets: this.streetsShown(z),
+      areas: this.areasKnow,
       publicOnly: this.mode.publicOnly,
-      ops: OPERATORS.map((op) => ({ op, n: c.byOp[op] ?? 0, on: this.ops.has(op) })),
-      kinds: KINDS.map((kind) => ({ kind, n: c.byKind[kind] ?? 0, on: this.kinds.has(kind) })),
+      ops: OPERATORS.map((op) => ({ op, n: n("byOp", op), on: this.ops.has(op) })),
+      kinds: KINDS.map((kind) => ({ kind, n: n("byKind", kind), on: this.kinds.has(kind) })),
       adv: this.adv.rows.map((r) => ({
         id: r.id,
         group: r.group,
-        n: street ? (c.byRow[r.id] ?? 0) : null,
+        n: n("byRow", r.id),
         on: this.adv.active.has(r.id),
       })),
       operatorQuery: this.adv.operatorQuery,
       operators: this.meta.operators,
+      operatorUnknown: this.adv.operatorQuery.trim() !== "" && !this.adv.operatorIds().length,
       mine: this.mine !== null,
-      shown: c.shown,
-      total: c.total,
+      shown: c ? c.shown : null,
+      total: c ? c.total : null,
       active: this.activeCount,
     };
   }
 }
+
+/** An area without colour, as an expression of the same kind as its colour's (layers.ts
+ * portionColour: a paint property that changes kind breaks a drawn bucket). */
+const noAreaColour = (key: string): ExpressionSpecification =>
+  ["step", ["get", key], NONE, 0, NONE] as unknown as ExpressionSpecification;
+const NONE = "rgba(0,0,0,0)";
 
 function el(tag: string, attrs: Record<string, string> = {}, text?: string): HTMLElement {
   const e = document.createElement(tag);

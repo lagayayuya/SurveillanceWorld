@@ -15,16 +15,15 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | up to 7.5 | the départements, coloured by Y (the high end of « between X % and Y % » of the streets within reach of a camera), in fixed classes (rules/admin.yaml), hatched where there is no camera |
 | 7.5 – 7.75 | the communes' outlines fade in (`admin7.pmtiles`) |
 | 8 – 8.5 | the départements fade into the communes (or municipal arrondissements), same classes |
-| 8.5 – 11 | the communes; the legend and the counts switch to them from z8 (`COMMUNES_MIN`); they stay loaded, invisible, up to z15 to count cameras (`COUNT_MAX`) |
+| 8.5 – 11 | the communes; the legend switches to them from z8; they stay loaded, invisible, up to z15 (`COUNT_MAX`) for the area under the map's centre |
 | 11 – 11.5 | the communes, whole; the streets' tiles come, unseen (`streets.pmtiles` from z11) |
 | 11.5 | the colours give way to the streets in 0.2 s once every street tile of the view is there, and stay until then (z14 at most: `handover.ts`); the legend and an open commune's text change at the same moment; back out, the colours return at z11.5 |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
 
 At every zoom: the estimate, « Standard » (the map opens on it) or « Prudent » (`?est=prudent`),
-in the shell's legend frame; filters hide what they exclude, nothing is faded; below the street
-level « qui filme ? » switches between the two precomputed sets and the counts are approximate
-(« ≈ », by commune); at street level the counts take the view widened by the farthest field.
+in the shell's legend frame; filters hide what they exclude, nothing is faded, and act at every
+zoom (1.4).
 
 A zoom in reads ahead (`prefetch.ts`, `heading.ts`): on its way to the streets, the z12 tiles of the
 view it is going to are asked for at once, z11's (under the colours) wait 0.45 s at most and are
@@ -39,9 +38,34 @@ mostly never asked for; at rest, the archives' directories of the next two level
   inconnu), « quelle forme ? » (« effacer »), « que reste-t-il à relever ? » (jamais vérifiée,
   peut-être disparue, sans direction, sans hauteur), « quel exploitant ? » (a field and a list of
   names), « seulement mes caméras » (« connectez-vous » when signed out); in the foot « tout
-  effacer » and « voir les N caméras » (back to the map). The links' `?est`, `?f`, `?op` keep
-  their meaning. Benches `smoke.mjs`, `smoke-shell.mjs`, `smoke-territoires.mjs`; tests
-  `tests/go-filtres.test.ts`.
+  effacer » and « voir les N caméras » (back to the map; « voir la carte » when there is none, or
+  no number). A choice counted at 0 is out of reach (`aria-disabled`), whatever its group, unless
+  it is pressed. An operator nobody has is said (« Aucun exploitant relevé ne porte ce nom. »).
+  Opened over a commune or a département, they keep its outline (`behind.ts`).
+- What a filter shows, at every zoom. From z15 the tiles' cameras and the streets they film,
+  exactly. Below, where the tiles hold no camera: each camera kept is a dot
+  (`go/filtres/points.ts`) and the areas lose their colours, which count every camera;
+  « publiques » alone recolours them from their precomputed public shares instead, its dots
+  from the streets' zoom. A filmed street stays when its filter bits answer exactly (one group of
+  choices); with two groups, an operator or « mes caméras » none is drawn. The panel says which
+  (« Chaque point est une caméra choisie. Zoomez pour voir les rues qu'elles filment. »), and the
+  legend box, over an open area too, explains what is drawn.
+- The numbers count cameras one by one, in the part of the map the panel leaves free (a phone:
+  the whole map, as the closed sheet shows it), none a sum of communes. From z15 from the tiles
+  and the living layer; below, from two files read when the panel opens or a filter is on
+  (`cameratable.ts`): `tiles/cameras.json` (who films, shape, flags, operator) and
+  `/data/jeu/places/positions.json` (where each stands, 1/20,000 of a degree; `lacarte_jeu.positions`),
+  430 KB compressed for France. A number that is not known is not written: « … » while the files
+  come, « le compte n'est pas arrivé · réessayer », « zoomez pour compter vos caméras » (the
+  account's cameras are dots where their contributions placed them; no table counts them).
+- An active filter shows with the panel closed: « filtres · n » in the bar, its number on the
+  phone's « ⋯ » and « filtres · n » in its menu; the bar's button is filled while the panel is
+  open. The address keeps the filters through every screen and a reload: `?qui` (pub, pro, pri,
+  unk), `?forme` (the shapes' codes), `?f` (the rows), `?op`, `?est`; « mes caméras », which
+  depends on who is signed in, is not in it.
+  Benches `smoke.mjs` (the counts at every zoom against the files), `smoke-mobile.mjs`,
+  `smoke-shell.mjs`, `smoke-territoires.mjs`; tests `tests/go-filtres.test.ts`,
+  `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
   draws its own): « rues filmées », the six fixed classes of the communes' and départements'
   colours; from the streets' zoom, the streets' colours by what a camera can do there
@@ -156,6 +180,16 @@ département, population and cameras from the site's places files.
 | « lieux »: squares and addresses (« Place Bellecour ») | the streets of the build that hold a camera, by name | no third-party geocoder (CLAUDE.md); a street without a camera is in no file of the site |
 | A camera found by its street (« rue de Lyon ») | by its name only; its street said in its line | the API indexes names; streets are « lieux » |
 | Phone (.tel9): the map's credit hidden under the dialog | kept at the bottom, under the dim | the ODbL attribution stays readable while the map shows (CLAUDE.md, publishable data) |
+
+### The filters (C-Filtres)
+
+| Mockup | Code | Reason |
+|---|---|---|
+| A shape's number at the tile's corner, beside its drawing (at most three figures) | on a line of its own above it, the tile 9 px taller | « 24 388 » over a whole region hid the drawing |
+| Seven shapes to a row | four in a panel under 440 px (a tablet held upright); « panora-mique » broken in two | the longest names were written over their neighbours |
+| « 34 caméras à l'écran · tout réafficher · 52 cachées » on one line | the link goes to a second line when the number is long | the counts of a whole region |
+| Nothing said of what the map shows | a sentence under the count below the street level, a line under the operator nobody has | the board is drawn at the street level, where the map needs no explanation |
+| Phone: « ⋯ » alone | the number of active choices beside it | a filter forgotten empties the map without a word |
 
 ### Surveillance Go's map (lot M)
 
