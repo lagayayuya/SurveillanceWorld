@@ -6,8 +6,9 @@
 export type Frame = { t: number; zoom: number; lng: number; lat: number };
 export type View = [west: number, south: number, east: number, north: number];
 
-/** How far ahead of the last frame it looks, in ms. */
-export const AHEAD_MS = 400;
+/** How far ahead of the last frame it looks, in ms (at 400, the first streets on a phone over 4G came
+ * 0.4 s later; 2026-12-22). */
+export const AHEAD_MS = 600;
 /** The frames the speed is read on, in ms. */
 const WINDOW_MS = 150;
 

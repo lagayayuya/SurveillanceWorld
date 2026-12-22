@@ -47,7 +47,7 @@ const AHEAD_LEVEL = 12;
 const AHEAD_TILES = 12;
 /** A tile of the level under the colours, that a zoom in only passes, waits this long at most, in
  * ms. */
-const PASSING_MS = 240;
+const PASSING_MS = 450;
 /** The next levels' directories are read from here (the streets' first tiles are z11's). */
 const DIRECTORIES_FROM = 11;
 

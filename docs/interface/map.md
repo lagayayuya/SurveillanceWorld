@@ -27,7 +27,7 @@ level « qui filme ? » switches between the two precomputed sets and the counts
 (« ≈ », by commune); at street level the counts take the view widened by the farthest field.
 
 A zoom in reads ahead (`prefetch.ts`, `heading.ts`): on its way to the streets, the z12 tiles of the
-view it is going to are asked for at once, z11's (under the colours) wait 0.24 s at most and are
+view it is going to are asked for at once, z11's (under the colours) wait 0.45 s at most and are
 mostly never asked for; at rest, the archives' directories of the next two levels are read.
 
 ### 1.4 The filters and the legend (Surveillance Go)
