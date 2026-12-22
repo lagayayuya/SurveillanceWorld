@@ -42,6 +42,8 @@
 :where(.go) .go-modifier .ops {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Every tile of a line as high as its highest. */
+  grid-auto-rows: 1fr;
   gap: 8px;
   list-style: none;
   margin: 0;
@@ -52,6 +54,11 @@
 :where(.go) .go-modifier .ops + .cap9,
 :where(.go) .go-modifier .ops + .ops {
   margin-top: 10px;
+}
+/* G-Ajouter-infos .ops.st: the shapes three by three. */
+:where(.go) .go-modifier .ops.st,
+:where(.go) .go-modifier .ops.thr {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 /* G-Modif-proprio: the owner's classes two by two. */
 :where(.go) .go-modifier .ops.two {
@@ -64,6 +71,7 @@
   justify-content: center;
   gap: 4px;
   width: 100%;
+  height: 100%;
   min-height: 56px;
   padding: 6px 4px;
   border: 1px solid var(--action);
@@ -74,6 +82,9 @@
   text-transform: uppercase;
   color: var(--action);
   cursor: pointer;
+}
+:where(.go) .go-modifier .ops.st button {
+  min-height: 84px;
 }
 :where(.go) .go-modifier .ops.two button {
   min-height: 40px;
@@ -247,6 +258,16 @@ body.go-editing #go.go-shell .madd > #fab-add {
   .go .go-modifier .nm9 button,
   .go .go-modifier .pp9 {
     min-height: 44px;
+  }
+  .go .go-modifier .ops {
+    gap: 6px;
+  }
+  .go .go-modifier .ops.st button {
+    min-height: 70px;
+  }
+  /* The tilts two by two: four in a row, « fortement » touched its borders. */
+  .go .go-modifier .ops.tl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .go .go-modifier .ex9 input {
     font-size: 16px;

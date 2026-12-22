@@ -162,13 +162,15 @@ test("a draft put away, or a refused send, is taken up as it was", () => {
 
 test("the choices: the rules' values, « je ne sais pas » first", () => {
   const d = new Draft(cam({ ...UNKNOWN, k: "fixed", kc: 2 }), Q);
-  assert.deepEqual(d.choices("shape"), ["unknown", "dome", "bullet", "ptz", "multidome"]);
+  assert.deepEqual(d.choices("shape"), ["unknown", "bullet", "dome", "ptz", "multidome", "multi"], "the boards' shapes, three by three");
   assert.deepEqual(d.choices("count"), ["unknown", "2", "3", "4", "5", "6"]);
   assert.deepEqual(d.choices("mount"), ["unknown", "ground", "first", "upper"]);
   assert.deepEqual(d.choices("tilt"), ["unknown", "horizon", "slight", "steep"]);
   assert.deepEqual(d.choices("operator"), ["unknown", "public", "business", "household"]);
-  const old = new Draft(cam(UNKNOWN), { ...Q, shape_kinds: { dome: "dome", bullet: "fixed", ptz: "ptz", multi: "panorama" } as Questions["shape_kinds"] });
-  assert.deepEqual(old.choices("shape"), ["unknown", "dome", "bullet", "ptz"], "no « Multi-boules » unnamed");
+  const old = new Draft(cam(UNKNOWN), { ...Q, shape_kinds: { dome: "dome", bullet: "fixed", ptz: "ptz", } as Questions["shape_kinds"] });
+  assert.deepEqual(old.choices("shape"), ["unknown", "bullet", "dome", "ptz"], "none the build does not name");
+  const panorama = new Draft(cam({ ...UNKNOWN, k: "panorama", kc: 2 }), Q);
+  assert.ok(panorama.pressed("shape", "multi"), "a panoramic camera's own shape is pressed");
 });
 
 test("the gauge: the lines answered, and those a multi-dome newly offers", () => {

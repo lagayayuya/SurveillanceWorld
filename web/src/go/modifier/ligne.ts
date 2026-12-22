@@ -27,6 +27,15 @@ const STICKER: Record<string, string> = {
   bullet: "fixed",
   ptz: "ptz",
   multidome: "multidome",
+  multi: "panorama",
+};
+/** How a field's choices stand (ligne.css .ops): G-Ajouter-infos's shapes three by three, the owner's
+ * classes two by two (G-Modif-proprio), the tilts drawn (G-Modif-inclinaison). */
+const GRID: Partial<Record<Field, string>> = {
+  shape: "ops st",
+  count: "ops thr",
+  operator: "ops two",
+  tilt: "ops tl",
 };
 /** A tilt class -> the angle its picture draws (G-Modif-inclinaison's 0°, 20°, 45°). */
 const TILT_DEG: Record<string, number> = { horizon: 0, slight: 22, steep: 45 };
@@ -76,7 +85,7 @@ export class LineView extends View<Props, State> {
       const part = partOf(f);
       return {
         field: f,
-        cls: f === "operator" ? "ops two" : "ops",
+        cls: GRID[f] ?? "ops",
         caption: f === "count" ? t("go.modifier.count") : "",
         aria: f === "count" ? t("go.modifier.count") : line,
         choices: d.choices(f).map((a) => {

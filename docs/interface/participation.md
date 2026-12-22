@@ -31,7 +31,8 @@ about the camera it creates naming it by its id.
   before an answer, and a line's points light with it. One full button at a time: « valider » while
   a line is open on the map, else « envoyer » once something is answered.
   Each line shows its choices as buttons (`aria-pressed`), « je ne sais pas » first, then the
-  rules' values: the shape with its stickers (« Multi-boules » then its « nombre de boules »),
+  rules' values: the shape with its stickers, three by three in the boards' order (tube, demi-boule,
+  grosse boule, multi-boules, panoramique; « Multi-boules » then its « nombre de boules »),
   the height (« vers 2 m », « vers 4 m », « 6 m et + »), the tilt (drawn), who films (« publique »,
   « commerce ou entreprise », « particulier »), then « exploitant »: a field, the names it finds
   (a list of eight at most), and « proposer « <nom> » » for a name not in the list once a public or
@@ -446,6 +447,8 @@ a time of day, nor an author who does not sign.
 | « modifier », the position: a pale dotted disc around the point on the ground, the camera's wide field left at its old place | the field its sheet showed goes with it, whole, then the one computed for the place; the disc only while there is none (a new camera, a wall) | the board draws the disc for a field it could not compute; left at its old place the field said the camera had not moved (DECISIONS 2026-12-22) |
 | « modifier », the position: « 12 m » on the dashed line | on the line when it is long enough, else beside the point on the ground, away from the grey shape | under 9 m or so on the screen it covered the camera's point or its grey shape |
 | « modifier », the phone's position: the camera drawn off the map's centre | at the middle of the free part, the map sliding under it | a finger would hide the point it moves; the board says no gesture |
+| « ajouter », the shapes: LAPI, the sixth (G-Ajouter-infos) | five shapes and « je ne sais pas », in the same six tiles | data that does not fit: LAPI is a kind the map knows from OSM, no answer of `rules/questions.yaml` nor of the database (migration 028) takes it |
+| « modifier » and « ajouter », the tilts on a phone: four in a row | two by two | « fortement vers le sol » touched its tile's borders (the board writes degrees) |
 | « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |
 | « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
 | « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |

@@ -274,6 +274,33 @@ async function phoneChecks(page, what) {
   );
 }
 
+/** A line's choices (G-Ajouter-infos .ops): `columns` to a row, none alone on the last, all of one
+ * size, no word against its borders. */
+async function tiles(page, what, field, columns) {
+  await settle(page, 200);
+  const m = await page.$$eval(`[data-go='modifier.choice'][data-field='${field}']`, (all) =>
+    all.map((b) => {
+      const r = b.getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(b);
+      const w = words.getBoundingClientRect();
+      return {
+        x: Math.round(r.left),
+        size: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        room: Math.min(w.left - r.left, r.right - w.right, w.top - r.top, r.bottom - w.bottom),
+      };
+    }),
+  );
+  check(
+    `${what}: ${columns} to a row, none alone, one size, their words off the borders`,
+    new Set(m.map((t) => t.x)).size === columns &&
+      m.length % columns === 0 &&
+      new Set(m.map((t) => t.size)).size === 1 &&
+      m.every((t) => t.room >= 4),
+    JSON.stringify(m),
+  );
+}
+
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await served(APP);
 BUILD = (await (await fetch(`${APP}data/jeu/tables.json`)).json()).build_id;
@@ -331,8 +358,16 @@ try {
     // The shape, in place.
     await tap(page, pencil("shape"));
     await page.waitForSelector(choice("shape", "dome"), { timeout: 5000 });
+    check(
+      "a line its shape has not asked yet says so, and promises no point",
+      /d’abord la forme/.test((await text(page, `${line("tilt")} .v`)) ?? "") &&
+        (await text(page, `${line("tilt")} ${hook("ajouter.points")}`)) === "",
+      `${await text(page, `${line("tilt")} .v`)}`,
+    );
+    await tiles(page, "the shapes", "shape", 3);
     await tap(page, choice("shape", "multidome"));
     await settle(page);
+    await tiles(page, "a multi-dome's number of domes", "count", 3);
     // The first multi-dome of Courbevoie: unique; the shape and the two lines it offers are paid at
     // the rarity they find, ×1,25 as the place, the lines after them at ×2.
     check(
@@ -575,6 +610,8 @@ try {
     ]) {
       await tap(page, pencil(info));
       await page.waitForSelector(choice(field, a), { timeout: 5000 });
+      if (info === "tilt") await tiles(page, "the tilts", "tilt", device === "phone" ? 2 : 4);
+      if (info === "height") await tiles(page, "the heights", "mount", 4);
       await tap(page, choice(field, a));
       await settle(page, 150);
     }

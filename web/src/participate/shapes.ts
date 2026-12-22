@@ -2,10 +2,8 @@
 // silhouettes in one colour (currentColor): from the pavement, against the sky, a passer-by
 // sees an outline, not the lenses inside. So no inner detail tells them apart, only the
 // outline: a low, wide half-dome flush under its plate; a tube on a wall arm, its visor
-// overhanging; a big full ball hanging from a pipe. "Plusieurs objectifs" (multi) is no
-// longer offered (phase "Retours terrain"): from below its lenses are invisible and its
-// outline is a small dome's; IDF has 18 panoramas of 18,383 cameras. The answers map to
-// camera kinds in rules/questions.yaml, not here; the API still accepts `multi`.
+// overhanging; a big full ball hanging from a pipe. The answers map to camera kinds in
+// rules/questions.yaml, not here (`multi`: panoramic, several lenses in one housing).
 // « Multi-boules » (multidome, DECISIONS 2026-10-23) is answered in the punk editor
 // (participate/modify.ts) with its number of domes; « Compléter » does not offer it.
 

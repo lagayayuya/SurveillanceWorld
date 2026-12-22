@@ -618,11 +618,15 @@ export class Add {
           ? { value: live }
           : changed
             ? this.value(info)
-            : { value: t("go.fiche.not_surveyed") };
+            : {
+                value: t("go.fiche.not_surveyed"),
+                // Asked once the shape is known, as the sheet says it.
+                ...(can ? {} : { small: t("go.fiche.after_shape") }),
+              };
       const small = read.small ?? "";
       const line = t(`go.fiche.line.${info}`);
       const got = informed.includes(info) || auto;
-      const pts = worth?.lines[info] ?? 0;
+      const pts = can || auto ? (worth?.lines[info] ?? 0) : 0;
       const verb = t(
         `go.fiche.verb.${changed ? (info === "position" ? "move" : "modify") : "survey"}`,
       );
