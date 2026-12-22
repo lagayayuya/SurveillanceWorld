@@ -12,6 +12,7 @@ import { type FilterView, filtersOf, type Skin } from "../../filters.ts";
 import { communesDrawn } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { AREA_FADE } from "../../layers.ts";
+import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
 import { hovered, onHover } from "../commune/hover.ts";
 import { areaNote, classLabels } from "../commune/model.ts";
@@ -52,7 +53,9 @@ class LegendView extends View<Props, State> {
       streets: streets && !kept,
       kept,
       dot: `background: ${palette().kept}`,
-      hint: t(this.state.deps ? "go.legende.hint_dep" : "go.departement.legend_hint_communes"),
+      hint: t(
+        `${this.state.deps ? "go.legende.hint_dep" : "go.departement.legend_hint_communes"}${isTouch() ? "_touch" : ""}`,
+      ),
       hintCls: hovered() ? "off" : "",
       over: areaNote(hovered(), this.props.breaks, t),
       classes: classLabels(this.props.breaks, t),

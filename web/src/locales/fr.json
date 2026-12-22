@@ -5784,9 +5784,9 @@
   "go.departement.most_communes": "les plus relevées",
   "go.departement.most_arrondissements": "les plus relevés",
   "go.departement.sort.cameras": "plus de caméras",
-  "go.departement.sort.per_1000": "pour 1 000 hab.",
-  "go.departement.legend_hint_communes": "un clic sur une commune ouvre son panneau",
-  "go.departement.legend_hint_arrondissements": "un clic sur un arrondissement ouvre son panneau",
+  "go.departement.sort.per_1000": "pour 1 000 hab.",
+  "go.departement.legend_hint_communes": "cliquez sur une commune pour l’ouvrir",
+  "go.departement.legend_hint_arrondissements": "cliquez sur un arrondissement pour l’ouvrir",
   "go.commune.rank_sup_first": "er",
   "go.search.label": "Chercher",
   "go.search.placeholder": "commune, code postal, rue, caméra",
@@ -6341,7 +6341,7 @@
   "go.departement.row_unit.per_1000": " caméras pour 1 000 habitants",
   "go.legende.title_dep": "couleur d’un département",
   "go.legende.info_dep": "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France.",
-  "go.legende.hint_dep": "la part de ses rues dans le champ d’une caméra · un clic ouvre ses communes",
+  "go.legende.hint_dep": "la part de ses rues dans le champ d’une caméra · cliquez dessus pour l’ouvrir",
   "go.modifier.map.deg": "{deg}°",
   "go.modifier.map.tag": "{deg}° · {dir}",
   "go.modifier.map.value": "{deg}° {dir}",
@@ -6469,5 +6469,8 @@
   "go.profil.private_link": "réglages →",
   "go.badges.table.close": "Fermer",
   "go.compte.inv.offline": "Hors ligne : la liste reste celle d’avant.",
-  "go.compte.inv.error": "Pas de réponse : la liste reste celle d’avant, réessayez dans un moment."
+  "go.compte.inv.error": "Pas de réponse : la liste reste celle d’avant, réessayez dans un moment.",
+  "go.departement.legend_hint_communes_touch": "touchez une commune pour l’ouvrir",
+  "go.departement.legend_hint_arrondissements_touch": "touchez un arrondissement pour l’ouvrir",
+  "go.legende.hint_dep_touch": "la part de ses rues dans le champ d’une caméra · touchez-le pour l’ouvrir"
 }

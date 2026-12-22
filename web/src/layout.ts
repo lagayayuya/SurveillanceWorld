@@ -7,3 +7,5 @@ export const isPhone = (): boolean => window.matchMedia(PHONE_QUERY).matches;
 export const isLandscapePhone = (): boolean => window.matchMedia(LANDSCAPE_QUERY).matches;
 /** Height actually visible: Safari's toolbars come and go. */
 export const visibleHeight = (): number => window.visualViewport?.height ?? window.innerHeight;
+/** What points at the map is a finger, not a mouse: the words that say how. */
+export const isTouch = (): boolean => window.matchMedia("(hover: none), (pointer: coarse)").matches;

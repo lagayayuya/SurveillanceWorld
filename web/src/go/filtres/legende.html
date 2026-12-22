@@ -1,7 +1,7 @@
 <div class="go-area-legend" data-go="map.legend">
 <sc-if value="{{areas}}">
 <ul class="leg"><sc-for list="{{classes}}" as="c"><li><i class="{{c.cls}}"></i>{{c.label}}</li></sc-for></ul>
-<div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{hintCls}}">{{hint}}</span><sc-if value="{{over}}"><span data-go="map.legend-over"><b>{{over.name}}</b> · {{over.range}}</span></sc-if></span><details class="i up"><summary aria-label="{{t.infoLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.info}}</div></details></div>
+<div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{hintCls}}">{{hint}}</span><sc-if value="{{over}}"><span class="over" data-go="map.legend-over"><b>{{over.name}}</b><span> · {{over.range}}</span></span></sc-if></span><details class="i up"><summary aria-label="{{t.infoLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.info}}</div></details></div>
 </sc-if>
 <sc-if value="{{kept}}">
 <ul class="leg"><sc-if value="{{kept.dots}}"><li><i class="dt9" style="{{dot}}"></i>{{t.camera}}</li></sc-if><sc-if value="{{kept.streets}}"><li><i class="ls" style="{{dot}}"></i>{{t.street}}</li></sc-if></ul>

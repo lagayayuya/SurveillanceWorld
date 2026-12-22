@@ -8,6 +8,7 @@ import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
+import { isTouch } from "../../layout.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
@@ -726,7 +727,7 @@ class LegendView extends View<LegendProps, { n: number }> {
         info: t("go.commune.legend.info_label"),
         infoText: t("go.commune.legend.info"),
         depHint: t(
-          `go.departement.legend_hint_${this.props.view.rows().arrondissements ? "arrondissements" : "communes"}`,
+          `go.departement.legend_hint_${this.props.view.rows().arrondissements ? "arrondissements" : "communes"}${isTouch() ? "_touch" : ""}`,
         ),
       },
     };
