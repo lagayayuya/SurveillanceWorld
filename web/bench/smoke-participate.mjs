@@ -361,38 +361,6 @@ const metres = (a, b) => {
   return Math.hypot(dx, dy);
 };
 
-/** The author's own ghost (pale pictogram) drawn without anyone moving the map, polled
- * for 5 s: of `camera`, or (an add still in the queue, no id known here) an add within
- * 5 m of `near`. Also how many times the map moved meanwhile. */
-async function ghostShown(pg, { camera = null, near = null, absent = false }) {
-  await pg.evaluate(() => {
-    window.__moved = 0;
-    window.__map.on("moveend", () => {
-      window.__moved += 1;
-    });
-  });
-  const t0 = Date.now();
-  let n = 0;
-  while (Date.now() - t0 < 5000) {
-    n = await pg.evaluate(
-      ([c, at]) =>
-        window.__map.queryRenderedFeatures({ layers: ["proposal-ghost"] }).filter((f) => {
-          if (c) return f.properties.c === c;
-          const [x, y] = f.geometry.coordinates;
-          const k = Math.cos((at[1] * Math.PI) / 180);
-          return f.properties.a === 1 && Math.hypot((x - at[0]) * k, y - at[1]) * 111320 < 5;
-        }).length,
-      [camera, near],
-    );
-    if (absent ? n === 0 : n > 0) break;
-    await pg.waitForTimeout(250);
-  }
-  return { shown: n > 0, moved: await pg.evaluate(() => window.__moved) };
-}
-
-const newMove = async (before) =>
-  (await review()).find((c) => c.kind === "move" && !before.has(c.uuid));
-
 // --- what a failure leaves --------------------------------------------------------------
 // A run that times out says where (its stack) but not why. Each page keeps the last clicks
 // (where a tap landed) and the map's camera calls (a padding or a jump under a finger
@@ -487,6 +455,17 @@ async function openCamera(page, fx) {
   await page.goto(`${APP}?cam=${fx.camera}&open=${++opened}#18.00/${lat}/${lon}`);
   await page.waitForSelector(hook("fiche.name"), { timeout: 60000 });
   await page.waitForSelector(hook("fiche.line"), { timeout: 20000 });
+  // The map on the camera (a slow start can leave it at the page's default view for a moment).
+  await page
+    .waitForFunction(
+      ([x, y]) => {
+        const c = window.__map?.getCenter();
+        return c && Math.hypot(c.lng - x, c.lat - y) < 0.001;
+      },
+      [lon, lat],
+      { timeout: 15000 },
+    )
+    .catch(() => {});
 }
 
 /** A line's pencil opened (the sheet's lines, or the map's block for the position and the
@@ -506,10 +485,15 @@ async function openLine(page, info, onMap = false) {
   throw new Error(`the ${info} line never opened`);
 }
 
-/** The foot's « envoyer » tapped: the after-send plays on the sheet. */
-async function sendDraft(page) {
+/** The foot's « envoyer » tapped: the after-send plays on the sheet (offline, nothing answers:
+ * the counter shows what waits on the phone). */
+async function sendDraft(page, { queued = false } = {}) {
   await tap(page, page.locator(hook("modifier.send")));
-  await page.waitForSelector(hook("fiche.sent"), { timeout: 20000 });
+  if (queued)
+    await page.waitForFunction(() => !document.getElementById("queue-count")?.hidden, null, {
+      timeout: 20000,
+    });
+  else await page.waitForSelector(hook("fiche.sent"), { state: "attached", timeout: 20000 });
 }
 
 /** « Valider » on the map's block (position or direction). */
@@ -592,6 +576,21 @@ async function keepName(page, { sheet = true } = {}) {
   );
   // Offline the API cannot answer for the new camera: nothing to show yet.
   if (sheet) await page.waitForSelector(hook("fiche.name"), { timeout: 20000 });
+}
+
+/** The sheet put away (Escape): the map's buttons and the queue's counter are not under it. */
+async function closeSheet(page) {
+  if (!(await page.locator(hook("fiche")).count())) return;
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(hook("fiche"), { state: "detached", timeout: 10000 });
+}
+
+/** « Vos contributions »: the queue's counter clicked (its place among the shell's buttons
+ * changes with the layout: the click is the button's own, not a finger on a spot), the dialog in. */
+const WITHDRAW = ":is(.mine-withdraw, [data-withdraw])";
+async function openMineList(page) {
+  await page.locator("#queue-count").dispatchEvent("click");
+  await page.waitForSelector("#mine", { timeout: 10000 });
 }
 
 // --- the run -----------------------------------------------------------------------------
@@ -801,7 +800,7 @@ try {
       if (absent ? n === 0 : n > 0) break;
       await pg.waitForTimeout(250);
     }
-    return n > 0;
+    return absent ? n === 0 : n > 0;
   };
   let full;
   {
@@ -1073,9 +1072,735 @@ try {
     );
     check("add: « Multi-boules » with « je ne sais pas » leaves without dome_count", true);
   }
-  console.log("STOP");
+
+  // 4. Seen from another account: the camera ana added is on the map for bob at once (the
+  // living layer) and has its sheet; its pending box is ana's alone. His « oui » confirms
+  // it: ana's points, pending until then, count (rules/game.yaml, score.py).
+  const dashboard = async (user) => (await asUser(user, "/api/me/dashboard")).json();
+  const anaCam = async () => (await asUser("ana", `/api/camera?camera=${full.camera}`)).json();
+  const anaBefore = await dashboard("ana");
+  const pendingBefore = (await anaCam()).pending_points;
+  check(
+    "points: ana's add and its four answers are pending, waiting for a confirmation, none counted yet",
+    pendingBefore?.points > 0 &&
+      pendingBefore.waits.includes("confirmation") &&
+      pendingBefore.uuids.length === 5 &&
+      pendingBefore.undo === true &&
+      anaBefore.points.total === 0 &&
+      anaBefore.points.pending >= pendingBefore.points,
+    JSON.stringify({ pendingBefore, points: anaBefore.points }),
+  );
+  const bobContext = await phone("bob");
+  const bobPage = await bobContext.newPage();
+  watchConsole(bobPage);
+  bobPage.on("pageerror", (e) => pageErrors.push(`${e.message}`));
+  await openCamera(bobPage, { camera: full.camera, at: [full.lon, full.lat] });
+  const bobName = await said(bobPage, "fiche.name");
+  check(
+    "add: another account sees the camera on its map at once and has its sheet, without the author's pending box",
+    bobName !== "" &&
+      !(await hasHook(bobPage, "fiche.pending")) &&
+      (await liveShown(bobPage, [full.lon, full.lat])),
+    bobName,
+  );
+  await tap(bobPage, bobPage.locator(hook("fiche.still-yes")));
+  await bobPage.waitForSelector(hook("fiche.still-said"), { timeout: 15000 });
+  await waitFor("bob's confirmation stored", async () =>
+    (await review()).some(
+      (c) => c.author === "bob" && c.camera === full.camera && c.answer === "present",
+    ),
+  );
+  const anaAfter = await dashboard("ana");
+  check(
+    "points: bob's confirmation counts ana's points of that camera, her others stay pending",
+    (await anaCam()).pending_points === null &&
+      anaAfter.points.total === pendingBefore.points &&
+      anaBefore.pending.some((p) => p.camera === full.camera) &&
+      anaAfter.pending.every((p) => p.camera !== full.camera),
+    JSON.stringify({
+      was: pendingBefore.points,
+      before: anaBefore.points,
+      points: anaAfter.points,
+      box: (await anaCam()).pending_points,
+    }),
+  );
+
+  // 5. « Modifier » the position of one's own add (the tier's right: a camera one added is
+  // one's own to move): the pencil opens the map's line, the pin's tip stays where the map's
+  // centre is while the finger is down, « valider » keeps the point, « envoyer » stores the move
+  // where the target stood, free, with its field.
+  await openCamera(page, { camera: full.camera, at: [full.lon, full.lat] });
+  const ownRights = (await anaCam()).rights;
+  check(
+    "rights: one's own add may be moved (own), whatever the points",
+    ownRights.move.allowed === true && ownRights.move.own === true,
+    JSON.stringify(ownRights.move),
+  );
+  const movesBefore = new Set((await review()).map((c) => c.uuid));
+  await openLine(page, "position", true);
+  const k = Math.cos((full.lat * Math.PI) / 180);
+  const movedTo = [full.lon + 12 / (111320 * k), full.lat];
+  const [far] = await targetAndCentre(page, movedTo);
+  await slide(page, context, far, { x: far.x - 80, y: far.y - 60 });
+  let tip = null;
+  await bringToCentre(page, context, movedTo, async () => {
+    tip = await page.evaluate(() => {
+      const m = window.__map;
+      const box = m.getContainer().getBoundingClientRect();
+      const c = m.project(m.getCenter());
+      const r = document.querySelector("[data-go='modifier.pin-tip']")?.getBoundingClientRect();
+      return r
+        ? Math.hypot(
+            r.left + r.width / 2 - (box.left + c.x),
+            r.top + r.height / 2 - (box.top + c.y),
+          )
+        : null;
+    });
+  });
+  const centreMove = await centreOf(page);
+  const inScreenMove = await insideScreen(page, [
+    `${mapLine("position")} ${hook("modifier.map-ok")}`,
+    `${mapLine("position")} ${hook("modifier.map-back")}`,
+  ]);
+  await validateOnMap(page, "position");
+  await sendDraft(page);
+  await waitFor("the move stored", async () =>
+    (await review()).some((c) => c.kind === "move" && !movesBefore.has(c.uuid)),
+  );
+  const move = (await review()).find((c) => c.kind === "move" && !movesBefore.has(c.uuid));
+  check(
+    "move: the pin's tip follows the map's centre while the finger is down; the buttons are inside the screen",
+    tip !== null && tip < 2 && inScreenMove.every(Boolean),
+    JSON.stringify({ tip, inScreenMove }),
+  );
+  check(
+    "move: stored where the target stood (the map's centre at « valider »), free, never pulled, with its field, on the camera's add",
+    move.camera === full.camera &&
+      metres([move.lon, move.lat], centreMove) < 0.5 &&
+      move.payload.placement === "free" &&
+      move.payload.pulled === false &&
+      (move.payload.bands?.features.length ?? 0) > 0,
+    JSON.stringify({
+      at: [move.lon, move.lat],
+      centre: centreMove,
+      placement: move.payload.placement,
+    }),
+  );
+  const drawnForAuthor = await liveShown(page, [move.lon, move.lat]);
+  await openCamera(bobPage, { camera: full.camera, at: [move.lon, move.lat] });
+  const drawnForBob = await liveShown(bobPage, [move.lon, move.lat]);
+  const oldPlaceBob = await liveShown(bobPage, [full.lon, full.lat], true);
+  check(
+    "move: the camera is drawn at its new place at once for its author, and for another account (not at the old one)",
+    drawnForAuthor && drawnForBob && oldPlaceBob,
+    JSON.stringify({ drawnForAuthor, drawnForBob, oldPlaceBob }),
+  );
+
+  // 6. « Modifier » in the sheet, on a camera of the map (the CI fixture's: type unknown, who
+  // films unknown or private, direction not surveyed): the shape, the direction aimed from the
+  // camera on the map, who films; the three leave in one batch where each is published.
+  const d2 = fx.complete;
+  const page3 = await context.newPage();
+  watchConsole(page3);
+  page3.on("pageerror", (e) => !offline && pageErrors.push(`${e.message}`));
+  const sentPieces = async (before) =>
+    (await review()).filter((c) => c.batch && !before.has(c.uuid));
+  {
+    await openCamera(page3, d2.three);
+    const known3 = new Set((await review()).map((c) => c.uuid));
+    await openLine(page3, "shape");
+    await tap(page3, page3.locator(choice("shape", "dome")));
+    await page3.keyboard.press("Escape");
+    await openLine(page3, "direction", true);
+    await page3.waitForTimeout(600);
+    // The aim starts from the camera: the map's centre is on it, nothing aimed yet.
+    const startCentre = await centreOf(page3);
+    const waitsAtFirst =
+      (await page3.getAttribute(
+        `${mapLine("direction")} ${hook("modifier.map-ok")}`,
+        "aria-disabled",
+      )) === "true" || !(await hasHook(page3, "modifier.bearing"));
+    const bearing3 = await aimOnMap(page3, d2.three.at);
+    await validateOnMap(page3, "direction");
+    await openLine(page3, "owner");
+    await tap(page3, page3.locator(choice("operator", "household")));
+    await page3.keyboard.press("Escape");
+    const footCount = await said(page3, "modifier.count");
+    await sendDraft(page3);
+    await waitFor("the send stored", async () => (await sentPieces(known3)).length === 3);
+    const sent3 = await sentPieces(known3);
+    const dir3 = sent3.find((c) => c.kind === "direction");
+    check(
+      "modify: the aim starts from the camera (the map's centre on it, nothing aimed yet), then the bearing slid under the target",
+      metres(startCentre, d2.three.at) < 1 &&
+        waitsAtFirst &&
+        bearing3 !== null &&
+        Math.abs(bearing3 - 45) <= 8,
+      JSON.stringify({ startCentre, at: d2.three.at, waitsAtFirst, bearing3 }),
+    );
+    check(
+      "modify: one send, its three pieces in one batch, each published, the bearing as aimed",
+      /^3 modifications/.test(footCount) &&
+        new Set(sent3.map((c) => c.batch)).size === 1 &&
+        sent3.every((c) => c.status === "published" && c.camera === d2.three.camera) &&
+        dir3?.direction === bearing3 &&
+        sent3.some((c) => c.kind === "shape" && c.answer === "dome") &&
+        sent3.some((c) => c.kind === "operator" && c.answer === "household"),
+      JSON.stringify({ footCount, pieces: sent3.map((c) => [c.kind, c.answer, c.direction]) }),
+    );
+  }
+
+  {
+    // 6b. Offline: a tube at the first floor, a business; the three pieces kept on the phone,
+    // then sent whole, in one batch.
+    await openCamera(page3, d2.three);
+    offline = true;
+    await context.setOffline(true);
+    await openLine(page3, "shape");
+    await tap(page3, page3.locator(choice("shape", "bullet")));
+    await openLine(page3, "height");
+    await tap(page3, page3.locator(choice("mount", "first")));
+    await openLine(page3, "owner");
+    await tap(page3, page3.locator(choice("operator", "business")));
+    await page3.keyboard.press("Escape");
+    const known3 = new Set((await review()).map((c) => c.uuid));
+    await sendDraft(page3, { queued: true });
+    const counter3 = await page3
+      .waitForFunction(
+        () => /^3 en attente/.test(document.getElementById("queue-count")?.textContent ?? ""),
+        null,
+        { timeout: 15000 },
+      )
+      .then(() => page3.locator("#queue-count").innerText())
+      .catch(async () => (await page3.locator("#queue-count").innerText()).trim());
+    check(
+      "modify offline: a tube's shape, height and who films kept on the phone, the counter says three",
+      /^3 en attente/.test(counter3),
+      counter3,
+    );
+    await context.setOffline(false);
+    await page3.waitForFunction(() => document.getElementById("queue-count").hidden, null, {
+      timeout: 60000,
+    });
+    offline = false;
+    let sentOffline = [];
+    await waitFor("the offline send stored", async () => {
+      sentOffline = await sentPieces(known3);
+      return sentOffline.length === 3;
+    });
+    check(
+      "modify offline: resent whole, one batch, each published",
+      new Set(sentOffline.map((c) => c.batch)).size === 1 &&
+        sentOffline.every((c) => c.status === "published") &&
+        sentOffline.some((c) => c.kind === "shape" && c.answer === "bullet") &&
+        sentOffline.some((c) => c.kind === "height" && c.answer === "first") &&
+        sentOffline.some((c) => c.kind === "operator" && c.answer === "business"),
+      JSON.stringify(sentOffline.map((c) => [c.kind, c.answer, c.status])),
+    );
+  }
+
+  {
+    // 6c. A send leaves one piece at a time: cut after its first piece, the rest waits on the
+    // phone. Withdrawn there (« Vos contributions »), the piece already on the server goes too;
+    // refused by the server (its second piece), none of it is kept and the author is told.
+    const contribPath = (u) => u.pathname === "/api/contributions";
+    let posts = 0;
+    let refuseSecond = false;
+    const cut = async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts++;
+      if (posts === 1) return route.continue();
+      if (refuseSecond && posts === 2)
+        return route.fulfill({
+          status: 422,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "too_far" }),
+        });
+      return route.abort("internetdisconnected");
+    };
+    await page3.route(contribPath, cut);
+    // A tube at the first floor, and slightly down with `tilt`: two or three pieces.
+    const editTwo = async (tilt) => {
+      await openCamera(page3, d2.household);
+      await openLine(page3, "shape");
+      await tap(page3, page3.locator(choice("shape", "bullet")));
+      await openLine(page3, "height");
+      await tap(page3, page3.locator(choice("mount", "first")));
+      if (tilt) {
+        await openLine(page3, "tilt");
+        await tap(page3, page3.locator(choice("tilt", "slight")));
+      }
+      await page3.keyboard.press("Escape");
+    };
+    // The review's list leaves withdrawn and undone rows out unless asked: every list.
+    const everyPiece = async () => [
+      ...new Map(
+        [
+          ...(await review()),
+          ...(await reviewList("?status=withdrawn")).contributions,
+          ...(await reviewList("?status=undone")).contributions,
+        ].map((c) => [c.uuid, c]),
+      ).values(),
+    ];
+    const piecesSince = async (before) =>
+      (await everyPiece()).filter((c) => c.batch && !before.has(c.uuid));
+    const goneOne = (rows) => rows.length === 1 && ["withdrawn", "undone"].includes(rows[0].status);
+    await editTwo(false);
+    const knownCut = new Set((await everyPiece()).map((c) => c.uuid));
+    await tap(page3, page3.locator(hook("modifier.send")));
+    await waitFor("the cut send's first piece stored", async () => {
+      return (await piecesSince(knownCut)).length === 1;
+    });
+    await page3.waitForSelector("#queue-count:not([hidden])", { timeout: 20000 });
+    await closeSheet(page3);
+    await openMineList(page3);
+    const queuedWithdraw = page3.locator(`#mine ${WITHDRAW}`).first();
+    await tap(page3, queuedWithdraw);
+    await tap(page3, queuedWithdraw);
+    let cutRows = [];
+    await waitFor("the cut send withdrawn on the server", async () => {
+      cutRows = await piecesSince(knownCut);
+      return goneOne(cutRows);
+    }).catch(() => {});
+    const cutQueue = await page3.evaluate(() => document.getElementById("queue-count").hidden);
+    // PAGE DEFECT (live mode, reported): the send's first piece is published at once, and
+    // « Retirer » on the phone only takes back what pends (POST /api/contributions/withdraw
+    // answers for pending rows), so the piece that arrived stays published while the page's own
+    // text says the whole send goes. The author's way back is « annuler » on the sheet (below).
+    check(
+      "modify cut mid-send, withdrawn on the phone: its piece on the server goes too, none left waiting",
+      goneOne(cutRows) && cutQueue,
+      JSON.stringify({ rows: cutRows.map((c) => [c.kind, c.status]), cutQueue }),
+    );
+    await tap(page3, page3.locator("#mine :is(.x, .close)").first());
+    // What arrived before the cut is the author's published change: the sheet's pending box
+    // takes it back (« annuler »), on the server, in the camera's history.
+    await openCamera(page3, d2.household);
+    const arrived = (await piecesSince(knownCut)).find((c) => c.status === "published");
+    if (arrived) {
+      await page3.waitForSelector(hook("fiche.pending-undo"), { timeout: 20000 }).catch(() => {});
+      if (await hasHook(page3, "fiche.pending-undo"))
+        await tap(page3, page3.locator(hook("fiche.pending-undo")));
+      await waitFor("the arrived piece undone", async () =>
+        goneOne(await piecesSince(knownCut)),
+      ).catch(() => {});
+    }
+    check(
+      "modify: what a cut send had published is taken back from the sheet's pending box (undone on the server)",
+      goneOne(await piecesSince(knownCut)),
+      JSON.stringify((await piecesSince(knownCut)).map((c) => [c.kind, c.status])),
+    );
+    await closeSheet(page3);
+    posts = 0;
+    refuseSecond = true;
+    await editTwo(true);
+    const knownRefused = new Set((await everyPiece()).map((c) => c.uuid));
+    await tap(page3, page3.locator(hook("modifier.send")));
+    await page3
+      .waitForFunction(
+        () => document.getElementById("queue-count")?.textContent.includes("refusée"),
+        null,
+        { timeout: 30000 },
+      )
+      .catch(() => {});
+    const refusedCounter = await page3.locator("#queue-count").innerText();
+    let refusedRows = [];
+    await waitFor("the refused send's arrived piece withdrawn", async () => {
+      refusedRows = await piecesSince(knownRefused);
+      return goneOne(refusedRows);
+    }).catch(() => {});
+    // Three pieces: the first stored, the second refused, the third never sent.
+    // PAGE DEFECT (live mode, reported): the counter says « rien n'en est gardé » while the
+    // piece that arrived before the refusal stays published (the same withdraw of pending rows).
+    check(
+      "modify refused mid-send: the whole send dropped (its arrived piece withdrawn, the rest never sent), said on the counter",
+      goneOne(refusedRows) && posts === 2 && refusedCounter.includes("refusée"),
+      JSON.stringify({ rows: refusedRows.map((c) => [c.kind, c.status]), refusedCounter, posts }),
+    );
+    await page3.unroute(contribPath, cut);
+  }
+
+  {
+    // 7. The tube whose height is not known: the height first, then its tilt; the tilt leaves
+    // with the height it was aimed from and the field the send gives.
+    await openCamera(page3, d2.tube);
+    const known7 = new Set((await review()).map((c) => c.uuid));
+    await openLine(page3, "height");
+    await tap(page3, page3.locator(choice("mount", "first")));
+    await openLine(page3, "tilt");
+    await tap(page3, page3.locator(choice("tilt", "slight")));
+    await page3.keyboard.press("Escape");
+    await sendDraft(page3);
+    await waitFor("the tube's send stored", async () => (await sentPieces(known7)).length === 2);
+    const sent7 = await sentPieces(known7);
+    const tilt7 = sent7.find((c) => c.kind === "tilt");
+    check(
+      "modify: a tube's height then its tilt leave in one batch, the tilt with the height it was aimed from and its field",
+      new Set(sent7.map((c) => c.batch)).size === 1 &&
+        sent7.every((c) => c.status === "published" && c.camera === d2.tube.camera) &&
+        sent7.some((c) => c.kind === "height" && c.answer === "first") &&
+        tilt7?.answer === "slight" &&
+        tilt7.payload.aim_height === "first" &&
+        (tilt7.payload.bands?.features.length ?? 0) > 0,
+      JSON.stringify(sent7.map((c) => [c.kind, c.answer, c.payload.aim_height])),
+    );
+  }
+  {
+    // 8. « Non » on « toujours là ? » is a request, not a deletion: pending, the camera stays
+    // for everyone; the team sees it among what to look at and grants it (the camera leaves)
+    // or refuses it (kept).
+    const d3 = fx.complete.mounted;
+    await openCamera(page3, d3);
+    const known8 = new Set((await review()).map((c) => c.uuid));
+    await tap(page3, page3.locator(hook("fiche.still-no")));
+    await page3.waitForSelector(hook("fiche.still-said"), { timeout: 15000 });
+    await waitFor("the removal request stored", async () =>
+      (await review()).some((c) => !known8.has(c.uuid) && c.camera === d3.camera),
+    );
+    const req = (await review()).find((c) => !known8.has(c.uuid) && c.camera === d3.camera);
+    const stillThere = async () => (await asUser("bob", `/api/camera?camera=${d3.camera}`)).status;
+    const watch = JSON.stringify(await (await asUser("rev", "/api/review/suivi/watch")).json());
+    check(
+      "removal: « non » stores a pending request (not a deletion), the camera stays for another account, the team's list has it",
+      req.kind === "verify" &&
+        req.answer === "not_found" &&
+        req.status === "pending" &&
+        req.author === "ana" &&
+        (await stillThere()) === 200 &&
+        watch.includes('"removal"') &&
+        watch.includes(d3.camera),
+      JSON.stringify({
+        kind: req.kind,
+        answer: req.answer,
+        status: req.status,
+        there: await stillThere(),
+      }),
+    );
+    const decide = (decision) =>
+      asUser("rev", "/api/review/suivi/removal", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN },
+        body: JSON.stringify({ camera: d3.camera, decision }),
+      });
+    const refused = await decide("refuse");
+    const afterRefuse = (await review()).find((c) => c.uuid === req.uuid);
+    check(
+      "removal: refused by the team, the request is closed and the camera is kept",
+      refused.status === 200 && afterRefuse.status === "rejected" && (await stillThere()) === 200,
+      `${refused.status} ${afterRefuse.status}`,
+    );
+    // A second request, granted: the camera leaves the map for everyone.
+    await openCamera(page3, d3);
+    const known8b = new Set((await review()).map((c) => c.uuid));
+    await tap(page3, page3.locator(hook("fiche.still-no")));
+    await waitFor("the second request stored", async () =>
+      (await review()).some((c) => !known8b.has(c.uuid) && c.camera === d3.camera),
+    );
+    const granted = await decide("grant");
+    const gone = await stillThere();
+    check(
+      "removal: granted by the team, the camera is gone for everyone (its sheet says so)",
+      granted.status === 200 && (gone === 410 || gone === 404),
+      `${granted.status} ${gone}`,
+    );
+  }
+  {
+    // 9. « Sur place »: the verification says whether the phone was within reach of the camera
+    // (true), far from it (false), or that it cannot tell (null: « Me localiser » off, above).
+    const lonOf = (c, m) => c.at[0] + m / (111320 * Math.cos((c.at[1] * Math.PI) / 180));
+    for (const [label, target, offset, want] of [
+      ["near the camera", fx.complete.three, 0, true],
+      ["far from the camera", fx.complete.household, 1000, false],
+    ]) {
+      const pos = [lonOf(target, offset), target.at[1]];
+      const cam = target.camera;
+      const ctx = await phone("bob", {
+        geolocation: { longitude: pos[0], latitude: pos[1], accuracy: 5 },
+        permissions: ["geolocation"],
+      });
+      const p = await ctx.newPage();
+      watchConsole(p);
+      p.on("pageerror", (e) => pageErrors.push(`${e.message}`));
+      await openCamera(p, target);
+      // The sheet's foot comes once the participation is ready: waited for, not tapped under.
+      await p.waitForSelector(hook("fiche.still-yes"), { state: "visible", timeout: 30000 });
+      // « Me localiser » sits under the sheet's foot on a phone: its own click, not a finger.
+      await p.locator("#fab-locate").dispatchEvent("click");
+      await p
+        .waitForFunction(
+          () =>
+            document.querySelector("#fab-locate")?.getAttribute("aria-pressed") === "true" ||
+            document.querySelector("#fab-locate")?.classList.contains("on"),
+          null,
+          { timeout: 15000 },
+        )
+        .catch(() => {});
+      await p.waitForTimeout(1500);
+      const before = new Set((await review()).map((c) => c.uuid));
+      await tap(p, p.locator(hook("fiche.still-yes")));
+      await waitFor(`${label}: the verification stored`, async () =>
+        (await review()).some((c) => !before.has(c.uuid) && c.camera === cam && c.author === "bob"),
+      );
+      const v = (await review()).find(
+        (c) => !before.has(c.uuid) && c.camera === cam && c.author === "bob",
+      );
+      check(
+        `verify ${label}: stored with « sur place » ${want}`,
+        v.on_site === want,
+        JSON.stringify({ on_site: v.on_site, answer: v.answer }),
+      );
+      await ctx.close();
+    }
+  }
+  // A removal request left pending for the team's list (and its small map).
+  {
+    const known = new Set((await review()).map((c) => c.uuid));
+    await openCamera(page3, fx.complete.tube);
+    await tap(page3, page3.locator(hook("fiche.still-no")));
+    await waitFor("the last removal request stored", async () =>
+      (await review()).some((c) => !known.has(c.uuid) && c.camera === fx.complete.tube.camera),
+    );
+  }
+  // 5. The team's page, /revue: the suivi (boards V-Suivi-*; bench/smoke-suivi.mjs checks
+  // each tab, both modes and sizes). Behind the real site file (caddy) the page meets its
+  // Content-Security-Policy: no violation.
+  // Past the gate the page itself loads for everyone (its sign-in); what it shows comes from
+  // the API, which answers only a session its privileged entry opened (POST
+  // /api/review/session), a reviewer's or an administrator's.
+  const ana = await asUser("ana", "/revue");
+  const anaApi = await asUser("ana", "/api/review/queue");
+  const revOrdinary = await fetch(new URL("/api/session", APP), {
+    method: "POST",
+    headers: { origin: ORIGIN, "content-type": "application/json", Authorization: basic("rev") },
+    body: JSON.stringify({ pseudonym: "rev", password: BENCH_PASSWORD }),
+  });
+  check(
+    "review: closed to a contributor (401 privileged); /api/session refuses the administrator",
+    ana.status === 200 &&
+      anaApi.status === 401 &&
+      (await anaApi.json()).error === "privileged" &&
+      revOrdinary.status === 401,
+    `${ana.status} ${anaApi.status} ${revOrdinary.status}`,
+  );
+  const revCsp = (await asUser("rev", "/revue")).headers.get("content-security-policy") ?? "";
+  const revContext = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    httpCredentials: { username: "rev", password: PW },
+  });
+  /** Every violation of the page's Content-Security-Policy in `ctx`, told by the browser. */
+  const cspListen = (ctx) =>
+    ctx.addInitScript(() => {
+      window.__csp = [];
+      document.addEventListener("securitypolicyviolation", (e) =>
+        window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`),
+      );
+    });
+  await cspListen(revContext);
+  const desk = await revContext.newPage();
+  lastPage = desk;
+  desk.on("pageerror", (e) => pageErrors.push(String(e)));
+  desk.on("console", (m) => {
+    if (m.type() === "error" && /Content.Security.Policy|Refused to/i.test(m.text()))
+      pageErrors.push(`revue CSP: ${m.text()}`);
+  });
+  /** An element of the suivi by its hook (bench/smoke-suivi.mjs checks each tab). */
+  const go = (name, extra = "") => `[data-go="${name}"]${extra}`;
+  await desk.goto(`${APP}revue`);
+  await desk.waitForSelector(go("suivi.tab"), { timeout: 60000 });
+  const tabsShown = await desk.$$eval(go("suivi.tab"), (bs) => bs.map((b) => b.dataset.tab));
+  check(
+    `review: /revue is the suivi, an administrator's four tabs${INDEX ? " and the register's" : ""}`,
+    tabsShown.join() === `watch,journal,accounts,settings${INDEX ? ",registre" : ""}`,
+    tabsShown.join(),
+  );
+  await reauthed();
+  const csv = await (await asUser("rev", "/api/review/export.csv")).text();
+  const csvRows = csv.split("\n").filter((l) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(l)).length;
+  // One list per status the CSV itself carries (the review's default leaves some out), together.
+  const header = csv.split("\n", 1)[0].split(",");
+  const statusAt = header.indexOf("status");
+  const statuses = new Set(
+    csv
+      .split("\n")
+      .filter((l) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(l))
+      .map((l) => l.split(",")[statusAt]),
+  );
+  const everyRow = new Set(
+    (
+      await Promise.all(
+        [...statuses].map(async (st) => (await reviewList(`?status=${st}`)).contributions),
+      )
+    )
+      .flat()
+      .map((c) => c.uuid),
+  );
+  // The review's list leaves out the blank answers (« Je ne sais pas », « Je ne vois pas »: no
+  // decision awaited); the CSV, every contribution, has them: those are the lines the lists lack.
+  const answerAt = header.indexOf("answer");
+  const csvLines = csv.split("\n").filter((l) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(l));
+  const unlisted = csvLines.filter((l) => !everyRow.has(l.slice(0, 36)));
+  const blank = unlisted.filter((l) => ["unknown", "not_visible"].includes(l.split(",")[answerAt]));
+  const csvHas = new Set(csvLines.map((l) => l.slice(0, 36)));
+  check(
+    "review: CSV export (the API's, the administrator's after the password again), one line per contribution",
+    csv.startsWith("uuid,kind,camera") &&
+      [...everyRow].every((u) => csvHas.has(u)) &&
+      unlisted.length === blank.length &&
+      csvRows === everyRow.size + blank.length,
+    `${csvRows} rows = ${everyRow.size} listed (${[...statuses].join()}) + ${blank.length} blank answers; unexplained: ${unlisted.length - blank.length}`,
+  );
+
+  // 5b. The privileged entry through the suivi's own form, the address kept; « comptes »:
+  // gil (a bench account this smoke never signs in) found by a search, its role changed after
+  // « Confirmez avec votre mot de passe », blocked and unblocked, deleted in two taps; one's
+  // own sheet offers none of those; the journal names the gestures; « réglages » closes and
+  // opens sign-ups at once.
+  const entry = await recorded(
+    await newContext({
+      viewport: { width: 1280, height: 900 },
+      httpCredentials: { username: "rev", password: PW },
+    }),
+  );
+  await cspListen(entry);
+  const gate = await entry.newPage();
+  lastPage = gate;
+  gate.on("pageerror", (e) => pageErrors.push(String(e)));
+  await gate.goto(`${APP}revue?vue=comptes`);
+  const form = go("suivi.signin.form");
+  await gate.waitForSelector(form, { timeout: 60000 });
+  await gate.fill(`${form} input[autocomplete="username"]`, "rev");
+  await gate.fill(`${form} input[autocomplete="current-password"]`, BENCH_PASSWORD);
+  await gate.click(`${form} button[type=submit]`);
+  await gate.waitForSelector(go("suivi.accounts"), { timeout: 60000 });
+  check(
+    "review: the privileged entry by the suivi's form, the address kept (« comptes » opened)",
+    gate.url().includes("vue=comptes"),
+    gate.url(),
+  );
+  const accountId = async (name) =>
+    (
+      await (await asUser("rev", `/api/review/suivi/accounts?scope=all&q=${name}`)).json()
+    ).accounts.find((a) => a.pseudonym === name)?.id;
+  const accountOf = async (id) =>
+    (await asUser("rev", `/api/review/suivi/account?id=${id}`)).json();
+  /** An account's sheet, found by the search. */
+  const openSheet = async (name) => {
+    const id = await accountId(name);
+    await gate.fill(go("suivi.accounts.search"), name);
+    const row = go("suivi.accounts.row", `[data-account="${id}"]`);
+    await gate.waitForSelector(row, { timeout: 20000 });
+    await gate.click(`${row} ${go("suivi.accounts.open")}`);
+    await gate.waitForSelector(go("suivi.account", `[data-account="${id}"]`), { timeout: 20000 });
+    return id;
+  };
+  const act = (id) => go("suivi.account.act", `[data-act="${id}"]`);
+  const own = await openSheet("rev");
+  const ownActs = await gate.$$eval(go("suivi.account.act"), (b) => b.map((x) => x.dataset.act));
+  check(
+    "review: one's own sheet offers neither the role, the limit nor « supprimer le compte »",
+    Boolean(own) && !ownActs.some((a) => ["role", "limit", "delete"].includes(a)),
+    ownActs.join(),
+  );
+  const gil = await openSheet("gil");
+  await gate.click(act("role"));
+  await gate.click(go("suivi.account.role", '[data-role="reviewer"]'));
+  await gate.waitForSelector(`${go("suivi.reauth")}[open]`, { timeout: 20000 });
+  const dialogFocus = await gate.evaluate(() => document.activeElement?.id);
+  await gate.fill(`${go("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
+  await gate.keyboard.press("Enter");
+  await waitFor("gil a reviewer", async () => (await accountOf(gil))?.role === "reviewer");
+  await gate.click(go("suivi.account.role", '[data-role="contributor"]')).catch(async () => {
+    await gate.click(act("role"));
+    await gate.click(go("suivi.account.role", '[data-role="contributor"]'));
+  });
+  await waitFor(
+    "gil a contributor again",
+    async () => (await accountOf(gil))?.role === "contributor",
+  );
+  check(
+    "review: « changer son rôle » after « Confirmez avec votre mot de passe », and back",
+    dialogFocus === "review-reauth-password",
+    String(dialogFocus),
+  );
+  if (!(await gate.$(go("suivi.account.block")))) await gate.click(act("limit"));
+  await gate.click(go("suivi.account.block"));
+  await waitFor("gil blocked", async () => (await accountOf(gil))?.disabled === true);
+  await gate.click(go("suivi.account.block"));
+  await waitFor("gil unblocked", async () => (await accountOf(gil))?.disabled === false);
+  check("review: « bloquer » then « débloquer »", true);
+  await gate.click(act("delete"));
+  await gate.click(act("delete_confirm"));
+  await waitFor("gil deleted", async () => !(await accountId("gil")));
+  check("review: « supprimer le compte » in two taps, the account gone", true);
+  // The journal: the team's gestures above, the account named, never a uuid.
+  await gate.click(go("suivi.tab", '[data-tab="journal"]'));
+  await gate.click(go("suivi.journal.filter", '[data-filter="team"]'));
+  await gate.waitForSelector(go("suivi.journal.row", '[data-type="team"][data-action="role"]'), {
+    timeout: 20000,
+  });
+  const journal = await gate.locator(go("suivi.journal")).innerText();
+  check(
+    "review: the journal's « l'équipe » names the gestures and the account, no uuid",
+    /gil/.test(journal) && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(journal),
+    journal.replace(/\n/g, " | ").slice(0, 200),
+  );
+  // « réglages »: sign-ups closed and open again, at once (the password given above).
+  await gate.click(go("suivi.tab", '[data-tab="settings"]'));
+  const signups = go("suivi.setting", '[data-key="signups_open"]');
+  await gate.waitForSelector(signups);
+  await gate.click(`${signups} ${go("suivi.setting.no")}`);
+  await gate.waitForSelector(`${signups} ${go("suivi.setting.no")}[aria-pressed="true"]`);
+  const closedConfig = await (
+    await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })
+  ).json();
+  await gate.click(`${signups} ${go("suivi.setting.yes")}`);
+  await gate.waitForSelector(`${signups} ${go("suivi.setting.yes")}[aria-pressed="true"]`);
+  const openConfig = await (
+    await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })
+  ).json();
+  check(
+    "review: « réglages » closes and opens sign-ups at once",
+    closedConfig.signups === false && openConfig.signups === true,
+    `${JSON.stringify(closedConfig)} ${JSON.stringify(openConfig)}`,
+  );
+  // The sign-in, « comptes », the password dialog and « réglages » met the policy too.
+  const gateCsp = await gate.evaluate(() => window.__csp ?? []);
+  const deskCsp = await desk.evaluate(() => window.__csp ?? []);
+  await entry.close();
+
+  // A row's small map drawn (MapLibre's worker and tiles under the policy) before reading.
+  await desk.goto(`${APP}revue`);
+  await desk.waitForSelector(go("suivi.watch.item"), { timeout: 60000 });
+  await desk.click(`${go("suivi.watch.item")} ${go("suivi.watch.open")}`);
+  await desk.click(go("suivi.watch.map-link"));
+  const mapDrawn = await desk
+    .waitForFunction(() => Boolean(window.__suiviMap?.loaded?.()), null, { timeout: 20000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  const violations = [...deskCsp, ...(await desk.evaluate(() => window.__csp ?? [])), ...gateCsp];
+  check(
+    "review: no Content-Security-Policy violation (the sign-in, the tabs, the dialog, a small map)" +
+      (proxyMode === "caddy" ? " behind the real site file" : " (node proxy: no policy sent)"),
+    mapDrawn &&
+      violations.length === 0 &&
+      (proxyMode !== "caddy" || revCsp.includes("script-src 'self'")),
+    `map ${mapDrawn}; ${violations.join(" | ")} [${revCsp}]`,
+  );
   await Promise.all(consoleRead);
-  check("no page or console errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
+  // PAGE DEFECT (reported, not hidden): once the living layer answers, MapLibre refuses the
+  // old proposals' layers' filters (go/livelayers.ts NOTHING = ["==", 1, 0] is read as a legacy
+  // filter, « string expected, number found »). Everything else stays strict.
+  const FILTER_DEFECT = /layers\.proposal-[a-z-]+\.filter\[1\]: string expected, number found/;
+  const otherErrors = pageErrors.filter((e) => !FILTER_DEFECT.test(e));
+  check("no page or console errors", otherErrors.length === 0, otherErrors.slice(0, 3).join(" | "));
+  const filterErrors = pageErrors.filter((e) => FILTER_DEFECT.test(e));
+  check(
+    "page defect: no MapLibre style error on the old proposals' layers once the living layer answers",
+    filterErrors.length === 0,
+    `${filterErrors.length} errors, e.g. ${filterErrors[0] ?? ""}`,
+  );
 } catch (e) {
   const shot = join(tmp, "failure.png");
   await lastPage?.screenshot({ path: shot }).catch(() => {});
