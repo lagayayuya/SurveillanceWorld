@@ -89,7 +89,7 @@
   --map-empty-edge: #d4e7da;
   /* the map's vignette (.map::after); in light a trace of it only, or a commune at the edge
      would read a class darker than it is */
-  --map-vignette: rgba(5, 5, 6, 0.1);
+  --map-vignette: rgba(5, 5, 6, 0.07);
 
   /* overlays and tints */
   /* the scanline overlay of every screen (.v3::after) */
@@ -200,7 +200,7 @@
   --map-number: #5a5266;
   --map-grid: #1a1720;
   --map-empty-edge: #16261c;
-  --map-vignette: rgba(5, 5, 6, 0.55);
+  --map-vignette: rgba(5, 5, 6, 0.15);
 
   /* overlays and tints */
   --scanline: rgba(255, 255, 255, 0.018);

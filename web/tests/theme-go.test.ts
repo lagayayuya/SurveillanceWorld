@@ -354,9 +354,27 @@ test("go map: two neighbouring classes of communes are told apart at a glance", 
     }
 });
 
-test("go map: the vignette never makes a commune read as the next class in light", () => {
-  const alpha = Number(/--map-vignette: rgba\([^)]*, ([\d.]+)\)/.exec(TOKENS)?.[1]);
-  assert.ok(alpha > 0 && alpha <= 0.1, String(alpha));
+test("go map: under the vignette, at the very corner, a class reads as itself and no other", () => {
+  // At 55 % in dark, « 5–15 » in a corner was « < 5 % » in the middle (2026-12-22).
+  const alphas = [...TOKENS.matchAll(/--map-vignette: rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)];
+  assert.equal(alphas.length, 2);
+  Object.values(MODES).forEach((v, m) => {
+    const [r, g, b, alpha] = alphas[m].slice(1).map(Number);
+    const under = (hex: string) =>
+      `#${[r, g, b]
+        .map((ink, i) => {
+          const c = Number.parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
+          return Math.round(c * (1 - alpha) + ink * alpha)
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("")}`;
+    const ramp = [1, 2, 3, 4, 5].map((i) => v(`map-area-${i}`));
+    ramp.forEach((c, i) => {
+      const near = ramp.map((x) => seen(under(c), x));
+      assert.equal(near.indexOf(Math.min(...near)), i, `mode ${m}, class ${i + 1}: ${near}`);
+    });
+  });
 });
 
 test("go map: a change of mode maps each colour of the map to one, both ways", () => {
