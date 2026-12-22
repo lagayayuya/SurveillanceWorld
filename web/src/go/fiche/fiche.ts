@@ -211,7 +211,8 @@ class FicheView extends View<Props, State> {
     // The API's rights: a move the reader may not make shows no pencil (rights.move).
     const rights = s.answer?.rights ?? null;
     // Contributions closed, or a build that asks no questions: no line opens, no pencil.
-    const closed = !ctx.site.contributions || !ctx.meta.participation?.questions;
+    // Nor before the camera's place is known: a line opened then would start from nowhere.
+    const closed = !ctx.site.contributions || !ctx.meta.participation?.questions || s.at === null;
     const forbidden = (info: Info) =>
       closed || (info === "position" && rights?.move?.allowed === false);
     const rows = facts
@@ -606,7 +607,13 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const fm = mountDc(footBox, FootView, { sheet: view }, footTemplate);
   let footEl: HTMLElement | null = null;
   const showFoot = () => {
-    const ok = cmap.queue() !== null && view.state.answer?.removed !== true && !view.state.gone;
+    // Not before the camera's place is known: its answer says whether its author stands there,
+    // and a tap before that would be lost.
+    const ok =
+      cmap.queue() !== null &&
+      view.state.at !== null &&
+      view.state.answer?.removed !== true &&
+      !view.state.gone;
     foot.replaceChildren(footEl ?? footBox);
     foot.hidden = !(footEl || ok);
   };
@@ -759,6 +766,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (!view.state.at && Array.isArray(pos) && pos.length === 2) {
       const at = pos as [number, number];
       view.setState({ at, street: cmap.street(at) });
+      showFoot();
     }
   })();
   // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
