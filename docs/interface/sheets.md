@@ -43,6 +43,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   (container queries), no word cut, « anonyme » and a pseudonym smaller there; under 340 px the lines leave their icons out. A phone lying
   down: the camera and its corners whole in the strip of map (`main.ts fitField`), the gauge and its
   count over the foot. A page pinched larger keeps its sheet as it was (`layout.ts visibleHeight`).
+  A phone turned: the sheet at its new height at once (`bottomsheet.ts`), the shell's buttons with it.
 - **Six lines**, in `rules/game.yaml infos` order: an icon (green when surveyed or offered),
   the label, the value (« supposée » after an assumed value, « non relevée » when empty,
   « offerte » when the shape never asks it, « sans rue proche » for a position with no named

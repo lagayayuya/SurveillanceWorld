@@ -101,8 +101,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   button that unfolds it on a phone and beside a panel on a tablet, `data-fold`), the vignette
   `.map-vignette`, and `.mlost` (`shell.map-lost`): some of the map's tiles do not come, asked
   for again by themselves and with « réessayer » (`tilewatch.ts`). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
-  `bottomsheet.ts`'s gestures under the bar, at its new height at once when the phone is
-  turned), `side`, `window`, `page` (under the bar, the rest inert), `modal` (`.o3dim`, its veil starting under the bar, which stays as lit as on the
+  `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
+  rest inert), `modal` (`.o3dim`, its veil starting under the bar, which stays as lit as on the
   boards; focus kept inside and given back, the rest inert); Escape
   and ✕ close the top one. Closed with no control to give the focus back to (the first visit's
   welcome, a link), it goes to the bar itself, without a ring. The bar's « filtres · n » and, on a
