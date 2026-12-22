@@ -3,7 +3,7 @@
 <input type="search" class="qi" data-go="search.input" value="{{q}}" placeholder="{{t.placeholder}}" aria-label="{{t.label}}" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="{{expanded}}" aria-controls="go-search-list" aria-activedescendant="{{active}}" oninput="{{type}}" onkeydown="{{key}}">
 <button type="button" class="kbx" data-go="search.close" onclick="{{close}}"><kbd>{{t.escape}}</kbd><span class="sr">{{t.close}}</span></button>
 </div>
-<div id="go-search-list" role="listbox" aria-label="{{t.results}}" data-go="search.results">
+<div id="go-search-list" class="{{listCls}}" role="listbox" aria-busy="{{busy}}" aria-label="{{t.results}}" data-go="search.results">
 <sc-for list="{{groups}}" as="g">
 <div class="g" role="group" aria-label="{{g.title}}">
 <h4 aria-hidden="true">{{g.title}}</h4>
@@ -16,8 +16,8 @@
 </sc-for>
 </div>
 </sc-for>
-<sc-if value="{{empty}}"><p class="none" data-go="search.none">{{empty}}</p></sc-if>
 </div>
+<div class="none" role="status" data-go="search.none"><sc-if value="{{empty}}"><p>{{empty}}<sc-if value="{{failed}}"> · <a href="#" data-go="search.retry" onclick="{{retry}}">{{t.retry}}</a></sc-if></p></sc-if><sc-if value="{{none}}"><p>{{t.noneHint}}</p></sc-if></div>
 <div class="kb">
 <kbd>↑ ↓</kbd>{{t.choose}}<kbd>{{t.enter}}</kbd>{{t.open}}
 <sc-if value="{{all}}"><a href="#" data-go="search.all" onclick="{{more}}">{{all}}</a></sc-if>

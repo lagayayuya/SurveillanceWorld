@@ -130,11 +130,32 @@
 :where(.go) .go-search .row.on .to {
   color: var(--action);
 }
+/* The rows of the text before, an instant, while the new answer comes. */
+:where(.go) .go-search .stale .row {
+  opacity: 0.45;
+}
 :where(.go) .go-search .none {
-  margin: 0;
-  padding: 14px 16px 0;
+  padding: 0 16px;
   font-size: 13px;
+  line-height: 1.5;
   color: var(--text-2);
+}
+:where(.go) .go-search .none p {
+  margin: 14px 0 0;
+}
+:where(.go) .go-search .none p + p {
+  margin-top: 4px;
+}
+:where(.go) .go-search .none a {
+  color: var(--action);
+}
+/* The bar's button while the search is open (the board's .ib.on3). */
+:where(.go)[data-route="recherche"] [data-go="shell.search"] {
+  background: var(--action);
+  color: var(--on-action);
+}
+:where(.go)[data-route="recherche"] [data-go="shell.search"] svg {
+  stroke: var(--on-action);
 }
 :where(.go) .go-search .kb {
   display: flex;

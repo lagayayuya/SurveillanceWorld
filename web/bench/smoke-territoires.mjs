@@ -5,7 +5,7 @@
 // « les n autres → » asking the next page; its « historique » tab (C-Histo) and its next
 // page; a département's panel (?dep=, G-Departement) and its communes; the search (?q=,
 // C-Recherche) by keyboard on a wide screen (↓, entrée opens, échap closes), by touch on a
-// phone; the filters (?filtres, C-Filtres): « publiques » pressed, counted on the bar, cleared.
+// phone, its late answers and its failure; the filters (?filtres, C-Filtres): « publiques » pressed, counted on the bar, cleared.
 // axe-core on each screen, targets 44 px on a phone, no page error. Exits non-zero if a check
 // failed.
 //   node bench/smoke-territoires.mjs [--browser webkit|chromium] [--port N]
@@ -94,6 +94,10 @@ function history(q) {
       };
 }
 const SEARCH = {
+  departements: {
+    total: 1,
+    rows: [{ dep: DEP, name: "Hauts-de-Seine", cameras: 94, match: null }],
+  },
   communes: {
     total: 1,
     rows: [
@@ -116,6 +120,11 @@ const SEARCH = {
   places: { total: 0, rows: [] },
 };
 
+const none = { total: 0, rows: [] };
+const NOTHING = { departements: none, communes: none, cameras: none, places: none };
+/** What the simulated search does next: out of reach, or this slow (ms). */
+const searchState = { down: false, wait: 0 };
+
 async function visit(path, mode, before = null) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
@@ -132,7 +141,12 @@ async function visit(path, mode, before = null) {
     asked.push(`${u.pathname}${u.search}`);
     if (u.pathname === "/api/area/cameras") return json(r, 200, cameras(u.searchParams));
     if (u.pathname === "/api/area/history") return json(r, 200, history(u.searchParams));
-    if (u.pathname === "/api/search") return json(r, 200, SEARCH);
+    if (u.pathname === "/api/search") {
+      const q = u.searchParams.get("q");
+      if (searchState.down) return r.abort();
+      if (searchState.wait) await new Promise((done) => setTimeout(done, searchState.wait));
+      return json(r, 200, q.startsWith("cour") || q.startsWith("92") ? SEARCH : NOTHING);
+    }
     return json(r, 401, { error: "no_session" });
   });
   if (before) await before(page);
@@ -278,7 +292,19 @@ try {
       await axe(page, `${mode}: the search`, hook("search"));
       await sizes(page, `${mode}: the search`, hook("search"));
       if (device === "wide") {
-        await page.locator(hook("search.input")).focus();
+        // Typed at once after the button's click, not a letter lost.
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => window.__map?.loaded() && !window.__map.isMoving());
+        await page.waitForTimeout(500);
+        await page.locator(hook("shell.search")).click();
+        await page.keyboard.type("cour", { delay: 40 });
+        const typed = await page.locator(hook("search.input")).inputValue();
+        check(
+          `${mode}: typed at once after the click, whole in the field`,
+          typed === "cour",
+          typed,
+        );
+        await page.waitForSelector(hook("search.row"), { timeout: 30000 });
         const sel = () =>
           page.evaluate(() =>
             [...document.querySelectorAll("[data-go='search.row']")].findIndex(
@@ -288,14 +314,16 @@ try {
         const first = await sel();
         await page.keyboard.press("ArrowDown");
         const second = await sel();
-        await page.keyboard.press("ArrowUp");
         await page.keyboard.press("Enter");
         await page.waitForTimeout(800);
         const opened = await current(page);
+        const inPanel = await page.evaluate(
+          () => document.activeElement?.closest("[data-go='shell.panel']") !== null,
+        );
         check(
-          `${mode}: the search by keyboard: ↓ moves, entrée opens the commune`,
-          rows === 2 && first === 0 && second === 1 && opened === "commune",
-          JSON.stringify({ rows, first, second, opened }),
+          `${mode}: the search by keyboard: ↓ moves, entrée opens the commune, the focus in it`,
+          rows === 3 && first === 0 && second === 1 && opened === "commune" && inPanel,
+          JSON.stringify({ rows, first, second, opened, inPanel }),
         );
         await page.goto(`${APP}?q=cour&mode=${mode}`);
         await page.waitForSelector(hook("search.row"), { timeout: 30000 });
@@ -308,15 +336,77 @@ try {
             !(await page.evaluate(() => window.location.search)).includes("q="),
         );
       } else {
-        await page.locator(hook("search.row")).first().tap();
+        await page.locator(hook("search.row")).nth(1).tap();
         await page.waitForTimeout(800);
         check(
           `${mode}: the search by touch opens the commune`,
-          rows === 2 && (await current(page)) === "commune",
+          rows === 3 && (await current(page)) === "commune",
           String(await current(page)),
         );
       }
       check(`${mode}: no page error (search)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+    // The search's answers late, empty, then out of reach: nothing on the screen answers a text
+    // that is no longer the one typed.
+    if (mode === "clair") {
+      const { context, page } = await visit(`?q=cour&mode=${mode}#14/${AT[1]}/${AT[0]}`, mode);
+      await page.waitForSelector(hook("search.row"), { timeout: 30000 });
+      const lit = await page.evaluate(
+        () => getComputedStyle(document.querySelector("[data-go='shell.search']")).backgroundColor,
+      );
+      const field = page.locator(hook("search.input"));
+      const state = () =>
+        page.evaluate(() => ({
+          rows: document.querySelectorAll("[data-go='search.row']").length,
+          text: document.querySelector("[data-go='search.none']").textContent.trim(),
+        }));
+      searchState.wait = 1500;
+      await field.fill("zzzz");
+      await page.waitForTimeout(900);
+      const late = await state();
+      await page.waitForTimeout(1300);
+      const empty = await state();
+      searchState.wait = 0;
+      searchState.down = true;
+      await field.fill("zzz");
+      await page.waitForTimeout(700);
+      const failed = await state();
+      searchState.down = false;
+      await field.fill("92");
+      await page.waitForTimeout(700);
+      const back = await state();
+      check(
+        `${mode}: the search late, empty, out of reach, back: only what answers the text typed`,
+        late.rows === 0 &&
+          late.text === "recherche…" &&
+          empty.text.startsWith("aucun résultat") &&
+          failed.rows === 0 &&
+          /ne répond pas · réessayer/.test(failed.text) &&
+          back.rows === 3 &&
+          back.text === "",
+        JSON.stringify({ late, empty, failed, back }),
+      );
+      if (device === "wide") {
+        check(
+          `${mode}: the bar's search button filled while it is open`,
+          lit !== "rgba(0, 0, 0, 0)",
+          lit,
+        );
+        // Entrée before the answer: the first row of the answer to come, not of the one shown.
+        searchState.wait = 700;
+        await field.fill("920");
+        await field.press("Enter");
+        const early = await current(page);
+        await page.waitForTimeout(1500);
+        searchState.wait = 0;
+        const later = await current(page);
+        check(
+          `${mode}: entrée pressed before the answer opens its first row when it comes`,
+          early === "recherche" && later === "departement",
+          JSON.stringify({ early, later }),
+        );
+      }
       await context.close();
     }
     // The filters: « publiques » pressed, counted on the bar, cleared by « tout effacer ».

@@ -80,7 +80,7 @@ export const PAGES: Page[] = [
     sections: [
       section("sources", "cameras", 1),
       section("sources", "basemap", 3),
-      section("sources", "areas", 1),
+      section("sources", "areas", 2),
       section("sources", "layer", 1),
       section("sources", "code", 3),
       section("sources", "fonts", [null, "index"]),

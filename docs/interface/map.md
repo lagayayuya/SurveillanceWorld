@@ -162,12 +162,22 @@ before the next build of the tiles, and an undo takes it off again.
 ### 1.8 The search (C-Recherche, lot C)
 
 The bar's search opens a dialog over the map (route `recherche`, `?q=`; `go/recherche/`):
-« une commune, une adresse, une caméra », results after two characters in three groups,
-communes, caméras, lieux (a commune's street from the build, its cameras' middle), four of
+« commune, code postal, rue, caméra », results after two characters in four groups,
+départements (by name or number), communes (by name or postal code), caméras, lieux (a commune's
+street from the build, its cameras' middle), four of
 each, the letters found in the cameras' green; ↑ ↓ choose, entrée opens, échap closes;
-« les n résultats → » asks twenty of each. A commune opens its panel, a camera its sheet, a
-place frames the map at the street level. GET /api/search (participation.md); a commune's
-département, population and cameras from the site's places files.
+« les n résultats → » asks twenty of each. A département and a commune open their panel, a camera
+its sheet, a place frames the map at the street level. GET /api/search (participation.md): « st »
+finds « saint », a street is found with its commune's name or postal code after it, its house
+number left out; a commune's département, population and cameras from the site's places files.
+
+What is shown answers what is typed: the text changed, the rows before are dimmed and open
+nothing, then leave (« recherche… » after half a second); entrée pressed meanwhile opens the first
+row of the answer to come. No answer: « la recherche ne répond pas · réessayer », asked again by
+itself when the connection is back. Nothing found: « aucun résultat », and that only streets with a
+surveyed camera are known. The bar's search button is filled while the dialog is open, the veil
+starts under the bar. Benches `smoke-territoires.mjs`; tests `tests/go-recherche.test.ts`,
+`tests/test_api_areas.py`.
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 
@@ -175,6 +185,8 @@ département, population and cameras from the site's places files.
 
 | Mockup | Code | Reason |
 |---|---|---|
+| « une commune, une adresse, une caméra » in the empty field | « commune, code postal, rue, caméra » | no address is known (no geocoder), the site's streets, communes and their postal codes are |
+| Three groups | départements first, when one answers | « 93 » and « Seine-Saint-Denis » found nothing |
 | The query drawn as text with a caret | a search field, 26 px (22 px on a phone) | it is typed into; 16 px at least on a phone (shared.md 1.2) |
 | « les 48 résultats → » to a list of them | twenty of each group in the same dialog | no results page is drawn |
 | « lieux »: squares and addresses (« Place Bellecour ») | the streets of the build that hold a camera, by name | no third-party geocoder (CLAUDE.md); a street without a camera is in no file of the site |

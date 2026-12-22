@@ -20,6 +20,7 @@ The decisions in force, by theme: `date — decision — reason`. A decision tha
 - 2026-10-23 — A camera outside France's OSM outline and over 10 m from every commune is left out; one inside France but outside every commune goes to the nearest within 500 m — user decision.
 - 2026-10-16 — Streets rule 3.1: the map measures and colours every drawn way, but published shares count street axes only (not sidewalks, crossings, paths beside a road, path, bridleway, track, motorway); both carriageways of a road count — user decision.
 - 2026-10-22 — Unfilmed segments are drawn only in communes where a camera stands, and tracks, paths, motorways, bridleways only where filmed (elsewhere the basemap's roads) — tile weight; user decision.
+- 2026-12-22 — The search's postal codes come from La Poste's « Base officielle des codes postaux » (Licence Ouverte 2.0, cited on the sources page), read by `lacarte-jeu tables` from data/src, never versioned — a postal code is the first thing typed when a commune's name is not known; no geocoder.
 
 ## Viewshed and exposure
 - 2026-09-27 — Exact viewshed (rays to building corners ± epsilon, cone edges, sampled range arc), no fixed angular step — accuracy is a first-rank criterion.

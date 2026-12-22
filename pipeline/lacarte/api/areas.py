@@ -27,7 +27,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from types import ModuleType
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Query
 from fastapi.responses import JSONResponse
@@ -405,6 +405,30 @@ def fold_query(q: str) -> str:
     return " ".join(fold_chars(q)[0].split())
 
 
+# What is typed for a longer word, whole words only and never the last one, still being typed
+# (« st denis » is Saint-Denis, « st » may become Strasbourg).
+SHORT = {"st": "saint", "ste": "sainte", "av": "avenue", "bd": "boulevard"}
+# A house number in front of a street's name: the build knows streets, not doors.
+HOUSE = re.compile(r"\d{1,4} ?(?:bis|ter|quater)? (?=[a-z]{2})")
+POSTCODE = re.compile(r"\d{5}")
+
+
+def spelled(fq: str) -> list[str]:
+    """The query, then the same with its short words in full when it has any."""
+    *words, last = fq.split(" ")
+    full = " ".join([*(SHORT.get(w, w) for w in words), last])
+    return [fq] if full == fq else [fq, full]
+
+
+def best(folded: str, queries: list[str]) -> tuple[int, int, int] | None:
+    """(tier, start, length) of the first of `queries` the name matches."""
+    for q in queries:
+        if q in folded:
+            tier, start = matched(folded, q)
+            return tier, start, len(q)
+    return None
+
+
 def matched(folded: str, q: str) -> tuple[int, int] | None:
     """(tier, start): 0 the name starts with q, 1 a word of it does, 2 q is inside."""
     if folded.startswith(q):
@@ -442,7 +466,8 @@ class Folded:
 @dataclass
 class Index:
     """What the search and the areas need beyond the database, once per served tables:
-    the units by département and the cities' arrondissements; the communes' names; the
+    the units by département and the cities' arrondissements; the communes' and
+    départements' names; the postal codes' communes; the
     build cameras' drawn names (grouped: many cameras share one), kinds, streets and
     places; the streets (« lieux ») by commune. Hidden, removed, renamed cameras are never
     in it: the database says them at each query."""
@@ -454,6 +479,8 @@ class Index:
     communes: list[tuple[str, Folded]] = field(default_factory=list)
     cams: bool = False
     camera: dict[str, tuple] = field(default_factory=dict)  # id -> (kind, street, x, y, name)
+    deps: list[tuple[str, Folded]] = field(default_factory=list)
+    postcodes: dict[str, list[str]] = field(default_factory=dict)
     names: list[tuple[Folded, list[str]]] = field(default_factory=list)
     places: list[tuple[Folded, str, list[str]]] = field(default_factory=list)
 
@@ -471,6 +498,8 @@ def base_index(tabs: gametables.Tables) -> Index:
         units.sort()
     every = {**tabs.index.get("parent_names", {}), **idx.unit_names}
     idx.communes = [(code, Folded.of(name)) for code, name in sorted(every.items())]
+    idx.deps = [(c, Folded.of(n)) for c, n in tabs.index.get("departements", {}).items()]
+    idx.postcodes = tabs.index.get("postcodes", {})
     return idx
 
 
@@ -541,12 +570,54 @@ def ranked(cands: list[tuple], limit: int) -> list[tuple]:
     return cands[:limit]
 
 
+def by_postcode(idx: Index, fq: str) -> dict[str, str]:
+    """The units a postal code serves, or one being typed from its third digit: unit -> code."""
+    if not re.fullmatch(r"\d{3,5}", fq):
+        return {}
+    exact = idx.postcodes.get(fq)
+    codes = [fq] if exact else [c for c in idx.postcodes if c.startswith(fq)]
+    return {u: c for c in codes for u in idx.postcodes[c]}
+
+
+def places_of(idx: Index, queries: list[str], alone: bool) -> list[tuple]:
+    """The streets whose name holds the query, or its beginning when the rest is their commune's
+    name or postal code (« rue de rivoli paris », « rue de rivoli 75004 »): the longest street
+    name answers; not when `alone`. (tier, start, length, street, commune, cameras)."""
+
+    def named(qs: list[str], units: set[str] | None) -> list[tuple]:
+        return [(*m, f, code, ids) for f, code, ids in idx.places
+                if (units is None or code in units) and (m := best(f.folded, qs))]  # fmt: skip
+
+    # As typed first (« 8 mai 1945 »), then without its house number.
+    queries = [*queries, *(HOUSE.sub("", q, count=1) for q in queries if HOUSE.match(q))]
+    found = named(queries, None)
+    words = queries[-1].split(" ")
+    for k in range(len(words) - 1, 0, -1):
+        if found or alone:
+            break
+        units: set[str] | None = None
+        rest = words[k:]
+        codes = [w for w in rest if POSTCODE.fullmatch(w)]
+        town = " ".join(w for w in rest if w not in codes)
+        if codes:
+            units = {u for c in codes for u in idx.postcodes.get(c, ())}
+        if town:
+            own = {u for code, f in idx.communes if (m := best(f.folded, [town])) and m[0] < 2
+                   for u in idx.children.get(code, [code])}  # fmt: skip
+            units = own if units is None else units & own
+        if units:
+            found = named([" ".join(words[:k])], units)
+    return found
+
+
 def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
-    empty = {"total": 0, "rows": []}
-    out = {"q": q, "communes": dict(empty), "cameras": dict(empty), "places": dict(empty)}
+    out: dict[str, Any] = {"q": q} | {
+        g: {"total": 0, "rows": []} for g in ("departements", "communes", "cameras", "places")
+    }
     fq = fold_query(q)
     if len(fq) < 2 or idx is None:
         return out
+    queries = spelled(fq)
     tabs = idx.tabs
     parents = tabs.tables.get("parents", {})
     # The cameras the contributions touched, their state now; those gone.
@@ -554,20 +625,37 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
     states = {c: st for c, st in state.effective_many(conn, sorted(touched)).items()
               if not st["removed"]}  # fmt: skip
     gone = touched - set(states)
-    # Communes.
+    # Départements, by number or by name.
     hits = []
+    for dep, f in idx.deps:
+        if fq == dep.lower():
+            hits.append(((-1, dep), dep, f, None))
+        elif m := best(f.folded, queries):
+            hits.append(((m[0], f.folded), dep, f, f.span(*m[1:])))
+    hits.sort(key=lambda h: h[0])
+    out["departements"] = {"total": len(hits), "rows": [{
+        "dep": dep, "name": f.text, "match": span_,
+        "cameras": standing(conn, tabs, idx.by_dep.get(dep, []), states, gone),
+    } for _, dep, f, span_ in hits[:limit]]}  # fmt: skip
+    # Communes, by name or by postal code.
+    hits = []
+    served = by_postcode(idx, fq)
+    filmed = tabs.index.get("communes", {})
     for code, f in idx.communes:
-        if fq in f.folded:
-            tier, start = matched(f.folded, fq)
-            hits.append(((tier, f.folded, code), code, f, start))
+        if code in served:
+            hits.append(((-1, served[code], f.folded), code, f, None))
+        elif m := best(f.folded, queries):
+            # Of one name (three Saint-Denis), the one with the most cameras first.
+            most = -sum(len(filmed.get(u, ())) for u in idx.children.get(code, [code]))
+            hits.append(((m[0], f.folded, most, code), code, f, f.span(*m[1:])))
     hits.sort(key=lambda h: h[0])
     out["communes"] = {"total": len(hits), "rows": [{
         "insee": code, "name": f.text, "dep": scoring.departement(code), "dep_name": None,
-        "population": None,
+        "population": None, "postcode": served.get(code),
         "cameras": standing(conn, tabs, idx.children.get(code, [code]), states, gone),
         "parent": parents.get(code),
-        "match": f.span(start, len(fq)),
-    } for _, code, f, start in hits[:limit]]}  # fmt: skip
+        "match": span_,
+    } for _, code, f, span_ in hits[:limit]]}  # fmt: skip
     # Cameras: the build's drawn names, less the touched ones, and the touched ones' own.
     total, cands = 0, []
     for f, ids in idx.names:
@@ -599,22 +687,22 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
     out["cameras"] = {"total": total, "rows": rows}
     # Places: a commune's street, its build cameras less the hidden and removed ones.
     hits = []
-    for f, code, ids in idx.places:
-        if fq not in f.folded:
-            continue
+    # Asked with their commune only when nothing holds the whole query (« Saint-Denis » is no
+    # street « saint » of Saint-Denis).
+    whole = out["departements"]["total"] or out["communes"]["total"]
+    for tier, start, length, f, code, ids in places_of(idx, queries, alone=bool(whole)):
         kept = [c for c in ids if c not in gone] if gone else ids
         if not kept:
             continue
-        tier, start = matched(f.folded, fq)
-        hits.append(((tier, -len(kept), f.folded, code), f, code, kept, start))
+        hits.append(((tier, -len(kept), f.folded, code), f, code, kept, (start, length)))
     hits.sort(key=lambda h: h[0])
     prows = []
-    for _, f, code, kept, start in hits[:limit]:
+    for _, f, code, kept, at in hits[:limit]:
         xs = [idx.camera[c][2] for c in kept]
         ys = [idx.camera[c][3] for c in kept]
         prows.append({"name": f.text, "insee": code, "commune": tabs.name(code),
                       "position": lonlat((sum(xs) / len(xs), sum(ys) / len(ys))),
-                      "cameras": len(kept), "match": f.span(start, len(fq))})  # fmt: skip
+                      "cameras": len(kept), "match": f.span(*at)})  # fmt: skip
     out["places"] = {"total": len(hits), "rows": prows}
     return out
 
@@ -681,9 +769,11 @@ def install(api: ModuleType) -> None:
         q: Annotated[str, Query(max_length=100)] = "",
         limit: Annotated[int, Query(ge=1, le=SEARCH_MAX)] = SEARCH_LIMIT,
     ):
-        """Communes, cameras (by their name now) and streets (« lieux », the site's own
-        data) whose name starts with q, has a word starting with it, or holds it, accents
-        and case aside; `match` the span in the name. Fewer than 2 characters: nothing."""
+        """Départements (also by number), communes (also by postal code), cameras (by their
+        name now) and streets (« lieux », the site's own data; also followed by their commune)
+        whose name starts with q, has a word starting with it, or holds it, accents and case
+        aside, « st » for « saint »; `match` the span in the name, null when found by its
+        number. Fewer than 2 characters: nothing."""
         with api.pool.connection() as conn:
             tabs = gametables.get(conn)
             idx = index_of(conn, tabs, cameras=True) if len(fold_query(q)) >= 2 else None

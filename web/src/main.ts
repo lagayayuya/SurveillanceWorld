@@ -237,6 +237,9 @@ const map = new MlMap({
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 map.once("load", endFirstLoad);
+// The search's code beside the map at rest: what is typed as soon as its button is pressed is
+// typed in its field (the first letters were lost while it came).
+map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}));
 // The living layer (go/livelayers.ts): what contributions published since the build changed,
 // drawn over the tiles (their camera masked), from the proposals' zoom.
 const live = attachLive(map, meta.participation?.proposals_min_zoom ?? 13);

@@ -71,7 +71,10 @@ def write_tables(d, conn):
     (d / "cameras.json").write_text(json.dumps({
         "version": 1, "build_id": build, "crs": 2154, "rescue_m": 100.0,
         "communes": {c: sorted(ids) for c, ids in by.items()}, "names": UNITS,
-        "parent_names": {"99100": "Villetest"}, "index": index}))  # fmt: skip
+        "parent_names": {"99100": "Villetest"}, "index": index,
+        "departements": {"98": "Haute-Témoin", "99": "Test-Saint-Denis"},
+        "postcodes": {"98000": ["98001", "98002"], "99010": ["99101"],
+                      "99020": ["99102"]}}))  # fmt: skip
     pairs = {k: dict.fromkeys(CLASSES, "rare" if k == "dome" else "common") for k in KINDS}
     (d / "tables.json").write_text(json.dumps({
         "version": 1, "build_id": build, "kinds": KINDS, "owner_classes": CLASSES,
@@ -530,7 +533,7 @@ def test_history_pages_never_split_a_day(client, pg_dsn):
 
 def test_search_communes_accents_case_prefix_first(client):
     body = search(client, "VILLE")
-    assert set(body) == {"q", "communes", "cameras", "places"}
+    assert set(body) == {"q", "departements", "communes", "cameras", "places"}
     rows = body["communes"]["rows"]
     assert [r["insee"] for r in rows] == ["99100", "99101", "99102"]
     assert rows[0] == {
@@ -539,6 +542,7 @@ def test_search_communes_accents_case_prefix_first(client):
         "dep": "99",
         "dep_name": None,
         "population": None,
+        "postcode": None,
         "cameras": len(client.by["99101"]) + len(client.by["99102"]),
         "parent": None,
         "match": [0, 5],
@@ -553,7 +557,8 @@ def test_search_communes_accents_case_prefix_first(client):
     word = search(client, "sur temoin")["communes"]["rows"][0]
     assert UNITS["98001"][slice(*word["match"])] == "sur-Témoin"
     for q in ("", "v", " é "):
-        assert search(client, q) == {"q": q, "communes": {"total": 0, "rows": []},
+        assert search(client, q) == {"q": q, "departements": {"total": 0, "rows": []},
+                                     "communes": {"total": 0, "rows": []},
                                      "cameras": {"total": 0, "rows": []},
                                      "places": {"total": 0, "rows": []}}  # fmt: skip
     assert search(client, "ville", limit=1)["communes"]["total"] == 3
@@ -590,6 +595,53 @@ def test_search_cameras_by_their_name_now(client, build_id, pg_dsn):
     assert added in [r["camera"] for r in search(client, name, limit=20)["cameras"]["rows"]]
     client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
     assert added not in json.dumps(search(client, name, limit=20))
+
+
+def test_search_departements_by_number_and_name(client):
+    by = client.by
+    found = search(client, "99")["departements"]
+    assert found == {"total": 1, "rows": [{
+        "dep": "99", "name": "Test-Saint-Denis", "match": None,
+        "cameras": len(by["99101"]) + len(by["99102"])}]}  # fmt: skip
+    row = search(client, "haute t")["departements"]["rows"][0]
+    assert row["dep"] == "98" and row["match"] == [0, 7]
+    # « st » for « saint », a whole word followed by another; the last one is still being typed
+    row = search(client, "st denis")["departements"]["rows"][0]
+    assert "Test-Saint-Denis"[slice(*row["match"])] == "Saint-Denis"
+    assert areas.spelled("rue st") == ["rue st"]
+    assert areas.spelled("av ste foy") == ["av ste foy", "avenue sainte foy"]
+
+
+def test_search_communes_by_postal_code(client):
+    rows = search(client, "99010")["communes"]["rows"]
+    assert [(r["insee"], r["postcode"], r["match"]) for r in rows] == [("99101", "99010", None)]
+    # one code, several communes; from its third digit on
+    assert [r["insee"] for r in search(client, "98000")["communes"]["rows"]] == ["98001", "98002"]
+    assert {r["postcode"] for r in search(client, "990")["communes"]["rows"]} == {"99010", "99020"}
+    assert search(client, "97100")["communes"]["total"] == 0
+
+
+def test_search_a_street_with_its_town_or_a_house_number(client, pg_dsn):
+    """« 10 rue de rivoli paris »: the number left out, the end the commune's name, its city's or
+    its postal code; the longest street name answers, in that commune only."""
+    with psycopg.connect(pg_dsn) as conn:
+        streets = [r[0] for r in conn.execute(
+            "SELECT DISTINCT street FROM cameras WHERE street IS NOT NULL"
+            " AND camera_id = ANY(%s) ORDER BY 1", (client.by["99101"],))]  # fmt: skip
+    street = next(s for s in streets if s and s[0].isalpha() and " " in s)
+
+    def places(q):
+        return {(p["name"], p["insee"]) for p in search(client, q, limit=20)["places"]["rows"]}
+
+    for q in (f"{street} villetest", f"12 {street} villetest", f"3 bis {street} 99010",
+              f"{street}, 99010 Villetest"):  # fmt: skip
+        got = places(q)
+        assert (street, "99101") in got, q
+        assert {c for _, c in got} <= {"99101", "99102"}, q
+    assert (street, "99101") in places(f"4 {street}")
+    assert not places(f"{street} écluse-sur-nulle-part")
+    # a commune found by the whole query is no street with its commune
+    assert not places("villetest 1er")
 
 
 def test_search_places_are_streets_of_a_commune(client, pg_dsn):

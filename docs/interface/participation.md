@@ -343,18 +343,25 @@ a time of day, nor an author who does not sign.
   sorted at the month's first day. About 20 entries a page, a day never split; `before`
   keeps what is strictly older, `next` is the next page's `before` (null at the end). 422
   `before` when not a date.
-- `GET /api/search?q=&limit=` (`limit` per group, 4 by default, 20 at most): `communes`,
-  `cameras`, `places`, each {total, rows}; q folded (case, accents, punctuation as spaces),
-  under 2 characters nothing. Rows: the name starts with q, then a word of it does, then q
-  is inside; `match` [start, end) in the original name. Communes: every unit and city of
-  the tables {insee, name, dep, dep_name, population, cameras, parent} — `cameras` as
+- `GET /api/search?q=&limit=` (`limit` per group, 4 by default, 20 at most): `departements`,
+  `communes`, `cameras`, `places`, each {total, rows}; q folded (case, accents, punctuation as
+  spaces), also with « st », « ste », « av », « bd » in full when another word follows, under 2
+  characters nothing. Rows: the name starts with q, then a word of it does, then q
+  is inside; `match` [start, end) in the original name, null when found by its number.
+  Départements by number (« 93 », « 2A ») or name {dep, name, cameras, match}. Communes by
+  name, or by postal code from its third digit (`postcode`, else null; La Poste's file,
+  lacarte_jeu.postcodes): every unit and city of
+  the tables {insee, name, dep, dep_name, population, postcode, cameras, parent}, of one name
+  the one with the most cameras first — `cameras` as
   /api/area/cameras counts them, `dep_name` and `population` null (`jeu/places/` is the site's,
   not the API release's; the browser reads them there). Cameras: by their name now (a drawn name, a published rename,
   an add's), {camera, name, kind, street, insee, commune, position}; a renamed camera by
   its new name only; not by its street. Places: a commune's street from the build
   (`cameras.street`), {name, insee, commune, position (its cameras' centroid), cameras,
   match},
-  without its hidden or removed cameras. The build cameras' drawn names and the streets
+  without its hidden or removed cameras; a house number in front of the street is left out, and
+  when nothing holds the whole query its end is read as the commune's name or postal code
+  (« 10 rue de rivoli paris »). The build cameras' drawn names and the streets
   are indexed in memory once per served tables (France: about 0.7 s and 30 MB, a query a
   few ms); no tables: nothing found.
 

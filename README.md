@@ -244,6 +244,8 @@ juridique sur sa conformité. Une caméra absente d'OSM n'apparaît pas sur la c
 - Contributions faites sur le site : CC0, pour que la couche puisse être publiée sous ODbL.
 - Communes, arrondissements et départements : IGN – Admin Express COG Carto, édition du
   1er janvier 2026, Licence Ouverte 2.0.
+- Codes postaux (la recherche) : La Poste – Base officielle des codes postaux, mise à jour du
+  8 décembre 2026, Licence Ouverte 2.0.
 - Catalogue des caméras (`catalogue/`) : [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/),
   tiré des fiches techniques des fabricants et des appels d'offres publics des communes,
   chaque ligne avec sa source.

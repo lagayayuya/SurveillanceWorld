@@ -1,8 +1,13 @@
-// The search (C-Recherche): a dialog over the map (route recherche, `?q=`), « une commune, une
-// adresse, une caméra », the results grouped (communes, caméras, lieux: the build's streets),
-// the keyboard's ↑ ↓ to choose, entrée to open, échap to close, « les n résultats → » for the
-// longer lists. GET /api/search (pipeline/lacarte/api/areas.py); a commune opens its panel, a
-// camera its sheet, a place frames the map on its cameras.
+// The search (C-Recherche): a dialog over the map (route recherche, `?q=`), the results grouped
+// (départements, by number too; communes, by postal code too; caméras; lieux: the build's
+// streets), the keyboard's ↑ ↓ to choose, entrée to open, échap to close, « les n résultats → »
+// for the longer lists. GET /api/search (pipeline/lacarte/api/areas.py); a département and a
+// commune open their panel, a camera its sheet, a place frames the map on its cameras.
+//
+// What is shown answers what is typed: once the text has changed the rows before are dimmed and
+// open nothing, gone after LATE_MS (« recherche… »); entrée pressed meanwhile opens the first row
+// of the answer to come. A failure says so, with « réessayer », and asks again by itself once the
+// connection is back.
 import { t } from "../../i18n.ts";
 import { place } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
@@ -14,12 +19,15 @@ import { cut, type Match, step } from "./model.ts";
 import template from "./recherche.html?raw";
 
 type Position = [number, number];
+type DepRow = { dep: string; name: string; cameras: number; match?: Match };
 type CommuneRow = {
   insee: string;
   name: string;
   dep: string;
   dep_name: string | null;
   population: number | null;
+  /** The postal code typed, when it is what found it. */
+  postcode?: string | null;
   cameras: number | null;
   match?: Match;
 };
@@ -42,6 +50,7 @@ type PlaceRow = {
 };
 type Group<R> = { total: number; rows: R[] };
 export type SearchResult = {
+  departements: Group<DepRow>;
   communes: Group<CommuneRow>;
   cameras: Group<CameraRow>;
   places: Group<PlaceRow>;
@@ -73,6 +82,8 @@ const MANY = 20;
 /** Under two characters the API finds nothing: nothing asked. */
 const MIN = 2;
 const WAIT_MS = 150;
+/** The rows of the text before, dimmed, leave after this long. */
+const LATE_MS = 500;
 
 /** Each row as the board says it: what it is, then where. */
 type Row = {
@@ -90,11 +101,22 @@ export function rowsOf(
   r: SearchResult,
   ctx: Pick<Ctx, "href" | "go" | "map" | "close">,
 ): { title: string; rows: Row[] }[] {
+  const deps: Row[] = r.departements.rows.map((d) => ({
+    key: `d:${d.dep}`,
+    name: d.name,
+    match: d.match,
+    sub: [d.dep, t("go.search.cameras", { n: d.cameras })].join(" · "),
+    sticker: "",
+    icon: "commune",
+    href: ctx.href({ dep: d.dep }),
+    open: () => void ctx.go({ dep: d.dep }),
+  }));
   const communes: Row[] = r.communes.rows.map((c) => ({
     key: `c:${c.insee}`,
     name: c.name,
     match: c.match,
     sub: [
+      c.postcode ?? null,
       c.dep_name ?? c.dep,
       c.population === null ? null : t("go.search.population", { n: c.population }),
       c.cameras === null ? null : t("go.search.cameras", { n: c.cameras }),
@@ -135,6 +157,7 @@ export function rowsOf(
     },
   }));
   return [
+    { title: t("go.search.departements"), rows: deps },
     { title: t("go.search.communes"), rows: communes },
     { title: t("go.search.cameras_group"), rows: cameras },
     { title: t("go.search.places"), rows: places },
@@ -145,43 +168,70 @@ type Props = { ctx: Ctx; q: string };
 type State = {
   q: string;
   result: SearchResult | null;
+  /** The answer asked for has not come: `result` is the one before, `late` for too long. */
+  waiting: boolean;
+  late: boolean;
   failed: boolean;
   active: number;
   many: boolean;
 };
 
 class SearchView extends View<Props, State> {
-  state: State = { q: this.props.q, result: null, failed: false, active: 0, many: false };
+  state: State = {
+    q: this.props.q,
+    result: null,
+    waiting: false,
+    late: false,
+    failed: false,
+    active: 0,
+    many: false,
+  };
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private lateTimer: ReturnType<typeof setTimeout> | null = null;
   private seq = 0;
+  /** Entrée pressed before the answer: its first row is opened when it comes. */
+  private enter = false;
 
+  /** The rows that answer the text typed. */
   rows(): Row[] {
-    return this.state.result
+    return this.state.result && !this.state.waiting
       ? rowsOf(this.state.result, this.props.ctx).flatMap((g) => g.rows)
       : [];
   }
 
   ask(q: string, many = this.state.many): void {
-    if (this.timer) clearTimeout(this.timer);
+    this.stop();
     const seq = ++this.seq;
+    this.enter = false;
     if (q.trim().length < MIN) {
-      this.setState({ q, result: null, failed: false, active: 0, many: false });
+      const none = { result: null, waiting: false, late: false, failed: false };
+      this.setState({ q, ...none, active: 0, many: false });
       return;
     }
-    this.setState({ q, many });
+    this.setState({ q, many, waiting: true, late: false, failed: false });
+    this.lateTimer = setTimeout(() => this.setState({ late: true }), LATE_MS);
+    const done = (s: Partial<State>) => {
+      if (seq !== this.seq) return;
+      this.stop();
+      this.setState({ waiting: false, late: false, active: 0, ...s });
+      if (this.enter) this.rows()[0]?.open();
+      this.enter = false;
+    };
     this.timer = setTimeout(() => {
       const limit = many ? MANY : FEW;
       this.props.ctx
         .call<SearchResult>("GET", `/api/search?q=${encodeURIComponent(q.trim())}&limit=${limit}`)
         .then(withPlaces)
-        .then((result) => {
-          if (seq === this.seq) this.setState({ result, failed: false, active: 0 });
-        })
-
-        .catch(() => {
-          if (seq === this.seq) this.setState({ result: null, failed: true });
-        });
+        .then(
+          (result) => done({ result }),
+          () => done({ result: null, failed: true }),
+        );
     }, WAIT_MS);
+  }
+
+  /** The timers stopped (an answer, another text, the dialog closed). */
+  stop(): void {
+    for (const x of [this.timer, this.lateTimer]) if (x) clearTimeout(x);
   }
 
   move(by: number): void {
@@ -193,10 +243,13 @@ class SearchView extends View<Props, State> {
   renderVals() {
     const { ctx } = this.props;
     const s = this.state;
-    const groups = s.result ? rowsOf(s.result, ctx) : [];
+    const groups = s.result && !s.late ? rowsOf(s.result, ctx) : [];
     let i = 0;
     const total = s.result
-      ? s.result.communes.total + s.result.cameras.total + s.result.places.total
+      ? s.result.departements.total +
+        s.result.communes.total +
+        s.result.cameras.total +
+        s.result.places.total
       : 0;
     const shown = groups.reduce((a, g) => a + g.rows.length, 0);
     const searched = s.q.trim().length >= MIN;
@@ -211,10 +264,14 @@ class SearchView extends View<Props, State> {
         enter: t("go.search.enter"),
         open: t("go.search.open"),
         to: t("go.search.to"),
+        retry: t("go.search.retry"),
+        noneHint: t("go.search.none_hint"),
       },
+      busy: s.waiting,
+      listCls: s.waiting ? "stale" : "",
       q: s.q,
       expanded: shown > 0,
-      active: shown > 0 ? `go-search-${s.active}` : null,
+      active: shown > 0 && !s.waiting ? `go-search-${s.active}` : null,
       groups: groups.map((g) => ({
         title: g.title,
         rows: g.rows.map((r) => {
@@ -222,8 +279,8 @@ class SearchView extends View<Props, State> {
           const [before, match, after] = cut(r.name, r.match);
           return {
             id: `go-search-${index}`,
-            cls: index === s.active ? "row on" : "row",
-            on: index === s.active,
+            cls: index === s.active && !s.waiting ? "row on" : "row",
+            on: index === s.active && !s.waiting,
             href: r.href,
             before,
             match,
@@ -234,7 +291,7 @@ class SearchView extends View<Props, State> {
             pick: (e: MouseEvent) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
               e.preventDefault();
-              r.open();
+              if (!s.waiting) r.open();
             },
             hover: () => {
               if (s.active !== index) this.setState({ active: index });
@@ -244,10 +301,18 @@ class SearchView extends View<Props, State> {
       })),
       empty: s.failed
         ? t("go.search.failed")
-        : searched && s.result && shown === 0
-          ? t("go.search.none")
-          : false,
-      all: !s.many && total > shown ? t("go.search.all", { n: total }) : false,
+        : s.late
+          ? t("go.search.waiting")
+          : searched && s.result && !s.waiting && shown === 0
+            ? t("go.search.none")
+            : false,
+      failed: s.failed,
+      retry: (e: Event) => {
+        e.preventDefault();
+        this.ask(s.q);
+      },
+      none: searched && s.result !== null && !s.waiting && shown === 0,
+      all: !s.many && !s.waiting && total > shown ? t("go.search.all", { n: total }) : false,
       more: (e: Event) => {
         e.preventDefault();
         this.ask(s.q, true);
@@ -262,11 +327,9 @@ class SearchView extends View<Props, State> {
           e.preventDefault();
           this.move(e.key === "ArrowDown" ? 1 : -1);
         } else if (e.key === "Enter") {
-          const row = this.rows()[s.active];
-          if (row) {
-            e.preventDefault();
-            row.open();
-          }
+          e.preventDefault();
+          if (this.state.waiting) this.enter = true;
+          else this.rows()[this.state.active]?.open();
         }
       },
       close: () => void ctx.close(),
@@ -325,6 +388,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   input?.focus();
   input?.setSelectionRange(q.length, q.length);
   if (q) m.view.ask(q);
+  const back = () => {
+    if (m.view.state.failed) m.view.ask(m.view.state.q);
+  };
+  window.addEventListener("online", back);
   return {
     update(p: Params) {
       // The address follows the field (replace): only a change from elsewhere (Back) asks again.
@@ -335,6 +402,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       }
     },
     unmount() {
+      window.removeEventListener("online", back);
+      m.view.stop();
       m.unmount();
     },
   };
