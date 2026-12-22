@@ -47,7 +47,8 @@ page is its zone's file (README).
   several-colour images, not signed distance fields, one per state chosen by `icon-image`
   (`layers.ts` stickerImage): `-full`, `-dim` for the others while one camera is in focus,
   `-gone` for a camera verified gone; the views draw the same shapes as inline SVG
-  (`stickerSvg`, colours from `theme/go/map.css`). A change of mode draws them again.
+  (`stickerSvg`, colours from `theme/go/map.css`). A change of mode draws them again; the map
+  as it was stays whole over the new one until that one is drawn (`modeswap.ts`).
 
 ### 1.3 Surveillance Go: tokens and kit
 

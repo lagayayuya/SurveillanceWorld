@@ -1,6 +1,7 @@
 import {
   type AddProtocolAction,
   addProtocol,
+  type LayerSpecification,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
   Map as MlMap,
@@ -70,6 +71,8 @@ import {
 import { isPhone } from "./layout";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
+import { MAP_EDGE, meltEdge } from "./mapedge";
+import { swapUnder } from "./modeswap";
 import { nudge } from "./nudge";
 import { Participation } from "./participate";
 import { call } from "./participate/api";
@@ -240,6 +243,10 @@ map.once("load", endFirstLoad);
 // The search's code beside the map at rest: what is typed as soon as its button is pressed is
 // typed in its field (the first letters were lost while it came).
 map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}));
+map.once("style.load", () => {
+  const { layers } = map.getStyle();
+  meltEdge(map, layers.find((l) => l.type === "symbol")?.id, groundOf(layers));
+});
 // The living layer (go/livelayers.ts): what contributions published since the build changed,
 // drawn over the tiles (their camera masked), from the proposals' zoom.
 const live = attachLive(map, meta.participation?.proposals_min_zoom ?? 13);
@@ -288,6 +295,9 @@ addImages(map);
  * deferred to the next idle, MapLibre's "load" fires once per map — or several changes in
  * a row repaint exactly once, from what is on the map. */
 let painted: Palette = palette();
+/** The colour under the basemap, and around it. */
+const groundOf = (layers: LayerSpecification[]): string =>
+  String(layers.find((l) => l.type === "background")?.paint?.["background-color" as never] ?? "");
 let restylePending = false;
 function restyle(): void {
   if (!map.isStyleLoaded()) {
@@ -320,6 +330,11 @@ function restyle(): void {
   style.layers = style.layers.map((l) => {
     const base = fresh.get(l.id);
     if (base) return base;
+    if (l.id.startsWith(MAP_EDGE))
+      return {
+        ...l,
+        paint: { ...l.paint, "fill-color": groundOf([...fresh.values()]) },
+      } as typeof l;
     // A layer without paint (the punk marks' symbols) stays without: `paint: undefined`
     // fails the style's validation and the whole swap with it.
     if (!l.paint) return l;
@@ -327,10 +342,12 @@ function restyle(): void {
     if (l.id in fills) paint["fill-opacity"] = fills[l.id];
     return { ...l, paint } as typeof l;
   });
-  map.setStyle(style, { diff: true });
-  paintHandover(map);
-  painted = to;
-  addImages(map);
+  swapUnder(map, () => {
+    map.setStyle(style, { diff: true });
+    paintHandover(map);
+    painted = to;
+    addImages(map);
+  });
   panel.render();
 }
 followMode(() => restyle());
@@ -365,7 +382,8 @@ const builtOn = (() => {
 })();
 const credit = {
   day: builtOn ? t("go.shell.attr.day", { day: builtOn }) : "",
-  sources: [t("attribution.ign"), t("go.shell.attr.basemap")].join(" · "),
+  // The dot stays with the source before it at a line's end.
+  sources: [t("attribution.ign"), t("go.shell.attr.basemap")].join("\u00a0· "),
   osm: t("go.shell.attr.osm"),
 };
 /** The filters' choices pressed, the bar's « filtres · n » (go/filtres/model.ts). */
