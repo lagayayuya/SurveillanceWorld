@@ -167,6 +167,29 @@ try {
         dim: !document.querySelector("[data-go='shell.dim']")?.hidden,
       };
     });
+    const starts = await page.evaluate(() => {
+      const bad = [];
+      const walk = document.createTreeWalker(
+        document.querySelector("[data-go='connexion.dialog']"),
+        NodeFilter.SHOW_TEXT,
+      );
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const top = (i) => {
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + 1);
+          return r.getBoundingClientRect().top;
+        };
+        for (const m of n.data.matchAll(/\S\s+([?!:;↗→])/g))
+          if (top(m.index + m[0].length - 1) > top(m.index) + 4) bad.push(n.data);
+      }
+      return bad;
+    });
+    check(
+      "no line of the window starts by a sign (« ? », « ↗ », « → »)",
+      starts.length === 0,
+      JSON.stringify(starts),
+    );
     check(
       "?compte=connexion: a dialog in the modal host, over the dimmed map",
       d.inModal && d.role === "dialog" && d.modal === "true" && d.named === "Se connecter" && d.dim,

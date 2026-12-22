@@ -13,6 +13,8 @@
 //   which leaves half the screen to the map and « + ajouter » uncovered;
 //   the filters' shapes: a whole country's number, the drawing and the longest name each in its
 //   place inside its box, on a wide panel, a tablet's and a phone;
+//   just over a phone's width, the welcome whole in the window and the folded legend beside no
+//   button it would cover; a phone lying down, the sign-in window whole;
 //   an open area whole, in the middle of the part of the map left free, as close as its size
 //   allows, its outline over the colours at every zoom, and kept when another area opened before
 //   it is only then taken down.
@@ -1134,6 +1136,82 @@ try {
       `${width} px: the filters' shapes, their number, drawing and name apart and inside their box`,
       out.n >= 6 && out.bad.length === 0,
       JSON.stringify(out),
+    );
+    await context.close();
+  }
+
+  // --- the widths between two layouts ------------------------------------------------------------
+  if (device === "wide") {
+    const small = async (path, width) => {
+      const { context, page } = await visit(path, "clair");
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(500);
+      return { context, page };
+    };
+    for (const [path, open] of [
+      ["?filtres", "filters.see"],
+      [`?insee=${INSEE}`, "area.count"],
+    ]) {
+      const { context, page } = await small(path, 601);
+      await page.waitForSelector(hook(open), { timeout: 30000 });
+      const out = await page.evaluate(() => {
+        const free = document.querySelector(".go-panel").getBoundingClientRect().left;
+        const boxes = [
+          ...document.querySelectorAll("[data-go='shell.legend'], .madd > button"),
+        ].filter((e) => e.checkVisibility() && e.getClientRects().length);
+        const at = boxes.map((e) => e.getBoundingClientRect());
+        return {
+          boxes: boxes.length,
+          out: at.filter((r) => r.left < 0 || r.right > free).length,
+          over: at.some((a, i) =>
+            at.some(
+              (b, j) =>
+                i < j &&
+                a.left < b.right - 1 &&
+                b.left < a.right - 1 &&
+                a.top < b.bottom - 1 &&
+                b.top < a.bottom - 1,
+            ),
+          ),
+        };
+      });
+      check(
+        `601 px, ${path}: the folded legend and the map's buttons, none over another`,
+        out.boxes >= 2 && !out.out && !out.over,
+        JSON.stringify(out),
+      );
+      await context.close();
+    }
+    const { context, page } = await small("?accueil", 601);
+    const out = await page.evaluate(() =>
+      [".go-accueil .wlp", ".go-accueil .x"].map((s) => {
+        const r = document.querySelector(s).getBoundingClientRect();
+        return [Math.round(r.left), Math.round(window.innerWidth - r.right)];
+      }),
+    );
+    check(
+      "601 px: the welcome and its × whole in the window",
+      out.flat().every((px) => px >= 8),
+      JSON.stringify(out),
+    );
+    await context.close();
+  } else {
+    const { context, page } = await visit("?compte=connexion", "clair");
+    await page.waitForSelector(hook("connexion.dialog"));
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(400);
+    const lying = await page.evaluate(() => {
+      const box = document.querySelector("[data-go='connexion.dialog']").getBoundingClientRect();
+      const last = document.querySelector("[data-go='connexion.data']").getBoundingClientRect();
+      const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect();
+      return [box.top - bar.bottom, box.bottom - last.bottom, window.innerHeight - box.bottom].map(
+        Math.round,
+      );
+    });
+    check(
+      "a phone lying down: the sign-in window whole, its last line inside",
+      lying.every((px) => px >= 0),
+      JSON.stringify(lying),
     );
     await context.close();
   }

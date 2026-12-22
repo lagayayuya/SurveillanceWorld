@@ -267,6 +267,21 @@
   .go .go-connexion h2 {
     font-size: 26px;
   }
+  /* A phone lying down: right under the bar, its two ways side by side, whole. */
+  @media (max-height: 500px) {
+    .go .go-connexion.o3m,
+    .go .go-connexion[data-step="pseudo"] {
+      top: 56px;
+      max-height: calc(100% - 64px);
+      padding-block: 14px 10px;
+    }
+    .go .go-connexion .ac {
+      flex-direction: row;
+    }
+    .go .go-connexion .ac > * {
+      flex: 1;
+    }
+  }
   .go .go-connexion .inp button,
   .go .go-connexion .ft a {
     display: inline-flex;

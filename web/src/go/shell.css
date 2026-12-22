@@ -416,6 +416,21 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   border: 0;
 }
 
+/* Beside a panel a small tablet held upright leaves a strip of map too narrow for the folded legend
+   and « me localiser » side by side: one over the other. */
+@media (min-width: 601px) and (max-width: 760px) {
+  #go.go-shell[data-panel] .madd {
+    right: calc(var(--panel-w) + 12px);
+  }
+  .go-shell[data-panel] .legb[data-fold="closed"] {
+    bottom: calc(max(40px, var(--attr-h, 0px) + 12px) + 100px);
+  }
+  /* no « + ajouter » beside the filters */
+  .go-shell[data-panel][data-route="filtres"] .legb[data-fold="closed"] {
+    bottom: calc(max(40px, var(--attr-h, 0px) + 12px) + 50px);
+  }
+}
+
 /* The legend's frame (G-Fiche .feed.legb: its title, the Standard / Prudent switch), its body
    the current screen's. */
 .go-shell .fh {
