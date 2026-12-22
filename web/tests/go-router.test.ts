@@ -239,6 +239,25 @@ test("without the index, a register path is never interpreted as a screen", asyn
   assert.equal(router.route, null);
 });
 
+test("the open screen asked again adds no step: ✕ closes it at once", async () => {
+  // A tap on the camera whose sheet is open: ✕ and Escape went back to the same sheet.
+  const { h, router } = harness("/");
+  await router.go({ cam: "n1" });
+  const steps = h.length();
+  await router.go({ cam: "n1" });
+  assert.equal(h.length(), steps);
+  await router.close();
+  await router.apply();
+  assert.equal(h.url(), "/");
+  assert.equal(router.route, null);
+  // Another camera is a step: Back returns to the first.
+  await router.go({ cam: "n1" });
+  await router.go({ cam: "n2" });
+  await router.close();
+  await router.apply();
+  assert.equal(router.route?.params.cam, "n1");
+});
+
 test("the same screen asked twice while it mounts is mounted once and kept", async () => {
   const h = fakeHistory("/");
   const log: string[] = [];

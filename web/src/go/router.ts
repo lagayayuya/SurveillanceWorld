@@ -121,10 +121,11 @@ export class Router {
     return `${path}${s ? `?${s}` : ""}${hash}`;
   }
 
-  /** Open a screen: its parameters in the address, a step pushed (or replaced), then shown. */
+  /** Open a screen: its parameters in the address, a step pushed (or replaced), then shown. The
+   * address she is at already adds none: ✕ would come back to the same screen. */
   go(change: Record<string, string | null>, opts: GoOptions = {}): Promise<void> {
     const url = this.href(change, opts.keep);
-    this.write(url, opts.replace === true);
+    this.write(url, opts.replace === true || url === this.href({}, true));
     return this.apply();
   }
 
