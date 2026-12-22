@@ -93,7 +93,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   the site has the index, the mode, the account; on a phone the logo and « ⋯ », whose menu
   lists « chercher », « filtres », « mon compte », « le projet », « thème » and « pages
   légales »), the map's controls `.mctl` (+, −, 3D through `go/map3d.ts`; the phone's « 3D »
-  alone), `.madd` (« me localiser », « + ajouter »), the attribution `.attr` (the build's day,
+  alone), `.madd` (« me localiser », « + ajouter »; one width, but under 360 px, where the first
+  would go under the folded legend), the attribution `.attr` (the build's day,
   IGN, Protomaps, OpenStreetMap ODbL, « pages légales → »; one line, what does not fit behind
   its « i »), the legend's frame `.feed.legb`
   (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »

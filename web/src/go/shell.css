@@ -661,6 +661,13 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   body[data-sheet="full"] .go-shell.go .legb {
     display: none;
   }
+  /* The narrowest phones: « me localiser », as wide as « zoomez pour ajouter » over it, went 24 px
+     under the folded legend beside it; its own width there. */
+  @media (max-width: 359px) {
+    #go.go-shell.go .madd > #fab-locate {
+      align-self: flex-start;
+    }
+  }
   /* Over a half sheet it unfolds below the map, over the sheet: in the strip left to the map it hid
      half of it to four fifths, the open area or camera with it. */
   body[data-sheet="half"] .go-shell.go .legb[data-fold="open"] {
