@@ -3,13 +3,16 @@
 - `tables --region R [--build DIR] [--out DIR] [--places-source FILE]`: the rarity tables
   of a region's build (read only; default data/build/<R>), written as DIR/tables.json
   (default data/build/<R>/jeu/), the API's cameras.json and units.wkb beside it (each
-  camera's commune, the communes' outlines: lacarte_jeu.tables.camera_index), and the
+  camera's commune, the communes' outlines: lacarte_jeu.tables.camera_index; the names and
+  postal codes the search knows, those codes from data/src/laposte-hexasmal: none when absent,
+  lacarte_jeu.postcodes), and the
   commune and département panels' figures as
   DIR/places/<département>.json, with the population and intercommunalities of FILE
   (default data/registre/national/communes.json; skipped when absent) and the municipal
   arrondissements' population of data/src/admin-express-* (« non lu » when absent), and the
   communes' outlines the account's page draws as DIR/places/<département>-outlines.json
-  (lacarte_jeu.outlines).
+  (lacarte_jeu.outlines), and where each camera stands, for the filters, as
+  DIR/places/positions.json (lacarte_jeu.positions).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -41,11 +44,15 @@ def tables(
     region: str, build: Path | None, out: Path | None, places_source: Path | None = None
 ) -> int:
     from lacarte import regions
-    from lacarte_jeu import outlines
+    from lacarte_jeu import outlines, positions, postcodes
     from lacarte_jeu import tables as t
 
     build_dir = build or regions.load(region).build_dir
     result, index, shapes = t.compute_all(build_dir, region)
+    codes = regions.ROOT / postcodes.SOURCE
+    if codes.exists():
+        known = index["names"].keys() | index["parent_names"].keys()
+        index["postcodes"] = postcodes.read(codes, known)
     path = t.write(result, out or build_dir / "jeu")
     t.write_index(index, shapes, out or build_dir / "jeu")
     s = result["summary"]
@@ -55,10 +62,14 @@ def tables(
         f"surveyed ({s['cameras_in_little_surveyed']:,} cameras), unplaced {s['unplaced']}"
     )
     print(f"index: {len(index['index']):,} communes' outlines, {len(shapes):,} bytes")
+    print(f"postal codes: {len(index.get('postcodes', {})):,}" + ("" if codes.exists() else
+          f" (no {codes})"))  # fmt: skip
     print("per step:", json.dumps(s["cameras_per_step"]))
     print("per pair step:", json.dumps(s["cameras_per_pair_step"]))
     n, size = outlines.write_outlines(build_dir, result["build_id"], out or build_dir / "jeu")
     print(f"outlines: {n} départements, {size:,} bytes")
+    size = positions.write_positions(build_dir, result["build_id"], out or build_dir / "jeu")
+    print(f"positions: {size:,} bytes")
     source = places_source or regions.ROOT / t.PLACES_SOURCE
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")

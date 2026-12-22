@@ -99,7 +99,17 @@ def compute_all(build_dir: Path, region_name: str) -> tuple[dict[str, Any], dict
     cams, units = load_cameras(build_dir, region_name)
     t = tables_of(cams, units, build_dir, region_name)
     index, shapes = camera_index(cams, units, t["build_id"])
+    index["departements"] = departement_names(build_dir)
     return t, index, shapes
+
+
+def departement_names(build_dir: Path) -> dict[str, str]:
+    """Each département's name by its number (« 93 », « 2A »), for the search."""
+    import pandas as pd
+
+    areas = pd.read_parquet(build_dir / "areas.parquet", columns=["level", "code", "name"])
+    deps = areas[areas.level == "departement"]
+    return {str(c): str(n) for c, n in sorted(zip(deps.code, deps.name, strict=True))}
 
 
 def tables_of(cams, units, build_dir: Path, region_name: str) -> dict[str, Any]:

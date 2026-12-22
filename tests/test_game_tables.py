@@ -2,12 +2,15 @@
 gauges, flags and counts, checked against areas.parquet as the build counts them."""
 
 import json
+import math
 
 import geopandas as gpd
 import pytest
 from shapely import Point, box
 
-from lacarte_jeu import cli, tables
+from lacarte import tiles
+from lacarte.camerafilters import OP_CODE
+from lacarte_jeu import cli, positions, postcodes, tables
 
 KINDS = ["dome", "multidome", "fixed", "ptz", "panorama", "alpr", "doorbell", "unknown"]
 A = box(650_000, 6_860_000, 651_000, 6_861_000)
@@ -45,11 +48,22 @@ def area(code, geom, counts, parent=None, name="Commune"):
             "geometry": geom}  # fmt: skip
 
 
+def filter_table(cams):
+    """tiles/cameras.json's kinds and operators' classes, by compact number."""
+    order = cams.assign(n=cams.camera_id.map(tiles.compact_ids(cams.camera_id))).sort_values("n")
+    ops = [OP_CODE[o] for o in order.operator_class]
+    return {"kinds": KINDS, "ops": sorted(set(ops)),
+            "k": [KINDS.index(k) for k in order.kind],
+            "o": [sorted(set(ops)).index(o) for o in ops]}  # fmt: skip
+
+
 def make_build(root, a_counts=(3, 0, 1, 0, 0, 0, 0, 1)):
     root.mkdir()
     (root / "tiles").mkdir()
     (root / "tiles" / "meta.json").write_text(json.dumps({"build_id": "ci-test-1"}))
-    gpd.GeoDataFrame(CAMERAS, crs="EPSG:2154").to_parquet(root / "cameras_applied.parquet")
+    cams = gpd.GeoDataFrame(CAMERAS, crs="EPSG:2154")
+    cams.to_parquet(root / "cameras_applied.parquet")
+    (root / "tiles" / "cameras.json").write_text(json.dumps(filter_table(cams)))
     areas = [area("69381", A, a_counts, parent="69123"), area("69266", B, (0, 0, 0, 0, 0, 1, 0, 3))]
     dep = {"level": "departement", "code": "69", "name": "Rhône", "dep": "69", "parent": None,
            "camera_count": 9,
@@ -202,6 +216,7 @@ def test_the_command(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "1 little surveyed" in out and "places: 1 départements" in out
     assert (build / "jeu" / "cameras.json").exists() and (build / "jeu" / "units.wkb").exists()
+    assert len(json.loads((build / "jeu/places/positions.json").read_text())["x"]) == len(CAMERAS)
     assert cli.main(["rules-json", "--check"]) == 0
 
 
@@ -219,6 +234,7 @@ def test_the_api_s_index_places_cameras_as_the_build_does(tmp_path):
                                  "69266": ["n10", "n11", "n8", "n9"]}  # fmt: skip
     assert index["names"] == {"69381": "Commune", "69266": "Commune"}
     assert index["parent_names"] == {"69123": "Commune"}
+    assert index["departements"] == {"69": "Rhône"}
     tables.write(t, tmp_path / "jeu")
     tables.write_index(index, shapes, tmp_path / "jeu")
     loaded = gametables.read(tmp_path / "jeu")
@@ -238,3 +254,42 @@ def test_parent_names_are_the_words_the_arrondissements_share():
         "parent": ["69123", "69123", "75056", "75056", "75056", None],
     })  # fmt: skip
     assert tables.parent_names(units) == {"69123": "Lyon", "75056": "Paris"}
+
+
+def test_the_postal_codes_of_the_builds_units(tmp_path):
+    """La Poste's file (Latin-1, one row per commune, code and locality) as {code: units}."""
+    f = tmp_path / "codes.csv"
+    f.write_bytes(
+        "#Code_commune_INSEE;Nom_de_la_commune;Code_postal;Libellé_d_acheminement;Ligne_5\n"
+        "69381;LYON 01;69001;LYON;\n69266;VILLEURBANNE;69100;VILLEURBANNE;\n"
+        "69266;VILLEURBANNE;69100;VILLEURBANNE;CUSSET\n97101;LES ABYMES;97139;LES ABYMES;\n"
+        .encode("latin-1")
+    )  # fmt: skip
+    assert postcodes.read(f, {"69381", "69266"}) == {"69001": ["69381"], "69100": ["69266"]}
+
+
+def test_the_cameras_positions_by_their_compact_number(tmp_path):
+    """places/positions.json: every camera where the build puts it, in the tiles' numbers; what
+    is no camera and what is gone, apart; refused when the numbers are not the tiles'."""
+    build = make_build(tmp_path / "b")
+    cams = gpd.read_parquet(build / "cameras_applied.parquet")
+    n = tiles.compact_ids(cams.camera_id)
+    order = sorted(range(len(cams)), key=lambda i: n[cams.camera_id[i]])
+    size = positions.write_positions(build, "ci-test-1", tmp_path / "jeu")
+    text = (tmp_path / "jeu" / "places" / "positions.json").read_text()
+    p = json.loads(text)
+    assert size == len(text) and p["build_id"] == "ci-test-1"
+    assert p["gone"] == [n["n6"]] and p["skip"] == [n["n7"]]
+    at = cams.to_crs(4326).geometry
+    x = y = 0
+    for rank, i in enumerate(order):
+        x, y = x + p["x"][rank], y + p["y"][rank]
+        dx = (x / p["scale"] - at.x[i]) * 111_320 * math.cos(math.radians(at.y[i]))
+        dy = (y / p["scale"] - at.y[i]) * 111_320
+        assert math.hypot(dx, dy) < 3.4  # half a step each way, metres
+
+    table = filter_table(cams)
+    table["k"][0] = (table["k"][0] + 1) % len(KINDS)
+    (build / "tiles" / "cameras.json").write_text(json.dumps(table))
+    with pytest.raises(ValueError, match="differ at 0"):
+        positions.write_positions(build, "ci-test-1", tmp_path / "jeu")

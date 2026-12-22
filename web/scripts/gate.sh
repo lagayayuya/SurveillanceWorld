@@ -60,6 +60,8 @@ for f in "fonts/Noto Sans Regular" sprites/grayscale.json; do
   [ -e "$WEB/public/basemap/$f" ] ||
     missing "no basemap fonts and sprites in web/public/basemap: web/scripts/fetch-assets.sh <region> once"
 done
+[ ! -f "$ROOT/data/build/ci/jeu/tables.json" ] || [ -f "$ROOT/data/build/ci/jeu/places/positions.json" ] ||
+  missing "no camera positions for the filters: uv run lacarte-jeu tables --region ci"
 [ -d "$WEB/node_modules" ] || missing "no web/node_modules: npm --prefix web ci"
 
 mkdir -p "$LOGS"

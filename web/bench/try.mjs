@@ -54,10 +54,13 @@ if (!existsSync(join(tiles, "meta.json"))) {
   );
 }
 // Surveillance Go's tables and places of that extract (lacarte-jeu tables, as CI's prepare job),
-// made again when missing or of another build.
+// made again when missing (the last file made, the cameras' positions, too) or of another build.
 const buildOf = (file) =>
   existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).build_id : null;
-if (buildOf(join(ROOT, "data/build/ci/jeu/tables.json")) !== buildOf(join(tiles, "meta.json"))) {
+if (
+  buildOf(join(ROOT, "data/build/ci/jeu/tables.json")) !== buildOf(join(tiles, "meta.json")) ||
+  !existsSync(join(ROOT, "data/build/ci/jeu/places/positions.json"))
+) {
   console.log("try: the game tables in data/build/ci/jeu are missing or stale, made now");
   sh("uv run lacarte-jeu tables --region ci");
 }
