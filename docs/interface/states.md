@@ -54,7 +54,7 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | Participation: « ＋ Ajouter » | 2 | 2 | 2 | 2 | 8 | 0 |
 | « Vos contributions » and the send queue | 8 | 8 | 8 | 8 | 32 | 0 |
 | Account (lot « comptes ») | 2 | 1 | 2 | 2 | 8 | 0 |
-| /revue | 20 | 14 | 20 | 16 | 64 | 0 |
+| /revue | 22 | 16 | 22 | 18 | 70 | 0 |
 | Errors | 7 | 7 | 7 | 7 | 28 | 0 |
 | « Mes caméras » (lot U) | 3 | 2 | 3 | 3 | 12 | 0 |
 | Welcome (V-Accueil) | 2 | 0 | 2 | 1 | 4 | 0 |
@@ -64,7 +64,7 @@ come first, then those the mockup draws, the unreachable ones last within each g
 | The register v2.3 (2026-10-31) | 9 | 0 | 7 | 0 | 0 | 2 |
 | The register v2.4 (2026-10-31) | 6 | 0 | 2 | 0 | 0 | 4 |
 | The register (lot R3) | 2 | 0 | 1 | 0 | 0 | 1 |
-| **Total** | 324 | 210 | 299 | 193 | 734 | 25 |
+| **Total** | 326 | 212 | 301 | 195 | 740 | 25 |
 
 `shots-states.mjs` checks this table against the rows below. The catalogue's history
 (the states added lot by lot, the punk interface's, the classique's, the old account sheet's,
@@ -441,7 +441,7 @@ The suivi (2026-12-18, boards V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-re
 | `suivi-reviewer` | A reviewer: « à regarder » and « journal » only (« comptes » and « réglages » are an administrator's), the head says the role | go/suivi/suivi.ts renderVals | V-Suivi-{sombre,clair,tel-sombre,tel-clair}--a-regarder | seed full, who=rvw, `/revue` | `suivi-reviewer` | yes |
 | `suivi-error` | The API answers 500 for the tab: under the tabs « Ces informations ne sont pas arrivées : le serveur a refusé (500). » and « réessayer »; no card and no row for a list never read (never « · 0 ») | go/suivi/suivi.ts refresh, reading; frame.html | IMPROVISED | who=rev, route /api/review/suivi/watch → 500 | `suivi-error` | yes |
 | `suivi-confirm` | A gesture that takes something away (supprimer, fusionner, trancher, tout annuler, défaire, a role, a limit, a block, a deletion, closing the site) says it first under its button: the sentence, « confirmer » (focused), « annuler » (Escape gives the focus back to the button) | go/suivi/suivi.ts arm, asked; confirme.html | IMPROVISED (no board: the rows' buttons) | `suivi-watch`, « supprimer » on the removal asked | `suivi-confirm` | yes |
-| `suivi-menu` | A phone's « ⋯ »: chercher, mon compte, le projet, pages légales, la carte, thème | go/suivi/suivi.ts barVals; frame.html | V-Suivi-tel-* (the « ⋯ »; its list IMPROVISED: the map's) | `suivi-watch`, a tap on « ⋯ » | `suivi-menu` | yes |
+| `suivi-menu` | A phone's « ⋯ »: chercher, mon compte, le projet, pages légales, la carte, thème | go/suivi/suivi.ts barVals; frame.html | V-Suivi-tel-* (the « ⋯ »; its list IMPROVISED: the map's) | `suivi-watch`, a tap on « ⋯ » | `suivi-menu` (phone) | yes |
 | `suivi-journal` | « journal »: the filters (tout, contributions, l'équipe), the days, the lines by day, each with its gesture (« défaire », « rétablir ») | go/suivi/suivi.ts journalVals, entryRow; journal.html | V-Suivi-{sombre,clair,tel-sombre,tel-clair}--journal | seed full, who=rev, `/revue?vue=journal` | `suivi-journal` | yes |
 | `suivi-journal-empty` | « journal » with nothing in its days: « rien n’a changé sur ces jours » | go/suivi/journal.html | IMPROVISED | who=rev, route GET /api/review/suivi/journal → no entry, `/revue?vue=journal` | `suivi-journal-empty` | yes |
 | `suivi-accounts` | « comptes »: the search, the active accounts' list, the first one's sheet (its figures, its gestures: role, limit or block, sweep when something is published, delete) | go/suivi/suivi.ts accountsVals, accountDetail; comptes.html | V-Suivi-{sombre,clair,tel-sombre,tel-clair}--comptes | seed full, who=rev, `/revue?vue=comptes` | `suivi-accounts` | yes |
