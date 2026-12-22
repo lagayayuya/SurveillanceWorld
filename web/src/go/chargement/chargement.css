@@ -301,9 +301,9 @@
   margin: 0 auto;
   padding: calc(var(--go-bar-h) + 40px) 24px 40px;
 }
-/* Two lines on a phone: room for the capitals' accents. */
-.go-ldf .h1 {
-  line-height: 1.3;
+/* On one line on a phone too: on two, the second's accent reads as the first's. */
+.go-shell.go-ldf .x3 .h1 {
+  font-size: clamp(30px, 10.5vw, 56px);
 }
 .go-ldf .h1:focus {
   outline: none;
@@ -321,4 +321,10 @@
 }
 .go-ldf .bk + .tx:not(:empty) {
   margin-top: 10px;
+}
+/* A phone's bar takes its own room (the kit's). */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .go-ldf main {
+    padding-top: 28px;
+  }
 }

@@ -215,6 +215,7 @@ try {
         logo: (box.querySelector(".brand img")?.naturalWidth ?? 0) > 0,
         title: box.querySelector("h1")?.textContent,
         height: box.querySelector("button").getBoundingClientRect().height,
+        line: box.querySelector("h1").getClientRects()[0].height < 70,
         face: getComputedStyle(box.querySelector("button")).fontFamily,
       };
     });
@@ -234,7 +235,12 @@ try {
     await page.waitForFunction(() => Boolean(window.__map), null, { timeout: 30000 });
     check(
       "the first load failed: the bar, « pas de réponse », « réessayer » loads the page when it can",
-      s.logo && s.title === "pas de réponse" && s.height >= 44 && /VT323/.test(s.face) && still,
+      s.logo &&
+        s.title === "pas de réponse" &&
+        s.line &&
+        s.height >= 44 &&
+        /VT323/.test(s.face) &&
+        still,
       JSON.stringify({ ...s, still }),
     );
     await context.close();
@@ -248,10 +254,14 @@ try {
     const box = page.locator('[data-go="shell.locate-refused"]');
     await box.waitFor({ timeout: 15000 }).catch(() => {});
     const text = (await box.count()) ? await box.innerText() : "";
-    if (text) await box.locator("button").click();
+    // Kept while the shell is drawn again (another mode).
+    await page.click('[data-go="shell.mode"]');
+    await page.waitForTimeout(400);
+    const kept = await box.count();
+    if (kept) await box.locator("button").click();
     check(
       "the position refused: why, and what to do, until it is closed",
-      /réglages/.test(text) && (await box.count()) === 0,
+      /réglages/.test(text) && kept === 1 && (await box.count()) === 0,
       text.replace(/\s+/g, " "),
     );
     await context.close();

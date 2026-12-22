@@ -269,7 +269,7 @@ export class Locate {
     });
     feed.append(why, close);
     box.append(feed);
-    this.button.closest(".go-shell")?.append(box);
+    document.querySelector("[data-go='shell.notes']")?.append(box);
     this.refusal = box;
   }
 
