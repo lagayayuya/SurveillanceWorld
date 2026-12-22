@@ -15,9 +15,8 @@
   background: var(--action-tint);
   box-shadow: var(--action) 3px 0 0 inset;
 }
-:where(.go) .go-fiche .gl2 li.opn .pt,
-:where(.go) .go-fiche .gl2 li.chg .pt,
-:where(.go) .go-fiche .gl2 li.auto .pt {
+/* The points: grey while they are only possible, green once the line is answered. */
+:where(.go) .go-fiche .gl2 li.got .pt {
   color: var(--cam);
 }
 :where(.go) .go-fiche .gl2 li.auto > a {
@@ -219,6 +218,15 @@
   padding: 6px 14px;
 }
 
+:where(.go) .go-modifier-foot .bk[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+/* « + ajouter » is another gesture: not while a camera is modified (G-Modifier). */
+body.go-editing #go.go-shell .madd > #fab-add {
+  display: none;
+}
+
 /* --- a phone: what is touched 44 px, fields 16 px, the foot on two rows (-tel boards) ---- */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-modifier .ops button,
@@ -238,6 +246,9 @@
   .go .go-modifier-foot .n {
     white-space: nowrap;
     flex: 1 0 100%;
+  }
+  .go .go-modifier-foot .n:empty {
+    display: none;
   }
   .go .go-modifier-foot .bk {
     justify-content: center;

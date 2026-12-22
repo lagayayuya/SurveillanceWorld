@@ -24,10 +24,10 @@ import { LIVE_CAMERAS } from "../livelayers.ts";
 import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Part } from "../modifier/draft.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
-import { drawStickers, type LineHost, LineView } from "../modifier/ligne.ts";
+import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
 import { Standing } from "../modifier/standing.ts";
 import type { Params } from "../router.ts";
-import { stickerSvg } from "../stickers.ts";
+import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import "../fiche/fiche.css";
 import "../modifier/ligne.css";
@@ -251,6 +251,7 @@ export class Add {
   private foot: Dc<FootView> | null = null;
   private footBox = document.createElement("div");
   private line: Dc<LineView> | null = null;
+  private inView: (() => void) | null = null;
   private open: Info | null = null;
   private operators: Operators | null = null;
   private operatorsAsked = false;
@@ -524,7 +525,7 @@ export class Add {
       };
       return {
         info,
-        liCls: open ? "opn" : changed ? "chg" : auto ? "auto" : "",
+        liCls: `${open ? "opn" : changed ? "chg" : auto ? "auto" : ""}${changed || auto ? " got" : ""}`,
         icon: ICONS[info],
         iconCls: changed || auto || live !== null ? "g7 ok" : "g7",
         key: `${line} `,
@@ -550,6 +551,7 @@ export class Add {
     });
     return {
       kind: kindOf(d.kindNow()),
+      stickerSize: gaugeSticker(kindOf(d.kindNow())),
       gaugeLabel: t(pending ? "go.fiche.gauge_pending" : "go.fiche.gauge", { n: 0, m: pending }),
       arc,
       n: pending,
@@ -614,10 +616,8 @@ export class Add {
     });
     if (info === "owner" && !this.operatorsAsked) void this.loadOperators();
     this.refresh();
-    const first =
-      slot.querySelector<HTMLElement>("[data-go='modifier.choice'][aria-pressed='true']") ??
-      slot.querySelector<HTMLElement>("[data-go='modifier.choice']");
-    first?.focus();
+    focusLine(slot);
+    this.inView = keepInView(slot);
   }
 
   private openOnMap(info: MapLine): void {
@@ -638,6 +638,8 @@ export class Add {
     const was = this.open;
     this.mode?.close();
     this.mode = null;
+    this.inView?.();
+    this.inView = null;
     this.line?.unmount();
     this.line = null;
     this.open = null;
@@ -768,6 +770,7 @@ export class Add {
     this.alive = false;
     window.removeEventListener("keydown", this.onKey, true);
     this.dialog?.close();
+    this.inView?.();
     this.mode?.close();
     this.line?.unmount();
     this.layer?.remove();

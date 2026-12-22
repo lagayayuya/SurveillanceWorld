@@ -154,6 +154,27 @@ export class LineView extends View<Props, State> {
   }
 }
 
+/** An opened line shown whole in its sheet; what does not fit gives way to its row, or to its
+ * buttons (`last`: a line answered on the map). Again when it grows (the number of domes, the
+ * operators' names, a message). The returned function stops it. */
+export function keepInView(slot: HTMLElement, last = false): () => void {
+  const row = slot.closest("li")?.firstElementChild;
+  const show = () => {
+    for (const el of last ? [row, slot] : [slot, row]) el?.scrollIntoView({ block: "nearest" });
+  };
+  const ro = new ResizeObserver(show);
+  ro.observe(slot);
+  show();
+  return () => ro.disconnect();
+}
+
+/** The keyboard on the line's answer, or on its first choice. */
+export function focusLine(slot: HTMLElement): void {
+  const choice = (pressed: string) =>
+    slot.querySelector<HTMLElement>(`[data-go='modifier.choice']${pressed}`);
+  (choice("[aria-pressed='true']") ?? choice(""))?.focus({ preventScroll: true });
+}
+
 /** The shapes' stickers, once per kind (dc keeps the slot's children). */
 export function drawStickers(root: Element): void {
   for (const slot of root.querySelectorAll<HTMLElement>(".go-modifier [data-sticker]")) {

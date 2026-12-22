@@ -17,11 +17,20 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   (`model.ts`: `factsFromTile`, `factsFromApi`). A failing API stays silent; 410 says the
   camera is gone, 404 with nothing on the map says it is not on the map. A camera out of view
   (« mes caméras », a link without a place) takes the map to it, at the API's position. An add
-  taken back: « Ajout annulé », no line, no foot, its field gone.
+  taken back: « Ajout annulé », no line, no foot, its field gone. What is not known yet is « … »,
+  and keeps its room: the lines do not move when the town, the street or the date come. A press on
+  a pencil goes to the line pressed even when something moved it meanwhile (`press.ts`).
+- **What the device still holds** (the participation's queue, followed while the sheet is open).
+  An answer not sent yet shows on its line, « envoi… » then « pas encore envoyée », without points
+  nor pencil; a box says why it waits (no answer from the site, the day's limit, the session
+  expired) and takes it back. A refused send: « refusé : why », « reprendre » (its answers back in
+  the editor) or « fermer ». Once something has left, the sheet reads the camera again.
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
-  `tables.json` before it answers), the tabs fiche / historique.
+  `tables.json` before it answers), the tabs fiche / historique. On a phone the half-open sheet
+  puts the gauge, smaller, beside the name; pulled up, the board's centred head. Lowered, the
+  sheet's top says the camera's name.
 - **Renamed (G-Noms c).** When the latest name was given by someone else: the old name struck,
   « renommée par … », « , qui l'a vérifiée sur place » when on site. « aller la voir → » (the
   other screens' link to a camera) is not in this sheet.
@@ -30,23 +39,30 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   pseudonym when signed, else « anonyme »).
 - **Six lines**, in `rules/game.yaml infos` order: an icon (green when surveyed or offered),
   the label, the value (« supposée » after an assumed value, « non relevée » when empty,
-  « offerte » when the shape never asks it), the points the reader would earn now (the API's
-  `points`; none on a line she already answered or an offered one), a pencil. The row's name:
+  « offerte » when the shape never asks it, « sans rue proche » for a position with no named
+  street around, « publique · name » once the operator is known), the points the reader would earn now (the API's
+  `points`; none on a line she already answered, an offered one, nor one she may not answer), a
+  pencil where the line opens. A move her tier does not allow: « déplacer : encore n points »;
+  every line but the shape while the shape is unknown: « d'abord la forme »; contributions
+  closed: neither points nor pencils. The row's name:
   « line : value, +n points. verb » (déplacer, modifier, relever).
 - **History tab (G-Fiche-histo).** The participants (signed pseudonyms, « n anonyme »,
   OpenStreetMap), then one row per entry: the day (the month for OSM), who, the line,
-  `prior → value` or a sentence; an undone entry struck. OpenStreetMap gives the month of its
+  `prior → value` or a sentence (« 4 m, supposée → 4 m » when a guess was surveyed); an undone
+  entry struck. OpenStreetMap gives the month of its
   last edit, not the camera's first: « ajoutée » only for a first version, « dernière
   modification » otherwise.
 - **Foot: « toujours là ? ».** In the panel's foot when contributions are open: « oui » posts a
   `verify` present, « non » a `verify` not_found (a removal request, said « disparition
   demandée »), through the participation's queue; « annuler » takes it out of the queue, else
   takes it back (`participate/api.ts takeBack`: withdrawn while it waits for the team, undone
-  once published), and says so when it could not. The sheet asks the API again and the living
-  layer refreshes once the verify has left. Signed out, « oui », « non » and a line's pencil open
+  once published), and says so when it could not. It thanks once the API has taken the answer:
+  « envoi… » before, why it waits when it does, « refusé : why » when it was. The sheet asks the
+  API again and the living layer refreshes once the verify has left. Signed out, « oui », « non » and a line's pencil open
   the sign-in window: nothing is said to be noted without an account.
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
-  attente de confirmation (i) · modifier · annuler » (undo of its uuids, a later correction of
+  attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
+  none for a « toujours là ? »; undo of its uuids, a later correction of
   the same line among them, then the living layer refreshed). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
   camera (overlay.ts, absolute in the map's container): the viewfinder locks, two pings, the
   box « « Nom » ajoutée / modifiée », a line per piece with its points (POST answers' `game`,
@@ -55,21 +71,29 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   under the camera, the map whole.
 - **Legend box.** « ce qu'elle peut voir » (the shell's Standard / Prudent): identifie,
   reconnaît, détecte at the chosen estimate, the two street colours, « en prudent : a · b · c m »
-  (the other estimate) and « direction non relevée » when the API's direction is empty.
+  (the other estimate) and « direction non relevée » when the API's direction is empty. A level
+  the camera has no field at says « personne ». The box is not there for a camera that is gone or
+  unknown, nor while one is modified; the field is framed beside it or over it (`main.ts
+  fitField`).
+- **Reach tags** (`reachlabels.ts`): each at the farthest point of its field where it is seen
+  whole, clear of the camera's frame, of the buttons, of the panel and of the nearer levels' tags;
+  beside its field when no point of it leaves it room.
 - **Register (index only).** « Combien en manque-t-il ? » stays at the sheet's end in a
   `data-ui="punk"` container (`fiche.ts cameraGap`).
 
 **Seams for the editors** (`fiche.ts`): `currentSheet()` gives the open `FicheSheet` (`id`,
 `answer()`, `props()`, `reload()`); `slot(info)` is the empty `[data-go='fiche.slot']` under
 each of the six rows, where « modifier » (go/modifier/) opens a line; `setPendingLines(infos)`
-draws those lines dashed in the gauge (« n relevées sur 6, m en cours »); `setFoot(el)`
-replaces the panel's foot (« n modifications +points · abandonner · envoyer »), `null` puts
-« toujours là ? » back; `setLineEditor(fn)` decides what a pencil opens; `setNameEditor(fn)`
+draws those lines dashed in the gauge (« n relevées sur 6, m en cours »); `setEditing({kind,
+foot})` makes the sheet the editor's (G-Modifier: the lines alone, the shape answered in the gauge,
+its foot « n modifications +points · abandonner · envoyer »; no tabs, fixed row, legend nor « +
+ajouter »), `null` gives it back; `setLineEditor({open, ready, resume})`: what a pencil opens, a
+draft kept for this camera, a refused send's answers; `setNameEditor(fn)`
 what the name's pencil opens (go/ajouter/renommer.ts: the pencil shows once it is set and the
 API's rights allow a rename); `sent({added, lines, total, pending, account})` plays 2.12 from
 the API's answers (an editor's send reaches it through `aftersend.ts collectSent`).
 
-**Checks**: `web/tests/go-fiche.test.ts` (the model), `web/bench/smoke-fiche.mjs` (WebKit phone,
+**Checks**: `web/tests/go-fiche.test.ts` (the model), `web/tests/reachlabels.test.ts`, `web/bench/smoke-fiche.mjs` (WebKit phone,
 Chromium wide; the API mocked; axe-core).
 
 ### 1.4b The commune's and the département's panels (Surveillance Go, lot C)
@@ -147,7 +171,11 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | « +5 » on a line already surveyed | no points on a line the reader already answered | the points shown are the reader's (the API's `points`): a line counts once per account and camera |
 | G-Fiche-rare: the plate reader's tilt « non relevée +35 » | « offerte », no points | the question rules: a plate reader's tilt is never asked (rules/game.yaml `offered`) |
 | History: « Surveillance Go · nom tiré au sort : … » | not drawn | the API's history has no draw entry (a drawn name has no contribution) |
-| History: « 5 m, supposée » after an arrow | the value alone | the history holds the value given, not its certainty |
+| History: « 5 m, supposée » after an arrow | « supposée » before the arrow only | an answer is a survey: only what it replaced can have been a guess |
+| Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name; pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
+| Fixed row: three equal columns | the address wider, 15 px when long | real streets' names took three to seven lines, a word cut in two |
+| Phone lying down: no board | the foot smaller, none while a line is answered on the map | 195 px of sheet |
+| « publique » | « publique · Ville de … » when the operator is named | data: a name given has to be seen |
 | Participants as links | plain pseudonyms | not linked in the sheet, although the public profile page exists (`?profil=`) |
 | ✕ 40 px wide | the shell's, 40 px with a mouse, 44 px on a phone | shell.css; WCAG 2.5.8 |
 | Address « rue …, Lyon 2<sup>e</sup> » | « street, Commune » without superscript | the API's commune name; « Arrondissement » cut |

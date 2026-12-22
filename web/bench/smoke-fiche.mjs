@@ -2,8 +2,9 @@
 // built site, the API mocked: a link opens it in the shell's panel, the gauge, the rarity, the
 // fixed row and the six lines in the board's order with their points and pencil; the history
 // tab and its address; « toujours là ? » posts a verify and can be taken back; the pending box
-// and its undo; a removed camera says so; the legend box; ✕ closes; touch targets and axe-core
-// WCAG 2.2 A/AA in the panel. Selects by data-go hooks only. WebKit on a phone, Chromium wide.
+// and its undo; a removed camera says so; the legend box; ✕ closes; the sheet read late (a press
+// is not lost, the lines stay where they are), what waits on the device, what was refused, the
+// day's limit, a draft kept; touch targets and axe-core WCAG 2.2 A/AA in the panel. Selects by data-go hooks only. WebKit on a phone, Chromium wide.
 //   node bench/smoke-fiche.mjs [--browser webkit|chromium] [--port 4619]
 // Exits non-zero if a check failed.
 import { spawn } from "node:child_process";
@@ -89,10 +90,19 @@ const ME = {
 let browser;
 async function visit(
   url,
-  { camera = answer(), reduced = false, signed = true, stuck = false } = {},
+  {
+    camera = answer(),
+    reduced = false,
+    signed = true,
+    stuck = false,
+    hold = null,
+    reply = null,
+    size = null,
+  } = {},
 ) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
+    ...(size ? { viewport: size } : {}),
     locale: "fr-FR",
     colorScheme: "light",
     reducedMotion: reduced ? "reduce" : "no-preference",
@@ -106,7 +116,8 @@ async function visit(
   const errors = [];
   const posts = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.route("**/api/**", (r) => {
+  const reads = [];
+  await page.route("**/api/**", async (r) => {
     const u = new URL(r.request().url());
     if (u.pathname === "/api/camera") {
       if (u.searchParams.get("camera") !== CAM)
@@ -115,6 +126,8 @@ async function visit(
           contentType: "application/json",
           body: '{"error":"removed"}',
         });
+      reads.push(Date.now());
+      await hold;
       return r.fulfill({
         status: 200,
         contentType: "application/json",
@@ -126,6 +139,15 @@ async function visit(
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON();
       posts.push({ path: u.pathname, body });
+      // What this visit's server says to an answer: a refusal, or nothing (no network).
+      const said = u.pathname === "/api/contributions" && reply ? reply(body) : null;
+      if (said === "offline") return r.abort();
+      if (said)
+        return r.fulfill({
+          status: said.status,
+          contentType: "application/json",
+          body: JSON.stringify({ error: said.error }),
+        });
       // As the server: what was published is undone, what waits for the team (a deletion asked
       // for) is withdrawn; the other route refuses it (409).
       const waits = posts.some((p) => p.body.uuid === body.uuid && p.body.answer === "not_found");
@@ -156,7 +178,7 @@ async function visit(
   });
   await page.goto(url);
   await page.waitForSelector("[data-go='shell.bar']");
-  return { context, page, errors, posts };
+  return { context, page, errors, posts, reads };
 }
 
 const hook = (name) => `[data-go='${name}']`;
@@ -243,8 +265,33 @@ try {
         "renommée par rev, qui l’a vérifiée sur place",
       ),
     );
-    const legend = await page.textContent(hook("fiche.legend"));
-    check("the legend box: the three reaches", /identifie.*reconnaît.*détecte/s.test(legend ?? ""));
+    if (device === "wide") {
+      const legend = await page.textContent(hook("fiche.legend"));
+      check(
+        "the legend box: the three reaches",
+        /identifie.*reconnaît.*détecte/s.test(legend ?? ""),
+      );
+      // Its field framed clear of the legend box: the camera is never under it.
+      const under = await page.evaluate(([lon, lat]) => {
+        const at = window.__map.project([lon, lat]);
+        const b = document.querySelector("[data-go='shell.legend']").getBoundingClientRect();
+        return at.x < b.right + 10 && at.y > b.top - 10;
+      }, answer().lines.position.value);
+      check("the camera is clear of the legend box", !under);
+    }
+    // The foot on the panel's own margins: the eye under the lines' left edge, « non » under
+    // their right one.
+    const foot = await page.evaluate(() => {
+      const of = (s) => document.querySelector(s).getBoundingClientRect();
+      const lines = of("[data-go='fiche.lines']");
+      const eye = of(".go-foot .gft svg");
+      return [eye.left - lines.left, lines.right - of("[data-go='fiche.still-no']").right];
+    });
+    check(
+      "« toujours là ? » stands on the panel's margins",
+      foot.every((d) => Math.abs(d) <= 1.5),
+      foot.map((d) => d.toFixed(1)).join(" "),
+    );
     // Touch targets: the rows, the ✕ (the shell's, the phone's « Fermer »).
     // The breadcrumb's row holds the ✕, on a phone too (2026-12-22).
     const closeSel = hook("shell.close");
@@ -438,16 +485,333 @@ try {
     const said = await page.textContent(hook("missing.text")).catch(() => null);
     check(
       status === 404
-        ? "an unknown camera (404): the « introuvable » screen in the panel, « Cette caméra n’est pas sur la carte. »"
+        ? "an unknown camera (404): the « introuvable » screen in the panel, « Cette caméra n’est pas sur la carte. », no legend"
         : "an API failing (500): not the « introuvable » screen",
       status === 404
         ? said === "Cette caméra n’est pas sur la carte." &&
+            !(await page.isVisible(hook("shell.legend"))) &&
             (await page.locator(`${hook("shell.panel")} ${hook("missing")}`).count()) === 1
         : said === null,
       String(said),
     );
     await context.close();
   }
+  const line = (info) => `${hook("fiche.line")}[data-line='${info}']`;
+  const pencil = (info) => `${line(info)} ${hook("fiche.edit")}`;
+  const lit = (page, info = "height") =>
+    page.waitForSelector(`${pencil(info)}[href='#']`, { timeout: 20000 });
+  const text = async (page, selector) =>
+    (await page.textContent(selector, { timeout: 4000 }).catch(() => ""))
+      .replace(/\s+/g, " ")
+      .trim();
+  const named = (page) =>
+    page.waitForFunction(
+      () => document.querySelector("[data-go='fiche.name']")?.textContent === "Méduse Essai",
+      null,
+      { timeout: 15000 },
+    );
+  const answerHeight = async (page) => {
+    await lit(page);
+    await settle(page, 600);
+    await tap(page, pencil("height"));
+    await tap(page, `${hook("modifier.choice")}[data-field='height'][data-answer='first']`);
+    await settle(page, 200);
+  };
+  for (const renamed of [false, true]) {
+    // The API's answer comes late: the lines stay where the tiles put them; and when something
+    // does push them (« renommée par … »), the press goes to the line pressed.
+    let release;
+    const hold = new Promise((r) => {
+      release = r;
+    });
+    const camera = answer(renamed ? {} : { history: [{ what: "osm", month: "2021-06" }] });
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, { camera, hold });
+    await lit(page);
+    await settle(page, 1200);
+    const where = (info) =>
+      page.evaluate(
+        (s) =>
+          document.querySelector(s).getBoundingClientRect().top -
+          document.querySelector("[data-go='fiche']").getBoundingClientRect().top,
+        line(info),
+      );
+    if (!renamed) {
+      const before = await where("position");
+      release();
+      await named(page);
+      await settle(page, 600);
+      const after = await where("position");
+      check(
+        "the town, the street and the date come: the lines do not move",
+        Math.abs(after - before) <= 1,
+        `${before.toFixed(1)} then ${after.toFixed(1)}`,
+      );
+    } else {
+      const target = page.locator(pencil("height"));
+      await target.scrollIntoViewIfNeeded();
+      const before = await where("height");
+      const b = await target.boundingBox();
+      await page.mouse.move(b.x + 40, b.y + b.height / 2);
+      await page.mouse.down();
+      release();
+      await named(page);
+      await settle(page, 300);
+      const after = await where("height");
+      await page.mouse.up();
+      await settle(page, 500);
+      const opened = await page
+        .locator(hook("modifier.line"))
+        .evaluateAll((l) => l.map((e) => e.dataset.line));
+      check(
+        "a pencil pressed while the lines move under the pointer opens its own line",
+        opened.join() === "height" && Math.abs(after - before) > 20,
+        `${opened.join()}, moved by ${(after - before).toFixed(0)} px`,
+      );
+    }
+    await context.close();
+  }
+  {
+    // Answered without a network: the line says its new value, not sent yet; back online it
+    // leaves and the sheet reads the camera again by itself.
+    let offline = true;
+    const { context, page, posts, reads } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      reply: () => (offline ? "offline" : null),
+    });
+    await answerHeight(page);
+    await tap(page, hook("modifier.send"));
+    await page.waitForSelector(hook("fiche.waiting"), { timeout: 8000 }).catch(() => {});
+    const row = await text(page, line("height"));
+    const said = await text(page, hook("fiche.waiting"));
+    check(
+      "no network: the box says it, the line has the answer, « pas encore envoyée », no points, no pencil",
+      /ne répond pas/.test(said) &&
+        /vers 4 m pas encore envoyée/.test(row) &&
+        !/\+/.test(row) &&
+        (await page.locator(`${pencil("height")}[href]`).count()) === 0,
+      `${said} | ${row}`,
+    );
+    offline = false;
+    const n = reads.length;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page
+      .waitForFunction((s) => !document.querySelector(s), hook("fiche.waiting"), { timeout: 8000 })
+      .catch(() => {});
+    await settle(page, 1200);
+    check(
+      "the network back: sent, and the open sheet reads the camera again",
+      reads.length > n &&
+        posts.length > 1 &&
+        (await page.locator(hook("fiche.waiting")).count()) === 0,
+      `${reads.length - n} read`,
+    );
+    await context.close();
+  }
+  {
+    // The day's limit: said as it is, not as a failure.
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      reply: () => ({ status: 429, error: "daily_limit" }),
+    });
+    await page.waitForSelector(hook("fiche.still-yes"), { timeout: 20000 });
+    await settle(page, 800);
+    await tap(page, hook("fiche.still-yes"));
+    await settle(page, 1500);
+    const said = await text(page, hook("fiche.still-said"));
+    check(
+      "the day's limit: said in the foot, never « c’est noté » alone",
+      /limite du jour/.test(said),
+      said,
+    );
+    await context.close();
+  }
+  for (const what of ["not_found", "height"]) {
+    // Refused by the server: said where it was answered, never as done.
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      reply: () => ({ status: 422, error: what === "height" ? "too_far" : "too_old" }),
+    });
+    if (what === "height") {
+      await answerHeight(page);
+      await tap(page, hook("modifier.send"));
+      await page.waitForSelector(hook("fiche.refused"), { timeout: 8000 }).catch(() => {});
+      const said = await text(page, hook("fiche.refused"));
+      await tap(page, hook("fiche.refused-resume"));
+      await settle(page);
+      check(
+        "a send refused: the sheet says why, « reprendre » gives the answers back",
+        /refusé : .*trop loin/.test(said) &&
+          /^1 modification/.test(await text(page, hook("modifier.count"))) &&
+          /vers 4 m/.test(await text(page, line("height"))),
+        `${said} | ${await text(page, hook("modifier.count"))}`,
+      );
+    } else {
+      await page.waitForSelector(hook("fiche.still-no"), { timeout: 20000 });
+      await settle(page, 800);
+      await tap(page, hook("fiche.still-no"));
+      await settle(page, 1500);
+      const said = await text(page, hook("fiche.still-said"));
+      check(
+        "« non » refused: said refused, never « disparition demandée »",
+        /^refusé/.test(said) && !/demandée/.test(said),
+        said,
+      );
+    }
+    await context.close();
+  }
+  {
+    // While a camera is modified, the sheet is the editor's: its lines alone, one full button;
+    // closed on a draft, it finds it again.
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`);
+    await lit(page);
+    await settle(page, 600);
+    await tap(page, pencil("height"));
+    await settle(page);
+    const seen = async (name) => page.isVisible(name.startsWith("#") ? name : hook(name));
+    const hidden = [];
+    for (const name of [
+      "fiche.tab-main",
+      "fiche.figures",
+      "shell.legend",
+      "fiche.still-yes",
+      "#fab-add",
+    ])
+      if (await seen(name)) hidden.push(name);
+    const row = await page.getAttribute(line("height"), "class");
+    check(
+      "a line open: no tabs, no fixed row, no legend, no « toujours là ? », no « + ajouter »; « abandonner » at the foot; nothing pressed, its points still grey",
+      hidden.length === 0 &&
+        (await seen("modifier.abandon")) &&
+        (await page.locator(`${hook("modifier.choice")}[aria-pressed='true']`).count()) === 0 &&
+        row === "opn",
+      `${hidden.join()} ${row}`,
+    );
+    await tap(page, `${hook("modifier.choice")}[data-field='height'][data-answer='first']`);
+    check(
+      "answered: its points lit",
+      (await page.getAttribute(line("height"), "class")) === "opn got",
+    );
+    await tap(page, pencil("position"));
+    await settle(page, 600);
+    const full = await page
+      .locator(`${hook("shell.panel")} .pri`)
+      .evaluateAll((l) => l.filter((e) => e.offsetParent).map((e) => e.dataset.go));
+    check(
+      "a line open on the map: one full button, « valider »",
+      full.join() === "modifier.map-ok",
+      full.join(),
+    );
+    await tap(page, hook("shell.close"));
+    await settle(page, 800);
+    await page.goto(`${APP}?cam=${CAM}${AT}`);
+    await page.waitForSelector(hook("modifier.count"), { timeout: 20000 }).catch(() => {});
+    check(
+      "the sheet closed on a draft: found again with it",
+      /^1 modification/.test(await text(page, hook("modifier.count"))) &&
+        /vers 4 m/.test(await text(page, line("height"))),
+      await text(page, hook("modifier.count")),
+    );
+    await tap(page, hook("modifier.abandon"));
+    await settle(page);
+    await page.goto(`${APP}?cam=${CAM}${AT}`);
+    await lit(page);
+    await settle(page, 600);
+    check(
+      "« abandonner » drops it for good",
+      (await page.locator(hook("modifier.count")).count()) === 0 &&
+        (await page.isVisible(hook("fiche.still-yes"))),
+    );
+    await context.close();
+  }
+  {
+    // What a new account may not do: the line says what it takes, no points promised; « modifier »
+    // in the box opens the line that waits; the plate reader's sticker leaves the count in view.
+    const base = answer();
+    const camera = answer({
+      kind: "alpr",
+      lines: {
+        ...base.lines,
+        shape: { value: "alpr", status: "surveyed", changed: false },
+        height: { value: 4, status: "surveyed", changed: true },
+        tilt: { value: null, status: "offered", changed: false },
+      },
+      rights: { move: { allowed: false, missing: 288 }, rename: { allowed: false, missing: 90 } },
+      pending_points: {
+        points: 35,
+        counts_on: null,
+        waits: ["confirm"],
+        uuids: ["u-3"],
+        lines: ["height"],
+        undo: true,
+      },
+    });
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, { camera });
+    await lit(page);
+    await named(page);
+    await settle(page, 600);
+    const row = await text(page, line("position"));
+    check(
+      "a move her tier does not allow: what it takes, no points, no pencil",
+      /encore 288 points/.test(row) &&
+        !/\+/.test(row) &&
+        (await page.locator(`${pencil("position")}[href]`).count()) === 0,
+      row,
+    );
+    const gap = await page.evaluate(() => {
+      const s = [...document.querySelectorAll(".go-fiche .gs svg > path")].map(
+        (p) => p.getBoundingClientRect().bottom,
+      );
+      return (
+        document.querySelector("[data-go='fiche.count']").getBoundingClientRect().top -
+        Math.max(...s)
+      );
+    });
+    check(
+      "the plate reader's sticker stands over « n / 6 relevés »",
+      gap >= 0,
+      `${gap.toFixed(1)} px`,
+    );
+    await tap(page, hook("fiche.pending-modify"));
+    await settle(page, 600);
+    const opened = await page
+      .locator(hook("modifier.line"))
+      .evaluateAll((l) => l.map((e) => e.dataset.line));
+    check(
+      "« modifier » in the box opens the line that waits",
+      opened.join() === "height",
+      opened.join(),
+    );
+    await context.close();
+  }
+  if (device === "phone")
+    for (const height of [844, 664]) {
+      // The sheet as it opens (half the screen, Safari's bars shown or not): the address in view
+      // under the name; lowered, its top says whose sheet it is.
+      const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+        size: { width: 390, height },
+      });
+      await named(page);
+      await settle(page, 800);
+      const [bottom, fold] = await page.evaluate(() => [
+        document.querySelector("[data-go='fiche.address']").getBoundingClientRect().bottom,
+        document.querySelector(".go-foot").getBoundingClientRect().top,
+      ]);
+      check(
+        `${height} px high: the sheet opens with the address in view`,
+        bottom <= fold,
+        `${bottom.toFixed(0)} / ${fold.toFixed(0)}`,
+      );
+      // The handle steps the sheet: half, full, lowered.
+      for (let i = 0; i < 2; i++) {
+        await page.locator(hook("shell.grab")).first().click();
+        await settle(page, 500);
+      }
+      const low = await page.evaluate(() => document.body.dataset.sheet);
+      const crumbs = await text(page, hook("shell.crumbs"));
+      check(
+        `${height} px high: lowered, its top says the camera's name`,
+        low === "peek" && crumbs === "Méduse Essai",
+        `${low} ${crumbs}`,
+      );
+      await context.close();
+    }
 } catch (e) {
   check("ran to the end", false, String(e).split("\n")[0]);
 } finally {

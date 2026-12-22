@@ -16,13 +16,16 @@ import {
   originOf,
   publicPoints,
   rarityLook,
+  reachTexts,
   renamedBy,
   surveyedOf,
   tiltClass,
   valueText,
   verbOf,
+  waitingLine,
 } from "../src/go/fiche/model.ts";
 import { render } from "../src/messages.ts";
+import type { Contribution } from "../src/participate/queue.ts";
 
 const FR = JSON.parse(
   readFileSync(new URL("../src/locales/fr.json", import.meta.url), "utf8"),
@@ -64,7 +67,10 @@ test("the API's lines win, and « n / 6 » counts the surveyed and the offered",
   assert.equal(lineText("tilt", f.tilt, t, null).value, "offerte");
   assert.equal(lineText("direction", f.direction, t, null).value, "est");
   assert.equal(lineText("position", f.position, t, "rue des Essais").value, "rue des Essais");
-  assert.equal(lineText("position", f.position, t, null).value, "non lu");
+  // The position is known: no street near it is said so, never as something not read; a street
+  // still looked for is « … ».
+  assert.equal(lineText("position", f.position, t, null).value, "sans rue proche");
+  assert.equal(lineText("position", f.position, t, undefined).value, "…");
 });
 
 test("the public points: 20 an empty line, 5 a surveyed one, none offered, ×1,75 very rare", () => {
@@ -140,6 +146,28 @@ test("the history's lines (G-Fiche-histo)", () => {
     null,
   );
   assert.equal(height.prior, "non relevée");
+  // The same value, assumed then surveyed: what changed is said.
+  const sure = historyLine(
+    { what: "height", line: "height", prior: 4, prior_status: "assumed", value: 4, day: null },
+    t,
+    null,
+  );
+  assert.equal(sure.prior, "4 m, supposée");
+  assert.equal(sure.value, "4 m");
+  // The owner's name added: the class alone would read « publique → publique ».
+  const named = historyLine(
+    {
+      what: "owner",
+      line: "owner",
+      prior: { class: "public" },
+      value: { class: "public", name: "Ville des Essais" },
+      day: null,
+    },
+    t,
+    null,
+  );
+  assert.equal(named.prior, "publique");
+  assert.equal(named.value, "publique · Ville des Essais");
   const osm = historyLine({ what: "osm", month: "2019-06" }, t, "rue des Essais");
   assert.equal(osm.who.text, "OpenStreetMap");
   assert.equal(osm.plain, "ajoutée, rue des Essais");
@@ -161,4 +189,34 @@ test("renamed by someone else (G-Noms c)", () => {
   assert.deepEqual(renamedBy(history, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
   assert.equal(renamedBy(history, "ana"), null);
   assert.equal(renamedBy([], null), null);
+});
+
+test("the reaches: a level the camera has no field at, and one not loaded", () => {
+  assert.equal(reachTexts([Number.NaN, Number.NaN, Number.NaN], t), null);
+  assert.deepEqual(reachTexts([55.2, 12, Number.NaN], t), ["56 m", "12 m", "personne"]);
+});
+
+test("an answer still on the device, in the words of its line", () => {
+  const body = (b: Partial<Contribution>) =>
+    waitingLine(
+      { camera: "n1", build_id: "b", day: "2026-03-04", ...b } as Contribution,
+      t,
+      { ball: "ptz" },
+      ([lon, lat]) => `à ${lon}, ${lat}`,
+    );
+  assert.deepEqual(body({ kind: "height", answer: "first" }), {
+    info: "height",
+    value: "vers 4 m",
+    small: "",
+  });
+  assert.equal(body({ kind: "shape", answer: "ball" })?.value, "grosse boule");
+  assert.equal(body({ kind: "direction", direction: 91 })?.value, "est");
+  assert.equal(body({ kind: "move", lon: 2, lat: 48 })?.value, "à 2, 48");
+  assert.deepEqual(
+    body({ kind: "operator", answer: "public", operator_name: "Ville des Essais" }),
+    { info: "owner", value: "publique", small: "Ville des Essais" },
+  );
+  // « je ne sais pas » and « toujours là ? » say nothing of a line.
+  assert.equal(body({ kind: "height", answer: "unknown" }), null);
+  assert.equal(body({ kind: "verify", answer: "present" }), null);
 });

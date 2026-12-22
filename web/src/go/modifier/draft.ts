@@ -49,6 +49,8 @@ export type DraftCamera = {
   props: Record<string, unknown>;
   opName?: string;
 };
+/** A draft put away: its answers, and the lines « je ne sais pas » was said of. */
+export type Kept = { changes: Changes; dunno: Part[] };
 /** What every piece of one send shares (the old editor's `base`, the camera's id aside). */
 export type Base = { build_id: string; day: string; on_site: boolean | null };
 
@@ -75,6 +77,18 @@ const PART_OF: Record<Field, Part> = {
 };
 export const partOf = (f: Field): Part => PART_OF[f];
 
+/** The field is asked for a camera of this kind. */
+export function opensFor(q: Questions, kind: string, f: Field): boolean {
+  if (f === "direction") return q.direction_kinds.includes(kind);
+  if (f === "mount") return editorParts(q, kind).height;
+  if (f === "tilt") return editorParts(q, kind).tilt;
+  if (f === "count") return kind === "multidome";
+  return true;
+}
+/** The sheet's line can be answered for a camera of this kind (its pencil). */
+export const asks = (q: Questions, kind: string, info: Info): boolean =>
+  info === "position" || LINE_FIELDS[info].some((f) => opensFor(q, kind, f));
+
 /** The shape answers offered, in this order (« Multi-boules » when the build names it). */
 const SHAPES: Shape[] = ["dome", "bullet", "ptz", "multidome"];
 const OPERATORS: (OperatorClass | Unknown)[] = ["unknown", "public", "business", "household"];
@@ -92,6 +106,13 @@ const OPERATOR_OF: Record<string, OperatorClass> = { pub: "public", h: "househol
 /** A tile built before migration 017 may still say `pole`, now `first`. */
 const heightClass = (hk: string) => (hk === "pole" ? "first" : hk);
 const known = <T>(v: T | Unknown | undefined): T | undefined => (v === "unknown" ? undefined : v);
+/** What a shape may not ask, and the field that asks it. */
+const ASIDE = [
+  ["direction", "direction"],
+  ["height", "mount"],
+  ["tilt", "tilt"],
+  ["domes", "count"],
+] as const;
 const CHANGED: Record<Field, (keyof Changes)[]> = {
   shape: ["shape"],
   count: ["domes"],
@@ -101,10 +122,36 @@ const CHANGED: Record<Field, (keyof Changes)[]> = {
   operator: ["operator"],
 };
 
+/** A refused send's answers as a draft holds them (« reprendre »); `m`: how far its move takes
+ * the camera. */
+export function changesOf(bodies: Contribution[], m: (at: [number, number]) => number): Changes {
+  const c: Changes = {};
+  for (const b of bodies) {
+    if (b.kind === "move" && b.lon !== undefined && b.lat !== undefined) {
+      const at: [number, number] = [b.lon, b.lat];
+      c.move = { lon: b.lon, lat: b.lat, at, m: m(at) };
+    } else if (b.kind === "shape") {
+      c.shape = b.answer as Shape | Unknown;
+      if (b.dome_count !== undefined) c.domes = b.dome_count;
+    } else if (b.kind === "direction") c.direction = b.direction ?? "not_visible";
+    else if (b.kind === "height") c.height = b.answer as Height | Unknown;
+    else if (b.kind === "tilt") c.tilt = b.answer as Tilt | Unknown;
+    else if (b.kind === "operator")
+      c.operator = {
+        answer: b.answer as OperatorClass | Unknown,
+        ...(b.operator_name ? { name: b.operator_name } : {}),
+        ...(b.operator_proposed ? { proposed: b.operator_proposed } : {}),
+      };
+  }
+  return c;
+}
+
 export class Draft {
   changes: Changes = {};
   /** « Je ne sais pas » said on a line (shown pressed, sent nothing in « Modifier »). */
   private dunno = new Set<Part>();
+  /** Answers the shape in hand does not ask (setShape). */
+  private aside: Changes = {};
 
   /** `adding`: an add's uuid (its answers are kept, « je ne sais pas » included), or null
    * for « Modifier » on a mapped camera. */
@@ -124,29 +171,9 @@ export class Draft {
     return shape ? this.q.shape_kinds[shape] : String(this.cam.props.k ?? "unknown");
   }
 
-  aims(kind = this.kindNow()): boolean {
-    return this.q.direction_kinds.includes(kind);
-  }
-
-  heights(kind = this.kindNow()): boolean {
-    return editorParts(this.q, kind).height;
-  }
-
-  tilts(kind = this.kindNow()): boolean {
-    return editorParts(this.q, kind).tilt;
-  }
-
-  multi(kind = this.kindNow()): boolean {
-    return kind === "multidome";
-  }
-
   /** The field can be answered for the kind the send makes. */
   opens(f: Field): boolean {
-    if (f === "direction") return this.aims();
-    if (f === "mount") return this.heights();
-    if (f === "tilt") return this.tilts();
-    if (f === "count") return this.multi();
-    return true;
+    return opensFor(this.q, this.kindNow(), f);
   }
 
   /** A line's fields offered now (none: the kind does not ask it). */
@@ -183,7 +210,7 @@ export class Draft {
   }
 
   /** A choice shows pressed: the answer the send holds; else « je ne sais pas » said; else,
-   * in « Modifier », the camera's own value when a choice says it; else « je ne sais pas ». */
+   * in « Modifier », the camera's own value when a choice says it. Nothing said: none. */
   pressed(part: Part, a: string): boolean {
     const c = this.changes;
     const held =
@@ -203,7 +230,7 @@ export class Draft {
     if (held !== undefined) return held === a;
     if (this.dunno.has(part)) return a === "unknown";
     const own = this.adding ? undefined : this.ownChoice(part);
-    return own === undefined ? a === "unknown" : own === a;
+    return own === a;
   }
 
   /** « Modifier »: the camera's value as the choice that says it; null: a value no choice
@@ -317,22 +344,35 @@ export class Draft {
     else this.changes.move = m;
   }
 
-  /** A shape whose kind takes no direction, no height or no tilt drops them (they would be
-   * conflicts in the build); a number of domes only with « Multi-boules ». */
+  /** A shape whose kind takes no direction, no height or no tilt sends none (they would be
+   * conflicts in the build), nor a number of domes but for « Multi-boules »: put aside, they
+   * come back with a shape that asks them — trying a shape takes no answer back. */
   private setShape(shape: Shape | Unknown | undefined): void {
     if (shape === undefined) delete this.changes.shape;
     else this.changes.shape = shape;
-    const drop = (part: "direction" | "height" | "tilt") => {
-      delete this.changes[part];
-      this.dunno.delete(part);
-    };
-    if (!this.aims()) drop("direction");
-    if (!this.heights()) drop("height");
-    if (!this.tilts()) drop("tilt");
-    if (!this.multi()) {
-      delete this.changes.domes;
-      this.dunno.delete("count");
+    const c = this.changes;
+    for (const [key, field] of ASIDE) {
+      if (!this.opens(field)) {
+        if (c[key] !== undefined) Object.assign(this.aside, { [key]: c[key] });
+        delete c[key];
+      } else if (this.aside[key] !== undefined) {
+        if (c[key] === undefined) Object.assign(c, { [key]: this.aside[key] });
+        delete this.aside[key];
+      }
     }
+  }
+
+  // --- kept, taken up again ------------------------------------------------------------------
+
+  /** The draft as the device keeps it when its sheet goes (kept.ts). */
+  kept(): Kept {
+    return { changes: this.changes, dunno: [...this.dunno] };
+  }
+
+  /** Take up a kept draft, or a refused send's answers (changesOf). */
+  take(k: Kept): void {
+    this.changes = { ...k.changes };
+    this.dunno = new Set(k.dunno);
   }
 
   /** The shape's piece: its answer, and a multi-dome's number of domes when one is given (a

@@ -5,6 +5,8 @@
 //   commune, the points each line is worth to the reader, her rights, her pending points, the
 //   history and its participants: docs/interface/participation.md).
 // The street (the position's value) is the caller's: the nearest named road in the basemap.
+
+import type { Contribution } from "../../participate/queue.ts";
 import { knownFromTile, lineStates, sheetPoints } from "../game/points.ts";
 import { multiplierPct } from "../game/rarity.ts";
 import { type Info, RULES, type Step } from "../game/rules.ts";
@@ -36,6 +38,8 @@ export type HistoryEntry = {
   what: string;
   line?: string | null;
   prior?: unknown;
+  /** What it replaced was surveyed, or only assumed. */
+  prior_status?: LineStatus | null;
   value?: unknown;
   day?: string;
   month?: string | null;
@@ -53,6 +57,8 @@ export type PendingBox = {
   points: number;
   counts_on: string | null;
   waits: string[];
+  /** The lines they answer (none: a « toujours là ? » alone). */
+  lines?: Info[];
   uuids: string[];
   undo: boolean;
 };
@@ -127,12 +133,17 @@ export function ownerOfCode(code: string): string {
   return Object.keys(codes).find((c) => codes[c] === code) ?? "unknown";
 }
 
-/** The six lines from the API's answer. */
+/** The six lines from the API's answer; the owner with its operator's name. */
 export function factsFromApi(a: CameraAnswer): Facts {
   const out = {} as Facts;
   for (const info of INFOS) {
     const l = a.lines?.[info];
-    out[info] = l ? { status: l.status, value: l.value } : { status: "empty", value: null };
+    out[info] = l
+      ? {
+          status: l.status,
+          value: info === "owner" && l.name ? { class: l.value, name: l.name } : l.value,
+        }
+      : { status: "empty", value: null };
   }
   return out;
 }
@@ -192,17 +203,35 @@ export function multiplier(pct: number): string {
 /** A line's value as its row says it: the words, the small « supposée », dimmed when empty. */
 export type LineText = { value: string; small: string; no: boolean };
 
-export function lineText(info: Info, f: Fact, t: T, street: string | null): LineText {
+/** `street`: the nearest named one; null: none near (the place is known all the same);
+ * undefined: the basemap not read yet. */
+export function lineText(info: Info, f: Fact, t: T, street: string | null | undefined): LineText {
   const unread = t("go.fiche.unread");
   if (f.status === "offered") return { value: t("go.fiche.offered"), small: "", no: false };
-  if (info === "position") return { value: street ?? unread, small: "", no: street === null };
+  if (info === "position")
+    return street === undefined
+      ? { value: t("go.fiche.reading"), small: "", no: true }
+      : { value: street ?? t("go.fiche.no_street"), small: "", no: false };
   if (f.status === "empty") return { value: t("go.fiche.not_surveyed"), small: "", no: true };
-  const small = f.status === "assumed" ? t("go.fiche.assumed") : "";
-  return { value: valueText(info, f.value, t) ?? unread, small, no: false };
+  const small = f.status === "assumed" ? t("go.fiche.assumed") : nameOf(info, f.value);
+  return { value: wordOf(info, f.value, t) ?? unread, small, no: false };
 }
 
-/** A line's value in words (null: none to say). Shared by the rows and the history. */
+/** The operator's name an owner's value holds (« publique », then « Ville de Lyon » small). */
+const nameOf = (info: string, v: unknown): string =>
+  info === "owner" && typeof v === "object" && v !== null
+    ? String((v as { name?: string | null }).name ?? "")
+    : "";
+
+/** A line's value in words, whole (the history, the after-send): « publique · Ville de Lyon ». */
 export function valueText(info: string, v: unknown, t: T): string | null {
+  const word = wordOf(info, v, t);
+  const name = nameOf(info, v);
+  return word && name ? t("go.fiche.owner_named", { owner: word, name }) : word;
+}
+
+/** A line's value in words (null: none to say), an owner's name aside. */
+function wordOf(info: string, v: unknown, t: T): string | null {
   if (v === null || v === undefined) return null;
   switch (info) {
     case "shape":
@@ -365,7 +394,10 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
       };
     default: {
       // named, shape, direction, operator, height, tilt: prior → value
-      const prior = e.prior === null || e.prior === undefined ? "" : text(e.prior);
+      // « 4 m, supposée → 4 m »: what was only a guess has been surveyed.
+      const was = e.prior === null || e.prior === undefined ? "" : text(e.prior);
+      const prior =
+        was && e.prior_status === "assumed" ? t("go.fiche.history.assumed", { value: was }) : was;
       return {
         day,
         who: who(e.by),
@@ -391,11 +423,57 @@ export function renamedBy(
   return { prior: String(e.prior), by: e.by ?? null, onSite: e.on_site === true };
 }
 
-/** The legend's reaches: rounded up to the metre, « non lu » when unknown. */
-export const reachText = (m: number | undefined, t: T): string =>
-  m === undefined || !Number.isFinite(m)
-    ? t("go.fiche.unread")
-    : t("go.fiche.metres", { n: Math.ceil(m - 1e-9) });
+/** The legend's reaches, one per level (focus.ts cameraReaches): rounded up to the metre; no
+ * field at a level the camera has none at (tilted so, it identifies nobody); null while the
+ * whole field is still to load. */
+export function reachTexts(reaches: readonly number[], t: T): string[] | null {
+  if (!reaches.some(Number.isFinite)) return null;
+  return reaches.map((m) =>
+    Number.isFinite(m) ? t("go.fiche.metres", { n: metres(m) }) : t("go.fiche.legend.nobody"),
+  );
+}
+/** A reach in whole metres, rounded up; none is 0. */
+export const metres = (m: number | undefined): number =>
+  m === undefined || !Number.isFinite(m) ? 0 : Math.ceil(m - 1e-9);
+
+/** What an answer still on the device says of the sheet's lines: the line and its words, null
+ * for one that is no line's (« toujours là ? », an opinion). `kinds`: the shapes' kinds
+ * (rules/questions.yaml), `moved`: where a move takes it, in words. */
+export function waitingLine(
+  body: Contribution,
+  t: T,
+  kinds: Record<string, string>,
+  moved: (at: [number, number]) => string,
+): { info: Info; value: string; small: string } | null {
+  const a = body.answer;
+  const one = (info: Info, value: string, small = "") => ({ info, value, small });
+  if (a === "unknown" || a === "not_visible") return null;
+  switch (body.kind) {
+    case "move":
+    case "add":
+      return body.lon === undefined || body.lat === undefined
+        ? null
+        : one("position", moved([body.lon, body.lat]));
+    case "shape":
+      return one("shape", t(`go.fiche.kind.${kinds[String(a)] ?? "unknown"}`));
+    case "direction":
+      return body.direction === undefined
+        ? null
+        : one("direction", t(`go.fiche.compass.${Math.round(body.direction / 45) % 8}`));
+    case "height":
+      return one("height", t(`go.modifier.height.${a}`));
+    case "tilt":
+      return one("tilt", t(`go.fiche.tilt.${a}`));
+    case "operator":
+      return one(
+        "owner",
+        t(`go.modifier.owner.${a}`),
+        body.operator_name ?? body.operator_proposed ?? "",
+      );
+    default:
+      return null;
+  }
+}
 
 /** An icon's piece (the boards' 40 × 40 line icons): a path, a circle or a « ? ». */
 export type IconPart = {

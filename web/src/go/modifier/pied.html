@@ -1,5 +1,5 @@
 <div class="gfe go-modifier-foot" data-go="modifier.foot">
 <span class="n" data-go="modifier.count">{{count}}<sc-if value="{{points}}"><b data-go="modifier.points">{{points}}</b></sc-if></span>
 <a class="bk" href="#" onclick="{{abandon}}" data-go="modifier.abandon">{{t.abandon}}</a>
-<a class="bk pri" href="#" onclick="{{send}}" aria-disabled="{{busy}}" data-go="modifier.send">{{t.send}}</a>
+<a class="{{sendCls}}" href="#" onclick="{{send}}" aria-disabled="{{off}}" data-go="modifier.send">{{t.send}}</a>
 </div>

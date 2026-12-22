@@ -2,14 +2,16 @@
 // G-Modif-multi): a line's pencil opens it in place (ligne.ts), one line at a time, Escape
 // closing the line and not the sheet; what the draft would add drawn dashed in the gauge, the
 // lines answered marked, those a new shape offers too; the panel's foot « n modifications
-// +points · abandonner · envoyer ». The send goes through the queue as the old editor's does
-// (draft.ts items), then the sheet plays the points (aftersend.ts). The position and the
-// direction open in the sheet too and are answered on the map (carte.ts).
+// +points · abandonner · envoyer ». From the first line opened to the send or to « abandonner »
+// the sheet is the editor's (FicheSheet.setEditing). The send goes through the queue as the old
+// editor's does (draft.ts items), then the sheet plays the points (aftersend.ts). The position
+// and the direction open in the sheet too and are answered on the map (carte.ts). A draft whose
+// sheet goes is kept on the device (kept.ts) and taken up again with it.
 import { t } from "../../i18n.ts";
 import { isNetworkError } from "../../participate/api.ts";
-import { onSite } from "../../participate/onsite.ts";
+import { metresBetween, onSite } from "../../participate/onsite.ts";
 import type { Listed, Operators } from "../../participate/questions.ts";
-import { today } from "../../participate/queue.ts";
+import { type Contribution, today } from "../../participate/queue.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { collectSent } from "../fiche/aftersend.ts";
 import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts";
@@ -17,9 +19,10 @@ import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { compassWord, type MapLine, MapMode } from "./carte.ts";
-import { Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
+import { changesOf, Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
+import { keep, kept } from "./kept.ts";
 import lineTemplate from "./ligne.html?raw";
-import { drawStickers, type LineHost, LineView } from "./ligne.ts";
+import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "./ligne.ts";
 import footTemplate from "./pied.html?raw";
 import { Standing, stands } from "./standing.ts";
 
@@ -33,6 +36,7 @@ type Session = {
   /** The line last opened: where the focus goes back. */
   last: Info | null;
   line: Mounted<LineView> | null;
+  inView: (() => void) | null;
   /** The line answered on the map, open. */
   mode: MapMode | null;
   /** The camera as the draft makes it, on the map until sent or dropped. */
@@ -93,6 +97,7 @@ function sessionFor(sheet: FicheSheet): Session | null {
     open: null,
     last: null,
     line: null,
+    inView: null,
     mode: null,
     standing: null,
     foot: null,
@@ -102,6 +107,9 @@ function sessionFor(sheet: FicheSheet): Session | null {
     failed: null,
     busy: false,
   };
+  // What she had begun here before the sheet last went.
+  const k = kept(sheet.id, author(sheet));
+  if (k) s.draft.take(k);
   session = s;
   window.addEventListener("keydown", onKey, true);
   sheet.onLeave(() => {
@@ -116,11 +124,19 @@ function drop(): void {
   if (!s) return;
   session = null;
   window.removeEventListener("keydown", onKey, true);
+  s.inView?.();
   s.mode?.close();
   stand(s, false);
   s.line?.unmount();
   s.foot?.unmount();
+  document.body.classList.remove("go-editing");
 }
+
+/** Who drafts: her pseudonym (another account on the same device has its own). */
+const author = (sheet: FicheSheet): string => {
+  const who = sheet.ctx.session();
+  return who.state === "signed" ? who.me.pseudonym : "";
+};
 
 // --- the lines ------------------------------------------------------------------------------
 
@@ -138,8 +154,11 @@ function lineValue(d: Draft, info: Info): { value: string; small?: string } {
     case "owner": {
       const op = c.operator;
       if (!op) return { value: "" };
-      if (op.proposed) return { value: t("go.modifier.operator.proposed", { name: op.proposed }) };
-      return { value: op.name ?? t(`go.modifier.owner.${op.answer}`) };
+      // As the sheet says it once sent: who, then the operator's name.
+      const name = op.proposed
+        ? t("go.modifier.operator.proposed", { name: op.proposed })
+        : op.name;
+      return { value: t(`go.modifier.owner.${op.answer}`), ...(name ? { small: name } : {}) };
     }
     case "height":
       return { value: t(`go.modifier.height.${c.height}`) };
@@ -167,8 +186,9 @@ const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields
 /** « rue … · à 6 m »: where a move takes the camera, in the sheet's words. */
 function movedText(at: [number, number], m: number): string {
   const ctx = session?.sheet.ctx as LegacyCtx | undefined;
-  const street = ctx?.legacy?.camera.street(at) ?? t("go.fiche.unread");
-  return t("go.modifier.map.moved", { street, m: Math.round(m) });
+  const street = ctx?.legacy?.camera.street(at) ?? t("go.fiche.no_street");
+  // Not moved yet: where it stands, nothing to measure.
+  return m < 0.5 ? street : t("go.modifier.map.moved", { street, m: Math.round(m) });
 }
 
 /** The lines as the draft marks them, the gauge's dashed segments, the foot. */
@@ -187,7 +207,7 @@ function refresh(s: Session): void {
       ...(open ? { cls: "opn" } : changed ? { cls: "chg" } : {}),
       expanded: open,
       ...(live !== null
-        ? { value: live, ok: true }
+        ? { value: live, ok: s.mode?.ready() }
         : changed
           ? { ...lineValue(d, info), ok: true }
           : {}),
@@ -210,14 +230,15 @@ function refresh(s: Session): void {
   );
   s.line?.update();
   stand(s, !s.mode && stands(d));
-  if (d.count()) {
+  keep(s.sheet.id, author(s.sheet), d.count() ? d.kept() : null);
+  if (s.open || d.count()) {
     if (!s.foot) s.foot = mount(s.footBox, FootView, { session: s }, footTemplate);
     else s.foot.update();
-    s.sheet.setFoot(s.footBox);
+    s.sheet.setEditing({ kind: d.kindNow(), foot: s.footBox });
   } else {
     s.foot?.unmount();
     s.foot = null;
-    s.sheet.setFoot(null);
+    s.sheet.setEditing(null);
   }
 }
 
@@ -261,10 +282,8 @@ function openLine(s: Session, info: Info): void {
   s.line = mount(slot, LineView, { info, host }, lineTemplate, { afterRender: drawStickers });
   if (info === "owner" && !s.operatorsAsked) void loadOperators(s);
   refresh(s);
-  const first =
-    slot.querySelector<HTMLElement>("[data-go='modifier.choice'][aria-pressed='true']") ??
-    slot.querySelector<HTMLElement>("[data-go='modifier.choice']");
-  first?.focus();
+  focusLine(slot);
+  s.inView = keepInView(slot);
 }
 
 /** The position or the direction: the line opened in the sheet, answered on the map. */
@@ -303,6 +322,8 @@ function closeLine(s: Session, focus: boolean): void {
   const was = s.open;
   s.mode?.close();
   s.mode = null;
+  s.inView?.();
+  s.inView = null;
   s.line?.unmount();
   s.line = null;
   s.open = null;
@@ -350,10 +371,14 @@ class FootView extends View<{ session: Session }, object> {
     const d = s.draft;
     const lines = s.sheet.lines();
     const points = lines ? d.points(lines.points, lines.states) : 0;
+    const n = d.count();
     return {
-      count: t("go.modifier.foot.count", { n: d.count() }),
+      // Nothing answered yet: nothing to count, nothing to send.
+      count: n ? t("go.modifier.foot.count", { n }) : "",
       points: points > 0 ? t("go.modifier.foot.points", { n: points }) : "",
-      busy: s.busy,
+      off: s.busy || !n,
+      // One full button at a time: a line answered on the map has its own, « valider ».
+      sendCls: s.mode || !n ? "bk" : "bk pri",
       abandon: (e: Event) => {
         e.preventDefault();
         abandon(s);
@@ -405,6 +430,22 @@ async function send(s: Session): Promise<void> {
 
 // --- the seam -----------------------------------------------------------------------------
 
+/** The draft kept for this camera, taken up where it was left. */
+function ready(sheet: FicheSheet): void {
+  const s = kept(sheet.id, author(sheet)) && sessionFor(sheet);
+  if (s) refresh(s);
+}
+
+/** A refused send's answers, back in the draft: hers to correct, to send again or to drop. */
+function resume(sheet: FicheSheet, bodies: Contribution[]): void {
+  const s = sessionFor(sheet);
+  if (!s) return;
+  const from = s.draft.cam.lngLat;
+  s.draft.take({ changes: changesOf(bodies, (at) => metresBetween(from, at)), dunno: [] });
+  closeLine(s, false);
+  s.foot?.update();
+}
+
 /** What a line's pencil opens: the shape, who films, the height, the tilt in the sheet; the
  * position and the direction in the sheet and on the map (carte.ts). A line the kind does not
  * ask (offered) opens nothing (false: contributions closed, the old editor says so). */
@@ -432,7 +473,7 @@ function editor(sheet: FicheSheet, info: Info): boolean {
 
 /** main.ts: the sheet's pencils open « Modifier » in place. */
 export function install(): void {
-  setLineEditor(editor);
+  setLineEditor({ open: editor, ready, resume });
 }
 
 /** A line open on the map (the position, the direction): a tap or a click there is the line's,

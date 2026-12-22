@@ -35,6 +35,7 @@ import { numericId } from "../live.ts";
 import type { Draft } from "./draft.ts";
 import { DraftField, type Problem } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
+import { keepInView } from "./ligne.ts";
 import "./carte.css";
 import template from "./carte.html?raw";
 
@@ -200,11 +201,8 @@ export class MapMode {
     const panel = this.panel;
     if (panel) {
       // The sheet resized (a phone's brought to half) or the block grown (the bearing, a
-      // message): the padding, and the block's buttons in view.
-      const ro = new ResizeObserver(() => {
-        follow();
-        this.reveal();
-      });
+      // message): the padding.
+      const ro = new ResizeObserver(follow);
       ro.observe(panel);
       ro.observe(slot);
       this.undo.push(() => ro.disconnect());
@@ -215,14 +213,7 @@ export class MapMode {
     this.block = mount(slot, BlockView, { mode: this as MapMode }, template);
     if (line === "direction") this.enterAim();
     else this.enterPlace();
-    this.reveal();
-  }
-
-  /** The line and its block in view in the sheet (a phone's half): its buttons on the screen. */
-  private reveal(): void {
-    if (!this.alive) return;
-    this.slot.closest("li")?.scrollIntoView({ block: "nearest" });
-    this.slot.scrollIntoView({ block: "nearest" });
+    this.undo.push(keepInView(slot, true));
   }
 
   /** Everything the mode put on the map taken back; the map's padding as it was, the point at

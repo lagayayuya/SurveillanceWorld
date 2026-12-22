@@ -363,6 +363,10 @@ export function stickerShapes(
   return { box: BOX, shapes: r.shapes };
 }
 
+/** The sticker's size in the sheet's gauge, above its « n / 6 »: the LAPI's drawing (its road
+ * under it) fills its box where the others leave its margins. */
+export const gaugeSticker = (kind: string): number => (kind === "alpr" ? 90 : 116);
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 let lapiIds = 0;
 

@@ -104,7 +104,7 @@ export class DraftField {
    * or the camera's own), or none asked of its kind. Else the possible field. */
   private aimed(aiming?: number): boolean {
     const d = this.draft();
-    if (aiming !== undefined || !d.aims()) return true;
+    if (aiming !== undefined || !d.opens("direction")) return true;
     const c = d.changes.direction;
     if (c !== undefined) return c !== "not_visible";
     return !d.adding && Number(d.cam.props.d ?? -1) >= 0;

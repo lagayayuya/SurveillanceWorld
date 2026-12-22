@@ -12,7 +12,9 @@ contribution is stored in IndexedDB under its uuid, sent with `POST /api/contrib
 in the body, idempotent on it), sent again when the network comes back, at start, when the page
 shows again and every 15 s while something waits. A definitive refusal (a 4xx other than 401
 and 429) drops the item; a 401 never does: the queue keeps everything and sends nothing more
-until a login. A piece of a send takes the whole send with it; an add leaves first, the answers
+until a login. The day's limit (a 429 `daily_limit`) is said as such (« n en attente : limite du
+jour ») and tried again every ten minutes. A refusal is said by the camera's sheet when it is
+open, else by the map's counter, which opens it. A piece of a send takes the whole send with it; an add leaves first, the answers
 about the camera it creates naming it by its id.
 
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
@@ -21,7 +23,11 @@ about the camera it creates naming it by its id.
   a line opened before would start from nowhere.
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
-  opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet.
+  opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
+  open line is brought whole into view, and kept so as it grows. The sheet is the editor's
+  meanwhile (sheets.md, `setEditing`), with its foot from the first line opened; nothing is pressed
+  before an answer, and a line's points light with it. One full button at a time: « valider » while
+  a line is open on the map, else « envoyer » once something is answered.
   Each line shows its choices as buttons (`aria-pressed`), « je ne sais pas » first, then the
   rules' values: the shape with its stickers (« Multi-boules » then its « nombre de boules »),
   the height (« vers 2 m », « vers 4 m », « 6 m et + »), the tilt (drawn), who films (« publique »,
@@ -46,7 +52,10 @@ about the camera it creates naming it by its id.
   is sent or dropped (`standing.ts`): the camera at its place, in its shape, with its field, the
   grey shape and the dashed line if it moved.
   What is drawn at a point of the map lives in the map's container (`participate/overlay.ts`).
-  The draft (`draft.ts`, pure) makes one contribution per changed line; the panel's foot says
+  The draft (`draft.ts`, pure) keeps, set aside, the answers another shape does not ask, and gives
+  them back with their shape. Closed before it is sent, it is kept on the device for the tab's life
+  (`kept.ts`, sessionStorage, per camera and account) and found again with the sheet.
+  It makes one contribution per changed line; the panel's foot says
   « n modifications », « +points », « abandonner », « envoyer »; the send queues the pieces in
   one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). Benches:
   `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`.

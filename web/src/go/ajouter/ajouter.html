@@ -17,7 +17,7 @@
 <sc-if value="{{onInfos}}">
 <div class="gtop">
 <svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="ajouter.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
-<span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="116"></span>
+<span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="{{stickerSize}}"></span>
 <p class="gnum" data-go="ajouter.count"><b>{{n}}</b> {{t.of6}}</p>
 </div>
 <h2 class="gname" data-go="ajouter.name">{{name}}<a class="gnp" href="#" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="ajouter.rename"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z"></path></svg></a></h2>

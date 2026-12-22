@@ -1,6 +1,6 @@
 /* The camera's sheet (G-Fiche, G-Fiche-histo, G-Fiche-rare, G-Ajoutee, G-Noms c): the boards'
    own rules, their cascade resolved, colours as tokens, under the view's scope (.go-fiche; the
-   panel's foot .go-fiche-foot; the legend box .go-fiche-legend; the map's after-send .go-sent).
+   panel's foot .go-foot .gft; the legend box .go-fiche-legend; the map's after-send .go-sent).
    The kit's selectors (.g3, .g3.fx3, .gtab button, .rr, .hl li, .bk, .ls…) are not repeated.
    Phone rules at the end, in the site's phone query. */
 
@@ -151,7 +151,10 @@
 :where(.go) .go-fiche .g3.fx3 {
   margin: 14px 0 0;
   padding: 12px 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* The address wider than the two others: a street's name on two lines, no word cut. Its two
+     lines' room from the start: the rows under it do not move when the town comes. */
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  min-height: 92px;
 }
 :where(.go) .go-fiche .g3 b {
   font: 400 20px / 1.1 var(--font-display);
@@ -163,6 +166,10 @@
   font-size: 20px;
   line-height: 1.1;
   overflow-wrap: anywhere;
+}
+:where(.go) .go-fiche .g3.fx3 > div:first-child b.lg9 {
+  font-size: 15px;
+  line-height: 1.2;
 }
 :where(.go) .go-fiche .gl2 {
   list-style: none;
@@ -187,8 +194,7 @@
   outline: 2px solid var(--action);
   outline-offset: -2px;
 }
-:where(.go) .go-fiche .g7,
-:where(.go) .go-fiche-foot .g7 {
+:where(.go) .go-fiche .g7 {
   width: 28px;
   height: 28px;
   fill: none;
@@ -299,8 +305,7 @@
 }
 
 /* --- the foot: « toujours là ? » --------------------------------------------------------- */
-:where(.go) .go-fiche-foot .gft,
-:where(.go) .go-panel > .go-foot > .gft {
+:where(.go) .go-panel > .go-foot .gft {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -685,6 +690,10 @@
     grid-template-columns: 30px 100px minmax(0, 1fr) 32px 16px;
     gap: 8px;
   }
+  .go .go-fiche .g3.fx3 > div:first-child b {
+    font-size: 15px;
+    line-height: 1.2;
+  }
   .go .go-panel > .go-foot .gft {
     padding: 12px 16px 16px;
   }
@@ -692,10 +701,73 @@
   .go-fiche details.i > summary {
     position: relative;
   }
+  /* Half open, the sheet has 180 to 270 px between its top and its foot: the board's centred
+     head takes them all. The gauge stands beside the name then, the address under them; pulled
+     up, the head is the board's. */
+  body[data-sheet="half"] .go .go-fiche {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    align-content: start;
+  }
+  body[data-sheet="half"] .go .go-fiche > * {
+    grid-column: 1 / -1;
+  }
+  body[data-sheet="half"] .go .go-fiche > .gtop {
+    grid-area: 1 / 1 / span 2;
+    height: 74px;
+    margin-right: 0;
+  }
+  body[data-sheet="half"] .go .go-fiche > .gname {
+    grid-area: 1 / 2;
+    justify-content: flex-start;
+    align-self: end;
+    margin: 0 16px 0 12px;
+    font-size: 24px;
+    text-align: left;
+  }
+  body[data-sheet="half"] .go .go-fiche > .grr {
+    grid-area: 2 / 2;
+    justify-content: flex-start;
+    margin: 4px 16px 0 12px;
+  }
+  body[data-sheet="half"] .go .go-fiche .gtop svg.seg6 {
+    width: 116px;
+    height: 57px;
+  }
+  body[data-sheet="half"] .go .go-fiche .gtop .gs {
+    top: 13px;
+    transform: translateX(-50%) scale(0.4);
+    transform-origin: top;
+  }
+  body[data-sheet="half"] .go .go-fiche .gnum {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  body[data-sheet="half"] .go .go-fiche .gtab {
+    margin-top: 8px;
+  }
+  /* « (i) », « modifier » and « annuler » on the words' line, whatever the height one touches. */
+  .go .go-fiche .gpd .gpa a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   /* The box under the camera on a phone, the map kept whole (G-Ajoutee-tel). */
   .go-sent .lg7 {
     left: -107px;
     top: 44px;
+  }
+}
+
+/* A phone lying down: a sheet of 195 px. The foot at its smallest; none while a line is
+   answered on the map, which has its own buttons. */
+@media (pointer: coarse) and (max-height: 500px) {
+  .go .go-panel > .go-foot .gft,
+  .go .go-panel > .go-foot .gfe {
+    padding: 6px 16px;
+  }
+  .go .go-panel:has(.go-carte) > .go-foot {
+    display: none;
   }
 }
 

@@ -131,7 +131,7 @@ before the next build of the tiles, and an undo takes it off again.
   30 s. A failure is silent: the tiles' map stays, the next move asks again.
 - What stays the build's until the next build: the streets' « filmed » colouring (a moved or
   reshaped camera's old streets stay coloured, a removed one's too, an added one's are not; in
-  focus a live camera highlights no street), the communes' and départements' counts and
+  focus a live camera highlights no street, from the moment its change reaches the map), the communes' and départements' counts and
   colours, the list of cameras. A deviation of the data, not of the look.
 - Bench: `web/bench/smoke-live.mjs` (the gate's step « live »), on the API run live.
 

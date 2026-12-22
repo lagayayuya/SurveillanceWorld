@@ -3,21 +3,21 @@
 <sc-if value="{{shown}}">
 <div class="gtop">
 <svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="fiche.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
-<span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="116"></span>
+<span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="{{stickerSize}}"></span>
 <p class="gnum" data-go="fiche.count"><b>{{n}}</b> {{t.of6}}</p>
 </div>
-<sc-if value="{{renamed}}"><p class="rn9" data-go="fiche.renamed"><s>{{renamed.prior}}</s><span>{{renamed.text}}</span></p></sc-if>
+<p class="rn9" hidden="{{renamed.none}}" data-go="fiche.renamed"><s>{{renamed.prior}}</s><span>{{renamed.text}}</span></p>
 <h2 class="gname" data-go="fiche.name">{{name}}<sc-if value="{{canRename}}"><a class="gnp" href="#" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="fiche.rename"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z"></path></svg></a></sc-if></h2>
 <p class="grr" aria-label="{{rar.label}}" data-go="fiche.rarity"><span class="rr" aria-hidden="true"><sc-for list="{{rar.diamonds}}" as="d"><i class="{{d.cls}}"></i></sc-for></span><span class="{{rar.wordCls}}">{{rar.word}}</span><span class="m">{{rar.mult}}</span></p>
-<div class="gtab" role="tablist" aria-label="{{t.tabs}}">
+<div class="gtab" hidden="{{editing}}" role="tablist" aria-label="{{t.tabs}}">
 <button type="button" role="tab" id="{{ids.tab1}}" aria-controls="{{ids.body}}" aria-selected="{{onMain}}" class="{{mainCls}}" onclick="{{pickMain}}" data-go="fiche.tab-main">{{t.tabMain}}</button>
 <button type="button" role="tab" id="{{ids.tab2}}" aria-controls="{{ids.body}}" aria-selected="{{onHistory}}" class="{{historyCls}}" onclick="{{pickHistory}}" data-go="fiche.tab-history">{{t.tabHistory}}<sc-if value="{{historyCount}}"><span>{{historyCount}}</span></sc-if></button>
 </div>
-<sc-if value="{{pending}}"><div class="gpd" data-go="fiche.pending"><span class="gpw">{{t.pendingTitle}}<details class="i"><summary aria-label="{{t.pendingWhyLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.pendingWhy}}</div></details></span><span class="gpa"><a href="#" onclick="{{pendingModify}}" data-go="fiche.pending-modify">{{t.pendingModify}}</a><sc-if value="{{pending.undo}}"><a href="#" onclick="{{pendingUndo}}" data-go="fiche.pending-undo">{{t.pendingUndo}}</a></sc-if></span></div></sc-if>
-<div class="gbody" role="tabpanel" id="{{ids.body}}" aria-labelledby="{{tabId}}">
+<div class="gpd" hidden="{{box.none}}" role="{{box.role}}" data-go="{{box.hook}}"><span class="gpw">{{box.title}}<sc-if value="{{box.why}}"><details class="i"><summary aria-label="{{t.whyLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{box.why}}</div></details></sc-if></span><span class="gpa"><sc-for list="{{box.actions}}" as="a"><a href="#" onclick="{{a.run}}" data-go="{{a.hook}}">{{a.label}}</a></sc-for></span></div>
+<div class="gbody" role="{{bodyRole}}" id="{{ids.body}}" aria-labelledby="{{tabId}}">
 <div class="go-fiche-main" hidden="{{onHistory}}">
-<div class="g3 fx3" data-go="fiche.figures">
-<div><b data-go="fiche.address">{{fig.address}}</b><span>{{t.address}}</span></div>
+<div class="g3 fx3" hidden="{{editing}}" data-go="fiche.figures">
+<div><b class="{{fig.addressCls}}" data-go="fiche.address">{{fig.address}}</b><span>{{t.address}}</span></div>
 <div><b data-go="fiche.modified">{{fig.modified}}</b><span>{{t.modified}}</span></div>
 <div><b data-go="fiche.origin">{{fig.origin}}</b><span>{{t.origin}}</span></div>
 </div>

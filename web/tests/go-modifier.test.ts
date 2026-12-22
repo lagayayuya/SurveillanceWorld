@@ -4,7 +4,7 @@
 // the same answers: day, batch and uuids normalised. Fictitious cameras and names.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Draft, type DraftCamera } from "../src/go/modifier/draft.ts";
+import { changesOf, Draft, type DraftCamera } from "../src/go/modifier/draft.ts";
 import type { Questions } from "../src/participate/questions.ts";
 
 // rules/questions.yaml as a build's meta gives it (questions@6).
@@ -105,10 +105,12 @@ test("« je ne sais pas » sends nothing and shows pressed; clear takes an answe
   d.set("tilt", "steep");
   d.clear("tilt");
   assert.equal(d.count(), 0);
-  assert.equal(d.pressed("tilt", "unknown"), true);
+  // Nothing said of a line: no choice is pressed, « je ne sais pas » neither (it is an answer).
+  assert.equal(d.pressed("tilt", "unknown"), false);
+  assert.equal(d.pressed("tilt", "steep"), false);
 });
 
-test("a shape whose kind asks no height nor tilt drops them", () => {
+test("a shape whose kind asks no height nor tilt sends none", () => {
   const d = new Draft(cam({ ...UNKNOWN, k: "fixed", kc: 2 }), Q);
   d.set("height", "first");
   d.set("tilt", "steep");
@@ -116,6 +118,46 @@ test("a shape whose kind asks no height nor tilt drops them", () => {
   assert.deepEqual(send(d), [piece({ kind: "shape", answer: "ptz" })]);
   assert.deepEqual(d.fields("height"), []);
   assert.deepEqual(d.fields("tilt"), []);
+});
+
+test("trying a shape takes no answer back: they return with one that asks them", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "fixed", kc: 2 }), Q);
+  d.set("height", "first");
+  d.set("tilt", "steep");
+  d.setDirection(123);
+  d.set("shape", "multidome");
+  d.set("count", "4");
+  assert.deepEqual(d.answered(), ["shape", "height"]);
+  d.set("shape", "ptz");
+  assert.deepEqual(d.answered(), ["shape"]);
+  d.set("shape", "bullet");
+  assert.deepEqual(d.changes, { shape: "bullet", height: "first", tilt: "steep", direction: 123 });
+  d.set("shape", "multidome");
+  assert.equal(d.changes.domes, 4);
+  // An answer given meanwhile stands.
+  d.set("shape", "ptz");
+  d.set("shape", "bullet");
+  d.set("height", "upper");
+  d.set("shape", "ptz");
+  d.set("shape", "bullet");
+  assert.equal(d.changes.height, "upper");
+});
+
+test("a draft put away, or a refused send, is taken up as it was", () => {
+  const from = cam({ ...UNKNOWN, k: "fixed", kc: 2 });
+  const d = new Draft(from, Q);
+  d.setMove({ lon: 4.8301, lat: 45.7601, at: [4.8301, 45.7601], m: 14 });
+  d.set("shape", "multidome");
+  d.set("count", "3");
+  d.set("height", "first");
+  d.changes = { ...d.changes, operator: { answer: "public", name: "Ville de Lyon" } };
+  const again = new Draft(from, Q);
+  again.take(JSON.parse(JSON.stringify(d.kept())));
+  assert.deepEqual(send(again), send(d));
+  const refused = new Draft(from, Q);
+  refused.take({ changes: changesOf(send(d), () => 14), dunno: [] });
+  assert.deepEqual(refused.changes, d.changes);
+  assert.deepEqual(send(refused), send(d));
 });
 
 test("the choices: the rules' values, « je ne sais pas » first", () => {
