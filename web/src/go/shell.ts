@@ -85,7 +85,12 @@ type State = {
   legendOpen: boolean;
   /** Some of the map does not come (tilewatch.ts). */
   lost: boolean;
+  /** « réessayer » pressed: « … » until the answer, then it says that nothing came. */
+  again: "no" | "asking" | "still";
 };
+
+/** « réessayer » says « … » this long at least. */
+const ASKING_MS = 500;
 
 class ShellView extends View<Props, State> {
   constructor(props: Props) {
@@ -99,8 +104,29 @@ class ShellView extends View<Props, State> {
       legendFolds: isPhone(),
       legendOpen: false,
       lost: false,
+      again: "no",
     };
   }
+  private asked = 0;
+  private answer = 0;
+
+  lost(on: boolean): void {
+    window.clearTimeout(this.answer);
+    const { lost, again } = this.state;
+    if (!on) {
+      if (lost) this.setState({ lost: false, again: "no" });
+    } else if (again !== "asking") {
+      if (!lost) this.setState({ lost: true });
+    } else {
+      // Without a network the answer is there at once: long enough to be seen asking.
+      const left = ASKING_MS - (performance.now() - this.asked);
+      this.answer = window.setTimeout(
+        () => this.setState({ lost: true, again: "still" }),
+        Math.max(0, left),
+      );
+    }
+  }
+
   renderVals() {
     const a = this.props.actions;
     const d = this.props.data();
@@ -119,8 +145,9 @@ class ShellView extends View<Props, State> {
           ? t("go.shell.filters_n", { n: d.filtersCount })
           : t("go.shell.filters"),
         about: t("go.shell.about"),
-        lost: t("go.shell.map_lost"),
-        reload: t("go.shell.map_reload"),
+        lost: t(this.state.again === "still" ? "go.shell.map_lost_still" : "go.shell.map_lost"),
+        lostWhy: t("go.shell.map_lost_why"),
+        reload: this.state.again === "asking" ? "…" : t("go.shell.map_reload"),
         account: t("go.shell.account"),
         menu: d.filtersCount
           ? t("go.shell.menu_filtered", { n: d.filtersCount })
@@ -185,7 +212,13 @@ class ShellView extends View<Props, State> {
       map3d: this.state.map3d,
       map3dClass: this.state.map3d ? "on" : "",
       lost: this.state.lost,
-      reload: a.reload,
+      asking: String(this.state.again === "asking"),
+      reload: () => {
+        if (this.state.again === "asking") return;
+        this.asked = performance.now();
+        this.setState({ again: "asking" });
+        a.reload();
+      },
       toggle3d: () => this.setState({ map3d: a.toggle3d() }),
       credit: d.credit,
       legalHref: d.legalHref,

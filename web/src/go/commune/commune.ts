@@ -30,6 +30,7 @@ import {
   areaIndex,
   boundsOf,
   clearMarks,
+  drawnName,
   outline,
   showMarks,
   tileOf,
@@ -128,6 +129,8 @@ type State = {
   tileLate: boolean;
   blason: string | null;
   cams: AreaCameras | null | undefined;
+  /** « réessayer » pressed once: a new failure says it is one. */
+  asked: boolean;
   extra: AreaCameras["rows"];
   kind: string | null;
   sort: (typeof SORTS)[number];
@@ -154,6 +157,7 @@ class AreaView extends View<Props, State> {
       tileLate: false,
       blason: null,
       cams: undefined,
+      asked: false,
       extra: [],
       kind: null,
       sort: "recent",
@@ -179,7 +183,11 @@ class AreaView extends View<Props, State> {
     const known = own?.name ?? this.state.tile?.nm;
     // Not read yet: « … », not its code, which would stand a moment as its name.
     if (known === undefined && this.state.places === undefined) return "…";
-    return shortPlace(String(known ?? this.props.code));
+    if (known !== undefined) return shortPlace(String(known));
+    // Neither its figures nor the index (offline): the name of the area the map draws.
+    const { ctx, code, dep } = this.props;
+    const name = drawnName(ctx.map, code, dep);
+    return name ? shortPlace(name) : t(`go.commune.unnamed_${dep ? "dep" : "commune"}`, { code });
   }
 
   /** An arrondissement's city's name, once the places file is read. */
@@ -290,11 +298,14 @@ class AreaView extends View<Props, State> {
         sortLabel: t("go.commune.sort_label"),
         mostSurveyed: t(`go.departement.most_${unitWord}`),
         allHistory: t("go.commune.history.all"),
-        failed: t("go.commune.failed"),
+        failed: t(s.asked ? "go.commune.failed_still" : "go.commune.failed"),
         retry: t("go.commune.retry"),
       },
       failed: this.failed(),
-      retry: () => this.retry(),
+      retry: () => {
+        this.setState({ asked: true });
+        this.retry();
+      },
       ids,
       tabId: s.tab === "main" ? ids.tab1 : ids.tab2,
       arc: ARC.map((d, i) => ({ d, cls: i < on ? "on" : "" })),
@@ -904,6 +915,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     const known = dep ? places?.departement : places?.communes[code];
     const read = places !== null || Object.keys(idx).length > 0;
     if (read && !known && !unitsOf(idx, code).length) {
+      // Nothing of the area's stays, its legend neither: « 99999 · … » stood on the map.
+      for (const off of offs.splice(0)) off();
       m.unmount();
       ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.go({}) }]);
       missing = mountMissing(host, ctx, /^9[78]/.test(code) ? "overseas" : "commune");

@@ -544,6 +544,18 @@
     min-width: 40px;
     min-height: 40px;
   }
+  /* The history's links are a word in a line: the line 44 px high, touched all over. */
+  .go .go-area .hl li {
+    padding: 13px 0;
+  }
+  .go .go-area .hl .w a {
+    position: relative;
+  }
+  .go .go-area .hl .w a::after {
+    content: "";
+    position: absolute;
+    inset: -13px -10px;
+  }
   /* An iPhone zooms the page on a field under 16 px (shared.md 1.2, « No zoom of the page »). */
   .go .go-area .sel9 {
     min-height: 44px;

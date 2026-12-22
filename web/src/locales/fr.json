@@ -5632,7 +5632,7 @@
   "go.shell.legend": "Légende",
   "go.shell.legend_title": "ce qu’elle peut voir",
   "go.shell.hypothesis": "Hypothèse",
-  "go.shell.map_lost": "Une partie de la carte n’arrive pas : le réseau manque, ou le site est occupé.",
+  "go.shell.map_lost": "Une partie de la carte n’arrive pas",
   "go.shell.map_reload": "réessayer",
   "go.shell.crumbs": "Fil d’Ariane",
   "go.shell.close_panel": "Fermer le panneau",
@@ -5662,7 +5662,7 @@
   "go.commune.listed_no_data": "nombre de caméras inconnu",
   "go.commune.gauge": "{n} caméras répertoriées",
   "go.commune.rank_sup": "e",
-  "go.commune.per_1000": "pour 1 000 hab.",
+  "go.commune.per_1000": "pour 1 000 hab.",
   "go.commune.share_value": "{n} %",
   "go.commune.share": "des rues filmées",
   "go.commune.epci.metropole": "métropole",
@@ -6472,5 +6472,10 @@
   "go.compte.inv.error": "Pas de réponse : la liste reste celle d’avant, réessayez dans un moment.",
   "go.departement.legend_hint_communes_touch": "touchez une commune pour l’ouvrir",
   "go.departement.legend_hint_arrondissements_touch": "touchez un arrondissement pour l’ouvrir",
-  "go.legende.hint_dep_touch": "la part de ses rues dans le champ d’une caméra · touchez-le pour l’ouvrir"
+  "go.legende.hint_dep_touch": "la part de ses rues dans le champ d’une caméra · touchez-le pour l’ouvrir",
+  "go.shell.map_lost_why": " : le réseau manque, ou le site est occupé",
+  "go.shell.map_lost_still": "Toujours pas de réponse",
+  "go.commune.unnamed_commune": "commune {code}",
+  "go.commune.unnamed_dep": "département {code}",
+  "go.commune.failed_still": "Toujours pas de réponse : réessayez dans un moment."
 }

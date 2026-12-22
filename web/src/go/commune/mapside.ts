@@ -156,6 +156,16 @@ export function tileOf(map: MlMap, code: string, units: string[], dep: boolean, 
   return foldTiles(pieces, code, name);
 }
 
+/** The name the map's own tiles give an area, its index not read. */
+export function drawnName(map: MlMap, code: string, dep: boolean): string | null {
+  const [found] = map.querySourceFeatures(dep ? "admin-deps" : "admin", {
+    sourceLayer: dep ? "departements" : "communes",
+    filter: ["==", ["get", "c"], code],
+  });
+  const name = found?.properties.nm;
+  return name ? String(name) : null;
+}
+
 /** The tile once the map has it: now, or at one of the next settled views (given up after
  * eight). */
 export function whenTile(

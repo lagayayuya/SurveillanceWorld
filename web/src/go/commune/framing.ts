@@ -11,10 +11,10 @@ type Bounds = [number, number, number, number];
 const FRAME_MAX = DETAIL_MIN - 0.5;
 /** A little air around, in zoom levels (7 % of the area's size), for its outline's width. */
 const FRAME_AIR = 0.1;
-/** What stands over the map beside the panel and may hide an area's edge; not the folded legend, a
- * button at a corner where few areas reach. */
+/** What stands over the map beside the panel and may hide an area's edge; not the box unfolded on
+ * demand, which hides what it likes. */
 const OVER =
-  "[data-go='shell.legend']:not([data-fold]), [data-go='shell.madd'], [data-go='shell.controls']";
+  "[data-go='shell.legend']:not([data-fold='open']), [data-go='shell.madd'], [data-go='shell.controls']";
 
 const mercator = (lat: number): number =>
   0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
