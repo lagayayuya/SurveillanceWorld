@@ -291,6 +291,7 @@ def points_cases() -> dict:
         "sheets": sheets,
         "multiply": multiply,
         "contributions": contribution_cases(),
+        "sends": send_cases(),
     }
 
 
@@ -321,6 +322,44 @@ def contribution_cases() -> list[dict]:
             c["old"], c["new_kind"], c["known"], c["answered"], c["step"], new=c["new"]
         )
     assert sum(out[0]["points"].values()) == 45
+    return out
+
+
+def send_cases() -> list[dict]:
+    """Whole sends, piece by piece, on the made-up tables of `rarity_cases`: a new camera and a
+    mapped one of every kind, in a commune of each flag and in none, a few lines known or
+    already paid, a few answers in the order the browser sends them."""
+    tables = rarity_tables()
+    kinds = [None, *KINDS]
+    owners = [None, "public", "private_outdoor"]
+    rest = [[], ["direction"], ["height", "tilt"], ["direction", "height", "tilt"]]
+    known = [{}, {"shape": True, "owner": True}, {"shape": True, "direction": True, "height": True}]
+    paid = [[], ["position"], ["shape", "direction"]]
+    codes = ["69382", "01001", "75101", None]
+    out = []
+
+    def add(camera: dict, kind: str | None, owner: str | None, others: list[str], tabs) -> None:
+        pieces = [
+            *([{"line": "position"}] if camera["new"] else []),
+            *([{"line": "shape", "kind": kind}] if kind else []),
+            *([{"line": "owner", "owner": owner}] if owner else []),
+            *({"line": i} for i in others),
+        ]
+        worth = points.send_points(camera, pieces, tables if tabs else None)
+        out.append({"camera": camera, "pieces": pieces, "tables": tabs, **worth})
+
+    for i, kind in enumerate(kinds):
+        for j, code in enumerate(codes):
+            for k, owner in enumerate(owners):
+                new = {"kind": "unknown", "owner": "unknown", "known": {}, "commune": code,
+                       "counted": False, "paid": [], "new": True}  # fmt: skip
+                add(new, kind, owner, rest[(i + j + k) % len(rest)], (i + j + k) % 9 != 0)
+                was = KINDS[(i + 3 * j + k) % len(KINDS)]
+                mapped = {"kind": was, "owner": CLASSES[(i + k) % len(CLASSES)],
+                          "known": known[(i + j) % len(known)], "commune": code,
+                          "counted": (i + k) % 4 != 0, "paid": paid[(j + k) % len(paid)],
+                          "new": False}  # fmt: skip
+                add(mapped, kind, owner, rest[(i + j + k + 1) % len(rest)], True)
     return out
 
 

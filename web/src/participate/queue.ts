@@ -9,7 +9,8 @@
 // (`needsLogin`), and sends nothing more until one (`resume`). A piece of a « Modifier » send takes the whole send
 // with it, its pieces already arrived withdrawn, and its author is told: one send never
 // lands in part. An add leaves before anything else: the answers about the camera it
-// creates name it by its id.
+// creates name it by its id. The rest leaves in the order it was queued (`n`): each piece is
+// worth what the ones before it leave the camera with, and the screens have announced it so.
 import { debugEvent } from "../debug";
 import { ApiError, call, isNetworkError, onReachable, takeBack } from "./api";
 import { type Refusal, Refusals } from "./refusals";
@@ -87,10 +88,17 @@ export type Contribution = {
   from_lon?: number;
   from_lat?: number;
 };
-/** `owner`: the signed-in account's pseudonym (lowercased) when it was queued, so that on a
+/** `n`: its place in the queue (none on an item an older page queued: before the others).
+ * `owner`: the signed-in account's pseudonym (lowercased) when it was queued, so that on a
  * shared phone one person's sends never leave under another's session; none before
  * accounts (anyone's). */
-export type Item = { uuid: string; body: Contribution; tries: number; owner?: string };
+export type Item = {
+  uuid: string;
+  body: Contribution;
+  tries: number;
+  n?: number;
+  owner?: string;
+};
 
 const DB = "participation";
 const STORE = "outbox";
@@ -231,21 +239,23 @@ export class Queue {
   /** `uuid`: chosen beforehand for an add, whose camera id comes from it. */
   async add(body: Contribution, uuid: string = crypto.randomUUID()): Promise<string> {
     // v4: no time inside
-    await tx("readwrite", (s) => s.put({ uuid, body, tries: 0, ...this.mark() } satisfies Item));
-    await this.refresh();
-    void this.flush("new");
+    await this.addAll([{ uuid, body }]);
     return uuid;
   }
 
   /** Several contributions in one IndexedDB transaction (an add and its answers, phase
-   * "Retours terrain": they leave together, or none is stored). */
+   * "Retours terrain": they leave together, in this order, or none is stored). */
   async addAll(items: { uuid: string; body: Contribution }[]): Promise<void> {
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const t = db.transaction(STORE, "readwrite");
       const store = t.objectStore(STORE);
-      for (const { uuid, body } of items)
-        store.put({ uuid, body, tries: 0, ...this.mark() } satisfies Item);
+      const held = store.getAll() as IDBRequest<Item[]>;
+      held.onsuccess = () => {
+        let n = Math.max(0, ...held.result.map((i) => i.n ?? 0));
+        for (const { uuid, body } of items)
+          store.put({ uuid, body, tries: 0, n: ++n, ...this.mark() } satisfies Item);
+      };
       t.oncomplete = () => {
         db.close();
         resolve();
@@ -264,7 +274,10 @@ export class Queue {
     try {
       const all = await tx("readonly", (s) => s.getAll() as IDBRequest<Item[]>);
       const owner = this.owner;
-      this.items = all.filter((i) => !i.owner || !owner || i.owner === owner);
+      // The store gives them by uuid, at random.
+      this.items = all
+        .filter((i) => !i.owner || !owner || i.owner === owner)
+        .sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
     } catch (e) {
       debugEvent(`queue unreadable (${e instanceof Error ? e.name : "?"})`);
       this.items = [];

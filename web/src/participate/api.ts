@@ -64,6 +64,12 @@ export type Preview = {
   origin: [number, number] | null;
   bands: GeoJSON.FeatureCollection;
   build_id: string;
+  /** An add's (POST /api/modify/preview): what its points and its rarity are read from; null: no
+   * rarity on this server. */
+  game?: {
+    kind: string;
+    commune: { code: string; name: string | null; town: string; town_name: string | null } | null;
+  } | null;
 };
 
 /** A camera moved to (lon, lat), or with `add` and no camera, a new one placed there. */

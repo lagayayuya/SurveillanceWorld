@@ -8,16 +8,16 @@
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
-import { isNetworkError } from "../../participate/api.ts";
+import { isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
 import type { Listed, Operators } from "../../participate/questions.ts";
 import { addedId, type Queue, today } from "../../participate/queue.ts";
+import { type GoTables, tables } from "../data.ts";
 import { type Mounted as Dc, mount as mountDc, View } from "../dc.ts";
 import { collectSent } from "../fiche/aftersend.ts";
-import { ARC6, factsFromTile, ICONS, lineText, multiplier, rarityLook } from "../fiche/model.ts";
+import { ARC6, factsFromTile, ICONS, lineText, rarityLook } from "../fiche/model.ts";
 import { cameraName } from "../game/names.ts";
-import { contributionPoints, linePoints, lineStates } from "../game/points.ts";
 import { type Info, RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { LIVE_CAMERAS } from "../livelayers.ts";
@@ -26,6 +26,7 @@ import { Draft, type Part } from "../modifier/draft.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
 import { Standing } from "../modifier/standing.ts";
+import { type Worth, worthOf } from "../modifier/worth.ts";
 import type { Params } from "../router.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -216,7 +217,8 @@ class FootView extends View<{ add: Add }, object> {
     const { count, points } = a.tally();
     return {
       count: t("go.ajouter.foot.count", { n: count }),
-      points: points > 0 ? t("go.ajouter.foot.points", { n: points }) : "",
+      points: typeof points === "number" ? t("go.ajouter.foot.points", { n: points }) : "",
+      later: points === "later" ? t("go.modifier.foot.later") : "",
       busy: a.busy,
       abandon: (e: Event) => {
         e.preventDefault();
@@ -230,6 +232,15 @@ class FootView extends View<{ add: Add }, object> {
     };
   }
 }
+
+/** The rarity's line before it is known: no diamond lit, `word` in its place. */
+const unknownRarity = (word: string): ReturnType<typeof rarityLook> => ({
+  diamonds: RULES.rarity.steps.map(() => ({ cls: "" })),
+  word,
+  wordCls: "k0",
+  mult: "",
+  label: word,
+});
 
 /** A line the editor opens for the camera as the draft makes it. */
 const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields(info).length > 0;
@@ -293,6 +304,7 @@ export class Add {
       { label: t("go.ajouter.crumb") },
     ]);
     window.addEventListener("keydown", this.onKey, true);
+    window.addEventListener("online", this.onOnline);
   }
 
   /** The street of the place (« non lu » when none). */
@@ -393,6 +405,7 @@ export class Add {
     this.mode?.close();
     this.mode = null;
     const at = this.draft.cam.lngLat;
+    void this.locate();
     const m = this.ctx.meta.participation.add?.duplicate_m ?? DUPLICATE_M;
     this.near = nearby(this.ctx.map, at, m, (id) => this.ctx.live.liveState(id) === "removed");
     if (this.near.length) {
@@ -437,17 +450,64 @@ export class Add {
 
   // --- what is seen -----------------------------------------------------------------------
 
-  /** The lines answered, and what the send is expected to earn (a new camera: the common
-   * step). */
-  tally(): { count: number; points: number } {
-    const d = this.draft;
-    const answered = d.answered();
-    const points = contributionPoints("unknown", d.kindNow(), {}, answered, "common", true);
+  /** What the send is worth is read from the place's commune and the build's tables
+   * (`asking`: on their way; `later`: out of reach, the send works it out). */
+  private game: Preview["game"] = null;
+  private tabs: GoTables | null = null;
+  private known: "asking" | "here" | "later" = "asking";
+  private asked = 0;
+
+  /** The place's commune and the kind a new camera has, from the API that will pay the send. */
+  private async locate(): Promise<void> {
+    const ask = ++this.asked;
+    const m = this.draft.changes.move;
+    this.known = "asking";
+    const [tabs, r] = await Promise.all([
+      tables(),
+      this.ctx
+        .call<Preview>("POST", "/api/modify/preview", {
+          add: true,
+          lon: m?.lon ?? this.at()[0],
+          lat: m?.lat ?? this.at()[1],
+        })
+        .catch(() => null),
+    ]);
+    if (!this.alive || ask !== this.asked) return;
+    // Another build's tables say nothing of this one's rarities.
+    const ok = r?.game === null || (r?.game && tabs?.build_id === r.build_id);
+    this.known = ok ? "here" : "later";
+    this.game = r?.game ?? null;
+    this.tabs = this.game ? tabs : null;
+    this.refresh();
+  }
+
+  /** The network is back: what the send is worth can be asked. */
+  private onOnline = (): void => {
+    if (this.known === "later" && this.step !== "place") void this.locate();
+  };
+
+  /** What the send will be paid, as the API pays it; null: not known here (`known`). */
+  private worth(): Worth | null {
+    if (this.known !== "here") return null;
+    return worthOf(
+      this.draft,
+      {
+        kind: this.game?.kind ?? "unknown",
+        owner: "unknown",
+        known: {},
+        commune: this.game?.commune?.code ?? null,
+        counted: false,
+        isNew: true,
+      },
+      this.tabs,
+    );
+  }
+
+  /** The lines the send tells something of, and what it earns (`later`: worked out by it). */
+  tally(): { count: number; points: number | "later" | null } {
     return {
-      count: answered.length,
-      // Every line's: a shape that offers the direction and the tilt pays them with it, as the
-      // API does (rules/game.yaml offered).
-      points: Object.values(points).reduce((sum, p) => sum + p, 0),
+      count: this.draft.informed().length,
+      points: this.worth()?.total ?? (this.known === "later" ? "later" : null),
     };
   }
 
@@ -491,10 +551,13 @@ export class Add {
     const d = this.draft;
     const answered = d.answered();
     const offered = d.offered().filter((i) => !answered.includes(i));
+    const informed = d.informed();
     const pending = d.pending().length;
-    const states = lineStates(d.kindNow(), {}, true);
+    const worth = this.worth();
     const arc = ARC6.map((p, i) => ({ d: p, cls: i < pending ? "pd" : "" }));
-    const rar = rarityLook("common", t);
+    const rar = worth
+      ? rarityLook(worth.step ?? "common", t)
+      : unknownRarity(t(this.known === "later" ? "go.ajouter.rarity_later" : "go.fiche.reading"));
     const rows = (RULES.infos as Info[]).map((info) => {
       const can = opens(d, info);
       const changed = answered.includes(info);
@@ -514,7 +577,8 @@ export class Add {
             : { value: t("go.fiche.not_surveyed") };
       const small = read.small ?? "";
       const line = t(`go.fiche.line.${info}`);
-      const pts = linePoints(states[info], "common");
+      const got = informed.includes(info) || auto;
+      const pts = worth?.lines[info] ?? 0;
       const verb = t(
         `go.fiche.verb.${changed ? (info === "position" ? "move" : "modify") : "survey"}`,
       );
@@ -526,9 +590,9 @@ export class Add {
       return {
         info,
         liCls: open ? "opn" : changed ? "chg" : auto ? "auto" : "",
-        ptCls: changed || auto ? "pt got" : "pt",
+        ptCls: got ? "pt got" : "pt",
         icon: ICONS[info],
-        iconCls: changed || auto || live !== null ? "g7 ok" : "g7",
+        iconCls: got || live !== null ? "g7 ok" : "g7",
         key: `${line} `,
         value: `${read.value} `,
         small: small ? `${small} ` : "",
@@ -561,7 +625,7 @@ export class Add {
         e.preventDefault();
         this.askName(false);
       },
-      rar: { ...rar, mult: multiplier(100) },
+      rar,
       rows,
     };
   }
@@ -770,6 +834,7 @@ export class Add {
   stop(): void {
     this.alive = false;
     window.removeEventListener("keydown", this.onKey, true);
+    window.removeEventListener("online", this.onOnline);
     this.dialog?.close();
     this.inView?.();
     this.mode?.close();

@@ -33,6 +33,8 @@ export type ApiLine = {
   status: LineStatus;
   changed?: boolean;
   name?: string | null;
+  /** An offered line: what it is without the shape that offers it. */
+  under?: LineStatus;
 };
 export type HistoryEntry = {
   what: string;
@@ -77,6 +79,8 @@ export type CameraAnswer = {
   rarity: Rarity | null;
   commune: { code: string; name: string | null; town: string; town_name: string | null } | null;
   points: Record<string, number> | null;
+  /** The lines the reader was already paid for here (their points are 0). */
+  paid?: Info[];
   rights: Record<string, { allowed: boolean; missing: number }> | null;
   pending_points: PendingBox | null;
   history?: HistoryEntry[];

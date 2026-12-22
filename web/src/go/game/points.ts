@@ -1,6 +1,6 @@
 // A camera's six lines and what each is worth (rules/game.yaml `infos`, `offered`,
 // `points`): pipeline/lacarte_jeu/points.py.
-import { multiplierPct } from "./rarity.ts";
+import { communeRarity, multiplierPct, type Tables } from "./rarity.ts";
 import { type GameRules, type Info, type LineState, RULES, type Step } from "./rules.ts";
 
 export type Known = Record<Info, boolean>;
@@ -84,6 +84,54 @@ export function contributionPoints(
     else out[info] = answered.includes(info) ? linePoints(state, step, rules) : 0;
   }
   return out;
+}
+
+/** A camera as a send finds it: its lines surveyed (those its kind offers now but another would
+ * ask included), its commune, `counted` (the build holds it), the lines its sender was already
+ * paid for, `isNew` (the send creates it: its first piece is its position). */
+export type SendCamera = {
+  kind: string;
+  owner: string;
+  known: Partial<Known>;
+  commune: string | null;
+  counted: boolean;
+  paid?: readonly Info[];
+  isNew?: boolean;
+};
+/** A contribution that says something: the line it answers, the kind or the owner it gives. */
+export type SendPiece = { line: Info; kind?: string; owner?: string };
+export type SendWorth = { lines: Record<Info, number>; total: number; step: Step | null };
+
+/** What a send earns, one piece after the other as the API takes them: each at the rarity the
+ * camera has just before it (pipeline/lacarte_jeu/points.py send_points, and through it the
+ * API's own award). `tables` null: no rarity, every line at ×1. */
+export function sendPoints(
+  camera: SendCamera,
+  pieces: readonly SendPiece[],
+  tables: Pick<Tables, "kinds" | "pairs" | "communes"> | null,
+  rules: GameRules = RULES,
+): SendWorth {
+  let { kind, owner, isNew = false } = camera;
+  const known: Partial<Known> = { ...camera.known };
+  const paid = new Set(camera.paid);
+  const lines = Object.fromEntries(rules.infos.map((i) => [i, 0])) as Record<Info, number>;
+  const step = (): Step | null =>
+    tables && communeRarity(kind, owner, camera.commune, tables, camera.counted, rules);
+  for (const piece of pieces) {
+    const after = piece.kind ?? kind;
+    const now = step() ?? "common";
+    const split = contributionPoints(kind, after, known, [piece.line], now, isNew, rules);
+    for (const info of rules.infos)
+      if (split[info] && !paid.has(info)) {
+        lines[info] += split[info];
+        paid.add(info);
+      }
+    known[piece.line] = true;
+    kind = after;
+    owner = piece.owner ?? owner;
+    isNew = false;
+  }
+  return { lines, total: rules.infos.reduce((sum, i) => sum + lines[i], 0), step: step() };
 }
 
 /** Every line's points as the sheet prints them, and `still_there`. */

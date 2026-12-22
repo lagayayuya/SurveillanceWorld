@@ -98,6 +98,46 @@ def contribution_points(
     return out
 
 
+def send_points(
+    camera: Mapping[str, Any],
+    pieces: Iterable[Mapping[str, Any]],
+    tables: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """What a send of several contributions earns, one after the other as the API takes them
+    (lacarte.api.game.award): each is paid at the rarity the camera has just before it, by the
+    kind, the owner and the lines the ones before have given it. `camera`: its `kind`, `owner`,
+    `known` lines (surveyed, those its kind offers now but a new one would ask included),
+    `commune`, `counted` (the build holds it), the lines already `paid` to the sender, `new` (a
+    camera the send creates: its first piece is its position). `pieces`: the `line` each one
+    answers, with the `kind` or the `owner` it gives; « je ne sais pas » is none. `tables`:
+    jeu/tables.json; None: no rarity, every line at ×1. Returns the points by `lines`, their
+    `total` and the `step` the camera ends with (None without tables)."""
+    kind, owner = camera["kind"], camera["owner"]
+    known = dict(camera.get("known") or {})
+    paid = set(camera.get("paid") or ())
+    new = bool(camera.get("new"))
+    lines = dict.fromkeys(rules.game()["infos"]["order"], 0)
+
+    def step() -> str | None:
+        if tables is None:
+            return None
+        return rarity.commune_rarity(
+            kind, owner, camera["commune"], tables, counted=bool(camera.get("counted", True))
+        )
+
+    for piece in pieces:
+        line = piece["line"]
+        after = piece.get("kind", kind)
+        split = contribution_points(kind, after, known, [line], step() or "common", new=new)
+        for info, value in split.items():
+            if value and info not in paid:
+                lines[info] += value
+                paid.add(info)
+        known[line] = True
+        kind, owner, new = after, piece.get("owner", owner), False
+    return {"lines": lines, "total": sum(lines.values()), "step": step()}
+
+
 def sheet_points(states: Mapping[str, str], step: str) -> dict[str, int]:
     """Every line's points as the sheet prints them, and `still_there`."""
     out = {info: line_points(state, step) for info, state in states.items()}

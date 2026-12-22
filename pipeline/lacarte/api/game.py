@@ -275,6 +275,18 @@ def award(conn, row: dict) -> int:
     return sum(lines.values())
 
 
+def add_place(conn, x: float, y: float) -> dict | None:
+    """What an add at this point is paid from (`award`): the kind a new camera has and the
+    commune it counts in, for the browser to say its points and its rarity before the send
+    (web/src/go/game/points.ts sendPoints). None without tables (every line at ×1)."""
+    tabs = gametables.get(conn)
+    if tabs is None:
+        return None
+    kind = (live.add_template(conn) or {}).get("kind")
+    return {"kind": kind if kind in rarity_kinds() else "unknown",
+            "commune": place_answer(tabs, tabs.place(x, y))}  # fmt: skip
+
+
 def rarity_kinds() -> list[str]:
     return rules.game()["rarity"]["kinds"]["values"]
 
@@ -345,6 +357,7 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         "rarity": rarity_answer(step),
         "commune": place_answer(tabs, code),
         "points": sheet,
+        "paid": [],
         "rights": None,
         "pending_points": None,
     }
@@ -352,6 +365,7 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         return out
     paid = paid_lines(conn, who.id, camera_id)
     out["points"] = {k: 0 if k in paid else v for k, v in sheet.items()}
+    out["paid"] = sorted(paid)
     items = scoring.earned(conn, date.today(), who.id)
     out["rights"] = rights_of(conn, camera_id, who.id, st, scoring.total(items))
     out["pending_points"] = pending_box(conn, items, camera_id)

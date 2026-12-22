@@ -12,6 +12,7 @@ import { isNetworkError } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import type { Listed, Operators, Questions } from "../../participate/questions.ts";
 import { type Contribution, today } from "../../participate/queue.ts";
+import { type GoTables, tables } from "../data.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { collectSent } from "../fiche/aftersend.ts";
 import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts";
@@ -26,6 +27,7 @@ import lineTemplate from "./ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "./ligne.ts";
 import footTemplate from "./pied.html?raw";
 import { Standing, stands } from "./standing.ts";
+import { changesWorth, type Worth } from "./worth.ts";
 
 /** The listed names last received in this session: offline, the search still has them. */
 let lastAll: Listed[] = [];
@@ -51,6 +53,8 @@ type Session = {
   busy: boolean;
 };
 let session: Session | null = null;
+/** The build's tables, once read: what the camera's rarity is worked out from. */
+let tabs: GoTables | null = null;
 
 // --- the camera as the draft reads it ------------------------------------------------------
 
@@ -134,6 +138,11 @@ function sessionFor(sheet: FicheSheet): Session | null {
   const k = kept(sheet.id, author(sheet));
   if (k) s.draft.take(k);
   session = s;
+  if (!tabs)
+    void tables().then((read) => {
+      tabs = read;
+      if (read && session === s) refresh(s);
+    });
   window.addEventListener("keydown", onKey, true);
   sheet.onLeave(() => {
     if (session === s) drop();
@@ -215,9 +224,19 @@ function movedText(at: [number, number], m: number): string {
   return m < 0.5 ? street : t("go.modifier.map.moved", { street, m: Math.round(m) });
 }
 
+/** What the send is worth on the camera as the API has it, after what is still on its way; null:
+ * the API has not answered (the send works it out). */
+function worthNow(s: Session): Worth | null {
+  const a = s.sheet.answer();
+  if (!a) return null;
+  const same = tabs?.build_id === s.sheet.ctx.meta.build_id;
+  return changesWorth(s.draft, a, same ? tabs : null, s.sheet.away());
+}
+
 /** The lines as the draft marks them, the gauge's dashed segments, the foot. */
 function refresh(s: Session): void {
   const d = s.draft;
+  const worth = worthNow(s);
   const answered = d.answered();
   const offered = d.offered().filter((i) => !answered.includes(i));
   const looks: Partial<Record<Info, LineLook>> = {};
@@ -230,6 +249,7 @@ function refresh(s: Session): void {
     looks[info] = {
       ...(open ? { cls: "opn" } : changed ? { cls: "chg" } : {}),
       expanded: open,
+      points: worth?.lines[info],
       ...(live !== null
         ? { value: live, ok: s.mode?.ready() }
         : changed
@@ -244,13 +264,14 @@ function refresh(s: Session): void {
       value: word ? t(`go.modifier.offered.${info}`) : t("go.fiche.offered"),
       ...(word ? { small: t("go.modifier.offered.small") } : {}),
       ok: true,
+      points: worth?.lines[info],
     };
   }
   s.sheet.setLooks(looks);
   const lines = s.sheet.lines();
   // The gauge: what the send adds to the lines not yet surveyed (G-Modifier « 1 en cours »).
   s.sheet.setPendingLines(
-    d.pending().filter((i) => lines?.states[i] !== "surveyed" && lines?.states[i] !== "offered"),
+    d.pending().filter((i) => lines?.[i] !== "surveyed" && lines?.[i] !== "offered"),
   );
   s.line?.update();
   stand(s, !s.mode && stands(d));
@@ -258,7 +279,7 @@ function refresh(s: Session): void {
   if (s.open || d.count()) {
     if (!s.foot) s.foot = mount(s.footBox, FootView, { session: s }, footTemplate);
     else s.foot.update();
-    s.sheet.setEditing({ kind: d.kindNow(), foot: s.footBox });
+    s.sheet.setEditing({ kind: d.kindNow(), step: worth?.step ?? null, foot: s.footBox });
   } else {
     s.foot?.unmount();
     s.foot = null;
@@ -443,13 +464,13 @@ class FootView extends View<{ session: Session }, object> {
   renderVals() {
     const s = this.props.session;
     const d = s.draft;
-    const lines = s.sheet.lines();
-    const points = lines ? d.points(lines.points, lines.states) : 0;
     const n = d.count();
+    const worth = n ? worthNow(s) : null;
     return {
       // Nothing answered yet: nothing to count, nothing to send.
       count: n ? t("go.modifier.foot.count", { n }) : "",
-      points: points > 0 ? t("go.modifier.foot.points", { n: points }) : "",
+      points: worth?.total ? t("go.modifier.foot.points", { n: worth.total }) : "",
+      later: n && !worth ? t("go.modifier.foot.later") : "",
       off: s.busy || !n,
       // One full button at a time: a line answered on the map has its own, « valider ».
       sendCls: s.mode || !n ? "bk" : "bk pri",

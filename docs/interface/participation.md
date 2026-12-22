@@ -69,7 +69,8 @@ about the camera it creates naming it by its id.
   It makes one contribution per changed line; the panel's foot says
   « n modifications », « +points », « abandonner », « envoyer »; the send queues the pieces in
   one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). Benches:
-  `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`, `tests/room.test.ts`.
+  `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`, `tests/go-worth.test.ts`,
+  `tests/room.test.ts`.
 - **« ajouter »** (`web/src/go/ajouter/`; boards G-Ajouter, G-Ajouter-infos, G-Noms a; `?ajouter`,
   route `ajouter`, the shell's panel, on a phone its sheet; hooks `data-go="ajouter.*"`): the
   steps are the module's. « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
@@ -77,14 +78,23 @@ about the camera it creates naming it by its id.
   from nowhere); if cameras are near (the tiles' and the living layer's, within
   the rules' radius), « déjà sur la carte ? » lists them, each opening its sheet, « non, une autre → »
   going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
-  as « modifier »'s are; the foot « n infos », « +points » (as the API pays them, the lines a shape
-  offers with it), « abandonner », « envoyer ». « envoyer »
+  as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
   asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
   add and its answers in one transaction and opens the new camera's sheet once the API answers
   (`aftersend.ts`). Signed out, or a build without the questions: the screen closes at once; no queue
   (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: « L'ajout
   n'est pas passé : vérifiez le nom, puis renvoyez. » (the draft is kept). Benches:
   `smoke-ajouter.mjs`, `smoke-formats-add.mjs` (every touch format, sideways too).
+- **The points announced** (`go/modifier/worth.ts`, on `go/game/points.ts sendPoints`): what the
+  foot, the lines and the rarity say before a send of « ajouter » or « modifier » is what the API
+  pays. Each piece is worth the rarity the ones before it leave the camera with, the lines a shape
+  offers are paid with it, a line already paid to her at nothing, « je ne sais pas » counts for no
+  information; a line not answered yet shows what it would bring. So the pieces leave in one order,
+  the place, the shape, the owner, then the direction, the height and the tilt (`draft.ts items`,
+  kept by the queue's `n`). An add's commune comes from the API (`POST /api/modify/preview`
+  `game`); without its answer, or with another build's tables, no figure: « points calculés à
+  l’envoi », « rareté calculée à l’envoi ». Held to the server's by `tests/fixtures/game-cases.json`
+  (`sends`) and `tests/test_game_api.py`; `web/tests/go-worth.test.ts`.
 - **The names** (`go/ajouter/noms.ts`, `renommer.ts`; boards G-Noms; hooks `data-go="noms.*"`): one
   dialog (focus trapped and given back, Escape closes) for the draw at an add and for « renommer »
   from the sheet's name (shown when the API's rights allow it). A written name is checked as the API
@@ -319,8 +329,11 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   of the team's), from the team page. Switch off, published with `payload.name_alert`.
 - `POST /api/contributions` in `live` mode adds `game`: points, lines, rarity, pending,
   counts_on, the camera's name and « relevés », the account's counted and pending points.
-  `GET /api/camera` adds rarity, commune, the points each line would earn the caller, her
-  rights, and her pending points on it (`pending_points`, with the undo).
+  `GET /api/camera` adds rarity, commune, the points each line would earn the caller, the
+  lines already paid to her (`paid`), her rights, and her pending points on it
+  (`pending_points`, with the undo); an offered line says what it is without its shape
+  (`under`). `POST /api/modify/preview` of an add answers `game` {kind, commune}: what the
+  browser works its points out from; null without tables.
 - `GET /api/me/dashboard` (signed in): points (total, month, legacy, pending), ranks (this
   month, all time; as if listed when she is not), tier, badges (7 families, counted rows
   only), her cameras (`which=all|created|modified`, paged) and communes, pending rows with

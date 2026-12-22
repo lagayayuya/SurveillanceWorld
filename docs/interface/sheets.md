@@ -99,7 +99,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 `answer()`, `props()`, `reload()`); `slot(info)` is the empty `[data-go='fiche.slot']` under
 each of the six rows, where « modifier » (go/modifier/) opens a line; `setPendingLines(infos)`
 draws those lines dashed in the gauge (« n relevées sur 6, m en cours »); `setEditing({kind,
-foot})` makes the sheet the editor's (G-Modifier: the lines alone, the shape answered in the gauge,
+step, foot})` makes the sheet the editor's (G-Modifier: the lines alone, the shape answered in the gauge,
 its foot « n modifications +points · abandonner · envoyer »; no tabs, fixed row, legend nor « +
 ajouter »), `null` gives it back; `setLineEditor({open, ready, resume})`: what a pencil opens, a
 draft kept for this camera, a refused send's answers; `setNameEditor(fn)`

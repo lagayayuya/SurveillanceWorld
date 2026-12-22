@@ -107,6 +107,10 @@ def added_lines(template: dict, x: float, y: float, add_uuid: str) -> dict:
     }
 
 
+def offered(ln: dict) -> dict:
+    return {**ln, "status": OFFERED, "under": ln["status"]}
+
+
 def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added: bool,
          osm_month: str | None = None) -> dict:  # fmt: skip
     """The effective state: `lines` (the base) with `changes` applied in publication order —
@@ -154,14 +158,15 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
     final = lines["shape"]["value"]
     # A line the kind is never asked: offered, counted (rules/game.yaml `offered`: the PTZ's
     # height too, as lacarte_jeu.points.line_states has it). A shape not known yet offers
-    # nothing: its lines wait for it (`undecided_kinds`).
+    # nothing: its lines wait for it (`undecided_kinds`). `under`: what the line is without it,
+    # and is again with a shape that asks it.
     decided = final not in rules.game()["offered"]["undecided_kinds"]
     if final in q["height"]["modify_excludes"]:
-        lines["height"] = {**lines["height"], "status": OFFERED}
+        lines["height"] = offered(lines["height"])
     if decided and final not in direction.kinds():
-        lines["direction"] = {**lines["direction"], "status": OFFERED}
+        lines["direction"] = offered(lines["direction"])
     if decided and final not in participation.tilt_kinds():
-        lines["tilt"] = {**lines["tilt"], "status": OFFERED}
+        lines["tilt"] = offered(lines["tilt"])
     changed = [k for k in GEOMETRY_LINES if lines[k]["by"] is not None]
     return {
         "camera": camera_id,

@@ -153,6 +153,9 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
             "kinds": list(r["kinds"]["values"]),
             "owner_classes": list(r["owner_classes"]["values"]),
             "tile_codes": dict(r["owner_classes"]["tile_codes"]),
+            "owner_answers": {
+                a: c["class"] for a, c in load_yaml("questions.yaml")["operator"]["classes"].items()
+            },
             "steps": [
                 {"step": s["step"], "multiplier_pct": s["multiplier_pct"]}
                 for s in r["steps"]["values"]

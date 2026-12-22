@@ -1103,7 +1103,7 @@ def modify_preview(body: ModifyPreviewIn, who: Annotated[Account, Depends(author
             polys = live.buildings_near(conn, x, y, live.fetch_radius(new))
             moved.pop("origin")
             return {**moved, "bands": shown(live.field(new, x, y, polys)),
-                    "build_id": meta(conn)[0]}  # fmt: skip
+                    "build_id": meta(conn)[0], "game": game.add_place(conn, x, y)}  # fmt: skip
         cam = get_camera(conn, body.camera)
         new = modified_camera(cam, body.shape, body.direction, body.height, body.tilt)
         out: dict = {}

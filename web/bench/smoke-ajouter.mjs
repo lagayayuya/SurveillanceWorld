@@ -88,8 +88,15 @@ const answer = (id, extra = {}) => ({
 });
 
 let browser;
+/** What the API says of a new camera's place (POST /api/modify/preview `game`): Courbevoie's
+ * tables, the extract's own. Null: it does not answer. */
+const PLACE = {
+  kind: "unknown",
+  commune: { code: "92026", name: "Courbevoie", town: "92026", town_name: "Courbevoie" },
+};
+let BUILD = "";
 /** A page on the app, the API mocked; `added`: what the sheet of an added camera answers. */
-async function visit(url, { extra = {}, contribution = null } = {}) {
+async function visit(url, { extra = {}, contribution = null, place = PLACE } = {}) {
   const context = await browser.newContext({
     ...(device === "phone"
       ? TOUCH
@@ -129,6 +136,7 @@ async function visit(url, { extra = {}, contribution = null } = {}) {
     if (u.pathname === "/api/modify/preview") {
       const b = r.request().postDataJSON();
       previews.push(b);
+      if (!place) return json(503, { error: "busy" });
       return json(200, {
         position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
         pulled: false,
@@ -138,7 +146,8 @@ async function visit(url, { extra = {}, contribution = null } = {}) {
         inside_footprint: false,
         origin: null,
         bands: { type: "FeatureCollection", features: [] },
-        build_id: "B",
+        build_id: BUILD,
+        ...(b.add ? { game: place } : {}),
       });
     }
     if (u.pathname === "/api/operators")
@@ -265,6 +274,7 @@ async function phoneChecks(page, what) {
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 await served(APP);
+BUILD = (await (await fetch(`${APP}data/jeu/tables.json`)).json()).build_id;
 browser = await { chromium, webkit, firefox }[engine].launch(launchOptions(engine));
 try {
   // --- the whole flow, no camera near ---------------------------------------------------------
@@ -321,10 +331,14 @@ try {
     await page.waitForSelector(choice("shape", "dome"), { timeout: 5000 });
     await tap(page, choice("shape", "multidome"));
     await settle(page);
+    // The first multi-dome of Courbevoie: unique; the shape and the two lines it offers are paid at
+    // the rarity they find, ×1,25 as the place, the lines after them at ×2.
     check(
-      "a multi-dome: what its send earns, the direction and the tilt it offers with it (+80)",
-      /^2 infos\s*\+80/.test((await text(page, hook("ajouter.foot-count"))) ?? ""),
-      String(await text(page, hook("ajouter.foot-count"))),
+      "a multi-dome: its rarity, and what the send earns with the direction and the tilt it offers",
+      /^2 infos\s*\+100$/.test((await text(page, hook("ajouter.foot-count"))) ?? "") &&
+        (await text(page, hook("ajouter.rarity"))) === "unique×2" &&
+        (await text(page, `${line("height")} ${hook("ajouter.points")}`)) === "+40",
+      `${await text(page, hook("ajouter.foot-count"))} ${await text(page, hook("ajouter.rarity"))}`,
     );
     await tap(page, choice("shape", "dome"));
     await settle(page);
@@ -453,6 +467,62 @@ try {
       await page.evaluate(() => location.search),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- « je ne sais pas », the order of the send; the API out of reach -------------------------
+  {
+    const { context, page, posts } = await visit(`${APP}?load=1b`);
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await settle(page);
+    const placed = await text(page, hook("ajouter.foot-count"));
+    for (const [info, field, a] of [
+      ["height", "mount", "first"],
+      ["owner", "operator", "public"],
+      ["shape", "shape", "bullet"],
+      ["tilt", "tilt", "unknown"],
+    ]) {
+      await tap(page, pencil(info));
+      await page.waitForSelector(choice(field, a), { timeout: 5000 });
+      await tap(page, choice(field, a));
+      await settle(page, 150);
+    }
+    check(
+      "« je ne sais pas » counts for no information, no point, no segment",
+      /^1 info\s*\+25$/.test(placed ?? "") &&
+        (await text(page, hook("ajouter.foot-count")))?.startsWith("4 infos") &&
+        (await dashed(page)) === 4 &&
+        (await page.locator(`${line("tilt")} .pt.got`).count()) === 0,
+      `${placed} ${await text(page, hook("ajouter.foot-count"))} ${await dashed(page)}`,
+    );
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
+    await tap(page, hook("noms.keep"));
+    const kinds = () =>
+      posts.filter((p) => p.path === "/api/contributions").map((p) => p.body.kind);
+    for (let i = 0; i < 60 && kinds().length < 5; i++) await settle(page, 100);
+    check(
+      "the pieces leave in the order their points were worked out in",
+      kinds().join() === "add,shape,operator,height,tilt",
+      kinds().join(),
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await visit(`${APP}?load=1c`, { place: null });
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await page.waitForSelector(hook("ajouter.foot-later"), { timeout: 5000 }).catch(() => {});
+    check(
+      "the API out of reach: no figure is made up, the send works them out",
+      (await text(page, hook("ajouter.foot-later"))) === "points calculés à l’envoi" &&
+        (await page.locator(hook("ajouter.foot-points")).count()) === 0 &&
+        (await text(page, hook("ajouter.rarity"))) === "rareté calculée à l’envoi" &&
+        (await text(page, `${line("height")} ${hook("ajouter.points")}`)) === "",
+      `${await text(page, hook("ajouter.foot-count"))} ${await text(page, hook("ajouter.rarity"))}`,
+    );
     await context.close();
   }
   // --- a camera near: « déjà sur la carte ? » -------------------------------------------------------

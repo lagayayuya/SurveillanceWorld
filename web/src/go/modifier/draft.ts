@@ -2,9 +2,8 @@
 // G-Modif-multi): the draft of one camera's changes, pure (tests/go-modifier.test.ts). The same
 // answers make the same contributions as the old editor's send (since removed; frozen in
 // tests/go-modifier.test.ts): one piece per changed line, sharing a « Modifier » send's batch. The lines
-// each field answers, its choices (the rules' values, « je ne sais pas » first), the count and
-// the points the sheet's gauge expects (game/points.ts contributionPoints, on the sheet's own
-// amounts). The caller gives the day, on_site, the build and the uuids: no DOM, no clock here.
+// each field answers, its choices (the rules' values, « je ne sais pas » first), the count (what
+// it is worth: worth.ts). The caller gives the day, on_site, the build and the uuids: no DOM, no clock here.
 
 import type { OperatorClass } from "../../participate/camera.ts";
 import {
@@ -438,32 +437,30 @@ export class Draft {
     return RULES.infos.filter((i) => after.includes(i) && !before.has(i));
   }
 
-  /** The lines the sheet's gauge draws dashed: answered or newly offered. */
-  pending(): Info[] {
-    const set = new Set([...this.answered(), ...this.offered()]);
-    return RULES.infos.filter((i) => set.has(i));
+  /** The lines the send gives a value to: « je ne sais pas » answers a line and tells nothing
+   * of it (no point, no segment of the gauge). */
+  informed(): Info[] {
+    const c = this.changes;
+    const dunno: Partial<Record<Info, boolean>> = {
+      shape: this.shapePiece()?.answer === "unknown",
+      owner: c.operator?.answer === "unknown",
+      height: c.height === "unknown",
+      direction: c.direction === "not_visible",
+      tilt: c.tilt === "unknown",
+    };
+    return this.answered().filter((i) => !dunno[i]);
   }
 
-  /** The points the send is expected to bring (contributionPoints), on the amounts the sheet
-   * shows (`points`: the API's for its reader, else the public ones) and its lines' states: an
-   * answered line its amount, unless the new shape offers it; a newly offered line its amount
-   * when it was empty (an assumed one counts as empty), else nothing. */
-  points(points: Record<string, number>, states: Partial<Record<Info, string>>): number {
-    const after = new Set(RULES.offered[this.kindNow()] ?? []);
-    const offered = this.offered();
-    let sum = 0;
-    for (const info of this.answered()) if (!after.has(info)) sum += points[info] ?? 0;
-    for (const info of offered) {
-      if (this.answered().includes(info)) continue;
-      const s = states[info];
-      if (s === "empty" || s === "assumed") sum += points[info] ?? 0;
-    }
-    return sum;
+  /** The lines the sheet's gauge draws dashed: informed or newly offered. */
+  pending(): Info[] {
+    const set = new Set([...this.informed(), ...this.offered()]);
+    return RULES.infos.filter((i) => set.has(i));
   }
 
   /** The send, as the old editor made it: a « Modifier »: every changed piece, the
    * contribution of its kind, sharing `batch`; an add: the add (its uuid the draft's), then its
-   * answers on the camera it creates. */
+   * answers on the camera it creates. In the order they leave (queue.ts keeps it): the shape and
+   * the owner first, the camera's rarity follows them and the others' points with it. */
   items(
     base: Base,
     uuid: () => string = () => crypto.randomUUID(),
@@ -485,6 +482,16 @@ export class Draft {
       pieces.push({ kind: "move", lon: c.move.lon, lat: c.move.lat, placement: "free" });
     const shapeOf = this.shapePiece();
     if (shapeOf) pieces.push({ kind: "shape", ...(shapeOf as Partial<Contribution>) });
+    if (c.operator)
+      pieces.push({
+        kind: "operator",
+        answer: c.operator.answer,
+        ...(c.operator.name
+          ? { operator_name: c.operator.name }
+          : c.operator.proposed
+            ? { operator_proposed: c.operator.proposed }
+            : {}),
+      });
     if (c.direction === "not_visible") pieces.push({ kind: "direction", answer: "not_visible" });
     else if (deg !== undefined)
       pieces.push({
@@ -501,16 +508,6 @@ export class Draft {
         ...aimKind,
         ...aimDirection,
         ...(height ? { aim_height: height } : {}),
-      });
-    if (c.operator)
-      pieces.push({
-        kind: "operator",
-        answer: c.operator.answer,
-        ...(c.operator.name
-          ? { operator_name: c.operator.name }
-          : c.operator.proposed
-            ? { operator_proposed: c.operator.proposed }
-            : {}),
       });
     const items = pieces.map((body) => ({
       uuid: uuid(),

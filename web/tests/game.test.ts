@@ -13,6 +13,7 @@ import {
   lineStates,
   linePoints,
   multiply,
+  sendPoints,
   sheetPoints,
   stillTherePoints,
   surveyedCount,
@@ -172,6 +173,21 @@ test("points: every line state at every step, the sheets of tile properties", ()
       p.contributions,
       (c: Any) => contributionPoints(c.old, c.new_kind, c.known, c.answered, c.step, c.new),
       (c: Any) => c.points,
+    ),
+    [],
+  );
+  // Whole sends: each piece at the rarity the ones before it leave.
+  assert.ok(p.sends.length > 200);
+  assert.deepEqual(
+    wrong(
+      p.sends,
+      (c: Any) =>
+        sendPoints(
+          { ...c.camera, isNew: c.camera.new },
+          c.pieces,
+          c.tables ? (cases.rarity.tables as Tables) : null,
+        ),
+      (c: Any) => ({ lines: c.lines, total: c.total, step: c.step }),
     ),
     [],
   );

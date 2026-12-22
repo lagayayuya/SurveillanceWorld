@@ -217,6 +217,15 @@
   color: var(--cam);
   margin-left: 6px;
 }
+/* What the send is worth, when only the send can tell. */
+:where(.go) .go-modifier-foot .n small {
+  display: block;
+  margin-top: 4px;
+  font: 400 12px / 1.2 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+}
 :where(.go) .go-modifier-foot .bk {
   min-height: 44px;
   padding: 6px 14px;

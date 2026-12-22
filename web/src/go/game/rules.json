@@ -51,6 +51,11 @@
       "private_indoor": "pri",
       "unknown": "unk"
     },
+    "owner_answers": {
+      "public": "public",
+      "business": "private_outdoor",
+      "household": "private_outdoor"
+    },
     "steps": [
       {
         "step": "common",

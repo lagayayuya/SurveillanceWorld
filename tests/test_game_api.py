@@ -321,6 +321,112 @@ def test_a_ptz_s_height_is_offered_as_the_rules_say(client, domes, build_id):
     assert s["surveyed"]["n"] == points.surveyed_count(points.line_states("ptz", known)) == 5
 
 
+# --- what a send is announced to earn: the browser's sum (points.send_points, web/src/go/game/
+# points.ts sendPoints) from what the API gives it is what the API pays --------------------------
+
+KIND_OF = {"dome": "dome", "bullet": "fixed", "ptz": "ptz", "multi": "panorama",
+           "multidome": "multidome"}  # fmt: skip
+
+
+def uneven_tables(client, conn):
+    """Rarities that differ with the kind and the owner, a commune with no PTZ nor multi-dome."""
+    write_tables(client.jeu, conn, little=("75101", "92062"))
+    file = client.jeu / "tables.json"
+    t = json.loads(file.read_text())
+    steps = [s for s in rules.STEPS if s != "unique"]
+    t["pairs"] = {k: {c: steps[(i + 2 * j) % 4] for j, c in enumerate(CLASSES)}
+                  for i, k in enumerate(KINDS)}  # fmt: skip
+    for row_ in t["communes"].values():
+        row_[3] = [0 if k in ("ptz", "multidome") else 7 for k in KINDS]
+    file.write_text(json.dumps(t))
+    gametables.forget()
+    return t
+
+
+def pieces_of(answers):
+    lines = {"operator": "owner"}
+    for kind, answer in answers:
+        if answer in ("unknown", "not_visible"):
+            continue
+        extra = {"kind": KIND_OF[answer]} if kind == "shape" else {}
+        if kind == "operator":
+            extra = {"owner": "public" if answer == "public" else "private_outdoor"}
+        yield {"line": lines.get(kind, kind), **extra}
+
+
+def pay(client, cam, build_id, answers, who="ana"):
+    lines: dict[str, int] = {}
+    for kind, answer in answers:
+        field = "direction" if kind == "direction" and isinstance(answer, int) else "answer"
+        _, r = send(client, cam, build_id, kind, who=who, **{field: answer})
+        for k, v in ok(r)["game"]["lines"].items():
+            lines[k] = lines.get(k, 0) + v
+    return lines
+
+
+def announced(worth):
+    return {k: v for k, v in worth["lines"].items() if v}
+
+
+@pytest.mark.parametrize("answers", [
+    [("shape", "bullet"), ("operator", "business"), ("direction", 90), ("height", "first")],
+    [("shape", "multidome"), ("operator", "public"), ("height", "upper")],
+    [("shape", "ptz"), ("operator", "household")],
+    [("shape", "multi"), ("height", "unknown")],
+    [("shape", "unknown"), ("direction", "not_visible"), ("operator", "unknown")],
+])  # fmt: skip
+def test_an_add_earns_what_its_place_says_it_will(client, domes, build_id, pg_dsn, answers):
+    with psycopg.connect(pg_dsn) as conn:
+        tables = uneven_tables(client, conn)
+    lon, lat = live.TO_LL.transform(domes[0].x + 9, domes[0].y + 9)
+    place = {"lon": lon, "lat": lat}
+    said = ok(client.post("/api/modify/preview", json={"add": True, **place}, headers=headers()))
+    assert said["build_id"] == tables["build_id"]
+    assert said["game"]["kind"] == "unknown" and said["game"]["commune"]["code"] in UNITS
+    new = {"kind": said["game"]["kind"], "owner": "unknown", "known": {},
+           "commune": said["game"]["commune"]["code"], "counted": False, "new": True}  # fmt: skip
+    worth = points.send_points(new, [{"line": "position"}, *pieces_of(answers)], tables)
+    uid = str(uuid.uuid4())
+    r = ok(client.post("/api/contributions", headers=headers(), json={
+        "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+        **place, "placement": "free"}))  # fmt: skip
+    cam = dataclasses.replace(domes[0], camera_id=participation.added_id(uid))
+    lines = {**r["game"]["lines"], **pay(client, cam, build_id, answers)}
+    s = sheet(client, cam.camera_id, "ana")
+    assert (announced(worth), worth["step"]) == (lines, s["rarity"]["step"])
+    assert worth["total"] == s["pending_points"]["points"]
+    assert set(s["paid"]) == set(lines) and sheet(client, cam.camera_id)["paid"] == []
+
+
+def as_the_browser_reads_it(s):
+    """web/src/go/modifier/worth.ts cameraOf."""
+    return {"kind": s["kind"], "owner": s["lines"]["owner"]["value"],
+            "known": {k: ln.get("under", ln["status"]) == "surveyed"
+                      for k, ln in s["lines"].items()},
+            "commune": s["commune"]["code"], "counted": not s["added"],
+            "paid": s["paid"]}  # fmt: skip
+
+
+def test_a_change_earns_what_the_sheet_says_it_will(client, domes, build_id, pg_dsn):
+    """Several sends one after the other on one camera, by two accounts: a shape that offers
+    lines, then one that asks them again (surveyed under it, or not), the lines already paid."""
+    with psycopg.connect(pg_dsn) as conn:
+        tables = uneven_tables(client, conn)
+    cam = domes[0]
+    for who, answers in [
+        ("ana", [("operator", "public"), ("direction", 40)]),
+        ("ana", [("shape", "multidome"), ("height", "first")]),
+        ("bob", [("shape", "bullet"), ("operator", "business"), ("direction", 90),
+                 ("tilt", "slight")]),
+        ("ana", [("shape", "ptz"), ("operator", "public")]),
+        ("bob", [("shape", "dome"), ("height", "upper"), ("tilt", "steep")]),
+    ]:  # fmt: skip
+        read = as_the_browser_reads_it(sheet(client, cam.camera_id, who))
+        worth = points.send_points(read, pieces_of(answers), tables)
+        assert announced(worth) == pay(client, cam, build_id, answers, who), answers
+        assert worth["step"] == sheet(client, cam.camera_id)["rarity"]["step"]
+
+
 # --- pending and counted ---------------------------------------------------------------------
 
 

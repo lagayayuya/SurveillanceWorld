@@ -172,29 +172,39 @@ test("the choices: the rules' values, « je ne sais pas » first", () => {
 });
 
 test("the gauge: the lines answered, and those a multi-dome newly offers", () => {
-  const pts = { position: 5, shape: 5, owner: 5, height: 20, direction: 20, tilt: 20 };
-  const states = {
-    position: "surveyed",
-    shape: "surveyed",
-    owner: "surveyed",
-    height: "empty",
-    direction: "empty",
-    tilt: "empty",
-  };
   const d = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2, o: "pub" }), Q);
   d.set("shape", "multidome");
   assert.deepEqual(d.answered(), ["shape"]);
   assert.deepEqual(d.offered(), ["direction", "tilt"]);
   assert.deepEqual(d.pending(), ["shape", "direction", "tilt"]);
-  assert.equal(d.points(pts, states), 45);
   const h = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
   h.set("height", "first");
   assert.deepEqual(h.pending(), ["height"]);
-  assert.equal(h.points(pts, states), 20);
-  // A direction surveyed before: the multi-dome offers it, worth nothing more.
-  const s = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
-  s.set("shape", "multidome");
-  assert.equal(s.points(pts, { ...states, direction: "surveyed" }), 25);
+});
+
+test("« je ne sais pas » answers a line and informs none", () => {
+  const d = new Draft(cam(UNKNOWN), Q, "11111111-1111-4111-8111-111111111111");
+  d.setMove({ lon: 2.35, lat: 48.85, at: [2.35, 48.85], m: 0 });
+  for (const part of ["shape", "direction", "height", "tilt", "operator"] as const)
+    d.set(part, "unknown");
+  assert.equal(d.answered().length, 6);
+  assert.deepEqual(d.informed(), ["position"]);
+  assert.deepEqual(d.pending(), ["position"]);
+  d.set("shape", "dome");
+  assert.deepEqual(d.informed(), ["position", "shape"]);
+});
+
+test("a send leaves with its shape and its owner first: the others' rarity follows them", () => {
+  const d = new Draft(cam(UNKNOWN), Q);
+  d.set("operator", "public");
+  d.set("height", "first");
+  d.setDirection(10);
+  d.setMove({ lon: 2.351, lat: 48.851, at: [2.351, 48.851], m: 5 });
+  d.set("shape", "dome");
+  assert.deepEqual(
+    send(d).map((b) => b.kind),
+    ["move", "shape", "operator", "direction", "height"],
+  );
 });
 
 test("the map's setters: a move and a direction aimed from it, in the old send's order", () => {

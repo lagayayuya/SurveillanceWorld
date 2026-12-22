@@ -6559,5 +6559,7 @@
   "go.fiche.history.restored_removed": "« disparue » rétabli",
   "go.fiche.history.restored_added": "ajout rétabli",
   "go.commune.legend.none_public": "aucune caméra publique relevée",
-  "go.filtres.note.ahead": "D’ici, la carte montrera un point par caméra choisie."
+  "go.filtres.note.ahead": "D’ici, la carte montrera un point par caméra choisie.",
+  "go.modifier.foot.later": "points calculés à l’envoi",
+  "go.ajouter.rarity_later": "rareté calculée à l’envoi"
 }

@@ -21,6 +21,8 @@ export type GameRules = {
     kinds: string[];
     owner_classes: OwnerClass[];
     tile_codes: Record<OwnerClass, string>;
+    /** « Qui filme ? »'s answers and the owner class each gives (rules/questions.yaml). */
+    owner_answers: Record<string, OwnerClass>;
     steps: { step: Step; multiplier_pct: number }[];
     one_in: number[];
     little_surveyed: { below: [number, number]; bump: number; cap: Step };

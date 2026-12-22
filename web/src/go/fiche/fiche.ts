@@ -70,6 +70,8 @@ export type LineLook = {
   value?: string;
   small?: string;
   ok?: boolean;
+  /** What the send pays for it, or would (absent: as the sheet has it). */
+  points?: number;
 };
 
 /** The open sheet, as the editor's lot takes it (docs/interface/sheets.md « Coutures »). */
@@ -79,8 +81,8 @@ export type FicheSheet = {
   readonly ctx: Ctx;
   /** The send queue (null: contributions closed). */
   queue(): Queue | null;
-  /** The lines' states and the points each is worth to the reader, as the rows show them. */
-  lines(): { states: Record<Info, LineStatus>; points: Record<string, number> } | null;
+  /** The lines' states, as the rows show them. */
+  lines(): Record<Info, LineStatus> | null;
   /** How the editor draws the lines (none given: as the sheet reads them). */
   setLooks(looks: Partial<Record<Info, LineLook>>): void;
   /** Told once when the sheet goes (unmounted, another camera). */
@@ -91,8 +93,10 @@ export type FicheSheet = {
   setPendingLines(infos: Info[]): void;
   /** The camera is being modified (G-Modifier): `kind`, as the draft makes it; its foot (« n
    * modifications +points · abandonner · envoyer ») takes the panel's. The tabs, the fixed row,
-   * the legend and « + ajouter » go meanwhile. Null: the sheet as one reads it. */
-  setEditing(as: { kind: string; foot: HTMLElement } | null): void;
+   * the legend and « + ajouter » go meanwhile. `step`: the rarity the draft leaves it with, which
+   * its lines' points are worked out from (null: the camera's own). Null: the sheet as one reads
+   * it. */
+  setEditing(as: { kind: string; step: Step | null; foot: HTMLElement } | null): void;
   /** The camera's name as the sheet shows it, its kind, the street it stands in. */
   name(): string;
   kind(): string;
@@ -161,8 +165,8 @@ type State = {
   pendingLines: Info[];
   looks: Partial<Record<Info, LineLook>>;
   undoing: boolean;
-  /** « Modifier » under way: the kind its draft makes the camera. */
-  editing: { kind: string } | null;
+  /** « Modifier » under way: the kind its draft makes the camera, the rarity it leaves it. */
+  editing: { kind: string; step: Step | null } | null;
   /** The basemap has been read around the camera: no street then means none is near. */
   looked: boolean;
   /** The API did not answer: what it alone knows is « non lu ». */
@@ -322,7 +326,7 @@ class FicheView extends View<Props, State> {
   }
 
   step(): Step {
-    return this.state.answer?.rarity?.step ?? this.state.localStep;
+    return this.state.editing?.step ?? this.state.answer?.rarity?.step ?? this.state.localStep;
   }
 
   /** Told when the tab changes (the phone's header: mount's breadcrumb). */
@@ -385,7 +389,7 @@ class FicheView extends View<Props, State> {
       // her tier does not allow, nor one she has just answered. (Nor before the camera's place
       // is known: a line opened then would start from nowhere.)
       const open = !closed && asked && !barred && !wait && look.cls !== "auto";
-      const worth = (open || look.cls === "auto") && !closed ? (pts[info] ?? 0) : 0;
+      const worth = (open || look.cls === "auto") && !closed ? (look.points ?? pts[info] ?? 0) : 0;
       const verb = t(`go.fiche.verb.${verbOf(info, f)}`);
       const value = text.small ? `${text.value}, ${text.small}` : text.value;
       const line = t(`go.fiche.line.${info}`);
@@ -1069,9 +1073,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     lines: () => {
       const facts = view.facts();
       if (!facts) return null;
-      const states = {} as Record<Info, LineStatus>;
-      for (const info of INFOS) states[info] = facts[info].status;
-      return { states, points: view.points(facts) };
+      return Object.fromEntries(INFOS.map((i) => [i, facts[i].status])) as Record<Info, LineStatus>;
     },
     setLooks: (looks) => view.setState({ looks }),
     away: () => [...view.away.values()],
@@ -1091,8 +1093,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       // The lines are the sheet's own tab.
       if (as) view.pick("main");
       const had = view.state.editing;
-      if (had?.kind !== as?.kind || !had !== !as)
-        view.setState({ editing: as ? { kind: as.kind } : null });
+      if (had?.kind !== as?.kind || had?.step !== as?.step || !had !== !as)
+        view.setState({ editing: as ? { kind: as.kind, step: as.step } : null });
       settleFrame();
     },
     name: () => view.name(),
