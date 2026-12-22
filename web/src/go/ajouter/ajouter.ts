@@ -78,7 +78,8 @@ export function nearby(
       at: coords,
       m: d,
       kind,
-      name: props.name ? String(props.name) : cameraName(id, kind, Number(props.n ?? 0)).text,
+      // The tiles' `n` is the build's own numbering, not a name's draw: the default name.
+      name: props.name ? String(props.name) : cameraName(id, kind).text,
       sub: `${shape} · ${owner}`,
     });
   };

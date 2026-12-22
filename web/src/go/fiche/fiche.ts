@@ -171,8 +171,9 @@ class FicheView extends View<Props, State> {
     const { answer, props } = this.state;
     if (answer?.name) return answer.name;
     if (props?.name) return String(props.name);
-    const n = Number(props?.n ?? 0);
-    return cameraName(this.props.id, this.kind(), n >= 0 ? n : 0).text;
+    // Before the API's answer: the default name (the tiles' `n` is the build's own numbering,
+    // not a name's draw).
+    return cameraName(this.props.id, this.kind()).text;
   }
 
   step(): Step {
