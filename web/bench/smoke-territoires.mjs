@@ -616,6 +616,13 @@ try {
       const lit = await page.evaluate(
         () => getComputedStyle(document.querySelector("[data-go='shell.search']")).backgroundColor,
       );
+      const under = await page.locator(`${hook("search.row")} .sb`).allTextContents();
+      check(
+        "clair: under a result, a number and its unit are not parted at a line's end",
+        under.some((s) => /\d\u00a0caméra/.test(s)) &&
+          !under.some((s) => /\d (hab\.|caméra)/.test(s)),
+        JSON.stringify(under),
+      );
       const field = page.locator(hook("search.input"));
       const state = () =>
         page.evaluate(() => ({
