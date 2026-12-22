@@ -22,7 +22,7 @@
 <div class="blk2" data-go="commune.todo">
 <h3>{{t.todo}} <span class="ct">· {{todo.total}}</span></h3>
 <sc-if value="{{todo.some}}"><p class="tgp9">{{t.cameras}}</p>
-<ul class="tf9"><sc-for list="{{todo.rows}}" as="r"><li><a href="{{r.href}}" onclick="{{r.open}}" data-go="commune.todo-row"><span class="ib"><span class="gs" data-dc-keep="" data-sticker="{{r.kind}}" data-size="30"></span></span><span class="t1">{{r.kindWord}}<sc-if value="{{r.nb}}"> <span class="nb">· {{r.nb}}</span></sc-if></span><span class="p">+{{r.points}}</span><span class="t2">{{r.task}}</span></a></li></sc-for></ul></sc-if>
+<ul class="tf9"><sc-for list="{{todo.rows}}" as="r"><li><a href="{{r.href}}" onclick="{{r.open}}" data-go="commune.todo-row"><span class="ib"><span class="gs" data-dc-keep="" data-sticker="{{r.kind}}" data-size="30" data-framed=""></span></span><span class="t1">{{r.kindWord}}<sc-if value="{{r.nb}}"> <span class="nb">· {{r.nb}}</span></sc-if></span><span class="p">+{{r.points}}</span><span class="t2">{{r.task}}</span></a></li></sc-for></ul></sc-if>
 <sc-if value="{{todo.none}}"><p class="tgp9">{{todo.empty}}</p></sc-if>
 </div>
 <div class="blk2" data-go="commune.who">

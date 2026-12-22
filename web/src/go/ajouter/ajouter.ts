@@ -125,7 +125,7 @@ class NearLayer {
       a.dataset.go = "ajouter.near-mark";
       a.dataset.camera = n.id;
       a.setAttribute("aria-label", t("go.ajouter.near.marker", { name: n.name }));
-      const sk = stickerSvg(n.kind, { size: 38 });
+      const sk = stickerSvg(n.kind, { size: 38, framed: true });
       sk.classList.add("sk");
       a.append(sk);
       a.addEventListener("click", (e) => {
@@ -313,7 +313,12 @@ export class Add {
     for (const slot of root.querySelectorAll<HTMLElement>("[data-sticker]")) {
       const kind = slot.dataset.sticker ?? "";
       if (!kind || slot.dataset.drawn === kind) continue;
-      slot.replaceChildren(stickerSvg(kind as Kind, { size: Number(slot.dataset.size) || 34 }));
+      slot.replaceChildren(
+        stickerSvg(kind as Kind, {
+          size: Number(slot.dataset.size) || 34,
+          framed: "framed" in slot.dataset,
+        }),
+      );
       slot.dataset.drawn = kind;
     }
     const slot = root.querySelector<HTMLElement>("[data-go='ajouter.slot']");

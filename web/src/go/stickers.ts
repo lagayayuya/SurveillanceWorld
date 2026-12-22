@@ -373,14 +373,35 @@ export type StickerOptions = {
   size: number;
   /** A camera verified gone: grey, its eyes crossed. */
   variant?: "full" | "gone";
+  /** Alone in a frame (« à faire ici », the nearby cameras, the plan's pins): the drawing in
+   * the middle of its box. The map's drawing keeps its place (its foot is the camera's point),
+   * high in the box for a dome, which hangs from a ceiling. */
+  framed?: boolean;
+};
+
+/** How far each drawing, its shadow with it, stands from the middle of its box, in the box's
+ * units (measured by the browser; bench/smoke-pose.mjs holds the framed ones centred). */
+const OFF_CENTRE: Partial<Record<Kind, [number, number]>> = {
+  dome: [1.5, -4.5],
+  fixed: [0, -2.9],
+  ptz: [1.5, -1],
+  unknown: [1.3, 1.8],
+  panorama: [1.5, 1.5],
+  multidome: [1.5, -7.8],
+  alpr: [1.3, 3.6],
+  doorbell: [1.5, 1.5],
 };
 
 /** A camera's sticker as an inline SVG element, decorative (aria-hidden: its sense is said in
  * text, regles §8), its colours the map's tokens through the CSSOM (no style attribute). */
-export function stickerSvg(kind: Kind, { size, variant = "full" }: StickerOptions): SVGSVGElement {
+export function stickerSvg(
+  kind: Kind,
+  { size, variant = "full", framed = false }: StickerOptions,
+): SVGSVGElement {
   const { box, shapes } = stickerShapes(kind, variant);
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${box} ${box}`);
+  const [dx, dy] = (framed && OFF_CENTRE[kind]) || [0, 0];
+  svg.setAttribute("viewBox", `${dx} ${dy} ${box} ${box}`);
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));
   svg.setAttribute("aria-hidden", "true");

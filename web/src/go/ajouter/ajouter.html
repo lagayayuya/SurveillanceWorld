@@ -10,7 +10,7 @@
 <section class="pop9" role="dialog" aria-label="{{t.nearLabel}}" data-go="ajouter.near">
 <p class="pl" data-go="ajouter.where">{{where}}</p>
 <h3>{{t.nearTitle}}</h3>
-<ul class="nr9"><sc-for list="{{near}}" as="n"><li><a href="{{n.href}}" onclick="{{n.open}}" data-go="ajouter.near-camera" data-camera="{{n.id}}"><span class="ib"><span data-dc-keep="" data-sticker="{{n.kind}}" data-size="34"></span></span><span class="t1">{{n.name}}</span><span class="d">{{n.at}}</span><span class="t2">{{n.sub}}</span></a></li></sc-for></ul>
+<ul class="nr9"><sc-for list="{{near}}" as="n"><li><a href="{{n.href}}" onclick="{{n.open}}" data-go="ajouter.near-camera" data-camera="{{n.id}}"><span class="ib"><span data-dc-keep="" data-sticker="{{n.kind}}" data-size="34" data-framed=""></span></span><span class="t1">{{n.name}}</span><span class="d">{{n.at}}</span><span class="t2">{{n.sub}}</span></a></li></sc-for></ul>
 <div class="pb9"><a class="bk" href="#" onclick="{{cancel}}" data-go="ajouter.near-cancel">{{t.cancel}}</a><a class="bk pri" href="#" onclick="{{other}}" data-go="ajouter.near-other">{{t.other}}</a></div>
 </section>
 </sc-if>

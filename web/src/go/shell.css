@@ -43,12 +43,6 @@
   text-transform: uppercase;
   color: var(--text) !important;
 }
-.go-shell .osd3 .lgo {
-  position: relative;
-  top: -6.5px;
-  width: 20px;
-  height: 26px;
-}
 .go-shell .ib {
   display: inline-flex;
   align-items: center;
@@ -207,7 +201,8 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   white-space: nowrap;
   cursor: pointer;
 }
-#go.go-shell .madd > #fab-add {
+/* The main action only while it can be done: « zoomez pour ajouter » is a hint. */
+#go.go-shell .madd > #fab-add:not([aria-disabled="true"]) {
   background: var(--action);
   color: var(--on-action);
 }

@@ -29,18 +29,16 @@
   top: 60px;
   transform: translateX(-50%);
 }
+/* The frame gives the box its size, with or without an image under it. */
 :where(.go) .go-area .bzw {
-  position: relative;
+  display: grid;
+}
+:where(.go) .go-area .bzw > * {
+  grid-area: 1 / 1;
   display: block;
 }
 :where(.go) .go-area .bzw .bzi {
   image-rendering: pixelated;
-}
-:where(.go) .go-area .bzw .bzf {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: block;
 }
 :where(.go) .go-area .bzr {
   fill: var(--action);

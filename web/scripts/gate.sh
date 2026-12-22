@@ -243,6 +243,11 @@ steps() {
   for engine in webkit chromium; do
     step "territoires-$engine" "$B" node bench/smoke-territoires.mjs --browser "$engine"
   done
+  # Where things stand (2026-12-22): the logo, the coats of arms, the framed stickers, the
+  # inactive add, the breadcrumb, measured in CSS px in both modes, the API simulated.
+  for engine in webkit chromium; do
+    step "pose-$engine" "$B" node bench/smoke-pose.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

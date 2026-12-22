@@ -1,0 +1,288 @@
+// Where things stand (src/theme/go/, src/go/): the other benches check that a thing exists and
+// answers; this one measures that it is in its place, at its size and told apart, on the
+// production build of the CI extract, the API simulated. Each check is a fault once shipped
+// (2026-12-22):
+//   the logo's ball in the middle of the bar, on the name's line, on nothing (no white square),
+//   and the tab's icon see-through at its corners;
+//   an empty coat of arms in the middle of the gauge, and in its row;
+//   a camera's sticker at its size and in the middle of its dashed frame;
+//   « zoomez pour ajouter », which cannot be clicked to add, not drawn as the main action;
+//   the breadcrumb on a phone, on the commune's sheet and on the camera's.
+// Exits non-zero if a check failed.
+//   node bench/smoke-pose.mjs [--browser webkit|chromium] [--port N]
+// The gate runs it twice: WebKit on a phone, Chromium on a wide screen.
+import { spawn } from "node:child_process";
+import { chromium, devices, webkit } from "playwright";
+import { preview, requireTiles, WEB } from "./dist.mjs";
+import { launchOptions } from "./ui.mjs";
+
+const args = process.argv.slice(2);
+const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+const engine = arg("--browser", "webkit");
+const PORT = Number(arg("--port", "4642"));
+requireTiles("ci");
+const APP = `http://localhost:${PORT}/`;
+const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
+const WIDE = { viewport: { width: 1440, height: 900 } };
+const device = engine === "chromium" ? "wide" : "phone";
+const INSEE = "92026";
+const DEP = "92";
+const hook = (name) => `[data-go='${name}']`;
+
+const checks = [];
+function check(name, ok, detail = "") {
+  checks.push({ name, ok, detail });
+  console.log(
+    `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}`,
+  );
+}
+
+// The simulated API: a commune's « à faire ici », one row per shape (no real camera).
+const KINDS = ["dome", "multidome", "fixed"];
+const row = (kind, i) => ({
+  camera: `n9${String(i).padStart(8, "0")}`,
+  name: `Banc ${i}`,
+  kind,
+  surveyed: { n: 1, of: 6 },
+  street: "rue du Banc",
+  position: [2.2377, 48.8977],
+  day: null,
+  rarity: null,
+  added: false,
+});
+const AREA = {
+  area: { insee: INSEE, dep: DEP, units: [INSEE] },
+  total: 3,
+  counts: { dome: 1, multidome: 1, fixed: 1 },
+  kind: null,
+  sort: "recent",
+  matched: 3,
+  page: 0,
+  per_page: 8,
+  rows: KINDS.map(row),
+  todo: { total: 3, rows: KINDS.map((k, i) => ({ ...row(k, i), task: "complete", points: 100 })) },
+};
+
+async function visit(path, mode) {
+  const context = await browser.newContext({
+    ...(device === "phone" ? PHONE : WIDE),
+    locale: "fr-FR",
+    colorScheme: mode === "sombre" ? "dark" : "light",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("lacarte.welcome", "1");
+    } catch {}
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.route("**/api/**", (r) => {
+    const p = new URL(r.request().url()).pathname;
+    const [status, body] = p === "/api/area/cameras" ? [200, AREA] : [401, { error: "no_session" }];
+    return r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  // No coat of arms: every shield is the empty one, whatever the build carries.
+  await page.route("**/data/blasons/**", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.goto(`${APP}${path}`);
+  await page.waitForSelector(hook("shell.bar"));
+  await page.evaluate(() => document.fonts.ready);
+  return { context, page, errors };
+}
+
+/** In the page: what an SVG draws (its painted shapes, not its box), in CSS px. */
+const DRAWN = `(svg) => {
+  let [l, t, r, b] = [1e9, 1e9, -1e9, -1e9];
+  for (const s of svg.querySelectorAll("path, circle, rect, polygon")) {
+    if (s.closest("defs")) continue;
+    const q = s.getBoundingClientRect();
+    if (!q.width || !q.height) continue;
+    [l, t, r, b] = [Math.min(l, q.left), Math.min(t, q.top), Math.max(r, q.right), Math.max(b, q.bottom)];
+  }
+  return { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t };
+}`;
+
+const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
+for (let i = 0; i < 100; i++) {
+  if (
+    await fetch(APP).then(
+      (r) => r.ok,
+      () => false,
+    )
+  )
+    break;
+  await new Promise((r) => setTimeout(r, 200));
+}
+const browser = await { webkit, chromium }[engine].launch(launchOptions(engine));
+try {
+  for (const mode of ["clair", "sombre"]) {
+    // --- a commune's panel -------------------------------------------------------------------
+    const { context, page, errors } = await visit(`?insee=${INSEE}&mode=${mode}`, mode);
+    await page.waitForSelector(`${hook("commune.todo-row")} svg`);
+    const logo = await page.evaluate(async () => {
+      const home = document.querySelector("[data-go='shell.home']");
+      const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect();
+      const img = home.querySelector("img");
+      await img.decode();
+      const walk = document.createTreeWalker(home, NodeFilter.SHOW_TEXT);
+      let n = walk.nextNode();
+      while (n && !n.textContent.trim()) n = walk.nextNode();
+      const range = document.createRange();
+      range.selectNode(n);
+      const text = range.getBoundingClientRect();
+      const box = img.getBoundingClientRect();
+      // Its pixels: the first and last painted rows of the ball (the widest part), and a corner.
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [box.width * 10, box.height * 10];
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      const wide = [];
+      for (let y = 0; y < c.height; y++) {
+        let n = 0;
+        for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3] > 128) n++;
+        if (n > c.width * 0.9) wide.push(y);
+      }
+      return {
+        ball: box.top + (wide[0] + wide.at(-1)) / 20,
+        text: text.top + text.height / 2,
+        bar: bar.top + bar.height / 2,
+        rod: box.top - bar.top,
+        corner: px[(Math.round(c.height * 0.3) * c.width + 5) * 4 + 3],
+      };
+    });
+    check(
+      `${mode}: the logo hangs from the bar's top, its ball in the middle of the bar, on the name's line, on nothing`,
+      Math.abs(logo.ball - logo.text) <= 1.5 &&
+        Math.abs(logo.ball - logo.bar) <= 1 &&
+        Math.abs(logo.rod) <= 0.5 &&
+        logo.corner === 0,
+      JSON.stringify(logo),
+    );
+    const area = await page.evaluate((drawn) => {
+      const paint = new Function(`return ${drawn}`)();
+      const mid = (e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+      };
+      const panel = document.querySelector("[data-go='shell.panel']");
+      const shield = panel.querySelector(".bzw");
+      const gauge = panel.querySelector("svg.seg6");
+      return {
+        shield: mid(shield),
+        frame: mid(shield.querySelector("svg")),
+        gauge: mid(gauge),
+        todo: [...panel.querySelectorAll("[data-go='commune.todo-row']")].map((a) => {
+          const box = a.querySelector(".ib");
+          const svg = box.querySelector("svg");
+          const [b, s, d] = [mid(box), mid(svg), paint(svg)];
+          return { size: s.w, dx: d.x - b.x, dy: d.y - b.y };
+        }),
+        crumbs: document.querySelector("[data-go='shell.crumbs']")?.checkVisibility() ?? false,
+      };
+    }, DRAWN);
+    check(
+      `${mode}: an empty coat of arms: its frame in the middle of the gauge`,
+      area.shield.w > 40 &&
+        Math.abs(area.frame.x - area.gauge.x) <= 1 &&
+        Math.abs(area.frame.x - area.shield.x) <= 0.5,
+      JSON.stringify([area.shield, area.frame.x, area.gauge.x]),
+    );
+    check(
+      `${mode}: « à faire ici »: each shape's sticker 30 px, in the middle of its dashed frame`,
+      area.todo.length === KINDS.length &&
+        area.todo.every((s) => s.size === 30 && Math.abs(s.dx) <= 1 && Math.abs(s.dy) <= 1),
+      area.todo.map((s) => `${s.size} px, ${s.dx.toFixed(1)} ${s.dy.toFixed(1)}`).join("; "),
+    );
+    check(`${mode}: the commune's breadcrumb is seen`, area.crumbs);
+    check(`${mode}: no page error`, errors.length === 0, errors.join(" | "));
+    await context.close();
+
+    // --- a département's rows, and the add that cannot be done yet ------------------------------
+    const dep = await visit(`?dep=${DEP}&mode=${mode}#11/48.8977/2.2377`, mode);
+    await dep.page.waitForSelector(hook("departement.commune"));
+    const rows = await dep.page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='departement.commune']")].map((a) => {
+        const [r, s] = [a, a.querySelector(".bzw svg")].map((e) => e.getBoundingClientRect());
+        return s.top + s.height / 2 - r.top - r.height / 2;
+      }),
+    );
+    check(
+      `${mode}: each commune's coat of arms in the middle of its row`,
+      rows.length > 0 && rows.every((dy) => Math.abs(dy) <= 1.5),
+      rows.map((v) => v.toFixed(1)).join(" "),
+    );
+    await dep.context.close();
+    const far = await visit(`?mode=${mode}#11/48.8977/2.2377`, mode);
+    await far.page.waitForSelector("#fab-add[aria-disabled='true']");
+    const fab = await far.page.evaluate(() => {
+      const root = getComputedStyle(document.querySelector("#go"));
+      const probe = document.createElement("i");
+      probe.style.color = root.getPropertyValue("--action");
+      document.querySelector("#go").append(probe);
+      const action = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        ground: getComputedStyle(document.querySelector("#fab-add")).backgroundColor,
+        action,
+      };
+    });
+    check(
+      `${mode}: « zoomez pour ajouter », inactive, is not on the action's ground`,
+      fab.ground !== fab.action,
+      JSON.stringify(fab),
+    );
+    await far.context.close();
+  }
+
+  // --- a camera's sheet: its breadcrumb, on every screen ------------------------------------------
+  {
+    const { context, page } = await visit("?mode=clair#17/48.8977/2.2377", "clair");
+    await page.waitForFunction(() => window.__map?.areTilesLoaded?.());
+    const id = await page.evaluate(
+      () =>
+        window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" })[0]?.properties.id,
+    );
+    await page.goto(`${APP}?cam=${id}&mode=clair#17/48.8977/2.2377`);
+    await page.waitForSelector(hook("fiche.name"));
+    const crumbs = page.locator(hook("shell.crumbs"));
+    check(
+      "a camera's sheet: its breadcrumb is seen, on a phone too",
+      (await crumbs.isVisible()) && /carte/i.test((await crumbs.textContent()) ?? ""),
+      String(await crumbs.textContent()),
+    );
+    await context.close();
+  }
+
+  // --- the tab's icon ---------------------------------------------------------------------------
+  {
+    const { context, page } = await visit("?mode=clair", "clair");
+    const corners = await page.evaluate(async () => {
+      const out = [];
+      for (const l of document.querySelectorAll("link[rel='icon']")) {
+        const img = new Image();
+        img.src = l.href;
+        await img.decode();
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [img.width, img.height];
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        out.push(g.getImageData(0, img.height - 1, 1, 1).data[3]);
+      }
+      return out;
+    });
+    check(
+      "the tab's icons are see-through at their corners",
+      corners.length >= 4 && corners.every((a) => a === 0),
+      corners.join(" "),
+    );
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+const failed = checks.filter((c) => !c.ok).length;
+console.log(`${checks.length - failed} ok, ${failed} FAIL`);
+process.exit(failed ? 1 : 0);

@@ -41,7 +41,7 @@
 <section class="cd" data-go="compte.near">
 <h2>{{t.near.title}} <span class="ct2">{{near.count}}</span><details class="i"><summary aria-label="{{t.near.info}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.near.infoText}}</div></details></h2>
 <sc-if value="{{near.rows}}"><p class="tgp">{{t.near.group}}</p>
-<ul class="tf3" data-go="compte.near-rows"><sc-for list="{{near.rows}}" as="r"><li><a class="{{r.cls}}" href="{{r.href}}" onclick="{{r.open}}" data-go="compte.near-row"><span class="ib2"><span class="gs" data-kind="{{r.kind}}" data-size="26" data-dc-keep=""></span></span><span class="t1">{{r.name}}<sc-if value="{{r.nb}}"> <span class="nb">{{r.nb}}</span></sc-if></span><span class="ds">{{r.dist}}</span><span class="t2">{{r.what}}</span></a></li></sc-for></ul></sc-if>
+<ul class="tf3" data-go="compte.near-rows"><sc-for list="{{near.rows}}" as="r"><li><a class="{{r.cls}}" href="{{r.href}}" onclick="{{r.open}}" data-go="compte.near-row"><span class="ib2"><span class="gs" data-kind="{{r.kind}}" data-size="26" data-framed="" data-dc-keep=""></span></span><span class="t1">{{r.name}}<sc-if value="{{r.nb}}"> <span class="nb">{{r.nb}}</span></sc-if></span><span class="ds">{{r.dist}}</span><span class="t2">{{r.what}}</span></a></li></sc-for></ul></sc-if>
 <sc-if value="{{near.line}}"><p class="em" role="status" data-go="compte.near-line">{{near.line}}</p></sc-if>
 <sc-if value="{{near.ask}}"><p class="nask"><button class="bk" type="button" onclick="{{near.tap}}" data-go="compte.near-ask">{{near.ask}}</button></p></sc-if>
 </section>

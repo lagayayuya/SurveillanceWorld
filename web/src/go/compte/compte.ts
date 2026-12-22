@@ -685,7 +685,9 @@ export function fillShapes(root: Element): void {
       const kind = b.dataset.kind as Parameters<typeof stickerSvg>[0];
       const had = b.firstElementChild as HTMLElement | SVGElement | null;
       if (had?.dataset.go === `sticker.${kind}`) continue;
-      b.replaceChildren(stickerSvg(kind, { size: Number(b.dataset.size ?? 44) }));
+      b.replaceChildren(
+        stickerSvg(kind, { size: Number(b.dataset.size ?? 44), framed: "framed" in b.dataset }),
+      );
     }
   });
 }
