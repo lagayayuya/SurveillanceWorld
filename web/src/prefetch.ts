@@ -1,9 +1,10 @@
 // The tiles around the view, fetched while the map rests (the author's point 7 of
 // 2026-10-12: streets arriving late while walking the map). MapLibre loads only the tiles
 // the view covers, so a pan waits for the network; once the map has rested REST_MS, the ring
-// of tiles one tile beyond the view is fetched for each archive the map is reading at this zoom,
-// a few at a time, no more started once the map moves, and kept in memory until MapLibre asks
-// for them (then handed over at once, and forgotten: MapLibre's own tile cache keeps them).
+// of tiles one tile beyond the view is fetched for each archive the map is reading at this zoom
+// (one ring, whatever the number of its sources), a few at a time, no more started once the map
+// moves, and kept in memory until MapLibre asks for them (then handed over at once, and
+// forgotten: MapLibre's own tile cache keeps them).
 // The image does not change; the cost is data: one ring per stop (web/bench/latency.mjs
 // measures both). Nothing is fetched when the browser asks to save data or the connection
 // is a 2G one. A tile MapLibre has already asked for is never fetched again.
@@ -113,14 +114,17 @@ type Directories = (archive: string, z: number, x: number, y: number) => Promise
 /** Wraps the pmtiles protocol's loader: what it asks is served from the prefetched tiles
  * when there, else loaded as before. `install` starts the prefetching on `map`. */
 export function prefetching(load: Loader, directories: Directories = async () => {}) {
-  /** pmtiles://…/archive.pmtiles → the zoom MapLibre last read it at. */
-  const reading = new Map<string, number>();
+  /** pmtiles://…/archive.pmtiles → the zooms MapLibre has read it at. */
+  const reading = new Map<string, Set<number>>();
   const asked = new Set<string>();
   /** A prefetch: its answer, and what MapLibre's abort stops once it has taken it over. */
   type Prefetch = { p: Promise<Result>; controller: AbortController };
   const kept = new Map<string, Prefetch>();
-  /** Tiles MapLibre is waiting for. */
-  const flying = new Set<string>();
+  /** Tiles MapLibre is waiting for: asked of the network once, whatever the number of its sources
+   * that read the same archive (« admin » and its three others, layers.ts); stopped when the last
+   * one gives up. */
+  type Flight = { p: Promise<Result>; controller: AbortController; users: number };
+  const flying = new Map<string, Flight>();
   /** When the map was last seen zooming in. */
   let climbing = Number.NEGATIVE_INFINITY;
   const passing = (z: number) => z === AHEAD_LEVEL - 1 && performance.now() - climbing < 100;
@@ -165,11 +169,56 @@ export function prefetching(load: Loader, directories: Directories = async () =>
     return r;
   };
 
+  /** The request under way for `url`, or the one `start` makes, for one more of its readers. */
+  const board = (
+    url: string,
+    signal: AbortSignal,
+    start: (c: AbortController) => Promise<Result>,
+  ): Promise<Result> => {
+    let flight = flying.get(url);
+    const first = !flight;
+    if (!flight) {
+      const controller = new AbortController();
+      const own: Flight = {
+        controller,
+        users: 0,
+        p: start(controller)
+          .finally(() => {
+            if (flying.get(url) === own) flying.delete(url);
+          })
+          .then((r) => keep(url, r)),
+      };
+      flight = own;
+      flying.set(url, own);
+    }
+    const { p, controller } = flight;
+    const shared = flight;
+    shared.users++;
+    return new Promise((ok, ko) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (--shared.users === 0) {
+            if (flying.get(url) === shared) flying.delete(url);
+            controller.abort();
+          }
+          ko(new DOMException("Aborted", "AbortError"));
+        },
+        { once: true },
+      );
+      p.then((r) => {
+        const own = first ? undefined : served.get(url);
+        ok(own ? copy(own) : r);
+      }, ko);
+    });
+  };
+
   const loader: Loader = (params, abortController) => {
     const m = TILE.exec(params.url);
     if (m) {
       const url = params.url;
-      reading.set(m[1], Number(m[2]));
+      const levels = reading.get(m[1]) ?? new Set();
+      reading.set(m[1], levels.add(Number(m[2])));
       remember(url);
       const again = served.get(url);
       if (again) {
@@ -177,19 +226,14 @@ export function prefetching(load: Loader, directories: Directories = async () =>
         served.set(url, again);
         return Promise.resolve(copy(again));
       }
-      const ready = kept.get(url);
-      if (ready) {
+      return board(url, abortController.signal, (c) => {
+        const ready = kept.get(url);
+        if (!ready) return fetched(Number(m[2]), params, c);
         kept.delete(url);
-        abortController.signal.addEventListener("abort", () => ready.controller.abort(), {
-          once: true,
-        });
+        c.signal.addEventListener("abort", () => ready.controller.abort(), { once: true });
         // A prefetch that failed is loaded again, as MapLibre asked.
-        return ready.p.catch(() => load(params, abortController)).then((r) => keep(url, r));
-      }
-      flying.add(url);
-      return fetched(Number(m[2]), params, abortController)
-        .finally(() => flying.delete(url))
-        .then((r) => keep(url, r));
+        return ready.p.catch(() => load(params, c));
+      });
     }
     return load(params, abortController);
   };
@@ -224,13 +268,21 @@ export function prefetching(load: Loader, directories: Directories = async () =>
     return prefetch;
   };
 
-  const archives = (map: MlMap): [string, string, number, number][] =>
-    Object.entries(map.getStyle().sources).flatMap(([id, source]) => {
+  /** Each archive once, by the source that reads it furthest: the others read a level of it for
+   * the view alone (an open département, the communes a zoom out will show). A ring of theirs too
+   * was the same tiles three times, 3 MB at the first rest over a city (2026-12-23). */
+  const archives = (map: MlMap): [string, string, number, number][] => {
+    const all = new Map<string, [string, string, number, number]>();
+    for (const [id, source] of Object.entries(map.getStyle().sources)) {
       const archive = "url" in source ? source.url : undefined;
-      if (!archive?.startsWith("pmtiles://")) return [];
+      if (!archive?.startsWith("pmtiles://")) continue;
       const read = map.getSource(id) as { minzoom?: number; maxzoom?: number } | undefined;
-      return [[id, archive, read?.minzoom ?? 0, read?.maxzoom ?? 22]];
-    });
+      const [lo, hi] = [read?.minzoom ?? 0, read?.maxzoom ?? 22];
+      const other = all.get(archive);
+      if (!other || hi > other[3]) all.set(archive, [id, archive, lo, hi]);
+    }
+    return [...all.values()];
+  };
 
   /** The zoom goes on: where to, and the first streets on the way. */
   let frames: Frame[] = [];
@@ -281,7 +333,7 @@ export function prefetching(load: Loader, directories: Directories = async () =>
       const at = Math.min(hi, Math.floor(zoom));
       // Only an archive MapLibre is reading at this zoom (a source whose layers are all
       // hidden here is not asked for).
-      if (reading.get(archive) !== at) continue;
+      if (!reading.get(archive)?.has(at)) continue;
       for (const [x, y] of ring(view, at)) {
         const url = `${archive}/${at}/${x}/${y}`;
         if (!asked.has(url) && !kept.has(url)) wanted.push(url);

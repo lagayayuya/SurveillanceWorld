@@ -13,11 +13,15 @@
 //                          [--cpu N]
 // lowend (CPU ×6 and DevTools' « Slow 4G », profiles.mjs) throttles the CPU too, in Chromium.
 // --check (the gate): the prefetch fetched a ring while the map rested, and the pans after
-// the first needed no street tile (prefetched): « ok » / « FAIL » lines, exit 1 on a FAIL.
+// the first needed no street tile (prefetched), and what a first rest over the streets asks of the
+// communes' archive, by tile and by weight: « ok » / « FAIL » lines, exit 1 on a FAIL.
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
+import { findTile, PMTiles, zxyToTileId } from "pmtiles";
+import { ring } from "../src/prefetch.ts";
 import { DIST, preview, WEB } from "./dist.mjs";
 import { conditions, PHONE_PROFILES } from "./profiles.mjs";
 
@@ -46,6 +50,34 @@ const served = JSON.parse(readFileSync(resolve(DIST, "tiles/meta.json"), "utf8")
 const START = served.startsWith("ci-")
   ? { center: [2.2377, 48.8977], zoom: 15.5 }
   : { center: [2.3522, 48.8566], zoom: 15.5 };
+
+/** The communes' archive at a first rest over the streets, at most, in KB: 298 over Paris on a wide
+ * screen (the view's tiles of z11 and their ring, the one of z8 for a zoom out), 190 before that one. */
+const COMMUNES_KB = 400;
+
+/** The bytes asked for a tile of an archive of DIST, as its requests say them. */
+async function rangeOf(archive, z, x, y) {
+  const file = await open(resolve(DIST, "tiles", archive));
+  const read = async (at, length) => {
+    const bytes = Buffer.alloc(length);
+    const { bytesRead } = await file.read(bytes, 0, length, at);
+    return { data: new Uint8Array(bytes.subarray(0, bytesRead)).buffer };
+  };
+  const reader = new PMTiles({ getKey: () => archive, getBytes: read });
+  const header = await reader.getHeader();
+  let [at, length] = [header.rootDirectoryOffset, header.rootDirectoryLength];
+  let entry = null;
+  for (let depth = 0; depth < 4 && length; depth++) {
+    const directory = await reader.cache.getDirectory(reader.source, at, length, header);
+    entry = findTile(directory, zxyToTileId(z, x, y));
+    if (!entry || entry.runLength > 0) break;
+    [at, length] = [header.leafDirectoryOffset + entry.offset, entry.length];
+  }
+  await file.close();
+  if (!entry) return null;
+  const from = header.tileDataOffset + entry.offset;
+  return `bytes=${from}-${from + entry.length - 1}`;
+}
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
 const stop = () => server.kill();
@@ -95,6 +127,7 @@ page.on("requestfinished", async (req) => {
     start: req.timing().startTime,
     archive: url.split("/").pop(),
     bytes: sizes ? sizes.responseBodySize : 0,
+    range: req.headers().range,
     ms: req.timing().responseEnd,
   });
 });
@@ -186,6 +219,25 @@ steps.push(await step("zoom in to 17", { kind: "zoom", zoom: 17, duration: 600 }
 steps.push(await step("zoom out to 14", { kind: "zoom", zoom: 14, duration: 600 }));
 steps.push(await step("zoom in to 16 fast", { kind: "zoom", zoom: 16, duration: 250 }));
 
+// A first rest over a region, on the streets' first zooms, in a page of its own: what the communes
+// weigh there. Four sources read their one archive (layers.ts); a ring for each was the z8 tiles
+// around, each three times: 3 MB where there were 0.2 (2026-12-23).
+async function restOver([lng, lat]) {
+  const from = log.length;
+  await page.goto("about:blank");
+  await page.goto(`${APP}#12.3/${lat}/${lng}`, { waitUntil: "load" });
+  await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 120000 });
+  // The rest (prefetch.ts REST_MS), then until nothing has come for a second.
+  for (let n = -1; n !== log.length; ) {
+    n = log.length;
+    await page.waitForTimeout(1500);
+  }
+  const view = await page.evaluate(() => window.__map.getBounds().toArray().flat());
+  return { asked: log.slice(from), view };
+}
+// On the extract, a view whose neighbour of z8 is not in it already.
+const rest = await restOver(served.startsWith("ci-") ? [2.2377, 48.872] : START.center);
+
 const result = { engine, profile, network: P, cpu: CPU, first_load_ms: firstLoad, steps };
 if (out) writeFileSync(out, JSON.stringify(result, null, 1));
 let checkFailed = false;
@@ -203,7 +255,34 @@ if (args.includes("--check")) {
     "the pans after the first ask no street tile (prefetched)",
     JSON.stringify(streets),
   );
-} else console.log(JSON.stringify(result, null, 1));
+  const times = new Map();
+  for (const q of rest.asked)
+    times.set(`${q.archive} ${q.range}`, (times.get(`${q.archive} ${q.range}`) ?? 0) + 1);
+  const twice = [...times].filter(([, n]) => n > 1);
+  said(twice.length === 0, "a rest asks the network for nothing twice", JSON.stringify(twice));
+  const communes = rest.asked.filter((q) => q.archive === "admin.pmtiles");
+  const around = [];
+  for (const [x, y] of ring(rest.view, 8)) {
+    const range = await rangeOf("admin.pmtiles", 8, x, y);
+    if (range) around.push(range);
+  }
+  said(
+    around.length > 0 && !communes.some((q) => around.includes(q.range)),
+    "a first rest over the streets: the communes a zoom out will show, not those around them",
+    `${around.length} around, asked: ${communes.map((q) => q.range).join(" ")}`,
+  );
+  // By what each request asks: the browser's cache may answer, and no byte come.
+  const asked = ({ range }) => {
+    const [from, to] = range.slice("bytes=".length).split("-").map(Number);
+    return to - from + 1;
+  };
+  const kb = communes.reduce((a, q) => a + asked(q), 0) / 1024;
+  said(
+    kb > 0 && kb <= COMMUNES_KB,
+    `the communes' archive at that rest: ${COMMUNES_KB} KB at most`,
+    `${Math.round(kb)} KB`,
+  );
+} else console.log(JSON.stringify({ ...result, rest }, null, 1));
 await browser.close();
 stop();
 process.exit(checkFailed ? 1 : 0);

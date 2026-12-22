@@ -172,3 +172,86 @@ test("a zoom in: the streets of the level it is going to asked for on the way, t
   assert.equal(asked.filter((u) => u === own).length, 1);
   handlers.moveend();
 });
+
+test("one archive read by four sources: one ring, the one that goes furthest; a tile once on the network", async () => {
+  const asked: string[] = [];
+  const answers = new Map<string, (v: { data: Uint8Array }) => void>();
+  const cut: string[] = [];
+  const load = (params: { url: string }, c: AbortController) => {
+    asked.push(params.url);
+    c.signal.addEventListener("abort", () => cut.push(params.url));
+    return new Promise<{ data: Uint8Array }>((r) => answers.set(params.url, r));
+  };
+  const admin = "pmtiles://http://x/tiles/admin.pmtiles";
+  const levels: Record<string, [number, number]> = {
+    admin: [4, 11],
+    "admin-deps": [4, 8],
+    "admin-near": [8, 8],
+    "admin-far": [8, 8],
+  };
+  const { loader, install } = prefetching(load as never);
+  const handlers: Record<string, () => void> = {};
+  const map = {
+    on: (event: string, f: () => void) => {
+      handlers[event] = f;
+    },
+    getBounds: () => ({
+      getWest: () => 2.32,
+      getSouth: () => 48.84,
+      getEast: () => 2.38,
+      getNorth: () => 48.88,
+    }),
+    getZoom: () => 12.3,
+    getCenter: () => ({ lng: 2.35, lat: 48.86 }),
+    getStyle: () => ({
+      sources: Object.fromEntries(
+        Object.keys(levels).map((id) => [id, { type: "vector", url: admin }]),
+      ),
+    }),
+    getSource: (id: string) => ({ minzoom: levels[id][0], maxzoom: levels[id][1] }),
+  };
+  install(map as never);
+  const ask = (z: number, abort = new AbortController()) => {
+    const [x, y] = tileOf(2.35, 48.86, z);
+    const url = `${admin}/${z}/${x}/${y}`;
+    return { url, p: Promise.resolve(loader({ url, type: "arrayBuffer" } as never, abort)) };
+  };
+  // The view's own tile of z11, then the region's of z8 by three sources at once, one giving up.
+  void ask(11);
+  const gone = new AbortController();
+  const [a, b, c] = [ask(8), ask(8, gone), ask(8)];
+  const given = assert.rejects(b.p, { name: "AbortError" });
+  gone.abort();
+  await given;
+  assert.equal(asked.filter((u) => u === a.url).length, 1);
+  assert.deepEqual(cut, []);
+  answers.get(a.url)?.({ data: new Uint8Array([1, 2]) });
+  const [first, other] = [await a.p, await c.p] as { data: Uint8Array }[];
+  assert.deepEqual([...first.data], [1, 2]);
+  assert.deepEqual([...other.data], [1, 2]);
+  assert.notEqual(first.data.buffer, other.data.buffer);
+  // The last reader giving up stops it.
+  const [d, e] = [new AbortController(), new AbortController()];
+  const both = [ask(9, d), ask(9, e)];
+  const all = both.map(({ p }) => assert.rejects(p, { name: "AbortError" }));
+  d.abort();
+  assert.deepEqual(cut, []);
+  e.abort();
+  assert.deepEqual(cut, [both[0].url]);
+  await Promise.all(all);
+  // At rest: the ring of z11, none of z8, though it was read last.
+  const before = asked.length;
+  handlers.idle();
+  await new Promise((r) => setTimeout(r, 350)); // REST_MS
+  for (let n = 0; n < 40; n++) {
+    for (const [url, answer] of answers) {
+      answer({ data: new Uint8Array([1]) });
+      answers.delete(url);
+    }
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const round = asked.slice(before);
+  assert.ok(round.length >= 8);
+  assert.ok(round.every((u) => u.startsWith(`${admin}/11/`)));
+  assert.equal(new Set(round).size, round.length);
+});
