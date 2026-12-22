@@ -181,7 +181,16 @@ async function sizes(page, what, sel) {
     const out = [];
     for (const e of document.querySelector(s).querySelectorAll("a, button, select, summary")) {
       const r = e.getBoundingClientRect();
-      if (r.height && e.checkVisibility() && Math.min(r.width, r.height) < 43.5)
+      // What a finger reaches: a link's own box, or the wider one drawn over it (::after), which
+      // takes no room in its line (2026-12-22).
+      const over = getComputedStyle(e, "::after");
+      const grow = (a, b) =>
+        over.position === "absolute"
+          ? Math.max(0, -parseFloat(a)) + Math.max(0, -parseFloat(b))
+          : 0;
+      const w = r.width + grow(over.left, over.right);
+      const h = r.height + grow(over.top, over.bottom);
+      if (r.height && e.checkVisibility() && Math.min(w, h) < 43.5)
         out.push(
           `${e.dataset.go ?? e.textContent.trim().slice(0, 20)} ${Math.round(r.width)} × ${Math.round(r.height)}`,
         );
@@ -496,6 +505,7 @@ try {
             hint: body.querySelector("[data-go='map.legend-note'] > span")?.textContent.trim(),
             info: body.querySelector("details.i > div")?.textContent.trim(),
             shown: document.querySelector("[data-go='shell.legend']").checkVisibility(),
+            finger: matchMedia("(hover: none), (pointer: coarse)").matches,
           };
         });
         check(
@@ -505,7 +515,7 @@ try {
             d.classes === 6 &&
             d.swatches === 6 &&
             d.hint ===
-              "la part de ses rues dans le champ d’une caméra · un clic ouvre ses communes" &&
+              `la part de ses rues dans le champ d’une caméra · ${d.finger ? "touchez-le" : "cliquez dessus"} pour l’ouvrir` &&
             d.info ===
               "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France." &&
             !/maquette/i.test(d.info),

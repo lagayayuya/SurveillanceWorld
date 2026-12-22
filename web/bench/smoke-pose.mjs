@@ -261,6 +261,10 @@ try {
       "shell.panel",
     ].map(at);
     const ground = getComputedStyle(document.querySelector("[data-go='shell.legend']"));
+    const middle = (s) => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return (r.top + r.bottom) / 2;
+    };
     return {
       credit: document.querySelector("[data-go='shell.attribution']").innerText,
       line: Math.round(attr.height),
@@ -276,6 +280,9 @@ try {
       ),
       inside:
         legend.left >= 0 && legend.right <= Math.max(attr.right, 0) && legend.bottom <= attr.top,
+      below: legend.top >= attr.bottom && legend.bottom <= innerHeight,
+      title: middle("[data-go='shell.legend'] .fh > span:first-child"),
+      button: middle("[data-go='shell.legend-fold']"),
       panel: Math.round(panel.width),
     };
   };
@@ -306,11 +313,20 @@ try {
     );
     if (f.fold) await page.locator(hook("shell.legend-fold")).click();
     const open = await page.evaluate(foot);
+    // On a phone's half sheet it hangs below the map, which it hid for the most part (2026-12-22).
     check(
-      `${w} × ${h}: the legend's box on an opaque ground, inside the map`,
-      /^rgb\(/.test(open.ground) && open.inside && open.fold === (w === 1440 ? null : "open"),
+      `${w} × ${h}: the legend's box on an opaque ground, ${device === "phone" ? "below the map, on the screen" : "inside the map"}`,
+      /^rgb\(/.test(open.ground) &&
+        (device === "phone" ? open.below : open.inside) &&
+        open.fold === (w === 1440 ? null : "open"),
       JSON.stringify(open),
     );
+    if (open.fold)
+      check(
+        `${w} × ${h}: the legend unfolded, « [−] » on its title's middle line`,
+        Math.abs(open.title - open.button) <= 1,
+        `${open.title} ${open.button}`,
+      );
     if (open.fold) await page.locator(hook("shell.legend-fold")).click();
     await page.locator(`${hook("shell.credit-more")} summary`).click();
     const said = await page.locator(`${hook("shell.credit-more")} > div`);
@@ -385,63 +401,82 @@ try {
     await context.close();
   }
 
-  // --- the communes' colours, then the streets: never neither, never both (handover.ts) -------------
-  {
-    const { context, page } = await visit("?mode=clair#10.6/48.892/2.24", "clair", {
-      motion: true,
-    });
+  // --- the communes' colours, then the streets: never an empty map, never a flash (handover.ts) -----
+  for (const motion of [true, false]) {
+    const way = motion ? "" : ", under reduced motion";
+    const { context, page } = await visit("?mode=clair#10.6/48.892/2.24", "clair", { motion });
     await still(page);
     await page.route(/\/tiles\/streets\.pmtiles/, async (r) => {
       await new Promise((ok) => setTimeout(ok, 700));
       await r.continue().catch(() => null);
     });
-    const go = (zoom) =>
-      page.evaluate(async (z) => {
-        const m = window.__map;
-        const seen = [];
-        const look = () => {
-          const v = m.style.getLayer("communes").paint.get("fill-opacity");
-          seen.push({
-            z: m.getZoom(),
-            colours: v.constantOr ? v.constantOr(-1) : v,
-            streets: m.isSourceLoaded("streets"),
-            legend: document.querySelectorAll("[data-go='map.legend'] .leg .sw").length > 0,
-          });
-        };
-        m.on("render", look);
-        m.easeTo({ zoom: z, duration: 500 });
-        await new Promise((ok) => m.once("idle", ok));
-        m.off("render", look);
-        return {
-          seen,
-          end: seen.at(-1),
-          // MapLibre finds the features of a layer it does not draw at this zoom.
-          drawn: m.getLayer("portions").isHidden(m.getZoom())
-            ? 0
-            : m.queryRenderedFeatures({ layers: ["portions"] }).length,
-        };
-      }, zoom);
+    // Each frame of a zoom: how much of the communes' colours is left, what the legend says.
+    const go = (zoom, how = "easeTo") =>
+      page.evaluate(
+        async ([z, by]) => {
+          const m = window.__map;
+          const seen = [];
+          const look = () => {
+            const v = m.style.getLayer("communes").paint.get("fill-opacity");
+            seen.push({
+              t: performance.now(),
+              z: m.getZoom(),
+              part: v.constantOr ? v.constantOr(-1) : v,
+              streets: m.isSourceLoaded("streets"),
+              legend: document.querySelectorAll("[data-go='map.legend'] .leg .sw").length > 0,
+            });
+          };
+          m.on("render", look);
+          m[by]({ zoom: z, duration: 500 });
+          await new Promise((ok) => m.once("idle", ok));
+          // The tint's own time, then its leaving.
+          await new Promise((ok) => setTimeout(ok, 1700));
+          m.off("render", look);
+          let least = 1;
+          let jump = 0;
+          for (let i = 0; i < seen.length; i++) {
+            if (!seen[i].streets) least = Math.min(least, seen[i].part);
+            for (let j = i + 1; j < seen.length && seen[j].t - seen[i].t <= 100; j++)
+              jump = Math.max(jump, Math.abs(seen[j].part - seen[i].part));
+          }
+          return {
+            // The least colour left while the streets were not there; the most lost in 0.1 s.
+            least,
+            jump: Math.round(jump * 100) / 100,
+            waited: seen.filter((f) => f.z >= 11.5 && !f.streets).length,
+            // The legend says the classes as long as the colours are whole, no longer.
+            said: seen.filter((f) => f.legend !== f.part > 0.99 && f.t - seen[0].t > 600).length,
+            end: seen.at(-1),
+            // MapLibre finds the features of a layer it does not draw at this zoom.
+            drawn: m.getLayer("portions").isHidden(m.getZoom())
+              ? 0
+              : m.queryRenderedFeatures({ layers: ["portions"] }).length,
+          };
+        },
+        [zoom, how],
+      );
     const into = await go(12.6);
-    const waited = into.seen.filter((f) => f.z >= 11.5 && !f.streets);
     check(
-      "zooming in on streets that are late: the communes' colours stay, and the legend's classes, until they are there; then the streets alone",
-      waited.length > 2 &&
-        waited.every((f) => f.colours > 0.99 && f.legend) &&
-        into.end.colours === 0 &&
+      `zooming in on streets that are late${way}: a tint of the communes' colours stays until they are there, then the streets alone; no flash`,
+      into.waited > 2 &&
+        into.least > 0.17 &&
+        into.jump <= 0.55 &&
+        into.end.part === 0 &&
         !into.end.legend &&
         into.drawn > 0,
-      JSON.stringify({
-        waited: waited.length,
-        least: Math.min(...waited.map((f) => f.colours)),
-        end: into.end,
-        drawn: into.drawn,
-      }),
+      JSON.stringify(into),
     );
     const back = await go(11.3);
     check(
-      "back out to z11.3: the colours alone, whole, and the legend's classes",
-      back.end.colours > 0.99 && back.end.legend && back.drawn === 0,
-      JSON.stringify({ end: back.end, drawn: back.drawn }),
+      `back out to z11.3${way}: the colours whole again, and the legend's classes`,
+      back.end.part > 0.99 && back.end.legend && back.drawn === 0,
+      JSON.stringify(back),
+    );
+    const over = await go(15.5, "jumpTo");
+    check(
+      `from the communes straight to the street${way}: never their whole colour over it`,
+      over.end.part <= 0.18 && !over.end.legend && over.jump <= 0.18,
+      JSON.stringify(over),
     );
     await context.close();
   }
@@ -544,22 +579,142 @@ try {
         },
         [zoom, layers],
       );
-    const [near, none, veiled] = await read(7.2, ["near", "near-none", "deps-outside"]);
-    const [outside] = await read(9, ["communes-outside"]);
-    // The CI's extract has no neighbour to see veiled: the veil is there, over all but this one.
-    const veil = await page.evaluate(() =>
-      ["deps-outside", "communes-outside"].map((id) => [
-        window.__map.getLayoutProperty(id, "visibility"),
-        JSON.stringify(window.__map.getFilter(id)),
-      ]),
-    );
+    const [near, none, ground] = await read(7.2, ["near", "near-none", "around"]);
+    const [closer] = await read(9, ["around"]);
+    // The CI's extract has no neighbour to see under it: the ground is there, whole, over all but
+    // this one, and the borders above it.
+    const around = await page.evaluate(() => {
+      const m = window.__map;
+      const order = m.getStyle().layers.map((l) => l.id);
+      return {
+        shown: ["around", "around-line"].map((id) => m.getLayoutProperty(id, "visibility")),
+        filter: JSON.stringify(m.getFilter("around")),
+        opacity: m.getPaintProperty("around", "fill-opacity"),
+        over: ["communes", "communes-none", "near", "deps"].every(
+          (id) => order.indexOf(id) < order.indexOf("around"),
+        ),
+      };
+    });
     check(
-      "a département from far: its communes, its neighbours under the veil and never itself",
+      "a département from far: its communes, its neighbours without their colours and never itself",
       near.length + none.length > 3 &&
-        veiled.every((p) => p.c !== DEP) &&
-        outside.every((p) => p.d !== DEP) &&
-        veil.every(([shown, filter]) => shown === "visible" && filter.includes(`"${DEP}"`)),
-      JSON.stringify([near.length, none.length, veiled.length, outside.length, veil]),
+        [...ground, ...closer].every((p) => p.c !== DEP) &&
+        around.shown.every((v) => v === "visible") &&
+        around.filter.includes(`"${DEP}"`) &&
+        around.opacity === 1 &&
+        around.over,
+      JSON.stringify([near.length, none.length, ground.length, around]),
+    );
+    await context.close();
+  }
+  if (device === "wide") {
+    // The area under the mouse, a long name: the legend's box neither grows nor jumps, the class whole.
+    const { context, page } = await visit("?mode=clair#10/48.8977/2.2377", "clair");
+    await still(page);
+    const said = await page.evaluate(async () => {
+      const m = window.__map;
+      const box = document.querySelector("[data-go='shell.legend']");
+      const before = box.getBoundingClientRect().height;
+      const real = m.queryRenderedFeatures.bind(m);
+      m.queryRenderedFeatures = (...a) =>
+        real(...a).map((f) => {
+          if (f.properties.nm)
+            f.properties.nm = "Saint-Germain-de-Tallevende-la-Lande-Vaumont-sur-l’Arbresle";
+          return f;
+        });
+      const f = real({ layers: ["communes"] })[0];
+      const [x, y] = f.geometry.coordinates
+        .flat(9)
+        .reduce(([a, b, n], v, i) => (i % 2 ? [a, b + v, n] : [a + v, b, n + 1]), [0, 0, 0])
+        .reduce((s, v, i, all) => (i < 2 ? [...s, v / all[2]] : s), []);
+      const p = m.project([x, y]);
+      return { before, x: p.x, y: p.y };
+    });
+    const map = await page.locator("#map").boundingBox();
+    await page.mouse.move(map.x + said.x - 3, map.y + said.y);
+    await page.mouse.move(map.x + said.x, map.y + said.y, { steps: 3 });
+    await page.waitForSelector(hook("map.legend-over"), { timeout: 5000 });
+    const over = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='map.legend-over']");
+      const [name, range] = e.children;
+      return {
+        after: document.querySelector("[data-go='shell.legend']").getBoundingClientRect().height,
+        cut: name.scrollWidth > name.clientWidth,
+        range: range.scrollWidth <= range.clientWidth + 1 && range.textContent,
+        inside:
+          range.getBoundingClientRect().right <=
+          document.querySelector("[data-go='shell.legend']").getBoundingClientRect().right,
+      };
+    });
+    check(
+      "a commune with a long name under the mouse: its name cut, its class whole, the box as tall",
+      Math.abs(over.after - said.before) < 0.5 && over.cut && over.range && over.inside,
+      JSON.stringify([said.before, over]),
+    );
+    await context.close();
+  }
+  {
+    // The mode changed with the map open: the map as it was, whole, until the new one is ready
+    // (light parks and communes stood on the dark ground for half a second).
+    const { context, page } = await visit("?mode=clair#10/48.8977/2.2377", "clair", {
+      motion: true,
+    });
+    await still(page);
+    const seen = await page.evaluate(async () => {
+      const m = window.__map;
+      const mixed = [];
+      let held = 0;
+      const look = () => {
+        const over = document.querySelector(".map-held");
+        if (over) held++;
+        else if (held && !m.areTilesLoaded()) mixed.push(Math.round(performance.now()));
+      };
+      m.on("render", look);
+      const shown = (name) =>
+        [...document.querySelectorAll(`[data-go='${name}']`)].find((e) => e.checkVisibility());
+      if (!shown("shell.mode")) shown("shell.menu").click();
+      await new Promise((ok) => setTimeout(ok, 100));
+      (shown("shell.mode") ?? shown("shell.menu.theme")).click();
+      await new Promise((ok) => setTimeout(ok, 3000));
+      return { held, mixed: mixed.length, left: document.querySelectorAll(".map-held").length };
+    });
+    check(
+      "the mode changed on an open map: the old one held whole until the new one is drawn, then gone",
+      seen.held > 0 && seen.mixed === 0 && seen.left === 0,
+      JSON.stringify(seen),
+    );
+    await context.close();
+  }
+  {
+    // From the whole country to a département: its own z8 tiles alone are asked for on the way (the
+    // z8 tiles of every view the flight crossed came first, 2026-12-22), and « admin »'s are not read
+    // again.
+    const { context, page } = await visit("?mode=clair#6/46.6/2.4", "clair", { motion: true });
+    await still(page);
+    const asked = await page.evaluate(async (dep) => {
+      const m = window.__map;
+      const near = new Set();
+      const again = [];
+      const before = new Set();
+      m.on("sourcedataloading", (e) => {
+        if (!e.tile) return;
+        if (e.sourceId === "admin-near") near.add(e.tile.tileID.key);
+        if (e.sourceId === "admin") before.add(e.tile.uid);
+      });
+      m.on("sourcedata", (e) => {
+        if (!e.tile || e.sourceId !== "admin") return;
+        if (!before.has(e.tile.uid)) again.push(e.tile.tileID.key);
+      });
+      history.pushState({}, "", `?dep=${dep}&mode=clair${location.hash}`);
+      dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+      await new Promise((ok) => m.once("moveend", ok));
+      await new Promise((ok) => m.once("idle", ok));
+      return { near: near.size, again: again.length, zoom: m.getZoom() };
+    }, DEP);
+    check(
+      "from the country to a département: its own tiles alone asked for on the way, none read again",
+      asked.near > 0 && asked.near <= 4 && asked.again === 0 && asked.zoom > 8,
+      JSON.stringify(asked),
     );
     await context.close();
   }
@@ -651,7 +806,10 @@ try {
         .textContent()
         .catch(() => "")) ?? "";
     const drawn = await page.evaluate(() =>
-      window.__map.queryRenderedFeatures({ layers: ["communes-hover"] }).map((f) => f.properties.c),
+      window.__map
+        .queryRenderedFeatures({ layers: ["communes-hover"] })
+        .filter((f) => f.state.over)
+        .map((f) => f.properties.c),
     );
     const after = await high();
     await page.mouse.move(60, 10);
@@ -663,6 +821,54 @@ try {
         before === after &&
         (await page.locator(hook("map.legend-over")).count()) === 0,
       JSON.stringify({ over, drawn: drawn.length, before, after }),
+    );
+    // The mouse across the map, then a click: no tile is read again for the areas crossed (they
+    // held back the open commune's outline and streets, 2026-12-22).
+    await still(page);
+    await page.evaluate(() => {
+      const m = window.__map;
+      window.__crossed = [];
+      window.__read = [];
+      m.on("mousemove", (e) => {
+        const f = m.queryRenderedFeatures(e.point, { layers: ["communes", "communes-none"] })[0];
+        const code = f?.properties.c;
+        if (code && code !== window.__crossed.at(-1)) window.__crossed.push(code);
+      });
+      m.on("sourcedata", (e) => {
+        if (e.tile) window.__read.push(e.sourceId);
+      });
+    });
+    // The extract's four communes, one after the other, eight times.
+    const middles = await page.evaluate(
+      (boxes) =>
+        boxes.map(([w, s, e, n]) => {
+          const q = window.__map.project([(w + e) / 2, (s + n) / 2]);
+          return [q.x, q.y];
+        }),
+      ["92026", "92035", "92050", "92062"].map((c) => bounds[c][2]),
+    );
+    for (let i = 0; i < 32; i++) {
+      await page.mouse.move(...middles[i % 4]);
+      await page.waitForTimeout(40);
+    }
+    const swept = await page.evaluate(() => ({
+      crossed: window.__crossed.length,
+      read: window.__read.length,
+    }));
+    await page.mouse.click(p[0], p[1]);
+    await page
+      .waitForFunction(
+        () =>
+          !window.__map.isMoving() &&
+          window.__map.queryRenderedFeatures({ layers: ["communes-selected"] }).length > 0,
+        null,
+        { timeout: 20000 },
+      )
+      .catch(() => null);
+    check(
+      "thirty communes crossed by the mouse: not one tile read again, and a click opens its commune",
+      swept.crossed >= 30 && swept.read === 0 && /[?&]insee=/.test(page.url()),
+      JSON.stringify({ ...swept, url: page.url().split("?")[1] }),
     );
     await context.close();
   }
@@ -758,35 +964,75 @@ try {
     await context.close();
   }
 
-  // --- a long name in the breadcrumb: one line, cut, « carte » whole ------------------------------
+  // --- long names in the breadcrumb: one line, the middle cut first, as much on each side of « › » --
   {
     const { context, page } = await visit("?mode=clair#12/48.8977/2.2377", "clair");
-    await page.route("**/data/jeu/places/92.json*", async (r) => {
-      const body = await (await r.fetch()).json();
-      body.communes[INSEE].name = "Saint-Germain-de-Tallevende-la-Lande-Vaumont";
-      body.departement.name = "Alpes-de-Haute-Provence";
-      await r.fulfill({ json: body });
-    });
-    await page.goto(`${APP}?insee=${INSEE}&mode=clair`);
-    await page.waitForFunction(() =>
-      /Tallevende/.test(document.querySelector("[data-go='shell.crumbs']")?.textContent ?? ""),
-    );
-    const c = await page.evaluate(() => {
-      const nav = document.querySelector("[data-go='shell.crumbs']");
-      const box = (e) => e.getBoundingClientRect();
-      const [map, dep] = nav.querySelectorAll("a");
-      const close = [...document.querySelectorAll(".go-panel .x")].find((e) => e.checkVisibility());
-      return {
-        height: Math.round(box(nav).height),
-        whole: map.scrollWidth <= map.clientWidth + 1,
-        dep: Math.round(box(dep).width),
-        inside: box(nav).right <= box(close).left,
-      };
-    });
+    const crumbs = async (commune) => {
+      await page.unroute("**/data/jeu/places/92.json*");
+      await page.route("**/data/jeu/places/92.json*", async (r) => {
+        const body = await (await r.fetch()).json();
+        body.communes[INSEE].name = commune;
+        body.departement.name = "Alpes-de-Haute-Provence et Bouches-du-Rhône";
+        await r.fulfill({ json: body });
+      });
+      await page.goto(`${APP}?insee=${INSEE}&mode=clair`);
+      await page.waitForFunction(
+        (name) =>
+          document.querySelector("[data-go='shell.crumbs']")?.textContent?.endsWith(name) &&
+          /Alpes/.test(document.querySelector("[data-go='shell.crumbs']").textContent),
+        commune,
+      );
+      return page.evaluate(() => {
+        const nav = document.querySelector("[data-go='shell.crumbs']");
+        const box = (e) => e.getBoundingClientRect();
+        const cut = (e) => e.firstElementChild.scrollWidth > e.firstElementChild.clientWidth + 1;
+        const [map, dep] = nav.querySelectorAll("a");
+        const close = [...document.querySelectorAll(".go-panel .x")].find((e) =>
+          e.checkVisibility(),
+        );
+        // What is read of a name: its letters, without the blank a cut leaves in its box.
+        const drawn = (e) => {
+          const r = box(e);
+          const letter = box(map.firstElementChild).width / map.textContent.length;
+          return [r.left, r.left + Math.floor(r.width / letter + 0.05) * letter];
+        };
+        const steps = [...nav.children].map((e) =>
+          e.matches("span") ? Object.values({ l: box(e).left, r: box(e).right }) : drawn(e),
+        );
+        const gaps = steps.slice(1).map((s, i) => s[0] - steps[i][1]);
+        const touched = [...nav.querySelectorAll("a")].every((a) => {
+          const r = box(a);
+          const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+          return [-21, 21].every((d) => document.elementFromPoint(x + d, y)?.closest("a") === a);
+        });
+        return {
+          height: Math.round(box(nav).height),
+          whole: !cut(map),
+          middle: cut(dep),
+          last: cut(nav.querySelector("b")),
+          gaps: [Math.min(...gaps), Math.max(...gaps)].map((g) => Math.round(g * 10) / 10),
+          touched,
+          inside: box(nav.lastElementChild).right <= box(close).left,
+        };
+      });
+    };
+    const short = await crumbs("Courbevoie-sur-Seine");
     check(
-      "a long name: the breadcrumb on one line, before the ✕, « carte » whole",
-      c.height <= 45 && c.whole && c.dep >= 44 && c.inside,
-      JSON.stringify(c),
+      "a long département: it is cut, not the place one is in; as much blank on each side of each « › »",
+      short.height <= 45 &&
+        short.whole &&
+        short.middle &&
+        !short.last &&
+        short.gaps[1] - short.gaps[0] <= 1 &&
+        (device === "wide" || short.touched) &&
+        short.inside,
+      JSON.stringify(short),
+    );
+    const long = await crumbs("Saint-Germain-de-Tallevende-la-Lande-Vaumont-et-Isson-sur-Marne");
+    check(
+      "a name too long for the line alone: one line, before the ✕, « carte » whole",
+      long.height <= 45 && long.whole && long.last && long.inside,
+      JSON.stringify(long),
     );
     if (device === "phone") {
       await page.goto(`${APP}?projet&mode=clair`);
