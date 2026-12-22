@@ -292,19 +292,7 @@ try {
       await axe(page, `${mode}: the search`, hook("search"));
       await sizes(page, `${mode}: the search`, hook("search"));
       if (device === "wide") {
-        // Typed at once after the button's click, not a letter lost.
-        await page.keyboard.press("Escape");
-        await page.waitForFunction(() => window.__map?.loaded() && !window.__map.isMoving());
-        await page.waitForTimeout(500);
-        await page.locator(hook("shell.search")).click();
-        await page.keyboard.type("cour", { delay: 40 });
-        const typed = await page.locator(hook("search.input")).inputValue();
-        check(
-          `${mode}: typed at once after the click, whole in the field`,
-          typed === "cour",
-          typed,
-        );
-        await page.waitForSelector(hook("search.row"), { timeout: 30000 });
+        await page.locator(hook("search.input")).focus();
         const sel = () =>
           page.evaluate(() =>
             [...document.querySelectorAll("[data-go='search.row']")].findIndex(
@@ -345,6 +333,41 @@ try {
         );
       }
       check(`${mode}: no page error (search)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+    // Its code is there before its button is pressed: what is typed right after the click is typed
+    // in the field, whole, on a slow network too.
+    if (mode === "clair" && device === "wide") {
+      const { context, page } = await visit(`#14/${AT[1]}/${AT[0]}`, mode, async (page) => {
+        await page.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+        await page.route("**/assets/recherche-*.js", async (r) => {
+          await new Promise((done) => setTimeout(done, 1500));
+          await r.continue();
+        });
+      });
+      await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+      const early = await page
+        .waitForFunction(
+          () =>
+            performance
+              .getEntriesByType("resource")
+              .some((e) => /\/recherche-.*\.js/.test(e.name) && e.responseEnd > 0),
+          null,
+          { timeout: 15000 },
+        )
+        .then(
+          () => true,
+          () => false,
+        );
+      await page.locator(hook("shell.search")).click();
+      await page.waitForTimeout(150);
+      await page.keyboard.type("cour");
+      const typed = await page.locator(hook("search.input")).inputValue();
+      check(
+        `${mode}: typed right after the click, whole in the field`,
+        early && typed === "cour",
+        JSON.stringify({ early, typed }),
+      );
       await context.close();
     }
     // The search's answers late, empty, then out of reach: nothing on the screen answers a text
