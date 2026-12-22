@@ -85,7 +85,10 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   beside it say the same. The commune's bounds come from the site's index of areas, the cameras'
   positions from the map's loaded tiles.
 - « Mon bilan »: this month's rank (« <n>e », « 1er »; « — » when not ranked) « en <mois> »,
-  this month's points, the cameras, the communes; the tier: its name, the counted points, « +N
+  the points in all (the tier's own figure), the cameras, the communes, a number of five signs or
+  more drawn smaller to hold in its column (`go/numbers.ts`: French, the thousands' space one the
+  display font holds); what the older queue still holds, « n changements attendent la
+  relecture de l'équipe » (the dashboard's `reviewing`: they earn nothing until then); the tier: its name, the counted points, « +N
   en attente », a bar from this tier's threshold to the next one's (the share done plain, the
   pending share hatched after it), « à <seuil> : <le droit suivant> → » (the top tier: « le
   palier le plus haut : tous les droits »). The whole tier is a link to « mes droits ».
@@ -139,7 +142,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   pseudonym and cameras.
 - A public profile (`src/go/profil/`, route `profil`, `?profil=<pseudonyme>`, page host; hooks
   `data-go="profil.*"`): GET /api/profile; the account page's layout and rules (compte.css):
-  « profil public · depuis <mois> », the pseudonym drawn big, its rank and points this month,
+  « profil public · depuis <mois> », the pseudonym drawn big, its rank this month, its points in all,
   cameras, towns; « ses badges » (earned only); « ses villes » (each town's coat of arms,
   go/data.ts `blason`, in its frame, the empty shield without one; its count; a link to its
   commune); « ses caméras » (the account's inventory and filter). A private, unknown or closed

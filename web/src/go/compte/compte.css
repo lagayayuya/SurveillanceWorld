@@ -211,6 +211,16 @@
   font: 400 40px / 38px var(--font-display);
   color: var(--text);
 }
+/* Five signs and more (« 2 210 », numbers.ts figureClass): smaller, in the figure's own cell. */
+:where(.go) .go-compte .s9 dd.w5 {
+  font-size: 27px;
+}
+:where(.go) .go-compte .s9 dd.w6 {
+  font-size: 22px;
+}
+:where(.go) .go-compte .s9 dd.w7 {
+  font-size: 19px;
+}
 :where(.go) .go-compte .s9 dd sup {
   font-size: 0.5em;
   vertical-align: top;
@@ -232,6 +242,14 @@
 :where(.go) .go-compte a.lv9:hover {
   background: var(--hover-soft);
   text-decoration: none !important;
+}
+:where(.go) .go-compte .rv9 {
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 :where(.go) .go-compte .lv9 .h {
   display: flex;

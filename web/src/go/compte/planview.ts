@@ -231,8 +231,9 @@ export function mountPlan(host: HTMLElement, ctx: Ctx, afterRender: (root: Eleme
     const p = v.here();
     if (!p) return;
     const known = v.state.geo.get(p.code);
-    let bounds = known?.bounds ?? null;
-    if (!bounds && index) bounds = boundsOf(index, p.code);
+    // The commune's own bounds as soon as the index is in, whatever stood for them before: kept,
+    // the box around the cameras set the scale, and the commune's outline left the column.
+    let bounds = (index && boundsOf(index, p.code)) ?? known?.bounds ?? null;
     if (!bounds) {
       const pts = p.items.map((c) => v.state.at.get(c.id)).filter((x) => x !== undefined);
       bounds = boundsAround(pts as [number, number][]);

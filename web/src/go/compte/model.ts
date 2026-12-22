@@ -44,6 +44,8 @@ export type Dashboard = {
   pseudonym: string;
   since: string | null;
   points: { total: number; month: number; legacy: number; pending: number };
+  /** The changes of the old queue the team has yet to read. */
+  reviewing?: number;
   rank: { month: number | null; all: number | null; period: string; listed: boolean };
   tier: Tier;
   cameras: number;
@@ -76,7 +78,7 @@ export const day = (iso: string | null): string => {
     timeZone: "UTC",
   }).format(d);
 };
-export const n = (x: number): string => new Intl.NumberFormat("fr-FR").format(x);
+export { int as n } from "../numbers.ts";
 
 /** The tier's bar: the share of the way from this tier to the next one done, and the
  * pending points' share after it (hatched), both in % of the way; the top tier full. */

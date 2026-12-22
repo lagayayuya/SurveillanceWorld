@@ -14,12 +14,13 @@
 <sc-if value="{{notice}}"><p class="nt{{notice.cls}}" role="{{notice.role}}" data-go="compte.notice">{{notice.text}}</p></sc-if>
 <section class="cd sg9" aria-label="{{t.summary}}" data-go="compte.summary">
 <dl class="s9">
-<div><dd>{{d.rank}}<sc-if value="{{d.rankSup}}"><sup>{{d.rankSup}}</sup></sc-if></dd><dt>{{d.month}}</dt></div>
-<div><dd>{{d.points}}</dd><dt>{{t.points}}</dt></div>
-<div><dd class="g">{{d.cameras}}</dd><dt>{{t.cameras}}</dt></div>
+<div><dd class="{{d.cls.rank}}">{{d.rank}}<sc-if value="{{d.rankSup}}"><sup>{{d.rankSup}}</sup></sc-if></dd><dt>{{d.month}}</dt></div>
+<div><dd class="{{d.cls.points}}">{{d.points}}</dd><dt>{{t.points}}</dt></div>
+<div><dd class="g{{d.cls.cameras}}">{{d.cameras}}</dd><dt>{{t.cameras}}</dt></div>
 <div><dd>{{d.communes}}</dd><dt>{{t.communes}}</dt></div>
 </dl>
 <a class="lv9" href="{{hrefDroits}}" onclick="{{toDroits}}" data-go="compte.tier"><dc-include src="tier"></dc-include><span class="n">{{d.tier.at}}<b>{{d.tier.nextLink}}</b></span><span class="sr">{{t.seeDroits}}</span></a>
+<sc-if value="{{d.reviewing}}"><p class="rv9" data-go="compte.reviewing">{{d.reviewing}}</p></sc-if>
 </section>
 <section class="cd" data-go="compte.badges">
 <h2>{{t.badges}} <span class="ct2">{{d.badgesCount}}</span></h2>

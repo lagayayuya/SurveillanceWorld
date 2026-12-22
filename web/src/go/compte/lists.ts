@@ -5,6 +5,7 @@
 import { metresBetween } from "../../tracker.ts";
 import { knownFromTile, lineStates, surveyedCount } from "../game/points.ts";
 import { RULES } from "../game/rules.ts";
+import { dec } from "../numbers.ts";
 
 /** The rarity steps, lowest first (rules/game.yaml `rarity.steps`): an inventory's row
  * lights one bar per step reached (common one, unique five). */
@@ -73,8 +74,7 @@ export function todoNear(
 
 /** A distance as the boards write it: « 120 m » (to 10 m), « 1,2 km » from a kilometre. */
 export function distance(m: number): string {
-  if (m >= 1000)
-    return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(m / 1000)} km`;
+  if (m >= 1000) return `${dec(m / 1000)} km`;
   return `${Math.max(10, Math.round(m / 10) * 10)} m`;
 }
 

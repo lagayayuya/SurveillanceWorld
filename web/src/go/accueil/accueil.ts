@@ -14,6 +14,7 @@ import { isPhone, PHONE_QUERY } from "../../layout.ts";
 import { mode, onTheme } from "../../theme.ts";
 import { tables } from "../data.ts";
 import { mount as dcMount, type Handler, View } from "../dc.ts";
+import { int } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import "./accueil.css";
@@ -23,9 +24,7 @@ import { remember } from "./visit.ts";
 
 /** The welcome's figure: the cameras of the build, « non lu » when unknown. */
 export function cameraCount(n: number | null | undefined): string {
-  return typeof n === "number" && Number.isFinite(n)
-    ? new Intl.NumberFormat("fr-FR").format(n)
-    : t("go.accueil.unread");
+  return typeof n === "number" && Number.isFinite(n) ? int(n) : t("go.accueil.unread");
 }
 
 type Props = { ctx: Ctx };

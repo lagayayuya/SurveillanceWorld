@@ -18,6 +18,7 @@ import { takeNotice } from "../connexion/land.ts";
 import type { Notice } from "../connexion/landing.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
+import { figureClass } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./compte.html?raw";
@@ -357,7 +358,15 @@ class Compte extends View<Props, State> {
       rank: rank === null ? "—" : n(rank),
       rankSup: rank === null ? "" : rank === 1 ? t("go.compte.first") : t("go.compte.nth"),
       month: t("go.compte.month", { month: month(d.rank.period, "short") }),
-      points: n(d.points.month),
+      reviewing: d.reviewing ? t("go.compte.reviewing", { n: d.reviewing }) : null,
+      // The total, as the tier below and the figures beside it: this month's, unnamed, read as
+      // another account's; the rank alone is a month's, and says which.
+      points: n(d.points.total),
+      cls: {
+        rank: figureClass(`${rank === null ? "" : n(rank)}e`),
+        points: figureClass(n(d.points.total)),
+        cameras: figureClass(n(d.cameras)),
+      },
       cameras: n(d.cameras),
       communes: n(d.communes.length),
       tier: {

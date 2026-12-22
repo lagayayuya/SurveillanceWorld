@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
+import { int as n } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import medalParts from "./medal.html?raw";
@@ -19,8 +20,6 @@ type Family = { level: number; count: number; next: number | null };
 type Answer = { pseudonym: string; badges: { families: Record<string, Family> } };
 type State = { d: Answer | null; waiting: boolean; error: string | null };
 type Props = { ctx: Ctx };
-
-const n = (x: number): string => new Intl.NumberFormat("fr-FR").format(x);
 
 /** A family's row: each level's medal (its own when reached, else the dashed outline), the
  * level reached marked `cur`; the progress to the next level, or the count alone at the top. */

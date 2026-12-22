@@ -11,9 +11,9 @@
 </div>
 <section class="cd sg9" aria-label="{{t.summary}}" data-go="profil.summary">
 <dl class="s9">
-<div><dd>{{d.rank}}<sc-if value="{{d.rankSup}}"><sup>{{d.rankSup}}</sup></sc-if></dd><dt>{{d.month}}</dt></div>
-<div><dd>{{d.points}}</dd><dt>{{t.points}}</dt></div>
-<div><dd class="g">{{d.cameras}}</dd><dt>{{t.cameras}}</dt></div>
+<div><dd class="{{d.cls.rank}}">{{d.rank}}<sc-if value="{{d.rankSup}}"><sup>{{d.rankSup}}</sup></sc-if></dd><dt>{{d.month}}</dt></div>
+<div><dd class="{{d.cls.points}}">{{d.points}}</dd><dt>{{t.points}}</dt></div>
+<div><dd class="g{{d.cls.cameras}}">{{d.cameras}}</dd><dt>{{t.cameras}}</dt></div>
 <div><dd>{{d.towns}}</dd><dt>{{t.towns}}</dt></div>
 </dl>
 </section>

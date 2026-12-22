@@ -12,6 +12,7 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
+import { figureClass, int } from "../src/go/numbers.ts";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions } from "./ui.mjs";
 
@@ -442,11 +443,30 @@ try {
         top: document.querySelectorAll("[data-go='compte.badge'] .md.t3 .msp").length,
       };
     });
+    // Any number of points holds in its column (« 2 210 » stood over its neighbour).
+    const over = await page.evaluate(
+      (figures) => {
+        const dd = document.querySelectorAll("[data-go='compte.page'] .s9 dd")[1];
+        const was = [dd.className, dd.textContent];
+        const wide = figures.filter(([text, cls]) => {
+          dd.className = cls;
+          dd.textContent = text;
+          const r = document.createRange();
+          r.selectNodeContents(dd);
+          const cell = dd.parentElement.getBoundingClientRect();
+          return r.getBoundingClientRect().right > cell.right + 0.5;
+        });
+        [dd.className, dd.textContent] = was;
+        return wide.map(([text]) => text);
+      },
+      [999, 2210, 12345, 123456].map((n) => [int(n), figureClass(int(n))]),
+    );
+    check("a figure of three to six digits holds in its column", !over.length, over.join(", "));
     check("?compte signed in: the shell's page", d.inPage && (await current(page)) === "compte");
     check("its title (for a reader)", d.h1 === "rev, mon tableau de bord", d.h1);
     check(
-      "the figures: rank this month, points this month, cameras, communes",
-      JSON.stringify(d.figures) === JSON.stringify(["3e", "90", "9", "3"]) &&
+      "the figures: rank this month, points in all (the tier's), cameras, communes",
+      JSON.stringify(d.figures) === JSON.stringify(["3e", "160", "9", "3"]) &&
         d.month === "en sept.",
       `${JSON.stringify(d.figures)} ${d.month}`,
     );
@@ -889,7 +909,11 @@ try {
         await settle(page, 400);
       }
       const free = await page.evaluate(() => {
-        const pins = [...document.querySelectorAll("[data-go='compte.plan-pin']")];
+        // The commune whole, its cameras of one street stand over one another: the top one, a
+        // camera of mine or one to see nearby, is the one a pointer reaches.
+        const pins = [
+          ...document.querySelectorAll("[data-go='compte.plan-pin'], [data-go='compte.plan-todo']"),
+        ];
         return pins.findIndex((p) => {
           const b = p.getBoundingClientRect();
           const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
@@ -897,7 +921,11 @@ try {
         });
       });
       check("the plan stopped, a pin stands free of the others", free >= 0, String(free));
-      await press(page.locator(hook("compte.plan-pin")).nth(Math.max(free, 0)));
+      await press(
+        page
+          .locator(`${hook("compte.plan-pin")}, ${hook("compte.plan-todo")}`)
+          .nth(Math.max(free, 0)),
+      );
     }
     await settle(page, 600);
     check(
@@ -1140,7 +1168,7 @@ try {
     check(
       "?profil=: its figures, the badges earned only, its towns with their counts, its cameras",
       p.title === "ana" &&
-        JSON.stringify(p.figures) === JSON.stringify(["3e", "90", "6", "1"]) &&
+        JSON.stringify(p.figures) === JSON.stringify(["3e", "160", "6", "1"]) &&
         p.badges.length === 2 &&
         JSON.stringify(p.towns) === JSON.stringify(["Courbevoie6 caméras"]) &&
         p.cams === 6,

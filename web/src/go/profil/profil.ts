@@ -13,6 +13,7 @@ import { fillShapes, inventoryVals } from "../compte/compte.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
+import { figureClass } from "../numbers.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -163,7 +164,14 @@ class Profil extends View<Props, State> {
       rank: rank === null ? "—" : n(rank),
       rankSup: rank === null ? "" : rank === 1 ? t("go.compte.first") : t("go.compte.nth"),
       month: t("go.compte.month", { month: month(d.rank?.period ?? null, "short") || "—" }),
-      points: n(d.points.month),
+      // The total, as the tier below and the figures beside it: this month's, unnamed, read as
+      // another account's; the rank alone is a month's, and says which.
+      points: n(d.points.total),
+      cls: {
+        rank: figureClass(`${rank === null ? "" : n(rank)}e`),
+        points: figureClass(n(d.points.total)),
+        cameras: figureClass(n(d.cameras)),
+      },
       cameras: n(d.cameras),
       towns: n(d.towns.length),
       badges: badges.length ? badges : null,

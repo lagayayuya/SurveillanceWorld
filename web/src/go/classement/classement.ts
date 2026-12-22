@@ -8,6 +8,7 @@ import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
 import { place } from "../data.ts";
 import { type Handler, mount as mountView, View } from "../dc.ts";
+import { int as n } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./classement.html?raw";
@@ -26,8 +27,6 @@ type State = {
   areas: { code: string; name: string | null }[];
 };
 type Props = { ctx: Ctx };
-
-const n = (x: number): string => new Intl.NumberFormat("fr-FR").format(x);
 
 class Classement extends View<Props, State> {
   constructor(props: Props) {
