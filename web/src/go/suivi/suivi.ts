@@ -473,6 +473,16 @@ class Suivi extends View<SuiviProps, S> {
       accounts: sum?.accounts.active,
     };
     const waiting = t(s.failed.summary ? "go.suivi.unknown" : "go.suivi.loading");
+    const read = {
+      watch: s.watch,
+      journal: s.journal,
+      accounts: s.accounts,
+      settings: s.settings,
+      registre: true,
+    }[s.tab];
+    // a list that never came draws no empty card: the line under the tabs says why
+    const lost = read === null && !!(s.failed[s.tab] ?? s.failed.summary);
+    const shown = (tab: W.Tab) => s.tab === tab && !lost;
     return {
       rootCls: s.said ? "said" : "",
       key: (e: { key: string }) => {
@@ -533,21 +543,12 @@ class Suivi extends View<SuiviProps, S> {
       }),
       said: s.said,
       sayCls: s.sayErr ? "err" : "",
-      state: this.reading(
-        s.tab,
-        {
-          watch: s.watch,
-          journal: s.journal,
-          accounts: s.accounts,
-          settings: s.settings,
-          registre: true,
-        }[s.tab],
-      ),
+      state: this.reading(s.tab, read),
       show: {
-        watch: s.tab === "watch",
-        journal: s.tab === "journal",
-        accounts: s.tab === "accounts",
-        settings: s.tab === "settings",
+        watch: shown("watch"),
+        journal: shown("journal"),
+        accounts: shown("accounts"),
+        settings: shown("settings"),
         registre: s.tab === "registre",
       },
       m: s.digestShown && s.digest ? this.digestVals(s.digest) : null,

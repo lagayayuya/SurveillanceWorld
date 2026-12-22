@@ -267,7 +267,7 @@ administrator's session; a contributor signed in on the map is told so.
   in the catalogue's words, is said in the status line under the tabs, which follows the
   reader; the gestures the API guards ask the password again (403 `reauth`: the dialog, then
   the gesture once more). A list that does not come says so with « réessayer »: nothing is
-  counted that was not read.
+  counted that was not read, and no empty card is drawn.
 - What left the page with the old /revue: statistics, withdrawals (hidden cameras), the CSV
   export and the camera view; their API routes stay. The old queue's waiting sends are
   « ancienne file » rows (accepter, refuser).

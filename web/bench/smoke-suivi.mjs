@@ -274,11 +274,11 @@ try {
     await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
     await page.goto(`${h.APP}revue`);
     await page.waitForSelector(hook("suivi.failed"), { timeout: 20000 });
-    const title = await page.$eval(`${hook("suivi.watch")} h2`, (h) => h.textContent?.trim());
+    const card = await page.$(hook("suivi.watch"));
     done(
-      "API down: « à regarder » counts nothing it has not read",
-      !/\d/.test(title ?? "x0"),
-      title,
+      "API down: « à regarder » counts nothing it has not read, and draws no empty card",
+      card === null && (await page.$(hook("suivi.watch.item"))) === null,
+      card && (await card.textContent()),
     );
     await page.unroute("**/api/review/suivi/watch");
     await page.click(hook("suivi.retry"));
