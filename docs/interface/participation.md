@@ -384,11 +384,13 @@ a time of day, nor an author who does not sign.
   spaces), also with « st », « ste », « av », « bd » in full when another word follows, under 2
   characters nothing. Rows: the name starts with q, then a word of it does, then q
   is inside; `match` [start, end) in the original name, null when found by its number.
+  Départements and communes found alike: the very name typed, then by their build's cameras, a
+  city's arrondissements last until the query holds the city's name.
   Départements by number (« 93 », « 2A ») or name {dep, name, cameras, match}. Communes by
-  name, or by postal code from its third digit (`postcode`, else null; La Poste's file,
-  lacarte_jeu.postcodes): every unit and city of
-  the tables {insee, name, dep, dep_name, population, postcode, cameras, parent}, of one name
-  the one with the most cameras first — `cameras` as
+  name, by postal code from its third digit, or by both in either order (« 75009 paris »,
+  « paris 75009 »; the code of another town: the town, without it) (`postcode`, else null; La
+  Poste's file, lacarte_jeu.postcodes): every unit and city of the tables
+  {insee, name, dep, dep_name, population, postcode, cameras, parent} — `cameras` as
   /api/area/cameras counts them, `dep_name` and `population` null (`jeu/places/` is the site's,
   not the API release's; the browser reads them there). Cameras: by their name now (a drawn name, a published rename,
   an add's), {camera, name, kind, street, insee, commune, position}; a renamed camera by
