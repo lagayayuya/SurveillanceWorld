@@ -187,8 +187,11 @@
   color: var(--text);
   text-decoration: none;
 }
-:where(.go) .go-fiche .gl2 > li > a:hover {
-  background: var(--hover);
+/* Under a pointer only: a finger's last tap kept another row tinted like the open one. */
+@media (hover: hover) {
+  :where(.go) .go-fiche .gl2 > li > a:hover {
+    background: var(--hover);
+  }
 }
 :where(.go) .go-fiche .gl2 > li > a:focus-visible {
   outline: 2px solid var(--action);
