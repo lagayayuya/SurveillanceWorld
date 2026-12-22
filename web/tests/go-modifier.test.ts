@@ -212,3 +212,16 @@ test("the map's setters: a move and a direction aimed from it, in the old send's
   assert.equal(new Set(items.map((i) => i.body.batch)).size, 1, "one batch");
   assert.equal(new Set(items.map((i) => i.uuid)).size, 3, "a uuid each");
 });
+
+test("what waits on the device is drawn under the draft, and never sent again", () => {
+  const d = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
+  const move = { lon: 2.351, lat: 48.851, at: [2.351, 48.851] as [number, number], m: 12 };
+  d.waits = { move, shape: "bullet" };
+  assert.deepEqual(d.origin(), [2.351, 48.851], "it stands where the move takes it");
+  assert.equal(d.kindNow(), Q.shape_kinds.bullet);
+  assert.equal(d.count(), 0);
+  assert.deepEqual(d.kept().changes, {});
+  d.set("height", "first");
+  assert.deepEqual(d.drawn(), { move, shape: "bullet", height: "first" });
+  assert.deepEqual(send(d), [piece({ kind: "height", answer: "first" })]);
+});

@@ -171,6 +171,27 @@
   width: 2px;
   height: 2px;
 }
+/* A move that waits on the device, its sheet closed: pressed, it opens. */
+:root[data-ui="go"] .go-carte-over .wt9 {
+  position: absolute;
+  left: -31px;
+  top: -31px;
+  width: 62px;
+  height: 62px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+:root[data-ui="go"] .go-carte-over .wt9 .mk7 {
+  position: static;
+}
+:root[data-ui="go"] .go-carte-over .wt9:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
 /* The camera taken up (G-Modif-position .lf9): it floats over its point on the ground (.pt, the
    point sent) by its stem and its shadow. Around the point the board's halo, from it to where
    the camera stands today the dashed way (.mv9), its length (.mt9), its grey shape (.gh9). */

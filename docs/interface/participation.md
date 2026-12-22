@@ -54,8 +54,12 @@ about the camera it creates naming it by its id.
   its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
   (`move_max_m`) or out of the region. Once a line is answered, the draft stands on the map until it
-  is sent or dropped (`standing.ts`): the camera at its place, in its shape, with its field, the
-  grey shape and the dashed line if it moved.
+  is dropped, or sent and shown by the map (`standing.ts`): the camera at its place, in its shape,
+  with its field, the grey shape and the dashed line if it moved. While a send waits on the device
+  (offline, the day's limit, a session that has ended) « pas envoyée » stands by it, as on its line
+  (`draft.ts` `waits`); found again with the page, brought into view; the sheet closed, a move that
+  waits stays on the map, without its field, and a press opens its sheet (`waiting.ts`, hook
+  `modifier.waiting`).
   What is drawn at a point of the map lives in the map's container (`participate/overlay.ts`).
   The draft (`draft.ts`, pure) keeps, set aside, the answers another shape does not ask, and gives
   them back with their shape. Closed before it is sent, it is kept on the device for the tab's life

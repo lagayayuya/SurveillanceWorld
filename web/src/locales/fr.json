@@ -6550,5 +6550,6 @@
   "go.suivi.journal.team.registre_accept": "{aux} accepté une correction du registre",
   "go.suivi.journal.team.registre_refuse": "{aux} refusé une correction du registre",
   "go.suivi.setting.value": "{name} : {value}",
-  "go.suivi.setting.bounds": "{name} : un nombre de {min} à {max}"
+  "go.suivi.setting.bounds": "{name} : un nombre de {min} à {max}",
+  "go.modifier.map.waiting": "Caméra déplacée, pas envoyée : ouvrir sa fiche"
 }

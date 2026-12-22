@@ -65,14 +65,18 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
   attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
   none for a « toujours là ? »; undo of its uuids, a later correction of
-  the same line among them, then the living layer refreshed). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
+  the same line among them, but for the « toujours là ? » the foot thanks for, which has its own
+  « annuler »; then the living layer refreshed). A send taken back, from here or from « Vos
+  contributions », is said nowhere any more: the foot asks again, the map's box goes
+  (`api.ts onTakenBack`). A refused send is kept in the tab until it is read or taken up again
+  (`participate/refusals.ts`). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
   camera (overlay.ts, absolute in the map's container): the viewfinder locks, two pings, the
   box « « Nom » ajoutée / modifiée », a line per piece with its points (POST answers' `game`,
   read through `Queue.onSent`), the total and « en attente »; « +n » by the account button.
   Once, 7 s, removed after 9 s; nothing moves under reduced motion. The box
   stands beside the camera (under it on a phone), or on the first of its other sides where it is
-  seen whole (`sentbox.ts`). What was sent stays drawn until the map has read it again, and the
-  open camera's reaches and framing go from where it is now.
+  seen whole (`sentbox.ts`). What was sent stays drawn until the map has read it again,
+  however long it waits on the device (participation.md), and the open camera's reaches and framing go from where it is now.
 - **Legend box.** « ce qu'elle peut voir » (the shell's Standard / Prudent): identifie,
   reconnaît, détecte at the chosen estimate, the two street colours, « en prudent : a · b · c m »
   (the other estimate) and « direction non relevée » when the API's direction is empty. A level

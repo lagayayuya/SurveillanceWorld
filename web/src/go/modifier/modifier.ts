@@ -10,7 +10,7 @@
 import { t } from "../../i18n.ts";
 import { isNetworkError } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
-import type { Listed, Operators } from "../../participate/questions.ts";
+import type { Listed, Operators, Questions } from "../../participate/questions.ts";
 import { type Contribution, today } from "../../participate/queue.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { collectSent } from "../fiche/aftersend.ts";
@@ -19,8 +19,9 @@ import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { compassWord, type MapLine, MapMode } from "./carte.ts";
-import { changesOf, Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
+import { type Changes, changesOf, Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
 import { keep, kept } from "./kept.ts";
+import { lessMotion } from "./lifted.ts";
 import lineTemplate from "./ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "./ligne.ts";
 import footTemplate from "./pied.html?raw";
@@ -39,10 +40,9 @@ type Session = {
   inView: (() => void) | null;
   /** The line answered on the map, open. */
   mode: MapMode | null;
-  /** The camera as the draft makes it, on the map until sent or dropped. */
+  /** The camera as the draft makes it, on the map until dropped, or sent and shown by the map. */
   standing: Standing | null;
-  /** What was sent, still drawn until the map has it (send). */
-  sent: (() => void) | null;
+  off: () => void;
   foot: Mounted<FootView> | null;
   footBox: HTMLElement;
   operators: Operators | null;
@@ -89,12 +89,23 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
   };
 }
 
+/** What was sent about the camera and the map does not show yet, as a draft holds it. */
+const waitsOf = (sheet: FicheSheet, from: [number, number]): Changes =>
+  changesOf(sheet.away(), (at) => metresBetween(from, at));
+
+/** A draft with nothing in it. */
+function blank(sheet: FicheSheet, q: Questions): Draft {
+  const d = new Draft(cameraOf(sheet), q);
+  d.waits = waitsOf(sheet, d.cam.lngLat);
+  return d;
+}
+
 function sessionFor(sheet: FicheSheet): Session | null {
   if (session?.sheet === sheet) {
     // Nothing begun: from the camera as it is now (a send may have moved or reshaped it).
     const d = session.draft;
     if (!session.open && !d.count() && !d.kept().dunno.length)
-      session.draft = new Draft(cameraOf(sheet), session.draft.q);
+      session.draft = blank(sheet, session.draft.q);
     return session;
   }
   const q = sheet.ctx.meta.participation.questions;
@@ -102,14 +113,16 @@ function sessionFor(sheet: FicheSheet): Session | null {
   drop();
   const s: Session = {
     sheet,
-    draft: new Draft(cameraOf(sheet), q),
+    draft: blank(sheet, q),
     open: null,
     last: null,
     line: null,
     inView: null,
     mode: null,
     standing: null,
-    sent: null,
+    off: sheet.onAway(() => {
+      if (session === s) follow(s);
+    }),
     foot: null,
     footBox: document.createElement("div"),
     operators: null,
@@ -136,7 +149,7 @@ function drop(): void {
   window.removeEventListener("keydown", onKey, true);
   s.inView?.();
   s.mode?.close();
-  s.sent?.();
+  s.off();
   stand(s, false);
   s.line?.unmount();
   s.foot?.unmount();
@@ -253,56 +266,74 @@ function refresh(s: Session): void {
   }
 }
 
-/** The camera drawn as the draft makes it, or left as the map has it (nothing of it changed; a
- * line answered on the map draws its own). */
+/** The camera drawn as the draft makes it, what was sent before with it, or left as the map has it
+ * (nothing changes it; a line answered on the map draws its own). */
 function stand(s: Session, on: boolean): void {
+  const unsent = Object.keys(s.draft.waits).length > 0 && s.sheet.stuck();
   if (!on) {
     s.standing?.remove();
     s.standing = null;
-  } else if (s.standing) s.standing.show(s.draft);
+  } else if (s.standing) s.standing.show(s.draft, false, unsent);
   else {
     const ctx = s.sheet.ctx;
-    s.standing = new Standing(ctx.map, s.draft, () => ctx.estimate());
+    s.standing = new Standing(ctx.map, s.draft, () => ctx.estimate(), false, unsent);
   }
 }
 
-/** What was just sent stays drawn on the map until the map's own camera is there, its field with
- * it: put back where it was meanwhile, the camera jumped twice. Given up when the send does not
- * leave (offline, refused), or when another line opens. */
-function holdSent(s: Session, uuids: string[]): void {
-  s.sent?.();
-  const drawn = s.standing;
-  s.standing = null;
-  if (!drawn) return;
-  const queue = s.sheet.queue();
-  const start = performance.now();
-  const off = s.sheet.onLanded(() => done());
-  const timer = window.setInterval(() => {
-    const kept = queue?.waiting(s.sheet.id).filter((i) => uuids.includes(i.uuid)) ?? [];
-    if (
-      kept.some((i) => i.tries > 0) ||
-      queue?.refusal(s.sheet.id) ||
-      performance.now() - start > SENT_MS
-    )
-      done();
-  }, 250);
-  const done = () => {
-    off();
-    clearInterval(timer);
-    if (s.sent === done) s.sent = null;
-    drawn.remove();
+/** What the camera drawn takes around its point: its frame, its word under it (px). */
+const DRAWN = { side: 60, over: 40, under: 66 };
+
+/** The camera drawn elsewhere than the map has it — a draft or a move found again with the sheet, a
+ * move just sent — is brought into the part of the map the bar and the sheet leave free, the place
+ * it leaves with it where both have room: the map is framed on its field as it stands today. */
+function bringIn(s: Session): void {
+  const { map, freePadding } = s.sheet.ctx;
+  const look = () => {
+    if (session !== s || !s.standing || s.mode || !s.draft.drawn().move) return;
+    const c = map.getContainer();
+    const pad = freePadding();
+    const room = {
+      x: [pad.left, c.clientWidth - pad.right],
+      y: [pad.top, c.clientHeight - pad.bottom],
+    };
+    const around = (at: [number, number]) => {
+      const p = map.project(at);
+      return {
+        x: [p.x - DRAWN.side, p.x + DRAWN.side],
+        y: [p.y - DRAWN.over, p.y + DRAWN.under],
+      };
+    };
+    const to = around(s.draft.origin());
+    const from = around(s.draft.cam.lngLat);
+    const by = (k: "x" | "y") => {
+      const [a, b] = room[k];
+      const both = [Math.min(to[k][0], from[k][0]), Math.max(to[k][1], from[k][1])];
+      const [p, q] = both[1] - both[0] <= b - a ? both : to[k];
+      return p < a ? p - a : q > b ? Math.min(q - b, p - a) : 0;
+    };
+    const step: [number, number] = [by("x"), by("y")];
+    if (step[0] || step[1]) map.panBy(step, { duration: lessMotion() ? 0 : 300 });
   };
-  s.sent = done;
+  if (map.isMoving() || !map.loaded()) map.once("idle", look);
+  else look();
 }
-/** The API and the living layer have this long to show what was sent. */
-const SENT_MS = 12_000;
+
+/** What was sent has left the device, was taken back or refused, or is on the map now. */
+function follow(s: Session): void {
+  const d = s.draft;
+  const from = d.cam.lngLat;
+  const waits = waitsOf(s.sheet, from);
+  // Where it stands is read again with what the map shows, not before: the API says a move first.
+  if (!Object.keys(waits).length) d.cam = cameraOf(s.sheet);
+  d.waits = waits;
+  refresh(s);
+}
 
 const pencil = (s: Session, info: Info): HTMLElement | null =>
   s.sheet.slot(info)?.parentElement?.querySelector<HTMLElement>("[data-go='fiche.edit']") ?? null;
 
 function openLine(s: Session, info: Info): void {
   closeLine(s, false);
-  s.sent?.();
   const slot = s.sheet.slot(info);
   if (!slot) return;
   s.open = info;
@@ -332,7 +363,6 @@ function openLine(s: Session, info: Info): void {
 /** The position or the direction: the line opened in the sheet, answered on the map. */
 function openOnMap(s: Session, info: MapLine): void {
   closeLine(s, false);
-  s.sent?.();
   const slot = s.sheet.slot(info);
   if (!slot) return;
   s.open = info;
@@ -439,7 +469,7 @@ class FootView extends View<{ session: Session }, object> {
 /** « abandonner »: the draft dropped, nothing asked; the focus back on the last line. */
 function abandon(s: Session): void {
   const last = s.last;
-  s.draft = new Draft(s.draft.cam, s.draft.q);
+  s.draft = blank(s.sheet, s.draft.q);
   closeLine(s, false);
   if (last) pencil(s, last)?.focus();
 }
@@ -466,25 +496,29 @@ async function send(s: Session): Promise<void> {
   );
   s.busy = false;
   if (session !== s) return;
-  holdSent(
-    s,
-    items.map((i) => i.uuid),
-  );
   const last = s.last;
-  s.draft = new Draft(cameraOf(s.sheet), s.draft.q);
+  s.draft = blank(s.sheet, s.draft.q);
   closeLine(s, false);
   if (last) pencil(s, last)?.focus();
+  bringIn(s);
 }
 
 // --- the seam -----------------------------------------------------------------------------
 
-/** The draft kept for this camera, taken up where it was left. Told again when the map's camera
+/** The draft kept for this camera, taken up where it was left; what waits on the device, drawn.
+ * Told again when the map's camera
  * comes after the API's: the draft reads what only the map says of it. */
 function ready(sheet: FicheSheet): void {
-  const s = session?.sheet === sheet || kept(sheet.id, author(sheet)) ? sessionFor(sheet) : null;
+  const at = sheet.at() ?? [0, 0];
+  const some =
+    session?.sheet === sheet ||
+    kept(sheet.id, author(sheet)) !== null ||
+    Object.keys(waitsOf(sheet, at)).length > 0;
+  const s = some ? sessionFor(sheet) : null;
   if (!s) return;
   s.draft.cam = cameraOf(sheet);
   refresh(s);
+  bringIn(s);
 }
 
 /** A refused send's answers, back in the draft: hers to correct, to send again or to drop. */

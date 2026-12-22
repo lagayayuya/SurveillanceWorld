@@ -6,6 +6,7 @@
 // The editor hands the API's answers here (gameOf), through the sheet (FicheSheet.sent).
 import { t } from "../../i18n.ts";
 import { isPhone } from "../../layout.ts";
+import { onTakenBack } from "../../participate/api.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx } from "../views.ts";
@@ -25,6 +26,8 @@ export type Sent = {
   pending: boolean;
   /** What the account gains with this send (the bar's « +110 »); null: not told. */
   account: number | null;
+  /** Its contributions: taken back, nothing of it is said any more (hideSent). */
+  uuids?: string[];
 };
 
 /** POST /api/contributions `game` (pipeline/lacarte/api/game.py sent_answer). */
@@ -38,6 +41,7 @@ export type Game = {
 
 const SHOWN_MS = 9000;
 let shown: (() => void) | null = null;
+let shownFor: string[] | null = null;
 
 function el(tag: string, cls: string, text = ""): HTMLElement {
   const e = document.createElement(tag);
@@ -158,6 +162,7 @@ export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
   };
   const timer = window.setTimeout(done, SHOWN_MS);
   shown = done;
+  shownFor = s.uuids ?? null;
 }
 
 /** What a sheet shows of a send (go/fiche/fiche.ts FicheSheet.sent), the editor's way in. */
@@ -192,11 +197,25 @@ export function collectSent(
   if (added) addedHere.add(camera);
   const games = new Map<string, Game>();
   const start = performance.now();
-  const off = queue.onSent((uuid, _body, answer) => {
-    const g = (answer as { game?: Game } | null)?.game;
-    if (uuids.includes(uuid) && g) games.set(uuid, g);
-  });
+  let back = false;
+  const offs = [
+    queue.onSent((uuid, _body, answer) => {
+      const g = (answer as { game?: Game } | null)?.game;
+      if (uuids.includes(uuid) && g) games.set(uuid, g);
+    }),
+    // One piece refused, or the send undone at once: nothing to play.
+    onTakenBack((gone) => {
+      if (gone.some((u) => uuids.includes(u))) back = true;
+    }),
+  ];
+  const off = () => {
+    for (const f of offs) f();
+  };
   const tick = () => {
+    if (back) {
+      off();
+      return;
+    }
     const sheet = receiver?.();
     const all = games.size === uuids.length;
     if ((all || performance.now() - start > WAIT_MS) && games.size && sheet?.id === camera) {
@@ -211,6 +230,7 @@ export function collectSent(
         pending: list.some((g) => g.pending),
         account: list.reduce((a, g) => a + (g.points ?? 0), 0) || null,
         name: last.camera?.name ?? undefined,
+        uuids,
       });
       return;
     }
@@ -223,7 +243,7 @@ export function collectSent(
   window.setTimeout(tick, 250);
 }
 
-/** Put the after-send away (the sheet closed, another camera). */
-export function hideSent(): void {
-  shown?.();
+/** Sends taken back (`gone`): the after-send that speaks of one of them goes at once. */
+export function hideSent(gone: string[]): void {
+  if (gone.some((u) => shownFor?.includes(u))) shown?.();
 }

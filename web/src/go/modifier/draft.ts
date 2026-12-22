@@ -156,6 +156,9 @@ export class Draft {
   /** `adding`: an add's uuid (its answers are kept, « je ne sais pas » included), or null
    * for « Modifier » on a mapped camera. */
   cam: DraftCamera;
+  /** What was sent before and the map does not show yet (it waits on the device, or is on its
+   * way): the camera is drawn with it, the draft's own answers over it; never sent again. */
+  waits: Changes = {};
   readonly q: Questions;
   readonly adding: string | null;
   constructor(cam: DraftCamera, q: Questions, adding: string | null = null) {
@@ -168,7 +171,18 @@ export class Draft {
 
   kindNow(): string {
     const shape = known(this.changes.shape);
+    return shape ? this.q.shape_kinds[shape] : this.kindBefore();
+  }
+
+  /** What the camera is without the draft (what waits included). */
+  private kindBefore(): string {
+    const shape = known(this.waits.shape);
     return shape ? this.q.shape_kinds[shape] : String(this.cam.props.k ?? "unknown");
+  }
+
+  /** What the map draws the camera with. */
+  drawn(): Changes {
+    return { ...this.waits, ...this.changes };
   }
 
   /** The field can be answered for the kind the send makes. */
@@ -183,7 +197,7 @@ export class Draft {
 
   /** Where the camera is for the send (on_site): where a move takes it, else where it is. */
   origin(): [number, number] {
-    return this.changes.move?.at ?? this.cam.lngLat;
+    return this.drawn().move?.at ?? this.cam.lngLat;
   }
 
   // --- the choices -----------------------------------------------------------------------
@@ -419,7 +433,7 @@ export class Draft {
   /** The lines the new shape offers that the camera's did not (a multi-dome's direction and
    * tilt): the send fills them too. */
   offered(): Info[] {
-    const before = new Set(RULES.offered[String(this.cam.props.k ?? "unknown")] ?? []);
+    const before = new Set(RULES.offered[this.kindBefore()] ?? []);
     const after = RULES.offered[this.kindNow()] ?? [];
     return RULES.infos.filter((i) => after.includes(i) && !before.has(i));
   }

@@ -175,15 +175,25 @@ export const undoSent = (uuid: string) =>
     uuid,
   });
 
+const takenBack = new Set<(uuids: string[]) => void>();
+/** `watch` told of the sends the server has taken back, whoever asked (the camera's sheet, « Vos
+ * contributions », the queue): what still thanks for them stops. The returned function ends it. */
+export function onTakenBack(watch: (uuids: string[]) => void): () => void {
+  takenBack.add(watch);
+  return () => takenBack.delete(watch);
+}
+
 /** One's own send taken back: withdrawn while it pends, undone when it was published on
  * receipt (no review before; the withdrawal then answers 409). */
 export async function takeBack(uuid: string): Promise<void> {
+  let gone: string[] | undefined;
   try {
-    await withdrawSent(uuid);
+    gone = (await withdrawSent(uuid))?.withdrawn;
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 409)) throw e;
-    await undoSent(uuid);
+    gone = (await undoSent(uuid))?.undone;
   }
+  for (const w of takenBack) w([uuid, ...(gone ?? [])]);
 }
 
 export const inView = (bbox: [number, number, number, number]) =>

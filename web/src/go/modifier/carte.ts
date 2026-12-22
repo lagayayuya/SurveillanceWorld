@@ -36,6 +36,7 @@ import type { Draft } from "./draft.ts";
 import { type Problem, SAME_M, takeField } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
 import { keepInView } from "./ligne.ts";
+import { drawsIt } from "./waiting.ts";
 import "./carte.css";
 import template from "./carte.html?raw";
 
@@ -183,6 +184,7 @@ export class MapMode {
     if (this.centred) host.half();
     this.saved = map.getPadding();
     const { adding, cam } = host.draft;
+    this.undo.push(drawsIt(cam.id));
     this.undo.push(dimAround(map, adding ? null : numericId(cam.id)));
     this.undo.push(flatten(map));
     const taken = takeField(map, {

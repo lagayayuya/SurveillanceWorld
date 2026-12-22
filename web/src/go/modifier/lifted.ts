@@ -22,6 +22,8 @@ const HALO = 47;
 /** Shorter than this between the circle and the ground point, the length has no room on the
  * line: it stands beside the ground point, away from the ghost. */
 const TAG_ON_LINE = 64;
+/** Its frame's half and a little more (px). */
+const UNSENT = 36;
 
 export function svgEl<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -39,7 +41,7 @@ export function el(tag: string, cls: string, go?: string): HTMLElement {
   return e;
 }
 
-const kindOf = (kind: string): Kind =>
+export const kindOf = (kind: string): Kind =>
   (KINDS as readonly string[]).includes(kind) ? (kind as Kind) : "unknown";
 
 const corners = (): HTMLElement[] => ["tl", "tr", "bl", "br"].map((c) => el("i", `c ${c}`));
@@ -115,6 +117,28 @@ export class Trail {
           ? [p.x - 16, p.y + 4, "translate(-100%, -50%)"]
           : [p.x + 16, p.y + 4, "translate(0, -50%)"];
     this.tag.style.transform = `translate(${x}px, ${y}px) ${then}`;
+  }
+}
+
+/** « pas envoyée », by the camera put down where a send that has not left moves it (the sheet's
+ * word on its line): under it, over it when it came from below. */
+export class Unsent {
+  readonly tag = el("span", "mt9", "modifier.unsent");
+
+  constructor(
+    private map: MlMap,
+    over: HTMLElement,
+    private from: [number, number],
+  ) {
+    this.tag.textContent = t("go.fiche.waiting.kept");
+    over.append(this.tag);
+  }
+
+  draw(at: [number, number]): void {
+    const p = this.map.project(at);
+    const o = this.map.project(this.from);
+    const over = o.y - p.y > Math.abs(o.x - p.x);
+    this.tag.style.transform = `translate(${p.x}px, ${p.y + (over ? -UNSENT : UNSENT)}px) translate(-50%, ${over ? "-100%" : "0"})`;
   }
 }
 

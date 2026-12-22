@@ -207,7 +207,7 @@ export class DraftField {
    * being chosen), its answers (`direction`: the one being aimed). */
   private body(at?: [number, number], direction?: number) {
     const d = this.of.draft();
-    const c = d.changes;
+    const c = d.drawn();
     const where = at ?? (c.move ? ([c.move.lon, c.move.lat] as [number, number]) : null);
     const answers = {
       shape: known(c.shape),

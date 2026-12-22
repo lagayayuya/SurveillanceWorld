@@ -95,6 +95,7 @@ export class Participation {
     }
     let waiting = 0;
     let asked = false;
+    let drawing = false;
     this.queue = new Queue(
       (q) => {
         // A send answered 401 while the page thought it signed in: the session expired;
@@ -106,6 +107,12 @@ export class Participation {
         if (!q.needsLogin) asked = false;
         this.renderCounter();
         this.mine?.changed();
+        if (!drawing && q.items.some((i) => i.body.kind === "move")) {
+          drawing = true;
+          void import("../go/modifier/waiting.ts").then((m) =>
+            m.keepWaiting(map, q, meta.participation.questions?.shape_kinds ?? {}, hooks.open),
+          );
+        }
         // Something left the phone: the API now holds it, with the others' contributions.
         if (q.items.length < waiting) {
           void this.proposals?.refresh();

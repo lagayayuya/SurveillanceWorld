@@ -12,7 +12,7 @@ import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
-import { ApiError, takeBack } from "../../participate/api.ts";
+import { ApiError, onTakenBack, takeBack } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Item, type Queue, today } from "../../participate/queue.ts";
 import { placeSteps } from "../crumbs.ts";
@@ -27,7 +27,7 @@ import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
-import { type SentInput, setSentReceiver, showSent, wasAddedHere } from "./aftersend.ts";
+import { hideSent, type SentInput, setSentReceiver, showSent, wasAddedHere } from "./aftersend.ts";
 import "./fiche.css";
 import template from "./fiche.html?raw";
 import footTemplate from "./foot.html?raw";
@@ -105,9 +105,13 @@ export type FicheSheet = {
   at(): [number, number] | null;
   /** Ask the API again and redraw (after a send, an undo). */
   reload(): Promise<void>;
-  /** Told each time answers about this camera have left the device, once the sheet and the map
-   * show them; the returned function stops it. */
-  onLanded(f: () => void): () => void;
+  /** What was sent about the camera and the map does not show yet: still on the device, or on its
+   * way. */
+  away(): Contribution[];
+  /** It waits there (offline, the day's limit, no session), as its lines say. */
+  stuck(): boolean;
+  /** Told when either changes; the returned function stops it. */
+  onAway(f: () => void): () => void;
   /** After a send: the map's animation and the points (G-Ajoutee), from the API's answers. */
   sent(s: SentInput): void;
 };
@@ -217,20 +221,38 @@ class FicheView extends View<Props, State> {
    * never the values they replace. */
   private going = new Map<string, Contribution>();
   private left = new Set<string>();
+  /** The same for the map, which shows them after the sheet has read them (`landed`). */
+  readonly away = new Map<string, Contribution>();
+  private flying = new Set<string>();
 
   /** The queue changed: what waits for this camera, what left it. */
   followQueue(queue: Queue): void {
     const items = queue.waiting(this.props.id);
-    for (const i of items) this.going.set(i.uuid, i.body);
     const held = new Set(items.map((i) => i.uuid));
+    for (const i of items) {
+      this.going.set(i.uuid, i.body);
+      this.away.set(i.uuid, i.body);
+    }
     for (const uuid of this.going.keys())
       if (!held.has(uuid) && !this.left.has(uuid)) this.going.delete(uuid);
+    for (const uuid of this.away.keys())
+      if (!held.has(uuid) && !this.flying.has(uuid)) this.away.delete(uuid);
+  }
+
+  /** The map has been asked again after the sheet: it shows what the sheet has read. */
+  landed(): void {
+    for (const uuid of this.flying) {
+      if (this.left.has(uuid)) continue;
+      this.flying.delete(uuid);
+      this.away.delete(uuid);
+    }
   }
 
   /** The API took one: shown until the sheet has read its answer. */
   sentOne(uuid: string): boolean {
     if (!this.going.has(uuid)) return false;
     this.left.add(uuid);
+    this.flying.add(uuid);
     return true;
   }
 
@@ -460,6 +482,8 @@ class FicheView extends View<Props, State> {
     }
     const pending = this.state.answer?.pending_points;
     if (!pending?.uuids.length) return null;
+    // « toujours là ? » just answered has its own « annuler » in the foot: not this one's.
+    const mine = pending.uuids.filter((u) => u !== this.thanked());
     // « modifier » opens the first line she answered that still opens (a « toujours là ? » has
     // none: nothing to modify).
     const q = this.props.ctx.meta.participation?.questions;
@@ -478,16 +502,22 @@ class FicheView extends View<Props, State> {
         ...(first
           ? [act("go.fiche.pending.modify", "pending-modify", () => this.modify(first))]
           : []),
-        ...(pending.undo
-          ? [act("go.fiche.pending.undo", "pending-undo", () => void this.undo(pending.uuids))]
+        ...(pending.undo && mine.length
+          ? [act("go.fiche.pending.undo", "pending-undo", () => void this.undo(mine))]
           : []),
       ],
     };
   }
 
-  /** « annuler » of what waits on the device: taken out unsent. */
+  /** The « toujours là ? » the foot thanks for (mount), or null. */
+  thanked: () => string | null = () => null;
+
+  /** « annuler » of what waits on the device: the lines taken out unsent (« toujours là ? » is the
+   * foot's to take back). */
   async takeOut(queue: Queue): Promise<void> {
-    for (const i of queue.waiting(this.props.id).filter((i) => i.body.kind !== "add"))
+    for (const i of queue
+      .waiting(this.props.id)
+      .filter((i) => !["add", "verify"].includes(i.body.kind)))
       await queue.remove(i.uuid);
   }
 
@@ -824,6 +854,12 @@ class FootView extends View<FootProps, FootState> {
     this.setState({ took: { uuid, answer } });
   }
 
+  /** Taken back, from here or elsewhere: no thanks for it any more. */
+  forget(uuids: string[]): void {
+    const { took } = this.state;
+    if (took && uuids.includes(took.uuid)) this.setState({ took: null, stuck: false });
+  }
+
   async cancel(): Promise<void> {
     const v = this.props.sheet;
     const uuid = this.waits()?.uuid ?? this.state.took?.uuid;
@@ -967,6 +1003,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const foot = ctx.host.foot;
   const footBox = document.createElement("div");
   const fm = mountDc(footBox, FootView, { sheet: view }, footTemplate);
+  view.thanked = () => (footEl ? null : (fm.view.state.took?.uuid ?? null));
   let footEl: HTMLElement | null = null;
   // While the camera is modified the map keeps its other buttons (fiche.css: « + ajouter »).
   offs.push(() => document.body.classList.remove("go-editing"));
@@ -1018,7 +1055,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   );
 
   const leaving: (() => void)[] = [];
-  const landed = new Set<() => void>();
+  const away = new Set<() => void>();
   const sheet: FicheSheet = {
     id,
     ctx,
@@ -1031,9 +1068,11 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       return { states, points: view.points(facts) };
     },
     setLooks: (looks) => view.setState({ looks }),
-    onLanded: (f) => {
-      landed.add(f);
-      return () => landed.delete(f);
+    away: () => [...view.away.values()],
+    stuck: () => view.stuck() !== "",
+    onAway: (f) => {
+      away.add(f);
+      return () => away.delete(f);
     },
     onLeave: (f) => {
       leaving.push(f);
@@ -1113,6 +1152,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
           host.querySelector(".gpd:not([hidden])")?.scrollIntoView({ block: "nearest" }),
         );
       told = said;
+      for (const f of away) f();
     };
     offs.push(
       queue.onItems(follow),
@@ -1133,7 +1173,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
             .reload()
             .then(() => ctx.live?.refresh())
             .finally(() => {
-              for (const f of landed) f();
+              view.landed();
+              for (const f of away) f();
             });
         }, 200);
       }),
@@ -1143,6 +1184,14 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       window.addEventListener(event, follow);
       offs.push(() => window.removeEventListener(event, follow));
     }
+    offs.push(
+      onTakenBack((uuids) => {
+        fm.view.forget(uuids);
+        hideSent(uuids);
+        // From « Vos contributions »: the sheet reads the camera again, as after its own.
+        if (!view.state.undoing) void sheet.reload();
+      }),
+    );
     follow();
   };
   hear();

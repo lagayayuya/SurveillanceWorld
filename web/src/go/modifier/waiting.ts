@@ -1,0 +1,134 @@
+// The moves that wait on the device (offline, the day's limit, a session that has ended), their
+// sheet closed: the map keeps showing them where they go, as the sheet says it — the camera put
+// down on its new place, « pas envoyée » by it, its grey shape and the dashed way left where it
+// stands. A press opens its sheet. While the sheet is open the draft's own drawing does it, its
+// field with it (standing.ts, carte.ts: `drawsIt`).
+import type { Map as MlMap } from "maplibre-gl";
+import { t } from "../../i18n.ts";
+import { DETAIL_MIN } from "../../layers.ts";
+import { overMap, placeOnMap } from "../../participate/overlay.ts";
+import type { Item, Queue } from "../../participate/queue.ts";
+import { numericId } from "../live.ts";
+import { cameraPlace } from "../livelayers.ts";
+import { stickerSvg } from "../stickers.ts";
+import { el, kindOf, Trail, Unsent } from "./lifted.ts";
+import "./carte.css";
+
+/** The cameras drawn by an open sheet, and who is told when that changes. */
+const held = new Map<string, number>();
+let told = () => {};
+
+/** `camera` is drawn by the caller, until the returned function is called. */
+export function drawsIt(camera: string): () => void {
+  const add = (n: number) => {
+    held.set(camera, (held.get(camera) ?? 0) + n);
+    if (!held.get(camera)) held.delete(camera);
+    // Once whoever takes over has said so.
+    queueMicrotask(told);
+  };
+  add(1);
+  return () => add(-1);
+}
+
+/** As its grey shape (lifted.ts Trail). */
+const SIZE = 40;
+
+class Waiting {
+  private over = el("div", "go go-carte-over");
+  private spot = el("div", "ps9");
+  private trail: Trail;
+  private unsent: Unsent;
+
+  constructor(
+    private map: MlMap,
+    from: [number, number],
+    readonly at: [number, number],
+    kind: string,
+    open: () => void,
+  ) {
+    this.trail = new Trail(map, this.over, from, kind, false);
+    const mark = document.createElement("button");
+    mark.type = "button";
+    mark.className = "wt9";
+    mark.dataset.go = "modifier.waiting";
+    mark.setAttribute("aria-label", t("go.modifier.map.waiting"));
+    // The map's own sticker, without the corners of the open camera.
+    const sticker = el("span", "mk7");
+    const sk = stickerSvg(kindOf(kind), { size: SIZE });
+    sk.classList.add("sk");
+    sticker.append(sk);
+    mark.append(sticker);
+    mark.addEventListener("click", open);
+    this.spot.append(mark);
+    this.over.append(this.spot);
+    this.unsent = new Unsent(map, this.over, from);
+    overMap(map, this.over);
+    this.place();
+  }
+
+  place(): void {
+    this.over.hidden = this.map.getZoom() < DETAIL_MIN;
+    if (this.over.hidden) return;
+    placeOnMap(this.map, this.spot, this.at);
+    this.trail.draw(this.at);
+    this.unsent.draw(this.at);
+  }
+
+  remove(): void {
+    this.over.remove();
+  }
+}
+
+let started = false;
+
+/** Draw them on `map` from now on (participate/index.ts, once a move waits). `kinds`: the kind
+ * each shape answer makes. */
+export function keepWaiting(
+  map: MlMap,
+  queue: Queue,
+  kinds: Record<string, string>,
+  open: (camera: string) => void,
+): void {
+  if (started) return;
+  started = true;
+  const drawn = new Map<string, { said: string; mark: Waiting }>();
+  const kindNow = (id: number, sent: Item[]): string => {
+    const shape = sent.find((i) => i.body.kind === "shape")?.body.answer;
+    const [f] = map.querySourceFeatures("detail", {
+      sourceLayer: "cameras",
+      filter: ["==", ["id"], id],
+    });
+    return kinds[String(shape)] ?? String(f?.properties.k ?? "unknown");
+  };
+  const draw = () => {
+    const now = new Set<string>();
+    for (const { body } of queue.items) {
+      const { camera, lon, lat } = body;
+      if (body.kind !== "move" || !camera || lon === undefined || lat === undefined) continue;
+      if (held.has(camera)) continue;
+      now.add(camera);
+      const id = numericId(camera);
+      // Out of view, or its tiles not in yet: as it was drawn, if it was.
+      const from = id === null ? null : cameraPlace(map, id);
+      if (id === null || !from) continue;
+      const kind = kindNow(id, queue.waiting(camera));
+      const said = `${from} ${lon} ${lat} ${kind}`;
+      if (drawn.get(camera)?.said === said) continue;
+      drawn.get(camera)?.mark.remove();
+      const mark = new Waiting(map, from, [lon, lat], kind, () => open(camera));
+      drawn.set(camera, { said, mark });
+    }
+    for (const [camera, { mark }] of drawn) {
+      if (now.has(camera)) continue;
+      mark.remove();
+      drawn.delete(camera);
+    }
+  };
+  told = draw;
+  queue.onItems(draw);
+  map.on("idle", draw);
+  map.on("move", () => {
+    for (const { mark } of drawn.values()) mark.place();
+  });
+  draw();
+}

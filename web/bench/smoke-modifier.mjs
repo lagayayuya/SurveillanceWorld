@@ -170,7 +170,7 @@ const wholeField = (f) =>
   [f.own, f.draft].sort().join() === ",whole" && f.levels === "123" && f.possible === "";
 
 let browser;
-async function visit(url, { camera = answer(), fieldIn = 0 } = {}) {
+async function visit(url, { camera = answer(), fieldIn = 0, api = {} } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
@@ -190,7 +190,7 @@ async function visit(url, { camera = answer(), fieldIn = 0 } = {}) {
     const u = new URL(r.request().url());
     const json = (status, body) =>
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    if (u.pathname === "/api/camera") return json(200, camera);
+    if (u.pathname === "/api/camera") return json(200, api.camera?.(posts) ?? camera);
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/modify/preview") {
       // Placed where asked (free), its field around it, `fieldIn` ms later.
@@ -218,6 +218,18 @@ async function visit(url, { camera = answer(), fieldIn = 0 } = {}) {
       });
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON();
+      // The server out of reach, or its refusal of a send (`api.fails`: "down" or [status, code]).
+      if (u.pathname === "/api/contributions" && api.fails)
+        return api.fails === "down" ? r.abort() : json(api.fails[0], { error: api.fails[1] });
+      // As the server: what it holds is published on receipt, what it never had is not found.
+      if (u.pathname === "/api/contributions/withdraw")
+        return posts.some((p) => p.body.uuid === body.uuid)
+          ? json(409, { error: "published" })
+          : json(404, { error: "not_found" });
+      if (u.pathname === "/api/contributions/undo") {
+        posts.push({ path: u.pathname, body });
+        return json(200, { uuid: body.uuid, status: "undone", undone: [body.uuid] });
+      }
       posts.push({ path: u.pathname, body });
       const line =
         { tilt: "tilt", shape: "shape", operator: "owner", move: "position" }[body.kind] ??
@@ -1183,8 +1195,193 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
+  {
+    // A move that does not leave: the map says what the sheet says, for as long as it waits.
+    const api = {
+      fails: "down",
+      camera: (posts) => {
+        const m = posts.find((p) => p.body.kind === "move")?.body;
+        if (!m) return null;
+        const a = answer({ moved: true });
+        a.lines.position = { value: [m.lon, m.lat], status: "surveyed", changed: true };
+        return a;
+      },
+    };
+    const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
+    await fieldDrawn(page);
+    await tap(page, pencil("position"));
+    await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+    await settle(page, 700);
+    await page.locator(hook("modifier.lift")).focus();
+    for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+ArrowUp");
+    await settle(page, 700);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("modifier.map-ok"), { state: "detached", timeout: 5000 });
+    /** What the map says of the camera: where it is drawn, its grey shape, « pas envoyée ». */
+    const drawn = (mark = "modifier.pin") =>
+      page.evaluate((mark) => {
+        const m = window.__map;
+        const box = (go) => document.querySelector(`[data-go='${go}']`)?.getBoundingClientRect();
+        const c = m.getContainer().getBoundingClientRect();
+        const p = box(mark);
+        const at = p && m.unproject([p.left + p.width / 2 - c.left, p.top + p.height / 2 - c.top]);
+        return {
+          at: at ? at.toArray() : null,
+          ghost: Boolean(box("modifier.ghost")),
+          unsent: document.querySelector("[data-go='modifier.unsent']")?.textContent ?? "",
+          field: window.__field(),
+        };
+      }, mark);
+    await settle(page, 600); // it comes down on it
+    const place = (await drawn()).at;
+    const there = (d) => d.at !== null && Math.hypot(d.at[0] - place[0], d.at[1] - place[1]) < 4e-6;
+    await tap(page, hook("modifier.send"));
+    await page.waitForSelector(hook("fiche.waiting"), { timeout: 10000 });
+    await settle(page, 2500);
+    const says = async (what) => {
+      const d = await drawn();
+      check(
+        `${what}: the map keeps the new place, « pas envoyée », its field whole, its grey shape where it stood`,
+        there(d) && d.ghost && d.unsent === "pas envoyée" && wholeField(d.field),
+        JSON.stringify(d),
+      );
+    };
+    await says("a move not sent (the site does not answer)");
+    api.fails = [429, "daily_limit"];
+    await page.reload();
+    await page.waitForSelector(hook("fiche.waiting"), { timeout: 20000 });
+    await page.waitForSelector(hook("modifier.pin"), { timeout: 10000 }).catch(() => {});
+    await settle(page, 1500);
+    await says("the day's limit reached, the page loaded again");
+    // Its sheet closed: the same on the map, a press opens it again.
+    await tap(page, hook("shell.close"));
+    await page.waitForSelector(hook("modifier.waiting"), { timeout: 8000 }).catch(() => {});
+    await settle(page, 600);
+    const closed = await drawn("modifier.waiting");
+    check(
+      "its sheet closed: the move still on the map, « pas envoyée », its grey shape where it stood",
+      there(closed) && closed.ghost && closed.unsent === "pas envoyée",
+      JSON.stringify(closed),
+    );
+    await tap(page, hook("modifier.waiting"));
+    await page.waitForSelector(hook("fiche.waiting"), { timeout: 10000 });
+    await page.waitForSelector(hook("modifier.pin"), { timeout: 10000 }).catch(() => {});
+    await settle(page, 600);
+    await says("opened again from the map");
+    check(
+      "drawn once: the open sheet's alone",
+      (await page.locator(hook("modifier.waiting")).count()) === 0 &&
+        (await page.locator(hook("modifier.ghost")).count()) === 1,
+    );
+    // Sent at last: nothing left of it once the map has been asked again.
+    api.fails = null;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page
+      .waitForFunction((s) => !document.querySelector(s), hook("modifier.ghost"), {
+        timeout: 12000,
+      })
+      .catch(() => {});
+    const sent = await drawn();
+    check(
+      "sent at last: the draft's drawing gone, the move posted once",
+      sent.at === null &&
+        !sent.ghost &&
+        sent.unsent === "" &&
+        posts.filter((p) => p.body.kind === "move").length === 1,
+      JSON.stringify([sent, posts.length]),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // A refused send outlives the page; « toujours là ? » and a line sent, each taken back alone.
+    const api = {
+      fails: [422, "too_far"],
+      camera: (posts) => {
+        const undone = posts.filter((p) => p.path.endsWith("/undo")).map((p) => p.body.uuid);
+        const uuids = posts
+          .filter((p) => p.path === "/api/contributions" && !undone.includes(p.body.uuid))
+          .map((p) => p.body.uuid);
+        return uuids.length
+          ? answer({
+              pending_points: {
+                points: 40,
+                counts_on: null,
+                waits: ["confirm"],
+                uuids,
+                undo: true,
+              },
+            })
+          : null;
+      },
+    };
+    const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
+    const sendHeight = async () => {
+      await tap(page, pencil("height"));
+      await tap(page, choice("mount", "first"));
+      await tap(page, hook("modifier.send"));
+    };
+    await sendHeight();
+    await page.waitForSelector(hook("fiche.refused"), { timeout: 10000 });
+    await page.reload();
+    const said = await page
+      .waitForSelector(hook("fiche.refused"), { timeout: 20000 })
+      .then((e) => e.textContent())
+      .catch(() => "");
+    check(
+      "a refused send, the page loaded again: why, and « reprendre », are still there",
+      /refusé : c’est trop loin/.test(said ?? ""),
+      said ?? "",
+    );
+    await page.waitForSelector(`${pencil("shape")}[href='#']`, { timeout: 20000 });
+    await settle(page, 600);
+    await tap(page, hook("fiche.refused-resume"));
+    await settle(page);
+    check(
+      "« reprendre » after that: its answers back in the draft",
+      (await footText(page))?.startsWith("1 modification") &&
+        (await liClass(page, "height")) === "chg",
+      String(await footText(page)),
+    );
+    await tap(page, hook("modifier.abandon"));
+    await settle(page);
+    // « oui », then a height, then « annuler » in the box over the lines.
+    api.fails = null;
+    await tap(page, hook("fiche.still-yes"));
+    await page.waitForSelector(hook("fiche.still-undo"), { timeout: 10000 });
+    await settle(page, 700);
+    await sendHeight();
+    await page.waitForSelector(hook("fiche.sent"), { state: "attached", timeout: 15000 });
+    await page.waitForSelector(hook("fiche.pending-undo"), { timeout: 10000 });
+    await tap(page, hook("fiche.pending-undo"));
+    await settle(page, 1200);
+    const uuidOf = (kind) => posts.find((p) => p.body.kind === kind)?.body.uuid;
+    const undone = () =>
+      posts.filter((p) => p.path === "/api/contributions/undo").map((p) => p.body.uuid);
+    const first = {
+      undone: undone(),
+      foot: (await page.locator(hook("fiche.still-undo")).count()) === 1,
+      sent: await page.locator(hook("fiche.sent")).count(),
+      box: await page.locator(hook("fiche.pending-undo")).count(),
+    };
+    check(
+      "« annuler » of the lines sent takes them back alone; the map's box goes at once, the foot still thanks",
+      first.undone.join() === uuidOf("height") && first.foot && first.sent === 0 && first.box === 0,
+      JSON.stringify([first, uuidOf("verify"), uuidOf("height")]),
+    );
+    await tap(page, hook("fiche.still-undo"));
+    await settle(page, 1000);
+    check(
+      "the foot's « annuler » takes « oui » back, and asks again",
+      undone().join() === [uuidOf("height"), uuidOf("verify")].join() &&
+        (await page.locator(hook("fiche.still-yes")).isVisible()),
+      undone().join(),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
 } catch (e) {
-  check("ran to the end", false, String(e).split("\n").slice(0, 3).join(" | "));
+  check("ran to the end", false, String(e).split("\n").slice(0, 14).join(" | "));
 } finally {
   await browser.close();
   server.kill();
