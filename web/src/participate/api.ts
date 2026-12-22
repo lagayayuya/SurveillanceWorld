@@ -173,5 +173,12 @@ export const withdrawSent = (uuid: string) =>
     { uuid },
   );
 
+/** The author's own published send undone (« Annuler » after a send): a contribution, or a
+ * « Modifier » send by its id. */
+export const undoSent = (uuid: string) =>
+  call<{ uuid: string; status: Status; undone: string[] }>("POST", "/api/contributions/undo", {
+    uuid,
+  });
+
 export const inView = (bbox: [number, number, number, number]) =>
   call<GeoJSON.FeatureCollection>("GET", `/api/contributions?bbox=${bbox.join(",")}`);
