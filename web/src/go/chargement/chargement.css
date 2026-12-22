@@ -26,7 +26,7 @@
   --ld-text: #141018;
   --ld-text-2: #635b6d;
   --ld-cam: #006830;
-  --ld-ramp-3: #7cc995;
+  --ld-ramp-3: #6fbb89;
   --ld-scanline: rgba(0, 0, 0, 0.022);
   --ld-face: ui-monospace, monospace;
   --ld-face-text: ui-monospace, monospace;
@@ -43,7 +43,7 @@
   --ld-text: #f1ecf6;
   --ld-text-2: #8e869a;
   --ld-cam: #3dff7a;
-  --ld-ramp-3: #17502b;
+  --ld-ramp-3: #1f7f45;
   --ld-scanline: rgba(255, 255, 255, 0.018);
 }
 .go-ldg[data-fonts] {
@@ -93,6 +93,7 @@
   border-bottom: 1px solid var(--ld-line);
 }
 .go-ldg .ldbrand {
+  align-self: stretch;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -109,8 +110,9 @@
   position: relative;
   display: inline-block;
   flex: none;
+  align-self: flex-start;
   width: 20px;
-  height: 26px;
+  height: 30px;
 }
 .go-ldg .lgo img {
   position: absolute;
@@ -281,6 +283,9 @@
   .go-ldg .ldbar {
     height: 48px;
     padding: 0 4px 0 16px;
+  }
+  .go-ldg .lgo {
+    height: 34px;
   }
 }
 

@@ -66,15 +66,15 @@
   /* the ramp's darkest green, parks (the map's --mpk) */
   --map-park: #eef5ef;
   /* the map's green ramp, class 1 (.q1) */
-  --map-ramp-1: #d9efe0;
+  --map-ramp-1: #e2f3e7;
   /* class 2 (.q2; the map's --mdim, the other fields) */
-  --map-ramp-2: #b3e1c2;
+  --map-ramp-2: #b0ddbe;
   /* class 3 (.q3; the map's --mot, another camera's field) */
-  --map-ramp-3: #7cc995;
+  --map-ramp-3: #6fbb89;
   /* class 4 (.q4) */
-  --map-ramp-4: #2f9d55;
+  --map-ramp-4: #2c8a52;
   /* class 5 (.q5; the account's --cam2) */
-  --map-ramp-5: #22a052;
+  --map-ramp-5: #08502a;
   /* roads (the map's --mrd) */
   --map-road: #ddd6e0;
   /* a commune's border, another camera's field in the legend (.brd, .ls.ot) */
@@ -87,8 +87,9 @@
   --map-grid: #ddd6e0;
   /* a département with no data, its edge (.dmap .nd0) */
   --map-empty-edge: #d4e7da;
-  /* the map's vignette (.map::after) */
-  --map-vignette: rgba(5, 5, 6, 0.55);
+  /* the map's vignette (.map::after); in light a trace of it only, or a commune at the edge
+     would read a class darker than it is */
+  --map-vignette: rgba(5, 5, 6, 0.1);
 
   /* overlays and tints */
   /* the scanline overlay of every screen (.v3::after) */
@@ -188,11 +189,11 @@
 
   /* the drawn map (mock): its green ramp from --map-park to --cam, its roads and labels; not read by the map's code (theme.ts reads other --map-* names) */
   --map-park: #07130c;
-  --map-ramp-1: #0a1c11;
-  --map-ramp-2: #0f2f1b;
-  --map-ramp-3: #17502b;
-  --map-ramp-4: #238a47;
-  --map-ramp-5: #1fbf5a;
+  --map-ramp-1: #0f2a19;
+  --map-ramp-2: #175230;
+  --map-ramp-3: #1f7f45;
+  --map-ramp-4: #2fb765;
+  --map-ramp-5: #7dffa8;
   --map-road: #24202b;
   --map-edge: #1d6b39;
   --map-zone-ink: #a8ffc6;

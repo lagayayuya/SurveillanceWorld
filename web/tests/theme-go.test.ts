@@ -316,17 +316,47 @@ for (const [mode, v] of Object.entries(MODES)) {
 }
 
 test("go map: the ramp of the communes goes one way, light to dark in light, dark to light in dark", () => {
-  // Known: the boards' light classes 4 and 5 (#2f9d55, #22a052) are as dark as each other
-  // (1.03:1): class 5 is told apart by its hue only. Asked of the design (lot M's report).
-  const KNOWN = new Set(["light 4-5"]);
   for (const [mode, v] of Object.entries(MODES)) {
     const l = [1, 2, 3, 4, 5].map((i) => luminance(v(`map-area-${i}`)));
     for (let i = 1; i < 5; i++) {
-      if (KNOWN.has(`${mode} ${i}-${i + 1}`)) continue;
       const step = mode === "light" ? l[i - 1] - l[i] : l[i] - l[i - 1];
       assert.ok(step > 0, `${mode}: class ${i + 1} against ${i}`);
     }
   }
+});
+
+/** The distance the eye sees between two colours: OKLab's, × 100. */
+function seen(a: string, b: string): number {
+  const lab = (hex: string): [number, number, number] => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+  const [p, q] = [lab(a), lab(b)];
+  return 100 * Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+test("go map: two neighbouring classes of communes are told apart at a glance", () => {
+  // The first boards' light classes 4 and 5 were 1.2 apart: one green for both (2026-12-22).
+  for (const [mode, v] of Object.entries(MODES))
+    for (let i = 1; i < 5; i++) {
+      const d = seen(v(`map-area-${i}`), v(`map-area-${i + 1}`));
+      assert.ok(d >= 9, `${mode}: classes ${i} and ${i + 1}: ${d.toFixed(1)}`);
+    }
+});
+
+test("go map: the vignette never makes a commune read as the next class in light", () => {
+  const alpha = Number(/--map-vignette: rgba\([^)]*, ([\d.]+)\)/.exec(TOKENS)?.[1]);
+  assert.ok(alpha > 0 && alpha <= 0.1, String(alpha));
 });
 
 test("go map: a change of mode maps each colour of the map to one, both ways", () => {
