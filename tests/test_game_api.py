@@ -703,7 +703,8 @@ def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
     r = client.post("/api/me/settings", json={"pseudonym": "ANA"}, headers=headers("dan"))
     assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"})
     # The team's and the site's names are nobody's, whatever their case and signs.
-    for name in ("admin", "Surveillance-Go", "surveillance.go.officiel", "Mod_erateur"):
+    for name in ("admin", "Surveillance-Go", "surveillance.go.officiel", "Mod_erateur",
+                 "admin_2", "Admin-officiel", "equipe-go"):  # fmt: skip
         r = client.post("/api/me/settings", json={"pseudonym": name}, headers=headers("dan"))
         assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"}), name
     send(client, domes[0], build_id, "height", who="dan", answer="first")
@@ -713,6 +714,23 @@ def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
                  "leaderboard": False}  # fmt: skip
     assert "dan_2" in sheet(client, domes[0].camera_id)["participants"]["signed"]
     ok(client.post("/api/me/settings", json={"pseudonym": "dan"}, headers=headers("dan")))
+
+
+def test_a_private_account_made_public_is_not_ranked_unless_it_says_so(client, pg_dsn):
+    """The page shows « au classement : non » while an account is private, whatever was
+    chosen before: made public, it is what counts."""
+    set_ = lambda **new: ok(  # noqa: E731
+        client.post("/api/me/settings", json=new, headers=headers("dan")))  # fmt: skip
+    board = lambda: [r["pseudonym"] for r in ok(  # noqa: E731
+        client.get("/api/classement", params={"period": "all"}))["rows"]]  # fmt: skip
+    set_(public=True, leaderboard=True)
+    set_(public=False)
+    s = set_(public=True)
+    assert (s["public"], s["leaderboard"]) == (True, False) and "dan" not in board()
+    # Said in the same request, it is kept; public already, « public » again changes nothing.
+    set_(public=False)
+    assert set_(public=True, leaderboard=True)["leaderboard"] is True
+    assert set_(public=True)["leaderboard"] is True
 
 
 def test_without_tables_the_game_runs_without_rarity(client, domes, build_id, pg_dsn):

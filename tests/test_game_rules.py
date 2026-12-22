@@ -189,6 +189,25 @@ def test_the_boards_names_are_checked_as_the_board_says():
     assert not names.maybe_person("Michel-Ange")  # a compound is matched whole
 
 
+@pytest.mark.parametrize("name", [
+    "admin", "ADMIN", "admin_2", "admin1", "Admin-officiel", "officiel_admin",
+    "les_admins", "equipe-go", "l_equipe", "team.go", "La_Team_2026", "moderateur.rice",
+    "OpenStreetMap_2", "osm_1234567", "osm-france", "Surveillance_Go", "surveillance-go-fan",
+    "compte_officiel", "Mod\u00e9ratrice", "\u00c9quipe Surveillance",
+])  # fmt: skip
+def test_the_teams_names_are_nobodys_with_digits_signs_and_the_likes_attached(name):
+    assert names.reserved(name)
+
+
+@pytest.mark.parametrize("name", [
+    "administree", "adminette", "team_rocket", "supporter", "contactez", "osmose", "moderato",
+    "systeme_d", "staffie", "go", "gogo", "france_2", "surveillante", "compte_12",
+    "la_vigie", "dan_2", "2026",
+])  # fmt: skip
+def test_a_name_that_only_begins_like_one_is_free(name):
+    assert not names.reserved(name)
+
+
 def test_the_browser_rules_are_the_yaml_s():
     """web/src/go/game/rules.json, written by `lacarte-jeu rules-json`: the same values,
     in the layout the web's formatter keeps (Biome)."""

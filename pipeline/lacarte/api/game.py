@@ -675,7 +675,8 @@ def install(api: ModuleType) -> None:
         """What changes (the others as they are), answered as GET. A pseudonym follows the
         sign-up's rule (2 to 32 of A-Z a-z 0-9 . _ -; 422 pseudonym_invalid) and is free
         whatever its case, and none of the team's (409 pseudonym_taken); the history reads
-        the account, so every signed camera shows the new one at once. Signed in."""
+        the account, so every signed camera shows the new one at once. A private account made
+        public is out of the leaderboard unless `leaderboard` comes with it. Signed in."""
         with pool().connection() as conn, conn.transaction():
             if body.pseudonym is not None and body.pseudonym != who.pseudonym:
                 if not auth.PSEUDONYM_RE.fullmatch(body.pseudonym):
@@ -689,6 +690,11 @@ def install(api: ModuleType) -> None:
                     api.fail(409, "pseudonym_taken")
                 conn.execute("UPDATE accounts SET pseudonym = %s WHERE id = %s",
                              (body.pseudonym, who.id))  # fmt: skip
+            # The page shows a private account out of the leaderboard, whatever was chosen
+            # before: made public, it stays out unless the same request says otherwise.
+            if body.public and body.leaderboard is None:
+                conn.execute("UPDATE accounts SET leaderboard = false"
+                             " WHERE id = %s AND NOT public", (who.id,))  # fmt: skip
             for key in ("public", "history_pseudonym", "leaderboard"):
                 value = getattr(body, key)
                 if value is not None:

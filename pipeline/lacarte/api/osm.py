@@ -40,6 +40,8 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import jwt
 
+from lacarte_jeu.names import reserved
+
 log = logging.getLogger("lacarte.api")
 
 LIVE_URL = "https://www.openstreetmap.org"
@@ -439,16 +441,18 @@ def complete_write(server: Server, code: str, flow: Flow) -> tuple[int, str]:
 
 def suggest(osm_name: str, sub: int, taken: Callable[[str], bool]) -> str:
     """The OSM name made a pseudonym: spaces as `_`, other characters outside
-    [A-Za-z0-9._-] dropped, cut to 32; shorter than 2: osm_<sub>; taken (any case):
-    _2, _3 … appended, the name cut to keep 32 at most."""
+    [A-Za-z0-9._-] dropped, cut to 32; shorter than 2, or a name nobody takes (the team's,
+    the site's, OSM's: lacarte_jeu.names.reserved, which its numbers would not free):
+    compte_<sub>; taken (any case): _2, _3 … appended, the name cut to keep 32 at most.
+    Never a name the sign-up refuses."""
     base = OUTSIDE_PSEUDONYM.sub("", osm_name.replace(" ", "_"))[:PSEUDONYM_MAX]
-    if len(base) < 2:
-        base = f"osm_{sub}"[:PSEUDONYM_MAX]
+    if len(base) < 2 or reserved(osm_name) or reserved(base):
+        base = f"compte_{sub}"[:PSEUDONYM_MAX]
     if not taken(base):
         return base
     for n in range(2, 1000):
         tail = f"_{n}"
         candidate = base[: PSEUDONYM_MAX - len(tail)] + tail
-        if not taken(candidate):
+        if not taken(candidate) and not reserved(candidate):
             return candidate
     return base  # the person chooses another; POST /api/osm/signup says it is taken

@@ -211,17 +211,27 @@ first_names:
 
 reserved_pseudonyms:
   id: rule:names@1:reserved_pseudonyms
-  # Compared folded: lower case, without « . », « _ » and « - ».
+  # Compared by their letters alone: lower case, without accents, signs nor digits.
   values: [
-    admin, administrateur, administratrice, administrator, moderateur, moderatrice,
-    moderation, moderator, equipe, lequipe, team, staff, support, contact, officiel,
-    officielle, official, relecteur, relectrice, webmaster, root, system, systeme,
-    openstreetmap, osm
+    admin, administrateur, administratrice, administrateurrice, administration,
+    administrator, moderateur, moderatrice, moderateurrice, moderation, moderator, modo,
+    equipe, lequipe, team, staff, support, contact, officiel, officielle, official,
+    relecteur, relectrice, relecteurrice, webmaster, root, system, systeme, openstreetmap,
+    osm
   ]
   prefixes: [surveillancego, surveillanceworld]
+  # Said beside one of them, they change nothing to what it passes for.
+  attached: [
+    le, la, les, du, de, des, the, of, go, surveillance, site, app, appli, compte, account,
+    service, aide, help, info, vrai, vraie, real, france, fr
+  ]
   rationale: >-
     An account's name an account may not take, at the sign-up or in the settings: the
     team's, the site's (whatever follows: « surveillance-go-officiel ») or OpenStreetMap's.
-    Read beside « membre de l'équipe » words on a public profile or in the leaderboard, any
+    A name is one of them when its letters are made of these words and of `attached` alone,
+    each perhaps in the plural, one of the reserved at least: « admin_2 », « equipe-go »,
+    « Admin-officiel », « les_admins ». A longer word that begins like one (« administree »,
+    « adminette ») or another word beside it (« team_rocket ») is free. The sign-up's
+    suggestion follows the same rule (lacarte.api.osm.suggest). Read beside « membre de l'équipe » words on a public profile or in the leaderboard, any
     of them would pass for the team. Answered as a name already taken. An account that
     already has one keeps it; the administrator's command line gives any name.

@@ -80,8 +80,8 @@ def check_names(n: dict, kinds: list[str]) -> dict:
         _check(0 <= lo <= hi, "code point ranges")
     reserved = n["reserved_pseudonyms"]
     _check(
-        all(w.isascii() and w.isalnum() and w == w.lower()
-            for w in [*reserved["values"], *reserved["prefixes"]]),
+        all(w.isascii() and w.isalpha() and w == w.lower()
+            for w in [*reserved["values"], *reserved["prefixes"], *reserved["attached"]]),
         "reserved pseudonyms: folded (lower case, no sign)",
     )  # fmt: skip
     return n

@@ -22,6 +22,7 @@ from sessions import ORIGIN
 
 from lacarte.api import app as api
 from lacarte.api import auth, osm
+from lacarte_jeu.names import reserved
 
 JSON = {"Origin": ORIGIN, "Content-Type": "application/json"}
 SUB = 4242
@@ -564,13 +565,18 @@ def test_a_failed_revocation_does_not_stop_the_sign_in(client, fake, pg_dsn, cap
     ("Jöhn Dœ (Paris)", 7, set(), "Jhn_D_Paris"),
     ("x" * 40, 7, set(), "x" * 32),
     ("x" * 40, 7, {"x" * 32}, "x" * 30 + "_2"),
-    ("é", 1234567, set(), "osm_1234567"),
-    ("", 1234567, set(), "osm_1234567"),
+    ("é", 1234567, set(), "compte_1234567"),
+    ("", 1234567, set(), "compte_1234567"),
     ("map.per", 7, {"map.per", "map.per_2"}, "map.per_3"),
+    # A name the sign-up would refuse is not offered, nor its next numbers.
+    ("admin", 7, set(), "compte_7"),
+    ("OpenStreetMap", 7, set(), "compte_7"),
+    ("Surveillance Go", 7, {"compte_7"}, "compte_7_2"),
+    ("Mod\u00e9rateur", 7, set(), "compte_7"),
 ])  # fmt: skip
 def test_the_suggestion_follows_the_pseudonym_rule(name, sub, taken, suggestion):
     got = osm.suggest(name, sub, lambda n: n.lower() in {t.lower() for t in taken})
-    assert got == suggestion and auth.PSEUDONYM_RE.fullmatch(got)
+    assert got == suggestion and auth.PSEUDONYM_RE.fullmatch(got) and not reserved(got)
 
 
 def test_the_suggestion_is_free_without_case(client, fake, pg_dsn):

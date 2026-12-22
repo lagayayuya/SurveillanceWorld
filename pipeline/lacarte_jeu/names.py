@@ -141,7 +141,22 @@ def check_name(text: str) -> NameCheck:
 
 def reserved(pseudonym: str) -> bool:
     """Whether an account's name is the team's, the site's or OpenStreetMap's
-    (rules/names.yaml `reserved_pseudonyms`), whatever its case and signs."""
+    (rules/names.yaml `reserved_pseudonyms`), whatever its case, accents, signs and digits:
+    its letters are these words and the `attached` ones, one of these at least."""
     r = rules.names()["reserved_pseudonyms"]
-    plain = re.sub(r"[._-]", "", pseudonym).lower()
-    return plain in r["values"] or plain.startswith(tuple(r["prefixes"]))
+    own = [*r["values"], *r["prefixes"]]
+    plain = re.sub(r"[^a-z]", "", fold(pseudonym))
+    if plain.startswith(tuple(r["prefixes"])):
+        return True
+    # Where a run of words may end, and whether one of them is reserved.
+    ends = {0: False}
+    for i in range(len(plain)):
+        if i not in ends:
+            continue
+        for words, ours in ((own, True), (r["attached"], False)):
+            for w in words:
+                for form in (w, w + "s"):
+                    if plain.startswith(form, i):
+                        end = i + len(form)
+                        ends[end] = ends.get(end, False) or ends[i] or ours
+    return ends.get(len(plain), False)
