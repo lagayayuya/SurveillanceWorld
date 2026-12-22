@@ -130,6 +130,44 @@ def test_the_panels_figures(tmp_path):
     assert size == (tmp_path / "out" / "places" / "69.json").stat().st_size
 
 
+def test_an_arrondissement_s_population_and_its_rank_in_its_city(tmp_path):
+    """Paris 9e, Lyon 1er…: the population of ADMIN EXPRESS (the register's source lists the
+    city alone), the cameras per inhabitant, the rank among the city's arrondissements."""
+    import geopandas as gpd
+    import pandas as pd
+    from shapely import box
+
+    build = make_build(tmp_path / "b")
+    areas = gpd.read_parquet(build / "areas.parquet")
+    other = areas[areas.code == "69381"].assign(
+        code="69382", name="Lyon 2e Arrondissement", geometry=[box(0, 0, 1, 1)]
+    )
+    gpd.GeoDataFrame(pd.concat([areas, other]), crs=areas.crs).to_parquet(build / "areas.parquet")
+    folder = tmp_path / "root" / "data" / "src" / "admin-express-2026"
+    folder.mkdir(parents=True)
+    pd.DataFrame({"code_insee": ["69381", "69382"], "population": [2000, 1000]}).to_parquet(
+        folder / "arrondissement_municipal.parquet"
+    )
+    source = tmp_path / "communes.json"
+    source.write_text(json.dumps(SOURCE))
+    t = {"build_id": "ci-test-1",
+         "communes": {"69381": [16, 30, 0, []], "69382": [6, 24, 0, []]}}  # fmt: skip
+    file = tables.arrondissements_source(tmp_path / "root")
+    assert file == folder / "arrondissement_municipal.parquet"
+    places = tables.compute_places(build, t, source, file)
+    c = places["69"]["communes"]
+    assert (c["69381"]["population"], c["69381"]["per_1000"]) == (2000, 2.5)
+    assert c["69381"]["city"] == {"rank": 2, "of": 2}  # 5 / 2,000 < 4 / 1,000
+    assert c["69382"]["city"] == {"rank": 1, "of": 2}
+    assert c["69123"]["population"] == 500_000 and "city" not in c["69123"]
+    assert places["69"]["departement"]["population"] == 653_000  # the city once
+    assert len(places["69"]["sources"]) == 3
+    # Without the file: « non lu », as before.
+    assert tables.arrondissements_source(tmp_path / "nowhere") is None
+    c = tables.compute_places(build, t, source)["69"]["communes"]
+    assert c["69381"]["population"] is None and c["69381"]["city"] == {"rank": None, "of": None}
+
+
 def test_per_1000_and_ranks():
     assert tables.per_1000(4, 1000) == 4.0
     assert tables.per_1000(1, 2000) == 0.5

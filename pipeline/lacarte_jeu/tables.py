@@ -266,8 +266,26 @@ def write_index(index: dict, shapes: bytes, out_dir: Path) -> Path:
 # administratif (lacarte_registre.communes: data/registre/national/communes.json), read for
 # those fields only. The register counts by commune: Paris, Lyon and Marseille are one
 # commune there and their arrondissements the map's units (web/src/arrondissements.ts); an
-# arrondissement's entry names its `parent`, whose entry holds the commune's figures.
+# arrondissement's entry names its `parent`, whose entry holds the commune's figures. Its own
+# population (INSEE's, which that API does not give) is IGN ADMIN EXPRESS's, the source of its
+# outline, and its rank is among its city's arrondissements (`city`).
 PLACES_SOURCE = Path("data") / "registre" / "national" / "communes.json"
+ARRONDISSEMENTS_SOURCE = "data/src/admin-express-*/arrondissement_municipal.parquet"
+
+
+def arrondissements_source(root: Path) -> Path | None:
+    """The latest ADMIN EXPRESS file of the municipal arrondissements, None when absent."""
+    return max(root.glob(ARRONDISSEMENTS_SOURCE), default=None)
+
+
+def arrondissement_populations(path: Path | None) -> dict[str, int]:
+    """INSEE code of a municipal arrondissement -> its population; empty without the file."""
+    if path is None:
+        return {}
+    import pyarrow.parquet as pq
+
+    rows = pq.read_table(path, columns=["code_insee", "population"]).to_pylist()
+    return {r["code_insee"]: int(r["population"]) for r in rows if r["population"]}
 
 
 def epci_kind(name: str) -> str | None:
@@ -298,9 +316,12 @@ def rank_by_ratio(members: dict[str, tuple[int, int]]) -> dict[str, tuple[int, i
     return out
 
 
-def compute_places(build_dir: Path, tables: dict, source: Path) -> dict[str, dict]:
+def compute_places(
+    build_dir: Path, tables: dict, source: Path, arrondissements: Path | None = None
+) -> dict[str, dict]:
     """Per département of the build: its communes' figures and its own (see the module's
-    PLACES_SOURCE); every missing value None, never 0."""
+    PLACES_SOURCE; `arrondissements`: arrondissements_source's file); every missing value
+    None, never 0."""
     import datetime as dt
 
     import pyarrow.parquet as pq
@@ -322,9 +343,10 @@ def compute_places(build_dir: Path, tables: dict, source: Path) -> dict[str, dic
             acc[0] += s
             acc[1] += lines
     unit_dep = {u["code"]: u["dep"] for u in units}
+    arr_pop = arrondissement_populations(arrondissements)
 
     def population(code: str) -> int | None:
-        pop = (src_communes.get(code) or {}).get("pop")
+        pop = (src_communes.get(code) or {}).get("pop") or arr_pop.get(code)
         return int(pop) if pop else None
 
     def cameras(code: str) -> int:
@@ -336,10 +358,17 @@ def compute_places(build_dir: Path, tables: dict, source: Path) -> dict[str, dic
         if c.get("epci") and c.get("dep") in deps:
             members.setdefault(c["epci"], {})[code] = (cameras(code), population(code) or 0)
     epci_rank = {e: rank_by_ratio(m) for e, m in members.items()}
+    # A city's arrondissements, ranked among themselves.
+    cities: dict[str, dict[str, tuple[int, int]]] = {}
+    for u in units:
+        if u["parent"]:
+            code = u["code"]
+            cities.setdefault(u["parent"], {})[code] = (cameras(code), population(code) or 0)
+    city_rank = {c: rank_by_ratio(m) for c, m in cities.items()}
 
     def entry(code: str, name: str, parent: str | None) -> dict[str, Any]:
         s, lines = fig.get(code, [0, 0])
-        pop = None if parent else population(code)
+        pop = population(code)
         c = src_communes.get(code) or {}
         epci = None
         if not parent and c.get("epci"):
@@ -362,7 +391,12 @@ def compute_places(build_dir: Path, tables: dict, source: Path) -> dict[str, dic
             "epci": epci,
         }
         if parent:
+            r = city_rank.get(parent, {}).get(code)
             out["parent"] = parent
+            out["city"] = {
+                "rank": r[0] if r and r[1] > 1 else None,
+                "of": r[1] if r and r[1] > 1 else None,
+            }
         return out
 
     by_dep: dict[str, dict[str, Any]] = {d: {} for d in deps}
@@ -395,6 +429,14 @@ def compute_places(build_dir: Path, tables: dict, source: Path) -> dict[str, dic
             "read": when,
         },
     ]
+    if arr_pop:
+        sources.append(
+            {
+                "data": "population of the municipal arrondissements",
+                "name": "IGN ADMIN EXPRESS COG CARTO, INSEE's census",
+                "licence": "Licence Ouverte 2.0",
+            }
+        )
     out = {}
     for d, communes in by_dep.items():
         t = dep_totals[d]

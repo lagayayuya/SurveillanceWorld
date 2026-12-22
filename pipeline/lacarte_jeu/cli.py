@@ -6,7 +6,8 @@
   camera's commune, the communes' outlines: lacarte_jeu.tables.camera_index), and the
   commune and département panels' figures as
   DIR/places/<département>.json, with the population and intercommunalities of FILE
-  (default data/registre/national/communes.json; skipped when absent).
+  (default data/registre/national/communes.json; skipped when absent) and the municipal
+  arrondissements' population of data/src/admin-express-* (« non lu » when absent).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -57,7 +58,8 @@ def tables(
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")
         return 0
-    places = t.compute_places(build_dir, result, source)
+    arrondissements = t.arrondissements_source(regions.ROOT)
+    places = t.compute_places(build_dir, result, source, arrondissements)
     size = t.write_places(places, out or build_dir / "jeu")
     print(f"places: {len(places)} départements, {size:,} bytes")
     return 0
