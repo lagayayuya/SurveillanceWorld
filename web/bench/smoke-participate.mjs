@@ -325,9 +325,10 @@ const targetAndCentre = (page, target) =>
     ];
   }, target);
 
-/** Slide the map so that `target` comes to the centre. A pan starts only past the map's
- * click tolerance (10 px): each slide travels the distance plus that tolerance, and is
- * repeated until the target is within 3 px. `hold` runs on each slide, finger down: the
+/** Slide the map so that `target` comes to the centre, the finger going past the centre by half
+ * the way: a target far from it may stand under the bar, where no finger takes the map. A pan
+ * starts only past the map's click tolerance (10 px): each slide travels the distance plus that
+ * tolerance, and is repeated until the target is within 3 px. `hold` runs on each slide, finger down: the
  * last one is the state with the target at the centre. After five slides, a target still
  * farther than the tolerance stops the run here, with the distance after each, instead of
  * a check further on failing on a map that never got there; closer, the run goes on
@@ -348,8 +349,9 @@ async function bringToCentre(page, context, target, hold) {
       throw new Error(`the map never brought the target to the centre: ${trail} px`);
     }
     const k = (d + TOLERANCE_PX) / d;
-    const start = { x: to.x - (to.x - from.x) * k, y: to.y - (to.y - from.y) * k };
-    await slide(page, context, start, to, hold);
+    const half = { x: ((to.x - from.x) * k) / 2, y: ((to.y - from.y) * k) / 2 };
+    const start = { x: to.x - half.x, y: to.y - half.y };
+    await slide(page, context, start, { x: to.x + half.x, y: to.y + half.y }, hold);
   }
   await page.waitForTimeout(700); // debounce + preview
 }
@@ -675,7 +677,14 @@ try {
   // 1. Verify: « toujours là ? » then « oui » on the sheet, stored for the author.
   await openCamera(page, fx);
   await tap(page, page.locator(hook("fiche.still-yes")));
-  await page.waitForSelector(hook("fiche.still-said"), { timeout: 15000 });
+  // « envoi… » first: thanked once the site has it.
+  await page
+    .waitForFunction(
+      (s) => /merci/.test(document.querySelector(s)?.textContent ?? ""),
+      hook("fiche.still-said"),
+      { timeout: 15000 },
+    )
+    .catch(() => {});
   const thanked = await said(page, "fiche.still-said");
   check(
     "verify: thanked on the sheet, taken back by « annuler »",
@@ -1394,13 +1403,12 @@ try {
     await editTwo(true);
     const knownRefused = new Set((await everyPiece()).map((c) => c.uuid));
     await tap(page3, page3.locator(hook("modifier.send")));
-    await page3
-      .waitForFunction(
-        () => document.getElementById("queue-count")?.textContent.includes("refusée"),
-        null,
-        { timeout: 30000 },
-      )
-      .catch(() => {});
+    // Its sheet is open: said there, where the answers are, not among the map's buttons.
+    await page3.waitForSelector(hook("fiche.refused"), { timeout: 30000 }).catch(() => {});
+    const refusedSaid = await page3
+      .locator(hook("fiche.refused"))
+      .innerText({ timeout: 1000 })
+      .catch(() => "");
     const refusedCounter = await page3.locator("#queue-count").innerText();
     let refusedRows = [];
     await waitFor("the refused send's arrived piece withdrawn", async () => {
@@ -1410,9 +1418,17 @@ try {
     // Three pieces: the first stored, the second refused, the third never sent.
     // « rien n'en est gardé »: the piece that arrived before the refusal is undone (takeBack).
     check(
-      "modify refused mid-send: the whole send dropped (its arrived piece withdrawn, the rest never sent), said on the counter",
-      goneOne(refusedRows) && posts === 2 && refusedCounter.includes("refusée"),
-      JSON.stringify({ rows: refusedRows.map((c) => [c.kind, c.status]), refusedCounter, posts }),
+      "modify refused mid-send: the whole send dropped (its arrived piece withdrawn, the rest never sent), said on the sheet and not on the counter",
+      goneOne(refusedRows) &&
+        posts === 2 &&
+        /refusé/i.test(refusedSaid) &&
+        !refusedCounter.includes("refusée"),
+      JSON.stringify({
+        rows: refusedRows.map((c) => [c.kind, c.status]),
+        refusedSaid,
+        refusedCounter,
+        posts,
+      }),
     );
     await page3.unroute(contribPath, cut);
   }

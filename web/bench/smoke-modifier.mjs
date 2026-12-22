@@ -449,8 +449,30 @@ try {
     const size = await page.$eval(hook("modifier.operator"), (i) =>
       Number.parseFloat(getComputedStyle(i).fontSize),
     );
-    if (device === "phone")
+    if (device === "phone") {
       check("a phone: the name's field 16 px at least", size >= 16, `${size}`);
+      // A line taller than the sheet that grows (the names come after it opened): it stays where
+      // she has scrolled it; brought back to its row, the finger met something else.
+      const kept = await page.evaluate(async (sel) => {
+        const sheet = document.querySelector("[data-go='shell.panel-body']");
+        const li = document.querySelector(sel);
+        const slot = li.querySelector("[data-slot], .go-fiche-slot");
+        sheet.scrollTop += 60;
+        const was = sheet.scrollTop;
+        const more = document.createElement("div");
+        more.style.height = `${sheet.clientHeight}px`;
+        slot.append(more);
+        await new Promise((r) => setTimeout(r, 300));
+        const now = sheet.scrollTop;
+        more.remove();
+        return { was, now, tall: li.offsetHeight };
+      }, line("owner"));
+      check(
+        "a phone: an open line that grows past the sheet stays where it was scrolled",
+        kept.was === kept.now,
+        JSON.stringify(kept),
+      );
+    }
     await page.waitForSelector(hook("modifier.name"), { timeout: 5000 }).catch(() => {});
     await tap(page, hook("modifier.operator"));
     await page.keyboard.type("exemple");
