@@ -1474,6 +1474,34 @@ try {
       .innerText({ timeout: 1000 })
       .catch(() => "");
     const refusedCounter = await page3.locator("#queue-count").innerText();
+    // On the bare map of a phone too, the counter and the buttons with it stay on the screen:
+    // its short word there, its sentence for a reader.
+    if (engine === "webkit") {
+      await closeSheet(page3);
+      const bare = await page3.evaluate(() => {
+        const keys = [...document.querySelectorAll("#go .madd > button:not([hidden])")];
+        const e = document.getElementById("queue-count");
+        return {
+          sheet: document.querySelector("#go").hasAttribute("data-panel"),
+          past: keys.filter((k) => {
+            const r = k.getBoundingClientRect();
+            return r.width > 0 && (r.right > innerWidth || r.left < 0);
+          }).length,
+          shown: getComputedStyle(e, "::after").content,
+          name: e.getAttribute("aria-label"),
+          high: Math.round(e.getBoundingClientRect().height),
+        };
+      });
+      check(
+        "a refusal on the bare map of a phone: its short word, no button past the screen",
+        !bare.sheet &&
+          bare.past === 0 &&
+          /envoi refusé/.test(bare.shown) &&
+          /refusée/.test(bare.name ?? "") &&
+          bare.high >= 44,
+        JSON.stringify(bare),
+      );
+    }
     let refusedRows = [];
     await waitFor("the refused send's arrived piece withdrawn", async () => {
       refusedRows = await piecesSince(knownRefused);

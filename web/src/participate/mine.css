@@ -150,6 +150,21 @@
   font-size: 13px;
 }
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  /* Under the bare map too, a sentence is wider than a phone: its short word, and nothing in
+     the column past the screen. */
+  #go.go-shell.go .madd {
+    max-width: calc(100vw - 24px);
+  }
+  #go.go-shell.go .madd > #queue-count {
+    white-space: normal;
+  }
+  #go.go-shell.go .madd > #queue-count[data-bar] {
+    font-size: 0;
+  }
+  #go.go-shell.go .madd > #queue-count[data-bar]::after {
+    content: attr(data-bar);
+    font-size: 15px;
+  }
   #go.go-shell.go[data-panel] .madd:has(> #queue-count:not([hidden])) {
     display: flex;
     top: 0;
