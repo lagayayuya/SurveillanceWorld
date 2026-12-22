@@ -4,16 +4,21 @@
 // matin », the four figures, the tabs) and one part per tab are the boards' markup rendered
 // by the template engine (frame.html, regarder.html…); this module holds the state, reads the
 // API (GET /api/review/suivi/*) and runs each gesture (POST …): optimistic nowhere — after each
-// one the header and the lists are read again; a refusal says the API's reason in the
-// catalogue's words; the gestures the API guards ask the password again (review/auth.ts).
+// one the header and the lists are read again. A gesture that undoes, limits, deletes or
+// changes a role first says what it will do and waits for « confirmer »; the status line then
+// says what it did, or the API's reason in the catalogue's words; the gestures the API guards
+// ask the password again (review/auth.ts).
 import { has, t } from "../../i18n";
+import { PHONE_QUERY } from "../../layout.ts";
 import { ApiError, call, isNetworkError } from "../../participate/api";
 import { Cancelled, withReauth } from "../../review/auth";
 import { type MapAnswer, ReviewMap } from "../../review/map";
 import { mode, toggleMode } from "../../theme";
 import { LOGO, nameParts } from "../brand.ts";
 import { type Mounted, mount, parse, parseParts, type Vals, View } from "../dc.ts";
+import { int } from "../numbers.ts";
 import comptes from "./comptes.html?raw";
+import confirme from "./confirme.html?raw";
 import frame from "./frame.html?raw";
 import journal from "./journal.html?raw";
 import matin from "./matin.html?raw";
@@ -22,6 +27,7 @@ import reglages from "./reglages.html?raw";
 import * as W from "./words";
 
 type Account = { id: string; pseudonym: string; created_on: string | null; since: string | null };
+type Side = { camera: string; name: string; added: boolean; day: string | null };
 type Item = {
   type: "burst" | "removal" | "disagreement" | "duplicate" | "name" | "queue";
   group: "alert" | "request";
@@ -47,17 +53,20 @@ type AccountRow = {
   disabled: boolean;
   daily_limit: number | null;
   changes: number;
+  published: number;
   undone: number;
   on_site_pct: number;
   adds: number;
   modifications: number;
   verifications: number;
+  removals: number;
   points: number | null;
   watched: boolean;
   arrived_today: boolean;
   self?: boolean;
   protected?: boolean;
 };
+type AccountList = { accounts: AccountRow[]; total: number; left: number };
 type Settings = {
   switches: Record<string, boolean>;
   thresholds: Record<string, number>;
@@ -71,6 +80,9 @@ type Digest = {
   alerts: number;
   quiet: boolean;
 };
+type Click = { stopPropagation(): void; preventDefault(): void };
+/** A gesture waiting for « confirmer »: what it will do, in one sentence. */
+type Armed = { key: string; say: string; run: () => void };
 
 export type SuiviProps = {
   who: { pseudonym: string; role: W.Role };
@@ -83,6 +95,9 @@ export type SuiviProps = {
   logout: () => Promise<void>;
 };
 
+/** What could not be read, and why: the summary (the figures) and each tab's lists. */
+type Failed = Partial<Record<"summary" | W.Tab, string>>;
+
 type S = {
   tab: W.Tab;
   summary: W.Summary | null;
@@ -91,13 +106,17 @@ type S = {
   journal: (JournalPage & { which: string; days: number }) | null;
   accounts: { q: string; rows: AccountRow[]; total: number; left: number } | null;
   account: AccountRow | null;
-  panel: "roles" | "limit" | "delete" | null;
+  panel: "roles" | "limit" | null;
   limit: string | null;
   settings: Settings | null;
   digest: Digest | null;
   digestShown: boolean;
+  /** The phone's « ⋯ », open. */
+  menu: boolean;
   /** What the map shows: an item's or an account's key; null: no map. */
   mapFor: string | null;
+  armed: Armed | null;
+  failed: Failed;
   said: string;
   sayErr: boolean;
   busy: boolean;
@@ -112,6 +131,11 @@ const TAB_PARAM: Record<W.Tab, string> = {
 };
 const WHICH = ["all", "adds", "changes", "removals", "team"];
 const DAYS = [7, 30];
+/** Where the detail sits under its list (the phone, and a narrow window): shown by scrolling
+ * to it (suivi.css's one-column query). */
+const STACKED = `${PHONE_QUERY}, (max-width: 899px)`;
+const stacked = () => window.matchMedia(STACKED).matches;
+const DETAIL = '[data-go="suivi.detail.h2"]';
 
 /** The tab the address asks (?vue=), among those the role opens. */
 export function tabFromUrl(tabs: W.Tab[]): W.Tab {
@@ -132,6 +156,18 @@ export function errorWord(e: unknown): string {
 
 const enc = encodeURIComponent;
 
+/** The page's address with `change` applied (null: the parameter dropped). */
+function address(change: Record<string, string | null>): string {
+  const q = new URLSearchParams(window.location.search);
+  for (const [k, v] of Object.entries(change)) {
+    if (v === null) q.delete(k);
+    else q.set(k, v);
+  }
+  // « ?matin », not « ?matin= »
+  const query = q.toString().replace(/=(?=&|$)/g, "");
+  return `${window.location.pathname}${query ? `?${query}` : ""}`;
+}
+
 class Suivi extends View<SuiviProps, S> {
   map = new ReviewMap();
   mapData: MapAnswer | null = null;
@@ -139,6 +175,8 @@ class Suivi extends View<SuiviProps, S> {
   focusNext: string | null = null;
   searchTimer = 0;
   tabs: W.Tab[];
+  /** The subject last drawn: another one starts its detail at the top. */
+  shown = "";
 
   constructor(props: SuiviProps) {
     super(props);
@@ -156,7 +194,10 @@ class Suivi extends View<SuiviProps, S> {
       settings: null,
       digest: null,
       digestShown: false,
+      menu: false,
       mapFor: null,
+      armed: null,
+      failed: {},
       said: "",
       sayErr: false,
       busy: false,
@@ -166,14 +207,32 @@ class Suivi extends View<SuiviProps, S> {
   componentDidMount(): void {
     void this.refresh();
     window.addEventListener("popstate", this.onPop);
+    this.fromAddress();
   }
   componentWillUnmount(): void {
     window.removeEventListener("popstate", this.onPop);
   }
   onPop = () => {
-    this.setState({ tab: tabFromUrl(this.tabs), digestShown: false, mapFor: null });
+    this.setState({ tab: tabFromUrl(this.tabs), digestShown: false, mapFor: null, armed: null });
     void this.refresh();
+    this.fromAddress();
   };
+
+  /** What the address asks besides the tab: the morning e-mail, or a page the role does not
+   * open — said, and taken off the address. */
+  fromAddress(): void {
+    const q = new URLSearchParams(window.location.search);
+    const vue = q.get("vue");
+    const admin = this.props.who.role === "admin";
+    const reserved = (["accounts", "settings"] as const).find((k) => TAB_PARAM[k] === vue);
+    if (!admin && (reserved || q.has("matin"))) {
+      history.replaceState(null, "", address({ vue: null, matin: null }));
+      const what = reserved ? t(`go.suivi.tab.${reserved}`) : t("go.suivi.digest");
+      this.say(t("go.suivi.reserved", { what }), true);
+      return;
+    }
+    if (q.has("matin")) void this.openDigest();
+  }
 
   componentDidUpdate(): void {
     const root = this.root;
@@ -186,28 +245,49 @@ class Suivi extends View<SuiviProps, S> {
     }
     const reg = root.querySelector<HTMLElement>('[data-go="suivi.registre"]');
     if (reg && !reg.firstChild) this.props.mountRegistre(reg);
+    // A detail on another subject starts at its top (it scrolls on its own beside its list).
+    const subject = `${this.state.tab}:${this.state.sel}:${this.state.account?.id}`;
+    if (subject !== this.shown) {
+      this.shown = subject;
+      root.querySelector<HTMLElement>("[data-detail]")?.scrollTo(0, 0);
+    }
     if (this.focusNext) {
       const el = root.querySelector<HTMLElement>(this.focusNext);
-      this.focusNext = null;
-      el?.focus({ preventScroll: false });
+      if (el) {
+        this.focusNext = null;
+        el.focus({ preventScroll: false });
+      }
     }
   }
 
   // --- reading ---------------------------------------------------------------------------
 
-  /** The header, then the open tab's lists (after every gesture too). */
+  /** The header, then the open tab's lists (after every gesture too). Each on its own: one
+   * that does not answer says so, and never passes for « nothing ». */
   async refresh(): Promise<void> {
-    try {
-      const tab = this.state.tab;
-      const [summary, body] = await Promise.all([
-        call<W.Summary>("GET", "/api/review/suivi/summary"),
-        this.readTab(tab),
-      ]);
-      this.setState({ summary, ...body });
-    } catch (e) {
-      this.fail(e);
-    }
+    const tab = this.state.tab;
+    const [summary, body] = await Promise.allSettled([
+      call<W.Summary>("GET", "/api/review/suivi/summary"),
+      this.readTab(tab),
+    ]);
+    for (const r of [summary, body])
+      if (r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401)
+        return this.props.signedOut(true);
+    const failed: Failed = { ...this.state.failed };
+    delete failed.summary;
+    delete failed[tab];
+    const next: Partial<S> = {};
+    if (summary.status === "fulfilled") next.summary = summary.value;
+    else failed.summary = errorWord(summary.reason);
+    if (body.status === "fulfilled") Object.assign(next, body.value);
+    else failed[tab] = errorWord(body.reason);
+    this.setState({ ...next, failed });
   }
+
+  retry = () => {
+    this.setState({ failed: {}, said: "" });
+    void this.refresh();
+  };
 
   async readTab(tab: W.Tab): Promise<Partial<S>> {
     const s = this.state;
@@ -227,19 +307,31 @@ class Suivi extends View<SuiviProps, S> {
     }
     if (tab === "accounts") {
       const q = s.accounts?.q ?? "";
-      const list = await call<{ accounts: AccountRow[]; total: number; left: number }>(
+      const list = await call<AccountList>(
         "GET",
         `/api/review/suivi/accounts?scope=${q ? `all&q=${enc(q)}` : "active"}`,
       );
-      const id = s.account?.id ?? list.accounts[0]?.id ?? null;
-      const account = id
-        ? await call<AccountRow>("GET", `/api/review/suivi/account?id=${enc(id)}`)
-        : null;
+      const first = list.accounts[0]?.id ?? null;
+      // The account open stays open, unless a search no longer holds it.
+      const open = s.account?.id;
+      const id = open && (!q || list.accounts.some((a) => a.id === open)) ? open : first;
+      const account = await this.readAccount(id, first);
       return { accounts: { q, rows: list.accounts, total: list.total, left: list.left }, account };
     }
     if (tab === "settings")
       return { settings: await call<Settings>("GET", "/api/review/suivi/settings") };
     return {};
+  }
+
+  /** An account's sheet; `other`'s when it is gone (deleted meanwhile). */
+  async readAccount(id: string | null, other: string | null): Promise<AccountRow | null> {
+    if (!id) return null;
+    try {
+      return await call<AccountRow>("GET", `/api/review/suivi/account?id=${enc(id)}`);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === "unknown_account") || other === id) throw e;
+      return this.readAccount(other, null);
+    }
   }
 
   fail(e: unknown): void {
@@ -257,13 +349,19 @@ class Suivi extends View<SuiviProps, S> {
   }
 
   /** A gesture: the API's call (the password asked again when it answers 403 reauth), then
-   * what it did said, and everything read again. */
-  async act(run: () => Promise<unknown>, done: string): Promise<void> {
+   * what it did said (from its answer when the words count something), and everything read
+   * again. `after`: what the page forgets before reading (a deleted account). */
+  async act<T>(
+    run: () => Promise<T>,
+    done: string | ((answer: T) => string),
+    after?: () => void,
+  ): Promise<void> {
     if (this.state.busy) return;
-    this.setState({ busy: true });
+    this.setState({ busy: true, armed: null });
     try {
-      await withReauth(run);
-      this.say(done);
+      const answer = await withReauth(run);
+      after?.();
+      this.say(typeof done === "string" ? done : done(answer));
     } catch (e) {
       if (e instanceof Cancelled) this.say(t("go.suivi.cancelled"));
       else if (e instanceof ApiError && e.status === 401) return this.props.signedOut(true);
@@ -272,18 +370,62 @@ class Suivi extends View<SuiviProps, S> {
       this.setState({ busy: false });
     }
     await this.refresh();
+    // The button pressed may be gone with its row: the reader stays on what was said.
+    if (document.activeElement === document.body)
+      this.root
+        ?.querySelector<HTMLElement>('[data-go="suivi.say"]')
+        ?.focus({ preventScroll: true });
   }
 
-  post = (path: string, body: unknown) => () => call("POST", `/api/review/${path}`, body);
+  post =
+    <T>(path: string, body: unknown) =>
+    () =>
+      call<T>("POST", `/api/review/${path}`, body);
+
+  // --- confirming ------------------------------------------------------------------------
+
+  /** Say what `run` will do, under the button that asked, and wait. `key` names that button
+   * (its data-arm): « annuler » and Escape give it the focus back. */
+  arm(key: string, say: string, run: () => void): void {
+    this.focusNext = '[data-go="suivi.confirm.yes"]';
+    this.setState({ armed: { key, say, run }, said: "" });
+  }
+
+  disarm = (): void => {
+    const key = this.state.armed?.key;
+    if (!key) return;
+    this.focusNext = `[data-arm="${CSS.escape(key)}"]`;
+    this.setState({ armed: null });
+  };
+
+  /** The confirmation of `key`, for the template (a list of one or none). */
+  asked(key: string) {
+    const a = this.state.armed;
+    if (a?.key !== key) return [];
+    return [
+      {
+        // a click on the sentence is not a click on the row under it
+        stop: (e: Click) => e.stopPropagation(),
+        say: a.say,
+        yes: t("go.suivi.confirm.yes"),
+        no: t("go.suivi.confirm.no"),
+        run: (e: Click) => {
+          e.stopPropagation();
+          a.run();
+        },
+        cancel: (e: Click) => {
+          e.stopPropagation();
+          this.disarm();
+        },
+      },
+    ];
+  }
 
   go(tab: W.Tab): void {
     if (tab === this.state.tab && !this.state.digestShown) return;
-    const q = new URLSearchParams(window.location.search);
-    if (tab === "watch") q.delete("vue");
-    else q.set("vue", TAB_PARAM[tab]);
-    const query = q.toString();
-    history.pushState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
-    this.setState({ tab, digestShown: false, mapFor: null, panel: null, said: "" });
+    const vue = tab === "watch" ? null : TAB_PARAM[tab];
+    history.pushState(null, "", address({ vue, matin: null }));
+    this.setState({ tab, digestShown: false, mapFor: null, panel: null, armed: null, said: "" });
     void this.refresh();
   }
 
@@ -312,6 +454,12 @@ class Suivi extends View<SuiviProps, S> {
     }
   }
 
+  closeDigest(): void {
+    history.pushState(null, "", address({ matin: null }));
+    this.focusNext = '[data-go="suivi.digest-link"]';
+    this.setState({ digestShown: false });
+  }
+
   // --- the frame ---------------------------------------------------------------------------
 
   renderVals(): Vals {
@@ -324,11 +472,22 @@ class Suivi extends View<SuiviProps, S> {
       watch: sum?.watch.n,
       accounts: sum?.accounts.active,
     };
+    const waiting = t(s.failed.summary ? "go.suivi.unknown" : "go.suivi.loading");
     return {
+      rootCls: s.said ? "said" : "",
+      key: (e: { key: string }) => {
+        if (e.key !== "Escape") return;
+        if (s.armed) this.disarm();
+        else if (s.menu) {
+          this.focusNext = '[data-go="suivi.menu"]';
+          this.setState({ menu: false });
+        }
+      },
       brandLabel: t("go.suivi.brand", { name }),
       brandA: parts.first,
       brandB: parts.last,
       logo: LOGO[mode()],
+      bar: this.barVals(),
       themeLabel: t(mode() === "dark" ? "go.suivi.theme.light" : "go.suivi.theme.dark"),
       toggleTheme: () => {
         toggleMode();
@@ -342,16 +501,24 @@ class Suivi extends View<SuiviProps, S> {
       whoLine: t("go.suivi.who", { role: W.roleWord(sum?.role ?? this.props.who.role) }),
       digest: {
         link: admin,
-        href: "?vue=matin",
+        href: address({ matin: "" }),
         word: t("go.suivi.digest"),
         shown: s.digestShown,
-        open: (e: { preventDefault(): void }) => {
+        open: (e: Click) => {
           e.preventDefault();
-          if (s.digestShown) this.setState({ digestShown: false });
-          else void this.openDigest();
+          if (s.digestShown) return this.closeDigest();
+          history.pushState(null, "", address({ matin: "" }));
+          void this.openDigest();
         },
       },
-      figs: sum ? W.figures(sum) : [],
+      figs: sum
+        ? W.figures(sum)
+        : ["watch", "changes", "on_site", "accounts"].map((k) => ({
+            lab: t(`go.suivi.fig.${k}`),
+            num: waiting,
+            cls: "num t1",
+            sub: "",
+          })),
       tabsLabel: t("go.suivi.tabs"),
       tabs: this.tabs.map((id) => {
         const n = counts[id];
@@ -366,6 +533,16 @@ class Suivi extends View<SuiviProps, S> {
       }),
       said: s.said,
       sayCls: s.sayErr ? "err" : "",
+      state: this.reading(
+        s.tab,
+        {
+          watch: s.watch,
+          journal: s.journal,
+          accounts: s.accounts,
+          settings: s.settings,
+          registre: true,
+        }[s.tab],
+      ),
       show: {
         watch: s.tab === "watch",
         journal: s.tab === "journal",
@@ -381,20 +558,66 @@ class Suivi extends View<SuiviProps, S> {
     };
   }
 
+  /** The top bar's way to the rest of the site (the board's: the search, « mon compte »; the
+   * phone's « ⋯ »): this page is apart, each is a link to the map's own address. */
+  barVals() {
+    const open = this.state.menu;
+    return {
+      search: t("go.shell.search"),
+      about: t("go.shell.about"),
+      account: t("go.shell.account"),
+      menu: t("go.suivi.bar.menu"),
+      menuLabel: t("go.shell.menu_label"),
+      open,
+      closed: !open,
+      toggle: () => {
+        // The focus into the list: Safari gives none to a button, and Escape is heard here.
+        if (!open) this.focusNext = '[data-go="suivi.menu.link"]';
+        this.setState({ menu: !open });
+      },
+      links: [
+        { id: "search", href: "/?q=", word: t("go.shell.menu.search") },
+        { id: "account", href: "/?compte", word: t("go.shell.menu.account") },
+        { id: "about", href: "/?projet", word: t("go.shell.menu.about") },
+        { id: "legal", href: "/?page=mentions-legales", word: t("go.shell.menu.legal") },
+        { id: "map", href: "/", word: t("go.suivi.bar.map") },
+      ],
+      theme: t("go.shell.menu.theme"),
+    };
+  }
+
+  /** What a tab says before its lists: « … » while they are on their way; why and
+   * « réessayer » when they did not come (and over a list gone stale). */
+  reading(tab: W.Tab, data: unknown) {
+    const why = this.state.failed[tab] ?? this.state.failed.summary;
+    return {
+      loading: data === null && !why ? t("go.suivi.loading") : "",
+      failed: why
+        ? [
+            {
+              why: t(data === null ? "go.suivi.read_failed" : "go.suivi.read_stale", { why }),
+              word: t("go.suivi.retry"),
+              run: this.retry,
+            },
+          ]
+        : [],
+    };
+  }
+
   digestVals(d: Digest) {
     return {
       title: t("go.suivi.digest"),
       close_word: t("go.suivi.digest.close"),
-      close: (e: { preventDefault(): void }) => {
+      close: (e: Click) => {
         e.preventDefault();
-        this.setState({ digestShown: false });
+        this.closeDigest();
       },
       lead: t(d.quiet ? "go.suivi.digest.quiet" : "go.suivi.digest.lead"),
       facts: [
-        { dt: t("go.suivi.digest.changes"), dd: String(d.changes), cls: "g" },
-        { dt: t("go.suivi.digest.undone"), dd: String(d.undone), cls: "" },
-        { dt: t("go.suivi.digest.requests"), dd: String(d.requests), cls: "" },
-        { dt: t("go.suivi.digest.alerts"), dd: String(d.alerts), cls: "" },
+        { dt: t("go.suivi.digest.changes"), dd: int(d.changes), cls: "g" },
+        { dt: t("go.suivi.digest.undone"), dd: int(d.undone), cls: "" },
+        { dt: t("go.suivi.digest.requests"), dd: int(d.requests), cls: "" },
+        { dt: t("go.suivi.digest.alerts"), dd: int(d.alerts), cls: "" },
       ],
       foot: t("go.suivi.digest.never_sent"),
     };
@@ -409,7 +632,7 @@ class Suivi extends View<SuiviProps, S> {
     const items = w?.items ?? [];
     const sel = items.find((i) => i.key === s.sel) ?? null;
     return {
-      title: t("go.suivi.watch.title", { n: w?.n ?? 0 }),
+      title: w ? t("go.suivi.watch.title", { n: w.n }) : t("go.suivi.tab.watch"),
       empty: w && !items.length ? t("go.suivi.watch.empty") : "",
       items: items.map((it) => this.itemRow(it, it.key === s.sel, today)),
       detail: sel ? this.itemDetail(sel, today, w?.thresholds ?? {}) : null,
@@ -417,8 +640,13 @@ class Suivi extends View<SuiviProps, S> {
   }
 
   select(it: Item, focus: boolean): void {
-    if (focus) this.focusNext = '[data-go="suivi.detail.h2"]';
-    this.setState({ sel: it.key, mapFor: this.state.mapFor === it.key ? it.key : null });
+    if (focus || stacked()) this.focusNext = DETAIL;
+    this.setState({
+      sel: it.key,
+      mapFor: this.state.mapFor === it.key ? it.key : null,
+      armed: null,
+      said: "",
+    });
   }
 
   itemRow(it: Item, on: boolean, today: string) {
@@ -429,15 +657,15 @@ class Suivi extends View<SuiviProps, S> {
       e.stopPropagation();
       this.select(it, e.currentTarget.tagName === "BUTTON");
     };
-    const stop = (run: () => void) => (e: { stopPropagation(): void }) => {
-      e.stopPropagation();
-      run();
-    };
-    const A = (id: string, pri: boolean, run: () => void) => ({
+    const arm = (id: string) => `row:${it.key}:${id}`;
+    const A = (id: string, run: () => void) => ({
       id,
       word: t(`go.suivi.act.${id}`),
-      cls: pri ? "pri" : "",
-      run: stop(run),
+      arm: arm(id),
+      run: (e: Click) => {
+        e.stopPropagation();
+        run();
+      },
     });
     let title = "";
     let sub = "";
@@ -460,8 +688,8 @@ class Suivi extends View<SuiviProps, S> {
         onSite ? t("go.suivi.watch.on_site_n", { n: onSite }) : t("go.suivi.watch.none_on_site"),
       ].join(" · ");
       acts = [
-        A("see", false, () => this.seeItem(it)),
-        A("sweep", true, () => this.sweepDay(it, false)),
+        A("see", () => this.seeItem(it)),
+        A("sweep", () => this.sweepDay(it, false, arm("sweep"), today)),
       ];
     } else if (it.type === "removal") {
       title = W.placeWord(it.label, true);
@@ -470,8 +698,8 @@ class Suivi extends View<SuiviProps, S> {
         where: W.whereWord(Number(f.on_site ?? 0), Number(f.remote ?? 0)),
       });
       acts = [
-        A("remove", Number(f.on_site ?? 0) > 0, () => this.removal(it, "grant")),
-        A("keep", false, () => this.removal(it, "refuse")),
+        A("remove", () => this.removal(it, "grant", arm("remove"))),
+        A("keep", () => this.removal(it, "refuse", arm("keep"))),
       ];
     } else if (it.type === "disagreement") {
       const days = Math.max(1, W.daysBetween(String(f.first_day ?? it.day), it.day) + 1);
@@ -486,27 +714,29 @@ class Suivi extends View<SuiviProps, S> {
         values.join(" ↔ "),
         t("go.suivi.accounts_n", { n: Number(f.accounts ?? 0) }),
       ].join(" · ");
-      acts = [A("settle", false, () => this.select(it, true))];
+      acts = [A("settle", () => this.select(it, true))];
     } else if (it.type === "duplicate") {
       title = t("go.suivi.watch.duplicate", { m: Math.round(Number(f.m ?? 0)) });
       sub = [place, t("go.suivi.accounts_n", { n: Number(f.accounts ?? 0) })].join(" · ");
-      acts = [A("merge", false, () => this.merge(it))];
+      // Which of the two stays is chosen in the detail.
+      acts = [A("merge", () => this.select(it, true))];
     } else if (it.type === "name") {
       title = t("go.suivi.watch.name", { name: String(f.name ?? "") });
       sub = [t("go.suivi.watch.name.maybe"), place].join(" · ");
       acts = [
-        A("refuse", true, () => this.name(it, "refuse")),
-        A("let", false, () => this.name(it, "keep")),
+        A("refuse", () => this.name(it, "refuse", arm("refuse"))),
+        A("let", () => this.name(it, "keep", arm("let"))),
       ];
     } else {
       const pieces = (f.pieces as { kind: string }[]) ?? [];
       title = pieces.map((p) => t(`go.suivi.piece.${p.kind}`)).join(", ") || t("go.suivi.unread");
       sub = [who, place, W.dayWord(String(f.first_day ?? it.day), today)].join(" · ");
       acts = [
-        ...(f.publishable ? [A("accept", true, () => this.queue(it, "publish"))] : []),
-        A("refuse", !f.publishable, () => this.queue(it, "refuse")),
+        ...(f.publishable ? [A("accept", () => this.queue(it, "publish"))] : []),
+        A("refuse", () => this.queue(it, "refuse")),
       ];
     }
+    const ask = acts.flatMap((a) => this.asked(a.arm));
     return {
       key: it.key,
       type: it.type,
@@ -518,7 +748,8 @@ class Suivi extends View<SuiviProps, S> {
       tgCls: it.type === "burst" ? "a" : "",
       title,
       sub,
-      acts,
+      acts: ask.length ? [] : acts,
+      ask,
       open,
     };
   }
@@ -528,16 +759,19 @@ class Suivi extends View<SuiviProps, S> {
     const d = (it.detail ?? {}) as Record<string, unknown>;
     const who = it.account?.pseudonym ?? t("go.suivi.anonymous");
     const place = W.placeWord(it.label, true);
+    const arm = (id: string) => `detail:${it.key}:${id}`;
     const fact = (dt: string, dd: string | number, cls = "", style = "") => ({
       dt: t(`go.suivi.fact.${dt}`),
-      dd: String(dd),
+      dd: typeof dd === "number" ? int(dd) : dd,
       cls,
       style,
     });
+    // One filled button in the view: the main action, unless a confirmation is waiting.
     const O = (id: string, word: string, pri: boolean, run: () => void) => ({
       id,
       word,
-      cls: pri ? "pri" : "",
+      arm: arm(id),
+      cls: pri && !this.state.armed ? "pri" : "",
       run,
     });
     const base = {
@@ -545,11 +779,12 @@ class Suivi extends View<SuiviProps, S> {
       title: "",
       lead: "",
       facts: [] as ReturnType<typeof fact>[],
-      rows: null as { name: string; n: string | number }[] | null,
+      rows: null as { name: string; n: string }[] | null,
       acts: [] as ReturnType<typeof O>[],
+      ask: [] as ReturnType<Suivi["asked"]>,
       foot: "",
       mapWord: t("go.suivi.on_map"),
-      showMap: (e: { preventDefault(): void }) => {
+      showMap: (e: Click) => {
         e.preventDefault();
         this.seeItem(it);
       },
@@ -559,46 +794,51 @@ class Suivi extends View<SuiviProps, S> {
       ? [O("dismiss", t("go.suivi.act.dismiss"), false, () => this.dismiss(it))]
       : [];
     if (it.type === "burst") {
-      const adds = Number((d.by_what as Record<string, number> | undefined)?.add ?? f.adds ?? 0);
+      const byWhat = (d.by_what as Record<string, number> | undefined) ?? {};
+      const changes = Number(d.changes ?? f.changes ?? 0);
+      const adds = Number(byWhat.add ?? 0);
       const communes = (d.communes as { commune: string | null; n: number }[]) ?? [];
-      const onSitePct = Number(d.on_site_pct ?? 0);
       const confirmed = Number(d.confirmed ?? 0);
       const created = it.account?.created_on
         ? W.dayWord(it.account.created_on, today)
         : t("go.suivi.unread");
-      const commune = communes[0]?.commune ?? t("go.suivi.unread");
       base.title = t("go.suivi.detail.title", { type: t("go.suivi.type.burst"), what: who });
-      base.lead = t(onSitePct === 0 ? "go.suivi.burst.lead.remote" : "go.suivi.burst.lead", {
+      base.lead = W.burstLead({
         created,
-        where: W.whereWord(Number(d.on_site ?? 0), Number(d.changes ?? 0) - Number(d.on_site ?? 0)),
-        commune,
+        day: W.dayWord(it.day, today),
+        changes,
+        byWhat,
+        onSite: Number(d.on_site ?? 0),
+        communes: communes.map((c) => c.commune),
       });
       base.facts = [
-        adds === Number(d.changes ?? adds)
-          ? fact("adds", adds, "g")
-          : fact("changes", Number(d.changes ?? 0), "g"),
-        fact("on_site", t("go.suivi.pct", { pct: onSitePct })),
+        adds === changes ? fact("adds", adds, "g") : fact("changes", changes, "g"),
+        fact("on_site", t("go.suivi.pct", { pct: Number(d.on_site_pct ?? 0) })),
         fact(
           "commune",
-          communes.length > 1 ? t("go.suivi.communes_n", { n: communes.length }) : commune,
+          communes.length > 1
+            ? t("go.suivi.communes_n", { n: communes.length })
+            : (communes[0]?.commune ?? t("go.suivi.unread")),
           "",
           "font-size:20px",
         ),
         fact("confirmed", confirmed),
       ];
-      base.rows = W.streetRows((d.streets as { street: string | null; n: number }[]) ?? []);
+      base.rows = W.streetRows((d.streets as { street: string | null; n: number }[]) ?? []).map(
+        (r) => ({ name: r.name, n: int(r.n) }),
+      );
       const perDay = th.burst_per_day;
       base.acts = [
         O(
           "sweep_keep",
           confirmed ? t("go.suivi.act.sweep_keep", { n: confirmed }) : t("go.suivi.act.sweep"),
           true,
-          () => this.sweepDay(it, true),
+          () => this.sweepDay(it, true, arm("sweep_keep"), today),
         ),
         ...(perDay && it.account
           ? [
               O("limit", t("go.suivi.act.limit", { n: perDay }), false, () =>
-                this.limit(it.account as Account, perDay),
+                this.limit(it.account as Account, perDay, arm("limit")),
               ),
             ]
           : []),
@@ -618,9 +858,9 @@ class Suivi extends View<SuiviProps, S> {
       ];
       base.acts = [
         O("remove", t("go.suivi.act.remove"), Number(f.on_site ?? 0) > 0, () =>
-          this.removal(it, "grant"),
+          this.removal(it, "grant", arm("remove")),
         ),
-        O("keep", t("go.suivi.act.keep"), false, () => this.removal(it, "refuse")),
+        O("keep", t("go.suivi.act.keep"), false, () => this.removal(it, "refuse", arm("keep"))),
       ];
       base.foot = t("go.suivi.removal.foot");
     } else if (it.type === "disagreement") {
@@ -645,18 +885,29 @@ class Suivi extends View<SuiviProps, S> {
       const latest = new Map<string, string>();
       for (const r of rows) latest.set(W.valueWord(line, r.value), r.uuid);
       base.acts = [
-        ...[...latest].map(([word, uuid]) =>
-          O("settle", t("go.suivi.act.settle_keep", { value: word }), false, () =>
-            this.act(
-              this.post("suivi/settle", { camera: it.camera, line, keep: uuid }),
-              t("go.suivi.done.settle", { value: word }),
+        ...[...latest].map(([value, uuid]) => {
+          const key = arm(`settle:${uuid}`);
+          const word = t("go.suivi.act.settle_keep", { value });
+          return {
+            ...O("settle", word, false, () =>
+              this.arm(
+                key,
+                t("go.suivi.confirm.settle", { value, line: W.lineWord(line) }),
+                () =>
+                  void this.act(
+                    this.post("suivi/settle", { camera: it.camera, line, keep: uuid }),
+                    t("go.suivi.done.settle", { value }),
+                  ),
+              ),
             ),
-          ),
-        ),
+            arm: key,
+          };
+        }),
         ...normal,
       ];
       base.foot = t("go.suivi.settle.foot");
     } else if (it.type === "duplicate") {
+      const sides = (f.sides as Side[]) ?? [];
       base.title = t("go.suivi.detail.title", {
         type: t("go.suivi.type.duplicate"),
         what: W.placeWord(it.label),
@@ -665,9 +916,52 @@ class Suivi extends View<SuiviProps, S> {
         fact("gap", t("go.suivi.metres", { m: Math.round(Number(f.m ?? 0)) })),
         fact("accounts", Number(f.accounts ?? 0)),
         fact("place", place, "", "font-size:20px"),
-        fact("said_distinct", t(f.said_distinct ? "go.suivi.yes" : "go.suivi.no")),
+        fact(
+          "said_distinct",
+          t(f.said_distinct ? "go.suivi.said_distinct.yes" : "go.suivi.said_distinct.no"),
+          "",
+          "font-size:20px",
+        ),
       ];
-      base.acts = [O("merge", t("go.suivi.act.merge"), true, () => this.merge(it)), ...normal];
+      base.rows = sides.map((c, i) => {
+        const kind = `go.suivi.shape.${it.labels?.[i]?.kind}`;
+        return {
+          name: [
+            c.name,
+            has(kind) ? t(kind) : t("go.suivi.unread"),
+            c.added
+              ? t("go.suivi.side.added", { day: c.day ? W.dayWord(c.day, today) : "" })
+              : t("go.suivi.side.osm"),
+          ].join(" · "),
+          n: "",
+        };
+      });
+      // Only an added camera can go (the API's rule): a choice when both were added.
+      base.acts = [
+        ...sides.flatMap((keep) => {
+          const drop = sides.find((c) => c !== keep);
+          if (!drop?.added) return [];
+          const key = arm(`merge:${keep.camera}`);
+          const names = { keep: keep.name, drop: drop.name };
+          return [
+            {
+              ...O("merge", t("go.suivi.act.keep_one", { name: keep.name }), false, () =>
+                this.arm(
+                  key,
+                  t("go.suivi.confirm.merge", names),
+                  () =>
+                    void this.act(
+                      this.post("suivi/merge", { keep: keep.camera, drop: drop.camera }),
+                      t("go.suivi.done.merge", names),
+                    ),
+                ),
+              ),
+              arm: key,
+            },
+          ];
+        }),
+        ...normal,
+      ];
       base.foot = t("go.suivi.merge.foot");
     } else if (it.type === "name") {
       base.title = t("go.suivi.detail.title", {
@@ -681,8 +975,8 @@ class Suivi extends View<SuiviProps, S> {
         fact("who", who, "", "font-size:20px"),
       ];
       base.acts = [
-        O("refuse", t("go.suivi.act.refuse"), true, () => this.name(it, "refuse")),
-        O("let", t("go.suivi.act.let"), false, () => this.name(it, "keep")),
+        O("refuse", t("go.suivi.act.refuse"), true, () => this.name(it, "refuse", arm("refuse"))),
+        O("let", t("go.suivi.act.let"), false, () => this.name(it, "keep", arm("let"))),
       ];
     } else {
       const pieces = (f.pieces as Record<string, unknown>[]) ?? [];
@@ -703,11 +997,14 @@ class Suivi extends View<SuiviProps, S> {
       base.foot = t("go.suivi.queue.foot");
     }
     if (!it.camera && it.type !== "burst") base.mapWord = "";
+    base.ask = base.acts.flatMap((a) => this.asked(a.arm));
+    if (base.ask.length) base.acts = [];
     return base;
   }
 
   seeItem(it: Item): void {
-    this.setState({ sel: it.key });
+    this.setState({ sel: it.key, armed: null });
+    if (stacked()) this.focusNext = DETAIL;
     const q =
       it.type === "burst" && it.account
         ? `account=${enc(it.account.id)}&day=${it.day}`
@@ -715,37 +1012,60 @@ class Suivi extends View<SuiviProps, S> {
     void this.showMap(it.key, q);
   }
 
-  sweepDay(it: Item, keepConfirmed: boolean): void {
-    if (!it.account) return;
-    void this.act(
-      this.post("suivi/sweep", {
-        account: it.account.id,
-        day: it.day,
-        keep_confirmed: keepConfirmed,
+  sweepDay(it: Item, keepConfirmed: boolean, key: string, today: string): void {
+    const account = it.account;
+    if (!account) return;
+    const d = (it.detail ?? {}) as Record<string, unknown>;
+    const kept = keepConfirmed ? Number(d.confirmed ?? 0) : 0;
+    this.arm(
+      key,
+      t(kept ? "go.suivi.confirm.sweep_day_keep" : "go.suivi.confirm.sweep_day", {
+        n: Number(d.published ?? 0) - kept,
+        kept,
+        of: W.ofWord(account.pseudonym),
+        day: W.dayWord(it.day, today),
       }),
-      t("go.suivi.done.sweep", { who: it.account.pseudonym }),
+      () =>
+        void this.act(
+          this.post<{ undone: number; kept: number }>("suivi/sweep", {
+            account: account.id,
+            day: it.day,
+            keep_confirmed: keepConfirmed,
+          }),
+          (a) => this.sweptWord(account.pseudonym, a),
+        ),
     );
   }
-  removal(it: Item, decision: "grant" | "refuse"): void {
-    void this.act(
-      this.post("suivi/removal", { camera: it.camera, decision }),
-      t(`go.suivi.done.removal.${decision}`),
-    );
+
+  sweptWord(who: string, a: { undone: number; kept: number }): string {
+    return t(a.kept ? "go.suivi.done.sweep_kept" : "go.suivi.done.sweep", {
+      of: W.ofWord(who),
+      n: a.undone,
+      kept: a.kept,
+    });
   }
-  merge(it: Item): void {
-    const cams = it.cameras ?? [];
-    const added = ((it.facts.added as boolean[]) ?? []).map(Boolean);
-    // The add goes; of two adds, the second (the API lists the pair in order).
-    const drop = added[0] && !added[1] ? cams[0] : cams[1];
-    const keep = cams.find((c) => c !== drop);
-    void this.act(this.post("suivi/merge", { keep, drop }), t("go.suivi.done.merge"));
+
+  removal(it: Item, decision: "grant" | "refuse", key: string): void {
+    const run = () =>
+      void this.act(
+        this.post("suivi/removal", { camera: it.camera, decision }),
+        t(`go.suivi.done.removal.${decision}`),
+      );
+    if (decision === "refuse") run();
+    else this.arm(key, t("go.suivi.confirm.remove", { place: W.placeWord(it.label, true) }), run);
   }
-  name(it: Item, decision: "refuse" | "keep"): void {
-    void this.act(
-      this.post("suivi/name", { uuid: it.uuid, decision }),
-      t(`go.suivi.done.name.${decision}`),
-    );
+
+  name(it: Item, decision: "refuse" | "keep", key: string): void {
+    const run = () =>
+      void this.act(
+        this.post("suivi/name", { uuid: it.uuid, decision }),
+        t(`go.suivi.done.name.${decision}`),
+      );
+    const say = it.facts.held ? "go.suivi.confirm.name_held" : "go.suivi.confirm.name";
+    if (decision === "keep") run();
+    else this.arm(key, t(say, { name: String(it.facts.name ?? "") }), run);
   }
+
   queue(it: Item, decision: "publish" | "refuse"): void {
     void this.act(
       this.post("suivi/queue", { uuid: it.uuid, decision }),
@@ -755,13 +1075,20 @@ class Suivi extends View<SuiviProps, S> {
   dismiss(it: Item): void {
     void this.act(this.post("suivi/dismiss", it.dismiss), t("go.suivi.done.dismiss"));
   }
-  limit(a: { id: string; pseudonym: string }, perDay: number | null): void {
-    void this.act(
-      this.post("suivi/limit", { account: a.id, per_day: perDay }),
-      perDay == null
-        ? t("go.suivi.done.unlimit", { who: a.pseudonym })
-        : t("go.suivi.done.limit", { who: a.pseudonym, n: perDay }),
-    );
+
+  limit(a: { id: string; pseudonym: string }, perDay: number | null, key: string): void {
+    const run = () =>
+      void this.act(
+        this.post("suivi/limit", { account: a.id, per_day: perDay }),
+        perDay == null
+          ? t("go.suivi.done.unlimit", { who: a.pseudonym })
+          : t("go.suivi.done.limit", { who: a.pseudonym, n: perDay }),
+        // the field keeps what was saved while the account is read again
+        () => this.setState({ limit: perDay == null ? "" : String(perDay) }),
+      );
+    // Lifting a limit takes nothing away.
+    if (perDay == null) run();
+    else this.arm(key, t("go.suivi.confirm.limit", { who: a.pseudonym, n: perDay }), run);
   }
 
   // --- journal -------------------------------------------------------------------------------
@@ -775,6 +1102,8 @@ class Suivi extends View<SuiviProps, S> {
     const setView = (next: { which?: string; days?: number }) => {
       this.setState({
         journal: { entries: j?.entries ?? [], next: null, left: 0, which, days, ...next },
+        armed: null,
+        said: "",
       });
       void this.refresh();
     };
@@ -834,27 +1163,44 @@ class Suivi extends View<SuiviProps, S> {
   entryRow(e: W.Entry, today: string) {
     const what = W.whatWords(e);
     const action = W.entryAction(e);
+    const key = `journal:${e.key}`;
+    const undo = (path: string, body: unknown, done: string) => () =>
+      void this.act(this.post(path, body), done);
     const run = () => {
-      if (action === "group_undo" || action === "group_restore")
+      if (action === "group_undo")
+        this.arm(
+          key,
+          t("go.suivi.confirm.group", { n: e.statuses?.published ?? 0 }),
+          () =>
+            void this.act(
+              this.post<{ n: number }>("suivi/group", { key: e.key, action: "undo" }),
+              (a) => t("go.suivi.done.group_undo", { n: a.n }),
+            ),
+        );
+      else if (action === "group_restore")
         void this.act(
-          this.post("suivi/group", {
-            key: e.key,
-            action: action === "group_undo" ? "undo" : "restore",
-          }),
-          t(`go.suivi.done.${action}`, { n: e.n ?? 0 }),
+          this.post<{ n: number }>("suivi/group", { key: e.key, action: "restore" }),
+          (a) => t("go.suivi.done.group_restore", { n: a.n }),
         );
       else if (action === "undo")
-        void this.act(
-          this.post("suivi/undo", { uuids: [e.uuid], why: "team" }),
-          t("go.suivi.done.undo"),
+        this.arm(
+          key,
+          t("go.suivi.confirm.undo"),
+          undo("suivi/undo", { uuids: [e.uuid], why: "team" }, t("go.suivi.done.undo")),
         );
       else if (action === "restore")
-        void this.act(this.post("suivi/restore", { uuids: [e.uuid] }), t("go.suivi.done.restore"));
+        undo("suivi/restore", { uuids: [e.uuid] }, t("go.suivi.done.restore"))();
       else if (action === "reverse")
-        void this.act(this.post("suivi/reverse", { seqs: e.seqs }), t("go.suivi.done.reverse"));
+        this.arm(
+          key,
+          t("go.suivi.confirm.reverse"),
+          undo("suivi/reverse", { seqs: e.seqs }, t("go.suivi.done.reverse")),
+        );
     };
+    const ask = this.asked(key);
     return {
       key: e.key,
+      arm: key,
       type: e.type,
       // what the line records (the team's action, or what a contributor did): a bench's hook
       action: (e.type === "team" ? e.action : e.what) ?? "",
@@ -863,9 +1209,12 @@ class Suivi extends View<SuiviProps, S> {
       text: what.text,
       prior: what.prior,
       after: what.after,
+      note: W.stateNote(e),
       where: W.whereEntry(e),
-      act: action ? t(`go.suivi.journal.act.${action}`) : "",
+      act: action && !ask.length ? t(`go.suivi.journal.act.${action}`) : "",
       actId: action ?? "",
+      cls: ask.length ? "asking" : "",
+      ask,
       run,
     };
   }
@@ -876,8 +1225,10 @@ class Suivi extends View<SuiviProps, S> {
     const s = this.state;
     const list = s.accounts;
     const a = s.account;
+    const active = s.summary?.accounts.active ?? list?.total;
     return {
-      title: t("go.suivi.accounts.title", { n: s.summary?.accounts.active ?? list?.total ?? 0 }),
+      title:
+        active == null ? t("go.suivi.tab.accounts") : t("go.suivi.accounts.title", { n: active }),
       searchLabel: t("go.suivi.accounts.search"),
       searchHint: t("go.suivi.accounts.search_hint"),
       q: list?.q ?? "",
@@ -887,6 +1238,8 @@ class Suivi extends View<SuiviProps, S> {
         this.searchTimer = window.setTimeout(() => {
           this.setState({
             accounts: { q, rows: list?.rows ?? [], total: list?.total ?? 0, left: list?.left ?? 0 },
+            armed: null,
+            said: "",
           });
           void this.refresh();
         }, 250);
@@ -902,14 +1255,13 @@ class Suivi extends View<SuiviProps, S> {
           sub: r.arrived_today
             ? t("go.suivi.accounts.arrived")
             : `${W.roleWord(r.role)} · ${W.monthWord(r.since)}`,
-          n: String(r.changes),
+          n: int(r.changes),
           undone: r.watched
             ? t("go.suivi.accounts.watched")
             : t("go.suivi.accounts.undone", { n: r.undone }),
           open: (e: { currentTarget: Element; stopPropagation(): void }) => {
             e.stopPropagation();
-            if (e.currentTarget.tagName === "BUTTON")
-              this.focusNext = '[data-go="suivi.detail.h2"]';
+            if (e.currentTarget.tagName === "BUTTON" || stacked()) this.focusNext = DETAIL;
             void this.openAccount(r.id);
           },
         };
@@ -923,7 +1275,7 @@ class Suivi extends View<SuiviProps, S> {
   async openAccount(id: string): Promise<void> {
     try {
       const account = await call<AccountRow>("GET", `/api/review/suivi/account?id=${enc(id)}`);
-      this.setState({ account, panel: null, mapFor: null, limit: null });
+      this.setState({ account, panel: null, mapFor: null, limit: null, armed: null, said: "" });
     } catch (e) {
       this.fail(e);
     }
@@ -933,7 +1285,7 @@ class Suivi extends View<SuiviProps, S> {
     const list = this.state.accounts;
     if (!list) return;
     try {
-      const next = await call<{ accounts: AccountRow[]; total: number; left: number }>(
+      const next = await call<AccountList>(
         "GET",
         `/api/review/suivi/accounts?scope=${list.q ? `all&q=${enc(list.q)}` : "active"}&offset=${list.rows.length}`,
       );
@@ -947,142 +1299,156 @@ class Suivi extends View<SuiviProps, S> {
 
   accountDetail(a: AccountRow) {
     const s = this.state;
-    const fact = (dt: string, dd: string | number, cls = "") => ({
+    const fact = (dt: string, dd: string, cls = "") => ({
       dt: t(`go.suivi.fact.${dt}`),
-      dd: String(dd),
+      dd,
       cls,
     });
     const mine = Boolean(a.self || a.protected);
     const toggle = (panel: S["panel"]) => () =>
-      this.setState({ panel: s.panel === panel ? null : panel });
+      this.setState({ panel: s.panel === panel ? null : panel, armed: null, said: "" });
+    const act = (id: string, word: string, run: () => void, expanded: boolean | null = null) => ({
+      id,
+      word,
+      arm: `account:${id}`,
+      cls: "",
+      expanded,
+      run,
+    });
     const acts = [
-      {
-        id: "map",
-        word: t("go.suivi.act.account_map"),
-        cls: "",
-        expanded: null as boolean | null,
-        run: () => void this.showMap(`account:${a.id}`, `account=${enc(a.id)}`),
-      },
+      act(
+        "map",
+        t("go.suivi.act.account_map"),
+        () => void this.showMap(`account:${a.id}`, `account=${enc(a.id)}`),
+      ),
       ...(mine
         ? []
         : [
-            {
-              id: "role",
-              word: t("go.suivi.act.role"),
-              cls: "",
-              expanded: s.panel === "roles",
-              run: toggle("roles"),
-            },
+            act("role", t("go.suivi.act.role"), toggle("roles"), s.panel === "roles"),
+            act("limit", t("go.suivi.act.limit_or_block"), toggle("limit"), s.panel === "limit"),
           ]),
+      // nothing published, nothing to undo
+      ...(a.published
+        ? [
+            act("sweep_all", t("go.suivi.act.sweep_all"), () =>
+              this.arm(
+                "account:sweep_all",
+                t("go.suivi.confirm.sweep_all", { n: a.published, of: W.ofWord(a.pseudonym) }),
+                () =>
+                  void this.act(
+                    this.post<{ undone: number; kept: number }>("suivi/sweep", {
+                      account: a.id,
+                      keep_confirmed: false,
+                    }),
+                    (r) => this.sweptWord(a.pseudonym, r),
+                  ),
+              ),
+            ),
+          ]
+        : []),
       ...(mine
         ? []
         : [
-            {
-              id: "limit",
-              word: t("go.suivi.act.limit_or_block"),
-              cls: "",
-              expanded: s.panel === "limit",
-              run: toggle("limit"),
-            },
-          ]),
-      {
-        id: "sweep_all",
-        word: t("go.suivi.act.sweep_all"),
-        cls: "",
-        expanded: null,
-        run: () =>
-          void this.act(
-            this.post("suivi/sweep", { account: a.id, keep_confirmed: false }),
-            t("go.suivi.done.sweep", { who: a.pseudonym }),
-          ),
-      },
-      ...(mine
-        ? []
-        : s.panel === "delete"
-          ? [
-              {
-                id: "delete_confirm",
-                word: t("go.suivi.act.delete_confirm", { who: a.pseudonym }),
-                cls: "pri",
-                expanded: null,
-                run: () =>
+            act("delete", t("go.suivi.act.delete"), () =>
+              this.arm(
+                "account:delete",
+                t("go.suivi.confirm.delete", { who: a.pseudonym }),
+                () =>
                   void this.act(
                     this.post("account/delete", { id: a.id, pseudonym: a.pseudonym }),
                     t("go.suivi.done.delete", { who: a.pseudonym }),
-                  ).then(() => this.setState({ account: null, panel: null })),
-              },
-            ]
-          : [
-              {
-                id: "delete",
-                word: t("go.suivi.act.delete"),
-                cls: "",
-                expanded: false,
-                run: toggle("delete"),
-              },
-            ]),
+                    () => this.setState({ account: null, panel: null, mapFor: null }),
+                  ),
+              ),
+            ),
+          ]),
     ];
+    const ask = [...this.asked("account:sweep_all"), ...this.asked("account:delete")];
     return {
       id: a.id,
       title: a.pseudonym,
       map: s.mapFor === `account:${a.id}`,
       facts: [
-        fact("changes", a.changes, "g"),
+        fact("changes", int(a.changes), "g"),
         fact(
           "on_site",
           a.changes ? t("go.suivi.pct", { pct: a.on_site_pct }) : t("go.suivi.unread"),
         ),
-        fact("undone", a.undone),
-        fact("points", a.points == null ? t("go.suivi.unread") : a.points, "g"),
+        fact("undone", int(a.undone)),
+        fact("points", a.points == null ? t("go.suivi.unread") : int(a.points), "g"),
       ],
       rows: [
-        { name: t("go.suivi.fact.adds_row"), n: a.adds },
-        { name: t("go.suivi.fact.modifications_row"), n: a.modifications },
-        { name: t("go.suivi.fact.verifications_row"), n: a.verifications },
+        { name: t("go.suivi.fact.adds_row"), n: int(a.adds) },
+        { name: t("go.suivi.fact.modifications_row"), n: int(a.modifications) },
+        { name: t("go.suivi.fact.verifications_row"), n: int(a.verifications) },
+        ...(a.removals ? [{ name: t("go.suivi.fact.removals_row"), n: int(a.removals) }] : []),
       ],
       rolesLabel: t("go.suivi.act.role"),
       roles:
         s.panel === "roles"
-          ? (["contributor", "reviewer", "admin"] as const).map((id) => ({
-              id,
-              word: W.roleWord(id),
-              on: a.role === id,
-              cls: a.role === id ? "on" : "",
-              go: () =>
-                a.role !== id &&
-                void this.act(
-                  this.post("account/role", { id: a.id, role: id }),
-                  t("go.suivi.done.role", { who: a.pseudonym, role: W.roleWord(id) }),
-                ),
-            }))
+          ? (["contributor", "reviewer", "admin"] as const).map((id) => {
+              const key = `account:role:${id}`;
+              return {
+                id,
+                arm: key,
+                word: W.roleWord(id),
+                on: a.role === id,
+                cls: a.role === id ? "on" : "",
+                go: () => {
+                  if (a.role === id) return;
+                  this.arm(
+                    key,
+                    t(`go.suivi.confirm.role.${id}`, { who: a.pseudonym }),
+                    () =>
+                      void this.act(
+                        this.post("account/role", { id: a.id, role: id }),
+                        t("go.suivi.done.role", { who: a.pseudonym, role: W.roleWord(id) }),
+                      ),
+                  );
+                },
+              };
+            })
           : null,
-      limit:
-        s.panel === "limit"
-          ? {
-              label: t("go.suivi.limit.label"),
-              hint: t("go.suivi.limit.hint"),
-              // the draft typed, else the account's limit (an emptied field stays empty)
-              value: s.limit ?? (a.daily_limit == null ? "" : String(a.daily_limit)),
-              input: (e: { value: string }) => this.setState({ limit: e.value }),
-              word: t("go.suivi.act.limit_save"),
-              save: () => {
-                const v = (s.limit ?? (a.daily_limit == null ? "" : String(a.daily_limit))).trim();
-                const n = v === "" ? null : Math.max(0, Math.min(1000, Math.round(Number(v))));
-                if (n !== null && Number.isNaN(n)) return;
-                this.limit(a, n);
-              },
-              blockWord: t(a.disabled ? "go.suivi.act.unblock" : "go.suivi.act.block"),
-              block: () =>
-                void this.act(
-                  this.post("account/state", { id: a.id, disabled: !a.disabled }),
-                  t(a.disabled ? "go.suivi.done.unblock" : "go.suivi.done.block", {
-                    who: a.pseudonym,
-                  }),
-                ),
-            }
-          : null,
-      acts,
+      roleAsk: ["contributor", "reviewer", "admin"].flatMap((id) =>
+        this.asked(`account:role:${id}`),
+      ),
+      limit: s.panel === "limit" ? this.limitVals(a) : null,
+      limitAsk: [...this.asked("account:save"), ...this.asked("account:block")],
+      acts: ask.length ? [] : acts,
+      ask,
       foot: t("go.suivi.accounts.foot"),
+    };
+  }
+
+  /** The panel « limiter, ou bloquer »: the daily limit and the account's access. */
+  limitVals(a: AccountRow) {
+    const s = this.state;
+    const current = a.daily_limit == null ? "" : String(a.daily_limit);
+    const block = () => {
+      const run = () =>
+        void this.act(
+          this.post("account/state", { id: a.id, disabled: !a.disabled }),
+          t(a.disabled ? "go.suivi.done.unblock" : "go.suivi.done.block", { who: a.pseudonym }),
+        );
+      // Giving the access back takes nothing away.
+      if (a.disabled) run();
+      else this.arm("account:block", t("go.suivi.confirm.block", { who: a.pseudonym }), run);
+    };
+    return {
+      label: t("go.suivi.limit.label"),
+      hint: t("go.suivi.limit.hint"),
+      // the draft typed, else the account's limit (an emptied field stays empty)
+      value: s.limit ?? current,
+      input: (e: { value: string }) => this.setState({ limit: e.value }),
+      word: t("go.suivi.act.limit_save"),
+      save: () => {
+        const v = (s.limit ?? current).trim();
+        const n = v === "" ? null : Math.max(0, Math.min(1000, Math.round(Number(v))));
+        if (n !== null && Number.isNaN(n)) return;
+        this.limit(a, n, "account:save");
+      },
+      blockWord: t(a.disabled ? "go.suivi.act.unblock" : "go.suivi.act.block"),
+      block,
     };
   }
 
@@ -1090,29 +1456,38 @@ class Suivi extends View<SuiviProps, S> {
 
   settingsVals() {
     const st = this.state.settings;
-    const set = (key: string, value: boolean | number, word: string) =>
+    const set = (key: string, value: boolean | number) =>
       void this.act(
         async () =>
           this.setState({
             settings: await call<Settings>("POST", "/api/review/suivi/settings", { key, value }),
           }),
-        t("go.suivi.done.setting", { name: word }),
+        W.settingWord(key, value) ?? "",
       );
     const sw = (key: string, on: boolean) => {
-      const name = t(`go.suivi.setting.${key}`);
+      const arm = `setting:${key}`;
+      const to = (value: boolean) => (key === "names_hold" ? Number(value) : value);
+      // Closing the site to contributions or sign-ups limits everyone: asked first.
+      const closes = key === "contributions_open" || key === "signups_open";
       return {
         key,
         id: `sv-set-${key}`,
-        name,
+        name: t(`go.suivi.setting.${key}`),
         hint: t(`go.suivi.setting.${key}.hint`),
         switch: true,
         number: false,
+        arm,
+        ask: this.asked(arm),
         on,
         off: !on,
         yesCls: on ? "on" : "",
         noCls: on ? "" : "on",
-        setYes: () => !on && set(key, key === "names_hold" ? 1 : true, name),
-        setNo: () => on && set(key, key === "names_hold" ? 0 : false, name),
+        setYes: () => !on && set(key, to(true)),
+        setNo: () => {
+          if (!on) return;
+          if (!closes) return set(key, to(false));
+          this.arm(arm, t(`go.suivi.confirm.close.${key}`), () => set(key, to(false)));
+        },
       };
     };
     const num = (key: string) => {
@@ -1125,17 +1500,20 @@ class Suivi extends View<SuiviProps, S> {
         hint: t(`go.suivi.setting.${key}.hint`),
         switch: false,
         number: true,
+        arm: "",
+        ask: [],
         min: String(min),
         max: String(max),
         value: String(st?.thresholds[key] ?? ""),
         change: (e: { value: string; currentTarget: Element }) => {
-          const n = Math.round(Number(e.value));
-          if (!Number.isFinite(n) || n < min || n > max) {
-            this.say(t("go.suivi.error.bounds"), true);
+          const typed = e.value.trim();
+          const n = Math.round(Number(typed));
+          if (!typed || !Number.isFinite(n) || n < min || n > max) {
+            this.say(t("go.suivi.setting.bounds", { name, min, max }), true);
             (e.currentTarget as HTMLInputElement).value = String(st?.thresholds[key] ?? "");
             return;
           }
-          set(key, n, name);
+          set(key, n);
         },
       };
     };
@@ -1169,7 +1547,7 @@ class Suivi extends View<SuiviProps, S> {
 }
 
 const TEMPLATE = parse(frame);
-const PARTS = parseParts([regarder, journal, comptes, reglages, matin].join("\n"));
+const PARTS = parseParts([regarder, journal, comptes, reglages, matin, confirme].join("\n"));
 
 /** The suivi into `root` (the page's app element). */
 export function mountSuivi(root: HTMLElement, props: SuiviProps): Mounted<Suivi> {

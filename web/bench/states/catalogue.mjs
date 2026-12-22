@@ -1196,15 +1196,37 @@ export const STATES = [
     run: (k) => suivi(k, "", "suivi.watch.item"),
   },
   {
-    // The API out of reach: the tab says it (the line under the tabs).
+    // The tab's list not come: said under the tabs, with « réessayer ».
     id: "suivi-error",
     who: "rev",
     async run(k) {
       await k.page.route("**/api/review/suivi/watch*", (r) => r.fulfill({ status: 500, body: "" }));
-      await suivi(k, "", "suivi.say");
-      await k.page.waitForFunction(() =>
-        document.querySelector('[data-go="suivi.say"]')?.textContent?.trim(),
-      );
+      await suivi(k, "", "suivi.failed");
+    },
+  },
+  {
+    // A gesture that takes something away says it first: « supprimer » on a removal asked.
+    id: "suivi-confirm",
+    seed: "full",
+    who: "rev",
+    async run(k) {
+      await suivi(k, "", "suivi.watch.item");
+      await k.tap('[data-go="suivi.watch.act"][data-act="remove"]');
+      await k.page.waitForSelector('[data-go="suivi.confirm"]');
+      await k.page.waitForTimeout(400);
+    },
+  },
+  {
+    // A phone's « ⋯ »: the way to the rest of the site.
+    id: "suivi-menu",
+    seed: "full",
+    who: "rev",
+    devices: ["phone"],
+    async run(k) {
+      await suivi(k, "", "suivi.watch.item");
+      await k.tap('[data-go="suivi.menu"]');
+      await k.page.waitForSelector('[data-go="suivi.menu.link"]');
+      await k.page.waitForTimeout(400);
     },
   },
   {
@@ -1256,6 +1278,7 @@ export const STATES = [
       );
       await suivi(k, "vue=reglages", "suivi.setting");
       await k.tap('[data-go="suivi.setting"][data-key="signups_open"] [aria-pressed="false"]');
+      await k.tap('[data-go="suivi.confirm.yes"]');
       await k.page.waitForSelector('[data-go="suivi.reauth"][open]');
       await k.page.waitForTimeout(400);
     },

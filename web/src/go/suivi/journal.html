@@ -18,36 +18,46 @@
 </sc-for>
 </span>
 </div>
-<table class="tb3 jt">
-<thead>
-<tr>
-<th class="">{{j.head.day}}</th>
-<th class="">{{j.head.who}}</th>
-<th class="">{{j.head.what}}</th>
-<th class="">{{j.head.where}}</th>
-<th class="">
+<table class="tb3 jt" role="table">
+<thead role="rowgroup">
+<tr role="row">
+<th role="columnheader">{{j.head.day}}</th>
+<th role="columnheader">{{j.head.who}}</th>
+<th role="columnheader">{{j.head.what}}</th>
+<th role="columnheader">{{j.head.where}}</th>
+<th role="columnheader">
 <span class="sv-sr">{{j.head.act}}</span>
 </th>
 </tr>
 </thead>
-<tbody>
+<tbody role="rowgroup">
 <sc-for list="{{j.rows}}" as="r">
-<tr class="hv3r" data-go="suivi.journal.row" data-type="{{r.type}}" data-key="{{r.key}}" data-action="{{r.action}}">
-<td class="">{{r.day}}</td>
-<td class="">
+<tr role="row" class="hv3r {{r.cls}}" data-go="suivi.journal.row" data-type="{{r.type}}" data-key="{{r.key}}" data-action="{{r.action}}">
+<td role="cell" class="jd">{{r.day}}</td>
+<td role="cell" class="jw">
 <span class="nm">{{r.who}}</span>
 </td>
-<td class="">{{r.text}}<sc-if value="{{r.prior}}"><s>{{r.prior}}</s>{{r.after}}</sc-if>
+<td role="cell" class="jq">{{r.text}}<sc-if value="{{r.prior}}"><s>{{r.prior}}</s>{{r.after}}</sc-if>
+<sc-if value="{{r.note}}">
+<i class="jst" data-go="suivi.journal.state">{{r.note}}</i>
+</sc-if>
 </td>
-<td class="">
+<td role="cell" class="jl">
 <span class="t2">{{r.where}}</span>
 </td>
-<td class="">
+<td role="cell" class="ja">
 <sc-if value="{{r.act}}">
-<button type="button" class="u" onclick="{{r.run}}" data-go="suivi.journal.act" data-act="{{r.actId}}">{{r.act}}</button>
+<button type="button" class="u" data-arm="{{r.arm}}" onclick="{{r.run}}" data-go="suivi.journal.act" data-act="{{r.actId}}">{{r.act}}</button>
 </sc-if>
 </td>
 </tr>
+<sc-for list="{{r.ask}}" as="q">
+<tr role="row" class="asked">
+<td role="cell" colspan="5">
+<dc-include src="confirme"></dc-include>
+</td>
+</tr>
+</sc-for>
 </sc-for>
 </tbody>
 </table>

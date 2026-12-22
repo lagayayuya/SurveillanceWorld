@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { test } from "node:test";
+import { render } from "../src/messages.ts";
 
 // words.ts imports the catalogue as Vite does (no extension, JSON without an attribute).
 register("./index-flag-hooks.mjs", import.meta.url);
@@ -121,7 +122,8 @@ test("what a journal line says, the prior value apart (struck through on the boa
     "a ajouté 6 caméras",
   );
   assert.equal(
-    W.whatWords({ type: "group", key: "g", day, what: "seen", n: 4 }).text,
+    W.whatWords({ type: "group", key: "g", day, what: "seen", n: 4, cameras: 4, cameras_on_site: 4 })
+      .text,
     "a vu 4 caméras sur place",
   );
   const shape = W.whatWords({
@@ -146,16 +148,137 @@ test("what a journal line says, the prior value apart (struck through on the boa
   );
   assert.equal(
     W.whatWords({ type: "team", key: "t", day, action: "limit", account: "ana", to: 10 }).text,
-    "a limité ana : 10 par jour",
+    "a limité ana à 10 par jour",
   );
   assert.equal(
     W.whatWords({ type: "team", key: "t", day, action: "limit", account: "ana", to: null }).text,
-    "a limité ana : aucune limite",
+    "a levé la limite d’ana",
   );
   // an action the words do not know yet is still a line
-  assert.equal(W.whatWords({ type: "team", key: "t", day, action: "zzz" }).text, "a agi");
+  assert.equal(
+    W.whatWords({ type: "team", key: "t", day, action: "zzz" }).text,
+    "a fait un autre geste",
+  );
   assert.equal(W.whoWord({ type: "team", key: "t", day, you: true }), "vous");
   assert.equal(W.whoWord({ type: "change", key: "c", day, account: { id: null, pseudonym: null } }), "anonyme");
+});
+
+test("a group counts cameras, not changes, and « sur place » only what was seen there", () => {
+  const day = "2026-12-22";
+  const g = (what: string, n: number, cameras: number, here = 0) =>
+    W.whatWords({ type: "group", key: "g", day, what, n, cameras, cameras_on_site: here }).text;
+  // eleven changes on five cameras are not « 11 caméras »
+  assert.equal(g("change", 11, 5), "a modifié 5 caméras · 11 changements");
+  assert.equal(g("change", 4, 1), "a modifié une caméra · 4 changements");
+  assert.equal(g("change", 3, 3), "a modifié 3 caméras");
+  assert.equal(g("removal", 4, 3), "a demandé 3 suppressions");
+  // confirmed from afar is not « sur place »
+  assert.equal(g("seen", 3, 3, 0), "a confirmé 3 caméras à distance");
+  assert.equal(g("seen", 3, 3, 3), "a vu 3 caméras sur place");
+  assert.equal(g("seen", 5, 5, 2), "a confirmé 5 caméras, dont 2 vues sur place");
+  assert.equal(g("seen", 5, 5, 1), "a confirmé 5 caméras, dont une vue sur place");
+  const one = (on_site: boolean) =>
+    W.whatWords({ type: "change", key: "c", day, what: "seen", status: "published", on_site }).text;
+  assert.equal(one(true), "a vu une caméra sur place");
+  assert.equal(one(false), "a confirmé une caméra à distance");
+});
+
+test("an undone change says what it was, in words that agree with it", () => {
+  const u = (what: string, line: string | null) =>
+    W.whatWords({ type: "change", key: "c", day: "2026-12-22", what, line, status: "undone" }).text;
+  // an add undone (a merge) is not « position annulée »
+  assert.equal(u("add", "position"), "ajout annulé");
+  assert.equal(u("seen", null), "vérification annulée");
+  assert.equal(u("removal", null), "demande de suppression annulée");
+  assert.equal(u("change", "name"), "nom annulé");
+  assert.equal(u("change", "owner"), "propriétaire annulé");
+  assert.equal(u("change", "height"), "hauteur annulée");
+});
+
+test("every gesture of the journal says what was done, to « vous » as to another", () => {
+  // the database's list of actions (migration 030): each has its own words
+  const sql = readFileSync(
+    new URL("../../db/migrations/030_suivi.sql", import.meta.url),
+    "utf8",
+  );
+  const list = sql.match(/admin_log_action CHECK \(action IN \(([^)]*)\)/)?.[1] ?? "";
+  const actions = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  assert.ok(actions.length > 20, String(actions.length));
+  const day = "2026-12-22";
+  const other = W.whatWords({ type: "team", key: "t", day, action: "zzz" }).text;
+  const detail = { key: "signups_open", value: false, to: "reviewer" };
+  for (const action of actions.filter((a) => a !== "signin_refused")) {
+    const { text } = W.whatWords({ type: "team", key: "t", day, action, account: "bob", detail });
+    assert.notEqual(text, other, action);
+    assert.ok(!text.includes("{") && !text.startsWith("go."), `${action}: ${text}`);
+  }
+  const team = (action: string, extra: object = {}, you = true) =>
+    W.whatWords({ type: "team", key: "t", day, action, account: "bob", you, ...extra }).text;
+  assert.equal(team("disable"), "avez bloqué bob");
+  assert.equal(team("enable"), "avez débloqué bob");
+  assert.equal(team("disable", {}, false), "a bloqué bob");
+  assert.equal(team("delete"), "avez supprimé un compte");
+  assert.equal(team("role", { to: "reviewer" }), "avez changé le rôle de bob : relecteur·rice");
+  assert.equal(
+    team("setting", { detail: { key: "contributions_open", value: false } }),
+    "avez réglé contributions ouvertes : non",
+  );
+  assert.equal(
+    team("threshold", { to: 25, detail: { key: "burst_per_day", from: 20, to: 25 } }),
+    "avez changé le seuil rafale : 25",
+  );
+});
+
+test("a journal line's state is said in words", () => {
+  const day = "2026-12-22";
+  const note = (e: object) => W.stateNote({ key: "k", day, ...e } as never);
+  assert.equal(note({ type: "group", n: 4, statuses: { pending: 4 } }), "en attente");
+  assert.equal(note({ type: "group", n: 5, statuses: { published: 3, undone: 2 } }), "2 annulés");
+  assert.equal(note({ type: "group", n: 2, statuses: { undone: 2 } }), "annulé");
+  assert.equal(note({ type: "group", n: 2, statuses: { published: 2 } }), "");
+  assert.equal(note({ type: "change", status: "pending" }), "en attente");
+  assert.equal(note({ type: "team", reversed: true }), "défait");
+});
+
+test("a burst's sentence says what was done, never adds that were not made", () => {
+  const lead = (byWhat: Record<string, number>, onSite: number, communes: string[]) =>
+    W.burstLead({
+      created: "hier",
+      day: "aujourd’hui",
+      changes: Object.values(byWhat).reduce((a, b) => a + b, 0),
+      byWhat,
+      onSite,
+      communes,
+    });
+  assert.equal(
+    lead({ seen: 3, change: 1 }, 0, ["Besançon", "Rennes"]),
+    "Un compte créé hier a fait 4 changements aujourd’hui (2 communes) : 1 modification, 3 vérifications. Aucun sur place.",
+  );
+  assert.equal(
+    lead({ add: 41 }, 41, ["Vénissieux"]),
+    "Un compte créé hier a fait 41 changements aujourd’hui (Vénissieux) : 41 ajouts. Tous sur place.",
+  );
+  assert.equal(
+    lead({ add: 2 }, 1, ["Lyon"]),
+    "Un compte créé hier a fait 2 changements aujourd’hui (Lyon) : 2 ajouts. 1 sur place, 1 à distance.",
+  );
+});
+
+test("numbers as every screen writes them", () => {
+  const f = W.figures({
+    day: "2026-12-22",
+    pseudonym: "rev",
+    role: "admin",
+    tabs: [],
+    watch: { n: 1200, requests: 1200, alerts: 0, by_type: {} },
+    changes: { since: "2026-12-21", n: 2210, undone: 0, undone_pct: 0 },
+    on_site: { days: 30, n: 1, on_site: 1, pct: 100 },
+    accounts: { days: 30, active: 1500, arrived_today: 0 },
+  });
+  assert.deepEqual(
+    f.map((x) => x.num),
+    ["1\u00a0200", "2\u00a0210", "100 %", "1\u00a0500"],
+  );
 });
 
 test("a shape nobody read is « non lu », never the data's own word", () => {
@@ -181,8 +304,37 @@ test("every key the suivi names is in the catalogue", () => {
   assert.deepEqual(missing, []);
 });
 
+test("every confirmation, and every word built from a value, is in the catalogue", () => {
+  const keys = [
+    ...["contributor", "reviewer", "admin"].map((r) => `go.suivi.confirm.role.${r}`),
+    ...["contributions_open", "signups_open"].map((k) => `go.suivi.confirm.close.${k}`),
+    ...["removal.grant", "removal.refuse", "name.refuse", "name.keep", "queue.publish", "queue.refuse"].map(
+      (k) => `go.suivi.done.${k}`,
+    ),
+    ...["yes", "no"].map((k) => `go.suivi.said_distinct.${k}`),
+    ...["accounts", "settings"].map((k) => `go.suivi.tab.${k}`),
+  ];
+  assert.deepEqual(
+    keys.filter((k) => !(k in FR)),
+    [],
+  );
+});
+
+test("every sentence of the suivi renders whole: no brace, no plural left", () => {
+  const broken: string[] = [];
+  for (const [key, text] of Object.entries(FR)) {
+    if (!key.startsWith("go.suivi.")) continue;
+    const names = [...text.matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]);
+    for (const n of [1, 3]) {
+      const out = render(text, Object.fromEntries(names.map((name) => [name, n])));
+      if (/[{}]/.test(out)) broken.push(`${key}: ${out}`);
+    }
+  }
+  assert.deepEqual(broken, []);
+});
+
 test("the templates select by data-go hooks, and write no inline <style> nor <script>", () => {
-  for (const f of ["frame.html", "regarder.html", "journal.html", "comptes.html", "reglages.html", "matin.html"]) {
+  for (const f of ["frame.html", "regarder.html", "journal.html", "comptes.html", "reglages.html", "matin.html", "confirme.html"]) {
     const html = SRC(f);
     assert.ok(!/<style|<script/i.test(html), f);
     assert.ok(/data-go="suivi\./.test(html), f);

@@ -18,9 +18,12 @@
 <sc-if value="{{s.switch}}">
 <span class="sg" role="group" aria-labelledby="{{s.id}}">
 <button type="button" class="{{s.yesCls}}" aria-pressed="{{s.on}}" onclick="{{s.setYes}}" data-go="suivi.setting.yes">{{r.yes}}</button>
-<button type="button" class="{{s.noCls}}" aria-pressed="{{s.off}}" onclick="{{s.setNo}}" data-go="suivi.setting.no">{{r.no}}</button>
+<button type="button" class="{{s.noCls}}" aria-pressed="{{s.off}}" data-arm="{{s.arm}}" onclick="{{s.setNo}}" data-go="suivi.setting.no">{{r.no}}</button>
 </span>
 </sc-if>
+<sc-for list="{{s.ask}}" as="q">
+<dc-include src="confirme"></dc-include>
+</sc-for>
 </li>
 </sc-for>
 </ul>

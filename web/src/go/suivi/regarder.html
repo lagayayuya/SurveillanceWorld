@@ -19,16 +19,19 @@
 </span>
 <span class="ac">
 <sc-for list="{{it.acts}}" as="a">
-<button type="button" class="sbt {{a.cls}}" onclick="{{a.run}}" data-go="suivi.watch.act" data-act="{{a.id}}">{{a.word}}</button>
+<button type="button" class="sbt" data-arm="{{a.arm}}" onclick="{{a.run}}" data-go="suivi.watch.act" data-act="{{a.id}}">{{a.word}}</button>
 </sc-for>
 </span>
+<sc-for list="{{it.ask}}" as="q">
+<dc-include src="confirme"></dc-include>
+</sc-for>
 </li>
 </sc-for>
 </ul>
 </div>
 </section>
 <sc-if value="{{w.detail}}">
-<section class="cd3 " data-go="suivi.watch.detail" data-type="{{w.detail.type}}">
+<section class="cd3 " data-detail="" data-go="suivi.watch.detail" data-type="{{w.detail.type}}">
 <header>
 <span class="n">
 </span>
@@ -63,7 +66,10 @@
 </sc-if>
 <div class="acs">
 <sc-for list="{{w.detail.acts}}" as="a">
-<button type="button" class="o3b {{a.cls}}" onclick="{{a.run}}" data-go="suivi.detail.act" data-act="{{a.id}}">{{a.word}}</button>
+<button type="button" class="o3b {{a.cls}}" data-arm="{{a.arm}}" onclick="{{a.run}}" data-go="suivi.detail.act" data-act="{{a.id}}">{{a.word}}</button>
+</sc-for>
+<sc-for list="{{w.detail.ask}}" as="q">
+<dc-include src="confirme"></dc-include>
 </sc-for>
 </div>
 <sc-if value="{{w.detail.foot}}">

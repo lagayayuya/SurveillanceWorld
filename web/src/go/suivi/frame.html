@@ -1,4 +1,4 @@
-<div class="v3 x3 fcm sv" lang="fr" data-go="suivi.root">
+<div class="v3 x3 fcm sv {{rootCls}}" lang="fr" onkeydown="{{key}}" data-go="suivi.root">
 <div class="osd3" role="banner">
 <a class="brand" href="/" aria-label="{{brandLabel}}">
 <span class="lgo" aria-hidden="true">
@@ -6,7 +6,23 @@
 </span><span>{{brandA}} <b>{{brandB}}</b></span>
 </a>
 <span class="r3">
-<button class="ib sv-keep" type="button" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.theme">
+<a class="ib" href="/?q=" aria-label="{{bar.search}}" data-go="suivi.bar.search">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="10.5" cy="10.5" r="6">
+</circle>
+<path d="M15 15l5.5 5.5">
+</path>
+</svg>
+</a>
+<a class="ib" href="/?projet" aria-label="{{bar.about}}" data-go="suivi.bar.about">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="12" r="8">
+</circle>
+<path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9M12 16.6v.2">
+</path>
+</svg>
+</a>
+<button class="ib" type="button" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.theme">
 <svg viewBox="0 0 24 24" aria-hidden="true">
 <circle cx="12" cy="12" r="8">
 </circle>
@@ -14,8 +30,39 @@
 </path>
 </svg>
 </button>
+<a class="ib" href="/?compte" aria-label="{{bar.account}}" data-go="suivi.bar.account">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="8.5" r="3.6">
+</circle>
+<path d="M5 20c.9-3.9 3.7-6 7-6s6.1 2.1 7 6">
+</path>
+</svg>
+</a>
+<button class="mn9" type="button" aria-label="{{bar.menu}}" aria-expanded="{{bar.open}}" aria-controls="sv-menu" onclick="{{bar.toggle}}" data-go="suivi.menu">
+<span aria-hidden="true">⋯</span>
+</button>
 </span>
 </div>
+<nav class="feed sv-menu" id="sv-menu" aria-label="{{bar.menuLabel}}" hidden="{{bar.closed}}" data-go="suivi.menu-list">
+<i class="vf tl" aria-hidden="true">
+</i>
+<i class="vf tr" aria-hidden="true">
+</i>
+<i class="vf bl" aria-hidden="true">
+</i>
+<i class="vf br" aria-hidden="true">
+</i>
+<ul>
+<sc-for list="{{bar.links}}" as="l">
+<li>
+<a class="o3b" href="{{l.href}}" data-go="suivi.menu.link" data-link="{{l.id}}">{{l.word}}</a>
+</li>
+</sc-for>
+<li>
+<button type="button" class="o3b" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.menu.theme">{{bar.theme}}</button>
+</li>
+</ul>
+</nav>
 <div class="hd">
 <p class="crb">
 <b>{{crumb}}</b>
@@ -49,7 +96,14 @@
 </button>
 </sc-for>
 </nav>
-<p class="sv-say {{sayCls}}" role="status" data-go="suivi.say">{{said}}</p>
+<p class="sv-say {{sayCls}}" role="status" tabindex="-1" data-go="suivi.say">{{said}}</p>
+<sc-if value="{{state.loading}}">
+<p class="sv-state t2" data-go="suivi.loading">{{state.loading}}</p>
+</sc-if>
+<sc-for list="{{state.failed}}" as="f">
+<p class="sv-state" role="alert" data-go="suivi.failed">{{f.why}} <button type="button" class="lk" onclick="{{f.run}}" data-go="suivi.retry">{{f.word}}</button>
+</p>
+</sc-for>
 <sc-if value="{{digest.shown}}">
 <dc-include src="matin"></dc-include>
 </sc-if>

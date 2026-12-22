@@ -172,7 +172,8 @@ figures.
     order, the accounts, the first day, its rows;
   - `duplicate` (« doublon »): a published add closer than `duplicate_m` metres, where each
     was placed, to a tiles' camera or another published add, neither removed nor hidden: the
-    distance, the adds' accounts, whether an add's author said it was another camera;
+    distance, the adds' accounts, whether an add's author said it was another camera, and
+    each side (`camera`, its `name`, `added`, the `day` of its add);
   - `name` (« nom retenu »): a camera's current name, published, or held (a `name` received
     undone while « noms » is on, a rename's or an add's: « the game » below), that
     `lacarte_jeu.names.maybe_person` flags;
@@ -204,14 +205,17 @@ figures.
 - Journal (`GET journal?filter=all|adds|changes|removals|team&days=7|30&before=`): newest
   first by whole days, at least 60 entries a page, `next` the day to ask `before` for, `left`
   the entries after it. The changes of one account, one day, one kind (add, change, seen,
-  removal) and one commune are one `group` from 3 (« a ajouté 41 caméras »: its `statuses`,
+  removal) and one commune are one `group` from 3 (« a ajouté 41 caméras »: its `n` changes,
+  the `cameras` they are about and those of them seen on site, `cameras_on_site`: the words
+  count cameras; its `statuses`,
   « tout défaire » / « tout rétablir » by its `key`), else one `change` each (its line,
   `prior` → `value`, an add's name, its street; « défaire » / « rétablir » by its uuid); the
   team's lines then (`team`: the actor, `you`, the action, how many, the account and camera
   when one, `undoable`, `reversed`; those written one per contribution together by day,
   actor and action).
 - Comptes (`GET accounts?q=&scope=active|all&offset=`, `GET account?id=`): pseudonym, role,
-  month, created today, changes, undone, on site, adds, modifications, verifications,
+  month, created today, changes, published (what « annuler tous ses changements » would
+  undo), undone, on site, adds, modifications, verifications,
   points (the game's score, `game.score`: legacy and counted), whether « à regarder » holds it; the most changes first, 50 a page.
 - Réglages (`GET`/`POST settings` {key, value}): contributions and sign-ups open, the morning
   e-mail (a stored switch: the server has no mail relay and its configuration is frozen, so
@@ -226,23 +230,44 @@ tokens (`data-ui="go"`), the boards' markup through the template engine, every s
 `fr.json` (`go.suivi.*`). Its sign-in (C-Connexion's vocabulary) opens only a reviewer's or an
 administrator's session; a contributor signed in on the map is told so.
 
+- The bar: the brand (to the map), the search, « le projet », the theme, « mon compte », each
+  a link to the map's own address; on a phone « ⋯ », which lists them with « pages légales »
+  and « la carte » (Escape closes it).
 - The head: « Suivi », « équipe · vous êtes {role} · au jour près, jamais l'heure », the
   morning e-mail (an administrator's: what it would say, as a section under the tabs; it is
-  never sent) and « se déconnecter »; four figures from `GET summary`; the tabs (a reviewer's
-  two, an administrator's four; « registre » fifth in a build with the index).
+  never sent, and its address, `?matin`, keeps it through a reload) and « se déconnecter »;
+  four figures from `GET summary`; the tabs (a reviewer's two, an administrator's four;
+  « registre » fifth in a build with the index), under the bar as the page scrolls, two by
+  two on a phone. A reviewer who asks for « comptes » or « réglages » is told it is an
+  administrator's, and the address drops it.
 - « à regarder » (`GET watch`): one row per item (rafale, suppression, désaccord, doublon,
   nom retenu, and « ancienne file » for what waits from before the suivi), its gestures in
-  the row, its detail beside the list (on a phone under it): figures, rows, the gestures in
-  words, « sur la carte → » for a small map of its cameras (`GET map`).
+  the row (none filled), its detail beside the list, in view however far down the row (below
+  900 px: under the list): figures, rows, the gestures in words (the main one filled), « sur
+  la carte → » for a small map of its cameras (`GET map`). A burst's sentence says what was
+  done (`by_what`), how much on site and where. A duplicate is merged from its detail, by
+  choosing which camera stays (« garder « … » »; only an added one can go).
 - journal (`GET journal`): filters, 7 or 30 days, a line per group, change or team gesture;
   « défaire », « tout défaire », « rétablir » where the API allows them; « les N autres → ».
+  A group counts cameras, then its changes when they are more, and says « sur place » only of
+  those seen there; a line waiting or undone says so. On a phone each line is a card, the
+  place included.
 - comptes (`GET accounts`, `GET account`): the active accounts (their count in the title),
   a search among every account (`scope=all`: one that never contributed is found), a sheet with its
   figures and gestures (its cameras on the map, role, limit or block, undo all, delete).
-- réglages (`GET`/`POST settings`): the switches as oui/non, the thresholds as fields.
-- After every gesture the lists and the head are read again; a gesture the API refuses is
-  said in the status line under the tabs, in the catalogue's words; a destructive one asks
-  the password again (403 `reauth`: the dialog, then the gesture once more).
+- réglages (`GET`/`POST settings`): the switches as oui/non, the thresholds as fields; the
+  line says the new value, a refused one its bounds.
+- A gesture that takes something away (supprimer une caméra, fusionner, trancher, tout
+  annuler, défaire, a team gesture too, a role, a limit, a block, a deletion, a name refused,
+  contributions or sign-ups closed) says what it will do under its button and waits for
+  « confirmer » (« annuler » or Escape give it up). Those that take nothing away (garder,
+  accepter, refuser an old send, laisser, c'est normal, rétablir, débloquer, lifting a
+  limit, opening again) act at once.
+- After every gesture the lists and the head are read again; what it did, or the API's reason
+  in the catalogue's words, is said in the status line under the tabs, which follows the
+  reader; the gestures the API guards ask the password again (403 `reauth`: the dialog, then
+  the gesture once more). A list that does not come says so with « réessayer »: nothing is
+  counted that was not read.
 - What left the page with the old /revue: statistics, withdrawals (hidden cameras), the CSV
   export and the camera view; their API routes stay. The old queue's waiting sends are
   « ancienne file » rows (accepter, refuser).
@@ -393,12 +418,19 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes
 |---|---|---|
 | « vous êtes administratrice », « contributrice » | inclusive words: « administrateur·rice », « relecteur·rice », « contributeur·rice » | data: the API knows no gender |
 | « un compte créé ce matin » | « créé aujourd'hui », « hier », « il y a N jours » | the page's rule (« au jour près, jamais l'heure ») and the API's days |
-| the top bar: search, filtres, ?, theme, account | the brand (to the map) and the theme only; « se déconnecter » beside « l'e-mail du matin » | the map's tools have no use here; a phone's bar has no room for the sign-out |
+| the top bar: search, filtres, ?, theme, account | the same without « filtres », each a link to the map; a phone's « ⋯ » lists them; « se déconnecter » beside « l'e-mail du matin » | data: this page has no map to filter; a phone's bar has no room for the sign-out |
 | the logo L3 | the shell's logo (`go/brand.ts` LOGO, by mode) since 2026-12-18 | the logo's assets are the shell's |
 | the alerts' values in a box | the same box, a number field | the thresholds are settings to change |
 | « limiter ce compte à 10 par jour » | N is the burst threshold (`burst_per_day`) | data: the API serves no proposed limit |
-| the phone boards cut long lines (« au jour prè… ») | the lines wrap | WCAG 1.4.10 (reflow): nothing hidden |
+| the phone boards cut long lines (« au jour prè… »), tabs and filters | the lines wrap, the tabs stand two by two, the filters wrap | WCAG 1.4.10 (reflow): nothing hidden |
+| the phone journal as a table without « où » | a card per line, the place under « quoi » | WCAG 1.4.10: at 390 px four columns cut words apart; the team decides on the place |
+| filled buttons on several rows (supprimer, refuser, tout annuler) | rows' buttons outlined; the filled one is the detail's main gesture, or « confirmer » | DECISIONS 2026-12-22 (one filled button per view) |
+| « vous » + « a masqué » | « vous avez masqué » | French agreement |
+| one « fusionner » | in the detail, « garder « … » » for each camera that may stay | data: which of the two goes must be chosen |
+| no confirmation drawn | the sentence and « confirmer » / « annuler » under the button | DECISIONS 2026-12-22 (nothing taken away on one tap) |
+| « e-mail du matin: oui » | its hint adds « aucun e-mail ne part pour l'instant » | data: the server has no mail relay |
 | fields at 13 px | 16 px on a phone | an iPhone zooms the page on a smaller field |
+| no state on a journal line | a small badge on a line waiting (« en attente ») or undone | data: a request not decided yet would read as done |
 | no line for what a gesture did | a status line under the tabs, read aloud | WCAG 4.1.3 (status messages) |
 | the morning e-mail as a link | a section under the tabs, « fermer » | no board for its content; nothing is sent |
 | the five types | a sixth, « ancienne file » (accepter, refuser) | data: sends waiting from before the suivi |

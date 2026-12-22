@@ -3,6 +3,7 @@
 // catalogue's t() and the data in, strings out; the days counted from the server's day
 // (summary.day), never the browser's clock nor an hour.
 import { has, t } from "../../i18n";
+import { int } from "../numbers.ts";
 
 export type Role = "reviewer" | "admin";
 /** The four tabs of the boards, and the register's reports (a build with the index only). */
@@ -153,13 +154,13 @@ export function figures(s: Summary) {
   return [
     {
       lab: t("go.suivi.fig.watch"),
-      num: String(s.watch.n),
+      num: int(s.watch.n),
       cls: "num t1",
       sub: t("go.suivi.fig.watch.sub", { r: s.watch.requests, a: s.watch.alerts }),
     },
     {
       lab: t("go.suivi.fig.changes"),
-      num: String(s.changes.n),
+      num: int(s.changes.n),
       cls: "num ",
       sub: t("go.suivi.fig.changes.sub", { pct: s.changes.undone_pct }),
     },
@@ -172,7 +173,7 @@ export function figures(s: Summary) {
     },
     {
       lab: t("go.suivi.fig.accounts"),
-      num: String(s.accounts.active),
+      num: int(s.accounts.active),
       cls: "num t1",
       sub: t("go.suivi.fig.accounts.sub", { n: s.accounts.arrived_today }),
     },
@@ -192,6 +193,40 @@ export function streetRows(
   return rows;
 }
 
+/** A burst's detail in one sentence, from what was done: its changes by kind, its
+ * communes and where they were made (never « ajoute » of an account that added nothing). */
+export function burstLead(b: {
+  created: string;
+  day: string;
+  changes: number;
+  byWhat: Record<string, number>;
+  onSite: number;
+  communes: (string | null)[];
+}): string {
+  const what = (["add", "change", "seen", "removal"] as const)
+    .filter((k) => (b.byWhat[k] ?? 0) > 0)
+    .map((k) => t(`go.suivi.burst.what.${k}`, { n: b.byWhat[k] }))
+    .join(", ");
+  const place =
+    b.communes.length > 1
+      ? t("go.suivi.communes_n", { n: b.communes.length })
+      : (b.communes[0] ?? t("go.suivi.unread"));
+  const where =
+    b.onSite === 0
+      ? t("go.suivi.burst.where.none")
+      : b.onSite >= b.changes
+        ? t("go.suivi.burst.where.all")
+        : t("go.suivi.where.both", { a: b.onSite, b: b.changes - b.onSite });
+  return t("go.suivi.burst.lead", {
+    created: b.created,
+    day: b.day,
+    n: b.changes,
+    place,
+    what,
+    where,
+  });
+}
+
 /** Where changes were made: « sur place », « à distance », or both counted. */
 export function whereWord(onSite: number, remote: number): string {
   if (remote === 0 && onSite > 0) return t("go.suivi.where.on_site");
@@ -209,6 +244,9 @@ export type Entry = {
   what?: string;
   n?: number;
   on_site?: number | boolean;
+  /** A group's cameras, and those of them seen where they stand: not its changes. */
+  cameras?: number;
+  cameras_on_site?: number;
   commune?: string | null;
   statuses?: Record<string, number>;
   uuid?: string;
@@ -256,81 +294,149 @@ export function whoWord(e: Entry): string {
   return name ?? t("go.suivi.anonymous");
 }
 
-const TEAM_ACTIONS = [
+/** Every gesture the journal may hold (the database's list, migration 030; a refused
+ * sign-in is left out of the answer): each has its own words. */
+export const TEAM_ACTIONS = [
   "publish",
   "refuse",
   "revert",
   "restore",
+  "undo",
+  "decide",
+  "on_site",
   "sweep",
   "settle",
   "merge",
   "name",
   "limit",
   "dismiss",
+  "reverse",
   "setting",
   "threshold",
   "hide",
   "unhide",
   "role",
-  "state",
+  "disable",
+  "enable",
+  "cut",
+  "reset",
+  "suspend",
   "delete",
-  "decide",
-  "reverse",
+  "export_account",
+  "export_csv",
+  "registre_accept",
+  "registre_refuse",
 ];
+
+/** A group's words: its cameras (« a modifié 5 caméras · 11 changements » when a camera
+ * changed more than once), and for what was seen, how many of them where they stand. */
+function groupWords(e: Entry): string {
+  const what = e.what ?? "change";
+  const changes = e.n ?? 1;
+  const n = e.cameras ?? changes;
+  if (what === "seen") {
+    const here = e.cameras_on_site ?? 0;
+    const key = here >= n ? "seen" : here === 0 ? "seen_remote" : "seen_both";
+    return t(`go.suivi.journal.group.${key}`, { n, here });
+  }
+  const text = t(`go.suivi.journal.group.${what}`, { n });
+  return what === "change" && changes > n
+    ? `${text} · ${t("go.suivi.changes_n", { n: changes })}`
+    : text;
+}
+
+/** What an undone change was: « ajout annulé », « hauteur annulée », « nom annulé »… (the
+ * words agree with each). */
+function undoneWords(e: Entry): string {
+  const what = e.what ?? "";
+  const key = ["add", "seen", "removal"].includes(what)
+    ? what
+    : e.line && LINES.includes(e.line)
+      ? e.line
+      : "other";
+  return t(`go.suivi.journal.undone.${key}`);
+}
+
+/** A switch or a threshold as « réglages » names it, and its value: « contributions
+ * ouvertes : non », « rafale : 25 ». Null for a setting the suivi does not show. */
+export function settingWord(key: unknown, value: unknown): string | null {
+  const named = `go.suivi.setting.${String(key)}`;
+  if (!has(named)) return null;
+  const shown =
+    typeof value === "boolean" || key === "names_hold"
+      ? t(value ? "go.suivi.yes" : "go.suivi.no")
+      : int(Number(value));
+  return t("go.suivi.setting.value", { name: t(named), value: shown });
+}
+
+/** « de nox », « d’ana »: French elides before a vowel (and the mute h of most names). */
+export const ofWord = (name: string): string =>
+  /^[aeiouyhàâäéèêëîïôöûü]/i.test(name) ? `d’${name}` : `de ${name}`;
+
+/** A team gesture: who did it is the « qui » column's (« vous avez bloqué ana »). */
+function teamWords(e: Entry): string {
+  let action = e.action && TEAM_ACTIONS.includes(e.action) ? e.action : "other";
+  const d = e.detail ?? {};
+  const account = typeof e.account === "string" ? e.account : t("go.suivi.anonymous");
+  const to = e.to ?? d.to ?? d.value;
+  const params: Record<string, string | number> = {
+    aux: t(e.you ? "go.suivi.journal.aux.you" : "go.suivi.journal.aux.other"),
+    n: e.n ?? 1,
+    account,
+    of: ofWord(account),
+  };
+  if (action === "limit") {
+    if (to == null) action = "limit_off";
+    else params.to = t("go.suivi.per_day", { n: Number(to) });
+  } else if (action === "role") params.role = roleWord(String(to));
+  else if (action === "setting" || action === "threshold") {
+    const named = settingWord(d.key, to);
+    if (named === null) action = "setting_other";
+    else params.setting = named;
+  }
+  return t(`go.suivi.journal.team.${action}`, params);
+}
 
 /** What a line says; `prior` apart (struck through on the board: « forme : demi-boule → tube »). */
 export function whatWords(e: Entry): { text: string; prior: string | null; after: string | null } {
-  const n = e.n ?? 1;
-  if (e.type === "group") {
-    const what = e.what ?? "change";
-    return { text: t(`go.suivi.journal.group.${what}`, { n }), prior: null, after: null };
-  }
-  if (e.type === "change") {
-    if (e.status === "undone" && e.line)
-      return {
-        text: t("go.suivi.journal.undone", { line: lineWord(e.line) }),
-        prior: null,
-        after: null,
-      };
-    if (e.what === "add")
-      return {
-        text: e.name
-          ? t("go.suivi.journal.add_named", { name: e.name })
-          : t("go.suivi.journal.add"),
-        prior: null,
-        after: null,
-      };
-    if (e.what === "seen") return { text: t("go.suivi.journal.seen"), prior: null, after: null };
-    if (e.what === "removal")
-      return { text: t("go.suivi.journal.removal"), prior: null, after: null };
-    const line = lineWord(e.line);
-    if (e.prior == null || e.line === "position")
-      return {
-        text: t("go.suivi.journal.change", { line, value: valueWord(e.line, e.value) }),
-        prior: null,
-        after: null,
-      };
-    return {
-      text: t("go.suivi.journal.change_from", { line }),
-      prior: valueWord(e.line, e.prior),
-      after: t("go.suivi.journal.change_to", { value: valueWord(e.line, e.value) }),
-    };
-  }
-  const action = e.action && TEAM_ACTIONS.includes(e.action) ? e.action : "other";
-  const account = typeof e.account === "string" ? e.account : t("go.suivi.anonymous");
-  const d = e.detail ?? {};
-  const decision = typeof d.decision === "string" ? d.decision : "";
-  const to = e.to ?? d.to ?? d.value;
+  const plain = (text: string) => ({ text, prior: null, after: null });
+  if (e.type === "group") return plain(groupWords(e));
+  if (e.type === "team") return plain(teamWords(e));
+  if (e.status === "undone") return plain(undoneWords(e));
+  if (e.what === "add")
+    return plain(
+      e.name ? t("go.suivi.journal.add_named", { name: e.name }) : t("go.suivi.journal.add"),
+    );
+  if (e.what === "seen")
+    return plain(t(e.on_site ? "go.suivi.journal.seen" : "go.suivi.journal.seen_remote"));
+  if (e.what === "removal") return plain(t("go.suivi.journal.removal"));
+  const line = lineWord(e.line);
+  if (e.prior == null || e.line === "position")
+    return plain(t("go.suivi.journal.change", { line, value: valueWord(e.line, e.value) }));
   return {
-    text: t(`go.suivi.journal.team.${action}`, {
-      n,
-      account,
-      decision,
-      to: to == null ? t("go.suivi.journal.no_limit") : t("go.suivi.per_day", { n: String(to) }),
-    }),
-    prior: null,
-    after: null,
+    text: t("go.suivi.journal.change_from", { line }),
+    prior: valueWord(e.line, e.prior),
+    after: t("go.suivi.journal.change_to", { value: valueWord(e.line, e.value) }),
   };
+}
+
+/** A line's state said in words, grey (never a colour alone): waiting still, undone, or a
+ * team gesture since taken back. « » when it stands as written. */
+export function stateNote(e: Entry): string {
+  if (e.type === "team") return e.reversed ? t("go.suivi.journal.state.reversed") : "";
+  if (e.type === "change")
+    // an undone change's words already say so
+    return e.status === "pending" ? t("go.suivi.journal.state.pending") : "";
+  const all = e.n ?? 0;
+  return (["pending", "undone"] as const)
+    .flatMap((status) => {
+      const n = e.statuses?.[status] ?? 0;
+      if (!n) return [];
+      return n === all
+        ? [t(`go.suivi.journal.state.${status}`)]
+        : [t(`go.suivi.journal.state.${status}_n`, { n })];
+    })
+    .join(" · ");
 }
 
 /** Where a line happened: a single change's street, a group's commune, a team gesture's

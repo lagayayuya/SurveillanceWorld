@@ -1809,6 +1809,7 @@ try {
   const gil = await openSheet("gil");
   await gate.click(act("role"));
   await gate.click(go("suivi.account.role", '[data-role="reviewer"]'));
+  await gate.click(go("suivi.confirm.yes"));
   await gate.waitForSelector(`${go("suivi.reauth")}[open]`, { timeout: 20000 });
   const dialogFocus = await gate.evaluate(() => document.activeElement?.id);
   await gate.fill(`${go("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
@@ -1818,6 +1819,7 @@ try {
     await gate.click(act("role"));
     await gate.click(go("suivi.account.role", '[data-role="contributor"]'));
   });
+  await gate.click(go("suivi.confirm.yes"));
   await waitFor(
     "gil a contributor again",
     async () => (await accountOf(gil))?.role === "contributor",
@@ -1829,12 +1831,13 @@ try {
   );
   if (!(await gate.$(go("suivi.account.block")))) await gate.click(act("limit"));
   await gate.click(go("suivi.account.block"));
+  await gate.click(go("suivi.confirm.yes"));
   await waitFor("gil blocked", async () => (await accountOf(gil))?.disabled === true);
   await gate.click(go("suivi.account.block"));
   await waitFor("gil unblocked", async () => (await accountOf(gil))?.disabled === false);
   check("review: « bloquer » then « débloquer »", true);
   await gate.click(act("delete"));
-  await gate.click(act("delete_confirm"));
+  await gate.click(go("suivi.confirm.yes"));
   await waitFor("gil deleted", async () => !(await accountId("gil")));
   check("review: « supprimer le compte » in two taps, the account gone", true);
   // The journal: the team's gestures above, the account named, never a uuid.
@@ -1854,6 +1857,7 @@ try {
   const signups = go("suivi.setting", '[data-key="signups_open"]');
   await gate.waitForSelector(signups);
   await gate.click(`${signups} ${go("suivi.setting.no")}`);
+  await gate.click(go("suivi.confirm.yes"));
   await gate.waitForSelector(`${signups} ${go("suivi.setting.no")}[aria-pressed="true"]`);
   const closedConfig = await (
     await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })

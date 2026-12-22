@@ -1,0 +1,9 @@
+<dc-part name="confirme">
+<div class="sv-confirm" onclick="{{q.stop}}" data-go="suivi.confirm">
+<p id="sv-ask">{{q.say}}</p>
+<span class="sv-choice">
+<button type="button" class="sbt pri" aria-describedby="sv-ask" onclick="{{q.run}}" data-go="suivi.confirm.yes">{{q.yes}}</button>
+<button type="button" class="sbt" onclick="{{q.cancel}}" data-go="suivi.confirm.no">{{q.no}}</button>
+</span>
+</div>
+</dc-part>

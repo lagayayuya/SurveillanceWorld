@@ -33,7 +33,7 @@
 </div>
 </section>
 <sc-if value="{{c.detail}}">
-<section class="cd3 " data-go="suivi.account" data-account="{{c.detail.id}}">
+<section class="cd3 " data-detail="" data-go="suivi.account" data-account="{{c.detail.id}}">
 <header>
 <span class="n">
 </span>
@@ -59,13 +59,14 @@
 </sc-for>
 </ul>
 <sc-if value="{{c.detail.roles}}">
-<div class="gfl sv-pick">
-<span class="seg3" role="group" aria-label="{{c.detail.rolesLabel}}">
+<div class="sv-roles" role="group" aria-label="{{c.detail.rolesLabel}}">
 <sc-for list="{{c.detail.roles}}" as="b">
-<button type="button" class="{{b.cls}}" aria-pressed="{{b.on}}" onclick="{{b.go}}" data-go="suivi.account.role" data-role="{{b.id}}">{{b.word}}</button>
+<button type="button" class="{{b.cls}}" aria-pressed="{{b.on}}" data-arm="{{b.arm}}" onclick="{{b.go}}" data-go="suivi.account.role" data-role="{{b.id}}">{{b.word}}</button>
 </sc-for>
-</span>
 </div>
+<sc-for list="{{c.detail.roleAsk}}" as="q">
+<dc-include src="confirme"></dc-include>
+</sc-for>
 </sc-if>
 <sc-if value="{{c.detail.limit}}">
 <div class="gfl sv-pick">
@@ -73,13 +74,19 @@
 <span class="sv-sr">{{c.detail.limit.label}}</span>
 <input type="number" inputmode="numeric" min="0" max="1000" value="{{c.detail.limit.value}}" placeholder="{{c.detail.limit.hint}}" oninput="{{c.detail.limit.input}}" data-go="suivi.account.limit-input">
 </label>
-<button type="button" class="o3b" onclick="{{c.detail.limit.save}}" data-go="suivi.account.limit">{{c.detail.limit.word}}</button>
-<button type="button" class="o3b" onclick="{{c.detail.limit.block}}" data-go="suivi.account.block">{{c.detail.limit.blockWord}}</button>
+<button type="button" class="o3b" data-arm="account:save" onclick="{{c.detail.limit.save}}" data-go="suivi.account.limit">{{c.detail.limit.word}}</button>
+<button type="button" class="o3b" data-arm="account:block" onclick="{{c.detail.limit.block}}" data-go="suivi.account.block">{{c.detail.limit.blockWord}}</button>
 </div>
+<sc-for list="{{c.detail.limitAsk}}" as="q">
+<dc-include src="confirme"></dc-include>
+</sc-for>
 </sc-if>
 <div class="acs">
 <sc-for list="{{c.detail.acts}}" as="a">
-<button type="button" class="o3b {{a.cls}}" onclick="{{a.run}}" aria-expanded="{{a.expanded}}" data-go="suivi.account.act" data-act="{{a.id}}">{{a.word}}</button>
+<button type="button" class="o3b {{a.cls}}" data-arm="{{a.arm}}" onclick="{{a.run}}" aria-expanded="{{a.expanded}}" data-go="suivi.account.act" data-act="{{a.id}}">{{a.word}}</button>
+</sc-for>
+<sc-for list="{{c.detail.ask}}" as="q">
+<dc-include src="confirme"></dc-include>
 </sc-for>
 </div>
 <p class="t2 sm">{{c.detail.foot}}</p>
