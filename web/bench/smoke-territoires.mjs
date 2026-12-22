@@ -358,7 +358,10 @@ try {
     // which left the colours unsaid). The classes are the build's five
     // and « 0 ».
     {
-      const { context, page, errors } = await visit(`?mode=${mode}#6/46.6/2.4`, mode);
+      // Not a first visit: the welcome would stand over the button.
+      const { context, page, errors } = await visit(`?mode=${mode}#6/46.6/2.4`, mode, (p) =>
+        p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1")),
+      );
       await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
       {
         if (device === "phone") {
@@ -493,7 +496,7 @@ try {
       .waitForFunction(
         (id) =>
           window.__map.querySourceFeatures(id, {
-            sourceLayer: id === "admin" ? "communes" : "bands",
+            sourceLayer: id === "admin" ? "communes" : "portions",
           }).length,
         archive,
         { timeout: 10000 },

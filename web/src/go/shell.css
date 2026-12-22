@@ -360,6 +360,8 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   position: absolute;
   top: 0;
   right: 4px;
+  justify-content: center;
+  min-width: 44px;
   padding: 6px 8px;
   border-color: transparent;
   background: none;
@@ -585,6 +587,11 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   /* 44 px to touch, upwards: the sheet stands right under the line. */
   .go-shell.go .attr details.i > summary::after {
     inset: -23px -14px -5px;
+  }
+  .go-shell.go .attr .at-legal2 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   /* The boards' phone draws no legend at all: the button stands at the right, across from « me
      localiser », over the credit (and over the sheet, which leaves the strip to the map). */

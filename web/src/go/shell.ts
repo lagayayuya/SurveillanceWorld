@@ -400,13 +400,17 @@ export class Shell {
     return host;
   }
 
+  /** Is the keyboard in this host (its frame, for a panel)? */
+  holdsFocus({ kind, el }: Host): boolean {
+    return (kind === "panel" ? this.panel : el).contains(document.activeElement);
+  }
+
   /** The screen in `kind` is gone: the host closed, the focus back where it was. */
   release(host: Host): void {
     const { kind, el } = host;
     const was = this.open.get(kind);
     // The place taken over since by another screen (two opened in a row) stays open.
     if (was?.host !== host) return;
-    this.carry = (kind === "panel" ? this.panel : el).contains(document.activeElement);
     this.open.delete(kind);
     this.root.dataset.host = [...this.open.keys()].join(" ");
     if (kind === "panel") {

@@ -1300,6 +1300,8 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
   return {
     update: view.update ? (p) => view.update?.(p) : undefined,
     unmount: () => {
+      // Read before the screen takes its content away, the focused link with it.
+      shell.carry = shell.holdsFocus(host);
       view.unmount();
       shell.release(host);
     },
