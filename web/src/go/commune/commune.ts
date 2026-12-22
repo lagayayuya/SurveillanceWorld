@@ -855,7 +855,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (gone) return;
     const units = unitsOf(idx, code);
     framed = boundsOf(idx, code);
-    const off = outline(ctx.map, units, dep);
+    const off = outline(ctx.map, units, dep, framed);
     offs.push(() => leaveOutline(off));
     if (framed) offs.push(framing(ctx.map, framed, ctx.freePadding));
     const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);

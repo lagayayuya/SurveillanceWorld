@@ -4,12 +4,16 @@
 // the marks are a source and a layer of their own, removed with the panel.
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import {
+  AREA_FADE,
   AREA_SELECTED_LAYERS,
+  AROUND_LAYERS,
+  DEPS_TILES_MAX,
   DETAIL_MIN,
   NEAR_LAYERS,
   NEAR_SCALE,
-  VEIL_LAYERS,
+  VEIL_LAYER,
 } from "../../layers.ts";
+import { tileOf as tileAt } from "../../prefetch.ts";
 import { onTheme } from "../../theme.ts";
 import { type AreaIndex, type AreaTile, foldTiles } from "./model.ts";
 
@@ -51,48 +55,92 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-/** The open area outlined, a département's communes drawn at every zoom and its neighbours veiled
- * (a commune's stay whole: the boards), until the function given back is called. The map draws its
- * layers with its first frame, which a page opened in a hidden tab waits for: a panel sooner than
- * them has its outline as they come (it was lost for good, 2026-12-22). */
-export function outline(map: MlMap, units: string[], dep: boolean): () => void {
-  const ready = () => AREA_SELECTED_LAYERS.every((id) => map.getLayer(id));
+/** The open area outlined, a département's communes drawn at every zoom and its neighbours without
+ * their colours (a commune's keep them: the boards), until the function given back is called. The map
+ * draws its layers with its first frame, which a page opened in a hidden tab waits for: a panel
+ * sooner than them has its outline as they come (it was lost for good, 2026-12-22). A département
+ * changes no layer of « admin », whose tiles MapLibre would read again. */
+export function outline(
+  map: MlMap,
+  units: string[],
+  dep: boolean,
+  bounds: [number, number, number, number] | null,
+): () => void {
+  const own = AREA_SELECTED_LAYERS.filter((id) => id.startsWith("deps") === dep);
+  const ready = () => own.every((id) => map.getLayer(id));
   const draw = (codes: string[]) => {
-    for (const id of AREA_SELECTED_LAYERS) {
-      const own = codes.length > 0 && id.startsWith("deps") === dep;
+    for (const id of own) {
       map.setFilter(id, ["in", ["get", "c"], ["literal", codes]]);
-      map.setLayoutProperty(id, "visibility", own ? "visible" : "none");
+      map.setLayoutProperty(id, "visibility", codes.length ? "visible" : "none");
     }
   };
-  // « admin-near »'s tiles asked for sooner than their size says (layers.ts NEAR_SCALE): the source
-  // reads its size at each frame, and has it again from its archive once.
+  // « admin-near »'s z8 tiles, the département's own alone, whatever the zoom: MapLibre asks for the
+  // level its zoom and the source's tile size say, and cuts a tile into smaller ones at each zoom past
+  // its archive's. The flight there had it read a hundred tiles and more before the ones it was going
+  // to, 5 s of an empty département (2026-12-22). Read by the source at each frame.
   const near = () => {
-    const source = map.getSource("admin-near") as { tileSize?: number } | undefined;
-    if (source) source.tileSize = 512 / NEAR_SCALE;
+    const source = map.getSource("admin-near") as
+      | {
+          tileSize?: number;
+          hasTile?: (id: { canonical: { z: number; x: number; y: number } }) => boolean;
+        }
+      | undefined;
+    if (!source) return;
+    source.tileSize = 512 * 2 ** (Math.floor(map.getZoom()) - DEPS_TILES_MAX);
+    if (!bounds) return;
+    const [w, s, e, n] = bounds;
+    source.hasTile = ({ canonical: { z, x, y } }) => {
+      const [x0, y0] = tileAt(w, n, z);
+      const [x1, y1] = tileAt(e, s, z);
+      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    };
+  };
+  // Their hatching is drawn by the size its tile came in: one for all (layers.ts NEAR_SCALE).
+  const sized = (e: { sourceId?: string; tile?: { tileSize: number } }) => {
+    if (e.sourceId === "admin-near" && e.tile) e.tile.tileSize = 512 / NEAR_SCALE;
+  };
+  // Past the communes' own zoom they stay until those are in, once: a view moved later has its own.
+  let held = true;
+  const hold = () => {
+    const next = map.getZoom() < AREA_FADE[1] || (held && !map.isSourceLoaded("admin"));
+    if (next === held) return;
+    held = next;
+    for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", held ? 1 : 0);
   };
   const around = (code: string | null) => {
-    for (const id of [...NEAR_LAYERS, ...VEIL_LAYERS])
+    if (code) {
+      near();
+      map.setFilter(VEIL_LAYER, ["!=", ["get", "c"], code]);
+    }
+    for (const id of [...NEAR_LAYERS, ...AROUND_LAYERS])
       map.setLayoutProperty(id, "visibility", code ? "visible" : "none");
-    if (!code) return;
-    near();
-    map.setFilter(VEIL_LAYERS[0], ["!=", ["get", "c"], code]);
-    map.setFilter(VEIL_LAYERS[1], ["!=", ["get", "d"], code]);
   };
   const late = () => {
     if (!ready()) return;
     map.off("styledata", late);
     draw(units);
-    if (dep) around(units[0]);
+    if (!dep) return;
+    around(units[0]);
+    map.on("render", hold);
   };
-  if (dep) map.on("sourcedata", near);
+  if (dep) {
+    map.on("sourcedata", near);
+    map.on("zoom", near);
+    map.on("sourcedataloading", sized);
+  }
   if (ready()) late();
   else map.on("styledata", late);
   return () => {
     map.off("styledata", late);
     map.off("sourcedata", near);
+    map.off("zoom", near);
+    map.off("sourcedataloading", sized);
+    map.off("render", hold);
     if (!ready()) return;
     draw([]);
+    if (!dep) return;
     around(null);
+    for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", 1);
   };
 }
 

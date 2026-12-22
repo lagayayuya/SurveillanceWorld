@@ -32,10 +32,14 @@ const go = () => ui() === "go";
 // from z11, pipeline tiles.LOW_ZOOMS): over the first half zoom their tiles come, unseen; the
 // second is where the communes' colours give way to them, once they are there (handover.ts).
 export const CITY_FADE: [number, number] = [11, 11.5];
-/** The colours never wait for the streets farther than this. */
-export const HELD_MAX = 14;
-/** How long one takes to give way to the other, in ms. */
-const HANDOVER_MS = 200;
+/** The communes' layers stop here, well past CITY_FADE: a flight goes on while their colours leave,
+ * and a layer's own limit cuts them from one frame to the next. Their tiles are kept as far anyway
+ * (COUNT_MAX). */
+export const HELD_MAX = 15;
+/** How long each of the two steps from the colours to the streets takes (handover.ts), in ms: a
+ * dense city's class is the darkest in light, the brightest in dark, over the whole screen; at 200 it
+ * was a flash, at 350 still one on a phone in dark. */
+export const HANDOVER_MS = 700;
 /** Départements fade into communes over this range (both are in the z8 tiles). */
 export const AREA_FADE: [number, number] = [8, 8.5];
 /** Communes from here (tiles.DEPS_MAX + 1); the legend and counts switch here. */
@@ -85,7 +89,12 @@ export function sources(base: string): Record<string, SourceSpecification> {
     url: `pmtiles://${base}/tiles/${file}.pmtiles`,
   });
   return {
-    admin: { ...src("admin"), attribution: t("attribution.ign") } as SourceSpecification,
+    // Its areas known by their code: the one under the mouse is a state (AREA_OVER).
+    admin: {
+      ...src("admin"),
+      promoteId: "c",
+      attribution: t("attribution.ign"),
+    } as SourceSpecification,
     // The same archive, read no further than its départements go (tiles.DEPS_MAX + 1): MapLibre
     // then draws the z8 tiles larger beyond, so an open département keeps its outline over
     // its communes, and its figures are read, at any zoom. Its layers are hidden but while one
@@ -413,38 +422,52 @@ export function goReachLabel(): ExpressionSpecification {
   return ["concat", level, "|", ...metres] as unknown as ExpressionSpecification;
 }
 
-/** Opacity of one level of areas: départements fade out over AREA_FADE, communes fade in there;
- * `drawn` false: the streets have taken over from the communes (handover.ts). */
-function areaOpacity(deps: boolean, max: number, drawn = true): ExpressionSpecification {
+/** Opacity of one level of areas: départements fade out over AREA_FADE, communes fade in there. */
+function areaOpacity(deps: boolean, max: number): ExpressionSpecification {
   const [a, b] = AREA_FADE;
   if (deps) return ["interpolate", ["linear"], ["zoom"], a, max, b, 0];
-  return ["interpolate", ["linear"], ["zoom"], a, 0, b, drawn ? max : 0];
+  return ["interpolate", ["linear"], ["zoom"], a, 0, b, max];
 }
 
 /** The buildings' own opacity (basemapLayer), for communesOpacity. */
 let buildings: ExpressionSpecification | number = 1;
 
-/** The communes' layers as they are drawn, or once the streets have taken over; the buildings,
- * drawn above them, only then. */
+/** Whole; a tint under the streets that come; gone (handover.ts). */
+export type Stage = "whole" | "tint" | "gone";
+
+/** How much of the communes' colours each stage keeps. */
+export const STAGE_PART: Record<Stage, number> = { whole: 1, tint: 0.18, gone: 0 };
+
+/** What the communes' layers show at each stage: the fills fade, their borders stay until the
+ * streets are there. The buildings, drawn above them, wait for the last one: patches on a colour.
+ * `part`: a step on the way (handover.ts, reduced motion). */
 export function communesOpacity(
-  drawn: boolean,
+  stage: Stage,
+  part = STAGE_PART[stage],
 ): [string, "fill-opacity" | "line-opacity", ExpressionSpecification | number][] {
   return [
-    ["buildings", "fill-opacity", drawn ? 0 : buildings],
-    ["communes-none", "fill-opacity", areaOpacity(false, go() ? 1 : 0.6, drawn)],
-    ["communes", "fill-opacity", areaOpacity(false, areaAlpha(), drawn)],
-    ["communes-line", "line-opacity", areaOpacity(false, 1, drawn)],
-    ["communes-outside", "fill-opacity", areaOpacity(false, VEIL, drawn)],
+    ["buildings", "fill-opacity", stage === "gone" ? buildings : 0],
+    ["communes-none", "fill-opacity", areaOpacity(false, part * (go() ? 1 : 0.6))],
+    ["communes", "fill-opacity", areaOpacity(false, part * areaAlpha())],
+    ["communes-line", "line-opacity", areaOpacity(false, stage === "gone" ? 0 : 1)],
+    [VEIL_LAYER, "fill-opacity", part],
+    ["around-line", "line-opacity", stage === "gone" ? 0 : 1],
   ];
 }
-const handover = { duration: HANDOVER_MS, delay: 0 };
-
 /** The communes' and départements' fill opacity for the theme in force, by layer id: a
  * change of mode may change it (main.ts restyle, which otherwise swaps colours only). */
 export function areaFillOpacities(): Record<string, ExpressionSpecification> {
   const alpha = areaAlpha();
   return { deps: areaOpacity(true, alpha), communes: areaOpacity(false, alpha) };
 }
+
+const areaBase = (layer: "departements" | "communes") => ({
+  source: "admin",
+  "source-layer": layer,
+  ...(layer === "departements"
+    ? { maxzoom: AREA_FADE[1] }
+    : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
+});
 
 /** The fill, "no camera" hatching and border of one level of areas (source-layer
  * `departements` or `communes`). */
@@ -455,11 +478,7 @@ function areaLayers(
 ): LayerSpecification[] {
   const deps = layer === "departements";
   const id = deps ? "deps" : "communes";
-  const base = {
-    source: "admin",
-    "source-layer": layer,
-    ...(deps ? { maxzoom: AREA_FADE[1] } : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
-  };
+  const base = areaBase(layer);
   return [
     {
       ...base,
@@ -469,7 +488,6 @@ function areaLayers(
       paint: {
         "fill-pattern": "hatch-none",
         "fill-opacity": areaOpacity(deps, go() ? 1 : 0.6),
-        "fill-opacity-transition": handover,
       },
     },
     {
@@ -480,7 +498,6 @@ function areaLayers(
       paint: {
         "fill-color": areaColour(areaKey(mode), breaks),
         "fill-opacity": areaOpacity(deps, areaAlpha()),
-        "fill-opacity-transition": handover,
       },
     },
     {
@@ -493,7 +510,6 @@ function areaLayers(
       paint: {
         "line-color": palette().areaBorder,
         "line-opacity": areaOpacity(deps, 1),
-        "line-opacity-transition": handover,
         "line-width": AREA_BORDER,
       },
     },
@@ -519,57 +535,45 @@ export const AREA_SELECTED_LAYERS = [
 ];
 
 // --- an open département (go/commune/mapside.ts) -----------------------------------------------
-/** How many times smaller « admin-near »'s tiles are said to be: MapLibre then asks for the z8
- * ones two levels sooner, and draws patterns as many times too large (lines too, their soft edge
- * with them: the borders are admin7's). */
+/** How many times smaller « admin-near »'s tiles are said to be: MapLibre draws their hatching as
+ * many times too large (« hatch-near »; lines too, their soft edge with them: the borders are
+ * admin7's). */
 export const NEAR_SCALE = 4;
-/** The communes below their zoom, over the départements' flat colours, on « admin-near ». */
+/** The communes below their zoom, over the départements' flat colours, on « admin-near »; and
+ * past it under the communes' own, until those have come. */
 export const NEAR_LAYERS = ["near-none", "near", "near-line"];
-/** Its neighbours under a veil of ground, both levels. */
-export const VEIL_LAYERS = ["deps-outside", "communes-outside"];
-const VEIL = 0.62;
+/** Its neighbours under the page's ground, whole: their names and their borders stay (« around-line »),
+ * their colours go, as on the board. Seen through a veil, four classes in five read as another
+ * (2026-12-22). From « admin-deps »: MapLibre reads no tile of the communes again for it. */
+export const VEIL_LAYER = "around";
+export const AROUND_LAYERS = [VEIL_LAYER, "around-line"];
 
-function openLayers(breaks: number[], mode: Mode): LayerSpecification[] {
+const AT_ONCE = { duration: 0, delay: 0 };
+function nearLayers(breaks: number[], mode: Mode): LayerSpecification[] {
   const near = {
     source: "admin-near",
     "source-layer": "communes",
     minzoom: 6,
-    // Under the communes' own from their zoom; MapLibre reads this limit two levels sooner too.
-    maxzoom: AREA_FADE[1] + 2,
+    maxzoom: CITY_FADE[1],
     layout: { visibility: "none" },
   };
-  const only = ["step", ["zoom"], 1, AREA_FADE[1], 0];
-  const veil = (id: string) => ({
-    id,
-    type: "fill",
-    source: "admin",
-    "source-layer": id === "deps-outside" ? "departements" : "communes",
-    ...(id === "deps-outside"
-      ? { maxzoom: AREA_FADE[1] }
-      : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
-    layout: { visibility: "none" },
-    filter: ["==", ["get", "c"], ""],
-    paint: {
-      "fill-color": palette().areaSelectedEdge,
-      "fill-opacity": areaOpacity(id === "deps-outside", VEIL),
-      "fill-opacity-transition": handover,
-      "fill-antialias": false,
-    },
-  });
   return [
     {
       ...near,
       id: "near-none",
       type: "fill",
       filter: areasEmpty(areaCountKey(mode)),
-      paint: { "fill-pattern": "hatch-near", "fill-opacity": only },
+      paint: { "fill-pattern": "hatch-near", "fill-opacity-transition": AT_ONCE },
     },
     {
       ...near,
       id: "near",
       type: "fill",
       filter: areasMapped(areaCountKey(mode)),
-      paint: { "fill-color": areaColour(areaKey(mode), breaks), "fill-opacity": only },
+      paint: {
+        "fill-color": areaColour(areaKey(mode), breaks),
+        "fill-opacity-transition": AT_ONCE,
+      },
     },
     {
       id: "near-line",
@@ -581,24 +585,53 @@ function openLayers(breaks: number[], mode: Mode): LayerSpecification[] {
       layout: { visibility: "none" },
       paint: { "line-color": palette().areaBorder, "line-width": AREA_BORDER },
     },
-    ...VEIL_LAYERS.map(veil),
   ] as LayerSpecification[];
 }
 
-/** The area under the mouse (go/commune/hover.ts): a thin line of the open area's colour. */
-export const AREA_HOVER_LAYERS = ["deps-hover", "communes-hover"];
+function aroundLayers(): LayerSpecification[] {
+  const around = {
+    source: "admin-deps",
+    "source-layer": "departements",
+    maxzoom: HELD_MAX,
+    layout: { visibility: "none" },
+  };
+  return [
+    {
+      ...around,
+      id: VEIL_LAYER,
+      type: "fill",
+      filter: ["==", ["get", "c"], ""],
+      paint: {
+        "fill-color": palette().areaSelectedEdge,
+        "fill-opacity": 1,
+        "fill-antialias": false,
+      },
+    },
+    {
+      ...around,
+      id: "around-line",
+      type: "line",
+      paint: { "line-color": palette().areaBorder, "line-width": AREA_BORDER },
+    },
+  ] as LayerSpecification[];
+}
+
+/** The state of the area under the mouse (go/commune/hover.ts): a thin line of the open area's
+ * colour. A state and not a filter: a filter's change has MapLibre read every tile of the source
+ * again, for each area crossed; a sweep then a click waited 7 to 26 s for its outline (2026-12-22).
+ * Every area's line is thus in the tiles, clear: these layers have their borders' own source, zooms
+ * and layout (areaLayers), which makes MapLibre build one line for the two. */
+export const AREA_OVER = "over";
 function hoverLayers(): LayerSpecification[] {
-  return AREA_HOVER_LAYERS.map((id) => ({
-    id,
+  return (["departements", "communes"] as const).map((layer) => ({
+    ...areaBase(layer),
+    id: layer === "departements" ? "deps-hover" : "communes-hover",
     type: "line",
-    source: "admin",
-    "source-layer": id === "deps-hover" ? "departements" : "communes",
-    ...(id === "deps-hover"
-      ? { maxzoom: AREA_FADE[0] }
-      : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
-    filter: ["==", ["get", "c"], ""],
-    layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-color": palette().areaSelected, "line-width": 2 },
+    paint: {
+      "line-color": palette().areaSelected,
+      "line-width": 2,
+      "line-opacity": ["case", ["boolean", ["feature-state", AREA_OVER], false], 1, 0],
+    },
   })) as LayerSpecification[];
 }
 
@@ -873,6 +906,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     // Punk: 20a's dot screen is the basemap earth's own fill (basemap.ts PAPER_EARTH).
     // --- city ------------------------------------------------------------------------
     ...areaLayers("departements", breaks.departements, mode),
+    ...nearLayers(breaks.communes, mode),
     {
       // The communes' outlines before their colours, the communes' own border's look.
       id: "communes-early",
@@ -911,7 +945,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
       maxzoom: COUNT_MAX,
       paint: { "fill-opacity": 0 },
     },
-    ...openLayers(breaks.communes, mode),
+    ...aroundLayers(),
     // --- streets -----------------------------------------------------------------------
     ...punkFields(mode),
     ...streetLayers(mode),
