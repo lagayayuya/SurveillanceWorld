@@ -17,7 +17,7 @@ import { int } from "../numbers.ts";
 import type { Ctx } from "../views.ts";
 import { capital, type Todo } from "./lists.ts";
 import type { InvCamera } from "./model.ts";
-import { type Drawn, drawn } from "./outlines.ts";
+import { type Drawn, drawn, type Label, names } from "./outlines.ts";
 import template from "./plan.html?raw";
 import "./plan.css";
 import {
@@ -25,11 +25,13 @@ import {
   type Bounds,
   boundsAround,
   cameraPins,
+  covers,
   framePath,
   gather,
   type Pin,
   type Place,
   places,
+  type Standing,
   sideFor,
   todoPins,
 } from "./plan.ts";
@@ -76,6 +78,13 @@ const DASHES = 8;
 /** A pin's side (plan.css .icb): two stand further apart than this, or are one. */
 const PIN = 38;
 const PIN_PHONE = 44;
+/** What rises over a pin's foot (plan.css): its stem, its square, the count past its corner. */
+const STEM = 26;
+const COUNT = 9;
+/** How often the names under a pin are looked for: the plan turns by 4° a second. */
+const UNCOVER_MS = 200;
+/** A public profile's sign: its height, its words' room for each letter and around them. */
+const SIGN = { height: 34, letter: 10, around: 26 };
 
 const depOf = (code: string): string =>
   code.startsWith("97") ? code.slice(0, 3) : code.slice(0, 2);
@@ -147,6 +156,19 @@ class Plan extends View<Props, State> {
     return gather(pins, apart(s.phone ? PIN_PHONE : PIN, s.side));
   }
 
+  private written: { key: string; shape: Drawn; value: ReturnType<typeof names> } | null = null;
+  /** The names on the ground, away from what stands on it: placed again only when that, the
+   * commune or the plane's side changes. */
+  private names(shape: Drawn, standing: Standing[]): ReturnType<typeof names> {
+    const { side } = this.state;
+    const key = JSON.stringify([side, standing]);
+    if (this.written?.shape !== shape || this.written.key !== key)
+      this.written = { key, shape, value: names(shape, standing, side) };
+    return this.written.value;
+  }
+  /** What the last render drew: the names in the template's order, and what stands over them. */
+  ground: { names: Label[]; standing: Standing[] } = { names: [], standing: [] };
+
   private pinName(p: Pin): string {
     if (p.letter) return t("go.compte.plan.todo", { letter: p.letter });
     return p.name ?? t("go.compte.unnamed");
@@ -212,12 +234,36 @@ class Plan extends View<Props, State> {
     const listed = s.list ? (stands.find((x) => x.pins[0].id === s.list) ?? null) : null;
     const at = Math.min(s.idx, all.length - 1);
     const name = shortPlace(place.name);
-    const names = shape
+    // A public profile's number of cameras stands in the middle of the commune.
+    const sign = of.own
+      ? null
+      : {
+          x: shape?.own.at[0] ?? 50,
+          y: shape?.own.at[1] ?? 50,
+          n: int(place.cameras),
+          word: t("go.profil.plan.sign", { n: place.cameras }),
+        };
+    const pin = s.phone ? PIN_PHONE : PIN;
+    const signed = sign ? (sign.n.length + 1 + sign.word.length) * SIGN.letter + SIGN.around : 0;
+    const standing: Standing[] = sign
       ? [
-          ...shape.around.flatMap((a) => (a.label ? [{ cls: "", ...a.label }] : [])),
-          ...(shape.label ? [{ cls: "c", ...shape.label }] : []),
+          {
+            x: sign.x,
+            y: sign.y,
+            left: signed / 2,
+            right: signed / 2,
+            low: STEM,
+            top: STEM + SIGN.height,
+          },
         ]
-      : [];
+      : stands.map(({ x, y, pins: at }) => {
+          const count = at.length > 1 || at[0].letter ? COUNT : 0;
+          const top = STEM + pin + count;
+          return { x, y, left: pin / 2, right: pin / 2 + count, low: STEM, top };
+        });
+    const written = shape ? this.names(shape, standing) : { own: null, next: [] };
+    const ground = [...written.next, ...(written.own ? [written.own] : [])];
+    this.ground = { names: ground, standing };
     return {
       has: true,
       none: null,
@@ -225,25 +271,19 @@ class Plan extends View<Props, State> {
       label: word(still ? "label_still" : "label", { name }),
       still: still ? " still" : "",
       side: s.side,
-      around: shape?.around.map((a) => a.d).join("") ?? "",
-      names,
+      around: shape?.around ?? "",
+      borders: shape?.borders ?? "",
+      names: ground.map((l) => ({ cls: l === written.own ? "c" : "", ...l })),
       outline: {
         d: shape?.outline ?? framePath(bounds ?? SQUARE),
         kind: shape ? "commune" : "frame",
       },
       pins,
-      // Over the commune's name, as a pin stands over its place.
-      sign: of.own
-        ? null
-        : {
-            x: shape?.label?.x ?? 50,
-            y: (shape?.label?.y ?? 50) - 6,
-            n: int(place.cameras),
-            word: t("go.profil.plan.sign", { n: place.cameras }),
-          },
+      sign,
       list: listed
         ? {
             title: t("go.compte.plan.several", { n: listed.pins.length }),
+            id: listed.pins[0].id,
             close: () => this.unlist(),
             rows: listed.pins.map((p) => ({
               kind: p.kind,
@@ -314,14 +354,40 @@ export function mountPlan(
       ro.observe(v3);
     }
   };
+  let drawnAgain: (() => void) | null = null;
   const m = mountView(host, Plan, { ctx, of }, template, {
     afterRender: (root) => {
       afterRender(root);
       watch(root);
+      drawnAgain?.();
     },
   });
   view = m.view;
   const v = m.view;
+  // A name is hidden while a pin or the sign passes over it.
+  const scene = () => host.querySelector<HTMLElement>("[data-go='compte.plan-scene']");
+  let last = "";
+  const uncover = () => {
+    const at = v.state.seen && v.state.tab ? scene() : null;
+    if (!at) return;
+    const a = (Number.parseFloat(getComputedStyle(at).getPropertyValue("--a")) * Math.PI) / 180;
+    const { side } = v.state;
+    const { names: written, standing } = v.ground;
+    if (!Number.isFinite(a)) return;
+    const over = written.map((l) => standing.some((s) => covers(s, l.box, a, side)));
+    const texts = at.querySelectorAll("[data-go='compte.plan-ground']");
+    const now = `${texts.length} ${over.map(Number).join("")}`;
+    if (now === last && !redrawn) return;
+    last = now;
+    redrawn = false;
+    for (const [i, el] of texts.entries()) el.classList.toggle("off", over[i] ?? false);
+  };
+  let redrawn = true;
+  const turning = window.setInterval(uncover, UNCOVER_MS);
+  drawnAgain = () => {
+    redrawn = true;
+    uncover();
+  };
   if (start) v.setState({ idx: start });
   let live = true;
 
@@ -390,6 +456,7 @@ export function mountPlan(
     },
     unmount() {
       live = false;
+      clearInterval(turning);
       document.removeEventListener("visibilitychange", visible);
       reduced.removeEventListener("change", less);
       phone.removeEventListener("change", sized);

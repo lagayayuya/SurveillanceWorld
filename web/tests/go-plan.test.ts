@@ -3,18 +3,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { InvCamera } from "../src/go/compte/model.ts";
-import { drawn, groundName, type Outlines } from "../src/go/compte/outlines.ts";
+import {
+  clipLines,
+  clipRing,
+  drawn,
+  type Ground,
+  groundName,
+  holds,
+  names,
+  type Outlines,
+} from "../src/go/compte/outlines.ts";
 import {
   apart,
   type Bounds,
   boundsAround,
   cameraPins,
+  covers,
+  EYE_REACH,
   framePath,
   gather,
   type Pin,
   places,
   projector,
+  REACH,
+  type Standing,
+  seen,
   sideFor,
+  sweep,
   todoPins,
 } from "../src/go/compte/plan.ts";
 
@@ -96,11 +111,14 @@ test("a commune's outline is rebuilt from the arcs it shares, its neighbours aro
   );
   // Six points (the closing one dropped), one closed path.
   assert.match(w.outline, /^M[\d.,-]+(L[\d.,-]+){4}Z$/);
-  assert.equal(w.around.length, 1);
-  assert.equal(w.around[0].label?.text, "Est");
+  assert.deepEqual(
+    w.next.map((g) => g.text),
+    ["Est"],
+  );
   // The shared border is the same points on both sides.
   const pts = (d: string) => d.slice(1, -1).split("L");
-  const e = pts(w.around[0].d);
+  const e = pts(w.around);
+  assert.equal(w.borders, w.around);
   assert.equal(pts(w.outline).filter((p) => e.includes(p)).length, 3);
   assert.equal(drawn(FILE, "99999"), null);
 });
@@ -109,11 +127,130 @@ test("a name on the ground: an arrondissement by its number, a long one smaller 
   assert.equal(groundName("69382", "Lyon 2e Arrondissement"), "2e");
   assert.equal(groundName("25056", "Besançon"), "Besançon");
   const long = structuredClone(FILE);
-  long.communes["01001"][0] = "Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson";
-  long.communes["01002"][0] = "Saint-Remy-en-Bouzemont-Saint-Genest-et-Isson";
-  const got = drawn(long, "01001");
-  assert.ok(got?.label && got.label.size < 6);
-  assert.equal(got?.around[0].label, null);
+  long.communes["01001"][0] = "Saint-Remy-en-Bouzemont-Isson";
+  long.communes["01002"][0] = "Saint-Remy-en-Bouzemont-Isson";
+  const got = names(drawn(long, "01001") as NonNullable<ReturnType<typeof drawn>>, [], 580);
+  assert.ok(got.own && got.own.size < 6);
+  assert.deepEqual(got.next, []);
+});
+
+test("the ground ends in front of the eye, its box's corners too, whatever stands around", () => {
+  // Past it, Chromium paints the buttons under the plan beneath the ground (seen from a box of
+  // 215 on: 215 × √2 = 304).
+  assert.ok(REACH * Math.SQRT2 < EYE_REACH * 0.8, `${REACH} ${EYE_REACH}`);
+  const wide = structuredClone(FILE);
+  // The west commune among one of forty times its size.
+  wide.arcs[2] = [10, 0, 400, -200, 0, 410, -400, -200];
+  const d = drawn(wide, "01001");
+  const all = [...(`${d?.around}${d?.borders}`.matchAll(/(-?[\d.]+),(-?[\d.]+)/g) ?? [])];
+  assert.ok(all.length > 8);
+  for (const [, x, y] of all)
+    assert.ok(Math.hypot(Number(x) - 50, Number(y) - 50) <= REACH + 0.01, `${x},${y}`);
+});
+
+test("a shape cut at the ground's end keeps what is inside; no line along the cut", () => {
+  const square: [number, number][] = [
+    [50, 50],
+    [900, 50],
+    [900, 60],
+    [50, 60],
+  ];
+  const cut = clipRing(square);
+  assert.ok(cut.every(([x, y]) => Math.hypot(x - 50, y - 50) <= REACH));
+  assert.ok(Math.max(...cut.map((p) => p[0])) > 50 + REACH * 0.99);
+  const lines = clipLines(square);
+  // Three sides are left (the far one is gone): never two points of the cut in a row.
+  const end = ([x, y]: [number, number]) => Math.hypot(x - 50, y - 50) > REACH * 0.99;
+  for (const l of lines) for (let i = 1; i < l.length; i++) assert.ok(!(end(l[i]) && end(l[i - 1])));
+  assert.equal(lines.flat().filter(end).length, 2);
+  // All inside: as it is; all outside: nothing.
+  const near = square.map(([x, y]): [number, number] => [x > 100 ? 90 : x, y]);
+  assert.equal(clipRing(near), near);
+  assert.deepEqual(clipRing(square.map(([x, y]) => [x + 900, y])), []);
+  assert.deepEqual(clipLines(square.map(([x, y]) => [x + 900, y])), []);
+});
+
+const PIN_AT = (x: number, y: number): Standing => ({
+  x,
+  y,
+  left: 19,
+  right: 28,
+  low: 26,
+  top: 73,
+});
+
+test("names: inside their commune, none on another, as far as can be from the pins", () => {
+  const box = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const at = (text: string, r: [number, number][], x: number, y: number): Ground => ({
+    text,
+    at: [x, y],
+    rings: [r],
+  });
+  const place = (own: Ground, next: Ground[], standing: Standing[] = []) =>
+    names({ bounds: BOX, outline: "", around: "", borders: "", own, next }, standing, 580);
+  const own = at("Besançon", box(10, 10, 90, 90), 50, 50);
+  // Alone: at its own point, at its size.
+  const alone = place(own, []).own;
+  assert.deepEqual([alone?.x, alone?.y, alone?.size], [50, 50, 6.06]);
+  // A pin on it: beside, where the pin never comes over it.
+  const pin = PIN_AT(50, 50);
+  const aside = place(own, [], [pin]).own;
+  assert.ok(aside);
+  for (let a = 0; a < 360; a += 5)
+    assert.ok(!covers(pin, aside.box, (a * Math.PI) / 180, 580), `${a}`);
+  // A pin at every corner: the name still in its commune, off their feet.
+  const corners = [PIN_AT(20, 20), PIN_AT(80, 20), PIN_AT(80, 80), PIN_AT(20, 80)];
+  const among = place(own, [], corners).own;
+  assert.ok(among && holds(own.rings, among.box));
+  // Neighbours: one too narrow for its name has none, even where its box is wide enough.
+  const slope = at(
+    "Montfaucon",
+    [
+      [100, 10],
+      [122, 10],
+      [100, 26],
+    ],
+    106,
+    14,
+  );
+  const roomy = at("Thise", box(92, 40, 120, 60), 106, 50);
+  assert.deepEqual(
+    place(own, [slope, roomy]).next.map((l) => l.text),
+    ["Thise"],
+  );
+  // Two names never meet, whatever the communes.
+  const twice = place(own, [roomy, at("Chalèze", box(92, 40, 120, 60), 106, 50)]).next;
+  assert.equal(twice.length, 2);
+  assert.ok(twice[0].box[3] <= twice[1].box[1] || twice[1].box[3] <= twice[0].box[1]);
+  assert.ok(holds(roomy.rings, [100, 45, 110, 55]));
+  assert.ok(!holds(roomy.rings, [85, 45, 100, 55]));
+  assert.ok(!holds(roomy.rings, [200, 45, 210, 55]));
+});
+
+test("a pin hides the ground behind it on the screen, and only that, as the plan turns", () => {
+  const side = 580;
+  const pin = PIN_AT(50, 50);
+  // North is up at 0°: what the pin hides is behind it, north; turned half round, south.
+  const north: [number, number, number, number] = [47, 32, 53, 36];
+  const south: [number, number, number, number] = [47, 64, 53, 68];
+  assert.ok(covers(pin, north, 0, side) && !covers(pin, south, 0, side));
+  assert.ok(covers(pin, south, Math.PI, side) && !covers(pin, north, Math.PI, side));
+  assert.ok(!covers(pin, north, Math.PI / 2, side));
+  // Its stem hides what is just behind its foot, not beside it.
+  assert.ok(covers(pin, [48, 44, 52, 48], 0, side));
+  assert.ok(!covers(pin, [53, 44, 60, 48], 0, side));
+  // Out of its reach, never.
+  const r = sweep(pin, side);
+  for (let a = 0; a < 2 * Math.PI; a += 0.1)
+    assert.ok(!covers(pin, [50 + r * 1.3, 48, 60 + r * 1.3, 52], a, side));
+  // The middle does not move; what is nearer is larger.
+  assert.deepEqual(seen(50, 50, 1, side), [0, 0, 1]);
+  assert.ok(seen(50, 90, 0, side)[2] > 1 && seen(50, 10, 0, side)[2] < 1);
 });
 
 test("communes, most cameras first; each with its cameras of the list", () => {

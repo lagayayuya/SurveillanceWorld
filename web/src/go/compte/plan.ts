@@ -158,10 +158,88 @@ export function todoPins(
     });
 }
 
+/** How the ground is seen (plan.css): tilted by TILT, from EYE times the plane's side. */
+const TILT = (58 * Math.PI) / 180;
+const EYE = 2.586;
+
+/** How far from its middle the ground is drawn, in the plane's units. A ground without end
+ * would go behind the eye (at EYE / sin TILT = 305): Chromium then loses where the drawing is
+ * on the screen, takes the buttons under the plan for apart from it and paints them beneath.
+ * It reckons with the drawing's box: the corners too stay in front, REACH × √2. */
+export const REACH = 165;
+export const EYE_REACH = (EYE / Math.sin(TILT)) * SIZE;
+
+/** What stands on the ground: its foot in the plane's units, then px from that foot, as if at
+ * the plane's middle: how far it goes left and right, where it begins above its stem, its top. */
+export type Standing = {
+  x: number;
+  y: number;
+  left: number;
+  right: number;
+  low: number;
+  top: number;
+};
+/** Half its stem, and the room kept around it all (the turn goes on meanwhile), px. */
+const STEM = 1;
+const CLEAR = 5;
+
+/** About how far around its foot a thing can hide the ground in its turn, in the plane's units:
+ * the tilt draws the ground's depth short, the perspective a fifth more. */
+export const sweep = (s: Standing, side: number): number =>
+  (1.2 * Math.hypot(Math.max(s.left, s.right) + CLEAR, (s.top + CLEAR) / Math.cos(TILT)) * SIZE) /
+  side;
+
+/** A point of the plane on the screen, the plane turned by `a` radians: px from its middle, and
+ * how much larger or smaller things are there. */
+export function seen(x: number, y: number, a: number, side: number): [number, number, number] {
+  const [px, py] = [((x - SIZE / 2) * side) / SIZE, ((y - SIZE / 2) * side) / SIZE];
+  const deep = px * Math.sin(a) + py * Math.cos(a);
+  const s = (EYE * side) / (EYE * side - deep * Math.sin(TILT));
+  return [(px * Math.cos(a) - py * Math.sin(a)) * s, deep * Math.cos(TILT) * s, s];
+}
+
+/** Whether `s` hides a part of the box [x0, y0, x1, y1] of the ground, the plane turned by `a`. */
+export function covers(
+  s: Standing,
+  [x0, y0, x1, y1]: readonly [number, number, number, number],
+  a: number,
+  side: number,
+): boolean {
+  const [fx, fy, k] = seen(s.x, s.y, a, side);
+  const quad = [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ].map(([x, y]) => seen(x, y, a, side));
+  const meets = (l: number, t: number, r: number, b: number): boolean => {
+    const xs = quad.map((q) => q[0]);
+    const ys = quad.map((q) => q[1]);
+    if (Math.max(...xs) < l || Math.min(...xs) > r) return false;
+    if (Math.max(...ys) < t || Math.min(...ys) > b) return false;
+    // Apart when one of the box's sides has the whole of it on its outside.
+    for (let i = 0; i < 4; i++) {
+      const [p, q, o] = [quad[i], quad[(i + 1) % 4], quad[(i + 2) % 4]];
+      const out = (x: number, y: number) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+      const way = Math.sign(out(o[0], o[1]));
+      if ([out(l, t), out(r, t), out(r, b), out(l, b)].every((d) => d * way < 0)) return false;
+    }
+    return true;
+  };
+  const rect = (l: number, low: number, r: number, top: number) =>
+    meets(
+      fx - (l + CLEAR) * k,
+      fy - (top + CLEAR) * k,
+      fx + (r + CLEAR) * k,
+      fy - (low - CLEAR) * k,
+    );
+  return rect(s.left, s.low, s.right, s.top) || rect(STEM, 0, STEM, s.low);
+}
+
 /** The tilt and the perspective take from a distance on the ground what they leave of it on the
  * screen, at the worst of the turn: one behind the other, at the far edge (plan.css: 58°, a
  * perspective of 2.6 times the side). */
-const SHOWN = Math.cos((58 * Math.PI) / 180) * 0.87;
+const SHOWN = Math.cos(TILT) * 0.87;
 
 /** How far apart two pins stand on the plane, in its units, for `px` of the one behind to stay
  * in sight and in reach at every moment of the turn. */

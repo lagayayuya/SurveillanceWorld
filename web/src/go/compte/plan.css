@@ -45,10 +45,15 @@
 :where(.go) .go-compte .mp .scn.still {
   animation-play-state: paused;
 }
-:where(.go) .go-compte:has(.hv:hover) .mp .scn,
-:where(.go) .go-compte .mp .v3:hover .scn,
 :where(.go) .go-compte .mp .v3:focus-within .scn {
   animation-play-state: paused;
+}
+/* What answers a pointer, only where there is one: a finger's tap leaves the hover behind. */
+@media (hover: hover) {
+  :where(.go) .go-compte:has(.hv:hover) .mp .scn,
+  :where(.go) .go-compte .mp .v3:hover .scn {
+    animation-play-state: paused;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   :where(.go) .go-compte .mp .scn {
@@ -87,20 +92,34 @@
   fill: var(--map-ramp-1);
   fill-opacity: 0.45;
   fill-rule: evenodd;
+}
+:where(.go) .go-compte .mp .nb .bo {
+  fill: none;
   stroke: var(--map-ramp-3);
   stroke-width: 1;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
-:where(.go) .go-compte .mp .nb text {
-  font-family: var(--font-display);
+/* The names lie on the ground, spans and not SVG text: Chromium takes an SVG text's extent in
+   its font's own px for the drawing's units, so that the plane seemed five times as wide, ran
+   behind the eye and was painted over the buttons under it (plan.ts, REACH). */
+:where(.go) .go-compte .mp .pl > span {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  transform: translate(-50%, -50%);
+  font: 400 calc(var(--p) * var(--s) / 100) / 1 var(--font-display);
   letter-spacing: 0.06em;
-  text-anchor: middle;
-  dominant-baseline: central;
-  fill: var(--map-ramp-3);
+  white-space: nowrap;
+  color: var(--map-ramp-3);
+  transition: color 0.2s;
 }
-:where(.go) .go-compte .mp .nb text.c {
-  fill: var(--map-ramp-5);
+:where(.go) .go-compte .mp .pl > span.c {
+  color: var(--map-ramp-5);
+}
+/* Under a pin that passes over it (planview.ts). */
+:where(.go) .go-compte .mp .pl > span.off {
+  color: transparent;
 }
 :where(.go) .go-compte .mp .pin {
   position: absolute;
@@ -133,28 +152,32 @@
   transition: transform 0.12s;
   cursor: pointer;
 }
-:where(.go) .go-compte .mp .icb:hover {
-  background: var(--action);
-  transform: scale(1.35);
-  text-decoration: none;
+@media (hover: hover) {
+  :where(.go) .go-compte .mp .icb:hover {
+    background: var(--action);
+    transform: scale(1.35);
+    text-decoration: none;
+  }
 }
 /* A row of « à faire tout près » and its pin answer each other (the board's .hv.tA). */
-:where(.go) .go-compte:has(.tf3 .tA:hover) .mp .icb.tA,
-:where(.go) .go-compte:has(.tf3 .tB:hover) .mp .icb.tB,
-:where(.go) .go-compte:has(.tf3 .tC:hover) .mp .icb.tC,
-:where(.go) .go-compte:has(.tf3 .tD:hover) .mp .icb.tD,
-:where(.go) .go-compte:has(.tf3 .tE:hover) .mp .icb.tE {
-  background: var(--action);
-  border-color: var(--action);
-  transform: scale(1.35);
-}
-:where(.go) .go-compte:has(.mp .tA:hover) .tf3 .tA,
-:where(.go) .go-compte:has(.mp .tB:hover) .tf3 .tB,
-:where(.go) .go-compte:has(.mp .tC:hover) .tf3 .tC,
-:where(.go) .go-compte:has(.mp .tD:hover) .tf3 .tD,
-:where(.go) .go-compte:has(.mp .tE:hover) .tf3 .tE {
-  box-shadow: inset 3px 0 0 var(--action);
-  background: var(--action-tint-on);
+@media (hover: hover) {
+  :where(.go) .go-compte:has(.tf3 .tA:hover) .mp .icb.tA,
+  :where(.go) .go-compte:has(.tf3 .tB:hover) .mp .icb.tB,
+  :where(.go) .go-compte:has(.tf3 .tC:hover) .mp .icb.tC,
+  :where(.go) .go-compte:has(.tf3 .tD:hover) .mp .icb.tD,
+  :where(.go) .go-compte:has(.tf3 .tE:hover) .mp .icb.tE {
+    background: var(--action);
+    border-color: var(--action);
+    transform: scale(1.35);
+  }
+  :where(.go) .go-compte:has(.mp .tA:hover) .tf3 .tA,
+  :where(.go) .go-compte:has(.mp .tB:hover) .tf3 .tB,
+  :where(.go) .go-compte:has(.mp .tC:hover) .tf3 .tC,
+  :where(.go) .go-compte:has(.mp .tD:hover) .tf3 .tD,
+  :where(.go) .go-compte:has(.mp .tE:hover) .tf3 .tE {
+    box-shadow: inset 3px 0 0 var(--action);
+    background: var(--action-tint-on);
+  }
 }
 /* The corner's sign: a letter (to do), a count (several cameras too close to stand apart). */
 :where(.go) .go-compte .mp .icb b {
@@ -213,7 +236,7 @@
   background: var(--line-3);
 }
 @media (prefers-reduced-motion: reduce) {
-  :where(.go) .go-compte .mp .icb {
+  :where(.go) .go-compte .mp :is(.icb, .pl > span) {
     transition: none;
   }
 }
@@ -241,9 +264,11 @@
   color: var(--action);
   font: 400 26px / 1 var(--font-display);
 }
-:where(.go) .go-compte .mp .sw3 button:not(:disabled):hover {
-  background: var(--action);
-  color: var(--on-action);
+@media (hover: hover) {
+  :where(.go) .go-compte .mp .sw3 button:not(:disabled):hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 :where(.go) .go-compte .mp .sw3 button:disabled {
   color: var(--text-3);
@@ -352,9 +377,11 @@
   background: none;
   color: var(--action);
 }
-:where(.go) .go-compte .mp .gl .x:hover {
-  background: var(--action);
-  color: var(--on-action);
+@media (hover: hover) {
+  :where(.go) .go-compte .mp .gl .x:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 :where(.go) .go-compte .mp .gl ul {
   list-style: none;
