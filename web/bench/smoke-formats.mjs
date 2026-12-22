@@ -478,8 +478,8 @@ async function fields(browser, format, options) {
 // words), put in the name of a real sheet of the CI extract (the household camera of
 // shots-theme.mjs: go/fiche, data-go="fiche.name"). In each place the sheet takes (a phone's
 // half and full heights; a wide screen's panel): the name wraps inside the panel, apart from
-// the handle and the ✕ (and the breadcrumb), nothing drawn over its letters, the first line
-// under it below them; then, the panel's body scrolled (made longer if it was not), the panel's
+// the handle and the ✕ (and the breadcrumb), nothing drawn over its letters, neither what stands
+// beside it (a phone's gauge) nor the first line under it; then, the panel's body scrolled (made longer if it was not), the panel's
 // head (the handle and its ✕ on a phone) stays where it was and nothing scrolls above it.
 const LONGEST = "Lecteur de plaques de particulier";
 const HOUSEHOLD = "cam=n1864927349#18/48.897241/2.239254";
@@ -511,10 +511,15 @@ const HEAD = () => {
     top: Math.max(n.top, visible.top),
     bottom: Math.min(n.bottom, visible.bottom),
   };
-  const next = [...name.parentElement.children]
-    .filter((e) => e !== name && box(e).top >= n.top && e.offsetHeight > 0)
-    .map(box)
+  // On a phone the gauge stands beside the name: the line under it is the first in its columns.
+  const others = [...name.parentElement.children]
+    .filter((e) => e !== name && e.offsetHeight > 0)
+    .map((e) => ({ hook: e.dataset.go ?? e.className, box: box(e) }));
+  const next = others
+    .map((o) => o.box)
+    .filter((b) => b.top >= n.top && b.left < n.right - 1 && b.right > n.left + 1)
     .sort((a, b) => a.top - b.top)[0];
+  const inner = { left: n.left + 1, right: n.right - 1, top: n.top + 1, bottom: n.bottom - 1 };
   const lineHeight = Number.parseFloat(getComputedStyle(name).lineHeight) || n.height;
   const head = Math.max(0, ...top.map((e) => box(e).bottom));
   return {
@@ -524,6 +529,7 @@ const HEAD = () => {
     lines: Math.round(n.height / lineHeight),
     across:
       n.left >= p.left - 1 && n.right <= p.right + 1 && name.scrollWidth <= name.clientWidth + 1,
+    onLetters: others.filter((o) => meet(inner, o.box)).map((o) => o.hook),
     onHead: clipped.bottom > clipped.top && top.some((e) => meet(clipped, box(e))),
     nextTop: next ? Math.round(next.top) : null,
     nameBottom: Math.round(n.bottom),
@@ -547,7 +553,9 @@ async function longestTitle(page, name) {
     const bad = [];
     if (!h.across) bad.push(`the name ${h.name} outside the panel ${h.panel}`);
     if (h.onHead) bad.push("letters on the handle, the ✕ or the breadcrumb");
-    if (h.nextTop !== null && h.nextTop < h.nameBottom - 1)
+    if (h.onLetters.length) bad.push(`over its letters: ${h.onLetters.join(", ")}`);
+    if (h.nextTop === null) bad.push("no line under it");
+    else if (h.nextTop < h.nameBottom - 1)
       bad.push(`the next line at ${h.nextTop}, the letters down to ${h.nameBottom}`);
     check(
       `${name} ${place}: the longest title in its name, apart from the handle and ✕, the content under it`,
