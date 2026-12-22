@@ -389,10 +389,14 @@ export function attachLive(map: MlMap, minZoom: number): LiveLayers {
 /** Ask the view again now (the old editor's send left the queue: participate/index.ts). */
 export const refreshLive = (): Promise<void> => current?.refresh() ?? Promise.resolve();
 
+/** Whether a camera of the tiles (its feature id) is drawn by the living layer instead: moved,
+ * reshaped… since the build. */
+export const isLive = (id: number): boolean => current?.masks(id) ?? false;
+
 /** A camera's bands as drawn (focus.ts: its reach tags, its framing, the sheet's reaches): the
  * living layer's for a masked camera, else the tiles'. */
 export function cameraBands(map: MlMap, id: number, filter: FilterSpecification): GeoJSONFeature[] {
-  if (current?.masks(id))
+  if (isLive(id))
     return map.getSource(LIVE_BANDS) ? map.querySourceFeatures(LIVE_BANDS, { filter }) : [];
   return map.querySourceFeatures("detail", { sourceLayer: "bands", filter });
 }

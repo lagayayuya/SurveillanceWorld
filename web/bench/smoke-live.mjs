@@ -11,6 +11,7 @@
 //   - a tap on the moved and on the added camera opens its screen (?cam=<id>); the old
 //     review-mode pending marks draw nothing; a link to a reshaped camera, the API slowed by
 //     3 s, opens the living layer's camera (Chromium and WebKit, wide);
+//   - a camera open when its change comes: the build's streets of its old field go out;
 // then every change undone (the author's undo, the team's for the removal) and, past the
 // cells' freshness, panned away and back: the tiles' cameras again, nothing live.
 // Prints the pan's fetch time and the answer's size. Ports: STATES_PORTS (default 4580, 4581,
@@ -197,7 +198,32 @@ try {
     for (const format of ["wide", "phone"])
       pages.push(await open(browsers[engine], engine, format));
 
+  // The streets the open camera's field lights, as the build knows them.
+  const lit = (page) =>
+    page.evaluate(() => {
+      const m = window.__map;
+      return m.queryRenderedFeatures({ layers: ["focus-streets"] }).length;
+    });
+  const opened = await open(browsers.chromium, "chromium", "wide", AREA, `?cam=${CAM.m1.id}`);
+  await opened.page
+    .waitForFunction(
+      () => window.__map.queryRenderedFeatures({ layers: ["focus-streets"] }).length > 0,
+      null,
+      { timeout: 20000, polling: 200 },
+    )
+    .catch(() => {});
+  const before = await lit(opened.page);
+
   await change();
+  await opened.page.evaluate(() => window.__live.refresh());
+  await opened.page.waitForTimeout(2500);
+  const after = await lit(opened.page);
+  done(
+    "the open camera moved meanwhile: the streets of its old field go out",
+    before > 0 && after === 0,
+    `${before} then ${after}`,
+  );
+  await opened.context.close();
   const answer = await h.api(
     null,
     "GET",

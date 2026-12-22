@@ -14,6 +14,7 @@ import type {
 } from "maplibre-gl";
 import { AdvancedFilters, type FilterMeta } from "./advanced";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
+import { isLive } from "./go/livelayers";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -411,10 +412,6 @@ export class FilterPanel {
       m.setPaintProperty(id, prop, value);
     m.setFilter("camera-selected", selectedFilter(shownFocus?.id ?? NO_CAMERA));
     m.setPaintProperty("cameras", "icon-color", pictoColour(this.focus?.id ?? null));
-    // Punk has no casing under the focused camera's streets.
-    for (const id of ["focus-streets"]) {
-      if (m.getLayer(id)) m.setFilter(id, focusPortionFilter(shownFocus?.n ?? NO_CAMERA, this.est));
-    }
     this.refreshFocus();
     // Reach labels (GeoJSON) only while a camera is focused, the chosen level's, on every
     // screen: a source with no visible layer is "unused" and loads no tiles (maplibre-gl
@@ -516,11 +513,20 @@ export class FilterPanel {
   labelRoom: (() => LabelRoom) | null = null;
 
   private focusData: Record<string, string> = {};
+  private focusStreets = "";
   /** Reach label points of the focused camera, and its marker below the street level (a
    * source of the punk interface only); set only when they change (called on every idle:
    * setting unchanged data would re-render and fire idle again). */
   refreshFocus(): void {
     const f = this.focus;
+    // Its streets are the build's: none for a camera changed since, whose field is elsewhere now
+    // (at once when its change comes to the map, as after a reload).
+    const n = f && this.passes(f.props) && !isLive(f.id) ? f.n : NO_CAMERA;
+    const streets = `${n} ${this.est}`;
+    if (streets !== this.focusStreets && this.map.getLayer("focus-streets")) {
+      this.focusStreets = streets;
+      this.map.setFilter("focus-streets", focusPortionFilter(n, this.est));
+    }
     const put = (source: string, data: object) => {
       const target = this.map.getSource(source) as GeoJSONSource | undefined;
       const json = JSON.stringify(data);
