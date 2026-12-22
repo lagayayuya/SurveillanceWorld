@@ -622,6 +622,12 @@ try {
           rows: document.querySelectorAll("[data-go='search.row']").length,
           text: document.querySelector("[data-go='search.none']").textContent.trim(),
           keys: document.querySelectorAll("[data-go='search.keys']").length,
+          under: Math.round(
+            document.querySelector("[data-go='search']").getBoundingClientRect().bottom -
+              (document
+                .querySelector("[data-go='search.none'] p:last-child")
+                ?.getBoundingClientRect().bottom ?? 0),
+          ),
           at: document.activeElement?.dataset.go ?? document.activeElement?.tagName,
         }));
       searchState.wait = 1500;
@@ -661,6 +667,7 @@ try {
         `${mode}: no answer: the spelling to check, no key named for an empty list; « réessayer » gives the field back`,
         /orthographe/.test(empty.text) &&
           empty.keys === 0 &&
+          empty.under >= 10 &&
           back.keys === 1 &&
           again.at === "search.input" &&
           /réessayer/.test(again.text),

@@ -114,7 +114,9 @@ const hook = (name) => `[data-go='${name}']`;
 const current = (page) => page.evaluate(() => window.__go.current());
 const search = (page) => page.evaluate(() => window.location.search);
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
-const text = (page, sel) => page.locator(sel).first().innerText();
+/** What is read, a hard space as a space. */
+const text = async (page, sel) =>
+  (await page.locator(sel).first().innerText()).replaceAll("\u00a0", " ");
 
 async function axe(page, what) {
   await page.addScriptTag({ path: AXE });

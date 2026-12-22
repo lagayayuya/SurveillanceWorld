@@ -146,6 +146,10 @@
 :where(.go) .go-search .none p + p {
   margin-top: 4px;
 }
+/* No line of the keys under it. */
+:where(.go) .go-search .none p:last-child {
+  margin-bottom: 14px;
+}
 :where(.go) .go-search .none a {
   color: var(--action);
 }
