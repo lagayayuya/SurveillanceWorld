@@ -607,10 +607,13 @@ try {
       page.evaluate(() => {
         const m = window.__map;
         const props = { fill: "fill-opacity", line: "line-opacity", symbol: "icon-opacity" };
-        return m
-          .getStyle()
-          .layers.filter((l) => /^focus-(zone|streets|labels)[^~]*$/.test(l.id) && props[l.type])
-          .map((l) => [l.id, m.getPaintProperty(l.id, props[l.type])]);
+        return (
+          m
+            .getStyle()
+            // Its twins of the living layer too: the one drawn once it has been changed.
+            .layers.filter((l) => /^focus-(zone|streets|labels)/.test(l.id) && props[l.type])
+            .map((l) => [l.id, m.getPaintProperty(l.id, props[l.type])])
+        );
       });
     const aiming = await oldField();
     check(
@@ -636,7 +639,9 @@ try {
     const back = await oldField();
     check(
       "the line closed: its field is back",
-      back.length === aiming.length && back.every(([, v]) => v !== 0),
+      back.length === aiming.length &&
+        back.some(([id]) => id.endsWith("~live")) &&
+        back.every(([, v]) => v !== 0),
       JSON.stringify(back),
     );
     // Aimed: a phone slides the map under the fixed target; a mouse clicks where it looks.
@@ -950,6 +955,10 @@ try {
         new Set(sent.map((b) => b.batch)).size === 1,
       JSON.stringify(sent).slice(0, 300),
     );
+    // What was sent stays drawn until the map has read it again.
+    await page
+      .waitForFunction((s) => !document.querySelector(s), hook("modifier.ghost"), { timeout: 8000 })
+      .catch(() => {});
     check(
       "once sent: no camera put down, no grey shape, no foot",
       !(await page.locator(pinTip).isVisible()) &&

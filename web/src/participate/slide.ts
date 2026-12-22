@@ -32,11 +32,15 @@ function zero(map: MlMap, of: (layer: { id: string; source: string }) => boolean
   for (const layer of map.getStyle().layers) {
     const source = "source" in layer ? String(layer.source) : "";
     if (!of({ id: layer.id, source })) continue;
-    for (const prop of props[layer.type] ?? []) {
+    for (const prop of props[layer.type] ?? [])
       hidden.push([layer.id, prop, map.getPaintProperty(layer.id, prop)]);
-      map.setPaintProperty(layer.id, prop, 0);
-    }
   }
+  // All read before any is set: setting a layer sets its living twin too (go/livelayers.ts),
+  // whose own value read after it was the 0, and the field sent never came back.
+  put(
+    map,
+    hidden.map(([id, prop]) => [id, prop, 0]),
+  );
   return hidden;
 }
 

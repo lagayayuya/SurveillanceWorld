@@ -41,6 +41,8 @@ type Session = {
   mode: MapMode | null;
   /** The camera as the draft makes it, on the map until sent or dropped. */
   standing: Standing | null;
+  /** What was sent, still drawn until the map has it (send). */
+  sent: (() => void) | null;
   foot: Mounted<FootView> | null;
   footBox: HTMLElement;
   operators: Operators | null;
@@ -87,7 +89,13 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
 }
 
 function sessionFor(sheet: FicheSheet): Session | null {
-  if (session?.sheet === sheet) return session;
+  if (session?.sheet === sheet) {
+    // Nothing begun: from the camera as it is now (a send may have moved or reshaped it).
+    const d = session.draft;
+    if (!session.open && !d.count() && !d.kept().dunno.length)
+      session.draft = new Draft(cameraOf(sheet), session.draft.q);
+    return session;
+  }
   const q = sheet.ctx.meta.participation.questions;
   if (!q || !sheet.queue()) return null;
   drop();
@@ -100,6 +108,7 @@ function sessionFor(sheet: FicheSheet): Session | null {
     inView: null,
     mode: null,
     standing: null,
+    sent: null,
     foot: null,
     footBox: document.createElement("div"),
     operators: null,
@@ -126,6 +135,7 @@ function drop(): void {
   window.removeEventListener("keydown", onKey, true);
   s.inView?.();
   s.mode?.close();
+  s.sent?.();
   stand(s, false);
   s.line?.unmount();
   s.foot?.unmount();
@@ -255,11 +265,43 @@ function stand(s: Session, on: boolean): void {
   }
 }
 
+/** What was just sent stays drawn on the map until the map's own camera is there, its field with
+ * it: put back where it was meanwhile, the camera jumped twice. Given up when the send does not
+ * leave (offline, refused), or when another line opens. */
+function holdSent(s: Session, uuids: string[]): void {
+  s.sent?.();
+  const drawn = s.standing;
+  s.standing = null;
+  if (!drawn) return;
+  const queue = s.sheet.queue();
+  const start = performance.now();
+  const off = s.sheet.onLanded(() => done());
+  const timer = window.setInterval(() => {
+    const kept = queue?.waiting(s.sheet.id).filter((i) => uuids.includes(i.uuid)) ?? [];
+    if (
+      kept.some((i) => i.tries > 0) ||
+      queue?.refusal(s.sheet.id) ||
+      performance.now() - start > SENT_MS
+    )
+      done();
+  }, 250);
+  const done = () => {
+    off();
+    clearInterval(timer);
+    if (s.sent === done) s.sent = null;
+    drawn.remove();
+  };
+  s.sent = done;
+}
+/** The API and the living layer have this long to show what was sent. */
+const SENT_MS = 12_000;
+
 const pencil = (s: Session, info: Info): HTMLElement | null =>
   s.sheet.slot(info)?.parentElement?.querySelector<HTMLElement>("[data-go='fiche.edit']") ?? null;
 
 function openLine(s: Session, info: Info): void {
   closeLine(s, false);
+  s.sent?.();
   const slot = s.sheet.slot(info);
   if (!slot) return;
   s.open = info;
@@ -289,6 +331,7 @@ function openLine(s: Session, info: Info): void {
 /** The position or the direction: the line opened in the sheet, answered on the map. */
 function openOnMap(s: Session, info: MapLine): void {
   closeLine(s, false);
+  s.sent?.();
   const slot = s.sheet.slot(info);
   if (!slot) return;
   s.open = info;
@@ -422,6 +465,10 @@ async function send(s: Session): Promise<void> {
   );
   s.busy = false;
   if (session !== s) return;
+  holdSent(
+    s,
+    items.map((i) => i.uuid),
+  );
   const last = s.last;
   s.draft = new Draft(cameraOf(s.sheet), s.draft.q);
   closeLine(s, false);

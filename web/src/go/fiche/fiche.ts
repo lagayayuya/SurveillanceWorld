@@ -105,6 +105,9 @@ export type FicheSheet = {
   at(): [number, number] | null;
   /** Ask the API again and redraw (after a send, an undo). */
   reload(): Promise<void>;
+  /** Told each time answers about this camera have left the device, once the sheet and the map
+   * show them; the returned function stops it. */
+  onLanded(f: () => void): () => void;
   /** After a send: the map's animation and the points (G-Ajoutee), from the API's answers. */
   sent(s: SentInput): void;
 };
@@ -1014,6 +1017,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   );
 
   const leaving: (() => void)[] = [];
+  const landed = new Set<() => void>();
   const sheet: FicheSheet = {
     id,
     ctx,
@@ -1026,6 +1030,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       return { states, points: view.points(facts) };
     },
     setLooks: (looks) => view.setState({ looks }),
+    onLanded: (f) => {
+      landed.add(f);
+      return () => landed.delete(f);
+    },
     onLeave: (f) => {
       leaving.push(f);
     },
@@ -1120,7 +1128,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         // Once for the pieces of a send, a moment after the last.
         clearTimeout(asked);
         asked = window.setTimeout(() => {
-          void sheet.reload().then(() => ctx.live?.refresh());
+          void sheet
+            .reload()
+            .then(() => ctx.live?.refresh())
+            .finally(() => {
+              for (const f of landed) f();
+            });
         }, 200);
       }),
       () => clearTimeout(asked),

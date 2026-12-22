@@ -279,6 +279,7 @@ try {
       }, answer().lines.position.value);
       check("the camera is clear of the legend box", !under);
     }
+    await page.waitForSelector(hook("fiche.still-no"), { timeout: 10000 });
     // The foot on the panel's own margins: the eye under the lines' left edge, « non » under
     // their right one.
     const foot = await page.evaluate(() => {
@@ -524,7 +525,7 @@ try {
     await lit(page);
     await settle(page, 600);
     await tap(page, pencil("height"));
-    await tap(page, `${hook("modifier.choice")}[data-field='height'][data-answer='first']`);
+    await tap(page, `${hook("modifier.choice")}[data-field='mount'][data-answer='first']`);
     await settle(page, 200);
   };
   for (const renamed of [false, true]) {
@@ -697,7 +698,7 @@ try {
         row === "opn",
       `${hidden.join()} ${row}`,
     );
-    await tap(page, `${hook("modifier.choice")}[data-field='height'][data-answer='first']`);
+    await tap(page, `${hook("modifier.choice")}[data-field='mount'][data-answer='first']`);
     check(
       "answered: its points lit",
       (await page.getAttribute(line("height"), "class")) === "opn got",
