@@ -1222,8 +1222,8 @@ try {
         ],
         // A tilt given: « fortement vers le sol ».
         ["n1925222792", [48.895987, 2.237501], "", /Inclinaison\s+fortement vers le sol/i],
-        // No position given for it: « non lu ».
-        ["n2001231961", [48.896526, 2.239174], "", /Position\s+non lu/i],
+        // No named street near it.
+        ["n2001231961", [48.896526, 2.239174], "", /Position\s+sans rue proche/i],
         // The dome, its direction not surveyed, in both hypotheses.
         [
           "n1933603486",
@@ -1250,6 +1250,17 @@ try {
           .locator("[data-go='fiche.line']")
           .first()
           .waitFor({ timeout: 10000 })
+          .catch(() => {});
+        // « … » until the server has answered (or not): what a line says for good is read.
+        await page
+          .waitForFunction(
+            () =>
+              ![...document.querySelectorAll("[data-go='fiche.line']")].some((l) =>
+                l.textContent.includes("…"),
+              ),
+            null,
+            { timeout: 15000 },
+          )
           .catch(() => {});
         // The lines as text: « Direction nord », whatever the markup between key and value.
         const lines = await page
