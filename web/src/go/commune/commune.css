@@ -519,6 +519,12 @@
   .go .go-area .fold4 > summary {
     min-height: 44px;
   }
+  /* An operator's name may be two letters long. */
+  .go .go-area .who a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+  }
   .go .go-area .ctop,
   .go .go-area .gname,
   .go .go-area .g3.fx3,

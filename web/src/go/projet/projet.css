@@ -424,7 +424,8 @@
   .go .go-projet .h1 {
     font-size: 40px;
   }
-  .go .go-projet .crb a {
+  .go .go-projet .crb a,
+  .go .go-projet .src3 a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

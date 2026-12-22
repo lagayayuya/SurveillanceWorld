@@ -266,7 +266,13 @@ class AreaView extends View<Props, State> {
     return {
       hook: dep ? "departement" : "commune",
       t: {
-        listed: t(knows ? "go.commune.listed" : "go.commune.listed_no_data"),
+        listed: t(
+          !knows
+            ? "go.commune.listed_no_data"
+            : count === 1
+              ? "go.commune.listed_one"
+              : "go.commune.listed",
+        ),
         tabs: t(dep ? "go.departement.tabs" : "go.commune.tabs"),
         tabMain: t(dep ? `go.departement.${unitWord}` : "go.commune.tab_cameras"),
         tabHistory: t("go.commune.tab_history"),

@@ -489,6 +489,50 @@ try {
     await context.close();
   }
 
+  // --- a long name in the breadcrumb: one line, cut, « carte » whole ------------------------------
+  {
+    const { context, page } = await visit("?mode=clair#12/48.8977/2.2377", "clair");
+    await page.route("**/data/jeu/places/92.json*", async (r) => {
+      const body = await (await r.fetch()).json();
+      body.communes[INSEE].name = "Saint-Germain-de-Tallevende-la-Lande-Vaumont";
+      body.departement.name = "Alpes-de-Haute-Provence";
+      await r.fulfill({ json: body });
+    });
+    await page.goto(`${APP}?insee=${INSEE}&mode=clair`);
+    await page.waitForFunction(() =>
+      /Tallevende/.test(document.querySelector("[data-go='shell.crumbs']")?.textContent ?? ""),
+    );
+    const c = await page.evaluate(() => {
+      const nav = document.querySelector("[data-go='shell.crumbs']");
+      const box = (e) => e.getBoundingClientRect();
+      const [map, dep] = nav.querySelectorAll("a");
+      const close = [...document.querySelectorAll(".go-panel .x")].find((e) => e.checkVisibility());
+      return {
+        height: Math.round(box(nav).height),
+        whole: map.scrollWidth <= map.clientWidth + 1,
+        dep: Math.round(box(dep).width),
+        inside: box(nav).right <= box(close).left,
+      };
+    });
+    check(
+      "a long name: the breadcrumb on one line, before the ✕, « carte » whole",
+      c.height <= 45 && c.whole && c.dep >= 44 && c.inside,
+      JSON.stringify(c),
+    );
+    if (device === "phone") {
+      await page.goto(`${APP}?projet&mode=clair`);
+      await page.waitForSelector(`${hook("projet.legal")} a`);
+      const low = await page.evaluate(
+        () =>
+          [...document.querySelectorAll("[data-go='projet.legal'] a")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((r) => r.width < 43.5 || r.height < 43.5).length,
+      );
+      check("« le projet »: its legal links 44 px to touch", low === 0, String(low));
+    }
+    await context.close();
+  }
+
   // --- the tab's icon ---------------------------------------------------------------------------
   {
     const { context, page } = await visit("?mode=clair", "clair");

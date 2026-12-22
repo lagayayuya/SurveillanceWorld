@@ -167,8 +167,10 @@ async function sizes(page, what, sel) {
     const out = [];
     for (const e of document.querySelector(s).querySelectorAll("a, button, select, summary")) {
       const r = e.getBoundingClientRect();
-      if (r.height && e.checkVisibility() && r.height < 44)
-        out.push(`${e.dataset.go ?? e.textContent.trim().slice(0, 20)} ${Math.round(r.height)}`);
+      if (r.height && e.checkVisibility() && Math.min(r.width, r.height) < 43.5)
+        out.push(
+          `${e.dataset.go ?? e.textContent.trim().slice(0, 20)} ${Math.round(r.width)} × ${Math.round(r.height)}`,
+        );
     }
     return out;
   }, sel);
@@ -205,6 +207,7 @@ try {
         d.name === "Courbevoie" && d.figures && d.rows === 8 && d.kinds >= 3,
         JSON.stringify(d),
       );
+      await press(page.locator(`${hook("commune.operators")} > summary`));
       await axe(page, `${mode}: the commune's panel`, panel);
       await sizes(page, `${mode}: the commune's panel`, panel);
       // « les n autres → »: the next page asked, its rows added.

@@ -5651,6 +5651,7 @@
   "go.commune.crumb_map": "carte",
   "go.commune.panel_label": "{name} sur la carte",
   "go.commune.listed": "caméras répertoriées",
+  "go.commune.listed_one": "caméra répertoriée",
   "go.commune.listed_no_data": "nombre de caméras inconnu",
   "go.commune.gauge": "{n} caméras répertoriées",
   "go.commune.rank_sup": "e",

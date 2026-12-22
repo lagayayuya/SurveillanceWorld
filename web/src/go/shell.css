@@ -386,6 +386,30 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
 .go-shell .go-panel > .ph2 {
   min-height: 40px;
 }
+/* The breadcrumb on one line: a name too long is cut (the panel's title says it whole), the
+   place it leads to before the one it stands on, « carte » never. */
+.go-shell .go-panel > .ph2 {
+  gap: 12px;
+}
+.go-shell .go-panel > .ph2 .crumbs2 {
+  min-width: 0;
+  white-space: nowrap;
+}
+.go-shell .go-panel > .ph2 .crumbs2 > :is(a, b) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.go-shell .go-panel > .ph2 .crumbs2 > a {
+  flex: 0 4 auto;
+  min-width: 5em;
+}
+.go-shell .go-panel > .ph2 .crumbs2 > b {
+  flex: 0 1 auto;
+}
+.go-shell .go-panel > .ph2 .crumbs2 > :is(a:first-child, span) {
+  flex: none;
+  min-width: 0;
+}
 /* Focused by the screens' change alone (shell.ts carry), never by Tab. */
 .go-shell .go-panel:focus {
   outline: none;
@@ -572,15 +596,11 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
     height: 44px;
     flex: none;
   }
-  .go-shell.go[data-crumbs] .go-panel > .ph2 .crumbs2 {
-    min-width: 0;
-    flex-wrap: wrap;
-  }
+  /* The names at 44 px to touch, « carte » too (its words are 40 px wide). */
   .go-shell.go[data-crumbs] .go-panel > .ph2 .crumbs2 a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+    display: block !important;
     min-width: 44px;
+    line-height: 44px;
   }
   .go-shell.go[data-crumbs] .go-panel > .go-grab {
     order: -2;
