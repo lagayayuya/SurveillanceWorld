@@ -929,6 +929,20 @@ try {
         covered.length >= 3 && covered.every((c) => c <= 10),
         `${covered.join(" ")} % of each tag`,
       );
+      // Where no place is free (a crowded street, a strip of map), they are over the others.
+      const order = await page.evaluate(() =>
+        window.__map
+          .getStyle()
+          .layers.map((l) => l.id)
+          .filter((id) =>
+            ["cameras", "camera-gone", "focus-labels", "camera-selected"].includes(id),
+          ),
+      );
+      check(
+        `${height} px high: the reaches over the other cameras, under the open one`,
+        order.join() === "cameras,camera-gone,focus-labels,camera-selected",
+        order.join(" "),
+      );
       // The handle steps the sheet: half, full, lowered.
       for (let i = 0; i < 2; i++) {
         await page.locator(hook("shell.grab")).first().click();

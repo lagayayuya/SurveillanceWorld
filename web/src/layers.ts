@@ -693,6 +693,37 @@ function selectedLayers(): LayerSpecification[] {
   ]) as LayerSpecification[];
 }
 
+/** The focus: the open camera's reaches written on its outlines. */
+function reachTags(): LayerSpecification {
+  return {
+    // Points set by focus.ts at each band's farthest vertex, where its reach is reached.
+    id: "focus-labels",
+    type: "symbol",
+    source: "focus-points",
+    minzoom: DETAIL_MIN,
+    // The chosen level's alone, on every screen. Set by FilterPanel.apply.
+    filter: ["==", ["get", "lv"], 3],
+    layout: {
+      // 17a's yellow tag cut as an arrow, its tip on the band's farthest vertex, tilted
+      // -4°, its text in the typewriter face: an image per text (icons.ts putTag). Beside
+      // the selected camera's sticker (a tag points one way, so it stays put).
+      visibility: "none",
+      // Go: the boards' tag, square and upright (go/stickers.ts goTag).
+      "icon-image": go()
+        ? ["concat", GO_TAG_PREFIX, goReachLabel()]
+        : ["concat", TAG_PREFIX, reachLabel()],
+      "icon-anchor": "left",
+      "icon-rotate": go() ? 0 : TAG_ROTATE,
+      // Go: clear of the open camera's frame (half of its 62 px) when the level's farthest
+      // vertex is near it, as the boards place « IDENTIFIE ».
+      ...(go() ? { "icon-offset": [GO_TAG_OFFSET, 0] } : {}),
+      "icon-rotation-alignment": "viewport",
+      "icon-allow-overlap": true,
+    },
+    paint: {},
+  };
+}
+
 /** Our layers drawn above the basemap's labels: the pictograms, their click target and
  * the reach labels. Every surface and line goes under the labels. */
 export const ABOVE_LABELS = new Set([
@@ -978,34 +1009,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     ...focusStreets(mode),
     ...hoverLayers(),
     ...selectedLayers(),
-    // --- focus: the clicked camera's reach written on its outlines ---------------------
-    {
-      // Points set by focus.ts at each band's farthest vertex, where its reach is reached.
-      id: "focus-labels",
-      type: "symbol",
-      source: "focus-points",
-      minzoom: DETAIL_MIN,
-      // The chosen level's alone, on every screen. Set by FilterPanel.apply.
-      filter: ["==", ["get", "lv"], 3],
-      layout: {
-        // 17a's yellow tag cut as an arrow, its tip on the band's farthest vertex, tilted
-        // -4°, its text in the typewriter face: an image per text (icons.ts putTag). Beside
-        // the selected camera's sticker (a tag points one way, so it stays put).
-        visibility: "none",
-        // Go: the boards' tag, square and upright (go/stickers.ts goTag).
-        "icon-image": go()
-          ? ["concat", GO_TAG_PREFIX, goReachLabel()]
-          : ["concat", TAG_PREFIX, reachLabel()],
-        "icon-anchor": "left",
-        "icon-rotate": go() ? 0 : TAG_ROTATE,
-        // Go: clear of the open camera's frame (half of its 62 px) when the level's farthest
-        // vertex is near it, as the boards place « IDENTIFIE ».
-        ...(go() ? { "icon-offset": [GO_TAG_OFFSET, 0] } : {}),
-        "icon-rotation-alignment": "viewport",
-        "icon-allow-overlap": true,
-      },
-      paint: {},
-    },
+    ...(go() ? [] : [reachTags()]),
     // --- cameras -----------------------------------------------------------------------
     {
       // Invisible, larger target for clicks, and the hover highlight.
@@ -1057,6 +1061,9 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
         "icon-size": go() ? 1 : ["interpolate", ["linear"], ["zoom"], 15, 1, 20, 1.25],
       },
     },
+    // Go: over the other cameras' dimmed stickers, which covered their words where no free place
+    // was left between them.
+    ...(go() ? [reachTags()] : []),
     // --- focus: the selected camera above everything, 1.5 times larger, its white outline
     // a little softer. It takes part in symbol placement, so the reach labels (placed after
     // it) avoid it.
