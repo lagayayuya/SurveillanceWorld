@@ -41,9 +41,8 @@ const drawn = (bands: Level[], r: LabelRoom): Box[] =>
   }));
 const meet = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-const FRAME: Box = { left: W / 2 - 31, right: W / 2 + 31, top: H / 2 - 31, bottom: H / 2 + 31 };
-
-function apart(boxes: Box[], r: LabelRoom, what: string): void {
+function apart(boxes: Box[], r: LabelRoom, what: string, { x, y } = CAMERA): void {
+  const FRAME: Box = { left: x - 31, right: x + 31, top: y - 31, bottom: y + 31 };
   boxes.forEach((b, i) => {
     assert.ok(!meet(b, FRAME), `${what}: label ${i} clear of the camera`);
     assert.ok(
@@ -97,4 +96,61 @@ test("other cameras all over one side: the label goes to the other", () => {
 test("with room, a label stands where its reach is reached", () => {
   const [{ at }] = placeLabels([band(1, 150)], CAMERA, room());
   assert.ok(Math.abs(Math.hypot(at.x - CAMERA.x, at.y - CAMERA.y) - 150) < 1);
+});
+
+test("crowded on a phone, a label is not taken for another level's", () => {
+  // A full circle in a phone's strip, its buttons on the right, cameras around: no place for the
+  // second reach at its own circle.
+  const at = { x: 195, y: 220 };
+  const circle = (lv: number, r: number): Level => {
+    const outline: Level["outline"] = [];
+    for (let a = 0; a <= 360; a += 6) {
+      const [sin, cos] = [Math.sin((a * Math.PI) / 180), Math.cos((a * Math.PI) / 180)];
+      outline.push({ x: at.x + r * 2.32 * sin, y: at.y - r * 2.32 * cos, d: r, bearing: a });
+    }
+    return { lv, r, outline };
+  };
+  const other = (x: number, y: number): Box => ({
+    left: x - 15,
+    right: x + 15,
+    top: y - 12,
+    bottom: y + 12,
+  });
+  const strip: LabelRoom = {
+    left: 16,
+    top: 60,
+    right: 374,
+    bottom: 384,
+    obstacles: [
+      { left: 334, top: 60, right: 378, bottom: 104 },
+      { left: 252, top: 339, right: 378, bottom: 383 },
+    ],
+    cameras: [other(194, 163), other(209, 185), other(248, 290), other(92, 326)],
+    size: () => [126, 24],
+  };
+  const boxes = placeLabels([circle(1, 56), circle(2, 12), circle(3, 6)], at, strip).map((l) => ({
+    left: l.at.x + 31,
+    right: l.at.x + 31 + 126,
+    top: l.at.y - 12,
+    bottom: l.at.y + 12,
+  }));
+  apart(boxes, strip, "crowded", at);
+  const far = (b: Box) =>
+    Math.hypot(
+      Math.max(b.left - at.x, at.x - b.right, 0),
+      Math.max(b.top - at.y, at.y - b.bottom, 0),
+    );
+  const [identifies, recognises, detects] = boxes.map(far);
+  assert.ok(
+    identifies <= recognises && recognises <= detects,
+    `the farther the reach, the farther its label: ${boxes.map(far)}`,
+  );
+  // Neither of the two nearer ones out on the great circle's line.
+  const line = circle(1, 56).outline;
+  for (const b of boxes.slice(0, 2))
+    assert.ok(
+      far(b) < 50 ||
+        !line.some((v) => v.x > b.left && v.x < b.right && v.y > b.top && v.y < b.bottom),
+      JSON.stringify(b),
+    );
 });

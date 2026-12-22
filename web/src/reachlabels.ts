@@ -110,7 +110,25 @@ function farthest<V extends Vertex>(vs: V[]): V {
   return vs.filter((v) => v.d >= reach - TIE_M).reduce((a, b) => (off(b) < off(a) ? b : a));
 }
 
-/** Each level's point; the nearest level first: its field leaves it the fewest places. */
+/** A label this close to the camera reads as the camera's own, whatever line it crosses (px). */
+const BY_CAMERA = 50;
+/** The far end of a level's outline (this much of its reach at least), a point every few pixels:
+ * farther out, a nearer level's label on it would be read as its own. */
+const FAR_END = 0.7;
+const FAR_POINTS = 60;
+function farEnd({ outline }: Level): Point[] {
+  const reach = outline.reduce((max, v) => Math.max(max, v.d), 0);
+  const end = outline.filter((v) => v.d >= FAR_END * reach);
+  return end.filter((_, i) => i % Math.ceil(end.length / FAR_POINTS) === 0);
+}
+
+/** How far a box is from the camera. */
+const awayFrom = (c: Point, b: Box): number =>
+  Math.hypot(Math.max(b.left - c.x, c.x - b.right, 0), Math.max(b.top - c.y, c.y - b.bottom, 0));
+
+/** Each level's point; the nearest level first: its field leaves it the fewest places. The farther
+ * the reach, the farther its label, and none on a farther level's line: the eye reads a label with
+ * what is next to it. What hides a label counts first, then the other cameras, then that. */
 export function placeLabels(
   levels: Level[],
   camera: Point,
@@ -124,15 +142,27 @@ export function placeLabels(
       bottom: camera.y + CAMERA_HALF,
     },
   ];
+  let nearest = 0;
   return levels
     .filter((l) => l.outline.length)
     .sort((a, b) => a.r - b.r)
-    .map(({ lv, r, outline }) => {
+    .map(({ lv, r, outline }, i, all) => {
       if (!room) return { lv, r, at: farthest(outline) };
       const size = room.size(lv, r);
       const obstacles = [...room.obstacles, ...taken];
       const hidden = (at: Point) => overflow(labelBox(at, size), room, obstacles);
-      const crossed = (at: Point) => overflow(labelBox(at, size), NOWHERE, room.cameras ?? []);
+      const others = all.slice(i + 1).flatMap(farEnd);
+      // Below 1: less than a pixel under another camera, whatever it is.
+      const misread = (at: Point) => {
+        const b = labelBox(at, size);
+        const away = awayFrom(camera, b);
+        const on = (p: Point) => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom;
+        const m =
+          (away > BY_CAMERA ? others.filter(on).length : 0) + Math.max(0, nearest - away) / 10;
+        return (0.9 * m) / (1 + m);
+      };
+      const crossed = (at: Point) =>
+        Math.ceil(overflow(labelBox(at, size), NOWHERE, room.cameras ?? [])) + misread(at);
       const seen = outline.filter((v) => !hidden(v)).map((v) => ({ v, by: crossed(v) }));
       const least = seen.reduce((min, s) => Math.min(min, s.by), Number.POSITIVE_INFINITY);
       const cost = (p: Point) => 100 * hidden(p) + crossed(p);
@@ -144,6 +174,7 @@ export function placeLabels(
         if (cost(near) < least) at = near;
       }
       taken.push(labelBox(at, size));
+      nearest = Math.max(nearest, awayFrom(camera, labelBox(at, size)));
       return { lv, r, at };
     });
 }
