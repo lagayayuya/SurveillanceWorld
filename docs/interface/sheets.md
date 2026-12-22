@@ -68,6 +68,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   « envoi… » before, why it waits when it does, « refusé : why » when it was. The sheet asks the
   API again and the living layer refreshes once the verify has left. Signed out, « oui », « non » and a line's pencil open
   the sign-in window: nothing is said to be noted without an account.
+  Not asked (no foot) to the one who added the camera, until someone confirms it, nor to the one
+  who answered one of its lines today or whose answer has not left (`model.ts justAnswered`).
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
   attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
   none for a « toujours là ? »; undo of its uuids, a later correction of the same line among

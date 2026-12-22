@@ -87,6 +87,18 @@ export type CameraAnswer = {
   participants?: Participants;
 };
 
+/** Whether its reader has added this camera, still unconfirmed, or answered one of its lines `today`
+ * (« YYYY-MM-DD »): the points of her last answer count so many days after it. */
+export function justAnswered(a: CameraAnswer, today: string): boolean {
+  const box = a.pending_points;
+  if (!box?.lines?.length) return false;
+  if (a.added && box.lines.includes("position")) return true;
+  if (!box.counts_on) return true;
+  const day = new Date(`${box.counts_on}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - RULES.pending.days);
+  return day.toISOString().slice(0, 10) >= today;
+}
+
 /** A line as the sheet reads it: its state and its value in the API's terms. */
 export type Fact = { status: LineStatus; value: unknown };
 export type Facts = Record<Info, Fact>;

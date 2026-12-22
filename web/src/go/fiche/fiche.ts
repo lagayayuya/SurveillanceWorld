@@ -48,6 +48,7 @@ import {
   historyLine,
   ICONS,
   INFOS,
+  justAnswered,
   type LineStatus,
   lineText,
   metres,
@@ -622,13 +623,13 @@ class FicheView extends View<Props, State> {
     this.onGone?.();
   }
 
-  /** Her own camera just added, or a line she has just answered (nobody has confirmed it, or it is
-   * still on the device): she is not asked whether it is still there. */
+  /** The camera she has added, as long as nobody has confirmed it (she can take it back), or one she
+   * has answered about today or whose answer is still on the device: she is not asked whether it is
+   * still there. Another day, she may well be passing by again. */
   own(): boolean {
-    return (
-      (this.state.answer?.pending_points?.lines?.length ?? 0) > 0 ||
-      Object.keys(this.waitingLines()).length > 0
-    );
+    if (Object.keys(this.waitingLines()).length > 0) return true;
+    const { answer } = this.state;
+    return answer !== null && justAnswered(answer, today());
   }
 
   /** « modifier » of the box: the history tab has no lines, the sheet's has. */
