@@ -641,11 +641,12 @@ try {
           return f;
         });
       const f = real({ layers: ["communes"] })[0];
-      const [x, y] = f.geometry.coordinates
-        .flat(9)
-        .reduce(([a, b, n], v, i) => (i % 2 ? [a, b + v, n] : [a + v, b, n + 1]), [0, 0, 0])
-        .reduce((s, v, i, all) => (i < 2 ? [...s, v / all[2]] : s), []);
-      const p = m.project([x, y]);
+      const flat = f.geometry.coordinates.flat(9);
+      const mean = (axis) => {
+        const v = flat.filter((_, k) => k % 2 === axis);
+        return v.reduce((a, b) => a + b, 0) / v.length;
+      };
+      const p = m.project([mean(0), mean(1)]);
       return { before, x: p.x, y: p.y };
     });
     const map = await page.locator("#map").boundingBox();
