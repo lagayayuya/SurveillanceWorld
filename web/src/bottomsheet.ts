@@ -29,8 +29,18 @@ export class BottomSheet {
   ) {
     this.bindDrag();
     // Safari's toolbars change the visible height: re-place the sheet (visualViewport).
+    // The screen turned: at its new height at once. Sliding there from the old one, taller than the
+    // screen, it took the map's buttons out over the top.
+    let width = window.innerWidth;
     const replace = () => {
-      if (this.state) this.place(this.state);
+      const turned = window.innerWidth !== width;
+      width = window.innerWidth;
+      if (!this.state) return;
+      if (turned) this.root.style.transition = "none";
+      this.place(this.state);
+      if (!turned) return;
+      void this.root.offsetHeight;
+      this.root.style.transition = "";
     };
     window.addEventListener("resize", replace);
     window.visualViewport?.addEventListener("resize", replace);
