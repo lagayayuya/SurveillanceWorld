@@ -815,9 +815,9 @@ try {
       // under the name; lowered, its top says whose sheet it is.
       const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
         size: { width: 390, height },
-        camera: {
+        camera: answer({
           commune: { code: "75109", name: "Paris 9e", town: "75056", town_name: "Paris" },
-        },
+        }),
       });
       await named(page);
       // The foot is there with the API's answer.
