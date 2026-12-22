@@ -275,10 +275,16 @@ try {
     await drawn(page);
     await page.locator("#registre [data-fermer]").first().click();
     await page.waitForFunction(() => document.getElementById("registre")?.hidden !== false);
+    // The site's bar drawn: before it, a link would load the page again instead of opening here.
+    await page.locator("[data-go='shell.account']").waitFor();
     await page.waitForTimeout(800);
     await open(page);
-    await page.waitForTimeout(800);
-    const before = await modals(page);
+    let before = await modals(page);
+    for (let i = 0; i < 40 && !before.shown.includes(name); i++) {
+      await page.waitForTimeout(250);
+      before = await modals(page);
+    }
+    await page.waitForTimeout(400);
     await backToRegister(page);
     const after = await modals(page);
     check(
