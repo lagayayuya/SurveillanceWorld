@@ -833,6 +833,34 @@ try {
         bottom <= fold,
         `${bottom.toFixed(0)} / ${fold.toFixed(0)}`,
       );
+      // The reaches are read: no tag under another camera's sticker (their sizes were taken for
+      // a third more than drawn, and their left was never tried).
+      const covered = await page.evaluate(() => {
+        const m = window.__map;
+        const cams = m
+          .queryRenderedFeatures({ layers: ["cameras"] })
+          .map((f) => m.project(f.geometry.coordinates));
+        const names = m.listImages().filter((n) => n.startsWith("go-tag:"));
+        return m.querySourceFeatures("focus-points").map((f) => {
+          const p = m.project(f.geometry.coordinates);
+          const r = `|${Math.ceil(f.properties.r - 1e-9)} m`.replace(/\s/g, "");
+          const image = m.getImage(names.find((n) => n.replace(/\s/g, "").endsWith(r)));
+          const w = image.data.width / image.pixelRatio;
+          const h = image.data.height / image.pixelRatio;
+          const [left, top] = [p.x + 31, p.y - h / 2];
+          const over = cams.reduce((sum, c) => {
+            const x = Math.min(left + w, c.x + 16) - Math.max(left, c.x - 16);
+            const y = Math.min(top + h, c.y + 12) - Math.max(top, c.y - 12);
+            return sum + Math.max(0, x) * Math.max(0, y);
+          }, 0);
+          return Math.round((100 * over) / (w * h));
+        });
+      });
+      check(
+        `${height} px high: no reach under another camera's sticker`,
+        covered.length === 3 && covered.every((c) => c <= 10),
+        `${covered.join(" ")} % of each tag`,
+      );
       // The handle steps the sheet: half, full, lowered.
       for (let i = 0; i < 2; i++) {
         await page.locator(hook("shell.grab")).first().click();

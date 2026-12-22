@@ -676,15 +676,14 @@ panel.labelRoom = (): LabelRoom => {
     bottom: canvas.clientHeight - pad.bottom,
     obstacles,
     size: (lv, r) => {
-      const text = t("focus.punk.label", {
-        level: t(`focus.level.${lv}`),
-        m: new Intl.NumberFormat(locale).format(Math.ceil(r - 1e-9)),
-      });
-      const image = map.hasImage(TAG_PREFIX + text) ? map.getImage(TAG_PREFIX + text) : null;
-      // Before its image exists (the first idle), about the typewriter's advance.
+      // The tag drawn (layers.ts goReachLabel); before its image exists (the first idle), about
+      // its size.
+      const m = new Intl.NumberFormat(locale).format(Math.ceil(r - 1e-9));
+      const text = `${t(`go.map.level.${lv}`)}|${t("go.map.reach", { m })}`;
+      const image = map.hasImage(GO_TAG_PREFIX + text) ? map.getImage(GO_TAG_PREFIX + text) : null;
       return image
         ? [image.data.width / image.pixelRatio, image.data.height / image.pixelRatio]
-        : [text.length * 8 + 28, 26];
+        : [text.length * 8.5 + 15, 24];
     },
   };
 };

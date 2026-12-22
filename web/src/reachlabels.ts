@@ -141,7 +141,7 @@ export function placeLabels(
         : beside(outline, size, Number.POSITIVE_INFINITY, cost);
       if (seen.length && least) {
         const near = beside(outline, size, NEAR, cost);
-        if (!cost(near)) at = near;
+        if (cost(near) < least) at = near;
       }
       taken.push(labelBox(at, size));
       return { lv, r, at };
