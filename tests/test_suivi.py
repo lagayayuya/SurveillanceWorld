@@ -12,6 +12,7 @@ import psycopg
 import pytest
 import sessions
 from fastapi.testclient import TestClient
+from psycopg.conninfo import make_conninfo
 from sessions import headers
 
 from lacarte import participation
@@ -843,7 +844,7 @@ def as_role(live_mode, pg_dsn, pg_loaded):
     db.migrate(owner)
     db.load(out, owner)
     sessions.configure(owner)
-    api.settings.dsn = owner + " options='-c role=preview_api'"
+    api.settings.dsn = make_conninfo(owner, options="-c role=preview_api")
     api.limits.hits.clear()
     with TestClient(api.app) as c:
         with psycopg.connect(owner) as conn:

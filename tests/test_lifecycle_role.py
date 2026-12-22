@@ -10,6 +10,7 @@ import pytest
 import sessions
 from conftest import validation
 from fastapi.testclient import TestClient
+from psycopg.conninfo import make_conninfo
 from sessions import headers
 from test_db import other_database, sql
 
@@ -33,7 +34,7 @@ def as_role(live_mode, pg_dsn, pg_loaded):
     db.migrate(owner)
     db.load(out, owner)
     sessions.configure(owner)  # accounts and sessions written as the owner, as the CLI does
-    api.settings.dsn = owner + " options='-c role=preview_api'"
+    api.settings.dsn = make_conninfo(owner, options="-c role=preview_api")
     with TestClient(api.app) as c:
         with psycopg.connect(owner) as conn:
             ids = [r[0] for r in conn.execute(

@@ -23,6 +23,7 @@ from pathlib import Path
 import psycopg
 import pytest
 from apiserver import BENCH_PASSWORD, bench_accounts
+from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 from test_db import other_database
 
@@ -253,7 +254,7 @@ def old_api(pg_dsn, pg_loaded, tmp_path_factory):
     seeded = seed(dsn)
     tree = old_tree(tmp_path_factory.mktemp("rehearsal"))
     port = free_port()
-    api_dsn = dsn + " options='-c role=preview_api'"
+    api_dsn = make_conninfo(dsn, options="-c role=preview_api")
     with psycopg.connect(api_dsn) as conn:
         assert conn.execute("SELECT current_user").fetchone()[0] == "preview_api"
     env = {**os.environ, "PYTHONPATH": str(tree / "pipeline"), "LACARTE_DSN": api_dsn,
