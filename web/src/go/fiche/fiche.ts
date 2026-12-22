@@ -9,6 +9,7 @@
 // (currentSheet, setLineEditor). Test hooks: data-go="fiche.*".
 
 import { shortPlace } from "../../arrondissements.ts";
+import { siteConfig } from "../../config.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
@@ -163,6 +164,8 @@ type State = {
   at: [number, number] | null;
   answer: CameraAnswer | null;
   gone: "removed" | "unknown" | "undone" | null;
+  /** « unknown » is not said before the map and the device's queue have been read too. */
+  sure: boolean;
   tab: Tab;
   street: string | null;
   localStep: Step;
@@ -217,6 +220,7 @@ class FicheView extends View<Props, State> {
       at: null,
       answer: null,
       gone: null,
+      sure: false,
       tab: props.tab,
       street: null,
       localStep: "common",
@@ -693,7 +697,7 @@ class FicheView extends View<Props, State> {
     const box = facts ? this.box() : null;
     return {
       shown: facts !== null,
-      gone: s.gone ? t(`go.fiche.${GONE[s.gone]}`) : "",
+      gone: s.gone && (s.sure || s.gone !== "unknown") ? t(`go.fiche.${GONE[s.gone]}`) : "",
       arc,
       gaugeLabel: pendingN
         ? t("go.fiche.gauge_pending", { n, m: pendingN })
@@ -1095,6 +1099,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         });
     list.push({ label: t("go.fiche.crumb_camera") });
     ctx.host.crumbs(list);
+    // The département's name, read once the commune is known; out of reach, asked again next time.
+    if (c && depName === null)
+      void place(depOf(c.town ?? c.code)).then((p) => {
+        depName = p?.departement?.name ?? null;
+        if (alive && depName) crumbs();
+      });
   };
   let depName: string | null = null;
   view.onTab = crumbs;
@@ -1295,6 +1305,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
             .reload()
             .then(() => ctx.live?.refresh())
             .then(() => {
+              crumbs();
               // An add that had waited: on the map from now on.
               if (alive && !view.state.props && view.state.answer) return find();
             })
@@ -1370,14 +1381,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   let missing: Mounted | null = null;
   // The map first (the tiles', or the living layer's), then the API.
   const api = view.reload().then(() => {
-    const c = view.state.answer?.commune;
-    if (c) {
-      void place(depOf(c.town ?? c.code)).then((p) => {
-        depName = p?.departement?.name ?? null;
-        crumbs();
-      });
-      crumbs();
-    }
+    crumbs();
     settleFrame();
     if (alive) ready();
   });
@@ -1417,13 +1421,26 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // Not before the map's tiles are in, where it draws cameras: the API may be the faster of the
   // two. From farther (a link without a place), it holds none: the panel stayed empty meanwhile.
   void api.then(async () => {
-    if (!alive || view.state.gone !== "unknown" || view.state.props || wasAddedHere(id)) return;
+    if (!alive) return;
+    if (view.state.gone !== "unknown" || view.state.props || wasAddedHere(id)) {
+      view.setState({ sure: true });
+      return;
+    }
     if (ctx.map.getZoom() >= DETAIL_MIN && !ctx.map.loaded())
       await new Promise<void>((done) => ctx.map.once("idle", () => done()));
-    // The device's queue, read: an add of its own may wait there.
+    // The device's queue, read: an add of its own may wait there. It comes after the map, and each
+    // account's own once who is signed in is known: the page loaded again, the API was the faster and
+    // the sheet said « introuvable » of the camera whose send was leaving.
+    const read = () =>
+      ctx.session().state !== "unknown" && (cmap.queue() || !siteConfig().contributions);
+    for (let i = 0; i < 25 && alive && !read(); i++) await new Promise((r) => setTimeout(r, 200));
     hear();
     await cmap.queue()?.refresh();
-    if (!alive || view.state.props || view.addWaits()) return;
+    // Gone from the queue since the API was asked: its send has just left, the API knows it now.
+    if (alive && !view.state.props && !view.addWaits()) await sheet.reload();
+    if (!alive) return;
+    view.setState({ sure: true });
+    if (view.state.props || view.state.answer || view.addWaits()) return;
     const held =
       ctx.live?.liveState(id) != null ||
       ctx.map

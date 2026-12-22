@@ -532,7 +532,10 @@ try {
       const top = document
         .querySelector("[data-go='shell.panel-body']")
         .getBoundingClientRect().top;
-      const fold = document.querySelector(".go-foot").getBoundingClientRect().top;
+      // The foot is not there while an answer of hers waits (« toujours là ? » is not asked).
+      const foot = document.querySelector(".go-foot").getBoundingClientRect();
+      const panel = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+      const fold = foot.height ? foot.top : panel.bottom;
       return Boolean(e) && e.top >= top - 1 && e.bottom <= fold + 1;
     }, selector);
   const answerHeight = async (page) => {
