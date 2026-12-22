@@ -378,12 +378,21 @@ def duplicates(conn, th: dict, gone: dict) -> list[dict]:
         if hidden(gone, "duplicate", subject, day):
             continue
         accounts = {x for x in (author_a, author_b) if x is not None}
+        added_on = {a: day_a, b: day_b}
+        sides = [{"camera": c, "added": participation.is_added(c),
+                  "day": added_on[c] and added_on[c].isoformat()} for c in pair]  # fmt: skip
         out.append(item("duplicate", day, camera=pair[0], key=f"duplicate:{subject}",
                         cameras=pair, facts={
-                            "m": round(m, 1), "accounts": len(accounts),
+                            "m": round(m, 1), "accounts": len(accounts), "sides": sides,
                             "added": [participation.is_added(c) for c in pair],
                             "said_distinct": b in (near_a or []) or a in (near_b or [])},
                         dismiss=dismiss_key("duplicate", subject, day)))  # fmt: skip
+    # Which one stays is chosen by name: each side's, as the map says it.
+    states = state.effective_many(conn, [c for i in out for c in i["cameras"]])
+    for i in out:
+        for side in i["facts"]["sides"]:
+            st = states.get(side["camera"])
+            side["name"] = st["name"]["value"] if st else ""
     return out
 
 
@@ -572,7 +581,9 @@ def change_entries(rows: list[tuple]) -> list[dict]:
             out.append({"type": "group", "key": group_key(aid, day, what, commune),
                         "day": day.isoformat(), "account": account, "what": what, "n": len(rs),
                         "on_site": sum(r[6] for r in rs), "commune": commune,
+                        # cameras, not changes: what a row's words count
                         "cameras": len({r[7] for r in rs}),
+                        "cameras_on_site": len({r[7] for r in rs if r[6]}),
                         "statuses": {s: statuses.get(s, 0) for s in sorted(statuses)},
                         "_order": (0, -len(rs), max(r[8] for r in rs))})  # fmt: skip
             continue
@@ -745,6 +756,7 @@ SELECT a.id::text, a.pseudonym, a.role, to_char(a.created_month, 'YYYY-MM'), a.c
        count(c.uuid) FILTER (WHERE c.kind NOT IN ('add', 'verify')),
        count(c.uuid) FILTER (WHERE c.kind = 'verify' AND c.answer = 'present'),
        count(c.uuid) FILTER (WHERE {REMOVAL}),
+       count(c.uuid) FILTER (WHERE c.status = 'published'),
        max({SEEN}), coalesce(bool_or({SEEN} >= %(month)s), false)
 FROM accounts a LEFT JOIN contributions c ON c.author_id = a.id AND {CHANGE}
 WHERE {{where}}
@@ -752,7 +764,7 @@ GROUP BY a.id
 """
 ACCOUNT_KEYS = ("id", "pseudonym", "role", "since", "created_on", "disabled", "test",
                 "daily_limit", "changes", "undone", "on_site", "adds", "modifications",
-                "verifications", "removals", "last_day", "active")  # fmt: skip
+                "verifications", "removals", "published", "last_day", "active")  # fmt: skip
 
 
 def account_rows(conn, where: str, args: dict, today: date) -> list[dict]:

@@ -274,6 +274,11 @@ def test_a_duplicate_shows_under_its_distance_and_merges(client, cams, pg_dsn, b
     [d] = [i for i in dups if added in i["cameras"] and cam.camera_id in i["cameras"]]
     assert d["facts"]["m"] == 3.0 and d["facts"]["accounts"] == 1  # « à 3 m d'écart »
     assert len(d["labels"]) == 2
+    # Which one stays is chosen by name: each side's, whether it was added, and when.
+    sides = {x["camera"]: x for x in d["facts"]["sides"]}
+    assert all(x["name"] for x in sides.values())
+    assert sides[added]["added"] and sides[added]["day"] == TODAY.isoformat()
+    assert not sides[cam.camera_id]["added"] and sides[cam.camera_id]["day"] is None
     # Two adds 2 m apart: a pair of adds, two accounts.
     _, a1 = seed(pg_dsn, "add", who="ana", xy=around(cams[0], 30, 30))
     _, a2 = seed(pg_dsn, "add", who="bob", xy=around(cams[0], 32, 30))
@@ -596,6 +601,21 @@ def test_the_journal_groups_and_filters_as_the_board(client, cams, pg_dsn):
     assert team_undo["kinds"] == ["shape"] and team_undo["label"]["street"] is not None
 
 
+def test_a_journal_group_counts_its_cameras_and_those_seen_there(client, cams, pg_dsn):
+    """A row says « a modifié 2 caméras · 3 changements » and how many were seen there: the
+    group counts both, apart."""
+    seed(pg_dsn, "shape", cams[0], who="ana", answer="dome", on_site=False)
+    seed(pg_dsn, "height", cams[0], who="ana", answer="first", on_site=False)
+    seed(pg_dsn, "shape", cams[1], who="ana", answer="dome", on_site=False)
+    for i, cam in enumerate(cams[:3]):
+        seed(pg_dsn, "verify", cam, who="bob", answer="present", on_site=i == 0)
+    groups = {e["what"]: e for e in journal(client)["entries"] if e["type"] == "group"}
+    assert (groups["change"]["n"], groups["change"]["cameras"]) == (3, 2)
+    assert groups["change"]["on_site"] == 0 and groups["change"]["cameras_on_site"] == 0
+    seen = groups["seen"]
+    assert (seen["n"], seen["cameras"], seen["cameras_on_site"]) == (3, 3, 1)
+
+
 def test_a_journal_change_says_the_value_it_replaced(client, cams, pg_dsn):
     """« dôme → fixe »: the prior the lifecycle stored when it published the change."""
     u = seed(pg_dsn, "shape", cams[0], who="ana", answer="bullet")
@@ -645,6 +665,7 @@ def test_accounts_list_and_detail(client, cams, pg_dsn):
         1,
     )
     assert z["on_site_pct"] == pct(5, 6) and z["since"]
+    assert z["published"] == 5  # what « annuler tous ses changements » would undo
     with psycopg.connect(pg_dsn) as conn:  # the game's score (rows seeded without points:
         assert z["points"] == game.score(conn, acc("zigzag")) > 0  # the old scale's)
     assert rows["nox"]["arrived_today"] and rows["nox"]["watched"] and not z["watched"]
