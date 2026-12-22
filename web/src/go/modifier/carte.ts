@@ -28,14 +28,16 @@ import { isLandscapePhone, isPhone } from "../../layout.ts";
 import type { Preview } from "../../participate/api.ts";
 import { bearing } from "../../participate/camera.ts";
 import { metresBetween } from "../../participate/onsite.ts";
-import { mapWidth, overMap, placeOnMap } from "../../participate/overlay.ts";
+import { floating, mapWidth, overMap, placeOnMap } from "../../participate/overlay.ts";
 import { dimAround, flatten, paddingFollower, slideMode } from "../../participate/slide.ts";
+import type { Box } from "../../reachlabels.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { numericId } from "../live.ts";
 import type { Draft } from "./draft.ts";
 import { type Problem, SAME_M, takeField } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
 import { keepInView } from "./ligne.ts";
+import { clearOf, drift, into, type Reach, roomFor } from "./room.ts";
 import { drawsIt } from "./waiting.ts";
 import "./carte.css";
 import template from "./carte.html?raw";
@@ -321,8 +323,10 @@ export class MapMode {
 
   private onMove = (): void => {
     if (!this.alive) return;
+    // Under a hand that holds something (the wheel, the map that comes along): still under it.
+    this.regrip?.();
     if (this.line === "position") {
-      this.placeMoved();
+      if (!this.regrip) this.placeMoved();
       return;
     }
     this.placeMark();
@@ -386,15 +390,18 @@ export class MapMode {
   // --- the pointer and the keys ---------------------------------------------------------
 
   /** A tap or a click on the map, given as the point there; the second of a double one apart.
-   * The arrows stay `handle`'s: the press gives the focus to the map, whose own would slide it
-   * (a finger's does once it has left: WebKit's mouse events come after the touch). Returns what
+   * The arrows and « Entrée » stay `handle`'s, the map dragged or clicked: the press gives the
+   * focus to the map, whose own would slide it (a mouse's before it is released, wherever that
+   * is; a finger's once it has left: WebKit's mouse events come after the touch). Returns what
    * removes the listeners. */
   private taps(handle: HTMLElement, put: (at: [number, number]) => void): () => void {
     const canvas = this.map.getCanvasContainer();
     let press: { id: number; x: number; y: number; t: number } | null = null;
     let last: { x: number; y: number; t: number } | null = null;
+    const focus = () => handle.focus({ preventScroll: true });
     const pressed = (e: PointerEvent) => {
       this.touched = true;
+      if (e.pointerType === "mouse") window.addEventListener("pointerup", focus, { once: true });
       // A second finger: a pinch, no tap.
       press = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
     };
@@ -411,23 +418,26 @@ export class MapMode {
       last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
       if (!again) put(this.toLngLat(at));
     };
-    const clicked = () => handle.focus({ preventScroll: true });
     canvas.addEventListener("pointerdown", pressed);
     canvas.addEventListener("pointerup", released);
-    canvas.addEventListener("click", clicked);
+    canvas.addEventListener("click", focus);
     return () => {
-      canvas.removeEventListener("click", clicked);
+      window.removeEventListener("pointerup", focus);
+      canvas.removeEventListener("click", focus);
       canvas.removeEventListener("pointerdown", pressed);
       canvas.removeEventListener("pointerup", released);
     };
   }
 
+  /** While something is held: put again where the hand is (the map has moved under it). */
+  private regrip: (() => void) | null = null;
+
   /** `handle` dragged: `put` gets the container's point where what it holds goes, from where it
-   * stood (`from`) by the pointer's deltas. */
+   * stood (`from`, given too) by the pointer's deltas. */
   private drags(
     handle: HTMLElement,
     from: () => { x: number; y: number },
-    put: (p: { x: number; y: number }) => void,
+    put: (p: { x: number; y: number }, start: { x: number; y: number }) => void,
     held: (on: boolean) => void = () => {},
   ): void {
     let drag: { id: number; x: number; y: number; from: { x: number; y: number } } | null = null;
@@ -437,27 +447,47 @@ export class MapMode {
       this.touched = true;
       handle.focus({ preventScroll: true });
       handle.setPointerCapture(e.pointerId);
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: from() };
+      const start = from();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: start };
       held(true);
-      put(drag.from);
+      this.regrip = () => put(start, start);
+      this.regrip();
     });
     handle.addEventListener("pointermove", (e) => {
       if (drag?.id !== e.pointerId) return;
-      put({ x: drag.from.x + e.clientX - drag.x, y: drag.from.y + e.clientY - drag.y });
+      const start = drag.from;
+      const p = { x: start.x + e.clientX - drag.x, y: start.y + e.clientY - drag.y };
+      this.regrip = () => put(p, start);
+      this.regrip();
     });
     const up = (e: PointerEvent) => {
       if (drag?.id !== e.pointerId) return;
       drag = null;
+      this.regrip = null;
       held(false);
     };
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
-    // Over the handle the wheel is still the map's (it stands beside the canvas, not in it).
+    // Over the handle the wheel is still the map's (it stands beside the canvas, not in it),
+    // around the point the handle stands for: it stays where it is, on the ground and on the
+    // screen, held or not (around the pointer, over it, the ground would slip under it).
     handle.addEventListener(
       "wheel",
       (e) => {
         e.preventDefault();
-        this.map.getCanvas().dispatchEvent(new WheelEvent("wheel", e));
+        const canvas = this.map.getCanvas();
+        const { left, top } = canvas.getBoundingClientRect();
+        const p = from();
+        const at = {
+          clientX: left + p.x,
+          clientY: top + p.y,
+          deltaX: e.deltaX,
+          deltaY: e.deltaY,
+          deltaMode: e.deltaMode,
+          ctrlKey: e.ctrlKey,
+          shiftKey: e.shiftKey,
+        };
+        canvas.dispatchEvent(new WheelEvent("wheel", { ...at, bubbles: true, cancelable: true }));
       },
       { passive: false },
     );
@@ -544,9 +574,12 @@ export class MapMode {
       box.dataset.goPlacing = "";
       this.undo.push(() => delete box.dataset.goPlacing);
       map.easeTo({ center: at, zoom, duration: lessMotion() ? 0 : 300 });
-      const put = (p: { x: number; y: number }) => {
-        this.spot = this.toLngLat(this.within(p));
+      const put = (p: { x: number; y: number }, start: { x: number; y: number }) => {
+        const room = this.room();
+        const { x, y } = into(p, room);
+        this.spot = this.toLngLat([x, y]);
         this.placeMoved();
+        this.comeAlong(drift(p, start, room));
       };
       this.drags(
         lift.grip,
@@ -555,14 +588,19 @@ export class MapMode {
         (on) => {
           lift.held(on);
           if (on) box.dataset.goPlacing = "held";
-          else box.dataset.goPlacing = "";
+          else {
+            box.dataset.goPlacing = "";
+            this.comeAlong([0, 0]);
+            this.keepClear();
+          }
         },
       );
+      this.undo.push(() => this.comeAlong([0, 0]));
       this.keys(lift.grip, (x, y) => {
         const p = map.project(this.ground());
         this.spot = this.toLngLat([p.x + x, p.y + y]);
         this.placeMoved();
-        this.keepInView();
+        this.keepClear(0);
       });
       this.undo.push(
         this.taps(lift.grip, (to) => {
@@ -570,6 +608,7 @@ export class MapMode {
           this.placeMoved();
           lift.land();
           lift.focus();
+          this.keepClear();
         }),
       );
     }
@@ -582,29 +621,50 @@ export class MapMode {
     lift.focus();
   }
 
-  /** The free part of the map where the camera held is wholly seen, for its point on the
-   * ground. */
-  private room(): { x: [number, number]; y: [number, number] } {
+  /** Where its point on the ground can be: the camera held is wholly in the free part of the map,
+   * under neither the sheet nor the bar. */
+  private room(): Box {
     const c = this.map.getContainer();
     const p = { top: 0, bottom: 0, left: 0, right: 0, ...this.padding() };
-    return {
-      x: [p.left + LIFT.side, c.clientWidth - p.right - LIFT.side],
-      y: [p.top + overIt(), c.clientHeight - p.bottom - LIFT.under],
+    const free = {
+      left: p.left,
+      right: c.clientWidth - p.right,
+      top: p.top,
+      bottom: c.clientHeight - p.bottom,
     };
+    return roomFor(free, this.reach());
   }
 
-  /** `p` brought back into it: the camera held never goes under the sheet or the bar. */
-  private within(p: { x: number; y: number }): [number, number] {
-    const r = this.room();
-    const clamp = (v: number, [a, b]: [number, number]) => Math.max(a, Math.min(b, v));
-    return [clamp(p.x, r.x), clamp(p.y, r.y)];
+  private reach(): Reach {
+    return { ...LIFT, over: overIt() };
   }
 
-  /** Moved out of it by the arrows: the map comes along. */
-  private keepInView(): void {
+  /** The camera carried to the room's edge: the map comes along under the hand, at `v` (px/s), for
+   * as long as the hand is there. */
+  private speed: [number, number] = [0, 0];
+  private frame = 0;
+  private comeAlong(v: [number, number]): void {
+    this.speed = v;
+    if (this.frame || !(v[0] || v[1])) return;
+    let was = performance.now();
+    const step = (now: number) => {
+      this.frame = 0;
+      const [x, y] = this.speed;
+      if (!this.alive || !(x || y)) return;
+      const s = Math.min(0.05, Math.max(0, now - was) / 1000);
+      was = now;
+      this.frame = requestAnimationFrame(step);
+      this.map.panBy([x * s, y * s], { duration: 0 }); // and the camera with it: onMove, regrip
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+
+  /** Put under a button, or out of the room by the arrows: the map brings it back into view, the
+   * camera still on its point. */
+  private keepClear(duration = lessMotion() ? 0 : 250): void {
     const p = this.map.project(this.ground());
-    const [x, y] = this.within(p);
-    if (x !== p.x || y !== p.y) this.map.panBy([p.x - x, p.y - y], { duration: 0 });
+    const { x, y } = clearOf(p, this.reach(), this.room(), floating(this.map));
+    if (Math.hypot(x - p.x, y - p.y) > 0.5) this.map.panBy([p.x - x, p.y - y], { duration });
   }
 
   /** Where the camera is put: the server's place once in, else the point on the ground. */

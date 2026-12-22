@@ -42,13 +42,15 @@ about the camera it creates naming it by its id.
   sticker floats over a point on the ground, by its shadow and in its four corners; where it
   stands today its grey shape stays in a dashed circle, joined by a dashed line that carries the
   distance. With a mouse it is held and put down (by the gesture's deltas), or put where one
-  clicks; on a phone it floats at the middle of the free part and the map slides under it (a pinch
+  clicks; carried to an edge of the free part, the map comes along under it, faster past the edge;
+  put under a button of the map, the map brings it out (`room.ts`); the wheel over it zooms around
+  its point, held or not; the map dragged leaves it the keyboard. On a phone it floats at the middle of the free part and the map slides under it (a pinch
   zooms around it), a tap brings the point tapped there; the arrows step it (8 px, 40 with Shift),
   « Entrée » validates. The point on the ground is the point drawn, the one the field starts from
   and the one sent. Its field goes with it, whole: the very one its sheet showed (three levels,
   streets), its direction known or not, carried from the point on the ground, then the one computed
   for the place as it goes and once it rests, its streets worked out on the page
-  (`go/filmedstreets.ts`); paled only where no answer comes (offline). One drawing from the line to
+  (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the line to
   the draft at rest (`takeField`): it never goes out. The old sticker and the reaches in words are
   off (`participate/slide.ts`). A new camera has no field before something is known of it, then,
   its direction not known, its possible one, dotted and light.
@@ -67,7 +69,7 @@ about the camera it creates naming it by its id.
   It makes one contribution per changed line; the panel's foot says
   « n modifications », « +points », « abandonner », « envoyer »; the send queues the pieces in
   one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). Benches:
-  `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`.
+  `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`, `tests/room.test.ts`.
 - **« ajouter »** (`web/src/go/ajouter/`; boards G-Ajouter, G-Ajouter-infos, G-Noms a; `?ajouter`,
   route `ajouter`, the shell's panel, on a phone its sheet; hooks `data-go="ajouter.*"`): the
   steps are the module's. « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the

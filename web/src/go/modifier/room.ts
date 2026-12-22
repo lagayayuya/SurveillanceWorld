@@ -1,0 +1,61 @@
+// Where the camera held can be on the map, in its CSS pixels (carte.ts): what it takes around its
+// point on the ground, the part of the map left free, the buttons that float over it.
+import { type Box, overflow } from "../../reachlabels.ts";
+
+type Point = { x: number; y: number };
+/** What the camera held takes over its point on the ground, under it and on each side. */
+export type Reach = { over: number; under: number; side: number };
+
+/** Kept between it and a button. */
+const GAP = 6;
+/** The hand this close to the room's edge, still inside it: the map starts to come along; as far
+ * past it, it goes at its fastest (px, px/s). */
+const EDGE = 36;
+const FASTEST = 280;
+
+/** The points of the ground where the camera is wholly in `free`. */
+export const roomFor = (free: Box, r: Reach): Box => ({
+  left: free.left + r.side,
+  right: free.right - r.side,
+  top: free.top + r.over,
+  bottom: free.bottom - r.under,
+});
+
+/** `p` brought back into `room`. */
+export function into(p: Point, room: Box): Point {
+  const kept = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  return { x: kept(p.x, room.left, room.right), y: kept(p.y, room.top, room.bottom) };
+}
+
+/** The nearest place to `p` where the camera is seen whole: in `room`, under none of `obstacles`;
+ * the least covered when there is none. */
+export function clearOf(p: Point, r: Reach, room: Box, obstacles: Box[]): Point {
+  const covered = (q: Point) =>
+    overflow(
+      { left: q.x - r.side, right: q.x + r.side, top: q.y - r.over, bottom: q.y + r.under },
+      { left: -1e6, top: -1e6, right: 1e6, bottom: 1e6 },
+      obstacles,
+    );
+  const xs = obstacles.flatMap((o) => [o.left - GAP - r.side, o.right + GAP + r.side]);
+  const ys = obstacles.flatMap((o) => [o.top - GAP - r.under, o.bottom + GAP + r.over]);
+  return [p.x, ...xs]
+    .flatMap((x) => [p.y, ...ys].map((y) => into({ x, y }, room)))
+    .map((at) => ({ at, out: covered(at), by: Math.hypot(at.x - p.x, at.y - p.y) }))
+    .reduce((best, c) => (c.out < best.out || (c.out === best.out && c.by < best.by) ? c : best))
+    .at;
+}
+
+/** How fast the map comes along under the hand that carries the camera to `p` from `from` (px/s):
+ * faster the farther past the edge it goes towards; not at all where it only stands. */
+export function drift(p: Point, from: Point, room: Box): [number, number] {
+  const along = (v: number, start: number, a: number, b: number) => {
+    const speed = (past: number) => FASTEST * Math.min(1, Math.max(0, past / (2 * EDGE))) ** 2;
+    if (v < start) return -speed(a + EDGE - v);
+    if (v > start) return speed(v - b + EDGE);
+    return 0;
+  };
+  return [
+    along(p.x, from.x, room.left, room.right) || 0,
+    along(p.y, from.y, room.top, room.bottom) || 0,
+  ];
+}

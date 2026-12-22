@@ -48,6 +48,9 @@ const STALE = 0.45;
 const FADE_MS = 140;
 /** Its streets are worked out again at most this often while it moves. */
 const STREETS_MS = 60;
+/** Carried farther than this from where its data are (px), those are moved: MapLibre draws a
+ * layer's `translate` from the tiles in view alone, and what comes from the others is missing. */
+const CARRIED_PX = 240;
 /** Nearer than this to where it stands, the camera has not moved. */
 export const SAME_M = 0.1;
 
@@ -59,6 +62,21 @@ const still = (type: string) => ({
   [`${type}-translate-transition`]: { duration: 0, delay: 0 },
   [`${type}-opacity-transition`]: { duration: 0, delay: 0 },
 });
+/** `features` carried from a place to another. */
+function carried(
+  features: GeoJSON.Feature[],
+  [x, y]: [number, number],
+  [lon, lat]: [number, number],
+): GeoJSON.Feature[] {
+  const at = (c: unknown): unknown =>
+    Array.isArray(c) && typeof c[0] === "number"
+      ? [c[0] + lon - x, c[1] + lat - y]
+      : (c as []).map(at);
+  return features.map((f) => {
+    const g = f.geometry as GeoJSON.Polygon;
+    return { ...f, geometry: { ...g, coordinates: at(g.coordinates) as number[][][] } };
+  });
+}
 const typeOf = (id: string): "line" | "fill" =>
   id.endsWith("-line") || OWN_STREETS.includes(id) ? "line" : "fill";
 
@@ -109,8 +127,9 @@ export class DraftField {
   private ground: [number, number] | null = null;
   private shift: [number, number] = [0, 0];
   private stale = false;
-  /** The answer drawn has something to draw. */
+  /** The answer drawn has something to draw; it is the possible field. */
   private drawn = false;
+  private faint = false;
   /** The levels answered last, and for what. */
   private levels: GeoJSON.Feature[] = [];
   private key = "";
@@ -177,6 +196,7 @@ export class DraftField {
     this.levels = [];
     this.data(FIELD, EMPTY);
     this.data(POSSIBLE, this.possible);
+    this.faint = this.possible.features.length > 0;
     this.drawStreets();
   }
 
@@ -192,6 +212,10 @@ export class DraftField {
     this.shift = shift;
     this.paint();
     this.streetsSoon();
+    if (this.own || this.waiting || Math.hypot(...shift) < CARRIED_PX) return;
+    const there = (fs: GeoJSON.Feature[]) => carried(fs, this.at ?? ground, ground);
+    this.possible = { type: "FeatureCollection", features: there(this.possible.features) };
+    this.draw(there(this.levels), this.faint ? this.possible : EMPTY, ground, this.stale);
   }
 
   /** The direction is known (the one being aimed; else the draft's), or none is asked of its kind:
@@ -304,6 +328,7 @@ export class DraftField {
     levels: GeoJSON.Feature[],
     possible: GeoJSON.FeatureCollection,
     from: [number, number],
+    stale = false,
   ): void {
     this.settle();
     this.data(FIELD, { type: "FeatureCollection", features: levels });
@@ -311,11 +336,12 @@ export class DraftField {
     const done = () => {
       this.settle();
       this.own = false;
-      this.drawn = levels.length > 0 || possible.features.length > 0;
+      this.faint = possible.features.length > 0;
+      this.drawn = levels.length > 0 || this.faint;
       this.levels = levels;
       this.at = from;
       this.shift = [0, 0];
-      this.stale = false;
+      this.stale = stale;
       this.paint();
       if (this.ground) this.follow(this.ground);
       this.drawStreets();

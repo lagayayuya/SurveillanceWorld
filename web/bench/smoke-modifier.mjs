@@ -195,6 +195,7 @@ async function visit(url, { camera = answer(), fieldIn = 0, api = {} } = {}) {
     if (u.pathname === "/api/modify/preview") {
       // Placed where asked (free), its field around it, `fieldIn` ms later.
       const b = r.request().postDataJSON();
+      if (api.tooFar) return json(422, { error: "too_far" });
       if (fieldIn) await new Promise((done) => setTimeout(done, fieldIn));
       return json(200, {
         position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
@@ -452,8 +453,8 @@ try {
       JSON.stringify(sent).slice(0, 240),
     );
     check("the after-send shows", (await page.locator(hook("fiche.sent")).count()) === 1);
-    // Its box is seen whole on the map: under neither the bar, the panel or the sheet, nor the
-    // credit; each line's points inside it.
+    // Its box is seen whole on the map: under neither the bar, the panel or the sheet, the credit,
+    // nor the map's buttons and legend; each line's points inside it.
     const sentBox = await page.evaluate(() => {
       const box = document.querySelector("[data-go='fiche.sent'] .lg7");
       if (!box) return null;
@@ -466,7 +467,13 @@ try {
       };
       return {
         out: r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight,
-        under: ["[data-go='shell.bar']", ".go-panel", "[data-go='shell.attribution']"].filter(on),
+        under: [
+          "[data-go='shell.bar']",
+          ".go-panel",
+          "[data-go='shell.attribution']",
+          "[data-go='shell.controls']",
+          "[data-go='shell.legend']",
+        ].filter(on),
         cut: [...box.querySelectorAll(".l b")].filter(
           (b) => b.getBoundingClientRect().right > r.right,
         ).length,
@@ -1106,6 +1113,142 @@ try {
       !(await page.locator(pinTip).isVisible()) &&
         (await page.locator(hook("modifier.ghost")).count()) === 0 &&
         (await page.locator(hook("modifier.foot")).count()) === 0,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  if (device === "wide") {
+    // The camera held: the wheel, the keyboard after the map is dragged, the map's edges.
+    const api = {};
+    const { context, page, errors } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
+    await fieldDrawn(page);
+    await tap(page, pencil("position"));
+    await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+    await settle(page, 900);
+    const pinTip = `${hook("modifier.pin")} ${hook("modifier.pin-tip")}`;
+    /** The camera's point on the ground, on the screen and on the map; the map's centre. */
+    const ground = () =>
+      page.evaluate((sel) => {
+        const m = window.__map;
+        const r = document.querySelector(sel).getBoundingClientRect();
+        const c = m.getContainer().getBoundingClientRect();
+        const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+        return {
+          x,
+          y,
+          at: m.unproject([x - c.left, y - c.top]).toArray(),
+          centre: m.getCenter().toArray(),
+        };
+      }, pinTip);
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const start = await ground();
+    await page.mouse.move(start.x + 8, start.y - 70);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 48, start.y - 50, { steps: 4 });
+    await settle(page, 200);
+    const held = await ground();
+    const zoom = await page.evaluate(() => window.__map.getZoom());
+    await page.mouse.wheel(0, -120);
+    await settle(page, 900);
+    const zoomed = await ground();
+    const closer = (await page.evaluate(() => window.__map.getZoom())) - zoom;
+    await page.mouse.move(start.x + 49, start.y - 50);
+    await settle(page, 200);
+    const after = await ground();
+    check(
+      "the wheel while it is held: the map zooms around its point, and the hand goes on without a jump",
+      closer > 0.1 &&
+        gap(held, zoomed) < 1 &&
+        Math.hypot(held.at[0] - zoomed.at[0], held.at[1] - zoomed.at[1]) < 3e-6 &&
+        gap(after, { x: zoomed.x + 1, y: zoomed.y }) < 1,
+      JSON.stringify([closer, held, zoomed, after]),
+    );
+    await page.mouse.up();
+    // The map dragged: the camera keeps the keyboard.
+    await page.mouse.move(start.x - 200, start.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(start.x - 120, start.y + 160, { steps: 5 });
+    await settle(page, 100);
+    await page.mouse.up();
+    await settle(page, 700);
+    const dragged = await ground();
+    await page.keyboard.press("ArrowRight");
+    await settle(page, 300);
+    const stepped = await ground();
+    check(
+      "the map dragged: the arrows still move the camera, not the map",
+      (await page.evaluate(() => document.activeElement?.dataset.go)) === "modifier.lift" &&
+        gap(stepped, { x: dragged.x + 8, y: dragged.y }) < 1 &&
+        stepped.centre.join() === dragged.centre.join(),
+      JSON.stringify([dragged, stepped]),
+    );
+    // Carried to the top, and kept there: the map comes along, the camera wholly in view.
+    await page.evaluate(() => window.__map.setZoom(19));
+    await settle(page, 400);
+    const low = await ground();
+    const bar = await page.evaluate(
+      () => document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
+    );
+    await page.mouse.move(low.x, low.y - 70);
+    await page.mouse.down();
+    await page.mouse.move(low.x, bar + 30, { steps: 10 });
+    await settle(page, 200);
+    const edge = await ground();
+    await settle(page, 900);
+    const further = await ground();
+    const sticker = await page.locator(hook("modifier.lift")).boundingBox();
+    check(
+      "carried to the top of the map and kept there: the map comes along, the camera in view",
+      further.at[1] - edge.at[1] > 5e-5 && gap(edge, further) < 1 && sticker.y >= bar,
+      JSON.stringify([edge, further, sticker.y, bar]),
+    );
+    // Farther than the rules allow, no field is given any more: the last one goes with it, whole,
+    // its data brought along (drawn too far from their tiles, pieces of it are missing).
+    api.tooFar = true;
+    await page.mouse.move(low.x, bar + 5);
+    await settle(page, 1800);
+    const far = await page.evaluate(() => {
+      const f = window.__map.querySourceFeatures("go-carte-field");
+      return {
+        levels: [...new Set(f.map((x) => x.properties.lv))].sort().join(""),
+        shift: window.__map.getPaintProperty("go-carte-field-3", "fill-translate"),
+      };
+    });
+    const gone = await ground();
+    check(
+      "farther than a field is given for: the last one still goes with it, whole",
+      (gone.at[1] - further.at[1]) * 111320 > 30 &&
+        far.levels === "123" &&
+        Math.hypot(...far.shift) < 300,
+      JSON.stringify([far, further.at, gone.at]),
+    );
+    api.tooFar = false;
+    await page.mouse.up();
+    await settle(page, 200);
+    const left = await ground();
+    await settle(page, 400);
+    check(
+      "let go there: the map stops",
+      (await ground()).centre.join() === left.centre.join() &&
+        Math.hypot(left.at[0] - gone.at[0]) < 1e-5,
+      JSON.stringify([gone, left]),
+    );
+    // A click by the map's buttons: the camera, put there, would be under them.
+    const buttons = await page.locator(hook("shell.controls")).boundingBox();
+    const spot = { x: buttons.x - 12, y: buttons.y + buttons.height };
+    const aimed = await page.evaluate(({ x, y }) => {
+      const c = window.__map.getContainer().getBoundingClientRect();
+      return window.__map.unproject([x - c.left, y - c.top]).toArray();
+    }, spot);
+    await page.mouse.click(spot.x, spot.y);
+    await settle(page, 900);
+    const put = await ground();
+    const box = await page.locator(hook("modifier.lift")).boundingBox();
+    check(
+      "a click by the map's buttons: the camera on the point clicked, the map brings it out from under them",
+      Math.hypot(put.at[0] - aimed[0], put.at[1] - aimed[1]) < 2e-6 &&
+        (box.x + box.width <= buttons.x || box.y >= buttons.y + buttons.height),
+      JSON.stringify([aimed, put, box, buttons]),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
