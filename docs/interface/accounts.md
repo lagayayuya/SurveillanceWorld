@@ -51,15 +51,20 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   `data-go="reglages.*"`; the former OpenStreetMap address of the account is an alias of it):
   the pseudonym (a field and « modifier »: POST /api/me/settings, a name taken — the team's and
   the site's are, rules/names.yaml `reserved_pseudonyms` — or invalid said under it with the
-  sign-up's sentences; the top bar and the page follow), « compte »
-  public / privé, « signer mes caméras », « au classement » (each choice sent alone, drawn
-  from the answer), « thème » sombre / clair / auto (kept on the device, theme.ts),
+  sign-up's sentences, what was typed kept in the field; the top bar and the page follow),
+  « compte » public / privé, « signer mes caméras », « au classement » (each choice sent alone,
+  drawn from the answer, one the API did not keep said under its own row; a private account's
+  « au classement » is « non » and cannot be chosen: « Le classement ne montre que les comptes
+  publics. »), « thème » sombre / clair / auto (kept on the device, theme.ts),
   OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier » with the
   password asked again), « publier sur OSM » (below), « mot de passe » (« changer »: the
   current one and a new one of 12 characters at least, POST /api/me/password, the other
   sessions end), « exporter ↓ » (GET /api/me/export), « se déconnecter », « supprimer » (the
-  password, or the pseudonym retyped for an account without one). Tab stays in the dialog,
-  Escape and ✕ close it.
+  password, or the pseudonym retyped for an account without one; then the sign-in window says
+  « Votre compte est supprimé… »). A form opened takes the focus and comes whole into view, its
+  refusal too, « ! » before it. The session ended meanwhile (401 `session`, not a wrong
+  password's `credentials`): the sign-in window, « Votre session a pris fin : reconnectez-vous. ».
+  Tab stays in the dialog, Escape and ✕ close it.
 - « publier sur OSM » (the OpenStreetMap synchronisation; `account/osm.ts` readSync /
   startSync / stopSync, `account/syncline.ts`): drawn only when GET /api/config says `sync`
   and GET /api/osm/sync says `offered`. « non, je reste sur <le site> » (the default) or « oui,

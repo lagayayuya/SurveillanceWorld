@@ -91,17 +91,17 @@
 }
 
 /* --- the waiting and the failure (no board: the page's own states) --- */
-:where(.go) .go-compte .wt,
-:where(.go) .go-compte .er {
+:where(.go) .go-compte > .wt,
+:where(.go) .go-compte > .er {
   margin: 0;
   padding: 40px 22px;
   color: var(--text-2);
 }
-:where(.go) .go-compte .er p {
+:where(.go) .go-compte > .er p {
   margin: 0 0 12px;
   color: var(--text);
 }
-:where(.go) .go-compte .er p::before {
+:where(.go) .go-compte > .er p::before {
   content: "! ";
 }
 
@@ -361,6 +361,10 @@
   border: 1px solid var(--action);
   color: var(--action);
 }
+:where(.go) .go-compte .bpd .x:hover {
+  background: var(--action);
+  color: var(--on-action);
+}
 :where(.go) .go-compte .bpd h2 {
   margin: 18px 0 4px;
   font: 400 40px / 1 var(--font-display);
@@ -595,8 +599,15 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+:where(.go) .go-compte .seg button:last-child {
+  border-right: 0;
+}
+:where(.go) .go-compte .seg button:not(:disabled):hover {
+  background: var(--action-tint-on);
+}
 /* The chosen one filled (kit.css's .seg button.on, which the scoped rule above outweighs). */
-:where(.go) .go-compte .seg button.on {
+:where(.go) .go-compte .seg button.on,
+:where(.go) .go-compte .seg button.on:hover {
   background: var(--action);
   color: var(--on-action);
 }

@@ -82,9 +82,12 @@
   border-color: var(--text-2);
   color: var(--text) !important;
 }
+/* Under the pointer as any other key (a finger leaves it so: grey under white did not read). */
 :where(.go) .go-compte .rgl .bk.dz:hover,
 :where(.go) .go-compte .rgl .dz .bk:hover {
-  background: var(--text-2);
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action) !important;
 }
 /* A line under its row (what a change gave), and the inline forms (link, delete). */
 :where(.go) .go-compte .rgl > li.ln,
@@ -104,6 +107,10 @@
   margin: 0;
   font: 400 13px / 1.4 var(--font-text);
   color: var(--text);
+}
+/* A refusal is told from an answer by its mark, not by a colour. */
+:where(.go) .go-compte .rgl .er::before {
+  content: "! ";
 }
 :where(.go) .go-compte .rgl .fm label {
   display: block;

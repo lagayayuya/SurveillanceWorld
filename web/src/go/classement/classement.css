@@ -59,6 +59,10 @@
   border: 1px solid var(--action);
   color: var(--action);
 }
+:where(.go) .go-classement .bpd .x:hover {
+  background: var(--action);
+  color: var(--on-action);
+}
 :where(.go) .go-classement .bpd h2 {
   display: flex;
   align-items: center;
@@ -96,8 +100,15 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+:where(.go) .go-classement .seg button:last-child {
+  border-right: 0;
+}
+:where(.go) .go-classement .seg button:not(:disabled):hover {
+  background: var(--action-tint-on);
+}
 /* The chosen one filled (kit.css's .seg button.on, which the scoped rule above outweighs). */
-:where(.go) .go-classement .seg button.on {
+:where(.go) .go-classement .seg button.on,
+:where(.go) .go-classement .seg button.on:hover {
   background: var(--action);
   color: var(--on-action);
 }
@@ -212,10 +223,10 @@
   letter-spacing: 0.04em;
 }
 :where(.go) .go-classement .rkt td.p a {
+  margin-right: 10px;
   color: var(--action);
 }
 :where(.go) .go-classement .rkt td.p small {
-  margin-left: 10px;
   font: 400 12px var(--font-text);
   letter-spacing: 0;
   color: var(--text-2);
@@ -304,6 +315,7 @@
   .go .go-classement .sel9 select {
     width: 100%;
     min-width: 0;
+    padding: 0 22px 0 10px;
     font-size: 16px;
     text-overflow: ellipsis;
   }

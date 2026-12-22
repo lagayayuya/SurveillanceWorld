@@ -24,7 +24,8 @@ import { t } from "../../i18n";
 import { ApiError } from "../../participate/api";
 import { deleteAccount, EXPORT_FILE, exportData } from "../../profile/api";
 import { forgetVisit } from "../../profile/context";
-import { chooseMode, type ModeChoice, modeChoice } from "../../theme";
+import { chooseMode, type ModeChoice, modeChoice, onTheme } from "../../theme";
+import { sayNext } from "../connexion/land.ts";
 import { type DcEvent, type Mounted as DcMounted, mount as mountView, View } from "../dc.ts";
 import type { Ctx } from "../views.ts";
 import template from "./reglages.html?raw";
@@ -92,12 +93,14 @@ type State = {
   nameLine: string | null;
   nameOk: boolean;
   busy: Flag | null;
-  line: string | null;
+  /** The setting that was not kept: its line is under it. */
+  failed: Flag | null;
   mode: ModeChoice;
   osm: boolean;
   linkOpen: boolean;
   linkPassword: string;
   osmLine: string | null;
+  osmBad: boolean;
   exporting: boolean;
   exportLine: string | null;
   delOpen: boolean;
@@ -132,12 +135,13 @@ class Reglages extends View<Props, State> {
       nameLine: null,
       nameOk: false,
       busy: null,
-      line: null,
+      failed: null,
       mode: modeChoice(),
       osm: props.me.osm === true,
       linkOpen: false,
       linkPassword: "",
       osmLine: null,
+      osmBad: false,
       exporting: false,
       exportLine: null,
       delOpen: false,
@@ -168,7 +172,21 @@ class Reglages extends View<Props, State> {
     const hook = this.focus;
     if (!hook || !this.box) return;
     this.focus = null;
-    (this.box.querySelector(`[data-go='${hook}']`) as HTMLElement | null)?.focus();
+    const el = this.box.querySelector<HTMLElement>(`[data-go='${hook}']`);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    // Its whole form in view, the button and the refusal under the field with it.
+    (el.closest("li") ?? el).scrollIntoView({ block: "nearest" });
+  }
+
+  /** The session ended meanwhile (the API's 401 « session », not a wrong password's
+   * « credentials »): the sign-in window says why. True when it did. */
+  private expired(e: unknown): boolean {
+    if (!(e instanceof ApiError) || e.status !== 401 || e.code !== "session") return false;
+    if (!this.live) return true;
+    sayNext({ key: "go.reglages.expired", warn: true, why: null });
+    void loadSession().then(() => this.props.ctx.go({ compte: "connexion" }, { replace: true }));
+    return true;
   }
 
   /** The publication's state: nothing unless the site offers it and the API says `offered`. */
@@ -198,12 +216,12 @@ class Reglages extends View<Props, State> {
   /** One setting sent; the buttons follow the answer. */
   private async set(flag: Flag, on: boolean): Promise<void> {
     if (this.state.busy || this.state.s?.[flag] === on) return;
-    this.setState({ busy: flag, line: null });
+    this.setState({ busy: flag, failed: null });
     try {
       const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", { [flag]: on });
       if (this.live) this.setState({ s, busy: null });
-    } catch {
-      if (this.live) this.setState({ busy: null, line: t("go.reglages.failed") });
+    } catch (e) {
+      if (this.live && !this.expired(e)) this.setState({ busy: null, failed: flag });
     }
   }
 
@@ -231,7 +249,7 @@ class Reglages extends View<Props, State> {
       void loadSession();
       this.props.changed();
     } catch (err) {
-      if (!this.live) return;
+      if (!this.live || this.expired(err)) return;
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
       this.setState({ nameLine: t(nameError(st, code)), nameOk: false });
@@ -240,15 +258,21 @@ class Reglages extends View<Props, State> {
 
   private async sendLink(): Promise<void> {
     if (!this.state.linkPassword) {
-      this.setState({ osmLine: t("board.osm.link_empty") });
+      this.focus = "reglages.osm-password";
+      this.setState({ osmBad: true, osmLine: t("board.osm.link_empty") });
       return;
     }
     try {
       const { url } = await startLink(this.state.linkPassword);
       window.location.assign(url);
     } catch (err) {
-      const st = err instanceof ApiError ? err.status : 0;
-      this.setState({ osmLine: t(st === 401 ? "board.osm.link_wrong" : "board.osm.link_failed") });
+      if (!this.live || this.expired(err)) return;
+      const wrong = err instanceof ApiError && err.status === 401;
+      if (wrong) this.focus = "reglages.osm-password";
+      this.setState({
+        osmBad: true,
+        osmLine: t(wrong ? "board.osm.link_wrong" : "board.osm.link_failed"),
+      });
     }
   }
 
@@ -258,10 +282,11 @@ class Reglages extends View<Props, State> {
     if (!this.live) return;
     if (r === "ok") {
       this.props.me.osm = false;
-      this.setState({ osm: false, osmLine: t("board.osm.unlinked") });
+      this.setState({ osm: false, osmBad: false, osmLine: t("board.osm.unlinked") });
       return;
     }
     this.setState({
+      osmBad: true,
       osmLine: t(r === "no_password" ? "board.osm.no_password" : "board.osm.unlink_failed"),
     });
   }
@@ -301,7 +326,7 @@ class Reglages extends View<Props, State> {
       const { url } = await startSync(ask ? this.state.pubPassword : null);
       window.location.assign(url);
     } catch (err) {
-      if (!this.live) return;
+      if (!this.live || this.expired(err)) return;
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
       const wrong = ask && st === 401;
@@ -328,8 +353,8 @@ class Reglages extends View<Props, State> {
     let sync: Sync;
     try {
       sync = await stopSync();
-    } catch {
-      if (this.live)
+    } catch (err) {
+      if (this.live && !this.expired(err))
         this.setState({ pubBusy: false, pubError: t("go.reglages.publish_stop_failed") });
       return;
     }
@@ -362,7 +387,7 @@ class Reglages extends View<Props, State> {
         new: pwNew,
       });
     } catch (err) {
-      if (!this.live) return;
+      if (!this.live || this.expired(err)) return;
       const st = err instanceof ApiError ? err.status : 0;
       const bad = st === 401 ? "current" : st === 400 ? "new" : null;
       if (bad) this.focus = `reglages.password-${bad}`;
@@ -396,6 +421,7 @@ class Reglages extends View<Props, State> {
     const byName = this.props.me.password === false;
     const value = this.state.delValue;
     if (!value) {
+      this.focus = "reglages.delete-input";
       this.setState({
         delError: t(byName ? "board.delete.pseudonym_empty" : "board.delete.empty"),
       });
@@ -405,20 +431,28 @@ class Reglages extends View<Props, State> {
     try {
       await deleteAccount(byName ? { pseudonym: value } : { password: value });
     } catch (err) {
+      if (!this.live || this.expired(err)) return;
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
+      if (st === 401 || st === 400) this.focus = "reglages.delete-input";
       this.setState({ delBusy: false, delError: t(deleteError(st, code, byName)) });
       return;
     }
     forgetVisit(this.state.s?.pseudonym ?? this.props.me.pseudonym);
     await logout();
-    void this.props.ctx.go({ compte: null }, { replace: true });
+    // Said where she lands: the sign-in window, whose « continuer sans compte » is the map.
+    sayNext({ key: "go.reglages.deleted", warn: false, why: null });
+    void this.props.ctx.go({ compte: "connexion" }, { replace: true });
   }
 
   renderVals() {
     const s = this.state;
     const ctx = this.props.ctx;
     const me = this.props.me;
+    // Listed only when public: a private account's choice would do nothing (game.py
+    // leaderboard asks both), so it cannot be made, and the row says why.
+    const off = s.s?.public === false;
+    const value = (f: Flag) => (f === "leaderboard" && off ? false : s.s?.[f]);
     const flag = (
       f: Flag,
       name: string,
@@ -432,12 +466,14 @@ class Reglages extends View<Props, State> {
       group: t(group),
       choices: [true, false].map((on, i) => ({
         text: t(words[i]),
-        on: s.s?.[f] === on ? "on" : "",
-        pressed: String(s.s?.[f] === on),
-        busy: s.busy === f,
+        on: value(f) === on ? "on" : "",
+        pressed: String(value(f) === on),
+        busy: s.busy === f || (f === "leaderboard" && off),
         pick: () => void this.set(f, on),
         hook: `reglages.${f}`,
       })),
+      note: f === "leaderboard" && off ? t("go.reglages.board_private") : null,
+      error: s.failed === f ? t("go.reglages.failed") : null,
     });
     const modes: ModeChoice[] = ["sombre", "clair", "auto"];
     const byName = me.password === false;
@@ -488,6 +524,8 @@ class Reglages extends View<Props, State> {
       error: s.error,
       retry: () => void this.load(),
       s: s.s,
+      // What was typed, a refusal under it (the account's own name came back over it).
+      name: s.name,
       nameBad: s.nameLine !== null && !s.nameOk ? "true" : null,
       nameLine: s.nameLine,
       nameCls: s.nameOk ? "ok" : "er",
@@ -513,6 +551,8 @@ class Reglages extends View<Props, State> {
           info: null,
           infoText: null,
           group: t("go.reglages.theme_group"),
+          note: null,
+          error: null,
           choices: modes.map((m) => ({
             text: t(`go.reglages.mode.${m}`),
             on: s.mode === m ? "on" : "",
@@ -532,11 +572,25 @@ class Reglages extends View<Props, State> {
           ? {
               state: t(s.osm ? "go.reglages.osm_linked" : "go.reglages.osm_none"),
               unlink: s.osm && !byName ? () => void this.unlinkOsm() : null,
-              link: s.osm ? null : () => this.setState({ linkOpen: !s.linkOpen, osmLine: null }),
+              link: s.osm
+                ? null
+                : () => {
+                    this.focus = s.linkOpen ? "reglages.osm-link" : "reglages.osm-password";
+                    this.setState({
+                      linkOpen: !s.linkOpen,
+                      linkPassword: "",
+                      osmBad: false,
+                      osmLine: null,
+                    });
+                  },
               open: String(s.linkOpen),
               form: !s.osm && s.linkOpen,
               type: (e: DcEvent) => this.setState({ linkPassword: e.value }),
               line: s.osmLine,
+              cls: s.osmBad ? "er" : "ok",
+              role: s.osmBad ? "alert" : "status",
+              bad: s.osmBad && s.linkOpen ? "true" : null,
+              described: s.osmBad ? "go-rg-osm-line" : null,
             }
           : null,
       // An account made with OpenStreetMap has no password to change.
@@ -577,7 +631,12 @@ class Reglages extends View<Props, State> {
       del: {
         open: String(s.delOpen),
         form: s.delOpen,
-        toggle: () => this.setState({ delOpen: !s.delOpen, delValue: "", delError: null }),
+        toggle: () => {
+          this.focus = s.delOpen ? "reglages.delete" : "reglages.delete-input";
+          this.setState({ delOpen: !s.delOpen, delValue: "", delError: null });
+        },
+        bad: s.delError ? "true" : null,
+        described: s.delError ? "go-rg-del-error" : null,
         label: t(byName ? "board.delete.pseudonym" : "board.delete.password"),
         type: byName ? "text" : "password",
         auto: byName ? "off" : "current-password",
@@ -585,7 +644,6 @@ class Reglages extends View<Props, State> {
         busy: s.delBusy,
         error: s.delError,
       },
-      line: s.line,
     };
   }
 
@@ -683,6 +741,11 @@ export function mountReglages(
     m.view.submit((e.target as HTMLElement | null)?.dataset.go);
   };
   box.addEventListener("submit", submit);
+  // The bar's own switch, while the settings are open.
+  onTheme(
+    () => m.view.setState({ mode: modeChoice() }),
+    () => m.view.live,
+  );
   void m.view.load();
   return {
     ...m,

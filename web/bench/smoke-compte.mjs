@@ -272,6 +272,8 @@ async function visit(path, opts = {}) {
       if (r.request().method() === "POST") {
         const body = r.request().postDataJSON();
         api.posted = [...(api.posted ?? []), JSON.stringify(body)];
+        if (api.settingsFail === 401) api.signed = false;
+        if (api.settingsFail) return json(r, api.settingsFail, { error: "session" });
         if (body.pseudonym === "ana") return json(r, 409, { error: "pseudonym_taken" });
         api.settings = { ...api.settings, ...body };
       }
@@ -1436,6 +1438,23 @@ try {
       api.posted?.at(-1) === '{"public":false}',
       String(api.posted),
     );
+    const listed = await page.evaluate(() => {
+      const keys = [...document.querySelectorAll("[data-go='reglages.leaderboard']")];
+      return {
+        pressed: keys.map((k) => k.getAttribute("aria-pressed")).join(","),
+        off: keys.every((k) => k.disabled),
+        why: keys[0].closest("li").nextElementSibling?.textContent,
+      };
+    });
+    check(
+      "private: « au classement » is « non », cannot be chosen, and says why",
+      listed.pressed === "false,true" && listed.off && /comptes publics/.test(listed.why),
+      JSON.stringify(listed),
+    );
+    await press(page.locator(hook("reglages.public")).nth(0));
+    await page.waitForFunction(
+      () => !document.querySelector("[data-go='reglages.leaderboard']").disabled,
+    );
     await press(page.locator(hook("reglages.leaderboard")).nth(1));
     await page.waitForFunction(
       () =>
@@ -1458,10 +1477,35 @@ try {
     await field.fill("ana");
     await press(page.locator(hook("reglages.pseudonym-save")));
     await page.waitForSelector(hook("reglages.pseudonym-line"));
+    const taken = await page.locator(hook("reglages.pseudonym-line")).evaluate((e) => ({
+      text: e.textContent,
+      mark: getComputedStyle(e, "::before").content,
+      left: e.getBoundingClientRect().left - e.closest("li").getBoundingClientRect().left,
+    }));
     check(
-      "a pseudonym taken is said under its field",
-      /déjà pris/.test(await page.locator(hook("reglages.pseudonym-line")).innerText()),
+      "a pseudonym taken is said under its field, marked, and the field keeps what was typed",
+      /déjà pris/.test(taken.text) &&
+        /!/.test(taken.mark) &&
+        taken.left < 1 &&
+        (await field.inputValue()) === "ana",
+      JSON.stringify([taken, await field.inputValue()]),
     );
+    // A choice the API does not keep says so under its own row.
+    api.settingsFail = 503;
+    await press(page.locator(hook("reglages.history_pseudonym")).nth(1));
+    await page.waitForSelector(hook("reglages.line"));
+    check(
+      "a choice not kept: said under its row",
+      await page.evaluate(() =>
+        Boolean(
+          document
+            .querySelector("[data-go='reglages.line']")
+            .closest("li")
+            .previousElementSibling.querySelector("[data-go='reglages.history_pseudonym']"),
+        ),
+      ),
+    );
+    api.settingsFail = null;
     if (device === "phone") {
       const f = await field.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
       check("the pseudonym's field is at least 16 px on a phone", f >= 16, String(f));
@@ -1471,6 +1515,18 @@ try {
       "« clair » shows the light mode",
       (await page.evaluate(() => document.documentElement.dataset.mode)) === "light",
     );
+    if (device === "wide") {
+      await page.locator(hook("shell.mode")).click();
+      const now = await page.evaluate(() => [
+        document.documentElement.dataset.mode,
+        document.querySelector("[data-go='reglages.theme'][aria-pressed='true']")?.textContent,
+      ]);
+      check(
+        "the bar's own switch: the row follows",
+        (now[0] === "dark" && now[1] === "sombre") || (now[0] === "light" && now[1] === "clair"),
+        String(now),
+      );
+    }
     check(
       "no « délier » and no « mot de passe » for an account without a password",
       (await page.locator(hook("reglages.osm-unlink")).count()) === 0 &&
@@ -1484,24 +1540,66 @@ try {
     await sizes(page, "« réglages »", "[data-go='compte.reglages-dialog']");
     await press(page.locator(hook("reglages.delete")));
     const confirmInput = page.locator(hook("reglages.delete-input"));
+    await settle(page, 200);
+    const shown = (h) =>
+      page.evaluate((sel) => {
+        const e = document.querySelector(sel);
+        const r = e.getBoundingClientRect();
+        return {
+          focus: document.activeElement?.dataset.go,
+          seen: r.top >= 0 && r.bottom <= innerHeight && r.height > 0,
+        };
+      }, hook(h));
+    const asked = await shown("reglages.delete-confirm");
+    check(
+      "« supprimer »: the field focused, its form in view",
+      asked.focus === "reglages.delete-input" && asked.seen,
+      JSON.stringify(asked),
+    );
     await confirmInput.fill("x");
     await press(page.locator(hook("reglages.delete-confirm")));
     await page.waitForSelector(hook("reglages.delete-error"));
+    await settle(page, 200);
+    const refused = await shown("reglages.delete-error");
+    check(
+      "its refusal in view, the field focused again",
+      refused.seen && refused.focus === "reglages.delete-input",
+      JSON.stringify(refused),
+    );
     check(
       "a wrong pseudonym deletes nothing, said",
       /rien n'a été supprimé/.test(await page.locator(hook("reglages.delete-error")).innerText()),
     );
     await confirmInput.fill("rev");
     await press(page.locator(hook("reglages.delete-confirm")));
-    await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
-      timeout: 10000,
-    });
+    await page.waitForSelector(hook("connexion.notice"), { timeout: 10000 });
+    const bye = await page.locator(hook("connexion.notice")).innerText();
     check(
-      "the pseudonym retyped deletes the account, the session ends, the page leaves",
-      api.posted.includes('delete {"pseudonym":"rev"}') && api.posted.at(-1) === "signout",
-      String(api.posted),
+      "the pseudonym retyped deletes the account, the session ends, the page leaves and says so",
+      api.posted.includes('delete {"pseudonym":"rev"}') &&
+        api.posted.at(-1) === "signout" &&
+        /compte est supprimé/.test(bye) &&
+        /compte=connexion/.test(await search(page)),
+      `${api.posted} ${bye}`,
     );
     check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The session ended while « réglages » is open: the sign-in window, saying why.
+    const { context, page } = await visit("?compte=reglages", { settingsFail: 401 });
+    await page.waitForSelector(hook("reglages.list"), { timeout: 20000 });
+    await press(page.locator(hook("reglages.public")).nth(1));
+    await page.waitForSelector(hook("connexion.notice"), { timeout: 10000 }).catch(() => {});
+    check(
+      "a session gone: the sign-in window, « Votre session a pris fin : reconnectez-vous. »",
+      /session a pris fin/.test(
+        await page.evaluate(
+          () => document.querySelector("[data-go='connexion.notice']")?.textContent ?? "",
+        ),
+      ),
+      await search(page),
+    );
     await context.close();
   }
   {

@@ -6210,7 +6210,7 @@
   "go.reglages.modify": "modifier",
   "go.reglages.account": "compte",
   "go.reglages.account_info": "Public ou privé",
-  "go.reglages.account_info_text": "Public : votre profil, vos badges et vos caméras sont visibles, et vous apparaissez au classement. Privé : rien de tout cela.",
+  "go.reglages.account_info_text": "Public : votre profil, vos badges et vos caméras sont visibles, et vous pouvez apparaître au classement (« au classement », plus bas). Privé : rien de tout cela.",
   "go.reglages.account_group": "Compte public ou privé",
   "go.reglages.public": "public",
   "go.reglages.private": "privé",
@@ -6421,5 +6421,8 @@
   "go.compte.plan.map": "ouvrir sur la carte →",
   "go.classement.unlisted": "hors classement : vous seriez {rank}",
   "go.profil.error": "Ce profil ne s’ouvre pas pour l’instant : réessayez dans un moment.",
-  "go.profil.offline": "Hors ligne : ce profil s’ouvrira avec le réseau."
+  "go.profil.offline": "Hors ligne : ce profil s’ouvrira avec le réseau.",
+  "go.reglages.expired": "Votre session a pris fin : reconnectez-vous.",
+  "go.reglages.deleted": "Votre compte est supprimé. Vos caméras restent sur la carte, sans votre pseudonyme.",
+  "go.reglages.board_private": "Le classement ne montre que les comptes publics."
 }
