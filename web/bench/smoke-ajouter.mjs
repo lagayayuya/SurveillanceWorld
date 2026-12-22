@@ -213,6 +213,34 @@ async function startAdd(page, at) {
   await settle(page, 600);
 }
 
+/** G-Ajouter .pop9: to put the camera and to compare it, a window and not the panel. A phone's at
+ * the bottom on the credit, 12 px off the edges, most of the map over it; a wide screen's 360 px,
+ * beside the map's buttons, as high as what it says. */
+async function theWindow(page, what) {
+  const w = await page.evaluate(() => {
+    const box = (h) => document.querySelector(`[data-go='${h}']`).getBoundingClientRect();
+    const p = box("shell.panel");
+    const credit = box("shell.attribution");
+    return {
+      left: Math.round(p.left),
+      right: Math.round(innerWidth - p.right),
+      width: Math.round(p.width),
+      height: Math.round(p.height),
+      gap: Math.round(credit.top - p.bottom),
+      map: +((p.top - box("shell.bar").bottom) / innerHeight).toFixed(2),
+      full: Math.round(credit.width) === innerWidth,
+    };
+  });
+  check(
+    `${what}: the board's window over the map, not a panel beside it`,
+    w.full &&
+      (device === "phone"
+        ? w.left === 12 && w.right === 12 && w.gap === 12 && w.map > 0.45
+        : w.width === 360 && w.right === 88 && w.height < 400),
+    JSON.stringify(w),
+  );
+}
+
 /** The map slid by (dx, dy) CSS px, then at rest with the server's answer. */
 async function slide(page, dx, dy) {
   const answered = page
@@ -318,13 +346,7 @@ try {
       "the add's button is hidden while it runs",
       !(await page.locator("#fab-add").isVisible()),
     );
-    if (device === "phone") {
-      check(
-        "a phone: the sheet at half",
-        (await state(page)).sheet === "half",
-        String((await state(page)).sheet),
-      );
-    }
+    await theWindow(page, "the place");
     await phoneChecks(page, "the place");
     await shot(page, "1-place");
     await slide(page, 23, -31);
@@ -353,6 +375,18 @@ try {
         (await page.locator(hook("ajouter.send")).count()) === 1,
       String(await text(page, hook("ajouter.foot-count"))),
     );
+    if (device === "phone") {
+      const y = await page.evaluate((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return Math.round(r.top + r.height / 2);
+      }, hook("modifier.pin"));
+      const half = page.viewportSize().height / 2;
+      check(
+        "a phone: the camera is in the strip a half sheet leaves to the map",
+        y > 90 && y < half - 60,
+        `${y} / ${half}`,
+      );
+    }
     await phoneChecks(page, "what is seen");
     await shot(page, "2-infos");
     // The shape, in place.
@@ -724,6 +758,27 @@ try {
         !(await page.locator(hook("fiche.waiting")).isVisible()),
       String(await text(page, hook("fiche.sent-total"))),
     );
+    // Another, the page loaded again as the network comes back: the API is asked before the send has
+    // left, and does not know the camera yet.
+    await page.keyboard.press("Escape");
+    await settle(page, 800);
+    down = true;
+    await add();
+    const late = await keepName();
+    down = false;
+    await page.reload();
+    await page
+      .waitForFunction(() => /en attente de confirmation/.test(document.body.innerText), null, {
+        timeout: 20000,
+      })
+      .catch(() => {});
+    await settle(page, 1500);
+    check(
+      "the page loaded again as it leaves: its sheet, never « introuvable »",
+      (await page.locator(hook("missing")).count()) === 0 &&
+        (await text(page, hook("fiche.name"))) === late,
+      `${late} / ${await text(page, hook("shell.panel"))}`.slice(0, 200),
+    );
     // Another, refused once the network is back.
     await page.keyboard.press("Escape");
     await settle(page, 800);
@@ -811,6 +866,29 @@ try {
       (await page.getAttribute(hook("ajouter.near"), "aria-label")) === "Déjà sur la carte ?" &&
         (await page.locator(`.maplibregl-map ${hook("ajouter.near-layer")} circle`).count()) === 1,
     );
+    await theWindow(page, "« déjà sur la carte ? »");
+    const seen = await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const row = document.querySelector("[data-go='ajouter.near-camera']");
+      const mark = document.querySelector("[data-go='ajouter.near-mark']");
+      const m = box(mark);
+      const tip = box(document.querySelector("[data-go='modifier.pin-tip']"));
+      const top = document.elementFromPoint(m.left + m.width / 2, m.top + m.height / 2);
+      return {
+        frame: Math.round(box(row.querySelector(".ib")).width),
+        sticker: Math.round(box(row.querySelector("svg")).width),
+        front: mark.contains(top),
+        clear:
+          box(document.querySelector("[data-go='shell.panel']")).top - tip.top > 40 ||
+          box(document.querySelector("[data-go='shell.panel']")).left - tip.left > 40,
+        where: document.querySelector("[data-go='ajouter.where']").textContent,
+      };
+    });
+    check(
+      "the camera near: its sticker 34 px in its 44 px frame, its mark over the one held, the place out from under the window",
+      seen.frame === 44 && seen.sticker === 34 && seen.front && seen.clear,
+      JSON.stringify(seen),
+    );
     await shot(page, "4-near");
     await phoneChecks(page, "déjà sur la carte ?");
     await axe(page, "déjà sur la carte ?");
@@ -862,6 +940,10 @@ try {
     await page.waitForSelector(`${hook("modifier.line")}[data-line='direction']`, {
       timeout: 5000,
     });
+    check(
+      "one full button at a time: « valider » on the map, not « envoyer » too",
+      (await page.locator(`${hook("ajouter.send")}.pri`).count()) === 0,
+    );
     await shot(page, "5-direction");
     await phoneChecks(page, "the direction on the map");
     await page.keyboard.press("Escape");
@@ -932,6 +1014,26 @@ try {
       (await page.locator(hook("fiche")).count()) === 1 && (await addEnded(page)),
       "",
     );
+    // Another one at once, from the sheet of the first (a phone's sheet hides the button): it opened,
+    // then the sheet's closing took it away.
+    if (device === "wide") {
+      await tap(page, "#fab-add");
+      await page.waitForSelector(hook("ajouter.place"), { timeout: 5000 }).catch(() => {});
+      await settle(page, 1200);
+      check(
+        "« + ajouter » from the new camera's sheet: another add, and it stays; the points stop",
+        (await state(page)).q.includes("ajouter") &&
+          (await page.locator(hook("ajouter.place")).count()) === 1 &&
+          (await page.locator(hook("fiche.sent")).count()) === 0,
+        JSON.stringify(await state(page)),
+      );
+      await tap(page, hook("modifier.map-back"));
+      await page.waitForSelector(hook("fiche"), { timeout: 5000 }).catch(() => {});
+      check(
+        "its « annuler »: back to that sheet",
+        (await page.locator(hook("fiche")).count()) === 1 && (await addEnded(page)),
+      );
+    }
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }

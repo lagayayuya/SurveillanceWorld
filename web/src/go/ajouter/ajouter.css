@@ -1,6 +1,6 @@
 /* « + ajouter » (G-Ajouter, G-Ajouter-infos, G-Noms a and their phone boards): the boards' own
    rules, their cascade resolved, colours as tokens. The place and « déjà sur la carte ? » in the
-   shell's panel (the board draws the list as a popover over the map: .pop9); what is drawn over
+   shell's panel, which is the board's window over the map (.pop9) for the two; what is drawn over
    the map (the radius, the cameras framed) in the map's container (.go-carte-over, as
    modifier/carte.css). The kit's .bk is not repeated. Phone rules at the end. */
 
@@ -8,22 +8,73 @@
   display: none;
 }
 
-/* --- the place ---------------------------------------------------------------------------- */
-:where(.go) .go-ajouter .ah9 {
-  margin: 8px 24px 12px;
-  font-size: 12px;
-  color: var(--text-2);
-  text-align: center;
+/* --- the window over the map (G-Ajouter .pop9; data-adding: ajouter.ts frame): the shell's panel,
+   beside the map's buttons, as high as what it says. The map is whole under it, so the controls,
+   the credit and the legend stand where no panel is. ------------------------------------------ */
+#go.go-shell:is([data-adding="place"], [data-adding="near"]) {
+  --panel-w: 0px;
 }
-:where(.go) .go-ajouter .go-ajouter-slot {
-  padding: 0 12px 12px 0;
+#go.go-shell:is([data-adding="place"], [data-adding="near"]) .go-panel {
+  top: calc(var(--go-bar-h) + 28px);
+  right: 88px;
+  bottom: auto;
+  width: 360px;
+  max-height: calc(100% - var(--go-bar-h) - 68px);
+  padding: 16px 18px;
+  border: 1px solid var(--text-3);
+}
+#go.go-shell:is([data-adding="place"], [data-adding="near"]) .go-panel > :is(.ph2, .go-grab) {
+  display: none;
+}
+#go.go-shell:is([data-adding="place"], [data-adding="near"]) .mlost {
+  right: 472px;
+}
+/* Too many cameras for the height: they scroll, the question and its two answers stay. */
+#go.go-shell[data-adding="near"] .go-panel > .go-body,
+#go.go-shell[data-adding="near"] .go-ajouter,
+#go.go-shell[data-adding="near"] .pop9 {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#go.go-shell[data-adding="near"] .pop9 > :not(.nr9) {
+  flex: none;
+}
+#go.go-shell[data-adding="near"] .nr9 {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* The height set for the window is not the lines' (bottomsheet.ts fitBody). */
+#go.go-shell[data-adding] .go-panel > .go-body {
+  max-height: none !important;
+}
+
+/* --- the place ---------------------------------------------------------------------------- */
+.go .go-ajouter .pop9 .ah9 {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.go .go-ajouter .pop9 .go-modifier.ged {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.go .go-ajouter .pop9 .nt9 {
+  margin: 8px 0 0;
+}
+.go .go-ajouter .pop9 .aimb {
+  margin-top: 14px;
+  padding: 0;
+}
+.go .go-ajouter .pop9 .aimb .bk:not(.pri) {
+  flex: none;
 }
 
 /* --- « déjà sur la carte ? » (G-Ajouter .pop9) --------------------------------------------- */
-:where(.go) .go-ajouter .pop9 {
-  margin: 0;
-  padding: 16px 24px 20px;
-}
 :where(.go) .go-ajouter .pop9 .pl {
   margin: 0 0 4px;
   font-size: 12px;
@@ -31,7 +82,7 @@
 }
 :where(.go) .go-ajouter .pop9 h3 {
   margin: 0 0 6px;
-  font: 400 20px / 1.1 var(--font-display);
+  font: 400 26px / 1 var(--font-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text);
@@ -107,6 +158,9 @@
   stroke-width: 1.5;
   stroke-dasharray: 5 5;
 }
+:root[data-ui="go"] .go-carte-over.nr7 {
+  z-index: 2;
+}
 :root[data-ui="go"] .go-carte-over .mk7.fr {
   display: grid;
   place-items: center;
@@ -114,6 +168,7 @@
   height: 52px;
   border: 1.5px solid var(--text);
   background: var(--bg);
+  pointer-events: auto;
 }
 :root[data-ui="go"] .go-carte-over .mk7.fr:hover {
   border-color: var(--action);
@@ -123,12 +178,37 @@
   outline-offset: 2px;
 }
 
+/* A phone (G-Ajouter-tel): the window at the bottom, on the credit, the map whole over it; held
+   sideways, at the right. Its height is what it says, not the sheet's (bottomsheet.ts). */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  .go .go-ajouter .pop9 {
-    padding: 12px 16px 16px;
-  }
   .go .go-ajouter .nr9 a {
     min-height: 44px;
+  }
+  #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .go-panel {
+    top: auto;
+    right: 12px;
+    bottom: calc(var(--attr-h, 0px) + 12px);
+    left: 12px;
+    width: auto;
+    height: auto !important;
+    max-height: calc(100% - var(--go-bar-h) - var(--attr-h, 0px) - 24px);
+    transition: none;
+  }
+  #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .attr {
+    bottom: 0;
+  }
+  #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .legb {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .go-panel {
+    left: auto;
+    width: 320px;
+    padding: 12px 14px;
+  }
+  #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .mctl {
+    right: 344px;
   }
 }
 

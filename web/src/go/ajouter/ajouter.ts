@@ -6,17 +6,28 @@
 // `?ajouter`; the steps are this module's. Everything drawn at a point of the map lives in the
 // map's container through participate/overlay.ts. Test hooks: data-go="ajouter.*".
 import type { Map as MlMap } from "maplibre-gl";
+import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
+import { isPhone } from "../../layout.ts";
 import { isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
 import type { Listed, Operators } from "../../participate/questions.ts";
 import { addedId, type Queue, today } from "../../participate/queue.ts";
-import { type GoTables, tables } from "../data.ts";
+import { placeSteps } from "../crumbs.ts";
+import { type GoTables, place, tables } from "../data.ts";
 import { type Mounted as Dc, mount as mountDc, View } from "../dc.ts";
-import { collectSent } from "../fiche/aftersend.ts";
-import { ARC6, factsFromTile, ICONS, lineText, rarityLook, unknownRarity } from "../fiche/model.ts";
+import { collectSent, endSent } from "../fiche/aftersend.ts";
+import {
+  ARC6,
+  depOf,
+  factsFromTile,
+  ICONS,
+  lineText,
+  rarityLook,
+  unknownRarity,
+} from "../fiche/model.ts";
 import { cameraName } from "../game/names.ts";
 import { type Info, RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
@@ -24,6 +35,7 @@ import { LIVE_CAMERAS } from "../livelayers.ts";
 import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Part } from "../modifier/draft.ts";
 import { type KeptAdd, keepAdd, keptAdd } from "../modifier/kept.ts";
+import { lessMotion } from "../modifier/lifted.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
 import { Standing } from "../modifier/standing.ts";
@@ -104,6 +116,8 @@ export function nearby(
  * the map's projection, in its container. */
 class NearLayer {
   private over = document.createElement("div");
+  /** The cameras framed, over the one held: a neighbour it hides cannot be compared. */
+  private front = document.createElement("div");
   private svg = document.createElementNS(SVG, "svg");
   private circle = document.createElementNS(SVG, "circle");
   private marks: { el: HTMLElement; at: [number, number] }[] = [];
@@ -122,6 +136,7 @@ class NearLayer {
     this.svg.setAttribute("aria-hidden", "true");
     this.svg.append(this.circle);
     this.over.append(this.svg);
+    this.front.className = "go go-carte-over nr7";
     for (const n of list) {
       const a = document.createElement("a");
       a.className = "mk7 fr";
@@ -136,10 +151,11 @@ class NearLayer {
         e.preventDefault();
         open(n.id);
       });
-      this.over.append(a);
+      this.front.append(a);
       this.marks.push({ el: a, at: n.at });
     }
     overMap(map, this.over);
+    overMap(map, this.front);
     map.on("move", this.place);
     this.place();
   }
@@ -161,6 +177,7 @@ class NearLayer {
   remove(): void {
     this.map.off("move", this.place);
     this.over.remove();
+    this.front.remove();
   }
 }
 
@@ -222,6 +239,8 @@ class FootView extends View<{ add: Add }, object> {
       points: typeof points === "number" ? t("go.ajouter.foot.points", { n: points }) : "",
       later: points === "later" ? t("go.modifier.foot.later") : "",
       busy: a.busy,
+      // One full button at a time: « valider » while a line is answered on the map.
+      sendCls: a.onMap ? "bk" : "bk pri",
       abandon: (e: Event) => {
         e.preventDefault();
         a.abandon();
@@ -324,15 +343,44 @@ export class Add {
     keepAdd(this.who(), null);
   }
 
+  /** What the shell's panel is for the step (ajouter.css): a window over the map to put the camera
+   * and to compare it with its neighbours, then the panel of its lines. */
+  private frame(): void {
+    const root = document.getElementById("go");
+    if (root) root.dataset.adding = this.step;
+  }
+
+  /** « carte › Rhône › Lyon › nouvelle caméra », once the place's commune is known. A phone's
+   * board has no breadcrumb: its line holds « carte › nouvelle caméra », the places cut to « Rh… ». */
+  private crumbs(): void {
+    const c = isPhone() ? null : this.game?.commune;
+    const list: { label: string; onPick?: () => void }[] = [
+      { label: t("go.fiche.crumb_map"), onPick: () => void this.ctx.go({}) },
+    ];
+    if (c)
+      for (const s of placeSteps({
+        code: c.code,
+        name: c.name,
+        dep: depOf(c.town ?? c.code),
+        depName: this.depName,
+        cityName: c.town_name,
+      }))
+        list.push({
+          label: s.label,
+          onPick: () => void this.ctx.go(s.dep ? { dep: s.dep } : { insee: s.insee ?? null }),
+        });
+    list.push({ label: t("go.ajouter.crumb") });
+    this.ctx.host.crumbs(list);
+  }
+
   start(): void {
+    endSent();
+    this.frame();
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
     });
     this.ctx.host.label(t("go.ajouter.panel_label"));
-    this.ctx.host.crumbs([
-      { label: t("go.fiche.crumb_map"), onPick: () => void this.ctx.go({}) },
-      { label: t("go.ajouter.crumb") },
-    ]);
+    this.crumbs();
     window.addEventListener("keydown", this.onKey, true);
     window.addEventListener("online", this.onOnline);
     // The sheet the send opens: its code here before the network may go.
@@ -341,6 +389,10 @@ export class Add {
     if (!this.back.near) {
       void this.locate();
       this.other();
+      // Its street is read on the map, which may still be coming.
+      this.ctx.map.once("idle", () => {
+        if (this.alive) this.refresh();
+      });
     } else if (this.ctx.map.loaded()) this.placed();
     // The cameras around are the map's, once it has them.
     else
@@ -349,13 +401,21 @@ export class Add {
       });
   }
 
-  /** The street of the place (« sans rue proche » when none). */
+  /** « rue de Brest, Lyon 2e »: the place's street (« sans rue proche » when none) and its commune,
+   * once known. */
   where(): string {
-    return this.street(this.at()) ?? t("go.fiche.no_street");
+    const street = this.street(this.at()) ?? t("go.fiche.no_street");
+    const commune = this.game?.commune?.name;
+    return commune ? `${street}, ${shortPlace(commune)}` : street;
   }
 
   private at(): [number, number] {
     return this.draft.changes.move?.at ?? this.draft.cam.lngLat;
+  }
+
+  /** A line is being answered on the map. */
+  get onMap(): boolean {
+    return this.mode !== null;
   }
 
   nameNow(): string {
@@ -453,6 +513,7 @@ export class Add {
     this.near = nearby(this.ctx.map, at, m, (id) => this.ctx.live.liveState(id) === "removed");
     if (this.near.length) {
       this.step = "near";
+      this.frame();
       this.layer = new NearLayer(
         this.ctx.map,
         at,
@@ -462,6 +523,7 @@ export class Add {
         (id) => this.ctx.href({ cam: id }),
       );
       this.refresh();
+      this.clearWindow(at, m);
       // After the map mode's own close has given the focus back to what it came from.
       setTimeout(() => {
         if (this.alive && this.step === "near")
@@ -472,14 +534,39 @@ export class Add {
     this.other();
   }
 
+  /** The place and its radius out from under the window, on a phone taller than the place's. */
+  private clearWindow(at: [number, number], m: number): void {
+    const map = this.ctx.map;
+    const panel = this.root.closest<HTMLElement>("[data-go='shell.panel']");
+    if (!panel || panel.offsetWidth < map.getContainer().clientWidth / 2) return;
+    const p = map.project(at);
+    const south = map.project([at[0], at[1] - m / 110_574]);
+    const over = Math.min(south.y, p.y + 90) - (panel.offsetTop - 12);
+    if (over > 0) map.panBy([0, over], { duration: lessMotion() ? 0 : 250 });
+  }
+
   /** « non, une autre → » (or no camera near): what is seen. */
   other(): void {
     this.layer?.remove();
     this.layer = null;
     this.step = "infos";
+    this.frame();
     // The lines to read and answer: a phone's sheet opens full (a line on the map brings it to half).
+    this.overHalf();
     this.ctx.host.sheet("full");
     this.refresh();
+  }
+
+  /** On a phone, the place in the middle of the strip a half sheet leaves to the map: the window it
+   * was put with left it lower, under the sheet as soon as she lowers it to see the map. */
+  private overHalf(): void {
+    if (!isPhone()) return;
+    const { map, host } = this.ctx;
+    host.sheet("half");
+    const pad = this.ctx.freePadding();
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    const p = map.project(this.at());
+    map.panBy([p.x - w / 2, p.y - (pad.top + h - pad.bottom) / 2], { duration: 0 });
   }
 
   openCamera(id: string): void {
@@ -497,6 +584,7 @@ export class Add {
   /** What the send is worth is read from the place's commune and the build's tables
    * (`asking`: on their way; `later`: out of reach, the send works it out). */
   private game: Preview["game"] = null;
+  private depName: string | null = null;
   private tabs: GoTables | null = null;
   private known: "asking" | "here" | "later" = "asking";
   private asked = 0;
@@ -523,6 +611,13 @@ export class Add {
     this.game = r?.game ?? null;
     this.tabs = this.game ? tabs : null;
     this.refresh();
+    this.crumbs();
+    const c = this.game?.commune;
+    if (!c) return;
+    const p = await place(depOf(c.town ?? c.code));
+    if (!this.alive || ask !== this.asked) return;
+    this.depName = p?.departement?.name ?? null;
+    this.crumbs();
   }
 
   /** The network is back: what the send is worth can be asked. */
@@ -739,8 +834,13 @@ export class Add {
     if (!slot) return;
     this.open = info;
     this.stand(false);
+    const before = this.draft.changes.move;
     this.mode = new MapMode(
-      this.mapHost(() => this.closeLine(true)),
+      this.mapHost(() => {
+        this.closeLine(true);
+        // Put elsewhere: its commune, and with it what it is worth, may be another.
+        if (this.draft.changes.move !== before) void this.locate();
+      }),
       info,
       slot,
     );
@@ -924,12 +1024,10 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
     () => camera?.queue() ?? null,
   );
   add.start();
-  const root = document.getElementById("go");
-  if (root) root.dataset.adding = "";
   return {
     unmount() {
-      if (root) delete root.dataset.adding;
       add.stop();
+      delete document.getElementById("go")?.dataset.adding;
     },
   };
 }

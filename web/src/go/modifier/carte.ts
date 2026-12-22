@@ -255,14 +255,17 @@ export class MapMode {
     const top = (bar?.offsetHeight ?? 0) + 8;
     const panel = this.panel;
     if (!panel) return { top, bottom: 0, left: 0, right: 0 };
-    if (isPhone()) {
+    const width = this.map.getContainer().clientWidth;
+    // A sheet across the screen; else a panel, or an add's window (ajouter.css), at the right.
+    if (isPhone() && panel.offsetWidth > width / 2) {
       const gap = Number.parseFloat(getComputedStyle(panel).bottom) || 0;
-      // The attribution lies on the map, right above the sheet.
+      // The attribution lies on the map, right above the sheet; an add's window stands on it.
       const credit = document.querySelector<HTMLElement>("[data-go='shell.attribution']");
-      const bottom = panel.offsetHeight + gap + (credit?.offsetHeight ?? 0) + 8;
+      const over = credit && credit.offsetTop < panel.offsetTop ? credit.offsetHeight : 0;
+      const bottom = panel.offsetHeight + gap + over + 8;
       return { top: this.lowered(top, bottom), bottom, left: 0, right: 0 };
     }
-    return { top, bottom: 0, left: 0, right: panel.offsetWidth + 30 };
+    return { top, bottom: 0, left: 0, right: width - panel.offsetLeft + (isPhone() ? 12 : 30) };
   }
 
   /** The top padding that puts the camera held and its point on the ground, together, at the

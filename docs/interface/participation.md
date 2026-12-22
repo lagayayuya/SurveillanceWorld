@@ -75,12 +75,14 @@ about the camera it creates naming it by its id.
   `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`, `tests/go-worth.test.ts`,
   `tests/room.test.ts`.
 - **« ajouter »** (`web/src/go/ajouter/`; boards G-Ajouter, G-Ajouter-infos, G-Noms a; `?ajouter`,
-  route `ajouter`, the shell's panel, on a phone its sheet; hooks `data-go="ajouter.*"`): the
-  steps are the module's. « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
+  route `ajouter`; hooks `data-go="ajouter.*"`): the steps are the module's, and say what the shell's
+  panel is (`data-adding`, `ajouter.css`): for the first two, G-Ajouter's window over the map, 360 px
+  beside its buttons, on a phone at the bottom on the credit, the map whole; then the panel, on a
+  phone its sheet, full. « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
   same object as a move's, « ? » until a shape is chosen, no grey shape nor dashed line: it comes
   from nowhere); if cameras are near (the tiles' and the living layer's, within
-  the rules' radius), « déjà sur la carte ? » lists them, each opening its sheet, « non, une autre → »
-  going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
+  the rules' radius, 5 m), « déjà sur la carte ? » lists them and frames them on the map, over the
+  one held, each opening its sheet, « non, une autre → » going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
   as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
   asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
   add and its answers in one transaction and opens the new camera's sheet once the API answers
@@ -450,8 +452,8 @@ a time of day, nor an author who does not sign.
 | « ajouter », the shapes: LAPI, the sixth (G-Ajouter-infos) | five shapes and « je ne sais pas », in the same six tiles | data that does not fit: LAPI is a kind the map knows from OSM, no answer of `rules/questions.yaml` nor of the database (migration 028) takes it |
 | « modifier » and « ajouter », the tilts on a phone: four in a row | two by two | « fortement vers le sol » touched its tile's borders (the board writes degrees) |
 | « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |
-| « ajouter », « déjà sur la carte ? »: a bubble above the map | a block in the panel | a bubble set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1); the panel says the same without a risk of offset |
-| « ajouter », breadcrumb | « carte › nouvelle caméra » only | the camera has no commune until it is placed |
+| « ajouter », « déjà sur la carte ? »: the window beside the point | the board's window, at the right of the map beside its buttons; a phone's as on the board | a window set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1) and would hide the cameras it compares; the place is brought to the middle of what it leaves |
+| « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
 | « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme », « annuler »), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
