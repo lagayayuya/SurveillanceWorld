@@ -467,6 +467,12 @@ try {
     up = true;
     await press(page.locator(hook("area.retry")));
     await failed.waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    // The build's count until the API's comes.
+    await page
+      .waitForFunction((h) => document.querySelector(h)?.textContent === "14", hook("area.count"), {
+        timeout: 10000,
+      })
+      .catch(() => null);
     const count = await page.locator(hook("area.count")).textContent();
     check(
       `${path}: no answer, said once; « réessayer » brings it`,
