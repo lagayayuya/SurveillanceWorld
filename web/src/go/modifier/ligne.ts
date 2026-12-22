@@ -155,12 +155,23 @@ export class LineView extends View<Props, State> {
 }
 
 /** An opened line shown whole in its sheet; what does not fit gives way to its row, or to its
- * buttons (`last`: a line answered on the map). Again when it grows (the number of domes, the
- * operators' names, a message). The returned function stops it. */
+ * buttons (`last`: a line answered on the map). Again when it grows (the operators' names, a
+ * message); a question its answer brings (the number of domes, the operator) is shown whole
+ * itself, the row above gone if need be. The returned function stops it. */
 export function keepInView(slot: HTMLElement, last = false): () => void {
   const row = slot.closest("li")?.firstElementChild;
+  const questions = () =>
+    slot.querySelectorAll<HTMLElement>(
+      "[data-go='modifier.choices'], [data-go='modifier.operator']",
+    );
+  const first = questions().length;
   const show = () => {
-    for (const el of last ? [row, slot] : [slot, row]) el?.scrollIntoView({ block: "nearest" });
+    const all = questions();
+    const next = all.length > first ? all[all.length - 1] : null;
+    // Its caption with it: over its choices, or around its field.
+    const said = next?.closest("label") ?? next?.previousElementSibling;
+    for (const el of [...(last ? [row, slot] : [slot, row]), next, said])
+      el?.scrollIntoView({ block: "nearest" });
   };
   const ro = new ResizeObserver(show);
   ro.observe(slot);

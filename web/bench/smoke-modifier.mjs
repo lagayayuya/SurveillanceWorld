@@ -504,6 +504,19 @@ try {
       "« Multi-boules »: its number of domes asked under the shape",
       (await page.locator(choice("count", "3")).count()) === 1,
     );
+    // The question the answer brings is seen, its last choice too: it opened under the foot.
+    const [asked, fold] = await page.evaluate(() => {
+      const all = [...document.querySelectorAll("[data-go='modifier.choice'][data-field='count']")];
+      return [
+        Math.max(...all.map((b) => b.getBoundingClientRect().bottom)),
+        document.querySelector(".go-foot").getBoundingClientRect().top,
+      ];
+    });
+    check(
+      "the number of domes is brought into view, over the foot",
+      asked <= fold,
+      `${asked.toFixed(0)} / ${fold.toFixed(0)}`,
+    );
     await tap(page, choice("count", "3"));
     await page.keyboard.press("Escape");
     await settle(page);
