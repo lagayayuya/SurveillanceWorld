@@ -20,9 +20,9 @@ about the camera it creates naming it by its id.
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
   request), « annuler ». The foot and the lines' pencils show once the camera's place is known
   (the map's tiles, else the API's answer): an answer says whether its author stands there, and
-  a line opened before would start from nowhere. Not asked to the one who has just added the camera
-  or answered one of its lines, for as long as her points on it wait (`pending_points.lines`) or
-  her answers are on the device (`fiche.ts own`).
+  a line opened before would start from nowhere. Not asked to the one who added the camera, until
+  someone confirms it, nor to the one who answered one of its lines, that day or as long as her
+  answers are on the device (`fiche.ts own`).
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
