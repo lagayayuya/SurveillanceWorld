@@ -321,6 +321,68 @@ try {
     await context.close();
   }
 
+  const still = async (page) => {
+    // Settled for 600 ms from now on, whatever it was before.
+    await page.evaluate(() => {
+      window.__since = performance.now();
+    });
+    await page.waitForFunction(
+      () => {
+        const m = window.__map;
+        if (!m || m.isMoving() || !m.areTilesLoaded()) window.__since = performance.now();
+        return performance.now() - window.__since > 600;
+      },
+      null,
+      { timeout: 30000 },
+    );
+  };
+
+  // --- the places' names clear of the page's boxes (labelroom.ts) ------------------------------------
+  for (const at of ["#11/48.9/2.25", "#12.5/48.89/2.27", "#15.5/48.892/2.24"]) {
+    const { context, page } = await visit(`?mode=clair${at}`, "clair");
+    await still(page);
+    const hidden = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const layers = m
+          .getStyle()
+          .layers.filter((l) => l.type === "symbol" && l.source === "protomaps")
+          .map((l) => l.id);
+        const o = m.getContainer().getBoundingClientRect();
+        const boxes = [...document.querySelectorAll("[data-go-obstacle], #fabs > *")];
+        const names = (r, d) =>
+          m
+            .queryRenderedFeatures(
+              [
+                [r.left + d - o.left, r.top + d - o.top],
+                [r.right - d - o.left, r.bottom - d - o.top],
+              ],
+              { layers },
+            )
+            .map((f) => f.properties.name);
+        return {
+          drawn: m.queryRenderedFeatures({ layers }).length,
+          // Under an edge of a box: half a name shows. Wholly under it, none does.
+          under: boxes.flatMap((e) => {
+            const r = e.getBoundingClientRect();
+            if (!r.width || !r.height) return [];
+            const inner = new Set(r.width > 64 && r.height > 64 ? names(r, 32) : []);
+            return names(r, 4).filter((n) => !inner.has(n));
+          }),
+        };
+      });
+    const before = await hidden();
+    await page.evaluate(() => window.__map.panBy([-140, 60], { duration: 0 }));
+    await still(page);
+    const after = await hidden();
+    check(
+      `${at}: no name cut by a button, the legend or the credit, the map moved or not`,
+      before.drawn > 0 && !before.under.length && !after.under.length,
+      JSON.stringify([before, after]),
+    );
+    await context.close();
+  }
+
   // --- an open area on the map ----------------------------------------------------------------------
   // The free part, read from the screen's own boxes: under the bar, beside the panel (over the
   // sheet and the credit on a phone).
@@ -364,21 +426,6 @@ try {
         ),
       ),
     };
-  };
-  const still = async (page) => {
-    // Settled for 600 ms from now on, whatever it was before.
-    await page.evaluate(() => {
-      window.__since = performance.now();
-    });
-    await page.waitForFunction(
-      () => {
-        const m = window.__map;
-        if (!m || m.isMoving() || !m.areTilesLoaded()) window.__since = performance.now();
-        return performance.now() - window.__since > 600;
-      },
-      null,
-      { timeout: 30000 },
-    );
   };
   const bounds = await fetch(`${APP}tiles/areas.json`).then((r) => r.json());
   for (const [path, code] of [

@@ -36,7 +36,7 @@ class LegendView extends View<Props, State> {
     return {
       areas: !streets,
       streets,
-      hint: this.state.deps ? t("go.legende.hint_dep") : "",
+      hint: t(this.state.deps ? "go.legende.hint_dep" : "go.departement.legend_hint_communes"),
       hintCls: hovered() ? "off" : "",
       over: areaNote(hovered(), this.props.breaks, t),
       classes: classLabels(this.props.breaks, t),

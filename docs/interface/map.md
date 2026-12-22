@@ -100,7 +100,9 @@ images and basemap read it when they are built, punk's map unchanged.
   zoom buttons and attribution control gone; the credit is the shell's `.attr`); the map's
   vignette (`--map-vignette`, a radial gradient over the map, under the shell's parts) is the
   shell's `.map-vignette`; the framing (`main.ts` freePadding) starts under the top bar, and
-  the labels keep clear of every part marked `data-go-obstacle`.
+  the labels keep clear of every part marked `data-go-obstacle`: the reach labels by their own
+  choice of place (`focus.ts`), the basemap's names by a layer of blank squares under the parts'
+  and the panel's edges, placed before them (`labelroom.ts`).
 
 ### 1.7 The living layer (lot V)
 

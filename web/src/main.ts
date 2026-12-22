@@ -42,6 +42,7 @@ import { locale, t, tp } from "./i18n";
 import { addImages, GO_TAG_PREFIX, loadStickers, TAG_PREFIX } from "./icons";
 import { loadCameraGap, SITE_INDEX } from "./index-flag";
 import { installKeyboard } from "./keyboard";
+import { type Box, keepLabelsClear } from "./labelroom";
 import {
   areaFillOpacities,
   CAMERA_HIT_RADIUS,
@@ -478,6 +479,9 @@ map.on("mousemove", PROPOSAL_HIT, (e: MapLayerMouseEvent) => {
 });
 map.on("mouseleave", PROPOSAL_HIT, () => hoverProposal(null));
 map.once("load", () => {
+  // The names of places clear of the page's boxes: the shell's parts, its panel's edge.
+  const over = `${LABEL_OBSTACLES}, .go-panel, #sheet`;
+  keepLabelsClear(map, () => boxesOver(over), [...document.querySelectorAll(over)]);
   // The user's position, when asked for (locate.ts), with its accuracy circle.
   map.addSource("me", { type: "geojson", data: EMPTY });
   map.addSource("me-accuracy", { type: "geojson", data: EMPTY });
@@ -630,11 +634,10 @@ const freePadding = (): Required<PaddingOptions> => {
 // of the map the panels leave free, off the floating buttons and map controls over it (« Me
 // localiser », the zoom, the attribution), its size that of its image (icons.ts putTag).
 const LABEL_OBSTACLES = "[data-go-obstacle], #fabs > *";
-panel.labelRoom = (): LabelRoom => {
-  const canvas = map.getCanvas();
+/** Where the elements of `selector` that show stand over the map. */
+const boxesOver = (selector: string): Box[] => {
   const origin = map.getContainer().getBoundingClientRect();
-  const pad = freePadding();
-  const obstacles = [...document.querySelectorAll<HTMLElement>(LABEL_OBSTACLES)]
+  return [...document.querySelectorAll<HTMLElement>(selector)]
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0)
     .map((r) => ({
@@ -643,6 +646,11 @@ panel.labelRoom = (): LabelRoom => {
       top: r.top - origin.top,
       bottom: r.bottom - origin.top,
     }));
+};
+panel.labelRoom = (): LabelRoom => {
+  const canvas = map.getCanvas();
+  const pad = freePadding();
+  const obstacles = boxesOver(LABEL_OBSTACLES);
   return {
     left: pad.left,
     top: pad.top,
