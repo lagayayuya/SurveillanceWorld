@@ -112,6 +112,13 @@ export function sources(base: string): Record<string, SourceSpecification> {
       maxzoom: DEPS_TILES_MAX,
       attribution: t("attribution.ign"),
     } as SourceSpecification,
+    // Its z8 tiles once more, a region each: the communes around the view for a zoom out (fararound.ts).
+    "admin-far": {
+      ...src("admin"),
+      minzoom: DEPS_TILES_MAX,
+      maxzoom: DEPS_TILES_MAX,
+      attribution: t("attribution.ign"),
+    } as SourceSpecification,
     admin7: src("admin7"),
     streets: src("streets"),
     detail: src("detail"),
@@ -429,6 +436,23 @@ function areaOpacity(deps: boolean, max: number): ExpressionSpecification {
   return ["interpolate", ["linear"], ["zoom"], a, 0, b, max];
 }
 
+/** Under the communes, whole colours only (two tints would add up): what a zoom out uncovers. */
+export const FAR_LAYER = "communes-far";
+/** Drawn below this zoom; at z13, where the map first opens, its tile is not asked for. */
+export const FAR_MAX = 13;
+function farLayer(breaks: number[], mode: Mode): LayerSpecification {
+  return {
+    id: FAR_LAYER,
+    type: "fill",
+    source: "admin-far",
+    "source-layer": "communes",
+    minzoom: DEPS_TILES_MAX,
+    maxzoom: FAR_MAX,
+    filter: areasMapped(areaCountKey(mode)),
+    paint: { "fill-color": areaColour(areaKey(mode), breaks), "fill-opacity": 0 },
+  } as LayerSpecification;
+}
+
 /** The buildings' own opacity (basemapLayer), for communesOpacity. */
 let buildings: ExpressionSpecification | number = 1;
 
@@ -449,6 +473,7 @@ export function communesOpacity(
     ["buildings", "fill-opacity", stage === "gone" ? buildings : 0],
     ["communes-none", "fill-opacity", areaOpacity(false, part * (go() ? 1 : 0.6))],
     ["communes", "fill-opacity", areaOpacity(false, part * areaAlpha())],
+    [FAR_LAYER, "fill-opacity", stage === "whole" ? areaOpacity(false, part * areaAlpha()) : 0],
     ["communes-line", "line-opacity", areaOpacity(false, stage === "gone" ? 0 : 1)],
     [VEIL_LAYER, "fill-opacity", part],
     ["around-line", "line-opacity", stage === "gone" ? 0 : 1],
@@ -907,6 +932,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     // --- city ------------------------------------------------------------------------
     ...areaLayers("departements", breaks.departements, mode),
     ...nearLayers(breaks.communes, mode),
+    farLayer(breaks.communes, mode),
     {
       // The communes' outlines before their colours, the communes' own border's look.
       id: "communes-early",

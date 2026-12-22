@@ -20,11 +20,12 @@ import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
 import { DEBUG, debugEvent, debugInit } from "./debug";
+import { keepAround } from "./fararound";
 import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./filters";
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
-import { watchHover } from "./go/commune/hover";
+import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
@@ -427,6 +428,7 @@ const shell = new Shell(
 );
 watch.install(map, (lost) => shell.lost(lost));
 watchHandover(map, () => watch.lacks("streets"));
+keepAround(map);
 shell.onDismiss = () => void router.close();
 router.onChange((m) => {
   panel.writeAddress();
@@ -1150,14 +1152,17 @@ map.on("movestart", () => debugEvent("movestart"));
 let shown: CameraProps | null = null;
 
 watchHover(map, AREA_LAYERS);
-for (const id of [...AREA_LAYERS, FOCUS_MARKER_RING]) {
-  map.on("mouseenter", id, () => {
-    map.getCanvas().style.cursor = "pointer";
-  });
-  map.on("mouseleave", id, () => {
-    map.getCanvas().style.cursor = "";
-  });
-}
+// The hand where a click opens something: an area as long as its colours are drawn (its layer stays
+// under the streets, unseen, until z15: the hand came there for nothing).
+onHover(() => {
+  map.getCanvas().style.cursor = areaHovered() ? "pointer" : "";
+});
+map.on("mouseenter", FOCUS_MARKER_RING, () => {
+  map.getCanvas().style.cursor = "pointer";
+});
+map.on("mouseleave", FOCUS_MARKER_RING, () => {
+  map.getCanvas().style.cursor = areaHovered() ? "pointer" : "";
+});
 // Back from OpenStreetMap (?osm=, OSM lot 1) or to the password form: the sign-in window at
 // once, « Chargement de votre compte » until the session (and a first sign-in's signup) is
 // known, the map loading or not (go/connexion/land.ts; the parameters are already gone from

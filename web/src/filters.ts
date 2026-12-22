@@ -36,6 +36,7 @@ import {
   DEFAULT_LEVEL,
   DETAIL_MIN,
   detailFilters,
+  FAR_LAYER,
   FIELD_DASH,
   FIELD_LEVELS,
   FOCUS_CAMERA,
@@ -444,6 +445,12 @@ export class FilterPanel {
         known ? areaColour(areaKey(mode), this.breaks(kind)) : noAreaColour(areaKey(mode)),
       );
     }
+    m.setFilter(FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
+    m.setPaintProperty(
+      FAR_LAYER,
+      "fill-color",
+      known ? areaColour(areaKey(mode), this.breaks("communes")) : noAreaColour(areaKey(mode)),
+    );
     this.applyKept();
     // Filmed portions follow every filter, "public only" included: from their filter bits at
     // z12-14, from the exact marks from z15 once cameras.json is in (streetfilter.ts).

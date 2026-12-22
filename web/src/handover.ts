@@ -9,7 +9,14 @@
 // The fade starts at a moment and not at a zoom: no view at rest has half a colour. What the legend
 // and an open commune say (classes or streets) switches as the tint begins.
 import type { Map as MlMap } from "maplibre-gl";
-import { CITY_FADE, communesOpacity, HANDOVER_MS, STAGE_PART, type Stage } from "./layers.ts";
+import {
+  CITY_FADE,
+  communesOpacity,
+  FAR_LAYER,
+  HANDOVER_MS,
+  STAGE_PART,
+  type Stage,
+} from "./layers.ts";
 
 /** Back out: the tint is there from this far before the colours, which then take this long, in ms. */
 const BACK_FROM = CITY_FADE[1] + 0.6;
@@ -35,7 +42,9 @@ export function onHandover(l: () => void): () => void {
 export function paintHandover(map: MlMap, ms = 0, part = STAGE_PART[stage]): void {
   for (const [id, prop, value] of communesOpacity(stage, part)) {
     if (!map.getLayer(id)) continue;
-    map.setPaintProperty(id, `${prop}-transition`, { duration: ms, delay: 0 });
+    // Under the communes, gone before they fade: its colour would show through theirs.
+    const at = id === FAR_LAYER && value === 0 ? 0 : ms;
+    map.setPaintProperty(id, `${prop}-transition`, { duration: at, delay: 0 });
     map.setPaintProperty(id, prop, value);
   }
 }
