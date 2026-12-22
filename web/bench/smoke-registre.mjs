@@ -250,15 +250,19 @@ try {
 
   // --- A9: each site modal open on the map, then the browser's back onto the register ---------
   const OPENERS = {
-    welcome: (page) =>
-      // the welcome's address, as a link (the shell's router opens it in place)
-      page.evaluate(() => {
+    welcome: async (page) => {
+      // the welcome's address, as a link: the page loads again there (the site writes no such link,
+      // its own controls open the welcome in place)
+      await page.evaluate(() => {
         const a = document.createElement("a");
         a.href = "/?accueil";
         document.body.append(a);
         a.click();
         a.remove();
-      }),
+      });
+      await page.waitForURL((u) => u.searchParams.has("accueil"));
+      await page.locator("[data-go='shell.account']").waitFor({ state: "attached" });
+    },
     legal: (page) =>
       // a legal link as the site writes them (legal/index.ts opens it in place)
       page.evaluate(() => {
