@@ -197,15 +197,20 @@ class AreaView extends View<Props, State> {
         void ctx.go({ cam: id });
       };
     const figure = (v: string, words: string, sup = "", rest = "") => ({ v, sup, rest, words });
+    // No camera, no rank: every commune without one shared the place after the last that has
+    // (« 0 caméra », « 1er / 15 » where no commune has any).
+    const none = own?.cameras === 0;
     const rank = (r: number | null | undefined, of: number | null | undefined) =>
-      r && of
-        ? figure(
-            String(r),
-            "",
-            t(r === 1 ? "go.commune.rank_sup_first" : "go.commune.rank_sup"),
-            ` / ${of}`,
-          )
-        : figure(unread(), "");
+      none
+        ? figure(t("go.commune.unranked"), "")
+        : r && of
+          ? figure(
+              String(r),
+              "",
+              t(r === 1 ? "go.commune.rank_sup_first" : "go.commune.rank_sup"),
+              ` / ${of}`,
+            )
+          : figure(unread(), "");
     const per1000 = figure(
       own?.per_1000 === null || own?.per_1000 === undefined ? unread() : dec1(own.per_1000),
       t("go.commune.per_1000"),

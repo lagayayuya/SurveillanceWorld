@@ -5643,6 +5643,7 @@
   "go.accueil.signup": "créer un compte",
   "go.accueil.projet": "kesako ?",
   "go.commune.unread": "non lu",
+  "go.commune.unranked": "non classée",
   "go.commune.loading": "chargement…",
   "go.commune.crumb_map": "carte",
   "go.commune.panel_label": "{name} sur la carte",

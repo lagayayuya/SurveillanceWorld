@@ -46,8 +46,11 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-/** The open area outlined, until the function given back is called. */
+/** The open area outlined, until the function given back is called. The map draws its layers with
+ * its first frame, which a page opened in a hidden tab waits for: a panel sooner than them has its
+ * outline as they come (it was lost for good, 2026-12-22). */
 export function outline(map: MlMap, units: string[], dep: boolean): () => void {
+  const ready = () => AREA_SELECTED_LAYERS.every((id) => map.getLayer(id));
   const draw = (codes: string[]) => {
     for (const id of AREA_SELECTED_LAYERS) {
       const own = codes.length > 0 && id.startsWith("deps") === dep;
@@ -55,8 +58,17 @@ export function outline(map: MlMap, units: string[], dep: boolean): () => void {
       map.setLayoutProperty(id, "visibility", own ? "visible" : "none");
     }
   };
-  draw(units);
-  return () => draw([]);
+  const late = () => {
+    if (!ready()) return;
+    map.off("styledata", late);
+    draw(units);
+  };
+  if (ready()) draw(units);
+  else map.on("styledata", late);
+  return () => {
+    map.off("styledata", late);
+    if (ready()) draw([]);
+  };
 }
 
 /** The smallest communes stop short of the cameras' level. */

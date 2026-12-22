@@ -103,7 +103,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 - The legend while a panel is open: the map's « rues filmées » classes, the area's class in
   words; a département's adds « un clic sur une commune ouvre son panneau ».
 - The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›
-  commune › an arrondissement by its number; Paris once.
+  commune › an arrondissement by its number; Paris once. A commune without a camera has no rank
+  (« non classée »). The outline waits for the map's layers when the panel is there first.
 - With the index, the register's « Combien en manque-t-il ? » and its doors close the
   caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).
 

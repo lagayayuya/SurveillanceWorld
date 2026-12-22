@@ -66,7 +66,7 @@ const AREA = {
   todo: { total: 3, rows: KINDS.map((k, i) => ({ ...row(k, i), task: "complete", points: 100 })) },
 };
 
-async function visit(path, mode) {
+async function visit(path, mode, { lateFrame = 0 } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
@@ -78,6 +78,13 @@ async function visit(path, mode) {
       localStorage.setItem("lacarte.welcome", "1");
     } catch {}
   });
+  // The first frame late, as a page opened in a hidden tab has it.
+  if (lateFrame)
+    await context.addInitScript((ms) => {
+      const real = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) =>
+        performance.now() > ms ? real(cb) : setTimeout(() => real(cb), ms - performance.now());
+    }, lateFrame);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -275,16 +282,21 @@ try {
       ),
     };
   };
-  const still = (page) =>
-    page.waitForFunction(
+  const still = async (page) => {
+    // Settled for 600 ms from now on, whatever it was before.
+    await page.evaluate(() => {
+      window.__since = performance.now();
+    });
+    await page.waitForFunction(
       () => {
         const m = window.__map;
         if (!m || m.isMoving() || !m.areTilesLoaded()) window.__since = performance.now();
-        return performance.now() - (window.__since ?? performance.now()) > 600;
+        return performance.now() - window.__since > 600;
       },
       null,
       { timeout: 30000 },
     );
+  };
   const bounds = await fetch(`${APP}tiles/areas.json`).then((r) => r.json());
   for (const [path, code] of [
     [`?insee=${INSEE}`, INSEE],
@@ -321,6 +333,17 @@ try {
     await context.close();
   }
   {
+    const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair", {
+      lateFrame: 4000,
+    });
+    await page.waitForSelector(hook("area.name"));
+    await page.waitForTimeout(4200);
+    await still(page);
+    const o = await page.evaluate(outlined);
+    check("the map drawn after the panel (a hidden tab): outlined", o.drawn.includes(INSEE));
+    await context.close();
+  }
+  {
     const { context, page } = await visit("?mode=clair#12/48.8977/2.2377", "clair");
     await still(page);
     // Two areas in a row, the first one still asking for the areas' index.
@@ -347,14 +370,39 @@ try {
     await context.close();
   }
 
+  {
+    // A commune without a camera has no rank among its neighbours (« 0 caméra », « 1er / 15 »).
+    const { context, page } = await visit("?mode=clair#12/48.8977/2.2377", "clair");
+    await page.route("**/data/jeu/places/92.json*", async (r) => {
+      const body = await (await r.fetch()).json();
+      const c = body.communes[INSEE];
+      Object.assign(c, { cameras: 0, epci: { ...c.epci, kind: "metropole", rank: 1, of: 15 } });
+      await r.fulfill({ json: body });
+    });
+    await page.goto(`${APP}?insee=${INSEE}&mode=clair`);
+    await page.waitForFunction(
+      () => document.querySelector("[data-go='area.name']")?.textContent === "Courbevoie",
+    );
+    const figures = await page.textContent(hook("area.figures"));
+    check(
+      "no camera, no rank",
+      figures.includes("non classée") && !figures.includes("/ 15"),
+      figures.replace(/\s+/g, " ").trim(),
+    );
+    await context.close();
+  }
+
   // --- a camera's sheet: its breadcrumb, on every screen ------------------------------------------
   {
     const { context, page } = await visit("?mode=clair#17/48.8977/2.2377", "clair");
-    await page.waitForFunction(() => window.__map?.areTilesLoaded?.());
-    const id = await page.evaluate(
+    const held = await page.waitForFunction(
       () =>
+        window.__map?.getSource("detail") &&
         window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" })[0]?.properties.id,
+      null,
+      { timeout: 30000 },
     );
+    const id = await held.jsonValue();
     await page.goto(`${APP}?cam=${id}&mode=clair#17/48.8977/2.2377`);
     await page.waitForSelector(hook("fiche.name"));
     const crumbs = page.locator(hook("shell.crumbs"));
