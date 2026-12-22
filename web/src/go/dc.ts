@@ -11,7 +11,7 @@
 // createTextNode / setAttribute and every inline style goes through the CSSOM (cssText),
 // which a strict CSP allows; no string from a view ever reaches an HTML parser.
 // Each render patches the live DOM node by node: the focused field, its caret, the scroll
-// and the hovered row survive it.
+// and the hovered row survive it, a block that comes or goes before them too (patchKids).
 
 /** A rich value: text with emphasis and links, built as nodes, every string a text node. */
 export type Rich = string | RichItem[];
@@ -61,10 +61,10 @@ type Seg = string | Hole;
 type TAttr = { name: string; segs: Seg[]; whole: Hole | null };
 type TNode =
   | { k: "text"; segs: Seg[] }
-  | { k: "el"; name: string; tag: string; attrs: TAttr[]; kids: TNode[] }
+  | { k: "el"; id: number; name: string; tag: string; attrs: TAttr[]; kids: TNode[] }
   | { k: "for"; list: string[]; as: string; kids: TNode[] }
   | { k: "if"; value: string[]; kids: TNode[] }
-  | { k: "include"; src: string }
+  | { k: "include"; id: number; src: string }
   | { k: "part"; name: string; kids: TNode[] };
 
 /** A parsed template (parse()). */
@@ -161,6 +161,9 @@ function wholeOf(s: string): Hole | null {
   return segs.length === 1 && typeof h !== "string" && !h.rich ? h : null;
 }
 
+/** Each element of a template has its number, no two alike whatever the template. */
+let numbered = 0;
+
 /** Parses a template. The tokenizer reads the mockups' markup: tags closed explicitly
  * (an end tag closes up to its element), void elements, `/>`, comments dropped. */
 export function parse(src: string): Template {
@@ -200,7 +203,14 @@ export function parse(src: string): Template {
       i = end < 0 ? src.length : src.indexOf(">", end) + 1 || src.length;
       re.lastIndex = i;
       if (tag !== "script")
-        top().kids.push({ k: "el", name, tag, attrs: [], kids: [{ k: "text", segs: [body] }] });
+        top().kids.push({
+          k: "el",
+          id: ++numbered,
+          name,
+          tag,
+          attrs: [],
+          kids: [{ k: "text", segs: [body] }],
+        });
       continue;
     }
     const need = (a: string) => {
@@ -217,12 +227,12 @@ export function parse(src: string): Template {
     } else if (tag === "sc-if") node = { k: "if", value: need("value"), kids: [] };
     else if (tag === "dc-part") node = { k: "part", name: raw.get("name") ?? "", kids: [] };
     else if (tag === "dc-include") {
-      top().kids.push({ k: "include", src: raw.get("src") ?? "" });
+      top().kids.push({ k: "include", id: ++numbered, src: raw.get("src") ?? "" });
       continue;
     } else if (tag === "dc-import") continue;
     else {
       const attrs = [...raw].map(([n, v]) => ({ name: n, segs: segsOf(v), whole: wholeOf(v) }));
-      node = { k: "el", name, tag, attrs, kids: [] };
+      node = { k: "el", id: ++numbered, name, tag, attrs, kids: [] };
       if (m[4] || VOID.has(tag)) {
         top().kids.push(node);
         continue;
@@ -245,6 +255,9 @@ export function parseParts(src: string): Parts {
 // --- render: the template and the values into a tree of plain objects -------------------
 
 type VEl = {
+  /** Which of its siblings it is: the template's element, and its turns in the loops around it;
+   * null in a rich value. */
+  key: string | null;
   name: string;
   ns: string;
   attrs: Map<string, string>;
@@ -323,6 +336,7 @@ const PICTO: [string, string][] = [
 ];
 
 const vel = (name: string, attrs: [string, string][], kids: VNode[]): VEl => ({
+  key: null,
   name,
   ns: HTML,
   attrs: new Map(attrs),
@@ -385,7 +399,8 @@ function richInto(v: unknown, out: VNode[], depth: number) {
   }
 }
 
-type Ctx = { parts: Parts; depth: number };
+/** `turn`: the loops and the parts gone through since the parent element, for the keys. */
+type Ctx = { parts: Parts; depth: number; turn: string };
 
 function build(nodes: TNode[], scope: Vals[], c: Ctx, ns: string, out: VNode[]) {
   for (const n of nodes) {
@@ -401,14 +416,28 @@ function build(nodes: TNode[], scope: Vals[], c: Ctx, ns: string, out: VNode[]) 
       const list = lookup(n.list, scope);
       if (Array.isArray(list))
         list.forEach((item, idx) => {
-          build(n.kids, [...scope, { [n.as]: item, [`${n.as}Index`]: idx }], c, ns, out);
+          const turn = `${c.turn}${idx}.`;
+          build(
+            n.kids,
+            [...scope, { [n.as]: item, [`${n.as}Index`]: idx }],
+            { ...c, turn },
+            ns,
+            out,
+          );
         });
     } else if (n.k === "if") {
       if (lookup(n.value, scope)) build(n.kids, scope, c, ns, out);
     } else if (n.k === "include") {
       // A part that includes itself stops instead of filling the stack.
       const p = Object.hasOwn(c.parts, n.src) ? c.parts[n.src] : undefined;
-      if (p && c.depth < 8) build(p.kids, scope, { parts: c.parts, depth: c.depth + 1 }, ns, out);
+      if (p && c.depth < 8)
+        build(
+          p.kids,
+          scope,
+          { parts: c.parts, depth: c.depth + 1, turn: `${c.turn}${n.id}:` },
+          ns,
+          out,
+        );
     } else if (n.k === "el") out.push(element(n, scope, c, ns));
   }
 }
@@ -416,6 +445,7 @@ function build(nodes: TNode[], scope: Vals[], c: Ctx, ns: string, out: VNode[]) 
 function element(n: Extract<TNode, { k: "el" }>, scope: Vals[], c: Ctx, parentNs: string): VEl {
   const ns = n.tag === "svg" ? SVG : n.tag === "math" ? MATHML : parentNs;
   const v: VEl = {
+    key: `${c.turn}${n.id}`,
     name: ns === HTML ? n.tag : n.name,
     ns,
     attrs: new Map(),
@@ -462,7 +492,8 @@ function element(n: Extract<TNode, { k: "el" }>, scope: Vals[], c: Ctx, parentNs
       v.attrs.set(ns === HTML ? lower : a.name, val);
     }
   }
-  if (!VOID.has(n.tag)) build(n.kids, scope, c, n.tag === "foreignobject" ? HTML : ns, v.kids);
+  if (!VOID.has(n.tag))
+    build(n.kids, scope, { ...c, turn: "" }, n.tag === "foreignobject" ? HTML : ns, v.kids);
   return v;
 }
 
@@ -547,17 +578,62 @@ function update(el: Element, v: VEl) {
   setValue(el, v);
 }
 
+/** The key an element was last drawn for (VEl). */
+const keys = new WeakMap<Node, string>();
+
+/** Children always come in the template's order: walking both lists at once, what is drawn no more
+ * goes, what is new is put in its place, and each other element goes on where it is. (By their rank
+ * alone, a line appearing above a form made every field below it again, the one being typed in
+ * too.) An element drawn for something else takes the place of one that leaves there, if alike: a
+ * button that becomes another keeps the focus. */
 function patchKids(doc: Document, parent: Node, vs: VNode[]) {
-  const live = parent.childNodes;
-  vs.forEach((v, i) => {
-    const n = live[i];
-    if (!n) parent.appendChild(create(doc, v));
-    else if (!same(n, v)) parent.replaceChild(create(doc, v), n);
-    else if (typeof v === "string") {
-      if ((n as Text).data !== v) (n as Text).data = v;
-    } else update(n as Element, v);
-  });
-  while (live.length > vs.length) parent.removeChild(live[live.length - 1]);
+  const drawn = new Set<string>();
+  for (const v of vs) if (typeof v !== "string" && v.key !== null) drawn.add(v.key);
+  const leaves = (n: Node) => {
+    const key = keys.get(n);
+    return key === undefined || !drawn.has(key);
+  };
+  const there = new Set<string | undefined>();
+  if (drawn.size)
+    for (let n: Node | null = parent.firstChild; n; n = n.nextSibling) there.add(keys.get(n));
+  let at: Node | null = parent.firstChild;
+  /** The element already drawn for `v`, from here on. */
+  const own = (v: VEl): Node | null => {
+    if (v.key === null || !there.has(v.key)) return null;
+    let n = at;
+    while (n && keys.get(n) !== v.key) n = n.nextSibling;
+    return n && same(n, v) ? n : null;
+  };
+  for (const v of vs) {
+    if (typeof v === "string") {
+      if (at?.nodeType === 3) {
+        if ((at as Text).data !== v) (at as Text).data = v;
+        at = at.nextSibling;
+      } else parent.insertBefore(create(doc, v), at);
+      continue;
+    }
+    let n = own(v);
+    while (n && at && at !== n) {
+      const gone: Node = at;
+      at = at.nextSibling;
+      parent.removeChild(gone);
+    }
+    if (!n && at && leaves(at) && same(at, v)) n = at;
+    if (n) {
+      update(n as Element, v);
+      at = n.nextSibling;
+    } else {
+      n = create(doc, v);
+      parent.insertBefore(n, at);
+    }
+    if (v.key !== null) keys.set(n, v.key);
+    else keys.delete(n);
+  }
+  while (at) {
+    const gone: Node = at;
+    at = at.nextSibling;
+    parent.removeChild(gone);
+  }
 }
 
 // --- events: delegated to the root ------------------------------------------------------
@@ -693,7 +769,13 @@ export function rendre<P extends object, V extends View<P>>(
   const out: VNode[] = [];
   formatting = opts.format ?? null;
   try {
-    build(tpl.kids, [view.renderVals()], { parts: opts.parts ?? {}, depth: 0 }, HTML, out);
+    build(
+      tpl.kids,
+      [view.renderVals()],
+      { parts: opts.parts ?? {}, depth: 0, turn: "" },
+      HTML,
+      out,
+    );
   } finally {
     formatting = null;
   }
@@ -725,7 +807,7 @@ export function mount<P extends object, V extends View<P>>(
     const out: VNode[] = [];
     formatting = opts.format ?? null;
     try {
-      build(tpl.kids, [view.renderVals()], { parts, depth: 0 }, ns, out);
+      build(tpl.kids, [view.renderVals()], { parts, depth: 0, turn: "" }, ns, out);
     } finally {
       formatting = null;
     }

@@ -361,6 +361,67 @@ test("a render keeps the nodes it can: same elements, same text node, its text c
   assert.equal(first(root, "input"), input);
 });
 
+test("a block that comes or goes moves none after it: the field being typed in, the row chosen", async () => {
+  let vals: Vals = { note: "", rows: ["a", "b"], q: "" };
+  const { root, m } = show(
+    '<form>\n<h2>t</h2>\n<sc-if value="{{note}}"><p>{{note}}</p></sc-if>\n<section>1</section>\n' +
+      '<sc-if value="{{note}}"><section>new</section></sc-if>' +
+      '<section><sc-for list="{{rows}}" as="r"><b>{{r}}</b></sc-for><input value="{{q}}"></section></form>',
+    () => vals,
+  );
+  const drawn = () => all(root).filter((e) => ["h2", "section", "b", "input"].includes(e.localName));
+  const before = drawn();
+  const put = async (v: Vals) => {
+    vals = { ...vals, ...v };
+    m.update();
+    await tick();
+  };
+  await put({ note: "Chaque point", q: "r" });
+  assert.equal(
+    html(first(root, "form")),
+    "<form>\n<h2>t</h2>\n<p>Chaque point</p>\n<section>1</section>\n<section>new</section>" +
+      '<section><b>a</b><b>b</b><input value="r"></input></section></form>',
+  );
+  assert.deepEqual(
+    drawn().filter((e) => before.includes(e)),
+    before,
+    "every element of the first render is still there, the same one",
+  );
+  await put({ note: "", rows: ["a", "b", "c"] });
+  assert.deepEqual(
+    drawn().filter((e) => before.includes(e)),
+    before,
+  );
+  assert.equal(
+    html(first(root, "form")),
+    "<form>\n<h2>t</h2>\n\n<section>1</section>\n" +
+      '<section><b>a</b><b>b</b><b>c</b><input value="r"></input></section></form>',
+  );
+  await put({ rows: [] });
+  assert.equal(first(root, "input"), before.find((e) => e.localName === "input"));
+});
+
+test("two blocks that take turns share their element (a button that becomes another keeps the focus); the same part twice stays two", async () => {
+  let on = false;
+  const { root, m } = show(
+    '<p><sc-if value="{{off}}"><button class="a">suivre</button></sc-if><sc-if value="{{on}}"><button class="b">suivi</button></sc-if></p>' +
+      '<div><sc-if value="{{on}}"><dc-include src="x"></dc-include></sc-if><dc-include src="x"></dc-include></div>',
+    () => ({ on, off: !on }),
+    { parts: parseParts('<dc-part name="x"><i>x</i></dc-part>') },
+  );
+  const button = first(root, "button");
+  const last = first(root, "i");
+  on = true;
+  m.update();
+  await tick();
+  assert.equal(first(root, "button"), button);
+  assert.equal(button.getAttribute("class"), "b");
+  assert.equal(html(first(root, "p")), '<p><button class="b">suivi</button></p>');
+  const both = all(root).filter((e) => e.localName === "i");
+  assert.equal(both.length, 2);
+  assert.equal(both[1], last);
+});
+
 test("a field the reader is typing in keeps its value until it loses the focus", async () => {
   const { doc, root, v } = counter();
   const input = first(root, "input");

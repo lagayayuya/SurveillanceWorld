@@ -25,6 +25,19 @@ export class FNode {
   get lastChild() {
     return this.childNodes[this.childNodes.length - 1] ?? null;
   }
+  get nextSibling(): FNode | null {
+    const kids = this.parentNode?.childNodes;
+    return kids?.[kids.indexOf(this) + 1] ?? null;
+  }
+  insertBefore(n: FNode, before: FNode | null) {
+    if (!before) return this.appendChild(n);
+    n.parentNode?.removeChild(n);
+    const i = this.childNodes.indexOf(before);
+    if (i < 0) throw new Error("insertBefore: not a child");
+    this.childNodes.splice(i, 0, n);
+    n.parentNode = this as unknown as FElement;
+    return n;
+  }
   appendChild(n: FNode) {
     n.parentNode?.removeChild(n);
     n.parentNode = this as unknown as FElement;
