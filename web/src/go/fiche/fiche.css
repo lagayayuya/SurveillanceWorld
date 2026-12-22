@@ -158,7 +158,7 @@
   grid-template-columns: minmax(0, 1.7fr) minmax(min-content, 1fr) minmax(min-content, 0.8fr);
   min-height: 92px;
 }
-:where(.go) .go-fiche .g3.fx3 > div:nth-child(2) b {
+:where(.go) .go-fiche .g3.fx3 > div + div b {
   overflow-wrap: normal;
 }
 /* A computer's panel: the day on one line, as drawn; the address has what is left. */
@@ -184,9 +184,19 @@
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
-:where(.go) .go-fiche .g3.fx3 > div:first-child b.lg9 {
+:where(.go) .go-fiche .g3.fx3 > div > b.lg9 {
   font-size: 15px;
   line-height: 1.2;
+}
+/* A pseudonym longer than any column. */
+:where(.go) .go-fiche .g3.fx3 > div > b.lw9 {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 439px) {
+  :where(.go) .go-fiche .g3.fx3 > div > b.md9 {
+    font-size: 15px;
+    line-height: 1.2;
+  }
 }
 :where(.go) .go-fiche .gl2 {
   list-style: none;

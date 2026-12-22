@@ -40,9 +40,11 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   (the newest dated history entry, else the OSM edit's month; one line on a computer's panel),
   origine (OSM, else the adder's pseudonym when signed, else « anonyme »).
 - **Narrow panels** (a tablet upright, a phone): the phone's columns by the panel's own width
-  (container queries), no word cut; under 340 px the lines leave their icons out. A phone lying
+  (container queries), no word cut, « anonyme » and a pseudonym smaller there; under 340 px the lines leave their icons out. A phone lying
   down: the camera and its corners whole in the strip of map (`main.ts fitField`), the gauge and its
-  count over the foot. A page pinched larger keeps its sheet as it was (`layout.ts visibleHeight`).
+  count over the foot. A page pinched larger keeps its sheet as it was (`layout.ts visibleHeight`). The phone turned: the
+  sheet is at its new height at once (`bottomsheet.ts`). A tap on the camera already open adds no step to
+  the history (`router.ts go`): ✕ and Escape close it.
 - **Six lines**, in `rules/game.yaml infos` order: an icon (green when surveyed or offered),
   the label, the value (« supposée » after an assumed value, « non relevée » when empty,
   « offerte » when the shape never asks it, « sans rue proche » for a position with no named

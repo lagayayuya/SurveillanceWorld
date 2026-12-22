@@ -826,6 +826,7 @@ try {
     const long = answer();
     long.lines.owner.name = "Cité administrative des Essais";
     long.history[0].day = "2026-12-22";
+    long.osm = false;
     const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
       size: { width, height },
       camera: long,

@@ -192,6 +192,10 @@ const whyRefused = (code: string): string =>
 const SAME_M = 0.5;
 /** An address longer than this is written smaller (G-Fiche's fixed row, two lines). */
 const LONG_ADDRESS = 34;
+/** An origin (« anonyme », a pseudonym of 32 letters at most) by its letters: whole and smaller in a
+ * narrow panel, whole and smaller everywhere, then cut where it must be. */
+const originClass = (n: number): string =>
+  n > 12 ? "lg9 lw9" : n > 10 ? "lg9" : n > 6 ? "md9" : "";
 
 class FicheView extends View<Props, State> {
   ids = { tab1: `fiche-tab1-${++seq}`, tab2: `fiche-tab2-${seq}`, body: `fiche-body-${seq}` };
@@ -557,6 +561,11 @@ class FicheView extends View<Props, State> {
     const unread = t(s.answer || s.failed ? "go.fiche.unread" : "go.fiche.reading");
     const history = s.answer?.history ?? [];
     const origin = s.answer ? originOf(s.answer) : null;
+    const from = !origin
+      ? unread
+      : origin.osm
+        ? t("go.fiche.origin_osm")
+        : (origin.by ?? t("go.fiche.origin_anonymous"));
     const modified = s.answer ? modifiedOn(s.answer.history) : null;
     const town = s.answer?.commune?.name ? shortPlace(s.answer.commune.name) : null;
     const address =
@@ -625,11 +634,8 @@ class FicheView extends View<Props, State> {
         address,
         addressCls: address.length > LONG_ADDRESS ? "lg9" : "",
         modified: modified ? dayText(modified) : unread,
-        origin: !origin
-          ? unread
-          : origin.osm
-            ? t("go.fiche.origin_osm")
-            : (origin.by ?? t("go.fiche.origin_anonymous")),
+        origin: from,
+        originCls: originClass(from.length),
       },
       rows,
       noGap: !SITE_INDEX || editing,
