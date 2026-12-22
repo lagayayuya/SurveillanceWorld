@@ -9,7 +9,8 @@ import type { FilterView, Skin } from "../../filters.ts";
 import { t } from "../../i18n.ts";
 import { AREA_FADE, CITY_FADE } from "../../layers.ts";
 import { palette } from "../../theme.ts";
-import { classLabels } from "../commune/model.ts";
+import { hovered, onHover } from "../commune/hover.ts";
+import { areaNote, classLabels } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
@@ -36,6 +37,8 @@ class LegendView extends View<Props, State> {
       areas: !streets,
       streets,
       hint: this.state.deps ? t("go.legende.hint_dep") : "",
+      hintCls: hovered() ? "off" : "",
+      over: areaNote(hovered(), this.props.breaks, t),
       classes: classLabels(this.props.breaks, t),
       levels: streetLevels(),
       t: {
@@ -58,7 +61,9 @@ export class MapLegend implements Skin {
     private body: () => HTMLElement,
     private show: (title: string) => void,
     private breaks: readonly number[],
-  ) {}
+  ) {
+    onHover(() => this.drawn?.m.update());
+  }
 
   render(v: FilterView): void {
     this.streets = v.zoom >= CITY_FADE[1];

@@ -19,6 +19,17 @@
   font-size: 13px;
   color: var(--text-caption);
 }
+/* The area under the mouse takes the line's place, the box's height kept. */
+:where(.go) .go-area-legend .nt {
+  display: grid;
+  min-height: 20px;
+}
+:where(.go) .go-area-legend .nt > span {
+  grid-area: 1 / 1;
+}
+:where(.go) .go-area-legend .nt > .off {
+  visibility: hidden;
+}
 :where(.go) :is(.go-area-legend, .attr) details.i {
   display: inline-block;
   position: relative;

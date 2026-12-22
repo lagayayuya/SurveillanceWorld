@@ -1,0 +1,37 @@
+// The commune or the département under the mouse, below the streets' level: outlined on the map
+// (layers.ts hoverLayers) and named in the legend with its class, before a click opens it. Nothing
+// on a screen without a mouse: the first tap opens.
+import type { Map as MlMap } from "maplibre-gl";
+import { AREA_HOVER_LAYERS, CITY_FADE } from "../../layers.ts";
+import type { AreaTile } from "./model.ts";
+
+let at: AreaTile | null = null;
+const listeners = new Set<() => void>();
+
+/** The area under the mouse, its tile's properties; null when none. */
+export const hovered = (): AreaTile | null => at;
+
+/** Told at each change of area, until the function given back is called. */
+export function onHover(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function watchHover(map: MlMap, layers: string[]): void {
+  if (!window.matchMedia("(hover: hover)").matches) return;
+  const set = (next: AreaTile | null) => {
+    if ((next?.c ?? null) === (at?.c ?? null)) return;
+    at = next;
+    for (const id of AREA_HOVER_LAYERS)
+      if (map.getLayer(id)) map.setFilter(id, ["==", ["get", "c"], next ? String(next.c) : ""]);
+    for (const l of listeners) l();
+  };
+  map.on("mousemove", (e) => {
+    if (map.isMoving() || map.getZoom() >= CITY_FADE[1]) return set(null);
+    const drawn = layers.filter((id) => map.getLayer(id));
+    const f = map.queryRenderedFeatures(e.point, { layers: drawn })[0];
+    set(f ? (f.properties as AreaTile) : null);
+  });
+  map.on("mouseout", () => set(null));
+  map.on("movestart", () => set(null));
+}

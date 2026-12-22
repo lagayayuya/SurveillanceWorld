@@ -90,6 +90,7 @@
 :where(.go) .go-area .g3.fx3 > div:first-child b {
   font-size: 26px;
   line-height: 1.1;
+  white-space: nowrap;
 }
 :where(.go) .go-area .gtab {
   display: flex;

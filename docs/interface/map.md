@@ -11,6 +11,7 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 
 | Zoom | Drawn |
 |---|---|
+| any, a département open | its neighbours, both levels, under a veil of ground (`communes-outside`, `deps-outside`); below z8 its communes already, from their z8 tiles (`near`, source `admin-near`, whose tiles are said to be four times smaller: MapLibre then asks for them from z6), since a phone shows most départements at z6.5 to 7.5 |
 | up to 7.5 | the départements, coloured by Y (the high end of « between X % and Y % » of the streets within reach of a camera), in fixed classes (rules/admin.yaml), hatched where there is no camera |
 | 7.5 – 7.75 | the communes' outlines fade in (`admin7.pmtiles`) |
 | 8 – 8.5 | the départements fade into the communes (or municipal arrondissements), same classes |
@@ -40,7 +41,9 @@ level « qui filme ? » switches between the two precomputed sets and the counts
   draws its own): « rues filmées », the six fixed classes of the communes' and départements'
   colours; from the streets' zoom, the streets' colours by what a camera can do there
   (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a commune, a
-  département) empties it; this one draws again once that screen is gone.
+  département) empties it; this one draws again once that screen is gone. Its last line names the
+  commune or the département under the mouse with its class (« Bron · entre 15 et 30 % »), which
+  the map outlines (`go/commune/hover.ts`, a mouse only); the box keeps its height.
 
 ### 1.5 Focus and the zoom-out marker
 

@@ -383,6 +383,7 @@ export class FilterPanel {
     const ck = areaCountKey(mode);
     const areas: [string, AreaKind][] = [
       ["communes", "communes"],
+      ["near", "communes"],
       ["deps", "departements"],
     ];
     for (const [id, kind] of areas) {

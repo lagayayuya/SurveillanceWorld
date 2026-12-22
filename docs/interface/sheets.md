@@ -77,7 +77,10 @@ Chromium wide; the API mocked; axe-core).
 Boards G-Commune, C-Histo, G-Departement (wide, rolled, phone; dark and light). One view,
 `go/commune/commune.ts` on the routes `commune` (`?insee=`) and `departement` (`?dep=`), both
 with `onglet=historique`, in the shell's panel (the sheet on a phone); a tap on an area of the
-map opens its route (main.ts `openArea`), the view outlines and frames it (`mapside.ts`) and
+map opens its route (main.ts `openArea`), the view outlines it (`mapside.ts`), frames it (`framing.ts`: whole, in the middle of the free
+part, as close as its size allows, a tall one up to 3.5 % aside and down to three quarters of the
+height so that its south comes out from behind the legend; once, a wheel still turning held off;
+again when the window changes size until somebody moves the map) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
 - The head: the gauge (ten arcs, the share of the area's lines surveyed in the places file),
@@ -130,6 +133,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Département legend « caméras relevées pour 1 000 habitants » with its own classes | the map's « rues filmées » classes, its hint kept | the map colours areas by streets filmed (tiles' `hi`); per-1 000 classes are in no tile |
 | One count for the header, the tab and the figures | the header, the tab, the lists and « pour 1 000 hab. » the API's live count; the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
 | « non lu » for any missing figure (the rules, 7) | « … », « inconnu », or one sentence and « réessayer » | read by whom, and is it coming? The same two words said a wait, a failure and a figure that does not exist |
+| G-Departement draws the département alone on the page's ground | its neighbours stay, under a veil of ground | they lead to their own panels, and the ground alone would hide where it is |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |

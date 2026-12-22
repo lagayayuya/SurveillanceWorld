@@ -23,6 +23,7 @@ import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./fil
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
+import { watchHover } from "./go/commune/hover";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
@@ -596,23 +597,23 @@ map.on("idle", () => {
 const freePadding = (): Required<PaddingOptions> => {
   // Under the shell's top bar.
   const top = shell.barBottom() + 12;
-  // On a phone: the attribution rides at the bottom: nothing framed goes under it.
-  const underAttribution = shell.part("shell.attribution").offsetHeight + 10;
+  // On a phone the credit rides on the sheet, or at the bottom: nothing framed goes under it.
+  const creditH = shell.part("shell.attribution").offsetHeight;
   // The old sheet (#sheet: the account's screens) or the shell's panel (the camera's sheet, an
   // area's), whichever covers more.
   const covers = shell.panelCovers();
   return isPhone()
     ? {
         top,
-        bottom: Math.max(sheetPanel.covered, covers.bottom) + underAttribution + 16,
+        bottom: Math.max(sheetPanel.covered, covers.bottom) + creditH + 12,
         left: 16,
         right: 16,
       }
     : {
         top,
         bottom: 40,
-        left: 20,
-        right: Math.max(sheet.getBoundingClientRect().width, covers.right) + 40,
+        left: 30,
+        right: Math.max(sheet.getBoundingClientRect().width, covers.right) + 30,
       };
 };
 // The level's label goes where it is seen whole (focus.reachLabelPoints): in the part
@@ -924,7 +925,7 @@ const TAP_CLICK_DEDUP_MS = 800;
 const TAP_SELECT_DELAY_MS = 60;
 let lastTapAt = -Infinity;
 // Communes and départements answer a tap below the street level.
-const AREA_LAYERS = ["communes", "communes-none", "deps", "deps-none"];
+const AREA_LAYERS = ["communes", "communes-none", "near", "near-none", "deps", "deps-none"];
 const selectAt = (point: { x: number; y: number }, how: string) => {
   // Beside the register's panel (its 3D view, registre/vues/carte.ts) a click on the map is the
   // view's: a zone chosen, the map centred on the point, another commune's view, an arrondissement
@@ -1077,6 +1078,7 @@ map.on("click", (e: MapLayerMouseEvent) => {
 map.on("movestart", () => debugEvent("movestart"));
 let shown: CameraProps | null = null;
 
+watchHover(map, AREA_LAYERS);
 for (const id of [...AREA_LAYERS, FOCUS_MARKER_RING]) {
   map.on("mouseenter", id, () => {
     map.getCanvas().style.cursor = "pointer";

@@ -713,6 +713,9 @@ export type GoWiring = {
   };
 };
 
+/** The « 0 » hatching of layers.ts « near-none ». */
+const HATCH_NEAR = "hatch-near";
+
 /** Every image of the go map, added or drawn again in the mode's colours (main.ts restyle):
  * the stickers at the boards' sizes (44 px; the selected camera's 54 px in its frame), the
  * fields' patterns, the « 0 » hatching, and punk's marks in go's inks. */
@@ -771,4 +774,6 @@ export function addGoImages(map: MlMap, w: GoWiring): void {
     image(n.fields[lv - 1], goFieldPattern(FIELD_RATIO, g, lv), FIELD_RATIO);
   image(n.fieldDim, goDimFieldPattern(FIELD_RATIO, g), FIELD_RATIO);
   image(n.hatchNone, goHatch(FIELD_RATIO, g), FIELD_RATIO);
+  // The same for « admin-near », which draws its patterns larger (layers.ts NEAR_SCALE).
+  image(HATCH_NEAR, goHatch(FIELD_RATIO, g), FIELD_RATIO * 4);
 }

@@ -91,6 +91,14 @@ export function sources(base: string): Record<string, SourceSpecification> {
       maxzoom: DEPS_TILES_MAX,
       attribution: t("attribution.ign"),
     } as SourceSpecification,
+    // Its z8 tiles again, drawn from z6: the communes of an open département seen whole on a phone
+    // (go/commune/mapside.ts sets their size, MapLibre taking no other than 512 px here).
+    "admin-near": {
+      ...src("admin"),
+      minzoom: DEPS_TILES_MAX,
+      maxzoom: DEPS_TILES_MAX,
+      attribution: t("attribution.ign"),
+    } as SourceSpecification,
     admin7: src("admin7"),
     streets: src("streets"),
     detail: src("detail"),
@@ -487,6 +495,89 @@ export const AREA_SELECTED_LAYERS = [
   "deps-selected",
 ];
 
+// --- an open département (go/commune/mapside.ts) -----------------------------------------------
+/** How many times smaller « admin-near »'s tiles are said to be: MapLibre then asks for the z8
+ * ones two levels sooner, and draws patterns as many times too large (lines too, their soft edge
+ * with them: the borders are admin7's). */
+export const NEAR_SCALE = 4;
+/** The communes below their zoom, over the départements' flat colours, on « admin-near ». */
+export const NEAR_LAYERS = ["near-none", "near", "near-line"];
+/** Its neighbours under a veil of ground, both levels. */
+export const VEIL_LAYERS = ["deps-outside", "communes-outside"];
+const VEIL = 0.62;
+
+function openLayers(breaks: number[], mode: Mode): LayerSpecification[] {
+  const near = {
+    source: "admin-near",
+    "source-layer": "communes",
+    minzoom: 6,
+    // Under the communes' own from their zoom; MapLibre reads this limit two levels sooner too.
+    maxzoom: AREA_FADE[1] + 2,
+    layout: { visibility: "none" },
+  };
+  const only = ["step", ["zoom"], 1, AREA_FADE[1], 0];
+  const veil = (id: string) => ({
+    id,
+    type: "fill",
+    source: "admin",
+    "source-layer": id === "deps-outside" ? "departements" : "communes",
+    ...(id === "deps-outside"
+      ? { maxzoom: AREA_FADE[1] }
+      : { minzoom: AREA_FADE[0], maxzoom: CITY_FADE[1] }),
+    layout: { visibility: "none" },
+    filter: ["==", ["get", "c"], ""],
+    paint: {
+      "fill-color": palette().areaSelectedEdge,
+      "fill-opacity": areaOpacity(id === "deps-outside", VEIL),
+      "fill-antialias": false,
+    },
+  });
+  return [
+    {
+      ...near,
+      id: "near-none",
+      type: "fill",
+      filter: areasEmpty(areaCountKey(mode)),
+      paint: { "fill-pattern": "hatch-near", "fill-opacity": only },
+    },
+    {
+      ...near,
+      id: "near",
+      type: "fill",
+      filter: areasMapped(areaCountKey(mode)),
+      paint: { "fill-color": areaColour(areaKey(mode), breaks), "fill-opacity": only },
+    },
+    {
+      id: "near-line",
+      type: "line",
+      source: "admin7",
+      "source-layer": "communes",
+      minzoom: 7,
+      maxzoom: AREA_FADE[1],
+      layout: { visibility: "none" },
+      paint: { "line-color": palette().areaBorder, "line-width": AREA_BORDER },
+    },
+    ...VEIL_LAYERS.map(veil),
+  ] as LayerSpecification[];
+}
+
+/** The area under the mouse (go/commune/hover.ts): a thin line of the open area's colour. */
+export const AREA_HOVER_LAYERS = ["deps-hover", "communes-hover"];
+function hoverLayers(): LayerSpecification[] {
+  return AREA_HOVER_LAYERS.map((id) => ({
+    id,
+    type: "line",
+    source: "admin",
+    "source-layer": id === "deps-hover" ? "departements" : "communes",
+    ...(id === "deps-hover"
+      ? { maxzoom: AREA_FADE[0] }
+      : { minzoom: AREA_FADE[0], maxzoom: CITY_FADE[1] }),
+    filter: ["==", ["get", "c"], ""],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: { "line-color": palette().areaSelected, "line-width": 2 },
+  })) as LayerSpecification[];
+}
+
 /** The open area's outline, over both levels' colours and the streets, at every zoom: it holds
  * none of the colours' limits, or it leaves with them just where a small area is framed, and lay
  * under the communes' opaque fill for a département (2026-12-22). A commune from its own tiles, a
@@ -787,10 +878,12 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
       maxzoom: COUNT_MAX,
       paint: { "fill-opacity": 0 },
     },
+    ...openLayers(breaks.communes, mode),
     // --- streets -----------------------------------------------------------------------
     ...punkFields(mode),
     ...streetLayers(mode),
     ...focusStreets(mode),
+    ...hoverLayers(),
     ...selectedLayers(),
     // --- focus: the clicked camera's reach written on its outlines ---------------------
     {

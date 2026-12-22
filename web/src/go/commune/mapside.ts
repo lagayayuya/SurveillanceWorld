@@ -1,10 +1,16 @@
-// What the commune's and the département's panels do to the map: the area outlined, framed in
-// the part the panels leave free, its tile's properties read (folded over a city's
+// What the commune's and the département's panels do to the map (its framing: framing.ts): the area
+// outlined, its tile's properties read (folded over a city's
 // arrondissements), and the last changes' cameras marked while the history tab is open (C-Histo:
 // a filled dot for an added camera, a ring for a changed one). The map's layers are layers.ts's;
 // the marks are a source and a layer of their own, removed with the panel.
-import type { GeoJSONSource, Map as MlMap, PaddingOptions } from "maplibre-gl";
-import { AREA_SELECTED_LAYERS, DETAIL_MIN } from "../../layers.ts";
+import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
+import {
+  AREA_SELECTED_LAYERS,
+  DETAIL_MIN,
+  NEAR_LAYERS,
+  NEAR_SCALE,
+  VEIL_LAYERS,
+} from "../../layers.ts";
 import { onTheme } from "../../theme.ts";
 import { type AreaIndex, type AreaTile, foldTiles } from "./model.ts";
 
@@ -46,7 +52,8 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-/** The open area outlined, until the function given back is called. The map draws its layers with
+/** The open area outlined, a département's communes drawn at every zoom and its neighbours veiled (a
+ * commune's stay whole: the boards), until the function given back is called. The map draws its layers with
  * its first frame, which a page opened in a hidden tab waits for: a panel sooner than them has its
  * outline as they come (it was lost for good, 2026-12-22). */
 export function outline(map: MlMap, units: string[], dep: boolean): () => void {
@@ -58,47 +65,36 @@ export function outline(map: MlMap, units: string[], dep: boolean): () => void {
       map.setLayoutProperty(id, "visibility", own ? "visible" : "none");
     }
   };
+  // « admin-near »'s tiles asked for sooner than their size says (layers.ts NEAR_SCALE): the source
+  // reads its size at each frame, and has it again from its archive once.
+  const near = () => {
+    const source = map.getSource("admin-near") as { tileSize?: number } | undefined;
+    if (source) source.tileSize = 512 / NEAR_SCALE;
+  };
+  const around = (code: string | null) => {
+    for (const id of [...NEAR_LAYERS, ...VEIL_LAYERS])
+      map.setLayoutProperty(id, "visibility", code ? "visible" : "none");
+    if (!code) return;
+    near();
+    map.setFilter(VEIL_LAYERS[0], ["!=", ["get", "c"], code]);
+    map.setFilter(VEIL_LAYERS[1], ["!=", ["get", "d"], code]);
+  };
   const late = () => {
     if (!ready()) return;
     map.off("styledata", late);
     draw(units);
+    if (dep) around(units[0]);
   };
-  if (ready()) draw(units);
+  if (dep) map.on("sourcedata", near);
+  if (ready()) late();
   else map.on("styledata", late);
   return () => {
     map.off("styledata", late);
-    if (ready()) draw([]);
+    map.off("sourcedata", near);
+    if (!ready()) return;
+    draw([]);
+    around(null);
   };
-}
-
-/** The smallest communes stop short of the cameras' level. */
-const FRAME_MAX = DETAIL_MIN - 0.5;
-/** A little air around, in zoom levels (7 % of the area's size), for its outline's width. */
-const FRAME_AIR = 0.1;
-
-/** The area whole in the free part of the map, in its middle, as close as its size allows. */
-export function frame(
-  map: MlMap,
-  bounds: [number, number, number, number],
-  padding: Required<PaddingOptions>,
-): void {
-  const fits = map.cameraForBounds(bounds, { padding })?.zoom ?? 0;
-  const zoom = Math.min(fits - FRAME_AIR, FRAME_MAX);
-  // The middle set by an offset at that very zoom: cameraForBounds' own centre holds the
-  // padding's offset at the zoom before a limit, and a capped area stood off by the panel's
-  // width (2026-12-22; main.ts knows the same trap).
-  const [w, s, e, n] = bounds;
-  const to = {
-    center: [(w + e) / 2, (s + n) / 2] as [number, number],
-    zoom,
-    offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2] as [
-      number,
-      number,
-    ],
-  };
-  // Under reduced motion MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) map.easeTo(to);
-  else map.flyTo(to);
 }
 
 /** The area's tile properties as the map holds them (null until its tiles are in). */

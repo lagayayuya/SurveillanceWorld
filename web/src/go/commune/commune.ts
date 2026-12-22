@@ -19,6 +19,8 @@ import type { Ctx, Mounted } from "../views.ts";
 import { fillRegistre } from "./registre.ts";
 import "./commune.css";
 import template from "./commune.html?raw";
+import { framing } from "./framing.ts";
+import { hovered, onHover } from "./hover.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   type AreaIndex,
@@ -26,7 +28,6 @@ import {
   areaIndex,
   boundsOf,
   clearMarks,
-  frame,
   outline,
   showMarks,
   tileOf,
@@ -37,6 +38,7 @@ import {
   ARC,
   type AreaTile,
   areaClass,
+  areaNote,
   areaRows,
   BLASON_OUTER,
   BLASON_SHIELD,
@@ -703,6 +705,7 @@ class LegendView extends View<LegendProps, { n: number }> {
     const breaks = ctx.meta.area_classes ?? [];
     const tile = v.state.tile;
     const k = tile ? areaClass(tile, breaks) : -1;
+    const over = v.streets ? null : areaNote(hovered(), breaks, t);
     return {
       history,
       areas: !history,
@@ -710,10 +713,12 @@ class LegendView extends View<LegendProps, { n: number }> {
       communes: !v.streets,
       levels: streetLevels(),
       classes: classLabels(breaks, t),
-      chosen: tile !== null && !v.props.dep,
+      chosen: !v.props.dep,
+      ownCls: over ? "off" : "",
+      over,
       depHint: v.props.dep && !v.streets,
       name: v.name(),
-      range: k >= 0 ? classRange(k, breaks, t) : "",
+      range: k >= 0 ? classRange(k, breaks, t) : blank(!v.state.tileLate),
       t: {
         added: t("go.commune.legend.added"),
         changed: t("go.commune.legend.changed"),
@@ -813,6 +818,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     clearMarks(ctx.map);
     ctx.legend(null).replaceChildren();
   });
+  offs.push(onHover(() => legends.get(view)?.m.update()));
   offs.push(ctx.onEstimate(() => view.setState({ est: ctx.estimate() })));
 
   // The panel's frame: its name, its breadcrumb.
@@ -844,7 +850,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     const units = unitsOf(idx, code);
     framed = boundsOf(idx, code);
     offs.push(outline(ctx.map, units, dep));
-    if (framed) frame(ctx.map, framed, ctx.freePadding());
+    if (framed) offs.push(framing(ctx.map, framed, ctx.freePadding));
     const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
     offs.push(() => window.clearTimeout(late));
     offs.push(

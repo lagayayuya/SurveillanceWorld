@@ -1,0 +1,46 @@
+// How an open area steps aside from the legend and the buttons (go/commune/aside.ts), on the
+// numbers of a 1440 × 900 window with its panel open and of a 390 × 844 phone.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { aside, type Box } from "../src/go/commune/aside.ts";
+
+const FREE: Box = { left: 0, top: 40, right: 940, bottom: 873 };
+const LEGEND: Box = { left: 24, top: 750, right: 494, bottom: 861 };
+const BUTTONS: Box = { left: 722, top: 770, right: 916, bottom: 861 };
+const placed = (w: number, h: number, free: Box, obstacles: Box[]) => {
+  const { scale, dx, dy } = aside(w, h, free, obstacles);
+  const [cx, cy] = [(free.left + free.right) / 2 + dx, (free.top + free.bottom) / 2 + dy];
+  return {
+    left: cx - (w * scale) / 2,
+    right: cx + (w * scale) / 2,
+    top: cy - (h * scale) / 2,
+    bottom: cy + (h * scale) / 2,
+    off: Math.max(Math.abs(dx) / (free.right - free.left), Math.abs(dy) / (free.bottom - free.top)),
+    fill: Math.max((w * scale) / (free.right - free.left), (h * scale) / (free.bottom - free.top)),
+  };
+};
+
+test("nothing in the way: neither moved nor made smaller", () => {
+  assert.deepEqual(aside(440, 766, FREE, []), { scale: 1, dx: 0, dy: 0 });
+  // Wide and low: the legend is under it.
+  assert.deepEqual(aside(860, 500, FREE, [LEGEND, BUTTONS]), { scale: 1, dx: 0, dy: 0 });
+});
+
+test("a tall area's south comes out from behind the legend, still in the middle and close", () => {
+  const p = placed(440, 766, FREE, [LEGEND, BUTTONS]);
+  assert.ok(p.bottom <= LEGEND.top, `its south at ${p.bottom}, the legend at ${LEGEND.top}`);
+  assert.ok(p.off <= 0.04 && p.fill >= 0.75 && p.top >= FREE.top, JSON.stringify(p));
+});
+
+test("no room to clear it: never smaller than three quarters, never off the middle", () => {
+  for (const [w, h] of [
+    [880, 766],
+    [230, 300],
+    [300, 320],
+  ]) {
+    const phone: Box = { left: 0, top: 48, right: 390, bottom: 395 };
+    const free = w > 390 ? FREE : phone;
+    const p = placed(w, h, free, [{ left: 252, top: 339, right: 378, bottom: 383 }, LEGEND]);
+    assert.ok(p.off <= 0.04 && p.fill >= 0.75, JSON.stringify(p));
+  }
+});

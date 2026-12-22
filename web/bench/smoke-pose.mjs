@@ -69,12 +69,12 @@ const AREA = {
   todo: { total: 3, rows: KINDS.map((k, i) => ({ ...row(k, i), task: "complete", points: 100 })) },
 };
 
-async function visit(path, mode, { lateFrame = 0 } = {}) {
+async function visit(path, mode, { lateFrame = 0, motion = false } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
     colorScheme: mode === "sombre" ? "dark" : "light",
-    reducedMotion: "reduce",
+    reducedMotion: motion ? "no-preference" : "reduce",
   });
   await context.addInitScript(() => {
     try {
@@ -337,9 +337,17 @@ try {
     if (panel.width < 200) return { dx: null, dy: null, fills: 0, panel: "closed" };
     const m = window.__map;
     const [a, b] = [m.project([box[0], box[3]]), m.project([box[2], box[1]])];
+    const legend = document.querySelector("[data-go='shell.legend']:not([data-fold])");
+    const top = legend?.getBoundingClientRect().top ?? innerHeight;
     return {
       dx: Math.round((a.x + b.x - free.l - free.r) / 2),
       dy: Math.round((a.y + b.y - free.t - free.b) / 2),
+      off: Math.max(
+        Math.abs(a.x + b.x - free.l - free.r) / 2 / (free.r - free.l),
+        Math.abs(a.y + b.y - free.t - free.b) / 2 / (free.b - free.t),
+      ),
+      // How much of its height the legend hides (a wide screen; folded into a button elsewhere).
+      hidden: Math.max(0, b.y - top) / (b.y - a.y),
       fills: Math.max((b.x - a.x) / (free.r - free.l), (b.y - a.y) / (free.b - free.t)),
     };
   };
@@ -382,8 +390,9 @@ try {
     await still(page);
     const p = await page.evaluate(place, bounds[code][2]);
     check(
-      `${path}: whole, in the middle of the free part, as close as its size allows`,
-      Math.abs(p.dx) <= 14 && Math.abs(p.dy) <= 14 && p.fills >= 0.75 && p.fills <= 1,
+      // 4 % off the middle at most: what a tall area moves by to come out from behind the legend.
+      `${path}: whole, in the middle of the free part, as close as its size allows, its south out from behind the legend`,
+      p.off <= 0.04 && p.fills >= 0.75 && p.fills <= 1 && p.hidden <= 0.04,
       JSON.stringify(p),
     );
     const seen = [];
@@ -404,6 +413,140 @@ try {
           o.over && (code === DEP ? z > 11 || o.drawn.includes(code) : o.drawn.includes(code)),
       ),
       seen.map(([z, o]) => `z${z} ${o.over ? "over" : "under"} ${o.drawn.length}`).join("; "),
+    );
+    await context.close();
+  }
+  {
+    // An open département told apart from its neighbours, its communes drawn below their own zoom
+    // (a phone frames most of them there).
+    const { context, page } = await visit(`?dep=${DEP}&mode=clair`, "clair");
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    const read = (zoom, layers) =>
+      page.evaluate(
+        async ([z, ids]) => {
+          const m = window.__map;
+          m.jumpTo({ zoom: z });
+          await new Promise((ok) => m.once("idle", ok));
+          return ids.map((id) =>
+            m.queryRenderedFeatures({ layers: [id] }).map((f) => f.properties),
+          );
+        },
+        [zoom, layers],
+      );
+    const [near, none, veiled] = await read(7.2, ["near", "near-none", "deps-outside"]);
+    const [outside] = await read(9, ["communes-outside"]);
+    check(
+      "a département from far: its communes, its neighbours under the veil and never itself",
+      near.length + none.length > 3 &&
+        veiled.length > 0 &&
+        veiled.every((p) => p.c !== DEP) &&
+        outside.length > 0 &&
+        outside.every((p) => p.d !== DEP),
+      JSON.stringify([near.length, none.length, veiled.length, outside.length]),
+    );
+    await context.close();
+  }
+  {
+    // The framing holds against what the hand had left to give (a wheel's last turns), leaves the
+    // map to whoever takes it, and follows the window while nobody has.
+    const { context, page } = await visit("?mode=clair#10/48.8/2.6", "clair", { motion: true });
+    await still(page);
+    const open = (code) =>
+      page.evaluate((c) => {
+        history.pushState({}, "", `?insee=${c}&mode=clair${location.hash}`);
+        dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+      }, code);
+    const turn = () =>
+      page.evaluate(async () => {
+        const box = window.__map.getCanvasContainer();
+        await new Promise((ok) => window.__map.once("movestart", ok));
+        for (let i = 0; i < 12; i++) {
+          box.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaY: 40,
+              clientX: 300,
+              clientY: 200,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          await new Promise((ok) => setTimeout(ok, 40));
+        }
+      });
+    await Promise.all([turn(), open(INSEE)]);
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    const held = await page.evaluate(place, bounds[INSEE][2]);
+    check(
+      "a wheel still turning when an area opens: framed all the same",
+      held.off <= 0.04 && held.fills >= 0.75,
+      JSON.stringify(held),
+    );
+    const size = page.viewportSize();
+    await page.setViewportSize(
+      device === "phone" ? { width: 430, height: 760 } : { width: 1180, height: 760 },
+    );
+    await page.waitForTimeout(700);
+    await still(page);
+    const again = await page.evaluate(place, bounds[INSEE][2]);
+    check(
+      "the window another size: framed again",
+      again.off <= 0.04 && again.fills >= 0.75 && again.fills <= 1,
+      JSON.stringify(again),
+    );
+    // Somebody moves the map: it is theirs.
+    const box = await page.locator("canvas.maplibregl-canvas").boundingBox();
+    const [x, y] = [box.x + 200, box.y + 160];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 40, { steps: 6 });
+    await page.mouse.up();
+    await still(page);
+    const mine = await page.evaluate(() => window.__map.getCenter().toArray());
+    await page.setViewportSize(size);
+    await page.waitForTimeout(700);
+    await still(page);
+    const kept = await page.evaluate(place, bounds[INSEE][2]);
+    check(
+      "the map moved by hand: left there when the window changes size",
+      Math.hypot(kept.dx, kept.dy) > 30,
+      JSON.stringify([kept, mine]),
+    );
+    await context.close();
+  }
+  if (device === "wide") {
+    // The area under the mouse: outlined, named in the legend with its class; gone with the mouse.
+    const { context, page } = await visit("?mode=clair#10.5/48.8977/2.2377", "clair");
+    await still(page);
+    const p = await page.evaluate(() => {
+      const q = window.__map.project([2.2377, 48.8977]);
+      return [q.x, q.y];
+    });
+    const high = () =>
+      page.evaluate(() => document.querySelector("[data-go='shell.legend']").offsetHeight);
+    const before = await high();
+    await page.mouse.move(p[0] - 3, p[1]);
+    await page.mouse.move(p[0], p[1]);
+    await page.waitForTimeout(400);
+    const over =
+      (await page
+        .locator(hook("map.legend-over"))
+        .textContent()
+        .catch(() => "")) ?? "";
+    const drawn = await page.evaluate(() =>
+      window.__map.queryRenderedFeatures({ layers: ["communes-hover"] }).map((f) => f.properties.c),
+    );
+    const after = await high();
+    await page.mouse.move(60, 10);
+    await page.waitForTimeout(300);
+    check(
+      "the commune under the mouse: outlined, named with its class, the legend's box no taller",
+      /^\S.* · (entre|moins|\d|aucune)/.test(over.trim()) &&
+        drawn.length > 0 &&
+        before === after &&
+        (await page.locator(hook("map.legend-over")).count()) === 0,
+      JSON.stringify({ over, drawn: drawn.length, before, after }),
     );
     await context.close();
   }
@@ -436,10 +579,7 @@ try {
     const [o, p] = [await page.evaluate(outlined), await page.evaluate(place, bounds[INSEE][2])];
     check(
       "an area opened over one still opening: its panel open, outlined, framed, the first one's end undoes nothing",
-      o.drawn.includes(INSEE) &&
-        !o.drawn.includes("92050") &&
-        p.fills >= 0.75 &&
-        Math.abs(p.dx) <= 14,
+      o.drawn.includes(INSEE) && !o.drawn.includes("92050") && p.fills >= 0.75 && p.off <= 0.04,
       JSON.stringify([o, p]),
     );
     await context.close();

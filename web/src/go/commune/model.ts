@@ -8,7 +8,7 @@
 //   intercommunality or among the départements, the gauge `surveyed / lines`);
 // - the API (/api/area/cameras, /api/area/history): the cameras as they are today.
 
-import { parentCommune } from "../../arrondissements.ts";
+import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { per1000 } from "../../placedata.ts";
 import { int } from "../numbers.ts";
 
@@ -341,6 +341,21 @@ export function areaRows<C extends { parent?: string | null }>(file: {
   return towns.length === 1 && parts.length > 1
     ? { list: parts, arrondissements: true }
     : { list: towns, arrondissements: false };
+}
+
+/** « Bron · entre 15 et 30 % » : an area's name and the class of its colour (the legend's line);
+ * null without an area. */
+export function areaNote(
+  tile: AreaTile | null,
+  breaks: readonly number[],
+  t: T,
+): { name: string; range: string } | null {
+  if (!tile) return null;
+  const k = areaClass(tile, breaks as number[]);
+  return {
+    name: shortPlace(String(tile.nm ?? "")),
+    range: k >= 0 ? classRange(k, breaks as number[], t) : "…",
+  };
 }
 
 /** The rows with the counts the API reads now (`units`, its answer's), a city's its arrondissements'
