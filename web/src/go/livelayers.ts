@@ -393,6 +393,18 @@ export const refreshLive = (): Promise<void> => current?.refresh() ?? Promise.re
  * reshaped… since the build. */
 export const isLive = (id: number): boolean => current?.masks(id) ?? false;
 
+/** Where a camera of the tiles (its feature id) is drawn now: by the living layer when it has it,
+ * else by the tiles; null when neither draws it. */
+export function cameraPlace(map: MlMap, id: number): [number, number] | null {
+  const filter: FilterSpecification = ["==", ["id"], id];
+  const [f] = isLive(id)
+    ? map.getSource(LIVE_CAMERAS)
+      ? map.querySourceFeatures(LIVE_CAMERAS, { filter })
+      : []
+    : map.querySourceFeatures("detail", { sourceLayer: "cameras", filter });
+  return f?.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : null;
+}
+
 /** A camera's bands as drawn (focus.ts: its reach tags, its framing, the sheet's reaches): the
  * living layer's for a masked camera, else the tiles'. */
 export function cameraBands(map: MlMap, id: number, filter: FilterSpecification): GeoJSONFeature[] {

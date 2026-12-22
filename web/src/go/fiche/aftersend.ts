@@ -5,9 +5,11 @@
 // (« en attente de confirmation · modifier · annuler », from GET /api/camera pending_points).
 // The editor hands the API's answers here (gameOf), through the sheet (FicheSheet.sent).
 import { t } from "../../i18n.ts";
+import { isPhone } from "../../layout.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx } from "../views.ts";
+import { boxAt } from "./sentbox.ts";
 
 export type SentLine = { info: string; value: string; points: number };
 export type Sent = {
@@ -75,7 +77,7 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
 }
 
 /** Play the after-send on the map (and by the account's button); a second call replaces it. */
-export function showSent(ctx: Pick<Ctx, "map">, s: Sent): void {
+export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
   shown?.();
   const map = ctx.map;
   const words = sentWords(s);
@@ -92,7 +94,9 @@ export function showSent(ctx: Pick<Ctx, "map">, s: Sent): void {
   box.append(el("span", "h", words.head));
   words.rows.forEach((row, i) => {
     const l = el("span", `l l${Math.min(3, i + 1)} in`);
-    l.append(el("i", "", row), el("b", "", t("go.fiche.points", { n: s.lines[i].points })));
+    const what = el("i", "");
+    what.append(el("span", "", row));
+    l.append(what, el("b", "", t("go.fiche.points", { n: s.lines[i].points })));
     box.append(l);
   });
   const total = el("span", "t");
@@ -103,8 +107,34 @@ export function showSent(ctx: Pick<Ctx, "map">, s: Sent): void {
   root.append(el("span", "rg r1"), el("span", "rg r2"), corners, sticker, box);
   overMap(map, root);
   const place = () => placeOnMap(map, root, s.at);
+  const side = () => {
+    const pad = ctx.freePadding();
+    const origin = map.getContainer().getBoundingClientRect();
+    const room = {
+      left: pad.left,
+      top: pad.top,
+      right: origin.width - pad.right,
+      bottom: origin.height - pad.bottom,
+    };
+    // What floats over the map: the controls, the legend's box, « + ajouter ».
+    const over = [...document.querySelectorAll<HTMLElement>("[data-go-obstacle], #fabs > *")]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width && r.height)
+      .map((r) => ({
+        left: r.left - origin.left,
+        right: r.right - origin.left,
+        top: r.top - origin.top,
+        bottom: r.bottom - origin.top,
+      }));
+    const size: [number, number] = [box.offsetWidth, box.offsetHeight];
+    const at = boxAt(map.project(s.at), size, room, over, isPhone());
+    box.style.left = `${at.left}px`;
+    box.style.top = `${at.top}px`;
+  };
   place();
+  side();
   map.on("move", place);
+  map.on("moveend", side);
 
   // The bar: the points the send adds, by the account's button (the shell's).
   let pill: HTMLElement | null = null;
@@ -120,6 +150,7 @@ export function showSent(ctx: Pick<Ctx, "map">, s: Sent): void {
   }
   const done = () => {
     map.off("move", place);
+    map.off("moveend", side);
     root.remove();
     pill?.remove();
     window.clearTimeout(timer);

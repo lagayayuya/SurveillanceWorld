@@ -388,6 +388,31 @@ try {
       JSON.stringify(sent).slice(0, 240),
     );
     check("the after-send shows", (await page.locator(hook("fiche.sent")).count()) === 1);
+    // Its box is seen whole on the map: under neither the bar, the panel or the sheet, nor the
+    // credit; each line's points inside it.
+    const sentBox = await page.evaluate(() => {
+      const box = document.querySelector("[data-go='fiche.sent'] .lg7");
+      if (!box) return null;
+      const r = box.getBoundingClientRect();
+      const on = (s) => {
+        const o = document.querySelector(s)?.getBoundingClientRect();
+        return Boolean(
+          o?.width && r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top,
+        );
+      };
+      return {
+        out: r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight,
+        under: ["[data-go='shell.bar']", ".go-panel", "[data-go='shell.attribution']"].filter(on),
+        cut: [...box.querySelectorAll(".l b")].filter(
+          (b) => b.getBoundingClientRect().right > r.right,
+        ).length,
+      };
+    });
+    check(
+      "the after-send's box is seen whole, beside, under or over its camera",
+      sentBox !== null && !sentBox.out && !sentBox.under.length && !sentBox.cut,
+      JSON.stringify(sentBox),
+    );
     check(
       "the sheet as before once sent: no foot, no line marked",
       (await page.locator(hook("modifier.foot")).count()) === 0 &&

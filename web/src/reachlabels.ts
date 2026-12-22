@@ -57,7 +57,7 @@ function labelBox(at: Point, [w, h]: [number, number]): Box {
 
 /** How much of `box` lies outside `room` or over one of its obstacles, in square CSS px: 0
  * when it is wholly in view. */
-function overflow(box: Box, room: Box, obstacles: Box[]): number {
+export function overflow(box: Box, room: Box, obstacles: Box[]): number {
   const area = (b: Box) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
   const meet = (a: Box, b: Box): Box => ({
     left: Math.max(a.left, b.left),

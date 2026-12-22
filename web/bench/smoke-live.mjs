@@ -223,6 +223,26 @@ try {
     before > 0 && after === 0,
     `${before} then ${after}`,
   );
+  // Its reach tags are placed around where it is now, and off its frame: around its old place, a
+  // tag went under its sticker.
+  const tags = await opened.page.evaluate(
+    (to) => {
+      const m = window.__map;
+      const at = m.getSource("focus-camera")._data;
+      const c = m.project(to);
+      const under = m
+        .querySourceFeatures("focus-points")
+        .map((f) => m.project(f.geometry.coordinates))
+        .filter((p) => Math.abs(p.y - c.y) < 40 && p.x + 31 < c.x + 27 && p.x + 31 > c.x - 100);
+      return { at: (at.geojson ?? at).features[0]?.geometry.coordinates, under: under.length };
+    },
+    [MOVED_TO[1], MOVED_TO[0]],
+  );
+  done(
+    "its reach tags go from where it is now, none under its sticker",
+    near(tags.at, [MOVED_TO[1], MOVED_TO[0]]) && tags.under === 0,
+    JSON.stringify(tags),
+  );
   await opened.context.close();
   const answer = await h.api(
     null,

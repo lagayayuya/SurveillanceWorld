@@ -67,8 +67,10 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   camera (overlay.ts, absolute in the map's container): the viewfinder locks, two pings, the
   box « « Nom » ajoutée / modifiée », a line per piece with its points (POST answers' `game`,
   read through `Queue.onSent`), the total and « en attente »; « +n » by the account button.
-  Once, 7 s, removed after 9 s; nothing moves under reduced motion. On a phone the box sits
-  under the camera, the map whole.
+  Once, 7 s, removed after 9 s; nothing moves under reduced motion. The box
+  stands beside the camera (under it on a phone), or on the first of its other sides where it is
+  seen whole (`sentbox.ts`). What was sent stays drawn until the map has read it again, and the
+  open camera's reaches and framing go from where it is now.
 - **Legend box.** « ce qu'elle peut voir » (the shell's Standard / Prudent): identifie,
   reconnaît, détecte at the chosen estimate, the two street colours, « en prudent : a · b · c m »
   (the other estimate) and « direction non relevée » when the API's direction is empty. A level

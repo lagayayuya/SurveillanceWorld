@@ -14,7 +14,7 @@ import type {
 } from "maplibre-gl";
 import { AdvancedFilters, type FilterMeta } from "./advanced";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
-import { isLive } from "./go/livelayers";
+import { cameraPlace, isLive } from "./go/livelayers";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -514,11 +514,19 @@ export class FilterPanel {
 
   private focusData: Record<string, string> = {};
   private focusStreets = "";
+  /** The camera in focus last drawn by the living layer (its feature id). */
+  private focusMoved: number | null = null;
   /** Reach label points of the focused camera, and its marker below the street level (a
    * source of the punk interface only); set only when they change (called on every idle:
    * setting unchanged data would re-render and fire idle again). */
   refreshFocus(): void {
     const f = this.focus;
+    // Moved while its sheet is open (sent, or taken back): its reaches, its framing and its marker
+    // go from where it is drawn now, not from where it was taken up.
+    if (f && (isLive(f.id) || this.focusMoved === f.id)) {
+      f.lngLat = cameraPlace(this.map, f.id) ?? f.lngLat;
+      this.focusMoved = isLive(f.id) ? f.id : null;
+    }
     // Its streets are the build's: none for a camera changed since, whose field is elsewhere now
     // (at once when its change comes to the map, as after a reload).
     const n = f && this.passes(f.props) && !isLive(f.id) ? f.n : NO_CAMERA;
