@@ -549,7 +549,17 @@ try {
     const { context, page, errors, posts } = await visit(`${APP}?load=4`);
     await startAdd(page, FREE);
     await slide(page, 40, 20);
-    const point = await page.evaluate(() => window.__map.getCenter().toArray());
+    // The point drawn on the ground is the point sent: a phone's is the map's centre, a mouse's
+    // stays where it was put while the map slides.
+    const point = await page.evaluate(
+      (sel) => {
+        const m = window.__map;
+        const r = document.querySelector(sel).getBoundingClientRect();
+        const c = m.getContainer().getBoundingClientRect();
+        return m.unproject([r.left + r.width / 2 - c.left, r.top + r.height / 2 - c.top]).toArray();
+      },
+      `${hook("modifier.pin")} ${hook("modifier.pin-tip")}`,
+    );
     await tap(page, hook("modifier.map-ok"));
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
     await tap(page, hook("ajouter.send"));
@@ -580,7 +590,7 @@ try {
       JSON.stringify(add),
     );
     check(
-      "the add carries the point under the pin (the map's centre when « valider » was tapped)",
+      "the add carries the point drawn under the camera when « valider » was tapped",
       !!pos && sameAs(pos, point),
       `${JSON.stringify(pos)} ${JSON.stringify(point)}`,
     );
