@@ -163,8 +163,8 @@ async function pictoColours(page, focusId) {
 }
 
 /** The colour of the other pictograms in focus mode, and how near (sum of the channels'
- * differences) a pixel must be to count: the stickers' dimmed body, half-way from the
- * pictogram's colour to the halo (16a, stickers.ts variantInks), counted closely: around a
+ * differences) a pixel must be to count: the stickers' dimmed body, 0.45 of the
+ * pictogram's colour over the halo (go/stickers.ts goVariantInks), counted closely: around a
  * pair's middle the eyes and lash lines of a sticker blend into its body at their edges
  * (anti-aliasing, not opacity). */
 const otherPicto = (page) =>
@@ -173,7 +173,7 @@ const otherPicto = (page) =>
     const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
     const [a, b] = [rgb(p.picto), rgb(p.halo)];
     const dim = a.map((v, i) =>
-      Math.round((v + b[i]) / 2)
+      Math.round(0.45 * v + 0.55 * b[i])
         .toString(16)
         .padStart(2, "0"),
     );

@@ -1600,6 +1600,9 @@ try {
         .getBoundingClientRect().top;
       return {
         z: m.getZoom(),
+        outlined: m
+          .queryRenderedFeatures({ layers: ["communes-selected"] })
+          .some((f) => f.properties.c === code),
         free: p.y > top && p.y < panelTop && p.x > 0 && p.x < m.getCanvas().clientWidth,
         at: [Math.round(p.x), Math.round(p.y)],
         panelTop: Math.round(panelTop),
@@ -1607,8 +1610,9 @@ try {
       };
     }, INSEE);
     check(
-      `?insee=${INSEE}: the commune framed above the panel, drawn, panel open`,
-      linked && view.free && view.z >= 8 && view.z <= 11.5,
+      // As close as its size allows (smoke-pose.mjs measures it): among the streets, outlined.
+      `?insee=${INSEE}: the commune framed above the panel, outlined, panel open`,
+      linked && view.free && view.outlined && view.z > 11.5 && view.z < 15,
       JSON.stringify(view),
     );
   }
