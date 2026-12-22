@@ -152,9 +152,12 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
         name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
         name["value"] = default_name(camera_id, name_kind, draw)
     final = lines["shape"]["value"]
-    # A kind without a direction or a tilt to ask: offered, counted (spec section 2). A shape
-    # not known yet offers nothing: its lines wait for it (rules/game.yaml undecided_kinds).
+    # A line the kind is never asked: offered, counted (rules/game.yaml `offered`: the PTZ's
+    # height too, as lacarte_jeu.points.line_states has it). A shape not known yet offers
+    # nothing: its lines wait for it (`undecided_kinds`).
     decided = final not in rules.game()["offered"]["undecided_kinds"]
+    if final in q["height"]["modify_excludes"]:
+        lines["height"] = {**lines["height"], "status": OFFERED}
     if decided and final not in direction.kinds():
         lines["direction"] = {**lines["direction"], "status": OFFERED}
     if decided and final not in participation.tilt_kinds():
@@ -460,8 +463,9 @@ def change_value(kind, answer, deg, op_name, x, y) -> tuple[str | None, object]:
 
 def history(conn, camera_id: str) -> dict:
     """A camera's history, newest first: one entry per published, undone or accepted change
-    (`what`, `line`, `prior` → `value`, the day, made on site, who: the pseudonym only when
-    its author signs, else null, « anonyme »), one per undo and per « rétablir » (`undone`,
+    (`what`, `line`, `prior` → `value`, whether what it replaced was surveyed or only
+    assumed (`prior_status`), the day, made on site, who: the pseudonym only when its author
+    signs, else null, « anonyme »), one per undo and per « rétablir » (`undone`,
     `restored`: by the team or by its author, never a deletion of the entry it undoes), one
     per deletion the team refused (`kept`); the build's OSM fact closes it (`osm`, the month
     of the element's last OSM edit). And the participants: signed pseudonyms, how many
@@ -489,7 +493,8 @@ def history(conn, camera_id: str) -> dict:
         else:
             anonymous.add(author_key)
         entries.append(((day, 0, pub_seq or dec_seq or 0), {
-            "what": what, "line": ln, "prior": (prior_ or {}).get("value"), "value": value,
+            "what": what, "line": ln, "prior": (prior_ or {}).get("value"),
+            "prior_status": (prior_ or {}).get("status"), "value": value,
             "day": day.isoformat(), "on_site": on_site, "by": who,
             "status": status if status in ("published", "undone") else "accepted",
         }))  # fmt: skip

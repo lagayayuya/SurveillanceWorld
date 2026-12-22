@@ -305,8 +305,9 @@ def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) 
 
 def pending_box(conn, items: list[scoring.Earned], camera_id: str) -> dict | None:
     """« Après l'envoi »: the reader's points still pending on this camera, the day they
-    count (the latest of her rows; None when one waits for a confirmation only), and the
-    sends she may undo: her later corrections of the same lines too, which earn nothing —
+    count (the latest of her rows; None when one waits for a confirmation only), the lines
+    they answer (none for « toujours là ? »: « modifier » opens the first), and the sends she
+    may undo: her later corrections of the same lines too, which earn nothing —
     left out, « annuler » took back the first answer and the second stood for good."""
     mine = [e for e in items if e.camera == camera_id and not e.counted]
     if not mine:
@@ -320,8 +321,10 @@ def pending_box(conn, items: list[scoring.Earned], camera_id: str) -> dict | Non
         (camera_id, mine[0].account, sorted({e.kind for e in mine}), sorted(sent)),
     ).fetchall()
     days = [e.day for e in mine]
+    lines = {"position" if e.kind == "add" else state.LINE_OF.get(e.kind) for e in mine}
     return {
         "points": sum(e.points for e in mine),
+        "lines": [k for k in state.LINES if k in lines],
         "counts_on": None if None in days else max(days).isoformat(),
         "waits": sorted({e.waits for e in mine}),
         "uuids": sorted(sent | {r[0] for r in again}),

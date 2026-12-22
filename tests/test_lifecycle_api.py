@@ -294,6 +294,10 @@ def test_each_kind_of_change_sets_its_line(client, cams, build_id, near_wall, pg
                                               "direction", "shape"]  # fmt: skip
     shape = hist[-2]
     assert (shape["line"], shape["prior"], shape["value"]) == ("shape", cam.kind, "fixed")
+    # What it replaced was surveyed or only assumed: « 4 m supposée → 4 m » (the sheet's).
+    height = next(h for h in hist if h["what"] == "height")
+    assert height["prior_status"] == ("assumed" if cam.height_certainty == "default"
+                                      else "surveyed")  # fmt: skip
 
 
 def test_undo_of_a_move_puts_the_field_back(client, cams, build_id, near_wall, pg_dsn):

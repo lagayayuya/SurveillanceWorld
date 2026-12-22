@@ -24,7 +24,7 @@ from test_api_app import TODAY
 from lacarte import participation
 from lacarte.api import app as api
 from lacarte.api import game, gametables, leaderboard, live, score
-from lacarte_jeu import names, rules
+from lacarte_jeu import names, points, rules
 
 near_wall = test_api_app.near_wall  # a fixture: an outdoor camera, a point by a facade
 KINDS = rules.game()["rarity"]["kinds"]["values"]
@@ -302,6 +302,25 @@ def test_an_add_s_multi_dome_pays_the_lines_it_offers(client, domes, build_id):
     assert sheet(client, cam.camera_id)["surveyed"]["n"] == 4
 
 
+def test_a_ptz_s_height_is_offered_as_the_rules_say(client, domes, build_id):
+    """rules/game.yaml `offered`: the height is asked for every kind but the PTZ
+    (rules/questions.yaml height.modify_excludes). The sheet says so, and its « n / 6 » is the
+    count the game's tables make (lacarte_jeu.points.line_states)."""
+    lon, lat = live.TO_LL.transform(domes[0].x + 12, domes[0].y + 12)
+    uid = str(uuid.uuid4())
+    ok(client.post("/api/contributions", headers=headers(), json={
+        "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+        "lon": lon, "lat": lat, "placement": "free", "name_draw": 2}))  # fmt: skip
+    cam = dataclasses.replace(domes[0], camera_id=participation.added_id(uid))
+    _, r = send(client, cam, build_id, "shape", answer="ptz")
+    assert ok(r)["game"]["lines"] == {"shape": 20, "height": 20, "direction": 20, "tilt": 20}
+    s = sheet(client, cam.camera_id)
+    assert {k: s["lines"][k]["status"] for k in ("height", "direction", "tilt")} == dict.fromkeys(
+        ("height", "direction", "tilt"), "offered")  # fmt: skip
+    known = {"position": True, "shape": True}
+    assert s["surveyed"]["n"] == points.surveyed_count(points.line_states("ptz", known)) == 5
+
+
 # --- pending and counted ---------------------------------------------------------------------
 
 
@@ -377,6 +396,7 @@ def test_an_undo_zeroes_and_a_restore_gives_back(client, domes, build_id, pg_dsn
     # Her sheet's « après l'envoi » box: the pending points, their day, the undo.
     u2, _ = send(client, domes[1], build_id, "height", answer="first")
     box_ = sheet(client, domes[1].camera_id, "ana")["pending_points"]
+    assert box_["lines"] == ["height"]
     assert box_["points"] == 20 and box_["uuids"] == [u2] and box_["undo"] is True
     assert box_["counts_on"] == (date.today() + timedelta(days=7)).isoformat()
     assert sheet(client, domes[1].camera_id)["pending_points"] is None
