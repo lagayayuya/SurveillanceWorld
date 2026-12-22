@@ -455,7 +455,25 @@ try {
         },
         [zoom, how],
       );
+    // The z8 tile a zoom out will show around the view (fararound.ts): at rest, not on the way in.
+    await page.evaluate(() => {
+      window.__far = [];
+      window.__map.on("sourcedataloading", (e) => {
+        if (e.sourceId === "admin-far" && e.tile)
+          window.__far.push(window.__map.isMoving() ? "moving" : "rest");
+      });
+    });
     const into = await go(12.6);
+    const rest = await page.evaluate(async () => {
+      for (let i = 0; i < 80 && !window.__far.length; i++)
+        await new Promise((ok) => setTimeout(ok, 100));
+      return window.__far;
+    });
+    check(
+      `what a zoom out will uncover is asked for once the map rests, never on the way in${way}`,
+      rest.length > 0 && rest.every((w) => w === "rest"),
+      rest.join(" "),
+    );
     check(
       `zooming in on streets that are late${way}: a tint of the communes' colours stays until they are there, then the streets alone; no flash`,
       into.waited > 2 &&

@@ -89,7 +89,7 @@ const slid = (page) =>
   });
 
 /** Visible touch targets smaller than MIN_TARGET px (the attribution's legal links apart); an
- * « i »'s is its ::after, larger than its drawing. */
+ * « i »'s, a breadcrumb's step's or the legend's switch's is its ::after, larger than its drawing. */
 const smallTargets = (page) =>
   page.evaluate((min) => {
     const sel = "button, a[href], summary, input[type=search], label.toggle, [role=button]";
@@ -97,10 +97,12 @@ const smallTargets = (page) =>
       .filter((e) => !e.closest("[data-go='shell.attribution'] a"))
       .map((e) => {
         const r = e.getBoundingClientRect();
-        const z = e.matches("details.i > summary") ? getComputedStyle(e, "::after") : null;
-        if (!r.width || z?.position !== "absolute") return { e, r };
+        const z = getComputedStyle(e, "::after");
+        if (!r.width || z.position !== "absolute" || z.content === "none") return { e, r };
         const [t, x, b, l] = [z.top, z.right, z.bottom, z.left].map(Number.parseFloat);
-        return { e, r: new DOMRect(r.x + l, r.y + t, r.width - l - x, r.height - t - b) };
+        const [w, h] = [r.width - l - x, r.height - t - b];
+        if (!(w >= r.width && h >= r.height)) return { e, r };
+        return { e, r: new DOMRect(r.x + l, r.y + t, w, h) };
       })
       .filter(({ e, r }) => r.width > 0 && r.height > 0 && e.checkVisibility?.() !== false)
       .filter(({ r }) => r.bottom > 0 && r.top < window.innerHeight)
