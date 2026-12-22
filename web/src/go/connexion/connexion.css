@@ -40,13 +40,6 @@
 :where(.go) .go-connexion h2:focus {
   outline: none;
 }
-:where(.go) .go-connexion h2:focus {
-  outline: none;
-}
-:where(.go) .go-connexion h2:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
-}
 :where(.go) .go-connexion .o3x {
   display: grid;
   place-items: center;
@@ -55,7 +48,8 @@
   background: var(--field);
   border: 1px solid var(--action);
   color: var(--action);
-  font: 400 20px / 1 var(--font-display);
+  /* The text's ×: the display font draws an X. */
+  font: 400 16px / 1 var(--font-text);
   cursor: pointer;
 }
 :where(.go) .go-connexion .o3b {

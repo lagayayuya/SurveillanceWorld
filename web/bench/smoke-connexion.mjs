@@ -194,6 +194,23 @@ try {
       Boolean(document.activeElement?.closest("[data-go='connexion.dialog']")),
     );
     check("Tab keeps the focus inside the window", inside);
+    // As the board and the other windows: no ring around the title that takes the focus, the
+    // text's × on the key.
+    const look = await page.evaluate(() => {
+      const title = document.querySelector(".go-connexion h2");
+      title.focus();
+      const key = document.querySelector(".go-connexion .o3x");
+      return {
+        on: document.activeElement === title,
+        ring: getComputedStyle(title).outlineStyle,
+        key: getComputedStyle(key).fontFamily === getComputedStyle(title).fontFamily,
+      };
+    });
+    check(
+      "the title without a ring, the close key in the text's font",
+      look.on && look.ring === "none" && !look.key,
+      JSON.stringify(look),
+    );
     await page.keyboard.press("Escape");
     await settle(page);
     check("Escape closes it", (await current(page)) === null, String(await current(page)));
