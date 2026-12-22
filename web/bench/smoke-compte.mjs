@@ -146,9 +146,9 @@ const DASH = {
       uuid: "u2",
       camera: "n998633845",
       name: null,
-      kind: "update",
-      line: null,
-      lines: {},
+      kind: "shape",
+      line: "shape",
+      lines: { shape: 10 },
       points: 10,
       published_on: "2026-09-02",
       counts_on: null,
@@ -248,6 +248,7 @@ async function visit(path, opts = {}) {
     r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/**", async (r) => {
     const p = new URL(r.request().url()).pathname;
+    if (p === "/api/me" && api.meFail) return json(r, api.meFail, { error: "x" });
     if (p === "/api/me")
       return api.signed
         ? json(r, 200, { ...ME, ...api.me })
@@ -402,6 +403,14 @@ async function visit(path, opts = {}) {
 const hook = (name) => `[data-go='${name}']`;
 const current = (page) => page.evaluate(() => window.__go.current());
 const search = (page) => page.evaluate(() => window.location.search);
+/** Another address: the map's tiles in first (WebKit says a fetch cancelled by the navigation
+ * is an « access control » error). */
+const leaveFor = async (page, url) => {
+  await page
+    .waitForFunction(() => window.__map?.areTilesLoaded?.(), null, { timeout: 8000 })
+    .catch(() => {});
+  await page.goto(url);
+};
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
 const press = (loc) => (device === "phone" ? loc.tap() : loc.click());
 
@@ -541,9 +550,9 @@ try {
       JSON.stringify(r.rows),
     );
     check(
-      "the pending points, each with the day it counts or what it waits for",
-      r.pending[0] === "3 sept. · attend une confirmation, ou le 10 sept." &&
-        r.pending[1] === "2 sept. · attend la décision de l’équipe" &&
+      "the pending points, each with what changed, the day it counts or what it waits for",
+      r.pending[0] === "ajout · 3 sept. · attend une confirmation, ou le 10 sept." &&
+        r.pending[1] === "forme · 2 sept. · attend la décision de l’équipe" &&
         r.unnamed === "caméra sans nom",
       JSON.stringify(r.pending),
     );
@@ -1041,7 +1050,7 @@ try {
         f.plan === "Paris 3e",
       JSON.stringify(f),
     );
-    await page.goto(`${APP}?classement`);
+    await leaveFor(page, `${APP}?classement`);
     await page.waitForSelector(hook("classement.unlisted"), { timeout: 20000 });
     const me = await page.evaluate(() => {
       const r = document.querySelector("[data-go='classement.table'] tr.me");
@@ -1129,7 +1138,7 @@ try {
       ["badges&badge=cameraphile", "badge-dialog"],
       ["reglages", "reglages-dialog"],
     ]) {
-      await page.goto(`${APP}?compte=${route}`);
+      await leaveFor(page, `${APP}?compte=${route}`);
       await page.waitForSelector(hook(`compte.${h}`), { timeout: 20000 });
       await settle(page, 200);
       const x = await page.evaluate(
@@ -1244,6 +1253,96 @@ try {
         JSON.stringify(off),
       );
     }
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // One's place is kept: the scroll and the link that opened the next screen, on Back and
+    // when a dialog closes; the leaderboard's rows too.
+    const { context, page, errors, api } = await visit("?compte", {
+      ...(device === "wide" ? { view: { width: 1300, height: 640 } } : {}),
+    });
+    await page.waitForSelector(hook("compte.cameras"), { timeout: 20000 });
+    await page.waitForSelector(hook("compte.plan-view"));
+    const place = () =>
+      page.evaluate(() => {
+        const host = document.querySelector("[data-go='shell.page']");
+        const all = [host, ...host.querySelectorAll(".dc")];
+        return {
+          top: Math.round(Math.max(...all.map((e) => e.scrollTop))),
+          focus: document.activeElement?.dataset.go ?? document.activeElement?.tagName,
+          href: document.activeElement?.getAttribute("href"),
+        };
+      });
+    const same = (a, b) => Math.abs(a.top - b.top) <= 2;
+    const last = page.locator(hook("compte.camera")).last();
+    await last.evaluate((e) => {
+      e.scrollIntoView({ block: "center" });
+      // On a wide screen each column has its scroll: the left one, long enough here.
+      const left = document.querySelector("[data-go='compte.page'] .dc.l");
+      if (innerWidth > 600) left.scrollTop = left.scrollHeight;
+    });
+    await settle(page, 200);
+    const before = await place();
+    const href = await last.getAttribute("href");
+    await press(last);
+    await page.waitForFunction(() => window.__go.current() === "camera");
+    await page.goBack();
+    await page.waitForSelector(hook("compte.cameras"));
+    await settle(page, 400);
+    const after = await place();
+    check(
+      "a camera opened from the list, then Back: the same scroll, the focus on its link",
+      before.top > 0 && same(before, after) && after.href === href,
+      JSON.stringify([before, after, href]),
+    );
+    const medal = page.locator(hook("compte.badge")).last();
+    await medal.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await settle(page, 200);
+    const there = await place();
+    await press(medal);
+    await page.waitForSelector(hook("compte.badge-dialog"));
+    await settle(page, 200);
+    const top = await page.evaluate(
+      () => document.querySelector("[data-go='compte.close']").getBoundingClientRect().top,
+    );
+    check("a badge's dialog opens at its top", top >= 0 && top < 400, String(top));
+    await press(page.locator(hook("compte.close")));
+    await settle(page, 400);
+    const back = await place();
+    check(
+      "a badge's dialog closed: the same scroll, the focus on its link",
+      same(there, back) && back.focus === "compte.badge",
+      JSON.stringify([there, back]),
+    );
+    await page.locator(hook("compte.classement")).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(hook("classement.table"));
+    await press(page.locator(hook("classement.more")));
+    await page.waitForFunction(
+      () => document.querySelectorAll("[data-go='classement.row']").length === 21,
+    );
+    const asked = api.board.length;
+    await press(page.locator(`${hook("classement.row")} a`).nth(14));
+    await page.waitForFunction(() => window.__go.current() === "profil");
+    await page.goBack();
+    await page.waitForSelector(hook("classement.table"));
+    await settle(page, 400);
+    const rows = await page.locator(hook("classement.row")).count();
+    const row = await place();
+    check(
+      "a profile opened from the leaderboard, then Back: its rows, the focus on the profile's link",
+      rows === 21 && api.board.length === asked && /profil=/.test(row.href ?? ""),
+      JSON.stringify({ rows, asked: api.board.length - asked, row }),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(hook("compte.cameras"));
+    await settle(page, 400);
+    check(
+      "the leaderboard closed by the keyboard: the focus on « classement → »",
+      (await place()).focus === "compte.classement",
+      JSON.stringify(await place()),
+    );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }
@@ -1374,7 +1473,7 @@ try {
     );
     await axe(page, "a profile", "[data-go='profil.page']");
     await sizes(page, "a profile", "[data-go='profil.page']");
-    await page.goto(`${APP}?profil=nobody`);
+    await leaveFor(page, `${APP}?profil=nobody`);
     await page.waitForSelector(hook("missing"), { timeout: 20000 });
     const gone = await page.evaluate(() => ({
       text: document.querySelector("[data-go='missing.text']")?.textContent,
@@ -1392,7 +1491,7 @@ try {
     await page.route("**/api/profile*", (r) =>
       r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"x"}' }),
     );
-    await page.goto(`${APP}?profil=ana`);
+    await leaveFor(page, `${APP}?profil=ana`);
     await page.waitForSelector(hook("profil.error"), { timeout: 20000 });
     check(
       "a profile whose API fails: its error and « réessayer », not « introuvable »",
@@ -2137,6 +2236,169 @@ try {
       /ne s’ouvre pas/.test(e) && (await page.locator(hook("compte.retry")).count()) === 1,
       e,
     );
+    await context.close();
+  }
+  {
+    // Who is signed in cannot be told (the API down): the page's error, never « se connecter ».
+    const { context, page, api } = await visit("?compte", { meFail: 500, dash: 503 });
+    await page.waitForSelector(`${hook("compte.error")}, ${hook("connexion.dialog")}`, {
+      timeout: 20000,
+    });
+    const before = await current(page);
+    api.meFail = null;
+    api.dash = 200;
+    await press(page.locator(hook("compte.retry")));
+    await page.waitForSelector(hook("compte.cameras"), { timeout: 10000 }).catch(() => {});
+    check(
+      "GET /api/me in error: the account's own error, « réessayer » brings the page",
+      before === "compte" && (await page.locator(hook("compte.cameras")).count()) === 1,
+      before,
+    );
+    await context.close();
+  }
+  {
+    // One's own profile, private: the API's 404 as anybody's, the page says whose it is.
+    const { context, page } = await visit("?profil=REV");
+    await page.waitForSelector(`${hook("profil.private")}, ${hook("missing")}`, { timeout: 20000 });
+    const said = await page.evaluate(() => ({
+      text: document.querySelector("[data-go='profil.private'] p")?.textContent,
+      href: document.querySelector("[data-go='profil.settings']")?.getAttribute("href"),
+    }));
+    check(
+      "one's own private profile: said, with the way to « réglages »",
+      /votre profil, et il est privé/.test(said.text ?? "") &&
+        /compte=reglages/.test(said.href ?? ""),
+      JSON.stringify(said),
+    );
+    await context.close();
+  }
+  {
+    // « tous les niveaux → » and back; the table holds at every width between the boards'.
+    const { context, page } = await visit("?compte");
+    await page.waitForSelector(hook("compte.badges-all"), { timeout: 20000 });
+    await press(page.locator(hook("compte.badges-all")));
+    await page.waitForSelector(hook("badges.table"));
+    const wide = [];
+    for (const width of device === "wide" ? [1440, 1240, 1024, 900, 768, 640] : [390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      const over = await page.evaluate(() => {
+        const box = document.querySelector("[data-go='badges.page']").getBoundingClientRect();
+        return Math.max(
+          ...[...document.querySelectorAll("[data-go='badges.row'] :is(td, th, span, b, svg)")].map(
+            (e) => e.getBoundingClientRect().right - box.right,
+          ),
+        );
+      });
+      if (over > 0) wide.push(`${width}: ${Math.round(over)}`);
+    }
+    check("the badges' table: nothing past the page's edge", wide.length === 0, wide.join(", "));
+    await press(page.locator(hook("badges.close")));
+    await page.waitForSelector(hook("compte.badges"));
+    check(
+      "the account's « tous les niveaux → » opens the table, ✕ comes back",
+      (await current(page)) === "compte",
+    );
+    await context.close();
+  }
+  {
+    // The map not open around her: the way to it, then Back finds the rows.
+    const { context, page } = await visit("?compte#6/46.6/2.4", { geo: true });
+    await page.waitForSelector(hook("compte.near-ask"), { timeout: 20000 });
+    await press(page.locator(hook("compte.near-ask")));
+    await page.waitForFunction(
+      () =>
+        /ouvrir la carte/.test(
+          document.querySelector("[data-go='compte.near-ask']")?.textContent ?? "",
+        ),
+      null,
+      { timeout: 10000 },
+    );
+    await press(page.locator(hook("compte.near-ask")));
+    await page.waitForFunction(() => window.__go.current() === null, null, { timeout: 10000 });
+    await page.waitForFunction(
+      () => window.__map.getZoom() >= 15 && window.__map.areTilesLoaded(),
+      null,
+      { timeout: 20000 },
+    );
+    await page.goBack();
+    await page.waitForSelector(hook("compte.near-row"), { timeout: 10000 }).catch(() => {});
+    check(
+      "« à faire tout près » away from the open map: a button opens it there, Back has the rows",
+      (await page.locator(hook("compte.near-row")).count()) > 0,
+      (await page.locator(hook("compte.near")).innerText()).replace(/\s+/g, " "),
+    );
+    await context.close();
+  }
+  {
+    // The boards' top bar over the account's pages; the names of the grid apart; the profile's
+    // one column on a phone; the leaderboard's veil under the bar.
+    const { context, page } = await visit("?compte");
+    await page.waitForSelector(hook("compte.cameras"), { timeout: 20000 });
+    const bar = await page.evaluate(() => {
+      const on = (h) => document.querySelector(`[data-go='shell.${h}']`).offsetWidth > 0;
+      const key = document.querySelector("[data-go='shell.account']");
+      // « pointilleuse » beside « observatrice », the longest pair the names give often.
+      const names = [...document.querySelectorAll("[data-go='compte.camera'] .nm9")].slice(0, 2);
+      names[0].textContent = "Méduse Pointilleuse";
+      names[1].textContent = "Méduse Observatrice";
+      const box = (e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return r.getBoundingClientRect();
+      };
+      return {
+        filters: on("filters"),
+        about: on("about"),
+        key: getComputedStyle(key).borderTopColor,
+        none: getComputedStyle(document.querySelector("[data-go='shell.mode']")).borderTopColor,
+        apart: Math.round(box(names[1]).left - box(names[0]).right),
+      };
+    });
+    if (device === "wide")
+      check(
+        "the account's top bar: its key marked, « filtres » and « ? » away",
+        !bar.filters && !bar.about && bar.key !== bar.none,
+        JSON.stringify(bar),
+      );
+    check("two long names side by side stay apart", bar.apart >= 6, String(bar.apart));
+    await leaveFor(page, `${APP}?classement`);
+    await page.waitForSelector(hook("classement.table"), { timeout: 20000 });
+    const veil = await page.evaluate(() => [
+      document.querySelector("[data-go='shell.dim']").getBoundingClientRect().top,
+      document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
+    ]);
+    check(
+      "the leaderboard's veil starts under the bar",
+      Math.abs(veil[0] - veil[1]) <= 1,
+      veil.join(" "),
+    );
+    if (device === "phone") {
+      await leaveFor(page, `${APP}?profil=ana`);
+      await page.waitForSelector(hook("profil.cameras"), { timeout: 20000 });
+      const order = await page.evaluate(() =>
+        [
+          "profil.since",
+          "profil.summary",
+          "profil.plan",
+          "profil.badges",
+          "profil.towns",
+          "profil.inventory",
+        ]
+          .map((h) => {
+            const e = document.querySelector(`[data-go='${h}']`);
+            const r = (h === "profil.plan" ? e.parentElement : e).getBoundingClientRect();
+            return { h, top: Math.round(r.top) };
+          })
+          .sort((a, b) => a.top - b.top)
+          .map((x) => x.h.slice(7))
+          .join(" "),
+      );
+      check(
+        "a profile on a phone: the board's order",
+        order === "since summary plan badges towns inventory",
+        order,
+      );
+    }
     await context.close();
   }
 } finally {

@@ -180,6 +180,15 @@
 :where(.go) .go-compte .cd > h2 .ct2 {
   color: var(--text-2);
 }
+:where(.go) .go-compte .cd > h2 :is(.ct2, .r) {
+  white-space: nowrap;
+}
+:where(.go) .go-compte .cd > h2 .r {
+  margin-left: auto;
+  font: 400 12px var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+}
 :where(.go) .go-compte .s9 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -660,11 +669,13 @@
   fill: currentColor;
 }
 :where(.go) .go-compte .dc.r .inv {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 10px 8px;
 }
 :where(.go) .go-compte .dc.r .inv .nm9 {
   font-size: 13px;
+  /* « pointilleuse », « contemplative »: twelve and thirteen letters in 76 px. */
+  letter-spacing: 0;
 }
 :where(.go) .go-compte .cd[aria-busy="true"] .inv {
   opacity: 0.5;
@@ -899,10 +910,31 @@
   .go .go-compte .pl9 .r {
     grid-column: 3 !important;
   }
+  .go .go-compte .cd > h2 .r {
+    margin: -13px 0 -13px auto;
+  }
   .go .go-compte .idn .lk a,
+  .go .go-compte .cd > h2 .r,
   .go .go-compte .pw9 a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+}
+/* The narrowest phones (320 px): the figures' words and long numbers in their quarter. */
+@media (max-width: 359px) {
+  .go .go-compte .s9 > div {
+    padding-left: 8px;
+  }
+  .go .go-compte .s9 dt {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .go .go-compte .s9 dd.w5 {
+    font-size: 22px;
+  }
+  .go .go-compte .bgd b {
+    font-size: 13px;
+    letter-spacing: 0;
   }
 }

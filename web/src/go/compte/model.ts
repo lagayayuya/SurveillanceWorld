@@ -15,6 +15,10 @@ export type Pending = {
   uuid: string;
   camera: string;
   name: string | null;
+  /** The change's kind (an add, a shape…), the camera's line it changed, its points by line. */
+  kind?: string;
+  line?: string | null;
+  lines?: Record<string, number>;
   points: number;
   published_on: string | null;
   counts_on: string | null;
@@ -98,10 +102,11 @@ export function tierBar(
 
 /** The pseudonym drawn big (the boards' pixel title with its hatched shadow): its box. */
 let titles = 0;
-export function bigName(pseudonym: string) {
+export function bigName(pseudonym: string, scale = 1) {
   titles += 1;
   const text = pseudonym.toUpperCase();
   const w = Math.round((text.length * 49.65 + 9.4) * 10) / 10;
   const pid = `go-pt${titles}`;
-  return { text, w, h: 122.2, box: `0 0 ${w} 122.2`, pid, fill: `url(#${pid})` };
+  const px = (v: number) => Math.round(v * scale * 10) / 10;
+  return { text, w: px(w), h: px(122.2), box: `0 0 ${w} 122.2`, pid, fill: `url(#${pid})` };
 }

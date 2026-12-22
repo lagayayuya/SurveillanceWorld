@@ -17,8 +17,33 @@
 :where(.go) .go-badges [tabindex="-1"]:focus {
   outline: none;
 }
+/* The way out (no board: the table was reached by its address alone). */
+:where(.go) .go-badges .bh9 {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+:where(.go) .go-badges .x {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -7px 0;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font-size: 13px;
+  text-decoration: none;
+}
+:where(.go) .go-badges .x:hover {
+  background: var(--action);
+  color: var(--on-action);
+}
 :where(.go) .go-badges h1 {
-  margin: 0 0 22px;
+  margin: 0;
   font: 400 26px / 1 var(--font-display);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -123,9 +148,57 @@
   vertical-align: middle;
 }
 
+/* Between the board's two sizes (no board): the same table, its columns closer; under 900 px
+   the progress stands over its count. */
+@media (max-width: 1240px) {
+  :where(.go) .go-badges {
+    padding: 34px 24px;
+  }
+  :where(.go) .go-badges .bt th,
+  :where(.go) .go-badges .bt td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  :where(.go) .go-badges .bt tbody th,
+  :where(.go) .go-badges .bt td.got,
+  :where(.go) .go-badges .bt td.no {
+    width: auto;
+  }
+}
+@media (max-width: 899px) {
+  :where(.go) .go-badges .bt tbody th b {
+    font-size: 20px;
+  }
+  :where(.go) .go-badges .bt td > svg {
+    width: 44px;
+    height: 44px;
+  }
+  :where(.go) .go-badges .bt td.got > span,
+  :where(.go) .go-badges .bt td.no > span {
+    margin-left: 8px;
+  }
+  :where(.go) .go-badges .pg9 {
+    display: block;
+    width: 90px;
+    margin: 0 0 8px;
+  }
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-badges {
     padding: 24px 16px;
+  }
+  .go .go-badges .x {
+    width: 44px;
+    height: 44px;
+  }
+  .go .go-badges .bt tbody th b {
+    font-size: 26px;
+  }
+  .go .go-badges .pg9 {
+    display: inline-block;
+    width: 150px;
+    margin: 0 12px 0 0;
   }
   .go .go-badges .bt,
   .go .go-badges .bt tbody {

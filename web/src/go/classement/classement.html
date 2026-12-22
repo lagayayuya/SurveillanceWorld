@@ -8,7 +8,7 @@
 </div>
 <sc-if value="{{rows}}"><table class="rkt" data-go="classement.table">
 <thead><tr><th scope="col">{{t.rank}}</th><th scope="col">{{t.pseudo}}</th><th scope="col">{{t.cameras}}</th><th scope="col">{{t.towns}}</th><th scope="col">{{t.points}}</th></tr></thead>
-<tbody><sc-for list="{{rows}}" as="r"><tr class="{{r.cls}}" data-go="classement.row"><td class="n">{{r.rank}}</td><td class="p"><sc-if value="{{r.href}}"><a href="{{r.href}}" onclick="{{r.open}}">{{r.pseudonym}}</a></sc-if><sc-if value="{{r.self}}"><b>{{r.pseudonym}}<i>{{t.you}}</i></b></sc-if><sc-if value="{{r.town}}"><small>{{r.town}}</small></sc-if><sc-if value="{{r.out}}"><small class="out" data-go="classement.unlisted">{{r.out}}</small></sc-if></td><td>{{r.cameras}}</td><td>{{r.towns}}</td><td class="pts">{{r.points}}</td></tr></sc-for></tbody>
+<tbody><sc-for list="{{rows}}" as="r"><tr class="{{r.cls}}" data-go="classement.row"><td class="n">{{r.rank}}</td><td class="p"><sc-if value="{{r.href}}"><a href="{{r.href}}" onclick="{{r.open}}" data-go="classement.profile">{{r.pseudonym}}</a></sc-if><sc-if value="{{r.self}}"><b>{{r.pseudonym}}<i>{{t.you}}</i></b></sc-if><sc-if value="{{r.town}}"><small>{{r.town}}</small></sc-if><sc-if value="{{r.out}}"><small class="out" data-go="classement.unlisted">{{r.out}}</small></sc-if></td><td>{{r.cameras}}</td><td>{{r.towns}}</td><td class="pts">{{r.points}}</td></tr></sc-for></tbody>
 </table></sc-if>
 <sc-if value="{{line}}"><p class="em" role="status" data-go="classement.line">{{line}}</p></sc-if>
 <sc-if value="{{error}}"><p class="em" role="alert" data-go="classement.error">{{error}} <button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></p></sc-if>

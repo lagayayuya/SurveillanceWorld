@@ -6,6 +6,7 @@
 // that keep « au classement » on.
 import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
+import { keeper } from "../compte/kept.ts";
 import { place } from "../data.ts";
 import { type Handler, mount as mountView, View } from "../dc.ts";
 import { int as n } from "../numbers.ts";
@@ -26,7 +27,8 @@ type State = {
   /** The area selector's choices, once the person's town is known (kept across answers). */
   areas: { code: string; name: string | null }[];
 };
-type Props = { ctx: Ctx };
+type Shown = Pick<State, "period" | "area" | "pages" | "board" | "areas">;
+type Props = { ctx: Ctx; back: Shown | null };
 
 class Classement extends View<Props, State> {
   constructor(props: Props) {
@@ -39,6 +41,8 @@ class Classement extends View<Props, State> {
       waiting: true,
       error: null,
       areas: [{ code: "", name: null }],
+      ...props.back,
+      ...(props.back?.board ? { waiting: false } : {}),
     };
   }
 
@@ -178,10 +182,20 @@ class Classement extends View<Props, State> {
 export async function mount(host: HTMLElement, _params: Params, ctx: Ctx): Promise<Mounted> {
   ctx.host.label(t("go.classement.title"));
   endFirstLoad();
-  const m = mountView(host, Classement, { ctx }, template);
-  void m.view.load();
-  requestAnimationFrame(() =>
-    host.querySelector<HTMLElement>("#go-classement-title")?.focus({ preventScroll: true }),
-  );
-  return { unmount: () => m.unmount() };
+  const kept = keeper<Shown>(host, "classement");
+  const m = mountView(host, Classement, { ctx, back: kept.back }, template);
+  // Come back to (a profile's Back): the rows it showed, « les N suivants » among them.
+  if (!m.view.state.board) void m.view.load();
+  requestAnimationFrame(() => {
+    if (kept.back) kept.scroll();
+    if (!kept.back || !kept.refocus())
+      host.querySelector<HTMLElement>("#go-classement-title")?.focus({ preventScroll: true });
+  });
+  return {
+    unmount() {
+      const { period, area, pages, board, areas } = m.view.state;
+      kept.leave({ period, area, pages, board, areas });
+      m.unmount();
+    },
+  };
 }

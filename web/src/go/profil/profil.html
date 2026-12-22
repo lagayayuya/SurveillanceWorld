@@ -1,6 +1,7 @@
 <div class="go-compte go-profil" data-go="profil.page" aria-busy="{{busy}}">
 <sc-if value="{{waiting}}"><p class="wt" role="status" data-go="profil.waiting">{{t.loading}}</p></sc-if>
 <sc-if value="{{error}}"><div class="er" role="alert" data-go="profil.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></div></sc-if>
+<sc-if value="{{own}}"><div class="er" role="status" data-go="profil.private"><p>{{own.text}}</p><a class="bk" href="{{own.href}}" onclick="{{own.open}}" data-go="profil.settings">{{own.link}}</a></div></sc-if>
 <sc-if value="{{d}}">
 <div class="dg">
 <div class="dc l">
@@ -26,7 +27,7 @@
 <section class="cd" aria-busy="{{inv.busy}}" data-go="profil.inventory">
 <h2>{{t.invTitle}} <span class="ct2">{{inv.count}}</span></h2>
 <div class="flt3"><div class="seg" role="group" aria-label="{{t.filter}}"><sc-for list="{{inv.filters}}" as="f"><button type="button" class="{{f.on}}" aria-pressed="{{f.pressed}}" aria-label="{{f.label}}" onclick="{{f.pick}}" data-go="profil.filter">{{f.text}}</button></sc-for></div></div>
-<sc-if value="{{inv.items}}"><ul class="inv" data-go="profil.cameras"><sc-for list="{{inv.items}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" aria-label="{{c.label}}" data-go="profil.camera"><span class="ib9"><span class="gs" data-kind="{{c.kind}}" data-size="42" data-dc-keep=""></span><sc-if value="{{c.created}}"><span class="chp"><i class="cp c" aria-hidden="true"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"></path></svg></i></span></sc-if><span class="rr" aria-hidden="true"><sc-for list="{{c.bars}}" as="b"><i class="{{b}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
+<sc-if value="{{inv.items}}"><ul class="inv" data-go="profil.cameras"><sc-for list="{{inv.items}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" aria-label="{{c.label}}" data-go="profil.camera"><span class="ib9"><span class="gs" data-kind="{{c.kind}}" data-size="60" data-dc-keep=""></span><sc-if value="{{c.created}}"><span class="chp"><i class="cp c" aria-hidden="true"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"></path></svg></i></span></sc-if><span class="rr" aria-hidden="true"><sc-for list="{{c.bars}}" as="b"><i class="{{b}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
 <sc-if value="{{inv.empty}}"><p class="em">{{inv.empty}}</p></sc-if>
 <sc-if value="{{inv.more}}"><p class="em">{{inv.more}}</p></sc-if>
 </section>

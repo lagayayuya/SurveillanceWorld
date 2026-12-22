@@ -1,5 +1,5 @@
 <div class="go-badges bb" aria-busy="{{busy}}" data-go="badges.page">
-<h1 id="go-badges-title" tabindex="-1">{{t.title}}</h1>
+<div class="bh9"><h1 id="go-badges-title" tabindex="-1">{{t.title}}</h1><a class="x" href="{{closeHref}}" aria-label="{{t.close}}" onclick="{{close}}" data-go="badges.close">✕</a></div>
 <sc-if value="{{line}}"><p class="em" role="status" data-go="badges.line">{{line}}</p></sc-if>
 <sc-if value="{{error}}"><div class="em" role="alert" data-go="badges.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></div></sc-if>
 <sc-if value="{{rows}}"><table class="bt" data-go="badges.table">

@@ -4,8 +4,8 @@
 // or the page itself (phone), at ?compte=droits and ?compte=badges&badge=<family>, so that
 // Back closes them. One mounted page for the three addresses (update(params)): the figures
 // are asked once (GET /api/me/dashboard). Signed out, the address is the sign-in window's.
-import { loadSession, type Me, settled } from "../../account/session";
-import { t } from "../../i18n";
+import { loadSession, type Me, session, settled } from "../../account/session";
+import { has, t } from "../../i18n";
 import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
@@ -22,7 +22,9 @@ import { figureClass } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./compte.html?raw";
+import "./bar.css";
 import "./compte.css";
+import { type Keeper, keeper } from "./kept.ts";
 import {
   capital,
   distance,
@@ -54,9 +56,18 @@ export const tierName = (tier: string): string => t(`go.tiers.${tier}`);
 export const rightName = (right: string): string => t(`go.rights.${right}`);
 export const familyName = (family: string): string => t(`go.badges.family.${family}`);
 
-/** The pending row's line: the day published, what it waits for, the day it counts. */
+/** What a pending row changed: « forme », « ajout », « toujours là ? »… (« Méduse Sage » alone
+ * three times told nothing), as the camera's sheet names its lines. */
+export function changedWord(p: Pending): string {
+  const lines = Object.keys(p.lines ?? {});
+  const key = p.kind === "add" ? "add" : (lines[0] ?? p.line ?? p.kind);
+  return key && has(`go.compte.what.${key}`) ? t(`go.compte.what.${key}`) : "";
+}
+
+/** The pending row's line: what changed, the day published, what it waits for, the day it
+ * counts. */
 export function waitLine(p: Pending): string {
-  const from = day(p.published_on);
+  const from = [changedWord(p), day(p.published_on)].filter(Boolean).join(" · ");
   const what =
     p.waits === "team"
       ? t("go.compte.droits.waits_team")
@@ -171,7 +182,13 @@ type State = {
    * lost, or the rows (maybe none). */
   near: { state: "ask" | "wait" | "denied" | "fail" | "far" | "rows"; rows: Todo[] };
 };
-type Props = { ctx: Ctx };
+/** What the page shows, given back to it by Back (kept.ts). */
+type Shown = Pick<State, "d" | "which" | "near"> & {
+  nearAt: [number, number] | null;
+  /** The commune of the plan. */
+  plan: number;
+};
+type Props = { ctx: Ctx; back: Shown | null };
 
 /** The mapped cameras of the map's loaded tiles (the detail archive, from DETAIL_MIN). */
 function tileCameras(ctx: Ctx): TileCamera[] {
@@ -184,6 +201,7 @@ function tileCameras(ctx: Ctx): TileCamera[] {
 }
 
 /** Whether the map has loaded the cameras around `at`: in view, at a zoom that draws them. */
+const NEAR_ZOOM = Math.max(DETAIL_MIN, 15);
 function covers(ctx: Ctx, at: [number, number]): boolean {
   const m = ctx.map;
   return m.getZoom() >= DETAIL_MIN && m.getBounds().contains(at);
@@ -192,16 +210,18 @@ function covers(ctx: Ctx, at: [number, number]): boolean {
 class Compte extends View<Props, State> {
   constructor(props: Props) {
     super(props);
+    const back = props.back;
+    this.nearAt = back?.nearAt ?? null;
     this.state = {
-      d: null,
+      d: back?.d ?? null,
       error: null,
       waiting: true,
       dialog: null,
       notice: takeNotice(),
       phone: matchMedia(PHONE_QUERY).matches,
-      which: "all",
+      which: back?.which ?? "all",
       invBusy: false,
-      near: { state: "ask", rows: [] },
+      near: back?.near ?? { state: "ask", rows: [] },
     };
   }
 
@@ -209,11 +229,13 @@ class Compte extends View<Props, State> {
   /** The last dashboard asked: an older answer arriving late is dropped. */
   private asked = 0;
 
-  async load(which: Which = this.state.which): Promise<void> {
+  /** `quiet`: what is shown is asked again without a word (a return by Back). */
+  async load(which: Which = this.state.which, quiet = false): Promise<void> {
     const ask = ++this.asked;
-    if (this.state.d) this.setState({ which, invBusy: true });
+    if (this.state.d) this.setState({ which, invBusy: !quiet });
     else this.setState({ which, waiting: true, error: null });
     try {
+      if (session().state === "unknown") await loadSession();
       const q = `?which=${which}&limit=${INV_LIMIT}`;
       const d = await this.props.ctx.call<Dashboard>("GET", `/api/me/dashboard${q}`);
       if (!this.live || ask !== this.asked) return;
@@ -241,7 +263,7 @@ class Compte extends View<Props, State> {
   // only); the rows come from the map's own tiles, never from the API ------------------------
 
   /** Where the rows were last computed: a new fix closer than this asks nothing again. */
-  private nearAt: [number, number] | null = null;
+  nearAt: [number, number] | null;
 
   /** At mount: a position already known (« Me localiser » on) whose tiles the map holds
    * gives the rows at once; anything else waits for a tap (no prompt at mount). */
@@ -274,6 +296,15 @@ class Compte extends View<Props, State> {
     if (s === "rows" && this.nearAt && metresBetween(this.nearAt, fix.lngLat) < 25) return;
     if (covers(this.props.ctx, fix.lngLat)) this.nearCompute(fix.lngLat);
     else this.setState({ near: { state: "far", rows: [] } });
+  }
+
+  /** « ouvrir la carte autour de moi »: the map where the device stands, on this tap only (as
+   * the map's own « me localiser »); Back finds the list. */
+  private async nearMap(): Promise<void> {
+    const at = tracker.fix?.lngLat;
+    if (!at) return this.nearAsk();
+    await this.props.ctx.go({});
+    this.props.ctx.map.jumpTo({ center: at, zoom: NEAR_ZOOM });
   }
 
   private nearCompute(at: [number, number]): void {
@@ -310,6 +341,7 @@ class Compte extends View<Props, State> {
       reglages: t("go.compte.reglages"),
       summary: t("go.compte.summary"),
       badges: t("go.compte.badges"),
+      badgesAll: t("go.compte.badges_all"),
       close: t("go.compte.close"),
       droits: { title: t("go.compte.droits.title") },
       reglagesTitle: t("go.reglages.title"),
@@ -344,6 +376,8 @@ class Compte extends View<Props, State> {
       toClassement: nav({ classement: "" }),
       hrefReglages: ctx.href({ compte: "reglages" }),
       toReglages: nav({ compte: "reglages" }),
+      hrefBadges: ctx.href({ compte: "badges" }),
+      toBadges: nav({ compte: "badges" }),
       hrefDroits: ctx.href({ compte: "droits" }),
       toDroits: nav({ compte: "droits" }),
       inv: d ? this.inventory(d) : null,
@@ -452,12 +486,14 @@ class Compte extends View<Props, State> {
           ? null
           : t("go.compte.near.none", { m: NEAR_M })
         : t(`go.compte.near.${near.state}`);
+    const far = near.state === "far";
+    const locate = ["ask", "denied", "fail"].includes(near.state);
     return {
       count: near.state === "rows" ? t("go.compte.inv.count", { n: rows.length }) : "",
       rows: rows.length ? rows : null,
       line,
-      ask: ["ask", "denied", "fail"].includes(near.state) ? t("go.compte.near.locate") : null,
-      tap: () => this.nearAsk(),
+      ask: far ? t("go.compte.near.open_map") : locate ? t("go.compte.near.locate") : null,
+      tap: () => (far ? void this.nearMap() : this.nearAsk()),
     };
   }
 
@@ -571,16 +607,24 @@ function dialogOf(params: Params): Dialog {
   return null;
 }
 
+/** The dialog's own scroll apart from the page's (kept.ts): on a phone it is the page. */
+const faceOf = (params: Params): string => {
+  const d = dialogOf(params);
+  return d ? `${d.kind}${"family" in d ? ` ${d.family}` : ""}` : "";
+};
+
 const PARTS = parseParts(`${medalParts}\n${template}`);
 
 export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promise<Mounted> {
   ctx.host.label(t("go.compte.label"));
   const s = ctx.session().state === "unknown" ? (await settled()).state : ctx.session().state;
   if (!ctx.current()) return { unmount() {} };
-  if (s !== "signed") {
+  if (s === "visitor") {
     queueMicrotask(() => void ctx.go({ compte: "connexion" }, { replace: true }));
     return { unmount() {} };
   }
+  // Not known (the API down) is not a session gone: the page says its error, and « réessayer »
+  // asks who is signed in first (load).
   endFirstLoad();
   // « réglages »: its own view in the dialog's body, mounted while the dialog is open.
   let settings: { box: Element; unmount(): void } | null = null;
@@ -599,6 +643,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // The commune « in 3D »: mounted after the lists are drawn (a frame and a task later), fed
   // by each render of the page.
   let plan: ReturnType<typeof mountPlan> | null = null;
+  const kept: Keeper<Shown> = keeper(host, "compte", faceOf(params));
   let planWait = false;
   let alive = true;
   let ready = false;
@@ -632,14 +677,15 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
               void m.view.add();
             },
           };
-          plan = mountPlan(now, ctx, { words: "go.compte.plan", own: true, add }, fillShapes);
+          const of = { words: "go.compte.plan", own: true, add } as const;
+          plan = mountPlan(now, ctx, of, fillShapes, kept.back?.plan);
           planFeed();
         }, 0),
       );
     }
     planFeed();
   };
-  const m = mountView(host, Compte, { ctx }, template, {
+  const m = mountView(host, Compte, { ctx, back: kept.back }, template, {
     parts: PARTS,
     afterRender: (root) => {
       fillShapes(root);
@@ -650,7 +696,10 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   const view = m.view;
   ready = true;
   view.open(dialogOf(params));
-  void view.load().then(() => view.nearAtMount());
+  void view.load(undefined, kept.back !== null).then(() => {
+    if (view.state.near.state === "ask") view.nearAtMount();
+    else view.nearFix(); // come back to: the map may have been opened around her since
+  });
   const stopNear = tracker.listen(() => view.nearFix());
   // The dialogs' keyboard: Escape closes the dialog (not the page: the shell's own Escape
   // listens on the document, after this one); Tab stays inside it.
@@ -685,21 +734,26 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   const phone = matchMedia(PHONE_QUERY);
   const resized = () => view.setState({ phone: phone.matches });
   phone.addEventListener("change", resized);
-  let opener: Element | null = null;
-  const focusDialog = () =>
-    requestAnimationFrame(() =>
-      host.querySelector<HTMLElement>("#go-compte-dlg")?.focus({ preventScroll: true }),
-    );
-  if (view.state.dialog) focusDialog();
+  const focusOn = (sel: string) =>
+    host.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+  const focusDialog = () => requestAnimationFrame(() => focusOn("#go-compte-dlg"));
+  // Come back to: once the shell has shown the screen and placed its own focus.
+  if (kept.back)
+    requestAnimationFrame(() => {
+      kept.scroll();
+      if (!kept.refocus() && view.state.dialog) focusOn("#go-compte-dlg");
+    });
+  else if (view.state.dialog) focusDialog();
   return {
     update(p: Params) {
       const was = view.state.dialog;
       const next = dialogOf(p);
-      if (!was && next) opener = document.activeElement;
-      view.open(next);
+      kept.face(faceOf(p), () => view.open(next));
       if (next) focusDialog();
-      else if (was && opener instanceof HTMLElement && host.contains(opener))
-        requestAnimationFrame(() => (opener as HTMLElement).focus({ preventScroll: true }));
+      else if (was)
+        requestAnimationFrame(() => {
+          if (!kept.refocus()) focusOn("[data-go='compte.title']");
+        });
     },
     unmount() {
       window.removeEventListener("keydown", keys, true);
@@ -707,6 +761,8 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       stopNear();
       settings?.unmount();
       alive = false;
+      const { d, which, near } = view.state;
+      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan?.view.state.idx ?? 0 });
       plan?.unmount();
       plan = null;
       m.unmount();

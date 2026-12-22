@@ -110,7 +110,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   en attente », a bar from this tier's threshold to the next one's (the share done plain, the
   pending share hatched after it), « à <seuil> : <le droit suivant> → » (the top tier: « le
   palier le plus haut : tous les droits »). The whole tier is a link to « mes droits ».
-- « badges · N sur 7 »: the seven families in the rules' order, each medal (go/badges/medal.ts:
+- « badges · N sur 7 » and « tous les niveaux → » (the badges' table): the seven families in the
+  rules' order, each medal (go/badges/medal.ts:
   the family's outline and emblem; II an inner ring, III a hatched shadow and four sparkles;
   none yet a dashed grey outline and « — »), its name, its level, a link to its dialog.
 - « mes droits » (`?compte=droits`) and a badge (`?compte=badges&badge=<famille>`): dialogs
@@ -118,7 +119,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   inside, Escape and ✕ close the dialog only, Back too); on a phone the dialog is the page.
   « mes droits »: the tier again, the four tiers (reached marked, this one outlined: aria-current)
   with their rights, then « en attente · +N » and each pending row (the camera's name, a link
-  to it; its points; « <jour> · attend une confirmation, ou le <jour> », or what it waits for:
+  to it; its points; what changed — « forme », « ajout », « toujours là ? » —, « <jour> · attend
+  une confirmation, ou le <jour> », or what it waits for:
   the team, a contest). A badge: its medal, « <famille> <niveau> », what it counts, « n / seuil »
   and its bar, « encore N pour <famille> <niveau suivant> », the three levels with their
   thresholds; caméraphile also the seven shapes (each camera's sticker, ticked once met; « ??? »
@@ -139,8 +141,19 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   camera nobody has seen on site (no `vm` month, no on-site bit `os`) is « toujours là ? »; a
   camera verified gone (`gm`) or removed since the build (`ctx.live`) is left out. The map is
   never moved from here (its view's requests would carry the place): a position outside the
-  map's loaded view says « La carte n'est pas ouverte autour de vous… ». Refused or lost, a
-  line and « me localiser » again.
+  map's loaded view says « La carte n'est pas ouverte autour de vous… » with « ouvrir la carte
+  autour de moi → », which goes to the map there on that tap, as the map's own « me localiser »;
+  Back finds the rows. Refused or lost, a line and « me localiser » again.
+- One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard): Back from
+  a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
+  (asked again quietly), each column's scroll, the focus on the link used, the plan's commune,
+  the filter, the leaderboard's pages; a dialog closed too. In the page's memory only, under a
+  mark on the history's step, forgotten when the account changes; opened anew, a page starts anew.
+- The API failing on GET /api/me (not a 401) is not a session gone: the page says « Votre compte
+  ne s'ouvre pas… », « réessayer » asks who is signed in again. Contributions closed (GET
+  /api/config), the site has no account at all: the address opens the map.
+- The top bar over the account's pages and a profile (`go/compte/bar.css`): the account's key
+  marked; « filtres » and « ? », which act on the map, not there (the boards').
 - « + ajouter une caméra » (wide only, as on the board): the map, then its own « ＋ Ajouter ».
 - Bench: `web/bench/smoke-compte.mjs` (Chromium wide, WebKit phone; API simulated): the
   inventory and its filter, no geolocation call before the tap, the rows from the CI tiles,
@@ -166,12 +179,16 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   commune); her communes on the account's plan, a sign saying how many of her cameras each has,
   never where; « ses caméras » (the account's inventory and filter). A private, unknown or closed
   account is one 404: « profil introuvable », « Ce compte n'existe pas, ou son profil n'est pas
-  public. », « classement → ».
+  public. », « classement → »; one's own, private: « C'est votre profil, et il est privé… » and
+  « réglages → » (the page compares with who is signed in; the API's answer is the same 404).
+  On a phone, the board's one column: the figures from edge to edge, the plan, then each list
+  under its title, unframed.
 - The badges' table (`src/go/badges/table.ts`, route `compte.badges`, `?compte=badges` without
   `badge`, page host; hooks `data-go="badges.*"`): the seven families, what each counts, their
   three levels with their thresholds (rules/game.yaml), the levels reached drawn, the last one
   marked; the person's progress (GET /api/me/dashboard's badges): « n / seuil » and its bar, the
-  count alone at the top level. Signed out: the sign-in window.
+  count alone at the top level; ✕ goes back to the account. Fluid between the boards' widths
+  (under 900 px the bar over its count). Signed out: the sign-in window.
 - Bench: `web/bench/smoke-compte.mjs` (the three, API simulated).
 
 ### Sessions and settings (API)
@@ -205,7 +222,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | C-Connexion: only OpenStreetMap's key | sign-in with OpenStreetMap off (an older API, offline): « La carte se lit sans compte. » and « Me contacter » (mailto) in the key's place; on OSM's test server « · serveur de test » in the key | data: GET /api/osm/status; an existing state of the person's access |
 | C-Connexion: « Un compte OpenStreetMap suffit… » | sign-ups closed: « Les inscriptions sont fermées pour l'instant : seuls les comptes qui existent déjà peuvent entrer. » | data: GET /api/config `signups` (the lead would be false) |
 | No board for the password form | the same window: two fields (« Identifiant », « Mot de passe », 20 px), « Entrer », its error, « Mot de passe oublié ? Me contacter » | an existing way in (the team's and the test accounts), at `?compte=motdepasse` only |
-| The backdrop leaves the top bar lit (`.o3dim` from 40 px) | the shell's backdrop covers the bar too | the shell's modal host (go/shell.css), not this view's |
+| The backdrop leaves the top bar lit (`.o3dim` from 40 px) | the shell's backdrop covers the bar too (the sign-in window; not the leaderboard, whose veil starts under it) | the shell's modal host (go/shell.css), not this view's |
 
 ### The account's page (G-Compte, G-Compte-droits, G-Compte-badge)
 
@@ -221,6 +238,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | The tier and the badges carry aria-labels (« Niveau <palier>, <n> points… », « <famille>, niveau <n> : voir la progression ») | the links' names are their shown words with hidden ones around (« <famille>, niveau <n> : voir la progression »; the tier's words then « . Voir mes droits ») | WCAG 2.5.3 (a name holds the words shown) |
 | No line for a return from OpenStreetMap | the line above « Mon bilan » (role status; a refusal role alert, « ! ») | data: the OSM sign-in's outcomes (OSM lot 1) |
 | Four figures, the rank first | three for an account out of the leaderboard | data: the API's rank is then « as if listed », a listed account's own number |
+| « badges · 3 sur 7 » alone | « tous les niveaux → » at its right | the badges' table (G-Badges) has no other way in |
+| « mes droits »: « Méduse Sage · 14 sept. · attend… » | what changed before the day (« forme · 14 sept. ») | data: one camera has several pending rows a day, alike without it |
+| « mes caméras »: four columns, the names' letters spaced | as many columns of 76 px as hold (three under 375 px), the letters not spaced | data: « Pointilleuse », « Observatrice » touched each other |
 | No waiting nor failure state | « Chargement de votre compte »; unreachable: « Votre compte ne s'ouvre pas pour l'instant… » and « réessayer » | the page's own states |
 | The top tier (vigie) not drawn | the bar full, « le palier le plus haut : tous les droits » | data: a state the board does not show |
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
@@ -251,4 +271,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | G-Classement: « les N suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
 | G-Profil: the cameras' numbered pins on the 3D commune | the account's plan without them: a sign with their number stands in the commune, « ouvrir sur la carte → » under it | privacy: a profile lists communes, not places (DECISIONS 2026-12-21; `/api/profile` carries no point) |
 | G-Profil: a town's link named « <ville> : N caméras » | « <ville> N caméras » (the shown words, « caméras » hidden) | WCAG 2.5.3 (axe label-content-name-mismatch) |
+| G-Profil on a phone: no « ses villes » | kept, after « ses badges » | the wide board has it; the same page |
+| G-Badges: a sheet of reference, no way out | ✕ at the title's right | the table opens from the account and comes back to it |
+| G-Badges: no board between 390 and 1440 px | the columns closer, under 900 px the bar over its count | at 768 px the last column left the screen |
 | G-Profil: « les N autres → » | the 100 newest, « les N plus récentes, sur M » | as the account's inventory |

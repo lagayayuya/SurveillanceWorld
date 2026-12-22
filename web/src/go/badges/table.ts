@@ -5,7 +5,7 @@
 import { settled } from "../../account/session";
 import { t } from "../../i18n";
 import { endFirstLoad } from "../../loading";
-import { mount as mountView, parseParts, View } from "../dc.ts";
+import { type Handler, mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
 import { int as n } from "../numbers.ts";
 import type { Params } from "../router.ts";
@@ -14,6 +14,7 @@ import medalParts from "./medal.html?raw";
 import "./medal.css";
 import { FAMILIES, medal, roman } from "./medal.ts";
 import template from "./table.html?raw";
+import "../compte/bar.css";
 import "./table.css";
 
 type Family = { level: number; count: number; next: number | null };
@@ -31,7 +32,7 @@ export function familyRow(family: string, f: Family | undefined) {
   const goal = f ? f.next : (thresholds[0] ?? null);
   return {
     levels: thresholds.map((at, i) => ({
-      ...medal(family, lv > i ? i + 1 : 0, 56),
+      ...medal(family, lv > i ? i + 1 : 0, 64),
       td: lv > i ? (lv === i + 1 ? "got cur" : "got") : "no",
       roman: roman(i + 1),
       at: n(at),
@@ -78,8 +79,14 @@ class Table extends View<Props, State> {
         level2: t("go.badges.table.level", { level: "II" }),
         level3: t("go.badges.table.level", { level: "III" }),
         retry: t("go.compte.retry"),
+        close: t("go.badges.table.close"),
       },
       busy: waiting,
+      closeHref: this.props.ctx.href({ compte: "" }),
+      close: ((e) => {
+        e.preventDefault();
+        void this.props.ctx.close({ compte: "" });
+      }) as Handler,
       who: d?.pseudonym ?? "",
       line: waiting && !d ? t("go.compte.loading") : null,
       error,
@@ -105,7 +112,7 @@ export async function mount(host: HTMLElement, _params: Params, ctx: Ctx): Promi
   ctx.host.label(t("go.badges.table.title"));
   const s = ctx.session().state === "unknown" ? (await settled()).state : ctx.session().state;
   if (!ctx.current()) return { unmount() {} };
-  if (s !== "signed") {
+  if (s === "visitor") {
     queueMicrotask(() => void ctx.go({ compte: "connexion" }, { replace: true }));
     return { unmount() {} };
   }

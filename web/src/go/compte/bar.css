@@ -1,0 +1,11 @@
+/* The top bar over the account's pages (the boards'): the account's key marked, « filtres » and
+   « ? », which act on the map behind, not there. */
+#go.go-shell[data-route^="compte"] #fab-filters,
+:where(.go)[data-route^="compte"] [data-go="shell.about"],
+#go.go-shell[data-route="profil"] #fab-filters,
+:where(.go)[data-route="profil"] [data-go="shell.about"] {
+  display: none;
+}
+:where(.go)[data-route^="compte"] [data-go="shell.account"] {
+  border-color: var(--action);
+}

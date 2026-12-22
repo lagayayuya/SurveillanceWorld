@@ -18,7 +18,7 @@
 <sc-if value="{{d.reviewing}}"><p class="rv9" data-go="compte.reviewing">{{d.reviewing}}</p></sc-if>
 </section>
 <section class="cd" data-go="compte.badges">
-<h2>{{t.badges}} <span class="ct2">{{d.badgesCount}}</span></h2>
+<h2>{{t.badges}} <span class="ct2">{{d.badgesCount}}</span><a class="r" href="{{hrefBadges}}" onclick="{{toBadges}}" data-go="compte.badges-all">{{t.badgesAll}}</a></h2>
 <div class="bgd"><sc-for list="{{d.badges}}" as="m"><a class="{{m.z}}" href="{{m.href}}" onclick="{{m.open}}" data-go="compte.badge"><dc-include src="medal"></dc-include><b>{{m.name}}</b><span class="sr">{{m.srLevel}}</span><i aria-hidden="{{m.none}}">{{m.roman}}</i><span class="sr">{{t.seeBadge}}</span></a></sc-for></div>
 </section>
 </div>
@@ -29,7 +29,7 @@
 <section class="cd" aria-busy="{{inv.busy}}" data-go="compte.inventory">
 <h2>{{t.inv.title}} <span class="ct2">{{inv.count}}</span></h2>
 <div class="flt3"><div class="seg" role="group" aria-label="{{t.inv.filter}}"><sc-for list="{{inv.filters}}" as="f"><button type="button" class="{{f.on}}" aria-pressed="{{f.pressed}}" aria-label="{{f.label}}" onclick="{{f.pick}}" data-go="compte.filter">{{f.text}}</button></sc-for></div></div>
-<sc-if value="{{inv.items}}"><ul class="inv" data-go="compte.cameras"><sc-for list="{{inv.items}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" aria-label="{{c.label}}" data-go="compte.camera"><span class="ib9"><span class="gs" data-kind="{{c.kind}}" data-size="42" data-dc-keep=""></span><sc-if value="{{c.created}}"><span class="chp"><i class="cp c" aria-hidden="true"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"></path></svg></i></span></sc-if><span class="rr" aria-hidden="true"><sc-for list="{{c.bars}}" as="b"><i class="{{b}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
+<sc-if value="{{inv.items}}"><ul class="inv" data-go="compte.cameras"><sc-for list="{{inv.items}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" aria-label="{{c.label}}" data-go="compte.camera"><span class="ib9"><span class="gs" data-kind="{{c.kind}}" data-size="48" data-dc-keep=""></span><sc-if value="{{c.created}}"><span class="chp"><i class="cp c" aria-hidden="true"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"></path></svg></i></span></sc-if><span class="rr" aria-hidden="true"><sc-for list="{{c.bars}}" as="b"><i class="{{b}}"></i></sc-for></span></span><span class="nm9">{{c.name}}</span></a></li></sc-for></ul></sc-if>
 <sc-if value="{{inv.empty}}"><p class="em" data-go="compte.cameras-none">{{inv.empty}}</p></sc-if>
 <sc-if value="{{inv.more}}"><p class="em">{{inv.more}}</p></sc-if>
 </section>
@@ -52,7 +52,7 @@
 <div class="lv9 in"><dc-include src="tier"></dc-include><span class="n">{{d.tier.at}}<b>{{d.tier.nextRight}}</b></span></div>
 <ol class="pl9"><sc-for list="{{droits.tiers}}" as="r"><li class="{{r.cls}}" aria-current="{{r.cur}}"><span class="dt"></span><span class="p">{{r.points}}</span><span class="t">{{r.name}}</span><span class="r">{{r.rights}}</span></li></sc-for></ol>
 <sc-if value="{{droits.pending}}"><p class="ph9">{{droits.pendingTitle}}</p>
-<ul class="pw9" data-go="compte.pending"><sc-for list="{{droits.pending}}" as="p"><li><a href="{{p.href}}" onclick="{{p.open}}">{{p.name}}</a><b>{{p.points}}</b><span>{{p.when}}</span></li></sc-for></ul></sc-if>
+<ul class="pw9" data-go="compte.pending"><sc-for list="{{droits.pending}}" as="p"><li><a href="{{p.href}}" onclick="{{p.open}}" data-go="compte.pending-camera">{{p.name}}</a><b>{{p.points}}</b><span>{{p.when}}</span></li></sc-for></ul></sc-if>
 </section></div></sc-if>
 <sc-if value="{{badge}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd{{badge.cls}}" role="dialog" aria-modal="true" aria-label="{{badge.label}}" data-go="compte.badge-dialog">
 <button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>

@@ -3,13 +3,17 @@
 // their coats of arms (go/data.ts blason) and counts, each a link to its commune; the cameras
 // (the account page's inventory and filter). GET /api/profile answers 404 for a private, an
 // unknown or a closed account alike: one « introuvable » state. Anyone may open it.
+import { pseudonym, settled } from "../../account/session";
 import { t } from "../../i18n";
+import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
 import medalParts from "../badges/medal.html?raw";
 import "../badges/medal.css";
 import { FAMILIES, medal, roman } from "../badges/medal.ts";
+import "../compte/bar.css";
 import "../compte/compte.css";
 import { fillShapes, inventoryVals, summaryVals } from "../compte/compte.ts";
+import { keeper } from "../compte/kept.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
 import { mountPlan } from "../compte/planview.ts";
 import { blason } from "../data.ts";
@@ -41,28 +45,35 @@ type State = {
   invBusy: boolean;
   /** The coats of arms' addresses (null: none, the empty shield), by town code. */
   arms: Record<string, string | null>;
+  phone: boolean;
+  /** One's own profile, private. */
+  own: boolean;
 };
-type Props = { ctx: Ctx; pseudonym: string; onGone: () => void };
+type Shown = Pick<State, "d" | "which" | "arms"> & { plan: number };
+type Props = { ctx: Ctx; pseudonym: string; back: Shown | null; onGone: () => void };
 
 class Profil extends View<Props, State> {
   constructor(props: Props) {
     super(props);
     this.state = {
-      d: null,
+      d: props.back?.d ?? null,
       waiting: true,
       error: null,
-      which: "all",
+      which: props.back?.which ?? "all",
       invBusy: false,
-      arms: {},
+      arms: props.back?.arms ?? {},
+      phone: matchMedia(PHONE_QUERY).matches,
+      own: false,
     };
   }
 
   live = true;
   private asked = 0;
 
-  async load(which: Which = this.state.which): Promise<void> {
+  /** `quiet`: what is shown is asked again without a word (a return by Back). */
+  async load(which: Which = this.state.which, quiet = false): Promise<void> {
     const ask = ++this.asked;
-    if (this.state.d) this.setState({ which, invBusy: true });
+    if (this.state.d) this.setState({ which, invBusy: !quiet });
     else this.setState({ which, waiting: true, error: null });
     const q = new URLSearchParams({
       pseudonym: this.props.pseudonym,
@@ -80,7 +91,14 @@ class Profil extends View<Props, State> {
       const status = (e as { status?: number }).status;
       // A private, unknown or closed account alike (404, 422): the « introuvable » screen.
       if (status === 404 || status === 422) {
-        this.props.onGone();
+        // One's own, private: the API answers it as anybody's (never whose it is); the page
+        // knows who is signed in, and says so to her alone.
+        const s = await settled();
+        if (!this.live || ask !== this.asked) return;
+        const own = s.state === "signed" ? pseudonym(s.me).toLowerCase() : null;
+        if (own === this.props.pseudonym.toLowerCase())
+          this.setState({ waiting: false, invBusy: false, d: null, own: true });
+        else this.props.onGone();
         return;
       }
       this.setState({
@@ -122,6 +140,14 @@ class Profil extends View<Props, State> {
       busy: s.waiting,
       waiting: s.waiting && !d,
       error: s.error,
+      own: s.own
+        ? {
+            text: t("go.profil.private"),
+            link: t("go.profil.private_link"),
+            href: ctx.href({ compte: "reglages" }),
+            open: this.nav({ compte: "reglages" }),
+          }
+        : null,
       retry: () => void this.load(),
       d: d ? this.figures(d) : null,
       inv: d
@@ -156,7 +182,7 @@ class Profil extends View<Props, State> {
     return {
       since: d.since ? t("go.profil.since", { month: month(d.since, "long") }) : t("go.profil.tag"),
       title: d.pseudonym,
-      pt: bigName(d.pseudonym),
+      pt: bigName(d.pseudonym, this.state.phone ? 0.658 : 0.818), // the boards' sizes
       // The API gives no rank of an account that is not in the leaderboard.
       sum: summaryVals({
         rank: d.rank,
@@ -196,26 +222,39 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // The same plan as the account's (the board's middle column), without a place on it: her
   // communes and how many cameras each, as the profile says them.
   let plan: ReturnType<typeof mountPlan> | null = null;
-  const m = mountView(host, Profil, { ctx, pseudonym, onGone }, template, {
+  const kept = keeper<Shown>(host, `profil ${pseudonym}`);
+  const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
     parts: PARTS,
     afterRender: (root) => {
       fillShapes(root);
       const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
       if (!box) return; // the first render, before the figures
-      plan ??= mountPlan(box, ctx, { words: "go.profil.plan", own: false }, fillShapes);
+      const of = { words: "go.profil.plan", own: false } as const;
+      plan ??= mountPlan(box, ctx, of, fillShapes, kept.back?.plan);
       const d = m.view.state.d;
       if (d) plan.feed({ communes: d.communes, cameras: NO_CAMERA, near: NO_ROW });
     },
   });
-  void m.view
-    .load()
-    .then(() =>
-      requestAnimationFrame(() =>
-        host.querySelector<HTMLElement>("[data-go='profil.title']")?.focus({ preventScroll: true }),
-      ),
+  // Come back to: what it showed is drawn already, then its scroll and focus.
+  if (kept.back)
+    requestAnimationFrame(() => {
+      kept.scroll();
+      kept.refocus();
+    });
+  void m.view.load(undefined, kept.back !== null).then(() => {
+    if (kept.back) return;
+    requestAnimationFrame(() =>
+      host.querySelector<HTMLElement>("[data-go='profil.title']")?.focus({ preventScroll: true }),
     );
+  });
+  const phone = matchMedia(PHONE_QUERY);
+  const resized = () => m.view.setState({ phone: phone.matches });
+  phone.addEventListener("change", resized);
   return {
     unmount() {
+      phone.removeEventListener("change", resized);
+      const { d, which, arms } = m.view.state;
+      kept.leave({ d, which, arms, plan: plan?.view.state.idx ?? 0 });
       plan?.unmount();
       (missing ?? m).unmount();
     },

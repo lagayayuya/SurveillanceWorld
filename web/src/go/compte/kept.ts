@@ -1,0 +1,127 @@
+// What a screen of the account's family (the account, a profile, the leaderboard) gives back
+// when Back returns to it: where it was scrolled, the link that had opened the next screen, what
+// it showed. The router unmounts a screen when another opens (one screen per address), and Back
+// mounts a new one: without this it came back at its top, the focus on the bar's first link.
+// Kept in the page's memory only, under a mark on the history's step; gone with the session or
+// the page. A screen opened anew (its link, the bar) starts anew: its step has no mark.
+import { onSession, pseudonym } from "../../account/session";
+
+type Kept = {
+  data: unknown;
+  /** Per face of the screen (« » or its dialog's), per scroller, how far. */
+  scrolls: Map<string, Map<string, number>>;
+  /** Per face, the control last used. */
+  used: Map<string, { hook: string; href: string | null; at: number }>;
+};
+const memory = new Map<string, Kept>();
+const MOST = 12;
+let made = 0;
+
+// Another account's screens are nobody else's.
+let who = "";
+onSession((s) => {
+  const now = s.state === "signed" ? pseudonym(s.me) : "";
+  if (now !== who) memory.clear();
+  who = now;
+});
+
+type Step = { kept?: string } | null;
+
+/** Marks the history's current step as this screen's. */
+function stamp(id: string): void {
+  if ((window.history.state as Step)?.kept === id) return;
+  window.history.replaceState({ ...(window.history.state ?? {}), kept: id }, "");
+}
+
+const SCROLLED = (el: Element): string => el.classList[0] ?? "";
+const CONTROLS = "a[href], button, summary";
+
+export type Keeper<T> = {
+  /** What the screen showed when it was left, null when it opens anew. */
+  back: T | null;
+  /** Another step shows the same screen (a dialog's address, `face`): marked too, its own
+   * scroll put back (its top the first time) once `draw`'s render is done. */
+  face(face: string, draw: () => void): void;
+  /** The scroll of the screen left, once what it showed is drawn again. */
+  scroll(): void;
+  /** The focus on the control last used on this face (a tap gives none in Safari, so the
+   * focused element does not tell); false when there is none. */
+  refocus(): boolean;
+  /** The screen is left: what it shows, for its return. */
+  leave(data: T): void;
+};
+
+/** The keeper of the screen `name` drawn in `host` (the shell's), on the current step. */
+export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T> {
+  const mark = (window.history.state as Step)?.kept ?? "";
+  const found = mark.startsWith(`${name}:`) ? memory.get(mark) : undefined;
+  const id = found ? mark : `${name}:${Date.now()}-${++made}`;
+  const kept: Kept = found ?? { data: null, scrolls: new Map(), used: new Map() };
+  let shown = face;
+  const own = () => {
+    const had = kept.scrolls.get(shown);
+    if (had) return had;
+    const made = new Map<string, number>();
+    kept.scrolls.set(shown, made);
+    return made;
+  };
+  const scrolled = (e: Event) => {
+    const el = e.target;
+    if (el instanceof Element) own().set(el === host ? "" : SCROLLED(el), el.scrollTop);
+  };
+  const chosen = (e: Event) => {
+    const el = (e.target as Element | null)?.closest?.<HTMLElement>(CONTROLS);
+    const hook = el?.dataset.go;
+    if (!el || !hook) return;
+    kept.used.set(shown, {
+      hook,
+      href: el.getAttribute("href"),
+      at: [...host.querySelectorAll(`[data-go='${hook}']`)].indexOf(el),
+    });
+  };
+  const put = () => {
+    for (const [cls, top] of own()) {
+      const el = cls ? host.querySelector(`.${CSS.escape(cls)}`) : host;
+      if (el) el.scrollTop = top;
+    }
+  };
+  stamp(id);
+  host.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  host.addEventListener("click", chosen, true);
+  return {
+    back: (found?.data as T | undefined) ?? null,
+    face(next, draw) {
+      stamp(id);
+      if (next === shown) return draw();
+      const known = kept.scrolls.has(next);
+      shown = next;
+      draw();
+      // dc.ts renders in a microtask, queued by `draw`: this one runs after it.
+      queueMicrotask(() => {
+        if (!known) host.scrollTop = 0;
+        put();
+      });
+    },
+    scroll: put,
+    refocus() {
+      const f = kept.used.get(shown);
+      if (!f) return false;
+      const same = [...host.querySelectorAll<HTMLElement>(`[data-go='${f.hook}']`)];
+      const el = same.find((x) => f.href !== null && x.getAttribute("href") === f.href);
+      const to = el ?? same[f.at];
+      to?.focus({ preventScroll: true });
+      return to !== undefined;
+    },
+    leave(data) {
+      host.removeEventListener("scroll", scrolled, true);
+      host.removeEventListener("click", chosen, true);
+      kept.data = data;
+      memory.delete(id);
+      memory.set(id, kept);
+      for (const old of memory.keys()) {
+        if (memory.size <= MOST) break;
+        memory.delete(old);
+      }
+    },
+  };
+}
