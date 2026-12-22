@@ -243,6 +243,11 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 .go-shell .attr p {
   margin: 0;
 }
+/* Told from the credit by more than its colour (WCAG 1.4.1), as the history's links. */
+.go-shell .attr p a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .go-shell .attr:has(details[open]) {
   z-index: 45;
 }
