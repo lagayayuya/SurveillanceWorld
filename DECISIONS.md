@@ -119,6 +119,7 @@ The decisions in force, by theme: `date — decision — reason`. A decision tha
 - 2026-12-22 — The account and a public profile show the points in all, as the tier does; only the rank is a month's — two figures of points contradicted each other.
 - 2026-12-21 — Adding, completing, modifying and renaming a camera happen on Surveillance Go's screens alone (the add's steps, the sheet's lines, the map's place and direction modes); the punk editor and its modes, the old camera sheet and the points scene are deleted — one interface.
 - 2026-12-21 — The account's own dashboard gives each of its cameras' point (the commune's plan on the account page); a public profile's inventory never does — a profile lists communes, not places.
+- 2026-12-22 — The commune's plan draws real outlines, precomputed by `lacarte-jeu tables` as one topology file per département (jeu/places/<département>-outlines.json, simplified to a fortieth of a commune's side, its neighbours with it; 6 MB gzipped for France, 61 KB the median file), instead of the map's tiles read as they happened to be loaded; a public profile has the same plan with a count, never a camera's place — the outline was a frame most of the time.
 
 ## OSM publishing
 - 2026-10-10 — OpenStreetMap is the only third-party service the site calls at use, only when the person chooses it (sign-in; publishing in their name); the map never calls it — user decision; exception to « no third-party service at runtime ».

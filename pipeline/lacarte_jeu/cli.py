@@ -7,7 +7,9 @@
   commune and département panels' figures as
   DIR/places/<département>.json, with the population and intercommunalities of FILE
   (default data/registre/national/communes.json; skipped when absent) and the municipal
-  arrondissements' population of data/src/admin-express-* (« non lu » when absent).
+  arrondissements' population of data/src/admin-express-* (« non lu » when absent), and the
+  communes' outlines the account's page draws as DIR/places/<département>-outlines.json
+  (lacarte_jeu.outlines).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -39,6 +41,7 @@ def tables(
     region: str, build: Path | None, out: Path | None, places_source: Path | None = None
 ) -> int:
     from lacarte import regions
+    from lacarte_jeu import outlines
     from lacarte_jeu import tables as t
 
     build_dir = build or regions.load(region).build_dir
@@ -54,6 +57,8 @@ def tables(
     print(f"index: {len(index['index']):,} communes' outlines, {len(shapes):,} bytes")
     print("per step:", json.dumps(s["cameras_per_step"]))
     print("per pair step:", json.dumps(s["cameras_per_pair_step"]))
+    n, size = outlines.write_outlines(build_dir, result["build_id"], out or build_dir / "jeu")
+    print(f"outlines: {n} départements, {size:,} bytes")
     source = places_source or regions.ROOT / t.PLACES_SOURCE
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")

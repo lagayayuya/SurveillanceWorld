@@ -296,8 +296,8 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   unit) and `units.wkb` (outlines, to place an add) in the build's `jeu/`; deploy copies
   them into the API release's `jeu/`, read when the served build is theirs.
 - Static game files (`web/src/go/data.ts`, each asked once with `?v=<build id>`, null when
-  missing): `/data/jeu/` serves `tables.json` and `places/<dép>.json` (the panels' figures)
-  only, never `cameras.json` nor `units.wkb` (deploy refuses a site holding them);
+  missing): `/data/jeu/` serves `tables.json`, `places/<dép>.json` (the panels' figures) and
+  `places/<dép>-outlines.json` (the account's plan: its communes and those that touch it) only, never `cameras.json` nor `units.wkb` (deploy refuses a site holding them);
   `/data/blasons/` serves `index.json`, `c/<insee>.png`, `d/<code>.png` and
   `attributions.json` from `data/blasons/site` (`lacarte-blasons build`, checked by deploy)
   when made, otherwise nothing and the views draw an empty shield. Linked by
