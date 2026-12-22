@@ -926,8 +926,7 @@ try {
       (await adds()).length === 2 && posted.filter((b) => b.kind === "add").length === 2,
       `${(await adds()).length} adds`,
     );
-    // PAGE DEFECT (also met by smoke-ajouter's mock, both engines): the address says ?cam= but
-    // the panel stays empty and hidden, the add over.
+    // The row is handled once: the add's own view goes, the camera's sheet mounts and stays.
     const listedSheet = await page6
       .waitForSelector(hook("fiche.name"), { timeout: 8000 })
       .then(() => true)
@@ -1351,8 +1350,9 @@ try {
     await waitFor("the cut send's first piece stored", async () => {
       return (await piecesSince(knownCut)).length === 1;
     });
-    await page3.waitForSelector("#queue-count:not([hidden])", { timeout: 20000 });
+    // The counter is one of the map's buttons: a phone shows it once the sheet is closed.
     await closeSheet(page3);
+    await page3.waitForSelector("#queue-count:not([hidden])", { timeout: 20000 });
     await openMineList(page3);
     const queuedWithdraw = page3.locator(`#mine ${WITHDRAW}`).first();
     await tap(page3, queuedWithdraw);
@@ -1363,10 +1363,8 @@ try {
       return goneOne(cutRows);
     }).catch(() => {});
     const cutQueue = await page3.evaluate(() => document.getElementById("queue-count").hidden);
-    // PAGE DEFECT (live mode, reported): the send's first piece is published at once, and
-    // « Retirer » on the phone only takes back what pends (POST /api/contributions/withdraw
-    // answers for pending rows), so the piece that arrived stays published while the page's own
-    // text says the whole send goes. The author's way back is « annuler » on the sheet (below).
+    // Live mode: the send's first piece is published at once; « Retirer » on the phone undoes
+    // it (the withdrawal only takes pending rows: participate/api.ts takeBack).
     check(
       "modify cut mid-send, withdrawn on the phone: its piece on the server goes too, none left waiting",
       goneOne(cutRows) && cutQueue,
@@ -1410,8 +1408,7 @@ try {
       return goneOne(refusedRows);
     }).catch(() => {});
     // Three pieces: the first stored, the second refused, the third never sent.
-    // PAGE DEFECT (live mode, reported): the counter says « rien n'en est gardé » while the
-    // piece that arrived before the refusal stays published (the same withdraw of pending rows).
+    // « rien n'en est gardé »: the piece that arrived before the refusal is undone (takeBack).
     check(
       "modify refused mid-send: the whole send dropped (its arrived piece withdrawn, the rest never sent), said on the counter",
       goneOne(refusedRows) && posts === 2 && refusedCounter.includes("refusée"),
@@ -1789,18 +1786,7 @@ try {
     `map ${mapDrawn}; ${violations.join(" | ")} [${revCsp}]`,
   );
   await Promise.all(consoleRead);
-  // PAGE DEFECT (reported, not hidden): once the living layer answers, MapLibre refuses the
-  // old proposals' layers' filters (go/livelayers.ts NOTHING = ["==", 1, 0] is read as a legacy
-  // filter, « string expected, number found »). Everything else stays strict.
-  const FILTER_DEFECT = /layers\.proposal-[a-z-]+\.filter\[1\]: string expected, number found/;
-  const otherErrors = pageErrors.filter((e) => !FILTER_DEFECT.test(e));
-  check("no page or console errors", otherErrors.length === 0, otherErrors.slice(0, 3).join(" | "));
-  const filterErrors = pageErrors.filter((e) => FILTER_DEFECT.test(e));
-  check(
-    "page defect: no MapLibre style error on the old proposals' layers once the living layer answers",
-    filterErrors.length === 0,
-    `${filterErrors.length} errors, e.g. ${filterErrors[0] ?? ""}`,
-  );
+  check("no page or console errors", pageErrors.length === 0, pageErrors.slice(0, 3).join(" | "));
 } catch (e) {
   const shot = join(tmp, "failure.png");
   await lastPage?.screenshot({ path: shot }).catch(() => {});
