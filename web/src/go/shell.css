@@ -450,29 +450,35 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 .go-shell .go-panel > .ph2 {
   min-height: 40px;
 }
-/* The breadcrumb on one line: a name too long is cut (the panel's title says it whole), the
-   place it leads to before the one it stands on, « carte » never. */
+/* The breadcrumb on one line: the steps between « carte » and the one it stands on are cut first
+   (the panel's title says each whole), the last only when it does not fit alone, « carte » never:
+   crumbfit.ts. */
 .go-shell .go-panel > .ph2 {
   gap: 12px;
+  container-type: inline-size;
 }
 .go-shell .go-panel > .ph2 .crumbs2 {
+  flex: 1;
   min-width: 0;
   white-space: nowrap;
 }
-.go-shell .go-panel > .ph2 .crumbs2 > :is(a, b) {
+.go-shell .go-panel > .ph2 .crumbs2 > * {
+  flex: none;
+}
+.go-shell .go-panel > .ph2 .crumbs2 > :is(a, b) > span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.go-shell .go-panel > .ph2 .crumbs2 > a {
-  flex: 0 1 auto;
-  min-width: 3ch;
-}
-.go-shell .go-panel > .ph2 .crumbs2 > b {
-  flex: 0 1 auto;
-}
-.go-shell .go-panel > .ph2 .crumbs2 > :is(a:first-child, span) {
-  flex: none;
-  min-width: 0;
+/* The narrowest phones: a camera in a city's arrondissement leaves out the département. */
+@container (max-width: 300px) {
+  .go-shell
+    .go-panel
+    > .ph2
+    .crumbs2:has(> a:nth-of-type(4))
+    > :is(a:nth-of-type(2), a:nth-of-type(2) + span) {
+    display: none !important;
+  }
 }
 /* Focused by the screens' change alone (shell.ts carry), never by Tab. */
 .go-shell .go-panel:focus {
@@ -674,11 +680,17 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     height: 44px;
     flex: none;
   }
-  /* The names at 44 px to touch, « carte » too (its words are 40 px wide). */
+  /* 44 px to touch, by an area over the name and not by its box: « carte » is 39 px wide, « 2e »
+     16, and the « › » stood unevenly between them. */
   .go-shell.go[data-crumbs] .go-panel > .ph2 .crumbs2 a {
+    position: relative;
     display: block !important;
-    min-width: 44px;
     line-height: 44px;
+  }
+  .go-shell.go[data-crumbs] .go-panel > .ph2 .crumbs2 a::after {
+    content: "";
+    position: absolute;
+    inset: 0 min(0px, calc((100% - 44px) / 2));
   }
   .go-shell.go[data-crumbs] .go-panel > .go-grab {
     order: -2;

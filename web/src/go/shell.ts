@@ -12,6 +12,7 @@ import { SITE_INDEX } from "../index-flag";
 import { isPhone, PHONE_QUERY } from "../layout";
 import { type Mode, mode, onTheme } from "../theme";
 import { LOGO, nameParts } from "./brand.ts";
+import { fitCrumbs } from "./crumbfit.ts";
 import { type Handler, mount, View } from "./dc.ts";
 import template from "./shell.html?raw";
 import "./shell.css";
@@ -284,6 +285,9 @@ export class Shell {
       this.panelBody,
       this.panelFoot,
     );
+    // The names cut again when the panel's width changes, and once their font is there.
+    new ResizeObserver(() => fitCrumbs(this.crumbsNav)).observe(this.crumbsNav);
+    void document.fonts?.ready.then(() => fitCrumbs(this.crumbsNav));
     this.sheet = new BottomSheet(
       this.panel,
       () => {},
@@ -331,7 +335,7 @@ export class Shell {
 
   /** Some of the map does not come: said over it, with « réessayer ». */
   lost(on: boolean): void {
-    if (this.view.state.lost !== on) this.view.setState({ lost: on });
+    this.view.lost(on);
   }
 
   /** The legend box: its title and body are the current screen's; null hides the box. */
@@ -460,16 +464,18 @@ export class Shell {
     list.forEach((c, i) => {
       if (i) nodes.push(el("span", "", { "aria-hidden": "true" }, "›"));
       if (c.onPick || c.href) {
-        const a = el("a", "", { href: c.href ?? "/" }, c.label);
+        // The name in a box of its own: cut there, the link's touch area goes past it (shell.css).
+        const a = el("a", "", { href: c.href ?? "/" }, el("span", "", {}, c.label));
         a.addEventListener("click", (e) => {
           if (!c.onPick) return;
           e.preventDefault();
           c.onPick();
         });
         nodes.push(a);
-      } else nodes.push(el("b", "", { "aria-current": "page" }, c.label));
+      } else nodes.push(el("b", "", { "aria-current": "page" }, el("span", "", {}, c.label)));
     });
     this.crumbsNav.replaceChildren(...nodes);
+    fitCrumbs(this.crumbsNav);
   }
 
   /** A page or a dialog over everything: what is behind it is inert (the map, the old
