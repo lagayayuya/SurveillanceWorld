@@ -725,11 +725,13 @@ FAKE_LOGGER = '#!/usr/bin/env bash\necho "$(basename "$0") $*" >> "$FAKE_LOG"\n'
 
 
 def fake_deploy(tmp_path, index: str | None, register_data: bool = True,
-                blasons: bool = False, jeu_leak: bool = False, **extra):  # fmt: skip
+                blasons: bool = False, jeu_leak: bool = False, prepared: str | None = None,
+                **extra):  # fmt: skip
     """deploy.sh --dry-run in a copy of the repository's shape, every tool a fake that notes
     its arguments (uv, npm, rsync, ssh, fetch-assets.sh): what runs and what is built,
     with or without the index; `blasons`: coats of arms made and their checker there;
-    `jeu_leak`: the API's cameras.json in public/data/jeu. Its log and the export folder."""
+    `jeu_leak`: the API's cameras.json in public/data/jeu; `prepared`: the build whose tables
+    an earlier deploy prepared. Its log and the export folder."""
     root = tmp_path / "repo"
     (root / "deploy").mkdir(parents=True)
     for name in ("deploy.sh", "site_env.sh", "osm_env.sh"):
@@ -765,6 +767,10 @@ def fake_deploy(tmp_path, index: str | None, register_data: bool = True,
     export = root / "data" / "build" / "t" / "db"
     export.mkdir()
     (export / "registre-recherche.tsv.gz").write_bytes(b"left by a deploy with the index")
+    if prepared:
+        (export / "export.json").write_text(json.dumps({"build_id": prepared}))
+        (export / "meta.tsv").write_text("a\tb\tc\td\te\tf\n")
+        (export.parent / "db.ready").write_text(prepared + "\n")
     log = tmp_path / "log"
     log.touch()
     env = deploy_env(PATH=f"{bin_}:{os.environ['PATH']}", REGION="t", FAKE_LOG=str(log),
@@ -841,6 +847,16 @@ def test_deploy_refuses_a_site_holding_the_api_s_game_files(tmp_path):
     assert r.returncode == 1, r.stderr
     assert "refused: web/dist/data/jeu/cameras.json in the site's build" in r.stderr
     assert "rsync" not in log
+
+
+@pytest.mark.parametrize(("prepared", "again"), [(None, True), ("b0", True), ("b1", False)])
+def test_deploy_prepares_a_build_s_tables_once(tmp_path, prepared, again):
+    """France's tables take over ten minutes: those an earlier deploy prepared whole are used
+    again when the code, the rules and the data are the same (the build's id), and only then."""
+    r, log, export, _ = fake_deploy(tmp_path, None, register_data=False, prepared=prepared)
+    assert r.returncode == 0, r.stderr + log
+    assert ("lacarte db load" in log) is again
+    assert (export.parent / "db.ready").read_text() == "b1\n"
 
 
 def test_deploy_checks_the_basemap_id_before_anything_is_built():

@@ -99,9 +99,19 @@ BUILD_ID="$(uv run python -c 'import json, sys; print(json.load(open(sys.argv[1]
   "data/build/$REGION/tiles/meta.json")"
 
 # The build's tables, prepared here (every building of the region, as the views stage
-# prepares them): same build as the tiles, or stop.
+# prepares them): same build as the tiles, or stop. France's take over ten minutes and depend
+# on the build alone, whose id holds the code and the rules they are made with: prepared once
+# whole (db.ready, the build's id then), they are used again by the next deploys of that build.
 EXPORT="data/build/$REGION/db"
-uv run lacarte db load --region "$REGION" --to-dir "$EXPORT"
+READY="data/build/$REGION/db.ready"
+CODE_ID="$(uv run python -c 'import sys; from lacarte import buildinfo, regions; print(buildinfo.build_id(regions.load(sys.argv[1])))' "$REGION")"
+if [ -s "$READY" ] && [ "$(cat "$READY")" = "$CODE_ID" ]; then
+  echo "tables of $CODE_ID: prepared already"
+else
+  rm -f "$READY"
+  uv run lacarte db load --region "$REGION" --to-dir "$EXPORT"
+  printf '%s\n' "$CODE_ID" >"$READY"
+fi
 grep -q "\"build_id\": \"$BUILD_ID\"" "$EXPORT/export.json" ||
   { echo "the tables' build differs from the tiles' ($BUILD_ID): rebuild" >&2; exit 1; }
 # What the build did with the validated contributions (the `apply` stage), written into the
