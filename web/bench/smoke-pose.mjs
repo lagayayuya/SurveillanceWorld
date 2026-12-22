@@ -413,7 +413,10 @@ try {
         return {
           seen,
           end: seen.at(-1),
-          drawn: m.queryRenderedFeatures({ layers: ["portions"] }).length,
+          // MapLibre finds the features of a layer it does not draw at this zoom.
+          drawn: m.getLayer("portions").isHidden(m.getZoom())
+            ? 0
+            : m.queryRenderedFeatures({ layers: ["portions"] }).length,
         };
       }, zoom);
     const into = await go(12.6);
@@ -541,14 +544,20 @@ try {
       );
     const [near, none, veiled] = await read(7.2, ["near", "near-none", "deps-outside"]);
     const [outside] = await read(9, ["communes-outside"]);
+    // The CI's extract has no neighbour to see veiled: the veil is there, over all but this one.
+    const veil = await page.evaluate(() =>
+      ["deps-outside", "communes-outside"].map((id) => [
+        window.__map.getLayoutProperty(id, "visibility"),
+        JSON.stringify(window.__map.getFilter(id)),
+      ]),
+    );
     check(
       "a département from far: its communes, its neighbours under the veil and never itself",
       near.length + none.length > 3 &&
-        veiled.length > 0 &&
         veiled.every((p) => p.c !== DEP) &&
-        outside.length > 0 &&
-        outside.every((p) => p.d !== DEP),
-      JSON.stringify([near.length, none.length, veiled.length, outside.length]),
+        outside.every((p) => p.d !== DEP) &&
+        veil.every(([shown, filter]) => shown === "visible" && filter.includes(`"${DEP}"`)),
+      JSON.stringify([near.length, none.length, veiled.length, outside.length, veil]),
     );
     await context.close();
   }
