@@ -117,3 +117,64 @@
     font-size: 16px;
   }
 }
+
+/* The counter « 1 en attente d'envoi » (participate/index.ts #queue-count) where the map's
+   buttons are not shown: on a phone while a sheet is open, everywhere over a page (the
+   account's). It stands in the top bar, after the brand: the one place no sheet covers. */
+#go.go-shell[data-host~="page"] .madd:has(> #queue-count:not([hidden])) {
+  display: flex;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  left: 184px;
+  z-index: 71;
+  justify-content: center;
+  height: var(--go-bar-h);
+  max-width: calc(100vw - 184px - 56px);
+}
+#go.go-shell[data-host~="page"] .madd > :not(#queue-count) {
+  display: none;
+}
+#go.go-shell[data-host~="page"] .madd > #queue-count {
+  min-height: 32px;
+  padding: 2px 8px;
+  font-size: 13px;
+  line-height: 1;
+  white-space: normal;
+}
+#go.go-shell[data-host~="page"] .madd > #queue-count[data-bar] {
+  font-size: 0;
+}
+#go.go-shell[data-host~="page"] .madd > #queue-count[data-bar]::after {
+  content: attr(data-bar);
+  font-size: 13px;
+}
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  #go.go-shell.go[data-panel] .madd:has(> #queue-count:not([hidden])) {
+    display: flex;
+    top: 0;
+    right: auto;
+    bottom: auto;
+    left: 184px;
+    z-index: 71;
+    justify-content: center;
+    height: var(--go-bar-h);
+    max-width: calc(100vw - 184px - 56px);
+  }
+  #go.go-shell.go[data-panel] .madd > :not(#queue-count) {
+    display: none;
+  }
+  #go.go-shell.go[data-panel] .madd > #queue-count {
+    padding: 2px 8px;
+    font-size: 13px;
+    line-height: 1;
+    white-space: normal;
+  }
+  #go.go-shell.go[data-panel] .madd > #queue-count[data-bar] {
+    font-size: 0;
+  }
+  #go.go-shell.go[data-panel] .madd > #queue-count[data-bar]::after {
+    content: attr(data-bar);
+    font-size: 13px;
+  }
+}

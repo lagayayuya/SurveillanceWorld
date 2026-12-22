@@ -108,11 +108,6 @@ export const STATUSES: Status[] = [
   "rejected",
   "withdrawn",
 ];
-/** Statuses a build settled (the deploy writes them with the build, apply_build); a later
- * decision (rejected, validated again) keeps that column, so show it only with them. */
-export const SETTLED: Status[] = ["applied", "superseded", "conflict"];
-/** "idf-20260926T113843Z-cddac8c1" -> "cddac8c1": the build's digest, enough to tell. */
-export const shortBuild = (id: string) => id.split("-").pop() ?? id;
 
 export type Mine = {
   author: string;

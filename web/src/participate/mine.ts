@@ -9,19 +9,23 @@
 import { readSync, type Sync } from "../account/osm";
 import { stateParts } from "../account/syncline";
 import { siteConfig } from "../config";
+import { dayText } from "../go/fiche/model.ts";
 import { tp as t } from "../i18n";
-import { ApiError, mine, SETTLED, shortBuild } from "./api";
+import { ApiError, mine } from "./api";
 import { twoStep } from "./decide";
 import "./mine.css";
 import type { OnSiteRules } from "./onsite";
 import type { Queue } from "./queue";
+
+/** The window open: told each time the queue changes (a send left, one more waits). */
+export type MineView = { changed(): void };
 
 export function openMine(
   queue: Queue,
   /** `batch`: a sent piece of a « Modifier » send (its pieces go together). */
   withdraw: (uuid: string, batch?: string | null) => Promise<void>,
   onSite: OnSiteRules,
-): void {
+): MineView {
   document.getElementById("mine")?.remove();
   // Surveillance Go's dialog (the names' one, go/ajouter/noms.css): a veil over the map, a box
   // under the bar; its own, so the register's marking never gives it the old theme's tokens.
@@ -42,14 +46,18 @@ export function openMine(
   close.textContent = "✕";
   const opener = document.activeElement;
   const dismiss = () => {
+    window.removeEventListener("keydown", keys, true);
     page.remove();
     if (opener instanceof HTMLElement) opener.focus();
   };
   close.addEventListener("click", dismiss);
-  // A modal: Escape closes it, Tab stays inside it.
-  page.addEventListener("keydown", (e) => {
+  // A modal: Escape closes it, Tab stays inside it. On the window, before the shell's own
+  // Escape, which would close the sheet or the page under it.
+  const keys = (e: KeyboardEvent) => {
+    if (!page.isConnected) return window.removeEventListener("keydown", keys, true);
     if (e.key === "Escape") {
       e.stopPropagation();
+      e.preventDefault();
       dismiss();
     } else if (e.key === "Tab") {
       const stops = [...page.querySelectorAll<HTMLElement>("button:not(:disabled)")];
@@ -62,7 +70,8 @@ export function openMine(
         first.focus();
       }
     }
-  });
+  };
+  window.addEventListener("keydown", keys, true);
   const h = document.createElement("h2");
   h.textContent = t("part.mine.title");
   head.append(h, close);
@@ -81,8 +90,18 @@ export function openMine(
     }),
     p("part.mine.osm"),
   );
-  if (queue.items.length) box.append(p("part.mine.queue", { n: queue.items.length }));
-  /** "Retirer" on one line; the line says "retirée" once done. */
+  const count = document.createElement("p");
+  count.setAttribute("role", "status");
+  const sayCount = () => {
+    const n = queue.items.length;
+    count.hidden = !n;
+    count.textContent = n ? t("part.mine.queue", { n }) : "";
+  };
+  sayCount();
+  box.append(count);
+  /** The lines taken back here: they stay, saying so, though the queue lets them go. */
+  const taken = new Set<string>();
+  /** « annuler » on one line; the line says « annulée » once done. */
   const withdrawable = (
     li: HTMLElement,
     text: HTMLElement,
@@ -96,10 +115,12 @@ export function openMine(
       "mine-withdraw",
       async () => {
         try {
+          taken.add(uuid);
           await withdraw(uuid, batch);
           text.textContent = line.replace(/[^·]*$/, ` ${t("part.mine.status.withdrawn")}`);
           b.remove();
         } catch (e) {
+          taken.delete(uuid);
           b.disabled = false;
           b.textContent = t("part.mine.withdraw");
           b.classList.remove("armed");
@@ -123,11 +144,12 @@ export function openMine(
   waiting.className = "mine-list";
   for (const item of queue.items) {
     const li = document.createElement("li");
-    const value = `${item.body.day} · ${t(`part.mine.kind.${item.body.kind}`)} · ${t("part.mine.status.queued")}`;
+    li.dataset.uuid = item.uuid;
+    const value = `${dayText(item.body.day)} · ${t(`part.mine.kind.${item.body.kind}`)} · ${t("part.mine.status.queued")}`;
     withdrawable(li, line(li, value), item.uuid, value);
     waiting.append(li);
   }
-  const list = document.createElement("ul");
+  let list: HTMLElement = document.createElement("ul");
   list.className = "mine-list";
   box.append(waiting, list);
   page.append(box);
@@ -163,29 +185,56 @@ export function openMine(
     e.append(t("sync.mine", { state: String(first) }), ...rest);
     return e;
   };
-  Promise.all([mine(), sync])
-    .then(([r, s]) => {
-      if (!r.contributions.length) list.replaceWith(p("part.mine.empty"));
+  let asked = 0;
+  const replace = (by: HTMLElement) => {
+    list.replaceWith(by);
+    list = by;
+  };
+  /** What the API holds, asked again after a send. */
+  const load = async (): Promise<void> => {
+    const ask = ++asked;
+    try {
+      const [r, s] = await Promise.all([mine(), sync]);
+      if (ask !== asked) return;
+      if (!r.contributions.length) return replace(p("part.mine.empty"));
+      const ul = document.createElement("ul");
+      ul.className = "mine-list";
       for (const c of r.contributions) {
         const li = document.createElement("li");
         const what = answerText(c);
         // "Je ne sais pas" / "Je ne vois pas": statistics only, no decision awaited.
         const blank = c.answer === "unknown" || c.answer === "not_visible";
-        const status = t(blank ? "part.mine.status.recorded" : `part.mine.status.${c.status}`);
-        const state =
-          c.apply_build && SETTLED.includes(c.status)
-            ? t("part.mine.build", { status, build: shortBuild(c.apply_build) })
-            : status;
-        const value = `${c.day} · ${t(`part.mine.kind.${c.kind}`)} · ${what} · ${state}`;
+        const state = t(blank ? "part.mine.status.recorded" : `part.mine.status.${c.status}`);
+        const value = `${dayText(c.day)} · ${t(`part.mine.kind.${c.kind}`)} · ${what} · ${state}`;
         const text = line(li, value);
         // In the text: withdrawn, it goes with it (nothing leaves any more).
         const osm = osmLine(s, c.uuid, c.status);
         if (osm) text.append(osm);
         if (c.status === "pending") withdrawable(li, text, c.uuid, value, c.batch);
-        list.append(li);
+        ul.append(li);
       }
-    })
-    .catch(() => list.replaceWith(p("part.mine.offline")));
+      replace(ul);
+    } catch {
+      if (ask === asked) replace(p("part.mine.offline"));
+    }
+  };
+  void load();
+  return {
+    changed() {
+      if (!page.isConnected) return;
+      sayCount();
+      let left = false;
+      for (const li of [...waiting.children] as HTMLElement[]) {
+        const uuid = li.dataset.uuid ?? "";
+        if (taken.has(uuid) || queue.items.some((i) => i.uuid === uuid)) continue;
+        // The focus on a line that goes: kept in the window.
+        if (li.contains(document.activeElement)) close.focus();
+        li.remove();
+        left = true;
+      }
+      if (left) void load();
+    },
+  };
 }
 
 /** What a contribution said, in a few words (also the review's "Réponse" column). */

@@ -11,7 +11,7 @@ import { DETAIL_MIN } from "../layers";
 import { ApiError, takeBack } from "./api";
 import type { CompleteTarget, Rules } from "./camera";
 import { decisionButtons, twoStep } from "./decide";
-import { answerText, openMine } from "./mine";
+import { answerText, type MineView, openMine } from "./mine";
 import { onSite } from "./onsite";
 import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
 import type { Questions } from "./questions";
@@ -40,6 +40,8 @@ export class Participation {
   /** No session, said by the API (account/session.ts): a login is asked where a
    * contribution would start. */
   private visitor = false;
+  /** « Vos contributions », open or not any more: it follows the queue. */
+  private mine: MineView | null = null;
   /** The pending add whose sheet shows its proposal, and the box it goes in. */
   private shown: { cam: SheetCamera; box: HTMLElement } | null = null;
 
@@ -76,11 +78,21 @@ export class Participation {
         hooks.login(() => this.queue.resume());
         return;
       }
-      openMine(this.queue, (u, b) => this.withdraw(u, b), this.meta.participation);
+      this.mine = openMine(this.queue, (u, b) => this.withdraw(u, b), this.meta.participation);
     });
     // In the shell's column of buttons (#fabs, beside « ＋ Ajouter »): drawn as its buttons are
     // (go/shell.css .madd).
-    (document.getElementById("fabs") ?? document.body).append(this.counter);
+    const fabs = document.getElementById("fabs");
+    (fabs ?? document.body).append(this.counter);
+    // A page (the account's) makes the map's buttons inert with the map; the counter stands in
+    // the bar there (mine.css) and stays usable. Under a dialog everything is inert.
+    if (fabs) {
+      const usable = () => {
+        if (fabs.inert && document.querySelector(".go-shell[data-host='page']")) fabs.inert = false;
+      };
+      new MutationObserver(usable).observe(fabs, { attributes: true, attributeFilter: ["inert"] });
+      usable(); // a page's own address: open before the map
+    }
     let waiting = 0;
     let asked = false;
     this.queue = new Queue(
@@ -93,6 +105,7 @@ export class Participation {
         }
         if (!q.needsLogin) asked = false;
         this.renderCounter();
+        this.mine?.changed();
         // Something left the phone: the API now holds it, with the others' contributions.
         if (q.items.length < waiting) {
           void this.proposals?.refresh();
@@ -230,6 +243,12 @@ export class Participation {
       : relogin
         ? t("account.queue.relogin", { n })
         : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
+    // In the bar (mine.css), where a sentence does not fit: its short word.
+    if (this.refused) this.counter.dataset.bar = t("part.batch_refused.bar");
+    else if (relogin) this.counter.dataset.bar = t("account.queue.relogin.bar");
+    else if (this.queue.limited) this.counter.dataset.bar = t("part.pending_limited.bar");
+    else delete this.counter.dataset.bar;
+    this.counter.setAttribute("aria-label", this.counter.textContent);
   }
 
   /** A send refused by the server (the queue dropped all of it) while its camera's sheet is

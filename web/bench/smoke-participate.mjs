@@ -1286,6 +1286,38 @@ try {
       /^3 en attente/.test(counter3),
       counter3,
     );
+    // The counter stays in sight over the open sheet and can be tapped there; the window it
+    // opens follows the queue: once the network is back, nothing « attend encore ».
+    const seen = await page3.evaluate(() => {
+      const e = document.getElementById("queue-count");
+      const r = e.getBoundingClientRect();
+      const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return {
+        sheet: Boolean(document.querySelector("[data-go='fiche']")),
+        size: [Math.round(r.width), Math.round(r.height)],
+        top: at === e,
+        out: r.right > innerWidth || r.left < 0,
+      };
+    });
+    check(
+      "the counter of what waits stays in sight over an open sheet",
+      seen.sheet && seen.size[1] >= 32 && seen.top && !seen.out,
+      JSON.stringify(seen),
+    );
+    await tap(page3, page3.locator("#queue-count"));
+    await page3.waitForSelector("#mine [data-withdraw]", { timeout: 10000 });
+    const mineLines = () =>
+      page3.evaluate(() => ({
+        waiting: document.querySelectorAll("#mine li[data-uuid]").length,
+        still: /attend(ent)? encore/.test(
+          [...document.querySelectorAll("#mine p:not([hidden])")]
+            .map((p) => p.textContent)
+            .join(" "),
+        ),
+        sent: document.querySelectorAll("#mine .mine-list li:not([data-uuid])").length,
+        offline: /Hors ligne/.test(document.getElementById("mine")?.textContent ?? ""),
+      }));
+    const mineBefore = await mineLines();
     await context.setOffline(false);
     await page3.waitForFunction(() => document.getElementById("queue-count").hidden, null, {
       timeout: 60000,
@@ -1296,6 +1328,31 @@ try {
       sentOffline = await sentPieces(known3);
       return sentOffline.length === 3;
     });
+    await page3
+      .waitForFunction(
+        () => document.querySelectorAll("#mine .mine-list li:not([data-uuid])").length > 0,
+        null,
+        { timeout: 10000 },
+      )
+      .catch(() => {});
+    const mineAfter = await mineLines();
+    check(
+      "« vos contributions » open while the send leaves: nothing waits any more, the list is there",
+      mineBefore.waiting === 3 &&
+        mineBefore.still &&
+        mineAfter.waiting === 0 &&
+        !mineAfter.still &&
+        !mineAfter.offline &&
+        mineAfter.sent >= 3,
+      JSON.stringify({ mineBefore, mineAfter }),
+    );
+    // Escape closes the window alone: the sheet under it stays.
+    await page3.keyboard.press("Escape");
+    check(
+      "Escape on « vos contributions » leaves the sheet open",
+      (await page3.locator("#mine").count()) === 0 &&
+        (await page3.locator(hook("fiche")).count()) === 1,
+    );
     check(
       "modify offline: resent whole, one batch, each published",
       new Set(sentOffline.map((c) => c.batch)).size === 1 &&
