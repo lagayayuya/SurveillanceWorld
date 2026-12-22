@@ -705,13 +705,28 @@ const fitField = () => {
   const { clientWidth, clientHeight } = map.getContainer();
   const high = clientHeight - free.top - free.bottom >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
   const wide = clientWidth - free.left - free.right >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
-  const pad = {
-    top: free.top + high,
-    bottom: free.bottom + high,
-    left: free.left + wide,
-    right: free.right + wide,
+  const around = (p: typeof free) => {
+    const pad = {
+      top: p.top + high,
+      bottom: p.bottom + high,
+      left: p.left + wide,
+      right: p.right + wide,
+    };
+    return { pad, cam: map.cameraForBounds(bounds, { padding: pad, maxZoom: 19 }) };
   };
-  const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom: 19 });
+  // Beside the legend box or over it, whichever shows the field larger: never the camera nor its
+  // field under it (a wide screen; a phone has no legend).
+  const box = shell.part("shell.legend").getBoundingClientRect();
+  const { pad, cam } = (
+    box.height && !isPhone()
+      ? [
+          { ...free, left: Math.max(free.left, box.right + 12) },
+          { ...free, bottom: Math.max(free.bottom, clientHeight - box.top + 12) },
+        ]
+      : [free]
+  )
+    .map(around)
+    .reduce((a, b) => ((b.cam?.zoom ?? 0) > (a.cam?.zoom ?? 0) ? b : a));
   if (!cam?.center) return;
   locate.release();
   // Below the street level the detail tiles (and the camera) are gone.

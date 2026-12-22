@@ -2,6 +2,9 @@
 import type { FeatureCollection, Point } from "geojson";
 import { LngLatBounds, type Map as MlMap } from "maplibre-gl";
 import { cameraBands } from "./go/livelayers";
+import { type LabelRoom, type Level, placeLabels } from "./reachlabels";
+
+export type { LabelRoom } from "./reachlabels";
 
 /** The focused camera: feature id, compact number, position, and what the filters test. */
 export type Focus = {
@@ -12,54 +15,9 @@ export type Focus = {
 };
 export const NO_POINTS: FeatureCollection<Point> = { type: "FeatureCollection", features: [] };
 
-// Among vertices as far as the farthest one (full circles), labels go to this bearing
-// (degrees clockwise from north) so that they line up like a ruler.
-const LABEL_BEARING = 135;
-const TIE_M = 0.5;
-
-/** A box in the map's CSS pixels. */
-export type Box = { left: number; top: number; right: number; bottom: number };
-/** Where a level's label may go (punk): the part of the map the panels leave free, minus the
- * floating buttons over it, and the size of a level's label in CSS px. */
-export type LabelRoom = Box & {
-  obstacles: Box[];
-  size: (lv: number, r: number) => [number, number];
-};
-/** The label's tilt (layers.ts TAG_ROTATE, -4°) lifts or lowers its far end by this share of
- * its width; a margin around it. */
-const TILT = Math.sin((4 * Math.PI) / 180);
-const MARGIN = 4;
-
-/** How much of the label at `at` (its tip, anchored left) lies outside `room` or over one of
- * its obstacles, in square CSS px: 0 when it is wholly in view. */
-function overflow(at: { x: number; y: number }, [w, h]: [number, number], room: LabelRoom): number {
-  const half = h / 2 + (w * TILT) / 2 + MARGIN;
-  const box = {
-    left: at.x - MARGIN,
-    right: at.x + w + MARGIN,
-    top: at.y - half,
-    bottom: at.y + half,
-  };
-  const area = (b: Box) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
-  const meet = (a: Box, b: Box): Box => ({
-    left: Math.max(a.left, b.left),
-    right: Math.min(a.right, b.right),
-    top: Math.max(a.top, b.top),
-    bottom: Math.min(a.bottom, b.bottom),
-  });
-  return (
-    area(box) -
-    area(meet(box, room)) +
-    room.obstacles.reduce((sum, o) => sum + area(meet(box, o)), 0)
-  );
-}
-
-/** One point per displayed level of the focused camera's band for estimate `est`: the
- * band vertex farthest from the camera, i.e. where its reach `r` (computed by the pipeline
- * from the drawn band) is reached. Labels are placed there. With a `room` (punk), the
- * farthest vertex whose label lies wholly in the visible map, never under a panel or a
- * floating button (product owner, 2026-10-08); when none does, the one whose label overflows
- * least. */
+/** One point per displayed level of the focused camera's band for estimate `est`: where its
+ * reach `r` (computed by the pipeline from the drawn band) is reached and its label is seen
+ * whole (reachlabels.ts). */
 export function reachLabelPoints(
   map: MlMap,
   f: Focus,
@@ -69,8 +27,7 @@ export function reachLabelPoints(
   const [lon0, lat0] = f.lngLat;
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
   const ky = 110540;
-  type Vertex = { lon: number; lat: number; d: number; off: number };
-  const byLevel = new Map<number, { r: number; vertices: Vertex[] }>();
+  const byLevel = new Map<number, Level>();
   const bands = cameraBands(map, f.id, [
     "all",
     ["==", ["get", "i"], f.id],
@@ -78,45 +35,33 @@ export function reachLabelPoints(
   ]);
   for (const band of bands) {
     const lv = Number(band.properties.lv);
-    const entry = byLevel.get(lv) ?? { r: Number(band.properties.r), vertices: [] };
+    const level = byLevel.get(lv) ?? { lv, r: Number(band.properties.r), outline: [] };
     const g = band.geometry;
     const rings =
       g.type === "Polygon" ? g.coordinates : g.type === "MultiPolygon" ? g.coordinates.flat() : [];
-    for (const ring of rings) {
-      for (const [lon, lat] of ring) {
-        const dx = (lon - lon0) * kx;
-        const dy = (lat - lat0) * ky;
-        const bearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
-        const off = Math.abs(((bearing - LABEL_BEARING + 540) % 360) - 180);
-        entry.vertices.push({ lon, lat, d: Math.hypot(dx, dy), off });
-      }
+    for (const [lon, lat] of rings.flat()) {
+      const dx = (lon - lon0) * kx;
+      const dy = (lat - lat0) * ky;
+      const { x, y } = map.project([lon, lat]);
+      level.outline.push({
+        x,
+        y,
+        d: Math.hypot(dx, dy),
+        bearing: (Math.atan2(dx, dy) * 180) / Math.PI,
+      });
     }
-    byLevel.set(lv, entry);
+    byLevel.set(lv, level);
   }
-  const features: FeatureCollection<Point>["features"] = [];
-  for (const [lv, { r, vertices }] of byLevel) {
-    if (!vertices.length) continue;
-    const far = Math.max(...vertices.map((v) => v.d));
-    const ruler = (vs: Vertex[]) => vs.reduce((a, b) => (b.off < a.off ? b : a));
-    let best = ruler(vertices.filter((v) => v.d >= far - TIE_M));
-    if (room) {
-      const size = room.size(lv, r);
-      const scored = vertices.map((v) => ({
-        v,
-        out: overflow(map.project([v.lon, v.lat]), size, room),
-      }));
-      const least = Math.min(...scored.map((s) => s.out));
-      const fitting = scored.filter((s) => s.out <= least).map((s) => s.v);
-      const reach = Math.max(...fitting.map((v) => v.d));
-      best = ruler(fitting.filter((v) => v.d >= reach - TIE_M));
-    }
-    features.push({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [best.lon, best.lat] },
-      properties: { lv, r },
-    });
-  }
-  return { type: "FeatureCollection", features };
+  return {
+    type: "FeatureCollection",
+    features: placeLabels([...byLevel.values()], map.project(f.lngLat), room).map(
+      ({ lv, r, at }) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: map.unproject([at.x, at.y]).toArray() },
+        properties: { lv, r },
+      }),
+    ),
+  };
 }
 
 /** Bounds of the focused camera's drawn field for estimate `est`, and the camera itself:
