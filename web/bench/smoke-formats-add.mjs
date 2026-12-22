@@ -380,9 +380,11 @@ async function turnDrawn(page) {
       const bad = [];
       let left = 40;
       const { port1, port2 } = new MessageChannel();
-      const next = () => port2.postMessage(0);
-      port1.onmessage = () => {
-        if (innerWidth !== was) {
+      // The width as the frame begins: a size that changes between its painting and the message
+      // is the next frame's.
+      const next = () => port2.postMessage(innerWidth);
+      port1.onmessage = ({ data: width }) => {
+        if (width !== was) {
           bad.push(...window.__measure(false).bad);
           left--;
         }
