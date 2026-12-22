@@ -1,6 +1,5 @@
 // What the commune's and the département's panels do to the map (its framing: framing.ts): the area
-// outlined, its tile's properties read (folded over a city's
-// arrondissements), and the last changes' cameras marked while the history tab is open (C-Histo:
+// outlined, its tile's properties read (folded over a city's arrondissements), and the last changes' cameras marked while the history tab is open (C-Histo:
 // a filled dot for an added camera, a ring for a changed one). The map's layers are layers.ts's;
 // the marks are a source and a layer of their own, removed with the panel.
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
@@ -52,10 +51,10 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-/** The open area outlined, a département's communes drawn at every zoom and its neighbours veiled (a
- * commune's stay whole: the boards), until the function given back is called. The map draws its layers with
- * its first frame, which a page opened in a hidden tab waits for: a panel sooner than them has its
- * outline as they come (it was lost for good, 2026-12-22). */
+/** The open area outlined, a département's communes drawn at every zoom and its neighbours veiled
+ * (a commune's stay whole: the boards), until the function given back is called. The map draws its
+ * layers with its first frame, which a page opened in a hidden tab waits for: a panel sooner than
+ * them has its outline as they come (it was lost for good, 2026-12-22). */
 export function outline(map: MlMap, units: string[], dep: boolean): () => void {
   const ready = () => AREA_SELECTED_LAYERS.every((id) => map.getLayer(id));
   const draw = (codes: string[]) => {

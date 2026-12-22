@@ -16,11 +16,10 @@
 // While the map zooms in to the streets (heading.ts), the first of them, which the communes'
 // colours wait for (handover.ts), are asked for on the way, not once it is there; and the tiles of
 // the level before, all under the colours and dropped by MapLibre a fifth of a second later, wait a
-// moment and leave them the network (Paris, z10.5 to z12.5 with a wheel: 30 requests dropped half-way, the
-// streets asked for last; 2026-12-22).
-// Closer, the streets on the screen stay until the finer ones come: nothing is asked for ahead. The
-// archives' directories of the next two levels are read while the map rests: one trip less before
-// the first tile.
+// moment and leave them the network (Paris, z10.5 to z12.5 with a wheel: 30 requests dropped
+// half-way, the streets asked for last; 2026-12-22). Closer, the streets on the screen stay until
+// the finer ones come: nothing is asked for ahead. The archives' directories of the next two
+// levels are read while the map rests: one trip less before the first tile.
 import type { AddProtocolAction, Map as MlMap } from "maplibre-gl";
 import { type Frame, heading, recent, type View } from "./heading.ts";
 
@@ -46,7 +45,8 @@ const AHEAD = "streets";
 const AHEAD_LEVEL = 12;
 /** Its tiles asked for ahead at most (a wide screen shows 12). */
 const AHEAD_TILES = 12;
-/** A tile of the level under the colours, that a zoom in only passes, waits this long at most, in ms. */
+/** A tile of the level under the colours, that a zoom in only passes, waits this long at most, in
+ * ms. */
 const PASSING_MS = 240;
 /** The next levels' directories are read from here (the streets' first tiles are z11's). */
 const DIRECTORIES_FROM = 11;
@@ -234,7 +234,8 @@ export function prefetching(load: Loader, directories: Directories = async () =>
 
   /** The zoom goes on: where to, and the first streets on the way. */
   let frames: Frame[] = [];
-  let ahead: Prefetch[] = [];
+  /** Asked for already by this gesture. */
+  let sent = false;
   function advance(map: MlMap): void {
     const t = performance.now();
     if (frames.length && t - (frames.at(-1) as Frame).t < 16) return;
@@ -243,12 +244,13 @@ export function prefetching(load: Loader, directories: Directories = async () =>
     const canvas = map.getCanvas();
     const h = heading(frames, [canvas.clientWidth, canvas.clientHeight], map.getMaxZoom());
     climbing = h ? t : Number.NEGATIVE_INFINITY;
-    if (!h || h.zoom < AHEAD_LEVEL || map.getZoom() >= AHEAD_LEVEL || ahead.length) return;
-    const streets = archives(map).find(([id]) => id === AHEAD);
-    if (!streets) return;
+    if (!h || h.zoom < AHEAD_LEVEL || map.getZoom() >= AHEAD_LEVEL || sent) return;
+    const archive = (map.getSource(AHEAD) as { url?: string } | undefined)?.url;
+    if (!archive) return;
+    sent = true;
     for (const [x, y] of covering(h.view, AHEAD_LEVEL).slice(0, AHEAD_TILES)) {
-      const url = `${streets[1]}/${AHEAD_LEVEL}/${x}/${y}`;
-      if (!served.has(url) && !kept.has(url) && !flying.has(url)) ahead.push(prefetchOne(url));
+      const url = `${archive}/${AHEAD_LEVEL}/${x}/${y}`;
+      if (!served.has(url) && !kept.has(url) && !flying.has(url)) prefetchOne(url);
     }
   }
 
@@ -310,7 +312,7 @@ export function prefetching(load: Loader, directories: Directories = async () =>
     });
     map.on("moveend", () => {
       climbing = Number.NEGATIVE_INFINITY;
-      ahead = [];
+      sent = false;
     });
     map.on("idle", () => {
       clearTimeout(resting);

@@ -143,7 +143,7 @@ test("a zoom in: the streets of the level it is going to asked for on the way, t
         protomaps: { type: "vector", url: "pmtiles://http://x/basemap/basemap.pmtiles" },
       },
     }),
-    getSource: () => ({ minzoom: 11, maxzoom: 16 }),
+    getSource: () => ({ url: `${base}/streets.pmtiles`, minzoom: 11, maxzoom: 16 }),
   };
   install(map as never);
   handlers.movestart();
