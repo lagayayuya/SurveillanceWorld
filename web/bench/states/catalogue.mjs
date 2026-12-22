@@ -44,7 +44,7 @@ const FREE = [48.8981364, 2.2403746]; // a facade, no camera within 20 m
 // --- gestures shared by the states ---------------------------------------------------
 
 /** The shell's « ＋ Ajouter » (the column of buttons' own, by its container). */
-const ADD_BUTTON = "[data-go='shell.madd'] > button:not([data-go])";
+const ADD_BUTTON = "#fab-add";
 const sheetBtn = (k, text) => k.page.locator("#sheet button", { hasText: text }).first();
 // The sheet's facts: its rows (lot 3.2) and its box of
 // default values.

@@ -436,7 +436,7 @@ const choice = (field, answer) =>
 const aline = (info) => `${hook("ajouter.line")}[data-line='${info}']`;
 const apencil = (info) => `${aline(info)} ${hook("ajouter.edit")}`;
 /** « ＋ Ajouter »: the participation's button in the shell's container of map buttons. */
-const ADD_BUTTON = `${hook("shell.madd")} > button:not([data-go])`;
+const ADD_BUTTON = "#fab-add";
 /** The line open on the map (position, direction): « Modifier »'s block. */
 const mapLine = (info) => `${hook("modifier.line")}[data-line='${info}']`;
 const hasHook = async (page, name) => (await page.locator(hook(name)).count()) > 0;
