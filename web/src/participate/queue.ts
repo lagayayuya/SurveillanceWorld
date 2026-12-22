@@ -12,6 +12,7 @@
 // creates name it by its id.
 import { debugEvent } from "../debug";
 import { ApiError, call, isNetworkError, onReachable, takeBack } from "./api";
+import { type Refusal, Refusals } from "./refusals";
 
 export type Contribution = {
   kind:
@@ -100,10 +101,6 @@ const RETRY_MS = 15_000;
 // The day's limit reached (429 `brake`, `daily_limit`): nothing leaves before tomorrow.
 const LIMITED_MS = 10 * 60_000;
 
-/** Sends about one camera that the API refused for good: nothing of them is kept, their author
- * reads why on the camera's sheet and may take them up again. */
-export type Refusal = { code: string; items: Item[] };
-
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
@@ -156,8 +153,8 @@ export class Queue {
   private keptWatchers = new Set<(uuid: string, reason: string) => void>();
   /** The day on which the API said the account's limit is reached: what waits leaves later. */
   private limitDay: string | null = null;
-  /** By camera, what was refused since the page loaded and not read nor taken up yet. */
-  private refusals = new Map<string, Refusal>();
+  /** By camera, what was refused and not read nor taken up yet. */
+  private refusals = new Refusals();
   private watchers = new Set<() => void>();
   private sendOf = new Map<string, Item[]>();
   private refusalWatchers = new Set<(camera: string) => boolean>();
@@ -203,7 +200,7 @@ export class Queue {
 
   /** What was refused about a camera, until taken (`forget`). */
   refusal(camera: string): Refusal | null {
-    return this.refusals.get(camera) ?? null;
+    return this.refusals.get(camera, this.owner);
   }
 
   forgetRefusal(camera: string): void {
@@ -360,6 +357,9 @@ export class Queue {
    * undone when they were published on receipt, so that none of it lands (best effort:
    * offline, they stay, and its author can still take them back), then its author is told. */
   private async refuse(batch: string, items: Item[], code: string): Promise<void> {
+    // Kept before the server is asked: a page loaded again meanwhile lost it.
+    const camera = items[0]?.body.camera;
+    if (camera) this.refusals.set(camera, { code, items });
     try {
       await takeBack(batch);
     } catch (e) {
