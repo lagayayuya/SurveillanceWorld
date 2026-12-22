@@ -22,11 +22,11 @@
 /* The area under the mouse takes the line's place, the box's height kept. */
 :where(.go) .go-area-legend .nt {
   display: grid;
-  min-height: 26px;
-  align-items: center;
+  min-height: 20px;
 }
+/* The name of the area under the mouse, larger, makes its line no taller (the box would jump). */
 :where(.go) .go-area-legend .nt b {
-  line-height: 24px;
+  line-height: 0;
 }
 :where(.go) .go-area-legend .nt > span {
   grid-area: 1 / 1;
