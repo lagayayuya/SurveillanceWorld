@@ -1066,9 +1066,23 @@ try {
     };
   }, STREET);
   check("z10: communes drawn", city.communes > 0 && city.code !== null, JSON.stringify(city));
+  // The credit is one line: beside a panel its sources are behind the line's « i » (DECISIONS
+  // 2026-12-22), OpenStreetMap always read.
+  const credited = async () => {
+    const line = page.locator("[data-go='shell.attribution']");
+    const more = line.locator("details summary");
+    const always = (await line.innerText()).includes("OpenStreetMap");
+    const fits = !(await more.isVisible());
+    if (!fits) await more.click();
+    const ign = (await line.innerText()).includes("IGN");
+    if (!fits) await more.click();
+    return { ok: always && ign, always, fits, ign };
+  };
+  const at10 = await credited();
   check(
-    "z10: IGN attribution shown",
-    (await page.locator("[data-go='shell.attribution']").innerText()).includes("IGN"),
+    "z10: IGN credited, on the line or behind its « i »; OpenStreetMap on the line",
+    at10.ok,
+    JSON.stringify(at10),
   );
   await page.mouse.click(city.point[0], city.point[1]);
   await page
@@ -1183,10 +1197,8 @@ try {
   await settle(page, { center: STREET, zoom: 16 });
   // The shell's credit is the board's fixed line (go/shell.html): IGN stays credited at the
   // street level, where no commune is drawn (the old per-source attribution is gone).
-  check(
-    "z16: the shell's credit line is the same, IGN included",
-    (await page.locator("[data-go='shell.attribution']").innerText()).includes("IGN"),
-  );
+  const at16 = await credited();
+  check("z16: the shell's credit is the same, IGN included", at16.ok, JSON.stringify(at16));
 
   // Our surfaces and lines are under the basemap's labels; pictograms and reach labels above.
   const order = await page.evaluate(() => {

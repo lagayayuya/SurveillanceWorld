@@ -1,7 +1,7 @@
 // The basemap's names clear of what the page lays over the map (its buttons, the legend, the
 // credit, a panel's edge): « Mitry-Mory » showed on both sides of « + » (2026-12-22). MapLibre knows
 // nothing of the page's own boxes; it places its names from the top layer down, each clear of those
-// before it. So a layer of blank squares above all the others, lined up under those boxes' edges,
+// before it. So a layer of blank squares above all the names, lined up under those boxes' edges,
 // placed before any name. A name wholly inside a box is not seen: its middle is left alone.
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 
@@ -44,12 +44,16 @@ export function edges(boxes: Box[], [width, height]: [number, number]): [number,
 export function keepLabelsClear(map: MlMap, boxes: () => Box[], watched: Element[]): void {
   map.addImage(ID, { width: 2, height: 2, data: new Uint8Array(16) }, { pixelRatio: 2 / CELL });
   map.addSource(ID, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  map.addLayer({
-    id: ID,
-    type: "symbol",
-    source: ID,
-    layout: { "icon-image": ID, "icon-allow-overlap": true, "icon-padding": 0 },
-  });
+  map.addLayer(
+    {
+      id: ID,
+      type: "symbol",
+      source: ID,
+      layout: { "icon-image": ID, "icon-allow-overlap": true, "icon-padding": 0 },
+    },
+    // The camera in focus stays the last layer.
+    map.getLayer("camera-selected") ? "camera-selected" : undefined,
+  );
   let last = "";
   const place = () => {
     if (map.isMoving()) return;
