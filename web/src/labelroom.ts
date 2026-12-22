@@ -58,8 +58,8 @@ export function keepLabelsClear(map: MlMap, boxes: () => Box[], watched: Element
     map.getLayer("camera-selected") ? "camera-selected" : undefined,
   );
   // Every square is in the view at rest, so in its tiles. In a movement those stay, at their own
-  // level: MapLibre asked for them all again at each zoom crossed, before the communes' in the one
-  // worker (a département from the country: 27 tiles, 0.2 to 0.4 s; 2026-12-22).
+  // level: MapLibre asked for them all again at each zoom crossed, among the communes' in the one
+  // worker (36 tiles from the country to a département, 6 since; 2026-12-22).
   const own = new Set<string>();
   let level = Math.floor(map.getZoom());
   const hold = () => {
