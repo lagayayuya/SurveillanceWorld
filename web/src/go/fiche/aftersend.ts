@@ -75,6 +75,8 @@ function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
   const was = document.body.dataset.sheet;
   if (!isPhone() || !was || was === "peek") return () => {};
   ctx.host.sheet("peek");
+  // It comes up again on its head and what waits, not halfway down on the line last answered.
+  ctx.host.el.scrollTop = 0;
   let touched = false;
   const touch = () => {
     touched = true;
@@ -86,6 +88,9 @@ function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
     if (!touched && ctx.current() && document.body.dataset.sheet === "peek") ctx.host.sheet("half");
   };
 }
+
+/** The points still played give way: another add begins. */
+export const endSent = (): void => shown?.();
 
 /** Play the after-send on the map (and by the account's button); a second call replaces it. */
 export function showSent(

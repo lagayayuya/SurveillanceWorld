@@ -581,8 +581,12 @@ map.once("load", () => {
     est: () => panel.mode.est,
     closeSheet: () => closeSheet("add"),
     open: (id) => void openById(id, "list"),
-    // « ＋ Ajouter »: the new screens' add (go/ajouter/), through the address.
-    startAdd: () => void router.go({ ajouter: "" }),
+    // « ＋ Ajouter »: the new screens' add (go/ajouter/), through the address. The screen open gives
+    // way to it by itself: closed first, its step back came after the add's step and took it away.
+    startAdd: () => {
+      hideSheet("add");
+      void router.go({ ajouter: "" });
+    },
     // Signed out, a contribution opens the sign-in window (go/connexion/).
     login: account
       ? (then) => {

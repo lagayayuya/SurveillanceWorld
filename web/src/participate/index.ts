@@ -166,7 +166,6 @@ export class Participation {
         return;
       }
       if (map.getZoom() >= activeFrom && map.getZoom() < minZoom) {
-        hooks.closeSheet();
         // A finger that stops the zoom halfway stops the add with it. A move still running
         // (a fling's inertia) is stopped first: its own moveend would come at the old zoom.
         map.stop();
@@ -179,7 +178,6 @@ export class Participation {
       }
       // Zoomed out: the button already says « zoomez pour ajouter »; nothing opens.
       if (map.getZoom() < activeFrom) return;
-      hooks.closeSheet();
       hooks.startAdd();
     });
     // Who is signed in (account/session.ts, asked by main.ts at start). Signed in, one may
