@@ -246,10 +246,10 @@ function tries({ at, rings }: Ground, fine: number): Point[] {
 }
 
 /** The names on the ground: each inside its own commune and clear of the others, none where it
- * does not hold. The commune's own first, then the nearest around it. Each as
- * far as it can be from what stands there, which passes over the ground behind it as the plan
- * turns: a name it still reaches is hidden meanwhile (planview.ts), so the size is the one seen
- * the longest, or nearly. */
+ * does not hold. The commune's own first, then the nearest around it. Each as far as it can be
+ * from what stands there, which passes over the ground behind it as the plan turns: a name it
+ * still reaches is hidden meanwhile (planview.ts), so the size is the one seen the longest, or
+ * nearly. */
 export function names(
   d: Drawn,
   standing: Standing[],
