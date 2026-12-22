@@ -159,15 +159,18 @@ export class Router {
    * one mounted (the latest call wins when mounts overlap). */
   async apply(): Promise<void> {
     const next = this.resolver.resolve(this.search());
-    const seq = ++this.seq;
     const cur = this.current;
+    // The same screen, even one still mounting (a row tapped twice): it is not mounted again,
+    // and its mount is not taken for an overtaken one.
     if (cur && next && cur.match.name === next.name && cur.match.key === next.key) {
       cur.match = next;
       cur.view?.update?.(next.params);
       return;
     }
     if (!cur && !next) return;
-    this.current = next ? { match: next, view: null } : null;
+    const seq = ++this.seq;
+    const entry = next ? { match: next, view: null as Mounted | null } : null;
+    this.current = entry;
     try {
       cur?.view?.unmount();
     } catch (e) {
@@ -181,11 +184,13 @@ export class Router {
     } catch (e) {
       console.error("mount", next.name, e);
     }
-    if (seq !== this.seq || this.current?.match !== next) {
+    if (seq !== this.seq || !entry || this.current !== entry) {
       view?.unmount();
       return;
     }
-    this.current.view = view;
+    entry.view = view;
+    // Its parameters changed while it mounted.
+    if (entry.match !== next) view?.update?.(entry.match.params);
   }
 }
 

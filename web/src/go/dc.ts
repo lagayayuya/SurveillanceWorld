@@ -597,6 +597,9 @@ function wrap(e: Event, el: Element, stop: () => void): DcEvent {
 function fire(root: Element, type: string, e: Event, enterLeave: boolean) {
   let stopped = false;
   const related = (e as MouseEvent).relatedTarget as Node | null;
+  // A view mounted inside this one that its own handler took away (a row that opens another
+  // screen): its nodes are out of the page, and none of them is handled a second time here.
+  if (!root.contains(e.target as Node | null)) return;
   // From a view mounted inside this one, only the nodes above its root are this one's.
   let start = e.target as Node | null;
   for (let n = start; n && n !== root; n = n.parentNode) if (roots.has(n)) start = n.parentNode;

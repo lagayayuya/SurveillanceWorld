@@ -500,6 +500,25 @@ test("a view mounted inside another's handles its own events once; the outer kee
   assert.deepEqual(calls, ["inner", "outer"]);
 });
 
+test("a handler that takes its own view away is not run a second time by the view around it", () => {
+  const calls: string[] = [];
+  const outer = show("<div><section></section></div>", {});
+  const host = first(outer.root, "section") as unknown as Element;
+  let inner: { unmount(): void } | null = null;
+  class Inner extends View {
+    renderVals() {
+      return {
+        i: () => {
+          calls.push("inner");
+          inner?.unmount();
+        },
+      };
+    }
+  }
+  inner = mount(host, Inner, {}, '<button onClick="{{i}}">b</button>');
+  dispatch(first(host as never, "button"), "click");
+  assert.deepEqual(calls, ["inner"]);
+});
 test("an enter fires when the pointer comes from outside, not while it moves inside; an input carries its value", () => {
   const calls: string[] = [];
   const { root } = show(

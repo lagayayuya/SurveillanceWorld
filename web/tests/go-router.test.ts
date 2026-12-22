@@ -239,6 +239,28 @@ test("without the index, a register path is never interpreted as a screen", asyn
   assert.equal(router.route, null);
 });
 
+test("the same screen asked twice while it mounts is mounted once and kept", async () => {
+  const h = fakeHistory("/");
+  const log: string[] = [];
+  const defs: RouteDef[] = [
+    { name: "a", host: "panel", params: ["a", "tab"], key: (q) => q.get("a") ?? "", example: null, lot: "t", load: async () => ({ mount: () => ({ unmount() {} }) }) },
+  ];
+  let release: () => void = () => {};
+  const router = new Router(h.env, resolver(defs), async (m) => {
+    await new Promise<void>((r) => (release = r));
+    log.push(`mounted ${m.name} ${m.params.tab ?? ""}`);
+    return {
+      update: (p) => log.push(`update ${p.tab ?? ""}`),
+      unmount: () => log.push(`unmount ${m.name}`),
+    };
+  });
+  const first = router.go({ a: "1" });
+  await router.go({ a: "1", tab: "x" }, { keep: true });
+  release();
+  await first;
+  assert.deepEqual(log, ["mounted a ", "update x"]);
+  assert.equal(router.route?.name, "a");
+});
 test("overlapping mounts: the latest wins, an earlier one is unmounted on arrival", async () => {
   const h = fakeHistory("/");
   const log: string[] = [];
