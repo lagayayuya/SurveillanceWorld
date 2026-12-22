@@ -11,7 +11,7 @@
 // lands in part. An add leaves before anything else: the answers about the camera it
 // creates name it by its id.
 import { debugEvent } from "../debug";
-import { ApiError, call, isNetworkError, onReachable, undoSent, withdrawSent } from "./api";
+import { ApiError, call, isNetworkError, onReachable, takeBack } from "./api";
 
 export type Contribution = {
   kind:
@@ -304,15 +304,10 @@ export class Queue {
    * offline, they stay, and its author can still take them back), then its author is told. */
   private async refuse(batch: string): Promise<void> {
     try {
-      await withdrawSent(batch);
+      await takeBack(batch);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        // Published on receipt (no review before): what arrived is undone, as « Annuler »
-        // after a send does.
-        await undoSent(batch).catch((e2) => debugEvent(`queue refused send kept (${e2})`));
-      }
       // 404: nothing of it had arrived.
-      else if (!(e instanceof ApiError && e.status === 404))
+      if (!(e instanceof ApiError && e.status === 404))
         debugEvent(`queue refused send kept (${e})`);
     }
     this.onRefused(batch);

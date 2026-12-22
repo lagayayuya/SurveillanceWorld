@@ -8,7 +8,7 @@ import { debugEvent } from "../debug";
 import { refreshLive } from "../go/livelayers";
 import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
-import { ApiError, withdrawSent } from "./api";
+import { ApiError, takeBack } from "./api";
 import type { CompleteTarget, Rules } from "./camera";
 import { decisionButtons, twoStep } from "./decide";
 import { answerText, openMine } from "./mine";
@@ -368,8 +368,8 @@ export class Participation {
     }
   }
 
-  /** Take back one's own pending contribution: unsent from the queue, else on the server
-   * (online only). An add takes its answers with it. A piece of a « Modifier » send
+  /** Take back one's own contribution: unsent from the queue, else on the server (online
+   * only: withdrawn while it pends, undone when it was published on receipt). An add takes its answers with it. A piece of a « Modifier » send
    * (`batch`, when it left: the proposal's or « Vos contributions »' line says it) takes
    * the whole send, on the phone and on the server: its pieces leave one at a time, so
    * some may have arrived while others wait. */
@@ -382,13 +382,13 @@ export class Participation {
       // Its pieces already sent (none: 404). Offline, it is an error only when a piece
       // is known to have left; else the send was all on the phone, now gone.
       try {
-        await withdrawSent(sendOf);
+        await takeBack(sendOf);
       } catch (e) {
         const none = e instanceof ApiError && e.status === 404;
         if (!none && this.queue.left(sendOf)) throw e;
       }
     } else if (!local.length) {
-      await withdrawSent(uuid);
+      await takeBack(uuid);
       this.proposals.forget(uuid);
       // The send's pieces still waiting on the phone go with it (sent later, the server
       // would refuse them: batch_closed).

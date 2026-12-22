@@ -180,5 +180,16 @@ export const undoSent = (uuid: string) =>
     uuid,
   });
 
+/** One's own send taken back: withdrawn while it pends, undone when it was published on
+ * receipt (no review before; the withdrawal then answers 409). */
+export async function takeBack(uuid: string): Promise<void> {
+  try {
+    await withdrawSent(uuid);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 409)) throw e;
+    await undoSent(uuid);
+  }
+}
+
 export const inView = (bbox: [number, number, number, number]) =>
   call<GeoJSON.FeatureCollection>("GET", `/api/contributions?bbox=${bbox.join(",")}`);
