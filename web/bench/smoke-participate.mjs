@@ -1378,16 +1378,19 @@ try {
     const contribPath = (u) => u.pathname === "/api/contributions";
     let posts = 0;
     let refuseSecond = false;
+    let held = Promise.resolve();
     const cut = async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       posts++;
       if (posts === 1) return route.continue();
-      if (refuseSecond && posts === 2)
+      if (refuseSecond && posts === 2) {
+        await held;
         return route.fulfill({
           status: 422,
           contentType: "application/json",
           body: JSON.stringify({ error: "too_far" }),
         });
+      }
       return route.abort("internetdisconnected");
     };
     await page3.route(contribPath, cut);
@@ -1474,10 +1477,45 @@ try {
       .innerText({ timeout: 1000 })
       .catch(() => "");
     const refusedCounter = await page3.locator("#queue-count").innerText();
-    // On the bare map of a phone too, the counter and the buttons with it stay on the screen:
-    // its short word there, its sentence for a reader.
+    let refusedRows = [];
+    await waitFor("the refused send's arrived piece withdrawn", async () => {
+      refusedRows = await piecesSince(knownRefused);
+      return goneOne(refusedRows);
+    }).catch(() => {});
+    // Three pieces: the first stored, the second refused, the third never sent.
+    // « rien n'en est gardé »: the piece that arrived before the refusal is undone (takeBack).
+    check(
+      "modify refused mid-send: the whole send dropped (its arrived piece withdrawn, the rest never sent), said on the sheet and not on the counter",
+      goneOne(refusedRows) &&
+        posts === 2 &&
+        /refusé/i.test(refusedSaid) &&
+        !/refusé/.test(refusedCounter),
+      JSON.stringify({
+        rows: refusedRows.map((c) => [c.kind, c.status]),
+        refusedSaid,
+        refusedCounter,
+        posts,
+      }),
+    );
+    // Taken up again, its sheet closed before the answer comes: the counter says it, on the bare
+    // map of a phone. It stays on the screen with the buttons beside it: its short word there, its
+    // sentence for a reader.
     if (engine === "webkit") {
+      posts = 0;
+      let answer;
+      held = new Promise((r) => {
+        answer = r;
+      });
+      await tap(page3, page3.locator(hook("fiche.refused-resume")));
+      await tap(page3, page3.locator(hook("modifier.send")));
+      await waitFor("the piece refused on its way", async () => posts === 2);
       await closeSheet(page3);
+      answer();
+      const said = () =>
+        /envoi refusé/.test(
+          getComputedStyle(document.getElementById("queue-count"), "::after").content,
+        );
+      await page3.waitForFunction(said, null, { timeout: 20000 }).catch(() => {});
       const bare = await page3.evaluate(() => {
         const keys = [...document.querySelectorAll("#go .madd > button:not([hidden])")];
         const e = document.getElementById("queue-count");
@@ -1497,31 +1535,22 @@ try {
         !bare.sheet &&
           bare.past === 0 &&
           /envoi refusé/.test(bare.shown) &&
-          /refusée/.test(bare.name ?? "") &&
+          bare.name === "envoi refusé : voir" &&
           bare.high >= 44,
         JSON.stringify(bare),
       );
+      await tap(page3, page3.locator("#queue-count"));
+      await page3.waitForSelector(hook("fiche.refused"), { timeout: 20000 }).catch(() => {});
+      check(
+        "a refusal on the bare map: its counter opens the sheet that says why",
+        /trop loin/.test(
+          await page3
+            .locator(hook("fiche.refused"))
+            .innerText({ timeout: 1000 })
+            .catch(() => ""),
+        ),
+      );
     }
-    let refusedRows = [];
-    await waitFor("the refused send's arrived piece withdrawn", async () => {
-      refusedRows = await piecesSince(knownRefused);
-      return goneOne(refusedRows);
-    }).catch(() => {});
-    // Three pieces: the first stored, the second refused, the third never sent.
-    // « rien n'en est gardé »: the piece that arrived before the refusal is undone (takeBack).
-    check(
-      "modify refused mid-send: the whole send dropped (its arrived piece withdrawn, the rest never sent), said on the sheet and not on the counter",
-      goneOne(refusedRows) &&
-        posts === 2 &&
-        /refusé/i.test(refusedSaid) &&
-        !refusedCounter.includes("refusée"),
-      JSON.stringify({
-        rows: refusedRows.map((c) => [c.kind, c.status]),
-        refusedSaid,
-        refusedCounter,
-        posts,
-      }),
-    );
     await page3.unroute(contribPath, cut);
   }
 
