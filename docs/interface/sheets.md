@@ -181,6 +181,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Participants as links | plain pseudonyms | not linked in the sheet, although the public profile page exists (`?profil=`) |
 | ✕ 40 px wide | the shell's, 40 px with a mouse, 44 px on a phone | shell.css; WCAG 2.5.8 |
 | Address « rue …, Lyon 2<sup>e</sup> » | « street, Commune » without superscript | the API's commune name; « Arrondissement » cut |
+| Breadcrumb « rhône › lyon » | « Rhône › Lyon » | place names keep their capitals, as in the address below it and on the other screens |
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
 | « non » of « toujours là ? » | posts at once, « annuler » beside the thanks | the board draws no confirmation; the undo makes a slip harmless |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
