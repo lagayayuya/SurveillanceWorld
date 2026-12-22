@@ -13,7 +13,9 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
   visit's only (the visit kept on the device, `visit.ts`, `lacarte.welcome`; storage refused, it
   shows at each visit), never over a return from OpenStreetMap (`?osm=`) nor over the account's own
   address (`?compte=`), and any time at `?accueil`. The add and the account are absent while
-  contributions are closed, the account while signed in. Counted once shown
+  contributions are closed or the API does not answer (the map withdraws its own add then), the
+  account while signed in. « + ajouter une caméra » presses the map's own (`go/addbutton.ts`): over
+  the country, where it says « zoomez pour ajouter », the focus goes to it. Counted once shown
   (`hit.ts`, `{"event":"welcome"}`). Hooks `data-go="accueil.*"`; benches `smoke-welcome.mjs`,
   `smoke-launch.mjs`.
 - « Chargement »: one component (index.html's template, `public/carte-chargement.js`,
@@ -22,6 +24,9 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
   (over the page until the map's first display; the page is blank until the scripts have run,
   measured by `bench/loading-timeline.mjs`) and the sign-in window's wait on a return from
   OpenStreetMap. `role="status"`. Benches `smoke-loading.mjs`, `shots-loading.mjs`.
+- The map's data not read (`tiles/meta.json`, `loading.ts` failFirstLoad): the site's bar and its
+  logo, « pas de réponse », one sentence, « réessayer », which asks for the file again and loads
+  the page once it comes (by itself when the connection is back). Bench `smoke-welcome.mjs`.
 - « le projet » is the `projet` route (`?projet`, the bar's « (?) », the welcome's « kesako ? ») in
   the shell's page host (`src/go/projet/`): the boards' texts as written (`go.projet.*`, their
   underlined words between brackets, `go/projet/text.ts`), the points of an add and of a detail
@@ -74,6 +79,7 @@ Boards V-Accueil (1440 × 900) and V-Accueil-tel (390 × 844), light and dark, p
 |---|---|---|
 | The count « 76 987 » | the cameras' count of the build's tables (`go/data.ts`), « non lu » without them | sample data on the boards is never text (the common brief) |
 | On a phone, the field's placeholder centred on two lines, about 14 px | one line at 16 px, cut with an ellipsis | phone inputs at 16 px at least (no zoom on focus); an input's placeholder cannot wrap |
+| « la carte → » on the cameras' frame only under the mouse | always | the frame is a link that nothing told, and a finger has no hover; on a wide screen its hidden line left 30 px empty |
 | The old welcome's credit line | none | the boards draw no credit; no person's name in the product |
 | The bare map's legend: five classes drawn (V-Accueil) | six classes | the sixth is « 0 » (no street filmed), a real class of the data |
 | The bare map's legend: the board's last sentence (« Sur cette maquette… ») | not taken | it speaks of the mockup, not of the site |
@@ -110,5 +116,5 @@ No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
 | — | the coats of arms' credits a hundred at a time, « afficher la suite » | 1 136 rows (1 111 communes, 25 départements) in one page would be slow on a phone |
 | — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
 | — | a screen whose code did not come (`missing.ts`, kind `offline`): « pas de réponse », « réessayer » (the lost files asked for again; the page loaded again only once they answer) | a tap that did nothing, for as long as the page lived; without a network a reload would lose the page |
-| — | the first load's failure: one sentence and « réessayer », centred | without the map's data nothing else can be built; the page was left empty |
+| — | the first load's failure: the site's bar, then « introuvable »'s page (« pas de réponse », a framed sentence, « réessayer ») | without the map's data nothing else can be built; a sentence alone on an empty page did not look like the site |
 | G-Logo's images (white or black ground) | the logo's SVG on nothing (2026-12-22); the favicons, Apple icon, 192 / 512 and `og.jpg` drawn from them by `web/scripts/icons.mjs`; `og.jpg` adds the name in VT323 | the share image needs the name; the old SVG favicon (logo L3) goes |

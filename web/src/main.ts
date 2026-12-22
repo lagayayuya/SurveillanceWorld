@@ -176,10 +176,10 @@ const metaRead: Meta | null = await fetch(`${base}/tiles/meta.json`)
   .then((r) => (r.ok ? r.json() : null))
   .catch(() => null);
 await themed;
-// Without the map's data nothing else can be built: « Chargement » gives way to one sentence
-// and « réessayer » (loading.ts), and the page stops there.
+// Without the map's data nothing else can be built: « Chargement » gives way to « pas de
+// réponse » and « réessayer » (loading.ts), and the page stops there.
 if (!metaRead) {
-  failFirstLoad();
+  failFirstLoad(`${base}/tiles/meta.json`);
   throw new Error("tiles/meta.json could not be read");
 }
 const meta: Meta = metaRead;

@@ -13,6 +13,7 @@ import { tracker } from "../../position";
 import { metresBetween } from "../../tracker";
 import medalParts from "../badges/medal.html?raw";
 import "../badges/medal.css";
+import { pressAdd } from "../addbutton.ts";
 import { FAMILIES, type Medal, medal, roman } from "../badges/medal.ts";
 import { takeNotice } from "../connexion/land.ts";
 import type { Notice } from "../connexion/landing.ts";
@@ -425,9 +426,9 @@ class Compte extends View<Props, State> {
   /** « + ajouter une caméra »: the map, then its own add (« ＋ Ajouter »). */
   async add(): Promise<void> {
     // A step to the bare map (Back comes to the account again), shown before the tap: the
-    // add is the map's own (participate/index.ts « ＋ Ajouter », #fab-add, as gap.ts taps it).
+    // add is the map's own (addbutton.ts).
     await this.props.ctx.go({});
-    (await addButton())?.click();
+    await pressAdd();
   }
 
   private figures(d: Dashboard) {
@@ -604,28 +605,6 @@ class Compte extends View<Props, State> {
   componentWillUnmount(): void {
     this.live = false;
   }
-}
-
-/** The map's « ＋ Ajouter »: not there yet when the page was opened from its address and
- * the map's participation is still loading, so waited for (up to 8 s) rather than missed. */
-function addButton(): Promise<HTMLElement | null> {
-  const find = () => document.getElementById("fab-add");
-  const there = find();
-  if (there) return Promise.resolve(there);
-  return new Promise((done) => {
-    const watch = new MutationObserver(() => {
-      const fab = find();
-      if (!fab) return;
-      watch.disconnect();
-      clearTimeout(late);
-      done(fab);
-    });
-    const late = setTimeout(() => {
-      watch.disconnect();
-      done(null);
-    }, 8000);
-    watch.observe(document.body, { childList: true, subtree: true });
-  });
 }
 
 /** The dialog an address asks for. */

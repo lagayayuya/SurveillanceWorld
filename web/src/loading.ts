@@ -7,7 +7,9 @@
 // its look go/chargement/chargement.css, imported here so that it comes with the page's first
 // stylesheet. role="status", its words said a moment after it appears.
 import "./go/chargement/chargement.css";
+import { LOGO, nameParts } from "./go/brand";
 import { t } from "./i18n";
+import { mode, onTheme } from "./theme";
 
 export type Line = "map" | "account";
 
@@ -40,19 +42,69 @@ export function endFirstLoad(): void {
   document.getElementById("loading")?.remove();
 }
 
-/** The first load failed (the map's data, tiles/meta.json, cannot be read): its screen replaced
- * by one sentence and « réessayer » (the page again), in the theme's tokens. */
-export function failFirstLoad(): void {
+/** The first load failed (the map's data, `needed`, cannot be read): the site's bar, its logo
+ * and « pas de réponse », as the other screens that did not come (go/pages/missing.html, whose
+ * code may be out of reach too: written here with the shell's and the kit's classes). Its
+ * « réessayer », pressed or by itself once the connection is back, asks for `needed` again and
+ * loads the page when it answers. */
+export function failFirstLoad(needed: string): void {
   endFirstLoad();
-  const box = document.createElement("div");
-  box.className = "go-ldf";
-  box.setAttribute("role", "alert");
+  const e = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    cls: string,
+    ...in_: (Node | string)[]
+  ) => {
+    const x = document.createElement(tag);
+    x.className = cls;
+    x.append(...in_);
+    return x;
+  };
+  const words = (x: HTMLElement, text: string) => {
+    x.textContent = text;
+    return x;
+  };
+  const lit = e("img", "");
+  const unlit = e("img", "off");
+  const logo = () => {
+    lit.src = LOGO[mode()].on48;
+    unlit.src = LOGO[mode()].off48;
+  };
+  for (const img of [lit, unlit]) img.alt = "";
+  logo();
+  onTheme(logo, () => true);
+  const name = nameParts(t("app.name"));
+  const brand = e("a", "brand", e("span", "lgo", lit, unlit), ` ${name.first} `);
+  brand.append(words(e("b", ""), name.last));
+  brand.href = "/";
+  brand.setAttribute("aria-label", t("go.shell.home"));
+  const retry = words(e("button", "bk"), t("loading.retry"));
+  retry.dataset.go = "loading.retry";
+  const still = e("p", "tx");
+  still.setAttribute("role", "status");
+  let trying = false;
+  const again = async () => {
+    if (trying) return;
+    trying = true;
+    retry.setAttribute("aria-disabled", "true");
+    still.textContent = "";
+    const there = await fetch(needed, { cache: "no-store" }).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (there) return window.location.reload();
+    trying = false;
+    retry.removeAttribute("aria-disabled");
+    still.textContent = t("loading.still");
+  };
+  retry.addEventListener("click", () => void again());
+  window.addEventListener("online", () => void again());
+  const title = words(e("h1", "h1"), t("go.pages.missing.offline_title"));
+  title.tabIndex = -1;
+  const said = words(e("p", "tx"), t("loading.fail"));
+  const page = e("main", "x3 fcm", title, e("div", "cd3", e("div", "bd", said, retry, still)));
+  const box = e("div", "go-shell go v3 go-ldf", e("header", "osd3", brand), page);
   box.dataset.go = "loading.fail";
-  const p = document.createElement("p");
-  p.textContent = t("loading.fail");
-  const a = document.createElement("a");
-  a.href = window.location.href;
-  a.textContent = t("loading.retry");
-  box.append(p, a);
+  document.title = `${t("go.pages.missing.offline_title")} · ${t("app.name")}`;
   document.body.append(box);
+  title.focus({ preventScroll: true });
 }

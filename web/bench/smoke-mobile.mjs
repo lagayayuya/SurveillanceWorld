@@ -1403,7 +1403,7 @@ try {
       journal.split("\n").slice(0, 12).join(" / "),
     );
 
-    // Position refused: the button says so (a touch screen shows no tooltip).
+    // Position refused: the button says so (a touch screen shows no tooltip), a box says what to do.
     const denied = await browser.newContext({ ...devices["iPhone 14"], permissions: [] });
     const dp = await denied.newPage();
     await dp.goto(`${APP}#15/${STREET[1]}/${STREET[0]}`);
@@ -1411,7 +1411,7 @@ try {
     await dp.locator("#fab-locate").tap();
     const said = await dp
       .waitForFunction(
-        () => document.getElementById("fab-locate").textContent === "Position indisponible",
+        () => document.getElementById("fab-locate").textContent === "Position refusée",
         null,
         {
           timeout: 20000,
@@ -1419,7 +1419,12 @@ try {
       )
       .then(() => true)
       .catch(() => false);
-    check("locate refused: the button says so", said, await dp.locator("#fab-locate").innerText());
+    const help = await dp.locator("[data-go='shell.locate-refused']").isVisible();
+    check(
+      "locate refused: the button says so, a box what to do",
+      said && help,
+      `${await dp.locator("#fab-locate").innerText()}, box ${help}`,
+    );
     await denied.close();
 
     // Communes (G-Commune, the shell's panel as a sheet on a phone): a tap opens the commune's

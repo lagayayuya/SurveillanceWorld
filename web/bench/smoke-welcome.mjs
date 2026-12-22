@@ -36,7 +36,7 @@ function check(name, ok, detail = "") {
 }
 
 let browser;
-async function visit(options, { query = "", storage = true, seen = false } = {}) {
+async function visit(options, { query = "", storage = true, seen = false, api = true } = {}) {
   const context = await browser.newContext({ ...options, locale: "fr-FR" });
   await context.addInitScript(
     ([storage, seen]) => {
@@ -57,7 +57,9 @@ async function visit(options, { query = "", storage = true, seen = false } = {})
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.route("**/api/**", (r) =>
-    r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"no_session"}' }),
+    api
+      ? r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"no_session"}' })
+      : r.abort(),
   );
   await page.goto(`${APP}${query}${AT}`);
   return { context, page, errors };
@@ -167,6 +169,113 @@ try {
     }, DIALOG);
     check(`${name}: axe WCAG 2.2 A/AA none in the welcome`, found.length === 0, found.join(" | "));
     check(`${name}: no page errors`, errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+
+  // « la carte → » shown without a mouse over it (a finger has none).
+  {
+    const { context, page } = await visit(PHONE);
+    await page.waitForSelector(DIALOG, { timeout: 30000 });
+    const seen = await page.evaluate(() =>
+      document
+        .querySelector("[data-go='accueil.map'] .go")
+        .checkVisibility({ opacityProperty: true }),
+    );
+    check("phone: « la carte → » shown on the cameras' frame", seen);
+    await context.close();
+  }
+
+  // The API out of reach: the map withdraws its add, the welcome too.
+  {
+    const { context, page } = await visit(WIDE, { api: false });
+    await page.waitForSelector(DIALOG, { timeout: 30000 });
+    const gone = await page
+      .waitForSelector('[data-go="accueil.add"]', { state: "detached", timeout: 15000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(
+      "the API out of reach: neither « + ajouter une caméra » nor « créer un compte »",
+      gone && !(await page.$('[data-go="accueil.signup"]')),
+    );
+    await context.close();
+  }
+
+  // The first load failed: the site's bar, « pas de réponse », « réessayer » that says it still
+  // does not answer, then loads the page once it does.
+  {
+    const { context, page } = await visit(PHONE, { seen: true });
+    await page.route("**/tiles/meta.json", (r) => r.abort());
+    await page.reload();
+    await page.waitForSelector('[data-go="loading.fail"]', { timeout: 30000 });
+    const s = await page.evaluate(() => {
+      const box = document.querySelector('[data-go="loading.fail"]');
+      return {
+        logo: (box.querySelector(".brand img")?.naturalWidth ?? 0) > 0,
+        title: box.querySelector("h1")?.textContent,
+        height: box.querySelector("button").getBoundingClientRect().height,
+        face: getComputedStyle(box.querySelector("button")).fontFamily,
+      };
+    });
+    await page.locator('[data-go="loading.retry"]').tap();
+    const still = await page
+      .waitForFunction(
+        () => /Toujours pas/.test(document.querySelector('[data-go="loading.fail"]').textContent),
+        null,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    await page.unroute("**/tiles/meta.json");
+    await page.locator('[data-go="loading.retry"]').tap();
+    await page.waitForFunction(() => Boolean(window.__map), null, { timeout: 30000 });
+    check(
+      "the first load failed: the bar, « pas de réponse », « réessayer » loads the page when it can",
+      s.logo && s.title === "pas de réponse" && s.height >= 44 && /VT323/.test(s.face) && still,
+      JSON.stringify({ ...s, still }),
+    );
+    await context.close();
+  }
+
+  // « autour de moi » refused: why, and what to do; closed, it is gone.
+  {
+    const { context, page } = await visit(WIDE);
+    await page.waitForSelector(DIALOG, { timeout: 30000 });
+    await page.click('[data-go="accueil.near"]');
+    const box = page.locator('[data-go="shell.locate-refused"]');
+    await box.waitFor({ timeout: 15000 }).catch(() => {});
+    const text = (await box.count()) ? await box.innerText() : "";
+    if (text) await box.locator("button").click();
+    check(
+      "the position refused: why, and what to do, until it is closed",
+      /réglages/.test(text) && (await box.count()) === 0,
+      text.replace(/\s+/g, " "),
+    );
+    await context.close();
+  }
+
+  // Closed with the mouse: the focus on the bar, no ring round the logo (B18).
+  {
+    const { context, page } = await visit(WIDE);
+    await page.waitForSelector(DIALOG, { timeout: 30000 });
+    await page.click('[data-go="accueil.close"]');
+    await page.waitForTimeout(500);
+    const at = await page.evaluate(() => ({
+      focus: document.activeElement?.dataset.go,
+      ring: getComputedStyle(document.activeElement).outlineStyle,
+    }));
+    await page.keyboard.press("Tab");
+    const next = await page.evaluate(() => document.activeElement?.dataset.go);
+    check(
+      "closed: the focus on the bar, no ring; Tab goes to its first link",
+      at.focus === "shell.bar" &&
+        at.ring === "none" &&
+        (next === "shell.home" || engine !== "chromium"),
+      JSON.stringify({ ...at, next }),
+    );
     await context.close();
   }
 

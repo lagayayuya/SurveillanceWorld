@@ -4,14 +4,17 @@
 // search, `?q=`), « ◎ autour de moi » (the map's own « me localiser »), one figure, the cameras
 // the served build holds (/data/jeu/tables.json, go/data.ts; « non lu » without it), « la carte → »,
 // « + ajouter une caméra » (the map's own add) and « créer un compte » (the sign-in), absent while
-// contributions are closed — and the sign-up while signed in —, « kesako ? » (« le projet »).
+// contributions are closed or the API does not answer (the map withdraws its add then) — and the
+// sign-up while signed in —, « kesako ? » (« le projet »).
 // Under the bar on a wide screen, the whole screen on a phone. The shell's modal host: focus
 // kept inside, Escape, ✕ and a click outside close it, back to the map. The visit is kept on
 // the device (visit.ts). Test hooks: data-go="accueil.*".
+import { settled } from "../../account/session.ts";
 import { hitWhenShown } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import { isPhone, PHONE_QUERY } from "../../layout.ts";
 import { mode, onTheme } from "../../theme.ts";
+import { pressAdd } from "../addbutton.ts";
 import { tables } from "../data.ts";
 import { mount as dcMount, type Handler, View } from "../dc.ts";
 import { int } from "../numbers.ts";
@@ -28,12 +31,12 @@ export function cameraCount(n: number | null | undefined): string {
 }
 
 type Props = { ctx: Ctx };
-type State = { count: string; phone: boolean; mode: ReturnType<typeof mode> };
+type State = { count: string; phone: boolean; mode: ReturnType<typeof mode>; answers: boolean };
 
 class Accueil extends View<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { count: "", phone: isPhone(), mode: mode() };
+    this.state = { count: "", phone: isPhone(), mode: mode(), answers: true };
   }
   renderVals() {
     const { ctx } = this.props;
@@ -68,7 +71,7 @@ class Accueil extends View<Props, State> {
         t("app.name"),
       ),
       count: this.state.count,
-      contributions: ctx.site.contributions,
+      contributions: ctx.site.contributions && this.state.answers,
       signup: !signed,
       mapHref: ctx.href({}),
       signupHref: ctx.href({ compte: "connexion" }),
@@ -89,7 +92,7 @@ class Accueil extends View<Props, State> {
       // The map's own add (participate/index.ts), once the welcome is gone.
       add: (e: Parameters<Handler>[0]) => {
         e.preventDefault();
-        void ctx.close().then(() => document.getElementById("fab-add")?.click());
+        void ctx.close().then(pressAdd);
       },
       toSignup: go({ compte: "connexion" }),
       toProjet: go({ projet: "" }),
@@ -110,6 +113,12 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
   void tables().then((tb) => {
     if (live) m.view.setState({ count: cameraCount(tb?.cameras) });
   });
+  // Who is signed in, once asked: no answer at all, nothing can be added nor signed up for.
+  const heard = () => m.view.setState({ answers: ctx.session().state !== "unknown" });
+  let unheard = () => {};
+  void settled().then(() => {
+    if (live) unheard = ctx.onSession(heard);
+  });
   const phone = window.matchMedia(PHONE_QUERY);
   const onPhone = () => m.view.setState({ phone: isPhone() });
   phone.addEventListener("change", onPhone);
@@ -128,6 +137,7 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
   return {
     unmount() {
       live = false;
+      unheard();
       phone.removeEventListener("change", onPhone);
       form?.removeEventListener("submit", onSubmit);
       m.unmount();

@@ -55,6 +55,8 @@ export class Locate {
   private icon: SVGPathElement;
   private text: HTMLSpanElement;
   private failing = 0;
+  /** What to do after a refusal, while it is shown. */
+  private refusal: HTMLElement | null = null;
 
   constructor(
     private map: MlMap,
@@ -100,6 +102,7 @@ export class Locate {
   private tap(): void {
     // A tap on « réessayez » answers at once: the failure's message gives way.
     this.unfail();
+    this.refusal?.remove();
     if (this.state === "off") {
       if (!tracker.start()) {
         this.failed();
@@ -134,7 +137,10 @@ export class Locate {
       this.shown = null;
       this.set("off");
       this.draw();
-      if (wasOn && tracker.error === 1) this.failed("locate.error");
+      if (wasOn && tracker.error === 1) {
+        this.failed("locate.refused");
+        this.explain();
+      }
       if (wasOn && tracker.error === 3) this.failed("locate.timeout");
       return;
     }
@@ -231,6 +237,40 @@ export class Locate {
     this.button.removeAttribute("aria-busy");
     this.button.classList.add("failed");
     this.failing = window.setTimeout(() => this.unfail(), 4000);
+  }
+
+  /** Refused by the browser or the phone: why, and what to do, over the map in the shell's
+   * message frame (.mlost), until it is closed or « me localiser » is tapped again. The site
+   * cannot ask again by itself: a browser remembers the refusal. */
+  private explain(): void {
+    this.refusal?.remove();
+    const box = document.createElement("div");
+    box.className = "mlost";
+    box.setAttribute("role", "alert");
+    box.dataset.go = "shell.locate-refused";
+    box.dataset.goObstacle = "";
+    const feed = document.createElement("div");
+    feed.className = "feed";
+    for (const at of ["tl", "tr", "bl", "br"]) {
+      const corner = document.createElement("i");
+      corner.className = `vf ${at}`;
+      corner.setAttribute("aria-hidden", "true");
+      feed.append(corner);
+    }
+    const why = document.createElement("p");
+    why.textContent = t("locate.refused.help");
+    const close = document.createElement("button");
+    close.className = "bk";
+    close.type = "button";
+    close.textContent = t("locate.refused.close");
+    close.addEventListener("click", () => {
+      box.remove();
+      this.button.focus({ preventScroll: true });
+    });
+    feed.append(why, close);
+    box.append(feed);
+    this.button.closest(".go-shell")?.append(box);
+    this.refusal = box;
   }
 
   private unfail(): void {

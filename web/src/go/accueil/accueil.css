@@ -18,7 +18,9 @@
   z-index: 60;
   display: grid;
   place-items: center;
-  margin-top: 16px;
+  /* The board's 16 px, inside the shade: as a margin they left a strip of bright map under the
+     bar. */
+  padding-top: 16px;
   background: var(--shade);
   font-size: 12.5px;
 }
@@ -150,16 +152,6 @@
 :where(.go) .go-accueil .q3 .go {
   color: var(--action);
   font-size: 13px;
-  opacity: 0;
-  transform: translateX(-8px);
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
-}
-:where(.go) .go-accueil .q3 a:hover .go,
-:where(.go) .go-accueil .q3 a:focus-visible .go {
-  opacity: 1;
-  transform: none;
 }
 :where(.go) .go-accueil .act {
   display: flex;
@@ -185,12 +177,6 @@
   background: var(--action);
   color: var(--on-action);
 }
-@media (prefers-reduced-motion: reduce) {
-  :where(.go) .go-accueil .q3 .go {
-    transition: none;
-  }
-}
-
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-accueil {
     inset: 0;
