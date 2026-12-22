@@ -4,14 +4,7 @@
 // a filled dot for an added camera, a ring for a changed one). The map's layers are layers.ts's;
 // the marks are a source and a layer of their own, removed with the panel.
 import type { GeoJSONSource, Map as MlMap, PaddingOptions } from "maplibre-gl";
-import {
-  AREA_SELECTED_LAYERS,
-  CITY_FADE,
-  COMMUNES_MIN,
-  DEP_SELECTED_LAYERS,
-  DEPS_TILES_MAX,
-  DETAIL_MIN,
-} from "../../layers.ts";
+import { AREA_SELECTED_LAYERS, DETAIL_MIN } from "../../layers.ts";
 import { onTheme } from "../../theme.ts";
 import { type AreaIndex, type AreaTile, foldTiles } from "./model.ts";
 
@@ -45,39 +38,56 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-/** The open area outlined (null: none). */
-export function outline(map: MlMap, units: string[] | null, dep: boolean): void {
-  const filter = ["in", ["get", "c"], ["literal", units ?? []]];
-  for (const id of AREA_SELECTED_LAYERS) if (map.getLayer(id)) map.setFilter(id, filter as never);
-  for (const id of DEP_SELECTED_LAYERS)
-    if (map.getLayer(id))
-      map.setLayoutProperty(id, "visibility", units && dep ? "visible" : "none");
+/** The open area outlined, until the function given back is called. */
+export function outline(map: MlMap, units: string[], dep: boolean): () => void {
+  const draw = (codes: string[]) => {
+    for (const id of AREA_SELECTED_LAYERS) {
+      const own = codes.length > 0 && id.startsWith("deps") === dep;
+      map.setFilter(id, ["in", ["get", "c"], ["literal", codes]]);
+      map.setLayoutProperty(id, "visibility", own ? "visible" : "none");
+    }
+  };
+  draw(units);
+  return () => draw([]);
 }
 
-/** The area in the free part of the map, at a zoom where its level is drawn. A département
- * first at most at its tiles' last zoom (admin.pmtiles, so that its tile loads), then, once read
- * (`close`), as close as its whole allows over its communes. */
+/** The smallest communes stop short of the cameras' level. */
+const FRAME_MAX = DETAIL_MIN - 0.5;
+/** A little air around, in zoom levels (7 % of the area's size), for its outline's width. */
+const FRAME_AIR = 0.1;
+
+/** The area whole in the free part of the map, in its middle, as close as its size allows. */
 export function frame(
   map: MlMap,
   bounds: [number, number, number, number],
-  dep: boolean,
-  padding: PaddingOptions | number,
-  animate: boolean,
-  close = false,
+  padding: Required<PaddingOptions>,
 ): void {
-  map.fitBounds(bounds, {
-    padding,
-    maxZoom: dep && !close ? DEPS_TILES_MAX + 0.9 : CITY_FADE[0] - 0.5,
-    minZoom: dep ? 0 : COMMUNES_MIN,
-    animate,
-  });
+  const fits = map.cameraForBounds(bounds, { padding })?.zoom ?? 0;
+  const zoom = Math.min(fits - FRAME_AIR, FRAME_MAX);
+  // The middle set by an offset at that very zoom: cameraForBounds' own centre holds the
+  // padding's offset at the zoom before a limit, and a capped area stood off by the panel's
+  // width (2026-12-22; main.ts knows the same trap).
+  const [w, s, e, n] = bounds;
+  const to = {
+    center: [(w + e) / 2, (s + n) / 2] as [number, number],
+    zoom,
+    offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2] as [
+      number,
+      number,
+    ],
+  };
+  // Under reduced motion MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) map.easeTo(to);
+  else map.flyTo(to);
 }
 
 /** The area's tile properties as the map holds them (null until its tiles are in). */
 export function tileOf(map: MlMap, code: string, units: string[], dep: boolean, name: string) {
   const want = new Set(units);
   const pieces = map
-    .querySourceFeatures("admin", { sourceLayer: dep ? "departements" : "communes" })
+    .querySourceFeatures(dep ? "admin-deps" : "admin", {
+      sourceLayer: dep ? "departements" : "communes",
+    })
     .map((f) => f.properties as AreaTile)
     .filter((p) => want.has(String(p.c)));
   return foldTiles(pieces, code, name);

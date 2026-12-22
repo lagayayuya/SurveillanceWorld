@@ -84,7 +84,8 @@ export function sources(base: string): Record<string, SourceSpecification> {
     admin: { ...src("admin"), attribution: t("attribution.ign") } as SourceSpecification,
     // The same archive, read no further than its départements go (tiles.DEPS_MAX + 1): MapLibre
     // then draws the z8 tiles larger beyond, so an open département keeps its outline over
-    // its communes at any zoom (Ju 2026-11-11). Its layers are hidden but while one is open.
+    // its communes, and its figures are read, at any zoom. Its layers are hidden but while one
+    // is open.
     "admin-deps": {
       ...src("admin"),
       maxzoom: DEPS_TILES_MAX,
@@ -420,8 +421,8 @@ export function areaFillOpacities(): Record<string, ExpressionSpecification> {
   return { deps: areaOpacity(true, alpha), communes: areaOpacity(false, alpha) };
 }
 
-/** The fill, "no camera" hatching, outline and selection outline of one level of areas
- * (source-layer `departements` or `communes`). */
+/** The fill, "no camera" hatching and border of one level of areas (source-layer
+ * `departements` or `communes`). */
 function areaLayers(
   layer: "departements" | "communes",
   breaks: number[],
@@ -429,21 +430,6 @@ function areaLayers(
 ): LayerSpecification[] {
   const deps = layer === "departements";
   const id = deps ? "deps" : "communes";
-  // Go: the open area in fuchsia, 3.5 px with round ends, on the page's ground, 7 px (the
-  // boards' .selc on .selb); « 0 » hatched, opaque (their hatch0).
-  const [selected, edge] = go()
-    ? [GO_SELECTED, 2 * GO_SELECTED]
-    : [AREA_SELECTED, AREA_SELECTED + 2];
-  const cap = go() ? { "line-cap": "round" } : {};
-  // An open département stays outlined over its communes (board 12, « Le Rhône : contour
-  // bleu »), from its z8 tiles drawn larger (admin-deps), as far as the communes are drawn.
-  const selectedRange = deps
-    ? {
-        source: "admin-deps",
-        maxzoom: CITY_FADE[1],
-        layout: { "line-join": "round", ...cap, visibility: "none" },
-      }
-    : { layout: { "line-join": "round", ...cap } };
   const base = {
     source: "admin",
     "source-layer": layer,
@@ -480,40 +466,11 @@ function areaLayers(
         "line-width": AREA_BORDER,
       },
     },
-    // The open area's outline on a dark edge, 1 px of it each side, so that the light
-    // blue stands out on the vivid classes (DECISIONS 2026-10-09).
-    {
-      ...base,
-      ...selectedRange,
-      id: `${id}-selected-edge`,
-      type: "line",
-      filter: ["==", ["get", "c"], ""],
-      paint: {
-        "line-color": palette().areaSelectedEdge,
-        "line-width": edge,
-        "line-opacity": deps ? 1 : areaOpacity(deps, 1),
-      },
-    },
-    {
-      // The area whose sheet is open (filter set by main.ts).
-      ...base,
-      ...selectedRange,
-      id: `${id}-selected`,
-      type: "line",
-      filter: ["==", ["get", "c"], ""],
-      paint: {
-        "line-color": palette().areaSelected,
-        "line-width": selected,
-        "line-opacity": deps ? 1 : areaOpacity(deps, 1),
-      },
-    },
   ] as LayerSpecification[];
 }
 
 /** The last zoom of admin.pmtiles holding the départements (tiles.DEPS_MAX + 1). */
 export const DEPS_TILES_MAX = 8;
-/** The open département's outline layers (shown by main.ts selectArea while one is open). */
-export const DEP_SELECTED_LAYERS = ["deps-selected-edge", "deps-selected"];
 /** Punk: the areas' border and the open area's outline, in CSS px. */
 const AREA_BORDER = 0.75;
 const AREA_SELECTED = 3;
@@ -521,14 +478,47 @@ const AREA_SELECTED = 3;
 const GO_TAG_OFFSET = 31;
 /** Go: the open area's outline (the boards' 3.5 px), on twice its width of ground. */
 const GO_SELECTED = 3.5;
-/** The layers outlining the open area (main.ts selectArea sets their filter; the edges are
- * punk's only). */
+/** The layers outlining the open area, its ground first (go/commune/mapside.ts outline: their
+ * filter and visibility). */
 export const AREA_SELECTED_LAYERS = [
   "communes-selected-edge",
   "communes-selected",
   "deps-selected-edge",
   "deps-selected",
 ];
+
+/** The open area's outline, over both levels' colours and the streets, at every zoom: it holds
+ * none of the colours' limits, or it leaves with them just where a small area is framed, and lay
+ * under the communes' opaque fill for a département (2026-12-22). A commune from its own tiles, a
+ * département from its z8 tiles drawn larger (admin-deps). Hidden, their tiles not asked for,
+ * while no area is open. */
+function selectedLayers(): LayerSpecification[] {
+  // Go: fuchsia, 3.5 px with round ends, on the page's ground, 7 px (the boards' .selc on
+  // .selb). Punk: 1 px of dark edge each side, so that the light blue stands out on the vivid
+  // classes (DECISIONS 2026-10-09).
+  const [selected, edge] = go()
+    ? [GO_SELECTED, 2 * GO_SELECTED]
+    : [AREA_SELECTED, AREA_SELECTED + 2];
+  const line = (id: string, colour: string, width: number) => ({
+    id,
+    type: "line",
+    ...(id.startsWith("deps")
+      ? { source: "admin-deps", "source-layer": "departements" }
+      : { source: "admin", "source-layer": "communes" }),
+    filter: ["==", ["get", "c"], ""],
+    layout: {
+      visibility: "none",
+      "line-join": "round",
+      ...(go() ? { "line-cap": "round" } : {}),
+    },
+    paint: { "line-color": colour, "line-width": width },
+  });
+  const p = palette();
+  return ["communes", "deps"].flatMap((id) => [
+    line(`${id}-selected-edge`, p.areaSelectedEdge, edge),
+    line(`${id}-selected`, p.areaSelected, selected),
+  ]) as LayerSpecification[];
+}
 
 /** Our layers drawn above the basemap's labels: the pictograms, their click target and
  * the reach labels. Every surface and line goes under the labels. */
@@ -801,6 +791,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     ...punkFields(mode),
     ...streetLayers(mode),
     ...focusStreets(mode),
+    ...selectedLayers(),
     // --- focus: the clicked camera's reach written on its outlines ---------------------
     {
       // Points set by focus.ts at each band's farthest vertex, where its reach is reached.

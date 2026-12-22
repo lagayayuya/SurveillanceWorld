@@ -544,6 +544,7 @@ const PARTS = parseParts(`${medalParts}\n${template}`);
 export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promise<Mounted> {
   ctx.host.label(t("go.compte.label"));
   const s = ctx.session().state === "unknown" ? (await settled()).state : ctx.session().state;
+  if (!ctx.current()) return { unmount() {} };
   if (s !== "signed") {
     queueMicrotask(() => void ctx.go({ compte: "connexion" }, { replace: true }));
     return { unmount() {} };

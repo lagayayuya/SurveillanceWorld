@@ -7,7 +7,10 @@
 //   an empty coat of arms in the middle of the gauge, and in its row;
 //   a camera's sticker at its size and in the middle of its dashed frame;
 //   « zoomez pour ajouter », which cannot be clicked to add, not drawn as the main action;
-//   the breadcrumb on a phone, on the commune's sheet and on the camera's.
+//   the breadcrumb on a phone, on the commune's sheet and on the camera's;
+//   an open area whole, in the middle of the part of the map left free, as close as its size
+//   allows, its outline over the colours at every zoom, and kept when another area opened before
+//   it is only then taken down.
 // Exits non-zero if a check failed.
 //   node bench/smoke-pose.mjs [--browser webkit|chromium] [--port N]
 // The gate runs it twice: WebKit on a phone, Chromium on a wide screen.
@@ -234,6 +237,114 @@ try {
       JSON.stringify(fab),
     );
     await far.context.close();
+  }
+
+  // --- an open area on the map ----------------------------------------------------------------------
+  // The free part, read from the screen's own boxes: under the bar, beside the panel (over the
+  // sheet and the credit on a phone).
+  const place = (box) => {
+    const at = (n) => document.querySelector(`[data-go='${n}']`).getBoundingClientRect();
+    const [bar, panel, credit] = ["shell.bar", "shell.panel", "shell.attribution"].map(at);
+    const beside = panel.width < innerWidth * 0.8;
+    const free = {
+      l: 0,
+      t: bar.bottom,
+      r: beside ? panel.left : innerWidth,
+      b: Math.min(credit.top, beside ? innerHeight : panel.top),
+    };
+    if (panel.width < 200) return { dx: null, dy: null, fills: 0, panel: "closed" };
+    const m = window.__map;
+    const [a, b] = [m.project([box[0], box[3]]), m.project([box[2], box[1]])];
+    return {
+      dx: Math.round((a.x + b.x - free.l - free.r) / 2),
+      dy: Math.round((a.y + b.y - free.t - free.b) / 2),
+      fills: Math.max((b.x - a.x) / (free.r - free.l), (b.y - a.y) / (free.b - free.t)),
+    };
+  };
+  const outlined = () => {
+    const m = window.__map;
+    const order = m.getStyle().layers.map((l) => l.id);
+    return {
+      drawn: ["communes-selected", "deps-selected"].flatMap((id) =>
+        m.queryRenderedFeatures({ layers: [id] }).map((f) => f.properties.c),
+      ),
+      over: ["communes-selected-edge", "deps-selected-edge"].every((id) =>
+        ["communes", "communes-none", "deps", "streets"].every(
+          (under) => order.indexOf(id) > order.indexOf(under),
+        ),
+      ),
+    };
+  };
+  const still = (page) =>
+    page.waitForFunction(
+      () => {
+        const m = window.__map;
+        if (!m || m.isMoving() || !m.areTilesLoaded()) window.__since = performance.now();
+        return performance.now() - (window.__since ?? performance.now()) > 600;
+      },
+      null,
+      { timeout: 30000 },
+    );
+  const bounds = await fetch(`${APP}tiles/areas.json`).then((r) => r.json());
+  for (const [path, code] of [
+    [`?insee=${INSEE}`, INSEE],
+    [`?dep=${DEP}`, DEP],
+  ]) {
+    const { context, page } = await visit(`${path}&mode=clair`, "clair");
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    const p = await page.evaluate(place, bounds[code][2]);
+    check(
+      `${path}: whole, in the middle of the free part, as close as its size allows`,
+      Math.abs(p.dx) <= 14 && Math.abs(p.dy) <= 14 && p.fills >= 0.75 && p.fills <= 1,
+      JSON.stringify(p),
+    );
+    const seen = [];
+    for (const zoom of [9, 11, 13, 15]) {
+      const at = bounds[INSEE][2];
+      await page.evaluate((o) => window.__map.jumpTo(o), {
+        zoom,
+        center: [at[0], (at[1] + at[3]) / 2],
+      });
+      await still(page);
+      seen.push([zoom, await page.evaluate(outlined)]);
+    }
+    // A département's edge is not in view from close: its layer's place in the order is.
+    check(
+      `${path}: its outline over the colours and the streets, from z9 to z15`,
+      seen.every(
+        ([z, o]) =>
+          o.over && (code === DEP ? z > 11 || o.drawn.includes(code) : o.drawn.includes(code)),
+      ),
+      seen.map(([z, o]) => `z${z} ${o.over ? "over" : "under"} ${o.drawn.length}`).join("; "),
+    );
+    await context.close();
+  }
+  {
+    const { context, page } = await visit("?mode=clair#12/48.8977/2.2377", "clair");
+    await still(page);
+    // Two areas in a row, the first one still asking for the areas' index.
+    await page.evaluate(
+      ([first, then]) => {
+        for (const code of [first, then]) {
+          history.pushState({}, "", `?insee=${code}&mode=clair`);
+          dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+        }
+      },
+      ["92050", INSEE],
+    );
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    const [o, p] = [await page.evaluate(outlined), await page.evaluate(place, bounds[INSEE][2])];
+    check(
+      "an area opened over one still opening: its panel open, outlined, framed, the first one's end undoes nothing",
+      o.drawn.includes(INSEE) &&
+        !o.drawn.includes("92050") &&
+        p.fills >= 0.75 &&
+        Math.abs(p.dx) <= 14,
+      JSON.stringify([o, p]),
+    );
+    await context.close();
   }
 
   // --- a camera's sheet: its breadcrumb, on every screen ------------------------------------------

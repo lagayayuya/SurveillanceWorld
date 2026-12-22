@@ -187,7 +187,7 @@ export class Shell {
   private panelBody: HTMLElement;
   private panelFoot: HTMLElement;
   private crumbsNav: HTMLElement;
-  private open = new Map<HostKind, { el: HTMLElement; opener: Element | null }>();
+  private open = new Map<HostKind, { host: Host; opener: Element | null }>();
   /** ✕, Escape and a click on a modal's backdrop: what the route open in that host does. */
   onDismiss: (kind: HostKind) => void = () => {};
 
@@ -325,12 +325,8 @@ export class Shell {
       if (kind === "modal") this.dim.hidden = false;
       if (kind === "page" || kind === "modal") this.inertBehind(kind);
     }
-    if (kind !== "legacy") {
-      this.open.set(kind, { el: target, opener });
-      this.root.dataset.host = [...this.open.keys()].join(" ");
-    }
     const frame = kind === "panel" ? this.panel : target;
-    return {
+    const host: Host = {
       kind,
       el: target,
       foot: this.panelFoot,
@@ -340,12 +336,19 @@ export class Shell {
         if (kind === "panel" && isPhone()) this.sheet.place(state);
       },
     };
+    if (kind !== "legacy") {
+      this.open.set(kind, { host, opener });
+      this.root.dataset.host = [...this.open.keys()].join(" ");
+    }
+    return host;
   }
 
   /** The screen in `kind` is gone: the host closed, the focus back where it was. */
-  release(kind: HostKind): void {
+  release(host: Host): void {
+    const { kind, el } = host;
     const was = this.open.get(kind);
-    if (!was) return;
+    // The place taken over since by another screen (two opened in a row) stays open.
+    if (was?.host !== host) return;
     this.open.delete(kind);
     this.root.dataset.host = [...this.open.keys()].join(" ");
     if (kind === "panel") {
@@ -354,8 +357,8 @@ export class Shell {
       delete this.root.dataset.panel;
       delete this.root.dataset.crumbs;
     } else {
-      was.el.replaceChildren();
-      was.el.hidden = true;
+      el.replaceChildren();
+      el.hidden = true;
       if (kind === "modal") this.dim.hidden = true;
       if (kind === "page" || kind === "modal") this.inertBehind(null);
     }

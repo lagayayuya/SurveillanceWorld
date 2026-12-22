@@ -591,7 +591,7 @@ map.on("idle", () => {
   markFar(); // the filters may have hidden or shown the camera in focus
 });
 /** The part of the map the panels leave free (on a phone: above the open sheet). */
-const freePadding = (): PaddingOptions => {
+const freePadding = (): Required<PaddingOptions> => {
   // Under the shell's top bar.
   const top = shell.barBottom() + 12;
   // On a phone: the attribution rides at the bottom: nothing framed goes under it.
@@ -620,7 +620,7 @@ const LABEL_OBSTACLES = "[data-go-obstacle], #fabs > *";
 panel.labelRoom = (): LabelRoom => {
   const canvas = map.getCanvas();
   const origin = map.getContainer().getBoundingClientRect();
-  const pad = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
+  const pad = freePadding();
   const obstacles = [...document.querySelectorAll<HTMLElement>(LABEL_OBSTACLES)]
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0)
@@ -662,7 +662,7 @@ const fitField = () => {
   // The camera stands on its field's edge when it looks away from it: room for its pictogram
   // and the focus brackets around it, else half of them goes under the bar or the credit.
   // Only where the free part can spare it (a phone held sideways leaves a strip).
-  const free = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
+  const free = freePadding();
   const { clientWidth, clientHeight } = map.getContainer();
   const high = clientHeight - free.top - free.bottom >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
   const wide = clientWidth - free.left - free.right >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
@@ -750,7 +750,7 @@ function revealNow(): void {
   }
   revealPending = false;
   if (!panel.focus) return;
-  const pad = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
+  const pad = freePadding();
   const d = nudge(
     map.project(panel.focus.lngLat),
     canvas.clientWidth,
@@ -1049,7 +1049,7 @@ function nudgeMarker(): void {
   nudgePending = false;
   if (!panel.focus || !document.body.classList.contains("focus-far")) return;
   const canvas = map.getCanvas();
-  const pad = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
+  const pad = freePadding();
   const d = nudge(
     map.project(panel.focus.lngLat),
     canvas.clientWidth,
@@ -1216,6 +1216,9 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
   const def = route(m.name);
   if (!def?.load) return null;
   const mod = await def.load();
+  const current = () => router.route?.name === m.name && router.route.key === m.key;
+  // Another screen opened while this one's code was coming: the host is that one's.
+  if (!current()) return null;
   const host = shell.host(def.host);
   const ctx: LegacyCtx = {
     map,
@@ -1228,6 +1231,7 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
     host,
     legend: (title) => shell.legend(title),
     freePadding,
+    current,
     estimate: () => panel.estimate,
     onEstimate: (l) => {
       estimateListeners.add(l);
@@ -1244,7 +1248,7 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
     update: view.update ? (p) => view.update?.(p) : undefined,
     unmount: () => {
       view.unmount();
-      shell.release(def.host);
+      shell.release(host);
     },
   };
 }

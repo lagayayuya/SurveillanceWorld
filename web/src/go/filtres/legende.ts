@@ -15,22 +15,29 @@ import "./legende.css";
 import template from "./legende.html?raw";
 
 type Props = { breaks: readonly number[] };
+
+/** The streets' colours by what a camera can do there, the strongest first (an open area's
+ * legend too, go/commune/). */
+export function streetLevels(): { colour: string; label: string }[] {
+  const { level } = palette();
+  return [
+    { colour: level[2], label: t("go.filtres.legend.identify") },
+    { colour: level[1], label: t("go.filtres.legend.recognise") },
+    { colour: level[0], label: t("go.filtres.legend.detect") },
+  ];
+}
+
 type State = { streets: boolean; deps: boolean; mode: string };
 
 class LegendView extends View<Props, State> {
   renderVals() {
     const streets = this.state.streets;
-    const level = palette().level;
     return {
       areas: !streets,
       streets,
       hint: this.state.deps ? t("go.legende.hint_dep") : "",
       classes: classLabels(this.props.breaks, t),
-      levels: [
-        { colour: level[2], label: t("go.filtres.legend.identify") },
-        { colour: level[1], label: t("go.filtres.legend.recognise") },
-        { colour: level[0], label: t("go.filtres.legend.detect") },
-      ],
+      levels: streetLevels(),
       t: {
         infoLabel: t("go.commune.legend.info_label"),
         info: t(this.state.deps ? "go.legende.info_dep" : "go.commune.legend.info"),

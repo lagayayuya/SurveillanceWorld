@@ -7,9 +7,11 @@
 import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
+import { CITY_FADE } from "../../layers.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
+import { streetLevels } from "../filtres/legende.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
@@ -616,6 +618,14 @@ class AreaView extends View<Props, State> {
   legend(): void {
     legendFor(this);
   }
+
+  /** The map shows the streets' colours (true) or the communes'. */
+  streets = false;
+  setStreets(on: boolean): void {
+    if (on === this.streets) return;
+    this.streets = on;
+    this.legend();
+  }
 }
 
 // --- the legend box ------------------------------------------------------------------------
@@ -632,9 +642,12 @@ class LegendView extends View<LegendProps, { n: number }> {
     return {
       history,
       areas: !history,
+      streets: v.streets,
+      communes: !v.streets,
+      levels: streetLevels(),
       classes: classLabels(breaks, t),
       chosen: tile !== null && !v.props.dep,
-      depHint: v.props.dep,
+      depHint: v.props.dep && !v.streets,
       name: v.name(),
       range: k >= 0 ? classRange(k, breaks, t) : "",
       t: {
@@ -684,7 +697,7 @@ function drawStickers(root: Element): void {
 
 // --- the route -----------------------------------------------------------------------------
 
-export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promise<Mounted> {
+export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const dep = params.dep !== undefined && params.insee === undefined;
   const code = (dep ? params.dep : params.insee) ?? "";
   // With the index, the register's blocks in their slot, drawn again when the count read changes
@@ -723,6 +736,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // again (go/filtres/legende.ts).
   ctx.legend(null).replaceChildren();
   view.legend();
+  // The streets' colours take over from the communes' as the map comes close.
+  const zoomed = () => view.setStreets(ctx.map.getZoom() >= CITY_FADE[1]);
+  zoomed();
+  ctx.map.on("zoom", zoomed);
+  offs.push(() => ctx.map.off("zoom", zoomed));
   offs.push(() => {
     legends.get(view)?.m.unmount();
     clearMarks(ctx.map);
@@ -747,30 +765,38 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
 
   // The data: the places file, the coat of arms, the API; the map: outline, framing, the tile.
   const depCode = dep ? code : depOf(parentCommune(code));
-  const idx: AreaIndex = await areaIndex();
-  const units = unitsOf(idx, code);
-  outline(ctx.map, units, dep);
-  offs.push(() => outline(ctx.map, null, dep));
-  const bounds = boundsOf(idx, code);
-  framed = bounds;
-  if (bounds) frame(ctx.map, bounds, dep, ctx.freePadding(), true);
-  offs.push(
-    whenTile(
-      ctx.map,
-      () => tileOf(ctx.map, code, units, dep, view.name()),
-      (tile) => {
-        view.setState({ tile });
-        view.legend();
-        if (dep && bounds) frame(ctx.map, bounds, dep, ctx.freePadding(), true, true);
-      },
-    ),
-  );
+  // What comes back once the panel is gone changes nothing: the next one has the map, the panel's
+  // frame and the legend (the screen itself is up at once, so that its end is known).
+  let gone = false;
+  offs.push(() => {
+    gone = true;
+  });
+  const index: Promise<AreaIndex> = areaIndex();
+  void index.then((idx) => {
+    if (gone) return;
+    const units = unitsOf(idx, code);
+    framed = boundsOf(idx, code);
+    offs.push(outline(ctx.map, units, dep));
+    if (framed) frame(ctx.map, framed, ctx.freePadding());
+    offs.push(
+      whenTile(
+        ctx.map,
+        () => tileOf(ctx.map, code, units, dep, view.name()),
+        (tile) => {
+          view.setState({ tile });
+          view.legend();
+        },
+      ),
+    );
+  });
   crumbs(view.name(), null, depCode);
   let missing: Mounted | null = null;
-  void place(depCode).then((places) => {
+  void Promise.all([place(depCode), index]).then(([places, idx]) => {
+    if (gone) return;
     // The places file read and holding no such code, nor the map's index: « introuvable ». A file
     // not read (offline, not served) says nothing: the panel stays, its figures « non lu ».
-    if (places && !(dep ? places.departement : places.communes[code]) && !units.length) {
+    const known = dep ? places?.departement : places?.communes[code];
+    if (places && !known && !unitsOf(idx, code).length) {
       m.unmount();
       ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.close() }]);
       missing = mountMissing(host, ctx, "commune");

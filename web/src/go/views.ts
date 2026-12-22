@@ -38,7 +38,10 @@ export type Ctx = {
    * null hides the box. The Standard / Prudent switch is the shell's. */
   legend(title: string | null): HTMLElement;
   /** The part of the map the bar, the panel and the controls leave free (framing). */
-  freePadding(): PaddingOptions;
+  freePadding(): Required<PaddingOptions>;
+  /** Is this screen still the one shown? False once another was opened while it mounted: a
+   * screen that waited asks before it draws or goes elsewhere. */
+  current(): boolean;
   /** The estimate shown (the index in meta.estimates) and its change. */
   estimate(): number;
   onEstimate(listener: () => void): () => void;
