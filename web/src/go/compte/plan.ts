@@ -198,41 +198,56 @@ export function seen(x: number, y: number, a: number, side: number): [number, nu
   return [(px * Math.cos(a) - py * Math.sin(a)) * s, deep * Math.cos(TILT) * s, s];
 }
 
-/** Whether `s` hides a part of the box [x0, y0, x1, y1] of the ground, the plane turned by `a`. */
-export function covers(
-  s: Standing,
-  [x0, y0, x1, y1]: readonly [number, number, number, number],
-  a: number,
-  side: number,
-): boolean {
-  const [fx, fy, k] = seen(s.x, s.y, a, side);
-  const quad = [
+/** A box of the ground, in the plane's units; a rectangle of the screen, px from the plane's
+ * middle. Both: left, top, right, bottom. */
+type Box = readonly [number, number, number, number];
+export type Rect = Box;
+
+/** The box's corners on the screen, the plane turned by `a`. */
+const quadOf = ([x0, y0, x1, y1]: Box, a: number, side: number) =>
+  [
     [x0, y0],
     [x1, y0],
     [x1, y1],
     [x0, y1],
   ].map(([x, y]) => seen(x, y, a, side));
-  const meets = (l: number, t: number, r: number, b: number): boolean => {
-    const xs = quad.map((q) => q[0]);
-    const ys = quad.map((q) => q[1]);
-    if (Math.max(...xs) < l || Math.min(...xs) > r) return false;
-    if (Math.max(...ys) < t || Math.min(...ys) > b) return false;
-    // Apart when one of the box's sides has the whole of it on its outside.
-    for (let i = 0; i < 4; i++) {
-      const [p, q, o] = [quad[i], quad[(i + 1) % 4], quad[(i + 2) % 4]];
-      const out = (x: number, y: number) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
-      const way = Math.sign(out(o[0], o[1]));
-      if ([out(l, t), out(r, t), out(r, b), out(l, b)].every((d) => d * way < 0)) return false;
-    }
-    return true;
-  };
+
+function meets(quad: ReturnType<typeof quadOf>, [l, t, r, b]: Rect): boolean {
+  const xs = quad.map((q) => q[0]);
+  const ys = quad.map((q) => q[1]);
+  if (Math.max(...xs) < l || Math.min(...xs) > r) return false;
+  if (Math.max(...ys) < t || Math.min(...ys) > b) return false;
+  // Apart when one of the box's sides has the whole of it on its outside.
+  for (let i = 0; i < 4; i++) {
+    const [p, q, o] = [quad[i], quad[(i + 1) % 4], quad[(i + 2) % 4]];
+    const out = (x: number, y: number) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+    const way = Math.sign(out(o[0], o[1]));
+    if ([out(l, t), out(r, t), out(r, b), out(l, b)].every((d) => d * way < 0)) return false;
+  }
+  return true;
+}
+
+/** Whether the box shows whole, the plane turned by `a`: within the plan's frame, under none of
+ * the `over` (its switcher, its buttons, a group's list). */
+export function whole(box: Box, a: number, side: number, frame: Rect, over: Rect[]): boolean {
+  const quad = quadOf(box, a, side);
+  return (
+    quad.every(([x, y]) => x >= frame[0] && y >= frame[1] && x <= frame[2] && y <= frame[3]) &&
+    !over.some((r) => meets(quad, r))
+  );
+}
+
+/** Whether `s` hides a part of the box of the ground, the plane turned by `a`. */
+export function covers(s: Standing, box: Box, a: number, side: number): boolean {
+  const [fx, fy, k] = seen(s.x, s.y, a, side);
+  const quad = quadOf(box, a, side);
   const rect = (l: number, low: number, r: number, top: number) =>
-    meets(
+    meets(quad, [
       fx - (l + CLEAR) * k,
       fy - (top + CLEAR) * k,
       fx + (r + CLEAR) * k,
       fy - (low - CLEAR) * k,
-    );
+    ]);
   return rect(s.left, s.low, s.right, s.top) || rect(STEM, 0, STEM, s.low);
 }
 

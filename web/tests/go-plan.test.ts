@@ -30,6 +30,7 @@ import {
   seen,
   sideFor,
   sweep,
+  whole,
   todoPins,
 } from "../src/go/compte/plan.ts";
 
@@ -251,6 +252,19 @@ test("a pin hides the ground behind it on the screen, and only that, as the plan
   // The middle does not move; what is nearer is larger.
   assert.deepEqual(seen(50, 50, 1, side), [0, 0, 1]);
   assert.ok(seen(50, 90, 0, side)[2] > 1 && seen(50, 10, 0, side)[2] < 1);
+});
+
+test("a name shows whole or not: cut by the plan's edge or under a button, it does not", () => {
+  const [side, frame] = [580, [-200, -250, 200, 200] as const];
+  const name = [30, 47, 70, 53] as const;
+  assert.ok(whole(name, 0, side, frame, []));
+  // Turned, it still holds; further on the ground, the edge cuts it.
+  assert.ok(whole(name, Math.PI / 2, side, frame, []));
+  assert.ok(!whole([70, 47, 110, 53], 0, side, frame, []));
+  assert.ok(whole([70, 47, 110, 53], Math.PI, side, [-400, -250, 200, 200], []));
+  // A button over a corner of it is enough; beside it, none.
+  assert.ok(!whole(name, 0, side, frame, [[100, 5, 180, 40]]));
+  assert.ok(whole(name, 0, side, frame, [[100, 60, 180, 100]]));
 });
 
 test("communes, most cameras first; each with its cameras of the list", () => {

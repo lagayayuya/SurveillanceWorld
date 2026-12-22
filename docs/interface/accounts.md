@@ -265,7 +265,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
 | The commune's plan: each camera its numbered pin | the pins that would cover one another are one, with their number, a button that lists them; a pin apart is a link named by its camera | a real commune's cameras stand in the same streets (17 in one centre): covered, they are neither seen nor reached (44 px on a phone) |
 | The commune's plan on a phone: its three controls on one line | « ouvrir sur la carte → » on a second line under « tourne seule » | both at 44 px do not hold in 358 px |
-| The commune's plan: seven neighbours, each named | the names that hold inside their commune, clear of the others and of the pins; the ground cut on a circle | data: real communes are small and many (Besançon has 100 around it): their names wrote over one another and over hers |
+| The commune's plan: seven neighbours, each named | the names that hold inside their commune, clear of the others and of the pins, each whole or hidden while the plan's edge, a button or a pin cuts it in the turn; the ground cut on a circle | data: real communes are small and many (Besançon has 100 around it): their names wrote over one another and over hers |
 | The names of a card's title on one line | under 360 px « tous les niveaux → » goes under « badges · N sur 7 »; under 1200 px nothing else moves | at 320 px it left its frame |
 | No board between 390 and 1440 px | two columns from 900 px, one under it | the three columns crushed the plan to a strip |
 

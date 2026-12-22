@@ -117,7 +117,7 @@
 :where(.go) .go-compte .mp .pl > span.c {
   color: var(--map-ramp-5);
 }
-/* Under a pin that passes over it (planview.ts). */
+/* Under a pin that passes over it, or cut by the edge or a button (planview.ts). */
 :where(.go) .go-compte .mp .pl > span.off {
   color: transparent;
 }

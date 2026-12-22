@@ -31,9 +31,11 @@ import {
   type Pin,
   type Place,
   places,
+  type Rect,
   type Standing,
   sideFor,
   todoPins,
+  whole,
 } from "./plan.ts";
 
 /** What the page gives the plan: the dashboard's communes, the inventory as listed, the rows
@@ -81,7 +83,9 @@ const PIN_PHONE = 44;
 /** What rises over a pin's foot (plan.css): its stem, its square, the count past its corner. */
 const STEM = 26;
 const COUNT = 9;
-/** How often the names under a pin are looked for: the plan turns by 4° a second. */
+/** What stands over the plan's ground without turning: a name is not read through it. */
+const OVER = ".sw3, .mb :is(a, button), .gl";
+/** How often the names that do not show whole are looked for: the plan turns by 4° a second. */
 const UNCOVER_MS = 200;
 /** A public profile's sign: its height, its words' room for each letter and around them. */
 const SIGN = { height: 34, letter: 10, around: 26 };
@@ -364,7 +368,8 @@ export function mountPlan(
   });
   view = m.view;
   const v = m.view;
-  // A name is hidden while a pin or the sign passes over it.
+  // A name shows whole or not at all: hidden while a pin or the sign passes over it, while the
+  // plan's edge or a button cuts it.
   const scene = () => host.querySelector<HTMLElement>("[data-go='compte.plan-scene']");
   let last = "";
   const uncover = () => {
@@ -374,7 +379,18 @@ export function mountPlan(
     const { side } = v.state;
     const { names: written, standing } = v.ground;
     if (!Number.isFinite(a)) return;
-    const over = written.map((l) => standing.some((s) => covers(s, l.box, a, side)));
+    // On the screen from the plane's middle, where the scene is.
+    const o = at.getBoundingClientRect();
+    const rect = (e: Element): Rect => {
+      const r = e.getBoundingClientRect();
+      return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top];
+    };
+    const frame = rect(at.parentElement ?? at);
+    const fixed = [...host.querySelectorAll(OVER)].map(rect);
+    const over = written.map(
+      (l) =>
+        !whole(l.box, a, side, frame, fixed) || standing.some((s) => covers(s, l.box, a, side)),
+    );
     const texts = at.querySelectorAll("[data-go='compte.plan-ground']");
     const now = `${texts.length} ${over.map(Number).join("")}`;
     if (now === last && !redrawn) return;

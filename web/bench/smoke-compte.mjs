@@ -2606,6 +2606,7 @@ try {
       );
     const covered = [];
     const through = [];
+    const halved = [];
     let named = 0;
     for (let a = 0; a < 360; a += 30) {
       await page.evaluate((deg) => {
@@ -2628,26 +2629,34 @@ try {
         const pins = [...document.querySelectorAll(".mp .pin .icb")].map((e) =>
           e.getBoundingClientRect(),
         );
+        const frame = document.querySelector(".mp .v3").getBoundingClientRect();
+        const over = [...document.querySelectorAll(".mp .sw3, .mp .mb :is(a, button)")]
+          .filter((e) => e.offsetWidth)
+          .map((e) => e.getBoundingClientRect());
+        const inside = (p, r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
         let names = 0;
         const bad = [];
+        const cut = [];
         for (const e of document.querySelectorAll("[data-go='compte.plan-ground']")) {
           if (e.classList.contains("off")) continue;
           names++;
-          for (const at of [8, 50, 92]) {
+          for (const at of [2, 50, 98]) {
             const dot = document.createElement("i");
             dot.style.cssText = `position:absolute;left:${at}%;top:50%;width:0;height:0`;
             e.append(dot);
             const p = dot.getBoundingClientRect();
             dot.remove();
-            if (pins.some((r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom))
-              bad.push(`${e.textContent} ${at} %`);
+            if (pins.some((r) => inside(p, r))) bad.push(`${e.textContent} ${at} %`);
+            if (!inside(p, frame) || over.some((r) => inside(p, r)))
+              cut.push(`${e.textContent} ${at} %`);
           }
         }
-        return { under, names, bad };
+        return { under, names, bad, cut };
       }, boxes);
       if (met.under) covered.push(`${a}°: ${met.under} not met`);
       named += met.names;
       through.push(...met.bad.map((x) => `${a}° ${x}`));
+      halved.push(...met.cut.map((x) => `${a}° ${x}`));
     }
     check(
       "the plan among very large communes: its buttons over the ground at every angle, met and painted",
@@ -2658,6 +2667,11 @@ try {
       "the names on the ground: shown, and none under a pin at any angle",
       named >= 6 && through.length === 0,
       `${named} ${through.slice(0, 6).join(", ")}`,
+    );
+    check(
+      "the names on the ground: whole or not at all, none cut by the plan's edge nor under a button",
+      halved.length === 0,
+      `${halved.length} ${halved.slice(0, 6).join(", ")}`,
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
