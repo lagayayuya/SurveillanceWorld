@@ -3,7 +3,7 @@
 //   node bench/smoke.mjs [--region idf|ci] [--port N]
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
-import { INDEX, preview, requireTiles, WEB } from "./dist.mjs";
+import { INDEX, preview, requireTiles, served, WEB } from "./dist.mjs";
 import { benchBrowser } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -271,7 +271,7 @@ const areaFramed = (page, code) =>
   }, code);
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = benchBrowser(
   await chromium.launch({ args: ["--use-angle=metal", "--ignore-gpu-blocklist"] }),
   true,
