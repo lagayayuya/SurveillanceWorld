@@ -1336,6 +1336,13 @@ try {
       )
       .catch(() => {});
     const mineAfter = await mineLines();
+    const mineWords = await page3.evaluate(() => document.getElementById("mine").innerText);
+    check(
+      "« vos contributions » says what is, a day in French: no review to pass, no build's name, no ISO day",
+      !/revue|au build|\(carte |\d{4}-\d{2}-\d{2}/.test(mineWords) &&
+        /\d{1,2}(er)? (janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/.test(mineWords),
+      mineWords.replace(/\s+/g, " ").slice(0, 400),
+    );
     check(
       "« vos contributions » open while the send leaves: nothing waits any more, the list is there",
       mineBefore.waiting === 3 &&

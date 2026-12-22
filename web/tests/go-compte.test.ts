@@ -11,6 +11,7 @@ import {
   NEAR_MAX,
   rarityBars,
   type TileCamera,
+  nearby,
   todoNear,
 } from "../src/go/compte/lists.ts";
 import { bigName, day, type InvCamera, month, n, type Tier, tierBar } from "../src/go/compte/model.ts";
@@ -114,4 +115,17 @@ test("the big pseudonym: upper case, its box grows with its letters, a pattern i
   assert.ok(b.w > a.w);
   assert.notEqual(a.pid, b.pid);
   assert.equal(a.fill, `url(#${a.pid})`);
+});
+
+test("« autour de moi »: a view near the place, the same for its neighbours, the place in sight", () => {
+  const at: [number, number] = [2.2377, 48.8977];
+  assert.deepEqual(nearby(at), [2.24, 48.9]);
+  assert.deepEqual(nearby([2.2391, 48.8991]), nearby(at));
+  // Half a 320 px phone at zoom 15 (tiles of 512 px), from Corsica to Dunkerque.
+  for (const lat of [41.4, 46.6, 51.05]) {
+    const pixel = (40075016 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** 15);
+    const [lon] = nearby([2.23749, lat]);
+    const east = Math.abs(lon - 2.23749) * 111320 * Math.cos((lat * Math.PI) / 180);
+    assert.ok(east < 160 * pixel, `${lat}: ${east} m`);
+  }
 });

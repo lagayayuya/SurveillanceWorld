@@ -33,7 +33,18 @@ function stamp(id: string): void {
   window.history.replaceState({ ...(window.history.state ?? {}), kept: id }, "");
 }
 
-const SCROLLED = (el: Element): string => el.classList[0] ?? "";
+/** What finds a scroller of `host` again: its tag, all its classes, its place among its
+ * likes (the account's two columns share their first class); « » for the host itself. */
+function scroller(host: HTMLElement, el: Element): string {
+  if (el === host) return "";
+  const css = [el.localName, ...[...el.classList].map((c) => CSS.escape(c))].join(".");
+  return `${[...host.querySelectorAll(css)].indexOf(el)} ${css}`;
+}
+function scrollerAt(host: HTMLElement, key: string): Element | undefined {
+  if (key === "") return host;
+  const cut = key.indexOf(" ");
+  return host.querySelectorAll(key.slice(cut + 1))[Number(key.slice(0, cut))];
+}
 const CONTROLS = "a[href], button, summary";
 
 export type Keeper<T> = {
@@ -67,7 +78,7 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
   };
   const scrolled = (e: Event) => {
     const el = e.target;
-    if (el instanceof Element) own().set(el === host ? "" : SCROLLED(el), el.scrollTop);
+    if (el instanceof Element) own().set(scroller(host, el), el.scrollTop);
   };
   const chosen = (e: Event) => {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>(CONTROLS);
@@ -80,8 +91,8 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
     });
   };
   const put = () => {
-    for (const [cls, top] of own()) {
-      const el = cls ? host.querySelector(`.${CSS.escape(cls)}`) : host;
+    for (const [key, top] of [...own()]) {
+      const el = scrollerAt(host, key);
       if (el) el.scrollTop = top;
     }
   };

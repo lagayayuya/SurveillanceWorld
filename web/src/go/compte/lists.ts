@@ -72,6 +72,14 @@ export function todoNear(
   return out.slice(0, NEAR_MAX).map((x, i) => ({ ...x, letter: String.fromCharCode(65 + i) }));
 }
 
+/** Where the map opens for « autour de moi »: near `at`, never on it (1/200 of a degree, up to
+ * some 300 m away), since its requests carry the middle of its view; near enough for the
+ * narrowest phone to have `at` in sight at the zoom that draws the cameras. */
+export const nearby = ([lon, lat]: [number, number]): [number, number] => [
+  Math.round(lon * 200) / 200,
+  Math.round(lat * 200) / 200,
+];
+
 /** A distance as the boards write it: « 120 m » (to 10 m), « 1,2 km » from a kilometre. */
 export function distance(m: number): string {
   if (m >= 1000) return `${dec(m / 1000)} km`;

@@ -29,6 +29,7 @@ import {
   capital,
   distance,
   NEAR_M,
+  nearby,
   rarityBars,
   type TileCamera,
   type Todo,
@@ -200,8 +201,9 @@ function tileCameras(ctx: Ctx): TileCamera[] {
   return out;
 }
 
+/** The zoom that draws the cameras. */
+const NEAR_ZOOM = DETAIL_MIN;
 /** Whether the map has loaded the cameras around `at`: in view, at a zoom that draws them. */
-const NEAR_ZOOM = Math.max(DETAIL_MIN, 15);
 function covers(ctx: Ctx, at: [number, number]): boolean {
   const m = ctx.map;
   return m.getZoom() >= DETAIL_MIN && m.getBounds().contains(at);
@@ -282,8 +284,9 @@ class Compte extends View<Props, State> {
     this.nearFix();
   }
 
-  /** The tracker changed (a fix, an error, off). The map is never moved from here: its
-   * view's requests (the pending proposals', the living layer's) would carry the place. */
+  /** The tracker changed (a fix, an error, off). The map is never moved by a fix: its view's
+   * requests (the pending proposals', the living layer's) would carry the place. Only a tap
+   * that says so moves it (nearMap). */
   nearFix(): void {
     const s = this.state.near.state;
     if (s !== "wait" && s !== "rows" && s !== "far") return;
@@ -298,13 +301,13 @@ class Compte extends View<Props, State> {
     else this.setState({ near: { state: "far", rows: [] } });
   }
 
-  /** « ouvrir la carte autour de moi »: the map where the device stands, on this tap only (as
-   * the map's own « me localiser »); Back finds the list. */
+  /** « ouvrir la carte autour de moi »: the map about where the device stands, on this tap
+   * only; Back finds the list. */
   private async nearMap(): Promise<void> {
     const at = tracker.fix?.lngLat;
     if (!at) return this.nearAsk();
     await this.props.ctx.go({});
-    this.props.ctx.map.jumpTo({ center: at, zoom: NEAR_ZOOM });
+    this.props.ctx.map.jumpTo({ center: nearby(at), zoom: NEAR_ZOOM });
   }
 
   private nearCompute(at: [number, number]): void {

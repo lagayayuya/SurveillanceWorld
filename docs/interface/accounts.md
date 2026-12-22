@@ -139,11 +139,12 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   browser asks on that tap). Within 500 m, nearest first, five at most (letters A…E): a camera
   with at most 2 of its 6 lines surveyed is « à compléter » (« Tube · 1 / 6 »), else a public
   camera nobody has seen on site (no `vm` month, no on-site bit `os`) is « toujours là ? »; a
-  camera verified gone (`gm`) or removed since the build (`ctx.live`) is left out. The map is
-  never moved from here (its view's requests would carry the place): a position outside the
-  map's loaded view says « La carte n'est pas ouverte autour de vous… » with « ouvrir la carte
-  autour de moi → », which goes to the map there on that tap, as the map's own « me localiser »;
-  Back finds the rows. Refused or lost, a line and « me localiser » again.
+  camera verified gone (`gm`) or removed since the build (`ctx.live`) is left out. A fix never
+  moves the map (its view's requests would carry the place): a position outside the map's loaded
+  view says « La carte n'est pas ouverte autour de vous… » with « ouvrir la carte autour de
+  moi → », which on that tap opens the map near there, not on the spot (its middle rounded to
+  1/200 of a degree, up to some 300 m away: the map's requests carry its view, never her
+  position, as the card says); Back finds the rows. Refused or lost, a line and « me localiser » again.
 - One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard): Back from
   a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
   (asked again quietly), each column's scroll, the focus on the link used, the plan's commune,

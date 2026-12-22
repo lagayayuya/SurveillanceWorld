@@ -145,9 +145,17 @@ async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
   );
   await input.fill(right);
   await page.locator(hook("reglages.delete-confirm")).click();
-  await page.waitForFunction(() => !new URLSearchParams(location.search).has("compte"), null, {
-    timeout: 20000,
-  });
+  // The account gone, the sign-in window says so (its line; nothing else would).
+  await page.waitForFunction(
+    () => new URLSearchParams(location.search).get("compte") === "connexion",
+    null,
+    { timeout: 20000 },
+  );
+  await page.waitForSelector(hook("connexion.dialog"), { timeout: 10000 }).catch(() => {});
+  const bye = await page
+    .locator(hook("connexion.dialog"))
+    .innerText()
+    .catch(() => "");
   // Signed out: ?compte is now the sign-in window.
   await page.goto(`${APP}/?compte#18/${STREET[1]}/${STREET[0]}`);
   await page.waitForSelector(hook("connexion.dialog"), { timeout: 10000 }).catch(() => {});
@@ -173,9 +181,14 @@ async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
     JSON.stringify({ error, kept, held }),
   );
   check(
-    `${kind}: the right one leaves the page, ?compte opens the sign-in window, GET /api/me 401, the account gone, its contribution kept without author, its session gone`,
-    square === "connexion" && me === 401 && gone === "0" && left === "1" && sessions === "0",
-    JSON.stringify({ square, me, gone, left, sessions }),
+    `${kind}: the right one leaves the page for the sign-in window, which says the account is deleted, ?compte opens it, GET /api/me 401, the account gone, its contribution kept without author, its session gone`,
+    /compte est supprimé/.test(bye) &&
+      square === "connexion" &&
+      me === 401 &&
+      gone === "0" &&
+      left === "1" &&
+      sessions === "0",
+    JSON.stringify({ bye: bye.slice(0, 80), square, me, gone, left, sessions }),
   );
   check(`${kind}: no page error`, errors.length === 0, errors.join(" | "));
   // A request still on its way through the route above when the context goes would reject

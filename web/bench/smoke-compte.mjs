@@ -1260,7 +1260,7 @@ try {
     // One's place is kept: the scroll and the link that opened the next screen, on Back and
     // when a dialog closes; the leaderboard's rows too.
     const { context, page, errors, api } = await visit("?compte", {
-      ...(device === "wide" ? { view: { width: 1300, height: 640 } } : {}),
+      ...(device === "wide" ? { view: { width: 1300, height: 440 } } : {}),
     });
     await page.waitForSelector(hook("compte.cameras"), { timeout: 20000 });
     await page.waitForSelector(hook("compte.plan-view"));
@@ -1269,18 +1269,21 @@ try {
         const host = document.querySelector("[data-go='shell.page']");
         const all = [host, ...host.querySelectorAll(".dc")];
         return {
-          top: Math.round(Math.max(...all.map((e) => e.scrollTop))),
+          tops: all.map((e) => Math.round(e.scrollTop)),
           focus: document.activeElement?.dataset.go ?? document.activeElement?.tagName,
           href: document.activeElement?.getAttribute("href"),
         };
       });
-    const same = (a, b) => Math.abs(a.top - b.top) <= 2;
+    // Each scroller on its own: the page (a phone), the left and the right columns (wide).
+    const same = (a, b) => a.tops.every((y, i) => Math.abs(y - b.tops[i]) <= 2);
     const last = page.locator(hook("compte.camera")).last();
     await last.evaluate((e) => {
       e.scrollIntoView({ block: "center" });
-      // On a wide screen each column has its scroll: the left one, long enough here.
-      const left = document.querySelector("[data-go='compte.page'] .dc.l");
-      if (innerWidth > 600) left.scrollTop = left.scrollHeight;
+      // On a wide screen each column has its own scroll, not the same here.
+      if (innerWidth <= 600) return;
+      const [left, right] = document.querySelectorAll("[data-go='compte.page'] .dc:is(.l, .r)");
+      left.scrollTop = left.scrollHeight;
+      right.scrollTop = Math.max(20, right.scrollTop);
     });
     await settle(page, 200);
     const before = await place();
@@ -1293,7 +1296,11 @@ try {
     const after = await place();
     check(
       "a camera opened from the list, then Back: the same scroll, the focus on its link",
-      before.top > 0 && same(before, after) && after.href === href,
+      (device === "wide"
+        ? before.tops[1] > 0 && before.tops[2] > 0 && before.tops[1] !== before.tops[2]
+        : before.tops[0] > 0) &&
+        same(before, after) &&
+        after.href === href,
       JSON.stringify([before, after, href]),
     );
     const medal = page.locator(hook("compte.badge")).last();
@@ -1598,6 +1605,38 @@ try {
         (await field.inputValue()) === "ana",
       JSON.stringify([taken, await field.inputValue()]),
     );
+    // The key's edges are one line, and a choice answers the pointer (none on a phone).
+    const last = page.locator(hook("reglages.theme")).last();
+    await last.scrollIntoViewIfNeeded();
+    const edge = await last.evaluate((e) => getComputedStyle(e).borderRightWidth);
+    check("the last choice of a row has no line against its frame", edge === "0px", edge);
+    if (device === "wide") {
+      const off = page.locator(`${hook("reglages.theme")}[aria-pressed='false']`).first();
+      const ground = () => off.evaluate((e) => getComputedStyle(e).backgroundColor);
+      const rest = await ground();
+      await off.hover();
+      await settle(page, 300);
+      const under = await ground();
+      check("a choice answers the pointer", rest !== under, `${rest} ${under}`);
+      const del = page.locator(hook("reglages.delete"));
+      await del.scrollIntoViewIfNeeded();
+      await del.hover();
+      await settle(page, 300);
+      const [ink, fill] = await del.evaluate((e) => {
+        const s = getComputedStyle(e);
+        return [s.color, s.backgroundColor];
+      });
+      const light = (c) => {
+        const [r, g, b2] = c.match(/[\d.]+/g).map((x) => {
+          const v = Number(x) / 255;
+          return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b2;
+      };
+      const [hi, lo] = [light(ink), light(fill)].sort((x, y) => y - x);
+      const ratio = (hi + 0.05) / (lo + 0.05);
+      check("« supprimer » under the pointer reads (4.5 to 1)", ratio >= 4.5, ratio.toFixed(1));
+    }
     // A choice the API does not keep says so under its own row.
     api.settingsFail = 503;
     await press(page.locator(hook("reglages.history_pseudonym")).nth(1));
@@ -2301,6 +2340,15 @@ try {
       if (over > 0) wide.push(`${width}: ${Math.round(over)}`);
     }
     check("the badges' table: nothing past the page's edge", wide.length === 0, wide.join(", "));
+    if (device === "wide") {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await settle(page, 200);
+      const row = await page
+        .locator(hook("badges.row"))
+        .first()
+        .evaluate((e) => Math.round(e.getBoundingClientRect().height));
+      check("the badges' table: a row as tall as the board's (89 px)", row >= 87, String(row));
+    }
     await press(page.locator(hook("badges.close")));
     await page.waitForSelector(hook("compte.badges"));
     check(
@@ -2311,8 +2359,9 @@ try {
   }
   {
     // The map not open around her: the way to it, then Back finds the rows.
-    const { context, page } = await visit("?compte#6/46.6/2.4", { geo: true });
+    const { context, page, sent } = await visit("?compte#6/46.6/2.4", { geo: true });
     await page.waitForSelector(hook("compte.near-ask"), { timeout: 20000 });
+    sent.length = 0;
     await press(page.locator(hook("compte.near-ask")));
     await page.waitForFunction(
       () =>
@@ -2325,9 +2374,30 @@ try {
     await press(page.locator(hook("compte.near-ask")));
     await page.waitForFunction(() => window.__go.current() === null, null, { timeout: 10000 });
     await page.waitForFunction(
-      () => window.__map.getZoom() >= 15 && window.__map.areTilesLoaded(),
+      () => window.__map.getZoom() >= 14 && window.__map.areTilesLoaded(),
       null,
       { timeout: 20000 },
+    );
+    await settle(page, 600);
+    // The card's promise holds: neither the position nor a view centred on it leaves.
+    const boxes = sent
+      .map((x) =>
+        decodeURIComponent(x)
+          .match(/bbox=([-\d.,]+)/)?.[1]
+          .split(",")
+          .map(Number),
+      )
+      .filter((v) => v?.length === 4);
+    const near = boxes.filter(
+      ([w, s, e, n]) =>
+        Math.abs((w + e) / 2 - HERE.longitude) < 0.001 &&
+        Math.abs((s + n) / 2 - HERE.latitude) < 0.001,
+    );
+    const told = sent.filter((x) => x.includes("48.8977") || x.includes("2.2377"));
+    check(
+      "« ouvrir la carte autour de moi »: the map's requests carry a view near her, not her position",
+      boxes.length > 0 && near.length === 0 && told.length === 0,
+      JSON.stringify([boxes, told.slice(0, 2)]),
     );
     await page.goBack();
     await page.waitForSelector(hook("compte.near-row"), { timeout: 10000 }).catch(() => {});
