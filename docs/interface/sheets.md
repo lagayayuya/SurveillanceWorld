@@ -76,8 +76,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   unknown, nor while one is modified; the field is framed beside it or over it (`main.ts
   fitField`).
 - **Reach tags** (`reachlabels.ts`): each at the farthest point of its field where it is seen
-  whole, clear of the camera's frame, of the buttons, of the panel and of the nearer levels' tags;
-  beside its field when no point of it leaves it room.
+  whole, clear of the camera's frame, of the buttons, of the panel and of the nearer levels' tags,
+  and of the other cameras where it can be; beside its field when no point of it leaves it room.
 - **Register (index only).** « Combien en manque-t-il ? » stays at the sheet's end in a
   `data-ui="punk"` container (`fiche.ts cameraGap`).
 
@@ -174,7 +174,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | History: « 5 m, supposée » after an arrow | « supposée » before the arrow only | an answer is a survey: only what it replaced can have been a guess |
 | Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name; pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
 | Fixed row: three equal columns | the address wider, 15 px when long | real streets' names took three to seven lines, a word cut in two |
-| Phone lying down: no board | the foot smaller, none while a line is answered on the map | 195 px of sheet |
+| Phone lying down: no board | the foot smaller, none while a line is answered on the map; the camera taken up smaller | 195 px of sheet, some 90 of map |
 | « publique » | « publique · Ville de … » when the operator is named | data: a name given has to be seen |
 | Participants as links | plain pseudonyms | not linked in the sheet, although the public profile page exists (`?profil=`) |
 | ✕ 40 px wide | the shell's, 40 px with a mouse, 44 px on a phone | shell.css; WCAG 2.5.8 |

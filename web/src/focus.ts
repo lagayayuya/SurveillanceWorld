@@ -2,7 +2,7 @@
 import type { FeatureCollection, Point } from "geojson";
 import { LngLatBounds, type Map as MlMap } from "maplibre-gl";
 import { cameraBands } from "./go/livelayers";
-import { type LabelRoom, type Level, placeLabels } from "./reachlabels";
+import { type Box, type LabelRoom, type Level, placeLabels } from "./reachlabels";
 
 export type { LabelRoom } from "./reachlabels";
 
@@ -14,6 +14,16 @@ export type Focus = {
   props: { o: string; k: string; fl: number; op?: number };
 };
 export const NO_POINTS: FeatureCollection<Point> = { type: "FeatureCollection", features: [] };
+
+/** The other cameras' stickers in view, their mark at the top right with them. */
+function otherCameras(map: MlMap, id: number): Box[] {
+  const layers = ["cameras", "cameras~live"].filter((l) => map.getLayer(l));
+  return map.queryRenderedFeatures({ layers }).flatMap((c) => {
+    if (c.id === id || c.geometry.type !== "Point") return [];
+    const { x, y } = map.project(c.geometry.coordinates as [number, number]);
+    return [{ left: x - 16, right: x + 22, top: y - 22, bottom: y + 14 }];
+  });
+}
 
 /** One point per displayed level of the focused camera's band for estimate `est`: where its
  * reach `r` (computed by the pipeline from the drawn band) is reached and its label is seen
@@ -52,9 +62,10 @@ export function reachLabelPoints(
     }
     byLevel.set(lv, level);
   }
+  const clear = room && { ...room, cameras: otherCameras(map, f.id) };
   return {
     type: "FeatureCollection",
-    features: placeLabels([...byLevel.values()], map.project(f.lngLat), room).map(
+    features: placeLabels([...byLevel.values()], map.project(f.lngLat), clear).map(
       ({ lv, r, at }) => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: map.unproject([at.x, at.y]).toArray() },

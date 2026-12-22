@@ -24,7 +24,7 @@
 // The sheet's side (the draft, the looks, the focus) is modifier.ts's.
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { t } from "../../i18n.ts";
-import { isPhone } from "../../layout.ts";
+import { isLandscapePhone, isPhone } from "../../layout.ts";
 import type { Preview } from "../../participate/api.ts";
 import { bearing } from "../../participate/camera.ts";
 import { metresBetween } from "../../participate/onsite.ts";
@@ -61,6 +61,8 @@ const TAG_ROOM = 170;
 /** The room the camera held takes over its point on the ground, and under it (px); the least
  * kept under the point where the map's free part is too low for both (a phone lying down). */
 const LIFT = { over: 112, under: 14, side: 45 };
+/** What it takes over its point: the camera is drawn smaller there (carte.css). */
+const overIt = (): number => (isLandscapePhone() ? 70 : LIFT.over);
 /** A field asked again at most this often while the camera is held and moved (the build's
  * answer for a place passed is worth showing, not each pixel). */
 const LIVE_MS = 350;
@@ -262,7 +264,7 @@ export class MapMode {
   private lowered(top: number, bottom: number): number {
     if (this.line === "direction") return top;
     const end = this.map.getContainer().clientHeight - bottom;
-    const ground = Math.min(end - LIFT.under, (top + end + LIFT.over - LIFT.under) / 2);
+    const ground = Math.min(end - LIFT.under, (top + end + overIt() - LIFT.under) / 2);
     return Math.max(top, 2 * ground - end);
   }
 
@@ -576,7 +578,7 @@ export class MapMode {
     const p = { top: 0, bottom: 0, left: 0, right: 0, ...this.padding() };
     return {
       x: [p.left + LIFT.side, c.clientWidth - p.right - LIFT.side],
-      y: [p.top + LIFT.over, c.clientHeight - p.bottom - LIFT.under],
+      y: [p.top + overIt(), c.clientHeight - p.bottom - LIFT.under],
     };
   }
 

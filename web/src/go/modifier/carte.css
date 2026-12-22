@@ -366,3 +366,16 @@
 :root[data-ui="go"] .go-carte-over[hidden] {
   display: none;
 }
+
+/* A phone lying down leaves some 90 px of map: the camera held is smaller and closer to its point,
+   to be seen whole with it (carte.ts overIt). */
+@media (pointer: coarse) and (max-height: 500px) {
+  :root[data-ui="go"] .go-carte-over .lf9 .gr9 {
+    transform: scale(0.6);
+    transform-origin: 39px 104px;
+  }
+  :root[data-ui="go"] .go-carte-over .lf9 .gd {
+    top: -18px;
+    height: 18px;
+  }
+}

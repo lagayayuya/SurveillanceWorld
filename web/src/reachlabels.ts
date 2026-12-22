@@ -14,6 +14,8 @@ export type Box = { left: number; top: number; right: number; bottom: number };
  * floating buttons over it, and the size of a level's label in CSS px. */
 export type LabelRoom = Box & {
   obstacles: Box[];
+  /** The other cameras, drawn over the labels: kept clear of them where it can be. */
+  cameras?: Box[];
   size: (lv: number, r: number) => [number, number];
 };
 /** A point of a level's outline: its distance to the camera, in metres, and its bearing. */
@@ -23,11 +25,20 @@ export type Level = { lv: number; r: number; outline: Vertex[] };
 /** The label starts this far right of its point (layers.ts GO_TAG_OFFSET); a margin around it. */
 const SHIFT = 31;
 const MARGIN = 4;
+/** No limit: what covers a label counts, wherever it stands. */
+const NOWHERE: Box = {
+  left: Number.NEGATIVE_INFINITY,
+  top: Number.NEGATIVE_INFINITY,
+  right: Number.POSITIVE_INFINITY,
+  bottom: Number.POSITIVE_INFINITY,
+};
 /** Half the frame around the open camera (go/stickers.ts MAP_FRAME): no label over it. */
 const CAMERA_HALF = 31;
 /** Where no point of a level's field leaves its label room, the label stands beside it: these
  * steps away, in CSS px, the shortest first. */
 const STEP = 15;
+/** How far from its field a label goes to leave the other cameras' stickers. */
+const NEAR = 60;
 const ASIDE = Array.from({ length: 13 }, (_, i) => i - 6)
   .flatMap((y) =>
     [0, 1, -1, 2, -2, 3, 4, 6, 8, -10, -12].map((x): [number, number] => [x * STEP, y * STEP]),
@@ -59,16 +70,18 @@ function overflow(box: Box, room: Box, obstacles: Box[]): number {
   );
 }
 
-/** The clear place nearest to a field's outline, the least covered when nothing near is. */
-function beside(outline: Point[], size: [number, number], room: Box, obstacles: Box[]): Point {
+/** The clear place nearest to a field's outline, at most `far` px from it, the least covered when
+ * nothing near is. */
+function beside(outline: Point[], far: number, covered: (at: Point) => number): Point {
   let best = outline[0];
   let least = Number.POSITIVE_INFINITY;
   // An outline has hundreds of points: twenty, spread along it, are enough here.
   const some = outline.filter((_, i) => i % Math.ceil(outline.length / 20) === 0);
   for (const [dx, dy] of ASIDE) {
+    if (Math.hypot(dx, dy) > far) break;
     for (const p of some) {
       const at = { x: p.x + dx, y: p.y + dy };
-      const out = overflow(labelBox(at, size), room, obstacles);
+      const out = covered(at);
       if (out < least) {
         least = out;
         best = at;
@@ -107,8 +120,18 @@ export function placeLabels(
       if (!room) return { lv, r, at: farthest(outline) };
       const size = room.size(lv, r);
       const obstacles = [...room.obstacles, ...taken];
-      const clear = outline.filter((v) => !overflow(labelBox(v, size), room, obstacles));
-      const at = clear.length ? farthest(clear) : beside(outline, size, room, obstacles);
+      const hidden = (at: Point) => overflow(labelBox(at, size), room, obstacles);
+      const crossed = (at: Point) => overflow(labelBox(at, size), NOWHERE, room.cameras ?? []);
+      const seen = outline.filter((v) => !hidden(v)).map((v) => ({ v, by: crossed(v) }));
+      const least = seen.reduce((min, s) => Math.min(min, s.by), Number.POSITIVE_INFINITY);
+      const cost = (p: Point) => 100 * hidden(p) + crossed(p);
+      let at: Point = seen.length
+        ? farthest(seen.filter((s) => s.by <= least).map((s) => s.v))
+        : beside(outline, Number.POSITIVE_INFINITY, cost);
+      if (seen.length && least) {
+        const near = beside(outline, NEAR, cost);
+        if (!cost(near)) at = near;
+      }
       taken.push(labelBox(at, size));
       return { lv, r, at };
     });
