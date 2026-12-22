@@ -651,13 +651,27 @@ panel.labelRoom = (): LabelRoom => {
 };
 // Show the focused camera's field for the chosen estimate in the part of the map the
 // panels leave free (on a phone: above the sheet at half height).
+/** Half the selected camera's pictogram with its focus brackets, in pixels. */
+const FOCUS_HALF = 32;
 const fitField = () => {
   if (!panel.focus) return;
   const est = panel.mode.est;
   // The drawn field, from its extent computed by the pipeline (tiles.field_extents).
   const extent = shown ? (shown as Record<string, unknown>)[`x${est}`] : undefined;
   const bounds = fieldBounds(map, panel.focus, est, extent as string | undefined);
-  const pad = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
+  // The camera stands on its field's edge when it looks away from it: room for its pictogram
+  // and the focus brackets around it, else half of them goes under the bar or the credit.
+  // Only where the free part can spare it (a phone held sideways leaves a strip).
+  const free = { top: 0, bottom: 0, left: 0, right: 0, ...freePadding() };
+  const { clientWidth, clientHeight } = map.getContainer();
+  const high = clientHeight - free.top - free.bottom >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
+  const wide = clientWidth - free.left - free.right >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
+  const pad = {
+    top: free.top + high,
+    bottom: free.bottom + high,
+    left: free.left + wide,
+    right: free.right + wide,
+  };
   const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom: 19 });
   if (!cam?.center) return;
   locate.release();
