@@ -18,6 +18,7 @@ import type {
   LayerSpecification,
   SourceSpecification,
 } from "maplibre-gl";
+import { areaFields } from "./go/commune/model.ts";
 import { locale, t } from "./i18n";
 import { GO_TAG_PREFIX, MARKS, pictoImage, TAG_PREFIX } from "./icons";
 import { PUNK_PORTION_WIDTH, streetWidth } from "./streetwidth";
@@ -80,8 +81,8 @@ const areaAlpha = () => themeAreaOpacity() ?? AREA_OPACITY;
 export type Mode = { publicOnly: boolean; est: number };
 /** Communes and départements are coloured by the high end of their "between X % and Y %"
  * (`hi`), whatever the estimate chosen (tiles._area_features). */
-export const areaKey = (m: Mode) => (m.publicOnly ? "hi_pub" : "hi");
-export const areaCountKey = (m: Mode) => (m.publicOnly ? "n_pub" : "n");
+export const areaKey = (m: Mode) => areaFields(m.publicOnly).share;
+export const areaCountKey = (m: Mode) => areaFields(m.publicOnly).count;
 
 export function sources(base: string): Record<string, SourceSpecification> {
   const src = (file: string): SourceSpecification => ({
@@ -567,6 +568,8 @@ export const NEAR_SCALE = 4;
 /** The communes below their zoom, over the départements' flat colours, on « admin-near »; and
  * past it under the communes' own, until those have come. */
 export const NEAR_LAYERS = ["near-none", "near", "near-line"];
+/** The areas' borders (filters.ts apply: another line under a filter). */
+export const AREA_BORDERS = ["deps-line", "communes-line", "near-line", "communes-early"];
 /** Its neighbours under the page's ground, whole: their names and their borders stay (« around-line »),
  * their colours go, as on the board. Seen through a veil, four classes in five read as another
  * (2026-12-22). From « admin-deps »: MapLibre reads no tile of the communes again for it. */

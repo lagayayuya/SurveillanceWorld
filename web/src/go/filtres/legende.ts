@@ -35,7 +35,14 @@ export function streetLevels(): { colour: string; label: string }[] {
 
 /** Under a filter: the dots of the cameras kept, their streets; `closer`: said from further in. */
 type Kept = { dots: boolean; streets: boolean; closer: boolean };
-type State = { streets: boolean; deps: boolean; mode: string; kept: Kept | null };
+type State = {
+  streets: boolean;
+  deps: boolean;
+  mode: string;
+  kept: Kept | null;
+  /** The colours count the public cameras alone. */
+  publicOnly: boolean;
+};
 
 /** What the map draws of the filters, null when it is its own colours (no filter, or
  * « publiques » alone over the areas, whose classes stay). */
@@ -57,7 +64,7 @@ class LegendView extends View<Props, State> {
         `${this.state.deps ? "go.legende.hint_dep" : "go.departement.legend_hint_communes"}${isTouch() ? "_touch" : ""}`,
       ),
       hintCls: hovered() ? "off" : "",
-      over: areaNote(hovered(), this.props.breaks, t),
+      over: areaNote(hovered(), this.props.breaks, t, this.state.publicOnly),
       classes: classLabels(this.props.breaks, t),
       levels: streetLevels(),
       t: {
@@ -116,7 +123,8 @@ export class MapLegend implements Skin {
       this.drawn = { m, root: body.firstElementChild };
     }
     const mode = document.documentElement.dataset.mode ?? "";
-    this.drawn?.m.view.setState({ streets, deps: this.deps, mode, kept });
+    const publicOnly = this.view?.publicOnly ?? false;
+    this.drawn?.m.view.setState({ streets, deps: this.deps, mode, kept, publicOnly });
   }
 }
 

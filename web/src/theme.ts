@@ -163,6 +163,8 @@ export type Palette = {
   areaLine: string;
   /** The thin border between communes and départements. */
   areaBorder: string;
+  /** The same border under a filter that takes their colours away. */
+  areaPlain: string;
   /** The outline of the commune or département whose sheet is open. */
   areaSelected: string;
   /** The dark edge under that outline. */
@@ -232,6 +234,7 @@ export function paletteFrom(v: (name: string) => string): Palette {
     area: [v("map-area-1"), v("map-area-2"), v("map-area-3"), v("map-area-4"), v("map-area-5")],
     areaLine: v("map-area-line"),
     areaBorder: v("map-area-border"),
+    areaPlain: v("map-area-plain"),
     areaSelected: v("map-area-selected"),
     areaSelectedEdge: v("map-area-selected-edge"),
     level: [v("map-level-1"), v("map-level-2"), v("map-level-3")],

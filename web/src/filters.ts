@@ -30,6 +30,7 @@ import {
   anyBit,
   areaColour,
   areaCountKey,
+  AREA_BORDERS,
   areaKey,
   areasEmpty,
   areasMapped,
@@ -64,7 +65,7 @@ import {
 } from "./layers";
 import type { ParticipationMeta } from "./participate";
 import { StreetFilter } from "./streetfilter";
-import { ui } from "./theme";
+import { palette, ui } from "./theme";
 import { readParam, writeParams } from "./url";
 
 export const OPERATORS = ["pub", "pro", "pri", "unk"] as const;
@@ -449,6 +450,10 @@ export class FilterPanel {
     m.setFilter(FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
     m.setPaintProperty(
       FAR_LAYER,
+    // Their borders in the ground's own line then: green, they read as the streets filmed, and the
+    // dots were lost among them.
+    const border = known ? palette().areaBorder : palette().areaPlain;
+    for (const id of AREA_BORDERS) m.setPaintProperty(id, "line-color", border);
       "fill-color",
       known ? areaColour(areaKey(mode), this.breaks("communes")) : noAreaColour(areaKey(mode)),
     );

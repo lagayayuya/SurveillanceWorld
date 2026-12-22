@@ -6557,5 +6557,6 @@
   "go.fiche.history.undone_added": "ajout annulé",
   "go.fiche.history.restored_seen": "« toujours là » rétabli",
   "go.fiche.history.restored_removed": "« disparue » rétabli",
-  "go.fiche.history.restored_added": "ajout rétabli"
+  "go.fiche.history.restored_added": "ajout rétabli",
+  "go.commune.legend.none_public": "aucune caméra publique relevée"
 }

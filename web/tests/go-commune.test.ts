@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   areaClass,
+  areaFields,
+  areaNote,
   areaRows,
   boundsOf,
   classLabels as classLabelsT,
@@ -153,6 +155,16 @@ test("the map's class and its words", () => {
   assert.equal(areaClass({ n: 2, hi: 3 }, BREAKS), 1);
   assert.equal(areaClass({ n: 2, hi: 15 }, BREAKS), 3);
   assert.equal(areaClass({ n: 2, hi: 72 }, BREAKS), 5);
+  // « publiques » alone: the colour and its words read the same shares, the public cameras' own
+  // (Vaulx-en-Velin, painted 5–15 and said 15–30)
+  const mixed = { nm: "Ville", n: 9, hi: 22, n_pub: 4, hi_pub: 9 };
+  const bare = { nm: "Ville", n: 9, hi: 22, n_pub: 0, hi_pub: 0 };
+  assert.deepEqual(areaFields(true), { count: "n_pub", share: "hi_pub" });
+  assert.deepEqual([areaClass(mixed, BREAKS), areaClass(mixed, BREAKS, true)], [3, 2]);
+  assert.equal(areaClass(bare, BREAKS, true), 0);
+  assert.equal(areaNote(mixed, BREAKS, t)?.range, "entre 15 et 30 %");
+  assert.equal(areaNote(mixed, BREAKS, t, true)?.range, "entre 5 et 15 %");
+  assert.equal(areaNote(bare, BREAKS, t, true)?.range, "aucune caméra publique relevée");
   assert.equal(classRange(3, BREAKS), "entre 15 et 30 %");
   assert.equal(classRange(1, BREAKS), "moins de 5 %");
   assert.equal(classRange(5, BREAKS), "50 % et plus");

@@ -125,11 +125,17 @@ export function streetShare(p: AreaTile | null): number | null {
   return Math.max(0, Math.floor(num(p, "hi") + 1e-9));
 }
 
-/** The map's class of an area (its colour, `hi` against the fixed breaks): 1 to 5, 0 for an area
- * without a camera (hatched). */
-export function areaClass(p: AreaTile, breaks: readonly number[]): number {
-  if (num(p, "n") <= 0) return 0;
-  const y = num(p, "hi");
+/** What an area is coloured by: every camera, or the public ones alone (« publiques » and no other
+ * filter). The map's colours (layers.ts) and their words (areaClass) both read it here. */
+export const areaFields = (publicOnly: boolean) =>
+  publicOnly ? { count: "n_pub", share: "hi_pub" } : { count: "n", share: "hi" };
+
+/** The map's class of an area (its colour, the share against the fixed breaks): 1 to 5, 0 for an
+ * area without a camera (hatched). */
+export function areaClass(p: AreaTile, breaks: readonly number[], publicOnly = false): number {
+  const { count, share } = areaFields(publicOnly);
+  if (num(p, count) <= 0) return 0;
+  const y = num(p, share);
   return Math.min(breaks.length + 1, 1 + breaks.filter((b) => y >= b).length);
 }
 
@@ -344,17 +350,18 @@ export function areaRows<C extends { parent?: string | null }>(file: {
 }
 
 /** « Bron · entre 15 et 30 % » : an area's name and the class of its colour (the legend's line);
- * null without an area. */
+ * null without an area. `publicOnly`: the colours are the public cameras' alone. */
 export function areaNote(
   tile: AreaTile | null,
   breaks: readonly number[],
   t: T,
+  publicOnly = false,
 ): { name: string; range: string } | null {
   if (!tile) return null;
-  const k = areaClass(tile, breaks as number[]);
+  const k = areaClass(tile, breaks, publicOnly);
   return {
     name: shortPlace(String(tile.nm ?? "")),
-    range: k >= 0 ? classRange(k, breaks as number[], t) : "…",
+    range: k === 0 && publicOnly ? t("go.commune.legend.none_public") : classRange(k, breaks, t),
   };
 }
 

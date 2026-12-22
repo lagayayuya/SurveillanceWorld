@@ -105,6 +105,7 @@
   --map-area-5: #c9006e;
   --map-area-line: #b8005f;
   --map-area-border: #7fd4ff;
+  --map-area-plain: #c9c6c4;
   /* The open area's outline: the borders' light blue, thicker (layers.ts; one step off the
      border so that a change of mode maps one colour to one), on a dark edge so that it
      stands out on the vivid classes (DECISIONS 2026-10-09, « Punk map after the iPhone
@@ -354,6 +355,7 @@
   --map-area-5: #fe48b0;
   --map-area-line: #ff7cc6;
   --map-area-border: #80d4ff;
+  --map-area-plain: #3a363c;
   --map-area-selected: #81d4ff;
   --map-area-selected-edge: #0c0b0d;
   --map-level-1: #992e73;

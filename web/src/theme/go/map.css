@@ -19,6 +19,8 @@
   --map-area-4: var(--map-ramp-4);
   --map-area-5: var(--map-ramp-5);
   --map-area-border: var(--map-edge);
+  /* under a filter: no green that is not a camera kept or a street it films */
+  --map-area-plain: var(--line);
   /* derived: punk's thick outline of an open area; the boards draw the border only */
   --map-area-line: var(--map-edge);
   /* the open area: fuchsia (.selc, 3.5 px) on the page's ground (.selb, 7 px) */
