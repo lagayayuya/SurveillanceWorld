@@ -151,10 +151,9 @@ async function deleteFlow(who, { osm, uuid, wrong, right, field, said }) {
     null,
     { timeout: 20000 },
   );
-  await page.waitForSelector(hook("connexion.dialog"), { timeout: 10000 }).catch(() => {});
   const bye = await page
-    .locator(hook("connexion.dialog"))
-    .innerText()
+    .locator(hook("connexion.notice"))
+    .innerText({ timeout: 10000 })
     .catch(() => "");
   // Signed out: ?compte is now the sign-in window.
   await page.goto(`${APP}/?compte#18/${STREET[1]}/${STREET[0]}`);
