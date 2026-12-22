@@ -426,7 +426,7 @@ def test_history_signed_authors_grouped_anonymous_ones_never(client, build_id, p
     assert '"bob"' not in json.dumps(body) and not TIME.search(json.dumps(body))
     # The OSM facts by month, from the build's cameras of the area.
     months = [e for e in body["history"] if e["what"] == "osm"]
-    assert all(set(e) == {"month", "what", "count"} for e in months)
+    assert all(set(e) == {"month", "what", "edited", "count"} for e in months)
     if body["next"] is None:
         assert sum(e["count"] for e in months) == len(unit)
     # She stops signing: anonymous, and no longer grouped.

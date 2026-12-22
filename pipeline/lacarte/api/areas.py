@@ -229,9 +229,9 @@ def _per_area(sql: str, select: str) -> str:
 AREA_HISTORY_SQL = _per_area(state.HISTORY_SQL, "SELECT c.uuid::text,")
 AREA_EVENTS_SQL = _per_area(state.EVENTS_SQL, "SELECT e.uuid::text,")
 OSM_MONTHS_SQL = """
-SELECT to_char(osm_timestamp, 'YYYY-MM'), count(*) FROM cameras
+SELECT to_char(osm_timestamp, 'YYYY-MM'), coalesce(osm_version, 1) > 1, count(*) FROM cameras
 WHERE camera_id = ANY(%s) AND osm_type IS NOT NULL AND osm_timestamp IS NOT NULL
-GROUP BY 1
+GROUP BY 1, 2 ORDER BY 1, 2
 """
 # What the history says of a change's value: the line's value as the camera's sheet says it.
 DETAILED = ("named", "shape", "operator", "height", "tilt", "direction")
@@ -276,9 +276,11 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
             "day": day.isoformat(), "what": "undone" if action == "undo" else "restored",
             "of": what, "by": None if by_team else author, "by_team": by_team,
         }))  # fmt: skip
-    for month, n in conn.execute(OSM_MONTHS_SQL, (cams,)):
+    # The month is the element's last edit: an addition only while it has one version.
+    for month, edited, n in conn.execute(OSM_MONTHS_SQL, (cams,)):
         first = date.fromisoformat(month + "-01")
-        out.append(((first, -1, 0), None, {"month": month, "what": "osm", "count": n}))
+        out.append(((first, -1, 0), None,
+                    {"month": month, "what": "osm", "edited": edited, "count": n}))  # fmt: skip
     return out
 
 

@@ -303,19 +303,28 @@ def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) 
     }
 
 
-def pending_box(items: list[scoring.Earned], camera_id: str) -> dict | None:
+def pending_box(conn, items: list[scoring.Earned], camera_id: str) -> dict | None:
     """« Après l'envoi »: the reader's points still pending on this camera, the day they
     count (the latest of her rows; None when one waits for a confirmation only), and the
-    sends she may undo."""
+    sends she may undo: her later corrections of the same lines too, which earn nothing —
+    left out, « annuler » took back the first answer and the second stood for good."""
     mine = [e for e in items if e.camera == camera_id and not e.counted]
     if not mine:
         return None
+    sent = {e.uuid for e in mine}
+    again = conn.execute(
+        "SELECT uuid::text FROM contributions WHERE camera_id = %s AND author_id = %s"
+        " AND status = 'published' AND kind = ANY(%s) AND coalesce(points, 0) = 0"
+        " AND published_seq > (SELECT min(published_seq) FROM contributions"
+        " WHERE uuid = ANY(%s::uuid[]))",
+        (camera_id, mine[0].account, sorted({e.kind for e in mine}), sorted(sent)),
+    ).fetchall()
     days = [e.day for e in mine]
     return {
         "points": sum(e.points for e in mine),
         "counts_on": None if None in days else max(days).isoformat(),
         "waits": sorted({e.waits for e in mine}),
-        "uuids": sorted(e.uuid for e in mine),
+        "uuids": sorted(sent | {r[0] for r in again}),
         "undo": any(e.published_on is not None for e in mine),
     }
 
@@ -342,7 +351,7 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     out["points"] = {k: 0 if k in paid else v for k, v in sheet.items()}
     items = scoring.earned(conn, date.today(), who.id)
     out["rights"] = rights_of(conn, camera_id, who.id, st, scoring.total(items))
-    out["pending_points"] = pending_box(items, camera_id)
+    out["pending_points"] = pending_box(conn, items, camera_id)
     return out
 
 
@@ -423,8 +432,7 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
             "created": cam in created,
         })  # fmt: skip
         if with_at:
-            lon, lat = st["lines"]["position"]["value"]
-            items[-1]["at"] = [lon, lat]
+            items[-1]["at"] = list(live.to_lonlat(*st["lines"]["position"]["value"]))
     return {
         "counts": {"all": len(rows), "created": len(created), "modified": len(rows) - len(created)},
         "which": which, "offset": offset, "limit": limit, "cameras": items,
@@ -541,8 +549,9 @@ def install(api: ModuleType) -> None:
         limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE,
     ):
         """« Mon compte »: points (counted overall and this month, pending apart), ranks,
-        tier and the next one, the pending rows with the day each counts, badges, the
-        account's cameras (a page) and their communes. Signed in."""
+        tier and the next one, the pending rows with the day each counts, how many changes
+        of the old queue the team has yet to read (`reviewing`: in no list nor count until
+        then), badges, the account's cameras (a page) and their communes. Signed in."""
         today = date.today()
         with pool().connection() as conn:
             tabs = gametables.get(conn)
@@ -554,9 +563,13 @@ def install(api: ModuleType) -> None:
             pending = pending_rows(conn, tabs, b["mine"])
             since = conn.execute("SELECT to_char(created_month, 'YYYY-MM') FROM accounts"
                                  " WHERE id = %s", (who.id,)).fetchone()[0]  # fmt: skip
+            reviewing = conn.execute(
+                "SELECT count(*) FROM contributions WHERE author_id = %s AND status = 'pending'"
+                " AND points IS NULL AND kind NOT IN ('agree', 'disagree')",
+                (who.id,)).fetchone()[0]  # fmt: skip
         inv.pop("ids")
         return JSONResponse({
-            "pseudonym": who.pseudonym, "since": since,
+            "pseudonym": who.pseudonym, "since": since, "reviewing": reviewing,
             "points": b["points"], "rank": b["rank"], "tier": b["tier"],
             "cameras": inv["counts"]["all"], "communes": units, "towns": towns,
             "pending": pending, "badges": b["badges"], "inventory": inv,

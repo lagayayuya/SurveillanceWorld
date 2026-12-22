@@ -5,6 +5,7 @@ and counted, contests, undo and restore, tiers and their rights, names (drawn, w
 held), badges, the dashboard, the profile, the leaderboard and the settings — their
 privacy first."""
 
+import dataclasses
 import json
 import uuid
 import zlib
@@ -269,6 +270,10 @@ def test_an_add_pays_its_position_and_each_answer_once(client, domes, build_id, 
     g = row(pg_dsn, uid)[1]
     assert g["commune"] == gametables.for_build(build_id).camera_commune[domes[0].camera_id]
     cam = live.added(live.add_template(psycopg.connect(pg_dsn)), added, 0, 0)
+    # Its shape not said: nothing is offered yet, the position alone is surveyed (« 1 / 6 »).
+    unshaped = sheet(client, added)
+    assert unshaped["kind"] == "unknown" and unshaped["surveyed"]["n"] == 1
+    assert [unshaped["lines"][k]["status"] for k in ("direction", "tilt")] == ["empty", "empty"]
     total = 20
     for kind, answer in (("shape", "bullet"), ("operator", "business")):
         _, r = send(client, cam, build_id, kind, answer=answer)
@@ -281,6 +286,20 @@ def test_an_add_pays_its_position_and_each_answer_once(client, domes, build_id, 
     assert ok(again)["game"]["points"] == 0  # the shape was paid with the add
     # A shape corrected later does not rename the camera.
     assert sheet(client, added)["name"] == names.camera_name(added, "fixed", 2).text
+
+
+def test_an_add_s_multi_dome_pays_the_lines_it_offers(client, domes, build_id):
+    """What the add announces (web/src/go/ajouter tally): the position, then the shape with the
+    direction and the tilt it offers (rules/game.yaml offered)."""
+    lon, lat = live.TO_LL.transform(domes[0].x + 9, domes[0].y + 9)
+    uid = str(uuid.uuid4())
+    ok(client.post("/api/contributions", headers=headers(), json={
+        "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+        "lon": lon, "lat": lat, "placement": "free", "name_draw": 2}))  # fmt: skip
+    cam = dataclasses.replace(domes[0], camera_id=participation.added_id(uid))
+    _, r = send(client, cam, build_id, "shape", answer="multidome")
+    assert ok(r)["game"]["lines"] == {"shape": 20, "direction": 20, "tilt": 20}
+    assert sheet(client, cam.camera_id)["surveyed"]["n"] == 4
 
 
 # --- pending and counted ---------------------------------------------------------------------
@@ -296,6 +315,13 @@ def test_pending_until_a_confirmation_or_the_seventh_day(client, domes, build_id
     u2, _ = send(client, other, build_id, "height", answer="first")
     d = dashboard(client)
     assert d["points"] == {"total": 0, "month": 0, "legacy": 0, "pending": 40}
+    assert d["reviewing"] == 0  # her change of the old queue, unread by the team: said, not counted
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        old = conn.execute("UPDATE contributions SET status = 'pending', points = NULL"
+                           " WHERE uuid = %s RETURNING points", (u2,)).fetchall()  # fmt: skip
+        assert len(old) == 1 and dashboard(client)["reviewing"] == 1
+        conn.execute("UPDATE contributions SET status = 'published', points = 20"
+                     " WHERE uuid = %s", (u2,))  # fmt: skip
     due = (date.today() + timedelta(days=7)).isoformat()
     assert [(p["uuid"], p["counts_on"], p["waits"]) for p in d["pending"]] == [
         (u, due, "confirmation") for u in sorted((u1, u2), reverse=True)
@@ -354,6 +380,17 @@ def test_an_undo_zeroes_and_a_restore_gives_back(client, domes, build_id, pg_dsn
     assert box_["points"] == 20 and box_["uuids"] == [u2] and box_["undo"] is True
     assert box_["counts_on"] == (date.today() + timedelta(days=7)).isoformat()
     assert sheet(client, domes[1].camera_id)["pending_points"] is None
+    # She corrects her own answer (worth nothing more): « annuler » takes both back, or the
+    # second would stand with nothing left to undo it.
+    before = sheet(client, domes[1].camera_id, "ana")["lines"]["height"]["value"]
+    u3, _ = send(client, domes[1], build_id, "height", answer="ground")
+    assert sheet(client, domes[1].camera_id, "ana")["lines"]["height"]["value"] != before
+    box_ = sheet(client, domes[1].camera_id, "ana")["pending_points"]
+    assert box_["points"] == 20 and box_["uuids"] == sorted([u2, u3])
+    for uid in box_["uuids"]:
+        ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
+    after = sheet(client, domes[1].camera_id, "ana")
+    assert after["pending_points"] is None and after["lines"]["height"]["status"] != "surveyed"
 
 
 # --- tiers and their rights ------------------------------------------------------------------
@@ -568,7 +605,9 @@ def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, p
     assert c["surveyed"]["of"] == 6 and c["created"] is False
     assert c["commune"]["code"] in UNITS and "street" not in c and "day" not in c
     # Her own page alone carries the camera's point (the commune's plan); a profile's does not.
-    assert len(c["at"]) == 2 and all(isinstance(v, float) for v in c["at"])
+    # In degrees, where its sheet puts it (not the projection's metres: a plan drawn anywhere).
+    assert c["at"] == sheet(client, domes[0].camera_id)["lines"]["position"]["value"]
+    assert -180 <= c["at"][0] <= 180 and 40 < c["at"][1] < 52
     assert d["cameras"] == 1 and len(d["communes"]) == 1
     # Not listed (private): her rank as if she were, among those listed (none yet).
     assert d["rank"]["listed"] is False and d["rank"]["all"] == 1

@@ -35,7 +35,7 @@ from psycopg.types.json import Jsonb
 from lacarte import direction, participation
 from lacarte.api import game, live
 from lacarte.regions import CAMERA_ID
-from lacarte_jeu import names
+from lacarte_jeu import names, rules
 
 LINES = ("position", "shape", "owner", "height", "direction", "tilt")
 # The lines that change the drawn field.
@@ -152,10 +152,12 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
         name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
         name["value"] = default_name(camera_id, name_kind, draw)
     final = lines["shape"]["value"]
-    # A kind without a direction or a tilt to ask: offered, counted (spec section 2).
-    if final not in direction.kinds():
+    # A kind without a direction or a tilt to ask: offered, counted (spec section 2). A shape
+    # not known yet offers nothing: its lines wait for it (rules/game.yaml undecided_kinds).
+    decided = final not in rules.game()["offered"]["undecided_kinds"]
+    if decided and final not in direction.kinds():
         lines["direction"] = {**lines["direction"], "status": OFFERED}
-    if final not in participation.tilt_kinds():
+    if decided and final not in participation.tilt_kinds():
         lines["tilt"] = {**lines["tilt"], "status": OFFERED}
     changed = [k for k in GEOMETRY_LINES if lines[k]["by"] is not None]
     return {
@@ -503,10 +505,12 @@ def history(conn, camera_id: str) -> dict:
     entries.sort(key=lambda e: e[0], reverse=True)
     out = [e for _, e in entries[:HISTORY_MAX]]
     osm = conn.execute(
-        "SELECT to_char(osm_timestamp, 'YYYY-MM'), osm_type IS NOT NULL FROM cameras"
+        "SELECT to_char(osm_timestamp, 'YYYY-MM'), osm_type IS NOT NULL,"
+        " coalesce(osm_version, 1) > 1 FROM cameras"
         " WHERE camera_id = %s", (camera_id,)).fetchone()  # fmt: skip
     if osm and osm[1]:
-        out.append({"what": "osm", "month": osm[0]})
+        # The month is the element's last edit: an addition only while it has one version.
+        out.append({"what": "osm", "month": osm[0], "edited": osm[2]})
     return {"history": out,
             "participants": {"signed": sorted(signed), "anonymous": len(anonymous),
                              "osm": bool(osm and osm[1])}}  # fmt: skip

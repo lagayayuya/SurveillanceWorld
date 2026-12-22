@@ -47,7 +47,8 @@ points:
       the map lacked, four times a correction (board « Fiche »: +20 on « non relevée » and
       « 5 m supposée »). A camera being added has every line empty, its position included:
       each information its author gives is +20 (board « Ajouter · infos »: position, forme,
-      propriétaire, « 3 infos +60 »), its offered lines 0.
+      propriétaire, « 3 infos +60 »); the lines its shape offers are paid with the shape (see
+      `offered`).
   surveyed:
     id: rule:game@1:points.surveyed
     value: 5
