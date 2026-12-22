@@ -140,7 +140,7 @@
   /* measures: the top bar, the map's panel (on the right), a button, a border; on
      a phone (below) the bar and the buttons grow, and anything touched is 44 px at least */
   --bar-h: 40px;
-  --panel-w: 500px;
+  --panel-w: clamp(384px, 46vw, 500px);
   --button-h: 40px;
   --border-w: 1px;
   --touch-min: 44px;

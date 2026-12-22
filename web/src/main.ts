@@ -334,14 +334,11 @@ const builtOn = (() => {
     timeZone: "UTC",
   }).format(day);
 })();
-const attributionLine = [
-  builtOn ? t("go.shell.attr.day", { day: builtOn }) : "",
-  t("attribution.ign"),
-  t("go.shell.attr.basemap"),
-  t("go.shell.attr.osm"),
-]
-  .filter(Boolean)
-  .join(" · ");
+const credit = {
+  day: builtOn ? t("go.shell.attr.day", { day: builtOn }) : "",
+  sources: [t("attribution.ign"), t("go.shell.attr.basemap")].join(" · "),
+  osm: t("go.shell.attr.osm"),
+};
 /** The filters' choices pressed, the bar's « filtres · n » (go/filtres/model.ts). */
 let filtersPressed = 0;
 const filtersCount = () => filtersPressed;
@@ -373,7 +370,7 @@ const shell = new Shell(
       label: t(`estimate.${meta.estimates[i]}.short`),
       on: i === panel.estimate,
     })),
-    attribution: attributionLine,
+    credit,
     legalHref: "/?page=mentions-legales",
     searchReady: true,
     filtersOpen: router.route?.name === "filtres",

@@ -88,13 +88,20 @@ const slid = (page) =>
     };
   });
 
-/** Visible touch targets smaller than MIN_TARGET px (the attribution's legal links apart). */
+/** Visible touch targets smaller than MIN_TARGET px (the attribution's legal links apart); an
+ * « i »'s is its ::after, larger than its drawing. */
 const smallTargets = (page) =>
   page.evaluate((min) => {
     const sel = "button, a[href], summary, input[type=search], label.toggle, [role=button]";
     return [...document.querySelectorAll(sel)]
       .filter((e) => !e.closest("[data-go='shell.attribution'] a"))
-      .map((e) => ({ e, r: e.getBoundingClientRect() }))
+      .map((e) => {
+        const r = e.getBoundingClientRect();
+        const z = e.matches("details.i > summary") ? getComputedStyle(e, "::after") : null;
+        if (!r.width || z?.position !== "absolute") return { e, r };
+        const [t, x, b, l] = [z.top, z.right, z.bottom, z.left].map(Number.parseFloat);
+        return { e, r: new DOMRect(r.x + l, r.y + t, r.width - l - x, r.height - t - b) };
+      })
       .filter(({ e, r }) => r.width > 0 && r.height > 0 && e.checkVisibility?.() !== false)
       .filter(({ r }) => r.bottom > 0 && r.top < window.innerHeight)
       .filter(({ r }) => r.width < min - 0.5 || r.height < min - 0.5)
@@ -312,12 +319,22 @@ try {
 
   // --part 1 | 2 run the two halves apart (CI runs them in parallel); without it, both.
   if (PART !== 2) {
-    // The boards' phone has no Standard / Prudent switch: the legend's frame (which holds it
-    // on a wide screen) is not drawn (kit.css, `.go .feed.legb`); an `?est=` link sets the
-    // hypothesis (below).
+    // The legend: a « légende » button (the boards' phone draws none and says its colours
+    // nowhere), which unfolds the box and its Standard / Prudent switch, and folds it again.
+    const legend = page.locator("[data-go='shell.legend-body']");
+    const fold = page.locator("[data-go='shell.legend-fold']");
+    const folded = !(await legend.isVisible());
+    await fold.tap();
+    const unfolded =
+      (await legend.isVisible()) &&
+      (await page.locator("[data-go='shell.estimate']").first().isVisible()) &&
+      (await fold.getAttribute("aria-expanded")) === "true";
+    const small = await smallTargets(page);
+    await fold.tap();
     check(
-      "phone: the legend's frame, with its Standard / Prudent switch, is not drawn",
-      !(await page.locator("[data-go='shell.legend']").isVisible()),
+      "phone: « légende » unfolds the legend with its Standard / Prudent switch, and folds it",
+      folded && unfolded && !small.length && !(await legend.isVisible()),
+      JSON.stringify({ folded, unfolded, small }),
     );
 
     // Filters (C-Filtres, ?filtres): « ⋯ » then « filtres », full screen under the bar (the

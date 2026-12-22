@@ -5623,6 +5623,7 @@
   "go.shell.attr.basemap": "Protomaps",
   "go.shell.attr.osm": "© les contributeurs d’OpenStreetMap, ODbL",
   "go.shell.legal": "pages légales →",
+  "go.shell.credit_label": "Sources de la carte",
   "go.shell.legend": "Légende",
   "go.shell.legend_title": "ce qu’elle peut voir",
   "go.shell.hypothesis": "Hypothèse",

@@ -350,17 +350,20 @@ try {
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
     // the départements' colours, the board's title, its classes and its sentence (not the
-    // mockup's last one); the boards draw none on a phone. The classes are the build's five
+    // mockup's last one); on a phone behind the « légende » button (the boards draw none there,
+    // which left the colours unsaid). The classes are the build's five
     // and « 0 ».
     {
       const { context, page, errors } = await visit(`?mode=${mode}#6/46.6/2.4`, mode);
       await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-      if (device === "phone") {
-        check(
-          `${mode}: the bare map's legend is not drawn on a phone (the boards have none)`,
-          !(await page.locator(hook("shell.legend")).isVisible()),
-        );
-      } else {
+      {
+        if (device === "phone") {
+          check(
+            `${mode}: the bare map's legend is folded on a phone`,
+            !(await page.locator(hook("shell.legend-body")).isVisible()),
+          );
+          await page.locator(hook("shell.legend-fold")).tap();
+        }
         await page.waitForSelector(`${hook("shell.legend-body")} ${hook("map.legend")} .leg li`, {
           timeout: 30000,
         });

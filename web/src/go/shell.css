@@ -179,7 +179,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
 }
 .go-shell[data-panel] .mctl,
 #go.go-shell[data-panel] .madd {
-  right: 524px;
+  right: calc(var(--panel-w) + 24px);
 }
 /* « + ajouter » is the participation's own button (participate/index.ts #fab-add), drawn as
    the board's primary .bk until the camera's lot redraws the add. */
@@ -221,30 +221,126 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   display: none;
 }
 
-/* The attribution line (G-Fiche .attr): the build's day, the sources, the legal pages. */
+/* The credit's line (G-Fiche .attr): the build's day, the sources, OpenStreetMap, the legal
+   pages. One line as on the boards, which cut it at the panel: where it does not fit, the
+   sources then the day go into its « i », and OpenStreetMap's credit is always read. */
 .go-shell .attr {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 25;
-  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 4px 16px;
-  background: var(--veil);
+  background: var(--bg);
   border-top: 1px solid var(--line-2);
   color: var(--text-2);
-  /* One line where it fits (the boards' 1440 px); it wraps where it does not (a 768 px
-     tablet, a panel open): the legal pages' link never leaves the screen, and what stands on
-     the line (« + ajouter », the legend) rises with it (--attr-h, shell.ts). */
-  white-space: normal;
-  overflow: hidden;
+  container-type: inline-size;
   font-size: 12px !important;
+}
+.go-shell .attr p {
+  margin: 0;
+}
+.go-shell .attr:has(details[open]) {
+  z-index: 45;
+}
+.go-shell .attr details.i {
+  display: none;
+  flex: none;
+  top: 0;
+}
+/* The box above the « i », its right edge on it: the line is long enough on its left. */
+.go-shell .attr details.i.up > div {
+  top: auto;
+  bottom: 28px;
+  left: auto;
+  right: -10px;
+  max-width: calc(100vw - 32px);
+}
+.go-shell .attr details.i > div p + p {
+  margin-top: 6px;
+}
+.go-shell .attr .at-legal2 {
+  display: none;
+}
+@container (max-width: 990px) {
+  .go-shell .attr .at-src {
+    display: none;
+  }
+  .go-shell .attr details.i {
+    display: block;
+  }
+}
+@container (max-width: 640px) {
+  .go-shell .attr .at-day {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .go-shell .attr .attr-legal {
+    display: none;
+  }
+  .go-shell .attr .at-legal2 {
+    display: block;
+  }
+}
+.go-shell[data-panel] .attr {
+  right: var(--panel-w);
 }
 .go-shell .legb {
   bottom: max(40px, calc(var(--attr-h, 0px) + 12px));
+  background: var(--bg);
 }
-.go-shell[data-panel] .attr {
-  right: 500px;
+/* No room for the box (shell.ts legendRoom): the « légende » button, which unfolds it. */
+.go-shell .legb .lgf {
+  display: none;
+  gap: 8px;
+}
+.go-shell .legb[data-fold] {
+  z-index: 35;
+  width: min(470px, calc(100% - 48px));
+}
+.go-shell[data-panel] .legb[data-fold] {
+  width: min(470px, calc(100% - var(--panel-w) - 48px));
+}
+.go-shell .legb[data-fold] .lgf {
+  display: inline-flex;
+}
+.go-shell .legb[data-fold="open"] .fh {
+  flex-wrap: wrap;
+  padding-right: 56px;
+}
+.go-shell .legb[data-fold="open"] .fh > span:first-child {
+  margin-right: auto;
+}
+.go-shell .legb[data-fold="open"] .fh .seg {
+  margin-left: 0;
+}
+.go-shell .legb[data-fold="open"] .lgf {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  padding: 6px 8px;
+  border-color: transparent;
+  background: none;
+}
+.go-shell .legb[data-fold="open"] .lgw,
+.go-shell .legb[data-fold="closed"] > .vf,
+.go-shell .legb[data-fold="closed"] > .fb,
+.go-shell .legb[data-fold="closed"] .fh > :not(.lgf) {
+  display: none;
+}
+.go-shell .legb[data-fold="closed"] {
+  width: auto !important;
+  border: 0;
+  background: none;
+}
+.go-shell .legb[data-fold="closed"] .fh {
+  min-height: 0;
+  padding: 0;
+  border: 0;
 }
 
 /* The legend's frame (G-Fiche .feed.legb: its title, the Standard / Prudent switch), its body
@@ -413,7 +509,24 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   .go-shell.go .attr,
   .go-shell.go[data-panel] .attr {
     right: 0;
-    white-space: normal;
+  }
+  /* 44 px to touch, upwards: the sheet stands right under the line. */
+  .go-shell.go .attr details.i > summary::after {
+    inset: -23px -14px -5px;
+  }
+  /* The boards' phone draws no legend at all: the button stands at the right, across from « me
+     localiser », over the credit (and over the sheet, which leaves the strip to the map). */
+  .go-shell.go .legb[data-fold] {
+    left: auto;
+    right: 12px;
+    bottom: calc(var(--attr-h, 0px) + 12px);
+    width: calc(100% - 24px);
+  }
+  body[data-sheet] .go-shell.go .legb[data-fold] {
+    bottom: calc(var(--legacy-sheet-h, 0px) + var(--attr-h, 0px) + 12px);
+  }
+  body[data-sheet="full"] .go-shell.go .legb {
+    display: none;
   }
   /* The legal pages are in the « ⋯ » menu: no 16 px link to touch in the credit. */
   .go-shell.go .attr-legal {

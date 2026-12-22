@@ -64,7 +64,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `--font-display` (VT323), `--font-svg`; seven sizes, nothing between: `--size-title` 56,
   `--size-name` 40, `--size-section` 26, `--size-control` 20, `--size-label` 15 (VT323),
   `--size-text` 13, `--size-small` 12 px (JetBrains Mono); measures `--bar-h` (40 px, 48 on a
-  phone), `--panel-w` 500 px, `--button-h` (40 px, 44 on a phone), `--touch-min` 44 px.
+  phone), `--panel-w` (500 px, 46 % of a window narrower than 1087 px, 384 at least), `--button-h` (40 px, 44 on a phone), `--touch-min` 44 px.
 - **Fonts** (`fonts.css`), self-hosted (`theme/fonts/`, cut by `web/scripts/fonts.sh`):
   JetBrains Mono 400 and 700, VT323 with `size-adjust: 125%`, and « VT323 SVG », the same
   file without it, for SVG `<text>`. ↻ ⋯ ○ are in neither font (the system's face draws them).
@@ -92,8 +92,10 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   lists « chercher », « filtres », « mon compte », « le projet », « thème » and « pages
   légales »), the map's controls `.mctl` (+, −, 3D through `go/map3d.ts`; the phone's « 3D »
   alone), `.madd` (« me localiser », « + ajouter »), the attribution `.attr` (the build's day,
-  IGN, Protomaps, OpenStreetMap ODbL, « pages légales → »), the legend's frame `.feed.legb`
-  (its title, the Standard / Prudent switch, its body a slot for the screen), the vignette
+  IGN, Protomaps, OpenStreetMap ODbL, « pages légales → »; one line, what does not fit behind
+  its « i »), the legend's frame `.feed.legb`
+  (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »
+  button that unfolds it on a phone and beside a panel on a tablet, `data-fold`), the vignette
   `.map-vignette`. Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
   `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
   rest inert), `modal` (`.o3dim`, focus kept inside and given back, the rest inert); Escape
@@ -126,7 +128,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 | Fonts loaded from a font service | self-hosted (`theme/fonts/`: JetBrains Mono, VT323, and Archivo and Special Elite for the register's frame) | CLAUDE.md (no third-party runtime service) |
 | Surveillance Go: → ↔ ↗ ▾ ▸ ✕ and the box characters drawn by the system's face (the boards' JetBrains Mono lacks them), ‹ › − by JetBrains Mono (their VT323 lacks them) | JetBrains Mono's own glyphs, VT323's own ‹ › − | the boards' embedded fonts are cut to a smaller set than the characters they show; the fonts are cut to every character the boards show (`web/scripts/fonts.sh`) |
 | Surveillance Go: the phone's « ⋯ » menu (no board draws it open) | the kit's frame (`.feed`, its corners) under the bar at the right, one `.bk` per line: chercher, filtres, mon compte, le projet, thème, pages légales | the boards draw the button, not its menu: the kit's vocabulary rather than a new component (CLAUDE.md, redesign) |
-| Surveillance Go: the attribution line hidden on a phone | shown at the bottom, on several lines when it must; its « pages légales » link is in the « ⋯ » menu | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-10-09) |
-| Surveillance Go, a phone: the legend box hidden (the kit, as the phone boards) | hidden | the boards hide `.feed.legb` on a phone |
-| Surveillance Go, a phone: G-Commune-tel hides the map's credit | the credit stays visible above a commune's sheet | ODbL: the attribution must stay readable |
-| Surveillance Go, the map's credit on one line (the board, 1440 px) | on two lines when it does not fit (a 768 px tablet, a panel open); « + ajouter » and the legend rise with it | at 768 px the « pages légales » link left the screen (990 px of text): accessibility criterion (content reachable without zoom), the ODbL notices always readable |
+| Surveillance Go: the credit hidden on a phone (G-Commune-tel, .tel9 .attr) | one line at the bottom, or on the sheet: « © les contributeurs d’OpenStreetMap, ODbL » and an « i » that says the day, IGN, Protomaps and « pages légales » | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-12-18) |
+| Surveillance Go, a phone: the legend box hidden, its content nowhere | a « légende [+] » button at the right over the credit, which unfolds the same box (its Standard / Prudent switch with it); the same button on a wide screen when the panel leaves less than 720 px to the map | without it no phone says what the greens, the hatching, « identifie » mean, nor lets the estimate be chosen; [+] / [−] are V-Projet's |
+| Surveillance Go, the map's credit on one line, cut by the panel (G-Commune, 1440 px) | one line, never cut: where it does not fit, the sources, then the day, then the legal link go behind the « i » | the notices must be readable (ODbL, Licence Ouverte), and two or three lines cover the map |
+| Surveillance Go, the legend's box and the credit let the map through (`--veil`) | on the ground, opaque (`--bg`) | the hatching and the place names read through the classes' squares and words |
+| Surveillance Go, the panel 500 px wide (boards drawn at 1440 px) | `--panel-w`: 46 % of the window between 384 and 500 px | at 768 px it left 268 px of map, the legend over « + ajouter » |

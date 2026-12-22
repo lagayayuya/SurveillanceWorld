@@ -94,7 +94,7 @@
   top: 40px;
   bottom: 0;
   z-index: 50;
-  width: 500px;
+  width: var(--panel-w);
   background: var(--bg);
   border-left: 1px solid var(--line);
   display: flex;
@@ -603,9 +603,6 @@
     color: var(--action);
     font: 400 26px var(--font-display);
     cursor: pointer;
-  }
-  .go .feed.legb {
-    display: none !important;
   }
   .go details.i > summary::after {
     content: "";

@@ -36,7 +36,8 @@ export type ShellActions = {
 /** What the bar and the legend's frame show, given by main.ts and updated by it. */
 export type ShellData = {
   estimates: { i: number; label: string; on: boolean }[];
-  attribution: string;
+  /** The map's credit: the build's day (empty: unknown), the sources, OpenStreetMap's own. */
+  credit: { day: string; sources: string; osm: string };
   legalHref: string;
   /** No search screen yet: the button says so (aria-disabled). */
   searchReady: boolean;
@@ -75,12 +76,24 @@ type State = {
   map3d: boolean;
   legendTitle: string;
   legend: boolean;
+  /** No room for the legend's box beside the rest (a phone, a tablet with its panel): it is a
+   * button that unfolds it. */
+  legendFolds: boolean;
+  legendOpen: boolean;
 };
 
 class ShellView extends View<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { menuOpen: false, mode: mode(), map3d: false, legendTitle: "", legend: true };
+    this.state = {
+      menuOpen: false,
+      mode: mode(),
+      map3d: false,
+      legendTitle: "",
+      legend: true,
+      legendFolds: isPhone(),
+      legendOpen: false,
+    };
   }
   renderVals() {
     const a = this.props.actions;
@@ -109,6 +122,7 @@ class ShellView extends View<Props, State> {
         zoomOut: t("go.shell.zoom_out"),
         legal: t("go.shell.legal"),
         legend: t("go.shell.legend"),
+        credit: t("go.shell.credit_label"),
         hypothesis: t("go.shell.hypothesis"),
       },
       name: nameParts(t("app.name")),
@@ -158,7 +172,7 @@ class ShellView extends View<Props, State> {
       map3d: this.state.map3d,
       map3dClass: this.state.map3d ? "on" : "",
       toggle3d: () => this.setState({ map3d: a.toggle3d() }),
-      attribution: d.attribution,
+      credit: d.credit,
       legalHref: d.legalHref,
       legal: (e: { preventDefault(): void }) => {
         e.preventDefault();
@@ -166,6 +180,10 @@ class ShellView extends View<Props, State> {
       },
       legendHidden: !this.state.legend,
       legendTitle: this.state.legendTitle,
+      fold: this.state.legendFolds ? (this.state.legendOpen ? "open" : "closed") : null,
+      legendUnfolded: this.state.legendOpen,
+      foldSign: this.state.legendOpen ? "[−]" : "[+]",
+      foldLegend: () => this.setState({ legendOpen: !this.state.legendOpen }),
       estimates: d.estimates.map((x) => ({
         label: x.label,
         on: x.on,
@@ -175,6 +193,10 @@ class ShellView extends View<Props, State> {
     };
   }
 }
+
+/** What the legend's box takes of the map's width: the box (470 px), « + ajouter » beside it and
+ * the air around them. */
+const LEGEND_ROOM = 720;
 
 const PANEL_KINDS: HostKind[] = ["panel", "side", "window", "page", "modal"];
 
@@ -253,6 +275,8 @@ export class Shell {
     window.matchMedia(PHONE_QUERY).addEventListener("change", () => {
       if (this.open.has("panel")) this.sheet.place(this.sheet.state ?? "half");
     });
+    window.addEventListener("resize", () => this.legendRoom());
+    this.legendRoom();
     // The attribution's height, for what stands above it on a phone (« me localiser »).
     const attr = this.part("shell.attribution");
     new ResizeObserver(() => {
@@ -291,6 +315,14 @@ export class Shell {
   legend(title: string | null): HTMLElement {
     this.view.setState({ legendTitle: title ?? "", legend: title !== null });
     return this.part("shell.legend-body");
+  }
+
+  /** Is there room for the legend's box in what the panel leaves of the map? */
+  private legendRoom(): void {
+    const free = this.root.clientWidth - this.panelCovers().right;
+    const folds = isPhone() || free < LEGEND_ROOM;
+    if (folds !== this.view.state.legendFolds)
+      this.view.setState({ legendFolds: folds, legendOpen: false });
   }
 
   set3d(on: boolean): void {
@@ -339,6 +371,9 @@ export class Shell {
     if (kind !== "legacy") {
       this.open.set(kind, { host, opener });
       this.root.dataset.host = [...this.open.keys()].join(" ");
+      // An unfolded legend would cover what the screen's panel leaves of the map.
+      if (this.view.state.legendOpen) this.view.setState({ legendOpen: false });
+      if (kind === "panel") this.legendRoom();
     }
     return host;
   }
@@ -356,6 +391,7 @@ export class Shell {
       this.panelBody.replaceChildren();
       delete this.root.dataset.panel;
       delete this.root.dataset.crumbs;
+      this.legendRoom();
     } else {
       el.replaceChildren();
       el.hidden = true;

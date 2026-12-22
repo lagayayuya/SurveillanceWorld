@@ -19,7 +19,7 @@
   font-size: 13px;
   color: var(--text-caption);
 }
-:where(.go) .go-area-legend details.i {
+:where(.go) :is(.go-area-legend, .attr) details.i {
   display: inline-block;
   position: relative;
   text-transform: none;
@@ -28,7 +28,7 @@
   vertical-align: middle;
   top: -1px;
 }
-:where(.go) .go-area-legend details.i > summary {
+:where(.go) :is(.go-area-legend, .attr) details.i > summary {
   list-style: none;
   display: inline-grid;
   place-items: center;
@@ -41,7 +41,7 @@
   height: 16px;
   border-width: 1px;
 }
-:where(.go) .go-area-legend details.i > div {
+:where(.go) :is(.go-area-legend, .attr) details.i > div {
   position: absolute;
   right: -10px;
   top: 28px;

@@ -622,7 +622,7 @@ try {
     if (phone) {
       await page.locator("[data-go='shell.menu']").tap();
       await page.locator("[data-go='shell.menu.legal']").tap();
-    } else await page.locator("[data-go='shell.attribution'] a").click();
+    } else await page.locator("[data-go='shell.legal']").click();
     await page.waitForSelector("[data-go='pages']");
     const l = await legal(page);
     check(

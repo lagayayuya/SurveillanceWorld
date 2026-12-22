@@ -306,7 +306,7 @@ try {
 
     // The attribution's legal pages.
     if (device === "wide") {
-      await tap(page, `${hook("shell.attribution")} a`);
+      await tap(page, hook("shell.legal"));
       await settle(page, 700);
       const legal = { route: await current(page), search: await search(page) };
       check(

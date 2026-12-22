@@ -8,6 +8,9 @@
 //   a camera's sticker at its size and in the middle of its dashed frame;
 //   « zoomez pour ajouter », which cannot be clicked to add, not drawn as the main action;
 //   the breadcrumb on a phone, on the commune's sheet and on the camera's;
+//   the credit on one line with OpenStreetMap read, the rest behind its « i »; the legend on an
+//   opaque ground, folded into a button where it has no room (a phone, a tablet with its panel),
+//   which leaves half the screen to the map and « + ajouter » uncovered;
 //   an open area whole, in the middle of the part of the map left free, as close as its size
 //   allows, its outline over the colours at every zoom, and kept when another area opened before
 //   it is only then taken down.
@@ -244,6 +247,78 @@ try {
       JSON.stringify(fab),
     );
     await far.context.close();
+  }
+
+  // --- the map's foot: the credit, the legend -------------------------------------------------
+  const foot = () => {
+    const at = (n) => document.querySelector(`[data-go='${n}']`).getBoundingClientRect();
+    const [attr, legend, madd, panel] = [
+      "shell.attribution",
+      "shell.legend",
+      "shell.madd",
+      "shell.panel",
+    ].map(at);
+    const ground = getComputedStyle(document.querySelector("[data-go='shell.legend']"));
+    return {
+      credit: document.querySelector("[data-go='shell.attribution']").innerText,
+      line: Math.round(attr.height),
+      map: Math.round(attr.width),
+      fold: document.querySelector("[data-go='shell.legend']").dataset.fold ?? null,
+      ground: ground.backgroundColor,
+      over: !(
+        madd.width === 0 ||
+        legend.right <= madd.left ||
+        legend.left >= madd.right ||
+        legend.bottom <= madd.top ||
+        legend.top >= madd.bottom
+      ),
+      inside:
+        legend.left >= 0 && legend.right <= Math.max(attr.right, 0) && legend.bottom <= attr.top,
+      panel: Math.round(panel.width),
+    };
+  };
+  for (const [w, h] of device === "phone"
+    ? [
+        [390, 844],
+        [360, 640],
+      ]
+    : [
+        [1440, 900],
+        [1024, 768],
+        [768, 1024],
+      ]) {
+    const { context, page } = await visit(`?insee=${INSEE}&mode=sombre`, "sombre");
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForSelector(hook("area.name"));
+    await page.waitForTimeout(400);
+    const f = await page.evaluate(foot);
+    check(
+      `${w} × ${h}, a commune open: the credit on one line, OpenStreetMap read; the legend over neither the buttons nor the credit`,
+      f.line <= 30 &&
+        /OpenStreetMap, ODbL/.test(f.credit) &&
+        !f.over &&
+        f.inside &&
+        (device === "phone" || f.panel <= w * 0.5 + 1) &&
+        f.fold === (w === 1440 ? null : "closed"),
+      JSON.stringify(f),
+    );
+    if (f.fold) await page.locator(hook("shell.legend-fold")).click();
+    const open = await page.evaluate(foot);
+    check(
+      `${w} × ${h}: the legend's box on an opaque ground, inside the map`,
+      /^rgb\(/.test(open.ground) && open.inside && open.fold === (w === 1440 ? null : "open"),
+      JSON.stringify(open),
+    );
+    if (open.fold) await page.locator(hook("shell.legend-fold")).click();
+    await page.locator(`${hook("shell.credit-more")} summary`).click();
+    const said = await page.locator(`${hook("shell.credit-more")} > div`);
+    const box = await said.boundingBox();
+    check(
+      `${w} × ${h}: the credit's « i » says the sources, on the screen`,
+      /IGN/.test(await said.innerText()) && box.x >= 0 && box.x + box.width <= w && box.y > 0,
+      JSON.stringify(box),
+    );
+    await context.close();
   }
 
   // --- an open area on the map ----------------------------------------------------------------------
