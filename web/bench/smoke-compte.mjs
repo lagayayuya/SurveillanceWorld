@@ -440,7 +440,17 @@ async function sizes(page, what, sel) {
 }
 
 const server = given ? null : spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-if (server) await new Promise((r) => setTimeout(r, 2500));
+// Up when it answers: 2.5 s were not enough on a loaded machine.
+for (let i = 0; server && i < 120; i++) {
+  if (
+    await fetch(APP).then(
+      (r) => r.ok,
+      () => false,
+    )
+  )
+    break;
+  await new Promise((r) => setTimeout(r, 500));
+}
 const browser = await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine));
 try {
   {
