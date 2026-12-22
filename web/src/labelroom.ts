@@ -7,6 +7,9 @@ import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 
 export type Box = { left: number; right: number; top: number; bottom: number };
 
+/** What MapLibre reads of a source at each frame to choose its tiles. */
+type Held = { tileSize: number; hasTile?: (id: { key: string }) => boolean };
+
 /** A blank square's side, in CSS px. */
 export const CELL = 32;
 const ID = "label-room";
@@ -54,9 +57,29 @@ export function keepLabelsClear(map: MlMap, boxes: () => Box[], watched: Element
     // The camera in focus stays the last layer.
     map.getLayer("camera-selected") ? "camera-selected" : undefined,
   );
+  // Every square is in the view at rest, so in its tiles. In a movement those stay, at their own
+  // level: MapLibre asked for them all again at each zoom crossed, before the communes' in the one
+  // worker (a département from the country: 27 tiles, 0.2 to 0.4 s; 2026-12-22).
+  const own = new Set<string>();
+  let level = Math.floor(map.getZoom());
+  const hold = () => {
+    const source = map.getSource(ID) as Held | undefined;
+    if (!source) return;
+    const moving = map.isMoving();
+    source.tileSize = moving ? 512 * 2 ** (Math.floor(map.getZoom()) - level) : 512;
+    source.hasTile = ({ key }) => {
+      if (!moving) own.add(key);
+      return own.has(key);
+    };
+  };
+  map.on("movestart", hold);
+  map.on("zoom", hold);
   let last = "";
   const place = () => {
     if (map.isMoving()) return;
+    if (Math.floor(map.getZoom()) !== level) own.clear();
+    level = Math.floor(map.getZoom());
+    hold();
     const canvas = map.getCanvas();
     const cells = edges(boxes(), [canvas.clientWidth, canvas.clientHeight]).map(([x, y]) =>
       map.unproject([x, y]).toArray(),

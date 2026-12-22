@@ -715,10 +715,12 @@ try {
       const near = new Set();
       const again = [];
       const before = new Set();
+      const squares = { moving: 0, rest: 0 };
       m.on("sourcedataloading", (e) => {
         if (!e.tile) return;
         if (e.sourceId === "admin-near") near.add(e.tile.tileID.key);
         if (e.sourceId === "admin") before.add(e.tile.uid);
+        if (e.sourceId === "label-room") squares[m.isMoving() ? "moving" : "rest"]++;
       });
       m.on("sourcedata", (e) => {
         if (!e.tile || e.sourceId !== "admin") return;
@@ -728,12 +730,18 @@ try {
       dispatchEvent(new PopStateEvent("popstate", { state: {} }));
       await new Promise((ok) => m.once("moveend", ok));
       await new Promise((ok) => m.once("idle", ok));
-      return { near: near.size, again: again.length, zoom: m.getZoom() };
+      return { near: near.size, again: again.length, squares, zoom: m.getZoom() };
     }, DEP);
     check(
       "from the country to a département: its own tiles alone asked for on the way, none read again",
       asked.near > 0 && asked.near <= 4 && asked.again === 0 && asked.zoom > 8,
       JSON.stringify(asked),
+    );
+    // The names' blank squares (labelroom.ts) are placed again at rest: none in the communes' way.
+    check(
+      "on that way the names' blank squares ask for no tile, then for theirs at rest",
+      asked.squares.moving === 0 && asked.squares.rest > 0,
+      JSON.stringify(asked.squares),
     );
     await context.close();
   }
