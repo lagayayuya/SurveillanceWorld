@@ -1514,20 +1514,29 @@ try {
       // A first measure before the zoom: it fetches the tables the next ones reuse, so the
       // frames below fall during the zoom, not after it.
       await measure(kept);
-      const frames = [];
-      await page.evaluate(() =>
-        window.__map.easeTo({ zoom: 15.9, duration: 2500, easing: (x) => x }),
-      );
-      for (let i = 0; i < 14; i++) {
-        frames.push(await measure(kept));
-        await page.waitForTimeout(150);
+      let frames = [];
+      // On a loaded machine a measure can outlast the zoom, and no frame falls during it:
+      // the zoom is then played again, slower.
+      const during = () => frames.filter((r) => r.z > 15 && r.z < 15.85 && r.drawn).length;
+      for (const duration of [2500, 6000, 15000]) {
+        frames = [];
+        await page.evaluate((ms) => {
+          window.__map.jumpTo({ zoom: 14.2 });
+          window.__map.easeTo({ zoom: 15.9, duration: ms, easing: (x) => x });
+        }, duration);
+        const until = Date.now() + duration + 300;
+        while (Date.now() < until || frames.length < 14) {
+          frames.push(await measure(kept));
+          await page.waitForTimeout(150);
+        }
+        if (during() >= 2) break;
       }
       await page.unroute("**/tiles/streets.pmtiles", slow);
       const short = frames.filter((r) => r.kept && r.drawn < 0.9 * r.kept);
       check(
         `${est || "standard"}: "publique" streets drawn at every sampled frame zooming across z15`,
         // Not a pass by default: some frames were taken past z15 while the map still zoomed.
-        short.length === 0 && frames.filter((r) => r.z > 15 && r.z < 15.85 && r.drawn).length >= 2,
+        short.length === 0 && during() >= 2,
         JSON.stringify(frames.map((r) => [r.z, r.kept, r.drawn])),
       );
     }
