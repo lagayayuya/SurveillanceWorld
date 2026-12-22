@@ -175,11 +175,21 @@ const fmtBox = (b) => (b ? fmt([b.x, b.y, b.width, b.height]) : b);
 /** The map slid by (dx, dy) CSS px as a finger slides it (no animation), then at rest with
  * the server's answer for where it rests. */
 async function slide(page, dx, dy) {
-  const answer = page.waitForResponse(/\/api\/modify\/preview/, { timeout: 20000 });
+  // The last answer the page read: one it gave up for a newer question has no body left.
+  let read = null;
+  const answered = async (r) => {
+    if (!/\/api\/modify\/preview/.test(r.url())) return false;
+    const body = await r.json().catch(() => null);
+    read = body ?? read;
+    return body !== null;
+  };
+  page.on("response", answered);
+  const answer = page.waitForResponse(answered, { timeout: 20000 });
   await page.evaluate(([x, y]) => window.__map.panBy([x, y], { duration: 0 }), [dx, dy]);
-  const r = await answer;
+  await answer;
   await page.waitForTimeout(500);
-  return r.json().catch(() => null);
+  page.off("response", answered);
+  return read;
 }
 
 /** The position view, the map slid: the pin's tip against the map, the point under it. */
