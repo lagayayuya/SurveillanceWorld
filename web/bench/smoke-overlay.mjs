@@ -411,14 +411,19 @@ async function run(browser, condition, journey, paper) {
     const k = kit(page, context, { device: "phone", mode: "clair" });
     const cdp = condition === "zoomed" ? await context.newCDPSession(page) : null;
     let vv = null;
+    let sheet = null;
+    const height = () =>
+      page.evaluate(() => document.querySelector("[data-go='shell.panel']")?.offsetHeight ?? 0);
     // The page zoomed, its visible part moved down onto the editor's paper (the capture).
     const onEditor = async () => {
       if (!cdp) return;
+      const before = await height();
       await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.25 });
       await page.waitForTimeout(300);
       await page.locator(paper).evaluate((e) => e.scrollIntoView({ block: "end" }));
       await page.waitForTimeout(300);
       vv = await page.evaluate(() => [visualViewport.scale, visualViewport.offsetTop]);
+      sheet = [before, await height()];
     };
     await journey(page, k, mapFrame(page), onEditor);
     if (condition === "ios-rect") {
@@ -433,12 +438,20 @@ async function run(browser, condition, journey, paper) {
         JSON.stringify({ page: [pageRect.x, pageRect.y], drawn: [drawn.x, drawn.y] }),
       );
     }
-    if (cdp)
+    if (cdp) {
       check(
         "the page was zoomed, its visible part moved down",
         vv && vv[0] > 1.1 && vv[1] > 0,
         JSON.stringify(vv),
       );
+      // The zoomed page's visible height is told in its own pixels: the sheet took it for a
+      // smaller screen, and the map slid.
+      check(
+        "the page zoomed: the sheet keeps its height",
+        sheet && sheet[0] > 0 && sheet[0] === sheet[1],
+        JSON.stringify(sheet),
+      );
+    }
     check("no page error", errors.length === 0, errors.join(" / "));
   } catch (e) {
     check(

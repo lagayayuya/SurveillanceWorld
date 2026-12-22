@@ -6048,7 +6048,7 @@
   "go.fiche.tilt.slight": "un peu vers le bas",
   "go.fiche.tilt.steep": "fortement vers le sol",
   "go.fiche.still.group": "Cette caméra est-elle toujours là ?",
-  "go.fiche.still.title": "toujours là ?",
+  "go.fiche.still.title": "toujours là ?",
   "go.fiche.still.yes": "oui",
   "go.fiche.still.no": "non",
   "go.fiche.still.thanks": "merci, c’est noté",
@@ -6551,5 +6551,11 @@
   "go.suivi.journal.team.registre_refuse": "{aux} refusé une correction du registre",
   "go.suivi.setting.value": "{name} : {value}",
   "go.suivi.setting.bounds": "{name} : un nombre de {min} à {max}",
-  "go.modifier.map.waiting": "Caméra déplacée, pas envoyée : ouvrir sa fiche"
+  "go.modifier.map.waiting": "Caméra déplacée, pas envoyée : ouvrir sa fiche",
+  "go.fiche.history.undone_seen": "« toujours là » annulé",
+  "go.fiche.history.undone_removed": "« disparue » annulé",
+  "go.fiche.history.undone_added": "ajout annulé",
+  "go.fiche.history.restored_seen": "« toujours là » rétabli",
+  "go.fiche.history.restored_removed": "« disparue » rétabli",
+  "go.fiche.history.restored_added": "ajout rétabli"
 }

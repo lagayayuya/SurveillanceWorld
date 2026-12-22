@@ -37,8 +37,12 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   « renommée par … », « , qui l'a vérifiée sur place » when on site. « aller la voir → » (the
   other screens' link to a camera) is not in this sheet.
 - **Fixed row.** Adresse (the basemap's nearest named street, the API's commune), modifiée
-  (the newest dated history entry, else the OSM edit's month), origine (OSM, else the adder's
-  pseudonym when signed, else « anonyme »).
+  (the newest dated history entry, else the OSM edit's month; one line on a computer's panel),
+  origine (OSM, else the adder's pseudonym when signed, else « anonyme »).
+- **Narrow panels** (a tablet upright, a phone): the phone's columns by the panel's own width
+  (container queries), no word cut; under 340 px the lines leave their icons out. A phone lying
+  down: the camera and its corners whole in the strip of map (`main.ts fitField`), the gauge and its
+  count over the foot. A page pinched larger keeps its sheet as it was (`layout.ts visibleHeight`).
 - **Six lines**, in `rules/game.yaml infos` order: an icon (green when surveyed or offered),
   the label, the value (« supposée » after an assumed value, « non relevée » when empty,
   « offerte » when the shape never asks it, « sans rue proche » for a position with no named
@@ -51,7 +55,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **History tab (G-Fiche-histo).** The participants (signed pseudonyms, « n anonyme »,
   OpenStreetMap), then one row per entry: the day (the month for OSM), who, the line,
   `prior → value` or a sentence (« 4 m, supposée → 4 m » when a guess was surveyed); an undone
-  entry struck. OpenStreetMap gives the month of its
+  entry struck, its undo saying of what (« hauteur · annulée », « « toujours là » annulé »). OpenStreetMap gives the month of its
   last edit, not the camera's first: « ajoutée » only for a first version, « dernière
   modification » otherwise.
 - **Foot: « toujours là ? ».** In the panel's foot when contributions are open: « oui » posts a
@@ -182,8 +186,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | History: « Surveillance Go · nom tiré au sort : … » | not drawn | the API's history has no draw entry (a drawn name has no contribution) |
 | History: « 5 m, supposée » after an arrow | « supposée » before the arrow only | an answer is a survey: only what it replaced can have been a guess |
 | Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name; pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
-| Fixed row: three equal columns | the address wider, 15 px when long | real streets' names took three to seven lines, a word cut in two |
-| Phone lying down: no board | the foot smaller, none while a line is answered on the map; the camera taken up smaller | 195 px of sheet, some 90 of map |
+| Fixed row: three equal columns | the day and the origin as wide as they are, the address what is left, 15 px when long or in a narrow panel | real streets' names took three to seven lines, a word cut in two; the day stays on the board's one line |
+| Phone lying down: no board | the foot and the gauge smaller, no foot while a line is answered on the map; the camera taken up smaller | 180 to 195 px of sheet, some 90 of map |
 | « publique » | « publique · Ville de … » when the operator is named | data: a name given has to be seen |
 | Participants as links | plain pseudonyms | not linked in the sheet, although the public profile page exists (`?profil=`) |
 | ✕ 40 px wide | the shell's, 40 px with a mouse, 44 px on a phone | shell.css; WCAG 2.5.8 |

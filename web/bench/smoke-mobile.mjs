@@ -1335,16 +1335,17 @@ try {
           .find((c) => c.properties.id === "n9622344410");
         const r = m.getCanvas().getBoundingClientRect();
         const q = f ? m.project(f.geometry.coordinates) : null;
+        const box = (s) => document.querySelector(`[data-go='${s}']`).getBoundingClientRect();
         return {
           y: q ? Math.round(q.y + r.top) : null,
           zoom: +m.getZoom().toFixed(2),
-          bar: document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
-          sheetTop: document.querySelector("[data-go='shell.panel']").getBoundingClientRect().top,
+          bar: box("shell.bar").bottom,
+          sheetTop: Math.min(box("shell.panel").top, box("shell.attribution").top),
         };
       });
       check(
-        "landscape phone, ?cam= of a wide field: the camera framed between the bar and the sheet",
-        linked.y !== null && linked.y >= linked.bar && linked.y <= linked.sheetTop,
+        "landscape phone, ?cam= of a wide field: the camera, its corners too, between the bar and the credit",
+        linked.y !== null && linked.y - 31 >= linked.bar && linked.y + 31 <= linked.sheetTop,
         JSON.stringify(linked),
       );
     }

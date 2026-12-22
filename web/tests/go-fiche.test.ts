@@ -180,6 +180,15 @@ test("the history's lines (G-Fiche-histo)", () => {
     null,
   );
   assert.equal(undone.undone, true);
+  // An undo says of what: its line, or the words of what is on none.
+  const back = (of: string, line: string | null, what = "undone") => {
+    const h = historyLine({ what, of, line, day: "2026-03-04", by: "ivo" }, t, null);
+    return `${h.key}|${h.plain}`;
+  };
+  assert.equal(back("height", "height"), "hauteur|annulée");
+  assert.equal(back("seen", null), "|« toujours là » annulé");
+  assert.equal(back("removed", null, "restored"), "|« disparue » rétabli");
+  assert.equal(back("added", "position"), "|ajout annulé");
 });
 
 test("renamed by someone else (G-Noms c)", () => {

@@ -147,14 +147,31 @@
 :where(.go) .go-fiche .gbody {
   flex: 1 1 0%;
   padding: 0 24px 16px;
+  container-type: inline-size;
 }
 :where(.go) .go-fiche .g3.fx3 {
   margin: 14px 0 0;
   padding: 12px 0;
-  /* The address wider than the two others: a street's name on two lines, no word cut. Its two
-     lines' room from the start: the rows under it do not move when the town comes. */
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  /* The address wider than the two others: a street's name on two lines, no word cut, nor the
+     month beside it. Its two lines' room from the start: the rows under it do not move when the
+     town comes. */
+  grid-template-columns: minmax(0, 1.7fr) minmax(min-content, 1fr) minmax(min-content, 0.8fr);
   min-height: 92px;
+}
+:where(.go) .go-fiche .g3.fx3 > div:nth-child(2) b {
+  overflow-wrap: normal;
+}
+/* A computer's panel: the day on one line, as drawn; the address has what is left. */
+@container (min-width: 440px) {
+  :where(.go) .go-fiche .g3.fx3 {
+    grid-template-columns: minmax(150px, 1fr) auto fit-content(120px);
+  }
+  :where(.go) .go-fiche .g3.fx3 > div + div {
+    padding: 0 12px;
+  }
+  :where(.go) .go-fiche .g3.fx3 > div:nth-child(2) b {
+    white-space: nowrap;
+  }
 }
 :where(.go) .go-fiche .g3 b {
   font: 400 20px / 1.1 var(--font-display);
@@ -235,12 +252,35 @@
 :where(.go) .go-fiche .gl2 .v {
   font-size: 13px;
   color: var(--text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 :where(.go) .go-fiche .gl2 .v small {
-  margin-left: 6px;
   font-size: 12px;
   color: var(--text-2);
+}
+/* A space, not a margin: it goes when the words go to the next line. */
+:where(.go) .go-fiche .gl2 .v small::before {
+  content: " ";
+}
+/* A narrow panel (a tablet upright): the phone's columns, so that no word of a value is cut; on
+   the narrowest phones without the icons, which say what the line's name says. */
+@container (max-width: 400px) {
+  :where(.go) .go-fiche .g3.fx3 > div:first-child b {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  :where(.go) .go-fiche .gl2 > li > a {
+    grid-template-columns: 30px 100px minmax(0, 1fr) 32px 16px;
+    gap: 8px;
+  }
+}
+@container (max-width: 310px) {
+  .go .go-fiche .gl2 > li > a {
+    grid-template-columns: 100px minmax(0, 1fr) 32px 16px;
+  }
+  .go .go-fiche .gl2 > li > a > .g7 {
+    display: none;
+  }
 }
 :where(.go) .go-fiche .gl2 .v.no {
   color: var(--text-2);
@@ -308,6 +348,16 @@
 }
 
 /* --- the foot: « toujours là ? » --------------------------------------------------------- */
+:where(.go) .go-panel > .go-foot:has(.gft) {
+  container-type: inline-size;
+}
+/* On one line beside its two buttons. */
+@container (max-width: 386px) {
+  .go .go-panel > .go-foot .gft b {
+    font-size: 18px;
+    letter-spacing: 0.03em;
+  }
+}
 :where(.go) .go-panel > .go-foot .gft {
   display: flex;
   align-items: center;
@@ -797,6 +847,24 @@
   }
   .go .go-panel:has(.go-carte) > .go-foot {
     display: none;
+  }
+  /* The gauge, its count and the name's two lines over the foot. */
+  body[data-sheet="half"] .go .go-fiche > .gtop {
+    height: 46px;
+    margin-top: 0;
+  }
+  body[data-sheet="half"] .go .go-fiche .gtop svg.seg6 {
+    top: 0;
+    width: 68px;
+    height: 33px;
+  }
+  body[data-sheet="half"] .go .go-fiche .gtop .gs {
+    top: 6px;
+    transform: translateX(-50%) scale(0.25);
+  }
+  body[data-sheet="half"] .go .go-fiche > .grr {
+    min-height: 20px;
+    margin-top: 2px;
   }
 }
 

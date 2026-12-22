@@ -5,7 +5,11 @@ export const PHONE_QUERY = "(max-width: 600px), (pointer: coarse) and (max-heigh
 export const LANDSCAPE_QUERY = "(pointer: coarse) and (max-height: 500px)";
 export const isPhone = (): boolean => window.matchMedia(PHONE_QUERY).matches;
 export const isLandscapePhone = (): boolean => window.matchMedia(LANDSCAPE_QUERY).matches;
-/** Height actually visible: Safari's toolbars come and go. */
-export const visibleHeight = (): number => window.visualViewport?.height ?? window.innerHeight;
+/** Height actually visible: Safari's toolbars and the keyboard come and go. The page pinched larger
+ * changes nothing (the viewport's height is told in the zoomed page's pixels). */
+export const visibleHeight = (): number => {
+  const vv = window.visualViewport;
+  return vv ? vv.height * vv.scale : window.innerHeight;
+};
 /** What points at the map is a finger, not a mouse: the words that say how. */
 export const isTouch = (): boolean => window.matchMedia("(hover: none), (pointer: coarse)").matches;

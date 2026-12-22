@@ -85,8 +85,9 @@ mostly never asked for; at rest, the archives' directories of the next two level
   the camera's whole zone drawn above them as the map draws every field (`focus-zone-1..3`),
   and on top the three levels' reach tags at once (`focus.ts` reachLabelPoints, `main.ts`
   labelRoom, placed again at each idle: each at the farthest vertex of its level that lies in
-  the part the panels leave free and off the controls, else the one that overflows least); the
-  streets it films stay highlighted whole in the filmed streets' one style (the tiles'
+  the part the panels leave free and off the controls, else the one that overflows least; clear of
+  the other cameras where it can be, then the farther the reach the farther its tag, none out on a
+  farther level's line: `reachlabels.ts`); the streets it films stay highlighted whole in the filmed streets' one style (the tiles'
   portions carry the highest level reached by any camera, not by this one), the other
   pictograms in their dimmed sticker. A tap elsewhere, the cross or Escape
   leaves it.

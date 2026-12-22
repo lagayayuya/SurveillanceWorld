@@ -74,7 +74,7 @@ import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { MAP_EDGE, meltEdge } from "./mapedge";
 import { swapUnder } from "./modeswap";
-import { nudge } from "./nudge";
+import { inward, nudge } from "./nudge";
 import { Participation } from "./participate";
 import { call } from "./participate/api";
 import { areaCodeAt, nearestStreet } from "./participate/place";
@@ -723,11 +723,11 @@ const fitField = () => {
   const bounds = fieldBounds(map, panel.focus, est, extent as string | undefined);
   // The camera stands on its field's edge when it looks away from it: room for its pictogram
   // and the focus brackets around it, else half of them goes under the bar or the credit.
-  // Only where the free part can spare it (a phone held sideways leaves a strip).
+  // Half the free part at most (a phone held sideways leaves a strip): the margins do the rest.
   const free = freePadding();
   const { clientWidth, clientHeight } = map.getContainer();
-  const high = clientHeight - free.top - free.bottom >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
-  const wide = clientWidth - free.left - free.right >= 4 * FOCUS_HALF ? FOCUS_HALF : 0;
+  const high = Math.min(FOCUS_HALF, (clientHeight - free.top - free.bottom) / 4);
+  const wide = Math.min(FOCUS_HALF, (clientWidth - free.left - free.right) / 4);
   const around = (p: typeof free) => {
     const pad = {
       top: p.top + high,
@@ -761,11 +761,20 @@ const fitField = () => {
   // A zoom raised to the street level: the field's middle in the middle of the free part,
   // by an offset at that zoom. cameraForBounds' centre holds the padding's offset at its own
   // zoom, and 1.5 levels higher it put the camera three times as far (under the estimate bar
-  // from a half sheet, lot U).
+  // from a half sheet, lot U). Its field larger than the free part, the camera in it first.
+  const middle = [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2];
+  const scale = 2 ** (zoom - map.getZoom());
+  const from = map.project(bounds.getCenter());
+  const eye = map.project(panel.focus.lngLat);
+  const at = {
+    x: clientWidth / 2 + middle[0] + (eye.x - from.x) * scale,
+    y: clientHeight / 2 + middle[1] + (eye.y - from.y) * scale,
+  };
+  const [dx, dy] = inward(at, clientWidth, clientHeight, pad, 0);
   map.easeTo({
     center: bounds.getCenter(),
     zoom,
-    offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2],
+    offset: [middle[0] + dx, middle[1] + dy],
   });
 };
 /** What the camera sheet's next settling does to the map (BottomSheet's onSettle): "fit"

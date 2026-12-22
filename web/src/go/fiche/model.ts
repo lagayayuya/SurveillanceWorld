@@ -313,6 +313,9 @@ export type HistoryLine = {
   undone: boolean;
 };
 
+/** Undone or put back, these say what they were: they stand on no line of the sheet. */
+const SAID_WHOLE = ["seen", "removed", "added"];
+
 /** A history entry as the tab writes it (G-Fiche-histo): the day (a month for OSM), who
  * (the pseudonym when signed, « anonyme », « OpenStreetMap », the site for a drawn name, « l'équipe »
  * for an undo by the team), the line in capitals, `prior → value` (prior struck) or a plain
@@ -381,17 +384,20 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
         undone,
       };
     case "undone":
-    case "restored":
+    case "restored": {
+      // What it undoes: its line, or, of what is on none, the words themselves.
+      const of = SAID_WHOLE.includes(e.of ?? "") ? `_${e.of}` : "";
       return {
         day,
         who: e.by_team
           ? { text: t("go.fiche.history.team"), signed: false, site: false }
           : who(e.by),
         ...empty,
-        key: label,
-        plain: t(`go.fiche.history.${e.what}`),
+        key: of ? "" : label,
+        plain: t(`go.fiche.history.${e.what}${of}`),
         undone: false,
       };
+    }
     default: {
       // named, shape, direction, operator, height, tilt: prior → value
       // « 4 m, supposée → 4 m »: what was only a guess has been surveyed.

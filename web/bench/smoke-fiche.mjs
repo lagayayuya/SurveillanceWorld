@@ -809,6 +809,73 @@ try {
     );
     await context.close();
   }
+  // Other sizes: no word cut between two of its letters, nothing of the subject under an edge.
+  const SIZES =
+    device === "phone"
+      ? [
+          [844, 390],
+          [740, 360],
+          [320, 640],
+        ]
+      : [
+          [1440, 900],
+          [768, 1024],
+        ];
+  for (const [width, height] of SIZES) {
+    // The longest words a line has to hold, a day of three words.
+    const long = answer();
+    long.lines.owner.name = "Cité administrative des Essais";
+    long.history[0].day = "2026-12-22";
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      size: { width, height },
+      camera: long,
+    });
+    await named(page);
+    await page.waitForSelector(hook("fiche.still-no"), { timeout: 10000 });
+    await settle(page, 1500);
+    const seen = await page.evaluate((sel) => {
+      const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const cut = [];
+      for (const e of document.querySelectorAll(sel)) {
+        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode())
+          for (const w of n.data.matchAll(/[^\s-]+/g)) {
+            const range = document.createRange();
+            range.setStart(n, w.index);
+            range.setEnd(n, w.index + w[0].length);
+            const tops = [...range.getClientRects()].filter((r) => r.width).map((r) => r.top);
+            if (tops.length && Math.max(...tops) - Math.min(...tops) > 4) cut.push(w[0]);
+          }
+      }
+      const day = document.querySelector("[data-go='fiche.modified']");
+      const m = window.__map;
+      const f = m.queryRenderedFeatures({ layers: ["camera-selected"] })[0];
+      const eye = f && m.project(f.geometry.coordinates);
+      return {
+        cut,
+        day: Math.round(day.offsetHeight / Number.parseFloat(getComputedStyle(day).lineHeight)),
+        eye: eye ? Math.round(eye.y + m.getContainer().getBoundingClientRect().top) : null,
+        bar: box("[data-go='shell.bar']").bottom,
+        credit: box("[data-go='shell.attribution']").top,
+        count: box("[data-go='fiche'] .gnum").bottom,
+        foot: box(".go-foot").top,
+        title: document.querySelector(".go-foot b").getClientRects().length,
+      };
+    }, "[data-go='fiche.figures'] b, [data-go='fiche.lines'] :is(.k, .v), .go-foot b");
+    check(`${width} x ${height}: no word is cut`, seen.cut.length === 0, seen.cut.join(" "));
+    if (width === 1440)
+      check("a computer: the day of the last change on one line", seen.day === 1, `${seen.day}`);
+    if (height < 500)
+      check(
+        `${width} x ${height}: the camera and its corners between the bar and the credit, « n / 6 » over the foot`,
+        seen.eye !== null &&
+          seen.eye - 31 >= seen.bar &&
+          seen.eye + 31 <= seen.credit &&
+          seen.count <= seen.foot,
+        JSON.stringify(seen),
+      );
+    await context.close();
+  }
   if (device === "phone")
     for (const height of [844, 664]) {
       // The sheet as it opens (half the screen, Safari's bars shown or not): the address in view

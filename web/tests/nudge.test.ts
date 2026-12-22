@@ -3,7 +3,7 @@
 //   node --test --experimental-strip-types tests/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nudge } from "../src/nudge.ts";
+import { inward, nudge } from "../src/nudge.ts";
 
 // A phone: 390 x 664, the estimate bar's 70 px at the top, a half sheet's 352 px at the bottom.
 const PHONE = { top: 70, bottom: 352, left: 16, right: 16 };
@@ -37,4 +37,12 @@ test("a wide screen: out from under the side sheet, to its left", () => {
   const wide = { top: 166, bottom: 40, left: 20, right: 425 };
   assert.deepEqual(nudge({ x: 1000, y: 400 }, 1280, 800, wide, R), [835 - 1000, 0]);
   assert.equal(nudge({ x: 600, y: 400 }, 1280, 800, wide, R), null);
+});
+
+test("brought into the free part from anywhere, in its middle when it is too small", () => {
+  assert.deepEqual(inward({ x: 195, y: 200 }, 390, 664, PHONE, R), [0, 0]);
+  assert.deepEqual(inward({ x: 195, y: 700 }, 390, 664, PHONE, R), [0, 292 - 700]);
+  // A phone lying down: 30 px left between the bar and the sheet, for a disc of 40.
+  const strip = { top: 60, bottom: 300, left: 16, right: 16 };
+  assert.deepEqual(inward({ x: 400, y: 20 }, 844, 390, strip, R), [0, 75 - 20]);
 });
