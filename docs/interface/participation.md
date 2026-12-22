@@ -16,7 +16,9 @@ until a login. A piece of a send takes the whole send with it; an add leaves fir
 about the camera it creates naming it by its id.
 
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
-  request), « annuler ».
+  request), « annuler ». The foot and the lines' pencils show once the camera's place is known
+  (the map's tiles, else the API's answer): an answer says whether its author stands there, and
+  a line opened before would start from nowhere.
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet.
@@ -105,8 +107,10 @@ tiles' meta.json does not).
 - Nothing published without review leaves for OSM (the selection keeps every row that was
   ever published) or for the build (db/export_contributions.sql reads accepted rows only).
 - Old client: `/api/proposals` shows a published move or add (`s: "published"`), never an
-  undone one; « Vos contributions » says « publiée », « annulée »; « Retirer » answers 409
-  on a published row (« Annuler » replaces it).
+  undone one; « Vos contributions » says « publiée », « annulée »; the withdrawal answers 409
+  on a published row: « Retirer » on the phone and a send refused or cut on its way then undo
+  what had arrived (`participate/api.ts` takeBack: withdrawn while it pends, undone when it
+  was published on receipt), so that « rien n'en est gardé » holds.
 
 ### Suivi: the team page's API (2026-12-17, migration 030)
 
