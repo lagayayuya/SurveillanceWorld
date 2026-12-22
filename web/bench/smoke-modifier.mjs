@@ -1498,6 +1498,19 @@ try {
         (await liClass(page, "height")) === "chg",
       String(await footText(page)),
     );
+    const resumed = await page.evaluate((sel) => {
+      const row = document.querySelector(sel);
+      const r = row.getBoundingClientRect();
+      const body = document.querySelector("[data-go='shell.panel-body']").getBoundingClientRect();
+      const foot = document.querySelector(".go-foot").getBoundingClientRect().top;
+      const whole = r.top >= body.top - 1 && r.bottom <= Math.min(foot, body.bottom) + 1;
+      return { whole, focused: document.activeElement === row, top: r.top, bottom: r.bottom, foot };
+    }, pencil("height"));
+    check(
+      "the line taken up again whole over the foot, the keyboard on its pencil",
+      resumed.whole && resumed.focused,
+      JSON.stringify(resumed),
+    );
     await tap(page, hook("modifier.abandon"));
     await settle(page);
     // « oui », then a height, then « annuler » in the box over the lines.

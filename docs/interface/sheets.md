@@ -25,7 +25,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **What the device still holds** (the participation's queue, followed while the sheet is open).
   An answer not sent yet shows on its line, « envoi… » then « pas envoyée », without points
   nor pencil; a box says why it waits (no answer from the site, the day's limit, the session
-  expired) and takes it back. A refused send: « refusé : why », « reprendre » (its answers back in
+  expired) and takes it back. A refused send: « refusé : why », « reprendre » (its first line in view, the keyboard on it, its answers back in
   the editor) or « fermer ». Once something has left, the sheet reads the camera again.
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the

@@ -529,6 +529,11 @@ function resume(sheet: FicheSheet, bodies: Contribution[]): void {
   s.draft.take({ changes: changesOf(bodies, (at) => metresBetween(from, at)), dunno: [] });
   closeLine(s, false);
   s.foot?.update();
+  // The box with « reprendre » is gone: the first line it gave back in view, and the keyboard
+  // there, once the sheet has put its own rows away.
+  const row = pencil(s, s.draft.answered()[0]);
+  row?.focus({ preventScroll: true });
+  requestAnimationFrame(() => row?.scrollIntoView({ block: "nearest" }));
 }
 
 /** What a line's pencil opens: the shape, who films, the height, the tilt in the sheet; the
