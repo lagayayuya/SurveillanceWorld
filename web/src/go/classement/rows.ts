@@ -40,7 +40,7 @@ export function shown(pages: Row[], me: Board["me"]): Row[] {
 export const remaining = (total: number, asked: number): number => Math.max(0, total - asked);
 
 /** The area selector's choices: everywhere, then the person's main town's département and
- * the town itself (the API's `me.town`), each once. */
+ * the town itself (the API's `me.town`), each once (Paris is both). */
 export function areaChoices(
   me: Board["me"],
   depName: (code: string) => string | null,
@@ -49,7 +49,8 @@ export function areaChoices(
   const town = me?.town;
   if (town) {
     const dep = depOf(town.town);
-    out.push({ code: dep, name: depName(dep) });
+    const name = depName(dep);
+    if (name !== town.town_name) out.push({ code: dep, name });
     out.push({ code: town.town, name: town.town_name });
   }
   return out;

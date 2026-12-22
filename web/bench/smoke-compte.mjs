@@ -124,7 +124,11 @@ const DASH = {
     { code: "92004", name: "Asnières-sur-Seine", cameras: 3 },
     { code: "92051", name: "Neuilly-sur-Seine", cameras: 1 },
   ],
-  towns: [],
+  towns: [
+    { code: "92026", name: "Courbevoie", cameras: 5 },
+    { code: "92004", name: "Asnières-sur-Seine", cameras: 3 },
+    { code: "92051", name: "Neuilly-sur-Seine", cameras: 1 },
+  ],
   pending: [
     {
       uuid: "u1",
@@ -253,7 +257,9 @@ async function visit(path, opts = {}) {
       if (api.dash === 401) api.signed = false;
       const which = new URL(r.request().url()).searchParams.get("which") ?? "all";
       api.asked = [...(api.asked ?? []), which];
-      return api.dash === 200 ? json(r, 200, dashOf(which)) : json(r, api.dash, { error: "x" });
+      return api.dash === 200
+        ? json(r, 200, { ...dashOf(which), ...api.over })
+        : json(r, api.dash, { error: "x" });
     }
     if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
     if (p === "/api/me/settings") {
@@ -343,7 +349,14 @@ async function visit(path, opts = {}) {
         points: 300 - (offset + i) * 10,
         me: false,
       }));
-      const me = { ...rows[0], rank: 24, pseudonym: "rev", points: 40, me: true, listed: true };
+      const me = {
+        ...rows[0],
+        rank: 24,
+        pseudonym: "rev",
+        points: 40,
+        me: true,
+        listed: api.listed !== false,
+      };
       return json(r, 200, {
         period: q.get("period"),
         month: "2026-09",
@@ -996,6 +1009,47 @@ try {
       await search(page),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // Not in the leaderboard (private): no rank among the others', here nor in the table; one
+    // camera, one point, one commune (Paris, two of its arrondissements) in the singular.
+    const paris = (n) => ({ code: `7510${n}`, name: `Paris ${n}e Arrondissement`, cameras: 1 });
+    const { context, page } = await visit("?compte", {
+      listed: false,
+      over: {
+        points: { ...DASH.points, total: 1 },
+        rank: { month: 6, all: 6, period: "2026-09", listed: false },
+        cameras: 1,
+        communes: [paris(3), paris(9)],
+        towns: [{ code: "75056", name: "Paris", cameras: 2 }],
+        inventory: { ...DASH.inventory, cameras: [] },
+      },
+    });
+    await page.waitForSelector(hook("compte.plan-name"), { timeout: 20000 });
+    const f = await page.evaluate(() => ({
+      cells: [...document.querySelectorAll("[data-go='compte.summary'] .s9 > div")].map(
+        (e) => e.querySelector("dd").textContent + e.querySelector("dt").textContent,
+      ),
+      plan: document.querySelector("[data-go='compte.plan-name']").textContent,
+    }));
+    check(
+      "an unlisted account: no rank on its page, « 1 point », « 1 caméra », Paris one commune",
+      JSON.stringify(f.cells) === JSON.stringify(["1point", "1caméra", "1commune"]) &&
+        f.plan === "Paris 3e",
+      JSON.stringify(f),
+    );
+    await page.goto(`${APP}?classement`);
+    await page.waitForSelector(hook("classement.unlisted"), { timeout: 20000 });
+    const me = await page.evaluate(() => {
+      const r = document.querySelector("[data-go='classement.table'] tr.me");
+      return [r.querySelector("td").textContent, r.querySelector("small").textContent];
+    });
+    check(
+      "the leaderboard says she is not in it, and where her points would put her",
+      me[0] === "—" && me[1] === "hors classement : vous seriez 24e",
+      JSON.stringify(me),
+    );
     await context.close();
   }
   {

@@ -7,6 +7,7 @@
 // as a frame. A public profile has the same plan (go/profil/profil.ts), without a camera on it:
 // a sign with their number stands in the commune (DECISIONS 2026-12-21: a profile lists
 // communes, not places).
+import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
 import { areaIndex, boundsOf } from "../commune/mapside.ts";
@@ -210,6 +211,7 @@ class Plan extends View<Props, State> {
     });
     const listed = s.list ? (stands.find((x) => x.pins[0].id === s.list) ?? null) : null;
     const at = Math.min(s.idx, all.length - 1);
+    const name = shortPlace(place.name);
     const names = shape
       ? [
           ...shape.around.flatMap((a) => (a.label ? [{ cls: "", ...a.label }] : [])),
@@ -220,7 +222,7 @@ class Plan extends View<Props, State> {
       has: true,
       none: null,
       t: words,
-      label: word(still ? "label_still" : "label", { name: place.name }),
+      label: word(still ? "label_still" : "label", { name }),
       still: still ? " still" : "",
       side: s.side,
       around: shape?.around.map((a) => a.d).join("") ?? "",
@@ -253,7 +255,7 @@ class Plan extends View<Props, State> {
             })),
           }
         : null,
-      name: place.name,
+      name,
       dashes: all.length > DASHES ? null : all.map((_, i) => (i === at ? "on" : "")),
       nth: all.length > DASHES ? `${at + 1} / ${all.length}` : null,
       alone: all.length < 2,

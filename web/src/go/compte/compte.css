@@ -185,6 +185,9 @@
   grid-template-columns: repeat(4, 1fr);
   margin: 0;
 }
+:where(.go) .go-compte .s9.n3 {
+  grid-template-columns: repeat(3, 1fr);
+}
 :where(.go) .go-compte .s9 > div {
   display: grid;
   grid-template-rows: 38px auto;

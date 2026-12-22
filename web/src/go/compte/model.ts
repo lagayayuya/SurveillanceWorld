@@ -50,6 +50,8 @@ export type Dashboard = {
   tier: Tier;
   cameras: number;
   communes: { code: string; name: string; cameras: number }[];
+  /** Paris, Lyon and Marseille whole, not by arrondissement. */
+  towns: { code: string; name: string; cameras: number }[];
   pending: Pending[];
   badges: { earned: number; of: number; families: Record<string, Family>; shapes: string[] };
   inventory?: Inventory;

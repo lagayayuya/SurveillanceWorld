@@ -81,9 +81,14 @@ class Classement extends View<Props, State> {
     const ctx = this.props.ctx;
     const s = this.state;
     const b = s.board;
+    const out = (r: Row) => r.me && b?.me?.listed === false;
+    const nth = (k: number) => `${n(k)}${t(k === 1 ? "go.compte.first" : "go.compte.nth")}`;
     const rows = shown(s.pages, b?.me ?? null).map((r) => ({
-      cls: [r.rank <= 3 ? "top" : "", r.me ? "me" : ""].filter(Boolean).join(" "),
-      rank: r.rank ? n(r.rank) : "—",
+      cls: [r.rank <= 3 && !out(r) ? "top" : "", r.me ? "me" : ""].filter(Boolean).join(" "),
+      // Not in the leaderboard (private, or « au classement » off): no rank, which would repeat
+      // a listed account's, but the one these points would take.
+      rank: r.rank && !out(r) ? n(r.rank) : "—",
+      out: out(r) ? t("go.classement.unlisted", { rank: nth(r.rank) }) : null,
       pseudonym: r.pseudonym,
       self: r.me,
       href: r.me ? null : ctx.href({ profil: r.pseudonym }),
@@ -92,7 +97,7 @@ class Classement extends View<Props, State> {
         e.preventDefault();
         void ctx.go({ profil: r.pseudonym });
       }) as Handler,
-      town: r.town?.town_name ?? r.town?.name ?? null,
+      town: out(r) ? null : (r.town?.town_name ?? r.town?.name ?? null),
       cameras: n(r.cameras),
       towns: n(r.towns),
       points: n(r.points),

@@ -9,12 +9,11 @@ import medalParts from "../badges/medal.html?raw";
 import "../badges/medal.css";
 import { FAMILIES, medal, roman } from "../badges/medal.ts";
 import "../compte/compte.css";
-import { fillShapes, inventoryVals } from "../compte/compte.ts";
+import { fillShapes, inventoryVals, summaryVals } from "../compte/compte.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
 import { mountPlan } from "../compte/planview.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
-import { figureClass } from "../numbers.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -88,7 +87,7 @@ class Profil extends View<Props, State> {
         waiting: false,
         invBusy: false,
         which: this.state.d?.inventory?.which ?? "all",
-        error: this.state.d ? null : t(navigator.onLine ? "go.compte.error" : "go.compte.offline"),
+        error: this.state.d ? null : t(navigator.onLine ? "go.profil.error" : "go.profil.offline"),
       });
     }
   }
@@ -115,14 +114,10 @@ class Profil extends View<Props, State> {
         loading: t("go.profil.loading"),
         retry: t("go.compte.retry"),
         summary: t("go.profil.summary"),
-        points: t("go.compte.points"),
-        cameras: t("go.compte.cameras"),
-        towns: t("go.profil.towns"),
         badges: t("go.profil.badges"),
         townsTitle: t("go.profil.towns_title"),
         invTitle: t("go.profil.cameras_title"),
         filter: t("go.compte.inv.filter"),
-        camerasAfter: t("go.profil.town_cameras"),
       },
       busy: s.waiting,
       waiting: s.waiting && !d,
@@ -141,7 +136,6 @@ class Profil extends View<Props, State> {
   }
 
   private figures(d: Profile) {
-    const rank = d.rank?.month ?? null;
     const badges = FAMILIES.filter((f) => (d.badges[f] ?? 0) > 0).map((f) => ({
       ...medal(f, d.badges[f], 46),
       name: t(`go.badges.family.${f}`),
@@ -152,6 +146,7 @@ class Profil extends View<Props, State> {
       return {
         name: p.name,
         cameras: n(p.cameras),
+        after: t("go.profil.town_cameras", { n: p.cameras }),
         src,
         empty: !src,
         href: this.props.ctx.href({ insee: p.code }),
@@ -162,19 +157,14 @@ class Profil extends View<Props, State> {
       since: d.since ? t("go.profil.since", { month: month(d.since, "long") }) : t("go.profil.tag"),
       title: d.pseudonym,
       pt: bigName(d.pseudonym),
-      rank: rank === null ? "—" : n(rank),
-      rankSup: rank === null ? "" : rank === 1 ? t("go.compte.first") : t("go.compte.nth"),
-      month: t("go.compte.month", { month: month(d.rank?.period ?? null, "short") || "—" }),
-      // The total, as the tier below and the figures beside it: this month's, unnamed, read as
-      // another account's; the rank alone is a month's, and says which.
-      points: n(d.points.total),
-      cls: {
-        rank: figureClass(`${rank === null ? "" : n(rank)}e`),
-        points: figureClass(n(d.points.total)),
-        cameras: figureClass(n(d.cameras)),
-      },
-      cameras: n(d.cameras),
-      towns: n(d.towns.length),
+      // The API gives no rank of an account that is not in the leaderboard.
+      sum: summaryVals({
+        rank: d.rank,
+        points: d.points.total,
+        cameras: d.cameras,
+        places: d.towns.length,
+        placesWord: "go.profil.towns",
+      }),
       badges: badges.length ? badges : null,
       places: places.length ? places : null,
       placesCount: t("go.compte.inv.count", { n: n(places.length) }),

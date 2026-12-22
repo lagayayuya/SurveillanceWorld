@@ -220,6 +220,15 @@
   letter-spacing: 0;
   color: var(--text-2);
 }
+/* Its own line: not a town, why there is no rank. */
+:where(.go) .go-classement .rkt td.p small.out {
+  display: block;
+  margin: 4px 0 0;
+}
+:where(.go) .go-classement .rkt tr.me td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
 :where(.go) .go-classement .rkt td.pts {
   color: var(--cam);
 }

@@ -95,8 +95,10 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 - The widths: three columns from 1200 px (the board); from 900 px two, the plan over the lists on
   the right; under 900 px, or on a window lower than 620 px, one column that scrolls; the phone
   (and a phone lying down) its board's. The dialogs stay over the page at each but the phone's.
-- « Mon bilan »: this month's rank (« <n>e », « 1er »; « — » when not ranked) « en <mois> »,
-  the points in all (the tier's own figure), the cameras, the communes, a number of five signs or
+- « Mon bilan »: this month's rank (« <n>e », « 1er »; « — » without a point this month) « en
+  <mois> », only of an account that is in the leaderboard (three figures otherwise), the points
+  in all (the tier's own figure), the cameras, the communes (Paris, Lyon and Marseille one each,
+  as on a profile and in the leaderboard), each word in the singular for one; a number of five signs or
   more drawn smaller to hold in its column (`go/numbers.ts`: French, the thousands' space one the
   display font holds); what the older queue still holds, « n changements attendent la
   relecture de l'équipe » (the dashboard's `reviewing`: they earn nothing until then); the tier: its name, the counted points, « +N
@@ -146,10 +148,10 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   début », the area (« France », then the person's main town's département and the town, from
   the API's `me.town`; a native select), ten rows a page: rank, pseudonym (a link to its
   profile), its main town, cameras, towns, points; the person's own row marked « vous » (after
-  the page when she is below it or not listed, the API giving it to her only); « les N
-  suivants → » asks the next ten. Its ⓘ: « Seuls les comptes publics apparaissent. Les points
-  comptent une fois confirmés. » (true: game.py lists public accounts with « au classement »
-  on, by counted points). Anyone may open it. On a phone the dialog is the page: rank,
+  the page when she is below it or not listed, the API giving it to her only; not listed, no
+  rank: « hors classement : vous seriez 6e »); « les N suivants → » asks the next ten. Its ⓘ
+  says who is in it and that points, cameras and towns count there once confirmed: a profile
+  may show more. Anyone may open it. On a phone the dialog is the page: rank,
   pseudonym and cameras.
 - A public profile (`src/go/profil/`, route `profil`, `?profil=<pseudonyme>`, page host; hooks
   `data-go="profil.*"`): GET /api/profile; the account page's layout and rules (compte.css):
@@ -213,6 +215,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | The rows of « à faire tout près » are live | the build's tiles: a camera added since the build is not offered, one removed since is left out (`ctx.live`) | data: the tiles are the build's |
 | The tier and the badges carry aria-labels (« Niveau <palier>, <n> points… », « <famille>, niveau <n> : voir la progression ») | the links' names are their shown words with hidden ones around (« <famille>, niveau <n> : voir la progression »; the tier's words then « . Voir mes droits ») | WCAG 2.5.3 (a name holds the words shown) |
 | No line for a return from OpenStreetMap | the line above « Mon bilan » (role status; a refusal role alert, « ! ») | data: the OSM sign-in's outcomes (OSM lot 1) |
+| Four figures, the rank first | three for an account out of the leaderboard | data: the API's rank is then « as if listed », a listed account's own number |
 | No waiting nor failure state | « Chargement de votre compte »; unreachable: « Votre compte ne s'ouvre pas pour l'instant… » and « réessayer » | the page's own states |
 | The top tier (vigie) not drawn | the bar full, « le palier le plus haut : tous les droits » | data: a state the board does not show |
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |

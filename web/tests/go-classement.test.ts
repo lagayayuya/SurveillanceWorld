@@ -50,5 +50,11 @@ test("a commune's département; the choices: everywhere, then the town's départ
       { code: "92026", name: "Courbevoie" },
     ],
   );
+  // Paris is its own département: one line, not two of the same name.
+  const paris = { ...me, town: { code: "75109", name: "x", town: "75056", town_name: "Paris" } };
+  assert.deepEqual(
+    areaChoices(paris, () => "Paris").map((a) => a.code),
+    ["", "75056"],
+  );
   assert.deepEqual(areaChoices(null, () => null), [{ code: "", name: null }]);
 });

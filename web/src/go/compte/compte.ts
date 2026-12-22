@@ -118,6 +118,42 @@ export function inventoryVals(
   };
 }
 
+/** « mon bilan » / « son bilan »: this month's rank (only of an account that is in the
+ * leaderboard: an unlisted one's « as if listed » stood twice in the table), the points, the
+ * cameras, then the communes or the towns, each with its word in the number it takes. */
+export function summaryVals(o: {
+  /** null: not in the leaderboard. */
+  rank: { month: number | null; period: string } | null;
+  points: number;
+  cameras: number;
+  places: number;
+  placesWord: string;
+}) {
+  const figure = (value: number, word: string, cls = "") => {
+    const text = n(value);
+    return {
+      cls: `${cls}${figureClass(text)}`,
+      value: text,
+      sup: null as string | null,
+      word: t(word, { n: value }),
+    };
+  };
+  const rank = o.rank?.month ?? null;
+  const cells = [
+    figure(o.points, "go.compte.points"),
+    figure(o.cameras, "go.compte.cameras", "g"),
+    figure(o.places, o.placesWord),
+  ];
+  if (o.rank)
+    cells.unshift({
+      cls: figureClass(`${rank === null ? "" : n(rank)}e`),
+      value: rank === null ? "—" : n(rank),
+      sup: rank === null ? null : t(rank === 1 ? "go.compte.first" : "go.compte.nth"),
+      word: t("go.compte.month", { month: month(o.rank.period, "short") }),
+    });
+  return { cls: o.rank ? "" : " n3", cells };
+}
+
 // --- the view -------------------------------------------------------------------------------
 
 type Dialog = { kind: "droits" } | { kind: "reglages" } | { kind: "badge"; family: string } | null;
@@ -273,9 +309,6 @@ class Compte extends View<Props, State> {
       classement: t("go.compte.classement"),
       reglages: t("go.compte.reglages"),
       summary: t("go.compte.summary"),
-      points: t("go.compte.points"),
-      cameras: t("go.compte.cameras"),
-      communes: t("go.compte.communes"),
       badges: t("go.compte.badges"),
       close: t("go.compte.close"),
       droits: { title: t("go.compte.droits.title") },
@@ -344,25 +377,21 @@ class Compte extends View<Props, State> {
     const next = tier.next;
     const nextRight = next ? rightName(next.rights[0] ?? "") : "";
     const pending = d.points.pending ? t("go.compte.pending", { n: n(d.points.pending) }) : "";
-    const rank = d.rank.month;
     return {
       since: d.since ? t("go.compte.since", { month: month(d.since, "long") }) : t("go.compte.tag"),
       title: t("go.compte.title", { name: d.pseudonym }),
       pt: bigName(d.pseudonym),
-      rank: rank === null ? "—" : n(rank),
-      rankSup: rank === null ? "" : rank === 1 ? t("go.compte.first") : t("go.compte.nth"),
-      month: t("go.compte.month", { month: month(d.rank.period, "short") }),
+      sum: summaryVals({
+        rank: d.rank.listed ? d.rank : null,
+        // The total, as the tier below and the figures beside it: this month's, unnamed, read as
+        // another account's; the rank alone is a month's, and says which.
+        points: d.points.total,
+        cameras: d.cameras,
+        // Paris is one commune, as on her profile and in the leaderboard, not its arrondissements.
+        places: d.towns.length,
+        placesWord: "go.compte.communes",
+      }),
       reviewing: d.reviewing ? t("go.compte.reviewing", { n: d.reviewing }) : null,
-      // The total, as the tier below and the figures beside it: this month's, unnamed, read as
-      // another account's; the rank alone is a month's, and says which.
-      points: n(d.points.total),
-      cls: {
-        rank: figureClass(`${rank === null ? "" : n(rank)}e`),
-        points: figureClass(n(d.points.total)),
-        cameras: figureClass(n(d.cameras)),
-      },
-      cameras: n(d.cameras),
-      communes: n(d.communes.length),
       tier: {
         name: tierName(tier.tier),
         points: n(d.points.total),
