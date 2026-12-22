@@ -36,7 +36,10 @@ function check(name, ok, detail = "") {
 }
 
 let browser;
-async function visit(options, { query = "", storage = true, seen = false, api = true } = {}) {
+async function visit(
+  options,
+  { query = "", storage = true, seen = false, api = true, at = AT } = {},
+) {
   const context = await browser.newContext({ ...options, locale: "fr-FR" });
   await context.addInitScript(
     ([storage, seen]) => {
@@ -61,7 +64,7 @@ async function visit(options, { query = "", storage = true, seen = false, api = 
       ? r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"no_session"}' })
       : r.abort(),
   );
-  await page.goto(`${APP}${query}${AT}`);
+  await page.goto(`${APP}${query}${at}`);
   return { context, page, errors };
 }
 
@@ -182,6 +185,26 @@ try {
         .checkVisibility({ opacityProperty: true }),
     );
     check("phone: « la carte → » shown on the cameras' frame", seen);
+    await context.close();
+  }
+
+  // Zoomed out, the map's add is greyed; pressed from the welcome, signed out, it still asks who
+  // is there.
+  {
+    const { context, page } = await visit(WIDE, { at: "#9/48.9/2.3" });
+    await page.waitForSelector(DIALOG, { timeout: 30000 });
+    await page.waitForSelector("#fab-add[aria-disabled='true']", {
+      state: "attached",
+      timeout: 30000,
+    });
+    await page.click('[data-go="accueil.add"]');
+    const asked = await page
+      .waitForSelector('[data-go="connexion.dialog"]', { timeout: 10000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check("wide, zoomed out: « + ajouter une caméra » asks a visitor to sign in", asked);
     await context.close();
   }
 

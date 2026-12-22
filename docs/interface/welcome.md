@@ -14,8 +14,9 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
   shows at each visit), never over a return from OpenStreetMap (`?osm=`) nor over the account's own
   address (`?compte=`), and any time at `?accueil`. The add and the account are absent while
   contributions are closed or the API does not answer (the map withdraws its own add then), the
-  account while signed in. « + ajouter une caméra » presses the map's own (`go/addbutton.ts`): over
-  the country, where it says « zoomez pour ajouter », the focus goes to it. Counted once shown
+  account while signed in. « + ajouter une caméra » presses the map's own (`go/addbutton.ts`): signed
+  out it opens the sign-in; over the country, where it says « zoomez pour ajouter », the focus
+  goes to it. Counted once shown
   (`hit.ts`, `{"event":"welcome"}`). Hooks `data-go="accueil.*"`; benches `smoke-welcome.mjs`,
   `smoke-launch.mjs`.
 - « Chargement »: one component (index.html's template, `public/carte-chargement.js`,

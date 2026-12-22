@@ -23,9 +23,9 @@ function addButton(): Promise<HTMLElement | null> {
   });
 }
 
-/** Press it; zoomed out it opens nothing and says « zoomez pour ajouter »: the focus goes there. */
+/** Press it. Zoomed out it opens nothing and says « zoomez pour ajouter »: the focus goes there. */
 export async function pressAdd(): Promise<void> {
   const fab = await addButton();
   if (fab?.getAttribute("aria-disabled") === "true") fab.focus({ preventScroll: true });
-  else fab?.click();
+  fab?.click();
 }

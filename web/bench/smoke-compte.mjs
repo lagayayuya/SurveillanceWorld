@@ -2467,10 +2467,17 @@ try {
     check("two long names side by side stay apart", bar.apart >= 6, String(bar.apart));
     await leaveFor(page, `${APP}?classement`);
     await page.waitForSelector(hook("classement.table"), { timeout: 20000 });
-    const veil = await page.evaluate(() => [
-      document.querySelector("[data-go='shell.dim']").getBoundingClientRect().top,
-      document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
-    ]);
+    // Where it is drawn: its box covers the bar too, for a tap there to close the dialog.
+    const veil = await page.evaluate(() => {
+      const dim = document.querySelector("[data-go='shell.dim']");
+      const paint = getComputedStyle(dim);
+      return [
+        paint.backgroundColor === "rgba(0, 0, 0, 0)" && paint.backgroundImage !== "none"
+          ? dim.getBoundingClientRect().top + Number.parseFloat(paint.backgroundPositionY)
+          : dim.getBoundingClientRect().top,
+        document.querySelector("[data-go='shell.bar']").getBoundingClientRect().bottom,
+      ];
+    });
     check(
       "the leaderboard's veil starts under the bar",
       Math.abs(veil[0] - veil[1]) <= 1,
