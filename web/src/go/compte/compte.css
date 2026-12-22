@@ -910,6 +910,9 @@
   .go .go-compte .pl9 .r {
     grid-column: 3 !important;
   }
+  .go .go-compte:not(.go-profil) .dc.r .inv {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  }
   .go .go-compte .cd > h2 .r {
     margin: -13px 0 -13px auto;
   }

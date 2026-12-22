@@ -58,6 +58,10 @@
   fill: var(--tile);
 }
 
+:where(.go) .go-profil > .er[data-go="profil.private"] p::before {
+  content: none;
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-profil .vgd a {
     min-height: 44px;

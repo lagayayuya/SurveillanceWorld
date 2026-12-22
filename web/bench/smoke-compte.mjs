@@ -1421,6 +1421,15 @@ try {
       );
       check("on a phone: rank, pseudonym and cameras only", cols === 3, String(cols));
     }
+    const gap = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='classement.row'] td.p")]
+        .filter((td) => td.children.length > 1)
+        .map((td) => {
+          const [a, b] = [...td.children].map((e) => e.getBoundingClientRect());
+          return b.top >= a.bottom - 4 ? 99 : Math.round(b.left - a.right);
+        }),
+    );
+    check("each pseudonym apart from its town", Math.min(...gap) >= 8, gap.join(" "));
     await axe(page, "the leaderboard", "[data-go='classement.dialog']");
     await sizes(page, "the leaderboard", "[data-go='classement.dialog']");
     await press(page.locator(hook("classement.close")));

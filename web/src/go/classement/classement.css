@@ -226,8 +226,10 @@
   text-align: left;
   letter-spacing: 0.04em;
 }
-:where(.go) .go-classement .rkt td.p a {
+:where(.go) .go-classement .rkt td.p > :is(a, b) {
   margin-right: 10px;
+}
+:where(.go) .go-classement .rkt td.p a {
   color: var(--action);
 }
 :where(.go) .go-classement .rkt td.p small {
