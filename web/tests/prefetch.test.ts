@@ -50,6 +50,7 @@ test("a move starts no more prefetches and cuts none; MapLibre's abort cuts the 
       getNorth: () => 48.86,
     }),
     getZoom: () => 15.5,
+    getCenter: () => ({ lng: 2.355, lat: 48.8575 }),
     getStyle: () => ({ sources: { streets: { type: "vector", url: archive } } }),
     getSource: () => ({ minzoom: 12, maxzoom: 16 }),
   };
@@ -114,4 +115,60 @@ test("a tile asked again is given from memory, a copy each time; the least recen
   assert.equal(loads, 3);
   await ask("pmtiles://http://x/basemap.pmtiles/15/1/900");
   assert.equal(loads, 4);
+});
+
+test("a zoom in: the streets of the level it is going to asked for on the way, those it passes not", async () => {
+  const asked: string[] = [];
+  const cut: string[] = [];
+  const load = (params: { url: string }, c: AbortController) => {
+    asked.push(params.url);
+    c.signal.addEventListener("abort", () => cut.push(params.url));
+    return new Promise<never>(() => {});
+  };
+  const base = "pmtiles://http://x/tiles";
+  const { loader, install } = prefetching(load as never);
+  const handlers: Record<string, () => void> = {};
+  let zoom = 10.5;
+  const map = {
+    on: (event: string, f: () => void) => {
+      handlers[event] = f;
+    },
+    getCanvas: () => ({ clientWidth: 1440, clientHeight: 900 }),
+    getCenter: () => ({ lng: 2.35, lat: 48.86 }),
+    getZoom: () => zoom,
+    getMaxZoom: () => 20,
+    getStyle: () => ({
+      sources: {
+        streets: { type: "vector", url: `${base}/streets.pmtiles` },
+        protomaps: { type: "vector", url: "pmtiles://http://x/basemap/basemap.pmtiles" },
+      },
+    }),
+    getSource: () => ({ minzoom: 11, maxzoom: 16 }),
+  };
+  install(map as never);
+  handlers.movestart();
+  // Two levels in half a second.
+  for (let i = 0; i < 5; i++) {
+    handlers.zoom();
+    zoom += 0.16;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  const levels = asked.map((u) => Number(/pmtiles\/(\d+)\//.exec(u)?.[1]));
+  assert.ok(asked.length > 0 && asked.every((u) => u.startsWith(`${base}/streets.pmtiles`)));
+  assert.ok(levels.includes(12), String(levels));
+  // The level it passes: MapLibre asks for a tile of it, and drops it before it is fetched.
+  const n = asked.length;
+  const c = new AbortController();
+  void Promise.resolve(
+    loader({ url: "pmtiles://http://x/basemap/basemap.pmtiles/11/1037/704" } as never, c),
+  ).catch(() => {});
+  assert.equal(asked.length, n);
+  c.abort();
+  // MapLibre comes to the level: the tile under way is handed over, not asked for again.
+  const [x, y] = tileOf(2.35, 48.86, 12);
+  const own = `${base}/streets.pmtiles/12/${x}/${y}`;
+  assert.ok(asked.includes(own));
+  void loader({ url: own } as never, new AbortController());
+  assert.equal(asked.filter((u) => u === own).length, 1);
+  handlers.moveend();
 });

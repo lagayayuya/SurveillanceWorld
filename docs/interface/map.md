@@ -7,7 +7,7 @@ The map by zoom, the filters and the legend, the focus, the living layer, the se
 ### 1.3 The map, by zoom
 
 The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_FADE`,
-`CITY_FADE`, `STREET_FADE`, `DETAIL_FADE`); the colours are 1.6's.
+`CITY_FADE`, `HELD_MAX`, `DETAIL_FADE`); the colours are 1.6's.
 
 | Zoom | Drawn |
 |---|---|
@@ -16,7 +16,8 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | 7.5 – 7.75 | the communes' outlines fade in (`admin7.pmtiles`) |
 | 8 – 8.5 | the départements fade into the communes (or municipal arrondissements), same classes |
 | 8.5 – 11 | the communes; the legend and the counts switch to them from z8 (`COMMUNES_MIN`); they stay loaded, invisible, up to z15 to count cameras (`COUNT_MAX`) |
-| 11 – 11.5 | the communes fade into the streets (`streets.pmtiles` from z11) |
+| 11 – 11.5 | the communes, whole; the streets' tiles come, unseen (`streets.pmtiles` from z11) |
+| 11.5 | the colours give way to the streets in 0.2 s once every street tile of the view is there, and stay until then (z14 at most: `handover.ts`); the legend and an open commune's text change at the same moment; back out, the colours return at z11.5 |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
 
@@ -24,6 +25,10 @@ At every zoom: the estimate, « Standard » (the map opens on it) or « Prudent 
 in the shell's legend frame; filters hide what they exclude, nothing is faded; below the street
 level « qui filme ? » switches between the two precomputed sets and the counts are approximate
 (« ≈ », by commune); at street level the counts take the view widened by the farthest field.
+
+A zoom in reads ahead (`prefetch.ts`, `heading.ts`): on its way to the streets, the z12 tiles of the
+view it is going to are asked for at once, z11's (under the colours) wait 0.24 s at most and are
+mostly never asked for; at rest, the archives' directories of the next two levels are read.
 
 ### 1.4 The filters and the legend (Surveillance Go)
 

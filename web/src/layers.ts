@@ -29,9 +29,13 @@ import { palette, themeAreaOpacity, ui, waterOverFields } from "./theme";
 const go = () => ui() === "go";
 
 // Streets one zoom earlier from a commune's view (user decision 2026-10-23; streets.pmtiles
-// from z11, pipeline tiles.LOW_ZOOMS): the communes fade into them there.
+// from z11, pipeline tiles.LOW_ZOOMS): over the first half zoom their tiles come, unseen; the
+// second is where the communes' colours give way to them, once they are there (handover.ts).
 export const CITY_FADE: [number, number] = [11, 11.5];
-export const STREET_FADE: [number, number] = [11, 11.5];
+/** The colours never wait for the streets farther than this. */
+export const HELD_MAX = 14;
+/** How long one takes to give way to the other, in ms. */
+const HANDOVER_MS = 200;
 /** Départements fade into communes over this range (both are in the z8 tiles). */
 export const AREA_FADE: [number, number] = [8, 8.5];
 /** Communes from here (tiles.DEPS_MAX + 1); the legend and counts switch here. */
@@ -209,7 +213,7 @@ export function focusedPortionColour(
  * is not a function", maplibre-gl CompositeExpressionBinder.setUniform). */
 export const portionColour = (): ExpressionSpecification => filteredPortionColour(null, false);
 
-/** Portions fade in with the street level; while filters are active, those they do not
+/** Portions are whole wherever they are drawn; while filters are active, those they do not
  * keep are hidden (FILTERED_OUT; bits at z12-14, marks from z15). Past z15 a merged
  * portion keeps its bits: it has no id, hence no mark, and was hidden while the z14 tiles
  * loaded (the streets vanished around z14 on an iPhone while zooming, when z14 had marks). */
@@ -223,10 +227,6 @@ export function portionOpacity(
     "interpolate",
     ["linear"],
     ["zoom"],
-    STREET_FADE[0],
-    0,
-    STREET_FADE[1],
-    low,
     FILTERED_FROM - 0.01,
     low,
     FILTERED_FROM,
@@ -413,14 +413,31 @@ export function goReachLabel(): ExpressionSpecification {
   return ["concat", level, "|", ...metres] as unknown as ExpressionSpecification;
 }
 
-/** Opacity of one level of areas: départements fade out over AREA_FADE, communes fade in
- * there and out into the streets over CITY_FADE. */
-function areaOpacity(deps: boolean, max: number): ExpressionSpecification {
+/** Opacity of one level of areas: départements fade out over AREA_FADE, communes fade in there;
+ * `drawn` false: the streets have taken over from the communes (handover.ts). */
+function areaOpacity(deps: boolean, max: number, drawn = true): ExpressionSpecification {
   const [a, b] = AREA_FADE;
-  return deps
-    ? ["interpolate", ["linear"], ["zoom"], a, max, b, 0]
-    : ["interpolate", ["linear"], ["zoom"], a, 0, b, max, CITY_FADE[0], max, CITY_FADE[1], 0];
+  if (deps) return ["interpolate", ["linear"], ["zoom"], a, max, b, 0];
+  return ["interpolate", ["linear"], ["zoom"], a, 0, b, drawn ? max : 0];
 }
+
+/** The buildings' own opacity (basemapLayer), for communesOpacity. */
+let buildings: ExpressionSpecification | number = 1;
+
+/** The communes' layers as they are drawn, or once the streets have taken over; the buildings,
+ * drawn above them, only then. */
+export function communesOpacity(
+  drawn: boolean,
+): [string, "fill-opacity" | "line-opacity", ExpressionSpecification | number][] {
+  return [
+    ["buildings", "fill-opacity", drawn ? 0 : buildings],
+    ["communes-none", "fill-opacity", areaOpacity(false, go() ? 1 : 0.6, drawn)],
+    ["communes", "fill-opacity", areaOpacity(false, areaAlpha(), drawn)],
+    ["communes-line", "line-opacity", areaOpacity(false, 1, drawn)],
+    ["communes-outside", "fill-opacity", areaOpacity(false, VEIL, drawn)],
+  ];
+}
+const handover = { duration: HANDOVER_MS, delay: 0 };
 
 /** The communes' and départements' fill opacity for the theme in force, by layer id: a
  * change of mode may change it (main.ts restyle, which otherwise swaps colours only). */
@@ -441,7 +458,7 @@ function areaLayers(
   const base = {
     source: "admin",
     "source-layer": layer,
-    ...(deps ? { maxzoom: AREA_FADE[1] } : { minzoom: AREA_FADE[0], maxzoom: CITY_FADE[1] }),
+    ...(deps ? { maxzoom: AREA_FADE[1] } : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
   };
   return [
     {
@@ -449,7 +466,11 @@ function areaLayers(
       id: `${id}-none`,
       type: "fill",
       filter: areasEmpty(areaCountKey(mode)),
-      paint: { "fill-pattern": "hatch-none", "fill-opacity": areaOpacity(deps, go() ? 1 : 0.6) },
+      paint: {
+        "fill-pattern": "hatch-none",
+        "fill-opacity": areaOpacity(deps, go() ? 1 : 0.6),
+        "fill-opacity-transition": handover,
+      },
     },
     {
       ...base,
@@ -459,6 +480,7 @@ function areaLayers(
       paint: {
         "fill-color": areaColour(areaKey(mode), breaks),
         "fill-opacity": areaOpacity(deps, areaAlpha()),
+        "fill-opacity-transition": handover,
       },
     },
     {
@@ -471,6 +493,7 @@ function areaLayers(
       paint: {
         "line-color": palette().areaBorder,
         "line-opacity": areaOpacity(deps, 1),
+        "line-opacity-transition": handover,
         "line-width": AREA_BORDER,
       },
     },
@@ -523,12 +546,13 @@ function openLayers(breaks: number[], mode: Mode): LayerSpecification[] {
     "source-layer": id === "deps-outside" ? "departements" : "communes",
     ...(id === "deps-outside"
       ? { maxzoom: AREA_FADE[1] }
-      : { minzoom: AREA_FADE[0], maxzoom: CITY_FADE[1] }),
+      : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
     layout: { visibility: "none" },
     filter: ["==", ["get", "c"], ""],
     paint: {
       "fill-color": palette().areaSelectedEdge,
       "fill-opacity": areaOpacity(id === "deps-outside", VEIL),
+      "fill-opacity-transition": handover,
       "fill-antialias": false,
     },
   });
@@ -571,7 +595,7 @@ function hoverLayers(): LayerSpecification[] {
     "source-layer": id === "deps-hover" ? "departements" : "communes",
     ...(id === "deps-hover"
       ? { maxzoom: AREA_FADE[0] }
-      : { minzoom: AREA_FADE[0], maxzoom: CITY_FADE[1] }),
+      : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
     filter: ["==", ["get", "c"], ""],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: { "line-color": palette().areaSelected, "line-width": 2 },
@@ -692,16 +716,25 @@ export function focusMarkerLayers(): LayerSpecification[] {
 const ABOVE_FIELDS = new Set(["buildings"]);
 
 /** A basemap layer as the punk map draws it: the buildings, lifted above the communes too,
- * appear only as the communes fade out (CITY_FADE), at the flavour's own opacity (they
+ * appear only once the communes' colours are gone (CITY_FADE), at the flavour's own opacity (they
  * stood as pale specks on the opaque communes). Every other layer as it is. */
 function basemapLayer(l: LayerSpecification): LayerSpecification {
   if (!ABOVE_FIELDS.has(l.id) || l.type !== "fill") return l;
   const opacity = l.paint?.["fill-opacity"] ?? 1;
+  buildings = [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    CITY_FADE[1],
+    0,
+    CITY_FADE[1] + 0.5,
+    opacity,
+  ] as ExpressionSpecification;
   return {
     ...l,
     paint: {
       ...l.paint,
-      "fill-opacity": ["interpolate", ["linear"], ["zoom"], CITY_FADE[0], 0, CITY_FADE[1], opacity],
+      "fill-opacity": buildings,
     },
   } as LayerSpecification;
 }
@@ -1015,13 +1048,23 @@ function streetLayers(mode: Mode): LayerSpecification[] {
       },
     },
     {
+      // Draws nothing: has the streets' tiles come before they are shown.
+      id: "streets-ahead",
+      type: "line",
+      source: "streets",
+      "source-layer": "portions",
+      minzoom: CITY_FADE[0],
+      maxzoom: CITY_FADE[1],
+      filter: ["==", ["get", "lv"], -1],
+    },
+    {
       // What is filmed, per hypothesis, in the colour of the highest level reached: the
       // filmed intervals of the axes at z12-14, the portions from z15.
       id: "portions",
       type: "line",
       source: "streets",
       "source-layer": "portions",
-      minzoom: STREET_FADE[0],
+      minzoom: CITY_FADE[1],
       filter: portionFilter(mode.est),
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {

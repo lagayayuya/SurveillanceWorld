@@ -1484,7 +1484,7 @@ try {
               `${spec.name} (${est || "standard"}): streets not marked ${await page.evaluate(() => `${window.location.search} ${JSON.stringify(window.__map.getPaintProperty("portions", "line-opacity")).slice(0, 80)}`)}`,
             );
           });
-        // Streets fade in over z12-12.5 (layers.STREET_FADE): nothing is drawn at z12 itself.
+        // The streets are drawn from z11.5 (layers.CITY_FADE).
         for (const z of [12.5, 13, 14, 15, 16]) {
           await settle(page, { center: STREET, zoom: z });
           const r = await measure(kept);

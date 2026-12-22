@@ -383,6 +383,64 @@ try {
     await context.close();
   }
 
+  // --- the communes' colours, then the streets: never neither, never both (handover.ts) -------------
+  {
+    const { context, page } = await visit("?mode=clair#10.6/48.892/2.24", "clair", {
+      motion: true,
+    });
+    await still(page);
+    await page.route(/\/tiles\/streets\.pmtiles/, async (r) => {
+      await new Promise((ok) => setTimeout(ok, 700));
+      await r.continue().catch(() => null);
+    });
+    const go = (zoom) =>
+      page.evaluate(async (z) => {
+        const m = window.__map;
+        const seen = [];
+        const look = () => {
+          const v = m.style.getLayer("communes").paint.get("fill-opacity");
+          seen.push({
+            z: m.getZoom(),
+            colours: v.constantOr ? v.constantOr(-1) : v,
+            streets: m.isSourceLoaded("streets"),
+            legend: document.querySelectorAll("[data-go='map.legend'] .leg .sw").length > 0,
+          });
+        };
+        m.on("render", look);
+        m.easeTo({ zoom: z, duration: 500 });
+        await new Promise((ok) => m.once("idle", ok));
+        m.off("render", look);
+        return {
+          seen,
+          end: seen.at(-1),
+          drawn: m.queryRenderedFeatures({ layers: ["portions"] }).length,
+        };
+      }, zoom);
+    const into = await go(12.6);
+    const waited = into.seen.filter((f) => f.z >= 11.5 && !f.streets);
+    check(
+      "zooming in on streets that are late: the communes' colours stay, and the legend's classes, until they are there; then the streets alone",
+      waited.length > 2 &&
+        waited.every((f) => f.colours > 0.99 && f.legend) &&
+        into.end.colours === 0 &&
+        !into.end.legend &&
+        into.drawn > 0,
+      JSON.stringify({
+        waited: waited.length,
+        least: Math.min(...waited.map((f) => f.colours)),
+        end: into.end,
+        drawn: into.drawn,
+      }),
+    );
+    const back = await go(11.3);
+    check(
+      "back out to z11.3: the colours alone, whole, and the legend's classes",
+      back.end.colours > 0.99 && back.end.legend && back.drawn === 0,
+      JSON.stringify({ end: back.end, drawn: back.drawn }),
+    );
+    await context.close();
+  }
+
   // --- an open area on the map ----------------------------------------------------------------------
   // The free part, read from the screen's own boxes: under the bar, beside the panel (over the
   // sheet and the credit on a phone).

@@ -11,7 +11,7 @@ import {
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
-import { Protocol } from "pmtiles";
+import { findTile, Protocol, zxyToTileId } from "pmtiles";
 import { forgetSync } from "./account/osm";
 import { loadSession, onSession, session } from "./account/session";
 import type { AreaProps } from "./area";
@@ -37,6 +37,7 @@ import type { Params } from "./go/router";
 import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
+import { communesDrawn, onHandover, paintHandover, watchHandover } from "./handover";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
 import { addImages, GO_TAG_PREFIX, loadStickers, TAG_PREFIX } from "./icons";
@@ -46,7 +47,6 @@ import { type Box, keepLabelsClear } from "./labelroom";
 import {
   areaFillOpacities,
   CAMERA_HIT_RADIUS,
-  CITY_FADE,
   COMMUNES_PROBE,
   DEFAULT_LEVEL,
   DETAIL_MIN,
@@ -131,7 +131,22 @@ const loadTile: AddProtocolAction = async (params, abortController) => {
 };
 // The tiles around the view fetched while the map rests (prefetch.ts): started below, once
 // the map exists.
-const prefetch = prefetching(loadTile);
+/** The directories that lead to a tile (pmtiles getZxyAttempt, without the tile): the archive's
+ * reader keeps them. */
+const readDirectories = async (url: string, z: number, x: number, y: number) => {
+  const reader = pmtiles.get(url.slice("pmtiles://".length));
+  if (!reader) return;
+  const id = zxyToTileId(z, x, y);
+  const header = await reader.getHeader();
+  let [offset, length] = [header.rootDirectoryOffset, header.rootDirectoryLength];
+  for (let depth = 0; depth < 4; depth++) {
+    const directory = await reader.cache.getDirectory(reader.source, offset, length, header);
+    const entry = findTile(directory, id);
+    if (!entry || entry.runLength > 0) return;
+    [offset, length] = [header.leafDirectoryOffset + entry.offset, entry.length];
+  }
+};
+const prefetch = prefetching(loadTile, readDirectories);
 const watch = tileWatch(prefetch.loader);
 addProtocol("pmtiles", watch.loader);
 
@@ -310,6 +325,7 @@ function restyle(): void {
     return { ...l, paint } as typeof l;
   });
   map.setStyle(style, { diff: true });
+  paintHandover(map);
   painted = to;
   addImages(map);
   panel.render();
@@ -389,6 +405,7 @@ const shell = new Shell(
   }),
 );
 watch.install(map, (lost) => shell.lost(lost));
+watchHandover(map, () => watch.lacks("streets"));
 shell.onDismiss = () => void router.close();
 router.onChange((m) => {
   shell.update();
@@ -408,6 +425,7 @@ const mapLegend = new MapLegend(
   meta.area_classes ?? [],
 );
 panel.addSkin(mapLegend);
+onHandover(() => mapLegend.draw());
 panel.addSkin({
   render: (v) => {
     const n = pressedCount(v);
@@ -995,10 +1013,9 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
     openCamera(f, how);
     return;
   }
-  const area =
-    map.getZoom() < CITY_FADE[1]
-      ? map.queryRenderedFeatures([point.x, point.y], { layers: AREA_LAYERS })[0]
-      : undefined;
+  const area = communesDrawn()
+    ? map.queryRenderedFeatures([point.x, point.y], { layers: AREA_LAYERS })[0]
+    : undefined;
   if (area) openArea(String(area.properties.c), how);
   else closeSheet(`empty ${how}`);
 };

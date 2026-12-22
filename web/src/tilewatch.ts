@@ -91,6 +91,11 @@ export function tileWatch(load: Loader) {
   return {
     loader,
     retry,
+    /** Some of the archive `name` failed and has not come since. */
+    lacks: (name: string): boolean => {
+      for (const url of failed) if (url.includes(`/${name}.pmtiles`)) return true;
+      return false;
+    },
     /** Watches `m`; `lost` hears whether some of it still misses. */
     install(m: MlMap, lost: (on: boolean) => void): void {
       map = m;

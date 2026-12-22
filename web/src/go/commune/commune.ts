@@ -5,9 +5,9 @@
 // the map's legend box « rues filmées » (« derniers changements » on the history tab). The data:
 // model.ts; the map: mapside.ts. Test hooks: data-go="area.*", "commune.*", "departement.*".
 import { parentCommune, shortPlace } from "../../arrondissements.ts";
+import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
-import { CITY_FADE } from "../../layers.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
@@ -809,10 +809,9 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   ctx.legend(null).replaceChildren();
   view.legend();
   // The streets' colours take over from the communes' as the map comes close.
-  const zoomed = () => view.setStreets(ctx.map.getZoom() >= CITY_FADE[1]);
-  zoomed();
-  ctx.map.on("zoom", zoomed);
-  offs.push(() => ctx.map.off("zoom", zoomed));
+  const switched = () => view.setStreets(!communesDrawn());
+  switched();
+  offs.push(onHandover(switched));
   offs.push(() => {
     legends.get(view)?.m.unmount();
     clearMarks(ctx.map);

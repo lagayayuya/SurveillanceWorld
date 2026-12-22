@@ -6,8 +6,9 @@
 // the box (a commune, a département) empties it; this one draws only in an empty box or its
 // own, and again once that screen is gone (main.ts, at each change of route).
 import type { FilterView, Skin } from "../../filters.ts";
+import { communesDrawn } from "../../handover.ts";
 import { t } from "../../i18n.ts";
-import { AREA_FADE, CITY_FADE } from "../../layers.ts";
+import { AREA_FADE } from "../../layers.ts";
 import { palette } from "../../theme.ts";
 import { hovered, onHover } from "../commune/hover.ts";
 import { areaNote, classLabels } from "../commune/model.ts";
@@ -52,7 +53,6 @@ class LegendView extends View<Props, State> {
 export class MapLegend implements Skin {
   private drawn: { root: Element | null; m: ReturnType<typeof mountDc<Props, LegendView>> } | null =
     null;
-  private streets = false;
   /** The départements' colours are the ones drawn (below the communes'). */
   private deps = false;
 
@@ -66,7 +66,6 @@ export class MapLegend implements Skin {
   }
 
   render(v: FilterView): void {
-    this.streets = v.zoom >= CITY_FADE[1];
     this.deps = v.zoom < AREA_FADE[0];
     this.draw();
   }
@@ -77,7 +76,8 @@ export class MapLegend implements Skin {
     const body = this.body();
     const own = this.drawn?.root ?? null;
     if (body.childElementCount && (!own || body.firstElementChild !== own)) return;
-    this.show(t(this.deps && !this.streets ? "go.legende.title_dep" : "go.commune.legend.title"));
+    const streets = !communesDrawn();
+    this.show(t(this.deps && !streets ? "go.legende.title_dep" : "go.commune.legend.title"));
     if (!own?.isConnected) {
       this.drawn?.m.unmount();
       body.replaceChildren();
@@ -85,6 +85,6 @@ export class MapLegend implements Skin {
       this.drawn = { m, root: body.firstElementChild };
     }
     const mode = document.documentElement.dataset.mode ?? "";
-    this.drawn?.m.view.setState({ streets: this.streets, deps: this.deps, mode });
+    this.drawn?.m.view.setState({ streets, deps: this.deps, mode });
   }
 }
