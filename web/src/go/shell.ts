@@ -318,8 +318,15 @@ export class Shell {
       this.panelBody,
       this.panelFoot,
     );
-    // The names cut again when the panel's width changes, and once their font is there.
-    new ResizeObserver(() => fitCrumbs(this.crumbsNav)).observe(this.crumbsNav);
+    // The names cut again when the panel's width changes, and once their font is there: at the next
+    // frame and for a new width only, the cutting itself changes the line's height.
+    let fitted = 0;
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width === fitted) return;
+      fitted = width;
+      requestAnimationFrame(() => fitCrumbs(this.crumbsNav));
+    }).observe(this.crumbsNav);
     void document.fonts?.ready.then(() => fitCrumbs(this.crumbsNav));
     this.sheet = new BottomSheet(
       this.panel,
