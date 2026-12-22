@@ -2,7 +2,7 @@
 // (go/modifier/carte.ts, standing.ts): on a phone the map slides under a fixed point (pan and
 // pinch stay the map's own, without inertia, no rotation); it lies flat; every other camera's
 // field and street highlight is dimmed, since it would read as the one at hand, and the camera
-// at hand is no longer drawn where it was (its sticker, its field, its streets): the draft's is.
+// at hand is no longer drawn where it was (its sticker, its reaches in words): the draft's is.
 import type { AllPaintProperties, ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { BUILDINGS_3D, is3d, PITCH_3D } from "../go/map3d.ts";
@@ -15,10 +15,10 @@ type Saved = [string, PaintName, AllPaintProperties[PaintName]][];
 /** The proposals: a pending ghost, its move or its field. */
 const PROPOSALS = ["proposals", "proposal-moves", "proposal-field"];
 
-/** The open camera's own field as it stands: its levels, its streets, its reaches in words (and
- * their twins of the living layer). Left on while its direction or its place is chosen, they lay
- * in full colour over the field computed for the new one, which could not be made out. */
-const OPEN_CAMERA = /^focus-(zone|field|streets|labels)/;
+/** The open camera's reaches in words (and their living twin): those of the field it had, and the
+ * boards show none here. Its field and its streets are the draft's to carry
+ * (go/modifier/field.ts). */
+const REACHES = /^focus-labels/;
 
 /** Every layer `of` holds drawn at 0; returns what was there. */
 function zero(map: MlMap, of: (layer: { id: string; source: string }) => boolean): Saved {
@@ -64,7 +64,7 @@ let held: { count: number; undo: () => void } | null = null;
 /** While adding or modifying (DECISIONS 2026-10-09, « « Je ne sais pas » comes first… »): the
  * cameras, their fields and the filmed streets around stay, dimmed as the map dims them around a
  * camera in focus (filters.ts apply), no camera in focus: the one at hand is the draft's own
- * drawing, so `camera` (its feature id) is not drawn where the tiles have it, nor its field; the
+ * drawing, so `camera` (its feature id) is not drawn where the tiles have it; the
  * proposals hidden (a pending ghost or field would read as the one at hand). Kept on every idle:
  * the filters may set the map's own paint meanwhile (setting an equal value is a no-op,
  * MapLibre's Style.setPaintProperty). The colours are the mode's at that moment, and what is put
@@ -110,7 +110,7 @@ function dim(map: MlMap, camera: number | null): () => void {
     );
   };
   apply();
-  const hidden = zero(map, (l) => PROPOSALS.includes(l.source) || OPEN_CAMERA.test(l.id));
+  const hidden = zero(map, (l) => PROPOSALS.includes(l.source) || REACHES.test(l.id));
   map.on("idle", apply);
   // The mode changed meanwhile: what is put back is said in the new one's colours.
   let colours = palette();

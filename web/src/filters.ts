@@ -20,9 +20,10 @@ import type {
 import { AdvancedFilters, type FilterMeta } from "./advanced";
 import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
+import { FilmedStreets, piecesOf } from "./go/filmedstreets";
 import { drawKept, paintKept } from "./go/filtres/points";
 import { numericId } from "./go/live";
-import { cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
+import { cameraBands, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -636,6 +637,8 @@ export class FilterPanel {
 
   private focusData: Record<string, string> = {};
   private focusStreets = "";
+  /** The streets of a camera changed since the build (one, for the camera in focus). */
+  private filmed: FilmedStreets | null = null;
   /** The camera in focus last drawn by the living layer (its feature id). */
   private focusMoved: number | null = null;
   /** Reach label points of the focused camera, and its marker below the street level (a
@@ -649,9 +652,24 @@ export class FilterPanel {
       f.lngLat = cameraPlace(this.map, f.id) ?? f.lngLat;
       this.focusMoved = isLive(f.id) ? f.id : null;
     }
-    // Its streets are the build's: none for a camera changed since, whose field is elsewhere now
-    // (at once when its change comes to the map, as after a reload).
-    const n = f && this.passes(f.props) && !isLive(f.id) ? f.n : NO_CAMERA;
+    // Its streets are the build's; those of a camera changed since, whose field is elsewhere now,
+    // are worked out in the field it has (at once when its change comes, as after a reload).
+    const seen = f && this.passes(f.props) ? f : null;
+    const live = seen !== null && isLive(seen.id);
+    if (live) this.filmed ??= new FilmedStreets(this.map, "focus-streets-live");
+    this.filmed?.draw(
+      live
+        ? piecesOf(
+            cameraBands(this.map, seen.id, [
+              "all",
+              ["==", ["get", "i"], seen.id],
+              ["==", ["get", "b"], this.est],
+              ["==", ["get", "lv"], 1],
+            ]),
+          )
+        : [],
+    );
+    const n = seen && !live ? seen.n : NO_CAMERA;
     const streets = `${n} ${this.est}`;
     if (streets !== this.focusStreets && this.map.getLayer("focus-streets")) {
       this.focusStreets = streets;

@@ -1,17 +1,31 @@
-// The field the draft gives, as the build would draw it once sent (POST /api/modify/preview), on
-// the map: by level, under the streets and their names; the possible field (no direction known
-// yet) dotted and light. One drawing for the line answered on the map (carte.ts) and for the
-// draft at rest (standing.ts). It starts from the point on the ground: while that point moves, the
-// field last computed goes with it, paled (`follow`), and the one computed for the new place takes
-// over when it comes.
+// The camera's field while it is moved or modified: the one its sheet showed, then the one the
+// draft gives it, as the build would draw it once sent (POST /api/modify/preview). It starts from
+// the point on the ground and goes with it. One drawing for the line answered on the map
+// (carte.ts) and for the draft at rest (standing.ts), kept from one to the other (`takeField`).
+//
+// A camera that exists keeps its field whole all along — its three levels, its streets —, its
+// direction known or not (DECISIONS 2026-12-22, board G-Modif-position). Until the draft changes
+// it, it is the map's own drawing of the open camera (layers.ts focus-zone-*, focus-streets),
+// which is only carried along; then a twin of those layers on the answer's own data takes over, its
+// streets worked out on the page (filmedstreets.ts). Between two answers what is drawn is carried
+// to where the camera is; where none comes (offline, a server too busy) it stays there, paled: it
+// is another place's.
+//
+// A new camera has none until something is known of it, then, while its direction is not, its
+// possible field: dotted and light.
 import type {
   GeoJSONSource,
   LayerSpecification,
   MapSourceDataEvent,
   Map as MlMap,
 } from "maplibre-gl";
+import { scaled } from "../../layers.ts";
 import { ApiError, call, isNetworkError, type Preview } from "../../participate/api.ts";
+import { metresBetween } from "../../participate/onsite.ts";
 import { palette } from "../../theme.ts";
+import { FilmedStreets, piecesOf } from "../filmedstreets.ts";
+import { numericId } from "../live.ts";
+import { cameraBands } from "../livelayers.ts";
 import type { Draft } from "./draft.ts";
 
 /** A field asked this long ago is said slow (the answer is still drawn when it comes). */
@@ -19,70 +33,154 @@ const SLOW_MS = 3000;
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const FIELD = "go-carte-field";
 const POSSIBLE = "go-carte-possible";
+const STREETS = "go-carte-streets";
 const LEVELS = [1, 2, 3] as const;
-/** The levels' outlines: détecte dotted, reconnaît dashed, identifie solid. */
-const DASH: Record<1 | 2 | 3, number[] | null> = { 1: [0, 2], 2: [3, 2], 3: null };
-/** The field goes under the first of these the style has (the streets and their names). */
+/** The map's own drawing of the open camera (layers.ts FOCUS_ZONE, focusStreets). */
+const ZONE = LEVELS.flatMap((lv) => [`focus-zone-${lv}`, `focus-zone-${lv}-line`]);
+const OWN_STREETS = ["focus-streets", "focus-streets-live"];
+/** The possible field goes under the first of these the style has. */
 const UNDER = ["buildings", "streets", "portions"];
-const FILL_OPACITY = 0.55;
 const POSSIBLE_OPACITY = 0.1;
 const POSSIBLE_WIDTH = 1.5;
 const POSSIBLE_DASH = [0, 2.5];
-/** The field carried along, not computed for where it is: this much of its opacity. */
-const CARRIED = 0.45;
+/** A field of another place, none having come for this one: this much of its opacity. */
+const STALE = 0.45;
 const FADE_MS = 140;
+/** Its streets are worked out again at most this often while it moves. */
+const STREETS_MS = 60;
+/** Nearer than this to where it stands, the camera has not moved. */
+export const SAME_M = 0.1;
 
 /** Why no field is drawn (fr.json go.modifier.map.field.*). */
 export type Problem = "outside" | "offline" | "error" | "busy" | "slow" | "blocked" | "inside";
 
 const known = <T>(v: T | "unknown" | undefined): T | undefined => (v === "unknown" ? undefined : v);
+const still = (type: string) => ({
+  [`${type}-translate-transition`]: { duration: 0, delay: 0 },
+  [`${type}-opacity-transition`]: { duration: 0, delay: 0 },
+});
+const typeOf = (id: string): "line" | "fill" =>
+  id.endsWith("-line") || OWN_STREETS.includes(id) ? "line" : "fill";
+
+/** What a field is drawn for: whose, for which estimate, and where to say why there is none. */
+export type FieldOf = {
+  draft: () => Draft;
+  est: () => number;
+  why?: (problem: Problem | null) => void;
+};
+
+let taken: { field: DraftField; camera: string; holders: number } | null = null;
+
+/** The field of the draft's camera, one for whoever draws it: let go by the last one, it goes once
+ * nobody has taken it over (« valider » of a line hands it to the draft at rest: asked again, it
+ * went out for half a second). Returns it with what lets it go. */
+export function takeField(map: MlMap, of: FieldOf): { field: DraftField; release: () => void } {
+  const camera = `${of.draft().adding ?? of.draft().cam.id}`;
+  if (taken && taken.camera !== camera) {
+    taken.field.remove();
+    taken = null;
+  }
+  taken ??= { field: new DraftField(map, of), camera, holders: 0 };
+  const mine = taken;
+  mine.holders += 1;
+  mine.field.of = of;
+  let held = true;
+  return {
+    field: mine.field,
+    release: () => {
+      if (!held) return;
+      held = false;
+      mine.holders -= 1;
+      queueMicrotask(() => {
+        if (mine.holders || taken !== mine) return;
+        taken = null;
+        mine.field.remove();
+      });
+    },
+  };
+}
 
 export class DraftField {
+  /** The map's own drawing of the camera carries the field (nothing of the draft changes it). */
+  private own: boolean;
+  private streets: FilmedStreets;
   /** Where what is drawn was computed for, and where the camera is now (null: it stays). */
   private at: [number, number] | null = null;
   private ground: [number, number] | null = null;
-  private carried = false;
   private shift: [number, number] = [0, 0];
+  private stale = false;
+  /** The answer drawn has something to draw. */
+  private drawn = false;
+  /** The levels answered last, and for what. */
+  private levels: GeoJSON.Feature[] = [];
+  private key = "";
+  private answer: Preview | null = null;
   private inflight: AbortController | null = null;
   private alive = true;
   private possible: GeoJSON.FeatureCollection = EMPTY;
   private waiting: ((e: MapSourceDataEvent) => void) | null = null;
+  private restore: [string, string, unknown][] = [];
+  /** The map's own first level, once read (`ownLevel`), and what of. */
+  private read: { of: string; level: GeoJSON.Feature[] } | null = null;
+  /** The opacity the map's own layers have (a curve on the zoom), by layer. */
+  private full = new Map<string, unknown>();
+  /** What was last set, by layer and property. */
+  private last = new Map<string, string>();
+  private timer = 0;
+  private toldAt = 0;
 
   constructor(
     private map: MlMap,
-    private draft: () => Draft,
-    /** The estimate shown (the preview's band). */
-    private est: () => number,
-    /** Why there is no field (null: nothing to say). */
-    private why: (problem: Problem | null) => void = () => {},
+    public of: FieldOf,
   ) {
+    const { adding, cam } = of.draft();
+    this.own = !adding;
+    if (this.own) this.at = cam.lngLat;
+    this.takeOwn();
     this.addLayers();
+    this.streets = new FilmedStreets(map, STREETS);
+    this.paint();
   }
 
   remove(): void {
+    if (!this.alive) return;
     this.alive = false;
     this.inflight?.abort();
+    clearTimeout(this.timer);
     this.settle();
-    for (const [id] of this.layers()) if (this.map.getLayer(id)) this.map.removeLayer(id);
+    this.streets.remove();
+    for (const id of this.twins()) if (this.map.getLayer(id)) this.map.removeLayer(id);
     for (const id of [FIELD, POSSIBLE]) if (this.map.getSource(id)) this.map.removeSource(id);
+    this.last.clear();
+    for (const [id, prop, v] of this.restore) this.put(id, prop, v);
   }
 
   /** Nothing is drawn: no answer yet, or no field in it. */
-  empty = true;
+  get empty(): boolean {
+    return this.own ? !this.ownLevel().length : !this.drawn;
+  }
 
   /** An answer still on its way is dropped (it is about a point left since). */
   abort(): void {
     this.inflight?.abort();
   }
 
-  /** No field: none aimed yet (the possible one while no direction is chosen). */
+  /** None aimed yet, or no other than the one it has: the field it has, for a new camera whose
+   * direction is not known its possible one. */
   none(): void {
-    this.set(FIELD, EMPTY);
-    this.set(POSSIBLE, this.aimed() ? EMPTY : this.possible);
+    if (this.aimed()) {
+      void this.ask();
+      return;
+    }
+    this.inflight?.abort();
+    this.key = "";
+    this.levels = [];
+    this.data(FIELD, EMPTY);
+    this.data(POSSIBLE, this.possible);
+    this.drawStreets();
   }
 
-  /** The camera is held over `ground`: the field last computed goes there with it, paled until
-   * the one of that place is in. */
+  /** The camera is over `ground`: what is drawn goes there with it. */
   follow(ground: [number, number]): void {
     this.ground = ground;
     if (!this.at) return;
@@ -90,30 +188,25 @@ export class DraftField {
     const a = this.map.project(this.at);
     const b = this.map.project(ground);
     const shift: [number, number] = away ? [b.x - a.x, b.y - a.y] : [0, 0];
-    if (
-      away === this.carried &&
-      Math.hypot(shift[0] - this.shift[0], shift[1] - this.shift[1]) < 0.05
-    )
-      return;
-    this.carried = away;
+    if (Math.hypot(shift[0] - this.shift[0], shift[1] - this.shift[1]) < 0.05) return;
     this.shift = shift;
     this.paint();
+    this.streetsSoon();
   }
 
-  /** Whether the field is drawn: its direction known (the one being aimed; else the draft's,
-   * or the camera's own), or none asked of its kind. Else the possible field. */
+  /** The direction is known (the one being aimed; else the draft's), or none is asked of its kind:
+   * a new camera's field is drawn, else its possible one. */
   private aimed(aiming?: number): boolean {
-    const d = this.draft();
-    if (aiming !== undefined || !d.opens("direction")) return true;
+    const d = this.of.draft();
+    if (!d.adding || aiming !== undefined || !d.opens("direction")) return true;
     const c = d.changes.direction;
-    if (c !== undefined) return c !== "not_visible";
-    return !d.adding && Number(d.cam.props.d ?? -1) >= 0;
+    return c !== undefined && c !== "not_visible";
   }
 
   /** The body /api/modify/preview reads: the camera, where the draft puts it (`at`: the point
    * being chosen), its answers (`direction`: the one being aimed). */
   private body(at?: [number, number], direction?: number) {
-    const d = this.draft();
+    const d = this.of.draft();
     const c = d.changes;
     const where = at ?? (c.move ? ([c.move.lon, c.move.lat] as [number, number]) : null);
     const answers = {
@@ -127,47 +220,59 @@ export class DraftField {
       const [lon, lat] = where ?? d.cam.lngLat;
       return { add: true, lon, lat, ...answers };
     }
+    // Where the map has it: not a move, whatever the point it is held over was read from.
+    const moved = where && metresBetween(d.cam.lngLat, where) >= SAME_M;
     return {
       camera: d.cam.id,
-      ...(where ? { lon: where[0], lat: where[1], placement: "free" } : {}),
+      ...(moved ? { lon: where[0], lat: where[1], placement: "free" } : {}),
       ...answers,
     };
   }
 
-  /** The field the send gives, asked and drawn. */
+  /** The field the send gives, asked and drawn; what is drawn already is not asked again. */
   async ask(at?: [number, number], direction?: number): Promise<Preview | null> {
     this.inflight?.abort();
+    const d = this.of.draft();
+    const body = this.body(at, direction);
+    const from = at ?? d.origin();
+    const same = Object.entries(body).every(([k, v]) => k === "camera" || v === undefined);
+    if (!d.adding && same && this.mapHas()) {
+      this.toOwn();
+      return null;
+    }
+    const key = JSON.stringify([body, this.of.est(), this.aimed(direction)]);
+    if (key === this.key && this.answer) {
+      this.follow(from);
+      return this.answer;
+    }
     const ctrl = new AbortController();
     this.inflight = ctrl;
     const slow = window.setTimeout(() => this.why("slow"), SLOW_MS);
-    const from = at ?? this.draft().origin();
     try {
-      const r = await call<Preview>(
-        "POST",
-        "/api/modify/preview",
-        this.body(at, direction),
-        ctrl.signal,
-      );
+      const r = await call<Preview>("POST", "/api/modify/preview", body, ctrl.signal);
       if (ctrl.signal.aborted || !this.alive) return null;
-      const est = this.est();
-      const field: GeoJSON.FeatureCollection = {
-        type: "FeatureCollection",
-        features: (r.bands?.features ?? []).filter((f) => f.properties?.b === est),
-      };
+      const est = this.of.est();
+      const levels = (r.bands?.features ?? []).filter((f) => f.properties?.b === est);
       const shown = this.aimed(direction);
       if (!shown)
         this.possible = {
           type: "FeatureCollection",
-          features: field.features.filter((f) => f.properties?.lv === 1),
+          features: levels.filter((f) => f.properties?.lv === 1),
         };
-      this.draw(shown ? field : EMPTY, shown ? EMPTY : this.possible, from);
+      this.key = key;
+      this.answer = r;
+      this.draw(shown ? levels : [], shown ? EMPTY : this.possible, from);
       // Aimed, and nothing to draw: a wall in the way, or the camera inside a building.
-      const none = shown && !field.features.length;
+      const none = shown && !levels.length;
       this.why(none ? (r.inside_footprint ? "inside" : "blocked") : null);
       return r;
     } catch (e) {
       if (ctrl.signal.aborted || !this.alive) return null;
-      this.draw(EMPTY, EMPTY, from);
+      // What is drawn is another place's: it stays, paled.
+      this.key = "";
+      this.answer = null;
+      this.stale = true;
+      this.paint();
       const code = e instanceof ApiError ? e.code : "";
       // Too far: the position's own check says it (the move's rule, the same on both sides).
       if (code === "too_far") {
@@ -189,24 +294,31 @@ export class DraftField {
     }
   }
 
+  private why(problem: Problem | null): void {
+    this.of.why?.(problem);
+  }
+
   /** Data computed for `from`: drawn there once its tiles are in, what was drawn before staying
    * carried till then (the data goes through MapLibre's worker, the shift does not). */
   private draw(
-    field: GeoJSON.FeatureCollection,
+    levels: GeoJSON.Feature[],
     possible: GeoJSON.FeatureCollection,
     from: [number, number],
   ): void {
     this.settle();
-    this.empty = !field.features.length && !possible.features.length;
-    this.set(FIELD, field);
-    this.set(POSSIBLE, possible);
+    this.data(FIELD, { type: "FeatureCollection", features: levels });
+    this.data(POSSIBLE, possible);
     const done = () => {
       this.settle();
+      this.own = false;
+      this.drawn = levels.length > 0 || possible.features.length > 0;
+      this.levels = levels;
       this.at = from;
       this.shift = [0, 0];
-      this.carried = false;
+      this.stale = false;
       this.paint();
       if (this.ground) this.follow(this.ground);
+      this.drawStreets();
     };
     const wait = (e: MapSourceDataEvent) => {
       if (e.sourceId !== FIELD && e.sourceId !== POSSIBLE) return;
@@ -221,98 +333,162 @@ export class DraftField {
     this.waiting = null;
   }
 
-  private set(id: string, data: GeoJSON.FeatureCollection): void {
+  private data(id: string, data: GeoJSON.FeatureCollection): void {
     (this.map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
   }
 
-  /** The shift and the opacity of every layer. */
-  private paint(): void {
-    const k = this.carried ? CARRIED : 1;
-    for (const [id, type, opacity] of this.layers()) {
-      if (!this.map.getLayer(id)) continue;
-      const set = (prop: string, v: unknown) =>
-        this.map.setPaintProperty(
-          id,
-          prop as Parameters<MlMap["setPaintProperty"]>[1],
-          v as never,
-          { validate: false },
-        );
-      set(`${type}-translate`, this.shift);
-      set(`${type}-opacity`, opacity * k);
+  // --- the map's own drawing of the camera ---------------------------------------------------
+
+  /** The map draws this camera's field, or will once its tiles are in: it is the open one, and no
+   * filter hides it. */
+  private mapHas(): boolean {
+    const d = this.of.draft();
+    const id = d.adding ? null : numericId(d.cam.id);
+    if (id === null || !this.map.getLayer(ZONE[0])) return false;
+    return JSON.stringify(this.map.getFilter(ZONE[0]) ?? null).includes(`["get","i"],${id}]`);
+  }
+
+  /** Its field's first level as the map has it (the whole of what it films). */
+  private ownLevel(): GeoJSON.Feature[] {
+    const est = this.of.est();
+    const { cam } = this.of.draft();
+    // Kept: right after a change of zoom, the tiles read at the new one are not in yet.
+    const of = `${cam.id} ${cam.lngLat} ${est}`;
+    if (this.read?.of === of) return this.read.level;
+    const id = numericId(cam.id);
+    if (id === null) return [];
+    const level = cameraBands(this.map, id, [
+      "all",
+      ["==", ["get", "i"], id],
+      ["==", ["get", "b"], est],
+      ["==", ["get", "lv"], 1],
+    ]).map(({ geometry }): GeoJSON.Feature => ({ type: "Feature", geometry, properties: {} }));
+    this.read = level.length ? { of, level } : null;
+    return level;
+  }
+
+  /** Nothing of the draft changes the field any more: the map's own again. */
+  private toOwn(): void {
+    this.settle();
+    this.key = "";
+    this.answer = null;
+    this.stale = false;
+    this.own = true;
+    this.at = this.of.draft().cam.lngLat;
+    this.shift = [0, 0];
+    this.paint();
+    if (this.ground) this.follow(this.ground);
+    this.drawStreets();
+    this.why(null);
+  }
+
+  /** The map's layers are this drawing's meanwhile: put back as they were at the end (but for
+   * their transitions: nothing else fades them). */
+  private takeOwn(): void {
+    const { map } = this;
+    for (const id of [...ZONE, ...OWN_STREETS]) {
+      if (!map.getLayer(id)) continue;
+      const type = typeOf(id);
+      for (const prop of [`${type}-opacity`, `${type}-translate`])
+        this.restore.push([id, prop, map.getPaintProperty(id, prop as "line-opacity")]);
+      this.full.set(id, map.getPaintProperty(id, `${type}-opacity`) ?? 1);
+      for (const [prop, v] of Object.entries(still(type))) this.put(id, prop, v);
     }
   }
 
-  /** The layers, each with its opacity at rest. */
-  private layers(): [string, "fill" | "line", number][] {
-    return [
-      ...LEVELS.flatMap((lv): [string, "fill" | "line", number][] => [
-        [`${FIELD}-${lv}-line`, "line", 1],
-        [`${FIELD}-${lv}`, "fill", this.fills ? FILL_OPACITY : 0.1 + 0.04 * lv],
-      ]),
-      [POSSIBLE, "fill", POSSIBLE_OPACITY],
-      [`${POSSIBLE}-line`, "line", 1],
-    ];
+  // --- drawing -------------------------------------------------------------------------------
+
+  private put(id: string, prop: string, v: unknown): void {
+    if (!this.map.getLayer(id)) return;
+    const said = JSON.stringify(v) ?? "";
+    const key = `${id} ${prop}`;
+    if (this.last.get(key) === said) return;
+    this.last.set(key, said);
+    this.map.setPaintProperty(id, prop as "line-opacity", v as never, { validate: false });
   }
 
-  /** The levels have their ground (a pattern, or its colour); else the field's one colour. */
-  private fills = true;
+  /** What carries the field shows, where the camera is; the other does not. */
+  private paint(): void {
+    const k = this.stale ? STALE : 1;
+    const moved = this.shift[0] !== 0 || this.shift[1] !== 0;
+    const full = (id: string) => scaled(this.full.get(id) as number, k);
+    for (const id of ZONE) {
+      const type = typeOf(id);
+      this.put(id, `${type}-translate`, this.own ? this.shift : [0, 0]);
+      this.put(id, `${type}-opacity`, this.own ? full(id) : 0);
+      this.put(twin(id), `${type}-translate`, this.shift);
+      this.put(twin(id), `${type}-opacity`, this.own ? 0 : full(id));
+    }
+    // Its own streets stay on the ground: once it is moved, they are worked out again.
+    for (const id of OWN_STREETS) this.put(id, "line-opacity", this.own && !moved ? 1 : 0);
+    this.put(STREETS, "line-opacity", this.own && !moved ? 0 : k);
+    this.put(POSSIBLE, "fill-translate", this.shift);
+    this.put(POSSIBLE, "fill-opacity", POSSIBLE_OPACITY * k);
+    this.put(`${POSSIBLE}-line`, "line-translate", this.shift);
+    this.put(`${POSSIBLE}-line`, "line-opacity", k);
+  }
+
+  private streetsSoon(): void {
+    clearTimeout(this.timer);
+    const wait = this.toldAt + STREETS_MS - performance.now();
+    if (wait <= 0) this.drawStreets();
+    else this.timer = window.setTimeout(() => this.alive && this.drawStreets(), wait);
+  }
+
+  /** The streets inside the field where it is now. */
+  private drawStreets(): void {
+    clearTimeout(this.timer);
+    this.toldAt = performance.now();
+    if (this.own && !this.shift[0] && !this.shift[1]) return;
+    const level = this.own ? this.ownLevel() : this.levels.filter((f) => f.properties?.lv === 1);
+    const by: [number, number] =
+      this.at && this.ground ? [this.ground[0] - this.at[0], this.ground[1] - this.at[1]] : [0, 0];
+    this.streets.draw(piecesOf(level, by));
+  }
+
+  private twins(): string[] {
+    return [...ZONE.map(twin), POSSIBLE, `${POSSIBLE}-line`];
+  }
 
   private addLayers(): void {
-    const map = this.map;
+    const { map } = this;
     for (const id of [FIELD, POSSIBLE])
-      if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: EMPTY });
-    const p = palette();
-    const below =
-      UNDER.find((id) => map.getLayer(id)) ??
-      map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-    const style = getComputedStyle(document.documentElement);
-    const still = (type: "fill" | "line") => ({
-      [`${type}-translate-transition`]: { duration: 0, delay: 0 },
-      [`${type}-opacity-transition`]: { duration: FADE_MS, delay: 0 },
-    });
-    for (const lv of LEVELS) {
-      const dash = DASH[lv];
+      if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: EMPTY, tolerance: 0 });
+    // The twins of the map's own layers for the open camera: the same field, drawn alike.
+    const style = map.getStyle().layers;
+    for (const id of ZONE) {
+      const own = style.find((l) => l.id === id);
+      if (!own || map.getLayer(twin(id))) continue;
+      const { "source-layer": _, ...like } = own as LayerSpecification & {
+        "source-layer"?: string;
+      };
+      const type = typeOf(id);
+      const lv = LEVELS.find((v) => id.startsWith(`focus-zone-${v}`));
       map.addLayer(
         {
-          id: `${FIELD}-${lv}-line`,
-          type: "line",
+          ...like,
+          id: twin(id),
           source: FIELD,
           filter: ["==", ["get", "lv"], lv],
-          layout: { "line-join": "round", "line-cap": dash?.[0] === 0 ? "round" : "butt" },
-          paint: {
-            "line-color": p.fieldLine,
-            "line-width": 3.2,
-            ...(dash ? { "line-dasharray": ["literal", dash] } : {}),
-            ...still("line"),
-          },
+          paint: { ...like.paint, [`${type}-opacity`]: 0, ...still(type) },
         } as LayerSpecification,
-        below,
-      );
-      const pattern = `punk-field-${lv}`;
-      const ground = style.getPropertyValue(`--map-field-${lv}`).trim();
-      this.fills = map.hasImage(pattern) || Boolean(ground);
-      const paint = map.hasImage(pattern)
-        ? { "fill-pattern": pattern, "fill-opacity": FILL_OPACITY }
-        : ground
-          ? { "fill-color": ground, "fill-opacity": FILL_OPACITY }
-          : { "fill-color": p.field, "fill-opacity": 0.1 + 0.04 * lv };
-      map.addLayer(
-        {
-          id: `${FIELD}-${lv}`,
-          type: "fill",
-          source: FIELD,
-          filter: ["==", ["get", "lv"], lv],
-          paint: { ...paint, ...still("fill") },
-        } as LayerSpecification,
-        below,
+        ZONE[0],
       );
     }
+    const p = palette();
+    const below =
+      UNDER.find((id) => map.getLayer(id)) ?? style.find((l) => l.type === "symbol")?.id;
+    const fades = (type: "fill" | "line") => ({
+      ...still(type),
+      [`${type}-opacity-transition`]: { duration: FADE_MS, delay: 0 },
+    });
+    if (map.getLayer(POSSIBLE)) return;
     map.addLayer(
       {
         id: POSSIBLE,
         type: "fill",
         source: POSSIBLE,
-        paint: { "fill-color": p.field, "fill-opacity": POSSIBLE_OPACITY, ...still("fill") },
+        paint: { "fill-color": p.field, "fill-opacity": POSSIBLE_OPACITY, ...fades("fill") },
       } as LayerSpecification,
       below,
     );
@@ -326,10 +502,12 @@ export class DraftField {
           "line-color": p.fieldLine,
           "line-width": POSSIBLE_WIDTH,
           "line-dasharray": ["literal", POSSIBLE_DASH],
-          ...still("line"),
+          ...fades("line"),
         },
       } as LayerSpecification,
       below,
     );
   }
 }
+
+const twin = (id: string): string => id.replace("focus-zone", FIELD);

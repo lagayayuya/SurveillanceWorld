@@ -11,7 +11,8 @@
 //   - a tap on the moved and on the added camera opens its screen (?cam=<id>); the old
 //     review-mode pending marks draw nothing; a link to a reshaped camera, the API slowed by
 //     3 s, opens the living layer's camera (Chromium and WebKit, wide);
-//   - a camera open when its change comes: the build's streets of its old field go out;
+//   - a camera open when its change comes: the build's streets of its old field go out, those of
+//     its field now light;
 // then every change undone (the author's undo, the team's for the removal) and, past the
 // cells' freshness, panned away and back: the tiles' cameras again, nothing live.
 // Prints the pan's fetch time and the answer's size. Ports: STATES_PORTS (default 4580, 4581,
@@ -216,6 +217,9 @@ try {
 
   await change();
   await opened.page.evaluate(() => window.__live.refresh());
+  await opened.page
+    .waitForFunction(() => window.__map.getLayer("focus-streets-live"), null, { timeout: 10000 })
+    .catch(() => {});
   await opened.page.waitForTimeout(2500);
   const after = await lit(opened.page);
   done(
@@ -223,6 +227,13 @@ try {
     before > 0 && after === 0,
     `${before} then ${after}`,
   );
+  // Worked out on the page in the field it has now: its sheet still says what it films.
+  const inField = await opened.page.evaluate(
+    () =>
+      window.__map.getLayer("focus-streets-live") &&
+      window.__map.queryRenderedFeatures({ layers: ["focus-streets-live"] }).length,
+  );
+  done("the streets in its field at the new place light instead", inField > 0, String(inField));
   // Its reach tags are placed around where it is now, and off its frame: around its old place, a
   // tag went under its sticker.
   const tags = await opened.page.evaluate(

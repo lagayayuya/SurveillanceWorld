@@ -74,6 +74,7 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
   const cls =
     owner?.status === "surveyed" && typeof owner.value === "string" ? owner.value : "unknown";
   const tilt = a?.lines.tilt?.value as { cls?: string } | null | undefined;
+  const dirs = [a?.lines.direction?.value ?? []].flat();
   return {
     id: sheet.id,
     lngLat: at,
@@ -82,7 +83,7 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
       kc: a?.lines.shape.status === "surveyed" ? 2 : 0,
       o: codes[cls] ?? "unk",
       hc: a?.lines.height.status === "surveyed" ? 2 : 0,
-      d: -1,
+      d: typeof dirs[0] === "number" ? dirs[0] : -1,
       ...(tilt?.cls ? { t: tilt.cls } : {}),
     },
   };
@@ -477,10 +478,13 @@ async function send(s: Session): Promise<void> {
 
 // --- the seam -----------------------------------------------------------------------------
 
-/** The draft kept for this camera, taken up where it was left. */
+/** The draft kept for this camera, taken up where it was left. Told again when the map's camera
+ * comes after the API's: the draft reads what only the map says of it. */
 function ready(sheet: FicheSheet): void {
-  const s = kept(sheet.id, author(sheet)) && sessionFor(sheet);
-  if (s) refresh(s);
+  const s = session?.sheet === sheet || kept(sheet.id, author(sheet)) ? sessionFor(sheet) : null;
+  if (!s) return;
+  s.draft.cam = cameraOf(sheet);
+  refresh(s);
 }
 
 /** A refused send's answers, back in the draft: hers to correct, to send again or to drop. */

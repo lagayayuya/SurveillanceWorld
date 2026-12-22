@@ -131,8 +131,46 @@ function bandsAround([lon, lat]) {
   return { type: "FeatureCollection", features };
 }
 
+/** What the map draws of the open camera's field, read in the page: the map's own drawing of it
+ * (`own`) or the draft's (`draft`), each at its whole opacity or not, the levels and the streets
+ * of the one shown, the shift it is carried by, the light possible field of a new camera. */
+const FIELD_READER = `window.__field = () => {
+  const m = window.__map;
+  const on = (id, prop) => {
+    const v = m.getLayer(id) ? m.getPaintProperty(id, prop) : 0;
+    return v === 0 ? "" : JSON.stringify(v ?? 1).includes("0.45") ? "pale" : "whole";
+  };
+  const zone = (name) => [...new Set([1, 2, 3].flatMap((lv) =>
+    [on(name + "-" + lv, "fill-opacity"), on(name + "-" + lv + "-line", "line-opacity")]))].join();
+  const [own, draft] = [zone("focus-zone"), zone("go-carte-field")];
+  const levels = (source) => [...new Set(m.getSource(source)
+    ? m.querySourceFeatures(source).map((f) => f.properties.lv) : [])].sort().join("");
+  const shown = own ? "focus-zone-3" : "go-carte-field-3";
+  return {
+    own, draft,
+    levels: own ? "123" : levels("go-carte-field"),
+    streets: on("focus-streets", "line-opacity") ? "own"
+      : m.getSource("go-carte-streets") && on("go-carte-streets", "line-opacity")
+        ? String(m.querySourceFeatures("go-carte-streets").length > 0) : "",
+    shift: m.getLayer(shown) ? (m.getPaintProperty(shown, "fill-translate") ?? [0, 0]).join() : "",
+    possible: levels("go-carte-possible"),
+    reaches: on("focus-labels", "icon-opacity") || "0",
+  };
+};
+/** The same at every frame, until read. */
+window.__film = () => {
+  const frames = [];
+  let on = true;
+  const next = () => { if (!on) return; frames.push(window.__field()); requestAnimationFrame(next); };
+  next();
+  window.__cut = () => { on = false; return frames; };
+};`;
+/** One field, whole: the map's own or the draft's, its three levels, never the possible one. */
+const wholeField = (f) =>
+  [f.own, f.draft].sort().join() === ",whole" && f.levels === "123" && f.possible === "";
+
 let browser;
-async function visit(url, { camera = answer() } = {}) {
+async function visit(url, { camera = answer(), fieldIn = 0 } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
@@ -143,19 +181,21 @@ async function visit(url, { camera = answer() } = {}) {
       localStorage.setItem("lacarte.welcome", "1");
     } catch {}
   });
+  await context.addInitScript(FIELD_READER);
   const page = await context.newPage();
   const errors = [];
   const posts = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.route("**/api/**", (r) => {
+  await page.route("**/api/**", async (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) =>
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (u.pathname === "/api/camera") return json(200, camera);
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/modify/preview") {
-      // Placed where asked (free), its field around it.
+      // Placed where asked (free), its field around it, `fieldIn` ms later.
       const b = r.request().postDataJSON();
+      if (fieldIn) await new Promise((done) => setTimeout(done, fieldIn));
       return json(200, {
         position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
         pulled: false,
@@ -215,6 +255,18 @@ const tap = async (page, selector) => {
   if (device === "phone") await target.tap({ timeout: 10000 });
   else await target.click({ timeout: 10000 });
 };
+/** The open camera's field on the map: its tiles in, drawn. */
+const fieldDrawn = (page) =>
+  page.waitForFunction(
+    () =>
+      window.__map.queryRenderedFeatures({
+        layers: [1, 2, 3]
+          .flatMap((lv) => [`focus-zone-${lv}`, `focus-zone-${lv}~live`])
+          .filter((id) => window.__map.getLayer(id)),
+      }).length > 0,
+    null,
+    { timeout: 20000 },
+  );
 const settle = (page, ms = 300) => page.waitForTimeout(ms);
 const liClass = (page, info) => page.getAttribute(line(info), "class");
 const dashed = (page) => page.locator(`${hook("fiche.gauge")} path.pd`).count();
@@ -537,7 +589,7 @@ try {
     check(
       "the number of domes is brought into view, over the foot",
       asked <= fold,
-      `${asked.toFixed(0)} / ${fold.toFixed(0)}`,
+      `${asked.toFixed(2)} / ${fold.toFixed(2)}`,
     );
     await tap(page, choice("count", "3"));
     await page.keyboard.press("Escape");
@@ -578,6 +630,7 @@ try {
     // On the map: the direction, then the position, then a line in the sheet.
     const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`);
     const mapLine = (info) => `${hook("modifier.line")}[data-line='${info}']`;
+    await fieldDrawn(page);
     const ok = `${hook("modifier.line")} ${hook("modifier.map-ok")}`;
     // The pin is a 0 px box, its tip on its point: the 2 px tip is what shows.
     const pinTip = `${hook("modifier.pin")} ${hook("modifier.pin-tip")}`;
@@ -661,8 +714,16 @@ try {
     );
     await phoneOnMap("the direction on the map");
     await axe(page, "the direction on the map");
-    // The field before the change is off while the new one is chosen (its levels, its streets,
-    // its reaches in words): it lay over the one being aimed.
+    // Opened, nothing aimed yet: the field its sheet showed, its reaches in words off.
+    const opened = await page.evaluate(() => window.__field());
+    check(
+      "the direction opened: the camera keeps the field its sheet showed, its streets with it",
+      wholeField(opened) &&
+        opened.own === "whole" &&
+        opened.streets === "own" &&
+        opened.reaches === "0",
+      JSON.stringify(opened),
+    );
     const oldField = () =>
       page.evaluate(() => {
         const m = window.__map;
@@ -675,12 +736,6 @@ try {
             .map((l) => [l.id, m.getPaintProperty(l.id, props[l.type])])
         );
       });
-    const aiming = await oldField();
-    check(
-      "aiming: the open camera's old field, its streets and its reaches are off",
-      aiming.length >= 5 && aiming.every(([, v]) => v === 0),
-      JSON.stringify(aiming.filter(([, v]) => v !== 0)),
-    );
     // Escape: the sheet back, the draft untouched, the focus on the pencil, the map cleared.
     await page.keyboard.press("Escape");
     await settle(page);
@@ -699,7 +754,7 @@ try {
     const back = await oldField();
     check(
       "the line closed: its field is back",
-      back.length === aiming.length &&
+      back.length >= 5 &&
         back.some(([id]) => id.endsWith("~live")) &&
         back.every(([, v]) => v !== 0),
       JSON.stringify(back),
@@ -746,9 +801,24 @@ try {
         ((await page.textContent(hook("modifier.tag"))) ?? "").startsWith(`${deg}° · `),
       String(deg),
     );
+    // The field before the change lay over the one being aimed.
+    const aiming = await oldField();
+    const aimed = await page.evaluate(() => window.__field());
+    check(
+      "aimed: the field of that direction in its place, whole, its streets worked out; the old one off",
+      aiming.length >= 5 && aiming.every(([, v]) => v === 0) && wholeField(aimed),
+      JSON.stringify([aimed, aiming.filter(([, v]) => v !== 0)]),
+    );
+    await page.evaluate(() => window.__film());
     await tap(page, ok);
     await page.waitForSelector(mapLine("direction"), { state: "detached", timeout: 5000 });
-    await settle(page);
+    await settle(page, 900);
+    const kept = await page.evaluate(() => window.__cut());
+    check(
+      "« valider » of a direction: its field never goes out, at any frame",
+      kept.length > 5 && kept.every(wholeField),
+      `${kept.length} frames, ${JSON.stringify(kept.find((f) => !wholeField(f)) ?? "")}`,
+    );
     check(
       "« valider »: the direction kept, its line changed, counted",
       (await liClass(page, "direction")) === "chg" &&
@@ -1024,6 +1094,91 @@ try {
       !(await page.locator(pinTip).isVisible()) &&
         (await page.locator(hook("modifier.ghost")).count()) === 0 &&
         (await page.locator(hook("modifier.foot")).count()) === 0,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // A camera whose direction nobody has surveyed (most of them), each field asked answered
+    // 400 ms later: moved, validated, found again after a reload, it keeps its field whole.
+    const { context, page, errors } = await visit(`${APP}?cam=${CAM}${AT}`, { fieldIn: 400 });
+    await fieldDrawn(page);
+    const map = () => page.evaluate(() => window.__field());
+    const film = () => page.evaluate(() => window.__film());
+    const cut = async (what, more = () => true) => {
+      const frames = await page.evaluate(() => window.__cut());
+      const bad = frames.filter((f) => !wholeField(f) || !more(f));
+      check(
+        `no direction, ${what}: its field whole at every frame`,
+        frames.length > 5 && bad.length === 0,
+        `${frames.length} frames, ${bad.length} without${bad.length ? `: ${JSON.stringify(bad[0])}` : ""}`,
+      );
+      return frames;
+    };
+    const mapLine = `${hook("modifier.line")}[data-line='position']`;
+    await film();
+    await tap(page, pencil("position"));
+    await page.waitForSelector(mapLine, { timeout: 5000 });
+    await settle(page, 900);
+    await cut("the position opened", (f) => f.own === "whole" && f.streets === "own");
+    await film();
+    if (device === "phone") {
+      for (let i = 0; i < 8; i++) {
+        await page.evaluate(() => window.__map.panBy([9, -6], { duration: 0 }));
+        await settle(page, 40);
+      }
+    } else {
+      const b = await page.locator(hook("modifier.lift")).boundingBox();
+      const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) {
+        await page.mouse.move(x + 9 * i, y - 6 * i);
+        await settle(page, 40);
+      }
+      await page.mouse.up();
+    }
+    await settle(page, 1000);
+    const moved = await cut("moved");
+    check(
+      "no direction, moved: what its sheet showed is carried until the field of the place is there",
+      moved.some((f) => f.own === "whole" && f.shift !== "0,0") && moved.at(-1).draft === "whole",
+      JSON.stringify(moved.at(-1)),
+    );
+    check(
+      "no direction, moved: the streets in its field at the new place",
+      moved.at(-1).streets === "true",
+      moved.at(-1).streets,
+    );
+    await film();
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(mapLine, { state: "detached", timeout: 5000 });
+    await settle(page, 900);
+    await cut("« valider »", (f) => f.draft === "whole");
+    // Reloaded: the draft is found again, on the map as in the sheet.
+    await page.reload();
+    await page.waitForSelector(hook("modifier.pin"), { timeout: 20000 });
+    await page
+      .waitForFunction(() => window.__field().draft === "whole", null, { timeout: 8000 })
+      .catch(() => {});
+    await settle(page, 600);
+    const again = await map();
+    check(
+      "no direction, reloaded: the draft's field on the map, whole, with its streets",
+      wholeField(again) && again.draft === "whole" && again.streets === "true",
+      JSON.stringify(again),
+    );
+    await tap(page, hook("modifier.abandon"));
+    await settle(page, 600);
+    const back = await map();
+    check(
+      "« abandonner »: the map's own field, its streets and its reaches are back where it stands",
+      wholeField(back) &&
+        back.own === "whole" &&
+        back.shift === "0,0" &&
+        back.streets === "own" &&
+        back.reaches === "whole",
+      JSON.stringify(back),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();

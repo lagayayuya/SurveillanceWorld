@@ -155,7 +155,7 @@ export class Draft {
 
   /** `adding`: an add's uuid (its answers are kept, « je ne sais pas » included), or null
    * for « Modifier » on a mapped camera. */
-  readonly cam: DraftCamera;
+  cam: DraftCamera;
   readonly q: Questions;
   readonly adding: string | null;
   constructor(cam: DraftCamera, q: Questions, adding: string | null = null) {

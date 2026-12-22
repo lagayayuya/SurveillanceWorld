@@ -45,8 +45,13 @@ about the camera it creates naming it by its id.
   clicks; on a phone it floats at the middle of the free part and the map slides under it (a pinch
   zooms around it), a tap brings the point tapped there; the arrows step it (8 px, 40 with Shift),
   « Entrée » validates. The point on the ground is the point drawn, the one the field starts from
-  and the one sent. Its field goes with it, paled while it moves, and is computed again as it goes
-  and once it rests; the old sticker, field, streets and reaches are off (`participate/slide.ts`).
+  and the one sent. Its field goes with it, whole: the very one its sheet showed (three levels,
+  streets), its direction known or not, carried from the point on the ground, then the one computed
+  for the place as it goes and once it rests, its streets worked out on the page
+  (`go/filmedstreets.ts`); paled only where no answer comes (offline). One drawing from the line to
+  the draft at rest (`takeField`): it never goes out. The old sticker and the reaches in words are
+  off (`participate/slide.ts`). A new camera has no field before something is known of it, then,
+  its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
   (`move_max_m`) or out of the region. Once a line is answered, the draft stands on the map until it
   is sent or dropped (`standing.ts`): the camera at its place, in its shape, with its field, the
@@ -400,7 +405,7 @@ a time of day, nor an author who does not sign.
 | « modifier », tilt: four tiles in degrees | « je ne sais pas » and the API's three classes in words | data: the API knows three classes (`rules/`), not degrees |
 | « modifier », who films: two tiles (public / private) | « je ne sais pas » and three classes | the rules have one class more; a rules value the board does not draw stays offered |
 | « modifier »: the operators' names list, « proposer » and the « nombre de boules » legend are not on the boards | kept, in the open line's vocabulary | existing functions kept |
-| « modifier », the position: a pale dotted disc around the point on the ground, the camera's wide field left at its old place | the field computed for the new place, from the point on the ground; the disc only while there is none (not computed yet, offline, a wall) | the board draws the disc for a field it could not compute; left at its old place the field said the camera had not moved |
+| « modifier », the position: a pale dotted disc around the point on the ground, the camera's wide field left at its old place | the field its sheet showed goes with it, whole, then the one computed for the place; the disc only while there is none (a new camera, a wall) | the board draws the disc for a field it could not compute; left at its old place the field said the camera had not moved (DECISIONS 2026-12-22) |
 | « modifier », the position: « 12 m » on the dashed line | on the line when it is long enough, else beside the point on the ground, away from the grey shape | under 9 m or so on the screen it covered the camera's point or its grey shape |
 | « modifier », the phone's position: the camera drawn off the map's centre | at the middle of the free part, the map sliding under it | a finger would hide the point it moves; the board says no gesture |
 | « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |

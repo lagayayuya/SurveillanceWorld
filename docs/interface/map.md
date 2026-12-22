@@ -158,9 +158,10 @@ before the next build of the tiles, and an undo takes it off again.
   becomes visible again. No polling: another person's change shows at the next pan past those
   30 s. A failure is silent: the tiles' map stays, the next move asks again.
 - What stays the build's until the next build: the streets' « filmed » colouring (a moved or
-  reshaped camera's old streets stay coloured, a removed one's too, an added one's are not; in
-  focus a live camera highlights no street, from the moment its change reaches the map), the communes' and départements' counts and
-  colours, the list of cameras. A deviation of the data, not of the look.
+  reshaped camera's old streets stay coloured, a removed one's too, an added one's are not), the communes'
+  and départements' counts and colours, the list of cameras. In focus a live camera's own streets
+  are worked out on the page, in the field it has now (`go/filmedstreets.ts`), from the moment its
+  change reaches the map. A deviation of the data, not of the look.
 - Bench: `web/bench/smoke-live.mjs` (the gate's step « live »), on the API run live.
 
 ### 1.8 The search (C-Recherche, lot C)
@@ -219,5 +220,5 @@ starts under the bar. Benches `smoke-territoires.mjs`; tests `tests/go-recherche
 | The communes' five greens as first drawn (light classes 4 and 5: #2f9d55, #22a052) and the vignette at 55 % in both modes | the ramp of 2026-12-22 (tokens.css `--map-ramp-1`…`-5`): two neighbouring classes 9 apart at least (OKLab × 100); the vignette at 7 % in light, 15 % in dark | classes 4 and 5 were one green (1.2 apart), and the vignette darkened a commune at the edge by a class or more, in both modes (`theme-go.test.ts` holds that a class reads as itself in the corner) |
 | The country: France's départements alone on the page's ground | the basemap around them: neighbours, the sea, cities' names | real data: the basemap covers Europe; the map has no mask outside France |
 | The open camera's streets « dans son champ » bright green, the others' pale green, both 9 px | the same colours, as wide as their road (streetwidth.ts) | the streets' width since rules 3.1 (DECISIONS 2026-10-16) |
-| A camera's filmed streets follow its field | a camera added, moved, reshaped or removed since the build (the living layer, 1.7): its streets as the build coloured them until the next build; in focus it highlights none | data: the streets' colouring is computed by the build; the living layer carries a camera's field, not its streets. A deviation of the data, not of the look |
+| A camera's filmed streets follow its field | a camera added, moved, reshaped or removed since the build (the living layer, 1.7): its streets as the build coloured them until the next build; in focus, its own are those of its field now | data: the streets' colouring is computed by the build; the open camera's alone are worked out on the page. A deviation of the data, not of the look |
 | Surveillance Go: the three reach levels labelled when a camera is selected (G-Fiche shows all three) | the same; the old map kept one label, chosen on a ticket | the ticket no longer exists; the board shows all three |

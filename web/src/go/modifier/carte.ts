@@ -33,7 +33,7 @@ import { dimAround, flatten, paddingFollower, slideMode } from "../../participat
 import { type Mounted, mount, View } from "../dc.ts";
 import { numericId } from "../live.ts";
 import type { Draft } from "./draft.ts";
-import { DraftField, type Problem } from "./field.ts";
+import { type Problem, SAME_M, takeField } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
 import { keepInView } from "./ligne.ts";
 import "./carte.css";
@@ -68,8 +68,6 @@ const overIt = (): number => (isLandscapePhone() ? 70 : LIFT.over);
 const LIVE_MS = 350;
 /** The sheet says where it is at most this often meanwhile. */
 const TELL_MS = 120;
-/** A position less than this from the served one is no move. */
-const SAME_M = 0.1;
 
 export type MapLine = "direction" | "position";
 
@@ -144,6 +142,8 @@ class BlockView extends View<{ mode: MapMode }, object> {
 type Aim = {
   /** The point aimed (null: none yet, the target at the map's centre). */
   at: [number, number] | null;
+  /** Along the direction it has already, where the target stands at first: its field is known. */
+  known: [number, number] | null;
   /** A mouse's target following the pointer, not posed yet. */
   following: boolean;
   /** A phone: the target fixed at the free centre, the map sliding. */
@@ -160,7 +160,7 @@ export class MapMode {
   private mark: HTMLElement | null = null;
   private ray = svgEl("line", { class: "aim" });
   private aim: Aim | null = null;
-  private field: DraftField;
+  private field: ReturnType<typeof takeField>["field"];
   private problem: Problem | null = null;
   private timer = 0;
   private alive = true;
@@ -185,13 +185,13 @@ export class MapMode {
     const { adding, cam } = host.draft;
     this.undo.push(dimAround(map, adding ? null : numericId(cam.id)));
     this.undo.push(flatten(map));
-    this.field = new DraftField(
-      map,
-      () => host.draft,
-      () => host.est(),
-      (problem) => this.why(problem),
-    );
-    this.undo.push(() => this.field.remove());
+    const taken = takeField(map, {
+      draft: () => host.draft,
+      est: () => host.est(),
+      why: (problem) => this.why(problem),
+    });
+    this.field = taken.field;
+    this.undo.push(taken.release);
     this.over = el("div", "go go-carte-over");
     overMap(map, this.over);
     // The padding follows the sheet (a phone's moves to half, a status line appears).
@@ -324,6 +324,7 @@ export class MapMode {
       return;
     }
     this.placeMark();
+    this.field.follow(this.origin());
     const a = this.aim;
     if (!a) return;
     if (a.centred) this.aimAt(this.centre());
@@ -571,6 +572,10 @@ export class MapMode {
       );
     }
     this.placeMoved();
+    // The tiles of its field may come after it is taken up.
+    const bare = () => lift.bare(this.field.empty);
+    map.on("idle", bare);
+    this.undo.push(() => map.off("idle", bare));
     lift.rise();
     lift.focus();
   }
@@ -711,7 +716,7 @@ export class MapMode {
     this.over.append(svg, this.mark, target, tag);
     this.target = target;
     this.tag = tag;
-    this.aim = { at: null, following: !centred, centred };
+    this.aim = { at: null, known: null, following: !centred, centred };
     this.undo.push(centred ? this.centredInput(target) : this.pointerInput(target));
     if (centred) this.undo.push(slideMode(map));
     // A direction already said (the draft's, or the camera's): the target along it; a phone
@@ -722,6 +727,7 @@ export class MapMode {
     const ahead = deg >= 0 ? along(this.origin(), deg, TARGET_M) : null;
     const zoom = Math.max(map.getZoom(), MAP_ZOOM);
     map.jumpTo({ center: centred ? (ahead ?? this.origin()) : this.origin(), zoom });
+    this.aim.known = ahead;
     if (centred) this.aim.at = this.centre();
     else if (ahead) {
       this.aim.at = ahead;
@@ -842,8 +848,10 @@ export class MapMode {
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => {
       const deg = this.aimBearing();
-      if (deg !== null) void this.field.ask(undefined, deg);
-      else this.field.none(); // no target yet, or too close
+      const { at, known } = this.aim ?? {};
+      const own = at && known && metresBetween(at, known) < SAME_M;
+      if (deg !== null && !own) void this.field.ask(undefined, deg);
+      else this.field.none(); // no target yet, too close, or where it looks already
     }, DEBOUNCE_MS);
   }
 

@@ -8,7 +8,7 @@ import { overMap, placeOnMap } from "../../participate/overlay.ts";
 import { dimAround } from "../../participate/slide.ts";
 import { numericId } from "../live.ts";
 import type { Changes, Draft } from "./draft.ts";
-import { DraftField } from "./field.ts";
+import { takeField } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, Trail } from "./lifted.ts";
 
 /** A choice made right after another asks for one field. */
@@ -31,7 +31,8 @@ export const stands = (d: Draft): boolean =>
 export class Standing {
   private over = el("div", "go go-carte-over");
   private undim: () => void;
-  private field: DraftField;
+  private field: ReturnType<typeof takeField>["field"];
+  private release: () => void;
   private spot: HTMLElement | null = null;
   private mark: HTMLElement | null = null;
   private trail: Trail | null = null;
@@ -48,7 +49,9 @@ export class Standing {
     up = false,
   ) {
     this.undim = dimAround(map, draft.adding ? null : numericId(draft.cam.id));
-    this.field = new DraftField(map, () => this.draft, est);
+    const taken = takeField(map, { draft: () => this.draft, est });
+    this.field = taken.field;
+    this.release = taken.release;
     overMap(map, this.over);
     map.on("move", this.place);
     this.show(draft, up);
@@ -102,7 +105,7 @@ export class Standing {
   remove(): void {
     clearTimeout(this.timer);
     this.map.off("move", this.place);
-    this.field.remove();
+    this.release();
     this.over.remove();
     this.undim();
   }
@@ -112,5 +115,6 @@ export class Standing {
     if (this.spot) placeOnMap(this.map, this.spot, at);
     this.lift?.draw(at);
     this.trail?.draw(at);
+    this.field.follow(at);
   };
 }

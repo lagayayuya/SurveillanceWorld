@@ -1178,10 +1178,13 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     alive = false;
   });
   // Both known, the queue and the editor there, a draft kept for this camera is taken up again.
-  let readied = false;
+  // The API's camera first when it comes first, the map's once it is there.
+  let readied: "" | "api" | "map" = "";
   const ready = () => {
-    if (readied || !lineEditor || !heard || !view.state.at || !view.state.answer) return;
-    readied = true;
+    if (!lineEditor || !heard || !view.state.at || !view.state.answer) return;
+    const by = view.state.props ? "map" : "api";
+    if (readied === by || readied === "map") return;
+    readied = by;
     lineEditor.ready(sheet);
   };
   wake = ready;
