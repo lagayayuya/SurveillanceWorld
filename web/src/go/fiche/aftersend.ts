@@ -7,7 +7,7 @@
 import { t } from "../../i18n.ts";
 import { isPhone } from "../../layout.ts";
 import { onTakenBack } from "../../participate/api.ts";
-import { overMap, placeOnMap } from "../../participate/overlay.ts";
+import { floating, overMap, placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx } from "../views.ts";
 import { boxAt } from "./sentbox.ts";
@@ -29,6 +29,9 @@ export type Sent = {
   /** Its contributions: taken back, nothing of it is said any more (hideSent). */
   uuids?: string[];
 };
+
+/** A phone: this close to the screen's sides, its box has the board's width beside « 3D » (px). */
+const EDGE = 8;
 
 /** POST /api/contributions `game` (pipeline/lacarte/api/game.py sent_answer). */
 export type Game = {
@@ -113,25 +116,16 @@ export function showSent(ctx: Pick<Ctx, "map" | "freePadding">, s: Sent): void {
   const place = () => placeOnMap(map, root, s.at);
   const side = () => {
     const pad = ctx.freePadding();
-    const origin = map.getContainer().getBoundingClientRect();
+    const c = map.getContainer();
+    const near = (edge: number) => (isPhone() ? Math.min(edge, EDGE) : edge);
     const room = {
-      left: pad.left,
+      left: near(pad.left),
       top: pad.top,
-      right: origin.width - pad.right,
-      bottom: origin.height - pad.bottom,
+      right: c.clientWidth - near(pad.right),
+      bottom: c.clientHeight - pad.bottom,
     };
-    // What floats over the map: the controls, the legend's box, « + ajouter ».
-    const over = [...document.querySelectorAll<HTMLElement>("[data-go-obstacle], #fabs > *")]
-      .map((e) => e.getBoundingClientRect())
-      .filter((r) => r.width && r.height)
-      .map((r) => ({
-        left: r.left - origin.left,
-        right: r.right - origin.left,
-        top: r.top - origin.top,
-        bottom: r.bottom - origin.top,
-      }));
     const size: [number, number] = [box.offsetWidth, box.offsetHeight];
-    const at = boxAt(map.project(s.at), size, room, over, isPhone());
+    const at = boxAt(map.project(s.at), size, room, floating(map), isPhone());
     box.style.left = `${at.left}px`;
     box.style.top = `${at.top}px`;
   };

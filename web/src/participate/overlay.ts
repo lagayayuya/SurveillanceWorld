@@ -8,6 +8,7 @@
 // at, its field drawn below its pin). In the container, the page's zoom moves the canvas and
 // them together. Their CSS places them `position: absolute` at the container's top left.
 import type { Map as MlMap } from "maplibre-gl";
+import type { Box } from "../reachlabels.ts";
 
 /** `els` drawn over `map` (appended to its container, above the canvas). */
 export function overMap(map: MlMap, ...els: HTMLElement[]): void {
@@ -25,6 +26,21 @@ export function placeOnMap(
   const p = map.project(at);
   el.style.transform = `translate(${p.x}px, ${p.y}px)${then ? ` ${then}` : ""}`;
   return { x: p.x, y: p.y };
+}
+
+/** What floats over `map` where it shows — the bar, the controls, the legend, « + ajouter » — in
+ * its container's pixels (rects against the container's: any offset of the page is in both). */
+export function floating(map: MlMap): Box[] {
+  const origin = map.getContainer().getBoundingClientRect();
+  return [...document.querySelectorAll<HTMLElement>("[data-go-obstacle], #fabs > *")]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({
+      left: r.left - origin.left,
+      right: r.right - origin.left,
+      top: r.top - origin.top,
+      bottom: r.bottom - origin.top,
+    }));
 }
 
 /** The map container's width (CSS px): what an overlay keeps inside. */

@@ -765,11 +765,12 @@
     min-height: 44px;
   }
   /* The box under the camera on a phone (G-Ajoutee-tel); where it goes when the sheet leaves it
-     no room there: aftersend.ts boxAt. */
+     no room there: sentbox.ts boxAt. */
   .go-sent .lg7 {
     left: -160px;
     top: 44px;
-    width: 320px;
+    /* The room beside « 3D » (aftersend.ts EDGE): the board's 320 px on its 390 px phone. */
+    width: min(320px, 100vw - 70px);
   }
 }
 
