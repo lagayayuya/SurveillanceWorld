@@ -169,6 +169,14 @@ window.__film = () => {
 const wholeField = (f) =>
   [f.own, f.draft].sort().join() === ",whole" && f.levels === "123" && f.possible === "";
 
+/** The camera where the move sent has put it, as the API says it once published. */
+function movedTo(posts, camera) {
+  const m = posts.find((p) => p.body?.kind === "move")?.body;
+  if (!m) return camera;
+  const position = { value: [m.lon, m.lat], status: "surveyed", changed: true };
+  return { ...camera, moved: true, lines: { ...camera.lines, position } };
+}
+
 let browser;
 async function visit(url, { camera = answer(), fieldIn = 0, api = {} } = {}) {
   const context = await browser.newContext({
@@ -190,7 +198,8 @@ async function visit(url, { camera = answer(), fieldIn = 0, api = {} } = {}) {
     const u = new URL(r.request().url());
     const json = (status, body) =>
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    if (u.pathname === "/api/camera") return json(200, api.camera?.(posts) ?? camera);
+    if (u.pathname === "/api/camera")
+      return json(200, api.camera?.(posts) ?? movedTo(posts, camera));
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/modify/preview") {
       // Placed where asked (free), its field around it, `fieldIn` ms later.
@@ -1129,6 +1138,33 @@ try {
         (await page.locator(hook("modifier.ghost")).count()) === 0 &&
         (await page.locator(hook("modifier.foot")).count()) === 0,
     );
+    // The points are played where it was put, not where it stood: one camera is seen, not two.
+    const put = sent.find((b) => b.kind === "move");
+    const played = await page
+      .waitForSelector(hook("fiche.sent-sticker"), { timeout: 10000 })
+      .then(() =>
+        page.evaluate(
+          ([lon, lat]) => {
+            const r = document
+              .querySelector("[data-go='fiche.sent-sticker']")
+              .getBoundingClientRect();
+            const p = window.__map.project([lon, lat]);
+            return {
+              off: Math.round(Math.hypot(r.left + r.width / 2 - p.x, r.top + r.height / 2 - p.y)),
+              others: document.querySelectorAll(
+                "[data-go='modifier.pin'], [data-go='modifier.map-camera']",
+              ).length,
+            };
+          },
+          [put.lon, put.lat],
+        ),
+      )
+      .catch(() => null);
+    check(
+      "the points played on the camera at its new place, the only one drawn",
+      played !== null && played.off <= 4 && played.others === 0,
+      JSON.stringify(played),
+    );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
@@ -1357,13 +1393,6 @@ try {
     // A move that does not leave: the map says what the sheet says, for as long as it waits.
     const api = {
       fails: "down",
-      camera: (posts) => {
-        const m = posts.find((p) => p.body.kind === "move")?.body;
-        if (!m) return null;
-        const a = answer({ moved: true });
-        a.lines.position = { value: [m.lon, m.lat], status: "surveyed", changed: true };
-        return a;
-      },
     };
     const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
     await fieldDrawn(page);
