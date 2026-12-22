@@ -671,6 +671,7 @@ try {
     const d = await page.evaluate(() => ({
       text: document.querySelector("[data-go='shell.panel'] [data-go='missing.text']")?.textContent,
       panel: Boolean(document.querySelector("[data-go='shell.panel'] [data-go='area.name']")),
+      legend: document.querySelector("[data-go='shell.legend']")?.innerText.replace(/\s+/g, " "),
     }));
     const unknown = path === "?insee=92999";
     if (path.includes("=97")) {
@@ -689,6 +690,12 @@ try {
       unknown ? d.text === "Ce lieu n’est pas sur la carte." && !d.panel : !d.text && d.panel,
       JSON.stringify(d),
     );
+    if (unknown)
+      check(
+        "an unknown commune: the map's own legend, its code nowhere in it",
+        Boolean(d.legend) && !d.legend.includes("92999"),
+        d.legend,
+      );
     check("introuvable: no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }
