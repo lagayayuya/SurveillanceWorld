@@ -11,6 +11,7 @@ import { checkName, normalised } from "../game/names.ts";
 import { RULES } from "../game/rules.ts";
 import { stickerSvg } from "../stickers.ts";
 import template from "./noms.html?raw";
+import { whyName } from "./refus.ts";
 import "./noms.css";
 
 /** A camera's kind as a sticker's (« inconnue » for what the stickers do not draw). */
@@ -56,7 +57,7 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
     };
   }
 
-  /** The written name's check: the rules' words for what is wrong. */
+  /** The written name's check: the rule it does not follow is said as it is typed. */
   checked() {
     return checkName(this.state.text);
   }
@@ -92,7 +93,16 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       prior: rename ? (o.prior ?? "") : "",
       text: s.text,
       count: t("go.ajouter.name.count", { n: len, max: RULES.names.max_signs }),
-      invalid: s.text !== "" && !check.ok,
+      // Too short while it is being typed is no fault yet.
+      invalid: s.text !== "" && !check.ok && check.reason !== "too_short",
+      why:
+        normalised(s.text) === ""
+          ? ""
+          : check.reason
+            ? whyName(check.reason)
+            : check.maybePerson
+              ? t("go.ajouter.name.why.person")
+              : "",
       off: !check.ok || s.busy,
       busy: s.busy,
       said: s.said,

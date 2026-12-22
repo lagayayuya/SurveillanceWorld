@@ -8,19 +8,16 @@ import { ApiError, isNetworkError } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
 import { today } from "../../participate/queue.ts";
 import { type FicheSheet, setNameEditor } from "../fiche/fiche.ts";
-import { RULES } from "../game/rules.ts";
 import { kindOf, type NameChoice, openNames } from "./noms.ts";
+import { whyNameCode } from "./refus.ts";
 
-/** The words for what the API answered: the rules' sentence for a name it checks and refuses,
+/** The words for what the API answered: the rule a name it refuses does not follow,
  * the rights' refusals, a name held for a look, the network. */
 export function verdict(e: unknown): string {
   if (isNetworkError(e)) return t("go.ajouter.name.verdict.offline");
   if (e instanceof ApiError) {
-    if (e.code.startsWith("name_"))
-      return t("go.ajouter.name.rule", {
-        min: RULES.names.min_signs,
-        max: RULES.names.max_signs,
-      });
+    const why = whyNameCode(e.code);
+    if (why) return why;
     if (e.code === "rename_needs_change" || e.code === "tier_rename")
       return t("go.ajouter.name.verdict.rights");
   }
@@ -40,7 +37,7 @@ function rename(sheet: FicheSheet): void {
   openNames({
     mode: "rename",
     kind: kindOf(sheet.kind()),
-    where: sheet.street() ?? t("go.fiche.unread"),
+    where: sheet.street() ?? t("go.fiche.no_street"),
     prior: sheet.name(),
     submit: async (choice: NameChoice) => {
       if (!("text" in choice)) return null;

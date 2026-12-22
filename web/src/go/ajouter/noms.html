@@ -8,7 +8,8 @@
 <sc-if value="{{onWrite}}"><section class="mdlg nm" role="dialog" aria-modal="true" aria-label="{{t.writeLabel}}" data-go="noms.dialog" data-view="write">
 <div class="mh"><sc-if value="{{t.title}}"><h2>{{t.title}}</h2></sc-if><button class="x" type="button" aria-label="{{t.close}}" onclick="{{close}}" data-go="noms.close">✕</button></div>
 <sc-if value="{{prior}}"><p class="nmo" data-go="noms.prior">{{prior}}</p></sc-if>
-<div class="mf"><div><label class="ldsr" for="go-noms-in">{{t.label}}</label><div class="fq"><span class="pr" aria-hidden="true">&gt;</span><input id="go-noms-in" type="text" value="{{text}}" autocomplete="off" spellcheck="false" aria-describedby="go-noms-rule" aria-invalid="{{invalid}}" oninput="{{input}}" onkeydown="{{enter}}" data-go="noms.input"><span class="cn" aria-hidden="true" data-go="noms.count">{{count}}</span></div></div></div>
+<div class="mf"><div><label class="ldsr" for="go-noms-in">{{t.label}}</label><div class="fq"><span class="pr" aria-hidden="true">&gt;</span><input id="go-noms-in" type="text" value="{{text}}" autocomplete="off" spellcheck="false" aria-describedby="go-noms-rule go-noms-why" aria-invalid="{{invalid}}" oninput="{{input}}" onkeydown="{{enter}}" data-go="noms.input"><span class="cn" aria-hidden="true" data-go="noms.count">{{count}}</span></div></div></div>
+<p class="mwhy" id="go-noms-why" role="status" data-go="noms.why">{{why}}</p>
 <p class="mrule" id="go-noms-rule" data-go="noms.rule">{{t.rule}}</p>
 <sc-if value="{{said}}"><p class="mrule bad" role="status" data-go="noms.said">{{said}}</p></sc-if>
 <div class="mact"><a class="bk pri" href="#" onclick="{{submit}}" aria-disabled="{{off}}" data-go="noms.submit">{{t.submit}}</a></div>

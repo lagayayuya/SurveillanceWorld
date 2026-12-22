@@ -111,6 +111,17 @@
   line-height: 1.5;
   color: var(--text-2);
 }
+/* The rule in the way, under the field: its line kept, nothing moves when it comes and goes. */
+:where(.go) .go-noms .mwhy {
+  min-height: 18px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+:where(.go) .go-noms .mwhy + .mrule {
+  margin-top: 2px;
+}
 :where(.go) .go-noms .mrule.bad {
   color: var(--text);
 }

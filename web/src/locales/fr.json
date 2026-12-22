@@ -6396,7 +6396,7 @@
   "go.ajouter.name.verdict.rights": "Renommer n’est pas permis pour l’instant sur cette caméra.",
   "go.ajouter.name.verdict.offline": "Hors ligne : le nom n’est pas parti.",
   "go.ajouter.name.verdict.error": "Le nom n’est pas parti : réessayez dans un instant.",
-  "go.ajouter.send.refused": "L’ajout n’est pas passé : vérifiez le nom, puis renvoyez.",
+  "go.ajouter.send.refused": "Le site n’a pas accepté l’ajout. Rien n’est perdu : réessayez dans un moment.",
   "go.modifier.map.ghost": "Où elle est aujourd’hui",
   "go.modifier.map.lifted": "La caméra soulevée, à sa place.",
   "go.modifier.map.lifted_at": "La caméra soulevée, à {m} m de sa place.",
@@ -6561,5 +6561,14 @@
   "go.commune.legend.none_public": "aucune caméra publique relevée",
   "go.filtres.note.ahead": "D’ici, la carte montrera un point par caméra choisie.",
   "go.modifier.foot.later": "points calculés à l’envoi",
-  "go.ajouter.rarity_later": "rareté calculée à l’envoi"
+  "go.ajouter.rarity_later": "rareté calculée à l’envoi",
+  "go.fiche.sent.label_none": "{name} : {lines}.",
+  "go.ajouter.name.why.too_short": "{min} signes au moins",
+  "go.ajouter.name.why.too_long": "{max} signes au plus",
+  "go.ajouter.name.why.link": "pas de lien ni d’adresse de site",
+  "go.ajouter.name.why.number": "pas de chiffre",
+  "go.ajouter.name.why.characters": "des lettres seulement (espace, apostrophe et trait d’union permis)",
+  "go.ajouter.name.why.person": "ressemble au nom d’une personne : l’équipe le regardera avant qu’il s’affiche",
+  "go.ajouter.send.refused_name": "Ce nom ne passe pas : {why}.",
+  "go.ajouter.send.refused_outside": "Cet endroit est hors de la zone couverte."
 }
