@@ -50,8 +50,9 @@ mostly never asked for; at rest, the archives' directories of the next two level
   choices); with two groups, an operator or « mes caméras » none is drawn. The panel says which
   (« Chaque point est une caméra choisie. Zoomez pour voir les rues qu'elles filment. »), and the
   legend box, over an open area too, explains what is drawn.
-- The numbers count cameras one by one, in the part of the map the panel leaves free (a phone:
-  the whole map, as the closed sheet shows it), none a sum of communes. From z15 from the tiles
+- The numbers count cameras one by one, in the part of the map the bar, the credit and the panel
+  leave free (a phone: without its sheet, as « voir les N caméras » shows it), none a sum of
+  communes. From z15 from the tiles
   and the living layer; below, from two files read when the panel opens or a filter is on
   (`cameratable.ts`): `tiles/cameras.json` (who films, shape, flags, operator) and
   `/data/jeu/places/positions.json` (where each stands, 1/20,000 of a degree; `lacarte_jeu.positions`),

@@ -686,10 +686,14 @@ export class FilterPanel {
     return this.meta[kind]?.[this.mode.publicOnly ? "hi_pub" : "hi"]?.breaks ?? [];
   }
 
-  /** The part of the map the open panel leaves free (its right edge, on a wide screen: a phone's
-   * sheet closes to show the whole map), a convex outline in cameratable.ts's unit square. */
+  /** The part of the map the bar, the credit and the open panel leave free (a phone's sheet closes
+   * to show it whole), a convex outline in cameratable.ts's unit square. */
   private outline(): [number, number][] {
     const box = this.map.getContainer().getBoundingClientRect();
+    const height = (sel: string) =>
+      document.querySelector<HTMLElement>(`.go-shell ${sel}`)?.offsetHeight ?? 0;
+    const top = height(".osd3");
+    const foot = box.height - height(".attr");
     const panel = document.querySelector(".go-panel")?.getBoundingClientRect();
     const beside = panel && panel.width > 0 && panel.left > box.left + 1 ? panel.left : box.right;
     const w = Math.min(box.right, beside) - box.left;
@@ -697,7 +701,7 @@ export class FilterPanel {
       const p = this.map.unproject([x, y]);
       return mercator(p.lng, p.lat);
     };
-    return [at(0, 0), at(w, 0), at(w, box.height), at(0, box.height)];
+    return [at(0, top), at(w, top), at(w, foot), at(0, foot)];
   }
 
   /** The cameras in view: the chips count those having the property whatever the filters, the

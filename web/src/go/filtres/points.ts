@@ -4,12 +4,15 @@
 import type { GeoJSONSource, LayerSpecification, Map as MlMap } from "maplibre-gl";
 import { DETAIL_MIN } from "../../layers.ts";
 import { palette } from "../../theme.ts";
+import { dotRadius, HANDFUL } from "./model.ts";
 
 export const KEPT = "kept-cameras";
 
-/** Under the places' names, above the areas and the streets. */
-function firstLabel(map: MlMap): string | undefined {
+/** Above the areas and the streets, and under the places' names unless they are a handful (a name
+ * would hide one); always under the camera in focus. */
+function above(map: MlMap, count: number): string | undefined {
   const order = map.getLayersOrder();
+  if (count <= HANDFUL && order.includes("focus-marker-edge")) return "focus-marker-edge";
   return order
     .slice(order.indexOf("portions") + 1)
     .find((id) => map.getLayer(id)?.type === "symbol");
@@ -22,8 +25,6 @@ function layer(): LayerSpecification {
     source: KEPT,
     maxzoom: DETAIL_MIN,
     paint: {
-      // Small enough, from the streets' zoom, to leave the streets each one films in sight.
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 1.4, 8, 2.2, 11, 2.8, 13, 3, 15, 5],
       "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1, 15, 1.5],
     },
   };
@@ -42,9 +43,11 @@ export function drawKept(map: MlMap, at: [number, number][] | null, from = 0): v
   if (has) has.setData(data);
   else {
     map.addSource(KEPT, { type: "geojson", data, maxzoom: DETAIL_MIN - 1, buffer: 32 });
-    map.addLayer(layer(), firstLabel(map));
+    map.addLayer(layer());
   }
+  map.moveLayer(KEPT, above(map, at?.length ?? 0));
   map.setLayerZoomRange(KEPT, from, DETAIL_MIN);
+  map.setPaintProperty(KEPT, "circle-radius", dotRadius(at?.length ?? 0));
   paintKept(map);
 }
 

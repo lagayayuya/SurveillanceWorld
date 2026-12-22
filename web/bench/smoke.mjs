@@ -1382,13 +1382,16 @@ try {
           const m = window.__map;
           const off = new Set([...at.skip, ...at.gone]);
           const right = document.querySelector(".go-panel").getBoundingClientRect().left;
+          const bar = document.querySelector("[data-go='shell.bar']").offsetHeight;
+          const credit = document.querySelector("[data-go='shell.attribution']").offsetHeight;
+          const bottom = m.getContainer().clientHeight - credit;
           let [x, y, total, kept] = [0, 0, 0, 0];
           for (let n = 0; n < t.o.length; n++) {
             x += at.x[n];
             y += at.y[n];
             if (off.has(n)) continue;
             const p = m.project([x / at.scale, y / at.scale]);
-            if (p.x < 0 || p.x > right || p.y < 0 || p.y > m.getContainer().clientHeight) continue;
+            if (p.x < 0 || p.x > right || p.y < bar || p.y > bottom) continue;
             total++;
             const flag = (name) => Math.floor(t.fl[n] / 2 ** meta.flag_bits[name]) % 2 === 1;
             if (spec.ops && !spec.ops.includes(t.ops[t.o[n]])) continue;
@@ -1588,7 +1591,8 @@ try {
       }
       check(
         `${est || "standard"}: filters draw the streets they keep at z12-16, none they exclude`,
-        bad.length === 0 && tested >= (est ? 8 : 60),
+        // The two choices of the last spec draw no merged portion: 5 zooms, then the 2 from z15.
+        bad.length === 0 && tested >= (est ? 7 : 60),
         JSON.stringify({ tested, bad: bad.slice(0, 6) }),
       );
       // Across z15 while zooming (the merged portions end at z14, lot P): some kept street

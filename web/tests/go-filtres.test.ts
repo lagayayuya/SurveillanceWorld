@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FilterView } from "../src/filters.ts";
 import {
+  dotRadius,
   hiddenCount,
   kindTiles,
   mapNote,
@@ -140,4 +141,13 @@ test("what is left to survey, the pressed count, the hidden ones, the operator's
   assert.equal(pressedCount(view()), 0);
   assert.equal(hiddenCount(view()), 6);
   assert.equal(operatorExamples(view()), "Ville A, Société B");
+});
+
+test("a handful of cameras is drawn larger over a city, no larger among the streets", () => {
+  const at = (count: number, zoom: number) => {
+    const e = dotRadius(count) as unknown as number[];
+    return e[e.indexOf(zoom, 3) + 1];
+  };
+  assert.ok(at(72, 11) > at(3000, 11) && at(3000, 11) > at(27_000, 11));
+  assert.equal(at(72, 13), at(27_000, 13));
 });

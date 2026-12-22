@@ -109,3 +109,14 @@ export function mapNote(v: FilterView, areasDrawn: boolean): string | null {
 /** The operator field's examples: the build's first two names (named ones first, then by
  * frequency: pipeline camerafilters.py). */
 export const operatorExamples = (v: FilterView): string => v.operators.slice(0, 2).join(", ");
+
+type DotRadius = ["interpolate", ["linear"], ["zoom"], ...number[]];
+/** So few that each is looked for: drawn larger, above the places' names. */
+export const HANDFUL = 1000;
+
+/** Small enough, from the streets' zoom, to leave the streets each one films in sight; above it a
+ * handful (an operator's, the LAPI) is drawn larger, not to be looked for over a whole city. */
+export function dotRadius(count: number): DotRadius {
+  const k = count <= HANDFUL ? 1.8 : count <= 5000 ? 1.4 : 1;
+  return ["interpolate", ["linear"], ["zoom"], 4, 1.4 * k, 8, 2.2 * k, 11, 2.8 * k, 13, 3, 15, 5];
+}

@@ -115,6 +115,15 @@
   color: var(--text-2);
 }
 /* A chip pressed: the board draws pressed shape tiles only; the chips take the same fill. */
+/* Nothing in view: out of reach, told as the shapes' (.z). */
+:where(.go) .go-filtres .o3ch button[aria-disabled="true"] {
+  border-color: var(--frame);
+  color: var(--frame);
+  cursor: default;
+}
+:where(.go) .go-filtres .o3ch button[aria-disabled="true"] i {
+  color: inherit;
+}
 :where(.go) .go-filtres .o3ch button.on {
   background: var(--action);
   color: var(--on-action);
