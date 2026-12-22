@@ -89,10 +89,16 @@ async function signInView(ended = false): Promise<void> {
   brand.setAttribute("aria-label", t("go.suivi.brand", { name }));
   const logo = el("span", "", "lgo");
   logo.setAttribute("aria-hidden", "true");
+  const files = LOGO[document.documentElement.dataset.mode === "dark" ? "dark" : "light"];
+  const picture = el("picture");
+  const phone = el("source");
+  phone.media = "(max-width: 600px), (pointer: coarse) and (max-height: 500px)";
+  phone.srcset = files.on48;
   const img = el("img");
-  img.src = LOGO[document.documentElement.dataset.mode === "dark" ? "dark" : "light"].on;
+  img.src = files.on;
   img.alt = "";
-  logo.append(img);
+  picture.append(phone, img);
+  logo.append(picture);
   brand.append(
     logo,
     cut > 0 ? name.slice(0, cut) : name,

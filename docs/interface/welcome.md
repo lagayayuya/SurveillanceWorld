@@ -110,4 +110,4 @@ No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
 | — | the coats of arms' credits a hundred at a time, « afficher la suite » | 1 136 rows (1 111 communes, 25 départements) in one page would be slow on a phone |
 | — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
 | — | the first load's failure: one sentence and « réessayer », centred | without the map's data nothing else can be built; the page was left empty |
-| G-Logo's images | the favicons, Apple icon, 192 / 512 and `og.jpg` drawn from them by `web/scripts/icons.mjs`; `og.jpg` adds the name in VT323 | the share image needs the name; the old SVG favicon (logo L3) goes |
+| G-Logo's images (white or black ground) | the logo's SVG on nothing (2026-12-22); the favicons, Apple icon, 192 / 512 and `og.jpg` drawn from them by `web/scripts/icons.mjs`; `og.jpg` adds the name in VT323 | the share image needs the name; the old SVG favicon (logo L3) goes |

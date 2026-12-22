@@ -1,6 +1,6 @@
 <div class="osd3" role="banner" data-go="shell.bar" data-go-obstacle="">
 <a class="brand" href="/" aria-label="{{t.home}}" onclick="{{home}}" data-go="shell.home">
-<span class="lgo" aria-hidden="true"><img src="{{logo.on}}" width="20" height="26" alt=""><img class="off" src="{{logo.off}}" width="20" height="26" alt=""></span>{{name.first}} <b>{{name.last}}</b>
+<span class="lgo" aria-hidden="true"><picture><source media="(max-width: 600px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.on48}}"><img src="{{logo.on}}" alt=""></picture><picture><source media="(max-width: 600px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.off48}}"><img class="off" src="{{logo.off}}" alt=""></picture></span>{{name.first}} <b>{{name.last}}</b>
 </a>
 <span class="r3">
 <button class="ib" type="button" aria-label="{{t.search}}" aria-disabled="{{searchOff}}" onclick="{{search}}" data-go="shell.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"></circle><path d="M15 15l5.5 5.5"></path></svg></button>

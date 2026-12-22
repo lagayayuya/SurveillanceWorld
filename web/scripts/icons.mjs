@@ -1,49 +1,44 @@
-// The site's icons (board G-Logo), generated from the four logo images (1000 × 1000 PNG:
-// clair-allume, clair-eteint, sombre-allume, sombre-eteint, kept outside the repository) into
-// public/: favicon-16 and -32 in light and dark, apple-touch-icon (180), icon-192 and -512
-// (the manifest's, vite.config.ts), og.jpg (1200 × 630: the dark logo and the site's name,
-// VT323, from the catalogue). The outputs are versioned; run again when the logo changes:
-//   node scripts/icons.mjs <folder holding the four images>
+// The site's icons (board G-Logo), drawn from the logo's square SVG (public/logo/icone-clair.svg,
+// icone-sombre.svg) into public/: favicon-16 and -32 in light and dark, on nothing (the browser's
+// tab shows through); apple-touch-icon (180), icon-192 and -512 (the manifest's, vite.config.ts)
+// on the mode's ground, a phone painting an icon's transparency black; og.jpg (1200 × 630: the
+// dark logo and the site's name, VT323, from the catalogue). The outputs are versioned; run again
+// when the logo changes: node scripts/icons.mjs
 // Drawn by Chromium's canvas (Playwright, already the benches' dependency): no new tool.
 import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 
-const dir = process.argv[2];
-if (!dir) {
-  console.error("usage: node scripts/icons.mjs <logo folder>");
-  process.exit(2);
-}
 const web = new URL("..", import.meta.url);
-const png = (name) => {
-  for (const file of [`logo-${name}.png`, `${name}.png`])
-    try {
-      return `data:image/png;base64,${readFileSync(`${dir}/${file}`).toString("base64")}`;
-    } catch {}
-  throw new Error(`${name}.png missing in ${dir}`);
+/** The SVG at `px` pixels, so that the browser draws it at the size asked. */
+const svg = (name, px) => {
+  const text = readFileSync(new URL(`public/logo/icone-${name}.svg`, web), "utf8");
+  const sized = text.replace("<svg ", `<svg width="${px}" height="${px}" `);
+  return `data:image/svg+xml;base64,${Buffer.from(sized).toString("base64")}`;
 };
-const light = png("clair-allume");
-const dark = png("sombre-allume");
 const font = `data:font/woff2;base64,${readFileSync(new URL("src/theme/fonts/vt323.woff2", web)).toString("base64")}`;
 const name = JSON.parse(readFileSync(new URL("src/locales/fr.json", web), "utf8"))["app.name"];
 
-/** Each output: its file, size, image, and for og.jpg the name beside the logo. */
+/** Each output: its file, size, drawing, its ground (null: none) and the share of its height the
+ * logo takes; og.jpg adds the name beside the logo. */
 const OUT = [
-  ["favicon-16.png", 16, 16, light],
-  ["favicon-32.png", 32, 32, light],
-  ["favicon-16-dark.png", 16, 16, dark],
-  ["favicon-32-dark.png", 32, 32, dark],
-  ["apple-touch-icon.png", 180, 180, light],
-  ["icon-192.png", 192, 192, light],
-  ["icon-512.png", 512, 512, light],
-  ["og.jpg", 1200, 630, dark],
+  ["favicon-16.png", 16, 16, "clair", null, 1],
+  ["favicon-32.png", 32, 32, "clair", null, 1],
+  ["favicon-16-dark.png", 16, 16, "sombre", null, 1],
+  ["favicon-32-dark.png", 32, 32, "sombre", null, 1],
+  ["apple-touch-icon.png", 180, 180, "clair", "#fff", 0.93],
+  ["icon-192.png", 192, 192, "clair", "#fff", 0.93],
+  ["icon-512.png", 512, 512, "clair", "#fff", 0.93],
+  ["og.jpg", 1200, 630, "sombre", "#000", 0.93],
 ];
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
-for (const [file, w, h, src] of OUT) {
+for (const [file, w, h, tone, ground, share] of OUT) {
   const og = file === "og.jpg";
+  const side = Math.round(h * share);
+  const src = svg(tone, side);
   const data = await page.evaluate(
-    async ({ w, h, src, og, font, name }) => {
+    async ({ w, h, side, src, ground, og, font, name }) => {
       const img = new Image();
       img.src = src;
       await img.decode();
@@ -51,24 +46,14 @@ for (const [file, w, h, src] of OUT) {
       c.width = w;
       c.height = h;
       const g = c.getContext("2d");
-      g.imageSmoothingQuality = "high";
-      // Halved steps down to the size: a sharper small icon than one big step.
-      const target = og ? h : w;
-      let from = img;
-      for (let s = Math.round(img.width / 2); s > target; s = Math.round(s / 2)) {
-        const t = document.createElement("canvas");
-        t.width = t.height = s;
-        t.getContext("2d").drawImage(from, 0, 0, s, s);
-        from = t;
+      if (ground) {
+        g.fillStyle = ground;
+        g.fillRect(0, 0, w, h);
       }
-      if (!og) {
-        g.drawImage(from, 0, 0, w, h);
-        return c.toDataURL("image/png");
-      }
-      // og.jpg: the logo's black, the logo on the left, the name on its right, « GO » green.
-      g.fillStyle = "#000";
-      g.fillRect(0, 0, w, h);
-      g.drawImage(from, 10, 0, h, h);
+      // The rod hangs from the top edge, as in the site's bar; og.jpg: the logo on the left.
+      g.drawImage(img, og ? 10 + (h - side) / 2 : (w - side) / 2, 0, side, side);
+      if (!og) return c.toDataURL("image/png");
+      // og.jpg: the name on the logo's right, « GO » green.
       const face = new FontFace("VT323", `url(${font})`);
       await face.load();
       document.fonts.add(face);
@@ -84,7 +69,7 @@ for (const [file, w, h, src] of OUT) {
       g.fillText(rest.join(" "), x, h / 2 + size * 0.48);
       return c.toDataURL("image/jpeg", 0.88);
     },
-    { w, h, src, og, font, name },
+    { w, h, side, src, ground, og, font, name },
   );
   writeFileSync(new URL(`public/${file}`, web), Buffer.from(data.split(",")[1], "base64"));
   console.log(file, `${w}×${h}`);

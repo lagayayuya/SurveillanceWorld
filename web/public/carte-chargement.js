@@ -205,8 +205,9 @@
       el.querySelector(".ldbrand b").textContent = cut < 0 ? "" : name.slice(cut + 1);
       const imgs = el.querySelector(".lgo").children;
       const tone = el.dataset.mode === "dark" ? "sombre" : "clair";
-      imgs[0].src = `/logo/${tone}-allume.png`;
-      imgs[1].src = `/logo/${tone}-eteint.png`;
+      // Drawn for the bar it hangs from (go/brand.ts), 40 px high or a phone's 48.
+      imgs[0].src = `/logo/${tone}-allume-${bar}.svg`;
+      imgs[1].src = `/logo/${tone}-eteint-${bar}.svg`;
     } else brand.remove();
     // A live region says a change, not what it held when it appeared.
     setTimeout(() => {

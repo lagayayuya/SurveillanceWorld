@@ -156,17 +156,19 @@
   align-items: center;
   gap: 2px;
 }
-:where(.go) .ib:hover {
+/* The bar's icon buttons only: the boards call « .ib » too the square a camera's sticker stands
+   in (.tf9, .nr9), whose sticker keeps its own size. */
+:where(.go) :where(.osd3) .ib:hover {
   border-color: var(--action);
 }
-:where(.go) .ib svg {
+:where(.go) :where(.osd3) .ib svg {
   width: 20px;
   height: 20px;
   fill: none;
   stroke: var(--action);
   stroke-width: 1.6;
 }
-:where(.go) .ib .fillc {
+:where(.go) :where(.osd3) .ib .fillc {
   fill: var(--action);
   stroke: none;
 }
@@ -288,6 +290,16 @@
   position: relative;
   display: inline-block;
   flex: none;
+}
+/* The logo hangs from the bar's top, its ball in the middle of the bar (go/brand.ts draws one
+   per bar height): the brand is as high as the bar, never moved by hand. */
+:where(.go) .osd3 .brand {
+  align-self: stretch;
+}
+:where(.go) .osd3 .lgo {
+  align-self: flex-start;
+  width: 20px;
+  height: 30px;
 }
 :where(.go) .lgo img {
   position: absolute;
@@ -571,6 +583,9 @@
     position: relative !important;
     height: 48px !important;
     padding: 0 4px 0 16px !important;
+  }
+  .go .osd3 .lgo {
+    height: 34px;
   }
   .go .gtab button {
     min-height: 44px !important;

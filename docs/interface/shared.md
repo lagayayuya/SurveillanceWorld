@@ -21,8 +21,8 @@ page is its zone's file (README).
   from `fr.json` into `index.html` by `web/vite.config.ts`'s head-strings plugin (`%t:key%`;
   an unknown key stops the build): the title, the description, the Open Graph tags
   (`share.*`, `twitter:card`, `og:url` and `og:image` `/og.jpg` 1200×630, absolute from the
-  deploy's host `VITE_SITE_URL`, left out of a build without it), the favicons (PNG 16 / 32,
-  light and dark by the system's mode), the Apple icon and the manifest's icons, all made by
+  deploy's host `VITE_SITE_URL`, left out of a build without it), the favicons (PNG 16 / 32
+  on nothing, light and dark by the system's mode), the Apple icon and the manifest's icons, all made by
   `web/scripts/icons.mjs`. Checked by `web/bench/smoke-launch.mjs`.
 
 ### 1.2 What every screen keeps
@@ -85,7 +85,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 ### 1.4 Surveillance Go: the shell, the router, the registry
 
 - **The shell** (`go/shell.ts`, `shell.html` rendered by `go/dc.ts`, `shell.css`; root
-  `#go.go.v3`, hooks `data-go="shell.*"`): the top bar `.osd3` (the blinking logo and the
+  `#go.go.v3`, hooks `data-go="shell.*"`): the top bar `.osd3` (the blinking logo, hung from the
+  bar's top with its ball on the name's line, one drawing per bar height, `go/brand.ts`; the
   name, « chercher », « filtres », « ? » which opens the welcome, the register's door when
   the site has the index, the mode, the account; on a phone the logo and « ⋯ », whose menu
   lists « chercher », « filtres », « mon compte », « le projet », « thème » and « pages

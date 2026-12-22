@@ -179,7 +179,14 @@ test("the first load: « de la carte » once 300 ms have passed since the naviga
   assert.equal(el.querySelector(".ldbrand b")?.textContent, "Go");
   assert.deepEqual(
     el.querySelector(".lgo")?.children.map((i) => i.src),
-    ["/logo/clair-allume.png", "/logo/clair-eteint.png"],
+    ["/logo/clair-allume-40.svg", "/logo/clair-eteint-40.svg"],
+  );
+  // a phone's bar is higher: its own drawing, the ball in the middle of 48 px
+  const phone = run({ now: 900, phone: true });
+  phone.tick();
+  assert.deepEqual(
+    phone.shown[0].querySelector(".lgo")?.children.map((i) => i.src),
+    ["/logo/clair-allume-48.svg", "/logo/clair-eteint-48.svg"],
   );
   assert.equal(el.querySelector(".ldbar")?.removed, false);
 });

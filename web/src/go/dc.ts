@@ -90,7 +90,15 @@ const EVENTS: Record<string, string> = {
   onpointerleave: "pointerleave",
 };
 /** Where a link or a resource is fetched or followed: a `javascript:` there would run. */
-const URL_ATTRS = new Set(["href", "src", "xlink:href", "action", "formaction", "poster"]);
+const URL_ATTRS = new Set([
+  "href",
+  "src",
+  "srcset",
+  "xlink:href",
+  "action",
+  "formaction",
+  "poster",
+]);
 /** A style value that would fetch something (a third-party request) or hide such a word
  * behind a CSS escape: dropped. */
 const BAD_CSS = /url\s*\(|image(-set)?\s*\(|expression\s*\(|@import|\\/i;
