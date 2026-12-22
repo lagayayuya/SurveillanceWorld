@@ -510,6 +510,16 @@ try {
       null,
       { timeout: 15000 },
     );
+  /** Seen between the sheet's top and its foot, without a scroll. */
+  const inSheet = (page, selector) =>
+    page.evaluate((s) => {
+      const e = document.querySelector(s)?.getBoundingClientRect();
+      const top = document
+        .querySelector("[data-go='shell.panel-body']")
+        .getBoundingClientRect().top;
+      const fold = document.querySelector(".go-foot").getBoundingClientRect().top;
+      return Boolean(e) && e.top >= top - 1 && e.bottom <= fold + 1;
+    }, selector);
   const answerHeight = async (page) => {
     await lit(page);
     await settle(page, 600);
@@ -583,11 +593,12 @@ try {
     const row = await text(page, line("height"));
     const said = await text(page, hook("fiche.waiting"));
     check(
-      "no network: the box says it, the line has the answer, « pas encore envoyée », no points, no pencil",
+      "no network: the box says it, the line has the answer, « pas envoyée », no points, no pencil",
       /ne répond pas/.test(said) &&
-        /vers 4 m pas encore envoyée/.test(row) &&
+        /vers 4 m pas envoyée/.test(row) &&
         !/\+/.test(row) &&
-        (await page.locator(`${pencil("height")}[href]`).count()) === 0,
+        (await page.locator(`${pencil("height")}[href]`).count()) === 0 &&
+        (await inSheet(page, hook("fiche.waiting"))),
       `${said} | ${row}`,
     );
     offline = false;
@@ -633,11 +644,14 @@ try {
       await tap(page, hook("modifier.send"));
       await page.waitForSelector(hook("fiche.refused"), { timeout: 8000 }).catch(() => {});
       const said = await text(page, hook("fiche.refused"));
+      await settle(page);
+      const seen = await inSheet(page, hook("fiche.refused"));
       await tap(page, hook("fiche.refused-resume"));
       await settle(page);
       check(
         "a send refused: the sheet says why, « reprendre » gives the answers back",
         /refusé : .*trop loin/.test(said) &&
+          seen &&
           /^1 modification/.test(await text(page, hook("modifier.count"))) &&
           /vers 4 m/.test(await text(page, line("height"))),
         `${said} | ${await text(page, hook("modifier.count"))}`,

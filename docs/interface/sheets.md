@@ -21,7 +21,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   and keeps its room: the lines do not move when the town, the street or the date come. A press on
   a pencil goes to the line pressed even when something moved it meanwhile (`press.ts`).
 - **What the device still holds** (the participation's queue, followed while the sheet is open).
-  An answer not sent yet shows on its line, « envoi… » then « pas encore envoyée », without points
+  An answer not sent yet shows on its line, « envoi… » then « pas envoyée », without points
   nor pencil; a box says why it waits (no answer from the site, the day's limit, the session
   expired) and takes it back. A refused send: « refusé : why », « reprendre » (its answers back in
   the editor) or « fermer ». Once something has left, the sheet reads the camera again.

@@ -120,10 +120,13 @@ type LineEditor = {
   resume(sheet: FicheSheet, bodies: Contribution[]): void;
 };
 let lineEditor: LineEditor | null = null;
+/** Told when the editor is there (its module is loaded apart). */
+let wake = () => {};
 let open: FicheSheet | null = null;
 
 export function setLineEditor(editor: LineEditor | null): void {
   lineEditor = editor;
+  wake();
 }
 type NameEditor = (sheet: FicheSheet) => void;
 let nameEditor: NameEditor | null = null;
@@ -219,7 +222,6 @@ class FicheView extends View<Props, State> {
     const held = new Set(items.map((i) => i.uuid));
     for (const uuid of this.going.keys())
       if (!held.has(uuid) && !this.left.has(uuid)) this.going.delete(uuid);
-    this.setState({});
   }
 
   /** The API took one: shown until the sheet has read its answer. */
@@ -989,7 +991,9 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     ctx.legend(on ? t("go.fiche.legend.title") : null);
   };
   /** What stands around the sheet, after what it learned: its foot, the legend. */
+  let hear = () => {};
   const settleFrame = () => {
+    hear();
     fm.update();
     showFoot();
     showLegend();
@@ -1081,17 +1085,31 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
 
   // The device's queue: what waits about this camera is shown as it is, never the values it
   // replaces; once it has left (in this page or a later one), the sheet reads the camera again.
-  const queue = cmap.queue();
-  if (queue) {
+  // It is there once the map is, which may come after the sheet.
+  let heard = false;
+  hear = () => {
+    const queue = cmap.queue();
+    if (heard || !queue) return;
+    heard = true;
     let asked = 0;
+    let told: string | null = null;
     const follow = () => {
       view.followQueue(queue);
+      m.update();
       fm.update();
+      // What did not leave is brought into view: the box is over the line just answered.
+      const said = view.stuck() || (queue.refusal(id) ? "refused" : "");
+      if (said && said !== told)
+        requestAnimationFrame(() =>
+          host.querySelector(".gpd:not([hidden])")?.scrollIntoView({ block: "nearest" }),
+        );
+      told = said;
     };
     offs.push(
       queue.onItems(follow),
       queue.onRefusal((camera) => {
         if (camera !== id) return false;
+        follow();
         settleFrame();
         return true;
       }),
@@ -1112,7 +1130,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       offs.push(() => window.removeEventListener(event, follow));
     }
     follow();
-  }
+  };
+  hear();
 
   const located = (props: Record<string, unknown>, at: [number, number]) => {
     if (view.state.gone === "undone") return;
@@ -1144,13 +1163,17 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(() => {
     alive = false;
   });
-  // Both known, a draft kept for this camera is taken up again.
+  // Both known, the queue and the editor there, a draft kept for this camera is taken up again.
   let readied = false;
   const ready = () => {
-    if (readied || !view.state.at || !view.state.answer) return;
+    if (readied || !lineEditor || !heard || !view.state.at || !view.state.answer) return;
     readied = true;
-    lineEditor?.ready(sheet);
+    lineEditor.ready(sheet);
   };
+  wake = ready;
+  offs.push(() => {
+    if (wake === ready) wake = () => {};
+  });
 
   let missing: Mounted | null = null;
   // The map first (the tiles', or the living layer's), then the API.
@@ -1228,6 +1251,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     );
   // A street the basemap loads after the opening.
   const onIdle = () => {
+    hear();
+    ready();
     const at = view.state.at;
     if (at && !view.state.street) view.setState({ street: cmap.street(at), looked: true });
     lm.update();

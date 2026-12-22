@@ -6395,7 +6395,7 @@
   "go.fiche.legend.nobody": "personne",
   "go.fiche.history.assumed": "{value}, supposée",
   "go.fiche.waiting.going": "envoi…",
-  "go.fiche.waiting.kept": "pas encore envoyée",
+  "go.fiche.waiting.kept": "pas envoyée",
   "go.fiche.waiting.offline_title": "pas encore envoyé : le site ne répond pas",
   "go.fiche.waiting.offline": "Rien n’est perdu : l’envoi repart tout seul dès que le réseau revient.",
   "go.fiche.waiting.limit_title": "limite du jour atteinte : envoi demain",
