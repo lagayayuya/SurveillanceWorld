@@ -5627,6 +5627,8 @@
   "go.shell.legend": "Légende",
   "go.shell.legend_title": "ce qu’elle peut voir",
   "go.shell.hypothesis": "Hypothèse",
+  "go.shell.map_lost": "Une partie de la carte n’arrive pas : le réseau manque, ou le site est occupé.",
+  "go.shell.map_reload": "réessayer",
   "go.shell.crumbs": "Fil d’Ariane",
   "go.shell.close_panel": "Fermer le panneau",
   "go.shell.close": "Fermer",

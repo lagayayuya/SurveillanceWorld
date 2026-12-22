@@ -475,6 +475,38 @@ try {
     );
     await context.close();
   }
+  // The map's tiles that do not come: said over the map once asked for again in vain, whichever
+  // archive misses; there again, « réessayer » (or time) brings them and the words go.
+  for (const archive of ["admin", "streets"]) {
+    let up = false;
+    const { context, page } = await visit(`?insee=${INSEE}`, "sombre", (p) =>
+      p.route(new RegExp(`/tiles/${archive}\\.pmtiles`), (r) => (up ? r.fallback() : r.abort())),
+    );
+    const lost = page.locator(hook("shell.map-reload"));
+    await lost.waitFor({ timeout: 20000 }).catch(() => null);
+    const said = await page.locator(hook("shell.map-lost")).innerText();
+    await axe(page, `${archive} missing`, hook("shell.map-lost"));
+    up = true;
+    if (await lost.count()) await press(lost);
+    await lost.waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+    const drawn = await page
+      .waitForFunction(
+        (id) =>
+          window.__map.querySourceFeatures(id, {
+            sourceLayer: id === "admin" ? "communes" : "bands",
+          }).length,
+        archive,
+        { timeout: 10000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      `${archive}'s tiles do not come: said over the map; « réessayer » brings them`,
+      /n’arrive pas/.test(said) && (await lost.count()) === 0 && drawn,
+      JSON.stringify({ said, drawn }),
+    );
+    await context.close();
+  }
   {
     const { context, page } = await visit(`?insee=${INSEE}`, "clair", (p) =>
       p.route("**/api/area/cameras*", async (r) => {

@@ -96,7 +96,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   its « i »), the legend's frame `.feed.legb`
   (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »
   button that unfolds it on a phone and beside a panel on a tablet, `data-fold`), the vignette
-  `.map-vignette`. Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
+  `.map-vignette`, and `.mlost` (`shell.map-lost`): some of the map's tiles do not come, asked
+  for again by themselves and with « réessayer » (`tilewatch.ts`). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
   `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
   rest inert), `modal` (`.o3dim`, focus kept inside and given back, the rest inert); Escape
   and ✕ close the top one.
@@ -130,6 +131,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 | Surveillance Go: the phone's « ⋯ » menu (no board draws it open) | the kit's frame (`.feed`, its corners) under the bar at the right, one `.bk` per line: chercher, filtres, mon compte, le projet, thème, pages légales | the boards draw the button, not its menu: the kit's vocabulary rather than a new component (CLAUDE.md, redesign) |
 | Surveillance Go: the credit hidden on a phone (G-Commune-tel, .tel9 .attr) | one line at the bottom, or on the sheet: « © les contributeurs d’OpenStreetMap, ODbL » and an « i » that says the day, IGN, Protomaps and « pages légales » | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-12-18) |
 | Surveillance Go, a phone: the legend box hidden, its content nowhere | a « légende [+] » button at the right over the credit, which unfolds the same box (its Standard / Prudent switch with it); the same button on a wide screen when the panel leaves less than 720 px to the map | without it no phone says what the greens, the hatching, « identifie » mean, nor lets the estimate be chosen; [+] / [−] are V-Projet's |
+| No board for a map that does not come (it stayed white without a word) | one sentence and « réessayer » in the legend's frame (`.feed`, its corners, a `.bk`), under the bar | a failure is said, with a way on; the kit's vocabulary |
 | Surveillance Go, the map's credit on one line, cut by the panel (G-Commune, 1440 px) | one line, never cut: where it does not fit, the sources, then the day, then the legal link go behind the « i » | the notices must be readable (ODbL, Licence Ouverte), and two or three lines cover the map |
 | Surveillance Go, the legend's box and the credit let the map through (`--veil`) | on the ground, opaque (`--bg`) | the hatching and the place names read through the classes' squares and words |
 | Surveillance Go, the panel 500 px wide (boards drawn at 1440 px) | `--panel-w`: 46 % of the window between 384 and 500 px | at 768 px it left 268 px of map, the legend over « + ajouter » |

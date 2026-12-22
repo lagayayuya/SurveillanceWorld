@@ -87,6 +87,7 @@ import {
   themeFonts,
   toggleMode,
 } from "./theme";
+import { tileWatch } from "./tilewatch";
 import {
   isAside,
   mapAddress,
@@ -107,15 +108,21 @@ void loadSession();
 setWorkerUrl(workerUrl);
 // A tile request can fail with a transient network error while the tile is still needed
 // (measured in the bench: tile still wanted, reloaded fine afterwards). Retry once on such
-// an error; never on an abort; a second failure is reported as usual.
+// an error; never on an abort; a second failure is said over the map (tilewatch.ts). The archive's
+// reader is let go with the failure: it keeps a header or a directory that never came, and would
+// answer « failed » for as long as the page lives.
 const pmtiles = new Protocol();
 const loadTile: AddProtocolAction = async (params, abortController) => {
+  const archive = /^pmtiles:\/\/(.+\.pmtiles)/.exec(params.url)?.[1] ?? "";
   for (let attempt = 0; ; attempt++) {
+    const reader = pmtiles.get(archive);
     try {
       return (await pmtiles.tilev4(params, abortController)) as Awaited<
         ReturnType<AddProtocolAction>
       >;
     } catch (err) {
+      if (!abortController.signal.aborted && pmtiles.get(archive) === reader)
+        pmtiles.tiles.delete(archive);
       if (attempt >= 1 || abortController.signal.aborted || !(err instanceof TypeError)) throw err;
       window.__tileRetries = (window.__tileRetries ?? 0) + 1;
     }
@@ -124,7 +131,8 @@ const loadTile: AddProtocolAction = async (params, abortController) => {
 // The tiles around the view fetched while the map rests (prefetch.ts): started below, once
 // the map exists.
 const prefetch = prefetching(loadTile);
-addProtocol("pmtiles", prefetch.loader);
+const watch = tileWatch(prefetch.loader);
+addProtocol("pmtiles", watch.loader);
 
 /** A camera's tile properties, as the map's features give them. */
 type CameraProps = Record<string, string | number | undefined>;
@@ -360,6 +368,7 @@ const shell = new Shell(
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
     toggle3d: () => setMap3d(map, !is3d(map)),
+    reload: () => watch.retry(),
     estimate: (i) => {
       panel.setEstimate(i);
       shell.update();
@@ -378,6 +387,7 @@ const shell = new Shell(
     filtersCount: filtersCount(),
   }),
 );
+watch.install(map, (lost) => shell.lost(lost));
 shell.onDismiss = () => void router.close();
 router.onChange((m) => {
   shell.update();

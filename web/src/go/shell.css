@@ -107,7 +107,7 @@ body[data-sheet] .go-shell:not([data-panel]) .attr {
 /* An add, a move, « Modifier » or « Compléter » under way (participate/: body.adding,
    body.moving): the editor's panel and pin alone over the map, as on the punk page (its
    panel covered MapLibre's credit there too). */
-body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
+body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   display: none !important;
 }
 
@@ -293,6 +293,39 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   bottom: max(40px, calc(var(--attr-h, 0px) + 12px));
   background: var(--bg);
 }
+/* The map does not come (tilewatch.ts; no board): the legend's frame and the kit's button, under
+   the bar, in the middle of what the panel leaves. */
+.go-shell .mlost {
+  position: absolute;
+  top: calc(var(--go-bar-h) + 16px);
+  left: 16px;
+  right: 88px;
+  z-index: 34;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.go-shell[data-panel] .mlost {
+  right: calc(var(--panel-w) + 88px);
+}
+.go-shell .mlost .feed {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  max-width: 470px;
+  padding: 12px 14px;
+  background: var(--bg);
+  pointer-events: auto;
+}
+.go-shell .mlost p {
+  flex: 1 1 200px;
+  margin: 0;
+  font: 400 15px / 1.5 var(--font-text);
+  color: var(--text);
+}
+
 /* No room for the box (shell.ts legendRoom): the « légende » button, which unfolds it. */
 .go-shell .legb .lgf {
   display: none;
@@ -400,8 +433,8 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   text-overflow: ellipsis;
 }
 .go-shell .go-panel > .ph2 .crumbs2 > a {
-  flex: 0 4 auto;
-  min-width: 5em;
+  flex: 0 1 auto;
+  min-width: 3ch;
 }
 .go-shell .go-panel > .ph2 .crumbs2 > b {
   flex: 0 1 auto;
@@ -509,6 +542,12 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr) {
   .go-shell.go .seg button,
   #go.go-shell.go .madd > button {
     min-height: 44px !important;
+  }
+  .go-shell.go .mlost,
+  .go-shell.go[data-panel] .mlost {
+    left: 12px;
+    right: 66px;
+    top: 60px;
   }
   /* G-Fiche-tel: the « 3D » alone at the right under the bar; the phone pinches to zoom. */
   .go-shell.go .mctl,

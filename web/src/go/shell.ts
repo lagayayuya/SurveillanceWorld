@@ -30,6 +30,8 @@ export type ShellActions = {
   zoomOut(): void;
   /** Tilt the map or flatten it (go/map3d.ts); the new state. */
   toggle3d(): boolean;
+  /** « réessayer » over a map whose tiles do not come. */
+  reload(): void;
   estimate(i: number): void;
 };
 
@@ -80,6 +82,8 @@ type State = {
    * button that unfolds it. */
   legendFolds: boolean;
   legendOpen: boolean;
+  /** Some of the map does not come (tilewatch.ts). */
+  lost: boolean;
 };
 
 class ShellView extends View<Props, State> {
@@ -93,6 +97,7 @@ class ShellView extends View<Props, State> {
       legend: true,
       legendFolds: isPhone(),
       legendOpen: false,
+      lost: false,
     };
   }
   renderVals() {
@@ -113,6 +118,8 @@ class ShellView extends View<Props, State> {
           ? t("go.shell.filters_n", { n: d.filtersCount })
           : t("go.shell.filters"),
         about: t("go.shell.about"),
+        lost: t("go.shell.map_lost"),
+        reload: t("go.shell.map_reload"),
         account: t("go.shell.account"),
         menu: t("go.shell.menu"),
         menuLabel: t("go.shell.menu_label"),
@@ -171,6 +178,8 @@ class ShellView extends View<Props, State> {
       zoomOut: () => a.zoomOut(),
       map3d: this.state.map3d,
       map3dClass: this.state.map3d ? "on" : "",
+      lost: this.state.lost,
+      reload: a.reload,
       toggle3d: () => this.setState({ map3d: a.toggle3d() }),
       credit: d.credit,
       legalHref: d.legalHref,
@@ -313,6 +322,11 @@ export class Shell {
   /** Draw the bar and the frame again (main.ts: the estimate, the filters' state). */
   update(): void {
     this.refresh();
+  }
+
+  /** Some of the map does not come: said over it, with « réessayer ». */
+  lost(on: boolean): void {
+    if (this.view.state.lost !== on) this.view.setState({ lost: on });
   }
 
   /** The legend box: its title and body are the current screen's; null hides the box. */
