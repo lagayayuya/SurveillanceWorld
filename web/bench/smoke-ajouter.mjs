@@ -15,7 +15,7 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, firefox, webkit } from "playwright";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -264,7 +264,7 @@ async function phoneChecks(page, what) {
 }
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 browser = await { chromium, webkit, firefox }[engine].launch(launchOptions(engine));
 try {
   // --- the whole flow, no camera near ---------------------------------------------------------

@@ -42,6 +42,22 @@ export const preview = (port, host = null) => [
   DIST,
 ];
 
+/** Wait until the server just started answers at `url` (30 s at most): on a loaded machine it takes
+ * more than any fixed pause, and the first page was refused. */
+export async function served(url) {
+  for (let i = 0; i < 150; i++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`no server at ${url} after 30 s`);
+}
+
 const buildId = (meta) =>
   existsSync(meta) ? JSON.parse(readFileSync(meta, "utf8")).build_id : null;
 
