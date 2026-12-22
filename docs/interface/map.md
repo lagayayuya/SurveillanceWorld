@@ -174,16 +174,20 @@ street from the build, its cameras' middle), four of
 each, the letters found in the cameras' green; ↑ ↓ choose, entrée opens, échap closes;
 « les n résultats → » asks twenty of each. A département and a commune open their panel, a camera
 its sheet, a place frames the map at the street level. GET /api/search (participation.md): « st »
-finds « saint », a street is found with its commune's name or postal code after it, its house
-number left out; a commune's département, population and cameras from the site's places files.
+finds « saint », a commune with its postal code before or after its name, a street with its
+commune's name or postal code after it, its house number left out. Names found alike come by their
+number of cameras (« toul »: Toulouse), the very name typed first, a city's arrondissements after
+the others until its own name is written. A commune's département, population and cameras come
+from the site's places files.
 
 What is shown answers what is typed: the text changed, the rows before are dimmed and open
 nothing, then leave (« recherche… » after half a second); entrée pressed meanwhile opens the first
 row of the answer to come. No answer: « la recherche ne répond pas · réessayer », asked again by
-itself when the connection is back. Nothing found: « aucun résultat », and that only streets with a
-surveyed camera are known. The bar's search button is filled while the dialog is open, the veil
-starts under the bar. Benches `smoke-territoires.mjs`; tests `tests/go-recherche.test.ts`,
-`tests/test_api_areas.py`.
+itself when the connection is back; pressed, « réessayer » gives the keyboard back to the field.
+Nothing found: « aucun résultat », the spelling to check, and that only streets with a surveyed
+camera are known; the line of the keys leaves with the rows. The bar's search button is filled
+while the dialog is open, the veil starts under the bar. Benches `smoke-territoires.mjs`; tests
+`tests/go-recherche.test.ts`, `tests/test_api_areas.py`.
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 

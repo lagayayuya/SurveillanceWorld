@@ -5798,7 +5798,7 @@
   "go.search.population": "{n} hab.",
   "go.search.cameras": "{n, plural, one {# caméra} other {# caméras}}",
   "go.search.none": "aucun résultat",
-  "go.search.none_hint": "Une rue n’est trouvée que si une caméra y est relevée. Sinon, cherchez la commune.",
+  "go.search.none_hint": "Vérifiez l’orthographe. Une rue n’est trouvée que si une caméra y est relevée : sinon, cherchez la commune.",
   "go.search.waiting": "recherche…",
   "go.search.retry": "réessayer",
   "go.search.failed": "la recherche ne répond pas",

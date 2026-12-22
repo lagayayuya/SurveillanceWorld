@@ -621,6 +621,8 @@ try {
     up = true;
     if (await lost.count()) await press(lost);
     await lost.waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
+          keys: document.querySelectorAll("[data-go='search.keys']").length,
+          at: document.activeElement?.dataset.go ?? document.activeElement?.tagName,
     const drawn = await page
       .waitForFunction(
         (id) =>
@@ -633,6 +635,13 @@ try {
       .then(() => true)
       .catch(() => false);
     check(
+      // « réessayer » goes as it is pressed: the keyboard goes back to the field.
+      if (device === "wide") {
+        await page.locator(hook("search.retry")).focus();
+        await page.keyboard.press("Enter");
+      } else await page.locator(hook("search.retry")).tap();
+      await page.waitForTimeout(700);
+      const again = await state();
       `${archive}'s tiles do not come: said over the map; « réessayer » brings them`,
       /n’arrive pas/.test(said) && (await lost.count()) === 0 && drawn,
       JSON.stringify({ said, drawn }),
@@ -648,6 +657,15 @@ try {
     );
     await page.waitForFunction(
       () => /^[A-ZÀ-Ü]/i.test(document.querySelector("[data-go='area.name']")?.textContent ?? ""),
+      check(
+        `${mode}: no answer: the spelling to check, no key named for an empty list; « réessayer » gives the field back`,
+        /orthographe/.test(empty.text) &&
+          empty.keys === 0 &&
+          back.keys === 1 &&
+          again.at === "search.input" &&
+          /réessayer/.test(again.text),
+        JSON.stringify({ empty, again }),
+      );
       null,
       { timeout: 30000 },
     );

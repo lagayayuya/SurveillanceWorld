@@ -466,8 +466,8 @@ class Folded:
 @dataclass
 class Index:
     """What the search and the areas need beyond the database, once per served tables:
-    the units by département and the cities' arrondissements; the communes' and
-    départements' names; the postal codes' communes; the
+    the units by département, the cities' arrondissements and folded names; the communes'
+    and départements' names; the postal codes' communes; the
     build cameras' drawn names (grouped: many cameras share one), kinds, streets and
     places; the streets (« lieux ») by commune. Hidden, removed, renamed cameras are never
     in it: the database says them at each query."""
@@ -475,6 +475,7 @@ class Index:
     tabs: gametables.Tables
     unit_names: dict[str, str] = field(default_factory=dict)
     children: dict[str, list[str]] = field(default_factory=dict)
+    cities: dict[str, str] = field(default_factory=dict)
     by_dep: dict[str, list[str]] = field(default_factory=dict)
     communes: list[tuple[str, Folded]] = field(default_factory=list)
     cams: bool = False
@@ -498,6 +499,7 @@ def base_index(tabs: gametables.Tables) -> Index:
         units.sort()
     every = {**tabs.index.get("parent_names", {}), **idx.unit_names}
     idx.communes = [(code, Folded.of(name)) for code, name in sorted(every.items())]
+    idx.cities = {code: f.folded for code, f in idx.communes if code in idx.children}
     idx.deps = [(c, Folded.of(n)) for c, n in tabs.index.get("departements", {}).items()]
     idx.postcodes = tabs.index.get("postcodes", {})
     return idx
@@ -579,6 +581,18 @@ def by_postcode(idx: Index, fq: str) -> dict[str, str]:
     return {u: c for c in codes for u in idx.postcodes[c]}
 
 
+CODE_TOWN = re.compile(r"(?P<code>\d{2,5}) (?P<town>.+)|(?P<town_>.+) (?P<code_>\d{2,5})")
+
+
+def code_and_town(queries: list[str]) -> tuple[str, list[str]]:
+    """« 75009 paris », « paris 75009 »: the postal code (its first digits, being typed) and the
+    rest, in each spelling; ("", []) for any other query."""
+    parts = [m for q in queries if (m := CODE_TOWN.fullmatch(q))]
+    if not parts:
+        return "", []
+    return parts[0]["code"] or parts[0]["code_"], [m["town"] or m["town_"] for m in parts]
+
+
 def places_of(idx: Index, queries: list[str], alone: bool) -> list[tuple]:
     """The streets whose name holds the query, or its beginning when the rest is their commune's
     name or postal code (« rue de rivoli paris », « rue de rivoli 75004 »): the longest street
@@ -620,6 +634,16 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
     queries = spelled(fq)
     tabs = idx.tabs
     parents = tabs.tables.get("parents", {})
+    filmed = tabs.index.get("communes", {})
+
+    def rank(m: tuple, f: Folded, names: list[str], units: list[str], city: str | None) -> tuple:
+        """Names found alike: the very name typed, then those with the most cameras (« toul »:
+        Toulouse, « ren »: Rennes). A city's arrondissements come after the others until its own
+        name is written (« par »: Paris once, not four times)."""
+        late = city is not None and not any(city in q for q in names)
+        cameras = sum(len(filmed.get(u, ())) for u in units)
+        return m[0], f.folded not in names, late, -cameras, f.folded
+
     # The cameras the contributions touched, their state now; those gone.
     touched = {r[0] for r in conn.execute(TOUCHED_SQL)}
     states = {c: st for c, st in state.effective_many(conn, sorted(touched)).items()
@@ -629,25 +653,37 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
     hits = []
     for dep, f in idx.deps:
         if fq == dep.lower():
-            hits.append(((-1, dep), dep, f, None))
+            hits.append(((-1,), dep, f, None))
         elif m := best(f.folded, queries):
-            hits.append(((m[0], f.folded), dep, f, f.span(*m[1:])))
+            key = rank(m, f, queries, idx.by_dep.get(dep, []), None)
+            hits.append((key, dep, f, f.span(*m[1:])))
     hits.sort(key=lambda h: h[0])
     out["departements"] = {"total": len(hits), "rows": [{
         "dep": dep, "name": f.text, "match": span_,
         "cameras": standing(conn, tabs, idx.by_dep.get(dep, []), states, gone),
     } for _, dep, f, span_ in hits[:limit]]}  # fmt: skip
-    # Communes, by name or by postal code.
-    hits = []
+    # Communes, by name, by postal code or by both.
     served = by_postcode(idx, fq)
-    filmed = tabs.index.get("communes", {})
-    for code, f in idx.communes:
-        if code in served:
-            hits.append(((-1, served[code], f.folded), code, f, None))
-        elif m := best(f.folded, queries):
-            # Of one name (three Saint-Denis), the one with the most cameras first.
-            most = -sum(len(filmed.get(u, ())) for u in idx.children.get(code, [code]))
-            hits.append(((m[0], f.folded, most, code), code, f, f.span(*m[1:])))
+
+    def named(names: list[str], units: dict[str, str] | None = None) -> list[tuple]:
+        """The communes so named, among `units` when given (whose postal code it is)."""
+        return [((*rank(m, f, names, idx.children.get(code, [code]),
+                        idx.cities.get(parents.get(code, ""))), code), code, f, f.span(*m[1:]))
+                for code, f in idx.communes
+                if (units is None or code in units) and (m := best(f.folded, names))]  # fmt: skip
+
+    hits = [((-1, served[code], f.folded), code, f, None)
+            for code, f in idx.communes if code in served] or named(queries)  # fmt: skip
+    code, town = code_and_town(queries)
+    if town and not hits:
+        served = {u: c for c, us in idx.postcodes.items() if c.startswith(code) for u in us}
+        hits = [h for h in named(town, served) if h[0][0] < 2]
+    # The streets, with their commune only when nothing holds the whole query (« Saint-Denis » is
+    # no street « saint » of Saint-Denis).
+    streets = places_of(idx, queries, alone=bool(out["departements"]["total"] or hits))
+    if POSTCODE.fullmatch(code) and not hits and not streets:
+        # Not this town's code: the town all the same.
+        served, hits = {}, [h for h in named(town) if h[0][0] < 2]
     hits.sort(key=lambda h: h[0])
     out["communes"] = {"total": len(hits), "rows": [{
         "insee": code, "name": f.text, "dep": scoring.departement(code), "dep_name": None,
@@ -687,10 +723,7 @@ def search_answer(conn, idx: Index | None, q: str, limit: int) -> dict:
     out["cameras"] = {"total": total, "rows": rows}
     # Places: a commune's street, its build cameras less the hidden and removed ones.
     hits = []
-    # Asked with their commune only when nothing holds the whole query (« Saint-Denis » is no
-    # street « saint » of Saint-Denis).
-    whole = out["departements"]["total"] or out["communes"]["total"]
-    for tier, start, length, f, code, ids in places_of(idx, queries, alone=bool(whole)):
+    for tier, start, length, f, code, ids in streets:
         kept = [c for c in ids if c not in gone] if gone else ids
         if not kept:
             continue

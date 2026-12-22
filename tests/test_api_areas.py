@@ -621,6 +621,49 @@ def test_search_communes_by_postal_code(client):
     assert search(client, "97100")["communes"]["total"] == 0
 
 
+def test_search_a_postal_code_with_its_commune(client):
+    """« 75009 paris », « paris 75009 », as an address is written; the code or the name still being
+    typed; another town's code does not hide the town."""
+
+    def communes(q):
+        return [(r["insee"], r["postcode"]) for r in search(client, q)["communes"]["rows"]]
+
+    for q in ("99010 villetest", "villetest 99010", "99010 Vill", "villetest 990 "):
+        assert ("99101", "99010") in communes(q), q
+    assert communes("99010 villetest") == communes("villetest 99010") == [("99101", "99010")]
+    town = search(client, "villetest 99010")
+    assert town["communes"]["rows"][0]["match"] == [0, 9]
+    assert town["places"]["total"] == 0  # the commune, not its streets named alike
+    assert {code for _, code in communes("98000 villetest")} == {None}  # not its code
+    assert communes("98000 villetest")[0] == ("99100", None)
+    assert communes("98 villetest") == []
+
+
+def test_search_ranks_names_found_alike_by_their_cameras():
+    """« toul » shows Toulouse, « ren » Rennes; the very name typed stays first; a city's
+    arrondissements wait for its own name."""
+    names = {"01001": "Toul", "01002": "Toulaud", "01003": "Toulon", "01004": "Toulouse",
+             "02001": "Bas-Toulx", "03001": "Toulville 1er", "03002": "Toulville 2e"}  # fmt: skip
+    cameras = {"01001": 1, "01003": 5, "01004": 9, "02001": 50, "03001": 30, "03002": 40}
+    tabs = gametables.Tables.__new__(gametables.Tables)
+    tabs.index = {"names": names, "parent_names": {"03000": "Toulville"},
+                  "departements": {"01": "Toulonnais", "02": "Toulousain"},
+                  "communes": {u: [u] * n for u, n in cameras.items()}}  # fmt: skip
+    tabs.tables = {"parents": {"03001": "03000", "03002": "03000"}}
+    tabs.camera_commune = {}
+    idx = areas.base_index(tabs)
+
+    def found(q, group="communes"):
+        rows = areas.search_answer(NoDatabase(), idx, q, 20)[group]["rows"]
+        return [r["insee" if group == "communes" else "name"] for r in rows]
+
+    assert found("toul") == ["01001", "03000", "01004", "01003", "01002", "03002", "03001", "02001"]
+    assert found("toulo") == ["01004", "01003"]
+    assert found("toulville") == ["03000", "03002", "03001"]
+    assert found("toulville 1er") == ["03001"]
+    assert found("toulo", "departements") == ["Toulousain", "Toulonnais"]
+
+
 def test_search_a_street_with_its_town_or_a_house_number(client, pg_dsn):
     """« 10 rue de rivoli paris »: the number left out, the end the commune's name, its city's or
     its postal code; the longest street name answers, in that commune only."""

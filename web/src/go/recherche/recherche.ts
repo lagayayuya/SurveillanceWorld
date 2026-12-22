@@ -309,6 +309,11 @@ class SearchView extends View<Props, State> {
       failed: s.failed,
       retry: (e: Event) => {
         e.preventDefault();
+        // The link goes as it is pressed: the field takes the focus back.
+        (e.target as Element)
+          .closest("[data-go='search']")
+          ?.querySelector<HTMLElement>("[data-go='search.input']")
+          ?.focus();
         this.ask(s.q);
       },
       none: searched && s.result !== null && !s.waiting && shown === 0,
