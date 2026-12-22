@@ -16,7 +16,7 @@
   box-shadow: var(--action) 3px 0 0 inset;
 }
 /* The points: grey while they are only possible, green once the line is answered. */
-:where(.go) .go-fiche .gl2 li.got .pt {
+:where(.go) .go-fiche .gl2 .pt.got {
   color: var(--cam);
 }
 :where(.go) .go-fiche .gl2 li.auto > a {

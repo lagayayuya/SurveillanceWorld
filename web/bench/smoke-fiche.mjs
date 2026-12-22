@@ -803,6 +803,8 @@ try {
         size: { width: 390, height },
       });
       await named(page);
+      // The foot is there with the API's answer.
+      await page.waitForSelector(hook("fiche.still-no"), { timeout: 10000 });
       await settle(page, 800);
       const [bottom, fold] = await page.evaluate(() => [
         document.querySelector("[data-go='fiche.address']").getBoundingClientRect().bottom,

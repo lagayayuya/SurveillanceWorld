@@ -370,7 +370,8 @@ class FicheView extends View<Props, State> {
       };
       return {
         info,
-        liCls: `${look.cls ?? ""}${look.ok ? " got" : ""}`.trim(),
+        liCls: look.cls ?? "",
+        ptCls: look.ok ? "pt got" : "pt",
         icon: ICONS[info],
         iconCls:
           look.ok || (!empty && (f.status === "surveyed" || f.status === "offered"))

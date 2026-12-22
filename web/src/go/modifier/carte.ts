@@ -383,8 +383,10 @@ export class MapMode {
   // --- the pointer and the keys ---------------------------------------------------------
 
   /** A tap or a click on the map, given as the point there; the second of a double one apart.
-   * Returns what removes the listeners. */
-  private taps(put: (at: [number, number]) => void): () => void {
+   * The arrows stay `handle`'s: the press gives the focus to the map, whose own would slide it
+   * (a finger's does once it has left: WebKit's mouse events come after the touch). Returns what
+   * removes the listeners. */
+  private taps(handle: HTMLElement, put: (at: [number, number]) => void): () => void {
     const canvas = this.map.getCanvasContainer();
     let press: { id: number; x: number; y: number; t: number } | null = null;
     let last: { x: number; y: number; t: number } | null = null;
@@ -406,9 +408,12 @@ export class MapMode {
       last = { x: e.clientX, y: e.clientY, t: e.timeStamp };
       if (!again) put(this.toLngLat(at));
     };
+    const clicked = () => handle.focus({ preventScroll: true });
     canvas.addEventListener("pointerdown", pressed);
     canvas.addEventListener("pointerup", released);
+    canvas.addEventListener("click", clicked);
     return () => {
+      canvas.removeEventListener("click", clicked);
       canvas.removeEventListener("pointerdown", pressed);
       canvas.removeEventListener("pointerup", released);
     };
@@ -518,7 +523,7 @@ export class MapMode {
       map.jumpTo({ center: at, zoom });
       // A jump: MapLibre stops a camera animation on the touch events that follow.
       this.undo.push(
-        this.taps((to) => {
+        this.taps(lift.grip, (to) => {
           map.jumpTo({ center: to });
           lift.land();
           lift.focus();
@@ -557,11 +562,10 @@ export class MapMode {
         this.keepInView();
       });
       this.undo.push(
-        this.taps((to) => {
+        this.taps(lift.grip, (to) => {
           this.spot = to;
           this.placeMoved();
           lift.land();
-          // The press gave the focus to the map, whose arrows would slide it.
           lift.focus();
         }),
       );
@@ -753,7 +757,7 @@ export class MapMode {
       const p = from();
       pose(this.toLngLat([p.x + x, p.y + y]));
     });
-    const taps = this.taps(pose);
+    const taps = this.taps(target, pose);
     return () => {
       canvas.removeEventListener("pointermove", hover);
       taps();
@@ -767,7 +771,7 @@ export class MapMode {
     const map = this.map;
     this.keys(target, (x, y) => map.panBy([x, y], { duration: 0 }));
     // A jump: MapLibre stops a camera animation on the touch events that follow.
-    return this.taps((at) => map.jumpTo({ center: at }));
+    return this.taps(target, (at) => map.jumpTo({ center: at }));
   }
 
   /** The target is `at`: drawn, said, the field aimed that way once it stops. */
