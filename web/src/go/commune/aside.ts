@@ -12,6 +12,15 @@ const HIDDEN_WEIGHT = 10;
 /** Room between the area's edge and what it avoids. */
 const GAP = 6;
 
+/** What stands at the foot of the map as the phone's sheet leaves it: the sheet lifts it a frame or
+ * two after the area opens, when its framing is already worked out. `bottom`: the free part's. */
+export function risen(o: Box, bottom: number): Box {
+  const up = Math.max(0, o.bottom - (bottom - FOOT));
+  return { ...o, top: o.top - up, bottom: o.bottom - up };
+}
+/** The blank under the legend's button, over the credit. */
+const FOOT = 12;
+
 const overlap = (a: Box, b: Box): number =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));

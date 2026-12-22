@@ -2,7 +2,7 @@
 // numbers of a 1440 × 900 window with its panel open and of a 390 × 844 phone.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aside, type Box } from "../src/go/commune/aside.ts";
+import { aside, type Box, risen } from "../src/go/commune/aside.ts";
 
 const FREE: Box = { left: 0, top: 40, right: 940, bottom: 873 };
 const LEGEND: Box = { left: 24, top: 750, right: 494, bottom: 861 };
@@ -43,4 +43,10 @@ test("no room to clear it: never smaller than three quarters, never off the midd
     const p = placed(w, h, free, [{ left: 252, top: 339, right: 378, bottom: 383 }, LEGEND]);
     assert.ok(p.off <= 0.04 && p.fill >= 0.75, JSON.stringify(p));
   }
+});
+
+test("a button at the foot of the map counts where the phone's sheet will leave it", () => {
+  const low = { left: 252, right: 378, top: 761, bottom: 805 };
+  assert.deepEqual(risen(low, 395), { left: 252, right: 378, top: 339, bottom: 383 });
+  assert.deepEqual(risen({ ...low, top: 339, bottom: 383 }, 395), { ...low, top: 339, bottom: 383 });
 });

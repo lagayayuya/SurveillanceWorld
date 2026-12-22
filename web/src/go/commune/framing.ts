@@ -4,7 +4,7 @@
 // map. aside.ts, bench/smoke-pose.mjs.
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { DETAIL_MIN } from "../../layers.ts";
-import { aside, type Box } from "./aside.ts";
+import { aside, type Box, risen } from "./aside.ts";
 
 type Bounds = [number, number, number, number];
 /** The smallest communes stop short of the cameras' level. */
@@ -42,7 +42,8 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
       right: r.right - origin.left,
       top: r.top - origin.top,
       bottom: r.bottom - origin.top,
-    }));
+    }))
+    .map((o) => risen(o, free.bottom));
   const by = aside(((e - w) / 360) * world, (mercator(s) - mercator(n)) * world, free, obstacles);
   // The middle set by an offset at that very zoom: cameraForBounds' own centre holds the
   // padding's offset at the zoom before a limit, and a capped area stood off by the panel's
