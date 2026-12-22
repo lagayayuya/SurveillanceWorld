@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   areaClass,
+  areaRows,
   boundsOf,
   classLabels as classLabelsT,
   classRange as classRangeT,
@@ -46,6 +47,22 @@ test("the gauge lights the surveyed share of the lines, rounded, none without a 
   assert.equal(gaugeOn(5, 0), 0);
   assert.equal(gaugeOn(null, 60), 0);
   assert.equal(gaugeOn(70, 60), 10);
+});
+
+test("a département's rows: its communes; Paris, one city, its arrondissements", () => {
+  const c = (parent?: string) => ({ parent });
+  const rhone = areaRows({
+    communes: { "99100": c(), "99101": c("99100"), "99102": c("99100"), "99200": c() },
+  });
+  assert.deepEqual(rhone.list.map(([k]) => k), ["99100", "99200"]);
+  assert.equal(rhone.arrondissements, false);
+  const paris = areaRows({
+    communes: { "98000": c(), "98101": c("98000"), "98102": c("98000") },
+  });
+  assert.deepEqual(paris.list.map(([k]) => k), ["98101", "98102"]);
+  assert.equal(paris.arrondissements, true);
+  // A département of one commune that is no city with arrondissements: that commune.
+  assert.equal(areaRows({ communes: { "98000": c() } }).list.length, 1);
 });
 
 test("numbers as the boards write them", () => {

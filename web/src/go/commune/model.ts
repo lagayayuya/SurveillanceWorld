@@ -322,6 +322,20 @@ export function marks(
   return [...out.values()];
 }
 
+/** A département panel's rows, from its places file: its communes, the arrondissements left out
+ * (their city stands for them) — unless the département is one city (Paris): then its
+ * arrondissements, the city's own row saying nothing. */
+export function areaRows<C extends { parent?: string | null }>(file: {
+  communes: Record<string, C>;
+}): { list: [string, C][]; arrondissements: boolean } {
+  const all = Object.entries(file.communes);
+  const towns = all.filter(([, c]) => !c.parent);
+  const parts = all.filter(([, c]) => c.parent);
+  return towns.length === 1 && parts.length > 1
+    ? { list: parts, arrondissements: true }
+    : { list: towns, arrondissements: false };
+}
+
 /** tiles/areas.json: code -> [name, département, [west, south, east, north]]. */
 export type AreaIndex = Record<string, [string, string, [number, number, number, number]]>;
 

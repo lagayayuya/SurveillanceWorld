@@ -10,3 +10,6 @@ export function parentCommune(code: string): string {
   return code;
 }
 export const isArrondissement = (code: string): boolean => parentCommune(code) !== code;
+
+/** « Paris 9e Arrondissement » → « Paris 9e »: the name on the map, in a title, in an address. */
+export const shortPlace = (name: string): string => name.replace(/\s+Arrondissement$/i, "");

@@ -19,7 +19,6 @@ import {
   renamedBy,
   surveyedOf,
   tiltClass,
-  townText,
   valueText,
   verbOf,
 } from "../src/go/fiche/model.ts";
@@ -120,7 +119,6 @@ test("the fixed row: modified on the newest day, origin OSM or the adder", () =>
     osm: false,
     by: "rev",
   });
-  assert.equal(townText("Essai 2e Arrondissement"), "Essai 2e");
 });
 
 test("the history's lines (G-Fiche-histo)", () => {

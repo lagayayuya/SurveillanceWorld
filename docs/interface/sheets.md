@@ -81,7 +81,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   « pour 1 000 hab. », « N % des rues filmées » (Y, the tile's `hi`: streets within reach of at least one camera, rounded down, whatever the
   estimate; DECISIONS 2026-10-06)
 , its rank in its intercommunality
-  with the intercommunality's kind. A département: « pour 1 000 hab. », its rank among
+  with the intercommunality's kind — an arrondissement's, among its city's (its population is IGN
+  ADMIN EXPRESS's, INSEE's figure). A département: « pour 1 000 hab. », its rank among
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
   complete, with their points), « qui filme ? » (the four owner classes as a bar and their
@@ -89,12 +90,15 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by
   « plus récentes », « plus rares », « moins relevées », eight a page). GET /api/area/cameras.
 - A département's « communes » tab: its communes by cameras or per 1 000 inhabitants, eight
-  then « les N autres », each opening its panel (arrondissements left out: their city is one).
+  then « les N autres », each opening its panel (arrondissements left out: their city is one;
+  Paris, a département of one city, lists its 20 arrondissements).
 - « historique »: the area's changes, newest first, a pseudonym only when its author signs
   (« anonyme » otherwise), the day (an OpenStreetMap import by month); the legend becomes
   « derniers changements » and the map marks the cameras changed. GET /api/area/history.
 - The legend while a panel is open: the map's « rues filmées » classes, the area's class in
   words; a département's adds « un clic sur une commune ouvre son panneau ».
+- The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›
+  commune › an arrondissement by its number; Paris once.
 - With the index, the register's « Combien en manque-t-il ? » and its doors close the
   caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).
 
@@ -110,7 +114,6 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Seven shape tiles | « toutes » and the seven drawn shapes, « sonnette » only when the area has one | real data: doorbells exist; an empty tile would be a dead button |
 | Département legend « caméras relevées pour 1 000 habitants » with its own classes | the map's « rues filmées » classes, its hint kept | the map colours areas by streets filmed (tiles' `hi`); per-1 000 classes are in no tile |
 | One count for the header, the tab and the figures | the header and the tab the API's live count; per 1 000 and the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
-| Breadcrumbs on the phone | none | the shell hides the panel's crumbs on a phone (shared.md 1.4) |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |

@@ -7,11 +7,14 @@
 // by GET /api/camera (model.ts). The map's side (the focus, the framing) is main.ts's
 // (hooks.ts). The editor's lot opens a line inside the sheet through the seams below
 // (currentSheet, setLineEditor). Test hooks: data-go="fiche.*".
+
+import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { ApiError } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Queue, today } from "../../participate/queue.ts";
+import { placeSteps } from "../crumbs.ts";
 import { place, tables } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { cameraName } from "../game/names.ts";
@@ -48,7 +51,6 @@ import {
   reachText,
   renamedBy,
   surveyedOf,
-  townText,
   verbOf,
 } from "./model.ts";
 
@@ -266,7 +268,7 @@ class FicheView extends View<Props, State> {
     const history = s.answer?.history ?? [];
     const origin = s.answer ? originOf(s.answer) : null;
     const modified = s.answer ? modifiedOn(s.answer.history) : null;
-    const town = s.answer?.commune?.name ? townText(s.answer.commune.name) : null;
+    const town = s.answer?.commune?.name ? shortPlace(s.answer.commune.name) : null;
     const address =
       s.street && town
         ? t("go.fiche.address", { street: s.street, town })
@@ -585,17 +587,20 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     const list: { label: string; onPick?: () => void }[] = [
       { label: t("go.fiche.crumb_map"), onPick: () => void ctx.close() },
     ];
-    if (c) {
-      const dep = depOf(c.town ?? c.code);
-      if (depName) list.push({ label: depName, onPick: () => void ctx.go({ dep }) });
-      const town = c.town ?? c.code;
-      list.push({
-        label: c.town_name ?? c.name ?? town,
-        onPick: () => void ctx.go({ insee: town }),
-      });
-    }
+    if (c)
+      for (const s of placeSteps({
+        code: c.code,
+        name: c.name ?? null,
+        dep: depOf(c.town ?? c.code),
+        depName,
+        cityName: c.town_name ?? null,
+      }))
+        list.push({
+          label: s.label,
+          onPick: () => void ctx.go(s.dep ? { dep: s.dep } : { insee: s.insee ?? null }),
+        });
     list.push({ label: t("go.fiche.crumb_camera") });
-    ctx.host.crumbs(list, view.state.tab === "history");
+    ctx.host.crumbs(list);
   };
   let depName: string | null = null;
   view.onTab = crumbs;

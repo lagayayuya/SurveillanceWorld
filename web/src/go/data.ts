@@ -45,6 +45,8 @@ export type PlaceCommune = Figures & {
   epci: PlaceEpci | null;
   /** A municipal arrondissement's commune (Paris, Lyon, Marseille). */
   parent?: string | null;
+  /** An arrondissement's rank among its city's, by cameras per inhabitant. */
+  city?: { rank: number | null; of: number | null };
 };
 export type PlaceSource = {
   data: string;

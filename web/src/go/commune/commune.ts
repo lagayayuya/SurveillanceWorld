@@ -4,9 +4,10 @@
 // filme ? » and its operators, « les caméras » by shape; for a département its communes ranked;
 // the map's legend box « rues filmées » (« derniers changements » on the history tab). The data:
 // model.ts; the map: mapside.ts. Test hooks: data-go="area.*", "commune.*", "departement.*".
-import { parentCommune } from "../../arrondissements.ts";
+import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
+import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { mountMissing } from "../pages/missing.ts";
@@ -34,6 +35,7 @@ import {
   ARC,
   type AreaTile,
   areaClass,
+  areaRows,
   BLASON_OUTER,
   BLASON_SHIELD,
   classLabels,
@@ -158,13 +160,27 @@ class AreaView extends View<Props, State> {
 
   name(): string {
     const own = this.own();
-    return own?.name ?? String(this.state.tile?.nm ?? this.props.code);
+    return shortPlace(own?.name ?? String(this.state.tile?.nm ?? this.props.code));
+  }
+
+  /** An arrondissement's city's name, once the places file is read. */
+  cityName(): string | null {
+    const city = parentCommune(this.props.code);
+    return city === this.props.code ? null : (this.state.places?.communes[city]?.name ?? null);
+  }
+
+  /** The département's rows: its communes, a city's arrondissements left out (their city stands
+   * for them); a département that is one city (Paris), its arrondissements. */
+  rows(): { list: [string, PlaceCommune][]; arrondissements: boolean } {
+    return this.state.places ? areaRows(this.state.places) : { list: [], arrondissements: false };
   }
 
   renderVals() {
     const { ctx, code, dep } = this.props;
     const s = this.state;
     const own = this.own();
+    const units = this.rows();
+    const unitWord = units.arrondissements ? "arrondissements" : "communes";
     const count = s.cams ? s.cams.total : (own?.cameras ?? null);
     const on = gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
     const share = streetShare(s.tile);
@@ -194,22 +210,25 @@ class AreaView extends View<Props, State> {
     if (dep) {
       const d = s.places?.departement;
       fig2 = { ...rank(d?.rank, d?.of), words: t("go.departement.rank_of") };
-      const n = s.places ? this.depCommunes().length : null;
-      fig3 = figure(n === null ? unread() : int(n), t("go.departement.communes"));
+      const n = s.places ? units.list.length : null;
+      fig3 = figure(n === null ? unread() : int(n), t(`go.departement.${unitWord}`));
     } else {
       fig2 = figure(
         share === null ? unread() : t("go.commune.share_value", { n: share }),
         t("go.commune.share"),
       );
+      // An arrondissement ranks among its city's, a commune in its intercommunality.
       const e = own?.epci;
-      fig3 = {
-        ...rank(e?.rank, e?.of),
-        words: e?.kind ? t(`go.commune.epci.${e.kind}`) : t("go.commune.epci.none"),
-      };
+      fig3 = own?.city
+        ? { ...rank(own.city.rank, own.city.of), words: t("go.departement.arrondissements") }
+        : {
+            ...rank(e?.rank, e?.of),
+            words: e?.kind ? t(`go.commune.epci.${e.kind}`) : t("go.commune.epci.none"),
+          };
     }
     const tabCount = dep
       ? s.places
-        ? int(this.depCommunes().length)
+        ? int(units.list.length)
         : unread()
       : count === null
         ? unread()
@@ -224,7 +243,7 @@ class AreaView extends View<Props, State> {
       t: {
         listed: t("go.commune.listed"),
         tabs: t(dep ? "go.departement.tabs" : "go.commune.tabs"),
-        tabMain: t(dep ? "go.departement.tab_communes" : "go.commune.tab_cameras"),
+        tabMain: t(dep ? `go.departement.${unitWord}` : "go.commune.tab_cameras"),
         tabHistory: t("go.commune.tab_history"),
         todo: t("go.commune.todo"),
         cameras: t("go.commune.todo_cameras"),
@@ -234,7 +253,7 @@ class AreaView extends View<Props, State> {
         allOperators: t("go.commune.all_operators"),
         theCameras: t("go.commune.the_cameras"),
         sortLabel: t("go.commune.sort_label"),
-        mostSurveyed: t("go.departement.most"),
+        mostSurveyed: t(`go.departement.most_${unitWord}`),
         allHistory: t("go.commune.history.all"),
       },
       ids,
@@ -383,17 +402,10 @@ class AreaView extends View<Props, State> {
     };
   }
 
-  /** The département's communes (its arrondissements left out: their city stands for them). */
-  depCommunes(): [string, PlaceCommune][] {
-    const f = this.state.places;
-    if (!f) return [];
-    return Object.entries(f.communes).filter(([, c]) => !c.parent);
-  }
-
   depVals() {
     const s = this.state;
     const key = s.depSort === "cameras" ? "cameras" : "per_1000";
-    const list = this.depCommunes().sort(
+    const list = this.rows().list.sort(
       ([a, x], [b, y]) => (y[key] ?? -1) - (x[key] ?? -1) || a.localeCompare(b),
     );
     const top = list.slice(0, s.depShown);
@@ -414,7 +426,7 @@ class AreaView extends View<Props, State> {
             v === null || v === undefined ? unread() : key === "cameras" ? int(v) : dec1(v);
           return {
             rank: String(i + 1),
-            name: c.name ?? insee,
+            name: shortPlace(c.name ?? insee),
             n: shown,
             bar: `width:${Math.round((100 * (v ?? 0)) / max)}%`,
             unit: t(`go.departement.row_unit.${key}`),
@@ -630,7 +642,9 @@ class LegendView extends View<LegendProps, { n: number }> {
         changed: t("go.commune.legend.changed"),
         info: t("go.commune.legend.info_label"),
         infoText: t("go.commune.legend.info"),
-        depHint: t("go.departement.legend_hint"),
+        depHint: t(
+          `go.departement.legend_hint_${this.props.view.rows().arrondissements ? "arrondissements" : "communes"}`,
+        ),
       },
     };
   }
@@ -661,6 +675,7 @@ function drawStickers(root: Element): void {
     slot.replaceChildren(
       stickerSvg(kind as Parameters<typeof stickerSvg>[0], {
         size: Number(slot.dataset.size) || 30,
+        framed: "framed" in slot.dataset,
       }),
     );
     slot.dataset.drawn = kind;
@@ -720,9 +735,12 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     const list: { label: string; onPick?: () => void }[] = [
       { label: t("go.commune.crumb_map"), onPick: () => void ctx.close() },
     ];
-    if (!dep && depCode)
-      list.push({ label: depName ?? depCode, onPick: () => void ctx.go({ dep: depCode }) });
-    list.push({ label: name });
+    const steps = placeSteps({ code, name, dep: depCode, depName, cityName: view.cityName() });
+    // The last step is this panel: no link.
+    steps.forEach((s, i) => {
+      const onPick = () => void ctx.go(s.dep ? { dep: s.dep } : { insee: s.insee ?? null });
+      list.push(i < steps.length - 1 ? { label: s.label, onPick } : { label: s.label });
+    });
     ctx.host.crumbs(list);
     ctx.host.label(t("go.commune.panel_label", { name }));
   };

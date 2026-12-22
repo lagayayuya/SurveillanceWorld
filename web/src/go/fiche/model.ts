@@ -444,6 +444,3 @@ export const ICONS: Record<Info | "still", IconPart[]> = {
 /** A département's code from a commune's (2A, 2B, 971…). */
 export const depOf = (insee: string): string =>
   insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2);
-
-/** « Lyon 2e Arrondissement » → « Lyon 2e »: the town as the address says it. */
-export const townText = (name: string): string => name.replace(/\s+Arrondissement$/i, "");
