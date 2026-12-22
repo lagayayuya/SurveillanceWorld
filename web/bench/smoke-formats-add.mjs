@@ -369,6 +369,33 @@ async function turn(page) {
   await page.setViewportSize({ width: vp.height, height: vp.width });
 }
 
+/** Turn the screen and measure every frame drawn in the 40 that follow: after its painting (a
+ * message posted from its callback), so never the page between its new size and its first frame,
+ * which nobody sees. */
+async function turnDrawn(page) {
+  await page.evaluate(`window.__measure = ${MEASURE}`);
+  await page.evaluate(() => {
+    const was = innerWidth;
+    window.__drawn = new Promise((done) => {
+      const bad = [];
+      let left = 40;
+      const { port1, port2 } = new MessageChannel();
+      const next = () => port2.postMessage(0);
+      port1.onmessage = () => {
+        if (innerWidth !== was) {
+          bad.push(...window.__measure(false).bad);
+          left--;
+        }
+        if (left > 0) requestAnimationFrame(next);
+        else done(bad);
+      };
+      requestAnimationFrame(next);
+    });
+  });
+  await turn(page);
+  return page.evaluate(() => window.__drawn);
+}
+
 /** One add, the scene, put away; what was wrong through it. */
 async function oneAdd(page, touch, variant, label) {
   const wrong = [];
@@ -458,7 +485,7 @@ async function oneAdd(page, touch, variant, label) {
     let turned = variant !== "rotate";
     while (Date.now() - sent < 4500) {
       if (!turned && Date.now() - sent > 1500) {
-        await turn(page);
+        wrong.push(...(await turnDrawn(page)).map((b) => `a frame drawn as it turns: ${b}`));
         turned = true;
       }
       await look("during the scene");
