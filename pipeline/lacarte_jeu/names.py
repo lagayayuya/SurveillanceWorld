@@ -137,3 +137,11 @@ def check_name(text: str) -> NameCheck:
     elif not any(letters):
         reason = "characters"
     return NameCheck(reason is None, reason, name, maybe_person(name))
+
+
+def reserved(pseudonym: str) -> bool:
+    """Whether an account's name is the team's, the site's or OpenStreetMap's
+    (rules/names.yaml `reserved_pseudonyms`), whatever its case and signs."""
+    r = rules.names()["reserved_pseudonyms"]
+    plain = re.sub(r"[._-]", "", pseudonym).lower()
+    return plain in r["values"] or plain.startswith(tuple(r["prefixes"]))

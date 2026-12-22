@@ -49,8 +49,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 
 - « réglages » (`src/go/compte/reglages.ts`, its own view in the account page's dialog; hooks
   `data-go="reglages.*"`; the former OpenStreetMap address of the account is an alias of it):
-  the pseudonym (a field and « modifier »: POST /api/me/settings, a name taken or invalid
-  said under it with the sign-up's sentences; the top bar and the page follow), « compte »
+  the pseudonym (a field and « modifier »: POST /api/me/settings, a name taken — the team's and
+  the site's are, rules/names.yaml `reserved_pseudonyms` — or invalid said under it with the
+  sign-up's sentences; the top bar and the page follow), « compte »
   public / privé, « signer mes caméras », « au classement » (each choice sent alone, drawn
   from the answer), « thème » sombre / clair / auto (kept on the device, theme.ts),
   OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier » with the

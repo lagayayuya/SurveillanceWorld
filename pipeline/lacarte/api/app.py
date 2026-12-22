@@ -82,6 +82,7 @@ from lacarte.api import (
 )
 from lacarte.api.auth import Account
 from lacarte.regions import CAMERA_ID
+from lacarte_jeu.names import reserved
 
 log = logging.getLogger("lacarte.api")
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -2673,6 +2674,9 @@ def signup_expired() -> JSONResponse:
 
 
 def pseudonym_taken(conn, name: str) -> bool:
+    """Someone's, or a name nobody takes (the team's, the site's)."""
+    if reserved(name):
+        return True
     return conn.execute("SELECT 1 FROM accounts WHERE lower(pseudonym) = lower(%s)",
                         (name,)).fetchone() is not None  # fmt: skip
 
@@ -2710,6 +2714,8 @@ def osm_signup(body: SignupIn, request: Request):
     key, signup = waiting
     if not auth.PSEUDONYM_RE.fullmatch(body.pseudonym):
         return JSONResponse({"error": "pseudonym_invalid"}, status_code=400)
+    if reserved(body.pseudonym):
+        return JSONResponse({"error": "pseudonym_taken"}, status_code=409)
     try:
         with pool.connection() as conn, conn.transaction():
             account_id = conn.execute(

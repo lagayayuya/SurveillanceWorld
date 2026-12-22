@@ -702,6 +702,10 @@ def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
     assert (r.status_code, r.json()) == (422, {"error": "pseudonym_invalid"})
     r = client.post("/api/me/settings", json={"pseudonym": "ANA"}, headers=headers("dan"))
     assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"})
+    # The team's and the site's names are nobody's, whatever their case and signs.
+    for name in ("admin", "Surveillance-Go", "surveillance.go.officiel", "Mod_erateur"):
+        r = client.post("/api/me/settings", json={"pseudonym": name}, headers=headers("dan"))
+        assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"}), name
     send(client, domes[0], build_id, "height", who="dan", answer="first")
     new = {"pseudonym": "dan_2", "history_pseudonym": True, "public": True}
     s = ok(client.post("/api/me/settings", json=new, headers=headers("dan")))

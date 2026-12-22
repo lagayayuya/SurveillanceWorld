@@ -583,6 +583,7 @@ def test_the_suggestion_is_free_without_case(client, fake, pg_dsn):
 @pytest.mark.parametrize(("pseudonym", "status", "error"), [
     ("a", 400, "pseudonym_invalid"), ("with space", 400, "pseudonym_invalid"),
     ("x" * 33, 400, "pseudonym_invalid"), ("Fict-Taken", 409, "pseudonym_taken"),
+    ("Administrateur", 409, "pseudonym_taken"),
     ("fict-placeholder", 409, "pseudonym_taken"),
 ])  # fmt: skip
 def test_a_refused_pseudonym_keeps_the_sign_up(client, fake, pg_dsn, pseudonym, status, error):

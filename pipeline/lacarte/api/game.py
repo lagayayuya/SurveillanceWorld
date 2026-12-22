@@ -674,12 +674,14 @@ def install(api: ModuleType) -> None:
     def change_settings(body: SettingsIn, who: Annotated[object, Depends(api.author)]):
         """What changes (the others as they are), answered as GET. A pseudonym follows the
         sign-up's rule (2 to 32 of A-Z a-z 0-9 . _ -; 422 pseudonym_invalid) and is free
-        whatever its case (409 pseudonym_taken); the history reads the account, so every
-        signed camera shows the new one at once. Signed in."""
+        whatever its case, and none of the team's (409 pseudonym_taken); the history reads
+        the account, so every signed camera shows the new one at once. Signed in."""
         with pool().connection() as conn, conn.transaction():
             if body.pseudonym is not None and body.pseudonym != who.pseudonym:
                 if not auth.PSEUDONYM_RE.fullmatch(body.pseudonym):
                     api.fail(422, "pseudonym_invalid")
+                if names.reserved(body.pseudonym):
+                    api.fail(409, "pseudonym_taken")
                 taken = conn.execute(
                     "SELECT EXISTS (SELECT FROM accounts WHERE lower(pseudonym) = lower(%s)"
                     " AND id <> %s)", (body.pseudonym, who.id)).fetchone()[0]  # fmt: skip
