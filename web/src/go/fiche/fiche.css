@@ -481,12 +481,14 @@
   line-height: 0;
   animation: go-sent-pop 7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
+/* It closes on the map's own frame around the open camera (go/stickers.ts MAP_FRAME):
+   one frame is seen, not two. */
 .go-sent .vf7 {
   position: absolute;
-  left: -34px;
-  top: -34px;
-  width: 68px;
-  height: 68px;
+  left: -31px;
+  top: -31px;
+  width: 62px;
+  height: 62px;
   animation: go-sent-lock 7s ease-out both;
 }
 .go-sent .vf7 .c {

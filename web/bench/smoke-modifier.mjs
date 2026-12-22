@@ -484,6 +484,18 @@ try {
       sentBox !== null && !sentBox.out && !sentBox.under.length && !sentBox.cut,
       JSON.stringify(sentBox),
     );
+    // Its corners close on the map's own around the camera (62 px, go/stickers.ts MAP_FRAME): one
+    // frame is seen, not two a hair apart.
+    await page.waitForTimeout(1500);
+    const frame = await page.evaluate(() => {
+      const r = document.querySelector("[data-go='fiche.sent'] .vf7")?.getBoundingClientRect();
+      return r ? [Math.round(r.width), Math.round(r.height)] : null;
+    });
+    check(
+      "the after-send's corners close on the map's own",
+      frame !== null && frame[0] === 62 && frame[1] === 62,
+      JSON.stringify(frame),
+    );
     check(
       "the sheet as before once sent: no foot, no line marked",
       (await page.locator(hook("modifier.foot")).count()) === 0 &&
