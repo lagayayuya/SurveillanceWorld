@@ -786,18 +786,22 @@ let settle: "fit" | "reveal" = "reveal";
 // The open sheet's size (the shell's panel, else the old sheet), for the shell's controls and
 // credit beside or above it (go/shell.css).
 const shellPanel = shell.part("shell.panel");
-const measureSheet = () =>
-  requestAnimationFrame(() => {
-    const open = shellPanel.hidden ? sheet : shellPanel;
-    const r = open.hidden ? new DOMRect() : open.getBoundingClientRect();
-    shell.root.style.setProperty("--legacy-sheet-w", `${Math.round(r.width)}px`);
-    shell.root.style.setProperty(
-      "--legacy-sheet-h",
-      `${r.height ? Math.max(0, Math.round(innerHeight - r.top)) : 0}px`,
-    );
-  });
+const sheetSize = () => {
+  const open = shellPanel.hidden ? sheet : shellPanel;
+  const r = open.hidden ? new DOMRect() : open.getBoundingClientRect();
+  shell.root.style.setProperty("--legacy-sheet-w", `${Math.round(r.width)}px`);
+  shell.root.style.setProperty(
+    "--legacy-sheet-h",
+    `${r.height ? Math.max(0, Math.round(innerHeight - r.top)) : 0}px`,
+  );
+};
+const measureSheet = () => requestAnimationFrame(sheetSize);
 new ResizeObserver(measureSheet).observe(sheet);
 new ResizeObserver(measureSheet).observe(shellPanel);
+// The phone turned: in the same frame as the sheet (placed first: bottomsheet.ts listens before),
+// or the legend's button and the credit were drawn off the screen for two.
+window.addEventListener("resize", sheetSize);
+window.visualViewport?.addEventListener("resize", sheetSize);
 const sheetPanel = new BottomSheet(
   sheet,
   (state) => {
