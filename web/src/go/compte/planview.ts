@@ -1,30 +1,36 @@
 // The account page's commune « in 3D » (boards G-Compte, the middle column): a flat plan of
 // the commune tilted in CSS 3D that turns by itself, the account's cameras and what is to do
-// nearby standing on it, a switcher above and the rotation's button. Markup and CSS only (not a
-// MapLibre view): plan.ts draws, this file feeds it. The page gives it its lists (feed()); the
-// positions are the map's loaded tiles' (the API's inventory carries none, and the map is
-// never moved from here), the commune's bounds the site's index of areas, asked once the plan
-// is on screen, its outline the admin tiles' polygon when one tile holds the whole commune.
+// nearby standing on it, a switcher above, the rotation's button and « ouvrir sur la carte → »
+// under it. Markup and CSS only (not a MapLibre view): plan.ts and outlines.ts draw, this file
+// feeds them. The page gives it its lists (feed()); the communes' outlines are a file of the
+// département's (go/data.ts), asked once the plan is on screen; without it, the commune's bounds
+// as a frame. A public profile has the same plan (go/profil/profil.ts), without a camera on it:
+// a sign with their number stands in the commune (DECISIONS 2026-12-21: a profile lists
+// communes, not places).
 import { t } from "../../i18n";
+import { PHONE_QUERY } from "../../layout";
 import { areaIndex, boundsOf } from "../commune/mapside.ts";
+import { outlines } from "../data.ts";
 import { mount as mountView, View } from "../dc.ts";
+import { int } from "../numbers.ts";
 import type { Ctx } from "../views.ts";
-import type { Todo } from "./lists.ts";
+import { capital, type Todo } from "./lists.ts";
 import type { InvCamera } from "./model.ts";
+import { type Drawn, drawn } from "./outlines.ts";
 import template from "./plan.html?raw";
 import "./plan.css";
 import {
+  apart,
   type Bounds,
   boundsAround,
   cameraPins,
   framePath,
-  outlinePath,
-  type Piece,
+  gather,
   type Pin,
   type Place,
   places,
+  sideFor,
   todoPins,
-  wholeOutline,
 } from "./plan.ts";
 
 /** What the page gives the plan: the dashboard's communes, the inventory as listed, the rows
@@ -35,7 +41,17 @@ export type Feed = {
   near: Todo[];
 };
 
-type Geo = { bounds: Bounds | null; outline: string | null };
+/** Whose plan it is: « vos caméras » or « ses caméras », its cameras standing on it or their
+ * number alone, « + ajouter une caméra » or not. */
+export type PlanOf = {
+  words: "go.compte.plan" | "go.profil.plan";
+  /** The cameras' places are the reader's own: their pins. */
+  own: boolean;
+  add?: { href: string; open: (e: { preventDefault(): void }) => void };
+};
+
+/** A commune drawn: from its outline, or a frame of its bounds (null: none known either). */
+type Geo = { drawn: Drawn } | { bounds: Bounds | null };
 type State = {
   feed: Feed | null;
   idx: number;
@@ -45,14 +61,23 @@ type State = {
   tab: boolean;
   seen: boolean;
   reduced: boolean;
-  /** The map's cameras' positions as last read, the areas' bounds and outlines as drawn. */
-  at: Map<string, [number, number]>;
-  geo: Map<string, Geo>;
+  phone: boolean;
+  /** The plane's side, px. */
+  side: number;
+  geo: Record<string, Geo>;
+  /** The gathered pin whose cameras are listed: its first camera's id. */
+  list: string | null;
 };
-type Props = { ctx: Ctx };
+type Props = { ctx: Ctx; of: PlanOf };
 
-/** Idle events given to the tiles to hold what a place needs, after which it is a frame. */
-const TRIES = 8;
+/** Past this many communes the dashes say nothing any more: « 3 / 24 ». */
+const DASHES = 8;
+/** A pin's side (plan.css .icb): two stand further apart than this, or are one. */
+const PIN = 38;
+const PIN_PHONE = 44;
+
+const depOf = (code: string): string =>
+  code.startsWith("97") ? code.slice(0, 3) : code.slice(0, 2);
 
 class Plan extends View<Props, State> {
   constructor(props: Props) {
@@ -64,8 +89,10 @@ class Plan extends View<Props, State> {
       tab: !document.hidden,
       seen: true,
       reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
-      at: new Map(),
-      geo: new Map(),
+      phone: matchMedia(PHONE_QUERY).matches,
+      side: 580,
+      geo: {},
+      list: null,
     };
   }
 
@@ -90,68 +117,153 @@ class Plan extends View<Props, State> {
   go(by: number): void {
     const n = this.places().length;
     if (n < 2) return;
-    this.setState({ idx: (this.state.idx + by + n) % n });
+    this.setState({ idx: (this.state.idx + by + n) % n, list: null });
+  }
+
+  /** Closed on ✕ or Escape: the focus back on the pin that opened it. */
+  unlist(): void {
+    const id = this.state.list;
+    if (!id) return;
+    this.setState({ list: null });
+    this.refocus?.(id);
+  }
+  refocus: ((id: string) => void) | null = null;
+
+  private nav(change: Record<string, string | null>) {
+    return (e: { preventDefault(): void; ctrlKey?: boolean; metaKey?: boolean }) => {
+      if (e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      void this.props.ctx.go(change);
+    };
+  }
+
+  /** The pins of the commune shown, those too close to stand apart gathered. */
+  private stands(place: Place, bounds: Bounds | null) {
+    const { of } = this.props;
+    const s = this.state;
+    if (!of.own || !bounds) return [];
+    const pins = [...cameraPins(place, bounds), ...todoPins(s.feed?.near ?? [], bounds)];
+    return gather(pins, apart(s.phone ? PIN_PHONE : PIN, s.side));
+  }
+
+  private pinName(p: Pin): string {
+    if (p.letter) return t("go.compte.plan.todo", { letter: p.letter });
+    return p.name ?? t("go.compte.unnamed");
   }
 
   renderVals() {
     const s = this.state;
+    const { ctx, of } = this.props;
+    const word = (k: string, params?: Record<string, string | number>) =>
+      t(`${of.words}.${k}`, params);
     const all = this.places();
     const place = this.here();
-    const still = !s.rot || !s.tab || !s.seen || s.reduced;
+    const still = !s.rot || !s.tab || !s.seen || s.reduced || s.list !== null;
     const words = {
       group: t("go.compte.plan.group"),
       prev: t("go.compte.plan.prev"),
       next: t("go.compte.plan.next"),
       rot: t("go.compte.plan.rot"),
+      map: t("go.compte.plan.map"),
+      add: t("go.compte.add"),
+      close: t("go.compte.close"),
     };
-    if (!place) return { has: false, none: s.feed ? t("go.compte.plan.none") : null, t: words };
-    const geo = s.geo.get(place.code);
-    const bounds = geo?.bounds ?? null;
-    const ctx = this.props.ctx;
-    const open = (id: string) => (e: { preventDefault(): void; nativeEvent: Event }) => {
-      const m = e.nativeEvent as MouseEvent;
-      if (m.ctrlKey || m.metaKey) return;
-      e.preventDefault();
-      void ctx.go({ cam: id });
-    };
-    const pin = (p: Pin, todo: boolean) => ({
-      cls: todo ? "t" : "c",
-      x: p.x,
-      y: p.y,
-      id: p.id,
-      open: open(p.id),
-      label: todo
-        ? t("go.compte.plan.todo", { letter: p.mark })
-        : t("go.compte.plan.cam", { n: p.mark }),
-      hook: todo ? "compte.plan-todo" : "compte.plan-pin",
-      mark: p.mark,
-      kind: p.kind,
-      size: todo ? 26 : 30,
+    const add = of.add ?? null;
+    if (!place) return { has: false, none: s.feed ? word("none") : null, t: words, add };
+    const geo = s.geo[place.code];
+    const shape = geo && "drawn" in geo ? geo.drawn : null;
+    const bounds = shape?.bounds ?? (geo && "bounds" in geo ? geo.bounds : null);
+    const stands = this.stands(place, bounds);
+    const size = 30;
+    const pins = stands.map(({ x, y, pins: at }) => {
+      const first = at[0];
+      const todo = at.every((p) => p.letter);
+      const base = {
+        cls: todo ? "t" : "c",
+        letters: at.map((p) => (p.letter ? `t${p.letter}` : "")).join(" "),
+        x,
+        y,
+        id: first.id,
+        kind: first.kind,
+        size,
+      };
+      if (at.length === 1)
+        return {
+          ...base,
+          size: todo ? 26 : size,
+          label: todo
+            ? this.pinName(first)
+            : t("go.compte.plan.cam", { name: this.pinName(first) }),
+          hook: todo ? "compte.plan-todo" : "compte.plan-pin",
+          mark: first.letter ?? "",
+          href: ctx.href({ cam: first.id }),
+          open: this.nav({ cam: first.id }),
+        };
+      return {
+        ...base,
+        group: true,
+        label: t("go.compte.plan.several", { n: at.length }),
+        mark: String(at.length),
+        expanded: String(s.list === first.id),
+        open: () => this.setState({ list: s.list === first.id ? null : first.id }),
+      };
     });
-    const pins: ReturnType<typeof pin>[] = [];
-    if (bounds) {
-      for (const p of cameraPins(place, (id) => s.at.get(id) ?? null, bounds))
-        pins.push(pin(p, false));
-      for (const p of todoPins(s.feed?.near ?? [], bounds)) pins.push(pin(p, true));
-    }
+    const listed = s.list ? (stands.find((x) => x.pins[0].id === s.list) ?? null) : null;
+    const at = Math.min(s.idx, all.length - 1);
+    const names = shape
+      ? [
+          ...shape.around.flatMap((a) => (a.label ? [{ cls: "", ...a.label }] : [])),
+          ...(shape.label ? [{ cls: "c", ...shape.label }] : []),
+        ]
+      : [];
     return {
       has: true,
       none: null,
       t: words,
-      label: t(still ? "go.compte.plan.label_still" : "go.compte.plan.label", {
-        name: place.name,
-      }),
+      label: word(still ? "label_still" : "label", { name: place.name }),
       still: still ? " still" : "",
+      side: s.side,
+      around: shape?.around.map((a) => a.d).join("") ?? "",
+      names,
       outline: {
-        d: geo?.outline ?? framePath(bounds ?? SQUARE),
-        kind: geo?.outline ? "tiles" : "frame",
+        d: shape?.outline ?? framePath(bounds ?? SQUARE),
+        kind: shape ? "commune" : "frame",
       },
       pins,
+      // Over the commune's name, as a pin stands over its place.
+      sign: of.own
+        ? null
+        : {
+            x: shape?.label?.x ?? 50,
+            y: (shape?.label?.y ?? 50) - 6,
+            n: int(place.cameras),
+            word: t("go.profil.plan.sign", { n: place.cameras }),
+          },
+      list: listed
+        ? {
+            title: t("go.compte.plan.several", { n: listed.pins.length }),
+            close: () => this.unlist(),
+            rows: listed.pins.map((p) => ({
+              kind: p.kind,
+              name: p.letter
+                ? `${this.pinName(p)} · ${capital(t(`go.badges.shape.${p.kind}`))}`
+                : this.pinName(p),
+              href: ctx.href({ cam: p.id }),
+              open: this.nav({ cam: p.id }),
+            })),
+          }
+        : null,
       name: place.name,
-      dashes: all.map((_, i) => (i === Math.min(s.idx, all.length - 1) ? "on" : "")),
+      dashes: all.length > DASHES ? null : all.map((_, i) => (i === at ? "on" : "")),
+      nth: all.length > DASHES ? `${at + 1} / ${all.length}` : null,
       alone: all.length < 2,
       prev: () => this.go(-1),
       next: () => this.go(1),
+      map: {
+        href: ctx.href({ insee: place.code }),
+        open: this.nav({ insee: place.code }),
+      },
+      add,
       rot: {
         pressed: String(s.rot && !s.reduced),
         disabled: s.reduced,
@@ -165,24 +277,42 @@ class Plan extends View<Props, State> {
 const SQUARE: Bounds = [-0.5, -0.5, 0.5, 0.5];
 
 /** Mounts the plan in `host`; `feed()` it the page's lists after each of the page's renders. */
-export function mountPlan(host: HTMLElement, ctx: Ctx, afterRender: (root: Element) => void) {
+export function mountPlan(
+  host: HTMLElement,
+  ctx: Ctx,
+  of: PlanOf,
+  afterRender: (root: Element) => void,
+  start = 0,
+) {
   // Motion stops when the tab is hidden, when the plan leaves the screen, when asked for less.
   let view: Plan | undefined;
   let io: IntersectionObserver | null = null;
+  let ro: ResizeObserver | null = null;
   let watched: Element | null = null;
+  const measure = (el: Element) => {
+    const side = sideFor(el.clientWidth, el.clientHeight);
+    if (view && el.clientWidth && side !== view.state.side) view.setState({ side });
+  };
   const watch = (root: Element) => {
     const v3 = root.querySelector(".v3");
     if (v3 === watched) return;
     io?.disconnect();
+    ro?.disconnect();
     watched = v3;
-    if (!v3 || typeof IntersectionObserver === "undefined") return;
-    io ??= new IntersectionObserver((es) => {
-      const last = es[es.length - 1];
-      if (last) view?.setState({ seen: last.isIntersecting });
-    });
-    io.observe(v3);
+    if (!v3) return;
+    if (typeof IntersectionObserver !== "undefined") {
+      io ??= new IntersectionObserver((es) => {
+        const last = es[es.length - 1];
+        if (last) view?.setState({ seen: last.isIntersecting });
+      });
+      io.observe(v3);
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      ro ??= new ResizeObserver(() => watched && measure(watched));
+      ro.observe(v3);
+    }
   };
-  const m = mountView(host, Plan, { ctx }, template, {
+  const m = mountView(host, Plan, { ctx, of }, template, {
     afterRender: (root) => {
       afterRender(root);
       watch(root);
@@ -190,137 +320,82 @@ export function mountPlan(host: HTMLElement, ctx: Ctx, afterRender: (root: Eleme
   });
   view = m.view;
   const v = m.view;
-  const map = ctx.map;
+  if (start) v.setState({ idx: start });
   let live = true;
 
-  // What the tiles hold: the account's cameras' positions (by id), a commune's polygon.
-  const readAt = (): boolean => {
-    const f = v.state.feed;
-    const place = v.here();
-    if (!f || !place) return false;
-    const want = new Set(place.items.map((c) => c.id));
-    const at = new Map(v.state.at);
-    let got = false;
-    // The API's own points first (the account's page: game.py inventory `at`); the map's
-    // loaded tiles fill what an older answer lacks.
-    for (const c of f.cameras) {
-      if (!c.at || !want.has(c.camera) || at.has(c.camera)) continue;
-      at.set(c.camera, c.at);
-      got = true;
+  const set = (code: string, g: Geo) => v.setState({ geo: { ...v.state.geo, [code]: g } });
+
+  /** The commune shown: its outline from its département's file; without it, a frame of its
+   * bounds (the index of areas, else around the cameras). */
+  const draw = async (p: Place): Promise<void> => {
+    const file = await outlines(depOf(p.code));
+    const shape = file && drawn(file, p.code);
+    if (shape) {
+      if (live) set(p.code, { drawn: shape });
+      return;
     }
-    for (const f2 of map.querySourceFeatures("detail", { sourceLayer: "cameras" })) {
-      const id = String(f2.properties?.id ?? "");
-      if (!want.has(id) || f2.geometry.type !== "Point" || at.has(id)) continue;
-      at.set(id, f2.geometry.coordinates as [number, number]);
-      got = true;
-    }
-    if (got) v.setState({ at });
-    return want.size > at.size;
+    const index = (await areaIndex()) as Parameters<typeof boundsOf>[0];
+    const pts = p.items.flatMap((c) => (c.at ? [c.at] : []));
+    const b = boundsOf(index, p.code) ?? boundsAround(pts);
+    if (live) set(p.code, { bounds: b as Bounds | null });
   };
 
-  const setGeo = (code: string, g: Geo) => {
-    const geo = new Map(v.state.geo);
-    geo.set(code, g);
-    v.setState({ geo });
-  };
-
-  /** The place's bounds (the index of areas, else around the cameras the tiles hold) and its
-   * outline (the tiles' polygon when one tile holds it whole, else the bounds' frame). */
-  let index: Record<string, [string, string, Bounds]> | null = null;
-  const place = () => {
-    const p = v.here();
-    if (!p) return;
-    const known = v.state.geo.get(p.code);
-    // The commune's own bounds as soon as the index is in, whatever stood for them before: kept,
-    // the box around the cameras set the scale, and the commune's outline left the column.
-    let bounds = (index && boundsOf(index, p.code)) ?? known?.bounds ?? null;
-    if (!bounds) {
-      const pts = p.items.map((c) => v.state.at.get(c.id)).filter((x) => x !== undefined);
-      bounds = boundsAround(pts as [number, number][]);
-    }
-    let outline = known?.outline ?? null;
-    if (!outline && bounds && index?.[p.code]) {
-      const pieces: Piece[] = [];
-      for (const f of map.querySourceFeatures("admin", { sourceLayer: "communes" })) {
-        if (String(f.properties?.c) !== p.code) continue;
-        const g = f.geometry;
-        const polys =
-          g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-        for (const rings of polys) pieces.push({ code: p.code, rings: rings as Piece["rings"] });
-      }
-      const whole = wholeOutline(pieces, [p.code], (c) => index?.[c]?.[2] ?? null);
-      if (whole && bounds) outline = outlinePath(whole, bounds) || null;
-    }
-    if (bounds !== known?.bounds || outline !== (known?.outline ?? null))
-      setGeo(p.code, { bounds, outline });
-  };
-
-  // The tiles come in as the map settles: a few idle events are given them.
-  let tries = 0;
-  const idle = () => {
-    if (!live) return;
-    const more = readAt();
-    place();
-    const p = v.here();
-    const g = p && v.state.geo.get(p.code);
-    if (!more && g?.outline) return stop();
-    if (++tries >= TRIES) stop();
-  };
-  const stop = () => {
-    map.off("idle", idle);
-  };
-  const start = () => {
-    tries = 0;
-    stop();
-    map.on("idle", idle);
-    readAt();
-    place();
-  };
-
-  // Everything the plan waits for starts once it is on screen: the index of areas (a file
-  // the page itself does not ask) is fetched after the lists are drawn, never before.
-  let asked = false;
-  const afterFirstFrame = () => {
-    if (asked || !live) return;
-    asked = true;
-    void areaIndex().then((idx) => {
-      if (!live) return;
-      index = idx as typeof index;
-      place();
-    });
-  };
-
-  const visible = () => view?.setState({ tab: !document.hidden });
+  const visible = () => v.setState({ tab: !document.hidden });
   document.addEventListener("visibilitychange", visible);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const less = () => view?.setState({ reduced: reduced.matches });
+  const less = () => v.setState({ reduced: reduced.matches });
   reduced.addEventListener("change", less);
+  const phone = matchMedia(PHONE_QUERY);
+  const sized = () => v.setState({ phone: phone.matches });
+  phone.addEventListener("change", sized);
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !v.state.list) return;
+    e.stopPropagation();
+    e.preventDefault();
+    v.unlist();
+  };
+  // Before the shell's own Escape, which closes the page.
+  window.addEventListener("keydown", key, true);
+  v.refocus = (id) =>
+    requestAnimationFrame(() =>
+      host
+        .querySelector<HTMLElement>(`[data-go='compte.plan-group'][data-cam='${CSS.escape(id)}']`)
+        ?.focus({ preventScroll: true }),
+    );
 
-  // A place shown (the first, or another one chosen) is read from the tiles again.
-  let lastCode = "";
+  // A place shown (the first, or another one chosen) is drawn once, after the page's own first
+  // frame: the file is never asked before the lists are there.
+  const asked = new Set<string>();
+  let list: string | null = null;
   v.componentDidUpdate = () => {
     const p = v.here();
-    if (p && p.code !== lastCode) {
-      lastCode = p.code;
-      start();
+    if (p && !asked.has(p.code)) {
+      asked.add(p.code);
+      requestAnimationFrame(() => void draw(p));
     }
+    if (v.state.list && v.state.list !== list)
+      requestAnimationFrame(() =>
+        host.querySelector<HTMLElement>(".gl h3")?.focus({ preventScroll: true }),
+      );
+    list = v.state.list;
   };
   return {
     box: host,
     feed(f: Feed) {
       const s = v.state.feed;
       if (s && s.communes === f.communes && s.cameras === f.cameras && s.near === f.near) return;
-      v.setState({ feed: f });
-      requestAnimationFrame(afterFirstFrame);
+      v.setState({ feed: f, list: null });
     },
     unmount() {
       live = false;
-      stop();
       document.removeEventListener("visibilitychange", visible);
       reduced.removeEventListener("change", less);
+      phone.removeEventListener("change", sized);
+      window.removeEventListener("keydown", key, true);
       io?.disconnect();
+      ro?.disconnect();
       m.unmount();
     },
-    view,
+    view: v,
   };
 }

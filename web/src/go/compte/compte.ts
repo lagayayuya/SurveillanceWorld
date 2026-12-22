@@ -277,7 +277,6 @@ class Compte extends View<Props, State> {
       cameras: t("go.compte.cameras"),
       communes: t("go.compte.communes"),
       badges: t("go.compte.badges"),
-      add: t("go.compte.add"),
       close: t("go.compte.close"),
       droits: { title: t("go.compte.droits.title") },
       reglagesTitle: t("go.reglages.title"),
@@ -314,11 +313,6 @@ class Compte extends View<Props, State> {
       toReglages: nav({ compte: "reglages" }),
       hrefDroits: ctx.href({ compte: "droits" }),
       toDroits: nav({ compte: "droits" }),
-      hrefAdd: ctx.href({}),
-      toAdd: (e: { preventDefault(): void }) => {
-        e.preventDefault();
-        void this.add();
-      },
       inv: d ? this.inventory(d) : null,
       near: d ? this.nearVals() : null,
       droits: d && dlg?.kind === "droits" ? this.droits(d) : null,
@@ -336,7 +330,7 @@ class Compte extends View<Props, State> {
   }
 
   /** « + ajouter une caméra »: the map, then its own add (« ＋ Ajouter »). */
-  private async add(): Promise<void> {
+  async add(): Promise<void> {
     // A step to the bare map (Back comes to the account again), shown before the tap: the
     // add is the map's own (participate/index.ts « ＋ Ajouter », #fab-add, as gap.ts taps it).
     await this.props.ctx.go({});
@@ -602,7 +596,14 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
           planWait = false;
           const now = host.querySelector<HTMLElement>("[data-go='compte.plan']");
           if (!alive || plan || !now) return;
-          plan = mountPlan(now, ctx, fillShapes);
+          const add = {
+            href: ctx.href({}),
+            open: (e: { preventDefault(): void }) => {
+              e.preventDefault();
+              void m.view.add();
+            },
+          };
+          plan = mountPlan(now, ctx, { words: "go.compte.plan", own: true, add }, fillShapes);
           planFeed();
         }, 0),
       );

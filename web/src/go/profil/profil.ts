@@ -11,6 +11,7 @@ import { FAMILIES, medal, roman } from "../badges/medal.ts";
 import "../compte/compte.css";
 import { fillShapes, inventoryVals } from "../compte/compte.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
+import { mountPlan } from "../compte/planview.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { figureClass } from "../numbers.ts";
@@ -185,6 +186,9 @@ class Profil extends View<Props, State> {
   }
 }
 
+const NO_CAMERA: never[] = [];
+const NO_ROW: never[] = [];
+
 const PARTS = parseParts(`${medalParts}\n${template}`);
 
 export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promise<Mounted> {
@@ -194,12 +198,24 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   let missing: Mounted | null = null;
   // The API's 404: the shared « introuvable » screen in the page's place (pages/missing.ts).
   const onGone = () => {
+    plan?.unmount();
+    plan = null;
     m.unmount();
     missing = mountMissing(host, ctx, "profil");
   };
+  // The same plan as the account's (the board's middle column), without a place on it: her
+  // communes and how many cameras each, as the profile says them.
+  let plan: ReturnType<typeof mountPlan> | null = null;
   const m = mountView(host, Profil, { ctx, pseudonym, onGone }, template, {
     parts: PARTS,
-    afterRender: (root) => fillShapes(root),
+    afterRender: (root) => {
+      fillShapes(root);
+      const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
+      if (!box) return; // the first render, before the figures
+      plan ??= mountPlan(box, ctx, { words: "go.profil.plan", own: false }, fillShapes);
+      const d = m.view.state.d;
+      if (d) plan.feed({ communes: d.communes, cameras: NO_CAMERA, near: NO_ROW });
+    },
   });
   void m.view
     .load()
@@ -208,5 +224,10 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
         host.querySelector<HTMLElement>("[data-go='profil.title']")?.focus({ preventScroll: true }),
       ),
     );
-  return { unmount: () => (missing ?? m).unmount() };
+  return {
+    unmount() {
+      plan?.unmount();
+      (missing ?? m).unmount();
+    },
+  };
 }
