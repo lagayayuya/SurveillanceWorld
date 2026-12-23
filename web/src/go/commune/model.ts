@@ -224,6 +224,8 @@ export type HistoryEntry = {
   count?: number;
   prior?: unknown;
   value?: unknown;
+  /** Undone, put back or kept by the team, not by its author. */
+  by_team?: boolean;
   /** A written name undone (or what a later one replaced): without its text. */
   withdrawn?: boolean;
   prior_withdrawn?: boolean;
@@ -270,9 +272,10 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
         text: ` · ${t(`go.commune.history.osm_${e.edited ? "edited" : "added"}`, { n: int(e.count ?? 0) })}`,
       },
     ];
+  const nobody = e.by_team ? "go.fiche.history.team" : "go.commune.history.anonymous";
   const who: Bit = e.by
     ? { k: "who", text: e.by, pseudo: e.by }
-    : { k: "who", text: t("go.commune.history.anonymous"), pseudo: null };
+    : { k: "who", text: t(nobody), pseudo: null };
   const dot: Bit = { k: "text", text: " · " };
   const many = (e.count ?? 1) > 1;
   switch (e.what) {

@@ -203,6 +203,10 @@ test("the history's lines (G-Fiche-histo)", () => {
     return `${h.key}|${h.plain}`;
   };
   assert.equal(back("height", "height"), "hauteur|annulée");
+  // « nom », « propriétaire »: masculine words
+  assert.equal(back("named", "name"), "nom|annulé");
+  assert.equal(back("named", "name", "restored"), "nom|rétabli");
+  assert.equal(back("operator", "owner", "restored"), "propriétaire|rétabli");
   assert.equal(back("seen", null), "|« toujours là » annulé");
   assert.equal(back("removed", null, "restored"), "|« disparue » rétabli");
   assert.equal(back("added", "position"), "|ajout annulé");

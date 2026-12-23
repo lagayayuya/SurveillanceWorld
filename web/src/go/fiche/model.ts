@@ -350,6 +350,8 @@ export type HistoryLine = {
 
 /** Undone or put back, these say what they were: they stand on no line of the sheet. */
 const SAID_WHOLE = ["seen", "removed", "added"];
+/** The lines whose French word is masculine: « nom annulé », « forme annulée ». */
+const MASCULINE = ["name", "owner"];
 
 /** A history entry as the tab writes it (G-Fiche-histo): the day (a month for OSM), who
  * (the pseudonym when signed, « anonyme », « OpenStreetMap », the site for a drawn name, « l'équipe »
@@ -421,7 +423,8 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
     case "undone":
     case "restored": {
       // What it undoes: its line, or, of what is on none, the words themselves.
-      const of = SAID_WHOLE.includes(e.of ?? "") ? `_${e.of}` : "";
+      const whole = SAID_WHOLE.includes(e.of ?? "");
+      const of = whole ? `_${e.of}` : MASCULINE.includes(line) ? "_masculine" : "";
       const gone = e.what === "undone" && e.of === "named" && e.withdrawn;
       return {
         day,
@@ -429,7 +432,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
           ? { text: t("go.fiche.history.team"), signed: false, site: false }
           : who(e.by),
         ...empty,
-        key: of || gone ? "" : label,
+        key: whole || gone ? "" : label,
         plain: t(gone ? "go.fiche.history.withdrawn" : `go.fiche.history.${e.what}${of}`),
         undone: false,
       };

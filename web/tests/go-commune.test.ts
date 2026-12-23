@@ -249,6 +249,17 @@ test("history lines as the board writes them", () => {
     text({ month: "2026-10", what: "osm", count: 5, edited: true }),
     "OpenStreetMap · 5 caméras modifiées",
   );
+  // The team's gesture is the team's, as on the camera's sheet; an author's is hers.
+  const camera = { camera: "n1", name: "Nom Trois" };
+  assert.equal(
+    text({ what: "undone", of: "named", by: null, by_team: true, camera }),
+    "l’équipe · a annulé un changement de Nom Trois",
+  );
+  assert.equal(text({ what: "kept", by: null, by_team: true, camera }), "l’équipe · a gardé Nom Trois");
+  assert.equal(
+    text({ what: "undone", of: "named", by: null, by_team: false, camera }),
+    "anonyme · a annulé un changement de Nom Trois",
+  );
   // A signed pseudonym is a link's text; anonymous is not.
   assert.equal(historyBits({ what: "moved", by: "rev", camera: { camera: "n2", name: "X" } })[0].k, "who");
   const who = historyBits({ what: "moved", by: null, camera: { camera: "n2", name: "X" } })[0];
