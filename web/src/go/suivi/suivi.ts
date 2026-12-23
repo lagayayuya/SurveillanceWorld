@@ -179,6 +179,10 @@ class Suivi extends View<SuiviProps, S> {
   tabs: W.Tab[];
   /** The subject last drawn: another one starts its detail at the top. */
   shown = "";
+  /** Counted at each reading (`refresh`, `showMap`): the last one asked counts, an older answer
+   * arriving after it changes nothing. */
+  reads = 0;
+  maps = 0;
 
   constructor(props: SuiviProps) {
     super(props);
@@ -278,6 +282,8 @@ class Suivi extends View<SuiviProps, S> {
    * that does not answer says so, and never passes for « nothing ». */
   async refresh(): Promise<void> {
     const tab = this.state.tab;
+    const ask = ++this.reads;
+    const held = this.held();
     const [summary, body] = await Promise.allSettled([
       call<W.Summary>("GET", "/api/review/suivi/summary"),
       this.readTab(tab),
@@ -285,14 +291,21 @@ class Suivi extends View<SuiviProps, S> {
     for (const r of [summary, body])
       if (r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401)
         return this.props.signedOut(true);
+    if (ask !== this.reads) return;
     const failed: Failed = { ...this.state.failed };
     delete failed.summary;
     delete failed[tab];
     const next: Partial<S> = {};
     if (summary.status === "fulfilled") next.summary = summary.value;
     else failed.summary = errorWord(summary.reason);
-    if (body.status === "fulfilled") Object.assign(next, body.value);
-    else failed[tab] = errorWord(body.reason);
+    if (body.status === "fulfilled") {
+      const { account, ...lists } = body.value;
+      Object.assign(next, lists);
+      if (account !== undefined) Object.assign(next, this.sheetOf(account, held));
+      // The item open now: another may have been since the list was asked.
+      const items = lists.watch?.items;
+      if (items && !items.some((i) => i.key === this.state.sel)) next.sel = items[0]?.key ?? null;
+    } else failed[tab] = errorWord(body.reason);
     this.setState({ ...next, failed });
   }
 
@@ -304,9 +317,7 @@ class Suivi extends View<SuiviProps, S> {
   async readTab(tab: W.Tab): Promise<Partial<S>> {
     const s = this.state;
     if (tab === "watch") {
-      const watch = await call<Watch>("GET", "/api/review/suivi/watch");
-      const sel = watch.items.some((i) => i.key === s.sel) ? s.sel : (watch.items[0]?.key ?? null);
-      return { watch, sel };
+      return { watch: await call<Watch>("GET", "/api/review/suivi/watch") };
     }
     if (tab === "journal") {
       const which = s.journal?.which ?? "all";
@@ -325,7 +336,7 @@ class Suivi extends View<SuiviProps, S> {
       );
       const first = list.accounts[0]?.id ?? null;
       // The account open stays open, unless a search no longer holds it.
-      const open = s.account?.id;
+      const open = this.state.account?.id;
       const id = open && (!q || list.accounts.some((a) => a.id === open)) ? open : first;
       const account = await this.readAccount(id, first);
       return { accounts: { q, rows: list.accounts, total: list.total, left: list.left }, account };
@@ -344,6 +355,22 @@ class Suivi extends View<SuiviProps, S> {
       if (!(e instanceof ApiError && e.code === "unknown_account") || other === id) throw e;
       return this.readAccount(other, null);
     }
+  }
+
+  /** What is open on « comptes »: the account, its panel, the limit typed, the question asked,
+   * the map. */
+  held(): unknown[] {
+    const { account, panel, limit, armed, mapFor } = this.state;
+    return [account?.id, panel, limit, armed, mapFor];
+  }
+
+  /** An account's sheet as just read, asked while `held` was open. The one shown keeps all that
+   * was opened or typed on it; another takes its place, closed, only if nothing was since. */
+  sheetOf(account: AccountRow | null, held: unknown[]): Partial<S> {
+    const shown = this.state.account;
+    if (shown && account?.id === shown.id) return { account };
+    if (this.held().some((v, i) => v !== held[i])) return {};
+    return { account, panel: null, mapFor: null, limit: null, armed: null };
   }
 
   fail(e: unknown): void {
@@ -442,12 +469,15 @@ class Suivi extends View<SuiviProps, S> {
   }
 
   async showMap(key: string, query: string): Promise<void> {
+    const ask = ++this.maps;
     if (this.state.mapFor === key) {
       this.setState({ mapFor: null });
       return;
     }
     try {
-      this.mapData = await call<MapAnswer>("GET", `/api/review/suivi/map?${query}`);
+      const data = await call<MapAnswer>("GET", `/api/review/suivi/map?${query}`);
+      if (ask !== this.maps) return;
+      this.mapData = data;
       // A new answer: drawn again once its host is in the page.
       this.map.box.remove();
       this.setState({ mapFor: key });
@@ -1171,6 +1201,8 @@ class Suivi extends View<SuiviProps, S> {
         "GET",
         `/api/review/suivi/journal?filter=${j.which}&days=${j.days}&before=${j.next}`,
       );
+      // Read again or filtered meanwhile: this page follows a list no longer there.
+      if (this.state.journal !== j) return;
       this.setState({
         journal: {
           ...j,
@@ -1321,8 +1353,7 @@ class Suivi extends View<SuiviProps, S> {
             : t("go.suivi.accounts.undone", { n: r.undone }),
           open: (e: { currentTarget: Element; stopPropagation(): void }) => {
             e.stopPropagation();
-            if (e.currentTarget.tagName === "BUTTON" || stacked()) this.focusNext = DETAIL;
-            void this.openAccount(r.id);
+            void this.openAccount(r, e.currentTarget.tagName === "BUTTON" || stacked());
           },
         };
       }),
@@ -1332,10 +1363,19 @@ class Suivi extends View<SuiviProps, S> {
     };
   }
 
-  async openAccount(id: string): Promise<void> {
+  /** An account's sheet, at once from its row; what the API then answers only brings its figures
+   * up to date: it opened the sheet, and closed the panel pressed meanwhile. `focus`: on its
+   * title. */
+  async openAccount(row: AccountRow, focus: boolean): Promise<void> {
+    const shown = this.state.account?.id === row.id;
+    const change = shown
+      ? { said: "" }
+      : { account: row, panel: null, mapFor: null, limit: null, armed: null, said: "" };
+    if (focus) this.focusOn(DETAIL, change);
+    else this.setState(change);
     try {
-      const account = await call<AccountRow>("GET", `/api/review/suivi/account?id=${enc(id)}`);
-      this.setState({ account, panel: null, mapFor: null, limit: null, armed: null, said: "" });
+      const account = await call<AccountRow>("GET", `/api/review/suivi/account?id=${enc(row.id)}`);
+      if (this.state.account?.id === row.id) this.setState({ account });
     } catch (e) {
       this.fail(e);
     }
@@ -1349,6 +1389,7 @@ class Suivi extends View<SuiviProps, S> {
         "GET",
         `/api/review/suivi/accounts?scope=${list.q ? `all&q=${enc(list.q)}` : "active"}&offset=${list.rows.length}`,
       );
+      if (this.state.accounts !== list) return;
       this.setState({
         accounts: { ...list, rows: [...list.rows, ...next.accounts], left: next.left },
       });
@@ -1364,7 +1405,8 @@ class Suivi extends View<SuiviProps, S> {
       dd,
       cls,
     });
-    const mine = Boolean(a.self || a.protected);
+    // A row does not say `self`: her own name does, before the sheet's answer.
+    const mine = Boolean(a.self || a.protected || a.pseudonym === this.props.who.pseudonym);
     const toggle = (panel: S["panel"]) => () =>
       this.setState({ panel: s.panel === panel ? null : panel, armed: null, said: "" });
     const act = (id: string, word: string, run: () => void, expanded: boolean | null = null) => ({

@@ -331,6 +331,9 @@ administrator's session; a contributor signed in on the map is told so.
   a search among every account (`scope=all`: one that never contributed is found), « bloqué »
   and « n par jour au plus » on the row and the sheet of an account blocked or limited, a sheet
   with its figures and gestures (its cameras on the map, role, limit or block, undo all, delete).
+  A row opens its sheet at once, from its own figures; what the API answers later brings them up
+  to date, and closes nothing opened nor takes back anything typed meanwhile. Of two readings of
+  a tab only the last asked counts.
 - réglages (`GET`/`POST settings`): the switches as oui/non, the thresholds as fields; the
   line says the new value, a refused one its bounds.
 - A gesture that takes something away (supprimer une caméra, fusionner, trancher, tout

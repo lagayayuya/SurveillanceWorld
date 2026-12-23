@@ -760,6 +760,73 @@ try {
     const anaId = (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
       (a) => a.pseudonym === "ana",
     )?.id;
+    // Late answers (a slow network): none closes what was opened, nor takes back what is typed.
+    {
+      const act = (id) => page.click(`${hook("suivi.account.act")}[data-act="${id}"]`);
+      const row = (id) =>
+        page.click(`${rows}[data-account="${id}"] ${hook("suivi.accounts.open")}`);
+      const field = hook("suivi.account.limit-input");
+      const shown = () => page.getAttribute(hook("suivi.account"), "data-account");
+      let late = 0;
+      const slow = async (r) => {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        await r.continue();
+        late++;
+      };
+      const answered = async (n) => {
+        for (let i = 0; i < 40 && late < n; i++) await page.waitForTimeout(100);
+        await page.waitForTimeout(400);
+      };
+      const other = await page.$$eval(
+        rows,
+        (all, ana) => all.map((r) => r.dataset.account).find((id) => id !== ana),
+        anaId,
+      );
+      const one = "**/api/review/suivi/account?*";
+      await page.route(one, slow);
+      await row(other);
+      await answered(1);
+      await row(anaId);
+      const at = await shown();
+      await act("role");
+      await page.click(hook("suivi.account.role", '[data-role="reviewer"]'));
+      await answered(2);
+      const asks = (await page.$(hook("suivi.confirm"))) !== null;
+      done(
+        "comptes: a row opens its sheet at once; its late answer leaves the role's question",
+        at === anaId && asks,
+        `${at === anaId ? "ana" : "another"}, question ${asks}`,
+      );
+      if (asks) await page.click(hook("suivi.confirm.no"));
+      if (!(await page.$(field))) await act("limit");
+      await row(anaId);
+      await page.fill(field, "7");
+      await answered(3);
+      const typed = await page
+        .$eval(field, (e) => `${e.value} ${document.activeElement === e}`)
+        .catch(() => "closed");
+      done(
+        "comptes: a late answer leaves the number typed, its field still in hand",
+        typed === "7 true",
+        typed,
+      );
+      await page.unroute(one, slow);
+
+      // The list of a search, late, another row opened since: that row's sheet stays.
+      const lists = "**/api/review/suivi/accounts?*";
+      late = 0;
+      await page.route(lists, slow);
+      await page.fill(hook("suivi.accounts.search"), "ana");
+      await page.waitForTimeout(500);
+      await row(other);
+      await act("limit");
+      await answered(1);
+      const kept = (await shown()) === other && (await page.$(field)) !== null;
+      done("comptes: a search's late list leaves the account opened since", kept);
+      await page.unroute(lists, slow);
+      await page.fill(hook("suivi.accounts.search"), "");
+      await page.waitForSelector(`${rows}[data-account="${other}"]`);
+    }
     await page.click(`${rows}[data-account="${anaId}"] ${hook("suivi.accounts.open")}`);
     await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
     await page.fill(hook("suivi.account.limit-input"), "5");
