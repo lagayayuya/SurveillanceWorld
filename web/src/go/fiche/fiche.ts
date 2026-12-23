@@ -374,7 +374,7 @@ class FicheView extends View<Props, State> {
 
   pick(tab: Tab): void {
     if (tab === this.state.tab) return;
-    this.asked = null;
+    this.unserved = null;
     this.setState({ tab });
     this.onTab?.();
     this.props.ctx.note({ onglet: tab === "history" ? "historique" : null });
@@ -798,9 +798,9 @@ class FicheView extends View<Props, State> {
 
   /** What was asked of the editor before it could answer: its module or the queue still on the way
    * (a slow network), the tap on the pencil was lost. The last one is done once they are there. */
-  asked: ((editor: LineEditor, sheet: FicheSheet) => boolean) | null = null;
-  private withEditor(f: NonNullable<typeof this.asked>): void {
-    this.asked = lineEditor && open && f(lineEditor, open) ? null : f;
+  unserved: ((editor: LineEditor, sheet: FicheSheet) => boolean) | null = null;
+  private withEditor(f: NonNullable<typeof this.unserved>): void {
+    this.unserved = lineEditor && open && f(lineEditor, open) ? null : f;
   }
 
   /** Signed out: the login window, before anything is typed or said to be noted. What was sent
@@ -1397,10 +1397,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     const by = view.state.props ? "map" : "api";
     if (readied === by || readied === "map") return;
     readied = by;
-    const { asked } = view;
-    view.asked = null;
+    const { unserved } = view;
+    view.unserved = null;
     lineEditor.ready(sheet);
-    asked?.(lineEditor, sheet);
+    unserved?.(lineEditor, sheet);
   };
   wake = ready;
   offs.push(() => {
