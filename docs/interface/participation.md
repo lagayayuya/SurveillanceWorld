@@ -22,7 +22,8 @@ about the camera it creates naming it by its id.
   (the map's tiles, else the API's answer): an answer says whether its author stands there, and
   a line opened before would start from nowhere. Not asked to the one who added the camera, until
   someone confirms it, nor to the one who answered one of its lines, that day or as long as her
-  answers are on the device (`fiche.ts own`).
+  answers are on the device (`fiche.ts own`), nor to the one whose « non » the team has not
+  decided: her sheet says that it waits, with « annuler » (sheets.md).
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
@@ -446,7 +447,12 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   counts_on, the camera's name and « relevés », the account's counted and pending points.
   `GET /api/camera` adds rarity, commune, the points each line would earn the caller, the
   lines already paid to her (`paid`), her rights, and her pending points on it
-  (`pending_points`, with the undo); an offered line says what it is without its shape
+  (`pending_points`, with the undo), and what she asked of the team that waits (`asked`: a
+  deletion, `what: "removal"`, the names held, `what: "name"`, each with its uuid; empty for
+  anyone else; not among the pending points, which a confirmation or a day counts).
+  `POST /api/contributions/withdraw` takes back what waits, a held name or a request put back
+  included, never what was decided (409). In `live` mode `/api/proposals` leaves a pending
+  deletion to its author. An offered line says what it is without its shape
   (`under`). `POST /api/modify/preview` of an add answers `game` {kind, commune}: what the
   browser works its points out from; null without tables.
 - `GET /api/me/dashboard` (signed in): points (total, month, legacy, pending), ranks (this

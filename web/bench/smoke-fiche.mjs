@@ -59,6 +59,7 @@ const answer = (extra = {}) => ({
   points: { position: 9, shape: 9, owner: 9, height: 35, direction: 35, tilt: 35, still_there: 9 },
   rights: null,
   pending_points: null,
+  asked: [],
   history: [
     { what: "seen", day: "2026-03-04", on_site: true, by: "ivo", status: "published" },
     {
@@ -382,6 +383,122 @@ try {
     );
     await context.close();
   }
+  // Come back to while the team has not decided (GET /api/camera `asked`, for her alone): what
+  // waits is said, never asked again; « annuler » withdraws it, and never what was decided since.
+  for (const decided of [false, true]) {
+    const removal = { what: "removal", uuid: "u-gone", day: "2026-12-21" };
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ asked: [removal] }),
+    });
+    await page.waitForSelector(hook("fiche.still-undo"), { timeout: 20000 });
+    await settle(page, 800);
+    const before = {
+      said: await page.textContent(hook("fiche.still-said")),
+      asked: await page.isVisible(hook("fiche.still-yes")),
+      box: await page.isVisible(".gpd"),
+    };
+    await page.route("**/api/contributions/withdraw", (r) => {
+      posts.push({ path: "withdraw", body: r.request().postDataJSON() });
+      return r.fulfill(
+        decided
+          ? { status: 409, contentType: "application/json", body: '{"error":"not_pending"}' }
+          : { status: 200, contentType: "application/json", body: '{"status":"withdrawn"}' },
+      );
+    });
+    await page.route("**/api/camera?**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(answer({ asked: [] })),
+      }),
+    );
+    await tap(page, hook("fiche.still-undo"));
+    await settle(page, 1000);
+    check(
+      "« non », come back to: it waits for the team, no question, no « 7 jours »",
+      /disparition signalée, en attente de l’équipe/.test(before.said ?? "") &&
+        !before.asked &&
+        !before.box,
+      JSON.stringify(before),
+    );
+    const sent = JSON.stringify(posts.map((p) => [p.path, p.body.uuid]));
+    if (decided) {
+      const late = await page.textContent(hook("fiche.still-said")).catch(() => null);
+      await tap(page, hook("fiche.still-close"));
+      await settle(page, 300);
+      check(
+        "« annuler » after the team kept the camera: said so, nothing else taken back, then the question",
+        /l’équipe a déjà décidé/.test(late ?? "") &&
+          sent === '[["withdraw","u-gone"]]' &&
+          (await page.isVisible(hook("fiche.still-yes"))),
+        `${late} ${sent}`,
+      );
+    } else
+      check(
+        "« annuler » of a request come back to: withdrawn, the question back",
+        sent === '[["withdraw","u-gone"]]' && (await page.isVisible(hook("fiche.still-yes"))),
+        sent,
+      );
+    await context.close();
+  }
+  {
+    // A name held for the team's look, beside the points that wait: each its box, its « annuler ».
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({
+        pending_points: {
+          points: 60,
+          lines: ["height"],
+          counts_on: "2026-12-30",
+          waits: ["confirmation"],
+          uuids: ["u-1"],
+          undo: true,
+        },
+        asked: [{ what: "name", uuid: "u-name", day: "2026-12-22", name: "Marie Dupont" }],
+      }),
+    });
+    await page.waitForSelector(hook("fiche.held"), { timeout: 20000 });
+    await settle(page, 800);
+    const held = await page.textContent(hook("fiche.held"));
+    const both = await page.isVisible(hook("fiche.pending"));
+    // Its help stays in the screen (a phone's edge cut it).
+    await page.locator(`${hook("fiche.held")} summary`).scrollIntoViewIfNeeded();
+    await tap(page, `${hook("fiche.held")} summary`);
+    const help = await page.locator(`${hook("fiche.held")} details > div`).boundingBox();
+    const wide = await page.evaluate(() => innerWidth);
+    check(
+      "a waiting box's help is whole on the screen",
+      help !== null && help.x >= 0 && help.x + help.width <= wide,
+      JSON.stringify([help, wide]),
+    );
+    await tap(page, `${hook("fiche.held")} summary`);
+    await axe(page);
+    await page.route("**/api/contributions/withdraw", (r) => {
+      posts.push({ path: "withdraw", body: r.request().postDataJSON() });
+      return r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: '{"status":"undone"}',
+      });
+    });
+    await page.route("**/api/camera?**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(answer({ asked: [] })),
+      }),
+    );
+    await tap(page, hook("fiche.held-undo"));
+    await settle(page, 1000);
+    check(
+      "a name held: said to its author, who takes it back alone",
+      /nom « Marie Dupont », en attente de l’équipe/.test(held ?? "") &&
+        both &&
+        JSON.stringify(posts.map((p) => [p.path, p.body.uuid])) === '[["withdraw","u-name"]]' &&
+        !(await page.isVisible(hook("fiche.held"))),
+      `${held} ${JSON.stringify(posts)}`,
+    );
+    await context.close();
+  }
   // Signed out: the account first, nothing said to be noted, nothing kept.
   for (const what of ["fiche.still-yes", "fiche.edit"]) {
     const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { signed: false });
@@ -702,7 +819,7 @@ try {
       await settle(page, 1500);
       const said = await text(page, hook("fiche.still-said"));
       check(
-        "« non » refused: said refused, never « disparition demandée »",
+        "« non » refused: said refused, never « disparition signalée »",
         /^refusé/.test(said) && !/demandée/.test(said),
         said,
       );

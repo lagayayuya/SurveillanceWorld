@@ -1618,9 +1618,17 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
     An add takes with it the author's own pending answers on it; other accounts' answers
     stay (they leave only with their add). Another author's contribution is unknown here.
     A piece of a « Modifier » send, or the send's own id, withdraws the whole send: its
-    pieces still pending (`withdrawn` lists the others)."""
+    pieces still pending (`withdrawn` lists the others). What waits for the team though it
+    is undone (a name held, a request put back) is taken out of its hands, alone. Never what
+    the team has decided (409 not_pending)."""
     uid = v4(body.uuid)
     with pool.connection() as conn, conn.transaction():
+        if lifecycle.waits(conn, who.id, uid):
+            if not limits.allow(who.id, "withdraw",
+                                participation.rules()["limits"]["writes_per_minute"]):  # fmt: skip
+                fail(429, "rate")
+            lifecycle.undo(conn, who.id, [uid], "author")
+            return {"uuid": uid, "status": "undone", "withdrawn": []}
         batch = batch_of(conn, uid)
         if batch is not None:
             return withdraw_batch(conn, uid, batch, who.id)
@@ -1771,6 +1779,7 @@ WHERE (c.status IN ('pending', 'validated', 'published')
        OR ({conflicts} AND c.kind = 'add' AND c.status = 'conflict'))
   AND (c.kind IN ('move', 'add') OR (c.kind = 'verify' AND c.answer = 'not_found'))
   AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
+  AND (NOT %s OR c.status <> 'pending' OR c.kind <> 'verify' OR c.author_id = %s)
   AND {where}
 ORDER BY c.day DESC, c.uuid
 LIMIT %s
@@ -1796,7 +1805,8 @@ def proposals(
     reviewer's or an administrator's, opened by /api/review/session) also gets an add in
     conflict (status `conflict`, reason duplicate: an OSM camera mapped beside it since),
     which no other session sees. Never a hidden camera's
-    (migration 018): the build leaves it out, and so do its proposals."""
+    (migration 018): the build leaves it out, and so do its proposals. In `live` mode no one
+    votes on a deletion: asked for, it is its author's and the team's alone until granted."""
     if (bbox is None) == (camera is None):
         fail(422, "bbox_or_camera")
     if bbox is not None:
@@ -1816,7 +1826,7 @@ def proposals(
     with pool.connection() as conn:
         rows = conn.execute(
             PROPOSALS_SQL.format(where=where, bands=bands, conflicts=str(conflicts).lower()),
-            (*args, BBOX_MAX_FEATURES),
+            (lifecycle.mode() == "live", who.id if who else None, *args, BBOX_MAX_FEATURES),
         ).fetchall()
         # One camera: an add's field is the one its open answers give, not the default
         # camera's stored at receipt; a move of « Modifier » draws its whole send's field.

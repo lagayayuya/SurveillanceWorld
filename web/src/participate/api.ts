@@ -205,5 +205,13 @@ export async function takeBack(uuid: string): Promise<void> {
   for (const w of takenBack) w([uuid, ...(gone ?? [])]);
 }
 
+/** What she asked of the team and that it has not decided yet (a deletion, a name held) taken
+ * back; never what it has decided meanwhile (409 not_pending: thrown, the camera read again says
+ * what stands). */
+export async function takeBackAsked(uuid: string): Promise<void> {
+  await withdrawSent(uuid);
+  for (const w of takenBack) w([uuid]);
+}
+
 export const inView = (bbox: [number, number, number, number]) =>
   call<GeoJSON.FeatureCollection>("GET", `/api/contributions?bbox=${bbox.join(",")}`);

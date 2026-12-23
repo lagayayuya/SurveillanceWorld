@@ -13,7 +13,7 @@ import { siteConfig } from "../../config.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
-import { ApiError, onTakenBack, takeBack } from "../../participate/api.ts";
+import { ApiError, onTakenBack, takeBack, takeBackAsked } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Item, type Queue, today } from "../../participate/queue.ts";
 import type { Refusal } from "../../participate/refusals.ts";
@@ -47,6 +47,7 @@ import type { CameraMap } from "./hooks.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   ARC6,
+  askedOf,
   type CameraAnswer,
   dayText,
   depOf,
@@ -182,6 +183,8 @@ type State = {
   pendingLines: Info[];
   looks: Partial<Record<Info, LineLook>>;
   undoing: boolean;
+  /** « annuler » a name held came after the team's decision, or did not go through. */
+  held: "late" | "stuck" | null;
   /** « Modifier » under way: the kind its draft makes the camera, the rarity it leaves it. */
   editing: { kind: string; step: Step | null } | null;
   /** The basemap has been read around the camera: no street then means none is near. */
@@ -237,6 +240,7 @@ class FicheView extends View<Props, State> {
       pendingLines: [],
       looks: {},
       undoing: false,
+      held: null,
       editing: null,
       looked: false,
       failed: false,
@@ -619,6 +623,42 @@ class FicheView extends View<Props, State> {
     };
   }
 
+  /** The box of a name of hers the team has to look at before it shows (rules/names.yaml), read
+   * by her alone; null: none waits. Beside the points': both stand. */
+  heldBox() {
+    const [first] = askedOf(this.state.answer, "name");
+    const { held } = this.state;
+    if (this.state.editing || !(first || held === "late")) return null;
+    const act = (key: string, hook: string, f: () => void) => ({
+      label: t(key),
+      hook: `fiche.${hook}`,
+      run: (e: Event) => {
+        e.preventDefault();
+        f();
+      },
+    });
+    if (held === "late")
+      return {
+        role: "status",
+        title: t("go.fiche.held.late"),
+        why: "",
+        actions: [act("go.fiche.refused.close", "held-close", () => this.setState({ held: null }))],
+      };
+    return {
+      role: held ? "status" : null,
+      title: held
+        ? t("go.fiche.still.undo_failed")
+        : t("go.fiche.held.title", { name: first.name ?? "" }),
+      why: held ? "" : t("go.fiche.held.why"),
+      actions: [act("go.fiche.pending.undo", "held-undo", () => void this.unname(first.uuid))],
+    };
+  }
+
+  private async unname(uuid: string): Promise<void> {
+    const got = await this.unask([uuid]);
+    if (got) this.setState({ held: got === "done" ? null : got });
+  }
+
   /** The « toujours là ? » the foot thanks for (mount), or null. */
   thanked: () => string | null = () => null;
 
@@ -742,6 +782,8 @@ class FicheView extends View<Props, State> {
       };
     });
     const box = facts ? this.box() : null;
+    const held = facts ? this.heldBox() : null;
+    const noBox = { none: true, hook: null, role: null, title: "", why: "", actions: [] };
     return {
       shown: facts !== null,
       gone: s.gone && (s.sure || s.gone !== "unknown") ? t(`go.fiche.${GONE[s.gone]}`) : "",
@@ -785,9 +827,8 @@ class FicheView extends View<Props, State> {
       pickMain: () => this.pick("main"),
       pickHistory: () => this.pick("history"),
       historyCount: s.answer ? t("go.fiche.tab_count", { n: history.length }) : "",
-      box: box
-        ? { ...box, none: false }
-        : { none: true, hook: null, role: null, title: "", why: "", actions: [] },
+      box: box ? { ...box, none: false } : noBox,
+      held: held ? { hook: "fiche.held", ...held, none: false } : noBox,
       fig: {
         address,
         addressCls: address.length > LONG_ADDRESS ? "lg9" : "",
@@ -873,6 +914,29 @@ class FicheView extends View<Props, State> {
     return done;
   }
 
+  /** What waits for the team taken back, and only that: `late` when it has decided meanwhile (the
+   * reading after says what stands: the camera kept or gone, the name in force or not), `stuck`
+   * when it did not go through; null: a gesture is on its way already. */
+  async unask(uuids: string[]): Promise<"done" | "late" | "stuck" | null> {
+    if (this.state.undoing) return null;
+    this.setState({ undoing: true });
+    let got: "done" | "late" | "stuck" = "done";
+    for (const uuid of uuids) {
+      try {
+        await takeBackAsked(uuid);
+      } catch (e) {
+        const decided = e instanceof ApiError && [404, 409].includes(e.status);
+        if (!decided) got = "stuck";
+        else if (got === "done") got = "late";
+      }
+    }
+    this.setState({ undoing: false });
+    await this.reload();
+    this.onUndone?.();
+    await this.props.ctx.live?.refresh();
+    return got;
+  }
+
   /** The readings asked, and the last one answered: an older one that comes after it says what the
    * camera was, not what it is. */
   private asked = 0;
@@ -941,12 +1005,14 @@ type FootState = {
   busy: boolean;
   /** « annuler » did not go through. */
   stuck: boolean;
+  /** The team had decided before « annuler »: the camera stays. */
+  late: boolean;
 };
 
 class FootView extends View<FootProps, FootState> {
   constructor(props: FootProps) {
     super(props);
-    this.state = { took: null, busy: false, stuck: false };
+    this.state = { took: null, busy: false, stuck: false, late: false };
   }
 
   /** What the foot says, and what one can do about it; null: the question. Never that it is
@@ -967,10 +1033,12 @@ class FootView extends View<FootProps, FootState> {
         ? { text: t(`go.fiche.still.kept.${why}`), act: "undo" }
         : { text: t("go.fiche.still.going"), act: null };
     }
+    if (this.state.late) return { text: t("go.fiche.still.late"), act: "close" };
     const took = this.state.took;
-    if (!took) return null;
-    const key = took.answer === "present" ? "go.fiche.still.thanks" : "go.fiche.still.asked";
-    return { text: t(key), act: "undo" };
+    // What she asked of the team waits whenever she comes back: said, and not asked again.
+    if (askedOf(v.state.answer, "removal").length || took?.answer === "not_found")
+      return { text: t("go.fiche.still.asked"), act: "undo" };
+    return took ? { text: t("go.fiche.still.thanks"), act: "undo" } : null;
   }
 
   /** The answer still on the device. */
@@ -1001,7 +1069,12 @@ class FootView extends View<FootProps, FootState> {
       no: run(() => void this.send("not_found")),
       undo: said?.act === "undo" ? run(() => void this.cancel()) : null,
       close:
-        said?.act === "close" ? run(() => v.props.cmap.queue()?.forgetRefusal(v.props.id)) : null,
+        said?.act === "close"
+          ? run(() => {
+              if (this.state.late) this.setState({ late: false });
+              else v.props.cmap.queue()?.forgetRefusal(v.props.id);
+            })
+          : null,
       t: {
         group: t("go.fiche.still.group"),
         title: t("go.fiche.still.title"),
@@ -1019,7 +1092,7 @@ class FootView extends View<FootProps, FootState> {
     const queue = cmap.queue();
     const at = v.state.at;
     if (!queue || !at || this.state.busy || v.loginFirst()) return;
-    this.setState({ busy: true, took: null });
+    this.setState({ busy: true, took: null, late: false });
     const body: Contribution = {
       kind: "verify",
       camera: id,
@@ -1045,11 +1118,22 @@ class FootView extends View<FootProps, FootState> {
 
   async cancel(): Promise<void> {
     const v = this.props.sheet;
-    const uuid = this.waits()?.uuid ?? this.state.took?.uuid;
+    const { took } = this.state;
+    const here = this.waits()?.uuid;
+    // « Non » is a request the team decides on: every one of hers that waits.
+    const asked = new Set(askedOf(v.state.answer, "removal").map((r) => r.uuid));
+    if (took?.answer === "not_found") asked.add(took.uuid);
+    const uuid = here ?? [...asked][0] ?? took?.uuid;
     if (!uuid) return;
     const queue = v.props.cmap.queue();
     // Still on the phone: taken out; else undone on the server.
     const kept = queue ? await queue.remove(uuid) : [];
+    if (!kept.length && !here && asked.size) {
+      const got = await v.unask([...asked]);
+      if (got === "stuck") this.setState({ stuck: true });
+      else if (got) this.setState({ took: null, stuck: false, late: got === "late" });
+      return;
+    }
     if (!kept.length && !(await v.undo([uuid]))) {
       this.setState({ stuck: true });
       return;

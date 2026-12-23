@@ -819,6 +819,19 @@
     margin-top: 8px;
   }
   /* « (i) », « modifier » and « annuler » on the words' line, whatever the height one touches. */
+  /* Its help under the whole box: from the (i), it left the screen's right edge. */
+  .go .go-fiche .gpd {
+    position: relative;
+  }
+  .go .go-fiche .gpd details.i {
+    position: static;
+  }
+  .go .go-fiche .gpd details.i > div {
+    left: -1px;
+    right: -1px;
+    top: calc(100% - 1px);
+    width: auto;
+  }
   .go .go-fiche .gpd .gpa a {
     display: inline-flex;
     align-items: center;

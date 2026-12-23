@@ -137,7 +137,7 @@ def events(conn, uuids: list[str], action: str, by_team: bool, why: str | None) 
 WRITTEN = "c.kind = 'name' AND NOT c.payload ? 'team'"
 WAITS = f"({game.HELD_WAITING}) OR ({game.WAITS_AGAIN})"
 # A request the team has to decide on, but a name: pending, or put back.
-OPEN = f"(c.status = 'pending' OR ({game.WAITS_AGAIN}))"
+OPEN = game.OPEN
 OWN_WORD = (
     "c.undone_why = 'author' AND coalesce((SELECT e.why = 'author'"
     " FROM contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1), true)"
@@ -150,6 +150,18 @@ def taken_back(conn, uuids: list[str]) -> set[str]:
     return {u for (u,) in conn.execute(
         "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
         f" AND c.status = 'undone' AND {OWN_WORD}", (sorted(set(uuids)),))}  # fmt: skip
+
+
+def waits(conn, author_id: str, uid: str) -> bool:
+    """Whether this row of the author's is undone and yet the team's to decide on (WAITS),
+    its camera locked: nothing decides it before she takes it back."""
+    row = conn.execute("SELECT camera_id FROM contributions WHERE uuid = %s AND author_id = %s",
+                       (uid, author_id)).fetchone()  # fmt: skip
+    if row is None:
+        return False
+    lock(conn, [row[0]])
+    return conn.execute(f"SELECT {WAITS} FROM contributions c WHERE c.uuid = %s",
+                        (uid,)).fetchone()[0]  # fmt: skip
 
 
 def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:

@@ -53,9 +53,9 @@ function rename(sheet: FicheSheet): void {
           on_site: await onSite(sheet.at() ?? [0, 0], ctx.meta.participation),
         });
         const said = taken(answer);
-        if (said) return said;
+        // Held too: the sheet says that it waits, and takes it back.
         void sheet.reload();
-        return null;
+        return said;
       } catch (e) {
         return verdict(e);
       }

@@ -121,6 +121,8 @@ def names_hold(conn) -> bool:
 # (lacarte.api.lifecycle.wait), and a name that waits, on receipt or again.
 WAITS_AGAIN = f"c.status = 'undone' AND coalesce({written.LAST_WAITS}, false)"
 HELD_WAITING = written.WAITING
+# What the team has to decide on: the pending queue, and what was put back.
+OPEN = f"(c.status = 'pending' OR ({WAITS_AGAIN}))"
 
 
 def held_state(conn, uid: str) -> str | None:
@@ -345,13 +347,32 @@ def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) 
     }
 
 
-def pending_box(conn, items: list[scoring.Earned], camera_id: str) -> dict | None:
+def asked_of_team(conn, camera_id: str, account_id: str) -> list[dict]:
+    """What the account asked of the team on this camera and that it has not decided yet: the
+    camera's deletion (`removal`) and the names held (`name`, the newest first), whatever they
+    earn. Her own sheet says them, hers to take back (POST /api/contributions/withdraw); no
+    other answer does."""
+    rows = conn.execute(
+        "SELECT c.uuid::text, c.kind, c.answer, c.day::text FROM contributions c"
+        " WHERE c.camera_id = %s AND c.author_id = %s"
+        f" AND ((c.kind = 'verify' AND c.answer = 'not_found' AND {OPEN})"
+        f" OR ({HELD_WAITING}))"
+        " ORDER BY c.published_seq DESC NULLS LAST, c.day DESC, c.uuid",
+        (camera_id, account_id)).fetchall()  # fmt: skip
+    return [{"what": "removal", "uuid": u, "day": d} if k == "verify" else
+            {"what": "name", "uuid": u, "day": d, "name": a} for u, k, a, d in rows]  # fmt: skip
+
+
+def pending_box(conn, items: list[scoring.Earned], camera_id: str,
+                asked: list[dict]) -> dict | None:  # fmt: skip
     """« Après l'envoi »: the reader's points still pending on this camera, the day they
     count (the latest of her rows; None when one waits for a confirmation only), the lines
     they answer (none for « toujours là ? »: « modifier » opens the first), and the sends she
     may undo: her later corrections of the same lines too, which earn nothing —
-    left out, « annuler » took back the first answer and the second stood for good."""
-    mine = [e for e in items if e.camera == camera_id and not e.counted]
+    left out, « annuler » took back the first answer and the second stood for good. A
+    deletion she asked for is said on its own (`asked`): no confirmation nor day counts it."""
+    apart = {a["uuid"] for a in asked}
+    mine = [e for e in items if e.camera == camera_id and not e.counted and e.uuid not in apart]
     if not mine:
         return None
     sent = {e.uuid for e in mine}
@@ -378,7 +399,8 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     """What GET /api/camera adds for its reader (`who`: the session's account or None): the
     camera's rarity (step, multiplier) and commune, the points each line and « toujours
     là ? » are worth now (to anyone not signed in; to the reader, 0 on a line she was already
-    paid for), her rights here, and her pending points box."""
+    paid for), her rights here, her pending points box, and what she asked of the team that
+    waits (`asked`, her answer alone)."""
     tabs = gametables.get(conn)
     code = scoring.communes(conn, tabs, [camera_id]).get(camera_id)
     step = step_of(tabs, st, code)
@@ -390,6 +412,7 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         "paid": [],
         "rights": None,
         "pending_points": None,
+        "asked": [],
     }
     if who is None:
         return out
@@ -398,7 +421,8 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     out["paid"] = sorted(paid)
     items = scoring.earned(conn, date.today(), who.id)
     out["rights"] = rights_of(conn, camera_id, who.id, st, scoring.total(items))
-    out["pending_points"] = pending_box(conn, items, camera_id)
+    out["asked"] = asked_of_team(conn, camera_id, who.id)
+    out["pending_points"] = pending_box(conn, items, camera_id, out["asked"])
     return out
 
 

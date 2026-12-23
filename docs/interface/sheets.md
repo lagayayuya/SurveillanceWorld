@@ -69,7 +69,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   modification » otherwise.
 - **Foot: « toujours là ? ».** In the panel's foot when contributions are open: « oui » posts a
   `verify` present, « non » a `verify` not_found (a removal request, said « disparition
-  demandée »), through the participation's queue; « annuler » takes it out of the queue, else
+  signalée, en attente de l’équipe »), through the participation's queue; « annuler » takes it out of the queue, else
   takes it back (`participate/api.ts takeBack`: withdrawn while it waits for the team, undone
   once published), and says so when it could not. It thanks once the API has taken the answer:
   « envoi… » before, why it waits when it does, « refusé : why » when it was. The sheet asks the
@@ -77,6 +77,12 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   the sign-in window: nothing is said to be noted without an account.
   Not asked (no foot) to the one who added the camera, until someone confirms it, nor to the one
   who answered one of its lines today or whose answer has not left (`model.ts justAnswered`).
+  Her « non » waits for the team, on no day: as long as it does (`asked` of GET /api/camera, to
+  her alone) the foot says it at each visit, with « annuler », and asks nothing. « annuler »
+  withdraws what waits and never what the team decided meanwhile (`takeBackAsked`, 409): the
+  camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
+- **A name held.** A second box of the same kind under the pending one, to its author alone:
+  « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
   attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
   none for a « toujours là ? »; undo of its uuids, a later correction of the same line among
@@ -210,7 +216,9 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Breadcrumb « rhône › lyon » | « Rhône › Lyon » | place names keep their capitals, as in the address below it and on the other screens |
 | G-Ajoutee's corners close at 68 px | at 62 px, on the map's own frame (`MAP_FRAME`) | the board draws the animation without the map's frame: here two frames a hair apart would show |
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
-| « non » of « toujours là ? » | posts at once, « annuler » beside the thanks | the board draws no confirmation; the undo makes a slip harmless |
+| « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
+| One box, « en attente de confirmation » | a second one, alike, for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
+| G-Ajoutee-tel: the (i)'s box | under the whole waiting box, as wide | from the (i) it left the phone's screen |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
 ### The register's block on the sheets (board 12, « Combien en manque-t-il ? »)
