@@ -8,7 +8,7 @@
 <div class="ps"><span><b data-go="area.count">{{count}}</b> {{t.listed}}</span></div>
 </div>
 <h2 class="gname" data-go="area.name">{{name}}</h2>
-<div class="g3 fx3" data-go="area.figures">
+<div class="g3 fx3 {{figCls}}" data-go="area.figures">
 <div><b>{{fig1.v}}<sc-if value="{{fig1.sup}}"><sup>{{fig1.sup}}</sup></sc-if>{{fig1.rest}}</b><span>{{fig1.words}}</span></div>
 <div><b>{{fig2.v}}<sc-if value="{{fig2.sup}}"><sup>{{fig2.sup}}</sup></sc-if>{{fig2.rest}}</b><span>{{fig2.words}}</span></div>
 <div><b>{{fig3.v}}<sc-if value="{{fig3.sup}}"><sup>{{fig3.sup}}</sup></sc-if>{{fig3.rest}}</b><span>{{fig3.words}}</span></div>
@@ -32,7 +32,7 @@
 <ul class="lg3"><sc-for list="{{who.parts}}" as="p"><li><i class="{{p.sq}}"></i>{{p.words}} <b>{{p.n}}</b></li></sc-for></ul>
 <details class="fold4" data-go="commune.operators">
 <summary>{{t.operators}}</summary>
-<sc-if value="{{ops.some}}"><ul class="who"><sc-for list="{{ops.rows}}" as="o"><li><a href="{{o.href}}" onclick="{{o.pick}}">{{o.name}}</a><span class="ld"></span><b>{{o.n}}</b></li></sc-for></ul></sc-if>
+<sc-if value="{{ops.some}}"><ul class="who"><sc-for list="{{ops.rows}}" as="o"><li><sc-if value="{{o.href}}"><a href="{{o.href}}" onclick="{{o.pick}}">{{o.name}}</a></sc-if>{{o.plain}}<span class="ld"></span><b>{{o.n}}</b></li></sc-for></ul></sc-if>
 <sc-if value="{{ops.none}}"><p class="tgp9">{{t.noOperator}}</p></sc-if>
 <sc-if value="{{ops.more}}"><a class="more" href="{{ops.moreHref}}" onclick="{{ops.pickMore}}">{{t.allOperators}}</a></sc-if>
 </details>

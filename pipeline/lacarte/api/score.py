@@ -27,7 +27,8 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from lacarte.api import auth, gametables, leaderboard, state
+from lacarte.api import auth, leaderboard, state
+from lacarte.api.places import communes
 from lacarte_jeu import badges, rules
 
 LINE_KINDS = ("move", "shape", "direction", "operator", "height", "tilt")
@@ -191,33 +192,6 @@ def score(conn, account: str, today: date | None = None) -> int:
 
 
 # --- where a camera stands -------------------------------------------------------------------
-
-
-def communes(conn, tabs: gametables.Tables | None, camera_ids) -> dict[str, str | None]:
-    """camera -> its unit's code: a tiles' camera as the build placed it, an added one where
-    its add was placed (payload.game.commune, written at publish) or, for an add from
-    before the game, where its point falls."""
-    ids = sorted(set(camera_ids))
-    if tabs is None or not ids:
-        return dict.fromkeys(ids)
-    out = {c: tabs.camera_commune.get(c) for c in ids}
-    rest = [c for c in ids if out[c] is None]
-    if rest:
-        for cam, code, x, y in conn.execute(
-            "SELECT DISTINCT ON (camera_id) camera_id, payload->'game'->>'commune',"
-            " ST_X(geom), ST_Y(geom) FROM contributions WHERE kind = 'add'"
-            " AND camera_id = ANY(%s) ORDER BY camera_id, published_seq NULLS LAST, day",
-            (rest,),
-        ):
-            out[cam] = code or tabs.place(x, y)
-        rest = [c for c in rest if out[c] is None]
-    if rest:
-        for cam, x, y in conn.execute(
-            "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = ANY(%s)",
-            (rest,),
-        ):
-            out[cam] = tabs.place(x, y)
-    return out
 
 
 def departement(code: str) -> str:

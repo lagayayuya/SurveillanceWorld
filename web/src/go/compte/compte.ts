@@ -564,13 +564,15 @@ class Compte extends View<Props, State> {
     const lv = f.level;
     const goal = f.next ?? rule.thresholds[rule.thresholds.length - 1];
     const cameraphile = family === "cameraphile";
+    const counter = t(`go.badges.counter.${family}`);
     const met = new Set(d.badges.shapes);
     return {
       cls: cameraphile ? " cph" : "",
       label: t("go.badges.dialog_label", { name }),
       medals: [medal(family, lv, 96)],
       title: lv ? `${name} ${roman(lv)}` : name,
-      counter: t(`go.badges.counter.${family}`),
+      // What waits is beside the total (« +6 190 en attente ») and in « mes caméras »: not here.
+      counter: d.points.pending ? t("go.badges.counted", { counter }) : counter,
       pct: Math.min(100, Math.round((f.count / Math.max(1, goal)) * 100)),
       value: f.next === null ? n(f.count) : `${n(f.count)} / ${n(f.next)}`,
       more:

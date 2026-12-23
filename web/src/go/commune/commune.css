@@ -92,6 +92,11 @@
   line-height: 1.1;
   white-space: nowrap;
 }
+/* « à calculer » beside « non classée »: two figures in words, wider than a phone at 26px. */
+:where(.go) .go-area .g3.fx3.wd > div:not(:first-child) b {
+  font-size: 18px;
+  line-height: 28.6px;
+}
 :where(.go) .go-area .gtab {
   display: flex;
   margin: 14px 24px 0;

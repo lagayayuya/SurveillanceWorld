@@ -35,8 +35,13 @@ export function streetLevels(): { colour: string; label: string }[] {
 }
 
 /** The area whose panel is open under a filter: a commune's own class stays said (its tile), a
- * département's or a city's says what there is to open. */
-type Opened = { tile: AreaTile | null; arrondissements: boolean };
+ * département's or a city's says what there is to open. `countOf`: the cameras (or the public
+ * ones) its panel counts now in an area, null when it does not know. */
+type Opened = {
+  tile: AreaTile | null;
+  arrondissements: boolean;
+  countOf: (area: string, publicOnly: boolean) => number | null;
+};
 let opened: Opened | null = null;
 export function forgetOpened(): void {
   opened = null;
@@ -64,8 +69,11 @@ export function keptLegend(v: FilterView | null, areasDrawn: boolean): Kept | nu
 class LegendView extends View<Props, State> {
   renderVals() {
     const { streets, kept } = this.state;
-    const note = (tile: Parameters<typeof areaNote>[0]) =>
-      areaNote(tile, this.props.breaks, t, this.state.publicOnly);
+    const { publicOnly } = this.state;
+    const note = (tile: AreaTile | null) => {
+      const now = tile && opened ? opened.countOf(String(tile.c), publicOnly) : null;
+      return areaNote(tile, this.props.breaks, t, publicOnly, now);
+    };
     const over = note(hovered());
     const open = note(opened?.tile ?? null);
     return {

@@ -55,7 +55,7 @@ from fastapi import Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, lifecycle, live, moves, state, written
+from lacarte.api import game, lifecycle, live, moves, places, state, written
 from lacarte.api.moves import REMOVAL, WHAT
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu import names as jeu_names
@@ -104,10 +104,6 @@ VALUE = (
     " ELSE c.answer END"
 )
 AUTHOR_KEY = "coalesce(c.author_id::text, 'gone:' || c.uuid::text)"
-# A tiles' camera's commune, or for an added camera the nearest tiles' camera's (as /revue).
-COMMUNE = (
-    "coalesce(k.commune, (SELECT n.commune FROM cameras n ORDER BY n.geom <-> c.geom LIMIT 1))"
-)
 REMOVED = (
     "EXISTS (SELECT FROM contributions r WHERE r.camera_id = {cam} AND r.status = 'published'"
     " AND r.kind = 'verify' AND r.answer = 'not_found')"
@@ -563,10 +559,9 @@ def map_features(conn, camera_ids: list[str], changes: dict[str, list] | None = 
 JOURNAL_SQL = f"""
 SELECT c.uuid::text, c.author_id::text, a.pseudonym, {SEEN}, {WHAT},
        CASE WHEN {lifecycle.WAITS} THEN 'waiting' ELSE c.status END,
-       c.on_site IS TRUE, c.camera_id, coalesce(c.published_seq, 0), {COMMUNE},
+       c.on_site IS TRUE, c.camera_id, coalesce(c.published_seq, 0),
        CASE WHEN {lifecycle.WRITTEN} THEN c.answer END
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
-LEFT JOIN cameras k ON k.camera_id = c.camera_id
 WHERE {SEEN} >= %(start)s AND {SEEN} <= %(end)s AND {CHANGE} AND {WHAT} = ANY(%(whats)s)
   AND NOT (c.kind = 'name' AND c.payload ? 'team')
 """
@@ -633,18 +628,23 @@ def read_group(raw: str) -> tuple:
 
 
 def change_rows(conn, start: date, end: date, whats) -> list[tuple]:
-    """JOURNAL_SQL's rows. A name published whose text the team refused on the camera is in
-    force through nothing: `waiting` when that text is in « à regarder », else `undone`."""
+    """JOURNAL_SQL's rows, each camera's commune last (lacarte.api.places). A name published
+    whose text the team refused on the camera is in force through nothing: `waiting` when that
+    text is in « à regarder », else `undone`."""
     rows = conn.execute(
         JOURNAL_SQL, {"start": start, "end": end, "whats": list(whats)}).fetchall()  # fmt: skip
-    texts = written.of_many(conn, [r[7] for r in rows if r[10] is not None])
+    texts = written.of_many(conn, [r[7] for r in rows if r[9] is not None])
+    where = places.of(conn, {r[7] for r in rows})
 
     def status(r) -> str:
-        if r[10] is None or r[5] != "published" or not texts[r[7]].refused(r[10]):
+        if r[9] is None or r[5] != "published" or not texts[r[7]].refused(r[9]):
             return r[5]
-        return "waiting" if texts[r[7]].waiting(r[10]) else "undone"
+        return "waiting" if texts[r[7]].waiting(r[9]) else "undone"
 
-    return [(*r[:5], status(r), *r[6:10]) for r in rows]
+    def commune(r) -> str | None:
+        return where[r[7]].commune if r[7] in where else None
+
+    return [(*r[:5], status(r), *r[6:9], commune(r)) for r in rows]
 
 
 def change_entries(rows: list[tuple], at: tuple[int, int]) -> list[dict]:

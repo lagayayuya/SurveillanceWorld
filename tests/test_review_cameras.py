@@ -191,7 +191,9 @@ def test_the_other_filters_test_accounts_and_hidden_cameras(
     assert label["add"] and not label["built"] and label["kind"] == "fixed"  # bullet: fixed
     assert label["operator_class"] == "private_outdoor"  # business, in the served words
     assert label["operator"] is None  # the proposed name, not chosen
-    assert label["street"] and label["commune"]  # its nearest built camera's
+    # Too far from any camera of the build to be said in its street, and no tables here to say
+    # the commune (tests/test_api_areas.py has them).
+    assert (label["street"], label["commune"]) == (None, None)
     proposed = next(p for p in names[added]["pieces"] if p["uuid"] == n)
     assert proposed["operator_proposed"] == "Boulangerie Dupont" and proposed["before"] is None
     # The test account's conflict stays listed, out of the summary.

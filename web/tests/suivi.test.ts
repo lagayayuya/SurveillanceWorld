@@ -429,6 +429,9 @@ test("a shape nobody read is « non lu », never the data's own word", () => {
   assert.equal(W.valueWord("shape", "unknown"), "non lu");
   assert.equal(W.valueWord("shape", null), "non lu");
   assert.equal(W.valueWord("shape", "dome"), "demi-boule");
+  // OpenStreetMap's own shapes, which no answer gives: never their code.
+  assert.equal(W.valueWord("shape", "alpr"), "LAPI");
+  assert.equal(W.valueWord("shape", "doorbell"), "sonnette");
 });
 
 test("an old queue's pieces in the camera sheet's words", () => {

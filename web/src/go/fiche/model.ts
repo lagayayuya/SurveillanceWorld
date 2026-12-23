@@ -68,6 +68,9 @@ export type PendingBox = {
   uuids: string[];
   undo: boolean;
 };
+/** What the reader asked of the team on this camera and that it has not decided yet: that the
+ * camera be taken off (« toujours là ? », non), a name held before it shows. Said to her alone. */
+export type Asked = { what: "removal" | "name"; uuid: string; day: string; name?: string };
 /** GET /api/camera?camera= (pipeline/lacarte/api/state.py camera_answer, game.py extras). */
 export type CameraAnswer = {
   camera: string;
@@ -87,9 +90,15 @@ export type CameraAnswer = {
   paid?: Info[];
   rights: Record<string, { allowed: boolean; missing: number }> | null;
   pending_points: PendingBox | null;
+  /** Absent from an older API. */
+  asked?: Asked[];
   history?: HistoryEntry[];
   participants?: Participants;
 };
+
+/** Her requests of one kind that wait for the team, the newest first. */
+export const askedOf = (a: Pick<CameraAnswer, "asked"> | null, what: Asked["what"]): Asked[] =>
+  (a?.asked ?? []).filter((r) => r.what === what);
 
 /** Whether its reader has added this camera, still unconfirmed, or answered one of its lines `today`
  * (« YYYY-MM-DD »): the points of her last answer count so many days after it. */
@@ -520,7 +529,8 @@ export function waitingLine(
         ? null
         : one("direction", t(`go.fiche.compass.${Math.round(body.direction / 45) % 8}`));
     case "height":
-      return one("height", t(`go.modifier.height.${a}`));
+      // `pole`: the first interface's answer, « vers 4 m » (questions.yaml height.legacy).
+      return one("height", t(`go.modifier.height.${a === "pole" ? "first" : a}`));
     case "tilt":
       return one("tilt", t(`go.fiche.tilt.${a}`));
     case "operator":

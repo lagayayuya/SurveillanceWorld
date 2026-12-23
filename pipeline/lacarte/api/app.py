@@ -73,6 +73,7 @@ from lacarte.api import (
     lifecycle,
     live,
     osm,
+    places,
     publish,
     registre,
     retention,
@@ -1618,9 +1619,17 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
     An add takes with it the author's own pending answers on it; other accounts' answers
     stay (they leave only with their add). Another author's contribution is unknown here.
     A piece of a « Modifier » send, or the send's own id, withdraws the whole send: its
-    pieces still pending (`withdrawn` lists the others)."""
+    pieces still pending (`withdrawn` lists the others). What waits for the team though it
+    is undone (a name held, a request put back) is taken out of its hands, alone. Never what
+    the team has decided (409 not_pending)."""
     uid = v4(body.uuid)
     with pool.connection() as conn, conn.transaction():
+        if lifecycle.waits(conn, who.id, uid):
+            if not limits.allow(who.id, "withdraw",
+                                participation.rules()["limits"]["writes_per_minute"]):  # fmt: skip
+                fail(429, "rate")
+            lifecycle.undo(conn, who.id, [uid], "author")
+            return {"uuid": uid, "status": "undone", "withdrawn": []}
         batch = batch_of(conn, uid)
         if batch is not None:
             return withdraw_batch(conn, uid, batch, who.id)
@@ -1771,6 +1780,7 @@ WHERE (c.status IN ('pending', 'validated', 'published')
        OR ({conflicts} AND c.kind = 'add' AND c.status = 'conflict'))
   AND (c.kind IN ('move', 'add') OR (c.kind = 'verify' AND c.answer = 'not_found'))
   AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
+  AND (NOT %s OR c.status <> 'pending' OR c.kind <> 'verify' OR c.author_id = %s)
   AND {where}
 ORDER BY c.day DESC, c.uuid
 LIMIT %s
@@ -1796,7 +1806,8 @@ def proposals(
     reviewer's or an administrator's, opened by /api/review/session) also gets an add in
     conflict (status `conflict`, reason duplicate: an OSM camera mapped beside it since),
     which no other session sees. Never a hidden camera's
-    (migration 018): the build leaves it out, and so do its proposals."""
+    (migration 018): the build leaves it out, and so do its proposals. In `live` mode no one
+    votes on a deletion: asked for, it is its author's and the team's alone until granted."""
     if (bbox is None) == (camera is None):
         fail(422, "bbox_or_camera")
     if bbox is not None:
@@ -1816,7 +1827,7 @@ def proposals(
     with pool.connection() as conn:
         rows = conn.execute(
             PROPOSALS_SQL.format(where=where, bands=bands, conflicts=str(conflicts).lower()),
-            (*args, BBOX_MAX_FEATURES),
+            (lifecycle.mode() == "live", who.id if who else None, *args, BBOX_MAX_FEATURES),
         ).fetchall()
         # One camera: an add's field is the one its open answers give, not the default
         # camera's stored at receipt; a move of « Modifier » draws its whole send's field.
@@ -2044,7 +2055,7 @@ def my_contributions(who: Annotated[Account, Depends(author)]):
             f" {PROPOSED_WAITING.format(c='c.')},"
             " ST_X(ST_Transform(coalesce(k.geom, c.geom), 4326)),"
             " ST_Y(ST_Transform(coalesce(k.geom, c.geom), 4326)), c.on_site IS TRUE,"
-            f" {MY_PUBLICATION}"
+            f" {MY_PUBLICATION}, {lifecycle.WAITS}"
             " FROM contributions c LEFT JOIN cameras k ON k.camera_id = c.camera_id"
             " WHERE c.author_id = %s ORDER BY c.day DESC, c.uuid",
             (counted_servers(), who.id),
@@ -2062,9 +2073,10 @@ def my_contributions(who: Annotated[Account, Depends(author)]):
     # (`state`, collection_state), and each camera's label as « Compte » names it
     # (`cameras`: its kind for the collection's pictograms, an add's from its shape answer).
     # dome_count: a « Multi-boules » answer's number of domes (null: none given).
+    # waits: undone, and yet the team's to decide on (a name held, a request put back).
     keys = ("uuid", "kind", "camera", "day", "status", "answer", "move_m", "apply_build",
             "direction", "operator_name", "batch", "commune", "dome_count",
-            "operator_proposed", "lng", "lat", "on_site", "osm")  # fmt: skip
+            "operator_proposed", "lng", "lat", "on_site", "osm", "waits")  # fmt: skip
     mine = [dict(zip(keys, r, strict=True)) for r in rows]
     # As /revue counts them (confirm.py): other contributions and opinions; none for what
     # no one can agree with (an opinion itself).
@@ -3227,8 +3239,8 @@ def served_labels(conn, camera_ids: list[str]) -> dict[str, dict]:
 def labels(conn, camera_ids: list[str], served: dict[str, dict] | None = None) -> dict[str, dict]:
     """How /revue names each camera: {add, built, kind, operator, operator_class, street,
     commune}. Built (in the served build): its row. Not built — an add no build has applied,
-    or a camera that left the build — the street and commune of the nearest built camera
-    (as for the commune before, migration 010); an add's kind from its shape answer and its
+    or a camera that left the build — its commune, and a street only by a camera close to it
+    (lacarte.api.places); an add's kind from its shape answer and its
     operator class from its operator answer, both in the served build's words (the shape's
     kind, the answer's class: rules/questions.yaml), the name only when one was listed or
     chosen (add_answers: never a proposed name nobody chose)."""
@@ -3248,24 +3260,20 @@ def labels(conn, camera_ids: list[str], served: dict[str, dict] | None = None) -
     missing = [c for c in camera_ids if c not in served]
     if not missing:
         return out
-    # Where an unbuilt camera stands: its add, else its oldest contribution.
-    for cam, add_uuid, add_author, street, commune in conn.execute(
-        "SELECT DISTINCT ON (c.camera_id) c.camera_id,"
-        " CASE WHEN c.kind = 'add' THEN c.uuid::text END,"
-        " CASE WHEN c.kind = 'add' THEN c.author_id::text END, k.street, k.commune"
-        " FROM contributions c LEFT JOIN LATERAL (SELECT street, commune FROM cameras"
-        "   ORDER BY cameras.geom <-> c.geom LIMIT 1) k ON true"
-        " WHERE c.camera_id = ANY(%s) ORDER BY c.camera_id, c.kind = 'add' DESC, c.day, c.uuid",
+    for cam, place in places.of(conn, missing).items():
+        out[cam].update(place._asdict())
+    for cam, add_uuid, add_author in conn.execute(
+        "SELECT DISTINCT ON (camera_id) camera_id, uuid::text, author_id::text"
+        " FROM contributions WHERE kind = 'add' AND camera_id = ANY(%s)"
+        " ORDER BY camera_id, day, uuid",
         (missing,),
-    ).fetchall():  # fmt: skip
-        out[cam].update(street=street, commune=commune)
-        if add_uuid is not None:
-            kept = add_answers(conn, add_uuid, add_author)
-            if "shape" in kept:
-                out[cam]["kind"] = shapes.get(kept["shape"])
-            if "operator" in kept:
-                answer, out[cam]["operator"] = kept["operator"]
-                out[cam]["operator_class"] = classes.get(answer)
+    ).fetchall():
+        kept = add_answers(conn, add_uuid, add_author)
+        if "shape" in kept:
+            out[cam]["kind"] = shapes.get(kept["shape"])
+        if "operator" in kept:
+            answer, out[cam]["operator"] = kept["operator"]
+            out[cam]["operator_class"] = classes.get(answer)
     return out
 
 

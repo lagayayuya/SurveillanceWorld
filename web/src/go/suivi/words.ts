@@ -93,9 +93,10 @@ export function valueWord(line: string | null | undefined, value: unknown): stri
     case "shape":
       return typeof value === "string" && SHAPES.includes(value)
         ? t(`go.suivi.shape.${value}`)
-        : value === "unknown"
-          ? t("go.suivi.unread")
-          : String(value);
+        : // OpenStreetMap's own (no answer gives them): what a corrected shape replaced.
+          value === "alpr" || value === "doorbell"
+          ? t(`go.fiche.kind.${value}`)
+          : t("go.suivi.unread");
     case "owner": {
       const o = value as { class?: string; answer?: string };
       const k = o.answer === "business" || o.answer === "household" ? o.answer : o.class;

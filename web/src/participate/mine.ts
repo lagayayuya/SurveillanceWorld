@@ -16,6 +16,7 @@ import { twoStep } from "./decide";
 import "./mine.css";
 import type { OnSiteRules } from "./onsite";
 import type { Queue } from "./queue";
+import { answerWords, stateWords } from "./words.ts";
 
 /** The window open: told each time the queue changes (a send left, one more waits). */
 export type MineView = { changed(): void };
@@ -25,6 +26,8 @@ export function openMine(
   /** `batch`: a sent piece of a « Modifier » send (its pieces go together). */
   withdraw: (uuid: string, batch?: string | null) => Promise<void>,
   onSite: OnSiteRules,
+  /** The kind each shape answer means (the meta's questions). */
+  kinds: Record<string, string>,
 ): MineView {
   document.getElementById("mine")?.remove();
   // Surveillance Go's dialog (the names' one, go/ajouter/noms.css): a veil over the map, a box
@@ -201,16 +204,14 @@ export function openMine(
       ul.className = "mine-list";
       for (const c of r.contributions) {
         const li = document.createElement("li");
-        const what = answerText(c);
-        // "Je ne sais pas" / "Je ne vois pas": statistics only, no decision awaited.
-        const blank = c.answer === "unknown" || c.answer === "not_visible";
-        const state = t(blank ? "part.mine.status.recorded" : `part.mine.status.${c.status}`);
-        const value = `${dayText(c.day)} · ${t(`part.mine.kind.${c.kind}`)} · ${what} · ${state}`;
+        const what = answerWords(c, t, kinds);
+        const value = `${dayText(c.day)} · ${t(`part.mine.kind.${c.kind}`)} · ${what} · ${stateWords(c, t)}`;
         const text = line(li, value);
         // In the text: withdrawn, it goes with it (nothing leaves any more).
         const osm = osmLine(s, c.uuid, c.status);
         if (osm) text.append(osm);
-        if (c.status === "pending") withdrawable(li, text, c.uuid, value, c.batch);
+        if (c.status === "pending" || c.waits)
+          withdrawable(li, text, c.uuid, value, c.waits ? null : c.batch);
         ul.append(li);
       }
       replace(ul);
@@ -235,48 +236,4 @@ export function openMine(
       if (left) void load();
     },
   };
-}
-
-/** What a contribution said, in a few words (also the review's "Réponse" column). */
-export function answerText(c: {
-  kind: string;
-  answer: string | null;
-  move_m?: number | null;
-  direction?: number | null;
-  operator_name?: string | null;
-  /** A name not listed, under review: said, never shown (the lot of 2026-10-12). */
-  operator_proposed?: boolean | string | null;
-  /** « Multi-boules »' number of domes (null: none given). */
-  dome_count?: number | null;
-}): string {
-  switch (c.kind) {
-    case "verify":
-      return t(`part.mine.answer.${c.answer}`);
-    case "move":
-      return t("part.mine.moved", { m: c.move_m ?? 0 });
-    case "shape": {
-      if (c.answer === "unknown") return t("part.complete.unknown").toLowerCase();
-      const shape = t(`part.complete.shape.${c.answer}`).toLowerCase();
-      return c.dome_count ? t("modify.shape.with_count", { shape, n: c.dome_count }) : shape;
-    }
-    case "direction":
-      return c.answer === "not_visible"
-        ? t("part.complete.direction.not_visible").toLowerCase()
-        : t("part.mine.direction", { deg: c.direction ?? 0 });
-    case "height":
-    case "tilt":
-      return c.answer === "unknown"
-        ? t("part.complete.unknown").toLowerCase()
-        : t(`chip.value.${c.kind}.${c.answer}`);
-    case "operator": {
-      const cls =
-        c.answer === "unknown"
-          ? t("part.complete.unknown").toLowerCase()
-          : t(`part.complete.operator.${c.answer}`).toLowerCase();
-      if (c.operator_name) return `${cls} (${c.operator_name})`;
-      return c.operator_proposed ? `${cls} (${t("modify.operator.under_review")})` : cls;
-    }
-    default:
-      return t(`part.mine.answer.${c.kind}`);
-  }
 }

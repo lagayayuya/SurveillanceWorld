@@ -18,7 +18,11 @@ import "../compte/bar.css";
 import "./table.css";
 
 type Family = { level: number; count: number; next: number | null };
-type Answer = { pseudonym: string; badges: { families: Record<string, Family> } };
+type Answer = {
+  pseudonym: string;
+  points: { pending: number };
+  badges: { families: Record<string, Family> };
+};
 type State = { d: Answer | null; waiting: boolean; error: string | null };
 type Props = { ctx: Ctx };
 
@@ -93,6 +97,8 @@ class Table extends View<Props, State> {
       }) as Handler,
       who: d?.pseudonym ?? "",
       line: waiting && !d ? t("go.compte.loading") : null,
+      // A badge counts what has its points for good: said when some of hers wait.
+      counted: d?.points.pending ? t("go.badges.table.counted") : null,
       error,
       retry: () => void this.load(),
       rows: d

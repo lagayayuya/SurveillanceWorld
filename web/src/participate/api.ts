@@ -119,10 +119,13 @@ export type Mine = {
   author: string;
   contributions: {
     uuid: string;
-    kind: "verify" | "move" | "agree" | "disagree" | "shape" | "direction" | "operator" | "add";
+    kind: string;
     camera: string;
     day: string;
     status: Status;
+    /** The team has to decide on it though its status is `undone`: a name held, a request put
+     * back (absent from an older API). */
+    waits?: boolean;
     answer: string | null;
     move_m: number | null;
     /** The build that applied it, superseded it or found it in conflict. */
@@ -200,6 +203,14 @@ export async function takeBack(uuid: string): Promise<void> {
     gone = (await undoSent(uuid))?.undone;
   }
   for (const w of takenBack) w([uuid, ...(gone ?? [])]);
+}
+
+/** What she asked of the team and that it has not decided yet (a deletion, a name held) taken
+ * back; never what it has decided meanwhile (409 not_pending: thrown, the camera read again says
+ * what stands). */
+export async function takeBackAsked(uuid: string): Promise<void> {
+  await withdrawSent(uuid);
+  for (const w of takenBack) w([uuid]);
 }
 
 export const inView = (bbox: [number, number, number, number]) =>

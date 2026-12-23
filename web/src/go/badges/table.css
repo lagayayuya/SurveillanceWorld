@@ -55,6 +55,9 @@
   font-size: 13px;
   color: var(--text-2);
 }
+:where(.go) .go-badges .nt9 {
+  margin: -10px 0 20px;
+}
 :where(.go) .go-badges .bk {
   display: inline-flex;
   align-items: center;

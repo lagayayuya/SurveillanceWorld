@@ -611,7 +611,10 @@ def test_the_journal_groups_and_filters_as_the_board(client, cams, pg_dsn):
                      (y3, "group", "seen", 3)]  # fmt: skip
     g, _, shape, single, seen = j["entries"]
     assert g["account"]["pseudonym"] == "nox" and g["statuses"] == {"published": 4}
-    assert single["name"] == "Douanier Zélé" and single["label"]["commune"] is not None
+    # 90 m from any camera of the build and no tables to say its commune: the nearest camera
+    # does not lend it its own (tests/test_api_areas.py has the tables).
+    assert single["name"] == "Douanier Zélé"
+    assert (single["label"]["street"], single["label"]["commune"]) == (None, None)
     q = participation.questions()["shape"]["kinds"]
     assert (shape["uuid"], shape["kind"], shape["line"], shape["value"]) == (
         z,

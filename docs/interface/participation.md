@@ -22,7 +22,8 @@ about the camera it creates naming it by its id.
   (the map's tiles, else the API's answer): an answer says whether its author stands there, and
   a line opened before would start from nowhere. Not asked to the one who added the camera, until
   someone confirms it, nor to the one who answered one of its lines, that day or as long as her
-  answers are on the device (`fiche.ts own`).
+  answers are on the device (`fiche.ts own`), nor to the one whose « non » the team has not
+  decided: her sheet says that it waits, with « annuler » (sheets.md).
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
@@ -227,7 +228,9 @@ tiles' meta.json does not).
 - Nothing published without review leaves for OSM (the selection keeps every row that was
   ever published) or for the build (db/export_contributions.sql reads accepted rows only).
 - Old client: `/api/proposals` shows a published move or add (`s: "published"`), never an
-  undone one; « Vos contributions » says « publiée », « annulée »; the withdrawal answers 409
+  undone one; « Vos contributions » says « publiée », « annulée » (« en attente », with
+  « annuler », for what the team has to decide on though its row is undone: a name held, a
+  request put back; GET /api/me/contributions `waits`); the withdrawal answers 409
   on a published row: « Retirer » on the phone and a send refused or cut on its way then undo
   what had arrived (`participate/api.ts` takeBack: withdrawn while it pends, undone when it
   was published on receipt), so that « rien n'en est gardé » holds.
@@ -255,7 +258,10 @@ figures.
   half up.
 - « À regarder » (`GET watch`), one list in this order, each item typed (`type`, `group`,
   `day`, `camera` and its `label`: street, commune, kind; `account`; `facts`; `detail`;
-  `dismiss` for an alert):
+  `dismiss` for an alert). A camera no build has (an add) is in the commune whose outline holds
+  it, and in the street of the build's nearest camera only when that one stands within
+  `review.add_street_within_m` (rules/participation.yaml), in the same commune; else the commune
+  alone (`lacarte.api.places`; the journal groups by that commune):
   - `burst` (« rafale »): an account younger than 7 days on the day it made more than
     `burst_per_day` changes still published or pending, the latest such day of the last 7;
     detail: changes by kind, on-site share, communes and streets with counts, how many
@@ -444,7 +450,12 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   counts_on, the camera's name and « relevés », the account's counted and pending points.
   `GET /api/camera` adds rarity, commune, the points each line would earn the caller, the
   lines already paid to her (`paid`), her rights, and her pending points on it
-  (`pending_points`, with the undo); an offered line says what it is without its shape
+  (`pending_points`, with the undo), and what she asked of the team that waits (`asked`: a
+  deletion, `what: "removal"`, the names held, `what: "name"`, each with its uuid; empty for
+  anyone else; not among the pending points, which a confirmation or a day counts).
+  `POST /api/contributions/withdraw` takes back what waits, a held name or a request put back
+  included, never what was decided (409). In `live` mode `/api/proposals` leaves a pending
+  deletion to its author. An offered line says what it is without its shape
   (`under`). `POST /api/modify/preview` of an add answers `game` {kind, commune}: what the
   browser works its points out from; null without tables.
 - `GET /api/me/dashboard` (signed in): points (total, month, legacy, pending), ranks (this
@@ -479,7 +490,9 @@ a time of day, nor an author who does not sign.
 
 - `GET /api/area/cameras?insee=|dep=&kind=&sort=recent|rare|empty&page=`: `area`
   {insee, dep, units}, `total` and `counts` by kind (the whole area), `units` {code: its
-  cameras} (a city's arrondissements, a département's communes), `kind`, `sort`,
+  cameras} (a city's arrondissements, a département's communes), `owners` {public,
+  private_outdoor, private_indoor, unknown}, `surveyed` {n, of} and `operators` [[name, n]] (five
+  at most, the names those cameras' sheets give) of those same cameras, `kind`, `sort`,
   `matched` (the rows `kind` keeps), `page` (0-based), `per_page` 8, `rows` {camera, name,
   kind, surveyed {n, of}, street, position [lon, lat], day (the day of the latest published
   change, by a non-test account; null when none), rarity {step, multiplier_pct} | null,
@@ -551,7 +564,7 @@ a time of day, nor an author who does not sign.
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
-| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme », « annuler »), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
+| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
 ### Suivi (boards V-Suivi-*)
 

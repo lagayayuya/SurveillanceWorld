@@ -5,7 +5,7 @@ An area is a commune (`insee`: a unit of the game tables; a city with municipal
 arrondissements — Paris, Lyon, Marseille — folds all of them, an arrondissement's code
 gives just it) or a département (`dep`). Its cameras: the build's, by the game tables'
 unit of each (lacarte.api.gametables), and the published adds, by the commune written at
-publish (payload.game.commune, else where the add stands: lacarte.api.score.communes'
+publish (payload.game.commune, else where the add stands: lacarte.api.places.communes'
 rule). No tables for the served build: every area is unknown (404), the search finds
 nothing; never a 5xx.
 
@@ -52,6 +52,7 @@ DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 CHANGE_KINDS = ("add", "move", "name", "shape", "direction", "operator", "height", "tilt")
 ACCEPTED = ("validated", "applied", "superseded")  # legacy rows the review accepted
 NO_ANSWER = ("unknown", "not_visible", "unsure")
+OPERATORS = 5  # « exploitants »: as many as the area's tile keeps
 
 
 def no_store(body: dict) -> JSONResponse:
@@ -159,6 +160,27 @@ def task_points(st: dict, task: str, step: str | None) -> int:
     return sum(points.line_points("empty", s) for v in states.values() if v == "empty")
 
 
+def who_films(states: dict[str, dict]) -> dict:
+    """What the panel says of these cameras together, as each one's sheet says it: how many of
+    each owner class (its « who films » bar) and the lines surveyed (its gauge) — the build's
+    figures said « 0 » beside a count that had five, all added since — and the operators named,
+    the most cameras first."""
+    owners = dict.fromkeys(state.OP_CODE, 0)
+    names: dict[str, int] = {}
+    for st in states.values():
+        owner = st["lines"]["owner"]
+        owners[owner["value"] if owner["value"] in owners else "unknown"] += 1
+        if owner["name"]:
+            names[owner["name"]] = names.get(owner["name"], 0) + 1
+    top = sorted(names.items(), key=lambda x: (-x[1], x[0]))[:OPERATORS]
+    return {
+        "owners": owners,
+        "surveyed": {"n": sum(st["surveyed"] for st in states.values()),
+                     "of": len(state.LINES) * len(states)},
+        "operators": [list(x) for x in top],
+    }  # fmt: skip
+
+
 def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: int) -> dict:
     where = area_cameras(conn, tabs, area.units)
     states = {c: st for c, st in state.effective_many(conn, list(where)).items()
@@ -211,6 +233,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         "total": len(ids),
         "counts": {k: counts[k] for k in order if counts.get(k)},
         "units": {u: units.get(u, 0) for u in area.units},
+        **who_films(states),
         "kind": kind, "sort": sort, "matched": len(rows),
         "page": page, "per_page": PER_PAGE, "rows": page_rows,
         "todo": {"total": len(todo), "rows": [t[1] for t in todo[:TODO_ROWS]]},

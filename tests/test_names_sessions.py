@@ -24,6 +24,7 @@ import psycopg
 import pytest
 import sessions
 from sessions import headers
+from test_game_api import write_tables
 from test_names_withdrawn import (  # noqa: F401 — fixtures
     NAME,
     PLAIN,
@@ -37,7 +38,7 @@ from test_suivi import around, ok, seed
 
 from lacarte import participation
 from lacarte.api import app as api
-from lacarte.api import live
+from lacarte.api import gametables, live
 from lacarte_jeu import names as jeu_names
 
 WRITERS = ("lea", "pixel", "cara")
@@ -46,6 +47,28 @@ TEXTS = (PLAIN, PLAIN.upper(), "Zorblax-Tututû", "Méduse Patiente", NAME)
 GESTURES = {"rename": 6, "author_undo": 3, "author_restore": 3, "add": 1, "ask_removal": 2,
             "journal": 12, "late": 2, "decide_name": 5, "decide_removal": 3, "undo_by_hand": 2,
             "restore_by_hand": 3, "sweep": 1, "leave": 1}  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
+def tables(world, tmp_path):  # noqa: F811 — the fixture
+    """The served build's game tables, as in production, each unit named as the extract's
+    commune: the journal groups an add with the build's cameras of its commune, and a session's
+    numbers pick among those lines."""
+    before, d = list(gametables.DIRS), tmp_path / "jeu"
+    gametables.DIRS[:] = [d]
+    with psycopg.connect(world[1]) as conn:
+        write_tables(d, conn)
+        [(commune,)] = conn.execute(
+            "SELECT DISTINCT commune FROM cameras WHERE camera_id = ANY(%s)",
+            ([c.camera_id for c in world[2]],),
+        ).fetchall()
+    index = json.loads((d / "cameras.json").read_text())
+    index["names"] = dict.fromkeys(index["names"], commune)
+    (d / "cameras.json").write_text(json.dumps(index))
+    gametables.forget()
+    yield
+    gametables.DIRS[:] = before
+    gametables.forget()
 
 
 def key(text):

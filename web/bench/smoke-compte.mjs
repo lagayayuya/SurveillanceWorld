@@ -623,6 +623,7 @@ try {
       const box = document.querySelector("[data-go='compte.badge-dialog']");
       return {
         title: box.querySelector("h2")?.textContent,
+        counter: box.querySelector(".bw2")?.textContent,
         value: box.querySelector(".pv9")?.textContent,
         more: box.querySelector(".bnx")?.textContent,
         shapes: box.querySelectorAll(".bfm li").length,
@@ -632,8 +633,9 @@ try {
       };
     });
     check(
-      "a badge opens with its level, its progress, what is left",
+      "a badge opens with its level, what it counts (not what waits), its progress, what is left",
       b.title === "caméraphile II" &&
+        b.counter === "formes rencontrées, sans celles en attente" &&
         b.value === "5 / 7" &&
         b.more === "encore 2 pour caméraphile III",
       JSON.stringify(b),
@@ -2352,14 +2354,16 @@ try {
     await page.waitForSelector(hook("badges.table"), { timeout: 20000 });
     const tb = await page.evaluate(() => ({
       head: document.querySelector("[data-go='badges.table'] thead th:last-child")?.textContent,
+      counted: document.querySelector("[data-go='badges.counted']")?.textContent,
       rows: [...document.querySelectorAll("[data-go='badges.row']")].map((tr) => ({
         got: tr.querySelectorAll("td.got").length,
         value: tr.querySelector(".pv9")?.textContent,
       })),
     }));
     check(
-      "?compte=badges: seven families, three levels each, the levels reached marked, the person's progress",
+      "?compte=badges: seven families, three levels each, the levels reached marked, the person's progress, what waits not in it",
       tb.head === "rev" &&
+        tb.counted === "ce qui est en attente ne compte pas encore" &&
         tb.rows.length === 7 &&
         tb.rows[0].got === 1 &&
         tb.rows[0].value === "23 / 100" &&

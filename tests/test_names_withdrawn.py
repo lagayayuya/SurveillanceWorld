@@ -2,7 +2,8 @@
 comes back on the map by one gesture only, « laisser » in « à regarder ». Every path of the
 team page that could publish it again (PATHS), and every public answer that could write it
 (`public_answers`: the camera, its history, the living layer, the commune's list and history,
-the search, a profile, the old read routes), read signed out and with an ordinary account. On
+the search, a profile, the old read routes), read signed out and with an ordinary account. And
+what waits for the team (a deletion asked for, a name held) is said to its author alone. On
 the API's own role (production's grants). Fictitious accounts and names."""
 
 import json
@@ -878,3 +879,118 @@ def test_an_operator_of_the_known_list_stays_written(go):
     assert {e["value"]["name"] for e in owner_entries(go, cam)} == {listed}
     go.team("restore", {"uuids": [uid]})
     assert go.effective(cam)["lines"]["owner"]["name"] == listed
+
+
+# --- what its author asked of the team, and that waits -----------------------------------------
+
+
+def not_found(go, cam, who="lea"):
+    return go.send(who, kind="verify", camera=cam.camera_id, answer="not_found")[0]
+
+
+def sheet_of(go, cam, who="lea", status=200):
+    r = go.c.get("/api/camera", params={"camera": cam.camera_id}, headers=headers(who))
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def asked(go, cam, who="lea"):
+    return [(a["what"], a["uuid"]) for a in sheet_of(go, cam, who)["asked"]]
+
+
+def test_what_waits_for_the_team_is_said_to_its_author_alone(go):
+    """Every public answer is the same, to a visitor and to another account, before a deletion
+    is asked for or a name held, while they wait, and once they are taken back."""
+    cam = go.cams[0]
+    seed(go.dsn, "shape", cam, who="lea", answer="dome")
+    readers = (None, "joe")
+    before = {who: public_answers(go, cam, who) for who in readers}
+    uid = not_found(go, cam)
+    name, sent = go.send(kind="name", camera=cam.camera_id, answer=NAME)
+    assert sent["status"] == "held"
+    assert asked(go, cam) == [("name", name), ("removal", uid)]
+    assert sheet_of(go, cam)["asked"][0]["name"] == NAME
+    for who in readers:
+        assert public_answers(go, cam, who) == before[who], who
+    assert ok(go.c.get("/api/camera", params={"camera": cam.camera_id}))["asked"] == []
+    assert asked(go, cam, "joe") == []
+    # Another account asks for it too: each reads her own request.
+    other = not_found(go, cam, "joe")
+    assert asked(go, cam, "joe") == [("removal", other)]
+    assert ("removal", uid) in asked(go, cam) and ("removal", other) not in asked(go, cam)
+    go.author("withdraw", other, who="joe")
+    for u in (uid, name):
+        go.author("withdraw", u, who="joe", status=404)
+        go.author("withdraw", u)
+    assert asked(go, cam) == [] and go.watched() == [] and go.watched("removal") == []
+    for who in readers:
+        assert public_answers(go, cam, who) == before[who], who
+
+
+def test_a_deletion_asked_for_is_not_a_point_that_waits_for_a_confirmation(go):
+    """« en attente de confirmation (i) … ou au bout de 7 jours » was said of it: the team
+    decides, on no day. The box keeps what a confirmation counts."""
+    cam = go.cams[0]
+    uid = not_found(go, cam)
+    got = sheet_of(go, cam)
+    assert got["pending_points"] is None and [a["uuid"] for a in got["asked"]] == [uid]
+    shape, _ = go.send(kind="shape", camera=cam.camera_id, answer="ptz")
+    got = sheet_of(go, cam)
+    assert got["pending_points"]["uuids"] == [shape]
+    assert got["pending_points"]["waits"] == ["confirmation"]
+
+
+@pytest.mark.parametrize("grant", [True, False], ids=["granted", "refused"])
+def test_a_deletion_the_team_decided_is_no_longer_taken_back_as_a_request(go, grant):
+    """« annuler » of a page left open: what the team decided stands, the sheet says it."""
+    cam = go.cams[0]
+    uid = not_found(go, cam)
+    go.team("removal", {"camera": cam.camera_id, "decision": "grant" if grant else "refuse"})
+    go.author("withdraw", uid, status=409)
+    if grant:
+        sheet_of(go, cam, status=410)
+        return
+    assert asked(go, cam) == []
+    # Refused, she may say again that it is gone: a request of its own.
+    assert asked(go, cam) != [("removal", again := not_found(go, cam))]
+    assert asked(go, cam) == [("removal", again)]
+
+
+def test_a_request_put_back_waits_again_for_its_author_too(go):
+    cam = go.cams[0]
+    uid = not_found(go, cam)
+    go.team("removal", {"camera": cam.camera_id, "decision": "grant"})
+    go.reverse("publish")
+    assert statuses(go.dsn, [uid]) == {uid: "undone"}
+    assert asked(go, cam) == [("removal", uid)]
+    go.author("withdraw", uid)
+    assert asked(go, cam) == [] and go.watched("removal") == []
+    assert sheet_of(go, cam)["camera"] == cam.camera_id
+
+
+@pytest.mark.parametrize("keep", [True, False], ids=["kept", "refused"])
+def test_a_name_the_team_decided_is_no_longer_taken_back_as_a_request(go, keep):
+    cam = go.cams[0]
+    uid, sent = go.rename(cam, NAME)
+    assert sent["status"] == "held" and asked(go, cam) == [("name", uid)]
+    go.team("name", {"uuid": uid, "decision": "keep" if keep else "refuse"})
+    go.author("withdraw", uid, status=409)
+    got = sheet_of(go, cam)
+    assert got["asked"] == [] and (got["name"] == NAME) is keep
+
+
+def test_the_authors_list_says_what_waits(go):
+    """GET /api/me/contributions: a name held is an undone row that waits; taken back, it
+    waits no more."""
+    cam = go.cams[0]
+    shape, _ = go.send(kind="shape", camera=cam.camera_id, answer="ptz")
+    uid, sent = go.send(kind="name", camera=cam.camera_id, answer=NAME)
+    assert sent["status"] == "held"
+
+    def listed():
+        rows = ok(go.c.get("/api/me/contributions", headers=headers("lea")))["contributions"]
+        return {c["uuid"]: (c["status"], c["waits"]) for c in rows}
+
+    assert listed() == {shape: ("published", False), uid: ("undone", True)}
+    go.author("withdraw", uid)
+    assert listed() == {shape: ("published", False), uid: ("undone", False)}

@@ -69,7 +69,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   modification » otherwise.
 - **Foot: « toujours là ? ».** In the panel's foot when contributions are open: « oui » posts a
   `verify` present, « non » a `verify` not_found (a removal request, said « disparition
-  demandée »), through the participation's queue; « annuler » takes it out of the queue, else
+  signalée, en attente de l’équipe »), through the participation's queue; « annuler » takes it out of the queue, else
   takes it back (`participate/api.ts takeBack`: withdrawn while it waits for the team, undone
   once published), and says so when it could not. It thanks once the API has taken the answer:
   « envoi… » before, why it waits when it does, « refusé : why » when it was. The sheet asks the
@@ -77,6 +77,12 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   the sign-in window: nothing is said to be noted without an account.
   Not asked (no foot) to the one who added the camera, until someone confirms it, nor to the one
   who answered one of its lines today or whose answer has not left (`model.ts justAnswered`).
+  Her « non » waits for the team, on no day: as long as it does (`asked` of GET /api/camera, to
+  her alone) the foot says it at each visit, with « annuler », and asks nothing. « annuler »
+  withdraws what waits and never what the team decided meanwhile (`takeBackAsked`, 409): the
+  camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
+- **A name held.** A second box of the same kind under the pending one, to its author alone:
+  « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
   attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
   none for a « toujours là ? »; undo of its uuids, a later correction of the same line among
@@ -134,7 +140,7 @@ the legend grows (a filter's is written late), until somebody moves the map; a p
 straight there behind « Chargement », without the flight) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
-- The head: the gauge (ten arcs, the share of the area's lines surveyed in the places file),
+- The head: the gauge (ten arcs, the share of the area's lines surveyed, the API's as the count),
   the coat of arms (`data.ts blason`, an empty shield without one), « N caméras répertoriées »
   (the API's live count once in, the build's before; its communes' in a département's list, and the
   search's, the same one, `model.ts liveRows`: one number per territory), the name, three figures. A commune:
@@ -146,7 +152,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
   complete, with their points), « qui filme ? » (the four owner classes as a bar and their
-  counts; « les exploitants » folded, each name opening the filters on it), « les caméras »
+  counts, of the cameras the API counts now; « les exploitants » folded, the build's five, each
+  name opening the filters on it), « les caméras »
   (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by
   « plus récentes », « plus rares », « moins relevées », eight a page). GET /api/area/cameras.
 - A département's « communes » tab: its communes by cameras or per 1 000 inhabitants, eight
@@ -154,12 +161,19 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   Paris, a département of one city, lists its 20 arrondissements).
 - « historique »: the area's changes, newest first, a pseudonym only when its author signs
   (« anonyme » otherwise), the day (an OpenStreetMap import by month); the legend becomes
-  « derniers changements » and the map marks the cameras changed. GET /api/area/history.
+  « derniers changements » and the map marks the cameras changed (a filled dot for one
+  added, whatever was answered about it since: `model.ts marks`). GET /api/area/history.
 - The legend while a panel is open: the map's « rues filmées » classes, the area's class in
   words; a département's adds « un clic sur une commune ouvre son panneau ».
 - The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›
-  commune › an arrondissement by its number; Paris once. A commune without a camera has no rank
-  (« non classée »). The outline waits for the map's layers when the panel is there first.
+  commune › an arrondissement by its number; Paris once. The outline waits for the map's layers
+  when the panel is there first.
+- What the build computed (the rank, the share of streets, its class) against the cameras counted
+  now (`model.ts standing`), for a commune, an arrondissement or a département. No camera left, or
+  none ever: « 0 % », « non classée », « aucune caméra relevée ». Its only cameras added since the
+  build: « à calculer » for the share, « non classée », « pas encore calculé » in the legend, the
+  operators they were given without the filters' link, until the next build. Otherwise the
+  build's figures stand, a build behind.
 - What is not there is said by why: « … » and « chargement… » while the answer is on its way;
   « inconnu » for a figure nobody has; an answer that did not come, once, « Pas de réponse : le
   réseau manque, ou le site est occupé. » with « réessayer » (`area.failed`), asked again by itself
@@ -182,7 +196,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | History entries by day | the day for the site's changes, the month for an OpenStreetMap import | the import keeps the month only (/api/area/history) |
 | Seven shape tiles | « toutes » and the seven drawn shapes, « sonnette » only when the area has one | real data: doorbells exist; an empty tile would be a dead button |
 | Département legend « caméras relevées pour 1 000 habitants » with its own classes | the map's « rues filmées » classes, its hint kept | the map colours areas by streets filmed (tiles' `hi`); per-1 000 classes are in no tile |
-| One count for the header, the tab and the figures | the header, the tab, the lists and « pour 1 000 hab. » the API's live count; the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
+| One count for the header, the tab and the figures | the header, the gauge, the tab, the lists, « qui filme ? » and « pour 1 000 hab. » the API's live count; the ranks, the share of streets and the operators the build's | they are computed at the build and may lag one behind: never said when the build had no camera there (« non classée », « à calculer ») |
+| Figures at 26 px | « à calculer » and « non classée » side by side at 18 px | two figures in words are wider than a phone |
 | « non lu » for any missing figure (the rules, 7) | « … », « inconnu », or one sentence and « réessayer » | read by whom, and is it coming? The same two words said a wait, a failure and a figure that does not exist |
 | G-Departement draws the département alone on the page's ground | the same ground, whole, over its neighbours' colours; their borders and the names stay, and each still opens on a click | the ground alone would hide where it is, and they lead to their own panels |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
@@ -209,7 +224,9 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Breadcrumb « rhône › lyon » | « Rhône › Lyon » | place names keep their capitals, as in the address below it and on the other screens |
 | G-Ajoutee's corners close at 68 px | at 62 px, on the map's own frame (`MAP_FRAME`) | the board draws the animation without the map's frame: here two frames a hair apart would show |
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
-| « non » of « toujours là ? » | posts at once, « annuler » beside the thanks | the board draws no confirmation; the undo makes a slip harmless |
+| « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
+| One box, « en attente de confirmation » | a second one, alike, for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
+| G-Ajoutee-tel: the (i)'s box | under the whole waiting box, as wide | from the (i) it left the phone's screen |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
 ### The register's block on the sheets (board 12, « Combien en manque-t-il ? »)

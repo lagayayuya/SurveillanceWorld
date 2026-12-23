@@ -133,7 +133,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   with their rights, then « en attente · +N » and each pending row (the camera's name, a link
   to it; its points; what changed — « forme », « ajout », « toujours là ? » —, « <jour> · attend
   une confirmation, ou le <jour> », or what it waits for:
-  the team, a contest). A badge: its medal, « <famille> <niveau> », what it counts, « n / seuil »
+  the team, a contest). A badge: its medal, « <famille> <niveau> », what it counts
+  (« caméras ajoutées, sans celles en attente » while points of the person wait: a badge counts
+  what has its points for good, rules/game.yaml; the counter alone otherwise), « n / seuil »
   and its bar, « encore N pour <famille> <niveau suivant> », the three levels with their
   thresholds; caméraphile also the seven shapes (each camera's sticker, ticked once met; « ??? »
   until then).
@@ -207,7 +209,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   `badge`, page host; hooks `data-go="badges.*"`): the seven families, what each counts, their
   three levels with their thresholds (rules/game.yaml), the levels reached drawn, the last one
   marked; the person's progress (GET /api/me/dashboard's badges): « n / seuil » and its bar, the
-  count alone at the top level; ✕ and Escape go back to the account, also from its address. Fluid between the boards' widths
+  count alone at the top level; under the title « ce qui est en attente ne compte pas encore »
+  while points wait; ✕ and Escape go back to the account, also from its address. Fluid between the boards' widths
   (under 900 px the bar over its count). Signed out: the sign-in window.
 - Bench: `web/bench/smoke-compte.mjs` (the three, API simulated).
 
@@ -259,6 +262,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | The rows of « à faire tout près » are live | the build's tiles: a camera added since the build is not offered, one removed since is left out (`ctx.live`) | data: the tiles are the build's |
 | The tier and the badges carry aria-labels (« Niveau <palier>, <n> points… », « <famille>, niveau <n> : voir la progression ») | the links' names are their shown words with hidden ones around (« <famille>, niveau <n> : voir la progression »; the tier's words then « . Voir mes droits ») | WCAG 2.5.3 (a name holds the words shown) |
 | No line for a return from OpenStreetMap | the line above « Mon bilan » (role status; a refusal role alert, « ! ») | data: the OSM sign-in's outcomes (OSM lot 1) |
+| A badge: « caméras ajoutées » | « caméras ajoutées, sans celles en attente » while some wait | data: « 1 / 10 » beside « créées · 42 » in « mes caméras », the 41 others waiting |
 | Four figures, the rank first | three for an account out of the leaderboard | data: the API's rank is then « as if listed », a listed account's own number |
 | « badges · 3 sur 7 » alone | « tous les niveaux → » at its right | the badges' table (G-Badges) has no other way in |
 | « mes droits »: « Méduse Sage · 14 sept. · attend… » | what changed before the day (« forme · 14 sept. ») | data: one camera has several pending rows a day, alike without it |
@@ -299,5 +303,6 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | G-Profil: a town's link named « <ville> : N caméras » | « <ville> N caméras » (the shown words, « caméras » hidden) | WCAG 2.5.3 (axe label-content-name-mismatch) |
 | G-Profil on a phone: no « ses villes » | kept, after « ses badges » | the wide board has it; the same page |
 | G-Badges: a sheet of reference, no way out | ✕ at the title's right | the table opens from the account and comes back to it |
+| G-Badges: nothing between the title and the table | « ce qui est en attente ne compte pas encore » while some waits | as the badge's dialog |
 | G-Badges: no board between 390 and 1440 px | the columns closer, under 900 px the bar over its count | at 768 px the last column left the screen |
 | G-Profil: « les N autres → » | the 100 newest, « les N plus récentes, sur M » | as the account's inventory |
