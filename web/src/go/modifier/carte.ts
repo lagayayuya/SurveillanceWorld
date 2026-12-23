@@ -38,6 +38,7 @@ import { type Problem, SAME_M, takeField } from "./field.ts";
 import { cameraMark, el, Lifted, lessMotion, svgEl } from "./lifted.ts";
 import { keepInView } from "./ligne.ts";
 import { clearOf, drift, into, type Reach, roomFor } from "./room.ts";
+import { Steps } from "./steps.ts";
 import { drawsIt } from "./waiting.ts";
 import "./carte.css";
 import template from "./carte.html?raw";
@@ -182,6 +183,7 @@ export class MapMode {
   ) {
     this.line = line;
     this.map = host.map;
+    this.steps = new Steps(host.map);
     const map = this.map;
     if (this.centred) host.half();
     // What draws the camera should its send have to wait: here before the network may go.
@@ -571,7 +573,7 @@ export class MapMode {
           lift.focus();
         }),
       );
-      this.keys(lift.grip, (x, y) => map.panBy([x, y], { duration: 0 }));
+      this.keys(lift.grip, (x, y) => this.steps.by(x, y));
       const held = (on: boolean) => () => lift.held(on);
       const [taken, left] = [held(true), held(false)];
       map.on("dragstart", taken);
@@ -600,6 +602,7 @@ export class MapMode {
           else {
             box.dataset.goPlacing = "";
             this.comeAlong([0, 0]);
+            this.steps.end();
             this.keepClear();
           }
         },
@@ -609,7 +612,7 @@ export class MapMode {
         const p = map.project(this.ground());
         this.spot = this.toLngLat([p.x + x, p.y + y]);
         this.placeMoved();
-        this.keepClear(0);
+        this.keepClear((dx, dy) => this.steps.to(dx, dy));
       });
       this.undo.push(
         this.taps(lift.grip, (to) => {
@@ -651,6 +654,7 @@ export class MapMode {
   /** The camera carried to the room's edge: the map comes along under the hand, at `v` (px/s), for
    * as long as the hand is there. */
   private speed: [number, number] = [0, 0];
+  private steps: Steps;
   private frame = 0;
   private comeAlong(v: [number, number]): void {
     this.speed = v;
@@ -663,17 +667,21 @@ export class MapMode {
       const s = Math.min(0.05, Math.max(0, now - was) / 1000);
       was = now;
       this.frame = requestAnimationFrame(step);
-      this.map.panBy([x * s, y * s], { duration: 0 }); // and the camera with it: onMove, regrip
+      this.steps.by(x * s, y * s); // and the camera with it: onMove, regrip
     };
     this.frame = requestAnimationFrame(step);
   }
 
   /** Put under a button, or out of the room by the arrows: the map brings it back into view, the
    * camera still on its point. */
-  private keepClear(duration = lessMotion() ? 0 : 250): void {
+  private keepClear(
+    pan = (x: number, y: number) => {
+      this.map.panBy([x, y], { duration: lessMotion() ? 0 : 250 });
+    },
+  ): void {
     const p = this.map.project(this.ground());
     const { x, y } = clearOf(p, this.reach(), this.room(), floating(this.map));
-    if (Math.hypot(x - p.x, y - p.y) > 0.5) this.map.panBy([p.x - x, p.y - y], { duration });
+    if (Math.hypot(x - p.x, y - p.y) > 0.5) pan(p.x - x, p.y - y);
   }
 
   /** Where the camera is put: the server's place once in, else the point on the ground. */
@@ -846,7 +854,7 @@ export class MapMode {
    * step. Returns what removes the listeners. */
   private centredInput(target: HTMLElement): () => void {
     const map = this.map;
-    this.keys(target, (x, y) => map.panBy([x, y], { duration: 0 }));
+    this.keys(target, (x, y) => this.steps.by(x, y));
     // A jump: MapLibre stops a camera animation on the touch events that follow.
     return this.taps(target, (at) => map.jumpTo({ center: at }));
   }

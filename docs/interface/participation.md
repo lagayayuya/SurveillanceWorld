@@ -45,7 +45,8 @@ about the camera it creates naming it by its id.
   sticker floats over a point on the ground, by its shadow and in its four corners; where it
   stands today its grey shape stays in a dashed circle, joined by a dashed line that carries the
   distance. With a mouse it is held and put down (by the gesture's deltas), or put where one
-  clicks; carried to an edge of the free part, the map comes along under it, faster past the edge;
+  clicks; carried to an edge of the free part, the map comes along under it, faster past the edge,
+  in one movement however long (`steps.ts`: one `moveend`, as for an arrow held down);
   put under a button of the map, the map brings it out (`room.ts`); the wheel over it zooms around
   its point, held or not; the map dragged leaves it the keyboard. On a phone it floats at the middle of the free part and the map slides under it (a pinch
   zooms around it), a tap brings the point tapped there; the arrows step it (8 px, 40 with Shift),

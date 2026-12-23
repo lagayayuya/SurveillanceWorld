@@ -178,9 +178,9 @@ function movedTo(posts, camera) {
 }
 
 let browser;
-async function visit(url, { camera = answer(), fieldIn = 0, api = {} } = {}) {
+async function visit(url, { camera = answer(), fieldIn = 0, api = {}, wide = false } = {}) {
   const context = await browser.newContext({
-    ...(device === "phone" ? PHONE : WIDE),
+    ...(device === "phone" && !wide ? PHONE : WIDE),
     locale: "fr-FR",
     colorScheme: "dark",
   });
@@ -1300,6 +1300,107 @@ try {
       Math.hypot(put.at[0] - aimed[0], put.at[1] - aimed[1]) < 2e-6 &&
         (box.x + box.width <= buttons.x || box.y >= buttons.y + buttons.height),
       JSON.stringify([aimed, put, box, buttons]),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // A computer's Safari refuses more than 100 writes of the address in 10 s, by an exception:
+    // the map taken along for seconds is one movement, its address written and the proposals
+    // asked once, and the move goes on to its end. In both engines, with the mouse and the keys.
+    const { context, page, errors } = await visit(`${APP}?cam=${CAM}#19/48.897281/2.238582`, {
+      wide: true,
+    });
+    await fieldDrawn(page);
+    let asked = 0;
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/api/proposals") asked++;
+    });
+    await page.evaluate(() => {
+      window.__count = { writes: 0, ends: 0 };
+      for (const k of ["replaceState", "pushState"]) {
+        const own = history[k].bind(history);
+        history[k] = (...a) => {
+          window.__count.writes++;
+          own(...a);
+        };
+      }
+      window.__map.on("moveend", () => window.__count.ends++);
+    });
+    const counted = async (from) => {
+      const c = await page.evaluate(() => ({
+        ...window.__count,
+        lat: window.__map.getCenter().lat,
+        hash: Number(location.hash.split("/")[1]),
+      }));
+      return {
+        writes: c.writes - (from?.writes ?? 0),
+        ends: c.ends - (from?.ends ?? 0),
+        asked: asked - (from?.asked ?? 0),
+        lat: c.lat,
+        hash: c.hash,
+      };
+    };
+    const totals = async () => ({ ...(await page.evaluate(() => window.__count)), asked });
+    const once = (c) => c.writes === 1 && c.ends === 1 && c.asked === 1;
+    const onPage = (c) => Math.abs(c.hash - c.lat) < 2e-5;
+    await page.click(pencil("position"));
+    await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+    await settle(page, 1200);
+    const at = await page.locator(hook("modifier.lift")).boundingBox();
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    const bar = await page.locator(hook("shell.bar")).boundingBox();
+    const start = { ...(await totals()), lat: (await counted()).lat };
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, bar.y + bar.height + 20, { steps: 8 });
+    await settle(page, 4500);
+    await page.mouse.up();
+    await settle(page, 1200);
+    const held = await counted(start);
+    check(
+      "the camera kept 4 s at the map's edge: one movement of the map, one address, one request",
+      once(held) && onPage(held) && (held.lat - start.lat) * 111320 > 60,
+      JSON.stringify([start, held]),
+    );
+    const before = { ...(await totals()), lat: held.lat };
+    for (let i = 0; i < 140; i++) {
+      await page.keyboard.down("ArrowUp");
+      await settle(page, 25);
+    }
+    await page.keyboard.up("ArrowUp");
+    await settle(page, 1200);
+    const keyed = await counted(before);
+    check(
+      "an arrow held down till the map comes along: the same",
+      once(keyed) && onPage(keyed) && (keyed.lat - before.lat) * 111320 > 60,
+      JSON.stringify([before, keyed]),
+    );
+    // Back by its place (farther than the rules allow, « valider » is off), some 15 m from it.
+    const near = await page.evaluate((c) => {
+      window.__map.jumpTo({ center: c });
+      const p = window.__map.project([c[0] + 0.0002, c[1]]);
+      return { x: p.x, y: p.y + window.__map.getContainer().getBoundingClientRect().top };
+    }, CAM_AT);
+    await settle(page, 300);
+    await page.mouse.click(near.x, near.y);
+    await page.waitForSelector(`${hook("modifier.map-ok")}:not([aria-disabled='true'])`, {
+      timeout: 8000,
+    });
+    await page.click(hook("modifier.map-ok"));
+    await settle(page, 600);
+    const kept = await page.locator(hook("modifier.send")).isEnabled();
+    await page.click(hook("modifier.abandon"));
+    await settle(page, 600);
+    await page.click(hook("shell.close"));
+    const closed = await page
+      .waitForFunction(() => !document.querySelector("[data-go='fiche']"), null, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "then « valider » keeps the move, « abandonner » and « ✕ » answer",
+      kept && closed && !(await page.evaluate(() => location.search.includes("cam="))),
+      JSON.stringify([kept, closed]),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();

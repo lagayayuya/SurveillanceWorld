@@ -51,6 +51,9 @@ export type Proposal = {
   };
 };
 
+/** As the living layer's (go/live.ts). */
+const SETTLED_MS = 200;
+
 export class ProposalsLayer {
   private added = false;
   private remote: Proposal[] = [];
@@ -77,7 +80,12 @@ export class ProposalsLayer {
     private cameraAt: (id: string) => [number, number] | null,
     private onChange: () => void,
   ) {
-    map.on("moveend", () => void this.refresh());
+    // Asked once the map has settled (a window being resized ends a move at every step).
+    let settled: ReturnType<typeof setTimeout> | undefined;
+    map.on("moveend", () => {
+      clearTimeout(settled);
+      settled = setTimeout(() => void this.refresh(), SETTLED_MS);
+    });
   }
 
   /** A proposal taken out of the queue unsent (withdrawn): not "sent", gone. */
