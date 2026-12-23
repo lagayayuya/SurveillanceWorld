@@ -692,18 +692,17 @@ export class FilterPanel {
     };
     put(
       "focus-points",
-      f ? reachLabelPoints(this.map, f, this.est, this.labelRoom?.()) : NO_POINTS,
+      seen ? reachLabelPoints(this.map, seen, this.est, this.labelRoom?.()) : NO_POINTS,
     );
-    // Like its outlines, the marker of a camera the filters hide is not drawn.
-    const shown = f && this.passes(f.props) ? f : null;
+    // Like its outlines, its reaches and the marker of a camera the filters hide are not drawn.
     put(FOCUS_CAMERA, {
       type: "FeatureCollection",
-      features: shown
+      features: seen
         ? [
             {
               type: "Feature",
-              geometry: { type: "Point", coordinates: shown.lngLat },
-              properties: { k: shown.props.k },
+              geometry: { type: "Point", coordinates: seen.lngLat },
+              properties: { k: seen.props.k },
             },
           ]
         : [],

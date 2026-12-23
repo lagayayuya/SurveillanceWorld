@@ -901,6 +901,31 @@ try {
       );
     await context.close();
   }
+  {
+    // The filters hide the camera the sheet is open on: neither its field nor its reaches are left.
+    const { context, page } = await visit(`${APP}?qui=pri&cam=${CAM}${AT}`);
+    await named(page);
+    await page.waitForFunction(() => window.__map.loaded(), null, { timeout: 15000 });
+    await settle(page, 1500);
+    const reaches = () =>
+      page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ["focus-labels"] }).length);
+    const hidden = await reaches();
+    await page.goto(`${APP}?cam=${CAM}${AT}`);
+    await named(page);
+    const back = await page
+      .waitForFunction(
+        () => window.__map.queryRenderedFeatures({ layers: ["focus-labels"] }).length > 0,
+        null,
+        { timeout: 15000 },
+      )
+      .then(reaches);
+    check(
+      "a camera the filters hide: no reach without its field",
+      hidden === 0 && back > 0,
+      `${hidden} then ${back}`,
+    );
+    await context.close();
+  }
   if (device === "phone")
     for (const height of [844, 664]) {
       // The sheet as it opens (half the screen, Safari's bars shown or not): the address in view
