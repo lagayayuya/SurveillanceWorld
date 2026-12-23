@@ -81,7 +81,7 @@ def check_names(n: dict, kinds: list[str]) -> dict:
     reserved = n["reserved_pseudonyms"]
     _check(
         all(w.isascii() and w.isalpha() and w == w.lower()
-            for w in [*reserved["values"], *reserved["prefixes"], *reserved["attached"]]),
+            for k in ("values", "prefixes", "titles", "attached") for w in reserved[k]),
         "reserved pseudonyms: folded (lower case, no sign)",
     )  # fmt: skip
     return n

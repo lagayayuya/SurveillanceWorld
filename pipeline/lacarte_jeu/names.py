@@ -139,14 +139,26 @@ def check_name(text: str) -> NameCheck:
     return NameCheck(reason is None, reason, name, maybe_person(name))
 
 
+def _titled(pseudonym: str, titles: list[str]) -> bool:
+    """Whether its first or last word is one of `titles`, perhaps in the plural or in
+    pieces (« moderateur.rice »): words end at a sign, a digit or a capital after a small
+    letter."""
+    text = re.sub(r"(?<=[a-zà-ÿ])(?=[A-ZÀ-Þ])", " ", unicodedata.normalize("NFC", pseudonym))
+    words = re.findall(r"[a-z]+", fold(text))
+    ours = {form for w in titles for form in (w, w + "s")}
+    ends = [cut for n in range(1, len(words) + 1) for cut in (words[:n], words[-n:])]
+    return any("".join(cut) in ours for cut in ends)
+
+
 def reserved(pseudonym: str) -> bool:
     """Whether an account's name is the team's, the site's or OpenStreetMap's
     (rules/names.yaml `reserved_pseudonyms`), whatever its case, accents, signs and digits:
-    its letters are these words and the `attached` ones, one of these at least."""
+    its letters are these words and the `attached` ones, one of these at least; or its first
+    or last word is a title (« Admin_ivo »)."""
     r = rules.names()["reserved_pseudonyms"]
     own = [*r["values"], *r["prefixes"]]
     plain = re.sub(r"[^a-z]", "", fold(pseudonym))
-    if plain.startswith(tuple(r["prefixes"])):
+    if plain.startswith(tuple(r["prefixes"])) or _titled(pseudonym, r["titles"]):
         return True
     # Where a run of words may end, and whether one of them is reserved.
     ends = {0: False}

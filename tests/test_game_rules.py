@@ -194,6 +194,10 @@ def test_the_boards_names_are_checked_as_the_board_says():
     "les_admins", "equipe-go", "l_equipe", "team.go", "La_Team_2026", "moderateur.rice",
     "OpenStreetMap_2", "osm_1234567", "osm-france", "Surveillance_Go", "surveillance-go-fan",
     "compte_officiel", "Mod\u00e9ratrice", "\u00c9quipe Surveillance",
+    # A title first or last, whatever the rest.
+    "Admin_ivo", "ivo_admin", "AdminIvo", "ivo.modo", "modos-ivo", "officiel_ivo",
+    "ivo-official", "Moderateur.rice_ivo", "ivo_administrateur-rice", "admin2ivo",
+    "2_admin_ivo", "Mod\u00e9rateur Ivo",
 ])  # fmt: skip
 def test_the_teams_names_are_nobodys_with_digits_signs_and_the_likes_attached(name):
     assert names.reserved(name)
@@ -202,7 +206,8 @@ def test_the_teams_names_are_nobodys_with_digits_signs_and_the_likes_attached(na
 @pytest.mark.parametrize("name", [
     "administree", "adminette", "team_rocket", "supporter", "contactez", "osmose", "moderato",
     "systeme_d", "staffie", "go", "gogo", "france_2", "surveillante", "compte_12",
-    "la_vigie", "dan_2", "2026",
+    "la_vigie", "dan_2", "2026", "Administree", "administree_ivo", "badminton", "Modoki",
+    "ivo_osm", "contact_ivo", "officieux", "komodo",
 ])  # fmt: skip
 def test_a_name_that_only_begins_like_one_is_free(name):
     assert not names.reserved(name)

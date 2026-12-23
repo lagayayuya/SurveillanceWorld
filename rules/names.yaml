@@ -220,6 +220,11 @@ reserved_pseudonyms:
     osm
   ]
   prefixes: [surveillancego, surveillanceworld]
+  # One of them as a word of its own, first or last, whatever the rest: « Admin_ivo ».
+  titles: [
+    admin, administrateur, administratrice, administrateurrice, administrator, moderateur,
+    moderatrice, moderateurrice, moderator, modo, officiel, officielle, official
+  ]
   # Said beside one of them, they change nothing to what it passes for.
   attached: [
     le, la, les, du, de, des, the, of, go, surveillance, site, app, appli, compte, account,
@@ -230,8 +235,12 @@ reserved_pseudonyms:
     team's, the site's (whatever follows: « surveillance-go-officiel ») or OpenStreetMap's.
     A name is one of them when its letters are made of these words and of `attached` alone,
     each perhaps in the plural, one of the reserved at least: « admin_2 », « equipe-go »,
-    « Admin-officiel », « les_admins ». A longer word that begins like one (« administree »,
-    « adminette ») or another word beside it (« team_rocket ») is free. The sign-up's
-    suggestion follows the same rule (lacarte.api.osm.suggest). Read beside « membre de l'équipe » words on a public profile or in the leaderboard, any
-    of them would pass for the team. Answered as a name already taken. An account that
+    « Admin-officiel », « les_admins ». A name is one of them too when it begins or ends with
+    a title of `titles` (perhaps in the plural) as a word of its own, whatever stands beside
+    it: « Admin_ivo », « ivo.modo », « officiel-ivo ». Words are told apart by signs, digits
+    and a capital after a small letter (« AdminIvo »). A longer word that begins like one
+    (« administree », « adminette ») is free, and so is another word beside one that is no
+    title (« team_rocket »). The sign-up's suggestion follows the same rule
+    (lacarte.api.osm.suggest). Read beside « membre de l'équipe » words on a public profile
+    or in the leaderboard, any of them would pass for the team. Answered as a name already taken. An account that
     already has one keeps it; the administrator's command line gives any name.

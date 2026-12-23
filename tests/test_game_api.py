@@ -812,7 +812,7 @@ def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
     assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"})
     # The team's and the site's names are nobody's, whatever their case and signs.
     for name in ("admin", "Surveillance-Go", "surveillance.go.officiel", "Mod_erateur",
-                 "admin_2", "Admin-officiel", "equipe-go"):  # fmt: skip
+                 "admin_2", "Admin-officiel", "equipe-go", "Admin_ivo", "ivo.modo"):  # fmt: skip
         r = client.post("/api/me/settings", json={"pseudonym": name}, headers=headers("dan"))
         assert (r.status_code, r.json()) == (409, {"error": "pseudonym_taken"}), name
     send(client, domes[0], build_id, "height", who="dan", answer="first")

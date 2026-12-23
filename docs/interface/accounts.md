@@ -35,7 +35,9 @@ Sessions, the account's screen, settings and about, the leaderboard.
   créé : bienvenue, … ». A pseudonym taken or outside the rule is said under the field (role
   alert, the field marked); the signup expired, closed meanwhile or its OSM account linked
   meanwhile brings the window back with its line. No ✕ on it (its board has none); the
-  conditions' page and Back bring it back, what was typed kept.
+  conditions' page and Back bring it back, what was typed kept. The cursor starts in the field,
+  the window at its top, title in view, on the shortest screens too: only a keyboard coming up
+  scrolls it (`src/keyboard.ts`).
 - The password form (`?compte=motdepasse`, an address nothing links to: the team's and test
   accounts): the same window, « Identifiant », « Mot de passe », « Entrer », its refusal said,
   « Mot de passe oublié ? Me contacter » (mailto).
@@ -44,7 +46,8 @@ Sessions, the account's screen, settings and about, the leaderboard.
 ### The account's page, Surveillance Go (boards G-Compte, G-Compte-droits, G-Compte-badge; 2026-12-18)
 
 `src/go/compte/` (route `compte`, `?compte`, in the shell's page host; hooks
-`data-go="compte.*"`), from GET /api/me/dashboard, asked once per opening. Signed out (or the
+`data-go="compte.*"`), from GET /api/me/dashboard, asked once per opening, and quietly again once
+what waited on the device has left (its points are counted then). Signed out (or the
 session gone meanwhile: 401) the address is the sign-in window's. The settings
 (`?compte=reglages`) are a dialog over the page (below).
 
@@ -52,7 +55,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   `data-go="reglages.*"`; the former OpenStreetMap address of the account is an alias of it):
   the pseudonym (a field and « modifier »: POST /api/me/settings, a name taken — the team's and
   the site's are, rules/names.yaml `reserved_pseudonyms`, with digits, signs or words such as
-  « officiel » beside them too — or invalid said under it with the sign-up's sentences, what was
+  « officiel » beside them too, and « admin », « modo » or « officiel » as a first or last word,
+  « Admin_ivo » — or invalid said under it with the sign-up's sentences, what was
   typed kept in the field; the top bar and the page follow; past 9 letters on a phone, 18 on a
   wide screen, the field has its own line, where 32 read whole),
   « compte » public / privé, « signer mes caméras », « au classement » (each choice sent alone,
