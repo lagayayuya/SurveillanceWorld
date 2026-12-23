@@ -153,8 +153,10 @@ export function ownerOfCode(code: string): string {
   return Object.keys(codes).find((c) => codes[c] === code) ?? "unknown";
 }
 
-/** The six lines from the API's answer; the owner with its operator's name. */
-export function factsFromApi(a: CameraAnswer): Facts {
+/** The six lines from the API's answer; the owner with its operator's name; a height somebody
+ * answered as the class they chose (`classes`: the metres each is stored as, rules/questions.yaml
+ * height_m): « 6 m et + » said again as « 7 m » was a measure nobody took. */
+export function factsFromApi(a: CameraAnswer, classes: Record<string, number> = {}): Facts {
   const out = {} as Facts;
   for (const info of INFOS) {
     const l = a.lines?.[info];
@@ -165,6 +167,9 @@ export function factsFromApi(a: CameraAnswer): Facts {
         }
       : { status: "empty", value: null };
   }
+  const h = a.lines?.height;
+  const cls = Object.keys(classes).find((c) => c !== "pole" && classes[c] === num(h?.value));
+  if (h?.changed && h.status === "surveyed" && cls) out.height.value = { cls };
   return out;
 }
 
@@ -270,6 +275,7 @@ function wordOf(info: string, v: unknown, t: T): string | null {
       return t(`go.fiche.owner.${cls}`);
     }
     case "height": {
+      if (typeof v === "object") return t(`go.modifier.height.${(v as { cls: string }).cls}`);
       const m = num(v);
       return m === null ? null : t("go.fiche.metres", { n: Math.round(m) });
     }

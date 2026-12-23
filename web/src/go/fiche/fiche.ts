@@ -331,7 +331,7 @@ class FicheView extends View<Props, State> {
 
   facts(): Facts | null {
     const { answer, props } = this.state;
-    if (answer) return factsFromApi(answer);
+    if (answer) return factsFromApi(answer, this.props.ctx.meta.participation?.questions?.height_m);
     return props || this.addWaits() ? factsFromTile(props ?? { k: "unknown" }) : null;
   }
 

@@ -76,6 +76,20 @@ test("the API's lines win, and « n / 6 » counts the surveyed and the offered",
   assert.equal(lineText("position", f.position, t, undefined).value, "…");
 });
 
+test("a height somebody answered is said as the class they chose, a measured one in metres", () => {
+  const classes = { ground: 2, first: 4, upper: 7, pole: 4 };
+  const said = (value: number, changed: boolean, status = "surveyed") => {
+    const height = { value, status, changed };
+    const f = factsFromApi({ lines: { height } } as unknown as CameraAnswer, classes);
+    return lineText("height", f.height, t, null).value;
+  };
+  assert.equal(said(7, true), "6 m et +");
+  assert.equal(said(4, true), "vers 4 m");
+  assert.equal(said(7, false), "7 m");
+  assert.equal(said(4, false, "assumed"), "4 m");
+  assert.equal(said(5, true), "5 m");
+});
+
 test("the public points: 20 an empty line, 5 a surveyed one, none offered, ×1,75 very rare", () => {
   const f = factsFromTile({ k: "fixed", kc: 1, o: "pub", ok: 1, fl: 0 });
   const p = publicPoints(f, "common");
