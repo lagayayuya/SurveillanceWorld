@@ -295,7 +295,9 @@ try {
     const { context, page } = await visit(WIDE);
     await page.waitForSelector(DIALOG, { timeout: 30000 });
     await page.click('[data-go="accueil.close"]');
-    await page.waitForTimeout(500);
+    await page
+      .waitForFunction(() => document.activeElement?.dataset.go === "shell.bar")
+      .catch(() => {});
     const at = await page.evaluate(() => ({
       focus: document.activeElement?.dataset.go,
       ring: getComputedStyle(document.activeElement).outlineStyle,

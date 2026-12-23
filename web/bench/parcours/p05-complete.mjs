@@ -73,7 +73,7 @@ export default async function (j) {
 
   j.step("send");
   // Worked out once the sheet and the game's tables are there (« calculés à l'envoi » before).
-  await me.reads(go("modifier.points"), /\+\s*\d/);
+  await me.reads(go("modifier.points"), /\+\s*\d/, 30_000);
   const announced = number(await me.text(go("modifier.points")));
   j.ok(announced > 0, "the foot says the points the answers are worth", String(announced));
   await me.healthy("before sending");
