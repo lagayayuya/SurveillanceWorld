@@ -187,19 +187,20 @@ const state = (page) =>
 
 const near = (a, b, m = 1) => a && Math.hypot((a[0] - b[0]) * 73_000, (a[1] - b[1]) * 111_000) <= m;
 
-/** The move from its author's side: the first change of the page (the living layer's streets are
- * made while the editor still holds the open camera's), every answer 400 ms late. */
-async function authorMoves(device) {
+/** The move from its author's side, the first change of the page, every answer `late` ms late: the
+ * living layer's streets are made while the editor still holds the open camera's (400 ms), or once
+ * it has let go of them (0). */
+async function authorMoves(device, late) {
   const context = await h.newContext(browsers, { device, mode: "clair" });
   const page = await context.newPage();
-  const name = `author ${device}`;
+  const name = `author ${device}, answers ${late} ms late`;
   const go = (hook) => `[data-go='${hook}']`;
   const press = (selector) =>
     device === "phone"
       ? page.locator(selector).first().tap()
       : page.locator(selector).first().click();
   await page.route("**/api/**", async (r) => {
-    await new Promise((later) => setTimeout(later, 400));
+    await new Promise((later) => setTimeout(later, late));
     await r.continue().catch(() => {});
   });
   const drawn = () =>
@@ -263,7 +264,7 @@ async function authorMoves(device) {
     relit.frames > 5 && relit.lit === 0,
     `${relit.lit} of ${relit.frames} frames`,
   );
-  await page.screenshot({ path: join(OUT, `author-${device}-sent.png`) });
+  await page.screenshot({ path: join(OUT, `author-${device}-${late}-sent.png`) });
   await press(go("fiche.pending-undo"));
   await page
     .waitForFunction(
@@ -279,7 +280,7 @@ async function authorMoves(device) {
     undone.live === 0 && undone.streets === 0 && undone.old === 0,
     JSON.stringify(undone),
   );
-  await page.screenshot({ path: join(OUT, `author-${device}-undone.png`) });
+  await page.screenshot({ path: join(OUT, `author-${device}-${late}-undone.png`) });
   await context.close();
 }
 
@@ -293,8 +294,9 @@ try {
     chromium: await chromium.launch(launchOptions("chromium")),
     webkit: await webkit.launch(launchOptions("webkit")),
   };
-  await authorMoves("wide");
-  await authorMoves("phone");
+  await authorMoves("wide", 400);
+  await authorMoves("phone", 400);
+  await authorMoves("wide", 0);
   for (const engine of ["chromium", "webkit"])
     for (const format of ["wide", "phone"])
       pages.push(await open(browsers[engine], engine, format));
