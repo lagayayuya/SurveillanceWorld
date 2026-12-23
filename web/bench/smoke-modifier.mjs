@@ -1551,8 +1551,11 @@ try {
       JSON.stringify([offline, missed]),
     );
     await page.unroute("**/assets/**");
-    if (await page.locator(hook("modifier.waiting")).count())
+    if (await page.locator(hook("modifier.waiting")).count()) {
       await tap(page, hook("modifier.waiting"));
+      await page.waitForSelector(hook("fiche.waiting"), { timeout: 10000 });
+      await settle(page, 1200); // its requests answered before the page is loaded again
+    }
     api.fails = [429, "daily_limit"];
     await page.reload();
     await page.waitForSelector(hook("fiche.waiting"), { timeout: 20000 });
@@ -1696,6 +1699,84 @@ try {
         (await page.locator(hook("fiche.still-yes")).isVisible()),
       undone().join(),
     );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // The camera kept where it is seen: a refused move taken up again after the map has gone
+    // elsewhere, then the phone turned, with the draft and with the sheet alone.
+    const api = { fails: [422, "too_far"] };
+    const { context, page, errors } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
+    await fieldDrawn(page);
+    await tap(page, pencil("position"));
+    await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+    await settle(page, 900);
+    await page.locator(hook("modifier.lift")).focus();
+    for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+ArrowUp");
+    await settle(page, 700);
+    await tap(page, hook("modifier.map-ok"));
+    await tap(page, hook("modifier.send"));
+    await page.waitForSelector(hook("fiche.refused"), { timeout: 10000 });
+    /** The camera's frame — the draft's, else the map's — whole on the free map. */
+    const seen = () =>
+      page.evaluate((at) => {
+        const box = (e) => e.getBoundingClientRect();
+        const map = box(window.__map.getContainer());
+        const pin = document.querySelector("[data-go='modifier.pin'] [data-go='modifier.pin-tip']");
+        const r = pin && box(pin);
+        const q = window.__map.project(at);
+        const p = r
+          ? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+          : { x: q.x + map.left, y: q.y + map.top };
+        const frame = { left: p.x - 30, right: p.x + 30, top: p.y - 30, bottom: p.y + 30 };
+        const under = [
+          ...document.querySelectorAll(
+            "[data-go='shell.bar'], [data-go='shell.panel'], [data-go-obstacle]",
+          ),
+        ]
+          .filter((e) => {
+            const b = box(e);
+            return (
+              b.width > 0 &&
+              b.left < frame.right &&
+              b.right > frame.left &&
+              b.top < frame.bottom &&
+              b.bottom > frame.top
+            );
+          })
+          .map((e) => e.dataset.go);
+        const out =
+          frame.left < 0 || frame.right > innerWidth || frame.top < 0 || frame.bottom > innerHeight;
+        return { draft: Boolean(pin), at: [Math.round(p.x), Math.round(p.y)], under, out };
+      }, CAM_AT);
+    const whole = async (what, draft) => {
+      const v = await seen();
+      check(
+        `${what}: the camera whole in the free part of the map`,
+        v.draft === draft && !v.out && v.under.length === 0,
+        JSON.stringify(v),
+      );
+    };
+    await page.evaluate(() => window.__map.panBy([-150, 600], { duration: 0 }));
+    await settle(page, 300);
+    await tap(page, hook("fiche.refused-resume"));
+    await page.waitForSelector(hook("modifier.pin"), { timeout: 8000 });
+    await settle(page, 1800);
+    await whole("a refused move taken up again, the map elsewhere", true);
+    if (device === "phone") {
+      const turn = async (width, height) => {
+        await page.setViewportSize({ width, height });
+        await settle(page, 1500);
+      };
+      await turn(844, 390);
+      await whole("the phone turned on a draft", true);
+      await turn(390, 844);
+      await whole("and turned back", true);
+      await tap(page, hook("modifier.abandon"));
+      await settle(page, 900);
+      await turn(844, 390);
+      await whole("the phone turned on the sheet alone", false);
+    }
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }

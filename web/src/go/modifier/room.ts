@@ -59,3 +59,42 @@ export function drift(p: Point, from: Point, room: Box): [number, number] {
     along(p.y, from.y, room.top, room.bottom) || 0,
   ];
 }
+
+/** What the open camera takes around its point (px): its frame; moved, its word under it too. */
+export const FRAME: Reach = { side: 36, over: 36, under: 36 };
+const MOVED: Reach = { side: 60, over: 40, under: 66 };
+const NOWHERE: Box = { left: -1e6, top: -1e6, right: 1e6, bottom: 1e6 };
+
+/** How far the map goes (px) for the camera at `to` to be seen whole in `free`, under none of
+ * `obstacles`, the place it leaves (`from`) with it where both have room. */
+export function stepIn(
+  to: Point,
+  from: Point | null,
+  free: Box,
+  obstacles: Box[],
+): [number, number] {
+  const alone = from ? MOVED : FRAME;
+  const it = { at: to, reach: alone };
+  const both = from && {
+    at: { x: (to.x + from.x) / 2, y: to.y },
+    reach: {
+      side: Math.abs(to.x - from.x) / 2 + alone.side,
+      over: Math.max(0, to.y - from.y) + alone.over,
+      under: Math.max(0, from.y - to.y) + alone.under,
+    },
+  };
+  for (const { at, reach: r } of both ? [both, it] : [it]) {
+    const room = roomFor(free, r);
+    const fits = room.left <= room.right && room.top <= room.bottom;
+    const q = clearOf(at, r, room, obstacles);
+    const box = {
+      left: q.x - r.side,
+      right: q.x + r.side,
+      top: q.y - r.over,
+      bottom: q.y + r.under,
+    };
+    if (r === alone || (fits && !overflow(box, NOWHERE, obstacles)))
+      return [at.x - q.x, at.y - q.y];
+  }
+  return [0, 0];
+}

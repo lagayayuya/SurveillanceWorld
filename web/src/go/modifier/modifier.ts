@@ -21,8 +21,8 @@ import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { compassWord, type MapLine, MapMode } from "./carte.ts";
 import { type Changes, changesOf, Draft, type DraftCamera, IN_SHEET, type Part } from "./draft.ts";
+import { bringIn, keepSeen, type Seen } from "./inview.ts";
 import { keep, kept } from "./kept.ts";
-import { lessMotion } from "./lifted.ts";
 import lineTemplate from "./ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "./ligne.ts";
 import footTemplate from "./pied.html?raw";
@@ -304,42 +304,25 @@ function stand(s: Session, on: boolean): void {
   }
 }
 
-/** What the camera drawn takes around its point: its frame, its word under it (px). */
-const DRAWN = { side: 60, over: 40, under: 66 };
+/** Where the open sheet's camera is drawn, for `inview.ts`; null: a line answered on the map keeps
+ * it in view itself (carte.ts), or its place is not known. */
+function seen(sheet: FicheSheet): Seen | null {
+  const s = session?.sheet === sheet ? session : null;
+  if (s?.mode) return null;
+  if (s?.standing && s.draft.drawn().move)
+    return { to: s.draft.origin(), from: s.draft.cam.lngLat };
+  const at = sheet.at();
+  return at && { to: at };
+}
 
-/** The camera drawn elsewhere than the map has it — a draft or a move found again with the sheet, a
- * move just sent — is brought into the part of the map the bar and the sheet leave free, the place
- * it leaves with it where both have room: the map is framed on its field as it stands today. */
-function bringIn(s: Session): void {
-  const { map, freePadding } = s.sheet.ctx;
-  const look = () => {
-    if (session !== s || !s.standing || s.mode || !s.draft.drawn().move) return;
-    const c = map.getContainer();
-    const pad = freePadding();
-    const room = {
-      x: [pad.left, c.clientWidth - pad.right],
-      y: [pad.top, c.clientHeight - pad.bottom],
-    };
-    const around = (at: [number, number]) => {
-      const p = map.project(at);
-      return {
-        x: [p.x - DRAWN.side, p.x + DRAWN.side],
-        y: [p.y - DRAWN.over, p.y + DRAWN.under],
-      };
-    };
-    const to = around(s.draft.origin());
-    const from = around(s.draft.cam.lngLat);
-    const by = (k: "x" | "y") => {
-      const [a, b] = room[k];
-      const both = [Math.min(to[k][0], from[k][0]), Math.max(to[k][1], from[k][1])];
-      const [p, q] = both[1] - both[0] <= b - a ? both : to[k];
-      return p < a ? p - a : q > b ? Math.min(q - b, p - a) : 0;
-    };
-    const step: [number, number] = [by("x"), by("y")];
-    if (step[0] || step[1]) map.panBy(step, { duration: lessMotion() ? 0 : 300 });
-  };
-  if (map.isMoving() || !map.loaded()) map.once("idle", look);
-  else look();
+/** The camera drawn elsewhere than the map has it — a draft or a move found again with the sheet or
+ * taken up again, a move just sent — is brought into view: the map is framed on its field as it
+ * stands today. */
+function bringMoved(s: Session): void {
+  bringIn(s.sheet.ctx, () => {
+    const at = session === s ? seen(s.sheet) : null;
+    return at?.from ? at : null;
+  });
 }
 
 /** What was sent has left the device, was taken back or refused, or is on the map now. */
@@ -524,15 +507,24 @@ async function send(s: Session): Promise<void> {
   s.draft = blank(s.sheet, s.draft.q);
   closeLine(s, false);
   if (last) pencil(s, last)?.focus();
-  bringIn(s);
+  bringMoved(s);
 }
 
 // --- the seam -----------------------------------------------------------------------------
+
+/** The sheets whose camera is kept in view when the phone is turned. */
+const watched = new WeakSet<FicheSheet>();
+function watch(sheet: FicheSheet): void {
+  if (watched.has(sheet)) return;
+  watched.add(sheet);
+  sheet.onLeave(keepSeen(sheet.ctx, () => seen(sheet)));
+}
 
 /** The draft kept for this camera, taken up where it was left; what waits on the device, drawn.
  * Told again when the map's camera
  * comes after the API's: the draft reads what only the map says of it. */
 function ready(sheet: FicheSheet): void {
+  watch(sheet);
   const at = sheet.at() ?? [0, 0];
   const some =
     session?.sheet === sheet ||
@@ -542,7 +534,7 @@ function ready(sheet: FicheSheet): void {
   if (!s) return;
   s.draft.cam = cameraOf(sheet);
   refresh(s);
-  bringIn(s);
+  bringMoved(s);
 }
 
 /** A refused send's answers, back in the draft: hers to correct, to send again or to drop. */
@@ -552,6 +544,7 @@ function resume(sheet: FicheSheet, bodies: Contribution[]): void {
   const from = s.draft.cam.lngLat;
   s.draft.take({ changes: changesOf(bodies, (at) => metresBetween(from, at)), dunno: [] });
   closeLine(s, false);
+  bringMoved(s);
   s.foot?.update();
   // The box with « reprendre » is gone: the first line it gave back in view, and the keyboard
   // there, once the sheet has put its own rows away.

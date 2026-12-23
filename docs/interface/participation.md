@@ -55,7 +55,8 @@ about the camera it creates naming it by its id.
   streets), its direction known or not, carried from the point on the ground, then the one computed
   for the place as it goes and once it rests, its streets worked out on the page
   (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the line to
-  the draft at rest (`takeField`): it never goes out. The old sticker and the reaches in words are
+  the draft at rest (`takeField`): it never goes out; once sent, its streets stay until the map has
+  its own. The old sticker and the reaches in words are
   off (`participate/slide.ts`). A new camera has no field before something is known of it, then,
   its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
@@ -63,7 +64,8 @@ about the camera it creates naming it by its id.
   is dropped, or sent and shown by the map (`standing.ts`): the camera at its place, in its shape,
   with its field, the grey shape and the dashed line if it moved. While a send waits on the device
   (offline, the day's limit, a session that has ended) « pas envoyée » stands by it, as on its line
-  (`draft.ts` `waits`); found again with the page, brought into view; the sheet closed, a move that
+  (`draft.ts` `waits`); found again with the page or taken up again (« reprendre »), or the phone turned, it is brought
+  into the free part of the map, off its buttons (`inview.ts`); the sheet closed, a move that
   waits stays on the map, without its field, and a press opens its sheet (`waiting.ts`, hook
   `modifier.waiting`; reached by the editor's module, in the page since its start: nothing on the
   way from the pencil to the closed sheet is asked for once the network has gone).
