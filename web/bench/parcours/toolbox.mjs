@@ -99,6 +99,10 @@ export class Journey {
         // about:blank and the fake OpenStreetMap's page have no storage of the site's.
       }
     }, first);
+    // Never the real OpenStreetMap: a site without the fake one must not be signed into.
+    await context.route(/^https?:\/\/([a-z0-9.-]+\.)?openstreetmap\.org\//, (route) =>
+      route.abort(),
+    );
     if (this.env.fault) await this.env.fault.apply(context, role, this);
     const page = await context.newPage();
     const person = new Person(this, context, page);
@@ -261,7 +265,15 @@ export class Person {
         if (!e.getClientRects().length) continue;
         if (getComputedStyle(e).visibility === "hidden") continue;
         const b = e.getBoundingClientRect();
-        // Cut by an edge; wholly outside is put away (a drawer, a mark kept off screen).
+        // Cut by an edge; wholly outside is put away (a drawer, a mark kept off screen), and
+        // what a frame crops is drawn that way (the account's little map).
+        let cropped = false;
+        for (let up = e.parentElement; up && up !== document.body; up = up.parentElement) {
+          const frame = up.getBoundingClientRect();
+          if (getComputedStyle(up).overflowX === "visible") continue;
+          if (frame.left >= -1 && frame.right <= vw + 1) cropped = true;
+        }
+        if (cropped) continue;
         if (b.width && ((b.right > vw + 1 && b.left < vw) || (b.left < -1 && b.right > 0)))
           out.push(`${e.dataset.go} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }
@@ -331,6 +343,47 @@ export class Person {
     await this.see(go("compte.summary"));
   }
 
+  /** The team's own door: /revue's form, the only way in (a reviewer's or an administrator's). */
+  async signInTeam(who) {
+    this.j.step(`sign in to the suivi as ${who}`);
+    await this.open("revue");
+    const form = go("suivi.signin.form");
+    await this.type(`${form} input[autocomplete='username']`, who);
+    await this.type(
+      `${form} input[autocomplete='current-password']`,
+      "bench-password-not-a-secret",
+    );
+    await this.press(`${form} button[type='submit']`);
+    await this.see(go("suivi.root"));
+  }
+
+  /** Signed in by the site's OpenStreetMap button, on the fake one (web/bench/parcours/
+   * apiserver.py): her name there typed, « Autoriser », and back on the site. */
+  async signInOsm(name) {
+    this.j.step(`sign in with OpenStreetMap as ${name}`);
+    if (this.phone) {
+      await this.press(go("shell.menu"));
+      await this.press(go("shell.menu.account"));
+    } else await this.press(go("shell.account"));
+    await this.see(go("connexion.osm"));
+    await this.healthy("on the sign-in");
+    await this.press(go("connexion.osm"));
+    await this.see("#osm-name");
+    await this.type("#osm-name", name);
+    await this.press("#osm-allow");
+    await this.page.waitForURL((u) => u.href.startsWith(this.j.app));
+  }
+
+  /** Whether the site's OpenStreetMap button leads to a local fake, and never anywhere else. */
+  async fakeOsm() {
+    const r = await this.context.request.get(`${this.j.app}api/osm/login?then=%2F`, {
+      maxRedirects: 0,
+      timeout: PATIENCE,
+    });
+    const to = r.headers().location ?? "";
+    return /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(to);
+  }
+
   // --- the map ----------------------------------------------------------------------------------
   async mapReady() {
     await this.page.waitForFunction(() => window.__map?.getLayer("cameras~live") !== undefined);
@@ -342,16 +395,58 @@ export class Person {
     await this.page.evaluate(() => {
       window.__still = 0;
     });
-    await this.page.waitForFunction(
-      () => {
+    try {
+      await this.page.waitForFunction(
+        () => {
+          const m = window.__map;
+          // Not loaded(): a map that redraws without end never says it is (quiet()).
+          const still = m && !m.isMoving() && m.areTilesLoaded();
+          window.__still = still ? (window.__still ?? 0) + 1 : 0;
+          return window.__still > 3;
+        },
+        null,
+        { polling: "raf", timeout: this.patience },
+      );
+    } catch {
+      const state = await this.page.evaluate(() => {
         const m = window.__map;
-        const still = m?.loaded() && !m.isMoving() && m.areTilesLoaded();
-        window.__still = still ? (window.__still ?? 0) + 1 : 0;
-        return window.__still > 3;
-      },
-      null,
-      { polling: "raf", timeout: this.patience },
-    );
+        const busy = Object.keys(m.getStyle().sources).filter((id) => !m.isSourceLoaded(id));
+        return { moving: m.isMoving(), tiles: m.areTilesLoaded(), busy };
+      });
+      throw new Error(`the map never came to rest: ${JSON.stringify(state)}`);
+    }
+  }
+
+  /** Whether the map stops redrawing once nothing is touched: 20 frames in a row without one
+   * (counted in frames, not in time, so that a loaded machine says the same). A map that
+   * redraws at rest empties a phone's battery. */
+  async quiet() {
+    await this.atRest();
+    await this.page.evaluate(() => {
+      window.__drawn = false;
+      window.__quiet = 0;
+      window.__onDraw ??= () => {
+        window.__drawn = true;
+      };
+      window.__map.on("render", window.__onDraw);
+    });
+    let quiet = true;
+    try {
+      await this.page.waitForFunction(
+        () => {
+          window.__quiet = window.__drawn ? 0 : window.__quiet + 1;
+          window.__drawn = false;
+          return window.__quiet >= 20;
+        },
+        null,
+        { polling: "raf", timeout: Math.min(15_000, this.patience) },
+      );
+    } catch (e) {
+      if (e.name !== "TimeoutError") throw e;
+      quiet = false;
+    }
+    await this.page.evaluate(() => window.__map.off("render", window.__onDraw));
+    return quiet;
   }
 
   zoom() {

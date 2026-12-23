@@ -37,16 +37,17 @@ export const CI = {
   p4: { at: [2.2357, 48.896], zoom: { ordi: 18, tel: 17 } },
   p5: { camera: cam("n9622344411", 48.89758, 2.24015) },
   p6: { camera: cam("n12035135119", 48.89795, 2.23387), points: 400 },
+  // Where an add is allowed: the box of the extract's cameras and buildings, and a margin.
   p7: {
-    first: [2.2437, 48.9065],
-    second: [2.2445, 48.9065],
+    first: [2.242, 48.9012],
+    second: [2.2428, 48.9012],
   },
   p8: {
     // Not the last camera by id: the points p06 is given stand there (givePoints).
     yes: cam("n1879237466", 48.89643, 2.23997),
     no: cam("n1945941168", 48.89993, 2.23884),
   },
-  p9: { spot: [2.2378, 48.8835] },
+  p9: { spot: [2.236, 48.8937] },
   p11: { camera: cam("n1864927349", 48.89724, 2.23925) },
   p12: {
     change: cam("n13610509865", 48.90031, 2.24159),
