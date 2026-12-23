@@ -51,7 +51,7 @@ test("closed contributions: no word of an account, a contribution's rules or a c
 
 test("open contributions: the account's parts, deletion and the CC0 licence", () => {
   const all = text({ open: true, publisher: false, publish: false, index: false });
-  for (const words of ["Supprimer mon compte", "CC0", "30 jours", "14 jours", "pseudonyme"])
+  for (const words of ["supprime votre compte", "CC0", "30 jours", "14 jours", "pseudonyme"])
     assert.ok(all.includes(words), words);
 });
 
@@ -105,7 +105,7 @@ test("the publisher's lines only when the API gives one; the write authorisation
 
 test("the OSM synchronisation (16/10): said only while offered — what leaves, when, check_date, public and permanent, deletion here keeps it there, what the site keeps; the terms' authorisation", () => {
   const words = [
-    "Publier aussi sur OpenStreetMap en mon nom",
+    "publier sur OSM",
     "sans autre geste",
     "acceptée par la relecture puis appliquée à la prochaine mise à jour de la carte",
     "check_date",
@@ -124,6 +124,22 @@ test("the OSM synchronisation (16/10): said only while offered — what leaves, 
     const all = text(s).replaceAll("\u00a0", " ");
     for (const w of words) assert.equal(all.includes(w), s.open && s.publish, `${w} ${JSON.stringify(s)}`);
   }
+});
+
+test("the settings and buttons the pages name are the interface's; where a pseudonym shows, whole", () => {
+  const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
+  const quoted = {
+    "legal.privacy.account.3": ["go.reglages.sign", "go.fiche.history.anonymous"],
+    "legal.privacy.account.4": ["go.reglages.publish"],
+    "legal.privacy.recipients.4": ["go.reglages.publish"],
+    "legal.privacy.rights.1": ["go.reglages.export", "go.reglages.delete"],
+    "legal.terms.publish.1": ["go.reglages.publish"],
+  };
+  for (const [page, names] of Object.entries(quoted))
+    for (const name of names)
+      assert.ok(plain(page).includes(`« ${FR[name]} »`), `${page}: ${FR[name]}`);
+  assert.match(plain("legal.terms.account.1"), /classement, sur votre profil public ou sur les caméras que vous signez/);
+  assert.match(plain("legal.privacy.recipients.1"), /dans le classement et sur votre profil public/);
 });
 
 test("the site's counters said in every state (lot 4): what, where, nothing on the device, 13 months; no answering time", () => {
