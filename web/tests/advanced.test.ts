@@ -56,3 +56,18 @@ test("an older link's other question crosses it", () => {
   assert.deepEqual(f.a.bitGroups(0), [["direction_unknown"], ["ptz"]]);
   assert.equal((f.a.expression(0) as unknown[])[0], "all");
 });
+
+test("a private person's name among the operators is neither proposed nor found", () => {
+  const a = new AdvancedFilters({
+    operators: ["Ville A", "M. Untel", "Société Untel", "Untel et Louise Quelque-Part"],
+    flag_bits,
+    segment_bits: {},
+    identify_beyond_m: 20,
+  });
+  assert.deepEqual(a.named, ["Ville A", "Société Untel"]);
+  // The numbers are the tiles': the ones after a blank keep theirs.
+  a.operatorQuery = "untel";
+  assert.deepEqual(a.operatorIds(), [2]);
+  a.operatorQuery = "louise";
+  assert.deepEqual(a.operatorIds(), []);
+});

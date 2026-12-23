@@ -994,3 +994,14 @@ def test_the_authors_list_says_what_waits(go):
     assert listed() == {shape: ("published", False), uid: ("undone", True)}
     go.author("withdraw", uid)
     assert listed() == {shape: ("published", False), uid: ("undone", False)}
+
+
+@pytest.mark.parametrize("what", ["name", "removal"])
+def test_a_request_taken_back_twice_says_the_same(go, what):
+    """The sheet open in two tabs: the second « annuler » said « l'équipe a déjà décidé »."""
+    cam = go.cams[0]
+    uid = go.rename(cam, NAME)[0] if what == "name" else not_found(go, cam)
+    for _ in range(2):
+        go.author("withdraw", uid)
+    go.author("withdraw", uid, who="joe", status=404)
+    assert asked(go, cam) == []

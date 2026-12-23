@@ -869,7 +869,7 @@ export class FilterPanel {
         on: this.adv.active.has(r.id),
       })),
       operatorQuery: this.adv.operatorQuery,
-      operators: this.meta.operators,
+      operators: this.adv.named,
       operatorUnknown: this.adv.operatorQuery.trim() !== "" && !this.adv.operatorIds().length,
       mine: this.mine !== null,
       shown: c ? c.shown : null,

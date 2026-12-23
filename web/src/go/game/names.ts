@@ -106,25 +106,36 @@ export type NameCheck = {
   maybePerson: boolean;
 };
 
+let firstNames: { of: GameRules; set: Set<string> } | null = null;
+/** The first names, folded, once: the filters ask for every operator of the build. */
+function firstOf(rules: GameRules): Set<string> {
+  if (firstNames?.of !== rules)
+    firstNames = { of: rules, set: new Set(rules.names.first_names.map(fold)) };
+  return firstNames.set;
+}
+
 /** A word of the name, whole and folded (« Jean-Michel » is one word), among the first names
  * (rules/names.yaml): perhaps a person's. */
 export function maybePerson(text: string, rules: GameRules = RULES): boolean {
-  const first = new Set(rules.names.first_names.map(fold));
+  const first = firstOf(rules);
   return fold(normalised(text, rules))
     .split(" ")
     .some((w) => w !== "" && first.has(w));
 }
 
 /** An operator that reads as a private person (rules/names.yaml operator_persons): a civility
- * first, or two words or more, all first names. The site never shows it. */
+ * first, two words or more, all first names, or two people of one family (« X et first name
+ * Family »). The site never shows it. */
 export function personOperator(name: string, rules: GameRules = RULES): boolean {
   const words = fold(normalised(name, rules))
     .split(" ")
     .filter((w) => w !== "");
-  const first = new Set(rules.names.first_names.map(fold));
+  const first = firstOf(rules);
   return (
     words.length > 1 &&
-    (rules.names.civilities.includes(words[0]) || words.every((w) => first.has(w)))
+    (rules.names.civilities.includes(words[0]) ||
+      words.every((w) => first.has(w)) ||
+      (words.length > 3 && words[1] === "et" && first.has(words[2])))
   );
 }
 

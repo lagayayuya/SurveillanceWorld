@@ -198,6 +198,10 @@ def test_the_boards_names_are_checked_as_the_board_says():
         ("monsieur Untel", True),
         ("Alice Camille", True),
         ("Jean-Paul Alice Louise", True),
+        ("Untel et Alice Quelque-Part", True),
+        ("Fruits et légumes", False),
+        ("Untel et Louise", False),
+        ("Fleurs et jardins de France", False),
         # Public figures' schools, shops, brands, networks: named as they are.
         ("Lycée Jean Moulin", False),
         ("Bijouterie Jean", False),

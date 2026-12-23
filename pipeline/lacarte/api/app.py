@@ -1630,6 +1630,9 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
                 fail(429, "rate")
             lifecycle.undo(conn, who.id, [uid], "author")
             return {"uuid": uid, "status": "undone", "withdrawn": []}
+        # Asked again from another tab: hers already, not the team's word.
+        if lifecycle.undone_by_author(conn, who.id, uid):
+            return {"uuid": uid, "status": "undone", "withdrawn": []}
         batch = batch_of(conn, uid)
         if batch is not None:
             return withdraw_batch(conn, uid, batch, who.id)

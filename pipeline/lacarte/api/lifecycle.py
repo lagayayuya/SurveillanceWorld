@@ -164,6 +164,16 @@ def waits(conn, author_id: str, uid: str) -> bool:
                         (uid,)).fetchone()[0]  # fmt: skip
 
 
+def undone_by_author(conn, author_id: str, uid: str) -> bool:
+    """Whether this row of the author's, of no send, was last undone by her own gesture."""
+    row = conn.execute(
+        "SELECT c.status = 'undone' AND coalesce((SELECT e.action = 'undo' AND e.why = 'author'"
+        " FROM contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1), false)"
+        " FROM contributions c WHERE c.uuid = %s AND c.author_id = %s AND c.batch IS NULL",
+        (uid, author_id)).fetchone()  # fmt: skip
+    return row is not None and row[0]
+
+
 def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     """Published changes undone: by their author (`why` author: her own rows only) or by the
     team (UNDO_WHY: any row). uuid -> camera of those undone (others are left). What waits

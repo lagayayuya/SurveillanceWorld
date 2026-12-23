@@ -5,6 +5,7 @@
 // Attributes come packed in `fl` (see FLAG_BITS in pipeline/lacarte/tiles.py) and `op`
 // (operator index), on cameras, bands and PTZ outlines.
 import type { ExpressionSpecification } from "maplibre-gl";
+import { personOperator } from "./go/game/names";
 import { t } from "./i18n";
 
 export type FilterMeta = {
@@ -97,12 +98,28 @@ export class AdvancedFilters {
     ];
   }
 
+  /** The build's operators by their number in the tiles, a private person's name blank
+   * (rules/names.yaml operator_persons): the filters neither propose nor find it. Made once,
+   * the first time the filters are asked for them. */
+  private get byNumber(): string[] {
+    this.names ??= this.meta.operators.map((name) => (personOperator(name) ? "" : name));
+    return this.names;
+  }
+  private names: string[] | null = null;
+
+  /** The operators' names the filters propose, in the build's order. */
+  get named(): string[] {
+    this.proposed ??= this.byNumber.filter((name) => name !== "");
+    return this.proposed;
+  }
+  private proposed: string[] | null = null;
+
   /** Operator indices whose name contains the query (ignoring accents and case). */
   operatorIds(): number[] {
     const q = fold(this.operatorQuery.trim());
     if (!q) return [];
     const ids: number[] = [];
-    this.meta.operators.forEach((name, i) => {
+    this.byNumber.forEach((name, i) => {
       if (fold(name).includes(q)) ids.push(i);
     });
     return ids;

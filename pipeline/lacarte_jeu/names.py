@@ -7,6 +7,7 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import cache
 
 from lacarte_jeu import rules
 
@@ -108,21 +109,29 @@ class NameCheck:
     maybe_person: bool  # an alert for the team page, never a refusal
 
 
+@cache
+def first_names() -> frozenset[str]:
+    """The first names, folded, once: a large city asks for every operator it has."""
+    return frozenset(fold(f) for f in rules.names()["first_names"]["values"])
+
+
 def maybe_person(text: str) -> bool:
     """A word of the name, whole and folded (« Jean-Michel » is one word), among the first
     names (rules/names.yaml): perhaps a person's."""
-    first = {fold(f) for f in rules.names()["first_names"]["values"]}
+    first = first_names()
     return any(w in first for w in fold(normalised(text)).split(" ") if w)
 
 
 def person_operator(name: str) -> bool:
     """An operator that reads as a private person (rules/names.yaml operator_persons): a
-    civility first, or two words or more, all first names. The site never shows it."""
-    n = rules.names()
+    civility first, two words or more, all first names, or two people of one family (« X et
+    first name Family »). The site never shows it."""
     words = [w for w in fold(normalised(name)).split(" ") if w]
-    first = {fold(f) for f in n["first_names"]["values"]}
+    first = first_names()
     return len(words) > 1 and (
-        words[0] in n["operator_persons"]["civilities"] or all(w in first for w in words)
+        words[0] in rules.names()["operator_persons"]["civilities"]
+        or all(w in first for w in words)
+        or (len(words) > 3 and words[1] == "et" and words[2] in first)
     )
 
 
