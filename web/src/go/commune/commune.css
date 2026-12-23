@@ -97,6 +97,14 @@
   font-size: 18px;
   line-height: 28.6px;
 }
+@media (max-width: 359px) {
+  :where(.go) .go-area .g3.fx3.wd {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  :where(.go) .go-area .g3.fx3.wd > div:not(:first-child) b {
+    font-size: 14px;
+  }
+}
 :where(.go) .go-area .gtab {
   display: flex;
   margin: 14px 24px 0;

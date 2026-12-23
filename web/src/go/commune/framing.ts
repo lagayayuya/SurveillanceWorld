@@ -64,11 +64,16 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
 const WHEEL_PAUSE = 150;
 const WHEEL_MAX = 2000;
 
-/** Frames `bounds` in what `padding` says is free, until the function given back is called. */
+/** « Chargement » is up still (loading.ts). */
+export const firstLoading = (): boolean => "loading" in document.documentElement.dataset;
+
+/** Frames `bounds` in what `padding` says is free, until the function given back is called.
+ * `opened`: the page was opened on this area by its link. */
 export function framing(
   map: MlMap,
   bounds: Bounds,
   padding: () => Required<PaddingOptions>,
+  opened = false,
 ): () => void {
   const box = map.getContainer();
   let moved = false;
@@ -76,7 +81,7 @@ export function framing(
   let last = 0;
   let flying = false;
   let aimed: ReturnType<typeof target> = null;
-  const go = (to = target(map, bounds, padding())) => {
+  const go = (to = target(map, bounds, padding()), straight = false) => {
     if (!to) return;
     aimed = to;
     since = last = performance.now();
@@ -84,10 +89,10 @@ export function framing(
     // Under reduced motion MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       map.easeTo(to, { framing: true });
-    // A page opened on the area by its link: the map, behind « Chargement » still, goes straight
-    // there. It flew from Paris unseen, 3.7 s, reading the tiles of all it crossed (2026-12-23).
-    else if ("loading" in document.documentElement.dataset)
-      map.easeTo({ ...to, duration: 0 }, { framing: true });
+    // A page opened on the area by its link: the map goes straight there, behind « Chargement »
+    // or, on a slow network, once the areas' frames are read. It flew from Paris, 3.7 s, reading
+    // the tiles of all it crossed (2026-12-23).
+    else if (straight || firstLoading()) map.easeTo({ ...to, duration: 0 }, { framing: true });
     else map.flyTo(to, { framing: true });
   };
   const wheel = (e: WheelEvent) => {
@@ -131,7 +136,7 @@ export function framing(
   map.on("movestart", start);
   map.on("moveend", end);
   window.addEventListener("resize", resized);
-  go();
+  go(undefined, opened);
   return () => {
     window.clearTimeout(timer);
     written.disconnect();

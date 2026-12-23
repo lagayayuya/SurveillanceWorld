@@ -24,7 +24,7 @@ import type { Ctx, Mounted } from "../views.ts";
 import { fillRegistre } from "./registre.ts";
 import "./commune.css";
 import template from "./commune.html?raw";
-import { framing } from "./framing.ts";
+import { firstLoading, framing } from "./framing.ts";
 import { hovered, onHover } from "./hover.ts";
 import legendTemplate from "./legend.html?raw";
 import {
@@ -948,6 +948,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(() => {
     gone = true;
   });
+  const opened = firstLoading();
   const index: Promise<AreaIndex> = areaIndex();
   void index.then((idx) => {
     if (gone) return;
@@ -955,7 +956,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     framed = boundsOf(idx, code);
     const off = outline(ctx.map, units, dep, framed);
     offs.push(() => leaveOutline(off));
-    if (framed) offs.push(framing(ctx.map, framed, ctx.freePadding));
+    if (framed) offs.push(framing(ctx.map, framed, ctx.freePadding, opened));
     const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
     offs.push(() => window.clearTimeout(late));
     offs.push(

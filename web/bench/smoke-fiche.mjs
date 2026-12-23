@@ -245,7 +245,7 @@ try {
       .evaluateAll((ls) => ls.map((l) => l.getAttribute("aria-label")));
     check(
       "2.1: each line's name says its value, its verb and the API's points",
-      labels[3] === "hauteur : 4 m, supposée, +35 points. relever" &&
+      labels[3] === "hauteur\u00a0: 4 m, supposée, +35 points. relever" &&
         labels[0].startsWith("position\u00a0: ") &&
         labels[0].endsWith("+9 points. déplacer"),
       labels.slice(0, 4).join(" | "),

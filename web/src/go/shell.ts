@@ -509,7 +509,8 @@ export class Shell {
     // itself, before its first link, not on the page's body.
     const bar = kind === "modal" || kind === "page" ? this.part("shell.bar") : null;
     (back ?? bar)?.focus({ preventScroll: true });
-    return back !== null;
+    // A line of « ⋯ », its menu folded since, cannot take it.
+    return back !== null && document.activeElement === back;
   }
 
   /** What the open panel hides of the map (main.ts freePadding): its width at the right on a

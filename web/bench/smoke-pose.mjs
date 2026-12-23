@@ -979,12 +979,18 @@ try {
     );
     await context.close();
   }
-  {
-    // A page opened on an area by its link goes straight there, behind « Chargement »: it flew from
-    // Paris unseen, 3 to 5 s, reading the tiles of all it crossed (2026-12-23). The basemap late,
-    // so that the first load is not over when the area's frame is known.
+  // A page opened on an area by its link goes straight there, behind « Chargement »: it flew from
+  // Paris unseen, 3 to 5 s, reading the tiles of all it crossed (2026-12-23). First the basemap
+  // late, so that the first load is not over when the area's frame is known; then the frames
+  // late (a slow network), read once the map is shown.
+  for (const [what, late] of [
+    ["behind « Chargement »", "**/basemap.pmtiles"],
+    ["once the areas' frames are read, late", "**/tiles/areas.json"],
+  ]) {
     const before = async (page) => {
-      await page.route("**/basemap.pmtiles", async (r) => {
+      await page.route(late, async (r) => {
+        if (late.endsWith("areas.json"))
+          await page.waitForFunction(() => !("loading" in document.documentElement.dataset));
         await new Promise((ok) => setTimeout(ok, 400));
         await r.continue().catch(() => {});
       });
@@ -1007,7 +1013,7 @@ try {
     await page.waitForFunction(() => window.__framed !== undefined, null, { timeout: 15000 });
     const way = await page.evaluate(() => ({ zooms: window.__zooms.length, at: window.__framed }));
     check(
-      "a link to a département: the map straight at its place, no flight behind « Chargement »",
+      `a link to a département: the map straight at its place, no flight, ${what}`,
       way.zooms <= 1 && way.at > 8 && way.at < 12.5,
       JSON.stringify(way),
     );

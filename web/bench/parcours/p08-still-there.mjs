@@ -57,7 +57,7 @@ export default async function (j) {
   await me.see(go("fiche.still-no"));
   await me.press(go("fiche.still-no"));
   j.ok(
-    await me.reads(go("fiche.still-said"), /disparition demandée, en attente de confirmation/),
+    await me.reads(go("fiche.still-said"), /disparition signalée, en attente de l’équipe/),
     "« non »: the sheet says the removal is asked and waits",
     await me.text(go("fiche.still-said")),
   );

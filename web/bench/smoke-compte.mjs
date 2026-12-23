@@ -549,7 +549,7 @@ try {
     check(
       "the tier said whole, the next right named",
       d.tier ===
-        "repéreur·se160+22 en attenteà 300 : déplacer la caméra d’un·e autre →. Voir mes droits",
+        "repéreur·se160+22 en attenteà 300\u00a0: déplacer la caméra d’un·e autre →. Voir mes droits",
       d.tier,
     );
     check(
@@ -557,8 +557,8 @@ try {
       d.badges.length === 7 &&
         d.grey === 1 &&
         d.top === 8 &&
-        d.badges.includes("pionnier, pas encore : voir la progression") &&
-        d.badges.includes("fact-checker, niveau III : voir la progression"),
+        d.badges.includes("pionnier, pas encore\u00a0: voir la progression") &&
+        d.badges.includes("fact-checker, niveau III\u00a0: voir la progression"),
       JSON.stringify(d.badges),
     );
     await axe(page, "the account's page", "[data-go='compte.page']");

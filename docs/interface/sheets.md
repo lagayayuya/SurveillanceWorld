@@ -137,7 +137,7 @@ part, as close as its size allows, a tall one up to 3.5 % aside and down to thre
 height so that its south comes out from behind the legend, up to 12 % higher in a low window (720 px)
 where that is not enough, then smaller, down to 62 %, where it would still be cut; once, a wheel still turning held off; again when the window changes size or
 the legend grows (a filter's is written late), until somebody moves the map; a page opened on it by its link goes
-straight there behind « Chargement », without the flight) and
+straight there, without the flight, behind « Chargement » or, on a slow network, once the areas' frames are read) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
 - The head: the gauge (ten arcs, the share of the area's lines surveyed, the API's as the count),
