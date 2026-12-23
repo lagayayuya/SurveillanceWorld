@@ -85,9 +85,16 @@ export function normalised(text: string, rules: GameRules = RULES): string {
   return s;
 }
 
-/** Lower case without accents (NFD, combining marks U+0300–U+036F removed), ’ as '. */
+/** Lower case without accents (NFD, combining marks U+0300–U+036F removed), ’ as ', œ and æ
+ * as two letters. */
 export const fold = (text: string): string =>
-  text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replaceAll("’", "'");
+  text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replaceAll("’", "'")
+    .replaceAll("œ", "oe")
+    .replaceAll("æ", "ae");
 
 export type NameCheck = {
   ok: boolean;

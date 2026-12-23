@@ -710,13 +710,16 @@ def describe_changes(conn, entries: list[dict], api: ModuleType) -> None:
 def would_do(conn, entries: list[dict], who) -> None:
     """What « annuler » and « rétablir » would do to these changes now (moves.effect), for the
     question the page asks first; `locked`: undone by an administrator's whole sweep, whose
-    « rétablir » is hers too."""
+    « rétablir » is hers too. « Tout rétablir » leaves what its author undid herself."""
     changes = [e for e in entries if e["type"] in ("change", "group")]
     every = [u for e in changes for u in e["_uuids"]]
     facts, theirs = moves.Facts(conn, every), swept(conn, every)
+    own = lifecycle.taken_back(conn, [u for e in changes if e["type"] == "group"
+                                      for u in e["_of"].get("undone", [])])  # fmt: skip
     for e in changes:
         for action, status in (("undo", "published"), ("restore", "undone")):
-            e[action] = moves.effect([(action, e["_of"].get(status, []))], facts)
+            uuids = [u for u in e["_of"].get(status, []) if u not in own]
+            e[action] = moves.effect([(action, uuids)], facts)
         e["locked"] = not who.admin and any(u in theirs for u in e["_uuids"])
 
 
@@ -1537,9 +1540,10 @@ def install(api: ModuleType) -> None:
     def suivi_group(body: GroupIn, request: Request, who: Staff):
         """« Tout défaire » / « tout rétablir » a journal group (its `key`): its published
         changes undone (why team), or its undone ones published again — but the written names,
-        which wait for a decision (`waiting`: how many items). Those it showed (`seen`), no
-        others: `arrived`, how many changes came to it since, left alone. Journalled one line
-        per contribution, as /api/review/suivi/undo and /restore."""
+        which wait for a decision (`waiting`: how many items), and those their author undid
+        herself, left undone. Those it showed (`seen`), no others: `arrived`, how many changes
+        came to it since, left alone. Journalled one line per contribution, as
+        /api/review/suivi/undo and /restore."""
         key = read_group(body.key)
         if key is None:
             api.fail(422, "key")
@@ -1557,6 +1561,10 @@ def install(api: ModuleType) -> None:
             if not uuids:
                 api.fail(409, "changed")
             if not undo:
+                own = lifecycle.taken_back(conn, uuids)
+                uuids = [u for u in uuids if u not in own]
+                if not uuids:
+                    api.fail(409, "nothing")
                 may_restore(conn, api, request, who, uuids)
             done = moves.do(conn, who.id, [(body.action, uuids)])
             if undo:

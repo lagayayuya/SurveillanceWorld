@@ -138,10 +138,18 @@ WRITTEN = "c.kind = 'name' AND NOT c.payload ? 'team'"
 WAITS = f"({game.HELD_WAITING}) OR ({game.WAITS_AGAIN})"
 # A request the team has to decide on, but a name: pending, or put back.
 OPEN = f"(c.status = 'pending' OR ({game.WAITS_AGAIN}))"
-HERS = (
-    "c.undone_why = 'author' AND c.undone_by_id = %s AND coalesce((SELECT e.why = 'author'"
+OWN_WORD = (
+    "c.undone_why = 'author' AND coalesce((SELECT e.why = 'author'"
     " FROM contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1), true)"
 )
+HERS = f"c.undone_by_id = %s AND {OWN_WORD}"
+
+
+def taken_back(conn, uuids: list[str]) -> set[str]:
+    """Those of these rows their own author undid, the last word on them."""
+    return {u for (u,) in conn.execute(
+        "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND c.status = 'undone' AND {OWN_WORD}", (sorted(set(uuids)),))}  # fmt: skip
 
 
 def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:

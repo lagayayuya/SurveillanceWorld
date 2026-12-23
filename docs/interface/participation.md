@@ -316,7 +316,8 @@ figures.
   removal) and one commune are one `group` from 3 (« a ajouté 41 caméras »: its `n` changes,
   the `cameras` they are about and those of them seen on site, `cameras_on_site`: the words
   count cameras; its `statuses`,
-  « tout défaire » / « tout rétablir » by its `key`), else one `change` each (its line,
+  « tout défaire » / « tout rétablir » by its `key`, the latter leaving what its author undid
+  herself), else one `change` each (its line,
   `prior` → `value`, an add's name, its street; « défaire » / « rétablir » by its uuid); the
   team's lines then (`team`: the actor, `you`, the action, how many, the account and camera
   when one, `undoable`, `reversed`; those written one per contribution together by day,

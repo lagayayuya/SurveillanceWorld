@@ -775,6 +775,23 @@ def test_a_groups_question_counts_what_its_gesture_does(client, cams, pg_dsn):
     assert set(statuses(pg_dsn, waits).values()) == {"pending"}
 
 
+def test_put_a_group_back_leaves_what_its_author_undid(client, cams, pg_dsn):
+    """« Tout rétablir » puts back what the team undid, not the add its author took back herself;
+    nothing else left in the group, there is nothing to put back."""
+    us = [seed(pg_dsn, "add", who="nox", xy=around(cams[0], 90 + 3 * i, 0))[0] for i in range(4)]
+    ok(client.post("/api/contributions/undo", json={"uuid": us[0]}, headers=headers("nox")))
+    ok(post(client, "undo", {"uuids": us[1:]}))
+    [g] = [e for e in journal(client)["entries"] if e["type"] == "group"]
+    assert g["statuses"] == {"undone": 4} and g["restore"]["on"] == {"add": 3}
+    r = ok(post(client, "group", {"key": g["key"], "action": "restore", "seen": g["seen"]}))
+    assert (r["n"], r["arrived"]) == (3, 0)
+    assert statuses(pg_dsn, us) == {us[0]: "undone", **dict.fromkeys(us[1:], "published")}
+    [g] = [e for e in journal(client)["entries"] if e["type"] == "group"]
+    assert g["restore"]["n"] == 0
+    r = post(client, "group", {"key": g["key"], "action": "restore", "seen": g["seen"]})
+    assert (r.status_code, r.json()["error"]) == (409, "nothing")
+
+
 def test_a_gesture_on_several_changes_touches_those_shown(client, cams, pg_dsn):
     """R33: what comes while the question is open is left alone, and the answer says how many
     came: a journal group both ways, a day's sweep, an account's, a disagreement."""

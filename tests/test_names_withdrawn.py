@@ -534,6 +534,13 @@ def test_the_same_name_sent_again_after_a_refusal_waits(go):
     assert go.rename(go.cams[1], PLAIN)[1]["status"] == "published"
 
 
+def test_a_refused_name_is_known_with_two_letters_for_one(go):
+    """« Le Bœuf » refused, « Le Boeuf » is the same name: œ is written oe on most keyboards."""
+    uid, _ = go.rename(go.cams[0], "Le Bœuf")
+    go.team("undo", {"uuids": [uid]})
+    assert go.rename(go.cams[0], "LE BOEUF", who="pixel")[1]["status"] == "held"
+
+
 def test_a_name_kept_does_not_cover_a_later_one(go):
     """An add's name put back to decide, then kept: the add's name, older than a rename made
     since, which stays the camera's."""

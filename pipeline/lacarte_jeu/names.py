@@ -93,10 +93,11 @@ def normalised(text: str) -> str:
 
 
 def fold(text: str) -> str:
-    """Lower case without accents (NFD, combining marks U+0300–U+036F removed), ’ as '."""
+    """Lower case without accents (NFD, combining marks U+0300–U+036F removed), ’ as ', œ and æ
+    as the two letters most keyboards write."""
     decomposed = unicodedata.normalize("NFD", text)
     bare = "".join(ch for ch in decomposed if not 0x300 <= ord(ch) <= 0x36F)
-    return bare.lower().replace("’", "'")
+    return bare.lower().replace("’", "'").replace("œ", "oe").replace("æ", "ae")
 
 
 @dataclass(frozen=True)

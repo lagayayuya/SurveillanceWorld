@@ -232,6 +232,13 @@ test("renamed by someone else (G-Noms c)", () => {
   assert.deepEqual(renamedBy(history, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
   assert.equal(renamedBy(history, "ana"), null);
   assert.equal(renamedBy([], null), null);
+  // The same name written again, the second refused by the team: hers is the one in force.
+  const twice = [
+    { what: "named", line: "name", value: null, withdrawn: true, prior: "Nouveau", by: "bob" },
+    ...history,
+  ];
+  assert.deepEqual(renamedBy(twice, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
+  assert.equal(renamedBy(twice.slice(0, 1), "ivo"), null);
 });
 
 test("the reaches: a level the camera has no field at, and one not loaded", () => {
