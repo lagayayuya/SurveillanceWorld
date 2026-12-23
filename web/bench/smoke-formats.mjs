@@ -22,7 +22,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, firefox, webkit } from "playwright";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { fieldCases } from "./fields.mjs";
 import { FORMATS as ALL_FORMATS, problems, SHAPES } from "./layout-kit.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
@@ -602,7 +602,7 @@ async function longestTitle(page, name) {
 }
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = benchBrowser(
   await { chromium, webkit, firefox }[engine].launch(launchOptions(engine)),
 );

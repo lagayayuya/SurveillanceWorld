@@ -18,7 +18,7 @@
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -146,7 +146,7 @@ const q = (xs, p) => {
 const round = (x) => +x.toFixed(2);
 
 const server = spawn("npx", preview(PORT, "127.0.0.1"), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = await (engine === "chromium" ? chromium : webkit).launch(
   engine === "chromium"
     ? {

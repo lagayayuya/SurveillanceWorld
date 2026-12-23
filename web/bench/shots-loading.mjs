@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
 import { mockApi, OSM_SIGNUP } from "./account.mjs";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { benchBrowser } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -65,7 +65,7 @@ async function shot(engine, size, dark, where) {
 }
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 // The phone in WebKit (an iPhone's engine), the wide screen in Chromium.
 const engines = {
   phone: benchBrowser(await webkit.launch()),

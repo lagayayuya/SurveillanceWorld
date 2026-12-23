@@ -29,7 +29,7 @@
 import { spawn } from "node:child_process";
 import { webkit } from "playwright";
 import { mockApi } from "./account.mjs";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { fieldCases } from "./fields.mjs";
 import { pageErrors, returning } from "./ui.mjs";
 
@@ -235,7 +235,7 @@ async function gestures() {
 }
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = returning(await webkit.launch());
 const errors = [];
 try {

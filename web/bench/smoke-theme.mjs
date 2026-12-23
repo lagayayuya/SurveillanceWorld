@@ -16,6 +16,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { chromium, devices, webkit } from "playwright";
+import { served } from "./dist.mjs";
 import { launchOptions, returning } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -141,7 +142,7 @@ const mapPaint = (page) =>
 const server = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort"], {
   stdio: "ignore",
 });
-await new Promise((r) => setTimeout(r, 1500));
+await served(APP);
 const browser = returning(
   await (engine === "webkit" ? webkit : chromium).launch(launchOptions(engine)),
 );

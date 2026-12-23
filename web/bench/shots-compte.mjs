@@ -12,7 +12,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { webkit } from "playwright";
 import { mockApi } from "./account.mjs";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { returning } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -40,7 +40,7 @@ const SIZES = {
 };
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = returning(await webkit.launch());
 let failed = 0;
 

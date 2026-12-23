@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { mockApi, OSM_SIGNUP } from "./account.mjs";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { benchBrowser } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -242,7 +242,7 @@ async function run(browser, profile, way) {
 }
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = benchBrowser(await chromium.launch());
 try {
   for (const profile of profiles) for (const way of ways) await run(browser, profile, way);

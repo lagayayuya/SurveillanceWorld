@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions, pageErrors, returning } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -109,7 +109,7 @@ const screen = (page) =>
   });
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 browser = returning(
   await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine)),
 );

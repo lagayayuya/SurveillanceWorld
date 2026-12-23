@@ -4,7 +4,7 @@
 //   node bench/smoke-mobile.mjs [--region idf|ci] [--browser webkit|chromium] [--port N]
 import { spawn } from "node:child_process";
 import { chromium, devices, webkit } from "playwright";
-import { preview, requireTiles, WEB } from "./dist.mjs";
+import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -242,7 +242,7 @@ const areaFramed = (page, code) =>
   }, code);
 
 const server = spawn("npx", preview(PORT), { cwd: WEB, stdio: "ignore" });
-await new Promise((r) => setTimeout(r, 2500));
+await served(APP);
 const browser = benchBrowser(
   await (engine === "chromium" ? chromium : webkit).launch(launchOptions(engine)),
   true,
