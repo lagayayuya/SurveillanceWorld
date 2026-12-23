@@ -188,7 +188,14 @@ tiles' meta.json does not).
   written nowhere in public (`state.Names`): its entry stays, `value` null and `withdrawn`
   (« nom retiré »), as does the « avant » of a later change (`prior` null,
   `prior_withdrawn`); an undo or a « Rétablir » that changed nothing is not told
-  (`state.told`). The team reads it in its journal, its author in her own export.
+  (`state.told`). The team reads it in its journal, its author in her own export. An
+  operator's name typed by hand (`operator_proposed`) is told only once the old review
+  accepted it as typed (`operator_name`): a change published on receipt, or from « à
+  regarder », says its class alone, undone and put back too; the acceptance refused or
+  undone takes the name off the row and the entry out of the history. What a build had
+  applied stays in `/api/camera` and in the map's files until the next build; a name
+  accepted, then replaced by a later accepted one (`superseded`), stays told: no route
+  refuses it. An operator of the known list stays written.
 - Nothing published without review leaves for OSM (the selection keeps every row that was
   ever published) or for the build (db/export_contributions.sql reads accepted rows only).
 - Old client: `/api/proposals` shows a published move or add (`s: "published"`), never an

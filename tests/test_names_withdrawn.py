@@ -589,3 +589,140 @@ def test_the_reversal_says_how_many_names_wait(go):
     assert r["restored"] == 1 and r["waiting"] == 2  # the add; its name and the other
     assert statuses(go.dsn, [uid, add]) == {uid: "undone", add: "published"}
     assert log(go.dsn, "reverse")[-1][3]["waiting"] == 2
+
+
+# --- an operator's name typed by hand (`operator_proposed`) ------------------------------------
+# It may be a person's: public (`operator_name`) only while the review's « accepter tel quel »
+# stands, on the old queue's rows alone; nothing the team page or its author does publishes it.
+
+
+def typed_operator(go, cam, who="lea", status="pending", batch=None):
+    uid = seed(go.dsn, "operator", cam, who=who, status=status, answer="business", batch=batch)
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET operator_proposed = %s WHERE uuid = %s",
+                     (NAME, uid))  # fmt: skip
+    return uid
+
+
+def accepted_operator(go, cam, batch=None):
+    uid = typed_operator(go, cam, batch=batch)
+    decided(go, uid, "validated", operator={"choice": "proposed"})
+    return uid
+
+
+def decided(go, uid, decision, status=200, **body):
+    r = go.c.post("/api/review/decide", headers=headers("rvw"),
+                  json={"uuid": uid, "decision": decision, **body})  # fmt: skip
+    assert r.status_code == status, r.text
+
+
+def operator_name(go, uid):
+    with psycopg.connect(go.dsn) as conn:
+        return conn.execute("SELECT operator_name FROM contributions WHERE uuid = %s",
+                            (uid,)).fetchone()[0]  # fmt: skip
+
+
+def owner_entries(go, cam):
+    got = ok(go.c.get("/api/camera/history", params={"camera": cam}))["history"]
+    return [e for e in got if e["what"] == "operator"]
+
+
+def its_author_undoes_and_restores(go, uid):
+    go.author("undo", uid)
+    go.author("restore", uid)
+
+
+def the_team_undoes_and_restores(go, uid):
+    go.team("undo", {"uuids": [uid]})
+    go.team("restore", {"uuids": [uid]})
+
+
+def the_team_undoes_then_reverses(go, uid):
+    go.team("undo", {"uuids": [uid]})
+    go.reverse("revert")
+
+
+def its_day_swept_then_reversed(go, uid):
+    go.team("sweep", {"account": sessions.account_id("lea"), "day": TODAY})
+    go.reverse("sweep")
+
+
+def its_group_undone_then_restored(go, uid):
+    for _ in range(2):
+        typed_operator(go, go.cams[0], status="published")
+    [g] = [e for e in go.journal("changes") if e["type"] == "group"]
+    go.team("group", {"key": g["key"], "action": "undo"})
+    go.team("group", {"key": g["key"], "action": "restore"})
+
+
+BACK = [its_author_undoes_and_restores, the_team_undoes_and_restores,
+        the_team_undoes_then_reverses, its_day_swept_then_reversed,
+        its_group_undone_then_restored]  # fmt: skip
+
+
+@pytest.mark.parametrize("back", BACK, ids=lambda f: f.__name__)
+@pytest.mark.parametrize("sent", ["received", "accepted from the old queue"])
+def test_a_typed_operator_is_published_without_its_name_and_comes_back_without(go, sent, back):
+    cam = go.cams[0].camera_id
+    if sent == "received":
+        uid, answer = go.send(kind="operator", camera=cam, answer="business",
+                              operator_proposed=NAME)  # fmt: skip
+        assert answer["status"] == "published"
+    else:
+        uid = typed_operator(go, cam)
+        go.team("queue", {"uuid": uid, "decision": "publish"})
+    assert_public_nowhere(go, cam, NAME)
+    back(go, uid)
+    assert statuses(go.dsn, [uid]) == {uid: "published"} and operator_name(go, uid) is None
+    assert_public_nowhere(go, cam, NAME)
+    # The answer itself stands, and is told: a business, no name.
+    assert go.effective(cam)["lines"]["owner"]["value"] == "private_outdoor"
+    assert {(e["value"]["class"], e["value"]["name"]) for e in owner_entries(go, cam)} == {
+        ("private_outdoor", None)}  # fmt: skip
+    # The review's « accepter tel quel » does not reach a published change.
+    decided(go, uid, "validated", status=409, operator={"choice": "proposed"})
+
+
+@pytest.mark.parametrize("a_send", [False, True], ids=["alone", "a piece of a send"])
+@pytest.mark.parametrize("cancel", ["refused", "decision undone", "refused after the undo"])
+def test_a_typed_operator_accepted_then_cancelled_is_written_nowhere_in_public(go, cancel, a_send):
+    cam = go.cams[0].camera_id
+    uid = accepted_operator(go, cam, batch=str(uuid.uuid4()) if a_send else None)
+    # Accepted, the history writes it; nothing of the lifecycle reaches it.
+    assert owner_entries(go, cam)[0]["value"]["name"] == NAME
+    go.team("undo", {"uuids": [uid]}, status=409)
+    go.author("undo", uid, status=409)
+    # A change made since keeps what it replaced as a class, never a name.
+    go.send("pixel", kind="operator", camera=cam, answer="public")
+    if cancel != "refused":
+        r = go.c.post("/api/review/undo", json={"uuids": [uid]}, headers=headers("rvw"))
+        assert r.status_code == 200, r.text
+    if cancel != "decision undone":
+        decided(go, uid, "rejected")
+    assert operator_name(go, uid) is None
+    assert_public_nowhere(go, cam, NAME)
+    [since] = owner_entries(go, cam)
+    assert since["value"]["class"] == "public" and isinstance(since["prior"], str | None)
+    # Back in the queue, the team's « publier » publishes the class alone.
+    if cancel == "decision undone":
+        go.team("queue", {"uuid": uid, "decision": "publish"})
+        assert_public_nowhere(go, cam, NAME)
+
+
+def test_the_areas_history_says_an_operator_by_its_class_only(go):
+    accepted_operator(go, go.cams[0].camera_id)
+    said = [e for code in UNITS
+            for e in ok(go.c.get("/api/area/history", params={"insee": code}))["history"]
+            if e["what"] == "operator"]  # fmt: skip
+    assert said and {e["value"] for e in said} == {"private_outdoor"}
+
+
+def test_an_operator_of_the_known_list_stays_written(go):
+    """Nobody's writing: chosen in the list, undone, the history still names it."""
+    cam = go.cams[0].camera_id
+    listed = next(e["name"] for e in participation.all_operators() if e["class"] == "business")
+    uid, _ = go.send(kind="operator", camera=cam, answer="business", operator_name=listed)
+    go.team("undo", {"uuids": [uid]})
+    assert {e["value"]["name"] for e in owner_entries(go, cam)} == {listed}
+    go.team("restore", {"uuids": [uid]})
+    assert go.effective(cam)["lines"]["owner"]["name"] == listed
