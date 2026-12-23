@@ -366,7 +366,7 @@ class FicheView extends View<Props, State> {
     return this.state.editing?.step ?? this.state.answer?.rarity?.step ?? this.state.localStep;
   }
 
-  /** Told when the tab changes (the phone's header: mount's breadcrumb). */
+  /** Told when the tab changes, or the commune is known (mount's breadcrumb). */
   onTab: (() => void) | null = null;
   /** Told when her answers were taken back: the foot goes with the camera she had added, and comes
    * back on another's. */
@@ -843,7 +843,9 @@ class FicheView extends View<Props, State> {
         this.left.delete(uuid);
         this.going.delete(uuid);
       }
+      const town = this.state.answer?.commune?.code;
       this.setState({ answer, gone: null, failed: false, ...this.placed(answer) });
+      if (answer.commune?.code !== town) this.onTab?.();
     } catch (e) {
       if (turn < this.read) return;
       const status = e instanceof ApiError ? e.status : 0;
