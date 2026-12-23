@@ -24,8 +24,8 @@ export type NameChoice = { draw: number } | { text: string };
 export type NamesOptions = {
   mode: "draw" | "rename";
   kind: Kind;
-  /** The street the camera stands in, under the drawn name. */
-  where: string;
+  /** The street the camera stands in, under the drawn name (its commune once known: `update`). */
+  where(): string;
   /** The name drawn the n-th time (draw), and the n it starts at. */
   drawn?: (n: number) => string;
   start?: number;
@@ -89,7 +89,7 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       onWrite: s.view === "write",
       kind: o.kind,
       name: o.drawn?.(s.n) ?? "",
-      where: o.where,
+      where: o.where(),
       prior: rename ? (o.prior ?? "") : "",
       text: s.text,
       count: t("go.ajouter.name.count", { n: len, max: RULES.names.max_signs }),
@@ -150,7 +150,12 @@ export class Dialog {
     this.view = mount(this.host, NamesView, { o, dlg: this as Dialog }, template, {
       afterRender: (root) => this.rendered(root),
     });
-    document.addEventListener("keydown", this.key, true);
+    // On the window, as the editors' own: before the shell's, which closes the panel.
+    window.addEventListener("keydown", this.key, true);
+  }
+
+  update(): void {
+    if (!this.gone) this.view.update();
   }
 
   private focused = "";
@@ -197,7 +202,7 @@ export class Dialog {
   close(): void {
     if (this.gone) return;
     this.gone = true;
-    document.removeEventListener("keydown", this.key, true);
+    window.removeEventListener("keydown", this.key, true);
     this.view.unmount();
     this.host.remove();
     this.opener?.focus?.();

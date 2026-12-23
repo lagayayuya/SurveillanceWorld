@@ -26,8 +26,11 @@ about the camera it creates naming it by its id.
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
-  open line is brought whole into view, and kept so as it grows. The sheet is the editor's
-  meanwhile (sheets.md, `setEditing`), with its foot from the first line opened; nothing is pressed
+  open line is brought whole into view, and kept so as it grows or as its sheet changes height
+  (`keepInView`; where it does not fit, its row gives way to its choices, or to its buttons on the
+  map). The sheet is the editor's
+  meanwhile (sheets.md, `setEditing`), with its foot from the first line opened; what the last send
+  played over the map ends there; nothing is pressed
   before an answer, and a line's points light with it. One full button at a time: « valider » while
   a line is open on the map, else « envoyer » once something is answered.
   Each line shows its choices as buttons (`aria-pressed`), « je ne sais pas » first, then the
@@ -77,22 +80,33 @@ about the camera it creates naming it by its id.
   (`kept.ts`, sessionStorage, per camera and account) and found again with the sheet.
   It makes one contribution per changed line; the panel's foot says
   « n modifications », « +points », « abandonner », « envoyer »; the send queues the pieces in
-  one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). Benches:
+  one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). « envoyer » sends what the
+  screen shows, here and in « ajouter »: a line still open on the map is validated first, by the
+  same checks as « valider » (`carte.ts put`); where they refuse, nothing leaves, the line says why
+  and takes the focus. A place not moved, a target never aimed (`answered`) is no answer. The foot
+  counts it as it is shown. Benches:
   `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`, `tests/go-worth.test.ts`,
   `tests/room.test.ts`.
 - **« ajouter »** (`web/src/go/ajouter/`; boards G-Ajouter, G-Ajouter-infos, G-Noms a; `?ajouter`,
   route `ajouter`; hooks `data-go="ajouter.*"`): the steps are the module's, and say what the shell's
   panel is (`data-adding`, `ajouter.css`): for the first two, G-Ajouter's window over the map, 360 px
   beside its buttons, on a phone at the bottom on the credit, the map whole; then the panel, on a
-  phone its sheet, full. « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
+  phone its sheet, half the screen, the camera in view in the middle of the strip over it
+  (`ajouter.ts fit`): higher where the open line needs it (`host.sheet("half", least)`), never lower
+  from one question to the next, as she has put it once she has pulled it; full on a screen too low
+  for a question and the camera (deviations below). « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
   same object as a move's, « ? » until a shape is chosen, no grey shape nor dashed line: it comes
   from nowhere); if cameras are near (the tiles' and the living layer's, within
   the rules' radius, 5 m), « déjà sur la carte ? » lists them and frames them on the map, over the
-  one held, each opening its sheet, « non, une autre → » going on; then the infos: the gauge, the name, the rarity and the six lines answered in place
+  one held, each opening its sheet, « non, une autre → » going on; asked again when the place is put
+  elsewhere from its line, but for the cameras she has already said hers is not, and « annuler »
+  then gives the place back as it was; then the infos (the keyboard on the shape's pencil): the gauge, the name, the rarity and the six lines answered in place
   as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
   asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
   add and its answers in one transaction and opens the new camera's sheet once the API answers
-  (`aftersend.ts`). Signed out, or a build without the questions: the screen closes at once; no queue
+  (`aftersend.ts`); the camera stays drawn as she has put it until the map has it (`keepDrawn`), and
+  the sheet reads the API once, when all of it has left (`fiche.ts unread`; the queue's `taken` says
+  what left before the sheet was there to hear it: a page loaded again as the network comes back). Signed out, or a build without the questions: the screen closes at once; no queue
   (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: why, in
   the name's window (`refus.ts`: the rule its name does not follow, a place out of the region).
   Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
@@ -121,7 +135,7 @@ about the camera it creates naming it by its id.
   close as it was put. A phone: its sheet goes down while the points are played (9 s), the map
   whole; it comes up again by itself unless the screen has been touched.
 - **The names** (`go/ajouter/noms.ts`, `renommer.ts`; boards G-Noms; hooks `data-go="noms.*"`): one
-  dialog (focus trapped and given back, Escape closes) for the draw at an add and for « renommer »
+  dialog (focus trapped and given back, Escape closes it and nothing under it) for the draw at an add and for « renommer »
   from the sheet's name (shown when the API's rights allow it). A written name is checked as the API
   checks it (`go/game/names.ts checkName`), the rule in the way said under the field as it is typed
   (`refus.ts`), and that a name that looks like a person's waits for the team; a rename is posted at once, not queued, so that the
@@ -501,6 +515,8 @@ a time of day, nor an author who does not sign.
 | « modifier », the phone's position: the camera drawn off the map's centre | at the middle of the free part, the map sliding under it | a finger would hide the point it moves; the board says no gesture |
 | « ajouter », the shapes: LAPI, the sixth (G-Ajouter-infos) | five shapes and « je ne sais pas », in the same six tiles | data that does not fit: LAPI is a kind the map knows from OSM, no answer of `rules/questions.yaml` nor of the database (migration 028) takes it |
 | « modifier » and « ajouter », the tilts on a phone: four in a row | two by two | « fortement vers le sol » touched its tile's borders (the board writes degrees) |
+| « ajouter », the lines on a phone (G-Ajouter-infos-tel, drawn on a sheet 827 px high): the camera over them, all six lines in view | the camera over them, the sheet at half the screen, or as high as the open line needs with 90 px of free map kept; under some 600 px of visible height (320 × 568, an iPhone SE with Safari's bars) full, but for a line answered on the map; held sideways, 60 % of the height | a question opened takes 272 px with its row, the sheet's head and foot 150: with the strip of map they do not fit lower; the map is one gesture away |
+| « ajouter », the foot on one row (G-Ajouter-infos-tel) | the same from 375 px wide; its count over its buttons under that, or when it says « points calculés à l’envoi » | the three do not fit one row |
 | « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |
 | « ajouter », « déjà sur la carte ? »: the window beside the point | the board's window, at the right of the map beside its buttons; a phone's as on the board | a window set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1) and would hide the cameras it compares; the place is brought to the middle of what it leaves |
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |

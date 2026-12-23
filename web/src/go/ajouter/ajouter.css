@@ -178,6 +178,36 @@
   outline-offset: 2px;
 }
 
+/* --- the lines' foot (G-Ajouter-infos .gfe): its count on one line beside its buttons, on a phone
+   too (« Modifier »'s boards put it over them), where it has a word more than its points
+   (`later`: worked out as it is sent) over them. ---------------------------------------------- */
+.go .go-ajouter-foot .n {
+  white-space: nowrap;
+}
+@media (min-width: 601px) and (max-width: 1099px) {
+  .go .go-ajouter-foot.gfe {
+    gap: 8px;
+    padding-inline: 16px;
+  }
+  .go .go-ajouter-foot .bk {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 375px) and (max-width: 600px) and (orientation: portrait) {
+  .go .go-ajouter-foot.gfe:not(:has(small)) {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .go .go-ajouter-foot.gfe:not(:has(small)) .n {
+    flex: 1 1 auto;
+  }
+  .go .go-ajouter-foot.gfe:not(:has(small)) .bk {
+    flex: none;
+    padding-inline: 12px;
+  }
+}
+
 /* A phone (G-Ajouter-tel): the window at the bottom, on the credit, the map whole over it; held
    sideways, at the right. Its height is what it says, not the sheet's (bottomsheet.ts). */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -198,6 +228,13 @@
     bottom: 0;
   }
   #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .legb {
+    display: none;
+  }
+}
+/* The narrowest, and a phone held sideways: the strip the lines leave is the camera's, the folded
+   legend stood on its frame or on « 3D ». */
+@media (max-width: 359px), (pointer: coarse) and (max-height: 500px) {
+  #go.go-shell.go[data-adding="infos"] .legb {
     display: none;
   }
 }

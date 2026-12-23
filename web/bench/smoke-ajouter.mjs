@@ -251,6 +251,47 @@ async function slide(page, dx, dy) {
   await settle(page, 500);
 }
 
+/** The point on the ground as the screen draws it, through the map's own projection. */
+const ground = (page) =>
+  page.evaluate(
+    (sel) => {
+      const m = window.__map;
+      const r = document.querySelector(sel).getBoundingClientRect();
+      const c = m.getContainer().getBoundingClientRect();
+      return m.unproject([r.left + r.width / 2 - c.left, r.top + r.height / 2 - c.top]).toArray();
+    },
+    `${hook("modifier.pin")} ${hook("modifier.pin-tip")}`,
+  );
+const apart = (a, b) =>
+  a && b ? Math.hypot((a[0] - b[0]) * 73000, (a[1] - b[1]) * 111320) : Number.POSITIVE_INFINITY;
+
+/** The camera held, put (dx, dy) CSS px further: a phone's map slides under it, a mouse carries it. */
+async function carry(page, dx, dy) {
+  if (device === "phone") {
+    await slide(page, dx, dy);
+    return;
+  }
+  const b = await page.locator(hook("modifier.lift")).boundingBox();
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 });
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await page.mouse.up();
+  await settle(page, 900);
+}
+
+/** The target aimed (dx, dy) CSS px from the middle of the map's free part. */
+async function aim(page, dx, dy) {
+  if (device === "phone") {
+    await page.evaluate(([x, y]) => window.__map.panBy([x, y], { duration: 0 }), [dx, dy]);
+  } else {
+    const b = await page.locator(hook("modifier.map-camera")).boundingBox();
+    await page.mouse.click(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy);
+  }
+  await settle(page, 600);
+}
+
 async function axe(page, what) {
   await page.addScriptTag({ path: AXE });
   const found = await page.evaluate(async () => {
@@ -526,6 +567,28 @@ try {
       "✕ in the written name goes back to the draw",
       (await text(page, hook("noms.name"))) === second,
     );
+    // Escape closes the window, and it alone: from the draw, and while a name is typed.
+    for (const typed of [false, true]) {
+      if (typed) {
+        await tap(page, hook("noms.write"));
+        await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
+        await page.keyboard.type("Essai");
+      }
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+      check(
+        `Escape ${typed ? "while a name is typed" : "on the draw"} closes the window, not the add; the focus on « envoyer »`,
+        (await page.locator(hook("noms.dialog")).count()) === 0 &&
+          (await page.locator(hook("ajouter.lines")).count()) === 1 &&
+          (await state(page)).q.includes("ajouter") &&
+          (await page.evaluate(() => document.activeElement?.dataset.go)) === "ajouter.send",
+        `${(await state(page)).q} ${await page.evaluate(() => document.activeElement?.dataset.go)}`,
+      );
+      await tap(page, hook("ajouter.send"));
+      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+    }
+    await tap(page, hook("noms.another"));
+    await settle(page);
     const zoom = await page.evaluate(() => window.__map.getZoom());
     await tap(page, hook("noms.keep"));
     await page.waitForFunction(
@@ -724,8 +787,10 @@ try {
     const { context, page, errors, posts } = await visit(`${APP}?load=1d`);
     let down = true;
     let refuse = "";
-    await page.route("**/api/contributions", (r) =>
-      down
+    let slow = 0;
+    await page.route("**/api/contributions", async (r) => {
+      if (slow) await page.waitForTimeout(slow);
+      return down
         ? r.abort()
         : refuse
           ? r.fulfill({
@@ -733,8 +798,8 @@ try {
               contentType: "application/json",
               body: JSON.stringify({ error: refuse }),
             })
-          : r.fallback(),
-    );
+          : r.fallback();
+    });
     const add = async () => {
       await startAdd(page, FREE);
       await tap(page, hook("modifier.map-ok"));
@@ -793,7 +858,9 @@ try {
     );
     // Two others, the page loaded again as the network comes back: the API, asked before the send
     // has left, does not know the camera, and says so late, or is slow to say it knows it since.
-    const sent = () => posts.filter((p) => p.path === "/api/contributions").length;
+    // Each piece once: one the page left behind sent again is the same for the server.
+    const sent = () =>
+      new Set(posts.filter((p) => p.path === "/api/contributions").map((p) => p.body.uuid)).size;
     for (const slow of ["the first", "the next"]) {
       await page.keyboard.press("Escape");
       await settle(page, 800);
@@ -833,6 +900,173 @@ try {
         ),
       );
       await page.unroute("**/api/camera?**");
+    }
+    // The same, the API asked between the two pieces: its answer, late, says a camera without its
+    // shape, and all has left before the sheet can hear it leave.
+    {
+      await page.keyboard.press("Escape");
+      await settle(page, 800);
+      down = true;
+      await add();
+      await keepName();
+      const before = sent();
+      let asked = 0;
+      await page.route("**/api/camera?**", async (r) => {
+        if (asked++) return r.fallback();
+        for (let i = 0; i < 100 && sent() < before + 2; i++) await page.waitForTimeout(100);
+        await page.waitForTimeout(700);
+        const half = answer(new URL(r.request().url()).searchParams.get("camera"), {
+          kind: "unknown",
+          name: "Fantôme Essai",
+          added: true,
+        });
+        half.lines.position.value = [FREE[1], FREE[0]];
+        half.lines.shape = { value: null, status: "empty", changed: false };
+        await r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(half),
+        });
+      });
+      down = false;
+      await page.reload();
+      await page.waitForSelector(hook("fiche.line"), { timeout: 25000 }).catch(() => {});
+      await settle(page, 5000);
+      check(
+        "loaded again as it leaves, read between its two pieces: read again, the camera whole",
+        sent() === before + 2 &&
+          /^demi-boule/.test((await row("shape")) ?? "") &&
+          (await text(page, hook("fiche.name"))) === "Méduse Essai",
+        `${asked} asked, ${await text(page, hook("fiche.name"))}, ${await row("shape")}`,
+      );
+      await page.unroute("**/api/camera?**");
+    }
+    // A slow network, each piece 1.5 s on its way: the camera stays drawn where she has put it, under
+    // the name she has kept, from « garder » to its points; the sheet asks once it has all left.
+    {
+      await page.keyboard.press("Escape");
+      await settle(page, 800);
+      await add();
+      const before = sent();
+      let early = 0;
+      slow = 1500;
+      await page.route("**/api/camera?**", async (r) => {
+        if (sent() >= before + 2) return r.fallback();
+        early++;
+        await r.fallback();
+      });
+      // The living layer, which has the camera once the API has it all.
+      await page.route("**/api/live?**", async (r) => {
+        const at = posts.filter((p) => p.body?.kind === "add").at(-1)?.body;
+        const id = new URL(page.url()).searchParams.get("cam");
+        const ring = (m) =>
+          [-1, -1, 1, -1, 1, 1, -1, 1, -1, -1]
+            .map((s, i) => (i % 2 ? at.lat + (s * m) / 111320 : at.lon + (s * m) / 73000))
+            .reduce((l, v, i) => (i % 2 ? l.at(-1).push(v) : l.push([v]), l), []);
+        const bands = [0, 1].flatMap((b) =>
+          [55, 11, 6].map((m, i) => ({
+            type: "Feature",
+            geometry: { type: "Polygon", coordinates: [ring(m)] },
+            properties: { lv: i + 1, b, r: m },
+          })),
+        );
+        const camera = {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [at?.lon, at?.lat] },
+          properties: {
+            c: id,
+            k: "dome",
+            added: true,
+            moved: false,
+            reshaped: true,
+            removed: false,
+            name: "Méduse Essai",
+            o: "unk",
+            bands: { type: "FeatureCollection", features: bands },
+          },
+        };
+        await r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            type: "FeatureCollection",
+            features: id && sent() >= before + 2 ? [camera] : [],
+          }),
+        });
+      });
+      await page.evaluate(() => {
+        window.__seen = { holes: 0, looks: 0, names: [] };
+        const look = () => {
+          const s = window.__seen;
+          s.looks++;
+          if (!document.querySelector("[data-go='modifier.pin'], [data-go='fiche.sent']"))
+            s.holes++;
+          const name = document.querySelector("[data-go='fiche.name']")?.textContent.trim();
+          if (name && !s.names.includes(name)) s.names.push(name);
+          if (!s.end) setTimeout(look, 50);
+        };
+        look();
+      });
+      await tap(page, hook("ajouter.send"));
+      await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
+      const name = await text(page, hook("noms.name"));
+      await tap(page, hook("noms.keep"));
+      await page.waitForSelector(hook("fiche.sent-total"), { timeout: 15000 }).catch(() => {});
+      const seen = await page.evaluate(() => {
+        window.__seen.end = true;
+        return window.__seen;
+      });
+      check(
+        "a slow network: the camera drawn all along, from « garder » to its points",
+        seen.looks > 20 && seen.holes === 0,
+        `${seen.holes} holes in ${seen.looks} looks`,
+      );
+      check(
+        "and under its name, the sheet asked once all of it has left",
+        early === 0 && seen.names[0] === name && seen.names.length <= 2,
+        `${early} early, ${name}, ${seen.names.join()}`,
+      );
+      slow = 0;
+      await page.unroute("**/api/camera?**");
+      // Its points played: the map is left as the page loaded again draws it, nothing of the add's
+      // own drawing on it (pale streets, neighbours lit or dimmed).
+      const paints = () =>
+        page.evaluate(() => {
+          const out = {};
+          for (const l of window.__map.getStyle().layers)
+            for (const [k, v] of Object.entries({ ...l.paint, ...l.layout }))
+              if (!k.endsWith("-transition")) out[`${l.id} ${k}`] = JSON.stringify(v);
+          return out;
+        });
+      await page.waitForSelector(hook("fiche.sent"), { state: "detached", timeout: 15000 });
+      await settle(page, 1000);
+      const after = await paints();
+      const lone = await page.locator(hook("modifier.pin")).count();
+      await page.reload();
+      await page.waitForSelector(hook("fiche.line"), { timeout: 25000 }).catch(() => {});
+      await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+      await settle(page, 2500);
+      const again = await paints();
+      const apart = [...new Set([...Object.keys(after), ...Object.keys(again)])].filter(
+        (k) => after[k] !== again[k],
+      );
+      check(
+        "its points played: the map drawn as the page loaded again draws it",
+        Object.keys(again).length > 100 && apart.length === 0,
+        `${apart.length} of ${Object.keys(again).length}: ${apart
+          .slice(0, 3)
+          .map((k) => `${k} ${after[k]} / ${again[k]}`)
+          .join(" | ")}`,
+      );
+      check(
+        "the camera the map's own by then, nothing of the add's drawing left over it",
+        lone === 0,
+        `${lone}`,
+      );
+      await page.unroute("**/api/live?**");
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await settle(page, 1500);
     }
     // Another, refused once the network is back.
     await page.keyboard.press("Escape");
@@ -900,6 +1134,377 @@ try {
       `${what}: « toujours là ? » ${asked ? "stays" : "is not asked to its author"}`,
       (await page.locator(hook("fiche.still")).isVisible()) === asked,
     );
+    await context.close();
+  }
+  // --- the session ended as the add leaves, the page loaded again signed out -------------------------
+  {
+    const { context, page, errors, posts } = await visit(`${APP}?load=1s`);
+    let out = false;
+    for (const path of ["me", "contributions"])
+      await page.route(`**/api/${path}`, (r) =>
+        out
+          ? r.fulfill({
+              status: 401,
+              contentType: "application/json",
+              body: JSON.stringify({ error: "no_session" }),
+            })
+          : r.fallback(),
+      );
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    out = true;
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
+    await tap(page, hook("noms.keep"));
+    const says = async (what) => {
+      await page.waitForSelector(hook("fiche.waiting-login"), { timeout: 20000 }).catch(() => {});
+      await page
+        .waitForSelector(hook("modifier.waiting"), { state: "attached", timeout: 10000 })
+        .catch(() => {});
+      check(
+        `${what}: its sheet says so, « se connecter » there, the camera on the map « pas envoyée »`,
+        /session a expiré/.test((await text(page, hook("fiche.waiting"))) ?? "") &&
+          (await page.locator(hook("fiche.waiting-login")).isVisible()) &&
+          (await page.locator(hook("modifier.waiting")).count()) === 1,
+        `${await text(page, hook("fiche.waiting"))} / ${await text(page, `${hook("fiche.line")}[data-line='position'] .v`)}`,
+      );
+    };
+    await says("the session ended as the add leaves");
+    await page.reload();
+    await says("the page loaded again, signed out");
+    out = false;
+    await page.reload();
+    for (let i = 0; i < 150 && !posts.some((p) => p.body?.kind === "add"); i++)
+      await settle(page, 100);
+    await settle(page, 1500);
+    check(
+      "signed in again: it leaves",
+      posts.filter((p) => p.body?.kind === "add").length === 1 &&
+        !(await page.locator(hook("fiche.waiting")).isVisible()),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- a phone's lines: the camera in view over them, the open one whole (G-Ajouter-infos-tel) ------
+  if (device === "phone") {
+    const { context, page, errors } = await visit(`${APP}?load=1r`);
+    const look = () =>
+      page.evaluate(() => {
+        const box = (e) => {
+          const r = e?.getBoundingClientRect();
+          return r?.width ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null;
+        };
+        const q = (s) => document.querySelector(s);
+        const li = q("[data-go='ajouter.line'].opn");
+        return {
+          sheet: document.body.dataset.sheet,
+          body: box(q("[data-go='shell.panel-body']")),
+          foot: box(q("[data-go='ajouter.foot']")),
+          bar: box(q("[data-go='shell.bar']")),
+          credit: box(q("[data-go='shell.attribution']")),
+          line: box(li),
+          slot: box(li?.querySelector("[data-go='modifier.line']") ?? li),
+          buttons: box(li?.querySelector(".aimb")),
+          camera: box(q("[data-go='modifier.pin'], [data-go='modifier.map-camera']")),
+        };
+      });
+    const within = (a, b) => !!a && !!b && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    /** The camera's frame, 62 px, whole between the bar and the credit. */
+    const inStrip = (v) =>
+      !!v.camera && v.camera.top >= v.bar.bottom - 1 && v.camera.bottom <= v.credit.top + 1;
+    const open = async (info) => {
+      await tap(page, pencil(info));
+      await page.waitForSelector(`${hook("modifier.line")}[data-line='${info}']`, {
+        timeout: 5000,
+      });
+      await settle(page, 900);
+      const v = await look();
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+      return v;
+    };
+    const say = (v) => JSON.stringify(v, (_, x) => (typeof x === "number" ? Math.round(x) : x));
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await settle(page, 700);
+    const first = await look();
+    check(
+      "the lines open under the camera, half the screen left to the map; their foot on one row",
+      first.sheet === "half" && inStrip(first) && first.foot.bottom - first.foot.top < 76,
+      say(first),
+    );
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "bullet"));
+    await page.keyboard.press("Escape");
+    await settle(page, 400);
+    for (const info of ["shape", "owner", "height", "direction", "tilt"]) {
+      const v = await open(info);
+      check(
+        `the line « ${info} » opened: whole over the foot, the camera in view`,
+        v.sheet === "half" && within(v.line, v.body) && inStrip(v),
+        say(v),
+      );
+    }
+    // Pulled up by its handle, then a line answered on the map: down again, the line whole.
+    await tap(page, hook("shell.grab"));
+    await settle(page, 600);
+    const up = await look();
+    const down = await open("direction");
+    check(
+      "the sheet pulled up, then the direction: the map back, the line whole over the foot",
+      up.sheet === "full" && down.sheet === "half" && within(down.line, down.body),
+      say(down),
+    );
+    // Sent from a sheet pulled up: it goes down at once in the page, in 0.3 s on the screen, and the
+    // legend's button, back over it, waits for it under the bar (never over it, off the screen).
+    if ((await look()).sheet !== "full") await tap(page, hook("shell.grab"));
+    await settle(page, 600);
+    await page.evaluate(() => {
+      window.__top = [];
+      const watch = () => {
+        if (!window.__top) return;
+        const b = document.querySelector("#go .legb .lgf")?.getBoundingClientRect();
+        const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect();
+        if (b?.height) window.__top.push(Math.round(b.top - bar.bottom));
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
+    await tap(page, hook("noms.keep"));
+    await page.waitForSelector(hook("fiche.sent"), { state: "attached", timeout: 15000 });
+    await settle(page, 1200);
+    const tops = await page.evaluate(() => {
+      const t = window.__top;
+      window.__top = null;
+      return t;
+    });
+    check(
+      "a full sheet put down as the points play: the legend's button never over the bar",
+      tops.length > 10 && Math.min(...tops) >= 0,
+      `${tops.length} frames, ${Math.min(...tops)} px under the bar at the least`,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page, 800);
+    await startAdd(page, [FREE[0] + 0.0004, FREE[1]]);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "bullet"));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await settle(page, 1200);
+    for (const info of ["shape", "direction", "owner"]) {
+      const v = await open(info);
+      check(
+        `320 px, the line « ${info} » opened: whole over the foot`,
+        v.sheet === (info === "direction" ? "half" : "full") &&
+          within(v.line, v.body) &&
+          (info !== "direction" || inStrip(v)),
+        say(v),
+      );
+    }
+    await tap(page, pencil("shape"));
+    await settle(page, 600);
+    const tiles = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='modifier.choice'][data-field='shape']")].map((b) => {
+        const r = document.createRange();
+        r.selectNodeContents(b);
+        const words = r.getBoundingClientRect();
+        const at = b.getBoundingClientRect();
+        return Math.round(Math.min(words.left - at.left, at.right - words.right) * 10) / 10;
+      }),
+    );
+    check("320 px: no shape's word on its tile's borders", Math.min(...tiles) >= 3, tiles.join());
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await settle(page, 1500);
+    const lying = await look();
+    check("turned on its side: the camera still in the strip of map", inStrip(lying), say(lying));
+    const aimed = await open("direction");
+    check(
+      "on its side, the direction: « je ne sais pas » and « valider » whole",
+      within(aimed.buttons, aimed.body) && aimed.buttons.bottom <= 390,
+      say(aimed),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // --- what the screen shows is what leaves: « envoyer » with a line still open on the map ---------
+  {
+    const { context, page, errors, posts } = await visit(`${APP}?load=1e`);
+    const sent = () => posts.filter((p) => p.path === "/api/contributions").map((p) => p.body);
+    const foot = () => text(page, hook("ajouter.foot-count"));
+    const open = async (info) => {
+      await tap(page, pencil(info));
+      await page.waitForSelector(`${hook("modifier.line")}[data-line='${info}']`, {
+        timeout: 5000,
+      });
+      await settle(page, 600);
+    };
+    /** Kept, its sheet closed: what left of it. */
+    const keep = async (n) => {
+      const before = sent().length;
+      await page.waitForSelector(hook("noms.keep"), { timeout: 5000 }).catch(() => {});
+      await tap(page, hook("noms.keep"));
+      for (let i = 0; i < 60 && sent().length < before + n; i++) await settle(page, 100);
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 800);
+      return sent().slice(before);
+    };
+    const begin = async (at) => {
+      await startAdd(page, at);
+      await tap(page, hook("modifier.map-ok"));
+      await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+      await tap(page, pencil("shape"));
+      await page.waitForSelector(choice("shape", "bullet"), { timeout: 5000 });
+      await tap(page, choice("shape", "bullet"));
+      await settle(page, 200);
+    };
+    await begin(FREE);
+    await open("position");
+    await carry(page, 90, -40);
+    const seen = await ground(page);
+    await tap(page, hook("ajouter.send"));
+    const [moved] = await keep(2);
+    check(
+      "the place put elsewhere, not validated: « envoyer » sends the point drawn on the ground",
+      apart([moved?.lon, moved?.lat], seen) < 0.05 && apart(seen, [FREE[1], FREE[0]]) > 5,
+      `${JSON.stringify(seen)} ${JSON.stringify([moved?.lon, moved?.lat])}`,
+    );
+
+    // By the keyboard: the place validated, the focus goes on to the first line to answer.
+    await startAdd(page, [FREE[0] + 0.0004, FREE[1]]);
+    await page.locator(hook("modifier.map-ok")).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await settle(page);
+    const at = await page.evaluate(() => {
+      const a = document.activeElement;
+      return `${a?.dataset.go} ${a?.closest("li")?.dataset.line}`;
+    });
+    check(
+      "the place validated from the keyboard: the focus on the shape's pencil",
+      at === "ajouter.edit shape",
+      at,
+    );
+    await tap(page, pencil("shape"));
+    await page.waitForSelector(choice("shape", "bullet"), { timeout: 5000 });
+    await tap(page, choice("shape", "bullet"));
+    await settle(page, 200);
+    const two = await foot();
+    await open("direction");
+    // Its line open, nothing aimed: no answer.
+    if (device === "wide") {
+      await page.mouse.move(500, 300);
+      await settle(page, 300);
+      await page.locator(hook("ajouter.send")).hover();
+      await settle(page, 300);
+      check(
+        "a mouse on its way over the map says no direction: the line shows none once it has left",
+        (await foot()) === two && !/°/.test((await text(page, `${line("direction")} .v`)) ?? ""),
+        `${await text(page, `${line("direction")} .v`)}`,
+      );
+    }
+    await aim(page, 12, 0);
+    await tap(page, hook("ajouter.send"));
+    await settle(page);
+    check(
+      "a target too close to the camera: nothing leaves, the line says why, the focus on the target",
+      (await page.locator(hook("noms.dialog")).count()) === 0 &&
+        /plus loin/.test((await text(page, hook("modifier.map-status"))) ?? "") &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "modifier.target",
+      String(await text(page, hook("modifier.map-status"))),
+    );
+    await aim(page, 90, -60);
+    const said = await text(page, `${line("direction")} .v`);
+    const three = await foot();
+    await tap(page, hook("ajouter.send"));
+    const aimed = (await keep(3)).find((b) => b.kind === "direction");
+    check(
+      "a direction aimed, not validated: the foot counts it, « envoyer » sends the one shown",
+      /^3 infos/.test(three ?? "") &&
+        /^2 infos/.test(two ?? "") &&
+        !!aimed &&
+        String(said).startsWith(`${aimed.direction}°`),
+      `${two} → ${three}, ${said}, ${aimed?.direction}`,
+    );
+
+    await begin([FREE[0] + 0.0008, FREE[1]]);
+    await open("direction");
+    await tap(page, hook("ajouter.send"));
+    const none = await keep(2);
+    check(
+      "the direction's line opened, never aimed: nothing is said of it",
+      none.length === 2 && !none.some((b) => b.kind === "direction"),
+      none.map((b) => b.kind).join(),
+    );
+
+    // Put next to a camera the map knows: the same question as « valider ».
+    await begin([CAM_AT[1], CAM_AT[0] + 0.00016]);
+    const count = sent().length;
+    const first = await ground(page);
+    await open("position");
+    const [dx, dy] = await page.evaluate((at) => {
+      const m = window.__map;
+      const p = document.querySelector("[data-go='modifier.pin-tip']").getBoundingClientRect();
+      const c = m.getContainer().getBoundingClientRect();
+      const q = m.project(at);
+      return [q.x - (p.left + p.width / 2 - c.left), q.y - (p.top + p.height / 2 - c.top)];
+    }, CAM_AT);
+    await carry(page, dx, dy);
+    const beside = await ground(page);
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 5000 }).catch(() => {});
+    check(
+      "« envoyer » from a place next to a camera: « déjà sur la carte ? » first, nothing sent",
+      (await page.locator(`${hook("ajouter.near-camera")}[data-camera='${CAM}']`).count()) === 1 &&
+        (await page.locator(hook("noms.dialog")).count()) === 0 &&
+        !(await page.locator(hook("ajouter.foot")).isVisible()) &&
+        sent().length === count,
+    );
+    await tap(page, hook("ajouter.near-cancel"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 5000 }).catch(() => {});
+    await settle(page);
+    check(
+      "its « annuler »: the lines again, the answers there, the place as it was",
+      (await text(page, `${line("shape")} .v`)) === "tube" &&
+        apart(await ground(page), first) < 0.05,
+      `${JSON.stringify(first)} ${JSON.stringify(await ground(page))}`,
+    );
+    await open("position");
+    await carry(page, dx, dy);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 5000 }).catch(() => {});
+    check(
+      "« valider » of the line asks it too",
+      (await page.locator(hook("ajouter.near-other")).count()) === 1,
+    );
+    await tap(page, hook("ajouter.near-other"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 5000 }).catch(() => {});
+    await settle(page);
+    await open("position");
+    await carry(page, 6, 0);
+    const last = await ground(page);
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 }).catch(() => {});
+    check(
+      "answered « non, une autre », it is not asked again of the same camera",
+      (await page.locator(hook("ajouter.near")).count()) === 0 &&
+        (await page.locator(hook("noms.dialog")).count()) === 1 &&
+        apart(last, beside) < 3,
+    );
+    const [other] = await keep(2);
+    check(
+      "and the point drawn is the one sent",
+      apart([other?.lon, other?.lat], last) < 0.05,
+      `${JSON.stringify(last)} ${JSON.stringify([other?.lon, other?.lat])}`,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
   // --- a camera near: « déjà sur la carte ? » -------------------------------------------------------
@@ -1203,6 +1808,31 @@ try {
       );
       check("the dialog stays open", (await page.locator(hook("noms.dialog")).count()) === 1);
     }
+    await page.keyboard.press("Escape");
+    await settle(page, 600);
+    check(
+      "Escape closes the window, not the sheet under it",
+      (await page.locator(hook("noms.dialog")).count()) === 0 &&
+        (await page.locator(hook("fiche.name")).count()) === 1 &&
+        (await state(page)).q.includes(CAM),
+      (await state(page)).q,
+    );
+    // The sheet's own line open under it: it stays open.
+    await tap(page, `${hook("fiche.line")}[data-line='shape'] ${hook("fiche.edit")}`);
+    await page.waitForSelector(hook("modifier.line"), { timeout: 5000 });
+    await tap(page, hook("fiche.rename"));
+    await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await settle(page, 600);
+    check(
+      "over a line being answered: the line stays open",
+      (await page.locator(hook("noms.dialog")).count()) === 0 &&
+        (await page.locator(hook("modifier.line")).count()) === 1,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page, 400);
+    await tap(page, hook("fiche.rename"));
+    await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
     verdict = "taken";
     await page.fill(hook("noms.input"), "Essai Neuf");
     await tap(page, hook("noms.submit"));

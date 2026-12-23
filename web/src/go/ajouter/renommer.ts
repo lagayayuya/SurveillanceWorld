@@ -37,7 +37,7 @@ function rename(sheet: FicheSheet): void {
   openNames({
     mode: "rename",
     kind: kindOf(sheet.kind()),
-    where: sheet.street() ?? t("go.fiche.no_street"),
+    where: () => sheet.street() ?? t("go.fiche.no_street"),
     prior: sheet.name(),
     submit: async (choice: NameChoice) => {
       if (!("text" in choice)) return null;

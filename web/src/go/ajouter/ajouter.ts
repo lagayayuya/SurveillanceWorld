@@ -9,7 +9,8 @@ import type { Map as MlMap } from "maplibre-gl";
 import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
-import { isPhone } from "../../layout.ts";
+import { focusedField } from "../../keyboard.ts";
+import { isLandscapePhone, isPhone, visibleHeight } from "../../layout.ts";
 import { isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
@@ -18,7 +19,7 @@ import { addedId, type Queue, today } from "../../participate/queue.ts";
 import { placeSteps } from "../crumbs.ts";
 import { type GoTables, place, tables } from "../data.ts";
 import { type Mounted as Dc, mount as mountDc, View } from "../dc.ts";
-import { collectSent, endSent } from "../fiche/aftersend.ts";
+import { collectSent, endSent, keepDrawn, letGo } from "../fiche/aftersend.ts";
 import {
   ARC6,
   depOf,
@@ -33,7 +34,9 @@ import { type Info, RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { LIVE_CAMERAS } from "../livelayers.ts";
 import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
-import { Draft, type Part } from "../modifier/draft.ts";
+import { Draft, type Moved, type Part } from "../modifier/draft.ts";
+import { SAME_M } from "../modifier/field.ts";
+import { bringIn, keepSeen } from "../modifier/inview.ts";
 import { type KeptAdd, keepAdd, keptAdd } from "../modifier/kept.ts";
 import { lessMotion } from "../modifier/lifted.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
@@ -57,6 +60,10 @@ const DUPLICATE_M = 5;
 const SVG = "http://www.w3.org/2000/svg";
 /** The add's answer awaited before the camera's sheet opens (ms): the sheet asks the API. */
 const ADDED_WAIT_MS = 3000;
+/** A phone's lines: what stays of the map over them for the camera framed, and what the tallest
+ * question takes with its row (the shapes, the owner), px. */
+const STRIP = 90;
+const LINE = 272;
 /** The listed names last received in this session: offline, the search still has them. */
 let lastAll: Listed[] = [];
 
@@ -211,11 +218,11 @@ class AddView extends View<Props, object> {
       })),
       cancel: (e: Event) => {
         e.preventDefault();
-        a.abandon();
+        a.cancel();
       },
       other: (e: Event) => {
         e.preventDefault();
-        a.other();
+        a.another();
       },
       ...infos,
       t: {
@@ -377,6 +384,7 @@ export class Add {
 
   start(): void {
     endSent();
+    letGo();
     this.frame();
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
@@ -385,6 +393,10 @@ export class Add {
     this.crumbs();
     window.addEventListener("keydown", this.onKey, true);
     window.addEventListener("online", this.onOnline);
+    window.addEventListener("resize", this.onSize);
+    this.unseen = keepSeen(this.ctx, () =>
+      this.step === "infos" && !this.mode ? { to: this.at() } : null,
+    );
     // The sheet the send opens: its code here before the network may go.
     void import("../fiche/fiche.ts").catch(() => {});
     if (!this.back) return;
@@ -395,24 +407,37 @@ export class Add {
       this.ctx.map.once("idle", () => {
         if (this.alive) this.refresh();
       });
-    } else if (this.ctx.map.loaded()) this.placed();
+      return;
+    }
     // The cameras around are the map's, once it has them.
-    else
-      this.ctx.map.once("idle", () => {
-        if (this.alive && this.step === "near" && !this.layer) this.placed();
-      });
+    const ask = () => {
+      if (!this.alive || this.step !== "near" || this.layer) return;
+      void this.locate();
+      this.placed();
+    };
+    if (this.ctx.map.loaded()) ask();
+    else this.ctx.map.once("idle", ask);
   }
 
   /** « rue de Brest, Lyon 2e »: the place's street (« sans rue proche » when none) and its commune,
    * once known. */
   where(): string {
     const street = this.street(this.at()) ?? t("go.fiche.no_street");
-    const commune = this.game?.commune?.name;
+    const commune = this.there()?.commune?.name;
     return commune ? `${street}, ${shortPlace(commune)}` : street;
   }
 
   private at(): [number, number] {
-    return this.draft.changes.move?.at ?? this.draft.cam.lngLat;
+    const d = this.shown();
+    return d.changes.move?.at ?? d.cam.lngLat;
+  }
+
+  /** The draft as « envoyer » sends it: with what the line open on the map shows, not validated yet
+   * (none where the line does not take it). */
+  private shown(): Draft {
+    if (this.step !== "infos" || !this.mode?.answered()) return this.draft;
+    const d = this.draft.copy();
+    return this.mode.put(d) ? d : this.draft;
   }
 
   /** A line is being answered on the map. */
@@ -448,10 +473,15 @@ export class Add {
   private refresh(): void {
     this.view?.update();
     this.line?.update();
+    this.dialog?.update();
     this.stand(!this.mode);
     this.keep();
-    if (this.step !== "infos") return;
     const foot = this.ctx.host.foot;
+    // « déjà sur la carte ? » asked again from the lines: a window has its own answers.
+    if (this.step !== "infos") {
+      foot.hidden = true;
+      return;
+    }
     if (!this.foot) {
       this.foot = mountDc(this.footBox, FootView, { add: this as Add }, footTemplate);
       foot.replaceChildren(this.footBox);
@@ -479,7 +509,12 @@ export class Add {
       this.mapHost(() => {
         // « valider » posts a new move; « annuler » leaves the add.
         if (this.draft.changes.move === before) this.abandon();
-        else this.placed();
+        else {
+          this.mode?.close();
+          this.mode = null;
+          void this.locate();
+          this.placed();
+        }
       }),
       "position",
       slot,
@@ -492,7 +527,7 @@ export class Add {
       map: ctx.map,
       draft: this.draft,
       est: () => ctx.estimate(),
-      half: () => ctx.host.sheet("half"),
+      half: () => this.fit(true),
       moveMax: ctx.meta.participation.move_max_m,
       moved: (at: [number, number]) => this.street(at) ?? t("go.fiche.no_street"),
       done: () => {
@@ -502,18 +537,27 @@ export class Add {
         // Not while the mode is being made (it says its value from its start).
         if (this.alive && this.mode && this.step === "infos") this.refresh();
       },
+      placed: () => {
+        if (this.alive && this.mode && this.step === "infos") this.refresh();
+      },
     };
   }
 
-  /** The place validated: the cameras near it, else on to what is seen. */
-  private placed(): void {
-    this.mode?.close();
-    this.mode = null;
+  /** A place put, or put elsewhere from its line: the cameras near it she has not already said
+   * hers is not (`undo`: what « annuler » goes back to; none, the add is dropped), else on to what
+   * is seen, then `next`. */
+  private placed(next: () => void = () => {}, undo: (() => void) | null = null): void {
     const at = this.draft.cam.lngLat;
-    void this.locate();
     const m = this.ctx.meta.participation.add?.duplicate_m ?? DUPLICATE_M;
-    this.near = nearby(this.ctx.map, at, m, (id) => this.ctx.live.liveState(id) === "removed");
+    this.near = nearby(
+      this.ctx.map,
+      at,
+      m,
+      (id) => this.others.has(id) || this.ctx.live.liveState(id) === "removed",
+    );
     if (this.near.length) {
+      this.next = next;
+      this.undo = undo;
       this.step = "near";
       this.frame();
       this.layer = new NearLayer(
@@ -533,7 +577,47 @@ export class Add {
       }, 0);
       return;
     }
+    if (this.step !== "infos") {
+      this.other();
+      this.onLines();
+    }
+    next();
+  }
+
+  /** « déjà sur la carte ? »: the cameras she has said hers is not. */
+  private others = new Set<string>();
+  /** What « non, une autre → » goes on to, what « annuler » goes back to. */
+  private next: () => void = () => {};
+  private undo: (() => void) | null = null;
+
+  /** « non, une autre → ». */
+  another(): void {
+    for (const n of this.near) this.others.add(n.id);
     this.other();
+    this.onLines();
+    this.next();
+  }
+
+  /** « annuler » of « déjà sur la carte ? »: the add dropped, or its place as it was. */
+  cancel(): void {
+    if (!this.undo) {
+      this.abandon();
+      return;
+    }
+    this.undo();
+    this.other();
+    this.onLines();
+    void this.locate();
+  }
+
+  /** The window she answered in is gone: the keyboard, and a screen reader, on the first line to
+   * answer (it was left on the page). */
+  private onLines(): void {
+    // After the map mode's own close has given the focus back to what it came from.
+    setTimeout(() => {
+      if (this.alive && this.step === "infos" && !this.dialog && !this.open)
+        this.pencil("shape")?.focus({ preventScroll: true });
+    }, 0);
   }
 
   /** The place and its radius out from under the window, on a phone taller than the place's. */
@@ -553,23 +637,83 @@ export class Add {
     this.layer = null;
     this.step = "infos";
     this.frame();
-    // The lines to read and answer: a phone's sheet opens full (a line on the map brings it to half).
-    this.overHalf();
-    this.ctx.host.sheet("full");
     this.refresh();
+    if (!isPhone()) return;
+    // On a phone, the camera in the middle of the strip its sheet leaves to the map: the window it
+    // was put with left it lower. Where the sheet takes the whole screen, as she will lower it.
+    this.ctx.host.sheet("half");
+    this.centre();
+    this.fit(true);
+    if (!this.filled) this.centre();
   }
 
-  /** On a phone, the place in the middle of the strip a half sheet leaves to the map: the window it
-   * was put with left it lower, under the sheet as soon as she lowers it to see the map. */
-  private overHalf(): void {
-    if (!isPhone()) return;
-    const { map, host } = this.ctx;
-    host.sheet("half");
+  private centre(): void {
+    const { map } = this.ctx;
     const pad = this.ctx.freePadding();
     const { clientWidth: w, clientHeight: h } = map.getContainer();
     const p = map.project(this.at());
     map.panBy([p.x - w / 2, p.y - (pad.top + h - pad.bottom) / 2], { duration: 0 });
   }
+
+  /** The whole screen given to the lines (not by her hand: a screen too low for a question and the
+   * camera). */
+  private filled = false;
+  /** The height the lines have asked for so far, px. */
+  private least = 0;
+
+  /** A phone's sheet, the camera in view over it (G-Ajouter-infos-tel): half the screen, more where
+   * the open line needs it (all bottomsheet.ts gives it on a phone lying down); the whole of it
+   * where a question and the camera do not fit. Never lower from one question to the next; left as
+   * it is once she has pulled it up or put it down, but for `set` (the way in, a line opened on the
+   * map). A line on the map leaves it what it does not need. */
+  private fit(set = false): void {
+    const { host } = this.ctx;
+    const is = document.body.dataset.sheet;
+    if (!isPhone() || this.step !== "infos" || focusedField()) return;
+    if (!set && is !== "half" && !(is === "full" && this.filled)) return;
+    const body = host.el;
+    const around = [...(body.parentElement?.children ?? [])].reduce(
+      (sum, e) => sum + (e === body ? 0 : (e as HTMLElement).offsetHeight),
+      0,
+    );
+    // Two sizes rounded, a px each.
+    const open = this.open ? (this.slot(this.open)?.closest("li")?.offsetHeight ?? 0) + 2 : 0;
+    const map = this.open !== null && onMap(this.open);
+    const pad = this.ctx.freePadding();
+    const covered = Number.parseFloat(document.body.style.getPropertyValue("--sheet-covered")) || 0;
+    const room = visibleHeight() - pad.top - (pad.bottom - covered) - STRIP;
+    const lying = isLandscapePhone();
+    this.filled = !map && !lying && around + LINE > room;
+    if (this.filled) {
+      if (is !== "full") host.sheet("full");
+      return;
+    }
+    if (!map) this.least = Math.max(this.least, around + Math.max(LINE, open));
+    const least =
+      lying && !map ? visibleHeight() : Math.min(room, map ? around + open : this.least);
+    const before = covered;
+    host.sheet("half", least);
+    // Higher over the camera: brought back into the strip (a line on the map keeps its own).
+    if (!this.mode && this.ctx.freePadding().bottom - (pad.bottom - covered) > before)
+      bringIn(this.ctx, () => (this.alive && !this.mode ? { to: this.at() } : null), true);
+  }
+
+  /** The open line's block, its answers' own questions (the domes, the operators' names) with it:
+   * the sheet as high as it needs, at the next frame (Safari's « ResizeObserver loop »). */
+  private grown = new ResizeObserver(() => {
+    requestAnimationFrame(() => {
+      if (this.alive && this.open) this.fit();
+    });
+  });
+
+  /** The phone turned, Safari's bars gone: its own height. */
+  private onSize = (): void => {
+    this.least = 0;
+    this.fit();
+  };
+
+  /** Stops the watch on a turned phone (inview.ts). */
+  private unseen: (() => void) | null = null;
 
   openCamera(id: string): void {
     void this.ctx.go({ cam: id });
@@ -586,6 +730,11 @@ export class Add {
   /** What the send is worth is read from the place's commune and the build's tables
    * (`asking`: on their way; `later`: out of reach, the send works it out). */
   private game: Preview["game"] = null;
+  /** The same where its open line shows it, not validated yet, once the server has said it. */
+  private there(): Preview["game"] {
+    const p = this.mode?.place();
+    return p && this.tabs?.build_id === p.build_id ? (p.game ?? null) : this.game;
+  }
   private depName: string | null = null;
   private tabs: GoTables | null = null;
   private known: "asking" | "here" | "later" = "asking";
@@ -610,11 +759,16 @@ export class Add {
     // Another build's tables say nothing of this one's rarities.
     const ok = r?.game === null || (r?.game && tabs?.build_id === r.build_id);
     this.known = ok ? "here" : "later";
-    this.game = r?.game ?? null;
-    this.tabs = this.game ? tabs : null;
+    this.tabs = ok ? tabs : null;
+    await this.placeIs(r?.game ?? null, ask);
+  }
+
+  /** The place's commune, as the server said it. */
+  private async placeIs(game: Preview["game"], ask = ++this.asked): Promise<void> {
+    this.game = game;
     this.refresh();
     this.crumbs();
-    const c = this.game?.commune;
+    const c = game?.commune;
     if (!c) return;
     const p = await place(depOf(c.town ?? c.code));
     if (!this.alive || ask !== this.asked) return;
@@ -630,31 +784,31 @@ export class Add {
   /** What the send will be paid, as the API pays it; null: not known here (`known`). */
   private worth(): Worth | null {
     if (this.known !== "here") return null;
+    const game = this.there();
     return worthOf(
-      this.draft,
+      this.shown(),
       {
-        kind: this.game?.kind ?? "unknown",
+        kind: game?.kind ?? "unknown",
         owner: "unknown",
         known: {},
-        commune: this.game?.commune?.code ?? null,
+        commune: game?.commune?.code ?? null,
         counted: false,
         isNew: true,
       },
-      this.tabs,
+      game ? this.tabs : null,
     );
   }
 
   /** The lines the send tells something of, and what it earns (`later`: worked out by it). */
   tally(): { count: number; points: number | "later" | null } {
     return {
-      count: this.draft.informed().length,
+      count: this.shown().informed().length,
       points: this.worth()?.total ?? (this.known === "later" ? "later" : null),
     };
   }
 
   /** A line's value as the draft holds it, in the sheet's words. */
-  private value(info: Info): { value: string; small?: string } {
-    const d = this.draft;
+  private value(d: Draft, info: Info): { value: string; small?: string } {
     const c = d.changes;
     const said = (v: string | undefined, f: (a: string) => string) =>
       v === undefined || v === "unknown" ? t("go.modifier.dunno") : f(v);
@@ -689,7 +843,7 @@ export class Add {
 
   /** What the infos step shows: the gauge, the name, the rarity, the six lines. */
   infosVals() {
-    const d = this.draft;
+    const d = this.shown();
     const answered = d.answered();
     const offered = d.offered().filter((i) => !answered.includes(i));
     const informed = d.informed();
@@ -714,7 +868,7 @@ export class Add {
         : live !== null
           ? { value: live }
           : changed
-            ? this.value(info)
+            ? this.value(d, info)
             : {
                 value: t("go.fiche.not_surveyed"),
                 // Asked once the shape is known, as the sheet says it.
@@ -826,6 +980,8 @@ export class Add {
     });
     if (info === "owner" && !this.operatorsAsked) void this.loadOperators();
     this.refresh();
+    this.fit();
+    this.grown.observe(slot);
     focusLine(slot);
     this.inView = keepInView(slot);
   }
@@ -836,23 +992,42 @@ export class Add {
     if (!slot) return;
     this.open = info;
     this.stand(false);
-    const before = this.draft.changes.move;
+    this.before = { move: this.draft.changes.move, at: this.draft.cam.lngLat };
     this.mode = new MapMode(
-      this.mapHost(() => {
-        this.closeLine(true);
-        // Put elsewhere: its commune, and with it what it is worth, may be another.
-        if (this.draft.changes.move !== before) void this.locate();
-      }),
+      this.mapHost(() => this.answered(true)),
       info,
       slot,
     );
     this.refresh();
+    this.grown.observe(slot);
+  }
+
+  /** The place as it was when a line opened on the map. */
+  private before: { move?: Moved; at: [number, number] } = { at: [0, 0] };
+
+  /** The line open on the map answered (« valider », « envoyer »): closed; the camera put
+   * elsewhere, its neighbours and its commune may be others. */
+  private answered(focus: boolean, next: () => void = () => {}): void {
+    const { move, at } = this.before;
+    const said = this.mode?.place();
+    this.closeLine(focus);
+    if (this.draft.changes.move === move || metresBetween(at, this.at()) < SAME_M) {
+      next();
+      return;
+    }
+    if (said && said.build_id === this.tabs?.build_id) void this.placeIs(said.game ?? null);
+    else void this.locate();
+    this.placed(next, () => {
+      this.draft.setMove(move);
+      this.draft.cam.lngLat = at;
+    });
   }
 
   private closeLine(focus: boolean): void {
     const was = this.open;
     this.mode?.close();
     this.mode = null;
+    this.grown.disconnect();
     this.inView?.();
     this.inView = null;
     this.line?.unmount();
@@ -894,20 +1069,23 @@ export class Add {
 
   // --- the name and the send --------------------------------------------------------------
 
-  /** « envoyer »: the name first (the draw; « garder » sends). */
+  /** « envoyer »: what the screen shows — the line open on the map validated first, nothing asked
+   * when it does not take its answer —, then the name (the draw; « garder » sends). */
   ask(): void {
-    this.askName(true);
+    if (this.dialog || this.busy) return;
+    if (!this.mode?.answered()) this.askName(true);
+    else if (this.mode.put(this.draft)) this.answered(false, () => this.askName(true));
+    else this.mode.refuse();
   }
 
   /** The name's dialog: from « envoyer » it sends once kept; from the pencil it only keeps. */
   private askName(send: boolean): void {
     if (this.dialog || this.busy) return;
     const d = this.draft;
-    const trigger = document.activeElement as HTMLElement | null;
     this.dialog = openNames({
       mode: "draw",
       kind: kindOf(d.kindNow()),
-      where: this.where(),
+      where: () => this.where(),
       start: this.nameN,
       drawn: (n) => cameraName(d.cam.id, d.kindNow(), n).text,
       submit: async (choice) => {
@@ -918,7 +1096,11 @@ export class Add {
         this.dialog = null;
         if (!this.alive) return;
         this.refresh();
-        if (trigger?.isConnected) trigger.focus();
+        // What opened it (WebKit gives a tapped link no focus to go back to).
+        const by = send ? this.footBox : this.root;
+        by.querySelector<HTMLElement>(
+          "[data-go='ajouter.send'], [data-go='ajouter.rename']",
+        )?.focus();
       },
     });
   }
@@ -986,15 +1168,41 @@ export class Add {
     }
     this.busy = false;
     this.drop();
+    if (this.alive) this.handOver(queue);
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
     if (this.alive) await ctx.go({ cam: d.cam.id }, { replace: true });
     return null;
+  }
+
+  /** The camera as she has drawn it stays on the map while its sheet opens and its send leaves, until
+   * the map has it (aftersend.ts): not a hole of the time the network takes. What does not leave,
+   * the device's queue draws (modifier/waiting.ts). */
+  private handOver(queue: Queue): void {
+    const { standing } = this;
+    const { id } = this.draft.cam;
+    const stays = () => {
+      if (queue.taken(id).size) return false;
+      const add = queue.waiting(id).find((i) => i.body.kind === "add");
+      return !add || add.tries > 0 || queue.needsLogin || queue.limited;
+    };
+    if (!standing || stays()) return;
+    this.standing = null;
+    const off = queue.onItems(() => {
+      if (stays()) letGo(id);
+    });
+    keepDrawn(id, () => {
+      off();
+      standing.remove();
+    });
   }
 
   stop(): void {
     this.alive = false;
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("online", this.onOnline);
+    window.removeEventListener("resize", this.onSize);
+    this.unseen?.();
+    this.grown.disconnect();
     this.dialog?.close();
     this.inView?.();
     this.mode?.close();
