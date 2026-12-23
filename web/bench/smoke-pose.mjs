@@ -80,7 +80,11 @@ const visibleHint = (page) =>
       .join(" "),
   );
 
-async function visit(path, mode, { lateFrame = 0, motion = false, size, waiting = 0 } = {}) {
+async function visit(
+  path,
+  mode,
+  { lateFrame = 0, motion = false, size, waiting = 0, before } = {},
+) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     ...(size && { viewport: size }),
@@ -117,6 +121,7 @@ async function visit(path, mode, { lateFrame = 0, motion = false, size, waiting 
         performance.now() > ms ? real(cb) : setTimeout(() => real(cb), ms - performance.now());
     }, lateFrame);
   const page = await context.newPage();
+  await before?.(page);
   const errors = [];
   pageErrors(page, (e) => errors.push(e));
   await page.route("**/api/**", (r) => {
@@ -664,18 +669,25 @@ try {
       ["1366 × 657, a laptop's", "92050", { size: { width: 1366, height: 657 } }, 0.62],
       ["1280 × 720, its legend grown while it flies", DEP, { size: low, motion: true }],
     ]) {
+      const link = `?${code === DEP ? "dep" : "insee"}=${code}&mode=clair`;
+      // Opened on the map for the one that flies: a page opened by its link goes straight there.
       const { context, page } = await visit(
-        `?${code === DEP ? "dep" : "insee"}=${code}&mode=clair`,
+        options.motion ? "?mode=clair#10/48.8/2.6" : link,
         "clair",
         options,
       );
-      await page.waitForSelector(hook("area.name"));
       if (options.motion) {
+        await still(page);
+        await page.evaluate((to) => {
+          history.pushState({}, "", `${to}${location.hash}`);
+          dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+        }, link);
         await page.waitForFunction(() => window.__map.isMoving());
         await page.evaluate(() => {
           document.querySelector("[data-go='shell.legend-body']").style.paddingBottom = "44px";
         });
       }
+      await page.waitForSelector(hook("area.name"));
       await still(page);
       const p = await page.evaluate(place, bounds[code][2]);
       check(
@@ -954,6 +966,40 @@ try {
       "on that way the names' blank squares ask for no tile, then for theirs at rest",
       asked.squares.moving === 0 && asked.squares.rest > 0,
       JSON.stringify(asked.squares),
+    );
+    await context.close();
+  }
+  {
+    // A page opened on an area by its link goes straight there, behind « Chargement »: it flew from
+    // Paris unseen, 3 to 5 s, reading the tiles of all it crossed (2026-12-23). The basemap late,
+    // so that the first load is not over when the area's frame is known.
+    const before = async (page) => {
+      await page.route("**/basemap.pmtiles", async (r) => {
+        await new Promise((ok) => setTimeout(ok, 400));
+        await r.continue().catch(() => {});
+      });
+      await page.addInitScript(() => {
+        window.__zooms = [];
+        const wait = () => {
+          if (!window.__map) return requestAnimationFrame(wait);
+          window.__map.on("zoom", () => window.__zooms.push(window.__map.getZoom()));
+          window.__map.on("moveend", (e) => {
+            if (e.framing) window.__framed = window.__map.getZoom();
+          });
+        };
+        wait();
+      });
+    };
+    const { context, page } = await visit(`?dep=${DEP}&mode=clair`, "clair", {
+      motion: true,
+      before,
+    });
+    await page.waitForFunction(() => window.__framed !== undefined, null, { timeout: 15000 });
+    const way = await page.evaluate(() => ({ zooms: window.__zooms.length, at: window.__framed }));
+    check(
+      "a link to a département: the map straight at its place, no flight behind « Chargement »",
+      way.zooms <= 1 && way.at > 8 && way.at < 12.5,
+      JSON.stringify(way),
     );
     await context.close();
   }

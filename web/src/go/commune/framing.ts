@@ -84,6 +84,10 @@ export function framing(
     // Under reduced motion MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       map.easeTo(to, { framing: true });
+    // A page opened on the area by its link: the map, behind « Chargement » still, goes straight
+    // there. It flew from Paris unseen, 3.7 s, reading the tiles of all it crossed (2026-12-23).
+    else if ("loading" in document.documentElement.dataset)
+      map.easeTo({ ...to, duration: 0 }, { framing: true });
     else map.flyTo(to, { framing: true });
   };
   const wheel = (e: WheelEvent) => {
