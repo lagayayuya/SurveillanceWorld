@@ -1222,6 +1222,90 @@ try {
     );
     await context.close();
   }
+  // The build's figures against the cameras counted now: a commune whose only cameras were added
+  // since (the places file without any), then one whose cameras were all taken off. The panel says
+  // one thing: the live count, its owners, its gauge; no rank nor share of the build's.
+  for (const since of ["added", "gone"]) {
+    const n = since === "added" ? 5 : 0;
+    const { context, page, errors } = await visit(`?insee=${INSEE}`, "clair", async (p) => {
+      await p.route("**/api/area/cameras*", (r) => {
+        const body = cameras(new URL(r.request().url()).searchParams);
+        return r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...body,
+            total: n,
+            matched: n,
+            counts: n ? { dome: n } : {},
+            units: { [INSEE]: n },
+            rows: body.rows.slice(0, n),
+            owners: { public: n && 1, private_outdoor: 0, private_indoor: 0, unknown: n && 4 },
+            surveyed: { n: 3 * n, of: 6 * n },
+            operators: n ? [["Ville du Banc", 1]] : [],
+          }),
+        });
+      });
+      if (since === "added")
+        await p.route("**/data/jeu/places/92.json*", async (r) => {
+          const file = await (await r.fetch()).json();
+          const own = file.communes[INSEE];
+          Object.assign(own, { cameras: 0, lines: 0, surveyed: 0, per_1000: 0 });
+          own.epci = { kind: "metropole", ...own.epci, rank: 6, of: 36 };
+          return r.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(file),
+          });
+        });
+    });
+    await page.waitForFunction(
+      (n) => document.querySelector("[data-go='area.count']")?.textContent.trim() === String(n),
+      n,
+      { timeout: 30000 },
+    );
+    await page.waitForTimeout(2500);
+    const d = await page.evaluate(() => {
+      const panel = document.querySelector("[data-go='shell.panel']");
+      const said = (s) =>
+        [...panel.querySelectorAll(s)].map((e) => e.textContent.replace(/\s+/g, " ").trim());
+      return {
+        figures: said(".g3 b"),
+        who: said("[data-go='commune.who'] .lg3 b"),
+        gauge: panel.querySelectorAll("path.on").length,
+        out: [...panel.querySelectorAll(".g3 > div")].some(
+          (e) =>
+            e.scrollWidth > e.clientWidth + 1 ||
+            e.getBoundingClientRect().right > panel.getBoundingClientRect().right,
+        ),
+        text: panel.innerText.replace(/\s+/g, " "),
+        legend: document.querySelector("[data-go='area.legend-note']")?.textContent ?? "",
+        named: said("[data-go='commune.operators'] li"),
+        links: [...panel.querySelectorAll(".who a")].map((e) => e.textContent),
+      };
+    });
+    const figures = d.figures.join(" | ").toLowerCase();
+    check(
+      since === "added"
+        ? "a commune of cameras all added since the build: their owners and gauge, « à calculer », « non classée », no rank"
+        : "a commune whose cameras were all taken off: zeros, « non classée », « aucune caméra relevée »",
+      figures.includes(since === "added" ? "à calculer" : "0 %") &&
+        figures.includes("non classée") &&
+        !d.out &&
+        !/\/ ?36/.test(figures) &&
+        (since === "added"
+          ? d.who.slice(0, 4).join() === "1,0,0,4" &&
+            d.gauge === 5 &&
+            d.named.join() === "Ville du Banc1" &&
+            !d.links.includes("Ville du Banc")
+          : d.who.slice(0, 4).join() === "0,0,0,0" &&
+            d.gauge === 0 &&
+            /aucune caméra relevée/.test(d.legend)),
+      JSON.stringify({ ...d, text: d.text.slice(0, 260) }),
+    );
+    check("live figures: no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
   // « introuvable »: a code absent from the places file (the file read) is the shared screen in
   // the panel, and overseas, which has no file, says that the map does not cover it; the places
   // file not read (offline) is not: the panel stays, « réessayer » in it.

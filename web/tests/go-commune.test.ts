@@ -25,6 +25,7 @@ import {
   readOps,
   shortDay,
   shortMonth,
+  standing,
   streetShare,
   unitsOf,
 } from "../src/go/commune/model.ts";
@@ -173,6 +174,41 @@ test("the map's class and its words", () => {
     classLabels(BREAKS).map((c) => c.label),
     ["< 5 %", "5–15", "15–30", "30–50", "50 %+", "0"],
   );
+});
+
+test("the build's figures against the cameras counted now: held, none left, all added since", () => {
+  assert.equal(standing(14, 12), "built");
+  assert.equal(standing(5, 0), "new"); // a village's first camera
+  assert.equal(standing(0, 1), "none"); // its only one taken off
+  assert.equal(standing(0, 0), "none");
+  // The API silent: the build's own word.
+  assert.equal(standing(null, 12), "built");
+  assert.equal(standing(undefined, 0), "none");
+  // Its files not read yet: nothing against them.
+  assert.equal(standing(3, null), "built");
+  const village = { nm: "Village", n: 0, hi: 0, n_pub: 0, hi_pub: 0 };
+  const one = { nm: "Village", n: 1, hi: 22, n_pub: 0, hi_pub: 0 };
+  assert.equal(areaNote(village, BREAKS, t, false, 5)?.range, "pas encore calculé");
+  assert.equal(areaNote(village, BREAKS, t, false, null)?.range, "aucune caméra relevée");
+  assert.equal(areaNote(one, BREAKS, t, false, 0)?.range, "aucune caméra relevée");
+  assert.equal(areaNote(one, BREAKS, t, false, 3)?.range, "entre 15 et 30 %");
+  // « publiques »: the public ones against the public ones.
+  assert.equal(areaNote(one, BREAKS, t, true, 2)?.range, "pas encore calculé");
+  assert.equal(areaNote(one, BREAKS, t, true, 0)?.range, "aucune caméra publique relevée");
+});
+
+test("the owners as the API counts them now, whatever the tile says", () => {
+  const now = { public: 1, private_outdoor: 0, private_indoor: 0, unknown: 4 };
+  assert.deepEqual(
+    owners({ n_pub: 0, n_unk: 0 }, now).map((x) => [x.key, x.n]),
+    [
+      ["public", 1],
+      ["outdoor", 0],
+      ["indoor", 0],
+      ["unknown", 4],
+    ],
+  );
+  assert.equal(owners({ n_pub: 7 }, null)[0].n, 7);
 });
 
 test("the four owner classes in the boards' order", () => {

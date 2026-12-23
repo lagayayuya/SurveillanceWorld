@@ -487,7 +487,9 @@ a time of day, nor an author who does not sign.
 
 - `GET /api/area/cameras?insee=|dep=&kind=&sort=recent|rare|empty&page=`: `area`
   {insee, dep, units}, `total` and `counts` by kind (the whole area), `units` {code: its
-  cameras} (a city's arrondissements, a département's communes), `kind`, `sort`,
+  cameras} (a city's arrondissements, a département's communes), `owners` {public,
+  private_outdoor, private_indoor, unknown}, `surveyed` {n, of} and `operators` [[name, n]] (five
+  at most, a person's name masked as on the sheet) of those same cameras, `kind`, `sort`,
   `matched` (the rows `kind` keeps), `page` (0-based), `per_page` 8, `rows` {camera, name,
   kind, surveyed {n, of}, street, position [lon, lat], day (the day of the latest published
   change, by a non-test account; null when none), rarity {step, multiplier_pct} | null,

@@ -221,7 +221,8 @@ def test_an_area_s_cameras_their_shape_and_counts(client):
     n = len(client.by["98001"])
     assert body["units"] == {"98001": n}
     assert set(body) == {"area", "total", "counts", "units", "kind", "sort", "matched", "page",
-                         "per_page", "rows", "todo"}  # fmt: skip
+                         "per_page", "rows", "todo", "owners", "surveyed",
+                         "operators"}  # fmt: skip
     assert body["area"] == {"insee": "98001", "dep": None, "units": ["98001"]}
     assert body["total"] == body["matched"] == n and sum(body["counts"].values()) == n
     assert list(body["counts"]) == [k for k in KINDS if k in body["counts"]]
@@ -263,6 +264,55 @@ def test_a_city_folds_its_arrondissements_a_departement_its_communes(client):
     assert dep["area"] == {"insee": None, "dep": "98", "units": ["98001", "98002"]}
     assert dep["total"] == len(client.by["98001"])
     assert cams(client, insee="98002")["total"] == 0  # a commune without camera
+
+
+def films(client, **area):
+    """The owners, the gauge and the operators of an area, as its cameras' own sheets say them."""
+    body = cams(client, **area)
+    pages = range((body["matched"] + 7) // 8)
+    ids = [r["camera"] for p in pages for r in cams(client, **area, page=p)["rows"]]
+    owners, named = dict.fromkeys(body["owners"], 0), {}
+    lines = 0
+    for s in (sheet(client, i) for i in ids):
+        owner = s["lines"]["owner"]
+        owners[owner["value"] or "unknown"] += 1
+        if owner["name"]:
+            named[owner["name"]] = named.get(owner["name"], 0) + 1
+        lines += s["surveyed"]["n"]
+    assert body["owners"] == owners and sum(owners.values()) == body["total"] == len(ids)
+    assert body["surveyed"] == {"n": lines, "of": 6 * len(ids)}
+    assert {n: named[n] for n, _ in body["operators"]} == dict(map(tuple, body["operators"]))
+    assert len(body["operators"]) == min(5, len(named))
+    return body
+
+
+def test_who_films_and_the_gauge_are_of_the_cameras_counted(client, build_id, pg_dsn):
+    """A village's first camera, then none again; the only cameras of a commune taken off: the
+    owners, the lines surveyed and the operators are those of the cameras the count has."""
+    nothing = {"public": 0, "private_outdoor": 0, "private_indoor": 0, "unknown": 0}
+    assert films(client, insee="98002")["owners"] == nothing
+    uid, cam = add(client, build_id, client.by["98001"][5], pg_dsn)
+    sql(pg_dsn, "UPDATE contributions SET payload = jsonb_set(payload, '{game}',"
+                " coalesce(payload->'game', '{}') || '{\"commune\": \"98002\"}') WHERE uuid = %s",
+        (uid,))  # fmt: skip
+    first = films(client, insee="98002")
+    assert first["owners"] == {**nothing, "unknown": 1} and first["surveyed"]["n"] >= 1
+    send(client, cam, build_id, "operator", answer="public")
+    one = films(client, insee="98002")
+    assert one["owners"] == {**nothing, "public": 1}
+    assert one["surveyed"]["n"] == first["surveyed"]["n"] + 1
+    dep = films(client, dep="98")
+    assert dep["total"] == len(client.by["98001"]) + 1
+    r = client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
+    assert r.status_code == 200, r.text
+    last = films(client, insee="98002")
+    assert (last["owners"], last["surveyed"]) == (nothing, {"n": 0, "of": 0})
+    ana = sessions.account_id("ana", pg_dsn)
+    for gone in client.by["99102"]:
+        legacy(pg_dsn, gone, ana, answer="not_found", status="published", published=True)
+    assert films(client, insee="99102")["owners"] == nothing
+    # A city is its arrondissements together.
+    assert films(client, insee="99100")["owners"] == films(client, insee="99101")["owners"]
 
 
 def test_one_count_per_area_wherever_it_is_read(client, build_id, pg_dsn):

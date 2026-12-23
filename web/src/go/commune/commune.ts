@@ -43,13 +43,11 @@ import {
 import {
   ARC,
   type AreaTile,
-  areaClass,
   areaNote,
   areaRows,
   BLASON_OUTER,
   BLASON_SHIELD,
   classLabels,
-  classRange,
   dec1,
   gaugeOn,
   type HistoryEntry,
@@ -59,12 +57,15 @@ import {
   lit,
   liveRows,
   marks,
+  type OwnerCounts,
   owners,
   ratio,
   readOps,
   STEPS,
+  type Standing,
   shortDay,
   shortMonth,
+  standing,
   streetShare,
 } from "./model.ts";
 
@@ -87,6 +88,11 @@ export type AreaCameras = {
   counts: Record<string, number>;
   /** Its units' own counts: a city's arrondissements, a département's communes. */
   units?: Record<string, number>;
+  /** Who films, the lines surveyed and the operators named, of the cameras counted (absent from
+   * an older API: the build's are shown). */
+  owners?: OwnerCounts;
+  surveyed?: { n: number; of: number };
+  operators?: [string, number][];
   kind: string | null;
   sort: string;
   matched: number;
@@ -190,6 +196,26 @@ class AreaView extends View<Props, State> {
     return f.communes[this.props.code] ?? null;
   }
 
+  /** The build's count of its cameras; null before its files are read. */
+  private builtCount(): number | null {
+    const { tile } = this.state;
+    return this.own()?.cameras ?? (tile ? Number(tile.n ?? 0) : null);
+  }
+
+  /** Whether the build's figures (rank, streets, class) are those of the cameras counted now. */
+  standing(): Standing {
+    return standing(this.state.cams?.total, this.builtCount());
+  }
+
+  /** The cameras of an area counted now, or its public ones (what the map's colours are of): this
+   * one's, or one of its units'; null when this panel has not read it. */
+  countOf(area: string | null, publicOnly = false): number | null {
+    const { cams } = this.state;
+    if (!cams || area === null) return null;
+    if (area === this.props.code) return publicOnly ? (cams.owners?.public ?? null) : cams.total;
+    return publicOnly ? null : (cams.units?.[area] ?? null);
+  }
+
   name(): string {
     const own = this.own();
     const known = own?.name ?? this.state.tile?.nm;
@@ -225,8 +251,13 @@ class AreaView extends View<Props, State> {
     const count = s.cams ? s.cams.total : (own?.cameras ?? null);
     const noFile = () => blank(s.places === undefined);
     const noCount = () => blank(s.places === undefined || s.cams === undefined);
-    const on = gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
-    const share = streetShare(s.tile);
+    const live = s.cams?.surveyed;
+    const on = live ? gaugeOn(live.n, live.of) : gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
+    const is = this.standing();
+    // Its only cameras came since the build: the streets they film wait for the next one. None
+    // left: no street is filmed, whatever the build counted.
+    const later = is === "new";
+    const share = is === "none" && s.cams ? 0 : streetShare(s.tile);
     const hrefOf = (change: Record<string, string | null>) => ctx.href(change);
     const openCamera =
       (id: string, at: Position | undefined) => (e: { preventDefault(): void }) => {
@@ -236,10 +267,10 @@ class AreaView extends View<Props, State> {
       };
     const figure = (v: string, words: string, sup = "", rest = "") => ({ v, sup, rest, words });
     // No camera, no rank: every commune without one shared the place after the last that has
-    // (« 0 caméra », « 1er / 15 » where no commune has any).
-    const none = count === 0;
+    // (« 0 caméra », « 1er / 15 » where no commune has any), and keeps it in the build's figures
+    // when its first cameras are added.
     const rank = (r: number | null | undefined, of: number | null | undefined) =>
-      none
+      is !== "built"
         ? figure(t("go.commune.unranked"), "")
         : r && of
           ? figure(
@@ -260,7 +291,11 @@ class AreaView extends View<Props, State> {
       fig3 = figure(n === null ? noFile() : int(n), t(`go.departement.${unitWord}`));
     } else {
       fig2 = figure(
-        share === null ? blank(!s.tile && !s.tileLate) : t("go.commune.share_value", { n: share }),
+        later
+          ? t("go.commune.share_later")
+          : share === null
+            ? blank(!s.tile && !s.tileLate)
+            : t("go.commune.share_value", { n: share }),
         t("go.commune.share"),
       );
       // An arrondissement ranks among its city's, a commune in its intercommunality.
@@ -327,6 +362,7 @@ class AreaView extends View<Props, State> {
       tabCounted: dep ? s.places !== null : knows,
       name: this.name(),
       fig1: per1000,
+      figCls: later && !dep ? "wd" : "",
       fig2,
       fig3,
       onMain: s.tab === "main",
@@ -358,10 +394,14 @@ class AreaView extends View<Props, State> {
     const cams = s.cams;
     const noCams = () => blank(cams === undefined);
     const todoRows = cams?.todo.rows ?? [];
-    const parts = owners(s.tile);
+    const parts = owners(s.tile, cams?.owners);
+    const counted = !!(cams?.owners || s.tile);
     const total = parts.reduce((a, p) => a + p.n, 0);
     const shown = parts.filter((p) => p.n > 0);
-    const ops = readOps(s.tile ?? {});
+    // The build's five operators, their towns written out; of cameras all added since, the names
+    // they were given (the filters know the build's cameras alone: no link).
+    const is = this.standing();
+    const ops = is === "new" ? (cams?.operators ?? []) : is === "none" ? [] : readOps(s.tile ?? {});
     const kinds = kindTiles(cams?.counts ?? {}, cams?.total ?? 0, s.kind);
     const rows = cams ? [...cams.rows, ...s.extra] : [];
     const matched = cams?.matched ?? 0;
@@ -386,7 +426,7 @@ class AreaView extends View<Props, State> {
         })),
       },
       who: {
-        label: s.tile
+        label: counted
           ? t("go.commune.who_label", {
               list: shown.map((p) => t(`go.commune.who_aria.${p.key}`, { n: int(p.n) })).join(", "),
             })
@@ -402,14 +442,14 @@ class AreaView extends View<Props, State> {
         parts: parts.map((p) => ({
           sq: `sq ${p.cls}`,
           words: t(`go.commune.owner.${p.key}`),
-          n: s.tile ? int(p.n) : blank(!s.tileLate),
+          n: counted ? int(p.n) : blank(!s.tileLate),
         })),
       },
       ops: {
         some: ops.length > 0,
         none: ops.length === 0,
         // The tiles keep the five main operators: the filters' operator search finds the others.
-        more: ops.length >= 5,
+        more: is === "built" && ops.length >= 5,
         moreHref: hrefOf({ filtres: "" }),
         pickMore: (e: { preventDefault(): void }) => {
           e.preventDefault();
@@ -417,12 +457,16 @@ class AreaView extends View<Props, State> {
         },
         rows: ops.map(([name, n]) => ({
           name,
+          plain: is === "new" ? name : null,
           n: int(n),
-          href: hrefOf({ filtres: "", op: name }),
-          pick: (e: { preventDefault(): void }) => {
-            e.preventDefault();
-            this.pickOperator(name);
-          },
+          href: is === "new" ? null : hrefOf({ filtres: "", op: name }),
+          pick:
+            is === "new"
+              ? null
+              : (e: { preventDefault(): void }) => {
+                  e.preventDefault();
+                  this.pickOperator(name);
+                },
         })),
       },
       kinds: kinds.map((k) => ({
@@ -660,6 +704,7 @@ class AreaView extends View<Props, State> {
       // « les n autres » pressed meanwhile: its lines stay after those read again.
       const since = this.state.extra.slice(extra.length);
       this.setState(again ? { cams, extra: [...rest.flatMap((r) => r.rows), ...since] } : { cams });
+      this.legend(); // its class, or that it has none yet
     } catch {
       if (seq === this.seq && !(again && had)) this.setState({ cams: null });
     }
@@ -751,8 +796,9 @@ class LegendView extends View<LegendProps, { n: number }> {
     const history = v.state.tab === "history";
     const breaks = ctx.meta.area_classes ?? [];
     const tile = v.state.tile;
-    const k = tile ? areaClass(tile, breaks) : -1;
-    const over = v.streets ? null : areaNote(hovered(), breaks, t);
+    const note = (a: AreaTile | null) =>
+      areaNote(a, breaks, t, false, v.countOf(a ? String(a.c) : null));
+    const over = v.streets ? null : note(hovered());
     return {
       history,
       areas: !history,
@@ -765,7 +811,7 @@ class LegendView extends View<LegendProps, { n: number }> {
       over,
       depHint: v.props.dep && !v.streets,
       name: v.name(),
-      range: k >= 0 ? classRange(k, breaks, t) : blank(!v.state.tileLate),
+      range: note(tile)?.range ?? blank(!v.state.tileLate),
       t: {
         added: t("go.commune.legend.added"),
         changed: t("go.commune.legend.changed"),
@@ -786,6 +832,7 @@ function legendFor(view: AreaView): void {
   const area = {
     tile: view.props.dep ? null : view.state.tile,
     arrondissements: view.rows().arrondissements,
+    countOf: (a: string, publicOnly: boolean) => view.countOf(a, publicOnly),
   };
   if (!history && legendUnderFilters(ctx.map, () => ctx.legend(""), area)) {
     legends.get(view)?.m.unmount();

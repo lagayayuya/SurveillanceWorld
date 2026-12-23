@@ -139,6 +139,20 @@ export function areaClass(p: AreaTile, breaks: readonly number[], publicOnly = f
   return Math.min(breaks.length + 1, 1 + breaks.filter((b) => y >= b).length);
 }
 
+/** What the build's figures (the share of streets, its class, the rank) still say of an area
+ * counted now: `built`, they hold; `none`, the area has no camera left or never had one; `new`,
+ * its only cameras came since the build, which could count nothing of them. `now`: the live
+ * count, null unknown (the build's figures stand alone); `then`: the build's. */
+export type Standing = "built" | "none" | "new";
+export function standing(
+  now: number | null | undefined,
+  then: number | null | undefined,
+): Standing {
+  if (now === null || now === undefined) return then === 0 ? "none" : "built";
+  if (now === 0) return "none";
+  return then === 0 ? "new" : "built";
+}
+
 /** « entre 15 et 30 % », « moins de 5 % », « 50 % et plus », « aucune caméra relevée ». */
 export function classRange(k: number, breaks: readonly number[], t: T): string {
   if (k <= 0) return t("go.commune.legend.none");
@@ -166,8 +180,21 @@ export function classLabels(breaks: readonly number[], t: T): { cls: string; lab
 // --- « qui filme ? » -----------------------------------------------------------------------
 
 export type OwnerPart = { cls: string; key: string; n: number };
-/** The four owner classes in the boards' order and colours. */
-export function owners(p: AreaTile | null): OwnerPart[] {
+/** How many cameras of each owner class the API counts now (GET /api/area/cameras). */
+export type OwnerCounts = Record<
+  "public" | "private_outdoor" | "private_indoor" | "unknown",
+  number
+>;
+/** The four owner classes in the boards' order and colours: as counted now, else (an API
+ * without it, none reached) the tile's. */
+export function owners(p: AreaTile | null, now?: OwnerCounts | null): OwnerPart[] {
+  if (now)
+    return [
+      { cls: "c-p", key: "public", n: now.public },
+      { cls: "c-e", key: "outdoor", n: now.private_outdoor },
+      { cls: "c-i", key: "indoor", n: now.private_indoor },
+      { cls: "c-u", key: "unknown", n: now.unknown },
+    ];
   return [
     { cls: "c-p", key: "public", n: p ? num(p, "n_pub") : 0 },
     { cls: "c-e", key: "outdoor", n: p ? num(p, "n_pro") : 0 },
@@ -366,19 +393,24 @@ export function areaRows<C extends { parent?: string | null }>(file: {
 }
 
 /** « Bron · entre 15 et 30 % » : an area's name and the class of its colour (the legend's line);
- * null without an area. `publicOnly`: the colours are the public cameras' alone. */
+ * null without an area. `publicOnly`: the colours are the public cameras' alone. `now`: the
+ * count, of those cameras, read since (null: unknown): it wins over a class of the build's. */
 export function areaNote(
   tile: AreaTile | null,
   breaks: readonly number[],
   t: T,
   publicOnly = false,
+  now: number | null = null,
 ): { name: string; range: string } | null {
   if (!tile) return null;
-  const k = areaClass(tile, breaks, publicOnly);
-  return {
-    name: shortPlace(String(tile.nm ?? "")),
-    range: k === 0 && publicOnly ? t("go.commune.legend.none_public") : classRange(k, breaks, t),
-  };
+  const is = standing(now, num(tile, areaFields(publicOnly).count));
+  const range =
+    is === "new"
+      ? t("go.commune.legend.later")
+      : is === "none"
+        ? t(publicOnly ? "go.commune.legend.none_public" : "go.commune.legend.none")
+        : classRange(areaClass(tile, breaks, publicOnly), breaks, t);
+  return { name: shortPlace(String(tile.nm ?? "")), range };
 }
 
 /** The rows with the counts the API reads now (`units`, its answer's), a city's its arrondissements'

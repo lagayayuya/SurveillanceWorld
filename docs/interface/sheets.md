@@ -140,7 +140,7 @@ the legend grows (a filter's is written late), until somebody moves the map; a p
 straight there behind « Chargement », without the flight) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
-- The head: the gauge (ten arcs, the share of the area's lines surveyed in the places file),
+- The head: the gauge (ten arcs, the share of the area's lines surveyed, the API's as the count),
   the coat of arms (`data.ts blason`, an empty shield without one), « N caméras répertoriées »
   (the API's live count once in, the build's before; its communes' in a département's list, and the
   search's, the same one, `model.ts liveRows`: one number per territory), the name, three figures. A commune:
@@ -152,7 +152,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
   complete, with their points), « qui filme ? » (the four owner classes as a bar and their
-  counts; « les exploitants » folded, each name opening the filters on it), « les caméras »
+  counts, of the cameras the API counts now; « les exploitants » folded, the build's five, each
+  name opening the filters on it), « les caméras »
   (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by
   « plus récentes », « plus rares », « moins relevées », eight a page). GET /api/area/cameras.
 - A département's « communes » tab: its communes by cameras or per 1 000 inhabitants, eight
@@ -165,8 +166,14 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 - The legend while a panel is open: the map's « rues filmées » classes, the area's class in
   words; a département's adds « un clic sur une commune ouvre son panneau ».
 - The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›
-  commune › an arrondissement by its number; Paris once. A commune without a camera has no rank
-  (« non classée »). The outline waits for the map's layers when the panel is there first.
+  commune › an arrondissement by its number; Paris once. The outline waits for the map's layers
+  when the panel is there first.
+- What the build computed (the rank, the share of streets, its class) against the cameras counted
+  now (`model.ts standing`), for a commune, an arrondissement or a département. No camera left, or
+  none ever: « 0 % », « non classée », « aucune caméra relevée ». Its only cameras added since the
+  build: « à calculer » for the share, « non classée », « pas encore calculé » in the legend, the
+  operators they were given without the filters' link, until the next build. Otherwise the
+  build's figures stand, a build behind.
 - What is not there is said by why: « … » and « chargement… » while the answer is on its way;
   « inconnu » for a figure nobody has; an answer that did not come, once, « Pas de réponse : le
   réseau manque, ou le site est occupé. » with « réessayer » (`area.failed`), asked again by itself
@@ -189,7 +196,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | History entries by day | the day for the site's changes, the month for an OpenStreetMap import | the import keeps the month only (/api/area/history) |
 | Seven shape tiles | « toutes » and the seven drawn shapes, « sonnette » only when the area has one | real data: doorbells exist; an empty tile would be a dead button |
 | Département legend « caméras relevées pour 1 000 habitants » with its own classes | the map's « rues filmées » classes, its hint kept | the map colours areas by streets filmed (tiles' `hi`); per-1 000 classes are in no tile |
-| One count for the header, the tab and the figures | the header, the tab, the lists and « pour 1 000 hab. » the API's live count; the ranks the build's places file | the ranks are computed at the build; they may lag one build behind |
+| One count for the header, the tab and the figures | the header, the gauge, the tab, the lists, « qui filme ? » and « pour 1 000 hab. » the API's live count; the ranks, the share of streets and the operators the build's | they are computed at the build and may lag one behind: never said when the build had no camera there (« non classée », « à calculer ») |
+| Figures at 26 px | « à calculer » and « non classée » side by side at 18 px | two figures in words are wider than a phone |
 | « non lu » for any missing figure (the rules, 7) | « … », « inconnu », or one sentence and « réessayer » | read by whom, and is it coming? The same two words said a wait, a failure and a figure that does not exist |
 | G-Departement draws the département alone on the page's ground | the same ground, whole, over its neighbours' colours; their borders and the names stay, and each still opens on a click | the ground alone would hide where it is, and they lead to their own panels |
 | Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
