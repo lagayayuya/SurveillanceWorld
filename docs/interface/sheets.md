@@ -33,7 +33,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
   `tables.json` before it answers), the tabs fiche / historique. On a phone the half-open sheet
   puts the gauge, smaller, beside the name; pulled up, the board's centred head. Lowered, the
-  sheet's top says the camera's name.
+  sheet's top says the camera's name. The phone turned, the open camera, on the screen before, is
+  brought back between the bar and the sheet (`modifier/inview.ts`).
 - **Renamed (G-Noms c).** When the latest name was given by someone else: the old name struck,
   « renommée par … », « , qui l'a vérifiée sur place » when on site. « aller la voir → » (the
   other screens' link to a camera) is not in this sheet.

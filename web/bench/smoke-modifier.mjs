@@ -178,7 +178,10 @@ function movedTo(posts, camera) {
 }
 
 let browser;
-async function visit(url, { camera = answer(), fieldIn = 0, api = {}, wide = false } = {}) {
+async function visit(
+  url,
+  { camera = answer(), fieldIn = 0, api = {}, wide = false, table = null } = {},
+) {
   const context = await browser.newContext({
     ...(device === "phone" && !wide ? PHONE : WIDE),
     locale: "fr-FR",
@@ -252,6 +255,12 @@ async function visit(url, { camera = answer(), fieldIn = 0, api = {}, wide = fal
     }
     return json(401, { error: "no_session" });
   });
+  // The filters' table of cameras, once `table` is done.
+  if (table)
+    await page.route("**/tiles/cameras.json*", async (r) => {
+      await table;
+      await r.continue();
+    });
   await page.goto(url);
   await page.waitForSelector("[data-go='shell.bar']");
   await page.waitForFunction(
@@ -1300,6 +1309,61 @@ try {
       Math.hypot(put.at[0] - aimed[0], put.at[1] - aimed[1]) < 2e-6 &&
         (box.x + box.width <= buttons.x || box.y >= buttons.y + buttons.height),
       JSON.stringify([aimed, put, box, buttons]),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // The map is painted otherwise while a line is answered on it: here the filter's table, which
+    // marks the streets it keeps, comes meanwhile. At the end the map is painted as when its page
+    // is loaded, not as when the line was opened.
+    let come = () => {};
+    const table = new Promise((done) => {
+      come = done;
+    });
+    const { context, page, errors } = await visit(`${APP}?qui=pub&cam=${CAM}${AT}`, { table });
+    await fieldDrawn(page);
+    const painted = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const zones = [1, 2, 3].flatMap((lv) => [
+          [`field-${lv}`, "fill-pattern"],
+          [`field-${lv}-line`, "line-color"],
+          [`focus-zone-${lv}`, "fill-opacity"],
+        ]);
+        const read = [
+          ...zones,
+          ["streets", "line-opacity"],
+          ["portions", "line-color"],
+          ["portions", "line-opacity"],
+          ["focus-streets", "line-opacity"],
+          ["cameras", "icon-opacity"],
+          ["camera-selected", "icon-opacity"],
+          ["focus-labels", "icon-opacity"],
+        ].map(([id, prop]) => [`${id} ${prop}`, m.getPaintProperty(id, prop) ?? null]);
+        read.push(["cameras icon-image", m.getLayoutProperty("cameras", "icon-image")]);
+        return Object.fromEntries(read.map(([k, v]) => [k, JSON.stringify(v)]));
+      });
+    const early = await painted();
+    await tap(page, pencil("position"));
+    await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+    await settle(page, 900);
+    const answered = page.waitForResponse("**/tiles/cameras.json*", { timeout: 10000 });
+    come();
+    await answered;
+    await settle(page, 1200);
+    await tap(page, hook("modifier.map-back"));
+    await settle(page, 1500);
+    const end = await painted();
+    await page.reload();
+    await fieldDrawn(page);
+    await settle(page, 2500);
+    const anew = await painted();
+    const off = Object.keys(anew).filter((k) => anew[k] !== end[k]);
+    check(
+      "a line answered on the map closed: the map painted as its page loaded again",
+      off.length === 0 && Object.keys(anew).some((k) => anew[k] !== early[k]),
+      off.join(", "),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();

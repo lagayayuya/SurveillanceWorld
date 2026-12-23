@@ -57,7 +57,8 @@ about the camera it creates naming it by its id.
   (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the line to
   the draft at rest (`takeField`): it never goes out; once sent, its streets stay until the map has
   its own. The old sticker and the reaches in words are
-  off (`participate/slide.ts`). A new camera has no field before something is known of it, then,
+  off (`participate/slide.ts`); at the end the filters paint the map again as it is by then, never as it
+  was before. A new camera has no field before something is known of it, then,
   its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
   (`move_max_m`) or out of the region. Once a line is answered, the draft stands on the map until it

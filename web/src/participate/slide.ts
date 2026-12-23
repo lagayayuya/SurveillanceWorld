@@ -5,9 +5,9 @@
 // at hand is no longer drawn where it was (its sticker, its reaches in words): the draft's is.
 import type { AllPaintProperties, ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
+import { filtersOf } from "../filters";
 import { BUILDINGS_3D, is3d, PITCH_3D } from "../go/map3d.ts";
 import { fieldPaint, focusedPortionColour, NO_CAMERA, opacities, stickerImage } from "../layers";
-import { colourMap, onTheme, palette } from "../theme.ts";
 
 type PaintName = keyof AllPaintProperties;
 type Saved = [string, PaintName, AllPaintProperties[PaintName]][];
@@ -52,13 +52,6 @@ const put = (map: MlMap, saved: Saved) => {
  * go/livelayers.ts). */
 const CAMERA_LAYERS = ["cameras", "camera-selected", "camera-gone"];
 
-/** `v` with its colours changed as `pairs` says (a paint expression kept over a change of mode). */
-export function recolour<T>(v: T, pairs: Map<string, string>): T {
-  if (typeof v === "string") return (pairs.get(v) ?? v) as T;
-  if (Array.isArray(v)) return v.map((x) => recolour(x, pairs)) as T;
-  return v;
-}
-
 let held: { count: number; undo: () => void } | null = null;
 
 /** While adding or modifying (DECISIONS 2026-10-09, « « Je ne sais pas » comes first… »): the
@@ -67,9 +60,11 @@ let held: { count: number; undo: () => void } | null = null;
  * drawing, so `camera` (its feature id) is not drawn where the tiles have it; the
  * proposals hidden (a pending ghost or field would read as the one at hand). Kept on every idle:
  * the filters may set the map's own paint meanwhile (setting an equal value is a no-op,
- * MapLibre's Style.setPaintProperty). The colours are the mode's at that moment, and what is put
- * back is in the mode of the closing. Held once however many ask (a line opened on the map over
- * the draft already drawn): the last to let go puts the map back. */
+ * MapLibre's Style.setPaintProperty). At the end the filters paint the map again as they would now,
+ * not as it was: a sheet may have dimmed the others around its camera meanwhile (one just added),
+ * a filter's table have come, the mode have changed; what had been read at the start, put back
+ * over it, stayed until a reload. Held once however many ask (a line opened on the map over the
+ * draft already drawn): the last to let go puts the map back. */
 export function dimAround(map: MlMap, camera: number | null = null): () => void {
   held ??= { count: 0, undo: dim(map, camera) };
   const mine = held;
@@ -94,16 +89,12 @@ function dim(map: MlMap, camera: number | null): () => void {
         ["portions", "line-color", focusedPortionColour(null, false)],
       ] as Saved
     ).filter(([id]) => map.getLayer(id));
-  let saved: Saved = dims().map(([id, prop]) => [id, prop, map.getPaintProperty(id, prop)]);
-  const cameras = map.getLayer("cameras") !== undefined;
-  const image = cameras ? map.getLayoutProperty("cameras", "icon-image") : undefined;
   const dimImage: ExpressionSpecification = stickerImage(NO_CAMERA);
   const mine = CAMERA_LAYERS.filter((id) => camera !== null && map.getLayer(id));
   const own = mine.map((id) => [id, "icon-opacity", map.getPaintProperty(id, "icon-opacity")]);
   const apply = () => {
     put(map, dims());
-    if (cameras && map.getLayer("cameras"))
-      map.setLayoutProperty("cameras", "icon-image", dimImage);
+    if (map.getLayer("cameras")) map.setLayoutProperty("cameras", "icon-image", dimImage);
     put(
       map,
       mine.map((id) => [id, "icon-opacity", ["case", ["==", ["id"], camera], 0, 1]]) as Saved,
@@ -112,24 +103,11 @@ function dim(map: MlMap, camera: number | null): () => void {
   apply();
   const hidden = zero(map, (l) => PROPOSALS.includes(l.source) || REACHES.test(l.id));
   map.on("idle", apply);
-  // The mode changed meanwhile: what is put back is said in the new one's colours.
-  let colours = palette();
-  let on = true;
-  onTheme(
-    () => {
-      const pairs = colourMap(colours, palette());
-      colours = palette();
-      saved = saved.map(([id, prop, v]) => [id, prop, recolour(v, pairs)]);
-    },
-    () => on,
-  );
   return () => {
-    on = false;
     map.off("idle", apply);
-    put(map, saved);
     put(map, own as Saved);
-    if (cameras && map.getLayer("cameras")) map.setLayoutProperty("cameras", "icon-image", image);
     put(map, hidden);
+    filtersOf(map)?.apply();
   };
 }
 
