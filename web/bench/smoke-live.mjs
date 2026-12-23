@@ -232,6 +232,17 @@ async function authorMoves(device) {
   for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowDown");
   await page.waitForSelector(`${go("modifier.map-ok")}:not([aria-disabled='true'])`);
   await press(go("modifier.map-ok"));
+  // At each frame from the send on: the streets of the place it leaves, lit or not.
+  await page.evaluate(() => {
+    const m = window.__map;
+    window.__relit = { frames: 0, lit: 0 };
+    m.on("render", () => {
+      if (window.__relit.done) return;
+      window.__relit.frames++;
+      const on = (m.getPaintProperty("focus-streets", "line-opacity") ?? 1) !== 0;
+      if (on && m.queryRenderedFeatures({ layers: ["focus-streets"] }).length) window.__relit.lit++;
+    });
+  });
   await press(go("modifier.send"));
   await page.waitForSelector(go("fiche.pending-undo"), { timeout: 15000 });
   await page
@@ -245,6 +256,12 @@ async function authorMoves(device) {
     `${name}: moved and sent, the streets in its new field light`,
     sent.live > 0 && sent.streets > 0 && sent.opacity === 1 && sent.old === 0,
     JSON.stringify(sent),
+  );
+  const relit = await page.evaluate(() => Object.assign(window.__relit, { done: true }));
+  done(
+    `${name}: from the draft to the map, those of its old place are lit at no frame`,
+    relit.frames > 5 && relit.lit === 0,
+    `${relit.lit} of ${relit.frames} frames`,
   );
   await page.screenshot({ path: join(OUT, `author-${device}-sent.png`) });
   await press(go("fiche.pending-undo"));

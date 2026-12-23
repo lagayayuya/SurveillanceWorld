@@ -25,7 +25,7 @@ import { metresBetween } from "../../participate/onsite.ts";
 import { palette } from "../../theme.ts";
 import { FilmedStreets, piecesOf } from "../filmedstreets.ts";
 import { numericId } from "../live.ts";
-import { cameraBands } from "../livelayers.ts";
+import { cameraBands, cameraPlace, isLive } from "../livelayers.ts";
 import type { Draft } from "./draft.ts";
 
 /** A field asked this long ago is said slow (the answer is still drawn when it comes). */
@@ -38,6 +38,8 @@ const LEVELS = [1, 2, 3] as const;
 /** The map's own drawing of the open camera (layers.ts FOCUS_ZONE, focusStreets). */
 const ZONE = LEVELS.flatMap((lv) => [`focus-zone-${lv}`, `focus-zone-${lv}-line`]);
 const OWN_STREETS = ["focus-streets", "focus-streets-live"];
+/** Its streets after a send, waited for at most this long (`handOver`). */
+const HAND_OVER_MS = 1500;
 /** The possible field goes under the first of these the style has. */
 const UNDER = ["buildings", "streets", "portions"];
 const POSSIBLE_OPACITY = 0.1;
@@ -88,6 +90,8 @@ export type FieldOf = {
 };
 
 let taken: { field: DraftField; camera: string; holders: number } | null = null;
+/** Ends what the last field let go of still draws (`handOver`). */
+let leaving: (() => void) | null = null;
 
 /** The field of the draft's camera, one for whoever draws it: let go by the last one, it goes once
  * nobody has taken it over (« valider » of a line hands it to the draft at rest: asked again, it
@@ -98,6 +102,7 @@ export function takeField(map: MlMap, of: FieldOf): { field: DraftField; release
     taken.field.remove();
     taken = null;
   }
+  if (!taken) leaving?.();
   taken ??= { field: new DraftField(map, of), camera, holders: 0 };
   const mine = taken;
   mine.holders += 1;
@@ -167,11 +172,44 @@ export class DraftField {
     this.inflight?.abort();
     clearTimeout(this.timer);
     this.settle();
-    this.streets.remove();
     for (const id of this.twins()) if (this.map.getLayer(id)) this.map.removeLayer(id);
     for (const id of [FIELD, POSSIBLE]) if (this.map.getSource(id)) this.map.removeSource(id);
     this.last.clear();
-    for (const [id, prop, v] of this.restore) this.put(id, prop, v);
+    const streets = this.restore.filter(([id]) => OWN_STREETS.includes(id));
+    for (const [id, prop, v] of this.restore) if (!OWN_STREETS.includes(id)) this.put(id, prop, v);
+    const end = () => {
+      this.streets.remove();
+      for (const [id, prop, v] of streets) this.put(id, prop, v);
+    };
+    if (this.sent()) this.handOver(end);
+    else end();
+  }
+
+  /** The map draws the camera where this field stands: what the draft said was sent. */
+  private sent(): boolean {
+    const { adding, cam } = this.of.draft();
+    const id = adding ? null : numericId(cam.id);
+    if (id === null || !this.ground || !isLive(id)) return false;
+    const at = cameraPlace(this.map, id);
+    return !at || metresBetween(at, this.ground) < 1;
+  }
+
+  /** The map has the field at once, its streets a moment later (filters.ts refreshFocus: the tiles
+   * are read again): until then these stay, or those of the place it has left lit up again. */
+  private handOver(end: () => void): void {
+    const { map } = this;
+    const stop = () => {
+      leaving = null;
+      map.off("idle", look);
+      clearTimeout(late);
+      end();
+    };
+    const look = () => {
+      if (map.getSource(OWN_STREETS[1]) && map.querySourceFeatures(OWN_STREETS[1]).length) stop();
+    };
+    const late = window.setTimeout(stop, HAND_OVER_MS);
+    map.on("idle", look);
+    leaving = stop;
   }
 
   /** Nothing is drawn: no answer yet, or no field in it. */
