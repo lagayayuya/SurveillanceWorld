@@ -540,10 +540,10 @@ try {
     (await page.textContent(selector, { timeout: 4000 }).catch(() => ""))
       .replace(/\s+/g, " ")
       .trim();
-  const named = (page) =>
+  const named = (page, name = "Méduse Essai") =>
     page.waitForFunction(
-      () => document.querySelector("[data-go='fiche.name']")?.textContent === "Méduse Essai",
-      null,
+      (name) => document.querySelector("[data-go='fiche.name']")?.textContent === name,
+      name,
       { timeout: 15000 },
     );
   /** Seen between the sheet's top and its foot, without a scroll. */
@@ -839,6 +839,7 @@ try {
       ? [
           [844, 390],
           [740, 360],
+          [360, 640],
           [320, 640],
         ]
       : [
@@ -851,11 +852,15 @@ try {
     long.lines.owner.name = "Cité administrative des Essais";
     long.history[0].day = "2026-12-22";
     long.osm = false;
+    // Hers to rename, « peu courante »: the head at its widest.
+    long.name = "Sentinelle Bienveillante";
+    long.rights = { rename: { allowed: true, missing: 0 } };
+    long.rarity = { step: "uncommon", multiplier_pct: 125 };
     const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
       size: { width, height },
       camera: long,
     });
-    await named(page);
+    await named(page, long.name);
     await page.waitForSelector(hook("fiche.still-no"), { timeout: 10000 });
     await settle(page, 1500);
     const seen = await page.evaluate((sel) => {
@@ -885,9 +890,26 @@ try {
         count: box("[data-go='fiche'] .gnum").bottom,
         foot: box(".go-foot").top,
         title: document.querySelector(".go-foot b").getClientRects().length,
+        head: ["fiche.name", "fiche.rename", "fiche.rarity"].map((go) => {
+          const e = document.querySelector(`[data-go='${go}']`);
+          return (
+            e &&
+            Math.round(
+              Math.max(
+                box(`[data-go='${go}']`).right,
+                e.lastElementChild?.getBoundingClientRect().right ?? 0,
+              ),
+            )
+          );
+        }),
       };
-    }, "[data-go='fiche.figures'] b, [data-go='fiche.lines'] :is(.k, .v), .go-foot b");
+    }, "[data-go='fiche.name'], [data-go='fiche.figures'] b, [data-go='fiche.lines'] :is(.k, .v), .go-foot b");
     check(`${width} x ${height}: no word is cut`, seen.cut.length === 0, seen.cut.join(" "));
+    check(
+      `${width} x ${height}: the name, its pencil and the rarity inside the sheet`,
+      seen.head.every((right) => right && right <= width - 6),
+      seen.head.join(" "),
+    );
     if (width === 1440)
       check("a computer: the day of the last change on one line", seen.day === 1, `${seen.day}`);
     if (height < 500)

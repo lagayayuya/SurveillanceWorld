@@ -844,6 +844,32 @@
   }
 }
 
+/* Narrower than most phones, half open: the longest names, with the pencil that changes them, and
+   « peu courante » with its « x1,25 », on the row beside a smaller gauge. */
+@media (max-width: 374px) {
+  body[data-sheet="half"] .go .go-fiche {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+  body[data-sheet="half"] .go .go-fiche .gtop svg.seg6 {
+    width: 96px;
+    height: 47px;
+  }
+  body[data-sheet="half"] .go .go-fiche .gtop .gs {
+    top: 11px;
+    transform: translateX(-50%) scale(0.33);
+  }
+  body[data-sheet="half"] .go .go-fiche > .gname {
+    /* 16 px at the right as the rest, 8 on the narrowest. */
+    margin: 0 clamp(0px, 100vw - 312px, 16px) 0 8px;
+    gap: 4px;
+    font-size: 20px;
+  }
+  body[data-sheet="half"] .go .go-fiche > .grr {
+    margin: 4px clamp(0px, 100vw - 312px, 16px) 0 8px;
+    gap: 8px;
+  }
+}
+
 /* A short phone, or Safari's bars shown: half the screen still holds the address. */
 @media (max-width: 600px) and (max-height: 720px) {
   body[data-sheet="half"] .go .go-fiche .gtab {

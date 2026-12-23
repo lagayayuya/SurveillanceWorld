@@ -191,7 +191,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Fiche-rare: the plate reader's tilt « non relevée +35 » | « offerte », no points | the question rules: a plate reader's tilt is never asked (rules/game.yaml `offered`) |
 | History: « Surveillance Go · nom tiré au sort : … » | not drawn | the API's history has no draw entry (a drawn name has no contribution) |
 | History: « 5 m, supposée » after an arrow | « supposée » before the arrow only | an answer is a survey: only what it replaced can have been a guess |
-| Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name; pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
+| Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name (smaller still, and the name at 20 px, under 375 px wide: the longest names with their pencil, « peu courante » and its « x1,25 »); pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
 | Fixed row: three equal columns | the day and the origin as wide as they are, the address what is left, 15 px when long or in a narrow panel | real streets' names took three to seven lines, a word cut in two; the day stays on the board's one line |
 | Phone lying down: no board | the foot and the gauge smaller, no foot while a line is answered on the map; the camera taken up smaller | 180 to 195 px of sheet, some 90 of map |
 | « publique » | « publique · Ville de … » when the operator is named | data: a name given has to be seen |
