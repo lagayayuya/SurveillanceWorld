@@ -1113,10 +1113,13 @@ dialog.sv-dlg .lab {
     font-size: 16px !important;
   }
 }
-/* At 320 px a detail's figures keep « aujourd’hui » on one line. */
+/* At 320 px a detail's words (« aujourd’hui », « Rochechouart ») are not cut. */
 @media (max-width: 359px) {
   .go .sv .sdt dl div {
     padding-left: 8px;
     padding-right: 8px;
+  }
+  .go .sv .sdt dd[style*="20px"] {
+    font-size: 16px !important;
   }
 }

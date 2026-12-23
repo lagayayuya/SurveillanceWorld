@@ -176,7 +176,7 @@ test("every gesture of the journal says what it will do before it does it", () =
   assert.equal(
     W.askWords("restore", { ...e, restore: X({ on: { removal: 1 }, same: { removal: 1 } }, 2) }),
     "2 changements, dont 2 suppressions. Une caméra sera retirée de la carte." +
-      " Un changement ne changera rien sur la carte. Cela peut se défaire ici.",
+      " Un changement ne se verra pas sur la carte. Cela peut se défaire ici.",
   );
   // nothing of the map: a limit, an alert
   assert.match(W.askWords("reverse", { n: 1, seqs: [1], effect: X({}) }, "limit"), /limite/);
