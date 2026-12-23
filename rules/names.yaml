@@ -209,6 +209,17 @@ first_names:
     aimé, modeste, parfait, fidèle, placide, félicité, never in it). No adjective and no
     creature is in it: no drawn name raises the alert.
 
+operator_persons:
+  id: rule:names@1:operator_persons
+  # Folded, as a name's first word; « m » alone is not one (« M TAG », a network).
+  civilities: [m., mm., mr, mr., mme, mme., mlle, mlle., monsieur, madame, mademoiselle]
+  rationale: >-
+    OpenStreetMap's `operator` sometimes holds a private person's name (3 cameras of 76,987
+    on 2026-12-23), and the site names no natural person: such a name is not served beside
+    its camera, whose class stays (« privé »). Narrow on purpose, for most names with a
+    first name in them are a school's, a shop's or a brand's (« Lycée Jean Moulin »,
+    « Bijouterie Jean »): a civility first, or two words or more, all of `first_names`.
+
 reserved_pseudonyms:
   id: rule:names@1:reserved_pseudonyms
   # Compared by their letters alone: lower case, without accents, signs nor digits.

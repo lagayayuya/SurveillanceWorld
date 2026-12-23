@@ -86,7 +86,7 @@ def build_lines(row: tuple) -> dict:
         "shape": line(kind, EMPTY if kind == "unknown"
                       else ASSUMED if kind_cert == "default" else SURVEYED),
         "owner": line(op_class, EMPTY if op_class in (None, "unknown") else SURVEYED,
-                      name=op_name),
+                      name=None if op_name and names.person_operator(op_name) else op_name),
         "height": line(height_m, ASSUMED if height_cert == "default" else SURVEYED),
         "direction": line(list(dirs or []), EMPTY if not dirs
                           else ASSUMED if dir_cert == "default" else SURVEYED),

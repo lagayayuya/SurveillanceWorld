@@ -115,6 +115,19 @@ export function maybePerson(text: string, rules: GameRules = RULES): boolean {
     .some((w) => w !== "" && first.has(w));
 }
 
+/** An operator that reads as a private person (rules/names.yaml operator_persons): a civility
+ * first, or two words or more, all first names. The site never shows it. */
+export function personOperator(name: string, rules: GameRules = RULES): boolean {
+  const words = fold(normalised(name, rules))
+    .split(" ")
+    .filter((w) => w !== "");
+  const first = new Set(rules.names.first_names.map(fold));
+  return (
+    words.length > 1 &&
+    (rules.names.civilities.includes(words[0]) || words.every((w) => first.has(w)))
+  );
+}
+
 /** A hand-written name (« 3 à 16 signes : ni lien, ni numéro, ni nom de personne »): the
  * first failing check of link, number, characters (a sign outside the letters and the
  * others), too_short, too_long, characters (no letter at all). */

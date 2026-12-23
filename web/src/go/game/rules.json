@@ -449,6 +449,19 @@
       "pierre-yves",
       "paul-henri",
       "louis-marie"
+    ],
+    "civilities": [
+      "m.",
+      "mm.",
+      "mr",
+      "mr.",
+      "mme",
+      "mme.",
+      "mlle",
+      "mlle.",
+      "monsieur",
+      "madame",
+      "mademoiselle"
     ]
   }
 }

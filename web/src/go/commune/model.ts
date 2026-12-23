@@ -10,6 +10,7 @@
 
 import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { per1000 } from "../../placedata.ts";
+import { personOperator } from "../game/names.ts";
 import { int } from "../numbers.ts";
 
 /** The catalogue (i18n.ts t), given by the caller: this module reads no file (node's tests). */
@@ -105,12 +106,14 @@ export function foldTiles(pieces: AreaTile[], code: string, name: string): AreaT
   return out;
 }
 
-/** The tile's main operators, [name, count] largest first. */
+/** The tile's main operators, [name, count] largest first, without a private person's name. */
 export function readOps(p: AreaTile): [string, number][] {
   if (!p.ops) return [];
   try {
     const v = JSON.parse(String(p.ops));
-    return Array.isArray(v) ? v.filter((x) => Array.isArray(x) && x.length === 2) : [];
+    return Array.isArray(v)
+      ? v.filter((x) => Array.isArray(x) && x.length === 2 && !personOperator(String(x[0])))
+      : [];
   } catch {
     return [];
   }

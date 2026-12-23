@@ -54,7 +54,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **Six lines**, in `rules/game.yaml infos` order: an icon (green when surveyed or offered),
   the label, the value (« supposée » after an assumed value, « non relevée » when empty,
   « offerte » when the shape never asks it, « sans rue proche » for a position with no named
-  street around, « publique · name » once the operator is known; a height somebody answered as the
+  street around, « publique · name » once the operator is known (never a private person's, `rules/names.yaml` `operator_persons`: here and in « les exploitants »); a height somebody answered as the
   class they chose, « 6 m et + », never a measure nobody took), the points the reader would earn now (the API's
   `points`; none on a line she already answered, an offered one, nor one she may not answer), a
   pencil where the line opens. A move her tier does not allow: « déplacer : encore n points »;

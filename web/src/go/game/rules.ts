@@ -39,6 +39,7 @@ export type GameRules = {
     others: string[];
     whitespace: Range[];
     first_names: string[];
+    civilities: string[];
   };
 };
 

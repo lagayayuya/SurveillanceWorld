@@ -115,6 +115,17 @@ def maybe_person(text: str) -> bool:
     return any(w in first for w in fold(normalised(text)).split(" ") if w)
 
 
+def person_operator(name: str) -> bool:
+    """An operator that reads as a private person (rules/names.yaml operator_persons): a
+    civility first, or two words or more, all first names. The site never shows it."""
+    n = rules.names()
+    words = [w for w in fold(normalised(name)).split(" ") if w]
+    first = {fold(f) for f in n["first_names"]["values"]}
+    return len(words) > 1 and (
+        words[0] in n["operator_persons"]["civilities"] or all(w in first for w in words)
+    )
+
+
 def check_name(text: str) -> NameCheck:
     """A hand-written name (« 3 à 16 signes : ni lien, ni numéro, ni nom de personne »):
     the first failing check of link, number, characters (a sign outside the letters and

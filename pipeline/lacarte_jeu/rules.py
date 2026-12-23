@@ -187,6 +187,7 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
             "others": list(n["validation"]["others"]),
             "whitespace": [list(x) for x in n["validation"]["whitespace"]],
             "first_names": list(n["first_names"]["values"]),
+            "civilities": list(n["operator_persons"]["civilities"]),
         },
     }
 

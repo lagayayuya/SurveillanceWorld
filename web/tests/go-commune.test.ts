@@ -139,6 +139,13 @@ test("a city's arrondissements fold into one area: counts summed, shares weighte
     ["Op A", 5],
     ["Op B", 1],
   ]);
+  // A private person's name is never among them (rules/names.yaml operator_persons).
+  const ops = JSON.stringify([
+    ["M. Untel", 4],
+    ["Bijouterie Jean", 2],
+    ["Alice Camille", 1],
+  ]);
+  assert.deepEqual(readOps({ ...a, ops }), [["Bijouterie Jean", 2]]);
   // One piece that is the area itself is the tile as it is.
   assert.equal(foldTiles([a], "99101", "Ville 1er"), a);
   assert.equal(foldTiles([], "99100", "Ville"), null);

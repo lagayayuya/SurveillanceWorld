@@ -8,6 +8,7 @@ import re
 import pytest
 
 from lacarte import camerafilters, regions
+from lacarte.api import state
 from lacarte_jeu import badges, names, points, rarity, rules, tiers
 
 ID = re.compile(r"rule:(game|names)@1:[a-z_.]+")
@@ -37,7 +38,7 @@ def test_every_entry_has_an_id_and_a_rationale(name):
     # Every top-level value but the version is, or holds, entries.
     for key in doc:
         assert key == "version" or any(p.startswith(f".{key}") for p, _ in found), key
-    expected = {"game.yaml": 25, "names.yaml": 6}[name]
+    expected = {"game.yaml": 25, "names.yaml": 7}[name]
     assert len(found) == expected
 
 
@@ -187,6 +188,37 @@ def test_the_boards_names_are_checked_as_the_board_says():
     assert alert.ok and alert.maybe_person
     assert names.check_name("jean dupont").maybe_person
     assert not names.maybe_person("Michel-Ange")  # a compound is matched whole
+
+
+@pytest.mark.parametrize(
+    ("operator", "person"),
+    [
+        ("M. Untel", True),
+        ("Mme de Quelque-Part", True),
+        ("monsieur Untel", True),
+        ("Alice Camille", True),
+        ("Jean-Paul Alice Louise", True),
+        # Public figures' schools, shops, brands, networks: named as they are.
+        ("Lycée Jean Moulin", False),
+        ("Bijouterie Jean", False),
+        ("Hugo Marque", False),
+        ("M TAG", False),
+        ("Marie", False),
+        ("Ville de Courbevoie", False),
+        ("", False),
+    ],
+)
+def test_an_operator_that_reads_as_a_private_person(operator, person):
+    assert names.person_operator(operator) is person
+
+
+def test_a_private_persons_name_is_not_served_as_an_operator():
+    row = (None, "node", 0, 0, "dome", "identified", "private_outdoor", "M. Untel", 3.0,
+           "default", [], None, None, "2026-01")  # fmt: skip
+    owner = state.build_lines(row)["owner"]
+    assert (owner["value"], owner["name"]) == ("private_outdoor", None)
+    shop = state.build_lines((*row[:7], "Bijouterie Jean", *row[8:]))["owner"]
+    assert shop["name"] == "Bijouterie Jean"
 
 
 @pytest.mark.parametrize("name", [
