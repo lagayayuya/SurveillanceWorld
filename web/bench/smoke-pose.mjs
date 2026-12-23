@@ -73,7 +73,7 @@ const AREA = {
   todo: { total: 3, rows: KINDS.map((k, i) => ({ ...row(k, i), task: "complete", points: 100 })) },
 };
 
-async function visit(path, mode, { lateFrame = 0, motion = false, size } = {}) {
+async function visit(path, mode, { lateFrame = 0, motion = false, size, waiting = 0 } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     ...(size && { viewport: size }),
@@ -81,6 +81,22 @@ async function visit(path, mode, { lateFrame = 0, motion = false, size } = {}) {
     colorScheme: mode === "sombre" ? "dark" : "light",
     reducedMotion: motion ? "no-preference" : "reduce",
   });
+  // What waits on the device (participate/queue.ts): stored before the page reads it.
+  if (waiting)
+    await context.addInitScript((n) => {
+      const req = indexedDB.open("participation", 1);
+      req.onupgradeneeded = () => {
+        const store = req.result.createObjectStore("outbox", { keyPath: "uuid" });
+        for (let i = 0; i < n; i++)
+          store.put({
+            uuid: `5eed${String(i).padStart(4, "0")}-0000-4000-8000-000000000000`,
+            n: i,
+            tries: 0,
+            body: { kind: "verify", camera: "n998633844", answer: "present" },
+          });
+      };
+      req.onsuccess = () => req.result.close();
+    }, waiting);
   await context.addInitScript(() => {
     try {
       localStorage.setItem("lacarte.welcome", "1");
@@ -98,6 +114,9 @@ async function visit(path, mode, { lateFrame = 0, motion = false, size } = {}) {
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.route("**/api/**", (r) => {
     const p = new URL(r.request().url()).pathname;
+    // Offline for a send: it stays on the device.
+    if (waiting && p === "/api/contributions") return r.abort();
+    if (waiting && p === "/api/config") return r.fulfill({ json: { contributions: true } });
     const [status, body] = p === "/api/area/cameras" ? [200, AREA] : [401, { error: "no_session" }];
     return r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   });
@@ -253,6 +272,50 @@ try {
     );
     await far.context.close();
   }
+
+  // --- the narrowest phones, a send waiting: its counter beside the « légende » button --------
+  if (device === "phone")
+    for (const [width, waiting] of [
+      [320, 1],
+      [320, 12],
+      [360, 12],
+      [390, 1],
+    ]) {
+      const { context, page } = await visit("#17.6/48.8977/2.2377", "clair", {
+        size: { width, height: 568 },
+        waiting,
+      });
+      await page.waitForFunction(() => document.getElementById("queue-count")?.hidden === false);
+      await page.waitForFunction(
+        (h) => document.querySelector(h)?.dataset.fold === "closed",
+        hook("shell.legend"),
+      );
+      const seen = await page.evaluate(() => {
+        const buttons = [
+          ...document.querySelectorAll(".madd > button:not([hidden])"),
+          document.querySelector("[data-go='shell.legend-fold']"),
+        ];
+        return buttons.map((b) => {
+          const r = b.getBoundingClientRect();
+          const y = r.top + r.height / 2;
+          const taps = [r.left + 3, r.left + r.width / 2, r.right - 3].filter(
+            (x) => !b.contains(document.elementFromPoint(x, y)),
+          );
+          return {
+            text: b.innerText.trim(),
+            at: [r.left, r.top, r.right, r.bottom].map(Math.round),
+            covered: taps.length,
+          };
+        });
+      });
+      check(
+        `${width} px, ${waiting} waiting to be sent: no button of the map over another`,
+        seen.some((b) => /attente/i.test(b.text)) &&
+          seen.every((b) => !b.covered && b.at[0] >= 0 && b.at[2] <= width),
+        JSON.stringify(seen),
+      );
+      await context.close();
+    }
 
   // --- the map's foot: the credit, the legend -------------------------------------------------
   const foot = () => {

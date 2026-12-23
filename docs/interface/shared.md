@@ -94,7 +94,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   lists « chercher », « filtres », « mon compte », « le projet », « thème » and « pages
   légales »), the map's controls `.mctl` (+, −, 3D through `go/map3d.ts`; the phone's « 3D »
   alone), `.madd` (« me localiser », « + ajouter »; one width, but under 360 px, where the first
-  would go under the folded legend), the attribution `.attr` (the build's day,
+  would go under the folded legend; under 375 px, while sends wait, the « légende » button stands
+  above their counter, not over it), the attribution `.attr` (the build's day,
   IGN, Protomaps, OpenStreetMap ODbL, « pages légales → »; one line, what does not fit behind
   its « i »), the legend's frame `.feed.legb`
   (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »

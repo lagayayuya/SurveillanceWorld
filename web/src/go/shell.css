@@ -683,6 +683,15 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
       align-self: flex-start;
     }
   }
+  /* « 1 en attente d'envoi » under the bare map: no room beside it for the « légende » button, which
+     took its last 32 px at 320 and its taps. Across from « me localiser », over it. */
+  @media (max-width: 374px) {
+    body:not([data-sheet])
+      #go.go-shell.go:not([data-panel]):has(.madd > #queue-count:not([hidden]))
+      .legb[data-fold="closed"] {
+      bottom: calc(var(--attr-h, 0px) + 64px);
+    }
+  }
   /* Over a half sheet it unfolds below the map, over the sheet: in the strip left to the map it hid
      half of it to four fifths, the open area or camera with it. */
   body[data-sheet="half"] .go-shell.go .legb[data-fold="open"] {
