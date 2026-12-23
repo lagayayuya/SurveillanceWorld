@@ -132,20 +132,43 @@ export function showSent(
   root.append(el("span", "rg r1"), el("span", "rg r2"), corners, sticker, box);
   overMap(map, root);
   const place = () => placeOnMap(map, root, s.at);
-  const side = () => {
+  /** The part of the map left free, in its container's pixels. */
+  const free = () => {
     const pad = ctx.freePadding();
     const c = map.getContainer();
     const near = (edge: number) => (isPhone() ? Math.min(edge, EDGE) : edge);
-    const room = {
+    return {
       left: near(pad.left),
       top: pad.top,
       right: c.clientWidth - near(pad.right),
       bottom: c.clientHeight - pad.bottom,
     };
+  };
+  let seen = true;
+  const side = () => {
+    const room = free();
+    const p = map.project(s.at);
+    seen = p.x > room.left && p.x < room.right && p.y > room.top && p.y < room.bottom;
     const size: [number, number] = [box.offsetWidth, box.offsetHeight];
-    const at = boxAt(map.project(s.at), size, room, floating(map), isPhone());
+    const at = boxAt(p, size, room, floating(map), isPhone());
     box.style.left = `${at.left}px`;
     box.style.top = `${at.top}px`;
+  };
+  const again = () => {
+    place();
+    side();
+  };
+  // A turned phone keeps the camera it was showing, brought back into what is left of the map; a map
+  // resized while it still glides says « resize » alone.
+  const turned = () => {
+    const room = free();
+    const p = map.project(s.at);
+    const out = p.x < room.left || p.x > room.right || p.y < room.top || p.y > room.bottom;
+    if (seen && out)
+      map.panBy([p.x - (room.left + room.right) / 2, p.y - (room.top + room.bottom) / 2], {
+        duration: 0,
+      });
+    again();
   };
   place();
   side();
@@ -157,7 +180,8 @@ export function showSent(
     requestAnimationFrame(settle);
   };
   map.on("move", place);
-  map.on("moveend", side);
+  map.on("moveend", again);
+  map.on("resize", turned);
 
   // The bar: the points the send adds, by the account's button (the shell's).
   let pill: HTMLElement | null = null;
@@ -173,7 +197,8 @@ export function showSent(
   }
   const done = () => {
     map.off("move", place);
-    map.off("moveend", side);
+    map.off("moveend", again);
+    map.off("resize", turned);
     root.remove();
     pill?.remove();
     window.clearTimeout(timer);

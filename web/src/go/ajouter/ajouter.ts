@@ -157,6 +157,7 @@ class NearLayer {
     overMap(map, this.over);
     overMap(map, this.front);
     map.on("move", this.place);
+    map.on("resize", this.place);
     this.place();
   }
 
@@ -176,6 +177,7 @@ class NearLayer {
 
   remove(): void {
     this.map.off("move", this.place);
+    this.map.off("resize", this.place);
     this.over.remove();
     this.front.remove();
   }

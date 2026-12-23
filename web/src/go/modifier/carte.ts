@@ -217,7 +217,11 @@ export class MapMode {
     }
     map.setPadding(this.padding());
     map.on("move", this.onMove);
-    this.undo.push(() => map.off("move", this.onMove));
+    map.on("resize", this.onMove);
+    this.undo.push(() => {
+      map.off("move", this.onMove);
+      map.off("resize", this.onMove);
+    });
     this.block = mount(slot, BlockView, { mode: this as MapMode }, template);
     if (line === "direction") this.enterAim();
     else this.enterPlace();

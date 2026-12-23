@@ -606,6 +606,39 @@ try {
     );
     if (device === "phone") {
       check("a phone: the map whole while the points are played", seen?.sheet === "peek");
+      // Turned while the map still glides: MapLibre then says « resize » alone, no « move ».
+      const glide = (on) =>
+        page.evaluate((v) => {
+          window.__map._camera._moving = v;
+        }, on);
+      const size = page.viewportSize();
+      await settle(page, 2000);
+      await glide(true);
+      await page.setViewportSize({ width: size.height, height: size.width });
+      await settle(page, 600);
+      const off = await page.evaluate(
+        (at) => {
+          const p = window.__map.project(at);
+          const o = window.__map.getContainer().getBoundingClientRect();
+          const r = document.querySelector("[data-go='fiche.sent']")?.getBoundingClientRect();
+          const bar = document.querySelector("[data-go='shell.bar']").getBoundingClientRect();
+          return (
+            r && {
+              px: Math.hypot(r.left - o.left - p.x, r.top - o.top - p.y),
+              seen: r.top > bar.bottom && r.top < innerHeight && r.left > 0 && r.left < innerWidth,
+            }
+          );
+        },
+        [add.lon, add.lat],
+      );
+      await glide(false);
+      await page.setViewportSize(size);
+      await settle(page, 600);
+      check(
+        "turned meanwhile: the points stay on their camera, and it is seen",
+        !!off && off.px < 2 && off.seen,
+        JSON.stringify(off),
+      );
       await page
         .waitForSelector(hook("fiche.sent"), { state: "detached", timeout: 15000 })
         .catch(() => {});

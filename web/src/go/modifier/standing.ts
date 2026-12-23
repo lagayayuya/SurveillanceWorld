@@ -61,6 +61,7 @@ export class Standing {
     this.release = taken.release;
     overMap(map, this.over);
     map.on("move", this.place);
+    map.on("resize", this.place);
     this.show(draft, up, unsent);
   }
 
@@ -124,6 +125,7 @@ export class Standing {
   remove(): void {
     clearTimeout(this.timer);
     this.map.off("move", this.place);
+    this.map.off("resize", this.place);
     this.release();
     this.over.remove();
     this.undim();

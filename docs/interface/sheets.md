@@ -84,6 +84,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   Once, 7 s, removed after 9 s; nothing moves under reduced motion. The box
   stands beside the camera (under it on a phone), or on the first of its other sides where it is
   seen whole; where a button of the map is in the way on each, it slides past it (`sentbox.ts`).
+  A phone turned meanwhile keeps the camera in view, its points on it.
   What was sent stays drawn until the map has read it again, however long it waits on the device
   (participation.md), and the open camera's reaches and framing go from where it is now.
 - **Legend box.** « ce qu'elle peut voir » (the shell's Standard / Prudent): identifie,

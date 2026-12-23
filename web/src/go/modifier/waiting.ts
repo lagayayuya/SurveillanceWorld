@@ -136,8 +136,11 @@ export function keepWaiting(
   told = draw;
   queue.onItems(draw);
   map.on("idle", draw);
-  map.on("move", () => {
+  const place = () => {
     for (const { mark } of drawn.values()) mark.place();
-  });
+  };
+  map.on("move", place);
+  // A turned phone: a map resized while it still glides says « resize » alone.
+  map.on("resize", place);
   draw();
 }
