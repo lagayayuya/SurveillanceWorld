@@ -685,8 +685,8 @@ class FicheView extends View<Props, State> {
     // An add still on the device: its lines are all on their way, the map has none.
     const adding = s.answer ? null : this.addWaits();
     const n = facts && !adding ? (s.answer?.surveyed.n ?? surveyedOf(facts)) : 0;
-    const rar =
-      adding && !s.props ? unknownRarity(t("go.ajouter.rarity_later")) : rarityLook(this.step(), t);
+    // Its rarity the API's alone: the page's tables do not count the cameras added since.
+    const rar = adding ? unknownRarity(t("go.ajouter.rarity_later")) : rarityLook(this.step(), t);
     const waits = this.waitingLines();
     const pendingN = facts
       ? Math.min(

@@ -861,6 +861,46 @@ try {
     // Each piece once: one the page left behind sent again is the same for the server.
     const sent = () =>
       new Set(posts.filter((p) => p.path === "/api/contributions").map((p) => p.body.uuid)).size;
+    // The living layer, which has the camera once the API has `n` pieces.
+    const living = (n) =>
+      page.route("**/api/live?**", async (r) => {
+        const at = posts.filter((p) => p.body?.kind === "add").at(-1)?.body;
+        const id = new URL(page.url()).searchParams.get("cam");
+        const ring = (m) =>
+          [-1, -1, 1, -1, 1, 1, -1, 1, -1, -1]
+            .map((s, i) => (i % 2 ? at.lat + (s * m) / 111320 : at.lon + (s * m) / 73000))
+            .reduce((l, v, i) => (i % 2 ? l.at(-1).push(v) : l.push([v]), l), []);
+        const bands = [0, 1].flatMap((b) =>
+          [55, 11, 6].map((m, i) => ({
+            type: "Feature",
+            geometry: { type: "Polygon", coordinates: [ring(m)] },
+            properties: { lv: i + 1, b, r: m },
+          })),
+        );
+        const camera = {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [at?.lon, at?.lat] },
+          properties: {
+            c: id,
+            k: "dome",
+            added: true,
+            moved: false,
+            reshaped: true,
+            removed: false,
+            name: "Méduse Essai",
+            o: "unk",
+            bands: { type: "FeatureCollection", features: bands },
+          },
+        };
+        await r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            type: "FeatureCollection",
+            features: id && sent() >= n ? [camera] : [],
+          }),
+        });
+      });
     for (const slow of ["the first", "the next"]) {
       await page.keyboard.press("Escape");
       await settle(page, 800);
@@ -882,11 +922,24 @@ try {
           body: JSON.stringify({ error: "unknown_camera" }),
         });
       });
+      // The map has it before the sheet has read it.
+      if (slow === "the next") await living(before + 1);
       down = false;
       await page.reload();
       await page
         .waitForSelector(`${hook("fiche.line")}, ${hook("missing")}`, { timeout: 25000 })
         .catch(() => {});
+      if (slow === "the next") {
+        for (let i = 0; i < 100 && (sent() < before + 2 || asked < 2); i++) await settle(page, 100);
+        await settle(page, 2500);
+        const rare = await text(page, hook("fiche.rarity"));
+        check(
+          "not read yet, on the map already: no rarity but « calculée à l’envoi »",
+          /calculée/.test(rare ?? ""),
+          `${asked} asked: ${rare}`,
+        );
+        await page.unroute("**/api/live?**");
+      }
       await settle(page, 6000);
       check(
         `loaded again as it leaves, ${slow} answer slow: its sheet, never « introuvable »`,
@@ -901,6 +954,10 @@ try {
       );
       await page.unroute("**/api/camera?**");
     }
+    // The living layer's camera gone with its page: the next add is put at the same place.
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await settle(page, 1500);
     // The same, the API asked between the two pieces: its answer, late, says a camera without its
     // shape, and all has left before the sheet can hear it leave.
     {
@@ -955,45 +1012,7 @@ try {
         early++;
         await r.fallback();
       });
-      // The living layer, which has the camera once the API has it all.
-      await page.route("**/api/live?**", async (r) => {
-        const at = posts.filter((p) => p.body?.kind === "add").at(-1)?.body;
-        const id = new URL(page.url()).searchParams.get("cam");
-        const ring = (m) =>
-          [-1, -1, 1, -1, 1, 1, -1, 1, -1, -1]
-            .map((s, i) => (i % 2 ? at.lat + (s * m) / 111320 : at.lon + (s * m) / 73000))
-            .reduce((l, v, i) => (i % 2 ? l.at(-1).push(v) : l.push([v]), l), []);
-        const bands = [0, 1].flatMap((b) =>
-          [55, 11, 6].map((m, i) => ({
-            type: "Feature",
-            geometry: { type: "Polygon", coordinates: [ring(m)] },
-            properties: { lv: i + 1, b, r: m },
-          })),
-        );
-        const camera = {
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [at?.lon, at?.lat] },
-          properties: {
-            c: id,
-            k: "dome",
-            added: true,
-            moved: false,
-            reshaped: true,
-            removed: false,
-            name: "Méduse Essai",
-            o: "unk",
-            bands: { type: "FeatureCollection", features: bands },
-          },
-        };
-        await r.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            type: "FeatureCollection",
-            features: id && sent() >= before + 2 ? [camera] : [],
-          }),
-        });
-      });
+      await living(before + 2);
       await page.evaluate(() => {
         window.__seen = { holes: 0, looks: 0, names: [] };
         const look = () => {
