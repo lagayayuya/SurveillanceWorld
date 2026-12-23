@@ -119,10 +119,13 @@ export type Mine = {
   author: string;
   contributions: {
     uuid: string;
-    kind: "verify" | "move" | "agree" | "disagree" | "shape" | "direction" | "operator" | "add";
+    kind: string;
     camera: string;
     day: string;
     status: Status;
+    /** The team has to decide on it though its status is `undone`: a name held, a request put
+     * back (absent from an older API). */
+    waits?: boolean;
     answer: string | null;
     move_m: number | null;
     /** The build that applied it, superseded it or found it in conflict. */

@@ -520,7 +520,8 @@ export function waitingLine(
         ? null
         : one("direction", t(`go.fiche.compass.${Math.round(body.direction / 45) % 8}`));
     case "height":
-      return one("height", t(`go.modifier.height.${a}`));
+      // `pole`: the first interface's answer, « vers 4 m » (questions.yaml height.legacy).
+      return one("height", t(`go.modifier.height.${a === "pole" ? "first" : a}`));
     case "tilt":
       return one("tilt", t(`go.fiche.tilt.${a}`));
     case "operator":

@@ -2044,7 +2044,7 @@ def my_contributions(who: Annotated[Account, Depends(author)]):
             f" {PROPOSED_WAITING.format(c='c.')},"
             " ST_X(ST_Transform(coalesce(k.geom, c.geom), 4326)),"
             " ST_Y(ST_Transform(coalesce(k.geom, c.geom), 4326)), c.on_site IS TRUE,"
-            f" {MY_PUBLICATION}"
+            f" {MY_PUBLICATION}, {lifecycle.WAITS}"
             " FROM contributions c LEFT JOIN cameras k ON k.camera_id = c.camera_id"
             " WHERE c.author_id = %s ORDER BY c.day DESC, c.uuid",
             (counted_servers(), who.id),
@@ -2062,9 +2062,10 @@ def my_contributions(who: Annotated[Account, Depends(author)]):
     # (`state`, collection_state), and each camera's label as « Compte » names it
     # (`cameras`: its kind for the collection's pictograms, an add's from its shape answer).
     # dome_count: a « Multi-boules » answer's number of domes (null: none given).
+    # waits: undone, and yet the team's to decide on (a name held, a request put back).
     keys = ("uuid", "kind", "camera", "day", "status", "answer", "move_m", "apply_build",
             "direction", "operator_name", "batch", "commune", "dome_count",
-            "operator_proposed", "lng", "lat", "on_site", "osm")  # fmt: skip
+            "operator_proposed", "lng", "lat", "on_site", "osm", "waits")  # fmt: skip
     mine = [dict(zip(keys, r, strict=True)) for r in rows]
     # As /revue counts them (confirm.py): other contributions and opinions; none for what
     # no one can agree with (an opinion itself).

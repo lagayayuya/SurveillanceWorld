@@ -227,7 +227,9 @@ tiles' meta.json does not).
 - Nothing published without review leaves for OSM (the selection keeps every row that was
   ever published) or for the build (db/export_contributions.sql reads accepted rows only).
 - Old client: `/api/proposals` shows a published move or add (`s: "published"`), never an
-  undone one; « Vos contributions » says « publiée », « annulée »; the withdrawal answers 409
+  undone one; « Vos contributions » says « publiée », « annulée » (« en attente », with
+  « annuler », for what the team has to decide on though its row is undone: a name held, a
+  request put back; GET /api/me/contributions `waits`); the withdrawal answers 409
   on a published row: « Retirer » on the phone and a send refused or cut on its way then undo
   what had arrived (`participate/api.ts` takeBack: withdrawn while it pends, undone when it
   was published on receipt), so that « rien n'en est gardé » holds.
@@ -551,7 +553,7 @@ a time of day, nor an author who does not sign.
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
-| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme », « annuler »), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
+| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
 ### Suivi (boards V-Suivi-*)
 

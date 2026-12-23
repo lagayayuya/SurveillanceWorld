@@ -11,11 +11,12 @@ import { DETAIL_MIN } from "../layers";
 import { ApiError, takeBack } from "./api";
 import type { CompleteTarget, Rules } from "./camera";
 import { decisionButtons, twoStep } from "./decide";
-import { answerText, type MineView, openMine } from "./mine";
+import { type MineView, openMine } from "./mine";
 import { onSite } from "./onsite";
 import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
 import type { Questions } from "./questions";
 import { Queue, today } from "./queue";
+import { answerWords, type Said } from "./words.ts";
 
 /** How long the counter says a send was refused. */
 const REFUSED_MS = 12_000;
@@ -78,7 +79,12 @@ export class Participation {
         hooks.login(() => this.queue.resume());
         return;
       }
-      this.mine = openMine(this.queue, (u, b) => this.withdraw(u, b), this.meta.participation);
+      this.mine = openMine(
+        this.queue,
+        (u, b) => this.withdraw(u, b),
+        this.meta.participation,
+        this.shapeKinds,
+      );
     });
     // In the shell's column of buttons (#fabs, beside « ＋ Ajouter »): drawn as its buttons are
     // (go/shell.css .madd).
@@ -317,7 +323,7 @@ export class Participation {
     const first = list[0] ? { ...list[0], ans: undefined } : null;
     const said = JSON.stringify([first, list.length, this.me?.reviewer ?? null, this.visitor]);
     if (block.dataset.said === said) {
-      showAnswers(block, list[0]);
+      showAnswers(block, list[0], this.shapeKinds);
       return;
     }
     block.dataset.said = said;
@@ -344,7 +350,7 @@ export class Participation {
           ? t(p.os ? "prop.added_on_site_month" : "prop.added_month", { month })
           : `${tp(`prop.status.${p.s}`)} ${what}`;
     block.append(line);
-    showAnswers(block, p);
+    showAnswers(block, p, this.shapeKinds);
     if (p.s === "conflict") {
       const link = document.createElement("a");
       link.href = "/revue?status=conflict&kind=add";
@@ -401,6 +407,11 @@ export class Participation {
       }
       block.append(row);
     }
+  }
+
+  /** The camera's kind each shape answer means (rules/questions.yaml, in the build's meta). */
+  private get shapeKinds(): Record<string, string> {
+    return this.meta.participation.questions?.shape_kinds ?? {};
   }
 
   /** Take back one's own contribution: unsent from the queue, else on the server (online
@@ -484,7 +495,11 @@ export class Participation {
  * they make the field drawn, so that one confirms knowingly. A sent add's come with its
  * camera (ProposalsLayer select): none listed until they are read, rather than « pas de
  * réponse » meanwhile; then the list alone is put in, the block's buttons kept. */
-function showAnswers(block: HTMLElement, p: Proposal | undefined): void {
+function showAnswers(
+  block: HTMLElement,
+  p: Proposal | undefined,
+  kinds: Record<string, string>,
+): void {
   const old = block.querySelector<HTMLElement>(".add-answers");
   const shown = p?.k === "add" && (p.ans || p.s === "queued" || p.s === "sent");
   if (!p || !shown) {
@@ -493,7 +508,7 @@ function showAnswers(block: HTMLElement, p: Proposal | undefined): void {
   }
   const said = JSON.stringify(p.ans ?? null);
   if (old?.dataset.said === said) return;
-  const list = addAnswers(p);
+  const list = addAnswers(p, kinds);
   list.dataset.said = said;
   if (old) old.replaceWith(list);
   else block.querySelector(".proposal-line")?.after(list);
@@ -501,27 +516,25 @@ function showAnswers(block: HTMLElement, p: Proposal | undefined): void {
 
 /** A pending add's answers on its sheet: shape, direction, height (and tilt), who films;
  * « pas de réponse » for a question nobody answered. */
-function addAnswers(p: Proposal): HTMLElement {
+function addAnswers(p: Proposal, kinds: Record<string, string>): HTMLElement {
+  const said = (c: Said) => answerWords(c, tp, kinds);
   const list = document.createElement("dl");
   list.className = "part-recap add-answers";
   const a = p.ans ?? {};
   const rows: [string, string | null][] = [
-    [
-      "shape",
-      a.shape ? answerText({ kind: "shape", answer: a.shape, dome_count: a.dome_count }) : null,
-    ],
+    ["shape", a.shape ? said({ kind: "shape", answer: a.shape, dome_count: a.dome_count }) : null],
     [
       "direction",
       a.direction !== undefined
-        ? answerText({ kind: "direction", answer: null, direction: a.direction })
+        ? said({ kind: "direction", answer: null, direction: a.direction })
         : null,
     ],
-    ["height", a.height ? answerText({ kind: "height", answer: a.height }) : null],
-    ...(a.tilt ? [["tilt", answerText({ kind: "tilt", answer: a.tilt })] as [string, string]] : []),
+    ["height", a.height ? said({ kind: "height", answer: a.height }) : null],
+    ...(a.tilt ? [["tilt", said({ kind: "tilt", answer: a.tilt })] as [string, string]] : []),
     [
       "operator",
       a.operator
-        ? answerText({ kind: "operator", answer: a.operator[0], operator_name: a.operator[1] })
+        ? said({ kind: "operator", answer: a.operator[0], operator_name: a.operator[1] })
         : null,
     ],
   ];
