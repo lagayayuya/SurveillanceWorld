@@ -9,6 +9,7 @@ import {
   dayText,
   factsFromApi,
   factsFromTile,
+  type HistoryEntry,
   historyLine,
   justAnswered,
   lineText,
@@ -191,6 +192,19 @@ test("the history's lines (G-Fiche-histo)", () => {
   assert.equal(back("seen", null), "|« toujours là » annulé");
   assert.equal(back("removed", null, "restored"), "|« disparue » rétabli");
   assert.equal(back("added", "position"), "|ajout annulé");
+  // A written name undone: the entry stays, without the text nor a « non relevé » in its place.
+  const gone = (e: Partial<HistoryEntry>) => {
+    const h = historyLine({ what: "named", day: "2026-03-04", by: "ivo", ...e }, t, null);
+    return `${h.key}|${h.prior}|${h.value}|${h.plain}`;
+  };
+  const line = "name";
+  assert.equal(gone({ line, value: null, withdrawn: true, status: "undone" }), "|||nom retiré");
+  assert.equal(gone({ what: "undone", of: "named", line, withdrawn: true }), "|||nom retiré");
+  assert.equal(gone({ what: "added", withdrawn: true, status: "undone" }), "|||ajoutée · nom retiré");
+  assert.equal(
+    gone({ line, prior: null, prior_withdrawn: true, value: "Nouveau" }),
+    "nom|nom retiré|Nouveau|",
+  );
 });
 
 test("renamed by someone else (G-Noms c)", () => {

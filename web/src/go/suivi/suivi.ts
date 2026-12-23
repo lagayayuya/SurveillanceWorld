@@ -107,6 +107,8 @@ type S = {
   accounts: { q: string; rows: AccountRow[]; total: number; left: number } | null;
   account: AccountRow | null;
   panel: "roles" | "limit" | null;
+  /** The journal line whose gestures are listed one by one. */
+  parts: string | null;
   limit: string | null;
   settings: Settings | null;
   digest: Digest | null;
@@ -190,6 +192,7 @@ class Suivi extends View<SuiviProps, S> {
       accounts: null,
       account: null,
       panel: null,
+      parts: null,
       limit: null,
       settings: null,
       digest: null,
@@ -258,6 +261,15 @@ class Suivi extends View<SuiviProps, S> {
         el.focus({ preventScroll: false });
       }
     }
+  }
+
+  /** `change` applied and the focus on `target`, even when nothing changes (a row chosen
+   * already: no update would come to give it). */
+  focusOn(target: string, change: Partial<S>): void {
+    const before = this.state;
+    this.focusNext = target;
+    this.setState(change);
+    if (this.state === before) this.componentDidUpdate();
   }
 
   // --- reading ---------------------------------------------------------------------------
@@ -641,13 +653,14 @@ class Suivi extends View<SuiviProps, S> {
   }
 
   select(it: Item, focus: boolean): void {
-    if (focus || stacked()) this.focusNext = DETAIL;
-    this.setState({
+    const next = {
       sel: it.key,
       mapFor: this.state.mapFor === it.key ? it.key : null,
       armed: null,
       said: "",
-    });
+    };
+    if (focus || stacked()) this.focusOn(DETAIL, next);
+    else this.setState(next);
   }
 
   itemRow(it: Item, on: boolean, today: string) {
@@ -723,7 +736,7 @@ class Suivi extends View<SuiviProps, S> {
       acts = [A("merge", () => this.select(it, true))];
     } else if (it.type === "name") {
       title = t("go.suivi.watch.name", { name: String(f.name ?? "") });
-      sub = [t("go.suivi.watch.name.maybe"), place].join(" · ");
+      sub = [t(`go.suivi.watch.name.${f.again ? "again" : "maybe"}`), place].join(" · ");
       acts = [
         A("refuse", () => this.name(it, "refuse", arm("refuse"))),
         A("let", () => this.name(it, "keep", arm("let"))),
@@ -784,6 +797,7 @@ class Suivi extends View<SuiviProps, S> {
       acts: [] as ReturnType<typeof O>[],
       ask: [] as ReturnType<Suivi["asked"]>,
       foot: "",
+      ...this.backVals(`[data-key="${CSS.escape(it.key)}"] [data-go="suivi.watch.open"]`),
       mapWord: t("go.suivi.on_map"),
       showMap: (e: Click) => {
         e.preventDefault();
@@ -819,7 +833,7 @@ class Suivi extends View<SuiviProps, S> {
           "commune",
           communes.length > 1
             ? t("go.suivi.communes_n", { n: communes.length })
-            : (communes[0]?.commune ?? t("go.suivi.unread")),
+            : (W.communeWord(communes[0]?.commune) ?? t("go.suivi.unread")),
           "",
           "font-size:20px",
         ),
@@ -1003,6 +1017,15 @@ class Suivi extends View<SuiviProps, S> {
     return base;
   }
 
+  /** « ← la liste »: from a detail placed under its list (a phone, a narrow window) back to
+   * its row, `row`; hidden beside it (suivi.css). */
+  backVals(row: string) {
+    return {
+      backWord: t("go.suivi.back"),
+      back: () => this.focusOn(row, { armed: null }),
+    };
+  }
+
   seeItem(it: Item): void {
     this.setState({ sel: it.key, armed: null });
     if (stacked()) this.focusNext = DETAIL;
@@ -1165,38 +1188,8 @@ class Suivi extends View<SuiviProps, S> {
     const what = W.whatWords(e);
     const action = W.entryAction(e);
     const key = `journal:${e.key}`;
-    const undo = (path: string, body: unknown, done: string) => () =>
-      void this.act(this.post(path, body), done);
     const run = () => {
-      if (action === "group_undo")
-        this.arm(
-          key,
-          t("go.suivi.confirm.group", { n: e.statuses?.published ?? 0 }),
-          () =>
-            void this.act(
-              this.post<{ n: number }>("suivi/group", { key: e.key, action: "undo" }),
-              (a) => t("go.suivi.done.group_undo", { n: a.n }),
-            ),
-        );
-      else if (action === "group_restore")
-        void this.act(
-          this.post<{ n: number }>("suivi/group", { key: e.key, action: "restore" }),
-          (a) => t("go.suivi.done.group_restore", { n: a.n }),
-        );
-      else if (action === "undo")
-        this.arm(
-          key,
-          t("go.suivi.confirm.undo"),
-          undo("suivi/undo", { uuids: [e.uuid], why: "team" }, t("go.suivi.done.undo")),
-        );
-      else if (action === "restore")
-        undo("suivi/restore", { uuids: [e.uuid] }, t("go.suivi.done.restore"))();
-      else if (action === "reverse")
-        this.arm(
-          key,
-          t("go.suivi.confirm.reverse"),
-          undo("suivi/reverse", { seqs: e.seqs }, t("go.suivi.done.reverse")),
-        );
+      if (action) this.askEntry(key, action, e);
     };
     const ask = this.asked(key);
     return {
@@ -1212,11 +1205,76 @@ class Suivi extends View<SuiviProps, S> {
       after: what.after,
       note: W.stateNote(e),
       where: W.whereEntry(e),
-      act: action && !ask.length ? t(`go.suivi.journal.act.${action}`) : "",
+      // several gestures on the line: « tout défaire »
+      act:
+        action && !ask.length
+          ? t(`go.suivi.journal.act.${action === "reverse" && e.parts ? "group_undo" : action}`)
+          : "",
       actId: action ?? "",
       cls: ask.length ? "asking" : "",
       ask,
       run,
+      parts: this.partsVals(e),
+    };
+  }
+
+  /** Every gesture of the journal says what it will do and waits for « confirmer »: each
+   * takes something away, publishes something, or both (« rétablir » a removal takes a
+   * camera off the map). */
+  askEntry(key: string, action: NonNullable<ReturnType<typeof W.entryAction>>, e: W.Entry): void {
+    const [path, body]: [string, unknown] =
+      action === "group_undo" || action === "group_restore"
+        ? ["suivi/group", { key: e.key, action: action === "group_undo" ? "undo" : "restore" }]
+        : action === "undo"
+          ? ["suivi/undo", { uuids: [e.uuid], why: "team" }]
+          : action === "restore"
+            ? ["suivi/restore", { uuids: [e.uuid] }]
+            : ["suivi/reverse", { seqs: e.seqs }];
+    this.arm(
+      key,
+      W.askWords(action, e, e.action),
+      () =>
+        void this.act(this.post<W.Did & { n?: number }>(path, body), (a) =>
+          // a group's answer counts them as `n`
+          W.doneWords({
+            ...a,
+            ...(action === "group_undo" ? { undone: a.n } : {}),
+            ...(action === "group_restore" ? { restored: a.n } : {}),
+          }),
+        ),
+    );
+  }
+
+  /** A team line of several gestures: « les n gestes, un par un → » lists them, each with its
+   * own « défaire » (null: a line of one). */
+  partsVals(e: W.Entry) {
+    if (!e.parts?.length) return null;
+    const open = this.state.parts === e.key;
+    const arm = `parts:${e.key}`;
+    return {
+      arm,
+      open,
+      word: open
+        ? t("go.suivi.journal.parts_close")
+        : t("go.suivi.journal.parts", { n: e.parts.length + (e.parts_left ?? 0) }),
+      toggle: () => this.setState({ parts: open ? null : e.key, armed: null }),
+      left: open && e.parts_left ? t("go.suivi.journal.parts_left", { n: e.parts_left }) : "",
+      rows: (open ? e.parts : []).map((p) => {
+        const one: W.Entry = { ...e, ...p, key: `t${p.seqs.join("-")}` };
+        const key = `journal:${one.key}`;
+        const action = W.entryAction(one);
+        const ask = this.asked(key);
+        return {
+          key: one.key,
+          arm: key,
+          text: W.teamWords(one),
+          where: W.aboutWhere(p),
+          act: action && !ask.length ? t(`go.suivi.journal.act.${action}`) : "",
+          cls: ask.length ? "asking" : "",
+          ask,
+          run: () => action && this.askEntry(key, action, one),
+        };
+      }),
     };
   }
 
@@ -1256,6 +1314,7 @@ class Suivi extends View<SuiviProps, S> {
           sub: r.arrived_today
             ? t("go.suivi.accounts.arrived")
             : `${W.roleWord(r.role)} · ${W.monthWord(r.since)}`,
+          state: W.accessWords(r),
           n: int(r.changes),
           undone: r.watched
             ? t("go.suivi.accounts.watched")
@@ -1383,7 +1442,19 @@ class Suivi extends View<SuiviProps, S> {
         { name: t("go.suivi.fact.modifications_row"), n: int(a.modifications) },
         { name: t("go.suivi.fact.verifications_row"), n: int(a.verifications) },
         ...(a.removals ? [{ name: t("go.suivi.fact.removals_row"), n: int(a.removals) }] : []),
+        ...(a.disabled
+          ? [{ name: t("go.suivi.fact.access_row"), n: t("go.suivi.accounts.blocked") }]
+          : []),
+        ...(a.daily_limit == null
+          ? []
+          : [
+              {
+                name: t("go.suivi.fact.limit_row"),
+                n: t("go.suivi.per_day", { n: a.daily_limit }),
+              },
+            ]),
       ],
+      ...this.backVals(`[data-account="${CSS.escape(a.id)}"] [data-go="suivi.accounts.open"]`),
       rolesLabel: t("go.suivi.act.role"),
       roles:
         s.panel === "roles"
@@ -1468,8 +1539,9 @@ class Suivi extends View<SuiviProps, S> {
     const sw = (key: string, on: boolean) => {
       const arm = `setting:${key}`;
       const to = (value: boolean) => (key === "names_hold" ? Number(value) : value);
-      // Closing the site to contributions or sign-ups limits everyone: asked first.
-      const closes = key === "contributions_open" || key === "signups_open";
+      // Closing the site to contributions or sign-ups limits everyone; « noms » off lets
+      // names out unread: asked first.
+      const closes = ["contributions_open", "signups_open", "names_hold"].includes(key);
       return {
         key,
         id: `sv-set-${key}`,

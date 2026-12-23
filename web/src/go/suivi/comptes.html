@@ -19,6 +19,9 @@
 <span>
 <b><button type="button" class="sv-open" aria-expanded="{{r.on}}" onclick="{{r.open}}" data-go="suivi.accounts.open">{{r.name}}</button></b>
 <span class="s">{{r.sub}}</span>
+<sc-if value="{{r.state}}">
+<span class="jst" data-go="suivi.accounts.state">{{r.state}}</span>
+</sc-if>
 </span>
 <span class="val">{{r.n}}</span>
 <span class="s">{{r.undone}}</span>
@@ -40,6 +43,7 @@
 <h2 class="h2" tabindex="-1" data-go="suivi.detail.h2">{{c.detail.title}}</h2>
 </header>
 <div class="bd">
+<button type="button" class="lk sv-back" onclick="{{c.detail.back}}" data-go="suivi.detail.back">{{c.detail.backWord}}</button>
 <sc-if value="{{c.detail.map}}">
 <div class="sv-map" data-dc-keep data-go="suivi.map"></div>
 </sc-if>

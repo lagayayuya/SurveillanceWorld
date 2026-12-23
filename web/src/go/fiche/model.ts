@@ -43,6 +43,10 @@ export type HistoryEntry = {
   /** What it replaced was surveyed, or only assumed. */
   prior_status?: LineStatus | null;
   value?: unknown;
+  /** A written name undone: the API gives its entry, or what a later one replaced, without
+   * its text. */
+  withdrawn?: boolean;
+  prior_withdrawn?: boolean;
   day?: string;
   month?: string | null;
   on_site?: boolean;
@@ -395,7 +399,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
         ...empty,
         plain: v.name
           ? t("go.fiche.history.added_named", { name: v.name })
-          : t("go.fiche.history.added"),
+          : t(e.withdrawn ? "go.fiche.history.added_withdrawn" : "go.fiche.history.added"),
         undone,
       };
     }
@@ -412,21 +416,28 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
     case "restored": {
       // What it undoes: its line, or, of what is on none, the words themselves.
       const of = SAID_WHOLE.includes(e.of ?? "") ? `_${e.of}` : "";
+      const gone = e.what === "undone" && e.of === "named" && e.withdrawn;
       return {
         day,
         who: e.by_team
           ? { text: t("go.fiche.history.team"), signed: false, site: false }
           : who(e.by),
         ...empty,
-        key: of ? "" : label,
-        plain: t(`go.fiche.history.${e.what}${of}`),
+        key: of || gone ? "" : label,
+        plain: t(gone ? "go.fiche.history.withdrawn" : `go.fiche.history.${e.what}${of}`),
         undone: false,
       };
     }
     default: {
+      if (e.withdrawn)
+        return { day, who: who(e.by), ...empty, plain: t("go.fiche.history.withdrawn"), undone };
       // named, shape, direction, operator, height, tilt: prior → value
       // « 4 m, supposée → 4 m »: what was only a guess has been surveyed.
-      const was = e.prior === null || e.prior === undefined ? "" : text(e.prior);
+      const was = e.prior_withdrawn
+        ? t("go.fiche.history.withdrawn")
+        : e.prior === null || e.prior === undefined
+          ? ""
+          : text(e.prior);
       const prior =
         was && e.prior_status === "assumed" ? t("go.fiche.history.assumed", { value: was }) : was;
       return {

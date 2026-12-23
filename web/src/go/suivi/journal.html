@@ -41,6 +41,9 @@
 <sc-if value="{{r.note}}">
 <i class="jst" data-go="suivi.journal.state">{{r.note}}</i>
 </sc-if>
+<sc-if value="{{r.parts}}">
+<button type="button" class="lk jpt" aria-expanded="{{r.parts.open}}" data-arm="{{r.parts.arm}}" onclick="{{r.parts.toggle}}" data-go="suivi.journal.parts">{{r.parts.word}}</button>
+</sc-if>
 </td>
 <td role="cell" class="jl">
 <span class="t2">{{r.where}}</span>
@@ -58,6 +61,37 @@
 </td>
 </tr>
 </sc-for>
+<sc-if value="{{r.parts}}">
+<sc-for list="{{r.parts.rows}}" as="p">
+<tr role="row" class="hv3r part {{p.cls}}" data-go="suivi.journal.part" data-key="{{p.key}}">
+<td role="cell" class="jd"></td>
+<td role="cell" class="jw"></td>
+<td role="cell" class="jq">{{p.text}}</td>
+<td role="cell" class="jl">
+<span class="t2">{{p.where}}</span>
+</td>
+<td role="cell" class="ja">
+<sc-if value="{{p.act}}">
+<button type="button" class="u" data-arm="{{p.arm}}" onclick="{{p.run}}" data-go="suivi.journal.act" data-act="reverse">{{p.act}}</button>
+</sc-if>
+</td>
+</tr>
+<sc-for list="{{p.ask}}" as="q">
+<tr role="row" class="asked">
+<td role="cell" colspan="5">
+<dc-include src="confirme"></dc-include>
+</td>
+</tr>
+</sc-for>
+</sc-for>
+<sc-if value="{{r.parts.left}}">
+<tr role="row" class="part">
+<td role="cell" class="jd"></td>
+<td role="cell" class="jw"></td>
+<td role="cell" class="jq t2" colspan="3">{{r.parts.left}}</td>
+</tr>
+</sc-if>
+</sc-if>
 </sc-for>
 </tbody>
 </table>

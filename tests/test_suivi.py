@@ -335,6 +335,10 @@ def test_a_name_like_a_persons_is_flagged_refused_or_kept(client, cams, pg_dsn):
     ok(post(client, "name", {"uuid": ua, "decision": "refuse"}))
     drawn = effective(pg_dsn, added)["name"]["value"]
     assert drawn and drawn != "Paul Bert" and items(client, "name") == []
+    # The team's journal reads the name, and whether it was refused.
+    assert [(e["name"], e["detail"]["decision"]) for e in journal(client, "team")["entries"]
+            if e["action"] == "name"] == [
+        ("Paul Bert", "refuse"), ("Jean-Michel Œil", "refuse")]  # fmt: skip
     [(seq, _, _, detail)] = log(pg_dsn, "name")[-1:]
     assert detail["carrier"] and detail["from"] == "add"
     ok(post(client, "reverse", {"seqs": [seq]}))
@@ -730,6 +734,21 @@ def test_the_camera_other_requests_keep_removed(client, cams, pg_dsn):
     r = ok(post(client, "undo", {"uuids": us[1:]}))
     assert r["still_removed"] == {"cameras": 0, "requests": 0}
     assert not effective(pg_dsn, cam.camera_id)["removed"]
+
+
+def test_a_granted_removal_says_what_still_keeps_it_removed(client, cams, pg_dsn):
+    """Granted, then asked again by two more (published by the old review): undoing the
+    grant would not bring the camera back, and the journal's line says so before the tap."""
+    cam = cams[0]
+    seed(pg_dsn, "verify", cam, who="ana", status="pending", answer="not_found")
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "grant"}))
+    [e] = journal(client, "team")["entries"]
+    assert e["others"] == {"cameras": 0, "requests": 0}
+    for w in ("bob", "cara"):
+        seed(pg_dsn, "verify", cam, who=w, answer="not_found")
+    [e] = journal(client, "team")["entries"]
+    assert e["others"] == {"cameras": 1, "requests": 2} and e["effect"]["off"] == {"removal": 1}
+    assert ok(post(client, "reverse", {"seqs": e["seqs"]}))["still_removed"] == e["others"]
 
 
 def test_an_old_queues_decision_undone_waits_again(client, cams, pg_dsn):

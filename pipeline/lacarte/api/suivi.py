@@ -838,6 +838,12 @@ def team_entries(conn, start: date, end: date, who, api: ModuleType) -> list[dic
         " ELSE '' END FROM contributions WHERE uuid = ANY(%s::uuid[])",
         (uuids,)).fetchall())  # fmt: skip
 
+    written = dict(conn.execute(
+        "SELECT uuid::text, CASE kind WHEN 'name' THEN answer ELSE payload->>'name' END"
+        " FROM contributions WHERE uuid = ANY(%s::uuid[])",
+        ([ln[8]["uuid"] for ln in lines if ln[4] == "name" and (ln[8] or {}).get("uuid")],)
+    ).fetchall())  # fmt: skip
+
     def about(ls: list[tuple]) -> dict:
         """What these lines of one action are about, and what reversing them would do."""
         action, detail, target = ls[0][4], ls[0][8] or {}, ls[0][7]
@@ -851,11 +857,15 @@ def team_entries(conn, start: date, end: date, who, api: ModuleType) -> list[dic
             account = next(iter(accounts)) if len(accounts) == 1 else None
         would = effect([s for q in seqs for s in steps.get(q, [])], facts)
         was = seqs[0] in done
+        gone = [u for q in seqs for step, us in steps.get(q, []) for u in us
+                if step in ("undo", "take_back") and u in facts
+                and facts[u][1:3] == ("removal", "published")]  # fmt: skip
         return {"n": len(ls) if action in PER_CONTRIBUTION else team_count(action, detail),
                 "account": account, "accounts": len(accounts), "camera": camera,
                 "cameras": len(cameras) or (1 if camera else 0),
                 "kinds": sorted({kinds.get(ln[7]) for ln in ls if ln[7] in kinds}),
                 "seqs": seqs, "reversed": was, "effect": would,
+                **({"others": still_removed(conn, gone)} if gone else {}),
                 "undoable": action in REVERSIBLE and not was and reversible(action, detail)
                 and (who.admin or not whole_sweep(action, detail))
                 and (would["n"] > 0 or any(q in stands for q in seqs))}  # fmt: skip
@@ -868,6 +878,8 @@ def team_entries(conn, start: date, end: date, who, api: ModuleType) -> list[dic
         if len(parts) > 1:
             entry["parts"] = [about(p) for p in reversed(parts[-PARTS_MAX:])]
             entry["parts_left"] = max(0, len(parts) - PARTS_MAX)
+        if action == "name":
+            entry["name"] = written.get((detail or {}).get("uuid"))
         entry.update({"type": "team", "key": "t" + "-".join(map(str, entry["seqs"])),
                       "day": day.isoformat(), "actor": actor or None,
                       "you": actor_id == who.id, "action": action,

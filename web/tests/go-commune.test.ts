@@ -238,6 +238,12 @@ test("history lines as the board writes them", () => {
     text({ day: "2026-11-02", what: "operator", by: null, prior: "unknown", value: "public" }),
     "anonyme · qui filmeinconnu → publique",
   );
+  // A written name undone: said without its text, in its entry as in a later one's « avant ».
+  assert.equal(text({ what: "named", by: "ana", value: null, withdrawn: true }), "ana · nom retiré");
+  assert.equal(
+    text({ what: "named", by: "ana", prior: null, prior_withdrawn: true, value: "Nom Trois" }),
+    "ana · nomnom retiré → Nom Trois",
+  );
   assert.equal(text({ month: "2026-10", what: "osm", count: 12 }), "OpenStreetMap · 12 caméras ajoutées");
   assert.equal(
     text({ month: "2026-10", what: "osm", count: 5, edited: true }),

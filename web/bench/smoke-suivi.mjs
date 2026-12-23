@@ -6,6 +6,10 @@
 //   - a reviewer sees two tabs (« à regarder », journal), an administrator four;
 //   - a gesture of « à regarder » (« garder » a camera asked removed) re-reads the lists, and is
 //     undone from the journal; a change undone, then restored, from the journal;
+//   - every gesture of the journal asks first and says what it will do: « rétablir » a deletion
+//     request leaves the camera in place until « confirmer »; a refused name put back waits in
+//     « à regarder », in no public answer; one gesture of a line undone without the others; what
+//     only an administrator may put back has no button for a reviewer;
 //   - a setting asks the password again (the dialog, Escape cancels, the password confirms);
 //   - the keyboard: Tab reaches the tabs in order, Enter opens one.
 // Elements are found by their data-go hooks only. Captures in build/shots/suivi (never
@@ -52,6 +56,9 @@ const UUID = {
   twin: "5eed5004-0000-4000-8000-000000000004",
 };
 
+/** Held for the team (rules/names.yaml): a first name and more. */
+const NAME = "Jean Essai";
+
 /** Today's data, published on receipt: ana adds a camera and changes a shape, bob asks a
  * camera removed and adds a camera 2 m from ana's (a duplicate to look at). */
 async function seed() {
@@ -65,6 +72,7 @@ async function seed() {
     lon: ADD.a1.at[1],
     placement: "facade",
     on_site: true,
+    name: NAME,
   });
   await post("ana", { uuid: UUID.shape, kind: "shape", camera: CAM.op.id, answer: "dome" });
   await post("bob", { uuid: UUID.gone, kind: "verify", camera: CAM.n1.id, answer: "not_found" });
@@ -388,7 +396,7 @@ try {
       const sentence = await page.textContent(`${hook("suivi.confirm")} p`);
       done(
         "journal: « défaire » says what it will do",
-        /défait/.test(sentence ?? "") && asked === "",
+        /(annulé|quittera|quitteront)/.test(sentence ?? "") && asked === "",
         sentence,
       );
       await page.keyboard.press("Escape");
@@ -409,6 +417,9 @@ try {
       done("journal: « défaire » then « rétablir » offered", restored);
       if (restored) {
         await page.click(sel);
+        const says = await page.textContent(`${hook("suivi.confirm")} p`);
+        done("journal: « rétablir » says what it will do", /nouveau|reviendr/.test(says), says);
+        await confirm(page);
         const back = await until(
           page,
           (s) => /undo$/.test(document.querySelector(s)?.dataset.act ?? ""),
@@ -473,6 +484,89 @@ try {
         done("journal: « défaire » puts the request back", again, watch);
       }
     }
+  }
+
+  // --- « rétablir » a deletion request: the camera stays until « confirmer » ----------------
+  {
+    const there = () =>
+      h.api("ana", "GET", `/api/camera?camera=${CAM.n1.id}`).then(
+        () => true,
+        () => false,
+      );
+    const [grant] = (await h.api("rev", "GET", "/api/review/suivi/watch")).items.filter(
+      (i) => i.type === "removal",
+    );
+    await h.api("rev", "POST", "/api/review/suivi/removal", {
+      camera: grant?.camera,
+      decision: "grant",
+    });
+    done("suppression: accepted, the camera is off the map", !(await there()));
+    await h.api("rev", "POST", "/api/review/suivi/undo", { uuids: [UUID.gone], why: "team" });
+    done("suppression: undone, the camera is back", await there());
+    await page.reload();
+    await page.waitForSelector(hook("suivi.h1"));
+    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
+    const back = `${hook("suivi.journal.row", '[data-action="removal"]')} ${hook("suivi.journal.act", '[data-act="restore"]')}`;
+    await page.click(back);
+    const says = await page.textContent(`${hook("suivi.confirm")} p`);
+    done("journal: « rétablir » says the camera will go", /retirée de la carte/.test(says), says);
+    done("journal: nothing done before « confirmer »", await there());
+    await page.click(hook("suivi.confirm.no"));
+    done("journal: given up, the camera is still there", await there());
+  }
+
+  // --- a refused name, put back: to decide, never on the map -------------------------------
+  {
+    const open = async () =>
+      JSON.stringify([
+        await h.api(
+          "bob",
+          "GET",
+          `/api/camera?camera=c${UUID.add.replaceAll("-", "").slice(0, 12)}`,
+        ),
+        await h.api(
+          null,
+          "GET",
+          `/api/camera/history?camera=c${UUID.add.replaceAll("-", "").slice(0, 12)}`,
+        ),
+      ]);
+    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
+    const held = hook("suivi.watch.item", '[data-type="name"]');
+    await page.waitForSelector(held);
+    await page.click(`${held} ${hook("suivi.watch.act", '[data-act="refuse"]')}`);
+    await confirm(page);
+    done(
+      "nom: refused, off the list",
+      await until(page, (s) => document.querySelector(s) === null, held),
+    );
+    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
+    const line = hook("suivi.journal.row", '[data-action="name"]');
+    await page.waitForSelector(line);
+    const words = await page.textContent(line);
+    done("journal: a name refused says so, and which", /refusé.*Jean Essai/s.test(words), words);
+    await page.click(`${line} ${hook("suivi.journal.act")}`);
+    const says = await page.textContent(`${hook("suivi.confirm")} p`);
+    done(
+      "journal: « défaire » says the name will wait, not be published",
+      /attendra.*à regarder.*sans être publié/.test(says),
+      says,
+    );
+    await confirm(page);
+    await until(
+      page,
+      (s) => /à décider/.test(document.querySelector(s)?.textContent ?? ""),
+      hook("suivi.say"),
+    );
+    done("journal: said to be decided on", /à décider/.test(await said(page)), await said(page));
+    const told = await open();
+    done(
+      "nom: in no public answer",
+      told.length > 200 && !/Jean Essai/.test(told),
+      told.slice(0, 80),
+    );
+    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
+    const again = await until(page, (s) => document.querySelector(s) !== null, held);
+    done("nom: back in « à regarder »", again, again ? await page.textContent(held) : "");
   }
 
   // --- the duplicate: which one stays is chosen ----------------------------------------------
@@ -564,6 +658,13 @@ try {
       );
       done("réglages: set back without the password again", on);
     }
+    // « noms » off lets names out unread: asked first
+    const names = hook("suivi.setting", '[data-key="names_hold"]');
+    await page.click(`${names} ${hook("suivi.setting.no")}`);
+    const warns = await page.textContent(`${names} ${hook("suivi.confirm")} p`);
+    const kept = (await h.api("rev", "GET", "/api/review/suivi/settings")).thresholds?.names_hold;
+    done("réglages: « noms : non » asks first", kept === 1 && /sans que/.test(warns), warns);
+    await page.click(hook("suivi.confirm.no"));
     const v = await axe(page);
     done("after the gestures: axe", v.length === 0, v.slice(0, 4).join("; "));
   }
@@ -590,6 +691,15 @@ try {
       return false;
     };
     done("comptes: « limiter » sets ana's limit", await limited(5));
+    const state = hook("suivi.accounts.row", `[data-account="${anaId}"]`);
+    const shows = await until(
+      page,
+      ([row, sheet]) =>
+        /5 par jour/.test(document.querySelector(row)?.textContent ?? "") &&
+        /5 par jour/.test(document.querySelector(sheet)?.textContent ?? ""),
+      [`${state} ${hook("suivi.accounts.state")}`, `${hook("suivi.account")} .swh`],
+    );
+    done("comptes: her limit is on her row and her sheet", shows, await page.textContent(state));
     await until(page, ([s]) => /limité/.test(document.querySelector(s)?.textContent ?? ""), [
       hook("suivi.say"),
     ]);
@@ -635,6 +745,30 @@ try {
         (await said(page)) === `changements d’ana annulés (${was})`,
       await said(page),
     );
+    // what an administrator undid whole is hers to put back
+    const other = await open(browsers, "wide", "clair", "rvw", "?vue=journal");
+    await other.page.waitForSelector(hook("suivi.journal.row"));
+    const offered = async (p) =>
+      p.$$eval(hook("suivi.journal.row"), (rows) =>
+        rows
+          .filter(
+            (r) =>
+              r.dataset.action === "sweep" ||
+              (r.dataset.type !== "team" && r.children[1].textContent?.trim() === "ana"),
+          )
+          .map((r) => r.querySelector('[data-go="suivi.journal.act"]')?.dataset.act ?? "-"),
+      );
+    const his = await offered(other.page);
+    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
+    await page.click(hook("suivi.journal.filter", '[data-filter="all"]'));
+    await page.waitForTimeout(600);
+    const hers = await offered(page);
+    done(
+      "journal: a whole account's sweep, put back by an administrator, not a reviewer",
+      his.length > 1 && his.every((a) => a === "-") && hers.includes("reverse"),
+      `reviewer ${his.join()}; administrator ${hers.join()}`,
+    );
+    await other.context.close();
   }
 
   // --- « supprimer le compte » -----------------------------------------------------------------
@@ -714,6 +848,89 @@ try {
     );
   }
   await context.close();
+
+  // --- one gesture of a line undone, the others kept; a disagreement on a phone -------------
+  {
+    await seed();
+    for (const [who, answer] of [
+      ["bob", "bullet"],
+      ["cara", "ptz"],
+    ])
+      await h.api(who, "POST", "/api/contributions", {
+        build_id: h.BUILD,
+        day: today,
+        uuid: crypto.randomUUID(),
+        kind: "shape",
+        camera: CAM.op.id,
+        answer,
+      });
+    const { context, page } = await open(browsers, "phone", "clair", "rev");
+    const row = hook("suivi.watch.item", '[data-type="disagreement"]');
+    await page.waitForSelector(row);
+    await page.tap(`${row} ${hook("suivi.watch.open")}`);
+    await page.waitForTimeout(400);
+    const days = await page.$$eval(`${hook("suivi.watch.detail")} .swh li`, (l) =>
+      l.map((li) => {
+        const [b, r] = [li.querySelector("b"), li.getBoundingClientRect()];
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        const w = range.getBoundingClientRect();
+        return {
+          text: b.textContent,
+          out: Math.round(Math.max(w.right - r.right, r.left - w.left)),
+        };
+      }),
+    );
+    done(
+      "phone: a disagreement's days whole, inside their row",
+      days.length > 2 && days.every((d) => d.text === "aujourd’hui" && d.out <= 0),
+      JSON.stringify(days),
+    );
+    const at = () => page.$eval(row, (n) => Math.round(n.getBoundingClientRect().top));
+    const far = await at();
+    await page.tap(hook("suivi.detail.back"));
+    await page.waitForTimeout(400);
+    done(
+      "phone: « ← la liste » back to the row",
+      far < 0 && (await at()) >= 0,
+      `${far} ${await at()}`,
+    );
+
+    for (const uuid of [UUID.shape, UUID.twin])
+      await h.api("rev", "POST", "/api/review/suivi/undo", { uuids: [uuid], why: "team" });
+    const status = async () => {
+      const es = (await h.api("rev", "GET", "/api/review/suivi/journal?filter=all&days=7")).entries;
+      return [UUID.shape, UUID.twin].map((u) => es.find((e) => e.uuid === u)?.status ?? "?").join();
+    };
+    done("journal: both undone", (await status()) === "undone,undone", await status());
+    await page.tap(hook("suivi.tab", '[data-tab="journal"]'));
+    const line = hook("suivi.journal.row", '[data-action="revert"]');
+    await page.tap(`${line} ${hook("suivi.journal.parts")}`);
+    const parts = hook("suivi.journal.part");
+    await page.waitForSelector(parts);
+    await page.tap(`${parts} ${hook("suivi.journal.act")} >> nth=0`);
+    const says = await page.textContent(`${hook("suivi.confirm")} p`);
+    done("journal: one gesture says what it alone will do", /ajoutée reviendra/.test(says), says);
+    const wide = await overflow(page);
+    const bad = await axe(page);
+    done(
+      "phone: a line's gestures: nothing off the screen, axe",
+      !wide && !bad.length,
+      `${wide} ${bad.join("; ")}`,
+    );
+    await confirm(page);
+    await until(
+      page,
+      (s) => /rétabli/.test(document.querySelector(s)?.textContent ?? ""),
+      hook("suivi.say"),
+    );
+    done(
+      "journal: one gesture undone, the other kept",
+      (await status()) === "undone,published",
+      await status(),
+    );
+    await context.close();
+  }
 
   // --- the phone's « ⋯ » -------------------------------------------------------------------
   {

@@ -314,9 +314,10 @@ body.go {
   margin: 12px 0 0;
   padding: 0;
 }
+/* The figures' column is as wide as what it says: a count, or a day (« aujourd'hui »). */
 .sv .swh li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, auto);
   gap: 10px;
   padding: 7px 0;
   border-bottom: 1px solid var(--line-2);
@@ -425,7 +426,21 @@ body.go {
 .sv .jt .jq {
   overflow-wrap: anywhere;
 }
-/* What is not done, or no longer: said beside what was asked, in grey. */
+/* A line's gestures one by one, under it: as its rows, set in from its words. */
+.sv .jt .jpt {
+  display: block;
+  margin: 4px 0 0;
+}
+.sv .jt tr.part .jq {
+  padding-left: 14px;
+}
+/* « ← la liste »: only where the detail is under its list. */
+.go .sv .sv-back {
+  display: none;
+}
+/* What is not done, or no longer: said beside what was asked, in grey; an account blocked or
+   limited too. */
+.sv .cpl .jst,
 .sv .jt .jst {
   display: inline-block;
   margin-left: 8px;
@@ -435,6 +450,9 @@ body.go {
   font-size: 12px;
   font-style: normal;
   white-space: nowrap;
+}
+.sv .cpl .jst {
+  margin: 5px 0 0;
 }
 .sv .jt tr.asked td {
   height: auto;
@@ -856,6 +874,10 @@ dialog.sv-dlg .lab {
     max-height: none;
     overflow: visible;
   }
+  .go .sv .sv-back {
+    display: block;
+    margin: 0 0 12px;
+  }
   .sv .fx4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1028,6 +1050,17 @@ dialog.sv-dlg .lab {
   }
   .go .sv .jt .ja {
     grid-area: a;
+  }
+  .go .sv .jt tr.part {
+    padding-left: 14px;
+    grid-template-areas: "q q" "l l" "a a";
+  }
+  .go .sv .jt tr.part .jd,
+  .go .sv .jt tr.part .jw {
+    display: none;
+  }
+  .go .sv .jt tr.part .jq {
+    padding-left: 0;
   }
   .go .sv .jt tr.asked {
     display: block;

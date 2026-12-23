@@ -224,6 +224,9 @@ export type HistoryEntry = {
   count?: number;
   prior?: unknown;
   value?: unknown;
+  /** A written name undone (or what a later one replaced): without its text. */
+  withdrawn?: boolean;
+  prior_withdrawn?: boolean;
   on_site?: boolean;
 };
 
@@ -308,7 +311,13 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
         { k: "label", text: t(`go.commune.history.line.${e.what}`) },
         { k: "text", text: t("go.commune.history.cameras_n", { n: int(e.count ?? 0) }) },
       ];
-    const prior = e.prior === null || e.prior === undefined ? null : valueWords(e.what, e.prior, t);
+    const gone = t("go.fiche.history.withdrawn");
+    if (e.withdrawn) return [who, dot, { k: "text", text: gone }];
+    const prior = e.prior_withdrawn
+      ? gone
+      : e.prior === null || e.prior === undefined
+        ? null
+        : valueWords(e.what, e.prior, t);
     return [
       who,
       dot,
