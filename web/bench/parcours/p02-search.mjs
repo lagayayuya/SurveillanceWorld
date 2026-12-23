@@ -118,6 +118,7 @@ export default async function (j) {
       `${what}: the list as long and read as far down as she left it`,
       `${JSON.stringify(before)} then ${JSON.stringify(after)}`,
     );
+    await me.shot(`retour-${what.includes("plus") ? "voir-plus" : "premiere-page"}`);
     j.ok(await figures(), `${what}: the figures are filled in again`);
     await me.healthy("back on the commune");
     await me.shot("retour");

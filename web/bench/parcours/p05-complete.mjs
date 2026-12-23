@@ -72,11 +72,13 @@ export default async function (j) {
   j.ok(await me.reads(line("direction"), /est\b/), "the sheet says « est »");
 
   j.step("send");
+  // Worked out once the sheet and the game's tables are there (« calculés à l'envoi » before).
+  await me.reads(go("modifier.points"), /\+\s*\d/);
   const announced = number(await me.text(go("modifier.points")));
   j.ok(announced > 0, "the foot says the points the answers are worth", String(announced));
   await me.healthy("before sending");
   await me.press(go("modifier.send"));
-  j.ok(await me.lit(go("fiche.sent-total"), 30_000), "the points earned show on the map");
+  j.need(await me.lit(go("fiche.sent-total"), 30_000), "the points earned show on the map");
   const shown = number(await me.text(go("fiche.sent-total")));
   await me.shot("envoyee");
   await me.healthy("after sending");

@@ -138,7 +138,14 @@ export class Person {
     this.page = page;
     this.errors = [];
     this.patience = journey.patience;
-    page.on("pageerror", (e) => this.errors.push(String(e).split("\n")[0]));
+    // WebKit reports a fetch of this site cut by leaving the page as « access control checks »
+    // (no such check exists from a site to itself): not an error of the page.
+    const host = new URL(journey.env.app).host;
+    page.on("pageerror", (e) => {
+      const line = String(e).split("\n")[0];
+      if (line.includes("due to access control checks") && line.includes(host)) return;
+      this.errors.push(line);
+    });
   }
 
   // --- the screen -----------------------------------------------------------------------------
@@ -265,15 +272,9 @@ export class Person {
         if (!e.getClientRects().length) continue;
         if (getComputedStyle(e).visibility === "hidden") continue;
         const b = e.getBoundingClientRect();
-        // Cut by an edge; wholly outside is put away (a drawer, a mark kept off screen), and
-        // what a frame crops is drawn that way (the account's little map).
-        let cropped = false;
-        for (let up = e.parentElement; up && up !== document.body; up = up.parentElement) {
-          const frame = up.getBoundingClientRect();
-          if (getComputedStyle(up).overflowX === "visible") continue;
-          if (frame.left >= -1 && frame.right <= vw + 1) cropped = true;
-        }
-        if (cropped) continue;
+        // Cut by an edge; wholly outside is put away (a drawer, a mark kept off screen). The
+        // drawing of the account's little map is larger than its frame, which crops it.
+        if (/^compte\.plan-(around|plane|outline|ground)$/.test(e.dataset.go)) continue;
         if (b.width && ((b.right > vw + 1 && b.left < vw) || (b.left < -1 && b.right > 0)))
           out.push(`${e.dataset.go} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }
@@ -667,6 +668,19 @@ export class Person {
       ms,
     );
     return found ? (await this.cameras())[id].at : null;
+  }
+
+  /** Where the camera `id` is drawn once that holds `ok`: the tiles draw it first, what has
+   * changed since comes over them a moment later. Where it still is, after waiting, if not. */
+  async drawnWhen(id, ok, ms = this.patience / 2) {
+    const end = Date.now() + ms;
+    let at = null;
+    do {
+      at = (await this.cameras())[id]?.at ?? null;
+      if (ok(at)) return at;
+      await this.page.waitForTimeout(100);
+    } while (Date.now() < end);
+    return at;
   }
 
   /** The camera drawn on the map, tapped: its sheet opens. */

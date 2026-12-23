@@ -16,7 +16,7 @@ export const fault = {
 
 export default async function (j) {
   if (j.shared.skipped9) {
-    j.env.say(`     ${j.tag} NOT PLAYED: journey 9 made no account here`);
+    j.skipped = "journey 9 made no account here";
     return;
   }
   j.need(j.shared.p9, "journey 9 left its account");
@@ -85,6 +85,12 @@ export default async function (j) {
   j.step("the settings");
   await me.press(go("compte.reglages"));
   await me.see(go("reglages.list"));
+  // The leaderboard is offered to public accounts only: journey 9 leaves it public, unless it
+  // stopped before.
+  if ((await me.api("api/me/settings")).body.public !== true) {
+    await me.press(me.page.locator(go("reglages.public")).filter({ hasText: "public" }));
+    await me.until(async () => (await (await fetch("/api/me/settings")).json()).public === true);
+  }
   const yes = me.page.locator(go("reglages.leaderboard")).filter({ hasText: "oui" });
   await me.press(yes);
   j.ok(

@@ -63,7 +63,7 @@ export async function add(me, what, written = null) {
     name = await me.text(go("noms.name"));
     await me.press(go("noms.keep"));
   }
-  j.ok(await me.lit(go("fiche.sent-total"), 30_000), `${what}: said, with its points`);
+  j.need(await me.lit(go("fiche.sent-total"), 30_000), `${what}: said, with its points`);
   const points = number(await me.text(go("fiche.sent-total")));
   j.ok(
     await me.until(() => new URLSearchParams(location.search).get("cam")?.startsWith("c")),

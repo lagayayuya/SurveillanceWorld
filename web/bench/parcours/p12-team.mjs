@@ -53,10 +53,12 @@ export default async function (j) {
   j.step("the author changes a shape");
   await me.openCamera(change.id, change.at);
   await me.press(pencil("shape"));
+  // The account may have points already (a test site's): only the difference counts.
+  const start = await points(me);
   await me.press(choice("shape", answer));
   await me.press(go("modifier.send"));
   j.need(await me.lit(go("fiche.sent-total"), 30_000), "the change is sent");
-  const earned = await points(me);
+  const earned = (await points(me)) - start;
   j.need(earned > 0, "with points", String(earned));
   const changed = (await me.api(`api/camera?camera=${change.id}`)).body.lines.shape.value;
   j.need(changed !== before.value, "and the camera has its new shape", JSON.stringify(changed));
@@ -120,12 +122,19 @@ export default async function (j) {
   await after404.open(`#18/${remove.at[1]}/${remove.at[0]}`);
   await after404.mapReady();
   await after404.atRest();
-  const left = (await after404.cameras())[remove.id];
-  j.ok(!left, "the camera is gone for another visitor", JSON.stringify(left));
+  const left = await after404.drawnWhen(remove.id, (at) => at === null);
+  j.ok(left === null, "the camera is gone for another visitor", JSON.stringify(left));
 
   j.step("limit the account");
   await team.press(`${go("suivi.tab")}[data-tab='accounts']`);
-  await team.type(go("suivi.accounts.search"), names.p12);
+  // The search is asked a moment after the last key, and its answer clears a question asked
+  // meanwhile: the answer first, then the row, as one reads the results before clicking.
+  await Promise.all([
+    team.page.waitForResponse((r) => r.url().includes(`accounts?scope=all&q=${names.p12}`), {
+      timeout: team.patience,
+    }),
+    team.type(go("suivi.accounts.search"), names.p12),
+  ]);
   const row = team.page.locator(go("suivi.accounts.row")).filter({ hasText: names.p12 });
   await team.press(row.first());
   await team.press(`${go("suivi.account.act")}[data-act='limit']`);

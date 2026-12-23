@@ -108,6 +108,7 @@ async function trail(person, wanted, what) {
 
 export default async function (j) {
   const { dep, city, p3, wide } = j.place;
+  const crumb = city.crumb ?? city.name;
   const me = await j.person();
   await me.open(`#${wide.zoom}/${wide.at[1]}/${wide.at[0]}`);
   await me.mapReady();
@@ -123,14 +124,24 @@ export default async function (j) {
   await me.shot("departement");
 
   j.step("choose a commune in it");
-  const row = me.page.locator(go("departement.commune")).filter({ hasText: city.name }).first();
-  if (me.phone) await row.scrollIntoViewIfNeeded();
+  const rows = me.page.locator(go("departement.commune"));
+  const row = rows.filter({ hasText: city.name }).first();
+  await me.see(rows.first());
+  // The panel pages its list: « voir plus » until the commune is in it.
+  for (let i = 0; i < 10 && !(await row.count()); i++) {
+    const had = await rows.count();
+    await me.press(go("departement.more"));
+    await me.until(
+      ([sel, n]) => document.querySelectorAll(sel).length > n,
+      [go("departement.commune"), had],
+    );
+  }
   await me.press(row);
   j.need(await me.address("insee", city.insee), "the commune opens", me.page.url());
   j.ok(await me.reads(go("area.name"), new RegExp(city.name)), "its panel is named");
   await outlined(me, city.insee, COMMUNE, "commune");
   await framed(me, city.insee, "commune");
-  await trail(me, [dep.name, city.name], "commune");
+  await trail(me, [dep.name, crumb], "commune");
   await me.healthy("on the commune");
   await me.shot("commune");
 
@@ -146,7 +157,10 @@ export default async function (j) {
   const there = await me.until(() => window.__map.getZoom() > 16.5, null, me.patience / 6);
   j.ok(there, "the map goes down to the street searched", `zoom ${await me.zoom()}`);
   // Not taken there, she goes by hand: what follows is still to be checked.
-  if (!there) await me.zoomTo(p3.camera.at, 17);
+  if (!there) {
+    await me.shot("rue-pas-atteinte");
+    await me.zoomTo(p3.camera.at, 17);
+  }
   await me.atRest();
   await me.healthy("on the street");
   await me.shot("rue");
@@ -155,7 +169,7 @@ export default async function (j) {
   await me.tapCamera(p3.camera.id);
   j.ok(true, "a camera of the street opens its sheet");
   await outlined(me, "", [], "camera");
-  await trail(me, [dep.name, city.name, "caméra"], "camera");
+  await trail(me, [dep.name, crumb, "caméra"], "camera");
   if (j.place.oneName) {
     const read = await crumbs(me);
     j.ok(
@@ -169,11 +183,11 @@ export default async function (j) {
 
   const climb = (name) => me.press(`${go("shell.crumbs")} > a:has-text("${name}")`);
   j.step("up to the commune");
-  await climb(city.name);
+  await climb(crumb);
   j.need(await me.address("insee", city.insee), "the breadcrumb goes up to the commune");
   await outlined(me, city.insee, COMMUNE, "up to the commune");
   await framed(me, city.insee, "up to the commune");
-  await trail(me, [dep.name, city.name], "up to the commune");
+  await trail(me, [dep.name, crumb], "up to the commune");
   await me.healthy("back on the commune");
 
   j.step("up to the département");

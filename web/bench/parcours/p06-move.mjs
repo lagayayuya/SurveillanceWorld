@@ -33,8 +33,15 @@ export default async function (j) {
 
   j.step("open the camera and take up its position");
   await me.openCamera(camera.id, camera.at, 19);
-  const old = (await me.api(`api/camera?camera=${camera.id}`)).body.lines.position.value;
+  const { body: sheet } = await me.api(`api/camera?camera=${camera.id}`);
+  const old = sheet.lines.position.value;
   const pencil = `${go("fiche.line")}[data-line='position'] ${go("fiche.edit")}`;
+  // On a test site nothing gives the points but the database, by hand. Asked of the API: the
+  // sheet shows the pencil until its answer says this account may not move yet.
+  if (!j.env.harness && sheet.rights?.move?.allowed === false) {
+    j.skipped = `${who} has not the points to move a camera`;
+    return;
+  }
   await me.press(pencil);
   await me.see(tip);
   await me.atRest();
@@ -82,7 +89,7 @@ export default async function (j) {
   await me.press(go("modifier.map-ok"));
   await me.see(go("modifier.send"));
   await me.press(go("modifier.send"));
-  j.ok(await me.lit(go("fiche.sent-total"), 30_000), "the send is said, with its points");
+  j.need(await me.lit(go("fiche.sent-total"), 30_000), "the send is said, with its points");
   await me.healthy("after sending");
   const recorded = (await me.api(`api/camera?camera=${camera.id}`)).body.lines.position.value;
   j.ok(
@@ -95,7 +102,8 @@ export default async function (j) {
   await me.page.reload();
   await me.mapReady();
   await me.see(go("fiche.name"));
-  const after = await me.drawnAt(camera.id, 30_000);
+  const there = (at) => at !== null && metres(at, aimed) <= 0.5;
+  const after = await me.drawnWhen(camera.id, there);
   j.ok(
     after && metres(after, aimed) <= 0.5,
     "reloaded, it stands at the same place to 0.5 m",
@@ -109,7 +117,7 @@ export default async function (j) {
   const other = await j.person({ role: "other" });
   await other.open(`#19/${old[1]}/${old[0]}`);
   await other.mapReady();
-  const seen = await other.drawnAt(camera.id, 30_000);
+  const seen = await other.drawnWhen(camera.id, there);
   j.ok(
     seen && metres(seen, aimed) <= 0.5,
     "another visitor sees it at its new place",

@@ -50,13 +50,18 @@ export default async function (j) {
   const me = await j.person({ who: j.place.accounts(j.format).p11 });
   const before = await points(me);
   const earlier = (await sent(me, camera.id)).length;
+  const owned = (await me.api(`api/camera?camera=${camera.id}`)).body.lines.owner.value;
+  // Another answer than what is there, so that reading it back says something.
+  const [answer, read] = owned === "public" ? ["business", /privée/] : ["public", /publique/];
 
   j.step("two lines changed");
   await me.openCamera(camera.id, camera.at);
   await me.press(pencil("height"));
   await me.press(choice("mount", "first"));
   await me.press(pencil("owner"));
-  await me.press(choice("operator", "public"));
+  await me.press(choice("operator", answer));
+  // Worked out once the sheet and the game's tables are there (« calculés à l'envoi » before).
+  await me.reads(go("modifier.points"), /\+\s*\d/);
   const announced = number(await me.text(go("modifier.points")));
 
   j.step("the network drops as the first leaves");
@@ -121,10 +126,17 @@ export default async function (j) {
   j.ok(got === announced && got > 0, "the points are right", `${got} / ${announced}`);
   const { body } = await me.api(`api/camera?camera=${camera.id}`);
   j.ok(
-    body.lines.owner.value === "public",
+    body.lines.owner.value !== owned,
     "the API has her answers",
     JSON.stringify(body.lines.owner),
   );
   await me.back("after the send", () => window.__map !== undefined);
   await me.healthy("after Back");
+
+  j.step("another visitor reads it");
+  const other = await j.person({ role: "other" });
+  await other.openCamera(camera.id, camera.at);
+  const owner = `${go("fiche.line")}[data-line='owner']`;
+  j.ok(await other.reads(owner, read), "another visitor reads her answer", await other.text(owner));
+  await other.healthy("as another visitor");
 }

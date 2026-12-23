@@ -51,7 +51,7 @@ export default async function (j) {
   await me.open(j.place.p1.link ?? "");
   await me.mapReady();
   if (!(await me.fakeOsm())) {
-    j.env.say(`     ${j.tag} NOT PLAYED: this site has no fake OpenStreetMap (--osm)`);
+    j.skipped = "this site has no fake OpenStreetMap (OSM_FAUX)";
     j.shared.skipped9 = true;
     return;
   }
