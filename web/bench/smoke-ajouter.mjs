@@ -1106,7 +1106,7 @@ try {
     await page.waitForSelector(hook("fiche.refused-resume"), { timeout: 15000 }).catch(() => {});
     check(
       "refused later: its sheet says why",
-      /ne passe pas : pas de lien/.test((await text(page, hook("fiche.refused"))) ?? ""),
+      /ne passe pas\s: pas de lien/.test((await text(page, hook("fiche.refused"))) ?? ""),
       String(await text(page, hook("fiche.refused"))),
     );
     await tap(page, hook("fiche.refused-resume"));
@@ -1603,7 +1603,8 @@ try {
     );
     check(
       "the dialog is named, the radius drawn over the map, in its container",
-      (await page.getAttribute(hook("ajouter.near"), "aria-label")) === "Déjà sur la carte ?" &&
+      (await page.getAttribute(hook("ajouter.near"), "aria-label")) ===
+        "Déjà sur la carte\u00a0?" &&
         (await page.locator(`.maplibregl-map ${hook("ajouter.near-layer")} circle`).count()) === 1,
     );
     await theWindow(page, "« déjà sur la carte ? »");

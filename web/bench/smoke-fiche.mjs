@@ -246,14 +246,14 @@ try {
     check(
       "2.1: each line's name says its value, its verb and the API's points",
       labels[3] === "hauteur : 4 m, supposée, +35 points. relever" &&
-        labels[0].startsWith("position : ") &&
+        labels[0].startsWith("position\u00a0: ") &&
         labels[0].endsWith("+9 points. déplacer"),
       labels.slice(0, 4).join(" | "),
     );
     check(
       "2.3: the rarity's look, ×1,75",
       (await page.getAttribute(hook("fiche.rarity"), "aria-label")) ===
-        "Rareté : très rare, points ×1,75",
+        "Rareté\u00a0: très rare, points ×1,75",
     );
     check(
       "the fixed row: modified on the newest day, origin OSM",
@@ -498,7 +498,7 @@ try {
     await settle(page, 1000);
     check(
       "a name held: said to its author, who takes it back alone",
-      /nom « Marie Dupont », en attente de l’équipe/.test(held ?? "") &&
+      /nom «\sMarie Dupont\s», en attente de l’équipe/.test(held ?? "") &&
         both &&
         JSON.stringify(posts.map((p) => [p.path, p.body.uuid])) === '[["withdraw","u-name"]]' &&
         !(await page.isVisible(hook("fiche.held"))),
@@ -813,7 +813,7 @@ try {
       await settle(page);
       check(
         "a send refused: the sheet says why, « reprendre » gives the answers back",
-        /refusé : .*trop loin/.test(said) &&
+        /refusé\s: .*trop loin/.test(said) &&
           seen &&
           /^1 modification/.test(await text(page, hook("modifier.count"))) &&
           /vers 4 m/.test(await text(page, line("height"))),

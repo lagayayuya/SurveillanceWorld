@@ -1135,7 +1135,7 @@ try {
     });
     check(
       "the leaderboard says she is not in it, and where her points would put her",
-      me[0] === "—" && me[1] === "hors classement : vous seriez 24e",
+      me[0] === "—" && me[1] === "hors classement\u00a0: vous seriez 24e",
       JSON.stringify(me),
     );
     await context.close();
@@ -2234,7 +2234,7 @@ try {
       rows.length === 3 &&
         /^Dôme · Rue du Banc, Courbevoie · publiée · ?changeset n° 12345/.test(rows[0]) &&
         /partira après relecture$/.test(rows[1]) &&
-        /^Dôme · Rue du Banc, Courbevoie · conflit : la caméra a changé sur OSM/.test(rows[2]) &&
+        /^Dôme · Rue du Banc, Courbevoie · conflit\s: la caméra a changé sur OSM/.test(rows[2]) &&
         (await link.count()) === 1 &&
         (await link.getAttribute("href")) === "https://osm.invalid/changeset/12345" &&
         (await link.getAttribute("target")) === "_blank" &&

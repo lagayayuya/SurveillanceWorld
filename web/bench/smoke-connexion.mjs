@@ -264,10 +264,13 @@ try {
   for (const [outcome, line] of [
     ["signed", "Vous êtes entré avec OpenStreetMap."],
     ["linked", "Votre compte est relié à OpenStreetMap."],
-    ["link_taken", "Ce compte OpenStreetMap est déjà relié à un autre compte : rien n'a changé."],
+    [
+      "link_taken",
+      "Ce compte OpenStreetMap est déjà relié à un autre compte\u00a0: rien n'a changé.",
+    ],
     [
       "link_other",
-      "Votre compte est déjà relié à un autre compte OpenStreetMap : rien n'a changé.",
+      "Votre compte est déjà relié à un autre compte OpenStreetMap\u00a0: rien n'a changé.",
     ],
   ]) {
     const { context, page, errors } = await visit(`?compte=connexion&osm=${outcome}`, {

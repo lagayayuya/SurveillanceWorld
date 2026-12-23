@@ -1892,7 +1892,7 @@ try {
       .catch(() => "");
     check(
       "a refused send, the page loaded again: why, and « reprendre », are still there",
-      /refusé : c’est trop loin/.test(said ?? ""),
+      /refusé\s: c’est trop loin/.test(said ?? ""),
       said ?? "",
     );
     await page.waitForSelector(`${pencil("shape")}[href='#']`, { timeout: 20000 });

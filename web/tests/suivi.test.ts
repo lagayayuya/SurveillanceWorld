@@ -56,8 +56,8 @@ test("the four figures as the board writes them", () => {
     f.map((x) => [x.lab, x.num, x.sub]),
     [
       ["à regarder", "5", "2 demandes, 3 alertes"],
-      ["changements", "214", "depuis hier · 4 % annulés"],
-      ["sur place", "62 %", "des changements, sur 30 jours"],
+      ["changements", "214", "depuis hier · 4\u00a0% annulés"],
+      ["sur place", "62\u00a0%", "des changements, sur 30 jours"],
       ["comptes actifs", "38", "dont 1 arrivé aujourd’hui"],
     ],
   );
@@ -145,7 +145,7 @@ test("every gesture of the journal says what it will do before it does it", () =
   // a written name is not published by « rétablir »
   assert.equal(
     W.askWords("restore", { ...e, restore: X({ wait: { name: 1 } }, 1) }),
-    "Un nom écrit attendra une décision dans « à regarder », sans être publié. Cela peut se défaire ici.",
+    "Un nom écrit attendra une décision dans «\u00a0à regarder\u00a0», sans être publié. Cela peut se défaire ici.",
   );
   assert.equal(
     W.askWords("undo", { ...e, undo: X({ off: { change: 1 } }, 1) }),
@@ -160,12 +160,12 @@ test("every gesture of the journal says what it will do before it does it", () =
     }),
     "6 changements, dont 1 suppression. Une caméra ajoutée quittera la carte. Une caméra supprimée" +
       " reviendra sur la carte. 4 modifications seront annulées. Une demande attendra" +
-      " de nouveau une décision dans « à regarder ».",
+      " de nouveau une décision dans «\u00a0à regarder\u00a0».",
   );
   // other requests keep the camera removed: never said to come back
   assert.equal(
     W.askWords("undo", { ...e, undo: X({ kept: { cameras: 1, requests: 2 } }, 1) }),
-    "Une caméra restera supprimée : 2 autres demandes de suppression tiennent toujours. Cela peut se rétablir ici.",
+    "Une caméra restera supprimée\u00a0: 2 autres demandes de suppression tiennent toujours. Cela peut se rétablir ici.",
   );
   // a name written several times is refused once, and the question says so
   assert.equal(
@@ -198,22 +198,22 @@ test("every gesture of the journal says what it will do before it does it", () =
 
 test("refusing a name says how many lines say it, and where it reads", () => {
   const ask = (k: string, times: number) =>
-    render(FR[`go.suivi.confirm.${k}`], { name: "X", times }).replaceAll("\u00a0", " ");
-  assert.equal(ask("name", 1), "« X » sera retiré : la caméra reprend son nom d’avant.");
+    render(FR[`go.suivi.confirm.${k}`], { name: "X", times });
+  assert.equal(ask("name", 1), "«\u00a0X\u00a0» sera retiré\u00a0: la caméra reprend son nom d’avant.");
   assert.equal(
     ask("name", 2),
-    "« X » sera retiré (écrit 2 fois) : la caméra reprend son nom d’avant.",
+    "«\u00a0X\u00a0» sera retiré (écrit 2 fois)\u00a0: la caméra reprend son nom d’avant.",
   );
   assert.equal(
     ask("name_history", 2),
-    "« X » sera retiré (écrit 2 fois) : il ne se lira plus dans l’historique de la caméra.",
+    "«\u00a0X\u00a0» sera retiré (écrit 2 fois)\u00a0: il ne se lira plus dans l’historique de la caméra.",
   );
-  assert.equal(ask("name_held", 1), "« X » sera refusé : il ne sera pas publié.");
+  assert.equal(ask("name_held", 1), "«\u00a0X\u00a0» sera refusé\u00a0: il ne sera pas publié.");
 });
 
 test("what a gesture did is said, with what waits and what stays removed", () => {
   assert.equal(W.doneWords({ undone: ["u"] }), "1 changement défait");
-  assert.equal(W.doneWords({ restored: [], waiting: 1 }), "1 à décider dans « à regarder »");
+  assert.equal(W.doneWords({ restored: [], waiting: 1 }), "1 à décider dans «\u00a0à regarder\u00a0»");
   assert.equal(
     W.doneWords({ undone: 1, still_removed: { cameras: 1, requests: 2 } }),
     "1 changement défait ; une caméra reste supprimée (2 autres demandes)",
@@ -247,11 +247,11 @@ test("what a journal line says, the prior value apart (struck through on the boa
     prior: "dome",
     value: "fixed",
   });
-  assert.deepEqual(shape, { text: "forme : ", prior: "demi-boule", after: " → tube" });
+  assert.deepEqual(shape, { text: "forme\u00a0: ", prior: "demi-boule", after: " → tube" });
   assert.equal(
     W.whatWords({ type: "change", key: "c", day, what: "change", status: "published", line: "height", value: 4.2 })
       .text,
-    "hauteur : 4 m",
+    "hauteur\u00a0: 4 m",
   );
   assert.equal(
     W.whatWords({ type: "change", key: "c", day, status: "undone", line: "shape" }).text,
@@ -269,8 +269,8 @@ test("what a journal line says, the prior value apart (struck through on the boa
   const again = (prior_status: string) =>
     W.whatWords({ type: "change", key: "c", day, status: "published", line: "height", prior: 4,
       prior_status, value: 4.1 });
-  assert.deepEqual(again("surveyed"), { text: "hauteur : 4 m, comme avant", prior: null, after: null });
-  assert.equal(again("assumed").text, "hauteur : 4 m, supposition confirmée");
+  assert.deepEqual(again("surveyed"), { text: "hauteur\u00a0: 4 m, comme avant", prior: null, after: null });
+  assert.equal(again("assumed").text, "hauteur\u00a0: 4 m, supposition confirmée");
   // an action the words do not know yet is still a line
   assert.equal(
     W.whatWords({ type: "team", key: "t", day, action: "zzz" }).text,
@@ -315,9 +315,9 @@ test("an undone change says what it was, in words that agree with it", () => {
   const gone = { type: "change", key: "c", day, status: "undone" } as const;
   assert.equal(
     W.whatWords({ ...gone, what: "change", line: "name", value: "Nom Retiré" }).text,
-    "nom annulé : Nom Retiré",
+    "nom annulé\u00a0: Nom Retiré",
   );
-  assert.equal(W.whatWords({ ...gone, what: "add", name: "Nom Un" }).text, "ajout annulé : Nom Un");
+  assert.equal(W.whatWords({ ...gone, what: "add", name: "Nom Un" }).text, "ajout annulé\u00a0: Nom Un");
 });
 
 test("every gesture of the journal says what was done, to « vous » as to another", () => {
@@ -343,29 +343,29 @@ test("every gesture of the journal says what was done, to « vous » as to anoth
   assert.equal(team("enable"), "avez débloqué bob");
   assert.equal(team("disable", {}, false), "a bloqué bob");
   assert.equal(team("delete"), "avez supprimé un compte");
-  assert.equal(team("role", { to: "reviewer" }), "avez changé le rôle de bob : relecteur·rice");
+  assert.equal(team("role", { to: "reviewer" }), "avez changé le rôle de bob\u00a0: relecteur·rice");
   assert.equal(
     team("setting", { detail: { key: "contributions_open", value: false } }),
-    "avez réglé contributions ouvertes : non",
+    "avez réglé contributions ouvertes\u00a0: non",
   );
   assert.equal(
     team("threshold", { to: 25, detail: { key: "burst_per_day", from: 20, to: 25 } }),
-    "avez changé le seuil rafale : 25",
+    "avez changé le seuil rafale\u00a0: 25",
   );
   // « noms » is a yes or no; a name refused or left says which
   assert.equal(
     team("threshold", { to: 1, detail: { key: "names_hold", from: 0, to: 1 } }),
-    "avez réglé noms : oui",
+    "avez réglé noms\u00a0: oui",
   );
   assert.equal(
     team("name", { name: "Nom Un", detail: { decision: "refuse" } }),
-    "avez refusé le nom « Nom Un »",
+    "avez refusé le nom «\u00a0Nom Un\u00a0»",
   );
   assert.equal(team("name", { detail: { decision: "keep" } }), "avez laissé un nom");
   // mixed contributions: what they were, each once
   assert.equal(
     team("publish", { n: 4, kinds: ["add", "shape", "verify:not_found", "verify:present"] }),
-    "avez accepté 4 changements : ajout, forme, suppression, vérification",
+    "avez accepté 4 changements\u00a0: ajout, forme, suppression, vérification",
   );
 });
 
@@ -396,15 +396,15 @@ test("a burst's sentence says what was done, never adds that were not made", () 
     });
   assert.equal(
     lead({ seen: 3, change: 1 }, 0, ["Besançon", "Rennes"]),
-    "Un compte créé hier a fait 4 changements aujourd’hui (2 communes) : 1 modification, 3 vérifications. Aucun sur place.",
+    "Un compte créé hier a fait 4 changements aujourd’hui (2 communes)\u00a0: 1 modification, 3 vérifications. Aucun sur place.",
   );
   assert.equal(
     lead({ add: 41 }, 41, ["Vénissieux"]),
-    "Un compte créé hier a fait 41 changements aujourd’hui (Vénissieux) : 41 ajouts. Tous sur place.",
+    "Un compte créé hier a fait 41 changements aujourd’hui (Vénissieux)\u00a0: 41 ajouts. Tous sur place.",
   );
   assert.equal(
     lead({ add: 2 }, 1, ["Lyon"]),
-    "Un compte créé hier a fait 2 changements aujourd’hui (Lyon) : 2 ajouts. 1 sur place, 1 à distance.",
+    "Un compte créé hier a fait 2 changements aujourd’hui (Lyon)\u00a0: 2 ajouts. 1 sur place, 1 à distance.",
   );
 });
 
@@ -421,7 +421,7 @@ test("numbers as every screen writes them", () => {
   });
   assert.deepEqual(
     f.map((x) => x.num),
-    ["1\u00a0200", "2\u00a0210", "100 %", "1\u00a0500"],
+    ["1\u00a0200", "2\u00a0210", "100\u00a0%", "1\u00a0500"],
   );
 });
 
@@ -435,9 +435,9 @@ test("a shape nobody read is « non lu », never the data's own word", () => {
 });
 
 test("an old queue's pieces in the camera sheet's words", () => {
-  assert.equal(W.pieceWord({ kind: "shape", answer: "bullet" }), "forme : tube");
+  assert.equal(W.pieceWord({ kind: "shape", answer: "bullet" }), "forme\u00a0: tube");
   assert.equal(W.pieceWord({ kind: "move", move_m: 7 }), "déplacée de 7 m");
-  assert.equal(W.pieceWord({ kind: "height", answer: "unknown" }), "hauteur : je ne sais pas");
+  assert.equal(W.pieceWord({ kind: "height", answer: "unknown" }), "hauteur\u00a0: je ne sais pas");
   assert.equal(W.pieceWord({ kind: "add" }), "ajout");
   assert.equal(W.pieceWord({ kind: "zzz" }), "changement");
 });

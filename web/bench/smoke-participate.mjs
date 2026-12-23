@@ -1535,7 +1535,7 @@ try {
         !bare.sheet &&
           bare.past === 0 &&
           /envoi refusé/.test(bare.shown) &&
-          bare.name === "envoi refusé : voir" &&
+          bare.name === "envoi refusé\u00a0: voir" &&
           bare.high >= 44,
         JSON.stringify(bare),
       );

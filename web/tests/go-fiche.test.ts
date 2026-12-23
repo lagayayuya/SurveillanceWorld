@@ -110,7 +110,7 @@ test("the rarity's look", () => {
   assert.equal(r.word, "très rare");
   assert.equal(r.wordCls, "");
   assert.equal(r.mult, "×1,75");
-  assert.equal(r.label, "Rareté : très rare, points ×1,75");
+  assert.equal(r.label, "Rareté\u00a0: très rare, points ×1,75");
   assert.equal(rarityLook("common", t).wordCls, "k0");
   assert.equal(multiplier(100), "×1");
   assert.equal(multiplier(150), "×1,5");
@@ -207,8 +207,8 @@ test("the history's lines (G-Fiche-histo)", () => {
   assert.equal(back("named", "name"), "nom|annulé");
   assert.equal(back("named", "name", "restored"), "nom|rétabli");
   assert.equal(back("operator", "owner", "restored"), "propriétaire|rétabli");
-  assert.equal(back("seen", null), "|« toujours là » annulé");
-  assert.equal(back("removed", null, "restored"), "|« disparue » rétabli");
+  assert.equal(back("seen", null), "|«\u00a0toujours là\u00a0» annulé");
+  assert.equal(back("removed", null, "restored"), "|«\u00a0disparue\u00a0» rétabli");
   assert.equal(back("added", "position"), "|ajout annulé");
   // A written name undone: the entry stays, without the text nor a « non relevé » in its place.
   const gone = (e: Partial<HistoryEntry>) => {
@@ -239,7 +239,7 @@ test("what nobody read agrees with its line, and the gauge with its count", () =
   assert.equal(t("go.fiche.gauge", { n: 1 }), "1 information relevée sur 6");
   assert.equal(t("go.fiche.gauge", { n: 4 }), "4 informations relevées sur 6");
   assert.equal(t("go.fiche.gauge_pending", { n: 1, m: 2 }), "1 information relevée sur 6, 2 en cours");
-  assert.equal(t("go.fiche.move_missing", { n: 1 }), "déplacer : encore 1 point");
+  assert.equal(t("go.fiche.move_missing", { n: 1 }), "déplacer\u00a0: encore 1 point");
 });
 
 test("renamed by someone else (G-Noms c)", () => {
