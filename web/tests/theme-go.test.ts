@@ -264,6 +264,47 @@ test("a field and its window have the one edge the boards draw", () => {
   }
 });
 
+// A tab's count (« historique · 1 ») is the label's colour, paled: 4.5:1 still (RGAA 3.2), open
+// or not. The boards pale it to 0.7, which gives 3.3 to 4.2.
+test("a tab's count reads at 4.5:1, in the open tab and in the others, light and dark", () => {
+  const sheets = [
+    ["theme/go/kit.css", read("kit.css"), ":where(.go) .gtab button span"],
+    [
+      "go/fiche/fiche.css",
+      readFileSync(new URL("../src/go/fiche/fiche.css", import.meta.url), "utf8"),
+      ":where(.go) .go-fiche .gtab button span",
+    ],
+  ];
+  const paled = (ink: string, ground: string, a: number) =>
+    `#${[1, 3, 5]
+      .map((i) => {
+        const [f, g] = [ink, ground].map((c) => Number.parseInt(c.slice(i, i + 2), 16));
+        return Math.round(f * a + g * (1 - a))
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")}`;
+  const failures: string[] = [];
+  for (const [file, css, selector] of sheets) {
+    const rule = rules(css).filter((r) => r.selector === selector && r.at.length === 0);
+    assert.equal(rule.length, 1, `${file} ${selector}`);
+    const alpha = Number(new Map(declarations(rule[0].body)).get("opacity") ?? 1);
+    for (const [mode, tokens] of [
+      ["light", light],
+      ["dark", dark],
+    ] as const)
+      for (const [state, ink, ground] of [
+        ["other", "--action", "--bg"],
+        ["open", "--on-action", "--action"],
+      ]) {
+        const [a, b] = [tokens.get(ink) as string, tokens.get(ground) as string];
+        const ratio = contrast(paled(a, b, alpha), b);
+        if (ratio < TEXT) failures.push(`${file} ${mode} ${state} tab: ${ratio.toFixed(2)}`);
+      }
+  }
+  assert.deepEqual(failures, []);
+});
+
 test("the faces: the files the site serves, VT323 enlarged but for SVG text", () => {
   const faces = rules(read("fonts.css")).filter((r) => r.selector === "@font-face");
   const byFamily = new Map<string, Map<string, string>[]>();

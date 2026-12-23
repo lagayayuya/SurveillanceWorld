@@ -87,8 +87,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `.brand`, `.seg button`, `details.i`…) each screen carries, scoped to its view.
 - `web/tests/theme-go.test.ts`: the entry's imports, every variable read defined (colours in
   light and dark), text 4.5:1 on the four grounds in both modes, no colour literal in
-  `base.css` and `kit.css`, the `:where(.go)` prefix, every animation stopped under reduced
-  motion, the faces.
+  `base.css` and `kit.css`, the `:where(.go)` prefix, the faces; in every Go sheet, every animation
+  stopped under reduced motion, one edge for every field, a tab's count at 4.5:1.
 
 ### 1.4 Surveillance Go: the shell, the router, the registry
 
@@ -161,4 +161,5 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 | Surveillance Go, the legend's box and the credit let the map through (`--veil`) | on the ground, opaque (`--bg`) | the hatching and the place names read through the classes' squares and words |
 | Surveillance Go, the breadcrumb of a panel whole (G-Commune-tel, G-Fiche-tel) | on a phone, too long for its line, it is cut from the middle, the longest step first, at a letter (`crumbfit.ts`), « carte » and the last step whole as long as they fit; each link 44 px to touch without taking the room | one line before the ✕; the panel's title says the place whole |
 | No board between a phone and 1440 px | beside a panel, from 601 to 760 px wide, the folded legend stands over « + ajouter » and « me localiser », not beside them | the strip of map left is 217 px: one covered the other |
+| Surveillance Go, a tab's count at 0.7 opacity (« historique · 1 ») | 0.9 | at 0.7 it read at 3.3 to 4.2:1, under the 4.5:1 its size needs (WCAG 1.4.3) |
 | Surveillance Go, the panel 500 px wide (boards drawn at 1440 px) | `--panel-w`: 46 % of the window between 384 and 500 px; under 440 px the filters' seven shapes take two rows | at 768 px it left 268 px of map, the legend over « + ajouter » |

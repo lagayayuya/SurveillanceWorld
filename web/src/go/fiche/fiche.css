@@ -90,7 +90,7 @@
   border: 1px solid var(--action);
 }
 :where(.go) .go-fiche .gtab button span {
-  opacity: 0.7;
+  opacity: 0.9;
   margin-left: 6px;
 }
 

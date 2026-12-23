@@ -265,7 +265,8 @@
   color: var(--on-action);
 }
 :where(.go) .gtab button span {
-  opacity: 0.7;
+  /* Paler than the label, 4.5:1 still; the boards' 0.7 gave 3.3 (tests/theme-go.test.ts). */
+  opacity: 0.9;
   margin-left: 6px;
 }
 :where(.go) .rr {
