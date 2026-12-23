@@ -1344,7 +1344,7 @@ try {
   }
   {
     // The map is painted otherwise while a line is answered on it: here the filter's table, which
-    // marks the streets it keeps, comes meanwhile. At the end the map is painted as when its page
+    // marks the streets it keeps, comes meanwhile, and on a wide screen the mode changes. At the end the map is painted as when its page
     // is loaded, not as when the line was opened.
     let come = () => {};
     const table = new Promise((done) => {
@@ -1382,7 +1382,8 @@ try {
     const answered = page.waitForResponse("**/tiles/cameras.json*", { timeout: 10000 });
     come();
     await answered;
-    await settle(page, 1200);
+    if (device === "wide") await page.click(hook("shell.mode"));
+    await settle(page, 1500);
     await tap(page, hook("modifier.map-back"));
     await settle(page, 1500);
     const end = await painted();
