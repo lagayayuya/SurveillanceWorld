@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { licences } from "./scripts/licences.mjs";
+import { tileNumbers } from "./scripts/tile-numbers.mjs";
 
 // Every string of the pages' <head> (title, share metadata) comes from the catalogue, as the
 // interface's do: %t:key% is replaced at build time, so that link previews, which run no
@@ -193,7 +194,10 @@ export default defineConfig({
     siteCatalogue,
     publicFiles,
     registreEntry,
+    tileNumbers(),
   ],
+  // The tiles' worker is a bundle of its own.
+  worker: { plugins: () => [tileNumbers()] },
   define: { __SITE_INDEX__: JSON.stringify(INDEX) },
   server: { port: 5173, proxy: api },
   preview: { port: 4173, proxy: api },

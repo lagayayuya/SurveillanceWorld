@@ -51,6 +51,7 @@ The decisions in force, by theme: `date — decision — reason`. A decision tha
 - 2026-10-09 — Fixed classes for communes and départements: < 5, 5–15, 15–30, 30–50, ≥ 50 % of streets in range (rules/admin.yaml), same for both and for « Publiques » — user decision.
 - 2026-10-22 — No tile above 500 KiB in any archive; a new region's tiles are checked tile by tile against its first build — user decision.
 - 2026-10-16 — Punk map: basemap roads above the fields from z15 (paths z16), water see-through over them, every street at least as wide as the basemap's road of its class — user decision.
+- 2026-12-23 — One expression of MapLibre is rewritten at build (`web/scripts/tile-numbers.mjs`: the tiles' signed numbers by whole operations, the same results, tested against its own); the build stops when its text changes — V8 kept throwing its fast code away on it: 200 ns a point where 30 do, up to half a second of the tiles' worker while a département opens.
 
 ## Interface and redesign
 - 2026-12-17 — Surveillance Go is the site's design: tokens and shared rules in web/src/theme/go/ (light, then dark, under :root[data-ui="go"]; every rule under :where(.go); phone overrides as .go X in PHONE_QUERY); the kit holds only what the boards write identically, each screen carries the rest; punk stays for the register's screens, hidden from the public version — user decision; both themes coexist, fidelity over a majority rule.
