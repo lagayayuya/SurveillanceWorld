@@ -291,6 +291,15 @@ body.go-editing #go.go-shell .madd > #fab-add {
   }
 }
 
+/* The narrowest phones: « panoramique » touched its tile's borders. */
+@media (max-width: 359px) {
+  .go .go-modifier .ops.st button {
+    padding-inline: 1px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+}
+
 /* A phone held sideways: the foot on one row, the height is for the lines. */
 @media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
   .go .go-modifier-foot.gfe {

@@ -65,8 +65,9 @@ export type Host = {
   foot: HTMLElement;
   /** The host's accessible name (the panel, the page, the dialog). */
   label(text: string): void;
-  /** The phone's sheet: peek, half or full (panel only). */
-  sheet(state: SheetState): void;
+  /** The phone's sheet: peek, half (`least` px high when half the screen is less) or full (panel
+   * only). */
+  sheet(state: SheetState, least?: number): void;
 };
 
 type Props = {
@@ -435,8 +436,8 @@ export class Shell {
       foot: this.panelFoot,
       crumbs: (list, onPhone) => this.crumbs(list, onPhone),
       label: (text) => frame.setAttribute("aria-label", text),
-      sheet: (state) => {
-        if (kind === "panel" && isPhone()) this.sheet.place(state);
+      sheet: (state, least = 0) => {
+        if (kind === "panel" && isPhone()) this.sheet.place(state, least);
       },
     };
     if (kind !== "legacy") {

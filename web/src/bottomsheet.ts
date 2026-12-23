@@ -17,6 +17,8 @@ const DRAG_MIN = 6; // px: less is a tap
 export class BottomSheet {
   /** null when closed. */
   state: SheetState | null = null;
+  /** The least the half position shows, px: a screen whose open question needs more than half. */
+  private least = 0;
   private shown = 0; // current height, px
   private dragged = false;
   private standing = false; // on a keyboard at the last placing
@@ -101,7 +103,8 @@ export class BottomSheet {
     if (this.raised) return this.max;
     const peek = this.topHeight || 120;
     if (state === "peek") return Math.min(peek, this.max);
-    if (state === "half") return Math.min(Math.round(visibleHeight() * 0.5), this.max);
+    if (state === "half")
+      return Math.min(Math.max(Math.round(visibleHeight() * 0.5), this.least), this.max);
     return this.max;
   }
 
@@ -119,7 +122,7 @@ export class BottomSheet {
 
   open(state: SheetState = "half"): void {
     this.root.hidden = false;
-    this.place(state);
+    this.place(state, 0);
   }
 
   close(): void {
@@ -132,8 +135,10 @@ export class BottomSheet {
     delete document.body.dataset.sheet;
   }
 
-  place(state: SheetState): void {
+  /** `least`: the half position's from now on (above). */
+  place(state: SheetState, least = this.least): void {
     this.state = state;
+    this.least = least;
     this.root.dataset.state = state;
     document.body.dataset.sheet = state;
     if (!isPhone()) {

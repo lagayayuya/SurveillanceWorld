@@ -163,9 +163,10 @@ export class LineView extends View<Props, State> {
   }
 }
 
-/** An opened line shown whole in its sheet; what does not fit gives way to its row, or to its
- * buttons (`last`: a line answered on the map). Again when it grows (the operators' names, a
- * message) if it still fits: taller than the sheet, it stays where she has scrolled it. A question
+/** An opened line shown whole in its sheet; where it does not fit, its row gives way to its choices
+ * when they do, else they to it, or to its buttons (`last`: a line answered on the map). Again when it grows (the operators' names, a
+ * message) or the sheet does not show as much (a phone's comes down in 0.3 s), if it still fits:
+ * taller than the sheet, it stays where she has scrolled it. A question
  * its answer brings (the number of domes, the operator) is shown whole itself, the row above gone
  * if need be. The returned function stops it. */
 export function keepInView(slot: HTMLElement, last = false): () => void {
@@ -189,11 +190,14 @@ export function keepInView(slot: HTMLElement, last = false): () => void {
     if (again) return;
     // Its caption with it: over its choices, or around its field.
     const said = next?.closest("label") ?? next?.previousElementSibling;
-    for (const el of [...(last ? [row, slot] : [slot, row]), next, said])
+    const alone = !sheet || slot.offsetHeight <= sheet.clientHeight;
+    const buttons = last ? slot.querySelector(".aimb") : null;
+    for (const el of [...(last || alone ? [row, slot, buttons] : [slot, row]), next, said])
       el?.scrollIntoView({ block: "nearest" });
   };
   const ro = new ResizeObserver(show);
   ro.observe(slot);
+  if (sheet) ro.observe(sheet);
   show();
   return () => ro.disconnect();
 }
