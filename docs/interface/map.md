@@ -186,9 +186,10 @@ The bar's search opens a dialog over the map (route `recherche`, `?q=`; `go/rech
 « commune, code postal, rue, caméra », results after two characters in four groups,
 départements (by name or number), communes (by name or postal code), caméras, lieux (a commune's
 street from the build, its cameras' middle), four of
-each, the letters found in the cameras' green; ↑ ↓ choose, entrée opens, échap closes;
-« les n résultats → » asks twenty of each. A département and a commune open their panel, a camera
-its sheet, a place frames the map at the street level. GET /api/search (participation.md): « st »
+each, the letters found in the cameras' green; ↑ ↓ choose and bring the row chosen into view,
+entrée opens, échap closes; « les n résultats → » asks twenty of each (« 41 des 85 résultats → »
+when a group has more), the field keeping the focus. A département and a commune open their
+panel, a camera its sheet, a place frames the map at the street level. GET /api/search (participation.md): « st »
 finds « saint », a commune with its postal code before or after its name, a street with its
 commune's name or postal code after it, its house number left out. Names found alike come by their
 number of cameras (« toul »: Toulouse), the very name typed first, a city's arrondissements after

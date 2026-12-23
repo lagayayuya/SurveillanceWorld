@@ -73,6 +73,13 @@ const AREA = {
   todo: { total: 3, rows: KINDS.map((k, i) => ({ ...row(k, i), task: "complete", points: 100 })) },
 };
 
+const visibleHint = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("[data-go='map.legend-note'] .nt > span:not(.off)")]
+      .map((e) => e.innerText)
+      .join(" "),
+  );
+
 async function visit(path, mode, { lateFrame = 0, motion = false, size, waiting = 0 } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
@@ -718,6 +725,26 @@ try {
       "a département open under a filter, seen from far: the legend speaks of its communes",
       /une commune pour l’ouvrir/.test(open),
       open,
+    );
+    await context.close();
+  }
+  {
+    // « publiques » alone keeps the areas' colours: over an open commune the legend says its own
+    // class, not « une commune pour l’ouvrir ».
+    const { context, page } = await visit("?insee=92026&qui=pub&mode=clair", "clair");
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    await page.evaluate(() => window.__map.jumpTo({ zoom: 10.5 }));
+    if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
+    const over = await page
+      .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    const legend = await page.locator(hook("shell.legend")).innerText();
+    check(
+      "a commune open under « publiques »: the legend says its class",
+      /^courbevoie · /i.test(over.trim()) && !/pour l’ouvrir/.test(await visibleHint(page)),
+      legend.replace(/\s+/g, " "),
     );
     await context.close();
   }

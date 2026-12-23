@@ -13,7 +13,7 @@ import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
 import { leaveOutline } from "../filtres/behind.ts";
-import { legendUnderFilters, streetLevels } from "../filtres/legende.ts";
+import { forgetOpened, legendUnderFilters, streetLevels } from "../filtres/legende.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { stickerSvg } from "../stickers.ts";
@@ -749,7 +749,11 @@ const legends = new WeakMap<AreaView, { body: HTMLElement; m: ReturnType<typeof 
 function legendFor(view: AreaView): void {
   const { ctx } = view.props;
   const history = view.state.tab === "history";
-  if (!history && legendUnderFilters(ctx.map, () => ctx.legend(""))) {
+  const area = {
+    tile: view.props.dep ? null : view.state.tile,
+    arrondissements: view.rows().arrondissements,
+  };
+  if (!history && legendUnderFilters(ctx.map, () => ctx.legend(""), area)) {
     legends.get(view)?.m.unmount();
     legends.delete(view);
     showMarks(ctx.map, []);
@@ -833,6 +837,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(onHandover(switched));
   offs.push(() => {
     legends.get(view)?.m.unmount();
+    forgetOpened();
     clearMarks(ctx.map);
     ctx.legend(null).replaceChildren();
   });

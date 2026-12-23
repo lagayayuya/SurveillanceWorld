@@ -436,6 +436,44 @@ test("a field the reader is typing in keeps its value until it loses the focus",
   assert.equal(input.value, "Mions");
 });
 
+test("a handler is told of the keys held: ⌘ or ctrl on a link opens it elsewhere", () => {
+  const seen: unknown[] = [];
+  const { root } = show('<a href="/x" onclick="{{go}}">x</a>', {
+    go: (e: DcEvent) => seen.push([e.metaKey, e.ctrlKey, e.shiftKey]),
+  });
+  dispatch(first(root, "a"), "click", { metaKey: true });
+  dispatch(first(root, "a"), "click");
+  assert.deepEqual(seen, [
+    [true, false, false],
+    [false, false, false],
+  ]);
+});
+
+test("a field whose template says no value keeps what is typed; another's place taken, it is empty", async () => {
+  const { root, doc } = fakeRoot();
+  class S extends View<Vals, { n: number; b: boolean }> {
+    state = { n: 0, b: false };
+    renderVals() {
+      return { n: this.state.n, a: !this.state.b, b: this.state.b };
+    }
+  }
+  const m = mount(
+    root as unknown as Element,
+    S,
+    {},
+    '<i>{{n}}</i><sc-if value="{{a}}"><input name="a"></sc-if><sc-if value="{{b}}"><input name="b"></sc-if>',
+  );
+  const input = first(root, "input");
+  input.value = "Lyon";
+  doc.activeElement = null;
+  m.view.setState({ n: 1 });
+  await tick();
+  assert.equal(input.value, "Lyon");
+  m.view.setState({ b: true });
+  await tick();
+  assert.equal(first(root, "input").value, "");
+});
+
 test("data-dc-keep: the owner's children and changes stay, the template's changes follow", async () => {
   const { root, v } = counter();
   const map = first(root, "div");

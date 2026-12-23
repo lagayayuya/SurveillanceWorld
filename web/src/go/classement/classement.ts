@@ -97,7 +97,7 @@ class Classement extends View<Props, State> {
       self: r.me,
       href: r.me ? null : ctx.href({ profil: r.pseudonym }),
       open: ((e) => {
-        if ((e.nativeEvent as MouseEvent).ctrlKey || (e.nativeEvent as MouseEvent).metaKey) return;
+        if (e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         void ctx.go({ profil: r.pseudonym });
       }) as Handler,

@@ -5818,6 +5818,7 @@
   "go.search.retry": "réessayer",
   "go.search.failed": "la recherche ne répond pas",
   "go.search.all": "les {n} résultats →",
+  "go.search.all_part": "{n} des {total} résultats →",
   "go.connexion.title": "Se connecter",
   "go.connexion.close": "Fermer",
   "go.connexion.lead": "Un compte OpenStreetMap suffit. Pas encore de compte ? Il se crée au passage.",

@@ -51,6 +51,10 @@ export type DcEvent = {
   pointerId: number;
   key: string;
   button: number;
+  /** Held: a link pressed with one opens elsewhere, the browser's own way. */
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
   stopPropagation(): void;
   preventDefault(): void;
 };
@@ -264,6 +268,8 @@ type VEl = {
   style: string | null;
   on: Map<string, Handler> | null;
   keep: boolean;
+  /** A field whose template says no `value`: what is typed in it is the reader's. */
+  free: boolean;
   kids: VNode[];
 };
 /** A text node is its string. */
@@ -343,6 +349,7 @@ const vel = (name: string, attrs: [string, string][], kids: VNode[]): VEl => ({
   style: null,
   on: null,
   keep: false,
+  free: false,
   kids,
 });
 
@@ -452,6 +459,7 @@ function element(n: Extract<TNode, { k: "el" }>, scope: Vals[], c: Ctx, parentNs
     style: null,
     on: null,
     keep: false,
+    free: n.tag === "input" && !n.attrs.some((a) => a.name.toLowerCase() === "value"),
     kids: [],
   };
   for (const a of n.attrs) {
@@ -529,9 +537,12 @@ function setOn(el: Element, on: Map<string, Handler> | null) {
   else handlers.delete(el);
 }
 
-/** A field's value as the template says, unless the reader is typing in it. */
+/** A field's value as the template says, unless the reader is typing in it. One whose template says
+ * nothing keeps what was typed (the welcome's search was emptied when the cameras' count came),
+ * emptied only when its element was another's. */
 function setValue(el: Element, v: VEl) {
   if (v.ns !== HTML || (v.name !== "input" && v.name !== "textarea")) return;
+  if (v.free && keys.get(el) === (v.key ?? undefined)) return;
   const want = v.name === "input" ? (v.attrs.get("value") ?? "") : v.kids.join("");
   const f = el as HTMLInputElement;
   if (el !== el.ownerDocument.activeElement && f.value !== want) f.value = want;
@@ -668,6 +679,9 @@ function wrap(e: Event, el: Element, stop: () => void): DcEvent {
     pointerId: m.pointerId ?? 0,
     key: m.key ?? "",
     button: m.button ?? 0,
+    ctrlKey: m.ctrlKey ?? false,
+    metaKey: m.metaKey ?? false,
+    shiftKey: m.shiftKey ?? false,
     stopPropagation() {
       stop();
       e.stopPropagation();

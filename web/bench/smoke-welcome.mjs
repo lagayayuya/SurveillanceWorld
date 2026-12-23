@@ -375,6 +375,19 @@ try {
     await context.close();
   }
   {
+    // What is typed stays when the page draws itself again (the count come late, the mode changed).
+    const { context, page } = await visit(WIDE);
+    await page.waitForSelector(DIALOG, { timeout: 30000 });
+    const field = page.locator('[data-go="accueil.search-field"]');
+    await field.fill("Lyon");
+    await page.locator('[data-go="accueil.search-go"]').focus();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    const kept = await field.inputValue();
+    check("search: what is typed stays when the welcome is drawn again", kept === "Lyon", kept);
+    await context.close();
+  }
+  {
     const { context, page } = await visit(WIDE);
     await page.waitForSelector(DIALOG, { timeout: 30000 });
     await page.click('[data-go="accueil.projet"]');

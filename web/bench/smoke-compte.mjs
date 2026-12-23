@@ -1882,6 +1882,11 @@ try {
     );
     await cur.fill("faux");
     await nxt.fill("un-nouveau-mot-de-passe");
+    check(
+      "the current password stays in its field while the new one is typed",
+      (await cur.inputValue()) === "faux" && (await nxt.inputValue()) === "un-nouveau-mot-de-passe",
+      `${(await cur.inputValue()).length} characters left`,
+    );
     await press(send);
     await page.waitForFunction(() =>
       /incorrect/.test(

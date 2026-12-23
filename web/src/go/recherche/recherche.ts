@@ -234,10 +234,28 @@ class SearchView extends View<Props, State> {
     for (const x of [this.timer, this.lateTimer]) if (x) clearTimeout(x);
   }
 
-  move(by: number): void {
+  /** ↑ ↓: the row chosen comes into the list's view, entrée opens what is read. */
+  move(by: number, field: Element): void {
     const n = this.rows().length;
     if (!n) return;
+    this.keyed = true;
     this.setState({ active: step(this.state.active, by, n) });
+    field.ownerDocument
+      .getElementById(`go-search-${this.state.active}`)
+      ?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The keyboard chose last, the pointer where it was: a list that scrolls under a mouse at rest
+   * says « pointermove » too, and took the choice back. */
+  private keyed = false;
+  private pointer = "";
+  private point(e: MouseEvent, index: number): void {
+    const at = `${e.clientX},${e.clientY}`;
+    const rested = at === this.pointer || (this.keyed && !this.pointer);
+    this.pointer = at;
+    if (rested) return;
+    this.keyed = false;
+    if (this.state.active !== index) this.setState({ active: index });
   }
 
   renderVals() {
@@ -245,12 +263,14 @@ class SearchView extends View<Props, State> {
     const s = this.state;
     const groups = s.result && !s.late ? rowsOf(s.result, ctx) : [];
     let i = 0;
-    const total = s.result
-      ? s.result.departements.total +
-        s.result.communes.total +
-        s.result.cameras.total +
-        s.result.places.total
-      : 0;
+    const totals = s.result
+      ? [s.result.departements, s.result.communes, s.result.cameras, s.result.places].map(
+          (g) => g.total,
+        )
+      : [];
+    const total = totals.reduce((a, n) => a + n, 0);
+    // What « les n résultats → » will open: MANY of a group at most.
+    const within = totals.reduce((a, n) => a + Math.min(n, MANY), 0);
     const shown = groups.reduce((a, g) => a + g.rows.length, 0);
     const searched = s.q.trim().length >= MIN;
     return {
@@ -293,9 +313,7 @@ class SearchView extends View<Props, State> {
               e.preventDefault();
               if (!s.waiting) r.open();
             },
-            hover: () => {
-              if (s.active !== index) this.setState({ active: index });
-            },
+            hover: (e: MouseEvent) => this.point(e, index),
           };
         }),
       })),
@@ -309,17 +327,17 @@ class SearchView extends View<Props, State> {
       failed: s.failed,
       retry: (e: Event) => {
         e.preventDefault();
-        // The link goes as it is pressed: the field takes the focus back.
-        (e.target as Element)
-          .closest("[data-go='search']")
-          ?.querySelector<HTMLElement>("[data-go='search.input']")
-          ?.focus();
+        backToField(e);
         this.ask(s.q);
       },
       none: searched && s.result !== null && !s.waiting && shown === 0,
-      all: !s.many && !s.waiting && total > shown ? t("go.search.all", { n: total }) : false,
+      all:
+        s.many || s.waiting || total <= shown
+          ? false
+          : t(within < total ? "go.search.all_part" : "go.search.all", { n: within, total }),
       more: (e: Event) => {
         e.preventDefault();
+        backToField(e);
         this.ask(s.q, true);
       },
       type: (e: Event) => {
@@ -330,7 +348,7 @@ class SearchView extends View<Props, State> {
       key: (e: KeyboardEvent) => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
-          this.move(e.key === "ArrowDown" ? 1 : -1);
+          this.move(e.key === "ArrowDown" ? 1 : -1, e.target as Element);
         } else if (e.key === "Enter") {
           e.preventDefault();
           if (this.state.waiting) this.enter = true;
@@ -371,6 +389,13 @@ function lineIcon(kind: string): SVGSVGElement {
   }
   return svg;
 }
+
+/** The link goes as it is pressed: the field takes the focus back. */
+const backToField = (e: Event): void =>
+  (e.target as Element)
+    .closest("[data-go='search']")
+    ?.querySelector<HTMLElement>("[data-go='search.input']")
+    ?.focus();
 
 function drawIcons(root: Element): void {
   for (const slot of root.querySelectorAll<HTMLElement>(".ic")) {

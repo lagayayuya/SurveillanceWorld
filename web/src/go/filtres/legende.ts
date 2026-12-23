@@ -16,7 +16,7 @@ import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
 import { hovered, onHover } from "../commune/hover.ts";
 import { communesOnly } from "../commune/mapside.ts";
-import { areaNote, classLabels } from "../commune/model.ts";
+import { type AreaTile, areaNote, classLabels } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
@@ -32,6 +32,14 @@ export function streetLevels(): { colour: string; label: string }[] {
     { colour: level[1], label: t("go.filtres.legend.recognise") },
     { colour: level[0], label: t("go.filtres.legend.detect") },
   ];
+}
+
+/** The area whose panel is open under a filter: a commune's own class stays said (its tile), a
+ * département's or a city's says what there is to open. */
+type Opened = { tile: AreaTile | null; arrondissements: boolean };
+let opened: Opened | null = null;
+export function forgetOpened(): void {
+  opened = null;
 }
 
 /** Under a filter: the dots of the cameras kept, their streets; `closer`: said from further in. */
@@ -56,16 +64,22 @@ export function keptLegend(v: FilterView | null, areasDrawn: boolean): Kept | nu
 class LegendView extends View<Props, State> {
   renderVals() {
     const { streets, kept } = this.state;
+    const over = areaNote(
+      hovered() ?? opened?.tile ?? null,
+      this.props.breaks,
+      t,
+      this.state.publicOnly,
+    );
     return {
       areas: !streets && !kept,
       streets: streets && !kept,
       kept,
       dot: `background: ${palette().kept}`,
       hint: t(
-        `${this.state.deps ? "go.legende.hint_dep" : "go.departement.legend_hint_communes"}${isTouch() ? "_touch" : ""}`,
+        `${this.state.deps ? "go.legende.hint_dep" : `go.departement.legend_hint_${opened?.arrondissements ? "arrondissements" : "communes"}`}${isTouch() ? "_touch" : ""}`,
       ),
-      hintCls: hovered() ? "off" : "",
-      over: areaNote(hovered(), this.props.breaks, t, this.state.publicOnly),
+      hintCls: over ? "off" : "",
+      over,
       classes: classLabels(this.props.breaks, t),
       levels: streetLevels(),
       t: {
@@ -98,6 +112,11 @@ export class MapLegend implements Skin {
 
   get root(): Element | null {
     return this.drawn?.root ?? null;
+  }
+
+  /** Said again: the open area's tile came, or another area opened. */
+  update(): void {
+    this.drawn?.m.update();
   }
 
   render(v: FilterView): void {
@@ -134,10 +153,12 @@ export class MapLegend implements Skin {
 let bare: MapLegend | null = null;
 /** Under a filter an open commune or département leaves the box, emptied, to the filter's legend
  * (the map no longer has the colours it explains); true: taken. */
-export function legendUnderFilters(map: MlMap, box: () => HTMLElement): boolean {
+export function legendUnderFilters(map: MlMap, box: () => HTMLElement, area: Opened): boolean {
   if (!bare || !filtersOf(map)?.activeCount) return false;
+  opened = area;
   const body = box();
   if (body.firstElementChild !== bare.root) body.replaceChildren();
   bare.draw();
+  bare.update();
   return true;
 }

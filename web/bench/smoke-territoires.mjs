@@ -122,6 +122,26 @@ const SEARCH = {
 
 const none = { total: 0, rows: [] };
 const NOTHING = { departements: none, communes: none, cameras: none, places: none };
+/** More than the dialog shows: 45 communes and 45 cameras, `limit` rows of each at once. */
+const LONG = (limit) => ({
+  ...NOTHING,
+  communes: {
+    total: 45,
+    rows: Array.from({ length: Math.min(limit, 45) }, (_, i) => ({
+      ...SEARCH.communes.rows[0],
+      insee: `920${String(i + 10).padStart(2, "0")}`,
+      name: `Longue ${i}`,
+    })),
+  },
+  cameras: {
+    total: 45,
+    rows: Array.from({ length: Math.min(limit, 45) }, (_, i) => ({
+      ...SEARCH.cameras.rows[0],
+      camera: `n${i + 1}`,
+      name: `Longue vue ${i}`,
+    })),
+  },
+});
 /** What the simulated search does next: out of reach, or this slow (ms). */
 const searchState = { down: false, wait: 0 };
 
@@ -374,6 +394,7 @@ async function visit(path, mode, before = null) {
       const q = u.searchParams.get("q");
       if (searchState.down) return r.abort();
       if (searchState.wait) await new Promise((done) => setTimeout(done, searchState.wait));
+      if (q.startsWith("longue")) return json(r, 200, LONG(Number(u.searchParams.get("limit"))));
       return json(r, 200, q.startsWith("cour") || q.startsWith("92") ? SEARCH : NOTHING);
     }
     return json(r, 401, { error: "no_session" });
@@ -571,6 +592,44 @@ try {
         );
       }
       check(`${mode}: no page error (search)`, errors.length === 0, errors.join(" | "));
+      await context.close();
+    }
+    // The longer lists: the link says how many it opens, and the field keeps the focus; the row the
+    // keyboard chose stays in view, a mouse at rest over the list taking nothing back.
+    if (mode === "clair" && device === "wide") {
+      const { context, page } = await visit(`?q=longue&mode=${mode}#14/${AT[1]}/${AT[0]}`, mode);
+      await page.setViewportSize({ width: 1366, height: 657 });
+      await page.waitForSelector(hook("search.all"), { timeout: 30000 });
+      const said = (await page.locator(hook("search.all")).textContent()).trim();
+      await page.locator(hook("search.all")).click();
+      await page.waitForFunction(
+        () => document.querySelectorAll("[data-go='search.row']").length === 40,
+      );
+      const at = await page.evaluate(() => document.activeElement?.dataset.go);
+      const box = await page.locator(hook("search")).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const out = [];
+      let last = -1;
+      for (let i = 0; i < 24; i++) {
+        await page.keyboard.press("ArrowDown");
+        const row = await page.evaluate(async () => {
+          await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+          const e = document.querySelector("[data-go='search.row'][aria-selected='true']");
+          const r = e.getBoundingClientRect();
+          const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const ends = [r.top + 2, r.bottom - 2].every((y) =>
+            e.contains(document.elementFromPoint(r.left + r.width / 2, y)),
+          );
+          return { n: Number(e.id.replace("go-search-", "")), seen: e.contains(under) && ends };
+        });
+        if (!row.seen || (i > 0 && row.n !== last + 1)) out.push(row);
+        last = row.n;
+      }
+      check(
+        `${mode}: « n des 90 résultats »: the field keeps the focus, ↓ 24 times, each row chosen in view`,
+        said === "40 des 90 résultats →" && at === "search.input" && out.length === 0,
+        JSON.stringify({ said, at, out: out.slice(0, 5) }),
+      );
       await context.close();
     }
     // Its code is there before its button is pressed: what is typed right after the click is typed

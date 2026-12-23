@@ -8,7 +8,7 @@
 <div class="g" role="group" aria-label="{{g.title}}">
 <h4 aria-hidden="true">{{g.title}}</h4>
 <sc-for list="{{g.rows}}" as="r">
-<a class="{{r.cls}}" id="{{r.id}}" role="option" aria-selected="{{r.on}}" href="{{r.href}}" data-go="search.row" onclick="{{r.pick}}" onmouseenter="{{r.hover}}">
+<a class="{{r.cls}}" id="{{r.id}}" role="option" aria-selected="{{r.on}}" href="{{r.href}}" data-go="search.row" onclick="{{r.pick}}" onpointermove="{{r.hover}}">
 <span class="ic" data-dc-keep="" data-sticker="{{r.sticker}}" data-size="28" data-icon="{{r.icon}}"></span>
 <span><span class="nm">{{r.before}}<u>{{r.match}}</u>{{r.after}}</span><span class="sb">{{r.sub}}</span></span>
 <span class="to">{{t.to}}</span>
