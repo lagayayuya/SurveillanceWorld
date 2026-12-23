@@ -177,16 +177,26 @@ tiles' meta.json does not).
   its author's answers), `removal` {camera, decision: grant | refuse}, `undo` {uuids, why:
   team | account_sweep | alert}, `restore` {uuids}; journalled `publish`, `refuse`,
   `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
-- Put back to decide (2026-12-23, `lifecycle.wait`, `put_back`): a written name the team
-  undoes or refuses never comes back on the map by « rétablir » or « défaire »; it waits in
-  « à regarder », where « laisser » alone publishes it (`lifecycle.restore` is the one door
-  from undone to published, `decided` that gesture's). So does a request whose « accepter »
+- A name the team refuses is refused for its camera (2026-12-23, `lacarte.api.written`): one
+  question, « did the team refuse this text on this camera? », asked by every way in and every
+  public answer. The text is compared by its letters and digits, case and accents aside; the
+  answer is the team's last word on any line that says it (a rename or the name an add was
+  sent with, by anyone, before or after, account deleted or not: `contribution_events`, a
+  refused add's name taken over by the row beside it). Until « laisser »: it is not the
+  camera's name though another line of it is published, it is written in no public answer, it
+  waits when anyone sends it again, and its author cannot put it back. « Laisser » gives it
+  back to every line that says it. A different name of before, never refused, is the
+  camera's again.
+- Put back to decide (2026-12-23, `lifecycle.wait`): such a name never comes back on the map
+  by « rétablir » or « défaire »; it waits in « à regarder », where « laisser » alone
+  publishes it (`lifecycle.restore` is the one door from undone to published, `decided` that
+  gesture's or a text already in force through another line). So does a request whose « accepter »
   or « laisser » is undone. The database never sends a published row back to `pending`: it
   stays undone, and its last event is an undo, why `alert`, not the team's (029's « held by
-  no one »; `game.LAST_WAITS`). An add put back comes without the name written with it, taken
+  no one »; `written.LAST_WAITS`). An add put back comes without the name written with it, taken
   out of the add into a `name` row of its author's that waits beside it (`hold_names`; a
   deleted account's is off for good, a row having an author). Its author may take back what
-  waits; the same name sent again on that camera waits too (`game.refused_here`).
+  waits.
 - The effective state (`lacarte.api.state`): the build's camera, or a published add, with
   every published change applied in publication order; six lines (position, shape, owner,
   height, direction, tilt) each `surveyed`, `assumed`, `empty` or `offered` (a kind with no
@@ -200,7 +210,8 @@ tiles' meta.json does not).
   replaced, each undo and « Rétablir » (by the team or by its author), each refused
   deletion (« conservée »), the OSM fact last; days only; the author's pseudonym only when
   she signs, else anonymous, counted. A written name undone, by the team or its author, is
-  written nowhere in public (`state.Names`): its entry stays, `value` null and `withdrawn`
+  written nowhere in public, unless the same text stands there through another line and the
+  team has not refused it (`state.Names`): its entry stays, `value` null and `withdrawn`
   (« nom retiré »), as does the « avant » of a later change (`prior` null,
   `prior_withdrawn`); an undo or a « Rétablir » that changed nothing is not told
   (`state.told`). The team reads it in its journal, its author in her own export. An
@@ -261,7 +272,9 @@ figures.
   - `name` (« nom retenu »): a camera's current name, published, or held (a `name` received
     undone while « noms » is on, a rename's or an add's: « the game » below), that
     `lacarte_jeu.names.maybe_person` flags, and any name put back to decide, flagged or
-    not (`facts.again`); not while its add is undone;
+    not (`facts.again`); not while its add is undone. One item per camera and text, however
+    many lines say it (`facts.times`), and where it reads now (`facts.shown`: `name`, the
+    camera bears it; `history`; null);
   - `queue` (« ancienne file »): the old review's pending rows, one item per send (a
     « Modifier » batch, an add with its author's answers, else the row), its pieces;
     `publishable` false when it holds only « je ne sais pas ».
@@ -275,13 +288,20 @@ figures.
   administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
   the 7 days undone); `merge` {keep, drop} (« fusionner »: the dropped add and every change
   published on it undone, its pending rows refused); `name` {uuid, decision: refuse | keep}
-  (a waiting name kept — restored, its alert dismissed — or refused, `game.decide_held`; a
-  published `name` undone; an add's own name taken out of it and refused, the camera's drawn
-  name back; kept: its alert dismissed); `limit` {account, per_day} (the account's own cap,
+  (the text of that row on its camera, all its lines: those waiting kept — restored, the
+  alert dismissed — or refused, `game.decide_held`; none waiting, the one in force undone; an
+  add's own name taken out of it and refused, the camera's drawn name back); `limit` {account, per_day} (the account's own cap,
   429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
   `reverse` {seqs} (« défaire » a team gesture: what it changed put back, or waiting to be
   decided on again; 409 `not_reversible` for a role, a block, a deletion, a setting, or one
   reversed already, `nothing` when nothing of it is left to put back).
+  What `undo`, `restore`, `group` and `reverse` do and what the journal says they will do are
+  one computation (`lacarte.api.moves`: `moves`, `effect`, `do`); a request that waits is not
+  « rétabli » (409 `not_undone`). `group`, `sweep` and `settle` touch only what the page
+  showed: the entry, the burst, the account or the disagreement carries `seen` (where the
+  changes and their undos were when it was read, and how many it counted), the gesture sends
+  it back (422 `seen` without it), and answers how many came since, left alone (`arrived`);
+  409 `changed`, nothing done, when nothing of it is left or there are more than it counted.
   `undo`, `group` and `reverse` say the cameras other deletion requests keep removed and how
   many (`still_removed`); `restore`, `group` and `reverse` how many wait (`waiting`).
   The right a gesture asks is asked to reverse it: what « annuler tous ses changements » undid
@@ -303,10 +323,13 @@ figures.
   actor, action and whether they were reversed: a line « défait » holds reversed gestures
   only; its gestures apart in `parts`, each with its `seqs`, to reverse one of them). What
   « annuler », « rétablir » or « défaire » would do now is counted on read (`undo`,
-  `restore`, `effect`: what leaves the map, comes back, waits; `others`, `still_removed`
-  before the gesture; `locked`, an administrator's to put back); a change that waits has the
-  status `waiting`.
-- Comptes (`GET accounts?q=&scope=active|all&offset=`, `GET account?id=`): pseudonym, role,
+  `restore`, `effect`: what leaves the map, comes back, waits, leaves « à regarder »
+  (`drop`); `times`, how many lines say the names withdrawn; `same`, what changes nothing on
+  the map; `kept`, the cameras other requests keep removed; `locked`, an administrator's to
+  put back); a change that waits has the status `waiting`, a name published in a line but
+  refused on its camera `undone`.
+- Comptes (`GET accounts?q=&scope=active|all&offset=`, `GET account?id=`; the
+  blocked ones come last in the active scope): pseudonym, role,
   month, created today, changes, published (what « annuler tous ses changements » would
   undo), undone, on site, adds, modifications, verifications,
   points (the game's score, `game.score`: legacy and counted), whether « à regarder » holds it; the most changes first, 50 a page.
@@ -350,7 +373,7 @@ administrator's session; a contributor signed in on the map is told so.
   un par un → », each with its own « défaire ». On a phone each line is a card, the place
   included.
 - comptes (`GET accounts`, `GET account`): the active accounts (their count in the title),
-  a search among every account (`scope=all`: one that never contributed is found), « bloqué »
+  then those blocked, a search among every account (`scope=all`: one that never contributed is found), « bloqué »
   and « n par jour au plus » on the row and the sheet of an account blocked or limited, a sheet
   with its figures and gestures (its cameras on the map, role, limit or block, undo all, delete).
   A row opens its sheet at once, from its own figures; what the API answers later brings them up
@@ -365,10 +388,12 @@ administrator's session; a contributor signed in on the map is told so.
   (« annuler » or Escape give it up). The journal's question is counted from the data
   (`words.ts` askWords): how many changes when they are of several sorts (« 6 changements,
   dont 1 suppression »), the cameras that leave the map or come back, the names that will
-  wait in « à regarder », the cameras other requests keep removed. Those that take nothing
+  wait in « à regarder », the cameras other requests keep removed, a name withdrawn and how
+  often it was written (« écrit 2 fois »), what changes nothing on the map. Those that take nothing
   away outside the journal (garder, accepter, refuser an old send, laisser, c'est normal,
   débloquer, lifting a limit, opening again) act at once.
-- After every gesture the lists and the head are read again; what it did, or the API's reason
+- After every gesture the lists and the head are read again; what it did, what came since the
+  question and was left alone (« 1 nouveau changement est arrivé »), or the API's reason
   in the catalogue's words, is said in the status line under the tabs, which follows the
   reader; the gestures the API guards ask the password again (403 `reauth`: the dialog, then
   the gesture once more). A list that does not come says so with « réessayer »: nothing is

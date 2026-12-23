@@ -252,18 +252,24 @@ export function whereWord(onSite: number, remote: number): string {
 
 // --- the journal ------------------------------------------------------------------------------
 
-/** What a gesture would do now, counted by the API (suivi.py effect): what leaves the map
- * (`off`), is published again (`on`), waits in « à regarder » (`wait`), and the names that do
- * not come back (`lost`); `n` contributions touched. */
+/** The cameras other deletion requests keep removed, and how many. */
+export type Others = { cameras: number; requests: number };
+/** What a gesture would do now, counted by the API as the gesture will (moves.py effect): what
+ * leaves the map (`off`), is published again (`on`), waits in « à regarder » (`wait`) or
+ * leaves it (`drop`), and the names that do not come back (`lost`); `n` contributions touched.
+ * `times`: how many lines say the names withdrawn; `same`: how many of the contributions
+ * change nothing on the map; `kept`: the cameras other requests keep removed. */
 export type Effect = {
   off: Record<string, number>;
   on: Record<string, number>;
   wait: Record<string, number>;
   lost: Record<string, number>;
+  drop?: Record<string, number>;
+  times?: number;
+  same?: Record<string, number>;
+  kept?: Others;
   n: number;
 };
-/** The cameras other deletion requests keep removed, and how many. */
-export type Others = { cameras: number; requests: number };
 
 /** One gesture of a team line that holds several. */
 export type Part = {
@@ -276,7 +282,6 @@ export type Part = {
   reversed?: boolean;
   undoable?: boolean;
   effect?: Effect;
-  others?: Others;
 };
 
 export type Entry = {
@@ -303,7 +308,8 @@ export type Entry = {
   /** What « défaire » and « rétablir » would do to a change or a group now. */
   undo?: Effect;
   restore?: Effect;
-  others?: Others;
+  /** What the line shows of a group, sent back by its gesture: what came since is left. */
+  seen?: string;
   /** An administrator's to put back: undone with a whole account. */
   locked?: boolean;
   label?: Label | null;
@@ -349,18 +355,24 @@ const SUM = (o: Record<string, number>, ...keys: string[]): number =>
 
 /** What a gesture will do, for the question asked before it: how many changes when they are
  * of several sorts (« 6 changements, dont 1 suppression. »), then each consequence in its own
- * sentence — cameras leaving the map or coming back, names that wait in « à regarder », the
- * cameras other requests keep removed. */
-export function effectWords(x: Effect, others?: Others): string {
-  const kept = Math.min(others?.cameras ?? 0, x.off.removal ?? 0);
+ * sentence — cameras leaving the map or coming back, names withdrawn and how often they were
+ * written, names that wait in « à regarder », the cameras other requests keep removed, and
+ * what changes nothing on the map. */
+export function effectWords(x: Effect): string {
   const said = (key: string, n: number) => (n > 0 ? [t(`go.suivi.effect.${key}`, { n })] : []);
+  const names = x.off.name ?? 0;
+  const same = x.same ?? {};
   const what = [
     ...said("off.add", x.off.add ?? 0),
-    ...said("off.removal", (x.off.removal ?? 0) - kept),
-    ...(kept ? [t("go.suivi.effect.kept", { n: kept, requests: others?.requests ?? 0 })] : []),
+    ...said("off.removal", x.off.removal ?? 0),
+    ...(x.kept
+      ? [t("go.suivi.effect.kept", { n: x.kept.cameras, requests: x.kept.requests })]
+      : []),
     ...said("off.change", x.off.change ?? 0),
     ...said("off.seen", x.off.seen ?? 0),
-    ...said("off.name", x.off.name ?? 0),
+    ...(x.times
+      ? [t("go.suivi.effect.off.name_times", { n: names, times: x.times })]
+      : said("off.name", names)),
     ...said("on.add", x.on.add ?? 0),
     ...said("on.removal", x.on.removal ?? 0),
     ...said("on.change", x.on.change ?? 0),
@@ -368,8 +380,15 @@ export function effectWords(x: Effect, others?: Others): string {
     ...said("wait.name", x.wait.name ?? 0),
     ...said("wait.request", SUM(x.wait, "removal", "add", "change", "seen")),
     ...said("lost", x.lost.name ?? 0),
+    ...said("drop.name", x.drop?.name ?? 0),
+    ...said("drop.request", SUM(x.drop ?? {}, "removal", "add", "change", "seen")),
+    ...said("same", SUM(same, ...Object.keys(same))),
   ];
-  const removals = Math.max(...[x.off, x.on, x.wait].map((o) => o.removal ?? 0));
+  const still = (x.kept?.cameras ?? 0) + (same.removal ?? 0);
+  const removals = Math.max(
+    ...[x.off, x.on].map((o) => (o.removal ?? 0) + still),
+    x.wait.removal ?? 0,
+  );
   if (x.n > 1 && what.length > 1) what.unshift(t("go.suivi.effect.count", { n: x.n, removals }));
   return what.join(" ");
 }
@@ -383,18 +402,23 @@ export function askWords(
 ): string {
   if (action === "reverse") {
     const x = (e as Part).effect;
-    if (x?.n) return effectWords(x, e.others);
+    if (x?.n) return effectWords(x);
     return t(`go.suivi.confirm.reverse.${team === "limit" ? "limit" : "alert"}`);
   }
   const back = action === "undo" || action === "group_undo";
   const x = back ? (e as Entry).undo : (e as Entry).restore;
-  const what = x?.n ? effectWords(x, back ? e.others : undefined) : "";
+  const what = x?.n ? effectWords(x) : "";
   return [what, t(`go.suivi.confirm.${back ? "undone" : "restored"}`)].filter(Boolean).join(" ");
 }
 
+/** What came between the question and the gesture: how many changes, left as they are. */
+export const arrivedWords = (n?: number): string => (n ? t("go.suivi.done.arrived", { n }) : "");
+
 /** What a gesture of the journal did, from the API's answer: how many undone, published
- * again, waiting for a decision; and the cameras other requests keep removed. */
+ * again, waiting for a decision; the cameras other requests keep removed; what came since the
+ * question, left alone (`arrived`). */
 export type Did = {
+  arrived?: number;
   undone?: number | string[];
   restored?: number | string[];
   waiting?: number | string[];
@@ -416,7 +440,8 @@ export function doneWords(d: Did): string {
         ]
       : []),
   ];
-  return said.length ? said.join(" ; ") : t("go.suivi.done.reverse");
+  const did = said.length ? said.join(" ; ") : t("go.suivi.done.reverse");
+  return [did, arrivedWords(d.arrived)].filter(Boolean).join(" ; ");
 }
 
 /** Who a line names: « vous », the pseudonym, or « anonyme » (a deleted account). */

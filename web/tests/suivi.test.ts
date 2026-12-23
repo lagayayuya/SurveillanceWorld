@@ -126,7 +126,7 @@ test("the journal's gestures: undo what is published, restore what is undone", (
 });
 
 /** What a gesture would do, as the API counts it (suivi.py effect). */
-const X = (e: Partial<Record<"off" | "on" | "wait" | "lost", Record<string, number>>>, n = 0) => ({
+const X = (e: Partial<W.Effect>, n = 0): W.Effect => ({
   off: {},
   on: {},
   wait: {},
@@ -164,12 +164,19 @@ test("every gesture of the journal says what it will do before it does it", () =
   );
   // other requests keep the camera removed: never said to come back
   assert.equal(
-    W.askWords("undo", {
-      ...e,
-      undo: X({ off: { removal: 1 } }, 1),
-      others: { cameras: 1, requests: 2 },
-    }),
+    W.askWords("undo", { ...e, undo: X({ kept: { cameras: 1, requests: 2 } }, 1) }),
     "Une caméra restera supprimée : 2 autres demandes de suppression tiennent toujours. Cela peut se rétablir ici.",
+  );
+  // a name written several times is refused once, and the question says so
+  assert.equal(
+    W.askWords("undo", { ...e, undo: X({ off: { name: 1 }, times: 2 }, 1) }),
+    "Un nom sera retiré (écrit 2 fois). Cela peut se rétablir ici.",
+  );
+  // what the map does not show is said to change nothing there
+  assert.equal(
+    W.askWords("restore", { ...e, restore: X({ on: { removal: 1 }, same: { removal: 1 } }, 2) }),
+    "2 changements, dont 2 suppressions. Une caméra sera retirée de la carte." +
+      " Un changement ne changera rien sur la carte. Cela peut se défaire ici.",
   );
   // nothing of the map: a limit, an alert
   assert.match(W.askWords("reverse", { n: 1, seqs: [1], effect: X({}) }, "limit"), /limite/);
@@ -180,12 +187,28 @@ test("every gesture of the journal says what it will do before it does it", () =
     on: ["add", "removal", "change", "seen"],
     wait: ["add", "removal", "change", "seen", "name"],
     lost: ["name"],
+    drop: ["add", "removal", "change", "seen", "name"],
   }))
     for (const what of whats)
       for (const n of [1, 3]) {
         const said = W.effectWords(X({ [k]: { [what]: n } }, n));
         assert.ok(said.endsWith(".") && !/go\.|[{}]/.test(said), `${k}.${what}: ${said}`);
       }
+});
+
+test("refusing a name says how many lines say it, and where it reads", () => {
+  const ask = (k: string, times: number) =>
+    render(FR[`go.suivi.confirm.${k}`], { name: "X", times }).replaceAll("\u00a0", " ");
+  assert.equal(ask("name", 1), "« X » sera retiré : la caméra reprend son nom d’avant.");
+  assert.equal(
+    ask("name", 2),
+    "« X » sera retiré (écrit 2 fois) : la caméra reprend son nom d’avant.",
+  );
+  assert.equal(
+    ask("name_history", 2),
+    "« X » sera retiré (écrit 2 fois) : il ne se lira plus dans l’historique de la caméra.",
+  );
+  assert.equal(ask("name_held", 1), "« X » sera refusé : il ne sera pas publié.");
 });
 
 test("what a gesture did is said, with what waits and what stays removed", () => {
@@ -196,6 +219,11 @@ test("what a gesture did is said, with what waits and what stays removed", () =>
     "1 changement défait ; une caméra reste supprimée (2 autres demandes)",
   );
   assert.equal(W.doneWords({}), "geste défait");
+  // what came between the question and « confirmer » was left alone, and it says so
+  assert.equal(
+    W.doneWords({ undone: 4, arrived: 1 }),
+    "4 changements défaits ; 1 nouveau changement est arrivé, il n’a pas été touché",
+  );
 });
 
 test("what a journal line says, the prior value apart (struck through on the board)", () => {

@@ -34,7 +34,7 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
 from lacarte import direction, participation
-from lacarte.api import game, live
+from lacarte.api import game, live, written
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu import names, rules
 
@@ -238,25 +238,29 @@ BASE_SQL = (
     " direction_certainty, tilt_deg, to_char(osm_timestamp, 'YYYY-MM')"
     " FROM cameras WHERE camera_id = ANY(%s)"
 )
-# The name written with an add (`payload.name`, fixed as the row is received): its own until
-# the team takes it up, a `name` row of its author's beside the add from then on
-# (lacarte.api.game.hold_added_name), refused, waiting or kept; the add's own text says
-# nothing any more. `payload.team`: the drawn name the team puts over it when its author's
-# account is gone (game.cover_added_name; before 2026-12-23, over any refused one).
-ADD_NAME = (
-    "CASE WHEN c.kind = 'add' AND NOT EXISTS (SELECT FROM contributions n"
-    " WHERE n.camera_id = c.camera_id AND n.target = c.uuid AND n.kind = 'name'"
-    " AND (n.payload->>'origin' = 'add' OR n.payload ? 'team')) THEN c.payload->>'name' END"
-)
-# The changes of a camera in the order they apply: its add, the name written with it
-# (whenever the team kept it), then the rest as published.
-APPLIED = "c.kind <> 'add', coalesce(c.payload->>'origin', '') <> 'add', c.published_seq"
 CHANGES_SQL = (
     "SELECT c.camera_id, c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name,"
-    f" c.dome_count, ST_X(c.geom), ST_Y(c.geom), {ADD_NAME}, (c.payload->>'name_draw')::int"
+    f" c.dome_count, ST_X(c.geom), ST_Y(c.geom), {written.ADD_NAME}, (c.payload->>'name_draw')::int"
     " FROM contributions c WHERE c.camera_id = ANY(%s) AND c.status = 'published'"
-    f" ORDER BY c.camera_id, {APPLIED}"
+    f" ORDER BY c.camera_id, {written.APPLIED}"
 )
+
+
+def name_in(row: tuple) -> str | None:
+    """The written name a change bears (CHANGES_SQL's columns): a rename's, an add's own."""
+    return row[2] if row[1] == "name" else row[8]
+
+
+def unrefused(rows: list[tuple], texts: written.Written) -> list[tuple]:
+    """The changes in force without the names the team refused on the camera
+    (lacarte.api.written): a rename left out, an add without its own."""
+    out = []
+    for r in rows:
+        if (text := name_in(r)) is None or not texts.refused(text):
+            out.append(r)
+        elif r[1] == "add":
+            out.append((*r[:8], None, *r[9:]))
+    return out
 
 
 def effective_many(conn, camera_ids: list[str]) -> dict[str, dict]:
@@ -271,6 +275,8 @@ def effective_many(conn, camera_ids: list[str]) -> dict[str, dict]:
     changes: dict[str, list[tuple]] = defaultdict(list)
     for cam, *r in conn.execute(CHANGES_SQL, (ids,)):
         changes[cam].append(tuple(r))
+    texts = written.of_many(conn, [c for c, rs in changes.items() if any(map(name_in, rs))])
+    changes = {c: unrefused(rs, texts[c]) if c in texts else rs for c, rs in changes.items()}
     template = None
     out = {}
     for cam in ids:
@@ -438,7 +444,7 @@ HISTORY_SQL = f"""
 SELECT c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name, c.dome_count,
        c.status, c.prior, coalesce(c.published_on, c.day), c.published_seq,
        c.decision_seq, c.decided_on, c.on_site IS TRUE, {WHO},
-       coalesce(c.author_id::text, 'gone:' || c.uuid::text), {ADD_NAME}, c.payload ? 'name',
+       coalesce(c.author_id::text, 'gone:' || c.uuid::text), {written.ADD_NAME}, c.payload ? 'name',
        c.payload ? 'held', ST_X(c.geom), ST_Y(c.geom), c.received_on IS NOT NULL
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
 WHERE c.camera_id = %s
@@ -459,9 +465,10 @@ EVENTS_SQL = """
 SELECT e.uuid::text, e.seq, e.day, e.action, e.by_team
 FROM contribution_events e JOIN contributions c ON c.uuid = e.uuid
 WHERE c.camera_id = %s
+  -- Put back to decide, by no one (lacarte.api.lifecycle.wait): the team's own business.
+  AND NOT (e.action = 'undo' AND NOT e.by_team AND e.why = 'alert')
 ORDER BY e.seq
 """
-STANDING = ("published", "validated", "applied", "superseded")  # in force, or once accepted
 
 
 @lru_cache(maxsize=4096)
@@ -474,15 +481,13 @@ def drawn_names(camera_id: str) -> frozenset[str]:
 
 class Names:
     """Which names of a camera its public history may write: the drawn ones, and a written
-    one only while a row of that text stands (a `name` published, or the published add's own).
-    A name undone, by the team or its author, or never kept is written nowhere in public:
-    neither as a value, nor as the « avant » of a later change, nor with its add (DECISIONS
-    2026-12-23). `rows`: (kind, status, answer, the add's own name) of the camera's changes."""
+    one only while a row of that text stands and the team did not refuse it here
+    (lacarte.api.written). A name undone, by the team or its author, or never kept is written
+    nowhere in public: neither as a value, nor as the « avant » of a later change, nor with
+    its add (DECISIONS 2026-12-23)."""
 
-    def __init__(self, camera_id: str, rows) -> None:
-        self.camera = camera_id
-        self.shown = {answer if kind == "name" else given for kind, status, answer, given in rows
-                      if status in STANDING and kind in ("name", "add")} - {None}  # fmt: skip
+    def __init__(self, camera_id: str, texts: written.Written) -> None:
+        self.camera, self.shown = camera_id, texts.shown
 
     def says(self, text: str | None) -> bool:
         return text in self.shown or text in drawn_names(self.camera)
@@ -546,7 +551,7 @@ def history(conn, camera_id: str) -> dict:
     (`withdrawn`, `prior_withdrawn`: Names). Never a uuid, a time of day nor a reviewer's name."""
     rows = conn.execute(HISTORY_SQL, (camera_id,)).fetchall()
     events = conn.execute(EVENTS_SQL, (camera_id,)).fetchall()
-    texts = Names(camera_id, [(r[1], r[6], r[2], r[15]) for r in rows])
+    texts = Names(camera_id, written.of(conn, camera_id))
     what_of: dict[str, tuple] = {}
     entries: list[tuple] = []
     signed, anonymous, held = set(), set(), set()

@@ -32,7 +32,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, state
+from lacarte.api import game, state, written
 
 MODES = ("review", "peer", "live")
 # The team's thresholds (site_thresholds, migration 028) and what a key without its row
@@ -176,17 +176,22 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
 def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
             decided: bool = False) -> dict[str, str]:  # fmt: skip
     """Undone changes published again (their day and number unchanged): by the team, any but
-    a written name (`decided`, « laisser »: game.decide_held only); by their author, only
-    what she undid herself. uuid -> camera of those restored. An add the team puts back
-    comes without the name written with it: held beside it, waiting (hold_names). The one
-    door from undone to published."""
+    a written name (`decided`: « laisser », game.decide_held, or a text in force already
+    through another line, lacarte.api.moves); by their author, only what she undid herself,
+    and no name the team refused or has to decide on (written.holds). uuid -> camera of
+    those restored. An add the team puts back comes without the name written with it: held
+    beside it, waiting (hold_names). The one door from undone to published."""
     guard = f" AND {HERS}" if not by_team else "" if decided else f" AND NOT ({WRITTEN})"
     rows = conn.execute(
-        "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
+        "SELECT c.uuid::text, c.camera_id, c.kind, c.answer FROM contributions c"
         f" WHERE c.uuid = ANY(%s::uuid[]) AND c.status = 'undone'{guard}",
         (sorted(uuids), *([] if by_team else [actor_id])),
     ).fetchall()
-    lock(conn, (c for _, c, _ in rows))
+    lock(conn, (r[1] for r in rows))
+    if not by_team:
+        texts = written.of_many(conn, [c for _, c, k, _ in rows if k == "name"])
+        rows = [r for r in rows if r[2] != "name" or not texts[r[1]].holds(r[3])]
+    rows = [r[:3] for r in rows]
     if by_team:
         hold_names(conn, actor_id, [u for u, _, k in rows if k == "add"])
     done = [r[0] for r in conn.execute(
@@ -199,16 +204,19 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
     return {u: c for u, c, _ in rows if u in done}
 
 
-def hold_names(conn, reviewer_id: str, adds: list[str]) -> list[str]:
+def hold_names(conn, reviewer_id: str, adds: list[str], refused: bool = False) -> list[str]:
     """The names these adds bear in their own payload, held beside them from now on (a
     `name` row each, waiting for the team): their uuids. That of an add whose author's
-    account is gone is taken off for good (game.cover_added_name): none to return."""
+    account is gone is taken off for good (game.cover_added_name): none to return. One in
+    force through another line is left to it, but to be `refused`."""
     held = []
     for uid, cam, author, name, build, day, x, y in conn.execute(
-        f"SELECT c.uuid::text, c.camera_id, c.author_id, {state.ADD_NAME}, c.build_id, c.day,"
+        f"SELECT c.uuid::text, c.camera_id, c.author_id, {written.ADD_NAME}, c.build_id, c.day,"
         " ST_X(c.geom), ST_Y(c.geom) FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
-        f" AND {state.ADD_NAME} IS NOT NULL ORDER BY c.uuid", (adds,)
+        f" AND {written.ADD_NAME} IS NOT NULL ORDER BY c.uuid", (adds,)
     ).fetchall():  # fmt: skip
+        if not refused and written.of(conn, cam).public(name, but=uid):
+            continue
         if author is None:
             game.cover_added_name(conn, reviewer_id, uid, cam, build, x, y)
         else:
@@ -216,41 +224,32 @@ def hold_names(conn, reviewer_id: str, adds: list[str]) -> list[str]:
     return held
 
 
-def waiting(conn, uuids: list[str]) -> set[str]:
-    return {u for (u,) in conn.execute(
-        f"SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
-        f" AND ({WAITS})", (sorted(set(uuids)),))}  # fmt: skip
-
-
-def wait(conn, uuids: list[str]) -> list[str]:
+def wait(conn, actor_id: str, uuids: list[str]) -> list[str]:
     """Back in « à regarder », to be decided again: a refused row pending again, an undone one
-    held by no one (an event: game.LAST_WAITS; it stays undone, a row once published is never
-    pending again). What waits already, or is published, is left. Their uuids."""
+    held by no one (an event: written.LAST_WAITS; it stays undone, a row once published is
+    never pending again), and a published name whose text the team refused here (in force
+    through nothing: undone from now on). What waits already, or is in force, is left. Their
+    uuids."""
     rows = conn.execute(
-        f"SELECT c.uuid::text, c.camera_id, c.status FROM contributions c"
+        f"SELECT c.uuid::text, c.camera_id, c.status, c.answer FROM contributions c"
         f" WHERE c.uuid = ANY(%s::uuid[]) AND (c.status = 'rejected'"
+        f" OR (c.status = 'published' AND {WRITTEN})"
         f" OR (c.status = 'undone' AND NOT ({WAITS})))", (sorted(uuids),)).fetchall()  # fmt: skip
-    lock(conn, (c for _, c, _ in rows))
+    lock(conn, (r[1] for r in rows))
+    texts = written.of_many(conn, [c for _, c, st, _ in rows if st == "published"])
     refused = [r[0] for r in conn.execute(
         "UPDATE contributions SET status = 'pending', decided_by_id = NULL, decided_on = NULL"
         " WHERE uuid = ANY(%s::uuid[]) AND status = 'rejected' RETURNING uuid::text",
-        ([u for u, _, st in rows if st == "rejected"],))]  # fmt: skip
-    undone = [u for u, _, st in rows if st == "undone"]
+        ([r[0] for r in rows if r[2] == "rejected"],))]  # fmt: skip
+    masked = [r[0] for r in conn.execute(
+        "UPDATE contributions SET status = 'undone', undone_on = current_date,"
+        " undone_by_id = %s, undone_why = 'alert'"
+        " WHERE uuid = ANY(%s::uuid[]) AND status = 'published' RETURNING uuid::text",
+        (actor_id, [u for u, c, st, text in rows
+                    if st == "published" and texts[c].refused(text)]))]  # fmt: skip
+    undone = [*masked, *(r[0] for r in rows if r[2] == "undone")]
     events(conn, undone, "undo", False, "alert")
     return sorted([*refused, *undone])
-
-
-def put_back(conn, actor_id: str, uuids: list[str]) -> tuple[list[str], list[str]]:
-    """What the team undid put back: (published again, waiting for a decision) — the written
-    names among them wait, and those of the adds put back."""
-    done = sorted(restore(conn, actor_id, uuids, by_team=True))
-    names = [u for (u,) in conn.execute(
-        "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
-        f" AND c.status = 'undone' AND {WRITTEN}", (sorted(uuids),))]  # fmt: skip
-    beside = [u for (u,) in conn.execute(
-        "SELECT c.uuid::text FROM contributions c WHERE c.target = ANY(%s::uuid[])"
-        f" AND c.payload->>'origin' = 'add' AND ({game.HELD_WAITING})", (done,))]  # fmt: skip
-    return done, sorted({*wait(conn, names), *beside})
 
 
 # A pending row the old queue may publish: a change (no opinion, no « je ne sais pas »), not
@@ -350,7 +349,7 @@ class TeamUndoIn(UuidsIn):
 
 def install(api: ModuleType) -> None:
     """The lifecycle's routes on the API's app (lacarte.api.app calls this at its end)."""
-    from lacarte.api import suivi  # it imports this module
+    from lacarte.api import moves, suivi  # they import this module
 
     r = api.app
     api.CLOSED_ROUTES |= {("POST", "/api/contributions/undo"),
@@ -453,13 +452,15 @@ def install(api: ModuleType) -> None:
     def team_restore(body: UuidsIn, request: Request,
                      who: Annotated[object, Depends(api.staff)]):  # fmt: skip
         """Undone changes published again by the team (« rétablir »); a written name, one an
-        add bears included, waits for a decision instead (`waiting`)."""
+        add bears included, waits for a decision instead (`waiting`: how many items to
+        decide), unless it is in force already through another line. 409 not_undone, for what
+        waits for a decision too."""
         ids = sorted({api.v4(u) for u in body.uuids})
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
             suivi.may_restore(conn, api, request, who, ids)
-            done, waiting = put_back(conn, who.id, ids)
-            if not done and not waiting:
+            done = moves.do(conn, who.id, [("restore", ids)])
+            if not done.effect["n"]:
                 api.fail(409, "not_undone")
-            suivi.put_back_lines(conn, api, who, ids, done, waiting)
-        return {"restored": done, "waiting": len(waiting)}
+            suivi.put_back_lines(conn, api, who, ids, done)
+        return {"restored": done.restored, "waiting": done.to_decide}

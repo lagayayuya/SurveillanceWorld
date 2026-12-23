@@ -37,7 +37,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import auth, gametables, live, state
+from lacarte.api import auth, gametables, live, state, written
 from lacarte.api import score as scoring
 from lacarte_jeu import names, points, rarity, rules, tiers
 
@@ -117,80 +117,54 @@ def names_hold(conn) -> bool:
 # A held name (migration 029): a `name` row received undone, why `alert`, by no one, with
 # `payload.held` — not in force, in no history, earning nothing. The team keeps it (restored:
 # published, the camera bears it; from then on an ordinary name) or refuses it (an undo
-# event of the team's: it stays undone). On `contributions c`.
-HELD = (
-    "c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held'"
-    " AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid"
-    " AND e.action = 'restore')"
-)
-# A row the team has to decide on again (lacarte.api.lifecycle.wait): undone, and its last
-# event 029's « held by no one » (an undo, why `alert`, not the team's), which nothing else
-# writes; NULL without any event. The database keeps a row once published from going back to
-# `pending`, and an event is never erased: the state is its last one.
-LAST_WAITS = (
-    "(SELECT e.action = 'undo' AND NOT e.by_team AND e.why = 'alert' FROM contribution_events e"
-    " WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1)"
-)
-WAITS_AGAIN = f"c.status = 'undone' AND coalesce({LAST_WAITS}, false)"
-# A name waiting: received held, nothing decided, or put back to decide.
-HELD_WAITING = (
-    f"c.kind = 'name' AND c.status = 'undone' AND coalesce({LAST_WAITS}, c.payload ? 'held')"
-)
+# event of the team's: it stays undone). On `contributions c`: a row put back to decide
+# (lacarte.api.lifecycle.wait), and a name that waits, on receipt or again.
+WAITS_AGAIN = f"c.status = 'undone' AND coalesce({written.LAST_WAITS}, false)"
+HELD_WAITING = written.WAITING
 
 
 def held_state(conn, uid: str) -> str | None:
-    """A name's state for its sender's resend: held (it waits for the team, on receipt or
-    again), refused (received held, never kept), or None (not one of those, or taken back
-    by its author: its status says it)."""
+    """A name's state for its sender's resend: held (this text waits for the team on this
+    camera), refused (the team refused it here, whichever row says it), or None (its own
+    status says it: in force, or taken back by its author)."""
     row = conn.execute(
-        f"SELECT ({HELD_WAITING}), ({HELD}) AND EXISTS (SELECT FROM contribution_events e"
-        " WHERE e.uuid = c.uuid AND e.by_team) AND NOT EXISTS (SELECT FROM contribution_events e"
-        " WHERE e.uuid = c.uuid AND e.why = 'author') FROM contributions c WHERE c.uuid = %s",
+        "SELECT c.camera_id, c.answer, c.status, c.undone_why = 'author' OR EXISTS (SELECT FROM"
+        " contribution_events e WHERE e.uuid = c.uuid AND e.why = 'author')"
+        " FROM contributions c WHERE c.uuid = %s AND c.kind = 'name'",
         (uid,)).fetchone()  # fmt: skip
-    return None if row is None else "held" if row[0] else "refused" if row[1] else None
-
-
-def decide_held(conn, reviewer_id: str, uid: str, keep: bool) -> str | None:
-    """The team's gesture on a waiting name (lacarte.api.suivi's « laisser » / « refuser »):
-    kept, restored (published: the camera bears it, its author's rename, no points) — the
-    only way a written name the team refused or withdrew is public again —; refused, an undo
-    event of the team's, why alert (it stays undone). The camera's id, or None when no name
-    waits under that uuid."""
-    from lacarte.api import lifecycle  # it imports this module
-
-    row = conn.execute(f"SELECT c.camera_id FROM contributions c WHERE c.uuid = %s"
-                       f" AND {HELD_WAITING} FOR UPDATE", (uid,)).fetchone()  # fmt: skip
     if row is None:
         return None
+    cam, text, status, taken_back = row
+    texts = written.of(conn, cam)
+    if any(ln.uuid == uid for ln in texts.waiting(text)):
+        return "held"
+    if not texts.refused(text) or (status == "undone" and taken_back):
+        return None
+    return "held" if texts.waiting(text) else "refused"
+
+
+def decide_held(conn, reviewer_id: str, uuids: list[str], keep: bool) -> list[str]:
+    """The team's gesture on the rows of one text that wait (« laisser » / « refuser »):
+    kept, restored (published: the camera bears it, its author's rename, no points) — the
+    only way a text the team refused or withdrew is public again, through every line in
+    force that says it —; refused, an undo event of the team's, why alert (they stay
+    undone). Those decided."""
+    from lacarte.api import lifecycle  # it imports this module
+
+    uuids = [u for (u,) in conn.execute(
+        f"SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND {HELD_WAITING} ORDER BY c.uuid FOR UPDATE", (sorted(uuids),))]  # fmt: skip
     if keep:
-        lifecycle.restore(conn, reviewer_id, [uid], by_team=True, decided=True)
+        lifecycle.restore(conn, reviewer_id, uuids, by_team=True, decided=True)
     else:
-        lifecycle.events(conn, [uid], "undo", True, "alert")
-    return row[0]
-
-
-def refused_here(conn, camera_id: str, text: str) -> bool:
-    """Whether the team refused or withdrew this very name on this camera (its case, accents
-    and signs aside) or has it to decide on, and none so written stands there: written again,
-    it waits (« laisser » alone puts it back on the map), whatever the rule and the « noms »
-    switch say of it."""
-
-    def key(t: str) -> str:
-        return "".join(ch for ch in names.fold(t) if ch.isalnum())
-
-    rows = conn.execute(
-        f"SELECT c.answer, c.status = 'published', ({HELD_WAITING}) OR EXISTS (SELECT FROM"
-        " contribution_events e WHERE e.uuid = c.uuid AND e.by_team AND e.action = 'undo')"
-        " FROM contributions c WHERE c.camera_id = %s AND c.kind = 'name'",
-        (camera_id,)).fetchall()  # fmt: skip
-    same = [r for r in rows if key(r[0]) == key(text)]
-    return any(r[2] for r in same) and not any(r[1] for r in same)
+        lifecycle.events(conn, uuids, "undo", True, "alert")
+    return uuids
 
 
 def hold_added_name(conn, add_uid: str, camera_id: str, author_id: str, name: str,
                     build_id: str, day, x: float, y: float) -> str:  # fmt: skip
     """The name written with an add, held beside it (the add is published with its drawn
-    name; one it bears in its own payload says nothing any more, state.ADD_NAME): a `name`
+    name; one it bears in its own payload says nothing any more, written.ADD_NAME): a `name`
     row of its author's on the added camera, its add as target."""
     uid = new_uuid()
     conn.execute(
@@ -209,7 +183,10 @@ def cover_added_name(conn, reviewer_id: str, add_uid: str, camera_id: str, build
                      x: float, y: float) -> str:  # fmt: skip
     """The name written with the add of a deleted account, taken off for good: a row has an
     author, so nothing can hold it for a decision. The camera's drawn name put over it by the
-    team, before any rename made since (state.APPLIED); in no public history."""
+    team, before any rename made since (written.APPLIED); in no public history. Its event says
+    when the add's text was refused here (lacarte.api.written): sent again, it waits."""
+    from lacarte.api import lifecycle  # it imports this module
+
     uid = new_uuid()
     conn.execute(
         "INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day, answer,"
@@ -219,6 +196,7 @@ def cover_added_name(conn, reviewer_id: str, add_uid: str, camera_id: str, build
         (uid, camera_id, build_id, reviewer_id, state.default_name(camera_id), add_uid, x, y,
          json.dumps({"team": "name_refused", "origin": "add"}), "team:" + uid),
     )  # fmt: skip
+    lifecycle.events(conn, [uid], "undo", True, "alert")
     return uid
 
 

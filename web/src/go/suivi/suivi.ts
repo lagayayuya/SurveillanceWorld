@@ -42,6 +42,8 @@ type Item = {
   facts: Record<string, unknown>;
   detail: Record<string, unknown> | null;
   dismiss: { alert: string; subject: string; day: string } | null;
+  /** What it shows, sent back by « tout annuler » and « garder »: what came since is left. */
+  seen?: string;
 };
 type Watch = { n: number; items: Item[]; thresholds: Record<string, number> };
 type JournalPage = { entries: W.Entry[]; next: string | null; left: number };
@@ -50,6 +52,7 @@ type AccountRow = {
   pseudonym: string;
   role: string;
   since: string | null;
+  seen?: string;
   disabled: boolean;
   daily_limit: number | null;
   changes: number;
@@ -66,6 +69,8 @@ type AccountRow = {
   self?: boolean;
   protected?: boolean;
 };
+/** What a sweep did; `arrived`: what came since it was asked, left alone. */
+type Swept = { undone: number; kept: number; arrived?: number };
 type AccountList = { accounts: AccountRow[]; total: number; left: number };
 type Settings = {
   switches: Record<string, boolean>;
@@ -157,6 +162,10 @@ export function errorWord(e: unknown): string {
 }
 
 const enc = encodeURIComponent;
+
+/** What a gesture did, and what came since the question, which it left alone. */
+const since = (did: string, a: { arrived?: number }): string =>
+  [did, W.arrivedWords(a.arrived)].filter(Boolean).join(" ; ");
 
 /** The page's address with `change` applied (null: the parameter dropped). */
 function address(change: Record<string, string | null>): string {
@@ -940,8 +949,13 @@ class Suivi extends View<SuiviProps, S> {
                 t("go.suivi.confirm.settle", { value, line: W.lineWord(line) }),
                 () =>
                   void this.act(
-                    this.post("suivi/settle", { camera: it.camera, line, keep: uuid }),
-                    t("go.suivi.done.settle", { value }),
+                    this.post<{ arrived?: number }>("suivi/settle", {
+                      camera: it.camera,
+                      line,
+                      keep: uuid,
+                      seen: it.seen,
+                    }),
+                    (a) => since(t("go.suivi.done.settle", { value }), a),
                   ),
               ),
             ),
@@ -1081,22 +1095,24 @@ class Suivi extends View<SuiviProps, S> {
       }),
       () =>
         void this.act(
-          this.post<{ undone: number; kept: number }>("suivi/sweep", {
+          this.post<Swept>("suivi/sweep", {
             account: account.id,
             day: it.day,
             keep_confirmed: keepConfirmed,
+            seen: it.seen,
           }),
           (a) => this.sweptWord(account.pseudonym, a),
         ),
     );
   }
 
-  sweptWord(who: string, a: { undone: number; kept: number }): string {
-    return t(a.kept ? "go.suivi.done.sweep_kept" : "go.suivi.done.sweep", {
+  sweptWord(who: string, a: Swept): string {
+    const did = t(a.kept ? "go.suivi.done.sweep_kept" : "go.suivi.done.sweep", {
       of: W.ofWord(who),
       n: a.undone,
       kept: a.kept,
     });
+    return since(did, a);
   }
 
   removal(it: Item, decision: "grant" | "refuse", key: string): void {
@@ -1115,9 +1131,13 @@ class Suivi extends View<SuiviProps, S> {
         this.post("suivi/name", { uuid: it.uuid, decision }),
         t(`go.suivi.done.name.${decision}`),
       );
-    const say = it.facts.held ? "go.suivi.confirm.name_held" : "go.suivi.confirm.name";
+    // The refusal is the text's, whatever lines say it: the name the camera bears, one its
+    // history alone still writes, or one nobody reads yet.
+    const shown = it.facts.shown;
+    const say = `go.suivi.confirm.name${shown === "name" ? "" : shown ? "_history" : "_held"}`;
+    const vars = { name: String(it.facts.name ?? ""), times: Number(it.facts.times ?? 1) };
     if (decision === "keep") run();
-    else this.arm(key, t(say, { name: String(it.facts.name ?? "") }), run);
+    else this.arm(key, t(say, vars), run);
   }
 
   queue(it: Item, decision: "publish" | "refuse"): void {
@@ -1256,7 +1276,10 @@ class Suivi extends View<SuiviProps, S> {
   askEntry(key: string, action: NonNullable<ReturnType<typeof W.entryAction>>, e: W.Entry): void {
     const [path, body]: [string, unknown] =
       action === "group_undo" || action === "group_restore"
-        ? ["suivi/group", { key: e.key, action: action === "group_undo" ? "undo" : "restore" }]
+        ? [
+            "suivi/group",
+            { key: e.key, action: action === "group_undo" ? "undo" : "restore", seen: e.seen },
+          ]
         : action === "undo"
           ? ["suivi/undo", { uuids: [e.uuid], why: "team" }]
           : action === "restore"
@@ -1316,7 +1339,7 @@ class Suivi extends View<SuiviProps, S> {
     const s = this.state;
     const list = s.accounts;
     const a = s.account;
-    const active = s.summary?.accounts.active ?? list?.total;
+    const active = s.summary?.accounts.active;
     return {
       title:
         active == null ? t("go.suivi.tab.accounts") : t("go.suivi.accounts.title", { n: active }),
@@ -1438,9 +1461,10 @@ class Suivi extends View<SuiviProps, S> {
                 t("go.suivi.confirm.sweep_all", { n: a.published, of: W.ofWord(a.pseudonym) }),
                 () =>
                   void this.act(
-                    this.post<{ undone: number; kept: number }>("suivi/sweep", {
+                    this.post<Swept>("suivi/sweep", {
                       account: a.id,
                       keep_confirmed: false,
+                      seen: a.seen,
                     }),
                     (r) => this.sweptWord(a.pseudonym, r),
                   ),

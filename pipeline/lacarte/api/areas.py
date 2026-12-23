@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import Query
 from fastapi.responses import JSONResponse
 
-from lacarte.api import game, gametables, live, state
+from lacarte.api import game, gametables, live, state, written
 from lacarte.api import score as scoring
 from lacarte_jeu import points, rarity
 
@@ -258,11 +258,8 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
     what_of: dict[str, tuple] = {}
     held: set[str] = set()
     rows = conn.execute(AREA_HISTORY_SQL, (cams,)).fetchall()
-    named: dict[str, list[tuple]] = {}
-    for r in rows:
-        if r[2] in ("name", "add"):
-            named.setdefault(r[0], []).append((r[2], r[7], r[3], r[16]))
-    names = {cam: state.Names(cam, rs) for cam, rs in named.items()}
+    texts = written.of_many(conn, [r[0] for r in rows if r[2] == "name"])
+    names = {cam: state.Names(cam, said) for cam, said in texts.items()}
     for (cam, uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
          decided_on, on_site, who, _author, _given, _named, was_held, _x, _y,
          recent) in rows:  # fmt: skip

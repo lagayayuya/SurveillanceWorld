@@ -79,6 +79,7 @@ from lacarte.api import (
     stats,
     suivi,
     sync,
+    written,
 )
 from lacarte.api.auth import Account
 from lacarte.regions import CAMERA_ID
@@ -1452,11 +1453,11 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             lifecycle.brake(conn, who.id)
             status = lifecycle.receipt(kind, answer)
             # A name that may be a person's waits for the team when its « noms » switch is
-            # on (migration 029), and one the team refused on this camera whatever the
-            # switch: a rename is received held (undone, why alert, by no one); an add is
-            # published with its drawn name, the written one held beside it.
+            # on (migration 029), and one the team refused on this camera whatever the switch
+            # (lacarte.api.written): a rename is received held (undone, why alert, by no
+            # one); an add is published with its drawn name, the written one held beside it.
             if (payload.get("name_alert") and game.names_hold(conn)) or (
-                kind == "name" and game.refused_here(conn, camera_id, answer)
+                kind == "name" and written.of(conn, camera_id).holds(answer)
             ):
                 if kind == "name":
                     status, payload["held"] = "undone", True

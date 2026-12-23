@@ -122,8 +122,18 @@ def items(client, kind=None, who="rvw"):
     return [i for i in got if kind is None or i["type"] == kind]
 
 
+def shown_now(path, body):
+    """The body with what a page read just now shows of it (suivi.seen), when the gesture asks
+    it and the test does not say."""
+    if path not in ("group", "sweep", "settle") or "seen" in body:
+        return body
+    with api.pool.connection() as conn:
+        return {**body, "seen": suivi.seen(suivi.mark(conn), 9999, 9999)}
+
+
 def post(client, path, body, who="rvw"):
-    return client.post(f"/api/review/suivi/{path}", json=body, headers=headers(who))
+    return client.post(f"/api/review/suivi/{path}", json=shown_now(path, body),
+                       headers=headers(who))  # fmt: skip
 
 
 def statuses(pg_dsn, uuids):
@@ -215,7 +225,7 @@ def test_deletion_requests_are_grouped_per_camera(client, cams, pg_dsn):
     assert team["effect"] == {"off": {"removal": 1}, "on": {}, "wait": {"removal": 1}, "lost": {},
                               "n": 2}  # fmt: skip
     r = ok(post(client, "reverse", {"seqs": team["seqs"]}))
-    assert (r["undone"], r["waiting"]) == (2, 2)
+    assert (r["undone"], r["waiting"]) == (2, 1)  # two requests, one camera to decide on
     assert not effective(pg_dsn, cam.camera_id)["removed"]
     assert statuses(pg_dsn, [u1, u2]) == {u1: "undone", u2: "undone"}
     # The request is back in the list, whole, and is decided on again, either way.
@@ -321,7 +331,8 @@ def test_a_name_like_a_persons_is_flagged_refused_or_kept(client, cams, pg_dsn):
     seed(pg_dsn, "name", cams[1], who="zigzag", answer="Méduse Patiente")  # no first name
     [n] = items(client, "name")
     assert n["uuid"] == un and n["facts"] == {"name": "Jean-Michel Œil", "held": False,
-                                              "source": "rename"}  # fmt: skip
+                                              "source": "rename",
+                                              "times": 1, "shown": "name"}  # fmt: skip
     assert n["group"] == "alert" and n["label"]["street"] is not None
     # « Refuser »: undone, the camera's previous name back.
     ok(post(client, "name", {"uuid": un, "decision": "refuse"}))
@@ -345,7 +356,8 @@ def test_a_name_like_a_persons_is_flagged_refused_or_kept(client, cams, pg_dsn):
     assert effective(pg_dsn, added)["name"]["value"] == drawn
     [n] = items(client, "name")
     assert n["group"] == "request" and n["facts"] == {"name": "Paul Bert", "held": True,
-                                                      "source": "add", "again": True}  # fmt: skip
+                                                      "source": "add", "again": True,
+                                                      "times": 1, "shown": None}  # fmt: skip
     assert n["account"]["pseudonym"] == "pixel"
     # « Laisser »: kept, on the map, the alert dismissed for good (no newer day can come).
     assert post(client, "name", {"uuid": ua, "decision": "keep"}).status_code == 409  # taken up
@@ -376,7 +388,8 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     assert statuses(pg_dsn, [held]) == {held: "undone"}
     [n] = items(client, "name")
     assert n["uuid"] == held and n["group"] == "request" and n["dismiss"] is None
-    assert n["facts"] == {"name": "Kevin Durand", "held": True, "source": "rename"}
+    assert n["facts"] == {"name": "Kevin Durand", "held": True, "source": "rename",
+                          "times": 1, "shown": None}  # fmt: skip
     assert items(client, "queue") == []  # not the old queue's
     ok(post(client, "name", {"uuid": held, "decision": "keep"}))
     assert statuses(pg_dsn, [held]) == {held: "published"}
@@ -397,7 +410,8 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     assert add["status"] == "published" and add["name_held"]
     added = participation.added_id(add["uuid"])
     [n] = [i for i in items(client, "name") if i["camera"] == added]
-    assert n["facts"] == {"name": "Kevin Martin", "held": True, "source": "add"}
+    assert n["facts"] == {"name": "Kevin Martin", "held": True, "source": "add",
+                          "times": 1, "shown": None}  # fmt: skip
     ok(post(client, "name", {"uuid": n["uuid"], "decision": "refuse"}))
     assert statuses(pg_dsn, [n["uuid"]]) == {n["uuid"]: "undone"}
     assert effective(pg_dsn, added)["name"]["value"] != "Kevin Martin"
@@ -710,7 +724,7 @@ def test_a_change_says_what_undoing_and_putting_back_would_do(client, cams, pg_d
     nothing = {"off": {}, "on": {}, "wait": {}, "lost": {}, "n": 0}
     by = {e["uuid"]: e for e in journal(client)["entries"]}
     assert by[gone]["undo"] == {**nothing, "off": {"removal": 1}, "n": 1}
-    assert by[gone]["restore"] == nothing and by[gone]["others"] == {"cameras": 0, "requests": 0}
+    assert by[gone]["restore"] == nothing
     ok(post(client, "undo", {"uuids": [gone, name]}))
     by = {e.get("uuid"): e for e in journal(client)["entries"]}
     assert by[gone]["restore"] == {**nothing, "on": {"removal": 1}, "n": 1}
@@ -727,13 +741,124 @@ def test_the_camera_other_requests_keep_removed(client, cams, pg_dsn):
     cam = cams[0]
     us = [seed(pg_dsn, "verify", cam, who=w, answer="not_found") for w in ("ana", "bob", "cara")]
     by = {e.get("uuid"): e for e in journal(client)["entries"]}
-    assert by[us[0]]["others"] == {"cameras": 1, "requests": 2}
+    assert by[us[0]]["undo"] == {"off": {}, "on": {}, "wait": {}, "lost": {}, "n": 1,
+                                 "kept": {"cameras": 1, "requests": 2}}  # fmt: skip
     r = ok(post(client, "undo", {"uuids": [us[0]]}))
     assert r["still_removed"] == {"cameras": 1, "requests": 2}
     assert effective(pg_dsn, cam.camera_id)["removed"]
     r = ok(post(client, "undo", {"uuids": us[1:]}))
     assert r["still_removed"] == {"cameras": 0, "requests": 0}
     assert not effective(pg_dsn, cam.camera_id)["removed"]
+
+
+def test_a_groups_question_counts_what_its_gesture_does(client, cams, pg_dsn):
+    """R32: one removal undone and two that wait in one group: « tout rétablir » announces the
+    camera that will leave the map, not three; one that somebody else's request already keeps
+    removed changes nothing there; and a request that waits is not « rétabli » by hand."""
+    one, two, three, four = cams[:4]
+    undone = [seed(pg_dsn, "verify", c, who="nox", answer="not_found") for c in (one, four)]
+    waits = [seed(pg_dsn, "verify", c, who="nox", status="pending", answer="not_found")
+             for c in (two, three)]  # fmt: skip
+    seed(pg_dsn, "verify", four, who="cara", answer="not_found")
+    ok(post(client, "undo", {"uuids": undone}))
+    [g] = [e for e in journal(client)["entries"] if e["type"] == "group"]
+    assert g["statuses"] == {"undone": 2, "pending": 2}
+    assert g["restore"] == {"off": {}, "on": {"removal": 1}, "wait": {}, "lost": {}, "n": 2,
+                            "same": {"removal": 1}}  # fmt: skip
+    r = post(client, "restore", {"uuids": waits[:1]})
+    assert (r.status_code, r.json()["error"]) == (409, "not_undone")
+    before = [effective(pg_dsn, c.camera_id)["removed"] for c in (one, two, three, four)]
+    r = ok(post(client, "group", {"key": g["key"], "action": "restore", "seen": g["seen"]}))
+    assert (r["n"], r["waiting"], r["arrived"]) == (2, 0, 0)
+    after = [effective(pg_dsn, c.camera_id)["removed"] for c in (one, two, three, four)]
+    assert (before, after) == ([False, False, False, True], [True, False, False, True])
+    assert set(statuses(pg_dsn, waits).values()) == {"pending"}
+
+
+def test_a_gesture_on_several_changes_touches_those_shown(client, cams, pg_dsn):
+    """R33: what comes while the question is open is left alone, and the answer says how many
+    came: a journal group both ways, a day's sweep, an account's, a disagreement."""
+    threshold(pg_dsn, "burst_per_day", 2)
+    nox = acc("nox", TODAY)
+
+    def late(cam, answer="first", who="nox"):
+        return seed(pg_dsn, "height", cam, who=who, answer=answer)
+
+    def group():
+        return next(e for e in journal(client)["entries"] if e["type"] == "group")
+
+    us = [seed(pg_dsn, "shape", c, who="nox", answer="dome") for c in cams[:4]]
+    g = group()
+    assert g["undo"]["n"] == 4
+    more = late(cams[0])
+    r = ok(post(client, "group", {"key": g["key"], "action": "undo", "seen": g["seen"]}))
+    assert (r["n"], r["arrived"]) == (4, 1) and statuses(pg_dsn, [more]) == {more: "published"}
+    # Back: one undone since the question is not put back with those it showed.
+    g = group()
+    ok(post(client, "undo", {"uuids": [more]}))
+    r = ok(post(client, "group", {"key": g["key"], "action": "restore", "seen": g["seen"]}))
+    assert (r["n"], r["arrived"]) == (4, 1) and statuses(pg_dsn, [more]) == {more: "undone"}
+    # A day's sweep from « à regarder », then the account's from its sheet.
+    [b] = items(client, "burst")
+    more = late(cams[1])
+    r = ok(post(client, "sweep", {"account": nox, "day": b["day"], "seen": b["seen"]}))
+    assert (r["undone"], r["arrived"]) == (4, 1) and statuses(pg_dsn, [more]) == {
+        more: "published"}  # fmt: skip
+    a = ok(client.get("/api/review/suivi/account", params={"id": nox}, headers=headers("rev")))
+    last = late(cams[2])
+    r = ok(post(client, "sweep", {"account": nox, "seen": a["seen"]}, who="rev"))
+    assert (r["undone"], r["arrived"]) == (1, 1)
+    assert statuses(pg_dsn, [more, last]) == {more: "undone", last: "published"}
+    assert set(statuses(pg_dsn, us).values()) == {"undone"}
+    # A disagreement: the value kept, a third one sent since left alone.
+    threshold(pg_dsn, "disagreement_changes", 2)
+    keep, other = late(cams[3], "first", "ana"), late(cams[3], "ground", "bob")
+    [d] = items(client, "disagreement")
+    more = late(cams[3], "upper", "cara")
+    r = ok(post(client, "settle", {"camera": cams[3].camera_id, "line": "height", "keep": keep,
+                                   "seen": d["seen"]}))  # fmt: skip
+    assert (r["undone"], r["arrived"]) == (1, 1)
+    assert statuses(pg_dsn, [other, more]) == {other: "undone", more: "published"}
+
+
+def test_a_gesture_says_when_what_it_showed_is_gone(client, cams, pg_dsn):
+    """Nothing left of what the page showed: 409, nothing done; without what it showed: 422."""
+    us = [seed(pg_dsn, "shape", c, who="nox", answer="dome") for c in cams[:3]]
+    [g] = [e for e in journal(client)["entries"] if e["type"] == "group"]
+    ok(post(client, "undo", {"uuids": us}))
+    seed(pg_dsn, "shape", cams[3], who="nox", answer="dome")
+    body = {"key": g["key"], "action": "undo"}
+    r = post(client, "group", {**body, "seen": g["seen"]})
+    assert (r.status_code, r.json()["error"]) == (409, "changed")
+    # More of them than it counted (one was being written as the list was read).
+    r = post(client, "group", {**body, "seen": suivi.seen((10**9, 10**9), 0, 0)})
+    assert (r.status_code, r.json()["error"]) == (409, "changed")
+    for bad in ("", "1.2", "x.y.z"):
+        r = post(client, "group", {**body, "seen": bad})
+        assert (r.status_code, r.json()["error"]) == (422, "seen"), bad
+    r = client.post("/api/review/suivi/group", json=body, headers=headers("rvw"))
+    assert r.status_code == 422
+
+
+def test_a_blocked_account_stays_listed_after_the_others(client, cams, pg_dsn):
+    """R40: blocked, it is still in « comptes », at the end, with its state; the header
+    counts the active ones, as before."""
+    for i, who in enumerate(("ana", "bob", "cara")):
+        for cam in cams[: 3 - i]:
+            seed(pg_dsn, "shape", cam, who=who, answer="dome")
+
+    def listed():
+        return ok(client.get("/api/review/suivi/accounts", headers=headers("rev")))
+
+    assert [a["pseudonym"] for a in listed()["accounts"]] == ["ana", "bob", "cara"]
+    r = client.post("/api/review/account/state", headers=headers("rev"),
+                    json={"id": acc("ana", TODAY), "disabled": True})  # fmt: skip
+    assert r.status_code in (200, 204), r.text
+    got = listed()
+    assert [(a["pseudonym"], a["disabled"]) for a in got["accounts"]] == [
+        ("bob", False), ("cara", False), ("ana", True)]  # fmt: skip
+    h = ok(client.get("/api/review/suivi/summary", headers=headers("rev")))
+    assert got["total"] == 3 and h["accounts"]["active"] == 2
 
 
 def test_a_granted_removal_says_what_still_keeps_it_removed(client, cams, pg_dsn):
@@ -743,12 +868,13 @@ def test_a_granted_removal_says_what_still_keeps_it_removed(client, cams, pg_dsn
     seed(pg_dsn, "verify", cam, who="ana", status="pending", answer="not_found")
     ok(post(client, "removal", {"camera": cam.camera_id, "decision": "grant"}))
     [e] = journal(client, "team")["entries"]
-    assert e["others"] == {"cameras": 0, "requests": 0}
+    assert e["effect"]["off"] == {"removal": 1} and "kept" not in e["effect"]
     for w in ("bob", "cara"):
         seed(pg_dsn, "verify", cam, who=w, answer="not_found")
     [e] = journal(client, "team")["entries"]
-    assert e["others"] == {"cameras": 1, "requests": 2} and e["effect"]["off"] == {"removal": 1}
-    assert ok(post(client, "reverse", {"seqs": e["seqs"]}))["still_removed"] == e["others"]
+    assert e["effect"]["kept"] == {"cameras": 1, "requests": 2} and e["effect"]["off"] == {}
+    did = ok(post(client, "reverse", {"seqs": e["seqs"]}))
+    assert did["still_removed"] == e["effect"]["kept"]
 
 
 def test_an_old_queues_decision_undone_waits_again(client, cams, pg_dsn):
@@ -988,7 +1114,7 @@ def test_every_gesture_as_the_api_role(as_role):
     pend = seed(dsn, "height", cams[1], who="cara", status="pending", answer="first")
 
     def go(path, body, who="rvw"):
-        r = c.post(f"/api/review/suivi/{path}", json=body, headers=headers(who))
+        r = post(c, path, body, who)
         assert r.status_code == 200, (path, r.text)
         return r.json()
 

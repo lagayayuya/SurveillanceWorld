@@ -133,8 +133,8 @@ def test_a_held_name_is_received_undone_as_the_api_role(as_role):
         (ub,) = conn.execute("SELECT uuid::text FROM contributions WHERE kind = 'name'"
                              " AND camera_id = %s", (added,)).fetchone()  # fmt: skip
         rev = sessions.account_id("rev")
-        assert game.decide_held(conn, rev, uh, keep=True) == cam.camera_id
-        assert game.decide_held(conn, rev, ub, keep=False) == added
+        assert game.decide_held(conn, rev, [uh], keep=True) == [uh]
+        assert game.decide_held(conn, rev, [ub], keep=False) == [ub]
     with api.pool.connection() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day,"

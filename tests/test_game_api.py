@@ -595,8 +595,8 @@ def team(pg_dsn, uid, keep):
     """The team's gesture on a held name (game.decide_held, what lacarte.api.suivi calls):
     kept (restored), or refused (an undo event of the team's); once only."""
     with psycopg.connect(pg_dsn) as conn, conn.transaction():
-        assert game.decide_held(conn, account(pg_dsn, "rev"), uid, keep) is not None
-        assert game.decide_held(conn, account(pg_dsn, "rev"), uid, keep) is None
+        assert game.decide_held(conn, account(pg_dsn, "rev"), [uid], keep) == [uid]
+        assert game.decide_held(conn, account(pg_dsn, "rev"), [uid], keep) == []
 
 
 def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, pg_dsn):

@@ -17,7 +17,7 @@ from psycopg.conninfo import make_conninfo
 from sessions import headers
 from test_api_areas import UNITS, write_tables
 from test_db import other_database, sql
-from test_suivi import around, log, ok, seed, statuses
+from test_suivi import around, log, ok, seed, shown_now, statuses
 
 from lacarte import db, participation
 from lacarte.api import app as api
@@ -77,7 +77,8 @@ def fresh(world, monkeypatch):
         sessions.account_id(who)
     with psycopg.connect(owner, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions, live_fields, admin_log, suivi_dismissals CASCADE")
-        conn.execute("UPDATE site_thresholds SET value = 1 WHERE key = 'names_hold'")
+        conn.execute("UPDATE site_thresholds SET value = CASE key WHEN 'names_hold' THEN 1"
+                     " ELSE 3 END WHERE key IN ('names_hold', 'disagreement_changes')")  # fmt: skip
         conn.execute("UPDATE accounts SET daily_limit = NULL, public = true,"
                      " history_pseudonym = true, disabled = false")  # fmt: skip
     api.limits.hits.clear()
@@ -90,7 +91,8 @@ class Go:
         self.c, self.dsn, self.cams, self.build = world
 
     def team(self, path, body, who="rvw", status=200):
-        r = self.c.post(f"/api/review/suivi/{path}", json=body, headers=headers(who))
+        r = self.c.post(f"/api/review/suivi/{path}", json=shown_now(path, body),
+                        headers=headers(who))  # fmt: skip
         assert r.status_code == status, (path, r.text)
         return r.json()
 
@@ -589,6 +591,149 @@ def test_the_reversal_says_how_many_names_wait(go):
     assert r["restored"] == 1 and r["waiting"] == 2  # the add; its name and the other
     assert statuses(go.dsn, [uid, add]) == {uid: "undone", add: "published"}
     assert log(go.dsn, "reverse")[-1][3]["waiting"] == 2
+
+
+# --- the team refuses a text on a camera, not a row -------------------------------------------
+# The review of 2026-12-23 (R31, R34, R35): the same text through another line, another person,
+# another gesture.
+
+SPELT = ("Zorblax Tututu", "ZORBLAX-TUTUTU", "Zòrblax  Tututu")  # one text, three ways
+
+
+def last(go, cam, text):
+    """« Défaire » the latest line of this name still published; its uuid."""
+    with psycopg.connect(go.dsn) as conn:
+        (uid,) = conn.execute(
+            "SELECT uuid::text FROM contributions WHERE camera_id = %s AND kind = 'name'"
+            " AND answer = %s AND status = 'published' ORDER BY published_seq DESC LIMIT 1",
+            (cam, text)).fetchone()  # fmt: skip
+    go.team("undo", {"uuids": [uid]})
+    return uid
+
+
+def nobody_reads(go, cam, *texts):
+    for text in texts:
+        assert_public_nowhere(go, cam, text)
+
+
+@pytest.mark.parametrize("kept_once", [False, True], ids=["written twice", "the first kept"])
+def test_a_name_two_people_wrote_is_withdrawn_once(go, kept_once):
+    """R31 A: two people write the same name, the team undoes the last line: the camera bears it
+    no more, and the question said how often it was written."""
+    cam = go.cams[0].camera_id
+    if kept_once:
+        uid, sent = go.rename(cam, NAME)
+        assert sent["status"] == "held"
+        go.team("name", {"uuid": uid, "decision": "keep"})
+    else:
+        go.named(cam, NAME)
+    go.named(cam, NAME, who="pixel")
+    asked = {e.get("uuid"): e.get("undo") for e in go.journal("changes")}[last(go, cam, NAME)]
+    assert (asked["off"], asked["times"], asked["n"]) == ({"name": 1}, 2, 1)
+    assert go.effective(cam)["name"]["value"] in state.drawn_names(cam)
+    nobody_reads(go, cam, NAME)
+    assert go.watched() == []
+    # The line still in force offers no « annuler » that would do nothing, but the way back.
+    [mine] = [x for x in go.journal("changes") if x.get("value") == NAME
+              and x["account"]["pseudonym"] == "lea"]  # fmt: skip
+    assert mine["status"] == "undone" and mine["restore"]["wait"] == {"name": 1}
+
+
+def test_a_name_written_again_does_not_come_back_through_the_first_line(go):
+    """R31 B: one person writes X, then Y, then X again. X refused is read nowhere; Y undone,
+    X stays off; « laisser » alone gives it back, to every line that says it."""
+    cam = go.cams[0].camera_id
+    go.rename(cam, PLAIN)
+    go.rename(cam, "Méduse Patiente")
+    go.rename(cam, PLAIN)
+    refused = last(go, cam, PLAIN)
+    assert go.effective(cam)["name"]["value"] == "Méduse Patiente"  # a different name: it stays
+    nobody_reads(go, cam, PLAIN)
+    last(go, cam, "Méduse Patiente")
+    nobody_reads(go, cam, PLAIN, "Méduse Patiente")
+    for who, text in (("pixel", SPELT[1]), ("lea", SPELT[2])):
+        assert go.rename(cam, text, who=who)[1]["status"] == "held", (who, text)
+        nobody_reads(go, cam, PLAIN, text)
+    # One text, one thing to decide, whoever sent it and however it is written.
+    [n] = go.watched()
+    assert n["facts"]["times"] == 3 and n["facts"]["shown"] is None
+    go.team("name", {"uuid": n["uuid"], "decision": "keep"})
+    assert go.watched() == [] and statuses(go.dsn, [refused]) == {refused: "undone"}
+    got = ok(go.c.get("/api/camera/history", params={"camera": cam}))["history"]
+    assert {e["value"] for e in got if e["what"] == "named" and e["status"] == "published"} == {
+        PLAIN, *(game.checked_name(t) for t in SPELT[1:])}  # fmt: skip
+
+
+def test_refusing_a_name_that_waits_withdraws_the_one_in_force(go):
+    """Kept once, written again and held, then refused: the refusal is the text's. « Défaire »:
+    to decide on again, still read nowhere; « laisser »: in force through both lines."""
+    cam = go.cams[0].camera_id
+    uid, _ = go.rename(cam, NAME)
+    go.team("name", {"uuid": uid, "decision": "keep"})
+    assert go.rename(cam, NAME, who="pixel")[1]["status"] == "held"
+    assert_public(go, cam, NAME)  # sent again, it hides nothing before the team decides
+    [n] = go.watched()
+    assert (n["facts"]["times"], n["facts"]["shown"]) == (2, "name")
+    go.team("name", {"uuid": n["uuid"], "decision": "refuse"})
+    nobody_reads(go, cam, NAME)
+    go.reverse("name")
+    nobody_reads(go, cam, NAME)
+    [n] = go.watched()
+    go.team("name", {"uuid": n["uuid"], "decision": "keep"})
+    assert_public(go, cam, NAME)
+
+
+def test_an_author_does_not_decide_of_a_name_the_team_refused(go):
+    """R34: undone by her, put back, refused, the refusal undone, undone again by her: her
+    « rétablir » is refused, as is another line of hers with the same text."""
+    cam = go.cams[0].camera_id
+    uid, _ = go.rename(cam, PLAIN)
+    other, _ = go.rename(cam, PLAIN)
+    for u in (uid, other):
+        go.author("undo", u)
+    go.team("restore", {"uuids": [uid]})
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.reverse("name")
+    go.author("undo", uid)
+    for u in (uid, other):
+        go.author("restore", u, status=409)
+        nobody_reads(go, cam, PLAIN)
+
+
+def test_a_deleted_accounts_refused_name_is_refused_to_others(go):
+    """R35: the name an add was sent with, its author's account gone, refused: sent again by
+    anyone it waits, and « laisser » gives it back."""
+    uid, cam = go.add(NAME, who="parti")
+    r = go.c.post("/api/review/account/delete", headers=headers("rev"),
+                  json={"id": sessions.account_id("parti"), "pseudonym": "parti"})  # fmt: skip
+    assert r.status_code == 204, r.text
+    sessions.forget()
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    nobody_reads(go, cam, NAME)
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("UPDATE site_thresholds SET value = 0 WHERE key = 'names_hold'")
+    for who in ("pixel", "lea"):
+        assert go.rename(cam, NAME.upper(), who=who)[1]["status"] == "held"
+        nobody_reads(go, cam, NAME, NAME.upper())
+    [n] = go.watched()
+    go.team("name", {"uuid": n["uuid"], "decision": "keep"})
+    assert_public(go, cam, game.checked_name(NAME.upper()))
+
+
+def test_a_refused_name_is_no_side_of_a_disagreement(go):
+    """Two texts in force through three lines, one refused: nothing to settle, though a line
+    of it is still published, and it cannot be the one kept."""
+    cam = go.cams[0].camera_id
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("UPDATE site_thresholds SET value = 2 WHERE key = 'disagreement_changes'")
+    first = go.named(cam, PLAIN)
+    go.named(cam, "Méduse Patiente", who="pixel")
+    go.named(cam, PLAIN, who="joe")
+    assert len(go.watched("disagreement")) == 1
+    last(go, cam, PLAIN)
+    assert go.watched("disagreement") == []
+    assert statuses(go.dsn, [first]) == {first: "published"}
+    go.team("settle", {"camera": cam, "line": "name", "keep": first}, status=409)
 
 
 # --- an operator's name typed by hand (`operator_proposed`) ------------------------------------
