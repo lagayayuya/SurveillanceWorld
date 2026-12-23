@@ -37,6 +37,8 @@ page is its zone's file (README).
   `data-page-zoomed` and every gesture is allowed again so that two fingers or a double tap
   zoom it back. Checked by `web/bench/smoke-formats.mjs` on every touch format; only a real
   iPhone shows WebKit's focus zoom.
+- **Reduced motion**: nothing moves and nothing waits — what a send animates is there whole at
+  once. The rule that stops an animation wins over the one that starts it (`theme-go.test.ts`).
 - **The text alone grown** (a browser's text-only zoom): the footers of the sheet, of « ajouter »,
   of « modifier » and of the filters put their buttons on a second line, on screen still; at the
   normal size nothing moves. At 200 % by `smoke-fiche.mjs`, `-ajouter`, `-modifier`, `-territoires`.

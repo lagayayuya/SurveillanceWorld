@@ -174,24 +174,69 @@ test("every shared rule sits under :where(.go), or .go on the phone; keyframes a
   assert.deepEqual(out, []);
 });
 
+/** A selector list's selectors, « :is(a, b) » written out. */
+const selectorsOf = (list: string): string[] => {
+  const is = /:is\(([^()]*)\)/.exec(list);
+  if (is)
+    return is[1]
+      .split(",")
+      .flatMap((one) => selectorsOf(list.replace(is[0], () => one.trim())));
+  return list.split(",").map((one) => one.trim().replace(/\s+/g, " "));
+};
+const compounds = (selector: string) =>
+  selector.split(/\s*[>+~]\s*|\s+/).map((c) => new Set(c.match(/::?[\w-]+(\([^)]*\))?|[.#]?[\w-]+|\[[^\]]*\]|\*/g)));
+/** Whether `still` matches all that `moving` matches: « .a * » and « .a .b » over « .a.x > .b ». */
+const covers = (still: string, moving: string): boolean => {
+  const [a, b] = [compounds(still), compounds(moving)];
+  const within = (s: Set<string>, m: Set<string>) => [...s].every((x) => x === "*" || m.has(x));
+  const last = a.pop() as Set<string>;
+  const end = b.pop() as Set<string>;
+  // « * » reaches no pseudo-element.
+  if ([...end].some((x) => x.startsWith("::") && !last.has(x))) return false;
+  if (!within(last, end)) return false;
+  let i = 0;
+  for (const compound of b) if (i < a.length && within(a[i], compound)) i++;
+  return i === a.length;
+};
+
+// A « prefers-reduced-motion » rule stops what moves only when it wins: by the very selector of
+// the rule that moves it, or « !important » over it. « .go-sent * » lost to « .go-sent .lg7 ».
 test("every animation and transition stops when less motion is asked", () => {
-  const all = STYLES.flatMap((f) => rules(read(f)));
+  const own = readdirSync(new URL("../src/go/", import.meta.url), { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".css"))
+    .map((f) => [`go/${f}`, readFileSync(new URL(`../src/go/${f}`, import.meta.url), "utf8")]);
+  const sheets = [...STYLES.map((f) => [`theme/go/${f}`, read(f)]), ...own];
   const still = (r: Rule) => r.at.some((a) => /prefers-reduced-motion:\s*reduce/.test(a));
-  const stopped = new Map<string, Set<string>>();
-  for (const r of all.filter(still))
-    for (const [prop, value] of declarations(r.body))
-      if (/^(animation|transition)$/.test(prop) && /^none\b/.test(value))
-        stopped.set(r.selector, (stopped.get(r.selector) ?? new Set()).add(prop));
   const moving: string[] = [];
-  for (const r of all) {
-    if (still(r) || r.selector.startsWith("@") || r.at.some((a) => a.startsWith("@keyframes")))
-      continue;
-    for (const [prop, value] of declarations(r.body)) {
-      const kind = prop.startsWith("animation") ? "animation" : prop.startsWith("transition") ? "transition" : null;
-      if (!kind || /^none\b/.test(value)) continue;
-      if (!stopped.get(r.selector)?.has(kind)) moving.push(`${r.selector} { ${prop} }`);
+  let found = 0;
+  for (const [file, css] of sheets) {
+    const all = rules(css).filter((r) => !r.selector.startsWith("@"));
+    const stops = all
+      .filter(still)
+      .flatMap((r) =>
+        declarations(r.body)
+          .filter(([, value]) => /^none\b/.test(value))
+          .flatMap(([prop, value]) =>
+            selectorsOf(r.selector).map((s) => ({ s, prop, hard: value.includes("!important") })),
+          ),
+      );
+    for (const r of all) {
+      if (still(r) || r.at.some((a) => a.startsWith("@keyframes"))) continue;
+      for (const [prop, value] of declarations(r.body)) {
+        const kind = /^(animation|transition)(-name|-duration)?$/.exec(prop)?.[1];
+        if (!kind || /^none\b/.test(value)) continue;
+        for (const s of selectorsOf(r.selector)) {
+          found++;
+          const stopped = stops.some(
+            (x) => x.prop === kind && (x.s === s || (x.hard && covers(x.s, s))),
+          );
+          if (!stopped) moving.push(`${file}: ${s} { ${prop} }`);
+        }
+      }
     }
   }
+  assert.ok(found > 20, `${found} moving rules read`);
   assert.deepEqual(moving, []);
 });
 

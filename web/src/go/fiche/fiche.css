@@ -921,9 +921,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* The whole box at once. « !important »: « .go-sent .lg7 .l » and its like are more precise
+     than « .go-sent * » and kept moving for their 7 s (tests/theme-go.test.ts). */
   .go-sent *,
   .go-sent-pill {
-    animation: none;
+    animation: none !important;
   }
   .go-sent .rg {
     display: none;
