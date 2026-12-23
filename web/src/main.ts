@@ -529,7 +529,10 @@ map.on("mouseleave", PROPOSAL_HIT, () => hoverProposal(null));
 map.once("load", () => {
   // The names of places clear of the page's boxes: the shell's parts, its panel's edge.
   const over = `${LABEL_OBSTACLES}, .go-panel, #sheet`;
-  keepLabelsClear(map, () => boxesOver(over), [...document.querySelectorAll(over)]);
+  // The legend by its body: Safari tells the box's height without its body, then with it, in the
+  // same frame, and calls that a loop of its observers. A part inside the box may come second.
+  const sized = [...document.querySelectorAll(over)].map((e) => e.querySelector("#go-legend") ?? e);
+  keepLabelsClear(map, () => boxesOver(over), sized);
   // The user's position, when asked for (locate.ts), with its accuracy circle.
   map.addSource("me", { type: "geojson", data: EMPTY });
   map.addSource("me-accuracy", { type: "geojson", data: EMPTY });
