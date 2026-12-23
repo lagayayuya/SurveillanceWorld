@@ -99,6 +99,18 @@ test("a listed name typed whole is picked; the typing that leaves it takes it ba
   e.typeName(null);
   assert.equal(e.changes.operator, undefined);
   assert.equal(e.pressed("operator", "unknown"), true);
+  // Pressed as it is lit: kept, and hers whatever is typed since; pressed again, taken back.
+  d.typeName(lyon);
+  d.pickName(lyon);
+  assert.deepEqual(d.changes.operator, { answer: "public", name: "Ville de Lyon" });
+  assert.equal(d.typeName(null), false);
+  d.pickName(lyon);
+  assert.deepEqual(d.changes.operator, { answer: "public" });
+  // Its line closed, opened again: another search takes nothing back.
+  d.typeName(lyon);
+  d.keepTyped();
+  d.typeName(null);
+  assert.deepEqual(d.changes.operator, { answer: "public", name: "Ville de Lyon" });
   // Never over another class she has said, nor over what she pressed since.
   const f = new Draft(dome, Q);
   f.set("operator", "business");

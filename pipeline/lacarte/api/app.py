@@ -510,13 +510,21 @@ def meta(conn) -> tuple[str, tuple[float, float, float, float]]:
 
 @lru_cache(maxsize=4)
 def region_box(bounds: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
-    """The region's box in metres. The build draws it in metres and writes it in degrees from its
-    four corners alone (lacarte.db): its north side, straight in metres, is 26 km further north in
-    the middle of France than at its ends, and Calais and Dunkerque were « outside » (2026-12-23).
-    """
+    """The region's box in metres, as the build drew it. It is written in degrees from its four
+    corners alone (lacarte.db), each side the farthest of its two: its north side, straight in
+    metres, passes 26 km over that latitude in the middle of France, and Calais and Dunkerque were
+    « outside » (2026-12-23). Found again step by step: the box whose corners give these degrees."""
     w, s, e, n = bounds
-    xs, ys = zip(*(live.to_metres(lon, lat) for lon in (w, e) for lat in (s, n)), strict=True)
-    return min(xs), min(ys), max(xs), max(ys)
+    (x0, y0), (x1, y1) = live.to_metres(w, s), live.to_metres(e, n)
+    for _ in range(50):
+        sw, se, nw, ne = (live.to_lonlat(x, y) for y in (y0, y1) for x in (x0, x1))
+        off = (w - min(sw[0], nw[0]), s - min(sw[1], se[1]),
+               e - max(se[0], ne[0]), n - max(nw[1], ne[1]))  # fmt: skip
+        x0, y0 = x0 + off[0] * 70_000, y0 + off[1] * 111_000
+        x1, y1 = x1 + off[2] * 70_000, y1 + off[3] * 111_000
+        if max(map(abs, off)) < 2e-7:  # 2 cm
+            break
+    return x0, y0, x1, y1
 
 
 def inside(bounds, lon: float, lat: float) -> bool:

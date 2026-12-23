@@ -11,6 +11,7 @@ import uuid
 from csv import DictReader
 from datetime import date
 
+import geopandas as gpd
 import psycopg
 import pytest
 import sessions
@@ -218,15 +219,31 @@ def test_preview_refuses_far_moves_and_points_outside_the_region(client, near_wa
 
 def test_the_regions_box_is_the_builds_in_metres():
     """France's box as its tables write it, in degrees from its corners in metres: its north side
-    passes 26 km over that latitude in the middle; the whole coast is in, London is not."""
+    passes 26 km over that latitude in the middle, its south side 4 km under; the whole coast is
+    in, Dover and London are not. The metres are the build's, to a centimetre."""
     france = (-5.52385, 41.27569, 10.69956, 50.85296)
     inside = {"Calais": (1.858, 50.951), "Dunkerque": (2.376, 51.034),
               "Bray-Dunes": (2.525, 51.078), "Lille": (3.06, 50.63), "Ouessant": (-5.09, 48.46),
-              "Bonifacio": (9.16, 41.387), "Menton": (7.5, 43.78)}  # fmt: skip
+              "Bonifacio": (9.16, 41.387), "Cavallo": (9.265, 41.365), "Lavezzi": (9.255, 41.337),
+              "Menton": (7.5, 43.78)}  # fmt: skip
     assert [k for k, p in inside.items() if not api.inside(france, *p)] == []
     nan, inf = float("nan"), float("inf")
-    for p in ((-0.12, 51.5), (2.17, 41.38), (nan, 46.0), (2.0, nan), (inf, 46.0), (200.0, 46.0)):
+    for p in (
+        (-0.12, 51.5),
+        (1.31, 51.127),
+        (2.17, 41.38),
+        (nan, 46.0),
+        (2.0, nan),
+        (inf, 46.0),
+        (200.0, 46.0),
+    ):
         assert not api.inside(france, *p), p
+    for box in (
+        (99_084, 6_046_547, 1_242_415, 7_110_539),
+        (640_000, 6_860_000, 652_000, 6_871_000),
+    ):
+        drawn = gpd.GeoSeries([shapely.box(*box)], crs="EPSG:2154").to_crs("EPSG:4326")
+        assert api.region_box(tuple(drawn.total_bounds)) == pytest.approx(box, abs=0.05)
 
 
 # --- contributions -----------------------------------------------------------------------

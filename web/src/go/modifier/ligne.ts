@@ -60,6 +60,7 @@ export class LineView extends View<Props, State> {
   constructor(props: Props) {
     super(props);
     this.state = { query: "" };
+    props.host.draft.keepTyped();
   }
 
   label(f: Field, a: string): string {

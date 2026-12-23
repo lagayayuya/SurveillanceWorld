@@ -1541,8 +1541,22 @@ try {
       "« valider » of the line asks it too",
       (await page.locator(hook("ajouter.near-other")).count()) === 1,
     );
+    await tap(page, hook("ajouter.near-cancel"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 5000 }).catch(() => {});
+    await settle(page);
+    await open("position");
+    await carry(page, dx, dy);
+    await tap(page, pencil("height"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 5000 }).catch(() => {});
+    const asked = await page.locator(hook("ajouter.near-other")).count();
     await tap(page, hook("ajouter.near-other"));
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 5000 }).catch(() => {});
+    await settle(page);
+    check(
+      "another line's pencil asks it too, and « non, une autre » opens the line pressed",
+      asked === 1 && (await page.locator(`${line("height")}.opn`).count()) === 1,
+    );
+    await page.keyboard.press("Escape");
     await settle(page);
     await open("position");
     await carry(page, 6, 0);

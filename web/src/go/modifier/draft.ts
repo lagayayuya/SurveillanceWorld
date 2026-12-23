@@ -336,15 +336,22 @@ export class Draft {
     else delete c[part];
   }
 
-  /** A listed name: its class with it (a second pick leaves the class only). */
+  /** A listed name: its class with it (a second pick leaves the class only; the first press on a
+   * name her typing has lit is no second pick). */
   pickName(n: Listed): void {
-    const again = this.changes.operator?.name === n.name;
+    const again = this.changes.operator?.name === n.name && this.typed?.name !== n.name;
+    this.typed = null;
     this.dunno.delete("operator");
     this.changes.operator = again ? { answer: n.class } : { answer: n.class, name: n.name };
   }
 
   /** The listed name her typing picked, and what the line held before it. */
   private typed: { name: string; was: Changes["operator"]; dunno: boolean } | null = null;
+
+  /** Its line opened again: the name her typing picked is hers, as one pressed. */
+  keepTyped(): void {
+    this.typed = null;
+  }
 
   /** What is typed is a listed name whole (`n`) or none (null): picked as by a press, until the
    * typing leaves it; not over another class she has said. False: nothing changed. */

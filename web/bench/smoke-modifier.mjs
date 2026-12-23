@@ -680,6 +680,9 @@ try {
         !(await footText(page))?.startsWith("1 modification"),
       `${half} ${whole}`,
     );
+    // Lit by the typing, then pressed: kept (the press is no second pick).
+    await page.keyboard.type(" securite");
+    await settle(page);
     await tap(page, named);
     await settle(page);
     check(

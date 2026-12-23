@@ -596,8 +596,12 @@ export class Add {
   another(): void {
     for (const n of this.near) this.others.add(n.id);
     this.other();
+    // Once the lines are drawn again: it may open one of them.
+    const { next } = this;
+    setTimeout(() => {
+      if (this.alive && this.step === "infos") next();
+    }, 0);
     this.onLines();
-    this.next();
   }
 
   /** « annuler » of « déjà sur la carte ? »: the add dropped, or its place as it was. */
