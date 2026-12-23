@@ -60,7 +60,13 @@ def test_each_decision_is_one_line_per_contribution(client, near_wall, build_id,
     answer, _ = post(client, added, build_id, "shape", who="bob", answer="dome")
     decide(client, add, "rejected")  # its answers leave with it
     pieces = sorted([shape, aim])
-    assert lines(pg_dsn) == [
+    got = lines(pg_dsn)
+    # A decision that changed several says so on each of its lines, the same mark: the suivi's
+    # journal undoes them together, and those of another decision apart.
+    marks = [ln[4].pop("gesture", None) for ln in got]
+    assert marks[:2] == [None, None] and marks[6:] == [None, None]
+    assert marks[2] == marks[3] != marks[4] == marks[5] and None not in marks[2:6]
+    assert got == [
         line("decide", "ana", one, "pending", "validated", cam),
         line("decide", "ana", one, "validated", "rejected", cam),
         *[line("decide", "bob", u, "pending", "validated", cam) for u in pieces],
