@@ -5,6 +5,7 @@
 // Back closes them. One mounted page for the three addresses (update(params)): the figures
 // are asked once (GET /api/me/dashboard). Signed out, the address is the sign-in window's.
 import { loadSession, type Me, session, settled } from "../../account/session";
+import { loadConfig } from "../../config";
 import { has, t } from "../../i18n";
 import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
@@ -19,6 +20,7 @@ import { takeNotice } from "../connexion/land.ts";
 import type { Notice } from "../connexion/landing.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
+import type { LegacyCtx } from "../legacy/hooks.ts";
 import { figureClass } from "../numbers.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
@@ -625,6 +627,43 @@ const faceOf = (params: Params): string => {
 
 const PARTS = parseParts(`${medalParts}\n${template}`);
 
+/** The queue comes with the map, which a page opened on the account may precede. */
+const QUEUE_MS = 200;
+
+/** `read` once what waited on this device has left (the page read its figures while an add was
+ * still leaving: they stayed behind until it was opened again). The returned function stops it. */
+function afterSends(ctx: Ctx, read: () => void): () => void {
+  const offs: (() => void)[] = [];
+  let timer = 0;
+  const listen = () => {
+    const queue = (ctx as LegacyCtx).legacy.camera.queue();
+    if (!queue) {
+      timer = window.setTimeout(listen, QUEUE_MS);
+      return;
+    }
+    // An add's pieces leave one after the other, then the queue says what is left: one reading.
+    let sent = false;
+    offs.push(
+      queue.onSent(() => {
+        sent = true;
+      }),
+      queue.onItems(() => {
+        if (sent) read();
+        sent = false;
+      }),
+    );
+  };
+  let on = true;
+  void loadConfig().then((c) => {
+    if (on && c.contributions) listen();
+  });
+  return () => {
+    on = false;
+    window.clearTimeout(timer);
+    for (const off of offs) off();
+  };
+}
+
 export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promise<Mounted> {
   ctx.host.label(t("go.compte.label"));
   const s = ctx.session().state === "unknown" ? (await settled()).state : ctx.session().state;
@@ -723,6 +762,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     else view.nearFix(); // come back to: the map may have been opened around her since
   });
   const stopNear = tracker.listen(() => view.nearFix());
+  const stopSends = afterSends(ctx, () => void view.load(undefined, true));
   // The dialogs' keyboard: Escape closes the dialog (not the page: the shell's own Escape
   // listens on the document, after this one); Tab stays inside it.
   const keys = (e: KeyboardEvent) => {
@@ -781,6 +821,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       window.removeEventListener("keydown", keys, true);
       phone.removeEventListener("change", resized);
       stopNear();
+      stopSends();
       settings?.unmount();
       alive = false;
       const { d, which, near } = view.state;

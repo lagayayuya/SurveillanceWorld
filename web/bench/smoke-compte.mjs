@@ -227,6 +227,16 @@ async function visit(path, opts = {}) {
     reducedMotion: api.motion ? "no-preference" : "reduce",
     ...(api.geo ? { geolocation: HERE, permissions: ["geolocation"] } : {}),
   });
+  if (api.outbox)
+    // What waits on the device (participate/queue.ts), stored before the page reads it.
+    await context.addInitScript((items) => {
+      const req = indexedDB.open("participation", 1);
+      req.onupgradeneeded = () => {
+        const store = req.result.createObjectStore("outbox", { keyPath: "uuid" });
+        for (const i of items) store.put(i);
+      };
+      req.onsuccess = () => req.result.close();
+    }, api.outbox);
   await context.addInitScript(() => {
     try {
       localStorage.setItem("lacarte.welcome", "1");
@@ -276,6 +286,13 @@ async function visit(path, opts = {}) {
       return api.dash === 200
         ? json(r, 200, { ...dashOf(which), ...api.over })
         : json(r, api.dash, { error: "x" });
+    }
+    // A send: `sendMs` on its way, then its points in the dashboard (`sent`).
+    if (p === "/api/contributions" && r.request().method() === "POST" && api.sendMs) {
+      const { uuid } = r.request().postDataJSON();
+      await new Promise((done) => setTimeout(done, api.sendMs));
+      api.over = { points: { ...DASH.points, total: api.over.points.total + 10 } };
+      return json(r, 200, { uuid, status: "published", new: true });
     }
     if (p === "/api/osm/status") return json(r, 200, { login: true, server: "live" });
     if (p === "/api/me/settings") {
@@ -1043,6 +1060,39 @@ try {
       "a pin opens its camera's sheet",
       /[?&]cam=n3/.test(await search(page)),
       await search(page),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // The page read while two answers are still leaving (a slow network): its points follow
+    // them, without being opened again.
+    const { context, page, errors, api } = await visit("?compte", {
+      config: { contributions: true, signups: true },
+      over: { points: { ...DASH.points, total: 310 } },
+      sendMs: 1500,
+      outbox: ["shape", "height"].map((kind, n) => ({
+        uuid: `5eed000${n}-0000-4000-8000-000000000000`,
+        n,
+        tries: 0,
+        owner: "rev",
+        body: { kind, camera: "n998633844", answer: kind === "shape" ? "dome" : "first" },
+      })),
+    });
+    const total = () => page.locator(hook("compte.summary")).first().innerText();
+    const first = await total();
+    const read = api.asked.length;
+    await page
+      .waitForFunction(
+        (h) => /330/.test(document.querySelector(h)?.textContent ?? ""),
+        hook("compte.summary"),
+        { timeout: 15000 },
+      )
+      .catch(() => {});
+    check(
+      "the points follow what was still leaving when the page opened",
+      /310/.test(first) && /330/.test(await total()) && api.asked.length === read + 1,
+      `${first} → ${await total()}, read ${api.asked.length - read} more`,
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
