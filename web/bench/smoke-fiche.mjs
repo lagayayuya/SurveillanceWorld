@@ -293,6 +293,11 @@ try {
       foot.every((d) => Math.abs(d) <= 1.5),
       foot.map((d) => d.toFixed(1)).join(" "),
     );
+    const ink = await page.evaluate(() => {
+      const foot = document.querySelector("[data-go='fiche.still']");
+      return [getComputedStyle(foot.querySelector("svg")).stroke, getComputedStyle(foot).color];
+    });
+    check("the eye of « toujours là ? » in the ink, as on the board", ink[0] === ink[1], `${ink}`);
     const big = await outWithTextDoubled(page, "[data-go='fiche.still']");
     check("the text alone doubled: « oui » and « non » stay on screen", !big.length, big.join());
     // Touch targets: the rows, the ✕ (the shell's, the phone's « Fermer »).
@@ -717,6 +722,23 @@ try {
     const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`);
     await lit(page);
     await settle(page, 600);
+    // At rest, one filled button a view: the sheet's « oui », « + ajouter » on the map in
+    // outline (a phone's sheet shows no map button).
+    const addButton = () =>
+      page.evaluate(() => {
+        const add = document.querySelector("#fab-add");
+        if (!add?.checkVisibility()) return "no add button";
+        // « zoomez pour ajouter » is a hint, filled nowhere.
+        if (add.getAttribute("aria-disabled") === "true") return "add disabled";
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.color = "var(--action)";
+        const action = getComputedStyle(probe).color;
+        probe.remove();
+        return getComputedStyle(add).backgroundColor === action ? "filled" : "outline";
+      });
+    const filled = await addButton();
+    const wanted = device === "phone" ? "no add button" : "outline";
+    check("over a sheet, « oui » alone is filled", filled === wanted, filled);
     await tap(page, pencil("height"));
     await settle(page);
     const seen = async (name) => page.isVisible(name.startsWith("#") ? name : hook(name));
@@ -773,6 +795,10 @@ try {
       (await page.locator(hook("modifier.count")).count()) === 0 &&
         (await page.isVisible(hook("fiche.still-yes"))),
     );
+    await tap(page, hook("shell.close"));
+    await settle(page, 1500);
+    const bare = await addButton();
+    check("no sheet open: « + ajouter » filled", bare === "filled", bare);
     await context.close();
   }
   {
