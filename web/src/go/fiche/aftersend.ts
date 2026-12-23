@@ -1,7 +1,7 @@
 // After a send (G-Ajoutee, 2.12): on the map at the camera's point, its sticker locked in by the
 // viewfinder's corners, two pings, and the box « « Nom » ajoutée », a line per piece with its
 // points, the total and « en attente » (once, 7 s, none of it under reduced motion); by the
-// bar's account button, the points the send adds. The sheet itself shows the pending box
+// bar's account button (a phone's « ⋯ »), the points the send adds. The sheet itself shows the pending box
 // (« en attente de confirmation · modifier · annuler », from GET /api/camera pending_points).
 // The editor hands the API's answers here (gameOf), through the sheet (FicheSheet.sent).
 import { t } from "../../i18n.ts";
@@ -185,7 +185,10 @@ export function showSent(
 
   // The bar: the points the send adds, by the account's button (the shell's).
   let pill: HTMLElement | null = null;
-  const account = document.querySelector<HTMLElement>("[data-go='shell.account']");
+  // A phone has it in its menu: by « ⋯ » then.
+  const account = ["shell.account", "shell.menu"]
+    .map((hook) => document.querySelector<HTMLElement>(`[data-go='${hook}']`))
+    .find((b) => b?.offsetWidth);
   if (account && s.account !== null && s.account > 0) {
     pill = el("span", "pb7 go-sent-pill", t("go.fiche.points", { n: s.account }));
     pill.dataset.go = "fiche.sent-pill";
@@ -249,6 +252,12 @@ type Outbox = {
   onSent(w: (uuid: string, body: unknown, answer: unknown) => void): () => void;
   onItems(w: () => void): () => void;
 };
+
+/** Sent: the button pressed is gone, and the line answered has no pencil while it leaves. The
+ * keyboard goes on in the sheet, not at the top of the page nor on « + ajouter ». */
+export function keyboardInSheet(): void {
+  document.querySelector<HTMLElement>("[data-go='shell.panel']")?.focus({ preventScroll: true });
+}
 
 /** An editor's send: each piece's answer collected as it leaves the queue (Queue.onSent), then
  * given to the camera's sheet once it is open on `camera` — G-Ajoutee's animation and points.

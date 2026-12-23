@@ -18,8 +18,8 @@ import type { Listed, Operators } from "../../participate/questions.ts";
 import { addedId, type Queue, today } from "../../participate/queue.ts";
 import { placeSteps } from "../crumbs.ts";
 import { type GoTables, place, tables } from "../data.ts";
-import { type Mounted as Dc, mount as mountDc, View } from "../dc.ts";
-import { collectSent, endSent, keepDrawn, letGo } from "../fiche/aftersend.ts";
+import { type Mounted as Dc, elsewhere, mount as mountDc, View } from "../dc.ts";
+import { collectSent, endSent, keepDrawn, keyboardInSheet, letGo } from "../fiche/aftersend.ts";
 import {
   ARC6,
   depOf,
@@ -156,6 +156,7 @@ class NearLayer {
       sk.classList.add("sk");
       a.append(sk);
       a.addEventListener("click", (e) => {
+        if (elsewhere(e, a)) return;
         e.preventDefault();
         open(n.id);
       });
@@ -671,7 +672,9 @@ export class Add {
     const { host } = this.ctx;
     const is = document.body.dataset.sheet;
     if (!isPhone() || this.step !== "infos" || focusedField()) return;
-    if (!set && is !== "half" && !(is === "full" && this.filled)) return;
+    // Pulled up by her: it stays, and comes down to what the open question needs.
+    const pulled = !set && is === "full" && !this.filled;
+    if (!set && is !== "half" && is !== "full") return;
     const body = host.el;
     const around = [...(body.parentElement?.children ?? [])].reduce(
       (sum, e) => sum + (e === body ? 0 : (e as HTMLElement).offsetHeight),
@@ -684,15 +687,18 @@ export class Add {
     const covered = Number.parseFloat(document.body.style.getPropertyValue("--sheet-covered")) || 0;
     const room = visibleHeight() - pad.top - (pad.bottom - covered) - STRIP;
     const lying = isLandscapePhone();
-    this.filled = !map && !lying && around + LINE > room;
-    if (this.filled) {
+    const whole = !map && !lying && around + LINE > room;
+    if (pulled && (whole || map)) return;
+    this.filled = whole;
+    if (whole) {
       if (is !== "full") host.sheet("full");
       return;
     }
     if (!map) this.least = Math.max(this.least, around + Math.max(LINE, open));
     const least =
       lying && !map ? visibleHeight() : Math.min(room, map ? around + open : this.least);
-    host.sheet("half", least);
+    host.sheet(pulled ? "full" : "half", least);
+    if (pulled) return;
     // Higher over the camera: brought back into the strip (a line on the map keeps its own).
     if (!this.mode && this.ctx.freePadding().bottom > pad.bottom)
       bringIn(this.ctx, () => (this.alive && !this.mode ? { to: this.at() } : null), true);
@@ -936,8 +942,18 @@ export class Add {
       return;
     }
     if (!opens(this.draft, info)) return;
-    if (onMap(info)) this.openOnMap(info);
-    else this.openLine(info);
+    this.keepShown(() => {
+      if (onMap(info)) this.openOnMap(info);
+      else this.openLine(info);
+    });
+  }
+
+  /** `next` once what the line open on the map shows is kept, as « valider » keeps it: before
+   * another line opens, before the send. A line that does not take it stays open and says why. */
+  private keepShown(next: () => void): void {
+    if (!this.mode?.answered()) next();
+    else if (this.mode.put(this.draft)) this.answered(false, next);
+    else this.mode.refuse();
   }
 
   private slot(info: Info): HTMLElement | null {
@@ -966,6 +982,9 @@ export class Add {
       pickName: (n) => {
         this.draft.pickName(n);
         this.refresh();
+      },
+      typeName: (n) => {
+        if (this.draft.typeName(n)) this.refresh();
       },
       propose: (name) => {
         if (this.draft.propose(name)) this.refresh();
@@ -1056,7 +1075,9 @@ export class Add {
       this.operators = null;
       this.failed = isNetworkError(e) ? "offline" : "error";
     }
-    if (this.alive) this.line?.update();
+    if (!this.alive) return;
+    this.line?.update();
+    this.line?.view.look();
   }
 
   /** Escape closes the open line before the shell closes the panel. */
@@ -1073,9 +1094,7 @@ export class Add {
    * when it does not take its answer —, then the name (the draw; « garder » sends). */
   ask(): void {
     if (this.dialog || this.busy) return;
-    if (!this.mode?.answered()) this.askName(true);
-    else if (this.mode.put(this.draft)) this.answered(false, () => this.askName(true));
-    else this.mode.refuse();
+    this.keepShown(() => this.askName(true));
   }
 
   /** The name's dialog: from « envoyer » it sends once kept; from the pencil it only keeps. */
@@ -1170,7 +1189,10 @@ export class Add {
     this.drop();
     if (this.alive) this.handOver(queue);
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
-    if (this.alive) await ctx.go({ cam: d.cam.id }, { replace: true });
+    if (this.alive) {
+      await ctx.go({ cam: d.cam.id }, { replace: true });
+      keyboardInSheet();
+    }
     return null;
   }
 

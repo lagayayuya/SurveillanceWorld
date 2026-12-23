@@ -14,7 +14,7 @@ import type { Listed, Operators, Questions } from "../../participate/questions.t
 import { type Contribution, today } from "../../participate/queue.ts";
 import { type GoTables, tables } from "../data.ts";
 import { type Mounted, mount, View } from "../dc.ts";
-import { collectSent, endSent } from "../fiche/aftersend.ts";
+import { collectSent, endSent, keyboardInSheet } from "../fiche/aftersend.ts";
 import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts";
 import { streetBy } from "../fiche/street.ts";
 import type { Info } from "../game/rules.ts";
@@ -396,6 +396,9 @@ function openLine(s: Session, info: Info): void {
       s.draft.pickName(n);
       refresh(s);
     },
+    typeName: (n) => {
+      if (s.draft.typeName(n)) refresh(s);
+    },
     propose: (name) => {
       if (s.draft.propose(name)) refresh(s);
     },
@@ -476,7 +479,9 @@ async function loadOperators(s: Session): Promise<void> {
     s.operators = null;
     s.failed = isNetworkError(e) ? "offline" : "error";
   }
-  if (session === s) s.line?.update();
+  if (session !== s) return;
+  s.line?.update();
+  s.line?.view.look();
 }
 
 /** Escape closes the open line, before the shell closes the sheet (its listener captures on
@@ -528,20 +533,25 @@ function abandon(s: Session): void {
   if (last) pencil(s, last)?.focus();
 }
 
+/** What the line open on the map shows, kept as « valider » keeps it: before another line opens,
+ * before the send. False: the line does not take it, stays open and says why. */
+function keepShown(s: Session): boolean {
+  if (!s.mode?.answered()) return true;
+  if (!s.mode.put(s.draft)) {
+    s.mode.refuse();
+    return false;
+  }
+  closeLine(s, false);
+  return true;
+}
+
 /** « envoyer »: what the screen shows — the line open on the map validated first, nothing sent when
  * it does not take its answer —, the pieces queued in one transaction (draft.items, as the old
  * editor's send), then the sheet plays the API's answers (collectSent: G-Ajoutee's points). */
 async function send(s: Session): Promise<void> {
   const queue = s.sheet.queue();
   if (s.busy || !queue) return;
-  if (s.mode?.answered()) {
-    if (!s.mode.put(s.draft)) {
-      s.mode.refuse();
-      return;
-    }
-    closeLine(s, false);
-  }
-  if (!s.draft.count()) return;
+  if (!keepShown(s) || !s.draft.count()) return;
   s.busy = true;
   s.foot?.update();
   const ctx = s.sheet.ctx;
@@ -559,10 +569,9 @@ async function send(s: Session): Promise<void> {
   );
   s.busy = false;
   if (session !== s) return;
-  const last = s.last;
   s.draft = blank(s.sheet, s.draft.q);
   closeLine(s, false);
-  if (last) pencil(s, last)?.focus();
+  keyboardInSheet();
   bringMoved(s);
 }
 
@@ -623,14 +632,14 @@ function editor(sheet: FicheSheet, info: Info): boolean {
     if (!s) return false;
     if (!opens(s.draft, info)) return true;
     if (s.open === info) closeLine(s, true);
-    else openOnMap(s, info);
+    else if (keepShown(s)) openOnMap(s, info);
     return true;
   }
   const s = sessionFor(sheet);
   if (!s) return false;
   if (!s.draft.fields(info).length) return true;
   if (s.open === info) closeLine(s, true);
-  else openLine(s, info);
+  else if (keepShown(s)) openLine(s, info);
   return true;
 }
 

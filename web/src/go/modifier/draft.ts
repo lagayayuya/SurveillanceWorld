@@ -343,6 +343,31 @@ export class Draft {
     this.changes.operator = again ? { answer: n.class } : { answer: n.class, name: n.name };
   }
 
+  /** The listed name her typing picked, and what the line held before it. */
+  private typed: { name: string; was: Changes["operator"]; dunno: boolean } | null = null;
+
+  /** What is typed is a listed name whole (`n`) or none (null): picked as by a press, until the
+   * typing leaves it; not over another class she has said. False: nothing changed. */
+  typeName(n: Listed | null): boolean {
+    const { typed } = this;
+    let changed = false;
+    if (typed && typed.name !== n?.name) {
+      this.typed = null;
+      if (this.changes.operator?.name === typed.name) {
+        if (typed.was) this.changes.operator = typed.was;
+        else delete this.changes.operator;
+        if (typed.dunno) this.dunno.add("operator");
+        changed = true;
+      }
+    }
+    const was = this.changes.operator;
+    const other = was && was.answer !== "unknown" && was.answer !== n?.class;
+    if (!n || other || was?.name === n.name || this.typed) return changed;
+    this.typed = { name: n.name, was, dunno: this.dunno.delete("operator") };
+    this.changes.operator = { answer: n.class, name: n.name };
+    return true;
+  }
+
   /** A name not listed, after « Public » or « Commerce ou entreprise » only, and only one the
    * API would take (a second pick takes it back). False: refused. */
   propose(name: string): boolean {

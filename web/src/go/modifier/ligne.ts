@@ -6,6 +6,7 @@
 // editor (modifier.ts). Test hooks: data-go="modifier.*".
 import { t } from "../../i18n.ts";
 import {
+  type Listed,
   listedAs,
   type Operators,
   proposedProblem,
@@ -45,6 +46,8 @@ export type LineHost = {
   draft: Draft;
   pick(part: Part, answer: string): void;
   pickName(name: { name: string; class: "public" | "business" }): void;
+  /** What is typed: a listed name whole, or none. */
+  typeName(name: Listed | null): void;
   propose(name: string): void;
   /** The listed names (null: not received; `failed`: why). */
   operators(): { list: Operators | null; failed: "offline" | "error" | null };
@@ -117,6 +120,15 @@ export class LineView extends View<Props, State> {
     };
   }
 
+  /** A listed name typed whole is hers without a press: the screen shows it, the send says it
+   * (2026-12-23). Again once the list has come. */
+  look(): void {
+    const { host } = this.props;
+    const { list } = host.operators();
+    const typed = tidy(this.state.query);
+    if (list) host.typeName((typed && listedAs(list, typed)) || null);
+  }
+
   /** The names found (those around while nothing is typed), then a name not listed: its
    * « proposer », after « publique » or « commerce ou entreprise » only, refused here as the
    * API would refuse it; said reviewed before it shows. */
@@ -154,7 +166,10 @@ export class LineView extends View<Props, State> {
     if (op?.proposed || (typed && !listedAs(ops, typed))) note("go.modifier.operator.review");
     return {
       query,
-      input: (e: { value: string }) => this.setState({ query: e.value }),
+      input: (e: { value: string }) => {
+        this.setState({ query: e.value });
+        this.look();
+      },
       some: names.length > 0,
       names,
       propose,

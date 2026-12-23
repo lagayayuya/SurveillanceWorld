@@ -13,7 +13,7 @@ import { isPhone, PHONE_QUERY } from "../layout";
 import { type Mode, mode, onTheme } from "../theme";
 import { LOGO, nameParts } from "./brand.ts";
 import { fitCrumbs } from "./crumbfit.ts";
-import { type Handler, mount, View } from "./dc.ts";
+import { elsewhere, type Handler, mount, View } from "./dc.ts";
 import template from "./shell.html?raw";
 import "./shell.css";
 import type { HostKind } from "./views.ts";
@@ -508,7 +508,7 @@ export class Shell {
         // The name in a box of its own: cut there, the link's touch area goes past it (shell.css).
         const a = el("a", "", { href: c.href ?? "/" }, el("span", "", {}, c.label));
         a.addEventListener("click", (e) => {
-          if (!c.onPick) return;
+          if (!c.onPick || elsewhere(e, a)) return;
           e.preventDefault();
           c.onPick();
         });

@@ -692,6 +692,14 @@ function wrap(e: Event, el: Element, stop: () => void): DcEvent {
   };
 }
 
+/** A link pressed with a key held (⌘, ctrl, maj) opens elsewhere, the browser's own way: its
+ * handler is not told. « # » leads nowhere else. */
+export const elsewhere = (e: Event, el: Element | null): boolean => {
+  const m = e as MouseEvent;
+  const href = el?.localName === "a" ? el.getAttribute("href") : null;
+  return Boolean((m.ctrlKey || m.metaKey || m.shiftKey) && href && href !== "#");
+};
+
 function fire(root: Element, type: string, e: Event, enterLeave: boolean) {
   let stopped = false;
   const related = (e as MouseEvent).relatedTarget as Node | null;
@@ -703,6 +711,7 @@ function fire(root: Element, type: string, e: Event, enterLeave: boolean) {
   for (let n = start; n && n !== root; n = n.parentNode) if (roots.has(n)) start = n.parentNode;
   for (let n = start; n; n = n.parentNode) {
     const f = n.nodeType === 1 ? handlers.get(n as Element)?.get(type) : undefined;
+    if (type === "click" && elsewhere(e, n as Element)) continue;
     if (f && !(enterLeave && related && n.contains(related))) {
       f(
         wrap(e, n as Element, () => {

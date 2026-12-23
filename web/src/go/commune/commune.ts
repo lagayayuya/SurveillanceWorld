@@ -9,6 +9,7 @@ import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { isTouch } from "../../layout.ts";
+import { keeper } from "../compte/kept.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
@@ -120,7 +121,7 @@ const blasonVals = (src: string | null, w: number, h: number): Blason => ({
   shield: BLASON_SHIELD,
 });
 
-type Props = { ctx: Ctx; code: string; dep: boolean };
+type Props = { ctx: Ctx; code: string; dep: boolean; back: Shown | null };
 type State = {
   tab: "main" | "history";
   places: PlacesFile | null | undefined;
@@ -141,6 +142,9 @@ type State = {
   depBlasons: Record<string, string | null>;
   est: number;
 };
+/** What the panel shows, given back to it by Back (../compte/kept.ts): its lists as far as they were
+ * opened, sorted and sifted so. */
+type Shown = Omit<State, "tab" | "tileLate" | "asked" | "est">;
 
 /** What a figure says when it is not there: « … » while its answer is on its way, « inconnu » when
  * nobody has it. A read that failed is said once, with « réessayer » (area.failed): fourteen
@@ -167,7 +171,13 @@ class AreaView extends View<Props, State> {
       depShown: DEP_PAGE,
       depBlasons: {},
       est: props.ctx.estimate(),
+      ...props.back,
     };
+  }
+
+  shown(): Shown {
+    const { tab: _t, tileLate: _l, asked: _a, est: _e, ...shown } = this.state;
+    return shown;
   }
 
   /** The place's figures in its places file (a city's entry holds its arrondissements' sums). */
@@ -624,32 +634,37 @@ class AreaView extends View<Props, State> {
   }
 
   private seq = 0;
-  async loadCameras(): Promise<void> {
-    const seq = ++this.seq;
+  private cameras(page: number): Promise<AreaCameras> {
     const extra: Record<string, string> = { sort: this.state.sort };
+    if (page) extra.page = String(page);
     if (this.state.kind) extra.kind = this.state.kind;
+    return this.props.ctx.call<AreaCameras>("GET", `/api/area/cameras?${this.query(extra)}`);
+  }
+
+  /** The list's first page; come back to (`again`), all those it showed, what it shows staying
+   * until they are there. */
+  async loadCameras(again = false): Promise<void> {
+    const seq = ++this.seq;
+    const { cams: had, extra } = this.state;
+    const pages = again && had ? 1 + Math.ceil(extra.length / had.per_page) : 1;
     try {
-      const cams = await this.props.ctx.call<AreaCameras>(
-        "GET",
-        `/api/area/cameras?${this.query(extra)}`,
+      const [cams, ...rest] = await Promise.all(
+        Array.from({ length: pages }, (_, page) => this.cameras(page)),
       );
-      if (seq === this.seq) this.setState({ cams });
+      if (seq !== this.seq) return;
+      this.setState(again ? { cams, extra: rest.flatMap((r) => r.rows) } : { cams });
     } catch {
-      if (seq === this.seq) this.setState({ cams: null });
+      if (seq === this.seq && !(again && had)) this.setState({ cams: null });
     }
   }
 
   async more(): Promise<void> {
     const cams = this.state.cams;
     if (!cams) return;
-    const page = Math.ceil((cams.rows.length + this.state.extra.length) / cams.per_page);
-    const extra: Record<string, string> = { sort: this.state.sort, page: String(page) };
-    if (this.state.kind) extra.kind = this.state.kind;
     const seq = this.seq;
     try {
-      const next = await this.props.ctx.call<AreaCameras>(
-        "GET",
-        `/api/area/cameras?${this.query(extra)}`,
+      const next = await this.cameras(
+        Math.ceil((cams.rows.length + this.state.extra.length) / cams.per_page),
       );
       if (seq === this.seq) this.setState({ extra: [...this.state.extra, ...next.rows] });
     } catch {
@@ -657,12 +672,23 @@ class AreaView extends View<Props, State> {
     }
   }
 
+  /** Its first page; come back to, as many lines as it showed. */
   async loadHistory(): Promise<void> {
+    const had = this.state.history;
+    const history: HistoryEntry[] = [];
+    let next: string | null = null;
     try {
-      const h = await this.props.ctx.call<AreaHistory>("GET", `/api/area/history?${this.query()}`);
-      this.setState({ history: h.history, historyNext: h.next });
+      do {
+        const h: AreaHistory = await this.props.ctx.call<AreaHistory>(
+          "GET",
+          `/api/area/history?${this.query(next ? { before: next } : {})}`,
+        );
+        history.push(...h.history);
+        next = h.next;
+      } while (next && had && history.length < had.length);
+      this.setState({ history, historyNext: next });
     } catch {
-      this.setState({ history: null, historyNext: null });
+      if (!had) this.setState({ history: null, historyNext: null });
     }
     this.legend();
   }
@@ -813,10 +839,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       name: shown.name(),
       n: tile ? Number(tile.n ?? 0) : null,
       nPub: tile ? Number(tile.n_pub ?? 0) : null,
-      onAdd: addInside(ctx.map, () => ctx.close(), framed),
+      onAdd: addInside(ctx.map, () => void ctx.go({}), framed),
     });
   };
-  const m = mountDc(host, AreaView, { ctx, code, dep }, template, {
+  // Come back to by Back: what it showed is drawn at once, then read again.
+  const kept = keeper<Shown>(host, `territoire ${dep ? "dep" : "insee"} ${code}`);
+  const m = mountDc(host, AreaView, { ctx, code, dep, back: kept.back }, template, {
     afterRender: (root: Element) => {
       drawStickers(root);
       registre(root);
@@ -930,8 +958,16 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   void blason(code).then((src) => view.setState({ blason: src }));
   // A département's too: its count and its communes' are the API's, as each commune's own panel
   // (Paris was 5,653 in one panel and 5,655 in the other).
-  void view.loadCameras();
+  void view.loadCameras(kept.back !== null);
   view.afterTab();
+  if (kept.back) {
+    if (view.state.tab === "history" && view.state.history) void view.loadHistory();
+    requestAnimationFrame(() => {
+      if (gone) return;
+      kept.scroll();
+      kept.refocus(true);
+    });
+  }
 
   return {
     update(p: Params) {
@@ -939,6 +975,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     },
     unmount() {
       for (const off of offs) off();
+      kept.leave(view.shown());
       (missing ?? m).unmount();
     },
   };

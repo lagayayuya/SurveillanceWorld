@@ -239,6 +239,14 @@ test("renamed by someone else (G-Noms c)", () => {
   ];
   assert.deepEqual(renamedBy(twice, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
   assert.equal(renamedBy(twice.slice(0, 1), "ivo"), null);
+  // The name it has already, written again by someone else: nothing renamed.
+  const same = { what: "named", line: "name", prior: "Nouveau", value: "Nouveau", by: "bob" };
+  assert.deepEqual(renamedBy([same, ...history], "ivo"), {
+    prior: "Ancien Nom",
+    by: "ana",
+    onSite: true,
+  });
+  assert.equal(renamedBy([same], "ivo"), null);
 });
 
 test("the reaches: a level the camera has no field at, and one not loaded", () => {

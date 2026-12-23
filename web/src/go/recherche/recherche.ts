@@ -97,6 +97,11 @@ type Row = {
   open: () => void;
 };
 
+/** A place's own address, for another tab: the map at its street. */
+const PLACE_ZOOM = 17;
+const placeHref = (href: string, at: Position | null): string =>
+  at ? `${href.replace(/#.*$/, "")}#${PLACE_ZOOM}/${at[1].toFixed(5)}/${at[0].toFixed(5)}` : href;
+
 export function rowsOf(
   r: SearchResult,
   ctx: Pick<Ctx, "href" | "go" | "map" | "close">,
@@ -150,10 +155,12 @@ export function rowsOf(
     sub: [p.commune, t("go.search.cameras", { n: p.cameras })].filter(Boolean).join(" · "),
     sticker: "",
     icon: "place",
-    href: ctx.href({ q: null }),
+    href: placeHref(ctx.href({}), p.position),
+    // The bare map, as another result opens its own screen: back to the panel the search was asked
+    // from, its framing took the map from the street (2026-12-23).
     open: () => {
-      void ctx.close();
-      if (p.position) ctx.map.easeTo({ center: p.position, zoom: 17, duration: 600 });
+      void ctx.go({});
+      if (p.position) ctx.map.easeTo({ center: p.position, zoom: PLACE_ZOOM, duration: 600 });
     },
   }));
   return [
@@ -240,15 +247,47 @@ class SearchView extends View<Props, State> {
     if (!n) return;
     this.keyed = true;
     this.setState({ active: step(this.state.active, by, n) });
-    field.ownerDocument
-      .getElementById(`go-search-${this.state.active}`)
-      ?.scrollIntoView({ block: "nearest" });
+    const row = field.ownerDocument.getElementById(`go-search-${this.state.active}`);
+    row?.scrollIntoView({ block: "nearest" });
+    // The first one: its group's title with it.
+    if (this.state.active === 0) row?.closest("#go-search-list")?.scrollTo({ top: 0 });
   }
 
   /** The keyboard chose last, the pointer where it was: a list that scrolls under a mouse at rest
    * says « pointermove » too, and took the choice back. */
   private keyed = false;
   private pointer = "";
+  /** The wheel turned: the list goes under the mouse by her hand, and the row that comes there is
+   * the one she points at (entrée opened a row gone out of view). */
+  private wheeled(list: Element, at: { x: number; y: number }): void {
+    const on = list.ownerDocument.elementFromPoint(at.x, at.y)?.closest("[data-go='search.row']");
+    const index = on ? Number(on.id.replace("go-search-", "")) : -1;
+    if (index < 0 || this.state.active === index) return;
+    this.keyed = false;
+    this.setState({ active: index });
+  }
+  /** Listens to the list's own scrolling, after a wheel only (the keys scroll it too). */
+  watch(host: Element): () => void {
+    let at: { x: number; y: number } | null = null;
+    const wheel = (e: Event) => {
+      const { clientX: x, clientY: y } = e as WheelEvent;
+      at = { x, y };
+    };
+    const key = () => {
+      at = null;
+    };
+    const scrolled = (e: Event) => {
+      if (at) this.wheeled(e.target as Element, at);
+    };
+    host.addEventListener("wheel", wheel, { passive: true });
+    host.addEventListener("keydown", key);
+    host.addEventListener("scroll", scrolled, true);
+    return () => {
+      host.removeEventListener("wheel", wheel);
+      host.removeEventListener("keydown", key);
+      host.removeEventListener("scroll", scrolled, true);
+    };
+  }
   private point(e: MouseEvent, index: number): void {
     const at = `${e.clientX},${e.clientY}`;
     const rested = at === this.pointer || (this.keyed && !this.pointer);
@@ -309,7 +348,6 @@ class SearchView extends View<Props, State> {
             sticker: r.sticker,
             icon: r.icon,
             pick: (e: MouseEvent) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
               e.preventDefault();
               if (!s.waiting) r.open();
             },
@@ -422,6 +460,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (m.view.state.failed) m.view.ask(m.view.state.q);
   };
   window.addEventListener("online", back);
+  const unwatch = m.view.watch(host);
   return {
     update(p: Params) {
       // The address follows the field (replace): only a change from elsewhere (Back) asks again.
@@ -433,6 +472,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     },
     unmount() {
       window.removeEventListener("online", back);
+      unwatch();
       m.view.stop();
       m.unmount();
     },

@@ -463,14 +463,14 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
 }
 
 /** G-Noms c: renamed by someone else — the latest name entry that holds (neither undone nor its
- * text refused by the team), when its author is not the reader (null: never renamed, or by the
+ * text refused by the team) and changed the name, when its author is not the reader (null: never renamed, or by the
  * reader, or unsigned with nothing to say). */
 export function renamedBy(
   history: HistoryEntry[] | undefined,
   me: string | null,
 ): { prior: string; by: string | null; onSite: boolean } | null {
   const e = (history ?? []).find(
-    (x) => x.what === "named" && x.status !== "undone" && !x.withdrawn,
+    (x) => x.what === "named" && x.status !== "undone" && !x.withdrawn && x.prior !== x.value,
   );
   if (!e || e.prior === null || e.prior === undefined) return null;
   if (me && e.by && e.by.toLowerCase() === me.toLowerCase()) return null;

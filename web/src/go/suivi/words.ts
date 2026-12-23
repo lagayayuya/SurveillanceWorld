@@ -258,7 +258,8 @@ export type Others = { cameras: number; requests: number };
  * leaves the map (`off`), is published again (`on`), waits in « à regarder » (`wait`) or
  * leaves it (`drop`), and the names that do not come back (`lost`); `n` contributions touched.
  * `times`: how many lines say the names withdrawn; `same`: how many of the contributions
- * change nothing on the map; `kept`: the cameras other requests keep removed. */
+ * change nothing on the map; `kept`: the cameras other requests keep removed; `own`: how many
+ * « tout rétablir » leaves, their author having undone them herself. */
 export type Effect = {
   off: Record<string, number>;
   on: Record<string, number>;
@@ -268,6 +269,7 @@ export type Effect = {
   times?: number;
   same?: Record<string, number>;
   kept?: Others;
+  own?: number;
   n: number;
 };
 
@@ -390,6 +392,7 @@ export function effectWords(x: Effect): string {
     x.wait.removal ?? 0,
   );
   if (x.n > 1 && what.length > 1) what.unshift(t("go.suivi.effect.count", { n: x.n, removals }));
+  what.push(...said("own", x.own ?? 0));
   return what.join(" ");
 }
 

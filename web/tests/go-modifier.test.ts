@@ -80,6 +80,36 @@ test("who films: a class, a proposed name, a listed name", () => {
   assert.deepEqual(c.changes.operator, { answer: "business" }, "a second pick leaves the class");
 });
 
+test("a listed name typed whole is picked; the typing that leaves it takes it back", () => {
+  const dome = cam({ ...UNKNOWN, k: "dome", kc: 2 });
+  const lyon = { name: "Ville de Lyon", class: "public" as const };
+  const d = new Draft(dome, Q);
+  d.set("operator", "public");
+  assert.equal(d.typeName(null), false);
+  assert.equal(d.typeName(lyon), true);
+  assert.deepEqual(d.changes.operator, { answer: "public", name: "Ville de Lyon" });
+  assert.equal(d.typeName(lyon), false);
+  assert.equal(d.typeName(null), true);
+  assert.deepEqual(d.changes.operator, { answer: "public" });
+  // Nothing said yet: its class comes with it, and goes with it; « je ne sais pas » comes back.
+  const e = new Draft(dome, Q);
+  e.set("operator", "unknown");
+  e.typeName(lyon);
+  assert.deepEqual(e.changes.operator, { answer: "public", name: "Ville de Lyon" });
+  e.typeName(null);
+  assert.equal(e.changes.operator, undefined);
+  assert.equal(e.pressed("operator", "unknown"), true);
+  // Never over another class she has said, nor over what she pressed since.
+  const f = new Draft(dome, Q);
+  f.set("operator", "business");
+  assert.equal(f.typeName(lyon), false);
+  assert.deepEqual(f.changes.operator, { answer: "business" });
+  f.pickName(lyon);
+  f.typeName(lyon);
+  f.typeName(null);
+  assert.deepEqual(f.changes.operator, { answer: "public", name: "Ville de Lyon" });
+});
+
 test("the height; the tilt with the height it is answered with", () => {
   const h = new Draft(cam({ ...UNKNOWN, k: "dome", kc: 2 }), Q);
   h.set("height", "upper");

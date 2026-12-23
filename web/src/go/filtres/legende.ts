@@ -64,12 +64,10 @@ export function keptLegend(v: FilterView | null, areasDrawn: boolean): Kept | nu
 class LegendView extends View<Props, State> {
   renderVals() {
     const { streets, kept } = this.state;
-    const over = areaNote(
-      hovered() ?? opened?.tile ?? null,
-      this.props.breaks,
-      t,
-      this.state.publicOnly,
-    );
+    const note = (tile: Parameters<typeof areaNote>[0]) =>
+      areaNote(tile, this.props.breaks, t, this.state.publicOnly);
+    const over = note(hovered());
+    const open = note(opened?.tile ?? null);
     return {
       areas: !streets && !kept,
       streets: streets && !kept,
@@ -78,7 +76,9 @@ class LegendView extends View<Props, State> {
       hint: t(
         `${this.state.deps ? "go.legende.hint_dep" : `go.departement.legend_hint_${opened?.arrondissements ? "arrondissements" : "communes"}`}${isTouch() ? "_touch" : ""}`,
       ),
-      hintCls: over ? "off" : "",
+      hintCls: over || open ? "off" : "",
+      open,
+      openCls: over ? "off" : "",
       over,
       classes: classLabels(this.props.breaks, t),
       levels: streetLevels(),

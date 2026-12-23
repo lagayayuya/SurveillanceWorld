@@ -65,7 +65,8 @@ about the camera it creates naming it by its id.
   is by then, never as it was before. A new camera has no field before something is known of it, then,
   its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
-  (`move_max_m`) or out of the region. Once a line is answered, the draft stands on the map until it
+  (`move_max_m`) or out of the region (the build's box, in metres as it was drawn: `app.py
+  region_box`). The map rests while nothing is touched. Once a line is answered, the draft stands on the map until it
   is dropped, or sent and shown by the map (`standing.ts`): the camera at its place, in its shape,
   with its field, the grey shape and the dashed line if it moved. While a send waits on the device
   (offline, the day's limit, a session that has ended) « pas envoyée » stands by it, as on its line
@@ -84,7 +85,8 @@ about the camera it creates naming it by its id.
   one batch, then the sheet plays the points (`go/fiche/aftersend.ts`). « envoyer » sends what the
   screen shows, here and in « ajouter »: a line still open on the map is validated first, by the
   same checks as « valider » (`carte.ts put`); where they refuse, nothing leaves, the line says why
-  and takes the focus. A place not moved, a target never aimed (`answered`) is no answer. The foot
+  and takes the focus. Another line's pencil keeps it the same way; its own pencil, Escape,
+  « annuler » give it up. A place not moved, a target never aimed (`answered`) is no answer. The foot
   counts it as it is shown. Benches:
   `smoke-modifier.mjs`; tests `tests/go-modifier.test.ts`, `tests/go-worth.test.ts`,
   `tests/room.test.ts`.

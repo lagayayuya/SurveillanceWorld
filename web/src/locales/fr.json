@@ -6537,6 +6537,7 @@
   "go.suivi.effect.drop.name": "{n, plural, one {Un nom écrit quittera « à regarder », sans être publié} other {# noms écrits quitteront « à regarder », sans être publiés}}.",
   "go.suivi.effect.drop.request": "{n, plural, one {Une demande quittera} other {# demandes quitteront}} « à regarder », comme avant.",
   "go.suivi.effect.same": "{n, plural, one {Un changement ne se verra pas sur la carte} other {# changements ne se verront pas sur la carte}}.",
+  "go.suivi.effect.own": "{n, plural, one {Une contribution reste retirée : la personne l’a retirée elle-même} other {# contributions restent retirées : la personne les a retirées elle-même}}.",
   "go.suivi.effect.kept": "{n, plural, one {Une caméra restera supprimée} other {# caméras resteront supprimées}} : {requests, plural, one {# autre demande de suppression tient toujours} other {# autres demandes de suppression tiennent toujours}}.",
   "go.suivi.confirm.close.contributions_open": "Plus personne ne pourra rien ajouter ni modifier. La carte se lit toujours.",
   "go.suivi.confirm.close.signups_open": "Plus personne ne pourra créer de compte.",

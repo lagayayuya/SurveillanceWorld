@@ -616,6 +616,11 @@ try {
       JSON.stringify(sent).slice(0, 300),
     );
     await page.waitForSelector(hook("fiche.sent-sticker"), { timeout: 15000 }).catch(() => {});
+    const on = await page.evaluate(() => {
+      const e = document.activeElement;
+      return [Boolean(e?.closest("[data-go='shell.panel']")), e?.dataset.go ?? e?.tagName];
+    });
+    check("once sent, the keyboard goes on in the new camera's sheet", on[0], String(on[1]));
     check(
       "the after-send plays on the new camera's sheet, on its point",
       (await page.locator(hook("fiche.sent")).count()) === 1 &&
@@ -1314,6 +1319,27 @@ try {
     await tap(page, pencil("shape"));
     await tap(page, choice("shape", "bullet"));
     await page.keyboard.press("Escape");
+    // A line opened on the map and given up, the sheet pulled up, a question opened, the sheet put
+    // down: as high as the question needs, not as the map's line did.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await settle(page, 1200);
+    await open("direction");
+    await tap(page, hook("shell.grab"));
+    await settle(page, 600);
+    await tap(page, pencil("shape"));
+    await settle(page, 900);
+    const over = await look();
+    for (let i = 0; i < 2; i++) {
+      await tap(page, hook("shell.grab"));
+      await settle(page, 600);
+    }
+    const under = await look();
+    check(
+      "360 px, a question opened in the sheet pulled up, then put down: whole over the foot",
+      over.sheet === "full" && under.sheet === "half" && within(under.line, under.body),
+      `${over.sheet} ${say(under)}`,
+    );
+    await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 320, height: 568 });
     await settle(page, 1200);
     for (const info of ["shape", "direction", "owner"]) {
@@ -1339,6 +1365,18 @@ try {
     );
     check("320 px: no shape's word on its tile's borders", Math.min(...tiles) >= 3, tiles.join());
     await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 568, height: 320 });
+    await settle(page, 1500);
+    const low = await look();
+    const middle = low.camera ? (low.camera.top + low.camera.bottom) / 2 : 0;
+    check(
+      "the smallest phone turned on its side: the camera in the middle of the map's low strip",
+      middle > low.bar.bottom + 8 && middle < low.credit.top - 8,
+      say(low),
+    );
+    // Upright between the two, as a phone is.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await settle(page, 1200);
     await page.setViewportSize({ width: 844, height: 390 });
     await settle(page, 1500);
     const lying = await look();
@@ -1632,6 +1670,20 @@ try {
     );
     await shot(page, "5-direction");
     await phoneChecks(page, "the direction on the map");
+    // Aimed, then another line's pencil without « valider »: what was shown is kept.
+    const before = await text(page, hook("ajouter.foot-count"));
+    await aim(page, 90, -60);
+    await settle(page, 400);
+    const counted = await text(page, hook("ajouter.foot-count"));
+    await tap(page, pencil("height"));
+    await settle(page);
+    check(
+      "another line's pencil keeps the direction shown on the map, as « valider » does",
+      counted !== before &&
+        (await text(page, hook("ajouter.foot-count"))) === counted &&
+        (await page.locator(`${line("height")}.opn`).count()) === 1,
+      `${before} → ${counted} → ${await text(page, hook("ajouter.foot-count"))}`,
+    );
     await page.keyboard.press("Escape");
     await settle(page);
     await tap(page, hook("ajouter.abandon"));

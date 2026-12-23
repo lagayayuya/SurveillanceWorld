@@ -737,7 +737,7 @@ try {
     await page.evaluate(() => window.__map.jumpTo({ zoom: 10.5 }));
     if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
     const over = await page
-      .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
+      .waitForSelector(hook("map.legend-open"), { timeout: 5000 })
       .then((e) => e.textContent())
       .catch(() => "");
     const legend = await page.locator(hook("shell.legend")).innerText();
@@ -745,6 +745,42 @@ try {
       "a commune open under « publiques »: the legend says its class",
       /^courbevoie · /i.test(over.trim()) && !/pour l’ouvrir/.test(await visibleHint(page)),
       legend.replace(/\s+/g, " "),
+    );
+    await context.close();
+  }
+  {
+    // A long name there is read whole, on two lines if need be, and its accents with it.
+    const { context, page } = await visit("?insee=92035&qui=pub&mode=clair", "clair");
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    await page.evaluate(() => window.__map.easeTo({ zoom: 10.5, duration: 200 }));
+    if (device === "phone") await page.setViewportSize({ width: 320, height: 568 });
+    if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
+    const said = `:is(${hook("map.legend-open")}, ${hook("map.legend-over")})`;
+    await page.waitForSelector(said, { timeout: 5000 });
+    const whole = await page.evaluate((sel) => {
+      const e = document.querySelector(sel);
+      const name = e.querySelector("b");
+      const box = document.querySelector("[data-go='shell.legend']").getBoundingClientRect();
+      const info = document
+        .querySelector("[data-go='map.legend-note'] summary")
+        .getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      const rects = [...words.getClientRects()];
+      return {
+        text: e.textContent.replace(/\s+/g, " "),
+        clipped:
+          getComputedStyle(name).overflowY !== "visible" || name.scrollWidth > name.offsetWidth,
+        inside: rects.every((r) => r.left >= box.left && r.right <= box.right),
+        clear: rects.every((r) => r.right <= info.left || r.left >= info.right),
+        tall: e.getBoundingClientRect().height,
+      };
+    }, said);
+    check(
+      "the open commune's long name in the legend: whole, off the « i »",
+      /garenne-colombes · \S/i.test(whole.text) && !whole.clipped && whole.inside && whole.clear,
+      JSON.stringify(whole),
     );
     await context.close();
   }
@@ -825,9 +861,12 @@ try {
     const over = await page.evaluate(() => {
       const e = document.querySelector("[data-go='map.legend-over']");
       const [name, range] = e.children;
+      const cs = getComputedStyle(name);
       return {
         after: document.querySelector("[data-go='shell.legend']").getBoundingClientRect().height,
         cut: name.scrollWidth > name.clientWidth,
+        // Cut at its end only: its accents rise over the line's 20 px.
+        accents: cs.overflowY === "visible" && cs.overflowX !== "visible",
         range: range.scrollWidth <= range.clientWidth + 1 && range.textContent,
         inside:
           range.getBoundingClientRect().right <=
@@ -836,7 +875,11 @@ try {
     });
     check(
       "a commune with a long name under the mouse: its name cut, its class whole, the box as tall",
-      Math.abs(over.after - said.before) < 0.5 && over.cut && over.range && over.inside,
+      Math.abs(over.after - said.before) < 0.5 &&
+        over.cut &&
+        over.accents &&
+        over.range &&
+        over.inside,
       JSON.stringify([said.before, over]),
     );
     await context.close();

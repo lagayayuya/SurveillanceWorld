@@ -216,6 +216,19 @@ def test_preview_refuses_far_moves_and_points_outside_the_region(client, near_wa
     assert unknown.status_code == 404
 
 
+def test_the_regions_box_is_the_builds_in_metres():
+    """France's box as its tables write it, in degrees from its corners in metres: its north side
+    passes 26 km over that latitude in the middle; the whole coast is in, London is not."""
+    france = (-5.52385, 41.27569, 10.69956, 50.85296)
+    inside = {"Calais": (1.858, 50.951), "Dunkerque": (2.376, 51.034),
+              "Bray-Dunes": (2.525, 51.078), "Lille": (3.06, 50.63), "Ouessant": (-5.09, 48.46),
+              "Bonifacio": (9.16, 41.387), "Menton": (7.5, 43.78)}  # fmt: skip
+    assert [k for k, p in inside.items() if not api.inside(france, *p)] == []
+    nan, inf = float("nan"), float("inf")
+    for p in ((-0.12, 51.5), (2.17, 41.38), (nan, 46.0), (2.0, nan), (inf, 46.0), (200.0, 46.0)):
+        assert not api.inside(france, *p), p
+
+
 # --- contributions -----------------------------------------------------------------------
 
 

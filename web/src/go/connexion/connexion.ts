@@ -27,7 +27,7 @@ import { DEBUG } from "../../debug";
 import { t } from "../../i18n";
 import { CONTACT } from "../../legal/contact";
 import { endFirstLoad } from "../../loading";
-import { type Handler, mount as mountView, type Rich, View } from "../dc.ts";
+import { elsewhere, type Handler, mount as mountView, type Rich, View } from "../dc.ts";
 import type { Params } from "../router.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import template from "./connexion.html?raw";
@@ -393,7 +393,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // brings the pseudonym's screen again, what was typed kept).
   const follow = (e: MouseEvent) => {
     const a = (e.target as Element).closest("a");
-    if (!a?.closest(".acc") || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    if (!a?.closest(".acc") || e.button !== 0 || elsewhere(e, a)) return;
     e.preventDefault();
     void ctx.go({ page: "conditions" });
   };

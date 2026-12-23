@@ -51,6 +51,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -507,9 +508,25 @@ def meta(conn) -> tuple[str, tuple[float, float, float, float]]:
     return row[0], tuple(row[1:])
 
 
+@lru_cache(maxsize=4)
+def region_box(bounds: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    """The region's box in metres. The build draws it in metres and writes it in degrees from its
+    four corners alone (lacarte.db): its north side, straight in metres, is 26 km further north in
+    the middle of France than at its ends, and Calais and Dunkerque were « outside » (2026-12-23).
+    """
+    w, s, e, n = bounds
+    xs, ys = zip(*(live.to_metres(lon, lat) for lon in (w, e) for lat in (s, n)), strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def inside(bounds, lon: float, lat: float) -> bool:
     w, s, e, n = bounds
-    return math.isfinite(lon) and math.isfinite(lat) and w <= lon <= e and s <= lat <= n
+    # A degree around: what no projection to metres is asked for.
+    if not (w - 1 <= lon <= e + 1 and s - 1 <= lat <= n + 1):  # NaN too
+        return False
+    x, y = live.to_metres(lon, lat)
+    x0, y0, x1, y1 = region_box(tuple(bounds))
+    return x0 <= x <= x1 and y0 <= y <= y1
 
 
 def requested_point(conn, cam: live.Camera, lon: float, lat: float) -> tuple[float, float]:

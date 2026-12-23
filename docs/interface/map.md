@@ -90,7 +90,8 @@ MapLibre's expressions at build).
   département) empties it; this one draws again once that screen is gone. Its last line names the
   commune or the département under the mouse with its class (« Bron · entre 15 et 30 % »), which
   the map outlines (`go/commune/hover.ts`, a mouse only, by feature state: no tile is read again); the box keeps
-  its height, a long name cut before its class. The line that says how to open a place speaks of
+  its height, a long name cut before its class. Over an open area (« publiques » alone) it names
+  that one, whole. The line that says how to open a place speaks of
   a click or of a touch (`isTouch`).
 
 ### 1.5 Focus and the zoom-out marker
@@ -188,8 +189,9 @@ départements (by name or number), communes (by name or postal code), caméras, 
 street from the build, its cameras' middle), four of
 each, the letters found in the cameras' green; ↑ ↓ choose and bring the row chosen into view,
 entrée opens, échap closes; « les n résultats → » asks twenty of each (« 41 des 85 résultats → »
-when a group has more), the field keeping the focus; the rows alone scroll, one lit at a time. A département and a commune open their
-panel, a camera its sheet, a place frames the map at the street level. GET /api/search (participation.md): « st »
+when a group has more), the field keeping the focus; the rows alone scroll, one lit at a time (after the wheel, the one
+that comes under the mouse). A département and a commune open their
+panel, a camera its sheet, a place the bare map at its street, whatever was open. GET /api/search (participation.md): « st »
 finds « saint », a commune with its postal code before or after its name, a street with its
 commune's name or postal code after it, its house number left out. Names found alike come by their
 number of cameras (« toul »: Toulouse), the very name typed first, a city's arrondissements after

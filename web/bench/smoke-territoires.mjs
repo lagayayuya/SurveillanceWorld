@@ -122,6 +122,23 @@ const SEARCH = {
 
 const none = { total: 0, rows: [] };
 const NOTHING = { departements: none, communes: none, cameras: none, places: none };
+/** A street of the build, as the search finds it. */
+const PLACE = {
+  ...NOTHING,
+  places: {
+    total: 1,
+    rows: [
+      {
+        name: "Rue du Banc",
+        insee: INSEE,
+        commune: "Courbevoie",
+        position: [AT[0] + 0.012, AT[1] + 0.004],
+        cameras: 3,
+        match: [0, 11],
+      },
+    ],
+  },
+};
 /** More than the dialog shows: 45 communes and 45 cameras, `limit` rows of each at once. */
 const LONG = (limit) => ({
   ...NOTHING,
@@ -394,6 +411,7 @@ async function visit(path, mode, before = null) {
       const q = u.searchParams.get("q");
       if (searchState.down) return r.abort();
       if (searchState.wait) await new Promise((done) => setTimeout(done, searchState.wait));
+      if (q.startsWith("rue du")) return json(r, 200, PLACE);
       if (q.startsWith("longue")) return json(r, 200, LONG(Number(u.searchParams.get("limit"))));
       return json(r, 200, q.startsWith("cour") || q.startsWith("92") ? SEARCH : NOTHING);
     }
@@ -540,6 +558,68 @@ try {
       check(`${mode}: no page error (département)`, errors.length === 0, errors.join(" | "));
       await context.close();
     }
+    // Back from a camera of its list: the panel as it was left, its rows and where it was read;
+    // then a street searched from the panel: the map goes there, the panel does not take it back.
+    if (mode === "clair") {
+      const { context, page } = await visit(`?insee=${INSEE}&mode=${mode}`, mode);
+      const rows = page.locator(hook("commune.camera"));
+      await rows.first().waitFor({ timeout: 30000 });
+      await press(page.locator(hook("commune.more")));
+      await page.waitForFunction(
+        () => document.querySelectorAll("[data-go='commune.camera']").length === 14,
+      );
+      const read = () =>
+        page.evaluate(() => {
+          const all = [...document.querySelectorAll("[data-go='commune.camera']")];
+          return {
+            n: all.length,
+            top: Math.round(all[11]?.getBoundingClientRect().top ?? -1),
+            at: all.indexOf(document.activeElement),
+          };
+        });
+      await rows.nth(11).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      const left = await read();
+      await press(rows.nth(11));
+      await page.waitForFunction(() => window.__go.current() === "camera", null, {
+        timeout: 10000,
+      });
+      await page.waitForTimeout(600);
+      await page.goBack();
+      await rows.first().waitFor({ timeout: 10000 });
+      await page.waitForTimeout(800);
+      const back = await read();
+      check(
+        `${mode}: Back from a camera of the list: as many rows, where it was read, the focus on hers`,
+        back.n === 14 && Math.abs(back.top - left.top) <= 2 && back.at === 11,
+        JSON.stringify({ left, back }),
+      );
+      await page.waitForFunction(() => window.__map.loaded() && !window.__map.isMoving());
+      if (device === "phone") await press(page.locator(hook("shell.menu")));
+      await press(
+        page.locator(hook(device === "phone" ? "shell.menu.search" : "shell.search")).first(),
+      );
+      await page.locator(hook("search.input")).fill("rue du banc");
+      await page.waitForSelector(hook("search.row"), { timeout: 10000 });
+      const href = await page.locator(hook("search.row")).getAttribute("href");
+      await press(page.locator(hook("search.row")));
+      await page.waitForTimeout(1800);
+      const street = await page.evaluate(() => {
+        const c = window.__map.getCenter();
+        return { zoom: window.__map.getZoom(), at: [c.lng, c.lat], route: window.__go.current() };
+      });
+      const [lon, lat] = PLACE.places.rows[0].position;
+      const there = Math.hypot(street.at[0] - lon, street.at[1] - lat);
+      check(
+        `${mode}: a street searched from a commune's panel: the map at the street, its link too`,
+        Math.abs(street.zoom - 17) < 0.05 &&
+          there < 0.003 &&
+          street.route === null &&
+          (href ?? "").endsWith(`#17/${lat.toFixed(5)}/${lon.toFixed(5)}`),
+        JSON.stringify({ street, href }),
+      );
+      await context.close();
+    }
     // The search: by keyboard on a wide screen, by touch on a phone.
     {
       const { context, page, errors } = await visit(
@@ -640,6 +720,31 @@ try {
         `${mode}: « n des 90 résultats »: the field keeps the focus, ↓ 24 times, each row chosen in view, alone lit, the field above`,
         said === "40 des 90 résultats →" && at === "search.input" && out.length === 0,
         JSON.stringify({ said, at, out: out.slice(0, 5) }),
+      );
+      // The wheel over the list: the row that comes under the mouse is the one chosen, in view; back
+      // up by the keys to the first one, its group's title shows with it.
+      await page.mouse.wheel(0, -400);
+      await page.waitForTimeout(500);
+      const wheeled = await page.evaluate(
+        ([x, y]) => {
+          const e = document.querySelector("[data-go='search.row'][aria-selected='true']");
+          return e?.contains(document.elementFromPoint(x, y)) ?? false;
+        },
+        [box.x + box.width / 2, box.y + box.height / 2],
+      );
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press("ArrowUp");
+        const first = await page
+          .locator("#go-search-0")
+          .getAttribute("aria-selected")
+          .catch(() => null);
+        if (first === "true") break;
+      }
+      const top = await page.evaluate(() => document.getElementById("go-search-list").scrollTop);
+      check(
+        `${mode}: after the wheel the row chosen is the one under the mouse; back to the first, its title shows`,
+        wheeled && top === 0,
+        JSON.stringify({ wheeled, top }),
       );
       await context.close();
     }

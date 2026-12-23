@@ -524,6 +524,28 @@ try {
       JSON.stringify(sent).slice(0, 240),
     );
     check("the after-send shows", (await page.locator(hook("fiche.sent")).count()) === 1);
+    await settle(page, 800);
+    const on = await page.evaluate(() => {
+      const e = document.activeElement;
+      return [Boolean(e?.closest("[data-go='shell.panel']")), e?.dataset.go ?? e?.tagName];
+    });
+    check("once sent, the keyboard goes on in the sheet", on[0], String(on[1]));
+    const pill = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='fiche.sent-pill']");
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      const by = ["account", "menu"]
+        .map((h) => document.querySelector(`[data-go='shell.${h}']`))
+        .find((b) => b?.offsetWidth)
+        .getBoundingClientRect();
+      const near = r.right > by.left && r.left < by.right && r.bottom > by.top;
+      return { in: r.left >= 0 && r.right <= innerWidth && r.top >= 0, near, at: r.left };
+    });
+    check(
+      "the points gained, by the account's button (a phone's « ⋯ »), on the screen",
+      pill?.in && pill.near,
+      JSON.stringify(pill),
+    );
     // Its box is seen whole on the map: under neither the bar, the panel or the sheet, the credit,
     // nor the map's buttons and legend; each line's points inside it.
     const sentBox = await page.evaluate(() => {
@@ -643,6 +665,21 @@ try {
       names.join(),
     );
     const named = `${hook("modifier.name")}[data-name='Exemple Sécurité']`;
+    // Typed whole, it is picked without a press; not while it is half typed.
+    const half = await page.getAttribute(named, "aria-pressed");
+    await page.keyboard.type(" securite");
+    await settle(page);
+    const whole = await page.getAttribute(named, "aria-pressed");
+    for (let i = 0; i < 9; i++) await page.keyboard.press("Backspace");
+    await settle(page);
+    check(
+      "a listed name typed whole is picked; no longer once the typing leaves it",
+      half === "false" &&
+        whole === "true" &&
+        (await page.getAttribute(named, "aria-pressed")) === "false" &&
+        !(await footText(page))?.startsWith("1 modification"),
+      `${half} ${whole}`,
+    );
     await tap(page, named);
     await settle(page);
     check(
@@ -922,7 +959,7 @@ try {
         page.url().includes(`cam=${CAM}`),
       page.url(),
     );
-    const deg = Number.parseInt(
+    let deg = Number.parseInt(
       (await page.textContent(`${hook("modifier.bearing")} b`).catch(() => "")) ?? "",
       10,
     );
@@ -959,11 +996,57 @@ try {
         (await footText(page))?.startsWith("1 modification"),
       String(await footText(page)),
     );
+    // Aimed elsewhere, then another line's pencil without « valider »: what was shown is kept.
+    {
+      const said = async () =>
+        Number.parseInt(
+          /: (\d+)° /.exec((await page.getAttribute(pencil("direction"), "aria-label")) ?? "")?.[1],
+          10,
+        );
+      const was = await said();
+      await tap(page, pencil("direction"));
+      await page.waitForSelector(mapLine("direction"), { timeout: 5000 });
+      await settle(page, 600);
+      if (device === "phone")
+        await page.evaluate(() => window.__map.panBy([-160, 40], { duration: 0 }));
+      else {
+        const b = await page.locator(hook("modifier.map-camera")).boundingBox();
+        await page.mouse.click(b.x + b.width / 2 - 110, b.y + b.height / 2 + 60);
+      }
+      await settle(page, 600);
+      const aimed = await said();
+      await tap(page, pencil("height"));
+      await settle(page);
+      check(
+        "another line's pencil keeps what the map's line shows, as « valider » does",
+        aimed !== was &&
+          (await said()) === aimed &&
+          (await liClass(page, "direction")) === "chg" &&
+          (await liClass(page, "height")) === "opn" &&
+          (await footText(page))?.startsWith("1 modification"),
+        `${was}° → ${aimed}° → ${await said()}°, ${await footText(page)}`,
+      );
+      deg = aimed;
+      await page.keyboard.press("Escape");
+      await settle(page);
+    }
     // The position: the camera itself taken up over its point on the ground.
     await tap(page, pencil("position"));
     await page.waitForSelector(mapLine("position"), { timeout: 5000 });
     await settle(page, 800);
     await phoneOnMap("the position on the map");
+    // Nothing touched, the map rests: it drew sixty frames a second while a place or a direction
+    // was being chosen, a phone's battery with it.
+    await page.waitForTimeout(1200);
+    const frames = await page.evaluate(async () => {
+      let n = 0;
+      const count = () => n++;
+      window.__map.on("render", count);
+      await new Promise((r) => setTimeout(r, 1500));
+      window.__map.off("render", count);
+      return n;
+    });
+    check("the map rests while a place is being chosen, nothing touched", frames < 5, `${frames}`);
     /** The camera's point on the ground: on the screen, and the map's point drawn there. */
     const ground = () =>
       page.evaluate((sel) => {

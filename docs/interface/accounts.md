@@ -161,8 +161,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   position, as the card says); Back finds the rows. Refused or lost, a line and « me localiser » again. The button stays,
   dimmed, while the position is looked for, and what the tap gives comes in view with its own
   button.
-- One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard): Back from
-  a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
+- One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard, a commune's or
+  a département's panel): Back from a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
   (asked again quietly), each column's scroll, the focus on the link used (the pin, for a camera
   chosen in a grouped pin's list, once the plan is drawn), the plan's commune, the filter, the leaderboard's pages; a dialog closed too. In the page's memory only, under a
   mark on the history's step, forgotten when the account changes; opened anew, a page starts anew.

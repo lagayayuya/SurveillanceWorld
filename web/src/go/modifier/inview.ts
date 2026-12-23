@@ -26,9 +26,13 @@ export function bringIn({ map, freePadding }: OnMap, now: () => Seen | null, soo
       bottom: c.clientHeight - pad.bottom,
     };
     // The sheet over the whole screen: nothing of the map to bring it to.
-    if (free.bottom - free.top < FRAME.over) return;
+    const strip = free.bottom - free.top;
+    if (strip <= 0) return;
+    const to = map.project(seen.to);
     const from = seen.from ? map.project(seen.from) : null;
-    const [x, y] = stepIn(map.project(seen.to), from, free, floating(map));
+    const [x, whole] = stepIn(to, from, free, floating(map));
+    // A strip lower than half its frame (the smallest phone lying down): the camera in its middle.
+    const y = strip < FRAME.over ? to.y - (free.top + free.bottom) / 2 : whole;
     if (Math.hypot(x, y) > 0.5) map.panBy([x, y], { duration: lessMotion() ? 0 : 300 });
   };
   if (soon) requestAnimationFrame(look);

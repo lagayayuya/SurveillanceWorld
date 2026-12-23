@@ -783,6 +783,7 @@ def test_put_a_group_back_leaves_what_its_author_undid(client, cams, pg_dsn):
     ok(post(client, "undo", {"uuids": us[1:]}))
     [g] = [e for e in journal(client)["entries"] if e["type"] == "group"]
     assert g["statuses"] == {"undone": 4} and g["restore"]["on"] == {"add": 3}
+    assert g["restore"]["own"] == 1 and "own" not in g["undo"]
     r = ok(post(client, "group", {"key": g["key"], "action": "restore", "seen": g["seen"]}))
     assert (r["n"], r["arrived"]) == (3, 0)
     assert statuses(pg_dsn, us) == {us[0]: "undone", **dict.fromkeys(us[1:], "published")}

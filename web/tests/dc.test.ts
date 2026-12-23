@@ -436,17 +436,22 @@ test("a field the reader is typing in keeps its value until it loses the focus",
   assert.equal(input.value, "Mions");
 });
 
-test("a handler is told of the keys held: ⌘ or ctrl on a link opens it elsewhere", () => {
+test("a link pressed with ⌘, ctrl or maj is the browser's: its handler is not told", () => {
   const seen: unknown[] = [];
-  const { root } = show('<a href="/x" onclick="{{go}}">x</a>', {
-    go: (e: DcEvent) => seen.push([e.metaKey, e.ctrlKey, e.shiftKey]),
-  });
-  dispatch(first(root, "a"), "click", { metaKey: true });
-  dispatch(first(root, "a"), "click");
-  assert.deepEqual(seen, [
-    [true, false, false],
-    [false, false, false],
-  ]);
+  const go = (e: DcEvent) => seen.push([e.metaKey, e.ctrlKey, e.shiftKey]);
+  const { root } = show('<a href="/x" onclick="{{go}}"><b>x</b></a>', { go });
+  for (const key of ["metaKey", "ctrlKey", "shiftKey"])
+    dispatch(first(root, "b"), "click", { [key]: true });
+  assert.deepEqual(seen, []);
+  dispatch(first(root, "b"), "click");
+  assert.deepEqual(seen, [[false, false, false]]);
+  // A button, or a link that leads nowhere else: its handler, told of the key.
+  for (const html of ['<button onclick="{{go}}">x</button>', '<a href="#" onclick="{{go}}">x</a>']) {
+    seen.length = 0;
+    const { root: r } = show(html, { go });
+    dispatch(first(r, html.slice(1, html.startsWith("<a") ? 2 : 7)), "click", { metaKey: true });
+    assert.deepEqual(seen, [[true, false, false]]);
+  }
 });
 
 test("a field whose template says no value keeps what is typed; another's place taken, it is empty", async () => {

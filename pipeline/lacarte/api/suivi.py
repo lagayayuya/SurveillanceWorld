@@ -710,7 +710,7 @@ def describe_changes(conn, entries: list[dict], api: ModuleType) -> None:
 def would_do(conn, entries: list[dict], who) -> None:
     """What « annuler » and « rétablir » would do to these changes now (moves.effect), for the
     question the page asks first; `locked`: undone by an administrator's whole sweep, whose
-    « rétablir » is hers too. « Tout rétablir » leaves what its author undid herself."""
+    « rétablir » is hers too. « Tout rétablir » leaves what its author undid herself (`own`)."""
     changes = [e for e in entries if e["type"] in ("change", "group")]
     every = [u for e in changes for u in e["_uuids"]]
     facts, theirs = moves.Facts(conn, every), swept(conn, every)
@@ -720,6 +720,8 @@ def would_do(conn, entries: list[dict], who) -> None:
         for action, status in (("undo", "published"), ("restore", "undone")):
             uuids = [u for u in e["_of"].get(status, []) if u not in own]
             e[action] = moves.effect([(action, uuids)], facts)
+            if left := len(e["_of"].get(status, [])) - len(uuids):
+                e[action]["own"] = left
         e["locked"] = not who.admin and any(u in theirs for u in e["_uuids"])
 
 

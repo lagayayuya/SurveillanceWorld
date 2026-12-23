@@ -40,7 +40,8 @@ function rename(sheet: FicheSheet): void {
     where: () => sheet.street() ?? t("go.fiche.no_street"),
     prior: sheet.name(),
     submit: async (choice: NameChoice) => {
-      if (!("text" in choice)) return null;
+      // The name it has already: nothing to send.
+      if (!("text" in choice) || choice.text === sheet.name()) return null;
       try {
         const answer = await ctx.call<{ status?: string } | null>("POST", "/api/contributions", {
           uuid: crypto.randomUUID(),

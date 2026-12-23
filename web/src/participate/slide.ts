@@ -44,8 +44,13 @@ function zero(map: MlMap, of: (layer: { id: string; source: string }) => boolean
   return hidden;
 }
 
+/** Only what differs is set: MapLibre draws a frame after any set, an equal value too, and dim()
+ * sets at each rest: the map never rested while a place or a direction was chosen (2026-12-23). */
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const put = (map: MlMap, saved: Saved) => {
-  for (const [id, prop, v] of saved) if (map.getLayer(id)) map.setPaintProperty(id, prop, v);
+  for (const [id, prop, v] of saved)
+    if (map.getLayer(id) && !same(map.getPaintProperty(id, prop), v))
+      map.setPaintProperty(id, prop, v);
 };
 
 /** The layers that draw a camera where the tiles say it is (their living twins follow them,
@@ -59,8 +64,7 @@ let held: { count: number; undo: () => void } | null = null;
  * camera in focus (filters.ts apply), no camera in focus: the one at hand is the draft's own
  * drawing, so `camera` (its feature id) is not drawn where the tiles have it; the
  * proposals hidden (a pending ghost or field would read as the one at hand). Kept on every idle:
- * the filters may set the map's own paint meanwhile (setting an equal value is a no-op,
- * MapLibre's Style.setPaintProperty). At the end the filters paint the map again as they would now,
+ * the filters may set the map's own paint meanwhile (put() sets what differs alone). At the end the filters paint the map again as they would now,
  * not as it was: a sheet may have dimmed the others around its camera meanwhile (one just added),
  * a filter's table have come, the mode have changed; what had been read at the start, put back
  * over it, stayed until a reload. Held once however many ask (a line opened on the map over the
@@ -94,7 +98,8 @@ function dim(map: MlMap, camera: number | null): () => void {
   const own = mine.map((id) => [id, "icon-opacity", map.getPaintProperty(id, "icon-opacity")]);
   const apply = () => {
     put(map, dims());
-    if (map.getLayer("cameras")) map.setLayoutProperty("cameras", "icon-image", dimImage);
+    if (map.getLayer("cameras") && !same(map.getLayoutProperty("cameras", "icon-image"), dimImage))
+      map.setLayoutProperty("cameras", "icon-image", dimImage);
     put(
       map,
       mine.map((id) => [id, "icon-opacity", ["case", ["==", ["id"], camera], 0, 1]]) as Saved,

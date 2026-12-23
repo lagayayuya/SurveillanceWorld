@@ -1,5 +1,5 @@
-// What a screen of the account's family (the account, a profile, the leaderboard) gives back
-// when Back returns to it: where it was scrolled, the link that had opened the next screen, what
+// What a screen (the account, a profile, the leaderboard, a commune's or a département's panel)
+// gives back when Back returns to it: where it was scrolled, the link that had opened the next screen, what
 // it showed. The router unmounts a screen when another opens (one screen per address), and Back
 // mounts a new one: without this it came back at its top, the focus on the bar's first link.
 // Kept in the page's memory only, under a mark on the history's step; gone with the session or

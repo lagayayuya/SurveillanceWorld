@@ -119,8 +119,7 @@ class Profil extends View<Props, State> {
   }
 
   private nav(change: Record<string, string | null>) {
-    return (e: { preventDefault(): void; ctrlKey?: boolean; metaKey?: boolean }) => {
-      if (e.ctrlKey || e.metaKey) return;
+    return (e: { preventDefault(): void }) => {
       e.preventDefault();
       void this.props.ctx.go(change);
     };
