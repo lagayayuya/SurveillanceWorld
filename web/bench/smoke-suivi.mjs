@@ -669,186 +669,6 @@ try {
     done("after the gestures: axe", v.length === 0, v.slice(0, 4).join("; "));
   }
 
-  // --- an account's sheet: limit ana to 5 a day, then lift it ------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
-    const rows = hook("suivi.accounts.row");
-    await page.waitForSelector(rows);
-    const anaId = (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
-      (a) => a.pseudonym === "ana",
-    )?.id;
-    await page.click(`${rows}[data-account="${anaId}"] ${hook("suivi.accounts.open")}`);
-    await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
-    await page.fill(hook("suivi.account.limit-input"), "5");
-    await page.click(hook("suivi.account.limit"));
-    await confirm(page);
-    const limited = async (n) => {
-      for (let i = 0; i < 20; i++) {
-        const a = await h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
-        if ((a.account ?? a).daily_limit === n) return true;
-        await page.waitForTimeout(250);
-      }
-      return false;
-    };
-    done("comptes: « limiter » sets ana's limit", await limited(5));
-    const state = hook("suivi.accounts.row", `[data-account="${anaId}"]`);
-    const shows = await until(
-      page,
-      ([row, sheet]) =>
-        /5 par jour/.test(document.querySelector(row)?.textContent ?? "") &&
-        /5 par jour/.test(document.querySelector(sheet)?.textContent ?? ""),
-      [`${state} ${hook("suivi.accounts.state")}`, `${hook("suivi.account")} .swh`],
-    );
-    done("comptes: her limit is on her row and her sheet", shows, await page.textContent(state));
-    await until(page, ([s]) => /limité/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    if (!(await page.$(hook("suivi.account.limit-input"))))
-      await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
-    await page.fill(hook("suivi.account.limit-input"), "");
-    await page.click(hook("suivi.account.limit"));
-    done("comptes: an empty limit lifts it", await limited(null));
-
-    // the roles fit their column
-    await page.click(`${hook("suivi.account.act")}[data-act="role"]`);
-    const out = await page.$$eval(hook("suivi.account.role"), (b) => {
-      const box = b[0].closest("section").getBoundingClientRect();
-      return b
-        .filter(
-          (e) => e.getBoundingClientRect().right > box.right + 0.5 || e.scrollWidth > e.clientWidth,
-        )
-        .map((e) => e.textContent);
-    });
-    done("comptes: the three roles inside the column", out.length === 0, out.join());
-    await page.click(hook("suivi.account.role", '[data-role="reviewer"]'));
-    const roleSays = await page.textContent(`${hook("suivi.confirm")} p`);
-    done("comptes: a role says what it opens", /journal/.test(roleSays ?? ""), roleSays);
-    await page.click(hook("suivi.confirm.no"));
-
-    // « annuler tous ses changements » waits for « confirmer »
-    const sheet = () => h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
-    const was = (await sheet()).published;
-    await page.click(`${hook("suivi.account.act")}[data-act="sweep_all"]`);
-    await page.waitForTimeout(500);
-    done(
-      "comptes: « annuler tous ses changements » undoes nothing yet",
-      was > 0 && (await sheet()).published === was,
-      `${was}`,
-    );
-    await confirm(page);
-    await until(page, ([s]) => /annulés/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    done(
-      "comptes: confirmed, undone and said",
-      (await sheet()).published === 0 &&
-        (await said(page)) === `changements d’ana annulés (${was})`,
-      await said(page),
-    );
-    // what an administrator undid whole is hers to put back
-    const other = await open(browsers, "wide", "clair", "rvw", "?vue=journal");
-    await other.page.waitForSelector(hook("suivi.journal.row"));
-    const offered = async (p) =>
-      p.$$eval(hook("suivi.journal.row"), (rows) =>
-        rows
-          .filter(
-            (r) =>
-              r.dataset.action === "sweep" ||
-              (r.dataset.type !== "team" && r.children[1].textContent?.trim() === "ana"),
-          )
-          .map((r) => r.querySelector('[data-go="suivi.journal.act"]')?.dataset.act ?? "-"),
-      );
-    const his = await offered(other.page);
-    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
-    await page.click(hook("suivi.journal.filter", '[data-filter="all"]'));
-    await page.waitForTimeout(600);
-    const hers = await offered(page);
-    done(
-      "journal: a whole account's sweep, put back by an administrator, not a reviewer",
-      his.length > 1 && his.every((a) => a === "-") && hers.includes("reverse"),
-      `reviewer ${his.join()}; administrator ${hers.join()}`,
-    );
-    await other.context.close();
-  }
-
-  // --- « supprimer le compte » -----------------------------------------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
-    const list = (q) => h.api("rev", "GET", `/api/review/suivi/accounts?scope=all&q=${q}`);
-    const bob = (await list("bob")).accounts.find((a) => a.pseudonym === "bob");
-    await page.click(
-      `${hook("suivi.accounts.row")}[data-account="${bob.id}"] ${hook("suivi.accounts.open")}`,
-    );
-    await until(
-      page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.account", `[data-account="${bob.id}"]`),
-    );
-    await page.click(`${hook("suivi.account.act")}[data-act="delete"]`);
-    await confirm(page);
-    await until(page, ([s]) => /supprimé/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    await page.waitForTimeout(500);
-    const told = await said(page);
-    const open = await page.$eval(hook("suivi.account"), (e) => e.dataset.account).catch(() => "");
-    done(
-      "comptes: deleted, said so, another sheet open",
-      told === "compte bob supprimé" && open !== bob.id,
-      `${told} ${open}`,
-    );
-  }
-
-  // --- the small map and the morning e-mail ------------------------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-    await page.click(`${hook("suivi.watch.item")} ${hook("suivi.watch.open")}`);
-    await page.click(hook("suivi.watch.map-link"));
-    const drawn = await until(
-      page,
-      (s) => {
-        const m = document.querySelector(s);
-        return Boolean(m?.querySelector("canvas") && window.__suiviMap?.loaded?.());
-      },
-      hook("suivi.map"),
-      20000,
-    );
-    done("à regarder: « sur la carte → » draws the small map", drawn);
-    await page.click(hook("suivi.digest-link"));
-    const shown = await until(
-      page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.digest"),
-    );
-    const focus = await page.evaluate(() => document.activeElement?.getAttribute("data-go"));
-    done(
-      "the morning e-mail: shown, its heading focused",
-      shown && focus === "suivi.digest.h2",
-      focus,
-    );
-    await page.reload();
-    const kept = await until(page, (s) => document.querySelector(s) !== null, hook("suivi.digest"));
-    done(
-      "the morning e-mail: its own address, kept on reload",
-      kept && page.url().includes("matin"),
-      page.url(),
-    );
-    await page.goBack();
-    const closed = await until(
-      page,
-      (s) => document.querySelector(s) === null,
-      hook("suivi.digest"),
-    );
-    done("the morning e-mail: « back » closes it", closed, page.url());
-    const bar = await page.$$eval(".osd3 a.ib", (a) => a.map((x) => x.getAttribute("href")));
-    done(
-      "the bar leads to the search, the project and the account",
-      bar.join() === "/?q=,/?projet,/?compte",
-      bar.join(),
-    );
-  }
-  await context.close();
-
   // --- one gesture of a line undone, the others kept; a disagreement on a phone -------------
   {
     await seed();
@@ -931,6 +751,189 @@ try {
     );
     await context.close();
   }
+
+  // --- an account's sheet: limit ana to 5 a day, then lift it ------------------------------
+  {
+    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
+    const rows = hook("suivi.accounts.row");
+    await page.waitForSelector(rows);
+    const anaId = (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
+      (a) => a.pseudonym === "ana",
+    )?.id;
+    await page.click(`${rows}[data-account="${anaId}"] ${hook("suivi.accounts.open")}`);
+    await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
+    await page.fill(hook("suivi.account.limit-input"), "5");
+    await page.click(hook("suivi.account.limit"));
+    await confirm(page);
+    const limited = async (n) => {
+      for (let i = 0; i < 20; i++) {
+        const a = await h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
+        if ((a.account ?? a).daily_limit === n) return true;
+        await page.waitForTimeout(250);
+      }
+      return false;
+    };
+    done("comptes: « limiter » sets ana's limit", await limited(5));
+    const state = hook("suivi.accounts.row", `[data-account="${anaId}"]`);
+    const shows = await until(
+      page,
+      ([row, sheet]) =>
+        /5 par jour/.test(document.querySelector(row)?.textContent ?? "") &&
+        /5 par jour/.test(document.querySelector(sheet)?.textContent ?? ""),
+      [`${state} ${hook("suivi.accounts.state")}`, `${hook("suivi.account")} .swh`],
+    );
+    done("comptes: her limit is on her row and her sheet", shows, await page.textContent(state));
+    await until(page, ([s]) => /limité/.test(document.querySelector(s)?.textContent ?? ""), [
+      hook("suivi.say"),
+    ]);
+    if (!(await page.$(hook("suivi.account.limit-input"))))
+      await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
+    await page.fill(hook("suivi.account.limit-input"), "");
+    await page.click(hook("suivi.account.limit"));
+    done("comptes: an empty limit lifts it", await limited(null));
+
+    // the roles fit their column
+    await page.click(`${hook("suivi.account.act")}[data-act="role"]`);
+    const out = await page.$$eval(hook("suivi.account.role"), (b) => {
+      const box = b[0].closest("section").getBoundingClientRect();
+      return b
+        .filter(
+          (e) => e.getBoundingClientRect().right > box.right + 0.5 || e.scrollWidth > e.clientWidth,
+        )
+        .map((e) => e.textContent);
+    });
+    done("comptes: the three roles inside the column", out.length === 0, out.join());
+    await page.click(hook("suivi.account.role", '[data-role="reviewer"]'));
+    const roleSays = await page.textContent(`${hook("suivi.confirm")} p`);
+    done("comptes: a role says what it opens", /journal/.test(roleSays ?? ""), roleSays);
+    await page.click(hook("suivi.confirm.no"));
+
+    // « annuler tous ses changements » waits for « confirmer »
+    const sheet = () => h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
+    const was = (await sheet()).published;
+    await page.click(`${hook("suivi.account.act")}[data-act="sweep_all"]`);
+    await page.waitForTimeout(500);
+    done(
+      "comptes: « annuler tous ses changements » undoes nothing yet",
+      was > 0 && (await sheet()).published === was,
+      `${was}`,
+    );
+    await confirm(page);
+    await until(page, ([s]) => /annulés/.test(document.querySelector(s)?.textContent ?? ""), [
+      hook("suivi.say"),
+    ]);
+    done(
+      "comptes: confirmed, undone and said",
+      (await sheet()).published === 0 &&
+        (await said(page)) === `changements d’ana annulés (${was})`,
+      await said(page),
+    );
+    // what an administrator undid whole is hers to put back
+    const other = await open(browsers, "wide", "clair", "rvw", "?vue=journal");
+    await other.page.waitForSelector(hook("suivi.journal.row"));
+    // the sweep's own line, and the changes it undid (one undone before it is anyone's)
+    const swept = (
+      await h.api("rvw", "GET", "/api/review/suivi/journal?filter=all&days=7")
+    ).entries.filter((e) => e.locked || e.action === "sweep");
+    const offered = (p) =>
+      p.$$eval(
+        hook("suivi.journal.row"),
+        (rows, keys) =>
+          rows
+            .filter((r) => keys.includes(r.dataset.key))
+            .map((r) => r.querySelector('[data-go="suivi.journal.act"]')?.dataset.act ?? "-"),
+        swept.map((e) => e.key),
+      );
+    const his = await offered(other.page);
+    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
+    await page.click(hook("suivi.journal.filter", '[data-filter="all"]'));
+    await page.waitForTimeout(600);
+    const hers = await offered(page);
+    done(
+      "journal: a whole account's sweep, put back by an administrator, not a reviewer",
+      his.length > 1 && his.every((a) => a === "-") && hers.every((a) => a !== "-"),
+      `reviewer ${his.join()}; administrator ${hers.join()}`,
+    );
+    await other.context.close();
+  }
+
+  // --- « supprimer le compte » -----------------------------------------------------------------
+  {
+    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
+    const list = (q) => h.api("rev", "GET", `/api/review/suivi/accounts?scope=all&q=${q}`);
+    const bob = (await list("bob")).accounts.find((a) => a.pseudonym === "bob");
+    await page.click(
+      `${hook("suivi.accounts.row")}[data-account="${bob.id}"] ${hook("suivi.accounts.open")}`,
+    );
+    await until(
+      page,
+      (s) => document.querySelector(s) !== null,
+      hook("suivi.account", `[data-account="${bob.id}"]`),
+    );
+    await page.click(`${hook("suivi.account.act")}[data-act="delete"]`);
+    await confirm(page);
+    await until(page, ([s]) => /supprimé/.test(document.querySelector(s)?.textContent ?? ""), [
+      hook("suivi.say"),
+    ]);
+    await page.waitForTimeout(500);
+    const told = await said(page);
+    const open = await page.$eval(hook("suivi.account"), (e) => e.dataset.account).catch(() => "");
+    done(
+      "comptes: deleted, said so, another sheet open",
+      told === "compte bob supprimé" && open !== bob.id,
+      `${told} ${open}`,
+    );
+  }
+
+  // --- the small map and the morning e-mail ------------------------------------------------
+  {
+    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
+    await page.click(`${hook("suivi.watch.item")} ${hook("suivi.watch.open")}`);
+    await page.click(hook("suivi.watch.map-link"));
+    const drawn = await until(
+      page,
+      (s) => {
+        const m = document.querySelector(s);
+        return Boolean(m?.querySelector("canvas") && window.__suiviMap?.loaded?.());
+      },
+      hook("suivi.map"),
+      20000,
+    );
+    done("à regarder: « sur la carte → » draws the small map", drawn);
+    await page.click(hook("suivi.digest-link"));
+    const shown = await until(
+      page,
+      (s) => document.querySelector(s) !== null,
+      hook("suivi.digest"),
+    );
+    const focus = await page.evaluate(() => document.activeElement?.getAttribute("data-go"));
+    done(
+      "the morning e-mail: shown, its heading focused",
+      shown && focus === "suivi.digest.h2",
+      focus,
+    );
+    await page.reload();
+    const kept = await until(page, (s) => document.querySelector(s) !== null, hook("suivi.digest"));
+    done(
+      "the morning e-mail: its own address, kept on reload",
+      kept && page.url().includes("matin"),
+      page.url(),
+    );
+    await page.goBack();
+    const closed = await until(
+      page,
+      (s) => document.querySelector(s) === null,
+      hook("suivi.digest"),
+    );
+    done("the morning e-mail: « back » closes it", closed, page.url());
+    const bar = await page.$$eval(".osd3 a.ib", (a) => a.map((x) => x.getAttribute("href")));
+    done(
+      "the bar leads to the search, the project and the account",
+      bar.join() === "/?q=,/?projet,/?compte",
+      bar.join(),
+    );
+  }
+  await context.close();
 
   // --- the phone's « ⋯ » -------------------------------------------------------------------
   {
