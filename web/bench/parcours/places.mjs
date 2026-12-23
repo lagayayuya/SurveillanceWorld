@@ -57,14 +57,14 @@ export const CI = {
 };
 
 /** The test site on the whole of France (--site): Paris 9e, its readers to the west and its
- * writers to the east, two rural communes for the adds. Nothing empties that site's database
- * between the formats: each has its own cameras, spots and accounts. */
+ * writers to the east, two rural communes and Calais for the adds. Nothing empties that site's
+ * database between the formats: each has its own cameras, spots and accounts. */
 const WRITERS = {
   ordi: {
     accounts: ["ana", "cara", "eve", "gil", "tess", "joe"],
     p5: { camera: cam("n13845593905", 48.87473, 2.34127) },
     p6: { camera: cam("n2355694088", 48.8729, 2.34041), points: 400 },
-    p7: { first: [3.1284, 46.116], second: [3.1292, 46.116] },
+    p7: { first: [3.1284, 46.116], second: [3.1292, 46.116], north: [1.858, 50.951] },
     p8: {
       yes: cam("n8998864551", 48.87585, 2.34201),
       no: cam("n8998627692", 48.87581, 2.34336),
@@ -81,7 +81,7 @@ const WRITERS = {
     accounts: ["bob", "dan", "fay", "hal", "ivo", "lea"],
     p5: { camera: cam("n13845560494", 48.8738, 2.34273) },
     p6: { camera: cam("n8998627689", 48.87303, 2.33944), points: 400 },
-    p7: { first: [3.3529, 46.1389], second: [3.3537, 46.1389] },
+    p7: { first: [3.3529, 46.1389], second: [3.3537, 46.1389], north: [1.8592, 50.9516] },
     p8: {
       yes: cam("n8998834728", 48.87315, 2.34309),
       no: cam("n8998254237", 48.87302, 2.34516),

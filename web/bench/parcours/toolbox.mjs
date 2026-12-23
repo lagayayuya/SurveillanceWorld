@@ -329,7 +329,9 @@ export class Person {
 
   // --- the API, read as this person (her session cookie) --------------------------------------
   async api(path) {
-    const r = await this.context.request.get(`${this.j.app}${path}`, { timeout: PATIENCE });
+    // A read, asked again when the server closed the kept connection as it was taken up again.
+    const options = { timeout: PATIENCE, maxRetries: 2 };
+    const r = await this.context.request.get(`${this.j.app}${path}`, options);
     return { status: r.status(), body: await r.json().catch(() => null) };
   }
 

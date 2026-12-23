@@ -157,4 +157,18 @@ export default async function (j) {
   const near = Object.entries(await other.cameras()).filter(([, c]) => metres(c.at, one.at) < 3);
   j.ok(near.length === 0, "and nothing where the first was", JSON.stringify(near));
   await other.healthy("as another visitor");
+
+  // The whole of France only: the region's north was once refused as « outside » (2026-12-23).
+  const { north } = j.place.p7;
+  if (!north) return;
+  await me.open(`#19/${north[1]}/${north[0]}`);
+  await me.mapReady();
+  const calais = await add(me, "in Calais");
+  const { body } = await me.api(`api/camera?camera=${calais.id}`);
+  const recorded = body?.lines?.position?.value;
+  j.ok(
+    recorded && metres(recorded, calais.at) < 1,
+    "the API has the Calais camera where she put it",
+    JSON.stringify(recorded),
+  );
 }

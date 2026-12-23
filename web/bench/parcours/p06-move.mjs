@@ -88,8 +88,37 @@ export default async function (j) {
   j.step("keep the place and send");
   await me.press(go("modifier.map-ok"));
   await me.see(go("modifier.send"));
+  // The « +n » of the send lasts a few seconds: noted as it is put, where it comes to rest (its
+  // right edge at its `left`, by translateX(-100%)), with the button it stands by.
+  await me.page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const pill = document.querySelector("[data-go='fiche.sent-pill']");
+      if (!pill) return;
+      observer.disconnect();
+      const button = [...document.querySelectorAll("[data-go^='shell.']")]
+        .find((b) => ["shell.account", "shell.menu"].includes(b.dataset.go) && b.offsetWidth)
+        .getBoundingClientRect();
+      window.__pill = {
+        left: pill.offsetLeft - pill.offsetWidth,
+        right: pill.offsetLeft,
+        top: pill.offsetTop,
+        button: [Math.round(button.right), Math.round(button.bottom)],
+        width: innerWidth,
+      };
+    }).observe(document.body, { childList: true });
+  });
   await me.press(go("modifier.send"));
   j.need(await me.lit(go("fiche.sent-total"), 30_000), "the send is said, with its points");
+  const pill = await me.page.evaluate(() => window.__pill ?? null);
+  j.ok(
+    pill !== null &&
+      pill.left >= 0 &&
+      pill.right <= pill.width &&
+      Math.abs(pill.right - pill.button[0]) <= 10 &&
+      Math.abs(pill.top - pill.button[1]) <= 20,
+    "the « +n » comes by the account's button (« ⋯ » on a phone), on the screen",
+    JSON.stringify(pill),
+  );
   await me.healthy("after sending");
   const recorded = (await me.api(`api/camera?camera=${camera.id}`)).body.lines.position.value;
   j.ok(
