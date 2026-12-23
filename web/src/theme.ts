@@ -135,7 +135,11 @@ export function chooseMode(choice: ModeChoice): void {
   if (q.has("mode")) {
     q.set("mode", choice);
     const url = `${window.location.pathname}?${q.toString()}${window.location.hash}`;
-    window.history.replaceState(window.history.state, "", url);
+    try {
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      // One write too many for Safari (url.ts): the mode changes all the same.
+    }
   }
   switchTo(choice);
 }

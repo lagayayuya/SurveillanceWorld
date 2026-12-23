@@ -11,12 +11,49 @@ let aside: URL | null = null;
 /** The map's address as last written on the page: where a step back onto the register finds it. */
 let last = `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
-/** Where the map reads its state: its address aside, or the page's. */
-const here = (): { search: string; hash: string; pathname: string } => aside ?? window.location;
+// Safari refuses more than 100 writes of the address in 10 s, by an exception. The map's moves
+// write at most one every WRITE_MS, the last always; a refused one is written later. The map and
+// its screens read the address here meanwhile, and what follows a write always goes on.
+const WRITE_MS = 400;
+const AGAIN_MS = 1000;
+/** What the page's address is still to be, for as long as it stays the one it was then (a step
+ * back leaves it behind). */
+let due: { url: string; over: string } | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+/** The map's last write. */
+let wrote = Number.NEGATIVE_INFINITY;
+
+function put(url: string, state: unknown, push = false): void {
+  clearTimeout(timer);
+  try {
+    if (push) window.history.pushState(state, "", url);
+    else window.history.replaceState(state, "", url);
+    due = null;
+  } catch {
+    due = { url, over: window.location.href };
+    timer = setTimeout(settle, AGAIN_MS);
+  }
+}
+
+/** What is still to be written, now. */
+function settle(): void {
+  here();
+  if (!due) return;
+  wrote = performance.now();
+  put(due.url, window.history.state);
+}
+
+/** Where the map reads its state: its address aside, or the page's (what it is still to be). */
+function here(): { search: string; hash: string; pathname: string } {
+  if (due && due.over !== window.location.href) due = null;
+  return aside ?? (due ? new URL(due.url, window.location.href) : window.location);
+}
 
 /** The register opens over the map: the map keeps `address` (a path, its query and hash) as its
  * own from now on, and stops writing the page's. */
 export function setAside(address: string): void {
+  settle();
+  due = null;
   aside = new URL(address, window.location.origin);
 }
 
@@ -87,17 +124,23 @@ export function writeParams(params: Record<string, string | null>): void {
     aside.search = search;
     return;
   }
-  const url = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
-  window.history.replaceState(window.history.state, "", url);
-  last = url;
+  const { pathname, hash } = here();
+  last = `${pathname}${search ? `?${search}` : ""}${hash}`;
+  put(last, window.history.state);
+}
+
+/** The state of the page's current step replaced. */
+export function writeState(state: unknown): void {
+  settle();
+  put(due?.url ?? window.location.href, state);
 }
 
 /** The map's address set as a whole (the router, go/router.ts): a step pushed or the current one
  * replaced, with its history state. */
 export function writeAddress(url: string, state: unknown, push: boolean): void {
-  const step = { ...(state as object | null), arrival };
-  if (push) window.history.pushState(step, "", url);
-  else window.history.replaceState(step, "", url);
+  // The step left keeps the map's last place.
+  if (push) settle();
+  put(url, { ...(state as object | null), arrival }, push);
   last = url;
 }
 
@@ -110,7 +153,7 @@ let arrival = 0;
  * and the one before when the reader steps back over the link. Every other step (a screen opened,
  * closed, Back) stays in its arrival and leaves the map where it is. */
 export function onArrival(go: () => void): void {
-  const mark = () => window.history.replaceState({ ...window.history.state, arrival }, "");
+  const mark = () => writeState({ ...window.history.state, arrival });
   arrival = window.history.state?.arrival ?? 0;
   mark();
   window.addEventListener("hashchange", () => {
@@ -139,7 +182,13 @@ export function writeHash(zoom: number, lat: number, lng: number): void {
     aside.hash = hash;
     return;
   }
-  const url = `${window.location.pathname}${window.location.search}${hash}`;
-  window.history.replaceState(window.history.state, "", url);
-  last = url;
+  const { pathname, search } = here();
+  last = `${pathname}${search}${hash}`;
+  const rest = wrote + WRITE_MS - performance.now();
+  if (rest > 0 && !due) {
+    clearTimeout(timer);
+    timer = setTimeout(settle, rest);
+  }
+  due = { url: last, over: window.location.href };
+  if (rest <= 0) settle();
 }

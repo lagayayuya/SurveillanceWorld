@@ -116,7 +116,10 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   parameter (`est`, `qui`, `forme`, `f`, `op`, `mode`…) stays. While the register holds the address (`url.ts`
   aside) the router writes the map's aside; a `/registre` path is the register's. A link that
   changes only the end of the address (`#zoom/lat/lng`), followed in the page, moves the map, and
-  Back over it brings the map back; no other step moves it (`url.ts` onArrival).
+  Back over it brings the map back; no other step moves it (`url.ts` onArrival). Safari refuses
+  more than 100 writes of the address in 10 s, by an exception: the map's place is written at most
+  every 400 ms, the last always; a refused write is kept and made later, the page reading it
+  meanwhile, and nothing after it is cut short.
 - **The registry** (`go/views.ts` ROUTES, read it for the list): one route per line, in
   precedence order, each loading its module lazily and naming its host. The screens by
   address: `?compte=connexion|motdepasse`, `?page=`, `?accueil`, `?projet`, `?q=`,

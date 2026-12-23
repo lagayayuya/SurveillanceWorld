@@ -5,6 +5,7 @@
 // Kept in the page's memory only, under a mark on the history's step; gone with the session or
 // the page. A screen opened anew (its link, the bar) starts anew: its step has no mark.
 import { onSession, pseudonym } from "../../account/session";
+import { writeState } from "../../url";
 
 type Kept = {
   data: unknown;
@@ -30,7 +31,7 @@ type Step = { kept?: string } | null;
 /** Marks the history's current step as this screen's. */
 function stamp(id: string): void {
   if ((window.history.state as Step)?.kept === id) return;
-  window.history.replaceState({ ...(window.history.state ?? {}), kept: id }, "");
+  writeState({ ...(window.history.state ?? {}), kept: id });
 }
 
 /** What finds a scroller of `host` again: its tag, all its classes, its place among its
