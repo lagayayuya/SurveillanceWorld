@@ -1653,6 +1653,31 @@ try {
     );
     await context.close();
   }
+  // The département from the breadcrumb (a wide screen's), then Back: the add whole, the map on it.
+  if (device === "wide") {
+    const { context, page } = await visit(`${APP}?load=5`);
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    const dep = page.locator(`${hook("shell.crumbs")} a[href*='dep=']`);
+    await dep.waitFor({ timeout: 10000 });
+    await dep.click();
+    await page.waitForFunction(() => window.__map.getZoom() < 13, null, { timeout: 15000 });
+    await settle(page, 1200);
+    await page.goBack();
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await settle(page, 1200);
+    const on = await page.evaluate(([lat, lng]) => {
+      const p = window.__map.project([lng, lat]);
+      return { zoom: window.__map.getZoom(), x: p.x, y: p.y, w: innerWidth, h: innerHeight };
+    }, FREE);
+    check(
+      "the département from the breadcrumb, then Back: the add where it was, the map on its place",
+      on.zoom >= 15 && on.x > 0 && on.x < on.w - 500 && on.y > 0 && on.y < on.h,
+      JSON.stringify(on),
+    );
+    await context.close();
+  }
   {
     const { context, page, errors, posts } = await visit(`${APP}?load=3`);
     await startAdd(page, [CAM_AT[1], CAM_AT[0]]);

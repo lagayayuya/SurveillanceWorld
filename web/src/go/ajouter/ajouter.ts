@@ -10,6 +10,7 @@ import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
 import { focusedField } from "../../keyboard.ts";
+import { DETAIL_MIN } from "../../layers.ts";
 import { isLandscapePhone, isPhone, visibleHeight } from "../../layout.ts";
 import { isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
@@ -398,6 +399,10 @@ export class Add {
     // The sheet the send opens: its code here before the network may go.
     void import("../fiche/fiche.ts").catch(() => {});
     if (!this.back) return;
+    // Back from a département or a town of the breadcrumb: the map on the place again, as a
+    // camera's sheet does.
+    const { map } = this.ctx;
+    if (map.getZoom() < DETAIL_MIN) map.jumpTo({ center: this.at(), zoom: 18 });
     if (!this.back.near) {
       void this.locate();
       this.other();

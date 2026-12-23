@@ -111,6 +111,10 @@ test("a listed name typed whole is picked; the typing that leaves it takes it ba
   d.keepTyped();
   d.typeName(null);
   assert.deepEqual(d.changes.operator, { answer: "public", name: "Ville de Lyon" });
+  // Typed again whole, then pressed: kept too.
+  assert.equal(d.typeName(lyon), false);
+  d.pickName(lyon);
+  assert.deepEqual(d.changes.operator, { answer: "public", name: "Ville de Lyon" });
   // Never over another class she has said, nor over what she pressed since.
   const f = new Draft(dome, Q);
   f.set("operator", "business");

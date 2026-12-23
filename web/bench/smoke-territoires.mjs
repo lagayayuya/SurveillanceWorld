@@ -595,6 +595,16 @@ try {
         return body.scrollTop;
       });
       await page.waitForTimeout(200);
+      // Left while the wheel still turns (a trackpad's run on).
+      await page.evaluate(() => {
+        const body = document.querySelector("[data-go='shell.panel-body']");
+        const end = performance.now() + 1500;
+        const turn = () => {
+          body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 0 }));
+          if (performance.now() < end) setTimeout(turn, 2);
+        };
+        turn();
+      });
       await page.goBack();
       await rows.first().waitFor({ timeout: 10000 });
       await page.waitForTimeout(800);

@@ -369,8 +369,10 @@ export class Draft {
     }
     const was = this.changes.operator;
     const other = was && was.answer !== "unknown" && was.answer !== n?.class;
-    if (!n || other || was?.name === n.name || this.typed) return changed;
+    if (!n || other || this.typed) return changed;
+    // Hers already, typed again: nothing changes, but its next press is a first one.
     this.typed = { name: n.name, was, dunno: this.dunno.delete("operator") };
+    if (was?.name === n.name) return changed;
     this.changes.operator = { answer: n.class, name: n.name };
     return true;
   }
