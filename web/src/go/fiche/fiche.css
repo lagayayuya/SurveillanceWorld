@@ -366,6 +366,12 @@
   padding: 12px 24px 14px;
   background: var(--bg);
 }
+/* The two buttons go to a second line when the words no longer fit beside them (the text alone
+   grown, a browser's text-only zoom): nothing moves while they do. */
+:where(.go) .go-panel > .go-foot .gft:has(.bk) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 :where(.go) .go-panel > .go-foot .gft .g7 {
   width: 28px;
   height: 28px;

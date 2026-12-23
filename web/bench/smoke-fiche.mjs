@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
-import { launchOptions, pageErrors } from "./ui.mjs";
+import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -293,6 +293,8 @@ try {
       foot.every((d) => Math.abs(d) <= 1.5),
       foot.map((d) => d.toFixed(1)).join(" "),
     );
+    const big = await outWithTextDoubled(page, "[data-go='fiche.still']");
+    check("the text alone doubled: « oui » and « non » stay on screen", !big.length, big.join());
     // Touch targets: the rows, the ✕ (the shell's, the phone's « Fermer »).
     // The breadcrumb's row holds the ✕, on a phone too (2026-12-22).
     const closeSel = hook("shell.close");

@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
-import { launchOptions, pageErrors } from "./ui.mjs";
+import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -293,6 +293,16 @@ async function footLines() {
     off.length === 0,
     JSON.stringify(off),
   );
+  for (const width of device === "phone" ? [320, 390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(250);
+    const big = await outWithTextDoubled(page, ".go-filtres-foot");
+    check(
+      `${width} px, the text alone doubled: the filters' foot on screen`,
+      !big.length,
+      big.join(),
+    );
+  }
   await context.close();
 }
 

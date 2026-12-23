@@ -195,7 +195,6 @@
 }
 @media (min-width: 375px) and (max-width: 600px) and (orientation: portrait) {
   .go .go-ajouter-foot.gfe:not(:has(small)) {
-    flex-wrap: nowrap;
     gap: 8px;
     padding-block: 12px;
   }
