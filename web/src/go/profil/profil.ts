@@ -234,6 +234,12 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     fillShapes(root);
     kept.again();
   };
+  // Come back to, its first render has its figures already, before `m` is there.
+  let ready = false;
+  const feed = () => {
+    const d = ready ? m.view.state.d : null;
+    if (d) plan?.feed({ communes: d.communes, cameras: NO_CAMERA, near: NO_ROW });
+  };
   const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
     parts: PARTS,
     afterRender: (root) => {
@@ -248,10 +254,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       }
       const of = { words: "go.profil.plan", own: false } as const;
       plan ??= mountPlan(box, ctx, of, drawn, commune);
-      const d = m.view.state.d;
-      if (d) plan.feed({ communes: d.communes, cameras: NO_CAMERA, near: NO_ROW });
+      feed();
     },
   });
+  ready = true;
+  feed();
   // Come back to: what it showed is drawn already, then its scroll and focus.
   if (kept.back)
     requestAnimationFrame(() => {

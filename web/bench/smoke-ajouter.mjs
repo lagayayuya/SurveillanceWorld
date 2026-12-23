@@ -16,7 +16,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, firefox, webkit } from "playwright";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
-import { launchOptions } from "./ui.mjs";
+import { launchOptions, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -115,7 +115,7 @@ async function visit(url, { extra = {}, contribution = null, place = PLACE } = {
   const errors = [];
   const posts = [];
   const previews = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, (e) => errors.push(e));
   await page.route("**/api/**", (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) =>

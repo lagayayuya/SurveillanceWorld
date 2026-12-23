@@ -91,10 +91,7 @@ export function mountMissing(host: HTMLElement, ctx: Ctx, kind: MissingKind): Mo
   document.title = `${titleOf(kind)} · ${t("app.name")}`;
   const panel = host.closest("[data-go='shell.panel']") !== null;
   if (panel)
-    ctx.host.crumbs([
-      { label: t("go.fiche.crumb_map"), onPick: () => void ctx.go({}) },
-      { label: titleOf(kind) },
-    ]);
+    ctx.host.crumbs([{ label: t("go.fiche.crumb_map"), to: {} }, { label: titleOf(kind) }]);
   const m = dcMount(host, Missing, { ctx, kind, panel }, tpl);
   host.querySelector<HTMLElement>("[data-go='missing.title']")?.focus({ preventScroll: true });
   return {

@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { figureClass, int } from "../src/go/numbers.ts";
 import { preview, requireTiles, WEB } from "./dist.mjs";
-import { launchOptions } from "./ui.mjs";
+import { launchOptions, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -266,7 +266,7 @@ async function visit(path, opts = {}) {
   const page = await context.newPage();
   const errors = [];
   const sent = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, (e) => errors.push(e));
   // Every request's address and body, for what must never leave (the position).
   page.on("request", (q) => sent.push(`${q.url()} ${q.postData() ?? ""}`));
   const json = (r, status, body) =>
@@ -1562,6 +1562,37 @@ try {
         its.name === "Courbevoie",
       JSON.stringify(its),
     );
+    // A camera of its list, then Back: where it was read, its lists still answering.
+    {
+      const far = page.locator(hook("profil.camera")).last();
+      await far.evaluate((e) => e.scrollIntoView({ block: "end" }));
+      await settle(page, 300);
+      const tops = () =>
+        page.evaluate(() =>
+          [
+            document.querySelector("[data-go='shell.page']"),
+            ...document.querySelectorAll("[data-go='profil.page'] :is(.dg, .dc)"),
+          ].map((e) => Math.round(e.scrollTop)),
+        );
+      if (device === "wide") await page.setViewportSize({ width: 1100, height: 620 });
+      await far.evaluate((e) => e.scrollIntoView({ block: "end" }));
+      await settle(page, 300);
+      const before = await tops();
+      await press(far);
+      await page.waitForFunction(() => window.__go.current() === "camera");
+      await page.goBack();
+      await page.waitForSelector(hook("profil.cameras"));
+      await settle(page, 600);
+      const after = await tops();
+      check(
+        "a camera opened from a profile, then Back: the same scroll, the screen alive",
+        before.some((y) => y > 0) &&
+          before.every((y, i) => Math.abs(y - after[i]) <= 2) &&
+          errors.length === 0,
+        JSON.stringify({ before, after, errors }),
+      );
+      if (device === "wide") await page.setViewportSize(WIDE.viewport);
+    }
     await axe(page, "a profile", "[data-go='profil.page']");
     await sizes(page, "a profile", "[data-go='profil.page']");
     await leaveFor(page, `${APP}?profil=nobody`);

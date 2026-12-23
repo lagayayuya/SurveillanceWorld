@@ -115,7 +115,9 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   page, otherwise replaces the address by its parent's; a deep link mounts its screen at
   start. A screen's parameters are cleared when another screen opens; every other
   parameter (`est`, `qui`, `forme`, `f`, `op`, `mode`…) stays. A link pressed with ⌘, ctrl or maj
-  is the browser's (`go/dc.ts` elsewhere). While the register holds the address (`url.ts`
+  is the browser's (`go/dc.ts` elsewhere), and opens there what a click opens here: the
+  breadcrumb's steps, the logo and « pages légales » take their address from the router as the
+  mouse, a finger or the keyboard comes on them, with the filters and the map's place. While the register holds the address (`url.ts`
   aside) the router writes the map's aside; a `/registre` path is the register's. A link that
   changes only the end of the address (`#zoom/lat/lng`), followed in the page, moves the map, and
   Back over it brings the map back; no other step moves it (`url.ts` onArrival). Safari refuses

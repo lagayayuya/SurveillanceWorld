@@ -47,6 +47,8 @@ function scrollerAt(host: HTMLElement, key: string): Element | undefined {
   return host.querySelectorAll(key.slice(cut + 1))[Number(key.slice(0, cut))];
 }
 const CONTROLS = "a[href], button, summary";
+/** What scrolls a screen by hand. */
+const MOVES = ["wheel", "touchmove", "keydown", "pointerdown"];
 
 export type Keeper<T> = {
   /** What the screen showed when it was left, null when it opens anew. */
@@ -80,7 +82,14 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
     kept.scrolls.set(shown, made);
     return made;
   };
+  // Come back to, its scroll is noted once it is put back, or once she moves it: the screen left
+  // was emptied, and its host's scroll to 0 is told after this one listens.
+  let settled = !found;
+  const moved = () => {
+    settled = true;
+  };
   const scrolled = (e: Event) => {
+    if (!settled) return;
     const el = e.target;
     if (el instanceof Element) own().set(scroller(host, el), el.scrollTop);
   };
@@ -116,6 +125,7 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
     return to !== undefined;
   };
   const put = () => {
+    settled = true;
     for (const [key, top] of [...own()]) {
       const el = scrollerAt(host, key);
       if (el) el.scrollTop = top;
@@ -124,6 +134,7 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
   stamp(id);
   host.addEventListener("scroll", scrolled, { capture: true, passive: true });
   host.addEventListener("click", chosen, true);
+  for (const type of MOVES) host.addEventListener(type, moved, { capture: true, passive: true });
   return {
     back: (found?.data as T | undefined) ?? null,
     face(next, draw) {
@@ -155,6 +166,7 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
       over();
       host.removeEventListener("scroll", scrolled, true);
       host.removeEventListener("click", chosen, true);
+      for (const type of MOVES) host.removeEventListener(type, moved, true);
       kept.data = data;
       memory.delete(id);
       memory.set(id, kept);

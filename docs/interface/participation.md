@@ -66,7 +66,7 @@ about the camera it creates naming it by its id.
   its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
   (`move_max_m`) or out of the region (the build's box, in metres as it was drawn, found again
-  from its degrees: `app.py region_box`). The map rests while nothing is touched. Once a line is answered, the draft stands on the map until it
+  from its degrees to a centimetre: `app.py region_box`). The map rests while nothing is touched. Once a line is answered, the draft stands on the map until it
   is dropped, or sent and shown by the map (`standing.ts`): the camera at its place, in its shape,
   with its field, the grey shape and the dashed line if it moved. While a send waits on the device
   (offline, the day's limit, a session that has ended) « pas envoyée » stands by it, as on its line

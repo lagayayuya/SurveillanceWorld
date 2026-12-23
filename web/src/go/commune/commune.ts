@@ -5,6 +5,7 @@
 // the map's legend box « rues filmées » (« derniers changements » on the history tab). The data:
 // model.ts; the map: mapside.ts. Test hooks: data-go="area.*", "commune.*", "departement.*".
 import { parentCommune, shortPlace } from "../../arrondissements.ts";
+import { filtersOf } from "../../filters.ts";
 import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
@@ -17,6 +18,7 @@ import { leaveOutline } from "../filtres/behind.ts";
 import { forgetOpened, legendUnderFilters, streetLevels } from "../filtres/legende.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
+import type { Crumb, Lead } from "../shell.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import { fillRegistre } from "./registre.ts";
@@ -416,7 +418,7 @@ class AreaView extends View<Props, State> {
         rows: ops.map(([name, n]) => ({
           name,
           n: int(n),
-          href: hrefOf({ filtres: "" }),
+          href: hrefOf({ filtres: "", op: name }),
           pick: (e: { preventDefault(): void }) => {
             e.preventDefault();
             this.pickOperator(name);
@@ -620,9 +622,12 @@ class AreaView extends View<Props, State> {
     void this.loadCameras();
   }
 
-  /** An operator's name: the filters, the map showing its cameras (?op=, the operator search). */
+  /** An operator's name: the filters, the map showing its cameras (their operator search; the
+   * address follows them: `?op=`, read when a page opens at it). */
   pickOperator(name: string): void {
-    void this.props.ctx.go({ filtres: "", op: name });
+    const { ctx } = this.props;
+    void ctx.go({ filtres: "" });
+    filtersOf(ctx.map)?.setOperator(name);
   }
 
   query(extra: Record<string, string> = {}): string {
@@ -652,7 +657,9 @@ class AreaView extends View<Props, State> {
         Array.from({ length: pages }, (_, page) => this.cameras(page)),
       );
       if (seq !== this.seq) return;
-      this.setState(again ? { cams, extra: rest.flatMap((r) => r.rows) } : { cams });
+      // « les n autres » pressed meanwhile: its lines stay after those read again.
+      const since = this.state.extra.slice(extra.length);
+      this.setState(again ? { cams, extra: [...rest.flatMap((r) => r.rows), ...since] } : { cams });
     } catch {
       if (seq === this.seq && !(again && had)) this.setState({ cams: null });
     }
@@ -675,6 +682,7 @@ class AreaView extends View<Props, State> {
   /** Its first page; come back to, as many lines as it showed. */
   async loadHistory(): Promise<void> {
     const had = this.state.history;
+    const shown = () => this.state.history?.length ?? 0;
     const history: HistoryEntry[] = [];
     let next: string | null = null;
     try {
@@ -685,7 +693,7 @@ class AreaView extends View<Props, State> {
         );
         history.push(...h.history);
         next = h.next;
-      } while (next && had && history.length < had.length);
+      } while (next && history.length < shown());
       this.setState({ history, historyNext: next });
     } catch {
       if (!had) this.setState({ history: null, historyNext: null });
@@ -874,14 +882,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
 
   // The panel's frame: its name, its breadcrumb.
   const crumbs = (name: string, depName: string | null, depCode: string | null) => {
-    const list: { label: string; onPick?: () => void }[] = [
-      { label: t("go.commune.crumb_map"), onPick: () => void ctx.go({}) },
-    ];
+    const list: Crumb[] = [{ label: t("go.commune.crumb_map"), to: {} }];
     const steps = placeSteps({ code, name, dep: depCode, depName, cityName: view.cityName() });
     // The last step is this panel: no link.
     steps.forEach((s, i) => {
-      const onPick = () => void ctx.go(s.dep ? { dep: s.dep } : { insee: s.insee ?? null });
-      list.push(i < steps.length - 1 ? { label: s.label, onPick } : { label: s.label });
+      const to: Lead = s.dep ? { dep: s.dep } : { insee: s.insee ?? null };
+      list.push(i < steps.length - 1 ? { label: s.label, to } : { label: s.label });
     });
     ctx.host.crumbs(list);
     ctx.host.label(t("go.commune.panel_label", { name }));
@@ -951,7 +957,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       // Nothing of the area's stays, its legend neither: « 99999 · … » stood on the map.
       for (const off of offs.splice(0)) off();
       m.unmount();
-      ctx.host.crumbs([{ label: t("go.commune.crumb_map"), onPick: () => void ctx.go({}) }]);
+      ctx.host.crumbs([{ label: t("go.commune.crumb_map"), to: {} }]);
       missing = mountMissing(host, ctx, /^9[78]/.test(code) ? "overseas" : "commune");
     }
   });

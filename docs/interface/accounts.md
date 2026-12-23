@@ -165,7 +165,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   a département's panel): Back from a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
   (asked again quietly), each column's scroll, the focus on the link used (the pin, for a camera
   chosen in a grouped pin's list, once the plan is drawn), the plan's commune, the filter, the leaderboard's pages; a dialog closed too. In the page's memory only, under a
-  mark on the history's step, forgotten when the account changes; opened anew, a page starts anew.
+  mark on the history's step (its scroll noted again only once it is put back), forgotten when the account changes; opened anew, a page starts anew.
 - The API failing on GET /api/me (not a 401) is not a session gone: the page says « Votre compte
   ne s'ouvre pas… », « réessayer » asks who is signed in again. Contributions closed (GET
   /api/config), the site has no account at all: the address opens the map.

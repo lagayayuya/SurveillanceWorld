@@ -29,6 +29,7 @@ import { asks, changesOf } from "../modifier/draft.ts";
 import { keepAdd } from "../modifier/kept.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
+import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import {
@@ -1150,9 +1151,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
       return;
     }
     const c = view.state.answer?.commune;
-    const list: { label: string; onPick?: () => void }[] = [
-      { label: t("go.fiche.crumb_map"), onPick: () => void ctx.go({}) },
-    ];
+    const list: Crumb[] = [{ label: t("go.fiche.crumb_map"), to: {} }];
     if (c)
       for (const s of placeSteps({
         code: c.code,
@@ -1161,10 +1160,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         depName,
         cityName: c.town_name ?? null,
       }))
-        list.push({
-          label: s.label,
-          onPick: () => void ctx.go(s.dep ? { dep: s.dep } : { insee: s.insee ?? null }),
-        });
+        list.push({ label: s.label, to: s.dep ? { dep: s.dep } : { insee: s.insee ?? null } });
     list.push({ label: t("go.fiche.crumb_camera") });
     ctx.host.crumbs(list);
     // The département's name, read once the commune is known; out of reach, asked again next time.

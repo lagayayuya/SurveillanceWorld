@@ -47,3 +47,12 @@ export function benchBrowser(browser, asWritten = false) {
   browser.newPage = async (options) => (await browser.newContext(options)).newPage();
   return browser;
 }
+
+/** The page's errors told to `say`: those nobody caught, and those of a screen whose mounting or
+ * leaving threw, which the router keeps for the console (the screen is drawn, and dead). */
+export function pageErrors(page, say) {
+  page.on("pageerror", (e) => say(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error" && /^(un)?mount /.test(m.text())) say(m.text());
+  });
+}

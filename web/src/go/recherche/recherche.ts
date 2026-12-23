@@ -260,7 +260,11 @@ class SearchView extends View<Props, State> {
   /** The wheel turned: the list goes under the mouse by her hand, and the row that comes there is
    * the one she points at (entrée opened a row gone out of view). */
   private wheeled(list: Element, at: { x: number; y: number }): void {
-    const on = list.ownerDocument.elementFromPoint(at.x, at.y)?.closest("[data-go='search.row']");
+    const box = list.getBoundingClientRect();
+    if (at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom) return;
+    // On a group's title: the row after it (the last one, past the list's end).
+    const rows = [...list.querySelectorAll("[data-go='search.row']")];
+    const on = rows.find((r) => r.getBoundingClientRect().bottom > at.y) ?? rows.at(-1);
     const index = on ? Number(on.id.replace("go-search-", "")) : -1;
     if (index < 0 || this.state.active === index) return;
     this.keyed = false;

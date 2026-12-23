@@ -45,6 +45,7 @@ import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "..
 import { Standing } from "../modifier/standing.ts";
 import { type Worth, worthOf } from "../modifier/worth.ts";
 import type { Params } from "../router.ts";
+import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import "../fiche/fiche.css";
@@ -365,9 +366,7 @@ export class Add {
    * board has no breadcrumb: its line holds « carte › nouvelle caméra », the places cut to « Rh… ». */
   private crumbs(): void {
     const c = isPhone() ? null : this.game?.commune;
-    const list: { label: string; onPick?: () => void }[] = [
-      { label: t("go.fiche.crumb_map"), onPick: () => void this.ctx.go({}) },
-    ];
+    const list: Crumb[] = [{ label: t("go.fiche.crumb_map"), to: {} }];
     if (c)
       for (const s of placeSteps({
         code: c.code,
@@ -376,10 +375,7 @@ export class Add {
         depName: this.depName,
         cityName: c.town_name,
       }))
-        list.push({
-          label: s.label,
-          onPick: () => void this.ctx.go(s.dep ? { dep: s.dep } : { insee: s.insee ?? null }),
-        });
+        list.push({ label: s.label, to: s.dep ? { dep: s.dep } : { insee: s.insee ?? null } });
     list.push({ label: t("go.ajouter.crumb") });
     this.ctx.host.crumbs(list);
   }

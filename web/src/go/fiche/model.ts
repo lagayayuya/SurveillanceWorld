@@ -462,15 +462,20 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
   }
 }
 
+/** The site writes the names in capitals: one written again in others reads the same. */
+const sameName = (a: unknown, b: unknown): boolean =>
+  String(a ?? "").toLocaleUpperCase("fr") === String(b ?? "").toLocaleUpperCase("fr");
+
 /** G-Noms c: renamed by someone else — the latest name entry that holds (neither undone nor its
- * text refused by the team) and changed the name, when its author is not the reader (null: never renamed, or by the
- * reader, or unsigned with nothing to say). */
+ * text refused by the team) and changed the name as it reads, when its author is not the reader
+ * (null: never renamed, or by the reader, or unsigned with nothing to say). */
 export function renamedBy(
   history: HistoryEntry[] | undefined,
   me: string | null,
 ): { prior: string; by: string | null; onSite: boolean } | null {
   const e = (history ?? []).find(
-    (x) => x.what === "named" && x.status !== "undone" && !x.withdrawn && x.prior !== x.value,
+    (x) =>
+      x.what === "named" && x.status !== "undone" && !x.withdrawn && !sameName(x.prior, x.value),
   );
   if (!e || e.prior === null || e.prior === undefined) return null;
   if (me && e.by && e.by.toLowerCase() === me.toLowerCase()) return null;

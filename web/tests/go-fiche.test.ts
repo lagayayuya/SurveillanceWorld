@@ -247,6 +247,10 @@ test("renamed by someone else (G-Noms c)", () => {
     onSite: true,
   });
   assert.equal(renamedBy([same], "ivo"), null);
+  // In other capitals: the sheet writes them all, it reads the same.
+  const capitals = { ...same, value: "NOUVEAU" };
+  assert.equal(renamedBy([capitals], "ivo"), null);
+  assert.equal(renamedBy([capitals, ...history], "ivo")?.by, "ana");
 });
 
 test("the reaches: a level the camera has no field at, and one not loaded", () => {

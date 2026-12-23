@@ -26,6 +26,9 @@ export type ShellActions = {
   about(): void;
   account(): void;
   legal(): void;
+  /** A link of the breadcrumb followed, and its address: the filters and the map's place with it. */
+  go(to: Lead): void;
+  href(to: Lead): string;
   toggleMode(): void;
   zoomIn(): void;
   zoomOut(): void;
@@ -41,7 +44,6 @@ export type ShellData = {
   estimates: { i: number; label: string; on: boolean }[];
   /** The map's credit: the build's day (empty: unknown), the sources, OpenStreetMap's own. */
   credit: { day: string; sources: string; osm: string };
-  legalHref: string;
   /** No search screen yet: the button says so (aria-disabled). */
   searchReady: boolean;
   filtersOpen: boolean;
@@ -49,8 +51,16 @@ export type ShellData = {
   filtersCount?: number;
 };
 
-/** A link of the panel's breadcrumb: a destination (`onPick`) or the current place (none). */
-export type Crumb = { label: string; href?: string; onPick?: () => void };
+/** A screen's parameters, as the router's `go` and `href` take them. */
+export type Lead = Record<string, string | null>;
+/** A link of the panel's breadcrumb: a destination (`to`) or the current place (none). */
+export type Crumb = { label: string; to?: Lead };
+/** Where the bar's and the attribution's own links lead. */
+const LEADS: Record<string, Lead> = {
+  "shell.home": {},
+  "shell.legal": { page: "mentions-legales" },
+  "shell.legal-more": { page: "mentions-legales" },
+};
 
 /** A host given to a screen: where it draws, and what it may ask of the frame around it. */
 export type Host = {
@@ -222,7 +232,8 @@ class ShellView extends View<Props, State> {
       },
       toggle3d: () => this.setState({ map3d: a.toggle3d() }),
       credit: d.credit,
-      legalHref: d.legalHref,
+      homeHref: a.href(LEADS["shell.home"]),
+      legalHref: a.href(LEADS["shell.legal"]),
       legal: (e: { preventDefault(): void }) => {
         e.preventDefault();
         a.legal();
@@ -265,7 +276,12 @@ export class Shell {
   /** ✕, Escape and a click on a modal's backdrop: what the route open in that host does. */
   onDismiss: (kind: HostKind) => void = () => {};
 
+  /** Where each link of the breadcrumb leads. */
+  private leads = new WeakMap<Element, Lead>();
+  private actions: ShellActions;
+
   constructor(actions: ShellActions, data: () => ShellData) {
+    this.actions = actions;
     const root = document.createElement("div");
     root.id = "go";
     root.className = "go go-shell v3";
@@ -275,6 +291,15 @@ export class Shell {
     const m = mount(root, ShellView, { actions, data }, template);
     this.view = m.view;
     this.refresh = m.update;
+    // An address opened in another tab is the one a click follows: read again as the link is about
+    // to be used, the map has moved since it was drawn.
+    const aim = (e: Event) => {
+      const a = (e.target as Element).closest?.("a");
+      const to = a && (this.leads.get(a) ?? LEADS[a.dataset.go ?? ""]);
+      if (to) a.setAttribute("href", actions.href(to));
+    };
+    for (const type of ["pointerover", "pointerdown", "focusin"])
+      root.addEventListener(type, aim, true);
     onTheme(
       () => this.view.setState({ mode: mode() }),
       () => root.isConnected,
@@ -504,13 +529,15 @@ export class Shell {
     const nodes: Node[] = [];
     list.forEach((c, i) => {
       if (i) nodes.push(el("span", "", { "aria-hidden": "true" }, "›"));
-      if (c.onPick || c.href) {
+      const { to } = c;
+      if (to) {
         // The name in a box of its own: cut there, the link's touch area goes past it (shell.css).
-        const a = el("a", "", { href: c.href ?? "/" }, el("span", "", {}, c.label));
+        const a = el("a", "", { href: this.actions.href(to) }, el("span", "", {}, c.label));
+        this.leads.set(a, to);
         a.addEventListener("click", (e) => {
-          if (!c.onPick || elsewhere(e, a)) return;
+          if (elsewhere(e, a)) return;
           e.preventDefault();
-          c.onPick();
+          this.actions.go(to);
         });
         nodes.push(a);
       } else nodes.push(el("b", "", { "aria-current": "page" }, el("span", "", {}, c.label)));

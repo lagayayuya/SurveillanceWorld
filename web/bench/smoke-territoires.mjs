@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { preview, requireTiles, WEB } from "./dist.mjs";
-import { launchOptions } from "./ui.mjs";
+import { launchOptions, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -352,7 +352,7 @@ async function publicColours() {
           const layers = ["communes", "communes-none", "near", "near-none"];
           const p = m.queryRenderedFeatures([x, y], { layers })[0]?.properties;
           const words = document.querySelector("[data-go='shell.legend-body']").innerText;
-          const range = /entre (\d+) et|(moins de)|(\d+) % et plus|(aucune)/.exec(words);
+          const range = /entre (\d+) et|(moins de)|(\d+)\s% et plus|(aucune)/.exec(words);
           const low = range?.[1] ?? range?.[3] ?? (range?.[2] ? "0" : range?.[4] ? "none" : "?");
           const painted = !p
             ? "?"
@@ -399,7 +399,7 @@ async function visit(path, mode, before = null) {
   const page = await context.newPage();
   const errors = [];
   const asked = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, (e) => errors.push(e));
   const json = (r, status, body) =>
     r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/**", async (r) => {
@@ -585,15 +585,71 @@ try {
         timeout: 10000,
       });
       await page.waitForTimeout(600);
+      // Its sheet read further down, as one does (a long one): the list's place is its own.
+      const down = await page.evaluate(() => {
+        const body = document.querySelector("[data-go='shell.panel-body']");
+        const long = document.createElement("div");
+        long.style.height = "2000px";
+        body.append(long);
+        body.scrollTop = 90;
+        return body.scrollTop;
+      });
+      await page.waitForTimeout(200);
       await page.goBack();
       await rows.first().waitFor({ timeout: 10000 });
       await page.waitForTimeout(800);
       const back = await read();
       check(
         `${mode}: Back from a camera of the list: as many rows, where it was read, the focus on hers`,
-        back.n === 14 && Math.abs(back.top - left.top) <= 2 && back.at === 11,
-        JSON.stringify({ left, back }),
+        down > 0 && back.n === 14 && Math.abs(back.top - left.top) <= 2 && back.at === 11,
+        JSON.stringify({ left, back, down }),
       );
+      // The breadcrumb's addresses, for another tab: each its place, the filters kept, the map
+      // where it is now.
+      await page.evaluate(() => window.__map.panBy([40, 0], { duration: 0 }));
+      await page.waitForTimeout(400);
+      const links = page.locator(`${hook("shell.crumbs")} a`);
+      const leads = [];
+      for (let i = 0; i < (await links.count()); i++) {
+        await links.nth(i).focus();
+        leads.push(await links.nth(i).getAttribute("href"));
+      }
+      const hash = await page.evaluate(() => window.location.hash);
+      check(
+        `${mode}: the breadcrumb's links say where they lead, at the map's place`,
+        leads.length === 2 &&
+          !/insee|dep/.test(leads[0]) &&
+          leads[1].includes(`dep=${DEP}`) &&
+          leads.every((l) => l.endsWith(hash)),
+        JSON.stringify({ leads, hash }),
+      );
+      // An operator of « qui filme ? »: the filters, its cameras alone; the bar's link keeps them.
+      const operators = page.locator(`${hook("commune.operators")}`);
+      await operators.evaluate((d) => {
+        d.open = true;
+      });
+      const one = operators.locator("ul.who a").first();
+      const who = (await one.textContent())?.trim();
+      const lead = await one.getAttribute("href");
+      await press(one);
+      const field = page.locator(hook("filters.operator"));
+      await field.waitFor({ timeout: 10000 });
+      await page.waitForTimeout(300);
+      const q = await page.evaluate(() => new URLSearchParams(window.location.search).get("op"));
+      await page.locator(hook("shell.home")).focus();
+      const home = await page.locator(hook("shell.home")).getAttribute("href");
+      const op = (href) => new URL(href, "http://x/").searchParams.get("op");
+      check(
+        `${mode}: an operator pressed: the filters with its name, its link and the logo's too`,
+        Boolean(who) &&
+          (await field.inputValue()) === who &&
+          q === who &&
+          op(lead) === who &&
+          op(home) === who,
+        JSON.stringify({ who, q, lead, home }),
+      );
+      await page.goBack();
+      await rows.first().waitFor({ timeout: 10000 });
       await page.waitForFunction(() => window.__map.loaded() && !window.__map.isMoving());
       if (device === "phone") await press(page.locator(hook("shell.menu")));
       await press(
@@ -618,6 +674,34 @@ try {
           (href ?? "").endsWith(`#17/${lat.toFixed(5)}/${lon.toFixed(5)}`),
         JSON.stringify({ street, href }),
       );
+      await context.close();
+    }
+    // « les n autres → » pressed as soon as she is back, the list still being read again: its rows
+    // stay once it is.
+    if (mode === "clair") {
+      let slow = false;
+      const { context, page } = await visit(`?insee=${INSEE}&mode=${mode}`, mode, (p) =>
+        p.route("**/api/area/cameras*", async (r) => {
+          if (slow && !r.request().url().includes("page="))
+            await new Promise((done) => setTimeout(done, 2500));
+          await r.fallback();
+        }),
+      );
+      const rows = page.locator(hook("commune.camera"));
+      await rows.first().waitFor({ timeout: 30000 });
+      await press(rows.first());
+      await page.waitForFunction(() => window.__go.current() === "camera");
+      slow = true;
+      await page.goBack();
+      await press(page.locator(hook("commune.more")));
+      await page.waitForFunction(
+        () => document.querySelectorAll("[data-go='commune.camera']").length === 14,
+        null,
+        { timeout: 10000 },
+      );
+      await page.waitForTimeout(3000);
+      const n = await rows.count();
+      check(`${mode}: more rows asked for as the list is read again: they stay`, n === 14, n);
       await context.close();
     }
     // The search: by keyboard on a wide screen, by touch on a phone.
@@ -732,6 +816,32 @@ try {
         },
         [box.x + box.width / 2, box.y + box.height / 2],
       );
+      // One long turn that ends on a group's title: the row after it is chosen, in view.
+      const list = await page.locator("#go-search-list").boundingBox();
+      await page.mouse.move(list.x + list.width / 2, list.y + 6);
+      await page.mouse.wheel(0, 20000);
+      await page.waitForTimeout(300);
+      await page.mouse.wheel(0, -40000);
+      await page.waitForTimeout(500);
+      const titled = await page.evaluate(
+        ([x, y]) => {
+          const box = document.getElementById("go-search-list").getBoundingClientRect();
+          const r = document
+            .querySelector("[data-go='search.row'][aria-selected='true']")
+            .getBoundingClientRect();
+          return {
+            title: !document.elementFromPoint(x, y)?.closest("[data-go='search.row']"),
+            seen: r.top >= box.top && r.bottom <= box.bottom,
+          };
+        },
+        [list.x + list.width / 2, list.y + 6],
+      );
+      check(
+        `${mode}: a turn of the wheel that ends on a group's title: the row chosen is in view`,
+        titled.title && titled.seen,
+        JSON.stringify(titled),
+      );
+      await page.keyboard.press("ArrowDown");
       for (let i = 0; i < 40; i++) {
         await page.keyboard.press("ArrowUp");
         const first = await page

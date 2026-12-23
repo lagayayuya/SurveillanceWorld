@@ -146,6 +146,10 @@ export class Person {
       if (line.includes("due to access control checks") && line.includes(host)) return;
       this.errors.push(line);
     });
+    // A screen whose mounting threw is drawn, and dead: the router says it in the console.
+    page.on("console", (m) => {
+      if (m.type() === "error" && /^(un)?mount /.test(m.text())) this.errors.push(m.text());
+    });
   }
 
   // --- the screen -----------------------------------------------------------------------------

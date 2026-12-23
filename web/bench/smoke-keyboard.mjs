@@ -31,7 +31,7 @@ import { webkit } from "playwright";
 import { mockApi } from "./account.mjs";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { fieldCases } from "./fields.mjs";
-import { returning } from "./ui.mjs";
+import { pageErrors, returning } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -140,7 +140,7 @@ async function gestures() {
   try {
     await mockApi(context, {});
     const page = await context.newPage();
-    page.on("pageerror", (e) => errors.push(String(e)));
+    pageErrors(page, (e) => errors.push(e));
     await page.goto(`${APP}${AT}`);
     await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60_000 });
     const id = await page.evaluate(
@@ -244,7 +244,7 @@ try {
       const context = await browser.newContext(PHONE);
       try {
         const page = await c.open(context);
-        page.on("pageerror", (e) => errors.push(String(e)));
+        pageErrors(page, (e) => errors.push(e));
         const field = page.locator(c.field);
         await field.focus();
         // The page scrolled to the top of its form, as when the person taps the field.

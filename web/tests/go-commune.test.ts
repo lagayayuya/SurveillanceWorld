@@ -162,12 +162,12 @@ test("the map's class and its words", () => {
   assert.deepEqual(areaFields(true), { count: "n_pub", share: "hi_pub" });
   assert.deepEqual([areaClass(mixed, BREAKS), areaClass(mixed, BREAKS, true)], [3, 2]);
   assert.equal(areaClass(bare, BREAKS, true), 0);
-  assert.equal(areaNote(mixed, BREAKS, t)?.range, "entre 15 et 30 %");
-  assert.equal(areaNote(mixed, BREAKS, t, true)?.range, "entre 5 et 15 %");
+  assert.equal(areaNote(mixed, BREAKS, t)?.range, "entre 15 et 30 %");
+  assert.equal(areaNote(mixed, BREAKS, t, true)?.range, "entre 5 et 15 %");
   assert.equal(areaNote(bare, BREAKS, t, true)?.range, "aucune caméra publique relevée");
-  assert.equal(classRange(3, BREAKS), "entre 15 et 30 %");
-  assert.equal(classRange(1, BREAKS), "moins de 5 %");
-  assert.equal(classRange(5, BREAKS), "50 % et plus");
+  assert.equal(classRange(3, BREAKS), "entre 15 et 30 %");
+  assert.equal(classRange(1, BREAKS), "moins de 5 %");
+  assert.equal(classRange(5, BREAKS), "50 % et plus");
   assert.equal(classRange(0, BREAKS), "aucune caméra relevée");
   assert.deepEqual(
     classLabels(BREAKS).map((c) => c.label),

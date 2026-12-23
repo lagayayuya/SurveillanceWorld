@@ -414,6 +414,8 @@ const shell = new Shell(
       if (account) void router.go({ compte: "" });
     },
     legal: () => void router.go({ page: "mentions-legales" }),
+    go: (to) => void router.go(to),
+    href: (to) => router.href(to),
     toggleMode,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
@@ -431,7 +433,6 @@ const shell = new Shell(
       on: i === panel.estimate,
     })),
     credit,
-    legalHref: "/?page=mentions-legales",
     searchReady: true,
     filtersOpen: router.route?.name === "filtres",
     filtersCount: filtersCount(),

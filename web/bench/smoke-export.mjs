@@ -16,7 +16,7 @@ import { join, resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
 import { DIST, preview, requireTiles, WEB } from "./dist.mjs";
 import { COOKIE, sessionOf } from "./session.mjs";
-import { launchOptions } from "./ui.mjs";
+import { launchOptions, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -108,7 +108,7 @@ async function exportFlow(who, other) {
   });
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, (e) => errors.push(e));
   await page.goto(`${APP}/?compte=reglages#18/${STREET[1]}/${STREET[0]}`);
   await page.waitForSelector(hook("reglages.export"), { timeout: 60000 });
   const [download] = await Promise.all([

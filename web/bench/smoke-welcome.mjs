@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { preview, requireTiles, WEB } from "./dist.mjs";
-import { launchOptions } from "./ui.mjs";
+import { launchOptions, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -58,7 +58,7 @@ async function visit(
   );
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  pageErrors(page, (e) => errors.push(e));
   await page.route("**/api/**", (r) =>
     api
       ? r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"no_session"}' })

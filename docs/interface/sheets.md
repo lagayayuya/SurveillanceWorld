@@ -40,7 +40,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   sheet's top says the camera's name. The phone turned, the open camera, on the screen before, is
   brought back between the bar and the sheet (`modifier/inview.ts`).
 - **Renamed (G-Noms c).** When the latest name was given by someone else: the old name struck,
-  « renommée par … », « , qui l'a vérifiée sur place » when on site. « aller la voir → » (the
+  « renommée par … », « , qui l'a vérifiée sur place » when on site; a name written
+  again in other capitals reads the same, nothing is said. « aller la voir → » (the
   other screens' link to a camera) is not in this sheet.
 - **Fixed row.** Adresse (the basemap's nearest named street, the API's commune), modifiée
   (the newest dated history entry, else the OSM edit's month; one line on a computer's panel),

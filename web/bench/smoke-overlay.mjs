@@ -47,7 +47,7 @@ import {
   takenPorts,
 } from "./states/harness.mjs";
 import { kit } from "./states/kit.mjs";
-import { launchOptions } from "./ui.mjs";
+import { launchOptions, pageErrors } from "./ui.mjs";
 
 /** The interface's hooks: what is tapped, and the two marks measured on the screen. */
 const HOOKS = {
@@ -407,7 +407,7 @@ async function run(browser, condition, journey, paper) {
     if (condition === "ios-rect") await injectIosRects(context);
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(String(e)));
+    pageErrors(page, (e) => errors.push(e));
     const k = kit(page, context, { device: "phone", mode: "clair" });
     const cdp = condition === "zoomed" ? await context.newCDPSession(page) : null;
     let vv = null;
