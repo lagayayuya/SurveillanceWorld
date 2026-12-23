@@ -262,6 +262,13 @@ steps() {
   # after a pan, the tiles' camera masked, a tap opening it, then undone; Chromium and WebKit,
   # wide and phone, on the API run live (its own ports: 4580, 4581, 4881).
   step "live" "$B" node bench/smoke-live.mjs
+  # The twelve journeys (bench/parcours/): stories played as a person plays them, with a mouse
+  # and a finger, on the API run live (its own ports: 4690, 4691, 8890). PARCOURS_PARALLELE:
+  # how many at once, half of them here as the other lane runs beside.
+  for format in ordi tel; do
+    step "parcours-$format" "$B" node bench/smoke-parcours.mjs --format "$format" \
+      --parallele "${PARCOURS_PARALLELE:-6}"
+  done
   # The page never zooms on a phone (DECISIONS 2026-10-23): every route of the registry
   # (src/go/views.ts) walked, selector-free checks; on the states' servers (4500, 4501, 4827).
   for engine in webkit chromium; do

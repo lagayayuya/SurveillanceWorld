@@ -25,6 +25,14 @@ The section numbers kept in the headings (« 1.4 The camera sheet ») are those 
 single file, so that a reference such as « §1.4 » or « §3 « Map sheets v3 » » in the code,
 the journal or a commit still finds its text through the table above.
 
+## Journeys end to end
+
+`web/bench/smoke-parcours.mjs` (the gate's steps « parcours-ordi » and « parcours-tel ») plays
+twelve stories as a person plays them, with a mouse on a wide screen and a finger on a phone, on
+the real API publishing on receipt (`web/bench/parcours/`). `--parcours 5,6` plays a part,
+`--site <url>` plays on a test site of the whole of France, `--captures <folder>` keeps the
+screens, `--casse all` breaks one thing in each journey to prove it can fail.
+
 ## In force
 
 Each point gives the `DECISIONS.md` line (by date) it rests on. A line cited by its date
