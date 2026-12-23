@@ -37,6 +37,9 @@ page is its zone's file (README).
   `data-page-zoomed` and every gesture is allowed again so that two fingers or a double tap
   zoom it back. Checked by `web/bench/smoke-formats.mjs` on every touch format; only a real
   iPhone shows WebKit's focus zoom.
+- **One sentence per case** (`fr.json`, `messages.ts`): a number goes through the plural, given
+  as a number or as it is written (« 1 234 »); a gender or an elision has its own key. No
+  sentence is glued from pieces.
 - **Reduced motion**: nothing moves and nothing waits — what a send animates is there whole at
   once. The rule that stops an animation wins over the one that starts it (`theme-go.test.ts`).
 - **The text alone grown** (a browser's text-only zoom): the footers of the sheet, of « ajouter »,
