@@ -374,6 +374,7 @@ class FicheView extends View<Props, State> {
 
   pick(tab: Tab): void {
     if (tab === this.state.tab) return;
+    this.asked = null;
     this.setState({ tab });
     this.onTab?.();
     this.props.ctx.note({ onglet: tab === "history" ? "historique" : null });
@@ -514,10 +515,14 @@ class FicheView extends View<Props, State> {
         why: "",
         actions: [
           act("go.fiche.refused.resume", "refused-resume", () => {
-            const sheet = open;
-            queue.forgetRefusal(id);
-            const bodies = refused.items.map((i) => i.body);
-            if (sheet) lineEditor?.resume(sheet, bodies);
+            this.withEditor((editor, sheet) => {
+              queue.forgetRefusal(id);
+              editor.resume(
+                sheet,
+                refused.items.map((i) => i.body),
+              );
+              return true;
+            });
           }),
           act("go.fiche.refused.close", "refused-close", () => queue.forgetRefusal(id)),
         ],
@@ -787,9 +792,15 @@ class FicheView extends View<Props, State> {
   }
 
   edit(info: Info): void {
-    const sheet = open;
     if (this.loginFirst()) return;
-    if (sheet) lineEditor?.open(sheet, info);
+    this.withEditor((editor, sheet) => editor.open(sheet, info));
+  }
+
+  /** What was asked of the editor before it could answer: its module or the queue still on the way
+   * (a slow network), the tap on the pencil was lost. The last one is done once they are there. */
+  asked: ((editor: LineEditor, sheet: FicheSheet) => boolean) | null = null;
+  private withEditor(f: NonNullable<typeof this.asked>): void {
+    this.asked = lineEditor && open && f(lineEditor, open) ? null : f;
   }
 
   /** Signed out: the login window, before anything is typed or said to be noted. What was sent
@@ -1386,7 +1397,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     const by = view.state.props ? "map" : "api";
     if (readied === by || readied === "map") return;
     readied = by;
+    const { asked } = view;
+    view.asked = null;
     lineEditor.ready(sheet);
+    asked?.(lineEditor, sheet);
   };
   wake = ready;
   offs.push(() => {

@@ -180,7 +180,7 @@ function movedTo(posts, camera) {
 let browser;
 async function visit(
   url,
-  { camera = answer(), fieldIn = 0, api = {}, wide = false, table = null } = {},
+  { camera = answer(), fieldIn = 0, api = {}, wide = false, held = null } = {},
 ) {
   const context = await browser.newContext({
     ...(device === "phone" && !wide ? PHONE : WIDE),
@@ -255,10 +255,10 @@ async function visit(
     }
     return json(401, { error: "no_session" });
   });
-  // The filters' table of cameras, once `table` is done.
-  if (table)
-    await page.route("**/tiles/cameras.json*", async (r) => {
-      await table;
+  // `held`: a file (a glob), and the promise it waits for.
+  if (held)
+    await page.route(held[0], async (r) => {
+      await held[1];
       await r.continue();
     });
   await page.goto(url);
@@ -616,6 +616,35 @@ try {
       "« envoyer »: who films posted as the old editor did",
       sent.map((b) => sorted(normal(b))).join() === FROZEN_LISTED.map(sorted).join(),
       JSON.stringify(sent).slice(0, 240),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // A pencil tapped before the editor's code is there (a slow network): its line opens as soon
+    // as it comes; the last one tapped, not every one.
+    let come = () => {};
+    const code = new Promise((done) => {
+      come = done;
+    });
+    const { context, page, errors } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      held: ["**/assets/modifier-*.js", code],
+    });
+    await tap(page, pencil("height"));
+    await tap(page, pencil("shape"));
+    await settle(page, 1500);
+    const early = await page.locator(hook("modifier.line")).count();
+    come();
+    const opened = await page
+      .waitForSelector(choice("shape", "dome"), { timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    await settle(page, 600);
+    const lines = await page.locator(hook("modifier.line")).count();
+    check(
+      "a pencil tapped before the editor's code came: its line opens with it",
+      early === 0 && opened && lines === 1,
+      JSON.stringify({ early, opened, lines }),
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
@@ -1321,7 +1350,9 @@ try {
     const table = new Promise((done) => {
       come = done;
     });
-    const { context, page, errors } = await visit(`${APP}?qui=pub&cam=${CAM}${AT}`, { table });
+    const { context, page, errors } = await visit(`${APP}?qui=pub&cam=${CAM}${AT}`, {
+      held: ["**/tiles/cameras.json*", table],
+    });
     await fieldDrawn(page);
     const painted = () =>
       page.evaluate(() => {
@@ -1827,6 +1858,31 @@ try {
     await page.waitForSelector(hook("modifier.pin"), { timeout: 8000 });
     await settle(page, 1800);
     await whole("a refused move taken up again, the map elsewhere", true);
+    // From some streets away, the tile of its own kept by the map, which says nothing when it is
+    // back in view: they are lit all the same.
+    const lit = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const id = "go-carte-streets";
+        return m.getSource(id) && m.getPaintProperty(id, "line-opacity") === 1
+          ? m.querySourceFeatures(id).length
+          : 0;
+      });
+    const near = await lit();
+    await tap(page, hook("modifier.send"));
+    await page.waitForSelector(hook("fiche.refused"), { timeout: 10000 });
+    await page.evaluate(([x, y]) => window.__map.jumpTo({ center: [x + 0.004, y] }), CAM_AT);
+    await settle(page, 1200);
+    await tap(page, hook("fiche.refused-resume"));
+    await page.waitForSelector(hook("modifier.pin"), { timeout: 8000 });
+    await settle(page, 2500);
+    await whole("a refused move taken up again from some streets away", true);
+    const far = await lit();
+    check(
+      "and the streets in its field lit",
+      near > 0 && far > 0,
+      `${near} near, ${far} from there`,
+    );
     if (device === "phone") {
       const turn = async (width, height) => {
         await page.setViewportSize({ width, height });
