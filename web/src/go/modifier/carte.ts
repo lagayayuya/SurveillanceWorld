@@ -60,6 +60,8 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
+/** What a hand put back where it was is off by, at most (m). */
+const HAIR_M = 0.05;
 /** The room the bearing's tag needs on the target's right (px). */
 const TAG_ROOM = 170;
 /** The room the camera held takes over its point on the ground, and under it (px); the least
@@ -87,6 +89,8 @@ export type MapHost = {
   done(): void;
   /** The line's value as aimed or placed now changed (the row says it live). */
   changed(): void;
+  /** The server has answered for the place the camera rests on (`place`). */
+  placed?(): void;
   /** The rules' farthest move (m). */
   moveMax: number;
   /** « rue … · à 6 m »: a move in the sheet's words. */
@@ -175,6 +179,9 @@ export class MapMode {
   private centred = isPhone();
   /** Someone has moved something: before, nothing of theirs to remark on. */
   private touched = false;
+  /** What the line showed as it opened (the point on the ground, or the target and its bearing):
+   * no answer of hers yet. */
+  private first: { at: [number, number] | null; deg: number | null } = { at: null, deg: null };
 
   constructor(
     private host: MapHost,
@@ -225,6 +232,7 @@ export class MapMode {
     this.block = mount(slot, BlockView, { mode: this as MapMode }, template);
     if (line === "direction") this.enterAim();
     else this.enterPlace();
+    this.first = { at: this.pointNow(), deg: this.bearingNow() };
     this.undo.push(keepInView(slot, true));
   }
 
@@ -307,15 +315,46 @@ export class MapMode {
   }
 
   ok(): void {
-    if (!this.alive) return;
-    if (this.line === "position") {
-      this.here();
-      return;
+    if (this.alive && this.put(this.host.draft)) this.host.done();
+  }
+
+  /** The point put or aimed at now (null: a target that follows the mouse, or none yet). */
+  private pointNow(): [number, number] | null {
+    if (this.line === "position") return this.ground();
+    return this.aim && !this.aim.following ? this.aim.at : null;
+  }
+
+  /** The line shows an answer it did not open with: the camera put elsewhere, the target aimed
+   * elsewhere. « envoyer » sends it as « valider » would keep it: what is seen is what leaves. */
+  answered(): boolean {
+    const at = this.pointNow();
+    if (!at || (this.line === "position" && this.still())) return false;
+    const from = this.first.at;
+    if (from && metresBetween(from, at) < HAIR_M) return false;
+    const deg = this.bearingNow();
+    return this.line === "position" || deg === null || deg !== this.first.deg;
+  }
+
+  /** What the line shows, written in `d` (« valider », « envoyer », and what the foot counts);
+   * false: the line does not take it (too far, out of the region, too close) and says why. */
+  put(d: Draft): boolean {
+    if (!this.ready()) return false;
+    if (this.line === "direction") {
+      d.setDirection(this.aimBearing() ?? undefined);
+      return true;
     }
-    const deg = this.aimBearing();
-    if (deg === null || !this.aimPosed()) return;
-    this.host.draft.setDirection(deg);
-    this.host.done();
+    return this.here(d);
+  }
+
+  /** « envoyer » on an answer the line does not take: the keyboard back on what it is about, the
+   * reason in view beside it. */
+  refuse(): void {
+    this.touched = true;
+    this.status();
+    (this.lift?.grip ?? this.target)?.focus({ preventScroll: true });
+    this.slot
+      .querySelector("[data-go='modifier.map-status']")
+      ?.scrollIntoView({ block: "nearest" });
   }
 
   /** The row's value while the line is open (null: the draft's). */
@@ -381,9 +420,9 @@ export class MapMode {
     clearTimeout(this.telling);
     this.toldAt = performance.now();
     this.block?.update();
-    const live = this.live() ?? "";
-    if (live === this.told) return;
-    this.told = live;
+    const told = `${this.answered()} ${this.live() ?? ""}`;
+    if (told === this.told) return;
+    this.told = told;
     this.host.changed();
   }
 
@@ -682,6 +721,11 @@ export class MapMode {
     if (Math.hypot(x - p.x, y - p.y) > 0.5) pan(p.x - x, p.y - y);
   }
 
+  /** The server's answer for where the camera rests now; null: not in, or it moves. */
+  place(): Preview | null {
+    return this.placed;
+  }
+
   /** Where the camera is put: the server's place once in, else the point on the ground. */
   private placedAt(): [number, number] {
     return this.placed?.position ?? this.ground();
@@ -730,6 +774,7 @@ export class MapMode {
     this.lift?.bare(this.field.empty);
     if (!r || this.last !== at) return;
     this.placed = r;
+    this.host.placed?.();
     this.tell();
   }
 
@@ -747,23 +792,20 @@ export class MapMode {
     this.tell();
   }
 
-  /** « valider »: the move kept in the draft (none when it stays where it is). */
-  private here(): void {
-    if (!this.ready()) return;
+  /** The place in `d` (no move when it stays where it is); false: too far. */
+  private here(d: Draft): boolean {
     const [lon, lat] = this.ground();
     const at = this.placed?.position ?? ([lon, lat] as [number, number]);
-    const d = this.host.draft;
     // An add keeps its place whatever happens: the send makes the camera from it.
     if (d.adding) {
       d.cam.lngLat = at;
       d.setMove({ lon, lat, at, m: 0 });
-      this.host.done();
-      return;
+      return true;
     }
     const m = metresBetween(d.cam.lngLat, at);
-    if (m > this.host.moveMax) return;
+    if (m > this.host.moveMax) return false;
     d.setMove(m < SAME_M ? undefined : { lon, lat, at, m });
-    this.host.done();
+    return true;
   }
 
   // --- the direction ----------------------------------------------------------------------
@@ -834,7 +876,16 @@ export class MapMode {
       this.touched = true;
       this.aimAt(this.toLngLat(p));
     };
+    // Off the map before it was posed: no direction said, none shown.
+    const box = map.getContainer();
+    const off = () => {
+      if (!this.aim?.following || !this.aim.at) return;
+      this.aim.at = null;
+      this.drawAim();
+      this.aimChanged();
+    };
     canvas.addEventListener("pointermove", hover);
+    box.addEventListener("pointerleave", off);
     this.drags(target, from, (p) => pose(this.toLngLat([p.x, p.y])));
     this.keys(target, (x, y) => {
       const p = from();
@@ -843,6 +894,7 @@ export class MapMode {
     const taps = this.taps(target, pose);
     return () => {
       canvas.removeEventListener("pointermove", hover);
+      box.removeEventListener("pointerleave", off);
       taps();
     };
   }

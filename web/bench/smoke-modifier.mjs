@@ -1971,6 +1971,144 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
+  {
+    // What the screen shows is what leaves: « envoyer » with a line still open on the map, on what
+    // « valider » would keep, and on what it refuses. A direction somebody answered (90°) since the
+    // tiles were built, which say another.
+    const aimed = answer();
+    aimed.lines.direction = { value: 90, status: "surveyed", changed: true };
+    const { context, page, errors, posts } = await visit(
+      `${APP}?cam=${CAM}#19/48.897281/2.238582`,
+      {
+        camera: aimed,
+      },
+    );
+    await fieldDrawn(page);
+    const sent = () => posts.filter((p) => p.path === "/api/contributions").map((p) => p.body);
+    const send = async (n) => {
+      const before = sent().length;
+      await tap(page, hook("modifier.send"));
+      for (let i = 0; i < 30 && sent().length < before + n; i++) await settle(page, 100);
+      await settle(page, 600);
+      return sent().slice(before);
+    };
+    const off = () => page.getAttribute(hook("modifier.send"), "aria-disabled");
+    const go = async (key, n) => {
+      const what = await page.evaluate(() => document.activeElement?.dataset.go);
+      if (!/^modifier\.(lift|target)$/.test(what ?? ""))
+        await page.locator(`${hook("modifier.lift")}, ${hook("modifier.target")}`).focus();
+      for (let i = 0; i < n; i++) await page.keyboard.press(key);
+      await settle(page, 700);
+    };
+    const open = async (info) => {
+      await tap(page, pencil(info));
+      await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+      await settle(page, 900);
+    };
+    const ground = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const r = document.querySelector("[data-go='modifier.pin-tip']").getBoundingClientRect();
+        const c = m.getContainer().getBoundingClientRect();
+        return m.unproject([r.left + r.width / 2 - c.left, r.top + r.height / 2 - c.top]).toArray();
+      });
+    // The direction's line opened: the target stands along the one it has. The map moved by a mouse
+    // under it, nothing is aimed; another line answered leaves alone.
+    await tap(page, pencil("tilt"));
+    await page.waitForSelector(choice("tilt", "slight"), { timeout: 5000 });
+    await tap(page, choice("tilt", "slight"));
+    await open("direction");
+    if (device === "wide") {
+      const b = await page.locator(hook("modifier.map-camera")).boundingBox();
+      await page.mouse.move(b.x - 150, b.y - 120);
+      await page.mouse.down();
+      await page.mouse.move(b.x - 90, b.y - 160, { steps: 5 });
+      await page.mouse.up();
+      await settle(page, 500);
+    }
+    const has = (await page.textContent(`${line("direction")} .v`))?.trim();
+    check(
+      "the direction's line opens on the one the sheet says, not the tiles'",
+      has === "90° est",
+      has,
+    );
+    const one = await footText(page);
+    const tilt = await send(1);
+    check(
+      "the direction's line open on the one it has, never aimed: it is no answer",
+      /^1 modification/.test(one ?? "") && tilt.map((b) => b.kind).join() === "tilt",
+      `${one}: ${tilt.map((b) => b.kind).join()}`,
+    );
+    const played = await page.locator(hook("fiche.sent")).count();
+    await open("position");
+    check(
+      "a line opened as the last send's points still play: they give way to it",
+      played === 1 && (await page.locator(hook("fiche.sent")).count()) === 0,
+      `${played} then ${await page.locator(hook("fiche.sent")).count()}`,
+    );
+    check(
+      "the camera taken up, not moved: nothing to send",
+      (await off()) === "true" && !(await footText(page)),
+      `${await off()} ${await footText(page)}`,
+    );
+    await go("Shift+ArrowUp", 16);
+    const before = sent().length;
+    await tap(page, hook("modifier.send")).catch(() => {});
+    await settle(page, 600);
+    check(
+      "put too far, alone: nothing to send, the line says why",
+      (await off()) === "true" &&
+        sent().length === before &&
+        /50/.test((await page.textContent(hook("modifier.map-status"))) ?? ""),
+      `${await off()} ${await page.textContent(hook("modifier.map-status"))}`,
+    );
+    await page.keyboard.press("Escape");
+    await settle(page);
+    await tap(page, pencil("height"));
+    await page.waitForSelector(choice("mount", "first"), { timeout: 5000 });
+    await tap(page, choice("mount", "first"));
+    await open("position");
+    await go("Shift+ArrowUp", 16);
+    await page.locator(hook("modifier.send")).focus();
+    await tap(page, hook("modifier.send"));
+    await settle(page, 600);
+    check(
+      "put too far, another line answered: nothing leaves, the line open and why, the focus on the camera",
+      sent().length === before &&
+        (await page.locator(hook("modifier.map-ok")).count()) === 1 &&
+        /50/.test((await page.textContent(hook("modifier.map-status"))) ?? "") &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "modifier.lift",
+      `${sent().length - before} sent, ${await page.evaluate(() => document.activeElement?.dataset.go)}`,
+    );
+    await go("Shift+ArrowDown", 12);
+    const at = await ground();
+    const two = await footText(page);
+    const both = await send(2);
+    const move = both.find((b) => b.kind === "move");
+    check(
+      "put elsewhere, not validated: the foot counts it, « envoyer » sends the point drawn, the rest with it",
+      /^2 modifications/.test(two ?? "") &&
+        both.length === 2 &&
+        !!move &&
+        Math.hypot((move.lon - at[0]) * 73000, (move.lat - at[1]) * 111320) < 0.05,
+      `${two}: ${both.map((b) => b.kind).join()} ${JSON.stringify(at)} ${JSON.stringify([move?.lon, move?.lat])}`,
+    );
+    await open("direction");
+    await go("Shift+ArrowDown", 5);
+    const said = (await page.textContent(`${line("direction")} .v`))?.trim();
+    const third = await footText(page);
+    const [direction] = await send(1);
+    check(
+      "a direction aimed, not validated: counted, and the one shown is sent",
+      /^1 modification/.test(third ?? "") &&
+        direction?.kind === "direction" &&
+        direction.direction !== 90 &&
+        said?.startsWith(`${direction.direction}°`),
+      `${third}: ${said} ${direction?.direction}`,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
 } catch (e) {
   check("ran to the end", false, String(e).split("\n").slice(0, 14).join(" | "));
 } finally {

@@ -14,7 +14,7 @@ import type { Listed, Operators, Questions } from "../../participate/questions.t
 import { type Contribution, today } from "../../participate/queue.ts";
 import { type GoTables, tables } from "../data.ts";
 import { type Mounted, mount, View } from "../dc.ts";
-import { collectSent } from "../fiche/aftersend.ts";
+import { collectSent, endSent } from "../fiche/aftersend.ts";
 import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts";
 import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
@@ -66,22 +66,26 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
   const a = sheet.answer();
   const at = sheet.at() ?? [0, 0];
   const props = sheet.props();
-  // The API's kind first: the tiles' may be older than a send of this session.
+  const dirs = [a?.lines.direction?.value ?? []].flat();
+  const d = typeof dirs[0] === "number" ? dirs[0] : -1;
+  // The API's kind and direction first: the tiles' may be older than a send of this session.
   if (props)
     return {
       id: sheet.id,
       lngLat: at,
-      props:
-        a && a.kind !== props.k
-          ? { ...props, k: a.kind, kc: a.lines.shape.status === "surveyed" ? 2 : 0 }
-          : props,
+      props: {
+        ...props,
+        ...(a && a.kind !== props.k
+          ? { k: a.kind, kc: a.lines.shape.status === "surveyed" ? 2 : 0 }
+          : {}),
+        ...(a?.lines.direction?.changed ? { d } : {}),
+      },
     };
   const codes = RULES.rarity.tile_codes as Record<string, string>;
   const owner = a?.lines.owner;
   const cls =
     owner?.status === "surveyed" && typeof owner.value === "string" ? owner.value : "unknown";
   const tilt = a?.lines.tilt?.value as { cls?: string } | null | undefined;
-  const dirs = [a?.lines.direction?.value ?? []].flat();
   return {
     id: sheet.id,
     lngLat: at,
@@ -90,15 +94,19 @@ function cameraOf(sheet: FicheSheet): DraftCamera {
       kc: a?.lines.shape.status === "surveyed" ? 2 : 0,
       o: codes[cls] ?? "unk",
       hc: a?.lines.height.status === "surveyed" ? 2 : 0,
-      d: typeof dirs[0] === "number" ? dirs[0] : -1,
+      d,
       ...(tilt?.cls ? { t: tilt.cls } : {}),
     },
   };
 }
 
 /** What was sent about the camera and the map does not show yet, as a draft holds it. */
-const waitsOf = (sheet: FicheSheet, from: [number, number]): Changes =>
-  changesOf(sheet.away(), (at) => metresBetween(from, at));
+const waitsOf = (sheet: FicheSheet, from: [number, number]): Changes => {
+  const away = sheet.away();
+  // A camera whose own add is not there yet is drawn by who added it (ajouter.ts, waiting.ts).
+  if (away.some((b) => b.kind === "add")) return {};
+  return changesOf(away, (at) => metresBetween(from, at));
+};
 
 /** A draft with nothing in it. */
 function blank(sheet: FicheSheet, q: Questions): Draft {
@@ -229,17 +237,25 @@ function movedText(at: [number, number], m: number): string {
 
 /** What the send is worth on the camera as the API has it, after what is still on its way; null:
  * the API has not answered (the send works it out). */
-function worthNow(s: Session): Worth | null {
+function worthNow(s: Session, d: Draft): Worth | null {
   const a = s.sheet.answer();
   if (!a) return null;
   const same = tabs?.build_id === s.sheet.ctx.meta.build_id;
-  return changesWorth(s.draft, a, same ? tabs : null, s.sheet.away());
+  return changesWorth(d, a, same ? tabs : null, s.sheet.away());
+}
+
+/** The draft as « envoyer » sends it: with what the line open on the map shows, not validated yet
+ * (none where the line does not take it). */
+function shown(s: Session): Draft {
+  if (!s.mode?.answered()) return s.draft;
+  const d = s.draft.copy();
+  return s.mode.put(d) ? d : s.draft;
 }
 
 /** The lines as the draft marks them, the gauge's dashed segments, the foot. */
 function refresh(s: Session): void {
-  const d = s.draft;
-  const worth = worthNow(s);
+  const d = shown(s);
+  const worth = worthNow(s, d);
   const answered = d.answered();
   const offered = d.offered().filter((i) => !answered.includes(i));
   const looks: Partial<Record<Info, LineLook>> = {};
@@ -278,7 +294,7 @@ function refresh(s: Session): void {
   );
   s.line?.update();
   stand(s, !s.mode && stands(d));
-  keep(s.sheet.id, author(s.sheet), d.count() ? d.kept() : null);
+  keep(s.sheet.id, author(s.sheet), s.draft.count() ? s.draft.kept() : null);
   if (s.open || d.count()) {
     if (!s.foot) s.foot = mount(s.footBox, FootView, { session: s }, footTemplate);
     else s.foot.update();
@@ -340,6 +356,8 @@ const pencil = (s: Session, info: Info): HTMLElement | null =>
   s.sheet.slot(info)?.parentElement?.querySelector<HTMLElement>("[data-go='fiche.edit']") ?? null;
 
 function openLine(s: Session, info: Info): void {
+  // What the last send played over the map gives way to what is answered now.
+  endSent();
   closeLine(s, false);
   const slot = s.sheet.slot(info);
   if (!slot) return;
@@ -369,6 +387,7 @@ function openLine(s: Session, info: Info): void {
 
 /** The position or the direction: the line opened in the sheet, answered on the map. */
 function openOnMap(s: Session, info: MapLine): void {
+  endSent();
   closeLine(s, false);
   const slot = s.sheet.slot(info);
   if (!slot) return;
@@ -439,6 +458,8 @@ async function loadOperators(s: Session): Promise<void> {
 function onKey(e: KeyboardEvent): void {
   const s = session;
   if (e.key !== "Escape" || !s?.open) return;
+  // « renommer » over the sheet: its window closes alone.
+  if ((e.target as Element | null)?.closest?.("[data-go='noms']")) return;
   e.stopPropagation();
   e.preventDefault();
   closeLine(s, true);
@@ -449,9 +470,9 @@ function onKey(e: KeyboardEvent): void {
 class FootView extends View<{ session: Session }, object> {
   renderVals() {
     const s = this.props.session;
-    const d = s.draft;
+    const d = shown(s);
     const n = d.count();
-    const worth = n ? worthNow(s) : null;
+    const worth = n ? worthNow(s, d) : null;
     return {
       // Nothing answered yet: nothing to count, nothing to send.
       count: n ? t("go.modifier.foot.count", { n }) : "",
@@ -481,11 +502,20 @@ function abandon(s: Session): void {
   if (last) pencil(s, last)?.focus();
 }
 
-/** « envoyer »: the pieces queued in one transaction (draft.items, as the old editor's send),
- * then the sheet plays the API's answers (collectSent: G-Ajoutee's points). */
+/** « envoyer »: what the screen shows — the line open on the map validated first, nothing sent when
+ * it does not take its answer —, the pieces queued in one transaction (draft.items, as the old
+ * editor's send), then the sheet plays the API's answers (collectSent: G-Ajoutee's points). */
 async function send(s: Session): Promise<void> {
   const queue = s.sheet.queue();
-  if (s.busy || !queue || !s.draft.count()) return;
+  if (s.busy || !queue) return;
+  if (s.mode?.answered()) {
+    if (!s.mode.put(s.draft)) {
+      s.mode.refuse();
+      return;
+    }
+    closeLine(s, false);
+  }
+  if (!s.draft.count()) return;
   s.busy = true;
   s.foot?.update();
   const ctx = s.sheet.ctx;

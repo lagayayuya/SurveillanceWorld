@@ -168,6 +168,14 @@ export class Draft {
     this.adding = adding;
   }
 
+  /** The same draft, apart: what one adds to it is not kept. */
+  copy(): Draft {
+    const d = new Draft({ ...this.cam }, this.q, this.adding);
+    d.take(this.kept());
+    d.waits = this.waits;
+    return d;
+  }
+
   // --- what the camera is, and what the send makes it -----------------------------------
 
   kindNow(): string {
