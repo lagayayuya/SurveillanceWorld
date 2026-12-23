@@ -269,7 +269,8 @@ export class LiveLayers implements LiveApi {
     if (ids.join() !== this.ids.join()) {
       this.ids = ids;
       this.idSet = new Set(ids);
-      for (const [id, f] of this.raw) if (this.map.getLayer(id)) this.setTiles(id, f);
+      // Not the old proposals', kept in `raw` too: they have their own filter (setLiveMode).
+      for (const [id, f] of this.raw) if (this.kind(id)) this.setTiles(id, f);
     }
     if (this.client.seen) this.setLiveMode(true);
   }

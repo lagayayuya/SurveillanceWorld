@@ -13,6 +13,8 @@
 //     3 s, opens the living layer's camera (Chromium and WebKit, wide);
 //   - a camera open when its change comes: the build's streets of its old field go out, those of
 //     its field now light;
+//   - its author, before all that: a camera moved in its sheet, sent on a slow network, then
+//     taken back: the streets in its new field light, and the old pending marks stay out;
 // then every change undone (the author's undo, the team's for the removal) and, past the
 // cells' freshness, panned away and back: the tiles' cameras again, nothing live.
 // Prints the pan's fetch time and the answer's size. Ports: STATES_PORTS (default 4580, 4581,
@@ -185,6 +187,85 @@ const state = (page) =>
 
 const near = (a, b, m = 1) => a && Math.hypot((a[0] - b[0]) * 73_000, (a[1] - b[1]) * 111_000) <= m;
 
+/** The move from its author's side: the first change of the page (the living layer's streets are
+ * made while the editor still holds the open camera's), every answer 400 ms late. */
+async function authorMoves(device) {
+  const context = await h.newContext(browsers, { device, mode: "clair" });
+  const page = await context.newPage();
+  const name = `author ${device}`;
+  const go = (hook) => `[data-go='${hook}']`;
+  const press = (selector) =>
+    device === "phone"
+      ? page.locator(selector).first().tap()
+      : page.locator(selector).first().click();
+  await page.route("**/api/**", async (r) => {
+    await new Promise((later) => setTimeout(later, 400));
+    await r.continue().catch(() => {});
+  });
+  const drawn = () =>
+    page.evaluate(() => {
+      const m = window.__map;
+      const count = (layers) => m.queryRenderedFeatures({ layers }).length;
+      const streets = "focus-streets-live";
+      const has = m.getLayer(streets);
+      return {
+        streets: has ? count([streets]) : 0,
+        opacity: has ? (m.getPaintProperty(streets, "line-opacity") ?? 1) : null,
+        old: count(
+          m
+            .getStyle()
+            .layers.map((l) => l.id)
+            .filter((id) => /^proposal/.test(id)),
+        ),
+        live: count(["cameras~live"]),
+      };
+    });
+  const [lat, lon] = CAM.m1.at;
+  await page.goto(`${h.APP}?cam=${CAM.m1.id}#18/${lat}/${lon}`);
+  const pencil = `${go("fiche.line")}[data-line='position'] ${go("fiche.edit")}`;
+  await page.waitForSelector(`${pencil}[href='#']`, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await press(pencil);
+  await page.waitForSelector(go("modifier.map-ok"), { timeout: 8000 });
+  await page.waitForTimeout(1200);
+  await page.locator(go("modifier.lift")).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowDown");
+  await page.waitForSelector(`${go("modifier.map-ok")}:not([aria-disabled='true'])`);
+  await press(go("modifier.map-ok"));
+  await press(go("modifier.send"));
+  await page.waitForSelector(go("fiche.pending-undo"), { timeout: 15000 });
+  await page
+    .waitForFunction(() => !document.querySelector("[data-go='modifier.ghost']"), null, {
+      timeout: 15000,
+    })
+    .catch(() => {});
+  await page.waitForTimeout(2000);
+  const sent = await drawn();
+  done(
+    `${name}: moved and sent, the streets in its new field light`,
+    sent.live > 0 && sent.streets > 0 && sent.opacity === 1 && sent.old === 0,
+    JSON.stringify(sent),
+  );
+  await page.screenshot({ path: join(OUT, `author-${device}-sent.png`) });
+  await press(go("fiche.pending-undo"));
+  await page
+    .waitForFunction(
+      () => window.__map.queryRenderedFeatures({ layers: ["cameras~live"] }).length === 0,
+      null,
+      { timeout: 15000, polling: 200 },
+    )
+    .catch(() => {});
+  await page.waitForTimeout(2000);
+  const undone = await drawn();
+  done(
+    `${name}: taken back, nothing of the move is left, the old pending marks out`,
+    undone.live === 0 && undone.streets === 0 && undone.old === 0,
+    JSON.stringify(undone),
+  );
+  await page.screenshot({ path: join(OUT, `author-${device}-undone.png`) });
+  await context.close();
+}
+
 let browsers;
 const pages = [];
 try {
@@ -195,6 +276,8 @@ try {
     chromium: await chromium.launch(launchOptions("chromium")),
     webkit: await webkit.launch(launchOptions("webkit")),
   };
+  await authorMoves("wide");
+  await authorMoves("phone");
   for (const engine of ["chromium", "webkit"])
     for (const format of ["wide", "phone"])
       pages.push(await open(browsers[engine], engine, format));
