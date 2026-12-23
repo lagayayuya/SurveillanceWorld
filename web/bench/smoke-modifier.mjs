@@ -540,6 +540,9 @@ try {
         const sheet = document.querySelector("[data-go='shell.panel-body']");
         const li = document.querySelector(sel);
         const slot = li.querySelector("[data-slot], .go-fiche-slot");
+        // The name's field is brought into view once, a frame after it comes (keepInView): on a
+        // loaded machine that was still to come, and counted as the line moving back.
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         sheet.scrollTop += 60;
         const was = sheet.scrollTop;
         const more = document.createElement("div");
