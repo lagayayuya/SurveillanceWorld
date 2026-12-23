@@ -154,7 +154,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   Paris, a département of one city, lists its 20 arrondissements).
 - « historique »: the area's changes, newest first, a pseudonym only when its author signs
   (« anonyme » otherwise), the day (an OpenStreetMap import by month); the legend becomes
-  « derniers changements » and the map marks the cameras changed. GET /api/area/history.
+  « derniers changements » and the map marks the cameras changed (a filled dot for one
+  added, whatever was answered about it since: `model.ts marks`). GET /api/area/history.
 - The legend while a panel is open: the map's « rues filmées » classes, the area's class in
   words; a département's adds « un clic sur une commune ouvre son panneau ».
 - The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›

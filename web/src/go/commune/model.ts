@@ -332,16 +332,20 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
   return [who, dot, cam(e.camera)];
 }
 
-/** The cameras an entry marks on the map: added (a filled dot) or changed (a ring). */
+/** The cameras the entries mark on the map: added (a filled dot) or changed (a ring). One that was
+ * added is, whatever was said of it since: its shape answered in the same send comes first in the
+ * list, and every add was drawn as a change. */
 export function marks(
   entries: HistoryEntry[],
 ): { camera: string; at: [number, number]; added: boolean }[] {
   const out = new Map<string, { camera: string; at: [number, number]; added: boolean }>();
   for (const e of entries) {
-    const refs = e.cameras ?? (e.camera ? [e.camera] : []);
-    for (const r of refs) {
-      if (!r.position || out.has(r.camera)) continue;
-      out.set(r.camera, { camera: r.camera, at: r.position, added: e.what === "added" });
+    const added = e.what === "added";
+    for (const r of e.cameras ?? (e.camera ? [e.camera] : [])) {
+      if (!r.position) continue;
+      const had = out.get(r.camera);
+      if (had) had.added ||= added;
+      else out.set(r.camera, { camera: r.camera, at: r.position, added });
     }
   }
   return [...out.values()];

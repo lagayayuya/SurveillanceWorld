@@ -284,6 +284,22 @@ test("the last changes' marks: one per camera, added or changed, never without a
   );
 });
 
+test("the last changes' marks: a camera added is one, its answers of the same send listed first", () => {
+  const c1 = { camera: "c1", name: "A", position: [2.3, 48.8] as [number, number] };
+  const m = marks([
+    { what: "shape", camera: c1 },
+    { what: "height", count: 2, by: "ivo", cameras: [c1, { camera: "c4", position: [2.5, 48.7] }] },
+    { what: "added", count: 2, by: "ivo", cameras: [c1, { camera: "c4", position: [2.5, 48.7] }] },
+  ]);
+  assert.deepEqual(
+    m.map((x) => [x.camera, x.added]),
+    [
+      ["c1", true],
+      ["c4", true],
+    ],
+  );
+});
+
 test("Paris, Lyon, Marseille open again: their arrondissements are their units and bounds", () => {
   const idx: Record<string, [string, string, [number, number, number, number]]> = {
     "75101": ["Paris 1er Arrondissement", "75", [2.32, 48.85, 2.35, 48.87]],
