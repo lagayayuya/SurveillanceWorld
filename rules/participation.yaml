@@ -54,6 +54,13 @@ review:
   # gate) still gets the street it faces; farther, the nearest name is as likely another
   # street's, and no name says less than a wrong one. [TO ADJUST]
   street_within_m: 60
+  # A camera no build has yet (an add) has no street of its own: it is said in the street
+  # of the build's nearest camera when that one stands within this distance, in the same
+  # commune, else by its commune alone. Of the 72,000 cameras of France whose street is
+  # known, the nearest other camera is in the same street 95 times in 100 under 5 m, 53
+  # between 30 and 40 m, 44 between 40 and 50, 15 past 200: farther than this, the name is
+  # wrong more often than right (build of 2026-10-15). [TO ADJUST]
+  add_street_within_m: 40
   # The privileged entry (lot 2 « Administrer », plan-revue §5): a reviewer or an
   # administrator signs in to /revue with a password (POST /api/review/session), and the
   # session is marked privileged for this long, in the API's memory (a restart: sign in

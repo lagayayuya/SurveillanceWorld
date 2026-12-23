@@ -73,6 +73,7 @@ from lacarte.api import (
     lifecycle,
     live,
     osm,
+    places,
     publish,
     registre,
     retention,
@@ -3238,8 +3239,8 @@ def served_labels(conn, camera_ids: list[str]) -> dict[str, dict]:
 def labels(conn, camera_ids: list[str], served: dict[str, dict] | None = None) -> dict[str, dict]:
     """How /revue names each camera: {add, built, kind, operator, operator_class, street,
     commune}. Built (in the served build): its row. Not built — an add no build has applied,
-    or a camera that left the build — the street and commune of the nearest built camera
-    (as for the commune before, migration 010); an add's kind from its shape answer and its
+    or a camera that left the build — its commune, and a street only by a camera close to it
+    (lacarte.api.places); an add's kind from its shape answer and its
     operator class from its operator answer, both in the served build's words (the shape's
     kind, the answer's class: rules/questions.yaml), the name only when one was listed or
     chosen (add_answers: never a proposed name nobody chose)."""
@@ -3259,24 +3260,20 @@ def labels(conn, camera_ids: list[str], served: dict[str, dict] | None = None) -
     missing = [c for c in camera_ids if c not in served]
     if not missing:
         return out
-    # Where an unbuilt camera stands: its add, else its oldest contribution.
-    for cam, add_uuid, add_author, street, commune in conn.execute(
-        "SELECT DISTINCT ON (c.camera_id) c.camera_id,"
-        " CASE WHEN c.kind = 'add' THEN c.uuid::text END,"
-        " CASE WHEN c.kind = 'add' THEN c.author_id::text END, k.street, k.commune"
-        " FROM contributions c LEFT JOIN LATERAL (SELECT street, commune FROM cameras"
-        "   ORDER BY cameras.geom <-> c.geom LIMIT 1) k ON true"
-        " WHERE c.camera_id = ANY(%s) ORDER BY c.camera_id, c.kind = 'add' DESC, c.day, c.uuid",
+    for cam, place in places.of(conn, missing).items():
+        out[cam].update(place._asdict())
+    for cam, add_uuid, add_author in conn.execute(
+        "SELECT DISTINCT ON (camera_id) camera_id, uuid::text, author_id::text"
+        " FROM contributions WHERE kind = 'add' AND camera_id = ANY(%s)"
+        " ORDER BY camera_id, day, uuid",
         (missing,),
-    ).fetchall():  # fmt: skip
-        out[cam].update(street=street, commune=commune)
-        if add_uuid is not None:
-            kept = add_answers(conn, add_uuid, add_author)
-            if "shape" in kept:
-                out[cam]["kind"] = shapes.get(kept["shape"])
-            if "operator" in kept:
-                answer, out[cam]["operator"] = kept["operator"]
-                out[cam]["operator_class"] = classes.get(answer)
+    ).fetchall():
+        kept = add_answers(conn, add_uuid, add_author)
+        if "shape" in kept:
+            out[cam]["kind"] = shapes.get(kept["shape"])
+        if "operator" in kept:
+            answer, out[cam]["operator"] = kept["operator"]
+            out[cam]["operator_class"] = classes.get(answer)
     return out
 
 

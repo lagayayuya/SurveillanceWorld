@@ -24,7 +24,7 @@ from test_api_app import TODAY
 
 from lacarte import participation, regions
 from lacarte.api import app as api
-from lacarte.api import areas, gametables, live
+from lacarte.api import areas, gametables, leaderboard, live
 from lacarte_jeu import points, rules
 
 KINDS = rules.game()["rarity"]["kinds"]["values"]
@@ -313,6 +313,56 @@ def test_who_films_and_the_gauge_are_of_the_cameras_counted(client, build_id, pg
     assert films(client, insee="99102")["owners"] == nothing
     # A city is its arrondissements together.
     assert films(client, insee="99100")["owners"] == films(client, insee="99101")["owners"]
+
+
+def test_an_added_camera_is_said_where_it_stands_not_where_the_nearest_one_is(
+    client, build_id, pg_dsn
+):
+    """A village's first camera is in that village, in no street the site knows; one added
+    beside a camera of the build is in its street, up to review.add_street_within_m. The
+    team's label, its journal and the old scale's communes say the same."""
+    within = participation.rules()["review"]["add_street_within_m"]
+    with psycopg.connect(pg_dsn) as conn:
+        rows = conn.execute(
+            "SELECT camera_id, ST_X(geom), ST_Y(geom), street FROM cameras").fetchall()  # fmt: skip
+        alone = shapely.STRtree([shapely.Point(x, y) for _, x, y, _ in rows])
+        tabs = gametables.get(conn)
+
+        def beside(d: float):
+            """A point whose nearest camera is `d` metres away, has a street and its commune."""
+            for i, (cam, x, y, street) in enumerate(rows):
+                for dx, dy in ((d, 0), (-d, 0), (0, d), (0, -d)):
+                    at = shapely.Point(x + dx, y + dy)
+                    if (street and alone.nearest(at) == i
+                            and tabs.place(at.x, at.y) == tabs.camera_commune[cam]):  # fmt: skip
+                        return at, street, tabs.name(tabs.camera_commune[cam])
+            raise AssertionError(f"no camera alone at {d} m")
+
+        spots = [beside(3.0), beside(within - 1.0), beside(within + 1.0)]
+        code = next(r for r in tabs.index["index"] if r[0] == "98002")
+    spots.append((shapely.Point((code[1] + code[3]) / 2, (code[2] + code[4]) / 2), None,
+                  "Hameau Vide"))  # fmt: skip
+    added = []
+    for at, _, _ in spots:
+        lon, lat = live.TO_LL.transform(at.x, at.y)
+        uid = str(uuid.uuid4())
+        r = client.post("/api/contributions", headers=headers("ana"), json={
+            "kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+            "lon": lon, "lat": lat, "placement": "free"})  # fmt: skip
+        assert r.status_code == 200, r.text
+        added.append(participation.added_id(uid))
+    near, edge, past, village = spots
+    said = [near[1:], edge[1:], (None, past[2]), village[1:]]
+    with psycopg.connect(pg_dsn) as conn:
+        names = api.labels(conn, added)
+        assert [(names[c]["street"], names[c]["commune"]) for c in added] == said
+        assert leaderboard.communes(conn, set(added)) == len({t for _, t in said})
+    r = client.get("/api/review/suivi/journal", params={"filter": "adds", "days": 7},
+                   headers=headers("rvw"))  # fmt: skip
+    towns = {}
+    for e in r.json()["entries"]:
+        towns[e["commune"]] = towns.get(e["commune"], 0) + e["n"]
+    assert towns == {t: [x for _, x in said].count(t) for _, t in said}
 
 
 def test_one_count_per_area_wherever_it_is_read(client, build_id, pg_dsn):

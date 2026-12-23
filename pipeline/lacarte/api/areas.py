@@ -5,7 +5,7 @@ An area is a commune (`insee`: a unit of the game tables; a city with municipal
 arrondissements — Paris, Lyon, Marseille — folds all of them, an arrondissement's code
 gives just it) or a département (`dep`). Its cameras: the build's, by the game tables'
 unit of each (lacarte.api.gametables), and the published adds, by the commune written at
-publish (payload.game.commune, else where the add stands: lacarte.api.score.communes'
+publish (payload.game.commune, else where the add stands: lacarte.api.places.communes'
 rule). No tables for the served build: every area is unknown (404), the search finds
 nothing; never a 5xx.
 

@@ -15,7 +15,7 @@ from functools import cache
 import yaml
 
 from lacarte import direction, osmtags, participation, regions
-from lacarte.api import auth
+from lacarte.api import auth, places
 
 KINDS = ("total", "add", "info", "correction", "verification")
 CATEGORIES = KINDS[1:]
@@ -274,19 +274,8 @@ def scale() -> dict[str, int | bool]:
 
 
 def communes(conn, camera_ids: set[str]) -> int:
-    """How many communes these cameras are in: the served build's, or for an add no build
-    has applied, the nearest camera's (as /revue's lines say it)."""
-    if not camera_ids:
-        return 0
-    rows = conn.execute(
-        "SELECT coalesce(k.commune, (SELECT n.commune FROM cameras n"
-        "                            ORDER BY n.geom <-> c.geom LIMIT 1))"
-        " FROM (SELECT DISTINCT ON (camera_id) camera_id, geom FROM contributions"
-        "       WHERE camera_id = ANY(%s) ORDER BY camera_id, kind <> 'add') c"
-        " LEFT JOIN cameras k USING (camera_id)",
-        (sorted(camera_ids),),
-    ).fetchall()
-    return len({r[0] for r in rows if r[0]})
+    """How many communes these cameras are in (lacarte.api.places)."""
+    return len({p.commune for p in places.of(conn, camera_ids).values() if p.commune})
 
 
 def score(conn, who, period: str) -> dict:
