@@ -8,8 +8,10 @@
 //     undone from the journal; a change undone, then restored, from the journal;
 //   - every gesture of the journal asks first and says what it will do: « rétablir » a deletion
 //     request leaves the camera in place until « confirmer »; a refused name put back waits in
-//     « à regarder », in no public answer; one gesture of a line undone without the others; what
-//     only an administrator may put back has no button for a reviewer;
+//     « à regarder », in no public answer; one gesture of a line undone without the others; a
+//     name two people wrote is withdrawn once; what comes while a question is open is left
+//     alone, and said; what only an administrator may put back has no button for a reviewer;
+//   - at 320 px the password dialog and a detail's figures inside their frame;
 //   - a setting asks the password again (the dialog, Escape cancels, the password confirms);
 //   - the keyboard: Tab reaches the tabs in order, Enter opens one.
 // Elements are found by their data-go hooks only. Captures in build/shots/suivi (never
@@ -706,6 +708,25 @@ try {
       days.length > 2 && days.every((d) => d.text === "aujourd’hui" && d.out <= 0),
       JSON.stringify(days),
     );
+    await page.setViewportSize({ width: 320, height: 568 });
+    const cut = await page.$$eval(`${hook("suivi.watch.detail")} dl dd`, (l) =>
+      l.flatMap((dd) => {
+        const range = document.createRange();
+        const text = dd.firstChild;
+        return [...(text?.textContent ?? "").matchAll(/[\p{L}’]{2,}/gu)]
+          .filter((m) => {
+            range.setStart(text, m.index);
+            range.setEnd(text, m.index + m[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((m) => m[0]);
+      }),
+    );
+    const since = await page.$$eval(`${hook("suivi.watch.detail")} dl dd`, (l) =>
+      l.some((dd) => dd.textContent === "aujourd’hui"),
+    );
+    done("at 320 px: « depuis aujourd’hui » on one line", since && !cut.length, cut.join());
+    await page.setViewportSize({ width: 390, height: 664 });
     const at = () => page.$eval(row, (n) => Math.round(n.getBoundingClientRect().top));
     const far = await at();
     await page.tap(hook("suivi.detail.back"));
@@ -749,6 +770,105 @@ try {
       (await status()) === "undone,published",
       await status(),
     );
+    await context.close();
+  }
+
+  // --- a name two people wrote; what comes while a question is open --------------------------
+  {
+    await seed();
+    const PLAIN = "Zorblax Tututu";
+    const send = (who, body) =>
+      h.api(who, "POST", "/api/contributions", {
+        build_id: h.BUILD,
+        day: today,
+        uuid: crypto.randomUUID(),
+        camera: CAM.op.id,
+        ...body,
+      });
+    await send("bob", { kind: "shape", answer: "dome" });
+    for (const who of ["ana", "bob"]) {
+      h.givePoints(who, 100); // the tier that may rename
+      await send(who, { kind: "name", answer: PLAIN });
+    }
+    const open_ = async () =>
+      JSON.stringify([
+        await h.api("cara", "GET", `/api/camera?camera=${CAM.op.id}`),
+        await h.api(null, "GET", `/api/camera/history?camera=${CAM.op.id}`),
+      ]);
+    done("nom: written by two, on the map", (await open_()).includes(PLAIN));
+    const { context, page } = await open(browsers, "wide", "clair", "rvw", "?vue=journal");
+    const lines = page.locator(hook("suivi.journal.row"), { hasText: PLAIN });
+    await lines.first().waitFor();
+    await lines.first().locator(hook("suivi.journal.act", '[data-act="undo"]')).click();
+    const says = await page.textContent(`${hook("suivi.confirm")} p`);
+    done("journal: a name written twice says so", /retiré \(écrit 2 fois\)/.test(says), says);
+    await page.screenshot({ path: join(OUT, "name-twice.png") });
+    await confirm(page);
+    await until(page, ([s]) => /défait/.test(document.querySelector(s)?.textContent ?? ""), [
+      hook("suivi.say"),
+    ]);
+    done("nom: undone once, read nowhere", !(await open_()).includes(PLAIN), await said(page));
+    const again = await until(
+      page,
+      ([row, act]) =>
+        [...document.querySelectorAll(row)].some(
+          (r) => r.textContent?.includes("Zorblax") && r.querySelector(act),
+        ),
+      [hook("suivi.journal.row"), hook("suivi.journal.act", '[data-act="restore"]')],
+    );
+    done("journal: undone, its line offers « rétablir »", again);
+
+    for (const [kind, answer] of [
+      ["shape", "bullet"],
+      ["height", "first"],
+      ["operator", "public"],
+    ])
+      await send("cara", { kind, answer });
+    await page.reload();
+    const group = page.locator(hook("suivi.journal.row"), { hasText: "cara" });
+    await group.first().waitFor();
+    await group.first().locator(hook("suivi.journal.act")).click();
+    const asks = await page.textContent(`${hook("suivi.confirm")} p`);
+    const late = crypto.randomUUID();
+    await send("cara", { uuid: late, kind: "tilt", answer: "slight" });
+    await confirm(page);
+    await until(page, ([s]) => /défaits/.test(document.querySelector(s)?.textContent ?? ""), [
+      hook("suivi.say"),
+    ]);
+    const told = await said(page);
+    const camera = await h.api(null, "GET", `/api/camera/history?camera=${CAM.op.id}`);
+    done(
+      "journal: what came while the question was open is left alone, and said",
+      /^3 modifications/.test(asks) &&
+        told === "3 changements défaits ; 1 nouveau changement est arrivé, il n’a pas été touché" &&
+        camera.history.some((e) => e.line === "tilt" && e.status === "published"),
+      `${asks} | ${told}`,
+    );
+    await page.screenshot({ path: join(OUT, "arrived.png") });
+    await context.close();
+    await seed();
+  }
+
+  // --- the password dialog at 320 px ----------------------------------------------------------
+  {
+    const { context, page } = await open(browsers, "phone", "sombre", "rev", "?vue=reglages");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.route("**/api/review/suivi/settings", (r) =>
+      r.request().method() === "POST"
+        ? r.fulfill({ status: 403, json: { error: "reauth" } })
+        : r.continue(),
+    );
+    const names = hook("suivi.setting", '[data-key="names_hold"]');
+    await page.tap(`${names} ${hook("suivi.setting.no")}`);
+    await confirm(page);
+    await until(page, (s) => document.querySelector(s)?.open === true, hook("suivi.reauth"));
+    const room = await page.$eval(hook("suivi.reauth"), (d) => {
+      const box = d.getBoundingClientRect();
+      const inside = [...d.querySelectorAll("h2, p, input, button")].filter((e) => !e.hidden);
+      return inside.map((e) => Math.round(box.right - e.getBoundingClientRect().right));
+    });
+    done("at 320 px: the password dialog keeps its margins", Math.min(...room) >= 20, room.join());
+    await page.screenshot({ path: join(OUT, "password-320.png") });
     await context.close();
   }
 
@@ -874,6 +994,36 @@ try {
     const roleSays = await page.textContent(`${hook("suivi.confirm")} p`);
     done("comptes: a role says what it opens", /journal/.test(roleSays ?? ""), roleSays);
     await page.click(hook("suivi.confirm.no"));
+
+    // Blocked: still listed, at the end, with its state; then unblocked.
+    {
+      const names = () =>
+        page.$$eval(rows, (all) => all.map((r) => [r.dataset.account, r.textContent]));
+      await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
+      await page.click(hook("suivi.account.block"));
+      await confirm(page);
+      const last = await until(
+        page,
+        ([s, id]) => {
+          const r = [...document.querySelectorAll(s)].at(-1);
+          return r?.dataset.account === id && /bloqué/.test(r.textContent ?? "");
+        },
+        [rows, anaId],
+      );
+      done("comptes: blocked, listed at the end with its state", last, String(await names()));
+      if (!(await page.$(hook("suivi.account.block"))))
+        await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
+      await page.click(hook("suivi.account.block"));
+      const free = await until(
+        page,
+        ([s, id]) =>
+          !/bloqué/.test(
+            document.querySelector(`${s}[data-account="${id}"]`)?.textContent ?? "bloqué",
+          ),
+        [rows, anaId],
+      );
+      done("comptes: unblocked", free);
+    }
 
     // « annuler tous ses changements » waits for « confirmer »
     const sheet = () => h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
