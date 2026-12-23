@@ -1041,8 +1041,7 @@ try {
     ]);
     done(
       "comptes: confirmed, undone and said",
-      (await sheet()).published === 0 &&
-        (await said(page)) === `changements d’ana annulés (${was})`,
+      (await sheet()).published === 0 && (await said(page)) === `${was} changements d’ana annulés`,
       await said(page),
     );
     // what an administrator undid whole is hers to put back
