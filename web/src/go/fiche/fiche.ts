@@ -822,14 +822,22 @@ class FicheView extends View<Props, State> {
     return done;
   }
 
+  /** The readings asked, and the last one answered: an older one that comes after it says what the
+   * camera was, not what it is. */
+  private asked = 0;
+  private read = 0;
+
   async reload(): Promise<void> {
     const { ctx, id } = this.props;
     const read = [...this.left];
+    const turn = ++this.asked;
     try {
       const answer = await ctx.call<CameraAnswer>(
         "GET",
         `/api/camera?camera=${encodeURIComponent(id)}`,
       );
+      if (turn < this.read) return;
+      this.read = turn;
       // What had left when it was asked is in the answer.
       for (const uuid of read) {
         this.left.delete(uuid);
@@ -837,7 +845,9 @@ class FicheView extends View<Props, State> {
       }
       this.setState({ answer, gone: null, failed: false, ...this.placed(answer) });
     } catch (e) {
+      if (turn < this.read) return;
       const status = e instanceof ApiError ? e.status : 0;
+      if (status) this.read = turn;
       // An add taken back: the map no longer has it, whatever was read of it before.
       if (status === 404 && this.state.answer?.added) this.lost();
       else if (status === 410) this.setState({ gone: "removed" });

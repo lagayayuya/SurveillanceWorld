@@ -688,7 +688,7 @@ try {
   }
   // --- the add that waits on the device, then leaves; its refusal; the draft kept -----------------
   {
-    const { context, page, errors } = await visit(`${APP}?load=1d`);
+    const { context, page, errors, posts } = await visit(`${APP}?load=1d`);
     let down = true;
     let refuse = "";
     await page.route("**/api/contributions", (r) =>
@@ -758,38 +758,49 @@ try {
         !(await page.locator(hook("fiche.waiting")).isVisible()),
       String(await text(page, hook("fiche.sent-total"))),
     );
-    // Another, the page loaded again as the network comes back: the API is asked before the send has
-    // left, and does not know the camera yet.
-    await page.keyboard.press("Escape");
-    await settle(page, 800);
-    down = true;
-    await add();
-    const late = await keepName();
-    down = false;
-    let early = 0;
-    await page.route("**/api/camera?**", (r) =>
-      early++
-        ? r.fallback()
-        : r.fulfill({
-            status: 404,
-            contentType: "application/json",
-            body: JSON.stringify({ error: "unknown_camera" }),
-          }),
-    );
-    await page.reload();
-    await page
-      .waitForFunction(() => /en attente de confirmation/.test(document.body.innerText), null, {
-        timeout: 20000,
-      })
-      .catch(() => {});
-    await settle(page, 1500);
-    check(
-      "the page loaded again as it leaves: its sheet, never « introuvable »",
-      (await page.locator(hook("missing")).count()) === 0 &&
-        (await text(page, hook("fiche.name"))) === late,
-      `${late} / ${await text(page, hook("shell.panel"))}`.slice(0, 200),
-    );
-    check("…though the API, asked first, did not know it", early > 1, String(early));
+    // Two others, the page loaded again as the network comes back: the API, asked before the send
+    // has left, does not know the camera, and says so late, or is slow to say it knows it since.
+    const sent = () => posts.filter((p) => p.path === "/api/contributions").length;
+    for (const slow of ["the first", "the next"]) {
+      await page.keyboard.press("Escape");
+      await settle(page, 800);
+      down = true;
+      await add();
+      await keepName();
+      const before = sent();
+      let asked = 0;
+      await page.route("**/api/camera?**", async (r) => {
+        const first = asked++ === 0;
+        if (first && slow === "the first")
+          for (let i = 0; i < 100 && (sent() < before + 2 || asked < 2); i++)
+            await page.waitForTimeout(100);
+        if (first === (slow === "the first")) await page.waitForTimeout(first ? 700 : 5000);
+        if (!first) return r.fallback();
+        await r.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "unknown_camera" }),
+        });
+      });
+      down = false;
+      await page.reload();
+      await page
+        .waitForSelector(`${hook("fiche.line")}, ${hook("missing")}`, { timeout: 25000 })
+        .catch(() => {});
+      await settle(page, 6000);
+      check(
+        `loaded again as it leaves, ${slow} answer slow: its sheet, never « introuvable »`,
+        sent() === before + 2 &&
+          asked > 1 &&
+          (await page.locator(hook("missing")).count()) === 0 &&
+          (await page.locator(hook("fiche.line")).count()) === 6,
+        `${sent() - before} sent, ${asked} asked / ${await text(page, hook("shell.panel"))}`.slice(
+          0,
+          200,
+        ),
+      );
+      await page.unroute("**/api/camera?**");
+    }
     // Another, refused once the network is back.
     await page.keyboard.press("Escape");
     await settle(page, 800);
