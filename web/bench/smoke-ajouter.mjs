@@ -16,7 +16,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, firefox, webkit } from "playwright";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
-import { launchOptions, pageErrors } from "./ui.mjs";
+import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -416,6 +416,8 @@ try {
         (await page.locator(hook("ajouter.send")).count()) === 1,
       String(await text(page, hook("ajouter.foot-count"))),
     );
+    const big = await outWithTextDoubled(page, ".go-ajouter-foot");
+    check("the text alone doubled: the add's foot stays on screen", !big.length, big.join());
     if (device === "phone") {
       const y = await page.evaluate((sel) => {
         const r = document.querySelector(sel).getBoundingClientRect();

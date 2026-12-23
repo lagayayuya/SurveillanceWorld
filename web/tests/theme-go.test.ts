@@ -174,25 +174,135 @@ test("every shared rule sits under :where(.go), or .go on the phone; keyframes a
   assert.deepEqual(out, []);
 });
 
+/** A selector list's selectors, « :is(a, b) » written out. */
+const selectorsOf = (list: string): string[] => {
+  const is = /:is\(([^()]*)\)/.exec(list);
+  if (is)
+    return is[1]
+      .split(",")
+      .flatMap((one) => selectorsOf(list.replace(is[0], () => one.trim())));
+  return list.split(",").map((one) => one.trim().replace(/\s+/g, " "));
+};
+const compounds = (selector: string) =>
+  selector.split(/\s*[>+~]\s*|\s+/).map((c) => new Set(c.match(/::?[\w-]+(\([^)]*\))?|[.#]?[\w-]+|\[[^\]]*\]|\*/g)));
+/** Whether `still` matches all that `moving` matches: « .a * » and « .a .b » over « .a.x > .b ». */
+const covers = (still: string, moving: string): boolean => {
+  const [a, b] = [compounds(still), compounds(moving)];
+  const within = (s: Set<string>, m: Set<string>) => [...s].every((x) => x === "*" || m.has(x));
+  const last = a.pop() as Set<string>;
+  const end = b.pop() as Set<string>;
+  // « * » reaches no pseudo-element.
+  if ([...end].some((x) => x.startsWith("::") && !last.has(x))) return false;
+  if (!within(last, end)) return false;
+  let i = 0;
+  for (const compound of b) if (i < a.length && within(a[i], compound)) i++;
+  return i === a.length;
+};
+
+// A « prefers-reduced-motion » rule stops what moves only when it wins: by the very selector of
+// the rule that moves it, or « !important » over it. « .go-sent * » lost to « .go-sent .lg7 ».
 test("every animation and transition stops when less motion is asked", () => {
-  const all = STYLES.flatMap((f) => rules(read(f)));
+  const own = readdirSync(new URL("../src/go/", import.meta.url), { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".css"))
+    .map((f) => [`go/${f}`, readFileSync(new URL(`../src/go/${f}`, import.meta.url), "utf8")]);
+  const sheets = [...STYLES.map((f) => [`theme/go/${f}`, read(f)]), ...own];
   const still = (r: Rule) => r.at.some((a) => /prefers-reduced-motion:\s*reduce/.test(a));
-  const stopped = new Map<string, Set<string>>();
-  for (const r of all.filter(still))
-    for (const [prop, value] of declarations(r.body))
-      if (/^(animation|transition)$/.test(prop) && /^none\b/.test(value))
-        stopped.set(r.selector, (stopped.get(r.selector) ?? new Set()).add(prop));
   const moving: string[] = [];
-  for (const r of all) {
-    if (still(r) || r.selector.startsWith("@") || r.at.some((a) => a.startsWith("@keyframes")))
-      continue;
-    for (const [prop, value] of declarations(r.body)) {
-      const kind = prop.startsWith("animation") ? "animation" : prop.startsWith("transition") ? "transition" : null;
-      if (!kind || /^none\b/.test(value)) continue;
-      if (!stopped.get(r.selector)?.has(kind)) moving.push(`${r.selector} { ${prop} }`);
+  let found = 0;
+  for (const [file, css] of sheets) {
+    const all = rules(css).filter((r) => !r.selector.startsWith("@"));
+    const stops = all
+      .filter(still)
+      .flatMap((r) =>
+        declarations(r.body)
+          .filter(([, value]) => /^none\b/.test(value))
+          .flatMap(([prop, value]) =>
+            selectorsOf(r.selector).map((s) => ({ s, prop, hard: value.includes("!important") })),
+          ),
+      );
+    for (const r of all) {
+      if (still(r) || r.at.some((a) => a.startsWith("@keyframes"))) continue;
+      for (const [prop, value] of declarations(r.body)) {
+        const kind = /^(animation|transition)(-name|-duration)?$/.exec(prop)?.[1];
+        if (!kind || /^none\b/.test(value)) continue;
+        for (const s of selectorsOf(r.selector)) {
+          found++;
+          const stopped = stops.some(
+            (x) => x.prop === kind && (x.s === s || (x.hard && covers(x.s, s))),
+          );
+          if (!stopped) moving.push(`${file}: ${s} { ${prop} }`);
+        }
+      }
     }
   }
+  assert.ok(found > 20, `${found} moving rules read`);
   assert.deepEqual(moving, []);
+});
+
+// The boards draw a field's edge, and a window's, #3a3342 in light as in dark; « --frame », pale
+// in light, is for what one does not act in (the (i) bubble, sheets, chips).
+test("a field and its window have the one edge the boards draw", () => {
+  assert.equal(light.get("--field-edge"), "#3a3342");
+  assert.equal(dark.get("--field-edge"), "#3a3342");
+  const drawn = [
+    ["compte/reglages.css", ":where(.go) .go-compte .rgl .nmf"],
+    ["modifier/ligne.css", ":where(.go) .go-modifier .ex9"],
+    ["modifier/ligne.css", ":where(.go) .go-modifier .nm9 button, :where(.go) .go-modifier .pp9"],
+    ["recherche/recherche.css", ":where(.go) .go-search"],
+    ["recherche/recherche.css", ":where(.go) .go-search kbd"],
+    ["ajouter/noms.css", ":where(.go) .go-noms .mdlg"],
+    ["suivi/suivi.css", "dialog.sv-dlg"],
+  ];
+  for (const [file, selector] of drawn) {
+    const css = readFileSync(new URL(`../src/go/${file}`, import.meta.url), "utf8");
+    const borders = rules(css)
+      .filter((r) => r.selector.replace(/\s+/g, " ") === selector && r.at.length === 0)
+      .flatMap((r) => declarations(r.body))
+      .filter(([prop]) => prop === "border");
+    assert.deepEqual(borders, [["border", "1px solid var(--field-edge)"]], `${file} ${selector}`);
+  }
+});
+
+// A tab's count (« historique · 1 ») is the label's colour, paled: 4.5:1 still (RGAA 3.2), open
+// or not. The boards pale it to 0.7, which gives 3.3 to 4.2.
+test("a tab's count reads at 4.5:1, in the open tab and in the others, light and dark", () => {
+  const sheets = [
+    ["theme/go/kit.css", read("kit.css"), ":where(.go) .gtab button span"],
+    [
+      "go/fiche/fiche.css",
+      readFileSync(new URL("../src/go/fiche/fiche.css", import.meta.url), "utf8"),
+      ":where(.go) .go-fiche .gtab button span",
+    ],
+  ];
+  const paled = (ink: string, ground: string, a: number) =>
+    `#${[1, 3, 5]
+      .map((i) => {
+        const [f, g] = [ink, ground].map((c) => Number.parseInt(c.slice(i, i + 2), 16));
+        return Math.round(f * a + g * (1 - a))
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")}`;
+  const failures: string[] = [];
+  for (const [file, css, selector] of sheets) {
+    const rule = rules(css).filter((r) => r.selector === selector && r.at.length === 0);
+    assert.equal(rule.length, 1, `${file} ${selector}`);
+    const alpha = Number(new Map(declarations(rule[0].body)).get("opacity") ?? 1);
+    for (const [mode, tokens] of [
+      ["light", light],
+      ["dark", dark],
+    ] as const)
+      for (const [state, ink, ground] of [
+        ["other", "--action", "--bg"],
+        ["open", "--on-action", "--action"],
+      ]) {
+        const [a, b] = [tokens.get(ink) as string, tokens.get(ground) as string];
+        const ratio = contrast(paled(a, b, alpha), b);
+        if (ratio < TEXT) failures.push(`${file} ${mode} ${state} tab: ${ratio.toFixed(2)}`);
+      }
+  }
+  assert.deepEqual(failures, []);
 });
 
 test("the faces: the files the site serves, VT323 enlarged but for SVG text", () => {

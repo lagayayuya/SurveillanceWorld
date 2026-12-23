@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
-import { launchOptions, pageErrors } from "./ui.mjs";
+import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -293,6 +293,16 @@ async function footLines() {
     off.length === 0,
     JSON.stringify(off),
   );
+  for (const width of device === "phone" ? [320, 390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(250);
+    const big = await outWithTextDoubled(page, ".go-filtres-foot");
+    check(
+      `${width} px, the text alone doubled: the filters' foot on screen`,
+      !big.length,
+      big.join(),
+    );
+  }
   await context.close();
 }
 
@@ -684,6 +694,37 @@ try {
           (href ?? "").endsWith(`#17/${lat.toFixed(5)}/${lon.toFixed(5)}`),
         JSON.stringify({ street, href }),
       );
+      await context.close();
+    }
+    // The search closed over a camera's sheet, at the keyboard: the focus back on « chercher »,
+    // not on the panel that comes back under it (a phone's is in its « ⋯ » menu).
+    if (mode === "clair" && device === "wide") {
+      const { context, page } = await visit(`?insee=${INSEE}&mode=${mode}`, mode);
+      // This bench serves no camera: the sheet it opens says « introuvable », the panel all the same.
+      const onSheet = () =>
+        page.waitForFunction(() => window.__go.current() === "camera", null, { timeout: 20000 });
+      await page.locator(hook("commune.camera")).first().click();
+      await onSheet();
+      await page.waitForTimeout(500);
+      const button = page.locator(hook("shell.search"));
+      const focused = () =>
+        page.evaluate(() => document.activeElement?.dataset.go ?? document.activeElement?.tagName);
+      for (const how of ["Escape", "« échap »"]) {
+        await button.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForSelector(hook("search.input"));
+        await page.waitForTimeout(300);
+        if (how === "Escape") await page.keyboard.press("Escape");
+        else await page.locator(hook("search.close")).press("Enter");
+        await onSheet();
+        await page.waitForTimeout(500);
+        const at = await focused();
+        check(
+          `the search closed by ${how} over a camera's sheet: the focus back on « chercher »`,
+          at === "shell.search",
+          at,
+        );
+      }
       await context.close();
     }
     // « les n autres → » pressed as soon as she is back, the list still being read again: its rows

@@ -60,6 +60,10 @@ export type GoOptions = {
 
 export class Router {
   private current: { match: RouteMatch; view: Mounted | null } | null = null;
+  /** While a screen is unmounted: was it closed (close(): ✕, Escape, « carte »), not left by a
+   * link followed in it? The keyboard then goes back to what opened it (main.ts). */
+  closing = false;
+  private dismissed = false;
   private seq = 0;
   private listeners: ((m: RouteMatch | null) => void)[] = [];
 
@@ -132,6 +136,7 @@ export class Router {
   /** Back to the bare map, or to `parent` (a screen's parameters), as ✕ does: a step back
    * when the screen was opened in this page, else its step replaced by the parent's. */
   close(parent: Record<string, string | null> = {}): Promise<void> {
+    this.dismissed = true;
     if (!this.env.aside() && depthOf(this.env.state()) > 0) {
       this.env.back();
       return Promise.resolve();
@@ -161,6 +166,8 @@ export class Router {
   async apply(): Promise<void> {
     const next = this.resolver.resolve(this.search());
     const cur = this.current;
+    const dismissed = this.dismissed;
+    this.dismissed = false;
     // The same screen, even one still mounting (a row tapped twice): it is not mounted again,
     // and its mount is not taken for an overtaken one.
     if (cur && next && cur.match.name === next.name && cur.match.key === next.key) {
@@ -172,11 +179,13 @@ export class Router {
     const seq = ++this.seq;
     const entry = next ? { match: next, view: null as Mounted | null } : null;
     this.current = entry;
+    this.closing = dismissed;
     try {
       cur?.view?.unmount();
     } catch (e) {
       console.error("unmount", cur?.match.name, e);
     }
+    this.closing = false;
     for (const l of this.listeners) l(next);
     if (!next) return;
     let view: Mounted | null = null;

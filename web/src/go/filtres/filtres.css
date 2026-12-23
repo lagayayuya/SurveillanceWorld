@@ -273,6 +273,8 @@
 :where(.go) .go-filtres-foot {
   container: go-filtres-foot / inline-size;
   display: flex;
+  /* As the other footers: a second line when the words no longer fit on one. */
+  flex-wrap: wrap;
   gap: 10px;
   padding: 12px 24px;
   background: var(--bg);
@@ -289,7 +291,7 @@
   font: 400 var(--size-label) / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  white-space: nowrap;
+  text-align: center;
   cursor: pointer;
   text-decoration: none;
 }

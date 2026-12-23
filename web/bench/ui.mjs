@@ -56,3 +56,32 @@ export function pageErrors(page, say) {
     if (m.type() === "error" && /^(un)?mount /.test(m.text())) say(m.text());
   });
 }
+
+/** The text alone at twice its size, as a browser's text-only zoom does (Firefox), then as it
+ * was: what of `foot`'s words and buttons left the window or its own box meanwhile. */
+export function outWithTextDoubled(page, foot) {
+  return page.evaluate(async (selector) => {
+    const all = [...document.querySelectorAll("body *")].filter((e) => e.style);
+    const before = all.map((e) => e.style.cssText);
+    const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+    for (const [i, e] of all.entries())
+      e.style.setProperty("font-size", `${sizes[i] * 2}px`, "important");
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const out = [];
+    for (const f of document.querySelectorAll(selector)) {
+      const box = (f.closest("[data-go='shell.panel']") ?? f).getBoundingClientRect();
+      for (const e of f.querySelectorAll("a, button, b")) {
+        const r = e.getBoundingClientRect();
+        if (!r.width) continue;
+        const right = Math.min(window.innerWidth, box.right);
+        const left = Math.max(0, box.left);
+        if (r.right > right + 0.5 || r.left < left - 0.5 || r.bottom > window.innerHeight + 0.5)
+          out.push(
+            `${e.textContent.trim().slice(0, 24)} ${Math.round(r.left)}-${Math.round(r.right)}`,
+          );
+      }
+    }
+    for (const [i, e] of all.entries()) e.style.cssText = before[i];
+    return out;
+  }, foot);
+}

@@ -13,7 +13,7 @@
   flex-direction: column;
   max-height: calc(100% - 80px);
   background: var(--bg);
-  border: 1px solid var(--frame);
+  border: 1px solid var(--field-edge);
   color: var(--text);
 }
 :where(.go) .go-search > * {
@@ -66,7 +66,7 @@
 }
 :where(.go) .go-search kbd {
   padding: 3px 6px;
-  border: 1px solid var(--frame);
+  border: 1px solid var(--field-edge);
   font: 400 12px var(--font-text);
   color: var(--text-2);
 }

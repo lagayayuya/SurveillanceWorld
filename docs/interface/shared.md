@@ -37,6 +37,14 @@ page is its zone's file (README).
   `data-page-zoomed` and every gesture is allowed again so that two fingers or a double tap
   zoom it back. Checked by `web/bench/smoke-formats.mjs` on every touch format; only a real
   iPhone shows WebKit's focus zoom.
+- **One sentence per case** (`fr.json`, `messages.ts`): a number goes through the plural, given
+  as a number or as it is written (« 1 234 »); a gender or an elision has its own key. No
+  sentence is glued from pieces.
+- **Reduced motion**: nothing moves and nothing waits — what a send animates is there whole at
+  once. The rule that stops an animation wins over the one that starts it (`theme-go.test.ts`).
+- **The text alone grown** (a browser's text-only zoom): the footers of the sheet, of « ajouter »,
+  of « modifier » and of the filters put their buttons on a second line, on screen still; at the
+  normal size nothing moves. At 200 % by `smoke-fiche.mjs`, `-ajouter`, `-modifier`, `-territoires`.
 - **A phone's keyboard** (`keyboard.ts`, `bottomsheet.ts`): `data-keyboard="open"` on the
   root while a field is focused over a keyboard; the sheet stands on the keyboard, the
   focused field and its form's submit button are scrolled into the visible part of their
@@ -62,7 +70,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `--tile`, `--field`, `--line`, `--text`, `--text-2`, `--text-3` (never a text to read),
   `--action` (what clicks), `--on-action`, `--cam` (what counts); then one token per other
   dark | light pair the boards use (rules, tints, veils, the drawn map's green ramp
-  `--map-ramp-1…5`). No colour is written elsewhere. Families `--font-text` (JetBrains Mono),
+  `--map-ramp-1…5`); and `--field-edge`, the edge of a field and of the window one types in, the
+  boards' dark literal in both modes. No colour is written elsewhere. Families `--font-text` (JetBrains Mono),
   `--font-display` (VT323), `--font-svg`; seven sizes, nothing between: `--size-title` 56,
   `--size-name` 40, `--size-section` 26, `--size-control` 20, `--size-label` 15 (VT323),
   `--size-text` 13, `--size-small` 12 px (JetBrains Mono); measures `--bar-h` (40 px, 48 on a
@@ -81,8 +90,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `.brand`, `.seg button`, `details.i`…) each screen carries, scoped to its view.
 - `web/tests/theme-go.test.ts`: the entry's imports, every variable read defined (colours in
   light and dark), text 4.5:1 on the four grounds in both modes, no colour literal in
-  `base.css` and `kit.css`, the `:where(.go)` prefix, every animation stopped under reduced
-  motion, the faces.
+  `base.css` and `kit.css`, the `:where(.go)` prefix, the faces; in every Go sheet, every animation
+  stopped under reduced motion, one edge for every field, a tab's count at 4.5:1.
 
 ### 1.4 Surveillance Go: the shell, the router, the registry
 
@@ -155,4 +164,5 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 | Surveillance Go, the legend's box and the credit let the map through (`--veil`) | on the ground, opaque (`--bg`) | the hatching and the place names read through the classes' squares and words |
 | Surveillance Go, the breadcrumb of a panel whole (G-Commune-tel, G-Fiche-tel) | on a phone, too long for its line, it is cut from the middle, the longest step first, at a letter (`crumbfit.ts`), « carte » and the last step whole as long as they fit; each link 44 px to touch without taking the room | one line before the ✕; the panel's title says the place whole |
 | No board between a phone and 1440 px | beside a panel, from 601 to 760 px wide, the folded legend stands over « + ajouter » and « me localiser », not beside them | the strip of map left is 217 px: one covered the other |
+| Surveillance Go, a tab's count at 0.7 opacity (« historique · 1 ») | 0.9 | at 0.7 it read at 3.3 to 4.2:1, under the 4.5:1 its size needs (WCAG 1.4.3) |
 | Surveillance Go, the panel 500 px wide (boards drawn at 1440 px) | `--panel-w`: 46 % of the window between 384 and 500 px; under 440 px the filters' seven shapes take two rows | at 768 px it left 268 px of map, the legend over « + ajouter » |

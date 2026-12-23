@@ -145,7 +145,7 @@
   margin: 10px 12px 0 0;
   min-height: 44px;
   padding: 0 10px;
-  border: 1px solid var(--frame);
+  border: 1px solid var(--field-edge);
 }
 :where(.go) .go-modifier .ex9 span {
   flex: 0 0 auto;
@@ -182,7 +182,7 @@
 :where(.go) .go-modifier .pp9 {
   min-height: 40px;
   padding: 4px 10px;
-  border: 1px solid var(--frame);
+  border: 1px solid var(--field-edge);
   background: transparent;
   font: 400 13px var(--font-text);
   color: var(--text);
@@ -212,6 +212,9 @@
 /* --- the panel's foot: « n modifications +points · abandonner · envoyer » (.gfe) -------- */
 :where(.go) .go-modifier-foot.gfe {
   display: flex;
+  /* A second line when the words no longer fit on one (the text alone grown, a browser's
+     text-only zoom): nothing moves while they do. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 12px 24px 14px;
@@ -224,6 +227,8 @@
   text-transform: uppercase;
 }
 :where(.go) .go-modifier-foot .n b {
+  /* Its own box: the points go under the count when the text alone is grown (320 px). */
+  display: inline-block;
   font-weight: 400;
   color: var(--cam);
   margin-left: 6px;
@@ -246,6 +251,37 @@
   opacity: 0.5;
   cursor: default;
 }
+/* A narrow panel (a tablet held upright, a page zoomed to 200 %: 384 px, --panel-w): the foot on
+   two rows as the phone's boards draw it, its count whole over the two buttons — on one row
+   « envoyer » left the panel; and the tilts two by two, « fortement » touched its borders. The
+   foot and the sheet's body are each a container. A phone held sideways keeps its one row. */
+:where(.go) .go-panel > .go-foot:has(.go-modifier-foot) {
+  container: go-modifier-foot / inline-size;
+}
+@media (min-width: 601px) and (min-height: 501px), (min-width: 601px) and (pointer: fine) {
+  @container go-modifier-foot (max-width: 459px) {
+    .go .go-modifier-foot.gfe:not(.go-ajouter-foot) {
+      padding: 12px 16px 16px;
+    }
+    .go .go-modifier-foot:not(.go-ajouter-foot) .n {
+      flex: 1 0 100%;
+    }
+    .go .go-modifier-foot:not(.go-ajouter-foot) .n:empty {
+      display: none;
+    }
+    .go .go-modifier-foot:not(.go-ajouter-foot) .bk {
+      justify-content: center;
+      text-align: center;
+      flex: 1 1 0;
+    }
+  }
+}
+@container (max-width: 359px) {
+  .go .go-modifier .ops.tl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* « + ajouter » is another gesture: not while a camera is modified (G-Modifier). */
 body.go-editing #go.go-shell .madd > #fab-add {
   display: none;
@@ -278,7 +314,6 @@ body.go-editing #go.go-shell .madd > #fab-add {
     padding: 12px 16px 16px;
   }
   .go .go-modifier-foot .n {
-    white-space: nowrap;
     flex: 1 0 100%;
   }
   .go .go-modifier-foot .n:empty {

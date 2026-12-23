@@ -309,6 +309,69 @@ test("history lines as the board writes them", () => {
   assert.ok(who.k === "who" && who.pseudo === null);
 });
 
+test("history lines agree with their number and their camera's name", () => {
+  const text = (e: HistoryEntry) =>
+    historyBits(e)
+      .map((b) => b.text)
+      .join("");
+  const group = [{ camera: "c1" }, { camera: "c2" }];
+  // Several cameras on one day are one entry, without a camera of its own: said with their count.
+  for (const [what, words] of [
+    ["undone", "a annulé un changement de 2 caméras"],
+    ["restored", "a rétabli un changement de 2 caméras"],
+    ["removed", "a supprimé 2 caméras"],
+  ] as const)
+    assert.equal(text({ what, by: "ivo", count: 2, cameras: group }), `ivo · ${words}`);
+  // No camera to name: « d’une », never « de une ».
+  assert.equal(text({ what: "undone", by: "ivo" }), "ivo · a annulé un changement d’une caméra");
+  assert.equal(text({ what: "restored", by: "ivo" }), "ivo · a rétabli un changement d’une caméra");
+  // Before a vowel sound the name takes « d’ », and stays the link it is.
+  const hydra = { camera: "c1", name: "Hydre Curieuse" };
+  const bits = historyBits({ what: "undone", by: "ivo", camera: hydra });
+  assert.deepEqual(
+    bits.map((b) => [b.k, b.text]),
+    [
+      ["who", "ivo"],
+      ["text", " · "],
+      ["text", "a annulé un changement d’"],
+      ["cam", "Hydre Curieuse"],
+    ],
+  );
+  assert.equal(
+    text({ what: "restored", by: "ivo", camera: { camera: "c2", name: "Œil Vigilant" } }),
+    "ivo · a rétabli un changement d’Œil Vigilant",
+  );
+  assert.equal(
+    text({ what: "undone", by: "ivo", camera: { camera: "c3", name: "Hibou Du Quai" } }),
+    "ivo · a annulé un changement de Hibou Du Quai",
+  );
+  // OpenStreetMap's month: one camera, several, and a thousand.
+  assert.equal(text({ month: "2026-10", what: "osm", count: 1 }), "OpenStreetMap · 1 caméra ajoutée");
+  assert.equal(
+    text({ month: "2026-10", what: "osm", count: 1, edited: true }),
+    "OpenStreetMap · 1 caméra modifiée",
+  );
+  assert.equal(
+    text({ month: "2026-10", what: "osm", count: 1234 }),
+    "OpenStreetMap · 1\u00a0234 caméras ajoutées",
+  );
+});
+
+test("a sentence agrees with a number given as it is written", () => {
+  const gauge = (n: string | number) => t("go.commune.gauge", { n });
+  assert.equal(gauge(1), "1 caméra répertoriée");
+  assert.equal(gauge("1"), "1 caméra répertoriée");
+  assert.equal(gauge(int(1234)), "1\u00a0234 caméras répertoriées");
+  // What is no number keeps the plural and is said as it is.
+  assert.equal(gauge("…"), "… caméras répertoriées");
+  assert.equal(t("go.commune.who_aria.public", { n: "1" }), "1 publique");
+  assert.equal(t("go.commune.who_aria.outdoor", { n: "1" }), "1 privée en extérieur");
+  assert.equal(t("go.commune.who_aria.indoor", { n: "2" }), "2 privées en intérieur");
+  assert.equal(t("go.commune.others", { n: "1" }), "l’autre →");
+  assert.equal(t("go.commune.others", { n: "14" }), "les 14 autres →");
+  assert.equal(t("go.classement.more", { n: "1" }), "le suivant →");
+});
+
 test("the last changes' marks: one per camera, added or changed, never without a position", () => {
   const m = marks([
     { what: "added", camera: { camera: "c1", name: "A", position: [2.3, 48.8] } },

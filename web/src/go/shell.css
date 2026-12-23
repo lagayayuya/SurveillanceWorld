@@ -222,6 +222,12 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   background: var(--action);
   color: var(--on-action);
 }
+/* One filled button a view: over a camera's sheet it is the sheet's own (« oui »), « + ajouter »
+   beside it in outline. A phone's sheet hides the map's buttons altogether. */
+#go.go-shell[data-route="camera"] .madd > #fab-add:not([aria-disabled="true"]) {
+  background: var(--field);
+  color: var(--action);
+}
 #go.go-shell .madd > button[hidden] {
   display: none;
 }

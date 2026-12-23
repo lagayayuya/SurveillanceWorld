@@ -111,8 +111,12 @@ body.go {
   flex: 1 1 0%;
   display: flex;
   align-items: center;
+  /* A count that does not fit beside its word goes under it, whole (320 px, a page at 200 %):
+     « · 64 » was cut in two. */
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  align-content: center;
+  gap: 2px 8px;
   min-height: 44px;
   padding: 0 8px;
   background: var(--field);
@@ -130,6 +134,7 @@ body.go {
   background: var(--hover-strong);
 }
 .sv .tabs3 button i {
+  white-space: nowrap;
   font-style: normal;
   color: var(--text-2);
 }
@@ -808,7 +813,7 @@ dialog.sv-dlg {
   box-sizing: border-box;
   width: min(460px, calc(100vw - 32px));
   padding: 22px 24px 20px;
-  border: 1px solid var(--frame);
+  border: 1px solid var(--field-edge);
   background: var(--bg);
   color: var(--text);
   font: 400 13px / 1.5 var(--font-text);

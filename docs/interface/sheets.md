@@ -180,7 +180,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   when the network or the tab comes back. A code the map has not: « introuvable »; overseas: « La
   carte couvre la France métropolitaine… » (`missing.ts`).
 - The keyboard: the tabs by ← → Home End, one Tab stop; a link followed in the panel leaves the
-  focus in the panel it opens (`shell.ts carry`). « carte » in the breadcrumb is the map, not the
+  focus in the panel it opens (`shell.ts carry`); the search closed over a panel (Escape,
+  « échap ») gives it back to « chercher » (`router.closing`). « carte » in the breadcrumb is the map, not the
   screen before.
 - With the index, the register's « Combien en manque-t-il ? » and its doors close the
   caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).
@@ -224,6 +225,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Breadcrumb « rhône › lyon » | « Rhône › Lyon » | place names keep their capitals, as in the address below it and on the other screens |
 | G-Ajoutee's corners close at 68 px | at 62 px, on the map's own frame (`MAP_FRAME`) | the board draws the animation without the map's frame: here two frames a hair apart would show |
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
+| The map beside a sheet (G-Fiche): « me localiser » alone | « + ajouter » stays beside it, in outline | one filled button a view, the sheet's « oui » |
 | « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
 | One box, « en attente de confirmation » | a second one, alike, for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
 | G-Ajoutee-tel: the (i)'s box | under the whole waiting box, as wide | from the (i) it left the phone's screen |

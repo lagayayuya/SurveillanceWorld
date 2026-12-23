@@ -726,6 +726,31 @@ try {
       l.some((dd) => dd.textContent === "aujourd’hui"),
     );
     done("at 320 px: « depuis aujourd’hui » on one line", since && !cut.length, cut.join());
+    // A tab's count in one piece, a long one too: « · 64 » was cut in two, the point over the
+    // figure. At 320 px, and in a window zoomed to 200 % (720 × 450).
+    for (const size of [
+      { width: 320, height: 568 },
+      { width: 720, height: 450 },
+    ]) {
+      await page.setViewportSize(size);
+      const counts = await page.$$eval(`${hook("suivi.tab")} i`, (l) =>
+        l.map((i) => {
+          const was = i.textContent;
+          i.textContent = "· 10 640";
+          const range = document.createRange();
+          range.selectNodeContents(i);
+          const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size;
+          const [r, tab] = [i, i.parentElement].map((e) => e.getBoundingClientRect());
+          i.textContent = was;
+          return { lines, out: Math.round(Math.max(r.right - tab.right, tab.left - r.left)) };
+        }),
+      );
+      done(
+        `at ${size.width} px: each tab's count in one piece, inside its tab`,
+        counts.length > 0 && counts.every((c) => c.lines === 1 && c.out <= 0),
+        JSON.stringify(counts),
+      );
+    }
     await page.setViewportSize({ width: 390, height: 664 });
     const at = () => page.$eval(row, (n) => Math.round(n.getBoundingClientRect().top));
     const far = await at();
@@ -1041,8 +1066,7 @@ try {
     ]);
     done(
       "comptes: confirmed, undone and said",
-      (await sheet()).published === 0 &&
-        (await said(page)) === `changements d’ana annulés (${was})`,
+      (await sheet()).published === 0 && (await said(page)) === `${was} changements d’ana annulés`,
       await said(page),
     );
     // what an administrator undid whole is hers to put back

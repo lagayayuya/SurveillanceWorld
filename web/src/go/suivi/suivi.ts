@@ -756,8 +756,8 @@ class Suivi extends View<SuiviProps, S> {
       ];
     } else if (it.type === "disagreement") {
       const days = Math.max(1, W.daysBetween(String(f.first_day ?? it.day), it.day) + 1);
-      title = t("go.suivi.watch.disagreement", {
-        line: W.lineWord(String(f.line)),
+      // A sentence a line: « nom changé », « forme changée ».
+      title = t(`go.suivi.watch.disagreement.${W.lineKey(String(f.line))}`, {
         n: Number(f.changes ?? 0),
         days,
       });

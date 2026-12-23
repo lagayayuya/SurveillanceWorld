@@ -229,6 +229,11 @@ try {
           return { size: s.w, dx: d.x - b.x, dy: d.y - b.y };
         }),
         crumbs: document.querySelector("[data-go='shell.crumbs']")?.checkVisibility() ?? false,
+        // Each to-do's points against the middle of its row.
+        points: [...panel.querySelectorAll("[data-go='commune.todo-row']")].map((a) => {
+          const [row, p] = [a, a.querySelector(".p")].map((e) => e.getBoundingClientRect());
+          return p.top + p.height / 2 - row.top - row.height / 2;
+        }),
       };
     }, DRAWN);
     check(
@@ -243,6 +248,11 @@ try {
       area.todo.length === KINDS.length &&
         area.todo.every((s) => s.size === 30 && Math.abs(s.dx) <= 1 && Math.abs(s.dy) <= 1),
       area.todo.map((s) => `${s.size} px, ${s.dx.toFixed(1)} ${s.dy.toFixed(1)}`).join("; "),
+    );
+    check(
+      `${mode}: « à faire ici »: each « +100 » in the middle of its row`,
+      area.points.length > 0 && area.points.every((dy) => Math.abs(dy) <= 1.5),
+      area.points.map((dy) => dy.toFixed(1)).join(" "),
     );
     check(`${mode}: the commune's breadcrumb is seen`, area.crumbs);
     check(`${mode}: no page error`, errors.length === 0, errors.join(" | "));

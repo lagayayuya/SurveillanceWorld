@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
-import { launchOptions, pageErrors } from "./ui.mjs";
+import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -2316,6 +2316,59 @@ try {
       moved !== own && back === own,
       `${own} / ${moved} / ${back}`,
     );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  // A tablet held upright, or a page zoomed to 200 %: the panel is 384 px (--panel-w).
+  // « envoyer » left it, and the tilts' words touched their tiles' borders.
+  for (const width of [620, 768]) {
+    const { context, page, errors } = await visit(`${APP}?cam=${CAM}${AT}`, { wide: true });
+    await page.setViewportSize({ width, height: 1024 });
+    await settle(page);
+    await page.click(pencil("height"));
+    // Its last choice, the height's (one line is open at a time).
+    await page.locator(hook("modifier.choice")).last().click();
+    await page.click(pencil("tilt"));
+    await settle(page, 500);
+    const fit = await page.evaluate(() => {
+      const pan = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+      const out = [...document.querySelectorAll("[data-go^='modifier.'][href]")]
+        .filter((e) => ["modifier.abandon", "modifier.send"].includes(e.dataset.go))
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.left < pan.left || r.right > pan.right + 0.5;
+        })
+        .map((e) => e.dataset.go);
+      // How near the nearest word of a tile comes to its border.
+      const margins = [...document.querySelectorAll(".go-modifier .ops.tl button")].map((b) => {
+        const range = document.createRange();
+        range.selectNodeContents(b);
+        const words = [...range.getClientRects()].filter((q) => q.width);
+        const tile = b.getBoundingClientRect();
+        return Math.min(...words.map((q) => Math.min(q.left - tile.left, tile.right - q.right)));
+      });
+      return { out, margins, panel: Math.round(pan.width) };
+    });
+    check(
+      `a ${width} px window: « abandonner » and « envoyer » inside the ${fit.panel} px panel`,
+      fit.out.length === 0,
+      fit.out.join(", "),
+    );
+    check(
+      `a ${width} px window: no tilt's word on its tile's border`,
+      fit.margins.length === 4 && Math.min(...fit.margins) >= 3,
+      fit.margins.map((m) => m.toFixed(1)).join(" "),
+    );
+    for (const size of [width, 1440]) {
+      await page.setViewportSize({ width: size, height: 900 });
+      await settle(page, 800);
+      const big = await outWithTextDoubled(page, ".go-modifier-foot");
+      check(
+        `${size} px, the text alone doubled: the edit's foot on screen`,
+        !big.length,
+        big.join(),
+      );
+    }
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }

@@ -273,6 +273,12 @@ export type Bit =
 
 const LINE_WORDS = new Set(["shape", "direction", "operator", "height", "tilt", "named"]);
 
+/** A name before which « de » elides: a vowel, or the mute h of the one creature that has it
+ * (rules/names.yaml); a hand-written name in « h » keeps « de ». */
+const ELIDED = /^(?:[aàâæeéèêëiîïoôœuùûü]|hydre\b)/i;
+/** Where a sentence takes its camera: split there, the name stays a link. */
+const SLOT = "\u0001";
+
 /** A line's value as words: a shape, an owner class, metres, degrees; null unread. */
 export function valueWords(what: string, v: unknown, t: T): string {
   if (v === null || v === undefined || v === "") return t("go.commune.no_data");
@@ -299,7 +305,8 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
       { k: "who", text: t("go.commune.history.osm"), pseudo: null },
       {
         k: "text",
-        text: ` · ${t(`go.commune.history.osm_${e.edited ? "edited" : "added"}`, { n: int(e.count ?? 0) })}`,
+        // The number as it is: the sentence chooses its singular from it.
+        text: ` · ${t(`go.commune.history.osm_${e.edited ? "edited" : "added"}`, { n: e.count ?? 0 })}`,
       },
     ];
   const nobody = e.by_team ? "go.fiche.history.team" : "go.commune.history.anonymous";
@@ -308,6 +315,23 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
     : { k: "who", text: t(nobody), pseudo: null };
   const dot: Bit = { k: "text", text: " · " };
   const many = (e.count ?? 1) > 1;
+  // « a annulé un changement de … »: a whole sentence per case, the name's link in its place —
+  // « d’ » before a vowel sound (« d’Hydre … »), « d’une » without a name, a count for several.
+  const onChange = (what: "undone" | "restored"): Bit[] => {
+    const say = (key: string, params?: Record<string, string | number>) =>
+      t(`go.commune.history.${what}${key}`, params);
+    if (many) return [who, dot, { k: "text", text: say("_n", { n: int(e.count ?? 0) }) }];
+    const name = e.camera?.name;
+    if (!name) return [who, dot, { k: "text", text: say("_unnamed") }];
+    const [before, after] = say(ELIDED.test(name) ? "_elided" : "", { camera: SLOT }).split(SLOT);
+    return [
+      who,
+      dot,
+      { k: "text", text: before },
+      cam(e.camera),
+      ...(after ? [{ k: "text", text: after } as Bit] : []),
+    ];
+  };
   switch (e.what) {
     case "added":
       return many
@@ -328,11 +352,16 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
             ...(e.on_site ? [{ k: "text", text: t("go.commune.history.on_site") } as Bit] : []),
           ];
     case "removed":
-      return [who, dot, { k: "text", text: t("go.commune.history.removed") }, cam(e.camera)];
+      return many
+        ? [
+            who,
+            dot,
+            { k: "text", text: t("go.commune.history.removed_n", { n: int(e.count ?? 0) }) },
+          ]
+        : [who, dot, { k: "text", text: t("go.commune.history.removed") }, cam(e.camera)];
     case "undone":
-      return [who, dot, { k: "text", text: t("go.commune.history.undone") }, cam(e.camera)];
     case "restored":
-      return [who, dot, { k: "text", text: t("go.commune.history.restored") }, cam(e.camera)];
+      return onChange(e.what);
     case "kept":
       return [who, dot, { k: "text", text: t("go.commune.history.kept") }, cam(e.camera)];
   }
