@@ -2,6 +2,7 @@
 <div class="bh9"><h1 id="go-badges-title" tabindex="-1">{{t.title}}</h1><a class="x" href="{{closeHref}}" aria-label="{{t.close}}" onclick="{{close}}" data-go="badges.close">✕</a></div>
 <sc-if value="{{line}}"><p class="em" role="status" data-go="badges.line">{{line}}</p></sc-if>
 <sc-if value="{{error}}"><div class="em" role="alert" data-go="badges.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}">{{t.retry}}</button></div></sc-if>
+<sc-if value="{{counted}}"><p class="em nt9" data-go="badges.counted">{{counted}}</p></sc-if>
 <sc-if value="{{rows}}"><table class="bt" data-go="badges.table">
 <thead><tr><th scope="col">{{t.family}}</th><th scope="col">{{t.level1}}</th><th scope="col">{{t.level2}}</th><th scope="col">{{t.level3}}</th><th scope="col">{{who}}</th></tr></thead>
 <tbody><sc-for list="{{rows}}" as="r"><tr data-go="badges.row">
