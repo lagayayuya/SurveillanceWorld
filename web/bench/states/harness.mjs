@@ -128,9 +128,13 @@ export async function startServers() {
   rmSync(fixtures, { force: true });
   const api = run(
     "uv",
-    ["run", "python", "web/bench/states/apiserver.py", "--dsn-file", dsnFile,
+    // STATES_API: another server in the states' one's place (bench/parcours adds a fake
+    // OpenStreetMap), STATES_API_ARGS: more of its options.
+    ["run", "python", process.env.STATES_API ?? "web/bench/states/apiserver.py",
+     "--dsn-file", dsnFile,
      "--region", "ci", "--port", String(API_PORT), "--origin", APP.slice(0, -1),
      "--review-user", "rvw", "--fixtures", fixtures, "--reset",
+     ...(process.env.STATES_API_ARGS?.split(" ") ?? []),
      // STATES_VALIDATION=live: the API as the site runs it (bench/smoke-suivi.mjs)
      ...(process.env.STATES_VALIDATION ? ["--validation", process.env.STATES_VALIDATION] : [])],
     { cwd: ROOT },
