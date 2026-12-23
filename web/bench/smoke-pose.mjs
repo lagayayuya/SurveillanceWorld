@@ -616,6 +616,26 @@ try {
     }
   }
   {
+    // « accueil › le projet »: its link, as tall as a finger on a phone, and its page on one line.
+    const { context, page } = await visit("?projet&mode=clair", "clair");
+    await page.waitForSelector(`${hook("projet.accueil")}`);
+    const [link, here] = await page.evaluate(() =>
+      ["a", "b"].map((tag) => {
+        const words = document.querySelector(`.go-projet .crb ${tag}`);
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const r = range.getBoundingClientRect();
+        return (r.top + r.bottom) / 2;
+      }),
+    );
+    check(
+      "« le projet »: « accueil » on the line of the page's name",
+      Math.abs(link - here) <= 1,
+      `${link} against ${here}`,
+    );
+    await context.close();
+  }
+  {
     // An open département told apart from its neighbours, its communes drawn below their own zoom
     // (a phone frames most of them there).
     const { context, page } = await visit(`?dep=${DEP}&mode=clair`, "clair");
