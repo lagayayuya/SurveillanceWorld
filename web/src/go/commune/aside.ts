@@ -9,6 +9,13 @@ const FILL_MIN = 0.755;
 /** The part of the area hidden weighs ten times the size lost: the legend, half the map wide, is
  * worth stepping back for; the last pixels of a corner are not. */
 const HIDDEN_WEIGHT = 10;
+/** Under a wide box still (the legend, in a window 720 px high: more than half the map's width, a
+ * fifth of its height), an area goes up further, towards the middle of what is left above it: 12 % of
+ * the free part at most. */
+const WIDE = 0.4;
+const RISE_MAX = 0.12;
+/** The ground left between such an area and the bar. */
+const HEADROOM = 16;
 /** Room between the area's edge and what it avoids. */
 const GAP = 6;
 
@@ -42,26 +49,38 @@ export function aside(
     right: o.right + GAP,
     bottom: o.bottom + GAP,
   }));
+  const at = (scale: number, dx: number, dy: number): Box => ({
+    left: cx + dx - (w * scale) / 2,
+    right: cx + dx + (w * scale) / 2,
+    top: cy + dy - (h * scale) / 2,
+    bottom: cy + dy + (h * scale) / 2,
+  });
   let best = { scale: 1, dx: 0, dy: 0 };
   let least = Number.POSITIVE_INFINITY;
-  const steps = [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1];
-  for (let scale = 1; scale >= Math.min(1, FILL_MIN / fill); scale -= 0.01)
-    for (const x of steps)
-      for (const y of steps) {
-        const [dx, dy] = [x * SHIFT_MAX * W, y * SHIFT_MAX * H];
-        const [a, b] = [(w * scale) / 2, (h * scale) / 2];
-        const box = {
-          left: cx + dx - a,
-          right: cx + dx + a,
-          top: cy + dy - b,
-          bottom: cy + dy + b,
-        };
-        const hidden = around.reduce((sum, o) => sum + overlap(box, o), 0) / (4 * a * b);
-        const cost = HIDDEN_WEIGHT * hidden + (1 - scale) + (Math.abs(x) + Math.abs(y)) * SHIFT_MAX;
-        if (cost < least - 1e-9) {
-          least = cost;
-          best = { scale, dx, dy };
+  const steps = [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1].map((s) => s * SHIFT_MAX);
+  const search = (ups: readonly number[]) => {
+    for (let scale = 1; scale >= Math.min(1, FILL_MIN / fill); scale -= 0.01)
+      for (const x of steps)
+        for (const y of ups) {
+          const [dx, dy] = [x * W, y * H];
+          const box = at(scale, dx, dy);
+          if (y < -SHIFT_MAX && box.top < free.top + HEADROOM) continue;
+          const hidden = around.reduce((sum, o) => sum + overlap(box, o), 0) / (w * h * scale ** 2);
+          const cost = HIDDEN_WEIGHT * hidden + (1 - scale) + Math.abs(x) + Math.abs(y);
+          if (cost < least - 1e-9) {
+            least = cost;
+            best = { scale, dx, dy };
+          }
         }
-      }
+  };
+  search(steps);
+  const wide = obstacles.filter((o) => o.right - o.left > WIDE * W);
+  const placed = at(best.scale, best.dx, best.dy);
+  // A pixel or two of its line's width aside.
+  if (wide.some((o) => overlap(placed, { ...o, top: o.top + 2 }) > 0)) {
+    const ups: number[] = [];
+    for (let up = SHIFT_MAX + 0.005; up <= RISE_MAX; up += 0.005) ups.push(-up);
+    search(ups);
+  }
   return best;
 }

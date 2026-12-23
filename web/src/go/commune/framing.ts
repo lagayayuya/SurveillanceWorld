@@ -74,9 +74,10 @@ export function framing(
   let since = 0;
   let last = 0;
   let flying = false;
-  const go = () => {
-    const to = target(map, bounds, padding());
+  let aimed: ReturnType<typeof target> = null;
+  const go = (to = target(map, bounds, padding())) => {
     if (!to) return;
+    aimed = to;
     since = last = performance.now();
     flying = true;
     // Under reduced motion MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
@@ -107,6 +108,20 @@ export function framing(
       if (!moved) go();
     }, 400);
   };
+  // The legend under a filter is written once the cameras' table is read, the area already flying:
+  // it was framed for the box before, lower, and its south stayed 20 px behind (2026-12-23).
+  const legend = document.querySelector<HTMLElement>("[data-go='shell.legend']");
+  let height = legend?.offsetHeight ?? 0;
+  const written = new ResizeObserver(() => {
+    const [now, before] = [legend?.offsetHeight ?? 0, height];
+    height = now;
+    if (moved || legend?.dataset.fold || now === before || (now < before && !flying)) return;
+    const to = target(map, bounds, padding());
+    if (!to || !aimed) return;
+    const off = Math.hypot(to.offset[0] - aimed.offset[0], to.offset[1] - aimed.offset[1]);
+    if (off > 1 || Math.abs(to.zoom - aimed.zoom) > 0.005) go(to);
+  });
+  if (legend) written.observe(legend);
   box.addEventListener("wheel", wheel, { capture: true, passive: false });
   map.on("movestart", start);
   map.on("moveend", end);
@@ -114,6 +129,7 @@ export function framing(
   go();
   return () => {
     window.clearTimeout(timer);
+    written.disconnect();
     box.removeEventListener("wheel", wheel, { capture: true });
     map.off("movestart", start);
     map.off("moveend", end);

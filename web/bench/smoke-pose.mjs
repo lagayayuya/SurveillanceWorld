@@ -73,9 +73,10 @@ const AREA = {
   todo: { total: 3, rows: KINDS.map((k, i) => ({ ...row(k, i), task: "complete", points: 100 })) },
 };
 
-async function visit(path, mode, { lateFrame = 0, motion = false } = {}) {
+async function visit(path, mode, { lateFrame = 0, motion = false, size } = {}) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
+    ...(size && { viewport: size }),
     locale: "fr-FR",
     colorScheme: mode === "sombre" ? "dark" : "light",
     reducedMotion: motion ? "no-preference" : "reduce",
@@ -528,6 +529,7 @@ try {
       ),
       // How much of its height the legend hides (a wide screen; folded into a button elsewhere).
       hidden: Math.max(0, b.y - top) / (b.y - a.y),
+      over: Math.round(a.y - free.t),
       fills: Math.max((b.x - a.x) / (free.r - free.l), (b.y - a.y) / (free.b - free.t)),
     };
   };
@@ -580,6 +582,38 @@ try {
       seen.map(([z, o]) => `z${z} ${o.over ? "over" : "under"} ${o.drawn.length}`).join("; "),
     );
     await context.close();
+  }
+  if (device === "wide") {
+    // An area whose south would stand behind the legend: a tall commune in a common low window,
+    // where it goes up further than the 4 % above, under the bar without touching it; a département
+    // whose legend grows while the map flies there, as a filter's does, written late (the extract is
+    // small: all of it is framed at the streets, where the filters' legend has no second line).
+    const low = { width: 1280, height: 720 };
+    for (const [what, code, options] of [
+      ["1280 × 720", "92050", { size: low }],
+      ["1280 × 720, its legend grown while it flies", DEP, { size: low, motion: true }],
+    ]) {
+      const { context, page } = await visit(
+        `?${code === DEP ? "dep" : "insee"}=${code}&mode=clair`,
+        "clair",
+        options,
+      );
+      await page.waitForSelector(hook("area.name"));
+      if (options.motion) {
+        await page.waitForFunction(() => window.__map.isMoving());
+        await page.evaluate(() => {
+          document.querySelector("[data-go='shell.legend-body']").style.paddingBottom = "44px";
+        });
+      }
+      await still(page);
+      const p = await page.evaluate(place, bounds[code][2]);
+      check(
+        `${what}: the area whole above the legend, a little ground under the bar, still close`,
+        p.hidden === 0 && p.over >= 12 && p.off <= 0.12 && p.fills >= 0.75,
+        JSON.stringify(p),
+      );
+      await context.close();
+    }
   }
   {
     // An open département told apart from its neighbours, its communes drawn below their own zoom

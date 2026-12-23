@@ -32,6 +32,23 @@ test("a tall area's south comes out from behind the legend, still in the middle 
   assert.ok(p.off <= 0.04 && p.fill >= 0.75 && p.top >= FREE.top, JSON.stringify(p));
 });
 
+test("a low window, the legend over half the map: further up, whole above it, clear of the bar", () => {
+  // 1280 × 720, its panel open; Besançon's legend is 117 px high, a département's 111.
+  const free: Box = { left: 0, top: 40, right: 776, bottom: 693 };
+  const legend: Box = { left: 24, top: 564, right: 494, bottom: 681 };
+  for (const [w, h] of [
+    [260, 600],
+    [330, 600],
+    [600, 600],
+  ]) {
+    const p = placed(w, h, free, [legend, { left: 556, top: 590, right: 750, bottom: 681 }]);
+    assert.ok(p.bottom <= legend.top, `its south at ${p.bottom}, the legend at ${legend.top}`);
+    assert.ok(p.top >= free.top + 16 && p.fill >= 0.75 && p.off <= 0.12, JSON.stringify(p));
+  }
+  // The same box beside the area: nothing to rise for.
+  assert.equal(aside(200, 600, free, [{ ...legend, right: 280 }]).dy, 0);
+});
+
 test("no room to clear it: never smaller than three quarters, never off the middle", () => {
   for (const [w, h] of [
     [880, 766],
