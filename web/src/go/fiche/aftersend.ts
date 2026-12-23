@@ -226,6 +226,21 @@ export function setSentReceiver(get: () => Receiver | null): void {
 const addedHere = new Set<string>();
 export const wasAddedHere = (camera: string): boolean => addedHere.has(camera);
 
+/** A camera sent and not on the map yet: the add's own drawing of it (ajouter.ts) stays through its
+ * sheet's opening, until the map has it (`letGo`: fiche.ts), what waits on the device draws itself
+ * (modifier/waiting.ts), or its sheet goes. */
+let drawn: { camera: string; stop: () => void } | null = null;
+export function keepDrawn(camera: string, stop: () => void): void {
+  drawn?.stop();
+  drawn = { camera, stop };
+}
+export function letGo(camera?: string): void {
+  if (!drawn || (camera !== undefined && drawn.camera !== camera)) return;
+  const { stop } = drawn;
+  drawn = null;
+  stop();
+}
+
 /** Every piece has answered: the camera's sheet may still be opening. */
 const SHEET_MS = 12_000;
 

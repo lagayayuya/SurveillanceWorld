@@ -28,7 +28,10 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   An answer not sent yet shows on its line, « envoi… » then « pas envoyée », without points
   nor pencil; a box says why it waits (no answer from the site, the day's limit, the session
   expired) and takes it back. A refused send: « refusé : why », « reprendre » (its answers back in
-  the editor, the first one's line in view with the keyboard on it) or « fermer ». Once something has left, the sheet reads the camera again.
+  the editor, the first one's line in view with the keyboard on it) or « fermer ». Once all of a send
+  has left, the sheet reads the camera again, whether it heard it leave or not (`fiche.ts unread`,
+  the queue's `taken`); never between two pieces of an add (`leaving`): it would say a camera half
+  told. A page that opens signed out on an account's sends says they wait for its login.
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from

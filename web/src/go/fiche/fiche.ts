@@ -31,7 +31,14 @@ import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
-import { hideSent, type SentInput, setSentReceiver, showSent, wasAddedHere } from "./aftersend.ts";
+import {
+  hideSent,
+  letGo,
+  type SentInput,
+  setSentReceiver,
+  showSent,
+  wasAddedHere,
+} from "./aftersend.ts";
 import "./fiche.css";
 import template from "./fiche.html?raw";
 import footTemplate from "./foot.html?raw";
@@ -240,17 +247,32 @@ class FicheView extends View<Props, State> {
    * never the values they replace. */
   private going = new Map<string, Contribution>();
   private left = new Set<string>();
+  /** What had left when the last reading was asked: it is in its answer. */
+  private known = new Set<string>();
   /** The same for the map, which shows them after the sheet has read them (`landed`). */
   readonly away = new Map<string, Contribution>();
   private flying = new Set<string>();
 
   /** The queue changed: what waits for this camera, what left it. */
   followQueue(queue: Queue): void {
-    const items = queue.waiting(this.props.id);
+    const gone = queue.taken(this.props.id);
+    // A sheet that opens on sends all gone: its first reading, not asked yet, will hold them.
+    if (!this.asked && !queue.waiting(this.props.id).length)
+      for (const uuid of gone.keys()) this.known.add(uuid);
+    const items = this.rest();
     const held = new Set(items.map((i) => i.uuid));
     for (const i of items) {
       this.going.set(i.uuid, i.body);
       this.away.set(i.uuid, i.body);
+    }
+    // Taken by the API, heard as it was or not: the page loaded again as the network came back, all
+    // of it may have left before its map was there, and nobody read it again.
+    for (const [uuid, body] of gone) {
+      if (this.known.has(uuid)) continue;
+      this.going.set(uuid, body);
+      this.away.set(uuid, body);
+      this.left.add(uuid);
+      this.flying.add(uuid);
     }
     for (const uuid of this.going.keys())
       if (!held.has(uuid) && !this.left.has(uuid)) this.going.delete(uuid);
@@ -273,12 +295,22 @@ class FicheView extends View<Props, State> {
     }
   }
 
-  /** The API took one: shown until the sheet has read its answer. */
-  sentOne(uuid: string): boolean {
-    if (!this.going.has(uuid)) return false;
-    this.left.add(uuid);
-    this.flying.add(uuid);
-    return true;
+  /** The API took some of what this page sent since it was last read, and nothing more is about to
+   * leave: a reading asked between two pieces would say a camera half told. */
+  unread(): boolean {
+    return this.left.size > 0 && !this.leaving() && this.state.gone !== "undone";
+  }
+
+  /** What waits for this camera is leaving, a piece at a time. */
+  leaving(): boolean {
+    return this.rest().length > 0 && (this.props.cmap.queue()?.sending === true || !this.stuck());
+  }
+
+  /** What still waits for this camera (the queue holds a send whole until its end). */
+  private rest(): Item[] {
+    const q = this.props.cmap.queue();
+    const gone = q?.taken(this.props.id);
+    return q?.waiting(this.props.id).filter((i) => !gone?.has(i.uuid)) ?? [];
   }
 
   /** This camera's own add, still on the device or not read back yet: all that is known of it. */
@@ -322,7 +354,7 @@ class FicheView extends View<Props, State> {
   /** Why what waits has not left yet; "": it is on its way. */
   stuck(): "" | "offline" | "limit" | "login" {
     const q = this.props.cmap.queue();
-    const items = q?.waiting(this.props.id) ?? [];
+    const items = this.rest();
     if (!q || !items.length) return "";
     if (q.needsLogin) return "login";
     if (q.limited) return "limit";
@@ -840,7 +872,9 @@ class FicheView extends View<Props, State> {
 
   async reload(): Promise<void> {
     const { ctx, id } = this.props;
-    const read = [...this.left];
+    // Her add still leaving: all that is known of it is here, and it is read once it is whole.
+    if (this.addWaits() && this.leaving()) return;
+    const read = [...(this.props.cmap.queue()?.taken(id).keys() ?? [])];
     const turn = ++this.asked;
     try {
       const answer = await ctx.call<CameraAnswer>(
@@ -851,6 +885,7 @@ class FicheView extends View<Props, State> {
       this.read = turn;
       // What had left when it was asked is in the answer.
       for (const uuid of read) {
+        this.known.add(uuid);
         this.left.delete(uuid);
         this.going.delete(uuid);
       }
@@ -1287,6 +1322,12 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   };
   open = sheet;
 
+  /** The map has the camera, all of it: the add's own drawing of it may go (aftersend.ts). */
+  const onMap = () => {
+    if (!wasAddedHere(id) || view.leaving() || ctx.live?.liveState(id) == null) return;
+    ctx.map.once("idle", () => letGo(id));
+    ctx.map.triggerRepaint();
+  };
   // The device's queue: what waits about this camera is shown as it is, never the values it
   // replaces; once it has left (in this page or a later one), the sheet reads the camera again.
   // It is there once the map is, which may come after the sheet.
@@ -1297,8 +1338,28 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     heard = true;
     let asked = 0;
     let told: string | null = null;
+    // Once for the pieces of a send, a moment after the last.
+    const read = () => {
+      clearTimeout(asked);
+      asked = window.setTimeout(() => {
+        void sheet
+          .reload()
+          .then(() => ctx.live?.refresh())
+          .then(() => {
+            crumbs();
+            // An add that had waited: on the map from now on.
+            if (alive && !view.state.props && view.state.answer) return find();
+          })
+          .finally(() => {
+            view.landed();
+            for (const f of away) f();
+            onMap();
+          });
+      }, 200);
+    };
     const follow = () => {
       view.followQueue(queue);
+      if (view.unread()) read();
       m.update();
       fm.update();
       showFoot();
@@ -1321,25 +1382,11 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         return true;
       }),
       queue.onSent((uuid, body) => {
-        if (!view.sentOne(uuid)) return;
+        if (!queue.taken(id).has(uuid)) return;
         if (body.kind === "verify" && (body.answer === "present" || body.answer === "not_found"))
           fm.view.taken(uuid, body.answer);
-        // Once for the pieces of a send, a moment after the last.
-        clearTimeout(asked);
-        asked = window.setTimeout(() => {
-          void sheet
-            .reload()
-            .then(() => ctx.live?.refresh())
-            .then(() => {
-              crumbs();
-              // An add that had waited: on the map from now on.
-              if (alive && !view.state.props && view.state.answer) return find();
-            })
-            .finally(() => {
-              view.landed();
-              for (const f of away) f();
-            });
-        }, 200);
+        view.followQueue(queue);
+        if (view.unread()) read();
       }),
       () => clearTimeout(asked),
     );
@@ -1369,6 +1416,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     lm.update();
     settleFrame();
     ready();
+    onMap();
     void tables().then((tabs) => {
       if (!tabs) return;
       const code = cmap.communeAt(at);
@@ -1434,6 +1482,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (f && f.geometry.type === "Point") {
       located(f.properties ?? {}, f.geometry.coordinates as [number, number]);
     } else {
+      // Her add still leaving, the API would tell half of it: looked for again once it has (`read`).
+      if (view.addWaits() && view.leaving()) return;
       const live = await ctx.live?.cameraFeature(id);
       if (!alive) return;
       if (live && live.geometry.type === "Point") {
@@ -1446,6 +1496,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     }
   };
   void find();
+  offs.push(() => letGo(id));
   // The API does not know it and no map holds it: « introuvable » (a 410 stays « retirée »).
   // Not before the map's tiles are in, where it draws cameras: the API may be the faster of the
   // two. From farther (a link without a place), it holds none: the panel stayed empty meanwhile.
@@ -1488,6 +1539,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     offs.push(
       ctx.live.on(() => {
         lm.update();
+        onMap();
       }),
     );
   // A street the basemap loads after the opening.

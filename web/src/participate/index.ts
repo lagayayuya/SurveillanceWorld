@@ -195,8 +195,9 @@ export class Participation {
       // (after a 401), nothing more: the same 401 would come back.
       // On a shared phone, each account's sends wait for that account (queue.ts owner).
       const owner = this.me ? pseudonym(this.me).toLowerCase() : null;
-      if (owner !== this.queue.owner) {
+      if (owner !== this.queue.owner || this.visitor !== this.queue.nobody) {
         this.queue.owner = owner;
+        this.queue.nobody = this.visitor;
         void this.queue.refresh().then(() => {
           if (!this.queue.needsLogin) void this.queue.flush("account");
         });

@@ -140,6 +140,8 @@ export class Queue {
   /** Who is signed in (lowercased pseudonym; null signed out or unknown): `items` holds
    * that account's sends only (and those of no one), the others wait for their own. */
   owner: string | null = null;
+  /** Nobody is signed in, the API has said so (not merely not heard yet). */
+  nobody = false;
   private flushing: Promise<void> | null = null;
   /** Why a flush was asked while one ran (it runs once more), or null. */
   private again: string | null = null;
@@ -165,6 +167,11 @@ export class Queue {
   private refusals = new Refusals();
   private watchers = new Set<() => void>();
   private sendOf = new Map<string, Item[]>();
+  /** By camera, what the API took since the page loaded. */
+  private took = new Map<string, Map<string, Contribution>>();
+  /** What waits is leaving, a piece at a time: until the end of it, `items` still holds the pieces
+   * already taken. */
+  sending = false;
   private refusalWatchers = new Set<(camera: string) => boolean>();
 
   constructor(
@@ -197,6 +204,12 @@ export class Queue {
     return this.items.filter(
       (i) => i.body.camera === camera || (i.body.kind === "add" && addedId(i.uuid) === camera),
     );
+  }
+
+  /** What the API took about a camera since the page loaded (its own add included), told to nobody
+   * that was not listening yet: its sheet may open after its map, once they have left. */
+  taken(camera: string): ReadonlyMap<string, Contribution> {
+    return this.took.get(camera) ?? new Map();
   }
 
   /** `watch` told whenever what waits, or why it waits, changes; the returned function stops
@@ -282,6 +295,9 @@ export class Queue {
       debugEvent(`queue unreadable (${e instanceof Error ? e.name : "?"})`);
       this.items = [];
     }
+    // An account's sends found by a page that opens signed out (its session ended as they left):
+    // they are not on their way, they wait for its login, as after the API's 401.
+    if (this.nobody && this.items.some((i) => i.owner)) this.needsLogin = true;
     this.onChange(this);
     for (const w of this.watchers) w();
   }
@@ -408,6 +424,7 @@ export class Queue {
         reason = this.needsLogin ? null : this.again;
       }
     })().finally(() => {
+      this.sending = false;
       this.flushing = null;
       this.again = null;
     });
@@ -422,6 +439,7 @@ export class Queue {
     const closed = new Set<string>(); // sends and pieces dropped during this run
     // Each send whole, the pieces that will have left when a later one is refused included.
     this.sendOf.clear();
+    this.sending = true;
     for (const i of this.items) {
       const b = i.body.batch;
       if (b) this.sendOf.set(b, [...(this.sendOf.get(b) ?? []), i]);
@@ -442,6 +460,8 @@ export class Queue {
           },
         );
         this.limitDay = null;
+        const camera = cameraOf(item);
+        if (camera) this.took.set(camera, new Map(this.taken(camera)).set(item.uuid, item.body));
         for (const w of this.sentWatchers) w(item.uuid, item.body, answer);
         if (answer?.osm === "will_publish") {
           this.willPublish.add(item.uuid);
@@ -497,6 +517,7 @@ export class Queue {
         break; // offline or server busy: the next ones would fail the same way
       }
     }
+    this.sending = false;
     await this.refresh();
     clearTimeout(this.timer);
     if (this.items.length && !this.needsLogin)
