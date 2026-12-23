@@ -134,26 +134,76 @@ function bandsAround([lon, lat]) {
 /** What the map draws of the open camera's field, read in the page: the map's own drawing of it
  * (`own`) or the draft's (`draft`), each at its whole opacity or not, the levels and the streets
  * of the one shown, the shift it is carried by, the light possible field of a new camera. */
-const FIELD_READER = `window.__field = () => {
+const FIELD_READER = `/** The draft's field is drawn on two sheets by turns (field.ts): the name of the one seen. */
+window.__sheet = () => ["", "~b"].find((s) => window.__map.getLayer("go-carte-field-3" + s) &&
+  window.__map.getPaintProperty("go-carte-field-3" + s, "fill-opacity") !== 0) ?? "";
+/** Where the draft's field starts, on the screen: the middle of its closest level as computed, and
+ * the shift it is drawn with. */
+window.__fieldAt = () => {
+  const m = window.__map;
+  const side = window.__sheet();
+  const f = m.getSource("go-carte-field" + side) &&
+    m.querySourceFeatures("go-carte-field" + side).filter((x) => x.properties.lv === 3);
+  if (!f || !f.length) return null;
+  const all = f.flatMap((x) => x.geometry.coordinates.flat(3));
+  const mid = (k) => {
+    const v = all.filter((_, i) => i % 2 === k);
+    return (Math.min(...v) + Math.max(...v)) / 2;
+  };
+  const p = m.project([mid(0), mid(1)]);
+  const [dx, dy] = m.getPaintProperty("go-carte-field-3" + side, "fill-translate") ?? [0, 0];
+  const c = m.getContainer().getBoundingClientRect();
+  return { x: c.left + p.x + dx, y: c.top + p.y + dy };
+};
+/** How far it is from the camera's point on the ground, at each frame the map draws; read by
+ * __gaps(). */
+window.__follow = (tip) => {
+  const gaps = [];
+  const look = () => {
+    const r = document.querySelector(tip)?.getBoundingClientRect();
+    const at = window.__fieldAt();
+    gaps.push(r && at ? Math.hypot(r.left + r.width / 2 - at.x, r.top + r.height / 2 - at.y) : 999);
+  };
+  window.__map.on("render", look);
+  // Data given to the sheet that is seen: its tiles change one by one under the reader's eyes.
+  let shown = 0;
+  let unseen = 0;
+  const sources = ["", "~b"].map((s) => [s, window.__map.getSource("go-carte-field" + s)]);
+  for (const [s, source] of sources)
+    if (source) source.setData = (data) => {
+      if (window.__sheet() === s) shown++;
+      else unseen++;
+      return Object.getPrototypeOf(source).setData.call(source, data);
+    };
+  window.__gaps = () => {
+    window.__map.off("render", look);
+    for (const [, source] of sources) if (source) delete source.setData;
+    return { gaps, shown, unseen };
+  };
+};
+window.__field = () => {
   const m = window.__map;
   const on = (id, prop) => {
     const v = m.getLayer(id) ? m.getPaintProperty(id, prop) : 0;
     return v === 0 ? "" : JSON.stringify(v ?? 1).includes("0.45") ? "pale" : "whole";
   };
-  const zone = (name) => [...new Set([1, 2, 3].flatMap((lv) =>
-    [on(name + "-" + lv, "fill-opacity"), on(name + "-" + lv + "-line", "line-opacity")]))].join();
-  const [own, draft] = [zone("focus-zone"), zone("go-carte-field")];
+  const zone = (name, end = "") => [...new Set([1, 2, 3].flatMap((lv) =>
+    [on(name + "-" + lv + end, "fill-opacity"), on(name + "-" + lv + "-line" + end, "line-opacity")]))].join();
+  const side = window.__sheet();
+  // Both sheets seen at once would be two fields.
+  const twice = zone("go-carte-field", side ? "" : "~b") ? " twice" : "";
+  const [own, draft] = [zone("focus-zone"), zone("go-carte-field", side) + twice];
   const levels = (source) => [...new Set(m.getSource(source)
     ? m.querySourceFeatures(source).map((f) => f.properties.lv) : [])].sort().join("");
-  const shown = own ? "focus-zone-3" : "go-carte-field-3";
+  const shown = own ? "focus-zone-3" : "go-carte-field-3" + side;
   return {
     own, draft,
-    levels: own ? "123" : levels("go-carte-field"),
+    levels: own ? "123" : levels("go-carte-field" + side),
     streets: on("focus-streets", "line-opacity") ? "own"
       : m.getSource("go-carte-streets") && on("go-carte-streets", "line-opacity")
         ? String(m.querySourceFeatures("go-carte-streets").length > 0) : "",
     shift: m.getLayer(shown) ? (m.getPaintProperty(shown, "fill-translate") ?? [0, 0]).join() : "",
-    possible: levels("go-carte-possible"),
+    possible: levels("go-carte-possible" + side),
     reaches: on("focus-labels", "icon-opacity") || "0",
   };
 };
@@ -290,6 +340,8 @@ const tap = async (page, selector) => {
 const fieldDrawn = (page) =>
   page.waitForFunction(
     () =>
+      // Loaded machines: the page is there before its map.
+      window.__map?.isStyleLoaded() &&
       window.__map.queryRenderedFeatures({
         layers: [1, 2, 3]
           .flatMap((lv) => [`focus-zone-${lv}`, `focus-zone-${lv}~live`])
@@ -921,21 +973,7 @@ try {
         const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
         return { x, y, at: m.unproject([x - c.left, y - c.top]).toArray() };
       }, pinTip);
-    /** Where the drawn field starts, on the screen: the middle of its levels as computed, and
-     * the shift they are drawn with. */
-    const fieldAt = () =>
-      page.evaluate(() => {
-        const m = window.__map;
-        const f = m.querySourceFeatures("go-carte-field").find((x) => x.properties.lv === 3);
-        if (!f) return null;
-        const xs = f.geometry.coordinates.flat(2).filter((_, i) => i % 2 === 0);
-        const ys = f.geometry.coordinates.flat(2).filter((_, i) => i % 2 === 1);
-        const mid = (v) => (Math.min(...v) + Math.max(...v)) / 2;
-        const p = m.project([mid(xs), mid(ys)]);
-        const [dx, dy] = m.getPaintProperty("go-carte-field-3", "fill-translate") ?? [0, 0];
-        const c = m.getContainer().getBoundingClientRect();
-        return { x: c.left + p.x + dx, y: c.top + p.y + dy };
-      });
+    const fieldAt = () => page.evaluate(() => window.__fieldAt());
     const gap = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : Number.NaN);
     const taken = await ground();
     /** The camera is drawn by the draft alone: not by the tiles' layers nor their living twins,
@@ -1050,6 +1088,37 @@ try {
         JSON.stringify(put),
       );
     }
+    // Frame after frame, on a long way back and forth: at none is the field elsewhere than at its
+    // point (its new data drawn before their shift, it was thrown forward for one frame).
+    await page.evaluate((tip) => window.__follow(tip), pinTip);
+    if (device === "phone") {
+      await page.evaluate(async () => {
+        for (let i = 0; i < 300; i++) {
+          const [x, y] = [Math.cos(i / 12) * 7, Math.sin(i / 9) * 4];
+          window.__map.panBy([x, y], { duration: 0 });
+          await new Promise((ok) => requestAnimationFrame(ok));
+        }
+      });
+    } else {
+      const from = await ground();
+      const at = (i) => [from.x + 8 + Math.sin(i / 14) * 110, from.y - 40 + Math.sin(i / 9) * 50];
+      await page.mouse.move(from.x + 8, from.y - 40);
+      await page.mouse.down();
+      for (let i = 0; i < 300; i++) {
+        await page.mouse.move(...at(i));
+        await settle(page, 12);
+      }
+      await page.mouse.move(from.x + 8, from.y - 40);
+      await page.mouse.up();
+    }
+    await settle(page, 400);
+    const { gaps, shown, unseen } = await page.evaluate(() => window.__gaps());
+    const thrown = gaps.filter((d) => d > 2);
+    check(
+      "its field starts from its point at every frame of a long move",
+      gaps.length > 60 && thrown.length === 0 && unseen > 0 && shown === 0,
+      `${thrown.length} of ${gaps.length} frames off, ${Math.round(Math.max(0, ...thrown))} px at most; new data ${unseen} times out of sight, ${shown} in sight`,
+    );
     // The arrows, right after a press on the map: a step of 8 px, 40 with Shift.
     const before = await ground();
     await page.keyboard.press("ArrowLeft");
@@ -1071,7 +1140,7 @@ try {
       gap(await fieldAt(), stepped) < 2 &&
         String(
           await page.evaluate(() =>
-            window.__map.getPaintProperty("go-carte-field-3", "fill-translate"),
+            window.__map.getPaintProperty(`go-carte-field-3${window.__sheet()}`, "fill-translate"),
           ),
         ) === "0,0",
     );
@@ -1297,10 +1366,11 @@ try {
     await page.mouse.move(low.x, bar + 5);
     await settle(page, 1800);
     const far = await page.evaluate(() => {
-      const f = window.__map.querySourceFeatures("go-carte-field");
+      const side = window.__sheet();
+      const f = window.__map.querySourceFeatures(`go-carte-field${side}`);
       return {
         levels: [...new Set(f.map((x) => x.properties.lv))].sort().join(""),
-        shift: window.__map.getPaintProperty("go-carte-field-3", "fill-translate"),
+        shift: window.__map.getPaintProperty(`go-carte-field-3${side}`, "fill-translate"),
       };
     });
     const gone = await ground();

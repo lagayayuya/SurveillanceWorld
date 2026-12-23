@@ -35,6 +35,10 @@ const FIELD = "go-carte-field";
 const POSSIBLE = "go-carte-possible";
 const STREETS = "go-carte-streets";
 const LEVELS = [1, 2, 3] as const;
+/** The field is drawn on two sheets by turns, `sheet` naming the second one's sources and layers. */
+type Side = 0 | 1;
+const SIDES = [0, 1] as const;
+const sheet = (id: string, side: Side): string => (side ? `${id}~b` : id);
 /** The map's own drawing of the open camera (layers.ts FOCUS_ZONE, focusStreets). */
 const ZONE = LEVELS.flatMap((lv) => [`focus-zone-${lv}`, `focus-zone-${lv}-line`]);
 const OWN_STREETS = ["focus-streets", "focus-streets-live"];
@@ -47,7 +51,6 @@ const POSSIBLE_WIDTH = 1.5;
 const POSSIBLE_DASH = [0, 2.5];
 /** A field of another place, none having come for this one: this much of its opacity. */
 const STALE = 0.45;
-const FADE_MS = 140;
 /** Its streets are worked out again at most this often while it moves. */
 const STREETS_MS = 60;
 /** Carried farther than this from where its data are (px), those are moved: MapLibre draws a
@@ -132,6 +135,8 @@ export class DraftField {
   private ground: [number, number] | null = null;
   private shift: [number, number] = [0, 0];
   private stale = false;
+  /** The sheet seen; the other one, unseen, takes the next answer. */
+  private side: Side = 0;
   /** The answer drawn has something to draw; it is the possible field. */
   private drawn = false;
   private faint = false;
@@ -142,7 +147,8 @@ export class DraftField {
   private inflight: AbortController | null = null;
   private alive = true;
   private possible: GeoJSON.FeatureCollection = EMPTY;
-  private waiting: ((e: MapSourceDataEvent) => void) | null = null;
+  /** Stops waiting for the tiles of what was last given to draw. */
+  private waiting: (() => void) | null = null;
   private restore: [string, string, unknown][] = [];
   /** The map's own first level, once read (`ownLevel`), and what of. */
   private read: { of: string; level: GeoJSON.Feature[] } | null = null;
@@ -173,7 +179,9 @@ export class DraftField {
     clearTimeout(this.timer);
     this.settle();
     for (const id of this.twins()) if (this.map.getLayer(id)) this.map.removeLayer(id);
-    for (const id of [FIELD, POSSIBLE]) if (this.map.getSource(id)) this.map.removeSource(id);
+    for (const side of SIDES)
+      for (const id of [FIELD, POSSIBLE].map((v) => sheet(v, side)))
+        if (this.map.getSource(id)) this.map.removeSource(id);
     this.last.clear();
     const streets = this.restore.filter(([id]) => OWN_STREETS.includes(id));
     for (const [id, prop, v] of this.restore) if (!OWN_STREETS.includes(id)) this.put(id, prop, v);
@@ -230,10 +238,11 @@ export class DraftField {
       return;
     }
     this.inflight?.abort();
+    this.settle();
     this.key = "";
     this.levels = [];
-    this.data(FIELD, EMPTY);
-    this.data(POSSIBLE, this.possible);
+    this.data(FIELD, EMPTY, this.side);
+    this.data(POSSIBLE, this.possible, this.side);
     this.faint = this.possible.features.length > 0;
     this.drawStreets();
   }
@@ -360,8 +369,10 @@ export class DraftField {
     this.of.why?.(problem);
   }
 
-  /** Data computed for `from`: drawn there once its tiles are in, what was drawn before staying
-   * carried till then (the data goes through MapLibre's worker, the shift does not). */
+  /** Data computed for `from`, seen there once all its tiles are in, what was drawn before staying
+   * carried till then. On the other sheet: the tiles come one by one from MapLibre's worker, and
+   * on the one seen, a frame drawn between two of them had the new field under the old one's
+   * shift, farther on by all the way made since. */
   private draw(
     levels: GeoJSON.Feature[],
     possible: GeoJSON.FeatureCollection,
@@ -369,10 +380,13 @@ export class DraftField {
     stale = false,
   ): void {
     this.settle();
-    this.data(FIELD, { type: "FeatureCollection", features: levels });
-    this.data(POSSIBLE, possible);
+    const side: Side = this.side ? 0 : 1;
+    const ids = [FIELD, POSSIBLE].map((id) => sheet(id, side));
+    this.data(FIELD, { type: "FeatureCollection", features: levels }, side);
+    this.data(POSSIBLE, possible, side);
     const done = () => {
       this.settle();
+      this.side = side;
       this.own = false;
       this.faint = possible.features.length > 0;
       this.drawn = levels.length > 0 || this.faint;
@@ -384,21 +398,30 @@ export class DraftField {
       if (this.ground) this.follow(this.ground);
       this.drawStreets();
     };
-    const wait = (e: MapSourceDataEvent) => {
-      if (e.sourceId !== FIELD && e.sourceId !== POSSIBLE) return;
-      if (this.map.isSourceLoaded(FIELD) && this.map.isSourceLoaded(POSSIBLE)) done();
+    const look = () => {
+      if (ids.every((id) => this.map.isSourceLoaded(id))) done();
     };
-    this.waiting = wait;
-    this.map.on("sourcedata", wait);
+    // « metadata »: the data are there, the source says it is loaded, its tiles are still the old
+    // ones (their reload starts with « content », right after).
+    const told = (e: MapSourceDataEvent) => {
+      if (ids.includes(e.sourceId) && e.sourceDataType !== "metadata") look();
+    };
+    this.waiting = () => {
+      this.map.off("sourcedata", told);
+      this.map.off("idle", look);
+    };
+    this.map.on("sourcedata", told);
+    // A tile that left the view as it came says nothing.
+    this.map.on("idle", look);
   }
 
   private settle(): void {
-    if (this.waiting) this.map.off("sourcedata", this.waiting);
+    this.waiting?.();
     this.waiting = null;
   }
 
-  private data(id: string, data: GeoJSON.FeatureCollection): void {
-    (this.map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
+  private data(id: string, data: GeoJSON.FeatureCollection, side: Side): void {
+    (this.map.getSource(sheet(id, side)) as GeoJSONSource | undefined)?.setData(data);
   }
 
   // --- the map's own drawing of the camera ---------------------------------------------------
@@ -482,16 +505,23 @@ export class DraftField {
       const type = typeOf(id);
       this.put(id, `${type}-translate`, this.own ? this.shift : [0, 0]);
       this.put(id, `${type}-opacity`, this.own ? full(id) : 0);
-      this.put(twin(id), `${type}-translate`, this.shift);
-      this.put(twin(id), `${type}-opacity`, this.own ? 0 : full(id));
+      for (const side of SIDES) {
+        const seen = side === this.side;
+        this.put(twin(id, side), `${type}-translate`, seen ? this.shift : [0, 0]);
+        this.put(twin(id, side), `${type}-opacity`, this.own || !seen ? 0 : full(id));
+      }
     }
     // Its own streets stay on the ground: once it is moved, they are worked out again.
     for (const id of OWN_STREETS) this.put(id, "line-opacity", this.own && !moved ? 1 : 0);
     this.put(STREETS, "line-opacity", this.own && !moved ? 0 : k);
-    this.put(POSSIBLE, "fill-translate", this.shift);
-    this.put(POSSIBLE, "fill-opacity", POSSIBLE_OPACITY * k);
-    this.put(`${POSSIBLE}-line`, "line-translate", this.shift);
-    this.put(`${POSSIBLE}-line`, "line-opacity", k);
+    for (const side of SIDES) {
+      const seen = side === this.side;
+      const line = sheet(`${POSSIBLE}-line`, side);
+      this.put(sheet(POSSIBLE, side), "fill-translate", seen ? this.shift : [0, 0]);
+      this.put(sheet(POSSIBLE, side), "fill-opacity", seen ? POSSIBLE_OPACITY * k : 0);
+      this.put(line, "line-translate", seen ? this.shift : [0, 0]);
+      this.put(line, "line-opacity", seen ? k : 0);
+    }
   }
 
   private streetsSoon(): void {
@@ -513,67 +543,71 @@ export class DraftField {
   }
 
   private twins(): string[] {
-    return [...ZONE.map(twin), POSSIBLE, `${POSSIBLE}-line`];
+    return SIDES.flatMap((side) => [
+      ...ZONE.map((id) => twin(id, side)),
+      sheet(POSSIBLE, side),
+      sheet(`${POSSIBLE}-line`, side),
+    ]);
   }
 
   private addLayers(): void {
     const { map } = this;
-    for (const id of [FIELD, POSSIBLE])
-      if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: EMPTY, tolerance: 0 });
-    // The twins of the map's own layers for the open camera: the same field, drawn alike.
     const style = map.getStyle().layers;
-    for (const id of ZONE) {
-      const own = style.find((l) => l.id === id);
-      if (!own || map.getLayer(twin(id))) continue;
-      const { "source-layer": _, ...like } = own as LayerSpecification & {
-        "source-layer"?: string;
-      };
-      const type = typeOf(id);
-      const lv = LEVELS.find((v) => id.startsWith(`focus-zone-${v}`));
-      map.addLayer(
-        {
-          ...like,
-          id: twin(id),
-          source: FIELD,
-          filter: ["==", ["get", "lv"], lv],
-          paint: { ...like.paint, [`${type}-opacity`]: 0, ...still(type) },
-        } as LayerSpecification,
-        ZONE[0],
-      );
-    }
     const p = palette();
     const below =
       UNDER.find((id) => map.getLayer(id)) ?? style.find((l) => l.type === "symbol")?.id;
-    const fades = (type: "fill" | "line") => ({
-      ...still(type),
-      [`${type}-opacity-transition`]: { duration: FADE_MS, delay: 0 },
-    });
-    if (map.getLayer(POSSIBLE)) return;
-    map.addLayer(
-      {
-        id: POSSIBLE,
-        type: "fill",
-        source: POSSIBLE,
-        paint: { "fill-color": p.field, "fill-opacity": POSSIBLE_OPACITY, ...fades("fill") },
-      } as LayerSpecification,
-      below,
-    );
-    map.addLayer(
-      {
-        id: `${POSSIBLE}-line`,
-        type: "line",
-        source: POSSIBLE,
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": p.fieldLine,
-          "line-width": POSSIBLE_WIDTH,
-          "line-dasharray": ["literal", POSSIBLE_DASH],
-          ...fades("line"),
-        },
-      } as LayerSpecification,
-      below,
-    );
+    for (const side of SIDES) {
+      const [field, possible] = [sheet(FIELD, side), sheet(POSSIBLE, side)];
+      for (const id of [field, possible])
+        if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: EMPTY, tolerance: 0 });
+      // The twins of the map's own layers for the open camera: the same field, drawn alike.
+      for (const id of ZONE) {
+        const own = style.find((l) => l.id === id);
+        if (!own || map.getLayer(twin(id, side))) continue;
+        const { "source-layer": _, ...like } = own as LayerSpecification & {
+          "source-layer"?: string;
+        };
+        const type = typeOf(id);
+        const lv = LEVELS.find((v) => id.startsWith(`focus-zone-${v}`));
+        map.addLayer(
+          {
+            ...like,
+            id: twin(id, side),
+            source: field,
+            filter: ["==", ["get", "lv"], lv],
+            paint: { ...like.paint, [`${type}-opacity`]: 0, ...still(type) },
+          } as LayerSpecification,
+          ZONE[0],
+        );
+      }
+      if (map.getLayer(possible)) continue;
+      map.addLayer(
+        {
+          id: possible,
+          type: "fill",
+          source: possible,
+          paint: { "fill-color": p.field, "fill-opacity": 0, ...still("fill") },
+        } as LayerSpecification,
+        below,
+      );
+      map.addLayer(
+        {
+          id: sheet(`${POSSIBLE}-line`, side),
+          type: "line",
+          source: possible,
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": p.fieldLine,
+            "line-width": POSSIBLE_WIDTH,
+            "line-dasharray": ["literal", POSSIBLE_DASH],
+            "line-opacity": 0,
+            ...still("line"),
+          },
+        } as LayerSpecification,
+        below,
+      );
+    }
   }
 }
 
-const twin = (id: string): string => id.replace("focus-zone", FIELD);
+const twin = (id: string, side: Side): string => sheet(id.replace("focus-zone", FIELD), side);

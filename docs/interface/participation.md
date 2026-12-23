@@ -54,10 +54,12 @@ about the camera it creates naming it by its id.
   and the one sent. Its field goes with it, whole: the very one its sheet showed (three levels,
   streets), its direction known or not, carried from the point on the ground, then the one computed
   for the place as it goes and once it rests, its streets worked out on the page
-  (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the line to
-  the draft at rest (`takeField`): it never goes out; once sent, its streets stay until the map has
-  its own. The old sticker and the reaches in words are off (`participate/slide.ts`); at the end the filters
-  paint the map again as it is by then, never as it was before. A new camera has no field before something is known of it, then,
+  (`go/filmedstreets.ts`); paled only where no answer comes (offline, too far). One drawing from the
+  line to the draft at rest (`takeField`): it never goes out, and each new answer is loaded out of
+  sight, then seen all at once (`field.ts`, two sheets by turns), so that no frame has it away from
+  the camera's point; once sent, its streets stay until the map has its own. The old sticker and the
+  reaches in words are off (`participate/slide.ts`); at the end the filters paint the map again as it
+  is by then, never as it was before. A new camera has no field before something is known of it, then,
   its direction not known, its possible one, dotted and light.
   Always free (no magnet); « valider » waits while it has not moved, for a move too far
   (`move_max_m`) or out of the region. Once a line is answered, the draft stands on the map until it
