@@ -55,6 +55,10 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
+let depOpen = false;
+/** A département is open: its communes are the areas drawn, at every zoom (layers.ts nearLayers). */
+export const communesOnly = (): boolean => depOpen;
+
 /** The open area outlined, a département's communes drawn at every zoom and its neighbours without
  * their colours (a commune's keep them: the boards), until the function given back is called. The map
  * draws its layers with its first frame, which a page opened in a hidden tab waits for: a panel
@@ -108,6 +112,7 @@ export function outline(
     for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", held ? 1 : 0);
   };
   const around = (code: string | null) => {
+    depOpen = code !== null;
     if (code) {
       near();
       map.setFilter(VEIL_LAYER, ["!=", ["get", "c"], code]);

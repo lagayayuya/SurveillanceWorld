@@ -636,6 +636,28 @@ try {
     await context.close();
   }
   {
+    // The legend says what is drawn: an open département shows its communes at every zoom, under a
+    // filter too (it said « ses rues… touchez-le », the départements' sentence, below z8).
+    const { context, page } = await visit(`?dep=${DEP}&qui=pub&mode=clair`, "clair");
+    await page.waitForSelector(hook("area.name"));
+    await still(page);
+    if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
+    const said = () =>
+      page.evaluate(async () => {
+        const m = window.__map;
+        m.jumpTo({ zoom: 7.2 });
+        await new Promise((ok) => m.once("idle", ok));
+        return document.querySelector("[data-go='shell.legend']").innerText.replace(/\s+/g, " ");
+      });
+    const open = await said();
+    check(
+      "a département open under a filter, seen from far: the legend speaks of its communes",
+      /une commune pour l’ouvrir/.test(open),
+      open,
+    );
+    await context.close();
+  }
+  {
     // An open département told apart from its neighbours, its communes drawn below their own zoom
     // (a phone frames most of them there).
     const { context, page } = await visit(`?dep=${DEP}&mode=clair`, "clair");

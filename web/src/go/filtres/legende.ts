@@ -15,6 +15,7 @@ import { AREA_FADE } from "../../layers.ts";
 import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
 import { hovered, onHover } from "../commune/hover.ts";
+import { communesOnly } from "../commune/mapside.ts";
 import { areaNote, classLabels } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import "./legende.css";
@@ -81,8 +82,8 @@ class LegendView extends View<Props, State> {
 export class MapLegend implements Skin {
   private drawn: { root: Element | null; m: ReturnType<typeof mountDc<Props, LegendView>> } | null =
     null;
-  /** The départements' colours are the ones drawn (below the communes'). */
-  private deps = false;
+  /** Below the communes' zoom. */
+  private below = false;
   private view: FilterView | null = null;
 
   /** `body`: the box's body (the shell's); `show`: its title, the box shown. */
@@ -101,7 +102,7 @@ export class MapLegend implements Skin {
 
   render(v: FilterView): void {
     this.view = v;
-    this.deps = v.zoom < AREA_FADE[0];
+    this.below = v.zoom < AREA_FADE[0];
     this.draw();
   }
 
@@ -113,7 +114,9 @@ export class MapLegend implements Skin {
     if (body.childElementCount && (!own || body.firstElementChild !== own)) return;
     const streets = !communesDrawn();
     const kept = keptLegend(this.view, !streets);
-    const title = this.deps && !streets ? "go.legende.title_dep" : "go.commune.legend.title";
+    // The départements' colours are the ones drawn; an open one shows its communes at any zoom.
+    const deps = this.below && !communesOnly();
+    const title = deps && !streets ? "go.legende.title_dep" : "go.commune.legend.title";
     const filtered = kept ? "go.filtres.legend.title" : "go.filtres.legend.title_public";
     this.show(t(this.view?.active ? filtered : title));
     if (!own?.isConnected) {
@@ -124,7 +127,7 @@ export class MapLegend implements Skin {
     }
     const mode = document.documentElement.dataset.mode ?? "";
     const publicOnly = this.view?.publicOnly ?? false;
-    this.drawn?.m.view.setState({ streets, deps: this.deps, mode, kept, publicOnly });
+    this.drawn?.m.view.setState({ streets, deps, mode, kept, publicOnly });
   }
 }
 
