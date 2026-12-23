@@ -240,6 +240,30 @@ test("every animation and transition stops when less motion is asked", () => {
   assert.deepEqual(moving, []);
 });
 
+// The boards draw a field's edge, and a window's, #3a3342 in light as in dark; « --frame », pale
+// in light, is for what one does not act in (the (i) bubble, sheets, chips).
+test("a field and its window have the one edge the boards draw", () => {
+  assert.equal(light.get("--field-edge"), "#3a3342");
+  assert.equal(dark.get("--field-edge"), "#3a3342");
+  const drawn = [
+    ["compte/reglages.css", ":where(.go) .go-compte .rgl .nmf"],
+    ["modifier/ligne.css", ":where(.go) .go-modifier .ex9"],
+    ["modifier/ligne.css", ":where(.go) .go-modifier .nm9 button, :where(.go) .go-modifier .pp9"],
+    ["recherche/recherche.css", ":where(.go) .go-search"],
+    ["recherche/recherche.css", ":where(.go) .go-search kbd"],
+    ["ajouter/noms.css", ":where(.go) .go-noms .mdlg"],
+    ["suivi/suivi.css", "dialog.sv-dlg"],
+  ];
+  for (const [file, selector] of drawn) {
+    const css = readFileSync(new URL(`../src/go/${file}`, import.meta.url), "utf8");
+    const borders = rules(css)
+      .filter((r) => r.selector.replace(/\s+/g, " ") === selector && r.at.length === 0)
+      .flatMap((r) => declarations(r.body))
+      .filter(([prop]) => prop === "border");
+    assert.deepEqual(borders, [["border", "1px solid var(--field-edge)"]], `${file} ${selector}`);
+  }
+});
+
 test("the faces: the files the site serves, VT323 enlarged but for SVG text", () => {
   const faces = rules(read("fonts.css")).filter((r) => r.selector === "@font-face");
   const byFamily = new Map<string, Map<string, string>[]>();

@@ -19,7 +19,7 @@
   margin-top: 84px;
   padding: 22px 26px;
   background: var(--bg);
-  border: 1px solid var(--frame);
+  border: 1px solid var(--field-edge);
   color: var(--text);
 }
 :where(.go) .go-noms .mdlg.nm {

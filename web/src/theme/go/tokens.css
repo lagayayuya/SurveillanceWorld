@@ -39,6 +39,8 @@
   --line-3: #c9c2cf;
   /* the edge of a window that does not click: the (i) bubble, sheets, chips */
   --frame: #d6cfdd;
+  /* the edge of a field and of the window one types in: the boards' literal, dark in both */
+  --field-edge: #3a3342;
   /* running text of a legend or a note (boards' --txt) */
   --text-soft: #3a3342;
   /* a caption: bright in dark, soft in light (.selp2, .ztag, legends) */
@@ -174,6 +176,7 @@
   --line-2: #1d1a24;
   --line-3: #3b3446;
   --frame: #3a3342;
+  --field-edge: #3a3342;
   --text-soft: #cfc8d8;
   --text-caption: #f1ecf6;
   --icon-2: #6d6577;

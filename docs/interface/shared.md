@@ -67,7 +67,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `--tile`, `--field`, `--line`, `--text`, `--text-2`, `--text-3` (never a text to read),
   `--action` (what clicks), `--on-action`, `--cam` (what counts); then one token per other
   dark | light pair the boards use (rules, tints, veils, the drawn map's green ramp
-  `--map-ramp-1…5`). No colour is written elsewhere. Families `--font-text` (JetBrains Mono),
+  `--map-ramp-1…5`); and `--field-edge`, the edge of a field and of the window one types in, the
+  boards' dark literal in both modes. No colour is written elsewhere. Families `--font-text` (JetBrains Mono),
   `--font-display` (VT323), `--font-svg`; seven sizes, nothing between: `--size-title` 56,
   `--size-name` 40, `--size-section` 26, `--size-control` 20, `--size-label` 15 (VT323),
   `--size-text` 13, `--size-small` 12 px (JetBrains Mono); measures `--bar-h` (40 px, 48 on a
