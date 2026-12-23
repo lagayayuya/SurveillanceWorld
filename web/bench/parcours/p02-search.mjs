@@ -14,20 +14,15 @@ export const fault = {
 /** The camera a row of the list opens: its address also carries where the map stands. */
 const camOf = (href) => new URL(href, "http://here/").searchParams.get("cam");
 
-/** The row of `cam` in the panel: how far its scroller has gone, where the row is. */
-const standing = (person, cam) =>
-  person.page.evaluate((wanted) => {
-    const row = [...document.querySelectorAll("[data-go='commune.camera']")].find(
-      (e) => new URL(e.href).searchParams.get("cam") === wanted,
-    );
-    if (!row) return null;
-    let box = row.parentElement;
+/** The panel's list: how many rows it holds and how far its scroller has gone. Not by the row
+ * itself: the list is sorted by the last change, which the other journeys make as they run. */
+const standing = (person) =>
+  person.page.evaluate(() => {
+    const rows = document.querySelectorAll("[data-go='commune.camera']");
+    let box = rows[0]?.parentElement;
     while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-    return {
-      scroll: Math.round(box?.scrollTop ?? 0),
-      y: Math.round(row.getBoundingClientRect().top),
-    };
-  }, cam);
+    return { rows: rows.length, scroll: Math.round(box?.scrollTop ?? 0) };
+  });
 
 export default async function (j) {
   const { city } = j.place;
@@ -87,8 +82,8 @@ export default async function (j) {
   async function openAndReturn(what) {
     const target = rows.nth((await rows.count()) - 1);
     const wanted = camOf(await target.getAttribute("href"));
-    await readDownTo(me, target, wanted);
-    const before = await standing(me, wanted);
+    await readDownTo(me, target);
+    const before = await standing(me);
     j.ok(before && before.scroll > 0, `${what}: the list is read down`, JSON.stringify(before));
 
     j.step(`${what}: open a camera of the list`);
@@ -113,18 +108,15 @@ export default async function (j) {
     await me.atRest();
     // The list back as it was, if it comes back: a moment for it, then judged.
     await me.until(
-      (cam) =>
-        [...document.querySelectorAll("[data-go='commune.camera']")].some(
-          (e) => new URL(e.href).searchParams.get("cam") === cam,
-        ),
-      wanted,
+      (n) => document.querySelectorAll("[data-go='commune.camera']").length === n,
+      before.rows,
       5000,
     );
-    const after = await standing(me, wanted);
+    const after = await standing(me);
     j.ok(
-      after && Math.abs(after.scroll - before.scroll) <= 3,
-      `${what}: read as far down as she left it`,
-      `${JSON.stringify(before)} then ${after ? JSON.stringify(after) : "the row is gone"}`,
+      after.rows === before.rows && Math.abs(after.scroll - before.scroll) <= 3,
+      `${what}: the list as long and read as far down as she left it`,
+      `${JSON.stringify(before)} then ${JSON.stringify(after)}`,
     );
     j.ok(await figures(), `${what}: the figures are filled in again`);
     await me.healthy("back on the commune");
@@ -151,7 +143,7 @@ export default async function (j) {
 
 /** The panel read down to `target`: the wheel on a wide screen; on a phone the finger's scroll,
  * which the browser gives for an element brought into view. */
-async function readDownTo(me, target, cam) {
+async function readDownTo(me, target) {
   if (me.phone) {
     await target.scrollIntoViewIfNeeded();
     return;
@@ -160,18 +152,15 @@ async function readDownTo(me, target, cam) {
   await me.page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
   const shown = () => target.evaluate((e) => e.getBoundingClientRect().bottom < innerHeight - 8);
   for (let i = 0; i < 40 && !(await shown()); i++) {
-    const was = (await standing(me, cam))?.scroll;
+    const was = (await standing(me)).scroll;
     await me.page.mouse.wheel(0, 240);
     await me.until(
-      ([w, s]) => {
-        const row = [...document.querySelectorAll("[data-go='commune.camera']")].find(
-          (e) => new URL(e.href).searchParams.get("cam") === w,
-        );
-        let box = row?.parentElement;
+      (s) => {
+        let box = document.querySelector("[data-go='commune.camera']")?.parentElement;
         while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
         return box && Math.round(box.scrollTop) !== s;
       },
-      [cam, was],
+      was,
       3000,
     );
   }

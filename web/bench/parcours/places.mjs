@@ -42,7 +42,8 @@ export const CI = {
     second: [2.2445, 48.9065],
   },
   p8: {
-    yes: cam("n998633886", 48.89966, 2.23832),
+    // Not the last camera by id: the points p06 is given stand there (givePoints).
+    yes: cam("n1879237466", 48.89643, 2.23997),
     no: cam("n1945941168", 48.89993, 2.23884),
   },
   p9: { spot: [2.2378, 48.8835] },
