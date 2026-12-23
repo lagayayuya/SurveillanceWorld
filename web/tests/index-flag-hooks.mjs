@@ -7,7 +7,9 @@ export async function resolve(specifier, context, next) {
   try {
     return await next(specifier, context);
   } catch (e) {
-    if (e?.code === "ERR_MODULE_NOT_FOUND" && /^\.\.?\//.test(specifier) && !/\.\w+$/.test(specifier))
+    // « ./theme » is theme.ts, beside the folder of that name.
+    const missing = ["ERR_MODULE_NOT_FOUND", "ERR_UNSUPPORTED_DIR_IMPORT"].includes(e?.code);
+    if (missing && /^\.\.?\//.test(specifier) && !/\.\w+$/.test(specifier))
       return next(`${specifier}.ts`, context);
     throw e;
   }

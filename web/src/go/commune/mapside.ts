@@ -105,11 +105,15 @@ export function outline(
   };
   // Past the communes' own zoom they stay until those are in, once: a view moved later has its own.
   let held = true;
+  const show = (on: boolean) => {
+    for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", on ? 1 : 0);
+    map.setPaintProperty("near-line", "line-opacity", on ? 1 : 0);
+  };
   const hold = () => {
     const next = map.getZoom() < AREA_FADE[1] || (held && !map.isSourceLoaded("admin"));
     if (next === held) return;
     held = next;
-    for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", held ? 1 : 0);
+    show(held);
   };
   const around = (code: string | null) => {
     depOpen = code !== null;
@@ -145,7 +149,7 @@ export function outline(
     draw([]);
     if (!dep) return;
     around(null);
-    for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", 1);
+    show(true);
   };
 }
 

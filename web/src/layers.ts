@@ -609,9 +609,15 @@ function nearLayers(breaks: number[], mode: Mode): LayerSpecification[] {
       source: "admin7",
       "source-layer": "communes",
       minzoom: 7,
-      maxzoom: AREA_FADE[1],
+      // As long as its z8 tiles serve, held like the colours: they stopped at z8.5, and an area
+      // framed just past it lost its communes' borders for a second.
+      maxzoom: 9,
       layout: { visibility: "none" },
-      paint: { "line-color": palette().areaBorder, "line-width": AREA_BORDER },
+      paint: {
+        "line-color": palette().areaBorder,
+        "line-width": AREA_BORDER,
+        "line-opacity-transition": AT_ONCE,
+      },
     },
   ] as LayerSpecification[];
 }
