@@ -65,7 +65,8 @@ about the camera it creates naming it by its id.
   (offline, the day's limit, a session that has ended) « pas envoyée » stands by it, as on its line
   (`draft.ts` `waits`); found again with the page, brought into view; the sheet closed, a move that
   waits stays on the map, without its field, and a press opens its sheet (`waiting.ts`, hook
-  `modifier.waiting`).
+  `modifier.waiting`; reached by the editor's module, in the page since its start: nothing on the
+  way from the pencil to the closed sheet is asked for once the network has gone).
   What is drawn at a point of the map lives in the map's container (`participate/overlay.ts`).
   The draft (`draft.ts`, pure) keeps, set aside, the answers another shape does not ask, and gives
   them back with their shape. Closed before it is sent, it is kept on the device for the tab's life

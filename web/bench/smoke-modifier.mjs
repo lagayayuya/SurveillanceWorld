@@ -1523,6 +1523,12 @@ try {
     await settle(page, 600); // it comes down on it
     const place = (await drawn()).at;
     const there = (d) => d.at !== null && Math.hypot(d.at[0] - place[0], d.at[1] - place[1]) < 4e-6;
+    // Out of reach whole: its files too, what is needed is in the page already.
+    const missed = [];
+    await page.route("**/assets/**", (r) => {
+      missed.push(new URL(r.request().url()).pathname);
+      return r.abort();
+    });
     await tap(page, hook("modifier.send"));
     await page.waitForSelector(hook("fiche.waiting"), { timeout: 10000 });
     await settle(page, 2500);
@@ -1535,6 +1541,18 @@ try {
       );
     };
     await says("a move not sent (the site does not answer)");
+    await tap(page, hook("shell.close"));
+    await page.waitForSelector(hook("modifier.waiting"), { timeout: 4000 }).catch(() => {});
+    await settle(page, 600);
+    const offline = await drawn("modifier.waiting");
+    check(
+      "its sheet closed with no network: the move stays on the map, no file asked for",
+      there(offline) && offline.ghost && offline.unsent === "pas envoyée" && !missed.length,
+      JSON.stringify([offline, missed]),
+    );
+    await page.unroute("**/assets/**");
+    if (await page.locator(hook("modifier.waiting")).count())
+      await tap(page, hook("modifier.waiting"));
     api.fails = [429, "daily_limit"];
     await page.reload();
     await page.waitForSelector(hook("fiche.waiting"), { timeout: 20000 });

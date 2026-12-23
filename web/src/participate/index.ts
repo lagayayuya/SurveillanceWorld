@@ -109,11 +109,12 @@ export class Participation {
         this.mine?.changed();
         if (!drawing && q.items.some((i) => ["move", "add"].includes(i.body.kind))) {
           drawing = true;
-          void import("../go/modifier/waiting.ts")
+          // By the editor's module, in the page since its start: a file of its own was asked for
+          // once a send waited, the network gone (and Chromium never asks again for one it missed).
+          void import("../go/modifier/modifier.ts")
             .then((m) =>
               m.keepWaiting(map, q, meta.participation.questions?.shape_kinds ?? {}, hooks.open),
             )
-            // No network and not there yet: at the queue's next change.
             .catch(() => {
               drawing = false;
             });

@@ -29,6 +29,9 @@ import footTemplate from "./pied.html?raw";
 import { Standing, stands } from "./standing.ts";
 import { changesWorth, type Worth } from "./worth.ts";
 
+/** What a move that waits puts on the map (participate/index.ts). */
+export { keepWaiting } from "./waiting.ts";
+
 /** The listed names last received in this session: offline, the search still has them. */
 let lastAll: Listed[] = [];
 
