@@ -738,7 +738,7 @@ try {
     if (device === "phone") await page.locator(hook("shell.legend-fold")).click();
     const over = await page
       .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
-      .then((e) => e.innerText())
+      .then((e) => e.textContent())
       .catch(() => "");
     const legend = await page.locator(hook("shell.legend")).innerText();
     check(
