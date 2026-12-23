@@ -670,8 +670,13 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     bottom: calc(var(--attr-h, 0px) + 12px);
     width: calc(100% - 24px);
   }
+  /* Never over the bar: a full sheet put down, the button is back at once and the sheet still
+     high (0.3 s to come down), it waits under it. */
   body[data-sheet] .go-shell.go .legb[data-fold] {
-    bottom: calc(var(--legacy-sheet-h, 0px) + var(--attr-h, 0px) + 12px);
+    bottom: min(
+      calc(var(--legacy-sheet-h, 0px) + var(--attr-h, 0px) + 12px),
+      calc(100% - var(--go-bar-h) - 56px)
+    );
   }
   body[data-sheet="full"] .go-shell.go .legb {
     display: none;
