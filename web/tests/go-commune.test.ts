@@ -314,6 +314,21 @@ test("history lines agree with their number and their camera's name", () => {
   );
 });
 
+test("a sentence agrees with a number given as it is written", () => {
+  const gauge = (n: string | number) => t("go.commune.gauge", { n });
+  assert.equal(gauge(1), "1 caméra répertoriée");
+  assert.equal(gauge("1"), "1 caméra répertoriée");
+  assert.equal(gauge(int(1234)), "1\u00a0234 caméras répertoriées");
+  // What is no number keeps the plural and is said as it is.
+  assert.equal(gauge("…"), "… caméras répertoriées");
+  assert.equal(t("go.commune.who_aria.public", { n: "1" }), "1 publique");
+  assert.equal(t("go.commune.who_aria.outdoor", { n: "1" }), "1 privée en extérieur");
+  assert.equal(t("go.commune.who_aria.indoor", { n: "2" }), "2 privées en intérieur");
+  assert.equal(t("go.commune.others", { n: "1" }), "l’autre →");
+  assert.equal(t("go.commune.others", { n: "14" }), "les 14 autres →");
+  assert.equal(t("go.classement.more", { n: "1" }), "le suivant →");
+});
+
 test("the last changes' marks: one per camera, added or changed, never without a position", () => {
   const m = marks([
     { what: "added", camera: { camera: "c1", name: "A", position: [2.3, 48.8] } },

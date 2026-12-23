@@ -78,8 +78,10 @@ export function placeWord(label: Label | null | undefined, withCommune = false):
 }
 
 /** A line's name (« forme », « hauteur »…). */
+export const lineKey = (line: string | null | undefined): string =>
+  line && LINES.includes(line) ? line : "other";
 export const lineWord = (line: string | null | undefined): string =>
-  t(`go.suivi.line.${line && LINES.includes(line) ? line : "other"}`);
+  t(`go.suivi.line.${lineKey(line)}`);
 const LINES = ["position", "shape", "owner", "height", "direction", "tilt", "name"];
 
 const SHAPES = ["dome", "fixed", "ptz", "panorama", "multidome"];

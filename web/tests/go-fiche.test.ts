@@ -225,6 +225,23 @@ test("the history's lines (G-Fiche-histo)", () => {
   );
 });
 
+test("what nobody read agrees with its line, and the gauge with its count", () => {
+  const nothing = { status: "empty", value: null } as never;
+  assert.equal(lineText("owner", nothing, t, null).value, "non relevé");
+  for (const line of ["shape", "height", "direction", "tilt"] as const)
+    assert.equal(lineText(line, nothing, t, null).value, "non relevée", line);
+  const owner = historyLine(
+    { what: "operator", line: "owner", prior: null, value: "public", day: "2026-03-04" },
+    t,
+    null,
+  );
+  assert.equal(owner.prior, "non relevé");
+  assert.equal(t("go.fiche.gauge", { n: 1 }), "1 information relevée sur 6");
+  assert.equal(t("go.fiche.gauge", { n: 4 }), "4 informations relevées sur 6");
+  assert.equal(t("go.fiche.gauge_pending", { n: 1, m: 2 }), "1 information relevée sur 6, 2 en cours");
+  assert.equal(t("go.fiche.move_missing", { n: 1 }), "déplacer : encore 1 point");
+});
+
 test("renamed by someone else (G-Noms c)", () => {
   const history = [
     { what: "named", line: "name", prior: "Ancien Nom", value: "Nouveau", by: "ana", on_site: true },

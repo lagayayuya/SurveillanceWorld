@@ -9,12 +9,15 @@ const numbers = { format: (n: number) => format.format(n).replace(/\u202f/g, "\u
 export function render(template: string, params: Record<string, string | number> = {}): string {
   return template
     .replace(/\{(\w+), plural, ((?:[^{}]|\{[^{}]*\})*)\}/g, (_, name: string, body: string) => {
-      const n = Number(params[name]);
+      // A number given as it is written (« 1 234 », go/numbers.ts) chooses its form too; what
+      // is no number (« … ») takes « other » and is said as it is.
+      const written = String(params[name] ?? "");
+      const n = written ? Number(written.replace(/\s/g, "").replace(",", ".")) : Number.NaN;
       const cases = Object.fromEntries(
         [...body.matchAll(/(=\d+|\w+) \{([^{}]*)\}/g)].map((m) => [m[1], m[2]]),
       );
       const chosen = cases[`=${n}`] ?? cases[plurals.select(n)] ?? cases.other ?? "";
-      return chosen.replace(/#/g, numbers.format(n));
+      return chosen.replace(/#/g, Number.isNaN(n) ? written : numbers.format(n));
     })
     .replace(/\{(\w+)\}/g, (_, name: string) => {
       const v = params[name];

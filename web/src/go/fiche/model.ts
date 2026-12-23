@@ -234,6 +234,12 @@ export function multiplier(pct: number): string {
   return `×${whole},${String(rest).padStart(2, "0").replace(/0$/, "")}`;
 }
 
+/** The lines whose French word is masculine: « nom annulé », « propriétaire non relevé ». */
+const MASCULINE = ["name", "owner"];
+/** What a line nobody read says, in its word's gender. */
+export const unsurveyed = (line: string, t: T): string =>
+  t(`go.fiche.not_surveyed${MASCULINE.includes(line) ? "_masculine" : ""}`);
+
 /** A line's value as its row says it: the words, the small « supposée », dimmed when empty. */
 export type LineText = { value: string; small: string; no: boolean };
 
@@ -246,7 +252,7 @@ export function lineText(info: Info, f: Fact, t: T, street: string | null | unde
     return street === undefined
       ? { value: t("go.fiche.reading"), small: "", no: true }
       : { value: street ?? t("go.fiche.no_street"), small: "", no: false };
-  if (f.status === "empty") return { value: t("go.fiche.not_surveyed"), small: "", no: true };
+  if (f.status === "empty") return { value: unsurveyed(info, t), small: "", no: true };
   const small = f.status === "assumed" ? t("go.fiche.assumed") : nameOf(info, f.value);
   return { value: wordOf(info, f.value, t) ?? unread, small, no: false };
 }
@@ -350,8 +356,6 @@ export type HistoryLine = {
 
 /** Undone or put back, these say what they were: they stand on no line of the sheet. */
 const SAID_WHOLE = ["seen", "removed", "added"];
-/** The lines whose French word is masculine: « nom annulé », « forme annulée ». */
-const MASCULINE = ["name", "owner"];
 
 /** A history entry as the tab writes it (G-Fiche-histo): the day (a month for OSM), who
  * (the pseudonym when signed, « anonyme », « OpenStreetMap », the site for a drawn name, « l'équipe »
@@ -379,7 +383,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
   const day = e.day ? dayText(e.day) : t("go.fiche.unread");
   const line = e.line ?? "";
   const label = line ? t(`go.fiche.line.${line === "name" ? "name" : line}`) : "";
-  const text = (v: unknown) => valueText(line, v, t) ?? t("go.fiche.not_surveyed");
+  const text = (v: unknown) => valueText(line, v, t) ?? unsurveyed(line, t);
   switch (e.what) {
     case "seen":
       return {
@@ -453,7 +457,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
         day,
         who: who(e.by),
         key: label,
-        prior: prior || (line === "name" ? "" : t("go.fiche.not_surveyed")),
+        prior: prior || (line === "name" ? "" : unsurveyed(line, t)),
         value: text(e.value),
         plain: "",
         undone,

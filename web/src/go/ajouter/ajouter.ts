@@ -29,6 +29,7 @@ import {
   lineText,
   rarityLook,
   unknownRarity,
+  unsurveyed,
 } from "../fiche/model.ts";
 import { streetBy } from "../fiche/street.ts";
 import { cameraName } from "../game/names.ts";
@@ -881,7 +882,7 @@ export class Add {
           : changed
             ? this.value(d, info)
             : {
-                value: t("go.fiche.not_surveyed"),
+                value: unsurveyed(info, t),
                 // Asked once the shape is known, as the sheet says it.
                 ...(can ? {} : { small: t("go.fiche.after_shape") }),
               };

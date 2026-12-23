@@ -479,6 +479,46 @@ test("every sentence of the suivi renders whole: no brace, no plural left", () =
   assert.deepEqual(broken, []);
 });
 
+test("a disagreement's title agrees with its line: « nom changé », « forme changée »", () => {
+  const said = (line: string) =>
+    render(FR[`go.suivi.watch.disagreement.${line}`] ?? "", { n: 3, days: 1 });
+  for (const [line, words] of [
+    ["position", "position changée"],
+    ["shape", "forme changée"],
+    ["owner", "propriétaire changé"],
+    ["height", "hauteur changée"],
+    ["direction", "direction changée"],
+    ["tilt", "inclinaison changée"],
+    ["name", "nom changé"],
+    ["other", "information changée"],
+  ])
+    assert.equal(said(line), `${words} 3 fois en 1 jour`, line);
+});
+
+test("one is one: no « 1 comptes actifs », no « les 1 autres »", () => {
+  const one = (key: string, params: Record<string, number> = { n: 1 }) =>
+    render(FR[key] ?? "", params);
+  assert.equal(one("go.suivi.watch.burst.adds"), "1 ajout ");
+  assert.equal(one("go.suivi.watch.burst.changes"), "1 changement ");
+  assert.equal(one("go.suivi.accounts.title"), "comptes · 1 actif");
+  assert.equal(one("go.suivi.accounts.more"), "l’autre →");
+  assert.equal(one("go.suivi.journal.more"), "l’autre →");
+  assert.equal(one("go.suivi.journal.parts"), "le geste →");
+  assert.equal(one("go.suivi.act.sweep_keep"), "tout annuler, sauf la confirmée");
+  assert.equal(
+    render(FR["go.suivi.done.sweep"], { n: 1, of: "de Ana" }),
+    "1 changement de Ana annulé",
+  );
+  assert.equal(
+    render(FR["go.suivi.done.sweep_kept"], { n: 2, of: "de Ana", kept: 1 }),
+    "2 changements de Ana annulés\u00a0; 1 confirmé reste",
+  );
+  assert.equal(
+    render(FR["go.suivi.effect.count"], { n: 1, removals: 0 }),
+    "1 changement.",
+  );
+});
+
 test("the templates select by data-go hooks, and write no inline <style> nor <script>", () => {
   for (const f of ["frame.html", "regarder.html", "journal.html", "comptes.html", "reglages.html", "matin.html", "confirme.html"]) {
     const html = SRC(f);
