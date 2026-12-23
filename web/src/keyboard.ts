@@ -56,9 +56,9 @@ function submitOf(field: HTMLElement): HTMLElement | null {
   return form?.querySelector<HTMLElement>('button[type="submit"], input[type="submit"]') ?? null;
 }
 
-/** Scroll `field` (and its submit button, when both fit) into the part of its scroller the
- * visual viewport shows, under a phone sheet's pinned head. */
-export function reveal(field: HTMLElement): void {
+/** Scroll `field` (and, `typing`, its submit button when both fit) into the part of its
+ * scroller the visual viewport shows, under a phone sheet's pinned head. */
+export function reveal(field: HTMLElement, typing = true): void {
   const box = scroller(field);
   if (!box) return;
   const [vTop, vBottom] = visibleBand();
@@ -71,7 +71,7 @@ export function reveal(field: HTMLElement): void {
     top = Math.max(top, head.getBoundingClientRect().bottom);
   const margin = 8;
   const f = field.getBoundingClientRect();
-  const key = submitOf(field)?.getBoundingClientRect();
+  const key = typing ? submitOf(field)?.getBoundingClientRect() : undefined;
   let from = f.top;
   let to = f.bottom;
   if (
@@ -96,11 +96,16 @@ export function installKeyboard(): void {
   let was = false;
   let said = "";
   let settle = 0;
+  // The window's height before a field was focused: shorter since, a keyboard has taken the
+  // rest (a browser that resizes its layout viewport covers nothing).
+  let tall = window.innerHeight;
+  const typing = () => keyboardCover() > 0 || window.innerHeight < tall;
   const update = () => {
     frame = 0;
     const cover = keyboardCover();
     const field = focusedField();
     const up = field !== null && cover > 0;
+    if (!field) tall = window.innerHeight;
     if (up) root.dataset.keyboard = "open";
     else delete root.dataset.keyboard;
     // What the keyboard covers, for the shell's page and dialogs to stand above it (go/shell.css).
@@ -115,15 +120,17 @@ export function installKeyboard(): void {
     // The keyboard gone, iOS may leave the page scrolled: the page itself never scrolls.
     if (was && !up && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
     was = up;
-    // A phone's panels (a wide screen's browser scrolls its own field into view).
+    // A phone's panels (a wide screen's browser scrolls its own field into view). A field the
+    // page focused by itself brings up no keyboard: alone in view, its button waits (the
+    // pseudonym's window opened with its title scrolled away on a short screen).
     if (field && (up || isPhone())) {
-      reveal(field);
+      reveal(field, typing());
       // Once a panel has reached its new height (the sheet's transition),
       // again.
       clearTimeout(settle);
       settle = window.setTimeout(() => {
         const f = focusedField();
-        if (f) reveal(f);
+        if (f) reveal(f, typing());
       }, SETTLE_MS);
     }
   };

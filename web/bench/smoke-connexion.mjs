@@ -68,6 +68,7 @@ async function visit(path, opts = {}) {
   };
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
+    ...(api.view ? { viewport: api.view } : {}),
     locale: "fr-FR",
     colorScheme: "light",
     reducedMotion: "reduce",
@@ -375,6 +376,33 @@ try {
     await context.close();
   }
   // --- a first sign-in --------------------------------------------------------------------
+  if (device === "phone")
+    // A short screen, a phone lying down: the window opens at its top, its title whole though
+    // the page puts the cursor in the field (no keyboard comes up for it).
+    for (const [width, height] of [
+      [320, 568],
+      [844, 390],
+    ]) {
+      const { context, page } = await visit("?osm=signup", { view: { width, height } });
+      await page.waitForSelector(hook("connexion.pseudonym"));
+      await settle(page);
+      await page.waitForTimeout(500);
+      const at = await page.evaluate(() => {
+        const box = document.querySelector(".go-connexion");
+        const title = box.querySelector("h2").getBoundingClientRect();
+        return {
+          scrolled: Math.round(box.scrollTop),
+          over: Math.round(box.getBoundingClientRect().top - title.top),
+          field: document.activeElement?.getAttribute("data-go"),
+        };
+      });
+      check(
+        `the pseudonym's window at ${width} × ${height}: opens at its top`,
+        at.scrolled === 0 && at.over <= 0 && at.field === "connexion.pseudonym",
+        JSON.stringify(at),
+      );
+      await context.close();
+    }
   {
     const { context, page, errors, api } = await visit("?osm=signup", {
       taken: new Set(["ivo_osm"]),
