@@ -164,11 +164,11 @@ export class LineView extends View<Props, State> {
 }
 
 /** An opened line shown whole in its sheet; where it does not fit, its row gives way to its choices
- * when they do, else they to it, or to its buttons (`last`: a line answered on the map). Again when it grows (the operators' names, a
- * message) or the sheet does not show as much (a phone's comes down in 0.3 s), if it still fits:
- * taller than the sheet, it stays where she has scrolled it. A question
- * its answer brings (the number of domes, the operator) is shown whole itself, the row above gone
- * if need be. The returned function stops it. */
+ * when they do, else they to it, or to its buttons (`last`: a line answered on the map). Again when
+ * it grows (the operators' names, a message) or when the sheet shows less than it did (a phone's
+ * comes down in 0.3 s), if it still fits: taller than the sheet, it stays where she has scrolled it.
+ * A question its answer brings (the number of domes, the operator) is shown whole itself, the row
+ * above gone if need be. The returned function stops it. */
 export function keepInView(slot: HTMLElement, last = false): () => void {
   const li = slot.closest("li");
   const row = li?.firstElementChild;

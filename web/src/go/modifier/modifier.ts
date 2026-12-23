@@ -16,6 +16,7 @@ import { type GoTables, tables } from "../data.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { collectSent, endSent } from "../fiche/aftersend.ts";
 import { type FicheSheet, type LineLook, setLineEditor } from "../fiche/fiche.ts";
+import { streetBy } from "../fiche/street.ts";
 import type { Info } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
@@ -48,6 +49,8 @@ type Session = {
   /** The camera as the draft makes it, on the map until dropped, or sent and shown by the map. */
   standing: Standing | null;
   off: () => void;
+  /** The street by the place put is not read yet: the map has not shown it. */
+  unread: boolean;
   foot: Mounted<FootView> | null;
   footBox: HTMLElement;
   operators: Operators | null;
@@ -138,6 +141,7 @@ function sessionFor(sheet: FicheSheet): Session | null {
     off: sheet.onAway(() => {
       if (session === s) follow(s);
     }),
+    unread: false,
     foot: null,
     footBox: document.createElement("div"),
     operators: null,
@@ -155,7 +159,13 @@ function sessionFor(sheet: FicheSheet): Session | null {
       if (read && session === s) refresh(s);
     });
   window.addEventListener("keydown", onKey, true);
+  const { map } = sheet.ctx;
+  const seen = () => {
+    if (session === s && s.unread && !s.mode) refresh(s);
+  };
+  map.on("idle", seen);
   sheet.onLeave(() => {
+    map.off("idle", seen);
     if (session === s) drop();
   });
   return s;
@@ -214,7 +224,7 @@ function lineValue(d: Draft, info: Info): { value: string; small?: string } {
     case "position": {
       const m = c.move;
       if (!m) return { value: "" };
-      return { value: movedText(m.at, m.m) };
+      return { value: movedText(m.at, m.m, streetPut(m.at)) };
     }
     default:
       return { value: t(`go.fiche.tilt.${c.tilt}`) };
@@ -227,10 +237,25 @@ const onMap = (info: Info): info is MapLine => (ON_MAP as readonly Info[]).inclu
 /** A line the editor opens for the camera as the draft makes it. */
 const opens = (d: Draft, info: Info): boolean => info === "position" || d.fields(info).length > 0;
 
-/** « rue … · à 6 m »: where a move takes the camera, in the sheet's words. */
-function movedText(at: [number, number], m: number): string {
+/** The street by a place the map shows: where the camera held is. */
+function streetNear(at: [number, number]): string {
   const ctx = session?.sheet.ctx as LegacyCtx | undefined;
-  const street = ctx?.legacy?.camera.street(at) ?? t("go.fiche.no_street");
+  return ctx?.legacy?.camera.street(at) ?? t("go.fiche.no_street");
+}
+
+/** The same of a camera put there, wherever the map is now; « … » until it has shown the place
+ * (`unread`: the row is written again once it has). */
+function streetPut(at: [number, number]): string {
+  const s = session;
+  if (!s) return "";
+  const { map, legacy } = s.sheet.ctx as LegacyCtx;
+  const street = streetBy(map, (p) => legacy?.camera.street(p) ?? null, at);
+  s.unread = street === undefined;
+  return street === undefined ? t("go.fiche.reading") : (street ?? t("go.fiche.no_street"));
+}
+
+/** « rue … · à 6 m »: where a move takes the camera, in the sheet's words. */
+function movedText(at: [number, number], m: number, street = streetNear(at)): string {
   // Not moved yet: where it stands, nothing to measure.
   return m < 0.5 ? street : t("go.modifier.map.moved", { street, m: Math.round(m) });
 }
@@ -254,6 +279,7 @@ function shown(s: Session): Draft {
 
 /** The lines as the draft marks them, the gauge's dashed segments, the foot. */
 function refresh(s: Session): void {
+  s.unread = false;
   const d = shown(s);
   const worth = worthNow(s, d);
   const answered = d.answered();

@@ -253,6 +253,7 @@ async function visit(
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (u.pathname === "/api/camera")
       return json(200, api.camera?.(posts) ?? movedTo(posts, camera));
+    if (u.pathname === "/api/live" && api.live) return json(200, api.live(posts));
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/modify/preview") {
       // Placed where asked (free), its field around it, `fieldIn` ms later.
@@ -2105,6 +2106,129 @@ try {
         direction.direction !== 90 &&
         said?.startsWith(`${direction.direction}°`),
       `${third}: ${said} ${direction?.direction}`,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // A move refused, taken up again with the map elsewhere; then left on the device, the page
+    // loaded again as the network comes back; then, on the map, taken back from its sheet.
+    const moveOf = (posts) => {
+      const undone = posts.filter((p) => p.path.endsWith("/undo")).map((p) => p.body.uuid);
+      return posts.find(
+        (p) =>
+          p.path === "/api/contributions" &&
+          p.body.kind === "move" &&
+          !undone.includes(p.body.uuid),
+      )?.body;
+    };
+    const api = {
+      fails: [422, "too_far"],
+      camera: (posts) => {
+        const m = moveOf(posts);
+        if (!m) return null;
+        const a = answer({
+          moved: true,
+          pending_points: {
+            points: 9,
+            lines: ["position"],
+            counts_on: null,
+            waits: ["confirm"],
+            uuids: [m.uuid],
+            undo: true,
+          },
+        });
+        a.lines.position = { value: [m.lon, m.lat], status: "surveyed", changed: true };
+        a.points.position = 0;
+        return a;
+      },
+      // The living layer: the camera where the move has put it, its field there.
+      live: (posts) => {
+        const m = moveOf(posts);
+        const at = [m?.lon, m?.lat];
+        return {
+          type: "FeatureCollection",
+          features: m
+            ? [
+                {
+                  type: "Feature",
+                  geometry: { type: "Point", coordinates: at },
+                  properties: {
+                    c: CAM,
+                    k: "dome",
+                    added: false,
+                    moved: true,
+                    reshaped: false,
+                    removed: false,
+                    name: "Méduse Essai",
+                    from: CAM_AT,
+                    bands: bandsAround(at),
+                  },
+                },
+              ]
+            : [],
+        };
+      },
+    };
+    const { context, page, errors, posts } = await visit(`${APP}?cam=${CAM}${AT}`, { api });
+    await fieldDrawn(page);
+    const place = async () => (await page.textContent(`${line("position")} .v`))?.trim();
+    const streets = () =>
+      page.evaluate(() => JSON.stringify(window.__map.getFilter("focus-streets")));
+    const own = await streets();
+    await tap(page, pencil("position"));
+    await page.waitForSelector(hook("modifier.map-ok"), { timeout: 5000 });
+    await settle(page, 900);
+    await page.locator(hook("modifier.lift")).focus();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowUp");
+    await settle(page, 700);
+    await tap(page, hook("modifier.map-ok"));
+    await settle(page, 600);
+    const put = await place();
+    await tap(page, hook("modifier.send"));
+    await page.waitForSelector(hook("fiche.refused-resume"), { timeout: 10000 });
+    await page.evaluate(() => {
+      const c = window.__map.getCenter();
+      window.__map.jumpTo({ center: [c.lng + 0.004, c.lat + 0.002] });
+    });
+    await settle(page, 1500);
+    await tap(page, hook("fiche.refused-resume"));
+    await settle(page, 2500);
+    const again = await place();
+    check(
+      "a refused move taken up again, the map elsewhere: its line says the same street",
+      !!put && !/sans rue|…/.test(put) && again === put,
+      `${put} / ${again}`,
+    );
+    api.fails = "down";
+    await tap(page, hook("modifier.send"));
+    await page.waitForSelector(hook("fiche.waiting"), { timeout: 10000 });
+    api.fails = null;
+    await page.reload();
+    for (let i = 0; i < 200 && !moveOf(posts); i++) await settle(page, 100);
+    await page.waitForSelector(hook("fiche.pending-undo"), { timeout: 8000 }).catch(() => {});
+    await settle(page, 1500);
+    check(
+      "a move left on the device, the page loaded again with the network: once it has left, its sheet says so, « annuler » there",
+      !!moveOf(posts) &&
+        (await page.locator(hook("fiche.pending-undo")).isVisible()) &&
+        !/\+/.test((await page.textContent(line("position"))) ?? "+") &&
+        !(await page.locator(hook("fiche.still-yes")).isVisible()),
+      `${!!moveOf(posts)} ${await page.textContent(line("position"))}`,
+    );
+    // Opened as the living layer has it, then taken back.
+    await page.reload();
+    await page.waitForSelector(hook("fiche.pending-undo"), { timeout: 20000 });
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 30000 });
+    await settle(page, 1500);
+    const moved = await streets();
+    await tap(page, hook("fiche.pending-undo"));
+    await settle(page, 3500);
+    const back = await streets();
+    check(
+      "a camera opened already moved, its move taken back: its own streets again",
+      moved !== own && back === own,
+      `${own} / ${moved} / ${back}`,
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();

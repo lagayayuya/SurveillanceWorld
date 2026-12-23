@@ -29,6 +29,7 @@ import {
   rarityLook,
   unknownRarity,
 } from "../fiche/model.ts";
+import { streetBy } from "../fiche/street.ts";
 import { cameraName } from "../game/names.ts";
 import { type Info, RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
@@ -691,10 +692,9 @@ export class Add {
     if (!map) this.least = Math.max(this.least, around + Math.max(LINE, open));
     const least =
       lying && !map ? visibleHeight() : Math.min(room, map ? around + open : this.least);
-    const before = covered;
     host.sheet("half", least);
     // Higher over the camera: brought back into the strip (a line on the map keeps its own).
-    if (!this.mode && this.ctx.freePadding().bottom - (pad.bottom - covered) > before)
+    if (!this.mode && this.ctx.freePadding().bottom > pad.bottom)
       bringIn(this.ctx, () => (this.alive && !this.mode ? { to: this.at() } : null), true);
   }
 
@@ -1227,10 +1227,15 @@ export function mount(host: HTMLElement, _params: Params, ctx: Ctx): Mounted {
     return { unmount() {} };
   }
   const camera = (ctx as LegacyCtx).legacy?.camera;
+  const street = (at: [number, number]) => camera?.street(at) ?? null;
   const add = new Add(
     ctx,
     host,
-    (at) => camera?.street(at) ?? null,
+    // The place's once put, wherever the map is since.
+    (at) => {
+      const name = streetBy(ctx.map, street, at);
+      return name === undefined ? street(at) : name;
+    },
     () => camera?.queue() ?? null,
   );
   add.start();

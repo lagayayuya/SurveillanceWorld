@@ -71,6 +71,7 @@ import {
   waitingLine,
 } from "./model.ts";
 import { keepPresses } from "./press.ts";
+import { streetBy } from "./street.ts";
 
 // --- the seams the editor's lot opens a line through -------------------------------------
 
@@ -343,10 +344,16 @@ class FicheView extends View<Props, State> {
     return out;
   }
 
+  /** The map has not shown yet where a move takes the camera: its street is read once it has. */
+  unseen = false;
+
   /** Where a move takes the camera: « rue … · à 12 m ». */
   placeText(to: [number, number]): string {
     const from = this.state.at;
-    const street = this.props.cmap.street(to) ?? t("go.fiche.no_street");
+    const { ctx, cmap } = this.props;
+    const name = streetBy(ctx.map, cmap.street, to);
+    this.unseen = name === undefined;
+    const street = name === undefined ? t("go.fiche.reading") : (name ?? t("go.fiche.no_street"));
     const m = from ? Math.round(metresBetween(from, to)) : 0;
     return m ? t("go.modifier.map.moved", { street, m }) : street;
   }
@@ -1548,6 +1555,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     ready();
     const at = view.state.at;
     if (at && !view.state.street) view.setState({ street: cmap.street(at), looked: true });
+    if (view.unseen) {
+      view.unseen = false;
+      m.update();
+    }
     lm.update();
   };
   ctx.map.on("idle", onIdle);

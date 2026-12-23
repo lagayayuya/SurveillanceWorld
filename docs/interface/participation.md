@@ -70,7 +70,8 @@ about the camera it creates naming it by its id.
   with its field, the grey shape and the dashed line if it moved. While a send waits on the device
   (offline, the day's limit, a session that has ended) « pas envoyée » stands by it, as on its line
   (`draft.ts` `waits`); found again with the page or taken up again (« reprendre »), or the phone turned, it is brought
-  into the free part of the map, off its buttons (`inview.ts`); the sheet closed, a move that
+  into the free part of the map, off its buttons (`inview.ts`), its street read once the map shows its place (« … » till
+  then) and kept wherever the map goes (`fiche/street.ts`); the sheet closed, a move that
   waits stays on the map, without its field, and a press opens its sheet (`waiting.ts`, hook
   `modifier.waiting`; reached by the editor's module, in the page since its start: nothing on the
   way from the pencil to the closed sheet is asked for once the network has gone).
