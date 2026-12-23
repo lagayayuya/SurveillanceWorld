@@ -406,6 +406,15 @@ export function cameraPlace(map: MlMap, id: number): [number, number] | null {
   return f?.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : null;
 }
 
+/** Its number in the build's streets (the tiles' `n`; the living layer's cameras have none); null:
+ * no loaded tile has it. */
+export function cameraNumber(map: MlMap, id: number): number | null {
+  const filter: FilterSpecification = ["==", ["id"], id];
+  const [f] = map.querySourceFeatures("detail", { sourceLayer: "cameras", filter });
+  const n = f?.properties.n;
+  return typeof n === "number" ? n : null;
+}
+
 /** A camera's bands as drawn (focus.ts: its reach tags, its framing, the sheet's reaches): the
  * living layer's for a masked camera, else the tiles'. */
 export function cameraBands(map: MlMap, id: number, filter: FilterSpecification): GeoJSONFeature[] {

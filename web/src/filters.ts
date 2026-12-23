@@ -26,7 +26,7 @@ import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus
 import { FilmedStreets, piecesOf } from "./go/filmedstreets";
 import { drawKept, paintKept } from "./go/filtres/points";
 import { numericId } from "./go/live";
-import { cameraBands, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
+import { cameraBands, cameraNumber, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -660,6 +660,9 @@ export class FilterPanel {
       f.lngLat = cameraPlace(this.map, f.id) ?? f.lngLat;
       this.focusMoved = isLive(f.id) ? f.id : null;
     }
+    // Taken up as the living layer has it, then its change taken back: the tiles' again, its streets
+    // are found by the number they give it.
+    if (f && !(f.n >= 0) && !isLive(f.id)) f.n = cameraNumber(this.map, f.id) ?? f.n;
     // Its streets are the build's; those of a camera changed since, whose field is elsewhere now,
     // are worked out in the field it has (at once when its change comes, as after a reload).
     const seen = f && this.passes(f.props) ? f : null;
