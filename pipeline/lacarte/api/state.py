@@ -25,6 +25,7 @@ author's name unless she chose to sign (024), never a uuid nor a time of day.
 import math
 from collections import defaultdict
 from dataclasses import replace
+from functools import lru_cache
 from types import ModuleType
 from typing import Annotated
 
@@ -237,11 +238,24 @@ BASE_SQL = (
     " direction_certainty, tilt_deg, to_char(osm_timestamp, 'YYYY-MM')"
     " FROM cameras WHERE camera_id = ANY(%s)"
 )
+# The name written with an add (`payload.name`, fixed as the row is received): its own until
+# the team takes it up, a `name` row of its author's beside the add from then on
+# (lacarte.api.game.hold_added_name), refused, waiting or kept; the add's own text says
+# nothing any more. `payload.team`: the drawn name the team puts over it when its author's
+# account is gone (game.cover_added_name; before 2026-12-23, over any refused one).
+ADD_NAME = (
+    "CASE WHEN c.kind = 'add' AND NOT EXISTS (SELECT FROM contributions n"
+    " WHERE n.camera_id = c.camera_id AND n.target = c.uuid AND n.kind = 'name'"
+    " AND (n.payload->>'origin' = 'add' OR n.payload ? 'team')) THEN c.payload->>'name' END"
+)
+# The changes of a camera in the order they apply: its add, the name written with it
+# (whenever the team kept it), then the rest as published.
+APPLIED = "c.kind <> 'add', coalesce(c.payload->>'origin', '') <> 'add', c.published_seq"
 CHANGES_SQL = (
-    "SELECT camera_id, uuid::text, kind, answer, direction_deg, operator_name, dome_count,"
-    " ST_X(geom), ST_Y(geom), payload->>'name', (payload->>'name_draw')::int"
-    " FROM contributions WHERE camera_id = ANY(%s) AND status = 'published'"
-    " ORDER BY camera_id, kind <> 'add', published_seq"
+    "SELECT c.camera_id, c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name,"
+    f" c.dome_count, ST_X(c.geom), ST_Y(c.geom), {ADD_NAME}, (c.payload->>'name_draw')::int"
+    " FROM contributions c WHERE c.camera_id = ANY(%s) AND c.status = 'published'"
+    f" ORDER BY c.camera_id, {APPLIED}"
 )
 
 
@@ -341,12 +355,14 @@ def stored_bands(conn, camera_ids: list[str]) -> dict[str, dict]:
 
 def prior(st: dict | None, kind: str) -> dict | None:
     """What a change of `kind` replaces in the effective state `st` (written at insert, the
-    history's « avant »): {line, value, status}; None for what replaces nothing (an add, a
-    sighting, a deletion signal, an opinion)."""
+    history's « avant »): {line, value, status}, a name's also whether it was `drawn`
+    (nobody's writing: said for good); None for what replaces nothing (an add, a sighting, a
+    deletion signal, an opinion)."""
     if st is None:
         return None
     if kind == "name":
-        return {"line": "name", "value": st["name"]["value"], "status": None}
+        return {"line": "name", "value": st["name"]["value"], "status": None,
+                "drawn": st["name"]["by"] is None}  # fmt: skip
     k = LINE_OF.get(kind)
     if k is None:
         return None
@@ -422,8 +438,8 @@ HISTORY_SQL = f"""
 SELECT c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name, c.dome_count,
        c.status, c.prior, coalesce(c.published_on, c.day), c.published_seq,
        c.decision_seq, c.decided_on, c.on_site IS TRUE, {WHO},
-       coalesce(c.author_id::text, 'gone:' || c.uuid::text), c.payload->>'name',
-       ST_X(c.geom), ST_Y(c.geom), c.received_on IS NOT NULL
+       coalesce(c.author_id::text, 'gone:' || c.uuid::text), {ADD_NAME}, c.payload ? 'name',
+       c.payload ? 'held', ST_X(c.geom), ST_Y(c.geom), c.received_on IS NOT NULL
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
 WHERE c.camera_id = %s
   AND NOT coalesce(a.test, false)
@@ -434,6 +450,7 @@ WHERE c.camera_id = %s
        OR (c.status = 'rejected' AND c.kind = 'verify' AND c.answer = 'not_found'))
   -- A name held for the team (migration 029), never in force: in no history (once kept,
   -- restored, an ordinary name).
+  AND NOT (c.kind = 'name' AND c.payload ? 'team')  -- nobody's name: its add's entry says it
   AND NOT (c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held'
            AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid
                            AND e.action = 'restore'))
@@ -442,7 +459,58 @@ EVENTS_SQL = """
 SELECT e.uuid::text, e.seq, e.day, e.action, e.by_team
 FROM contribution_events e JOIN contributions c ON c.uuid = e.uuid
 WHERE c.camera_id = %s
+ORDER BY e.seq
 """
+STANDING = ("published", "validated", "applied", "superseded")  # in force, or once accepted
+
+
+@lru_cache(maxsize=4096)
+def drawn_names(camera_id: str) -> frozenset[str]:
+    """The names the draw gives a camera whatever its kind: for a « avant » written before
+    it said `drawn` (2026-12-23)."""
+    kinds = {"unknown", *rules.game()["rarity"]["kinds"]["values"]}
+    return frozenset(default_name(camera_id, k) for k in kinds)
+
+
+class Names:
+    """Which names of a camera its public history may write: the drawn ones, and a written
+    one only while a row of that text stands (a `name` published, or the published add's own).
+    A name undone, by the team or its author, or never kept is written nowhere in public:
+    neither as a value, nor as the « avant » of a later change, nor with its add (DECISIONS
+    2026-12-23). `rows`: (kind, status, answer, the add's own name) of the camera's changes."""
+
+    def __init__(self, camera_id: str, rows) -> None:
+        self.camera = camera_id
+        self.shown = {answer if kind == "name" else given for kind, status, answer, given in rows
+                      if status in STANDING and kind in ("name", "add")} - {None}  # fmt: skip
+
+    def says(self, text: str | None) -> bool:
+        return text in self.shown or text in drawn_names(self.camera)
+
+    def value(self, text) -> dict:
+        """An entry's `value`, or its absence said (`withdrawn`: « nom retiré »)."""
+        return {"value": text} if self.says(text) else {"value": None, "withdrawn": True}
+
+    def prior(self, before: dict | None) -> dict:
+        text = (before or {}).get("value")
+        if text is None or (before or {}).get("drawn") or self.says(text):
+            return {"prior": text}
+        return {"prior": None, "prior_withdrawn": True}
+
+
+def told(events: list[tuple], held: set[str]) -> list[tuple]:
+    """The undos and « rétablir » a public history tells: those that changed what stands. Not
+    the team's putting back to decide of what is undone already (lifecycle.wait), nor its
+    refusal then. `events`: (uuid, seq, day, action, by_team) in order; `held`: the names
+    received held, undone from the start."""
+    out, stands = [], {}
+    for e in events:
+        uid, action = e[0], e[3]
+        now = action == "restore"
+        if stands.get(uid, uid not in held) != now:
+            stands[uid] = now
+            out.append(e)
+    return out
 
 
 def change_value(kind, answer, deg, op_name, x, y) -> tuple[str | None, object]:
@@ -474,42 +542,53 @@ def history(conn, camera_id: str) -> dict:
     `restored`: by the team or by its author, never a deletion of the entry it undoes), one
     per deletion the team refused (`kept`); the build's OSM fact closes it (`osm`, the month
     of the element's last OSM edit). And the participants: signed pseudonyms, how many
-    anonymous, whether OSM is one. Never a uuid, a time of day nor a reviewer's name."""
+    anonymous, whether OSM is one. A written name undone keeps its entry without its text
+    (`withdrawn`, `prior_withdrawn`: Names). Never a uuid, a time of day nor a reviewer's name."""
     rows = conn.execute(HISTORY_SQL, (camera_id,)).fetchall()
     events = conn.execute(EVENTS_SQL, (camera_id,)).fetchall()
+    texts = Names(camera_id, [(r[1], r[6], r[2], r[15]) for r in rows])
     what_of: dict[str, tuple] = {}
     entries: list[tuple] = []
-    signed, anonymous = set(), set()
+    signed, anonymous, held = set(), set(), set()
     for (uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
-         decided_on, on_site, who, author_key, given, x, y, recent) in rows:  # fmt: skip
+         decided_on, on_site, who, author_key, given, named, was_held, x, y,
+         recent) in rows:  # fmt: skip
         if status == "rejected":
             if recent and decided_on is not None:
                 entries.append(((decided_on, 0, dec_seq or 0),
                                 {"what": "kept", "day": decided_on.isoformat(),
                                  "by_team": True}))  # fmt: skip
             continue
+        if was_held:
+            held.add(uid)
         what = "removed" if removal(kind, answer) else "seen" if kind == "verify" else WHAT[kind]
         ln, value = change_value(kind, answer, deg, op_name, x, y)
-        if kind == "add" and given:
-            value = {"position": value, "name": given}
-        what_of[uid] = (what, ln, value, who)
+        said = {"value": value}
+        if kind == "add" and named:
+            own = given if given and texts.says(given) else None
+            said = ({"value": {"position": value, "name": own}} if own
+                    else {"value": value, "withdrawn": True})  # fmt: skip
+        elif kind == "name":
+            said = texts.value(answer)
+        before = texts.prior(prior_) if kind == "name" else {"prior": (prior_ or {}).get("value")}
+        what_of[uid] = (what, ln, said, who)
         if who:
             signed.add(who)
         else:
             anonymous.add(author_key)
         entries.append(((day, 0, pub_seq or dec_seq or 0), {
-            "what": what, "line": ln, "prior": (prior_ or {}).get("value"),
-            "prior_status": (prior_ or {}).get("status"), "value": value,
+            "what": what, "line": ln, **before,
+            "prior_status": (prior_ or {}).get("status"), **said,
             "day": day.isoformat(), "on_site": on_site, "by": who,
             "status": status if status in ("published", "undone") else "accepted",
         }))  # fmt: skip
-    for uid, seq, day, action, by_team in events:
+    for uid, seq, day, action, by_team in told(events, held):
         if uid not in what_of:
             continue
-        what, ln, value, author = what_of[uid]
+        what, ln, said, author = what_of[uid]
         entries.append(((day, 1, seq), {
             "what": "undone" if action == "undo" else "restored", "of": what, "line": ln,
-            "value": value, "day": day.isoformat(), "by_team": by_team,
+            **said, "day": day.isoformat(), "by_team": by_team,
             "by": None if by_team else author,
         }))  # fmt: skip
     entries.sort(key=lambda e: e[0], reverse=True)

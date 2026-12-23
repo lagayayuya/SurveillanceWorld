@@ -212,13 +212,27 @@ def test_deletion_requests_are_grouped_per_camera(client, cams, pg_dsn):
     [team] = [e for e in journal(client, "team")["entries"] if e["action"] == "publish"]
     assert team["n"] == 2 and team["undoable"] and team["camera"] == cam.camera_id
     assert team["kinds"] == ["verify:not_found"] and team["accounts"] == 2
-    ok(post(client, "reverse", {"seqs": team["seqs"]}))
+    assert team["effect"] == {"off": {"removal": 1}, "on": {}, "wait": {"removal": 1}, "lost": {},
+                              "n": 2}  # fmt: skip
+    r = ok(post(client, "reverse", {"seqs": team["seqs"]}))
+    assert (r["undone"], r["waiting"]) == (2, 2)
     assert not effective(pg_dsn, cam.camera_id)["removed"]
     assert statuses(pg_dsn, [u1, u2]) == {u1: "undone", u2: "undone"}
+    # The request is back in the list, whole, and is decided on again, either way.
+    back = {i["camera"]: i for i in items(client, "removal")}[cam.camera_id]
+    assert back["facts"]["people"] == 2 and back["facts"]["signals"] == 2
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "grant"}))
+    assert effective(pg_dsn, cam.camera_id)["removed"]
+    [again] = [e for e in journal(client, "team")["entries"] if e["undoable"]]
+    ok(post(client, "reverse", {"seqs": again["seqs"]}))
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "refuse"}))
+    assert not effective(pg_dsn, cam.camera_id)["removed"]
+    assert cam.camera_id not in {i["camera"] for i in items(client, "removal")}
     # « Garder »: refused, and waiting again once reversed.
     ok(post(client, "removal", {"camera": cams[1].camera_id, "decision": "refuse"}))
     assert items(client, "removal") == []
-    [kept] = [e for e in journal(client, "team")["entries"] if e["action"] == "refuse"]
+    [refused] = [e for e in journal(client, "team")["entries"] if e["action"] == "refuse"]
+    kept = refused["parts"][0]  # the latest of its two gestures
     ok(post(client, "reverse", {"seqs": kept["seqs"]}))
     assert [i["camera"] for i in items(client, "removal")] == [cams[1].camera_id]
     assert post(client, "reverse", {"seqs": kept["seqs"]}).status_code == 409  # done already
@@ -314,7 +328,7 @@ def test_a_name_like_a_persons_is_flagged_refused_or_kept(client, cams, pg_dsn):
     assert statuses(pg_dsn, [un]) == {un: "undone"}
     assert effective(pg_dsn, cam.camera_id)["name"]["value"] != "Jean-Michel Œil"
     assert items(client, "name") == []
-    # An add's own name: replaced by the camera's drawn name; reversed, it comes back.
+    # An add's own name: the camera's drawn name instead; reversed, it waits for a decision.
     ua, added = seed(pg_dsn, "add", who="pixel", xy=around(cams[2], 40, 40), name="Paul Bert")
     [n] = items(client, "name")
     assert n["facts"]["source"] == "add"
@@ -322,11 +336,17 @@ def test_a_name_like_a_persons_is_flagged_refused_or_kept(client, cams, pg_dsn):
     drawn = effective(pg_dsn, added)["name"]["value"]
     assert drawn and drawn != "Paul Bert" and items(client, "name") == []
     [(seq, _, _, detail)] = log(pg_dsn, "name")[-1:]
-    assert detail["inserted"] and detail["from"] == "add"
+    assert detail["carrier"] and detail["from"] == "add"
     ok(post(client, "reverse", {"seqs": [seq]}))
+    assert effective(pg_dsn, added)["name"]["value"] == drawn
+    [n] = items(client, "name")
+    assert n["group"] == "request" and n["facts"] == {"name": "Paul Bert", "held": True,
+                                                      "source": "add", "again": True}  # fmt: skip
+    assert n["account"]["pseudonym"] == "pixel"
+    # « Laisser »: kept, on the map, the alert dismissed for good (no newer day can come).
+    assert post(client, "name", {"uuid": ua, "decision": "keep"}).status_code == 409  # taken up
+    ok(post(client, "name", {"uuid": n["uuid"], "decision": "keep"}))
     assert effective(pg_dsn, added)["name"]["value"] == "Paul Bert"
-    # « Laisser »: kept, the alert dismissed for good (no newer day can come).
-    ok(post(client, "name", {"uuid": ua, "decision": "keep"}))
     assert items(client, "name") == []
     assert post(client, "name", {"uuid": cams[0].camera_id, "decision": "keep"}).status_code == 422
 
@@ -343,7 +363,8 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     """A held name (migration 029, the « noms » switch on): a `name` row received undone,
     why alert, by no one — a rename's, or the name written with an add. « Laisser »
     restores it (the camera bears it), « refuser » leaves it undone; both reversed from the
-    journal. The switch off: published, and flagged as any published name."""
+    journal, to decide on again (tests/test_names_withdrawn.py). The switch off: published,
+    and flagged as any published name."""
     monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
     seed(pg_dsn, "shape", cams[1], who="ana", answer="dome")  # a change of her own
     held = send(client, build_id, "ana", kind="name", camera=cams[1].camera_id,
@@ -360,8 +381,11 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     assert post(client, "name", {"uuid": held, "decision": "keep"}).status_code == 200  # published
     [(seq, _, _, detail)] = log(pg_dsn, "name")[:1]
     assert detail["from"] == "held" and detail["dismissed"]
-    ok(post(client, "reverse", {"seqs": [seq]}))  # a kept one undone again
+    ok(post(client, "reverse", {"seqs": [seq]}))  # a kept one: undone, to decide on again
     assert statuses(pg_dsn, [held]) == {held: "undone"}
+    [n] = items(client, "name")
+    assert n["uuid"] == held and n["facts"]["held"] and n["facts"]["again"]
+    ok(post(client, "name", {"uuid": held, "decision": "refuse"}))
     # The name written with an add: the add published with its drawn name, the name held.
     lon, lat = live.to_lonlat(*around(cams[2], 40, 40))
     add = send(client, build_id, "ana", kind="add", lon=lon, lat=lat, placement="free",
@@ -376,8 +400,9 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     assert [i for i in items(client, "name") if i["camera"] == added] == []
     assert post(client, "name", {"uuid": n["uuid"], "decision": "keep"}).status_code == 409
     [(seq, *_)] = log(pg_dsn, "name")[-1:]
-    ok(post(client, "reverse", {"seqs": [seq]}))  # a refused one put back: published
-    assert effective(pg_dsn, added)["name"]["value"] == "Kevin Martin"
+    ok(post(client, "reverse", {"seqs": [seq]}))  # a refused one put back: to decide on
+    assert effective(pg_dsn, added)["name"]["value"] != "Kevin Martin"
+    assert [i["facts"]["name"] for i in items(client, "name")] == ["Kevin Martin"]
     # The switch off: published at once, flagged as a published name.
     threshold(pg_dsn, "names_hold", 0)
     seed(pg_dsn, "shape", cams[3], who="ana", answer="dome")
@@ -625,6 +650,139 @@ def test_a_journal_change_says_the_value_it_replaced(client, cams, pg_dsn):
     assert (e["line"], e["prior"], e["value"]) == ("shape", "dome", "fixed")  # camera:type
 
 
+def test_a_reversed_line_holds_reversed_gestures_only(client, cams, pg_dsn):
+    """The same person undoes three changes, puts that back, then undoes a deletion's grant:
+    one line « défait », one that still has its button; and of several gestures on one line,
+    one is reversed without the others."""
+    us = [seed(pg_dsn, "height", c, who="bob", answer="first") for c in cams[:3]]
+    ok(post(client, "undo", {"uuids": us[:2]}))
+    ok(post(client, "undo", {"uuids": us[2:]}))
+    [e] = journal(client, "team")["entries"]
+    assert (e["n"], e["reversed"], e["undoable"], e["parts_left"]) == (3, False, True, 0)
+    assert e["effect"] == {"off": {}, "on": {"change": 3}, "wait": {}, "lost": {}, "n": 3}
+    last, first = e["parts"]  # the latest first; a gesture on two cameras is one
+    assert (last["n"], first["n"]) == (1, 2)
+    assert last["camera"] == cams[2].camera_id and last["label"]["street"] is not None
+    # One gesture of the line, the others as they were.
+    ok(post(client, "reverse", {"seqs": first["seqs"]}))
+    assert statuses(pg_dsn, us) == {us[0]: "published", us[1]: "published", us[2]: "undone"}
+    # A gesture made since: never under « défait ».
+    gone = seed(pg_dsn, "verify", cams[3], who="cara", answer="not_found")
+    ok(post(client, "undo", {"uuids": [gone]}))
+    mine = [e for e in journal(client, "team")["entries"] if e["action"] == "revert"]
+    assert sorted((e["n"], e["reversed"], e["undoable"]) for e in mine) == [
+        (2, False, True), (2, True, False)]  # fmt: skip
+    left = next(e for e in mine if not e["reversed"])
+    assert left["effect"] == {
+        "off": {},
+        "on": {"change": 1, "removal": 1},
+        "wait": {},
+        "lost": {},
+        "n": 2,
+    }  # fmt: skip  — « dont 1 suppression »
+    ok(post(client, "reverse", {"seqs": left["seqs"]}))
+    assert effective(pg_dsn, cams[3].camera_id)["removed"]
+
+
+def test_a_gesture_with_nothing_left_to_put_back_has_no_button(client, cams, pg_dsn):
+    """Undone, then published again by « rétablir » on the change itself: the first gesture
+    changes nothing any more, and the journal never says « défait » of what was not."""
+    u = seed(pg_dsn, "height", cams[0], who="bob", answer="first")
+    ok(post(client, "undo", {"uuids": [u]}))
+    [e] = journal(client, "team")["entries"]
+    ok(post(client, "restore", {"uuids": [u]}))
+    e = next(x for x in journal(client, "team")["entries"] if x["seqs"] == e["seqs"])
+    assert (e["undoable"], e["reversed"], e["effect"]["n"]) == (False, False, 0)
+    r = post(client, "reverse", {"seqs": e["seqs"]})
+    assert (r.status_code, r.json()) == (409, {"error": "nothing"})
+    assert log(pg_dsn, "reverse") == []
+
+
+def test_a_change_says_what_undoing_and_putting_back_would_do(client, cams, pg_dsn):
+    """The page asks before it publishes or takes off: a deletion put back removes its
+    camera, a name goes to « à regarder »."""
+    gone = seed(pg_dsn, "verify", cams[0], who="cara", answer="not_found")
+    name = seed(pg_dsn, "name", cams[1], who="bob", answer="Méduse Patiente")
+    nothing = {"off": {}, "on": {}, "wait": {}, "lost": {}, "n": 0}
+    by = {e["uuid"]: e for e in journal(client)["entries"]}
+    assert by[gone]["undo"] == {**nothing, "off": {"removal": 1}, "n": 1}
+    assert by[gone]["restore"] == nothing and by[gone]["others"] == {"cameras": 0, "requests": 0}
+    ok(post(client, "undo", {"uuids": [gone, name]}))
+    by = {e.get("uuid"): e for e in journal(client)["entries"]}
+    assert by[gone]["restore"] == {**nothing, "on": {"removal": 1}, "n": 1}
+    assert by[name]["restore"] == {**nothing, "wait": {"name": 1}, "n": 1}
+    r = ok(post(client, "restore", {"uuids": [gone, name]}))
+    assert (r["restored"], r["waiting"]) == ([gone], 1)
+    by = {e.get("uuid"): e for e in journal(client)["entries"]}
+    assert by[name]["status"] == "waiting" and by[name]["restore"] == nothing
+
+
+def test_the_camera_other_requests_keep_removed(client, cams, pg_dsn):
+    """Three people asked: one request undone, the camera stays removed, and the answer says
+    by how many."""
+    cam = cams[0]
+    us = [seed(pg_dsn, "verify", cam, who=w, answer="not_found") for w in ("ana", "bob", "cara")]
+    by = {e.get("uuid"): e for e in journal(client)["entries"]}
+    assert by[us[0]]["others"] == {"cameras": 1, "requests": 2}
+    r = ok(post(client, "undo", {"uuids": [us[0]]}))
+    assert r["still_removed"] == {"cameras": 1, "requests": 2}
+    assert effective(pg_dsn, cam.camera_id)["removed"]
+    r = ok(post(client, "undo", {"uuids": us[1:]}))
+    assert r["still_removed"] == {"cameras": 0, "requests": 0}
+    assert not effective(pg_dsn, cam.camera_id)["removed"]
+
+
+def test_an_old_queues_decision_undone_waits_again(client, cams, pg_dsn):
+    """« Ancienne file » published then undone from the journal: back in « à regarder »,
+    with its send, and decided on again."""
+    batch = str(uuid.uuid4())
+    us = [seed(pg_dsn, k, cams[0], who="cara", status="pending", answer=a, batch=batch)
+          for k, a in (("shape", "dome"), ("height", "first"))]  # fmt: skip
+    for decision, then in (("publish", "published"), ("refuse", "undone")):
+        ok(post(client, "queue", {"uuid": us[0], "decision": "publish"}))
+        assert items(client, "queue") == []
+        [e] = [e for e in journal(client, "team")["entries"] if e["undoable"]]
+        ok(post(client, "reverse", {"seqs": e["seqs"]}))
+        [q] = items(client, "queue")
+        assert len(q["facts"]["pieces"]) == 2 and q["group"] == "request"
+        ok(post(client, "queue", {"uuid": q["uuid"], "decision": decision}))
+        assert items(client, "queue") == [] and set(statuses(pg_dsn, us).values()) == {then}
+        if decision == "publish":  # once more, from « à regarder »
+            [e] = [e for e in journal(client, "team")["entries"] if e["undoable"]]
+            ok(post(client, "reverse", {"seqs": e["seqs"]}))
+
+
+def test_the_right_to_reverse_is_the_right_to_do(client, cams, pg_dsn):
+    """« Annuler tous ses changements » is an administrator's, after the password again:
+    so is putting it back, whole, by group or one by one; a burst's day is any reviewer's."""
+    nox = acc("nox")
+    us = [seed(pg_dsn, "add", who="nox", xy=around(cams[0], 40 + 9 * i, 40))[0] for i in range(3)]
+    ok(post(client, "sweep", {"account": nox}, who="rev"))
+    [seen] = journal(client, "team")["entries"]
+    [admin] = journal(client, "team", who="rev")["entries"]
+    assert (seen["undoable"], admin["undoable"]) == (False, True)
+    [group] = journal(client, "adds")["entries"]
+    assert group["locked"] is True
+    assert journal(client, "adds", who="rev")["entries"][0]["locked"] is False
+    for path, body in (("reverse", {"seqs": seen["seqs"]}), ("restore", {"uuids": us[:1]}),
+                       ("group", {"key": group["key"], "action": "restore"})):  # fmt: skip
+        r = post(client, path, body)
+        assert r.status_code == 403, (path, r.text)
+    assert set(statuses(pg_dsn, us).values()) == {"undone"}
+    # The administrator's password again, as for the gesture.
+    sessions.mark("rev", reauth=False)
+    r = post(client, "reverse", {"seqs": admin["seqs"]}, who="rev")
+    assert (r.status_code, r.json()) == (403, {"error": "reauth"})
+    sessions.mark("rev")
+    ok(post(client, "reverse", {"seqs": admin["seqs"]}, who="rev"))
+    assert set(statuses(pg_dsn, us).values()) == {"published"}
+    # One day's: a reviewer's, both ways.
+    ok(post(client, "sweep", {"account": nox, "day": TODAY.isoformat()}))
+    e = next(e for e in journal(client, "team")["entries"] if e["undoable"])
+    ok(post(client, "reverse", {"seqs": e["seqs"]}))
+    assert set(statuses(pg_dsn, us).values()) == {"published"}
+
+
 def test_the_journal_pages_by_whole_days(client, cams, pg_dsn):
     for d in range(5):
         for i in range(suivi.JOURNAL_PAGE // 4):
@@ -839,8 +997,9 @@ def test_every_gesture_as_the_api_role(as_role):
         assert conn.execute("SELECT count(*) FROM suivi_dismissals").fetchone()[0] == 0
         assert conn.execute("SELECT daily_limit FROM accounts WHERE id = %s",
                             (nox,)).fetchone()[0] is None  # fmt: skip
-        assert conn.execute("SELECT count(*) FROM contributions WHERE kind = 'name'"
-                            " AND status = 'undone'").fetchone()[0] == 1  # fmt: skip
+        # The add's name, taken up in a row of its own, waits for a decision.
+        assert conn.execute("SELECT status, answer FROM contributions WHERE kind = 'name'"
+                            ).fetchall() == [("undone", "Paul Bert")]  # fmt: skip
     for path in ("summary", "watch", "journal", "accounts", "settings", "digest"):
         r = c.get(f"/api/review/suivi/{path}", headers=headers("rev"))
         assert r.status_code == 200, (path, r.text)

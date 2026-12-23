@@ -240,9 +240,11 @@ GROUP BY 1, 2 ORDER BY 1, 2
 DETAILED = ("named", "shape", "operator", "height", "tilt", "direction")
 
 
-def change_detail(what, kind, answer, deg, op_name, prior_) -> dict:
+def change_detail(what, kind, answer, deg, op_name, prior_, names: state.Names) -> dict:
     if what not in DETAILED:
         return {}
+    if what == "named":  # a name undone: its entry, never its text (state.Names)
+        return {**names.prior(prior_), **names.value(answer)}
     _, value = state.change_value(kind, answer, deg, op_name, None, None)
     if what == "operator":
         value = value["class"]
@@ -254,9 +256,16 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
     deletion and OSM month of these cameras (lacarte.api.state.history's, camera by camera)."""
     out: list[tuple] = []
     what_of: dict[str, tuple] = {}
+    held: set[str] = set()
+    rows = conn.execute(AREA_HISTORY_SQL, (cams,)).fetchall()
+    named: dict[str, list[tuple]] = {}
+    for r in rows:
+        if r[2] in ("name", "add"):
+            named.setdefault(r[0], []).append((r[2], r[7], r[3], r[16]))
+    names = {cam: state.Names(cam, rs) for cam, rs in named.items()}
     for (cam, uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
-         decided_on, on_site, who, _author, _given, _x, _y, recent) in conn.execute(
-            AREA_HISTORY_SQL, (cams,)):  # fmt: skip
+         decided_on, on_site, who, _author, _given, _named, was_held, _x, _y,
+         recent) in rows:  # fmt: skip
         if status == "rejected":
             if recent and decided_on is not None:
                 out.append(((decided_on, 0, dec_seq or 0), cam,
@@ -266,12 +275,18 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
         what = ("removed" if state.removal(kind, answer) else "seen" if kind == "verify"
                 else state.WHAT[kind])  # fmt: skip
         what_of[uid] = (cam, what, who)
+        if was_held:
+            held.add(uid)
         out.append(((day, 0, pub_seq or dec_seq or 0), cam, {
             "day": day.isoformat(), "what": what, "by": who,
             "status": status if status in ("published", "undone") else "accepted",
-            "on_site": on_site, **change_detail(what, kind, answer, deg, op_name, prior_),
+            "on_site": on_site, **change_detail(what, kind, answer, deg, op_name, prior_,
+                                                 names.get(cam)),
         }))  # fmt: skip
-    for cam, uid, seq, day, action, by_team in conn.execute(AREA_EVENTS_SQL, (cams,)):
+    events = conn.execute(AREA_EVENTS_SQL, (cams,)).fetchall()
+    cam_of = {e[1]: e[0] for e in events}
+    for uid, seq, day, action, by_team in state.told([e[1:] for e in events], held):
+        cam = cam_of[uid]
         if uid not in what_of:
             continue
         _, what, author = what_of[uid]

@@ -28,7 +28,7 @@ from datetime import date, timedelta
 from types import ModuleType
 from typing import Annotated, Literal
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
@@ -131,13 +131,28 @@ def events(conn, uuids: list[str], action: str, by_team: bool, why: str | None) 
                      " VALUES (%s, %s, %s, %s)", (uid, action, by_team, why))  # fmt: skip
 
 
+# On `contributions c`. A name someone wrote (a row of the team's gives a drawn one); a row
+# undone that the team has to decide on (game.HELD_WAITING, game.WAITS_AGAIN); hers to
+# publish again: the last word on it her own undo, not the team's.
+WRITTEN = "c.kind = 'name' AND NOT c.payload ? 'team'"
+WAITS = f"({game.HELD_WAITING}) OR ({game.WAITS_AGAIN})"
+# A request the team has to decide on, but a name: pending, or put back.
+OPEN = f"(c.status = 'pending' OR ({game.WAITS_AGAIN}))"
+HERS = (
+    "c.undone_why = 'author' AND c.undone_by_id = %s AND coalesce((SELECT e.why = 'author'"
+    " FROM contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1), true)"
+)
+
+
 def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     """Published changes undone: by their author (`why` author: her own rows only) or by the
-    team (UNDO_WHY: any row). uuid -> camera of those undone (others are left)."""
-    own = " AND author_id = %s" if why == "author" else ""
+    team (UNDO_WHY: any row). uuid -> camera of those undone (others are left). What waits
+    for the team (a held name, a request put back) its author may take back too: it is
+    undone already, her event takes it out of « à regarder »."""
+    own = " AND c.author_id = %s" if why == "author" else ""
     rows = conn.execute(
-        "SELECT uuid::text, camera_id, kind FROM contributions"
-        f" WHERE uuid = ANY(%s::uuid[]) AND status = 'published'{own}",
+        "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
+        f" WHERE c.uuid = ANY(%s::uuid[]) AND c.status = 'published'{own}",
         (sorted(uuids), *([actor_id] if own else [])),
     ).fetchall()
     lock(conn, (c for _, c, _ in rows))
@@ -146,21 +161,34 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
         " undone_by_id = %s, undone_why = %s"
         " WHERE uuid = ANY(%s::uuid[]) AND status = 'published' RETURNING uuid::text",
         (actor_id, why, [r[0] for r in rows]))]  # fmt: skip
+    if own:
+        taken = conn.execute(
+            "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c WHERE c.uuid ="
+            f" ANY(%s::uuid[]) AND c.author_id = %s AND ({WAITS})",
+            (sorted(uuids), actor_id)).fetchall()  # fmt: skip
+        rows += taken
+        done += [r[0] for r in taken]
     events(conn, done, "undo", why != "author", why)
     refresh(conn, [r for r in rows if r[0] in done])
     return {u: c for u, c, _ in rows if u in done}
 
 
-def restore(conn, actor_id: str, uuids: list[str], by_team: bool) -> dict[str, str]:
-    """Undone changes published again (their day and number unchanged): by the team, any;
-    by their author, only what she undid herself. uuid -> camera of those restored."""
-    own = "" if by_team else " AND undone_why = 'author' AND undone_by_id = %s"
+def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
+            decided: bool = False) -> dict[str, str]:  # fmt: skip
+    """Undone changes published again (their day and number unchanged): by the team, any but
+    a written name (`decided`, « laisser »: game.decide_held only); by their author, only
+    what she undid herself. uuid -> camera of those restored. An add the team puts back
+    comes without the name written with it: held beside it, waiting (hold_names). The one
+    door from undone to published."""
+    guard = f" AND {HERS}" if not by_team else "" if decided else f" AND NOT ({WRITTEN})"
     rows = conn.execute(
-        "SELECT uuid::text, camera_id, kind FROM contributions"
-        f" WHERE uuid = ANY(%s::uuid[]) AND status = 'undone'{own}",
+        "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
+        f" WHERE c.uuid = ANY(%s::uuid[]) AND c.status = 'undone'{guard}",
         (sorted(uuids), *([] if by_team else [actor_id])),
     ).fetchall()
     lock(conn, (c for _, c, _ in rows))
+    if by_team:
+        hold_names(conn, actor_id, [u for u, _, k in rows if k == "add"])
     done = [r[0] for r in conn.execute(
         "UPDATE contributions SET status = 'published', undone_on = NULL,"
         " undone_by_id = NULL, undone_why = NULL"
@@ -169,6 +197,60 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool) -> dict[str, s
     events(conn, done, "restore", by_team, None)
     refresh(conn, [r for r in rows if r[0] in done])
     return {u: c for u, c, _ in rows if u in done}
+
+
+def hold_names(conn, reviewer_id: str, adds: list[str]) -> list[str]:
+    """The names these adds bear in their own payload, held beside them from now on (a
+    `name` row each, waiting for the team): their uuids. That of an add whose author's
+    account is gone is taken off for good (game.cover_added_name): none to return."""
+    held = []
+    for uid, cam, author, name, build, day, x, y in conn.execute(
+        f"SELECT c.uuid::text, c.camera_id, c.author_id, {state.ADD_NAME}, c.build_id, c.day,"
+        " ST_X(c.geom), ST_Y(c.geom) FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND {state.ADD_NAME} IS NOT NULL ORDER BY c.uuid", (adds,)
+    ).fetchall():  # fmt: skip
+        if author is None:
+            game.cover_added_name(conn, reviewer_id, uid, cam, build, x, y)
+        else:
+            held.append(game.hold_added_name(conn, uid, cam, author, name, build, day, x, y))
+    return held
+
+
+def waiting(conn, uuids: list[str]) -> set[str]:
+    return {u for (u,) in conn.execute(
+        f"SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND ({WAITS})", (sorted(set(uuids)),))}  # fmt: skip
+
+
+def wait(conn, uuids: list[str]) -> list[str]:
+    """Back in « à regarder », to be decided again: a refused row pending again, an undone one
+    held by no one (an event: game.LAST_WAITS; it stays undone, a row once published is never
+    pending again). What waits already, or is published, is left. Their uuids."""
+    rows = conn.execute(
+        f"SELECT c.uuid::text, c.camera_id, c.status FROM contributions c"
+        f" WHERE c.uuid = ANY(%s::uuid[]) AND (c.status = 'rejected'"
+        f" OR (c.status = 'undone' AND NOT ({WAITS})))", (sorted(uuids),)).fetchall()  # fmt: skip
+    lock(conn, (c for _, c, _ in rows))
+    refused = [r[0] for r in conn.execute(
+        "UPDATE contributions SET status = 'pending', decided_by_id = NULL, decided_on = NULL"
+        " WHERE uuid = ANY(%s::uuid[]) AND status = 'rejected' RETURNING uuid::text",
+        ([u for u, _, st in rows if st == "rejected"],))]  # fmt: skip
+    undone = [u for u, _, st in rows if st == "undone"]
+    events(conn, undone, "undo", False, "alert")
+    return sorted([*refused, *undone])
+
+
+def put_back(conn, actor_id: str, uuids: list[str]) -> tuple[list[str], list[str]]:
+    """What the team undid put back: (published again, waiting for a decision) — the written
+    names among them wait, and those of the adds put back."""
+    done = sorted(restore(conn, actor_id, uuids, by_team=True))
+    names = [u for (u,) in conn.execute(
+        "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND c.status = 'undone' AND {WRITTEN}", (sorted(uuids),))]  # fmt: skip
+    beside = [u for (u,) in conn.execute(
+        "SELECT c.uuid::text FROM contributions c WHERE c.target = ANY(%s::uuid[])"
+        f" AND c.payload->>'origin' = 'add' AND ({game.HELD_WAITING})", (done,))]  # fmt: skip
+    return done, sorted({*wait(conn, names), *beside})
 
 
 # A pending row the old queue may publish: a change (no opinion, no « je ne sais pas »), not
@@ -205,7 +287,9 @@ def pending_unit(conn, uid: str) -> list[tuple]:
 
 def decide_pending(conn, reviewer_id: str, rows: list[tuple], to: str) -> list[str]:
     """Pending rows published (`published`: they appear at once, published_on that day) or
-    refused (`rejected`) by a reviewer; their decider and day kept."""
+    refused (`rejected`) by a reviewer; their decider and day kept. Those put back to
+    decide after a decision was undone (wait): published again, or left undone, an undo of
+    the team's their last event."""
     lock(conn, (c for _, c, _ in rows))
     done = [r[0] for r in conn.execute(
         "UPDATE contributions SET status = %s, decided_by_id = %s, decided_on = %s"
@@ -213,13 +297,20 @@ def decide_pending(conn, reviewer_id: str, rows: list[tuple], to: str) -> list[s
         (to, reviewer_id, date.today(), [r[0] for r in rows]))]  # fmt: skip
     if to == "published":
         refresh(conn, [r for r in rows if r[0] in done])
-    return sorted(done)
+    again = [u for (u,) in conn.execute(
+        "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND {game.WAITS_AGAIN}", ([r[0] for r in rows],))]  # fmt: skip
+    if to == "published":
+        again = list(restore(conn, reviewer_id, again, by_team=True))
+    else:
+        events(conn, again, "undo", True, "team")
+    return sorted([*done, *again])
 
 
 def removal_signals(conn, camera_id: str) -> list[tuple]:
     return conn.execute(
-        "SELECT uuid::text, camera_id, kind FROM contributions WHERE camera_id = %s"
-        " AND status = 'pending' AND kind = 'verify' AND answer = 'not_found'",
+        "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c WHERE c.camera_id = %s"
+        f" AND {OPEN} AND c.kind = 'verify' AND c.answer = 'not_found'",
         (camera_id,)).fetchall()  # fmt: skip
 
 
@@ -259,6 +350,8 @@ class TeamUndoIn(UuidsIn):
 
 def install(api: ModuleType) -> None:
     """The lifecycle's routes on the API's app (lacarte.api.app calls this at its end)."""
+    from lacarte.api import suivi  # it imports this module
+
     r = api.app
     api.CLOSED_ROUTES |= {("POST", "/api/contributions/undo"),
                           ("POST", "/api/contributions/restore")}  # fmt: skip
@@ -353,16 +446,20 @@ def install(api: ModuleType) -> None:
             if not done:
                 api.fail(409, "not_published")
             journal(conn, who, "revert", dict.fromkeys(done, "published"), "undone")
-        return {"undone": sorted(done)}
+            still = suivi.still_removed(conn, done)
+        return {"undone": sorted(done), "still_removed": still}
 
     @r.post("/api/review/suivi/restore")
-    def team_restore(body: UuidsIn, who: Annotated[object, Depends(api.staff)]):
-        """Undone changes published again by the team (« rétablir »)."""
+    def team_restore(body: UuidsIn, request: Request,
+                     who: Annotated[object, Depends(api.staff)]):  # fmt: skip
+        """Undone changes published again by the team (« rétablir »); a written name, one an
+        add bears included, waits for a decision instead (`waiting`)."""
         ids = sorted({api.v4(u) for u in body.uuids})
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
-            done = restore(conn, who.id, ids, by_team=True)
-            if not done:
+            suivi.may_restore(conn, api, request, who, ids)
+            done, waiting = put_back(conn, who.id, ids)
+            if not done and not waiting:
                 api.fail(409, "not_undone")
-            journal(conn, who, "restore", dict.fromkeys(done, "undone"), "published")
-        return {"restored": sorted(done)}
+            suivi.put_back_lines(conn, api, who, ids, done, waiting)
+        return {"restored": done, "waiting": len(waiting)}

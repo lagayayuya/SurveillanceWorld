@@ -155,12 +155,23 @@ tiles' meta.json does not).
   `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50) or
   `daily_limit` (the team's, per account). `prior` keeps what a change replaced.
 - Undone, never deleted: `POST /api/contributions/undo` and `/restore` {uuid: a
-  contribution or a send}, its author, any time (« Rétablir » only what she undid). The
+  contribution or a send}, its author, any time (« Rétablir » only what she undid, the
+  last word on it hers). The
   team, under `/api/review/suivi/` (reviewers and administrators): `pending` {uuid,
   decision: publish | refuse} for the old queue's rows (with their send, or an add with
   its author's answers), `removal` {camera, decision: grant | refuse}, `undo` {uuids, why:
   team | account_sweep | alert}, `restore` {uuids}; journalled `publish`, `refuse`,
   `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
+- Put back to decide (2026-12-23, `lifecycle.wait`, `put_back`): a written name the team
+  undoes or refuses never comes back on the map by « rétablir » or « défaire »; it waits in
+  « à regarder », where « laisser » alone publishes it (`lifecycle.restore` is the one door
+  from undone to published, `decided` that gesture's). So does a request whose « accepter »
+  or « laisser » is undone. The database never sends a published row back to `pending`: it
+  stays undone, and its last event is an undo, why `alert`, not the team's (029's « held by
+  no one »; `game.LAST_WAITS`). An add put back comes without the name written with it, taken
+  out of the add into a `name` row of its author's that waits beside it (`hold_names`; a
+  deleted account's is off for good, a row having an author). Its author may take back what
+  waits; the same name sent again on that camera waits too (`game.refused_here`).
 - The effective state (`lacarte.api.state`): the build's camera, or a published add, with
   every published change applied in publication order; six lines (position, shape, owner,
   height, direction, tilt) each `surveyed`, `assumed`, `empty` or `offered` (a kind with no
@@ -173,7 +184,11 @@ tiles' meta.json does not).
   with who films in the tiles' code and their field). The history: each published, undone or accepted change with what it
   replaced, each undo and « Rétablir » (by the team or by its author), each refused
   deletion (« conservée »), the OSM fact last; days only; the author's pseudonym only when
-  she signs, else anonymous, counted.
+  she signs, else anonymous, counted. A written name undone, by the team or its author, is
+  written nowhere in public (`state.Names`): its entry stays, `value` null and `withdrawn`
+  (« nom retiré »), as does the « avant » of a later change (`prior` null,
+  `prior_withdrawn`); an undo or a « Rétablir » that changed nothing is not told
+  (`state.told`). The team reads it in its journal, its author in her own export.
 - Nothing published without review leaves for OSM (the selection keeps every row that was
   ever published) or for the build (db/export_contributions.sql reads accepted rows only).
 - Old client: `/api/proposals` shows a published move or add (`s: "published"`), never an
@@ -212,8 +227,8 @@ figures.
     another account already confirmed (a published « toujours là ? oui » or the same answer
     on or after its day; a move within 3 m, a direction within the confirmation's degrees),
     `published`;
-  - `removal` (« suppression »): per camera, its pending deletion signals: people, on site,
-    from afar, explicit requests;
+  - `removal` (« suppression »): per camera, its deletion signals to decide on: people, on
+    site, from afar, explicit requests;
   - `disagreement` (« désaccord »): a camera's line (or name) published at least
     `disagreement_changes` times with two values at least in the last 7 days: its values in
     order, the accounts, the first day, its rows;
@@ -223,7 +238,8 @@ figures.
     each side (`camera`, its `name`, `added`, the `day` of its add);
   - `name` (« nom retenu »): a camera's current name, published, or held (a `name` received
     undone while « noms » is on, a rename's or an add's: « the game » below), that
-    `lacarte_jeu.names.maybe_person` flags;
+    `lacarte_jeu.names.maybe_person` flags, and any name put back to decide, flagged or
+    not (`facts.again`); not while its add is undone;
   - `queue` (« ancienne file »): the old review's pending rows, one item per send (a
     « Modifier » batch, an add with its author's answers, else the row), its pieces;
     `publishable` false when it holds only « je ne sais pas ».
@@ -237,14 +253,17 @@ figures.
   administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
   the 7 days undone); `merge` {keep, drop} (« fusionner »: the dropped add and every change
   published on it undone, its pending rows refused); `name` {uuid, decision: refuse | keep}
-  (a held name kept — restored, its alert dismissed — or refused, `game.decide_held`;
-  reversed, a kept one undone again, a refused one published; a published `name` undone; an
-  add's own name replaced
-  by a `name` of the team giving the camera its drawn name, since an add's payload never
-  changes; kept: its alert dismissed); `limit` {account, per_day} (the account's own cap,
+  (a waiting name kept — restored, its alert dismissed — or refused, `game.decide_held`; a
+  published `name` undone; an add's own name taken out of it and refused, the camera's drawn
+  name back; kept: its alert dismissed); `limit` {account, per_day} (the account's own cap,
   429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
-  `reverse` {seqs} (« défaire » a team gesture: what it changed put back, 409
-  `not_reversible` for a role, a block, a deletion, a setting, or one reversed already).
+  `reverse` {seqs} (« défaire » a team gesture: what it changed put back, or waiting to be
+  decided on again; 409 `not_reversible` for a role, a block, a deletion, a setting, or one
+  reversed already, `nothing` when nothing of it is left to put back).
+  `undo`, `group` and `reverse` say the cameras other deletion requests keep removed and how
+  many (`still_removed`); `restore`, `group` and `reverse` how many wait (`waiting`).
+  The right a gesture asks is asked to reverse it: what « annuler tous ses changements » undid
+  comes back, whole, by group or one by one, by an administrator after the password again.
   Role, blocking and deleting an account are /revue's routes (`/api/review/account/role`,
   `/state`, `/delete`: its contributions stay, signed « anonyme »).
 - « Voir » (`GET map?account=&day=` or `?cameras=a,b`): the cameras at their effective
@@ -259,7 +278,12 @@ figures.
   `prior` → `value`, an add's name, its street; « défaire » / « rétablir » by its uuid); the
   team's lines then (`team`: the actor, `you`, the action, how many, the account and camera
   when one, `undoable`, `reversed`; those written one per contribution together by day,
-  actor and action).
+  actor, action and whether they were reversed: a line « défait » holds reversed gestures
+  only; its gestures apart in `parts`, each with its `seqs`, to reverse one of them). What
+  « annuler », « rétablir » or « défaire » would do now is counted on read (`undo`,
+  `restore`, `effect`: what leaves the map, comes back, waits; `others`, `still_removed`
+  before the gesture; `locked`, an administrator's to put back); a change that waits has the
+  status `waiting`.
 - Comptes (`GET accounts?q=&scope=active|all&offset=`, `GET account?id=`): pseudonym, role,
   month, created today, changes, published (what « annuler tous ses changements » would
   undo), undone, on site, adds, modifications, verifications,
@@ -352,7 +376,8 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   rename answers `{status: "held"}` (a resend: `held`, `refused` or its status), an add is
   published with its drawn name and `name_held: true`, the name held beside it (its add as
   target). The team keeps it (restored: the camera bears it) or refuses it (an undo event
-  of the team's), from the team page. Switch off, published with `payload.name_alert`.
+  of the team's), from the team page. Switch off, published with `payload.name_alert`; but a
+  name the team refused or withdrew on that camera waits whatever the switch and the rule.
 - `POST /api/contributions` in `live` mode adds `game`: points, lines, rarity, pending,
   counts_on, the camera's name and « relevés », the account's counted and pending points.
   `GET /api/camera` adds rarity, commune, the points each line would earn the caller, the

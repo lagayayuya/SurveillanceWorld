@@ -628,13 +628,15 @@ def test_a_name_perhaps_a_person_s_waits_for_the_team(client, domes, build_id, p
     assert sheet(client, cam.camera_id)["name"] == "Jean Dupont"
     again = ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])
     assert again["status"] == "published" and again["new"] is False
-    # Kept, an ordinary name: in the history; undone by its author, still there, and its
-    # resend says undone, not refused.
+    # Kept, an ordinary name: in the history; undone by its author, its entry without its
+    # text (tests/test_names_withdrawn.py), and its resend says undone, not refused.
     history = client.get("/api/camera/history", params={"camera": cam.camera_id})
     assert "Jean Dupont" in history.text
     ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
     history = client.get("/api/camera/history", params={"camera": cam.camera_id})
-    assert "Jean Dupont" in history.text and sheet(client, cam.camera_id)["name"] == drawn
+    assert "Jean Dupont" not in history.text and sheet(client, cam.camera_id)["name"] == drawn
+    assert [e["what"] for e in history.json()["history"] if e.get("withdrawn")] == [
+        "undone", "restored", "named"]  # fmt: skip
     resend = ok(send(client, cam, build_id, "name", uid=uid, answer="Jean Dupont")[1])
     assert resend["status"] == "undone"
     # An add's written name: the add is published with its drawn name, the name held

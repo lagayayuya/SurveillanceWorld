@@ -1,0 +1,591 @@
+"""A written name the team refused or withdrew, or its author undid, is public nowhere, and
+comes back on the map by one gesture only, « laisser » in « à regarder ». Every path of the
+team page that could publish it again (PATHS), and every public answer that could write it
+(`public_answers`: the camera, its history, the living layer, the commune's list and history,
+the search, a profile, the old read routes), read signed out and with an ordinary account. On
+the API's own role (production's grants). Fictitious accounts and names."""
+
+import json
+import uuid
+from datetime import date
+
+import psycopg
+import pytest
+import sessions
+from fastapi.testclient import TestClient
+from psycopg.conninfo import make_conninfo
+from sessions import headers
+from test_api_areas import UNITS, write_tables
+from test_db import other_database, sql
+from test_suivi import around, log, ok, seed, statuses
+
+from lacarte import db, participation
+from lacarte.api import app as api
+from lacarte.api import game, gametables, live, state
+from lacarte_jeu import names as jeu_names
+
+TODAY = date.today().isoformat()
+NAME = "Marie Dupont"  # flagged by the names' rule: perhaps a person's
+OTHER = "Kevin Martin"
+PLAIN = "Zorblax Tututu"  # written, and nothing the rule flags
+assert jeu_names.maybe_person(NAME) and jeu_names.maybe_person(OTHER)
+assert not jeu_names.maybe_person(PLAIN)
+
+
+@pytest.fixture(scope="module")
+def world(live_mode, pg_dsn, pg_loaded, tmp_path_factory):
+    """(client, the owner's DSN, cameras 50 m apart, the build): the API as `preview_api`."""
+    _, out = pg_loaded
+    sql(pg_dsn, "DROP DATABASE IF EXISTS names_role")
+    sql(pg_dsn, "CREATE DATABASE names_role")
+    owner = other_database(pg_dsn, "names_role")
+    sql(owner, "DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'preview_api')"
+               " THEN CREATE ROLE preview_api; END IF; END $$")  # fmt: skip
+    sql(owner, "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO preview_api")
+    db.migrate(owner)
+    db.load(out, owner)
+    sessions.configure(owner)
+    sessions.forget()
+    api.settings.dsn = make_conninfo(owner, options="-c role=preview_api")
+    d = tmp_path_factory.mktemp("jeu") / "jeu"
+    before = list(gametables.DIRS)
+    gametables.DIRS[:] = [d]
+    with psycopg.connect(owner) as conn:
+        write_tables(d, conn)
+        ids = [r[0] for r in conn.execute(
+            "SELECT camera_id FROM cameras WHERE NOT indoor AND osm_type IS NOT NULL"
+            " AND kind IN ('fixed', 'dome') ORDER BY camera_id")]  # fmt: skip
+        picked = []
+        for i in ids:
+            cam = live.camera(conn, i)
+            if all((cam.x - p.x) ** 2 + (cam.y - p.y) ** 2 > 50**2 for p in picked):
+                picked.append(cam)
+        build = conn.execute("SELECT build_id FROM meta").fetchone()[0]
+    with TestClient(api.app) as c:
+        yield c, owner, picked[:4], build
+    gametables.DIRS[:] = before
+    gametables.forget()
+    sessions.configure(pg_dsn)
+    sessions.forget()
+
+
+@pytest.fixture(autouse=True)
+def fresh(world, monkeypatch):
+    _, owner, _, _ = world
+    monkeypatch.setattr(game, "allows", lambda conn, account_id, right: True)
+    for who in ("lea", "pixel", "joe"):
+        sessions.account_id(who)
+    with psycopg.connect(owner, autocommit=True) as conn:
+        conn.execute("TRUNCATE contributions, live_fields, admin_log, suivi_dismissals CASCADE")
+        conn.execute("UPDATE site_thresholds SET value = 1 WHERE key = 'names_hold'")
+        conn.execute("UPDATE accounts SET daily_limit = NULL, public = true,"
+                     " history_pseudonym = true, disabled = false")  # fmt: skip
+    api.limits.hits.clear()
+
+
+class Go:
+    """The gestures of a test, on its world."""
+
+    def __init__(self, world):
+        self.c, self.dsn, self.cams, self.build = world
+
+    def team(self, path, body, who="rvw", status=200):
+        r = self.c.post(f"/api/review/suivi/{path}", json=body, headers=headers(who))
+        assert r.status_code == status, (path, r.text)
+        return r.json()
+
+    def reverse(self, action, who="rvw"):
+        """« Défaire » the last gesture of this action, all its lines."""
+        entry = next(e for e in self.journal("team", who) if e["action"] == action)
+        return self.team("reverse", {"seqs": entry["seqs"]}, who)
+
+    def journal(self, which="all", who="rvw"):
+        return ok(self.c.get("/api/review/suivi/journal", params={"filter": which},
+                             headers=headers(who)))["entries"]  # fmt: skip
+
+    def watched(self, kind="name", who="rvw"):
+        got = ok(self.c.get("/api/review/suivi/watch", headers=headers(who)))["items"]
+        return [i for i in got if i["type"] == kind]
+
+    def author(self, path, uid, who="lea", status=200):
+        r = self.c.post(f"/api/contributions/{path}", json={"uuid": uid}, headers=headers(who))
+        assert r.status_code == status, r.text
+
+    def send(self, who="lea", uid=None, status=200, **body):
+        uid = uid or str(uuid.uuid4())
+        r = self.c.post("/api/contributions", headers=headers(who), json={
+            "uuid": uid, "build_id": self.build, "day": TODAY, "on_site": True,
+            **body})  # fmt: skip
+        assert r.status_code == status, r.text
+        return uid, r.json()
+
+    def rename(self, cam, text, who="lea"):
+        """A rename through the API, after a change of its author's on the camera."""
+        seed(self.dsn, "shape", cam, who=who, answer="dome")
+        return self.send(who, kind="name", camera=getattr(cam, "camera_id", cam), answer=text)
+
+    def named(self, cam, text, who="lea"):
+        """A name in force, whatever the rule says of it (kept once, or the switch off)."""
+        return seed(self.dsn, "name", cam, who=who, answer=text)
+
+    def add(self, text, who="lea", i=0, dx=40.0):
+        """An add with its written name in its own payload: (uuid, camera)."""
+        return seed(self.dsn, "add", who=who, xy=around(self.cams[i], dx, 40), name=text)
+
+    def effective(self, cam):
+        with psycopg.connect(self.dsn) as conn:
+            return state.effective(conn, getattr(cam, "camera_id", cam))
+
+
+@pytest.fixture
+def go(world):
+    return Go(world)
+
+
+def public_answers(go, cam, who=None) -> dict[str, str]:
+    """Every public answer that may write a name of this camera's, as `who` reads it."""
+    cam = getattr(cam, "camera_id", cam)
+    h = headers(who) if who else {}
+    with psycopg.connect(go.dsn) as conn:
+        x, y = conn.execute(
+            "SELECT ST_X(geom), ST_Y(geom) FROM (SELECT geom, 0 AS o FROM cameras WHERE"
+            " camera_id = %(c)s UNION ALL SELECT geom, 1 FROM contributions WHERE camera_id ="
+            " %(c)s AND kind = 'add') g ORDER BY o LIMIT 1", {"c": cam}).fetchone()  # fmt: skip
+    lon, lat = live.to_lonlat(x, y)
+    bbox = f"{lon - 0.002},{lat - 0.002},{lon + 0.002},{lat + 0.002}"
+    asked = [("/api/camera", {"camera": cam}), ("/api/camera/history", {"camera": cam}),
+             ("/api/live", {"bbox": bbox}), ("/api/history", {"camera": cam}),
+             ("/api/proposals", {"camera": cam}), ("/api/proposals", {"bbox": bbox}),
+             ("/api/classement", {})]  # fmt: skip
+    asked += [("/api/search", {"q": q}) for q in (NAME, OTHER, PLAIN)]
+    for code in UNITS:
+        asked += [("/api/area/history", {"insee": code}), ("/api/area/cameras", {"insee": code})]
+    asked += [("/api/profile", {"pseudonym": p}) for p in ("lea", "pixel")]
+    if who:
+        asked += [("/api/me/dashboard", {})]
+    out = {}
+    for path, params in asked:
+        r = go.c.get(path, params=params, headers=h)
+        assert r.status_code in (200, 404, 410), (path, r.text)
+        said = r.json()
+        if path == "/api/search":
+            del said["q"]  # what was asked, echoed
+        out[f"{path} {params}"] = json.dumps(said, ensure_ascii=False)
+    return out
+
+
+def assert_public_nowhere(go, cam, text):
+    for who in (None, "joe"):
+        for path, body in public_answers(go, cam, who).items():
+            assert text not in body, (who, path)
+
+
+def assert_public(go, cam, text):
+    assert text in public_answers(go, cam)[f"/api/camera {{'camera': '{cam}'}}"]
+
+
+# --- every path that could publish a refused or withdrawn name again --------------------------
+# Each makes a written name, refuses or withdraws it, then puts that gesture back; returns
+# (the camera, the name, how many names must wait).
+
+
+def refused_rename(go):
+    uid = go.named(go.cams[0], NAME)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.reverse("name")
+    return go.cams[0].camera_id, NAME
+
+
+def refused_held_rename(go):
+    uid, sent = go.rename(go.cams[0], NAME)
+    assert sent["status"] == "held"
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.reverse("name")
+    return go.cams[0].camera_id, NAME
+
+
+def refused_add_name(go):
+    uid, cam = go.add(NAME)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.reverse("name")
+    return cam, NAME
+
+
+def refused_held_add_name(go):
+    lon, lat = live.to_lonlat(*around(go.cams[0], 40, 40))
+    uid, sent = go.send(kind="add", lon=lon, lat=lat, placement="free", name=NAME)
+    assert sent["name_held"]
+    [n] = go.watched()
+    go.team("name", {"uuid": n["uuid"], "decision": "refuse"})
+    go.reverse("name")
+    return participation.added_id(uid), NAME
+
+
+def kept_held_rename(go):
+    uid, _ = go.rename(go.cams[0], NAME)
+    go.team("name", {"uuid": uid, "decision": "keep"})
+    assert_public(go, go.cams[0].camera_id, NAME)
+    go.reverse("name")
+    return go.cams[0].camera_id, NAME
+
+
+def undone_then_reversed(go):
+    uid = go.named(go.cams[0], PLAIN)
+    go.team("undo", {"uuids": [uid]})
+    go.reverse("revert")
+    return go.cams[0].camera_id, PLAIN
+
+
+def undone_then_restored(go):
+    uid = go.named(go.cams[0], PLAIN)
+    go.team("undo", {"uuids": [uid]})
+    go.team("restore", {"uuids": [uid]})
+    return go.cams[0].camera_id, PLAIN
+
+
+def undone_by_its_author_then_restored(go):
+    uid = go.named(go.cams[0], PLAIN)
+    go.author("undo", uid)
+    go.team("restore", {"uuids": [uid]})
+    return go.cams[0].camera_id, PLAIN
+
+
+def group_restored(go):
+    for _ in range(3):
+        go.named(go.cams[0], PLAIN)
+    [g] = [e for e in go.journal("changes") if e["type"] == "group"]
+    go.team("group", {"key": g["key"], "action": "undo"})
+    go.team("group", {"key": g["key"], "action": "restore"})
+    return go.cams[0].camera_id, PLAIN
+
+
+def group_undone_then_reversed(go):
+    for _ in range(3):
+        go.named(go.cams[0], PLAIN)
+    [g] = [e for e in go.journal("changes") if e["type"] == "group"]
+    go.team("group", {"key": g["key"], "action": "undo"})
+    go.reverse("revert")
+    return go.cams[0].camera_id, PLAIN
+
+
+def day_swept_then_reversed(go):
+    go.named(go.cams[0], PLAIN)
+    go.team("sweep", {"account": sessions.account_id("lea"), "day": TODAY})
+    go.reverse("sweep")
+    return go.cams[0].camera_id, PLAIN
+
+
+def account_swept_then_reversed(go):
+    go.named(go.cams[0], PLAIN)
+    go.team("sweep", {"account": sessions.account_id("lea")}, who="rev")
+    go.reverse("sweep", who="rev")
+    return go.cams[0].camera_id, PLAIN
+
+
+def settled_then_reversed(go):
+    go.named(go.cams[0], PLAIN)
+    keep = go.named(go.cams[0], "Méduse Patiente", who="pixel")
+    go.team("settle", {"camera": go.cams[0].camera_id, "line": "name", "keep": keep})
+    go.reverse("settle")
+    return go.cams[0].camera_id, PLAIN
+
+
+def merged_then_reversed(go):
+    _, cam = go.add(NAME)
+    go.team("merge", {"keep": go.cams[0].camera_id, "drop": cam})
+    go.reverse("merge")
+    return cam, NAME
+
+
+def merged_after_a_rename_then_reversed(go):
+    _, cam = go.add(None)
+    go.named(cam, PLAIN, who="pixel")
+    go.team("merge", {"keep": go.cams[0].camera_id, "drop": cam})
+    go.reverse("merge")
+    return cam, PLAIN
+
+
+def add_undone_then_restored(go):
+    uid, cam = go.add(NAME)
+    go.team("undo", {"uuids": [uid]})
+    go.team("restore", {"uuids": [uid]})
+    return cam, NAME
+
+
+def add_undone_then_reversed(go):
+    uid, cam = go.add(NAME)
+    go.team("undo", {"uuids": [uid]})
+    go.reverse("revert")
+    return cam, NAME
+
+
+def add_undone_by_its_author_then_restored(go):
+    uid, cam = go.add(NAME)
+    go.author("undo", uid)
+    go.team("restore", {"uuids": [uid]})
+    return cam, NAME
+
+
+def adds_group_restored(go):
+    cam = [go.add(NAME, dx=40.0 + 9 * i)[1] for i in range(3)][0]
+    [g] = [e for e in go.journal("adds") if e["type"] == "group"]
+    go.team("group", {"key": g["key"], "action": "undo"})
+    go.team("group", {"key": g["key"], "action": "restore"})
+    return cam, NAME
+
+
+def add_swept_then_reversed(go):
+    _, cam = go.add(NAME)
+    go.team("sweep", {"account": sessions.account_id("lea"), "day": TODAY})
+    go.reverse("sweep")
+    return cam, NAME
+
+
+def refused_add_name_then_add_undone_and_restored(go):
+    uid, cam = go.add(NAME)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.team("undo", {"uuids": [uid]})
+    go.team("restore", {"uuids": [uid]})
+    go.reverse("name")
+    return cam, NAME
+
+
+PATHS = [refused_rename, refused_held_rename, refused_add_name, refused_held_add_name,
+         kept_held_rename, undone_then_reversed, undone_then_restored,
+         undone_by_its_author_then_restored, group_restored, group_undone_then_reversed,
+         day_swept_then_reversed, account_swept_then_reversed, settled_then_reversed,
+         merged_then_reversed, merged_after_a_rename_then_reversed, add_undone_then_restored,
+         add_undone_then_reversed, add_undone_by_its_author_then_restored,
+         adds_group_restored, add_swept_then_reversed,
+         refused_add_name_then_add_undone_and_restored]  # fmt: skip
+
+
+@pytest.mark.parametrize("path", PATHS, ids=lambda f: f.__name__)
+def test_a_withdrawn_name_put_back_waits_for_a_decision(go, path):
+    cam, text = path(go)
+    assert go.effective(cam) is not None  # the camera itself is on the map
+    assert_public_nowhere(go, cam, text)
+    waiting = [i for i in go.watched() if i["camera"] == cam]
+    assert waiting and all(i["group"] == "request" and i["facts"]["held"] for i in waiting)
+    assert {i["facts"]["name"] for i in waiting} == {text}
+    # « Laisser », and only it, puts the name on the map.
+    go.team("name", {"uuid": waiting[0]["uuid"], "decision": "keep"})
+    assert_public(go, cam, text)
+
+
+@pytest.mark.parametrize("path", PATHS, ids=lambda f: f.__name__)
+def test_a_name_that_waits_again_is_refused_for_good(go, path):
+    cam, text = path(go)
+    for i in [i for i in go.watched() if i["camera"] == cam]:
+        go.team("name", {"uuid": i["uuid"], "decision": "refuse"})
+    assert [i for i in go.watched() if i["camera"] == cam] == []
+    assert_public_nowhere(go, cam, text)
+
+
+# --- a name undone is written nowhere in public -----------------------------------------------
+
+
+def undone_by_its_author(go):
+    uid = go.named(go.cams[0], PLAIN)
+    go.author("undo", uid)
+    return go.cams[0].camera_id, PLAIN
+
+
+def undone_by_the_team(go):
+    uid = go.named(go.cams[0], NAME)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    return go.cams[0].camera_id, NAME
+
+
+def renamed_since_then_undone(go):
+    """« Marie Dupont → Méduse Patiente »: the later change's « avant »."""
+    uid = go.named(go.cams[0], NAME)
+    go.rename(go.cams[0], "Méduse Patiente", who="pixel")
+    go.team("undo", {"uuids": [uid]})
+    return go.cams[0].camera_id, NAME
+
+
+def an_adds_name_refused(go):
+    uid, cam = go.add(NAME)
+    go.rename(cam, "Méduse Patiente", who="pixel")
+    go.team("undo", {"uuids": [uid]})
+    go.author("undo", uid)
+    return cam, NAME
+
+
+def an_adds_name_refused_the_add_standing(go):
+    uid, cam = go.add(NAME)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    return cam, NAME
+
+
+def an_add_its_author_undid(go):
+    uid, cam = go.add(PLAIN)
+    go.author("undo", uid)
+    return cam, PLAIN
+
+
+def undone_and_restored_twice(go):
+    uid = go.named(go.cams[0], PLAIN)
+    for _ in range(2):
+        go.author("undo", uid)
+        go.author("restore", uid)
+    go.author("undo", uid)
+    return go.cams[0].camera_id, PLAIN
+
+
+WITHDRAWN = [undone_by_its_author, undone_by_the_team, renamed_since_then_undone,
+             an_adds_name_refused, an_adds_name_refused_the_add_standing,
+             an_add_its_author_undid, undone_and_restored_twice]  # fmt: skip
+
+
+@pytest.mark.parametrize("way", WITHDRAWN, ids=lambda f: f.__name__)
+def test_an_undone_name_is_written_nowhere_in_public(go, way):
+    cam, text = way(go)
+    assert_public_nowhere(go, cam, text)
+    # The history keeps the event, without its text; the team still reads it.
+    got = ok(go.c.get("/api/camera/history", params={"camera": cam}))["history"]
+    assert any(e.get("withdrawn") or e.get("prior_withdrawn") for e in got), got
+    assert any(text in (e.get("value"), e.get("name"), e.get("prior")) for e in go.journal())
+
+
+WRITES = ("/api/camera ", "/api/camera/history", "/api/live", "/api/area/history",
+          "/api/area/cameras", "/api/search", "/api/profile")  # fmt: skip
+
+
+def test_every_public_answer_writes_a_name_in_force_then_none(go):
+    """The answers the tests above read are those that write a camera's name: each says it
+    while it is in force, none once it is refused, nor put back to decide."""
+
+    def writing(who=None):
+        got = public_answers(go, cam, who)
+        return {w for w in WRITES if any(k.startswith(w) and NAME in v for k, v in got.items())}
+
+    uid, cam = go.add(NAME)
+    seed(go.dsn, "shape", cam, who="pixel", answer="dome")
+    assert writing() == set(WRITES)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    assert writing() == set() == writing("joe")
+    go.reverse("name")
+    assert writing() == set() == writing("joe")
+    [n] = go.watched()
+    go.team("name", {"uuid": n["uuid"], "decision": "keep"})
+    assert writing() == set(WRITES)
+
+
+def test_the_later_change_says_that_the_name_before_it_was_withdrawn(go):
+    cam, _ = renamed_since_then_undone(go)
+    for path, params in (("/api/camera/history", {"camera": cam}),
+                         *(("/api/area/history", {"insee": c}) for c in UNITS)):  # fmt: skip
+        body = ok(go.c.get(path, params=params))
+        for e in body["history"]:
+            if e["what"] == "named" and e["status"] == "published":
+                assert (e["value"], e["prior"], e["prior_withdrawn"]) == (
+                    "Méduse Patiente", None, True)  # fmt: skip
+            if e["what"] == "named" and e["status"] == "undone":
+                assert e["value"] is None and e["withdrawn"] is True
+    # A drawn name replaced is nobody's writing: still said.
+    go.rename(go.cams[1], "Méduse Patiente")
+    h = ok(go.c.get("/api/camera/history", params={"camera": go.cams[1].camera_id}))["history"]
+    [e] = [e for e in h if e["what"] == "named"]
+    assert e["prior"] and "prior_withdrawn" not in e and "withdrawn" not in e
+
+
+def test_a_name_its_author_withdrew_is_out_of_the_teams_hands(go):
+    """« Annuler » on a name that waits: the team can no longer publish it, nor she."""
+    uid, sent = go.rename(go.cams[0], NAME)
+    assert sent["status"] == "held" and go.watched()
+    go.author("undo", uid)
+    assert go.watched() == []
+    go.team("name", {"uuid": uid, "decision": "keep"}, status=409)
+    go.author("restore", uid, status=409)
+    _, again = go.send(uid=uid, kind="name", camera=go.cams[0].camera_id, answer=NAME)
+    assert again["status"] == "undone"
+    assert_public_nowhere(go, go.cams[0].camera_id, NAME)
+
+
+def test_its_author_cannot_publish_again_what_the_team_took_up(go):
+    """Undone by its author, put back to decide by the team: hers no more, waiting then
+    refused (the row keeps « why author »)."""
+    uid = go.named(go.cams[0], PLAIN)
+    go.author("undo", uid)
+    go.team("restore", {"uuids": [uid]})
+    go.author("restore", uid, status=409)
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.author("restore", uid, status=409)
+    assert_public_nowhere(go, go.cams[0].camera_id, PLAIN)
+
+
+def test_the_same_name_sent_again_after_a_refusal_waits(go):
+    """The rule flags nothing in it, the team refused it here: sent again on this camera, by
+    anyone, whatever its case, it waits; elsewhere it is an ordinary name."""
+    uid, _ = go.rename(go.cams[0], PLAIN)
+    go.team("undo", {"uuids": [uid]})
+    for who, text in (("lea", PLAIN), ("pixel", PLAIN.upper())):
+        _, sent = go.rename(go.cams[0], text, who=who)
+        assert sent["status"] == "held", (who, sent)
+        assert_public_nowhere(go, go.cams[0].camera_id, text)
+    # Even with « noms » off: this one the team has read.
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("UPDATE site_thresholds SET value = 0 WHERE key = 'names_hold'")
+    assert go.rename(go.cams[0], PLAIN, who="cara")[1]["status"] == "held"
+    assert go.rename(go.cams[1], PLAIN)[1]["status"] == "published"
+
+
+def test_a_name_kept_does_not_cover_a_later_one(go):
+    """An add's name put back to decide, then kept: the add's name, older than a rename made
+    since, which stays the camera's."""
+    uid, cam = go.add(NAME)
+    go.rename(cam, "Méduse Patiente", who="pixel")
+    go.team("undo", {"uuids": [uid]})
+    go.team("restore", {"uuids": [uid]})
+    [n] = go.watched()
+    go.team("name", {"uuid": n["uuid"], "decision": "keep"})
+    assert go.effective(cam)["name"]["value"] == "Méduse Patiente"
+    assert go.watched() == []
+
+
+def test_a_name_whose_camera_is_undone_waits_with_it(go):
+    uid, cam = go.add(None)
+    go.rename(cam, NAME, who="pixel")
+    assert [i["camera"] for i in go.watched()] == [cam]
+    go.team("undo", {"uuids": [uid]})
+    assert go.watched() == []  # nothing to decide of a camera that is not there
+    go.team("restore", {"uuids": [uid]})
+    assert [i["camera"] for i in go.watched()] == [cam]
+
+
+def test_the_name_of_a_deleted_accounts_add_does_not_come_back(go):
+    """Nothing can hold it for a decision (a row has an author): withdrawn with its add, it is
+    off for good, and the journal said so before; a rename made since stays."""
+    uid, cam = go.add(NAME, who="parti")
+    other, kept = go.add(OTHER, who="parti", i=1)
+    go.rename(cam, "Méduse Patiente", who="pixel")
+    r = go.c.post("/api/review/account/delete", headers=headers("rev"),
+                  json={"id": sessions.account_id("parti"), "pseudonym": "parti"})  # fmt: skip
+    assert r.status_code == 204, r.text
+    sessions.forget()
+    go.team("undo", {"uuids": [uid]})
+    [entry] = [e for e in go.journal("adds") if e.get("uuid") == uid]
+    assert entry["restore"] == {"off": {}, "on": {"add": 1}, "wait": {}, "lost": {"name": 1},
+                                "n": 1}  # fmt: skip
+    go.team("restore", {"uuids": [uid]})
+    assert_public_nowhere(go, cam, NAME)
+    assert go.effective(cam)["name"]["value"] == "Méduse Patiente"
+    # Refused while the add stands: its drawn name, for good.
+    assert [i["camera"] for i in go.watched()] == [kept]
+    go.team("name", {"uuid": other, "decision": "refuse"})
+    assert_public_nowhere(go, kept, OTHER)
+    assert go.effective(kept)["name"]["value"] in state.drawn_names(kept)
+    [line] = [e for e in go.journal("team") if e["action"] == "name"]
+    assert line["undoable"] is False and go.watched() == []
+
+
+def test_the_reversal_says_how_many_names_wait(go):
+    uid = go.named(go.cams[0], PLAIN)
+    add, _ = go.add(NAME)
+    go.team("undo", {"uuids": [uid, add]})
+    r = go.reverse("revert")
+    assert r["restored"] == 1 and r["waiting"] == 2  # the add; its name and the other
+    assert statuses(go.dsn, [uid, add]) == {uid: "undone", add: "published"}
+    assert log(go.dsn, "reverse")[-1][3]["waiting"] == 2

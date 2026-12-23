@@ -1452,9 +1452,12 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             lifecycle.brake(conn, who.id)
             status = lifecycle.receipt(kind, answer)
             # A name that may be a person's waits for the team when its « noms » switch is
-            # on (migration 029): a rename is received held (undone, why alert, by no one);
-            # an add is published with its drawn name, the written one held beside it.
-            if payload.get("name_alert") and game.names_hold(conn):
+            # on (migration 029), and one the team refused on this camera whatever the
+            # switch: a rename is received held (undone, why alert, by no one); an add is
+            # published with its drawn name, the written one held beside it.
+            if (payload.get("name_alert") and game.names_hold(conn)) or (
+                kind == "name" and game.refused_here(conn, camera_id, answer)
+            ):
                 if kind == "name":
                     status, payload["held"] = "undone", True
                 else:
@@ -3722,15 +3725,17 @@ def reject_add_answers(conn, who: Account, add_uuids: list[str] | str,
 
 def journal_decisions(conn, who: Account, action: str, before: dict[str, str], to: str) -> None:
     """One journal line per contribution a reviewer's gesture changed (decide, undo,
-    on_site): its uuid, its author (account and pseudonym), {from, to, camera}."""
+    on_site): its uuid, its author (account and pseudonym), {from, to, camera}, and when it
+    changed several, `gesture`, the same on each: the suivi's journal reverses them together."""
     if not before:
         return
+    gesture = {"gesture": secrets.token_hex(6)} if len(before) > 1 else {}
     for uid, cam, author_id, name in conn.execute(
         "SELECT c.uuid::text, c.camera_id, c.author_id::text, a.pseudonym FROM contributions c"
         " LEFT JOIN accounts a ON a.id = c.author_id WHERE c.uuid = ANY(%s::uuid[])"
         " ORDER BY c.uuid", (sorted(before),)).fetchall():  # fmt: skip
         journal(conn, who, action, account=author_id, name=name, target=uid,
-                detail={"from": before[uid], "to": to, "camera": cam})  # fmt: skip
+                detail={"from": before[uid], "to": to, "camera": cam, **gesture})  # fmt: skip
 
 
 class UndoIn(BaseModel):
