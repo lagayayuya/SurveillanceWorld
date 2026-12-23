@@ -33,18 +33,26 @@ export function piecesOf(
   );
 }
 
+const within = (a: Box, b: Box): boolean =>
+  b[0] <= a[0] && b[1] <= a[1] && b[2] >= a[2] && b[3] >= a[3];
+
 export class FilmedStreets {
   private segments: Segment[] = [];
+  private seen = new Set<string>();
   private read: Box | null = null;
+  /** The part of `read` in view when its tiles were last read with the map at rest. */
+  private part: Box | null = null;
   private pieces: Pieces = [];
   private drawn = "";
   private late = 0;
 
-  constructor(
-    private map: MlMap,
-    /** Its source and its layer. */
-    readonly id: string,
-  ) {
+  private map: MlMap;
+  /** Its source and its layer. */
+  readonly id: string;
+
+  constructor(map: MlMap, id: string) {
+    this.map = map;
+    this.id = id;
     if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: EMPTY, tolerance: 0 });
     const own = map.getStyle().layers.find((l) => l.id === STREETS);
     if (own && !map.getLayer(id)) {
@@ -62,11 +70,13 @@ export class FilmedStreets {
       map.addLayer({ ...like, id, source: id, paint } as LayerSpecification, STREETS);
     }
     map.on("sourcedata", this.tiles);
+    map.on("idle", this.rest);
   }
 
   remove(): void {
     clearTimeout(this.late);
     this.map.off("sourcedata", this.tiles);
+    this.map.off("idle", this.rest);
     if (this.map.getLayer(this.id)) this.map.removeLayer(this.id);
     if (this.map.getSource(this.id)) this.map.removeSource(this.id);
   }
@@ -103,15 +113,16 @@ export class FilmedStreets {
   /** The segments around `box`, read from the tiles once (they are decoded one by one). */
   private near(box: Box): void {
     const r = this.read;
-    if (r && r[0] <= box[0] && r[1] <= box[1] && r[2] >= box[2] && r[3] >= box[3]) return;
-    const read: Box = [
-      box[0] - AROUND[0],
-      box[1] - AROUND[1],
-      box[2] + AROUND[0],
-      box[3] + AROUND[1],
-    ];
-    const seen = new Set<string>();
+    if (r && within(box, r)) return;
+    this.read = [box[0] - AROUND[0], box[1] - AROUND[1], box[2] + AROUND[0], box[3] + AROUND[1]];
+    this.part = null;
+    this.seen.clear();
     this.segments = [];
+    this.gather(this.read);
+  }
+
+  /** The segments around `read` the tiles in view have, added to those already read. */
+  private gather(read: Box): void {
     for (const f of this.map.querySourceFeatures("streets", { sourceLayer: "edges" })) {
       const g = f.geometry;
       const lines =
@@ -124,14 +135,33 @@ export class FilmedStreets {
         const around = boxOf(line);
         if (!meets(around, read)) continue;
         const key = `${line[0]} ${line.at(-1)} ${line.length}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (this.seen.has(key)) continue;
+        this.seen.add(key);
         const c = f.properties?.c;
         this.segments.push({ line, box: around, ...(c ? { c: String(c) } : {}) });
       }
     }
-    this.read = read;
   }
+
+  /** The map at rest: MapLibre gives the tiles in view alone, and one it kept comes back without a
+   * word. What the last reading at rest did not have in view (a draft taken up from afar, a field
+   * wider than the screen) is read now. */
+  private rest = (): void => {
+    const { read } = this;
+    if (!read || !this.pieces.length) return;
+    const b = this.map.getBounds();
+    const part: Box = [
+      Math.max(read[0], b.getWest()),
+      Math.max(read[1], b.getSouth()),
+      Math.min(read[2], b.getEast()),
+      Math.min(read[3], b.getNorth()),
+    ];
+    if (part[0] >= part[2] || part[1] >= part[3]) return;
+    if (this.part && within(part, this.part)) return;
+    this.part = part;
+    this.gather(read);
+    this.draw(this.pieces);
+  };
 
   /** Tiles that came since: their segments are read, and what is drawn drawn again. */
   private tiles = (e: MapSourceDataEvent): void => {
