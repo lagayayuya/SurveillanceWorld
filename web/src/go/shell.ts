@@ -480,12 +480,13 @@ export class Shell {
     return (kind === "panel" ? this.panel : el).contains(document.activeElement);
   }
 
-  /** The screen in `kind` is gone: the host closed, the focus back where it was. */
-  release(host: Host): void {
+  /** The screen in `kind` is gone: the host closed, the focus back where it was — true when a
+   * control had opened it and has the focus again. */
+  release(host: Host): boolean {
     const { kind, el } = host;
     const was = this.open.get(kind);
     // The place taken over since by another screen (two opened in a row) stays open.
-    if (was?.host !== host) return;
+    if (was?.host !== host) return false;
     this.open.delete(kind);
     this.root.dataset.host = [...this.open.keys()].join(" ");
     if (kind === "panel") {
@@ -508,6 +509,7 @@ export class Shell {
     // itself, before its first link, not on the page's body.
     const bar = kind === "modal" || kind === "page" ? this.part("shell.bar") : null;
     (back ?? bar)?.focus({ preventScroll: true });
+    return back !== null;
   }
 
   /** What the open panel hides of the map (main.ts freePadding): its width at the right on a

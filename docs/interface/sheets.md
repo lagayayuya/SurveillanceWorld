@@ -166,7 +166,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   when the network or the tab comes back. A code the map has not: « introuvable »; overseas: « La
   carte couvre la France métropolitaine… » (`missing.ts`).
 - The keyboard: the tabs by ← → Home End, one Tab stop; a link followed in the panel leaves the
-  focus in the panel it opens (`shell.ts carry`). « carte » in the breadcrumb is the map, not the
+  focus in the panel it opens (`shell.ts carry`); the search closed over a panel (Escape,
+  « échap ») gives it back to « chercher » (`router.closing`). « carte » in the breadcrumb is the map, not the
   screen before.
 - With the index, the register's « Combien en manque-t-il ? » and its doors close the
   caméras / communes tab, punk (`go/commune/registre.ts`, theme/punk/area.css).

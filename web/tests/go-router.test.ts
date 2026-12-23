@@ -197,6 +197,27 @@ test("✕ steps back when the screen was opened here, replaces on a deep link", 
   assert.equal(sub.router.route?.name, "commune");
 });
 
+test("a screen knows it is closed, not left by a link followed in it", async () => {
+  const h = fakeHistory("/");
+  const seen: string[] = [];
+  const router: Router = new Router(h.env, resolver(), async (m) => ({
+    unmount: () => seen.push(`${m.name} ${router.closing ? "closed" : "left"}`),
+  }));
+  await router.go({ cam: "n1" });
+  await router.go({ q: "rue" });
+  await router.close();
+  await settle();
+  await router.go({ cam: "n2" });
+  h.env.back();
+  await settle();
+  assert.deepEqual(seen, ["camera left", "recherche closed", "camera left", "camera left"]);
+  assert.equal(router.closing, false);
+  const deep = harness("/?cam=n9");
+  await deep.router.apply();
+  await deep.router.close();
+  assert.equal(deep.router.closing, false);
+});
+
 test("deep links at load, every legacy parameter kept meaning what it means", async () => {
   for (const [url, name] of [
     ["/?cam=n1#18/45/4", "camera"],

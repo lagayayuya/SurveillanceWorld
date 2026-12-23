@@ -1378,7 +1378,9 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
       // Read before the screen takes its content away, the focused link with it.
       shell.carry = shell.holdsFocus(host);
       view.unmount();
-      shell.release(host);
+      // Closed, its opener given the keyboard back: the panel that comes back under a search
+      // does not take it (2026-12-23).
+      if (shell.release(host) && router.closing) shell.carry = false;
     },
   };
 }

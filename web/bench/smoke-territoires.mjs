@@ -696,6 +696,37 @@ try {
       );
       await context.close();
     }
+    // The search closed over a camera's sheet, at the keyboard: the focus back on « chercher »,
+    // not on the panel that comes back under it (a phone's is in its « ⋯ » menu).
+    if (mode === "clair" && device === "wide") {
+      const { context, page } = await visit(`?insee=${INSEE}&mode=${mode}`, mode);
+      // This bench serves no camera: the sheet it opens says « introuvable », the panel all the same.
+      const onSheet = () =>
+        page.waitForFunction(() => window.__go.current() === "camera", null, { timeout: 20000 });
+      await page.locator(hook("commune.camera")).first().click();
+      await onSheet();
+      await page.waitForTimeout(500);
+      const button = page.locator(hook("shell.search"));
+      const focused = () =>
+        page.evaluate(() => document.activeElement?.dataset.go ?? document.activeElement?.tagName);
+      for (const how of ["Escape", "« échap »"]) {
+        await button.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForSelector(hook("search.input"));
+        await page.waitForTimeout(300);
+        if (how === "Escape") await page.keyboard.press("Escape");
+        else await page.locator(hook("search.close")).press("Enter");
+        await onSheet();
+        await page.waitForTimeout(500);
+        const at = await focused();
+        check(
+          `the search closed by ${how} over a camera's sheet: the focus back on « chercher »`,
+          at === "shell.search",
+          at,
+        );
+      }
+      await context.close();
+    }
     // « les n autres → » pressed as soon as she is back, the list still being read again: its rows
     // stay once it is.
     if (mode === "clair") {
