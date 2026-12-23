@@ -56,7 +56,10 @@ export class FilmedStreets {
         "source-layer"?: string;
         filter?: unknown;
       };
-      map.addLayer({ ...like, id, source: id } as LayerSpecification, STREETS);
+      // Seen, whatever the open camera's own is just then: an editor turns that one off meanwhile
+      // (modifier/field.ts), and a copy made at that moment stayed off.
+      const paint = { ...(like.paint as object), "line-opacity": 1 };
+      map.addLayer({ ...like, id, source: id, paint } as LayerSpecification, STREETS);
     }
     map.on("sourcedata", this.tiles);
   }

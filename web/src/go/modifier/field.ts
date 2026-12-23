@@ -409,11 +409,12 @@ export class DraftField {
   }
 
   /** The map's layers are this drawing's meanwhile: put back as they were at the end (but for
-   * their transitions: nothing else fades them). */
+   * their transitions: nothing else fades them). One made since (the streets of a camera changed
+   * for the first time on the page) is taken when it comes. */
   private takeOwn(): void {
     const { map } = this;
     for (const id of [...ZONE, ...OWN_STREETS]) {
-      if (!map.getLayer(id)) continue;
+      if (this.full.has(id) || !map.getLayer(id)) continue;
       const type = typeOf(id);
       for (const prop of [`${type}-opacity`, `${type}-translate`])
         this.restore.push([id, prop, map.getPaintProperty(id, prop as "line-opacity")]);
@@ -435,6 +436,7 @@ export class DraftField {
 
   /** What carries the field shows, where the camera is; the other does not. */
   private paint(): void {
+    this.takeOwn();
     const k = this.stale ? STALE : 1;
     const moved = this.shift[0] !== 0 || this.shift[1] !== 0;
     const full = (id: string) => scaled(this.full.get(id) as number, k);
