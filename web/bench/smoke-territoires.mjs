@@ -620,13 +620,24 @@ try {
           const ends = [r.top + 2, r.bottom - 2].every((y) =>
             e.contains(document.elementFromPoint(r.left + r.width / 2, y)),
           );
-          return { n: Number(e.id.replace("go-search-", "")), seen: e.contains(under) && ends };
+          const field = document.querySelector("[data-go='search.input']");
+          const f = field.getBoundingClientRect();
+          const lit = [...document.querySelectorAll("[data-go='search.row']")].filter(
+            (o) => getComputedStyle(o).boxShadow !== "none",
+          ).length;
+          return {
+            n: Number(e.id.replace("go-search-", "")),
+            seen: e.contains(under) && ends,
+            field: field === document.elementFromPoint(f.left + 5, f.top + f.height / 2),
+            lit,
+          };
         });
-        if (!row.seen || (i > 0 && row.n !== last + 1)) out.push(row);
+        if (!row.seen || !row.field || row.lit !== 1 || (i > 0 && row.n !== last + 1))
+          out.push(row);
         last = row.n;
       }
       check(
-        `${mode}: « n des 90 résultats »: the field keeps the focus, ↓ 24 times, each row chosen in view`,
+        `${mode}: « n des 90 résultats »: the field keeps the focus, ↓ 24 times, each row chosen in view, alone lit, the field above`,
         said === "40 des 90 résultats →" && at === "search.input" && out.length === 0,
         JSON.stringify({ said, at, out: out.slice(0, 5) }),
       );

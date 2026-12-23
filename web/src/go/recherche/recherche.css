@@ -8,11 +8,21 @@
   transform: translateX(-50%);
   width: 760px;
   max-width: calc(100% - 32px);
+  /* The rows alone scroll: the field and the keys' line stay. */
+  display: flex;
+  flex-direction: column;
   max-height: calc(100% - 80px);
-  overflow: auto;
   background: var(--bg);
   border: 1px solid var(--frame);
   color: var(--text);
+}
+:where(.go) .go-search > * {
+  flex: none;
+}
+:where(.go) .go-search > #go-search-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 :where(.go) .go-search .q {
   display: flex;
@@ -122,8 +132,8 @@
   height: 28px;
   color: var(--text-2);
 }
-:where(.go) .go-search .row.on,
-:where(.go) .go-search .row:hover {
+/* One row chosen at a time, the mouse's or the keyboard's (recherche.ts point()). */
+:where(.go) .go-search .row.on {
   box-shadow: inset 0 0 0 1px var(--action);
   background: var(--hover-soft);
 }
