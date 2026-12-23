@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { holeIn, rings, SEA, seaAround, tilesAround } from "../src/mapedge.ts";
+import { holeIn, past, rings, SEA, seaAround, tilesAround } from "../src/mapedge.ts";
 
 const FRANCE: [number, number, number, number] = [-6, 41, 10, 51.5];
 
@@ -77,4 +77,38 @@ test("the sea beside the country: asked for once a hole is seen, there only, in 
   // MapLibre leaves out of a tile the layers hidden at its own zoom, 6.
   assert.ok((layer.minzoom ?? 0) <= 6);
   assert.equal(source.tileSize, 2048);
+});
+
+test("the sea past the file's bounds: asked for from zoom 7, as soon as the view goes there", () => {
+  const france = [-5.2, 41.3, 9.6, 51.1] as [number, number, number, number];
+  assert.equal(past([2, 48, 3, 49], france), false);
+  assert.equal(past([9, 41.2, 9.3, 41.6], france), true);
+  let zoom = 10;
+  let view = [
+    [2, 48],
+    [3, 49],
+  ];
+  const source: { hasTile?: (t: object) => boolean } = {};
+  seaAround((async () => ({ data: new Uint8Array(9) })) as never).install(
+    {
+      addSource: () => {},
+      addLayer: () => {},
+      getSource: (id: string) => (id === SEA ? source : { bounds: france }),
+      getZoom: () => zoom,
+      getBounds: () => ({ toArray: () => view }),
+      on: () => {},
+    } as never,
+    "pmtiles://https://x/basemap/basemap.pmtiles",
+    "#e8e3dc",
+    "earth",
+  );
+  const has = () => source.hasTile?.({ canonical: { z: 6, x: 33, y: 23 } });
+  assert.equal(has(), false);
+  view = [
+    [9, 41.2],
+    [9.3, 41.6],
+  ];
+  assert.equal(has(), true);
+  zoom = 6.9;
+  assert.equal(has(), false);
 });

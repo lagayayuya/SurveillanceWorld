@@ -5,7 +5,8 @@
 //
 // Inside those bounds too, beside the country (Corsica's sea, the Channel, Italy), the file has no tile
 // from zoom 7 on: the sea stopped on the side of the last one. Where the loader finds none, the water
-// of the zoom 6 tile over it is drawn, enlarged, under everything else.
+// of the zoom 6 tile over it is drawn, enlarged, under everything else. Past those bounds as well, up
+// to where the rings have melted it: MapLibre asks for no tile there, none can be found missing.
 import type { AddProtocolAction, GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import type { Bounds } from "./bounds.ts";
 
@@ -107,6 +108,10 @@ export function holeIn(url: string, bytes: number): string | null {
   return `${Math.floor(Number(m[2]) / up)}/${Math.floor(Number(m[3]) / up)}`;
 }
 
+/** Whether a view goes past the bounds `b` of the basemap's file. */
+export const past = (view: Bounds, b: Bounds): boolean =>
+  view[0] < b[0] || view[1] < b[1] || view[2] > b[2] || view[3] > b[3];
+
 type Tile = { canonical: { x: number; y: number } };
 type Source = { tileSize?: number; hasTile?: (id: Tile) => boolean };
 
@@ -125,7 +130,7 @@ export function seaAround(load: AddProtocolAction) {
   };
   return {
     loader,
-    /** Under the layer `under`; its tiles asked for only once a hole is seen. */
+    /** Under the layer `under`; its tiles asked for only once a hole is seen, or past the bounds. */
     install(map: MlMap, url: string, water: string, under: string | undefined): void {
       map.addSource(SEA, { type: "vector", url, minzoom: WHOLE, maxzoom: WHOLE });
       map.addLayer(
@@ -141,12 +146,17 @@ export function seaAround(load: AddProtocolAction) {
         },
         under,
       );
+      const outside = (): boolean => {
+        const b = (map.getSource("protomaps") as { bounds?: Bounds } | undefined)?.bounds;
+        if (!b || map.getZoom() < WHOLE + 1) return false;
+        return past(map.getBounds().toArray().flat() as Bounds, b);
+      };
       // The tile size keeps MapLibre at that zoom, where it would cut the tile again at each one.
       const tell = () => {
         const source = map.getSource(SEA) as Source | undefined;
         if (!source) return;
         source.tileSize = 512 * 2 ** Math.max(0, Math.floor(map.getZoom()) - WHOLE);
-        source.hasTile = ({ canonical: { x, y } }) => holes.has(`${x}/${y}`);
+        source.hasTile = ({ canonical: { x, y } }) => holes.has(`${x}/${y}`) || outside();
       };
       map.on("zoom", tell);
       map.on("style.load", tell);
