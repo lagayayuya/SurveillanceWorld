@@ -403,17 +403,38 @@ try {
   }
   {
     // 2.12: the pending box and its undo (GET /api/camera pending_points).
-    const pending = { points: 60, counts_on: null, waits: ["confirm"], uuids: ["u-1"], undo: true };
+    const pending = {
+      points: 60,
+      lines: ["height"],
+      counts_on: null,
+      waits: ["confirm"],
+      uuids: ["u-1"],
+      undo: true,
+    };
     const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
       camera: answer({ pending_points: pending }),
     });
     await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
     check("2.12: the pending box", true);
+    await settle(page, 1500);
+    const asked = await page.isVisible(hook("fiche.still"));
+    await page.route("**/api/camera?**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(answer({ pending_points: null })),
+      }),
+    );
     await tap(page, hook("fiche.pending-undo"));
     await settle(page, 1000);
     check(
       "2.12: « annuler » undoes the pending send",
       posts.some((p) => p.path === "/api/contributions/undo" && p.body.uuid === "u-1"),
+    );
+    check(
+      "« toujours là ? »: not asked while her own answer waits, asked again once it is taken back",
+      !asked && (await page.isVisible(hook("fiche.still"))),
+      `${asked} then ${await page.isVisible(hook("fiche.still"))}`,
     );
     await context.close();
   }

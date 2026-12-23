@@ -766,6 +766,16 @@ try {
     await add();
     const late = await keepName();
     down = false;
+    let early = 0;
+    await page.route("**/api/camera?**", (r) =>
+      early++
+        ? r.fallback()
+        : r.fulfill({
+            status: 404,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "unknown_camera" }),
+          }),
+    );
     await page.reload();
     await page
       .waitForFunction(() => /en attente de confirmation/.test(document.body.innerText), null, {
@@ -779,6 +789,7 @@ try {
         (await text(page, hook("fiche.name"))) === late,
       `${late} / ${await text(page, hook("shell.panel"))}`.slice(0, 200),
     );
+    check("…though the API, asked first, did not know it", early > 1, String(early));
     // Another, refused once the network is back.
     await page.keyboard.press("Escape");
     await settle(page, 800);
@@ -812,16 +823,23 @@ try {
     await context.close();
   }
   // --- « toujours là ? » is not asked to the one who has just answered ------------------------------
-  for (const [what, lines, asked] of [
-    ["a line just answered", ["shape"], false],
-    ["« toujours là ? » alone", [], true],
+  // Points count seven days after the answer (rules/game.yaml pending.days).
+  const inDays = (n) => {
+    const d = new Date(Date.now() + n * 86400000);
+    const two = (v) => String(v).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  };
+  for (const [what, lines, counts_on, asked] of [
+    ["a line just answered", ["shape"], inDays(7), false],
+    ["a line answered three days ago", ["shape"], inDays(4), true],
+    ["« toujours là ? » alone", [], inDays(7), true],
   ]) {
     const { context, page } = await visit(`${APP}?cam=${CAM}#19/${CAM_AT[1]}/${CAM_AT[0]}`, {
       extra: {
         pending_points: {
           points: 20,
           lines,
-          counts_on: "2026-12-29",
+          counts_on,
           waits: ["days"],
           uuids: ["00000000-0000-4000-8000-000000000001"],
           undo: true,

@@ -368,8 +368,9 @@ class FicheView extends View<Props, State> {
 
   /** Told when the tab changes (the phone's header: mount's breadcrumb). */
   onTab: (() => void) | null = null;
-  /** Told when the sheet's camera is no more (its add taken back): the foot goes. */
-  onGone: (() => void) | null = null;
+  /** Told when her answers were taken back: the foot goes with the camera she had added, and comes
+   * back on another's. */
+  onUndone: (() => void) | null = null;
 
   pick(tab: Tab): void {
     if (tab === this.state.tab) return;
@@ -620,7 +621,7 @@ class FicheView extends View<Props, State> {
   private lost(): void {
     this.setState({ gone: "undone", answer: null, props: null, at: null });
     this.props.cmap.forget(this.props.id);
-    this.onGone?.();
+    this.onUndone?.();
   }
 
   /** The camera she has added, as long as nobody has confirmed it (she can take it back), or one she
@@ -816,6 +817,7 @@ class FicheView extends View<Props, State> {
     }
     this.setState({ undoing: false });
     await this.reload();
+    this.onUndone?.();
     await this.props.ctx.live?.refresh();
     return done;
   }
@@ -1109,7 +1111,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   };
   let depName: string | null = null;
   view.onTab = crumbs;
-  view.onGone = () => settleFrame();
+  view.onUndone = () => settleFrame();
   crumbs();
   let low = lowered();
   const steps = new MutationObserver(() => {

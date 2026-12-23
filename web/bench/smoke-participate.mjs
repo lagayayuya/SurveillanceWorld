@@ -1689,11 +1689,12 @@ try {
   // A removal request left pending for the team's list (and its small map).
   {
     const known = new Set((await review()).map((c) => c.uuid));
-    // Not one of hers: she is not asked about a camera she has answered about today.
-    await openCamera(page3, fx.complete.three);
+    // The sends above on this one were all taken back: nothing of hers waits there, and she is
+    // asked (not on a camera she has answered about today, as the tube).
+    await openCamera(page3, fx.complete.household);
     await tap(page3, page3.locator(hook("fiche.still-no")));
     await waitFor("the last removal request stored", async () =>
-      (await review()).some((c) => !known.has(c.uuid) && c.camera === fx.complete.three.camera),
+      (await review()).some((c) => !known.has(c.uuid) && c.camera === fx.complete.household.camera),
     );
   }
   // 5. The team's page, /revue: the suivi (boards V-Suivi-*; bench/smoke-suivi.mjs checks
