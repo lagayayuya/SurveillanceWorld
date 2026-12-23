@@ -774,10 +774,12 @@ body.go {
 }
 .sv .sv-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .sv .sv-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .sv .sv-field input {
@@ -1109,5 +1111,12 @@ dialog.sv-dlg .lab {
   .go .sv input,
   .go dialog.sv-dlg input {
     font-size: 16px !important;
+  }
+}
+/* At 320 px a detail's figures keep « aujourd’hui » on one line. */
+@media (max-width: 359px) {
+  .go .sv .sdt dl div {
+    padding-left: 8px;
+    padding-right: 8px;
   }
 }
