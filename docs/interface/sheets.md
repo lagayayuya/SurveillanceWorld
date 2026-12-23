@@ -124,7 +124,7 @@ with `onglet=historique`, in the shell's panel (the sheet on a phone); a tap on 
 map opens its route (main.ts `openArea`), the view outlines it (`mapside.ts`), frames it (`framing.ts`: whole, in the middle of the free
 part, as close as its size allows, a tall one up to 3.5 % aside and down to three quarters of the
 height so that its south comes out from behind the legend, up to 12 % higher in a low window (720 px)
-where that is not enough; once, a wheel still turning held off; again when the window changes size or
+where that is not enough, then smaller, down to 62 %, where it would still be cut; once, a wheel still turning held off; again when the window changes size or
 the legend grows (a filter's is written late), until somebody moves the map) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 

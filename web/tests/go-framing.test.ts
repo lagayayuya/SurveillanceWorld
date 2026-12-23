@@ -49,6 +49,22 @@ test("a low window, the legend over half the map: further up, whole above it, cl
   assert.equal(aside(200, 600, free, [{ ...legend, right: 280 }]).dy, 0);
 });
 
+test("a common laptop's window, a long name on two lines: whole above the legend, smaller for it", () => {
+  // 1366 × 657, its panel open; the legend of a commune, its name on one line then on two.
+  const free: Box = { left: 0, top: 40, right: 862, bottom: 630 };
+  for (const top of [501, 482])
+    for (const [w, h] of [
+      [240, 540],
+      [330, 540],
+      [560, 540],
+    ]) {
+      const legend: Box = { left: 24, top, right: 494, bottom: 618 };
+      const p = placed(w, h, free, [legend, { left: 642, top: 527, right: 836, bottom: 618 }]);
+      assert.ok(p.bottom <= legend.top, `its south at ${p.bottom}, the legend at ${legend.top}`);
+      assert.ok(p.top >= free.top + 16 && p.fill >= 0.62 && p.off <= 0.121, JSON.stringify(p));
+    }
+});
+
 test("no room to clear it: never smaller than three quarters, never off the middle", () => {
   for (const [w, h] of [
     [880, 766],

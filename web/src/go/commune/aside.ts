@@ -14,6 +14,9 @@ const HIDDEN_WEIGHT = 10;
  * the free part at most. */
 const WIDE = 0.4;
 const RISE_MAX = 0.12;
+/** And where that leaves its south behind still (a laptop's window 660 px high, a long name on two
+ * lines of the legend), smaller: whole and further off reads better than cut. */
+const FILL_LOW = 0.62;
 /** The ground left between such an area and the bar. */
 const HEADROOM = 16;
 /** Room between the area's edge and what it avoids. */
@@ -58,8 +61,8 @@ export function aside(
   let best = { scale: 1, dx: 0, dy: 0 };
   let least = Number.POSITIVE_INFINITY;
   const steps = [0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1, 1].map((s) => s * SHIFT_MAX);
-  const search = (ups: readonly number[]) => {
-    for (let scale = 1; scale >= Math.min(1, FILL_MIN / fill); scale -= 0.01)
+  const search = (ups: readonly number[], fillMin: number) => {
+    for (let scale = 1; scale >= Math.min(1, fillMin / fill); scale -= 0.01)
       for (const x of steps)
         for (const y of ups) {
           const [dx, dy] = [x * W, y * H];
@@ -73,14 +76,16 @@ export function aside(
           }
         }
   };
-  search(steps);
+  search(steps, FILL_MIN);
   const wide = obstacles.filter((o) => o.right - o.left > WIDE * W);
-  const placed = at(best.scale, best.dx, best.dy);
   // A pixel or two of its line's width aside.
-  if (wide.some((o) => overlap(placed, { ...o, top: o.top + 2 }) > 0)) {
-    const ups: number[] = [];
-    for (let up = SHIFT_MAX + 0.005; up <= RISE_MAX; up += 0.005) ups.push(-up);
-    search(ups);
-  }
+  const behind = () => {
+    const placed = at(best.scale, best.dx, best.dy);
+    return wide.some((o) => overlap(placed, { ...o, top: o.top + 2 }) > 0);
+  };
+  const ups: number[] = [];
+  for (let up = SHIFT_MAX + 0.005; up <= RISE_MAX; up += 0.005) ups.push(-up);
+  if (behind()) search(ups, FILL_MIN);
+  if (behind()) search(ups, FILL_LOW);
   return best;
 }

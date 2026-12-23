@@ -652,8 +652,9 @@ try {
     // whose legend grows while the map flies there, as a filter's does, written late (the extract is
     // small: all of it is framed at the streets, where the filters' legend has no second line).
     const low = { width: 1280, height: 720 };
-    for (const [what, code, options] of [
+    for (const [what, code, options, fills = 0.75] of [
       ["1280 × 720", "92050", { size: low }],
+      ["1366 × 657, a laptop's", "92050", { size: { width: 1366, height: 657 } }, 0.62],
       ["1280 × 720, its legend grown while it flies", DEP, { size: low, motion: true }],
     ]) {
       const { context, page } = await visit(
@@ -672,7 +673,7 @@ try {
       const p = await page.evaluate(place, bounds[code][2]);
       check(
         `${what}: the area whole above the legend, a little ground under the bar, still close`,
-        p.hidden === 0 && p.over >= 12 && p.off <= 0.12 && p.fills >= 0.75,
+        p.hidden === 0 && p.over >= 12 && p.off <= 0.12 && p.fills >= fills,
         JSON.stringify(p),
       );
       await context.close();
