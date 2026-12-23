@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rings, tilesAround } from "../src/mapedge.ts";
+import { holeIn, rings, SEA, seaAround, tilesAround } from "../src/mapedge.ts";
 
 const FRANCE: [number, number, number, number] = [-6, 41, 10, 51.5];
 
@@ -23,4 +23,58 @@ test("from the bounds to those sides: nearly nothing, then the whole ground, pas
   // The country is in the first ring's hole, the last ring goes past the tiles.
   assert.deepEqual(all[0].geometry.coordinates[1][0], [FRANCE[0], FRANCE[1]]);
   assert.ok(all.at(-1)!.geometry.coordinates[0][0][0] < -11.25);
+});
+
+test("a tile the basemap does not have: the zoom 6 tile over it; nothing for one it has", () => {
+  const file = "pmtiles://https://x/basemap/basemap.pmtiles";
+  assert.equal(holeIn(`${file}/8/133/94`, 0), "33/23");
+  assert.equal(holeIn(`${file}/12/2130/1520`, 0), "33/23");
+  assert.equal(holeIn(`${file}/8/134/94`, 83131), null);
+  assert.equal(holeIn(`${file}/6/33/23`, 0), null);
+  assert.equal(holeIn("pmtiles://https://x/tiles/streets.pmtiles/8/133/94", 0), null);
+  assert.equal(holeIn(file, 0), null);
+});
+
+test("the sea beside the country: asked for once a hole is seen, there only, in a layer its own tile keeps", async () => {
+  const sea = seaAround((async ({ url }: { url: string }) => ({
+    data: new Uint8Array(url.endsWith("/8/133/94") ? 0 : 5),
+  })) as never);
+  const source: { tileSize?: number; hasTile?: (t: object) => boolean } = {};
+  let layer: { minzoom?: number } = {};
+  let looked = 0;
+  sea.install(
+    {
+      addSource: () => {},
+      addLayer: (l: object) => {
+        layer = l;
+      },
+      getSource: (id: string) => (id === SEA ? source : undefined),
+      getLayer: () => layer,
+      getZoom: () => 8.3,
+      on: () => {},
+      setPaintProperty: () => {
+        looked++;
+      },
+    } as never,
+    "pmtiles://https://x/basemap/basemap.pmtiles",
+    "#e8e3dc",
+    "earth",
+  );
+  const has = (x: number, y: number) => source.hasTile?.({ canonical: { z: 6, x, y } });
+  const ask = (tile: string) =>
+    sea.loader(
+      { url: `pmtiles://https://x/basemap/basemap.pmtiles/${tile}` } as never,
+      new AbortController(),
+    );
+  await ask("8/134/94");
+  assert.equal(has(33, 23), false);
+  assert.equal(looked, 0);
+  await ask("8/133/94");
+  await ask("8/133/94");
+  assert.equal(has(33, 23), true);
+  assert.equal(has(33, 22), false);
+  assert.equal(looked, 1);
+  // MapLibre leaves out of a tile the layers hidden at its own zoom, 6.
+  assert.ok((layer.minzoom ?? 0) <= 6);
+  assert.equal(source.tileSize, 2048);
 });

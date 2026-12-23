@@ -2,7 +2,11 @@
 // wide screen, at the lowest zooms, the last tiles' sides showed as a straight line between two
 // greys. From those bounds to those sides, the map melts into the page's ground: rings of that
 // colour, one around the other, more and more opaque.
-import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
+//
+// Inside those bounds too, beside the country (Corsica's sea, the Channel, Italy), the file has no tile
+// from zoom 7 on: the sea stopped on the side of the last one. Where the loader finds none, the water
+// of the zoom 6 tile over it is drawn, enlarged, under everything else.
+import type { AddProtocolAction, GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import type { Bounds } from "./bounds.ts";
 
 /** The layers' ids: this, then the tiles' zoom. */
@@ -10,6 +14,10 @@ export const MAP_EDGE = "map-edge-";
 const RINGS = 24;
 /** The tiles' zooms at which the sides are on a screen that shows the country. */
 const LEVELS = [3, 4, 5, 6];
+/** The last zoom with every tile inside the bounds; its sides are the map's at every closer one. */
+const WHOLE = LEVELS[LEVELS.length - 1];
+/** The water beside the country, layer and source. */
+export const SEA = "map-sea";
 
 type Ring = {
   type: "Feature";
@@ -71,7 +79,7 @@ export function meltEdge(map: MlMap, before: string | undefined, ground: string)
         type: "fill",
         source,
         ...(z === LEVELS[0] ? {} : { minzoom: z }),
-        maxzoom: z + 1,
+        ...(z === WHOLE ? {} : { maxzoom: z + 1 }),
         filter: ["==", ["get", "z"], z],
         paint: { "fill-color": ground, "fill-opacity": ["get", "o"], "fill-antialias": false },
       },
@@ -88,4 +96,66 @@ export function meltEdge(map: MlMap, before: string | undefined, ground: string)
   };
   map.on("sourcedata", known);
   known();
+}
+
+/** The zoom 6 tile, « x/y », over a tile of the basemap that its file does not have; null for any
+ * other answer. */
+export function holeIn(url: string, bytes: number): string | null {
+  const m = /\/basemap\.pmtiles\/(\d+)\/(\d+)\/(\d+)$/.exec(url);
+  if (!m || bytes || Number(m[1]) <= WHOLE) return null;
+  const up = 2 ** (Number(m[1]) - WHOLE);
+  return `${Math.floor(Number(m[2]) / up)}/${Math.floor(Number(m[3]) / up)}`;
+}
+
+type Tile = { canonical: { x: number; y: number } };
+type Source = { tileSize?: number; hasTile?: (id: Tile) => boolean };
+
+/** Wraps the tiles' loader: what misses beside the country, the sea drawn there. */
+export function seaAround(load: AddProtocolAction) {
+  const holes = new Set<string>();
+  let found = () => {};
+  const loader: AddProtocolAction = async (params, abort) => {
+    const r = await load(params, abort);
+    const hole = holeIn(params.url, (r.data as Uint8Array | null)?.byteLength ?? 0);
+    if (hole && !holes.has(hole)) {
+      holes.add(hole);
+      found();
+    }
+    return r;
+  };
+  return {
+    loader,
+    /** Under the layer `under`; its tiles asked for only once a hole is seen. */
+    install(map: MlMap, url: string, water: string, under: string | undefined): void {
+      map.addSource(SEA, { type: "vector", url, minzoom: WHOLE, maxzoom: WHOLE });
+      map.addLayer(
+        {
+          id: SEA,
+          type: "fill",
+          source: SEA,
+          "source-layer": "water",
+          // Not one more: the worker leaves out of a tile the layers hidden at the tile's own zoom.
+          minzoom: WHOLE,
+          filter: ["==", "$type", "Polygon"],
+          paint: { "fill-color": water },
+        },
+        under,
+      );
+      // The tile size keeps MapLibre at that zoom, where it would cut the tile again at each one.
+      const tell = () => {
+        const source = map.getSource(SEA) as Source | undefined;
+        if (!source) return;
+        source.tileSize = 512 * 2 ** Math.max(0, Math.floor(map.getZoom()) - WHOLE);
+        source.hasTile = ({ canonical: { x, y } }) => holes.has(`${x}/${y}`);
+      };
+      map.on("zoom", tell);
+      map.on("style.load", tell);
+      tell();
+      found = () => {
+        // A repaint alone does not have the map look at its sources again; a layer's paint set does.
+        if (map.getLayer(SEA))
+          map.setPaintProperty(SEA, "fill-opacity-transition", { duration: 0, delay: 0 });
+      };
+    },
+  };
 }

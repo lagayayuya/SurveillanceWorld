@@ -72,7 +72,7 @@ import {
 import { isPhone } from "./layout";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
-import { MAP_EDGE, meltEdge } from "./mapedge";
+import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
 import { swapUnder } from "./modeswap";
 import { inward, nudge } from "./nudge";
 import { Participation } from "./participate";
@@ -151,7 +151,8 @@ const readDirectories = async (url: string, z: number, x: number, y: number) => 
     [offset, length] = [header.leafDirectoryOffset + entry.offset, entry.length];
   }
 };
-const prefetch = prefetching(loadTile, readDirectories);
+const sea = seaAround(loadTile);
+const prefetch = prefetching(sea.loader, readDirectories);
 const watch = tileWatch(prefetch.loader);
 addProtocol("pmtiles", watch.loader);
 
@@ -248,6 +249,8 @@ map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}
 map.once("style.load", () => {
   const { layers } = map.getStyle();
   meltEdge(map, layers.find((l) => l.type === "symbol")?.id, groundOf(layers));
+  const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
+  sea.install(map, basemapUrl, waterOf(layers), layers.find((l) => l.type !== "background")?.id);
 });
 // The living layer (go/livelayers.ts): what contributions published since the build changed,
 // drawn over the tiles (their camera masked), from the proposals' zoom.
@@ -305,6 +308,8 @@ let painted: Palette = palette();
 /** The colour under the basemap, and around it. */
 const groundOf = (layers: LayerSpecification[]): string =>
   String(layers.find((l) => l.type === "background")?.paint?.["background-color" as never] ?? "");
+const waterOf = (layers: LayerSpecification[]): string =>
+  String(layers.find((l) => l.id === "water")?.paint?.["fill-color" as never] ?? "");
 let restylePending = false;
 function restyle(): void {
   if (!map.isStyleLoaded()) {
@@ -337,11 +342,11 @@ function restyle(): void {
   style.layers = style.layers.map((l) => {
     const base = fresh.get(l.id);
     if (base) return base;
-    if (l.id.startsWith(MAP_EDGE))
-      return {
-        ...l,
-        paint: { ...l.paint, "fill-color": groundOf([...fresh.values()]) },
-      } as typeof l;
+    const drawn = [...fresh.values()];
+    if (l.id.startsWith(MAP_EDGE) || l.id === SEA) {
+      const colour = l.id === SEA ? waterOf(drawn) : groundOf(drawn);
+      return { ...l, paint: { ...l.paint, "fill-color": colour } } as typeof l;
+    }
     // A layer without paint (the punk marks' symbols) stays without: `paint: undefined`
     // fails the style's validation and the whole swap with it.
     if (!l.paint) return l;

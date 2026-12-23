@@ -13,10 +13,11 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 |---|---|
 | any, a département open | its neighbours without their colours (`around`, the page's ground whole over them, and their borders back above it, `around-line`), the names kept; its own communes from their z8 tiles as soon as it opens, under the colours of the zoom (`near`, source `admin-near`, whose tiles are said to be smaller the lower the zoom, so that z8's are the ones asked for, and only those that touch the département): a phone shows most départements at z6.5 to 7.5, and on the way from the whole country its inside is never empty |
 | below 7 | the basemap's sides melt into the page's ground (`mapedge.ts`): its file stops a little way around the country |
+| from 7 | beside the country inside those bounds (Corsica's sea, the Channel), the file has no tile: the water of the z6 tile over each one the loader finds missing, enlarged, under everything (`map-sea`, `mapedge.ts`), asked for only there; the basemap's sides melt as at z6 |
 | up to 7.5 | the départements, coloured by Y (the high end of « between X % and Y % » of the streets within reach of a camera), in fixed classes (rules/admin.yaml), hatched where there is no camera |
 | 7.5 – 7.75 | the communes' outlines fade in (`admin7.pmtiles`) |
 | 8 – 8.5 | the départements fade into the communes (or municipal arrondissements), same classes |
-| 8.5 – 11 | the communes; the legend switches to them from z8; they stay loaded, invisible, up to z15 (`COUNT_MAX`) for the area under the map's centre |
+| 8.5 – 11 | the communes; the legend switches to them from z8, and at any zoom while a département is open, whose communes are what is drawn; they stay loaded, invisible, up to z15 (`COUNT_MAX`) for the area under the map's centre |
 | 11 – 11.5 | the communes, whole; the streets' tiles come, unseen (`streets.pmtiles` from z11) |
 | 11.5 | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % under them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend and an open commune's text change as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
@@ -28,7 +29,9 @@ zoom (1.4).
 
 A zoom in reads ahead (`prefetch.ts`, `heading.ts`): on its way to the streets, the z12 tiles of the
 view it is going to are asked for at once, z11's (under the colours) wait 0.45 s at most and are
-mostly never asked for; at rest, the archives' directories of the next two levels are read.
+mostly never asked for; at rest, the archives' directories of the next two levels are read, and
+the ring of tiles around the view: one per archive, however many sources read it, and a tile asked
+for by several at once is one request (`latency.mjs --check` weighs that rest).
 
 ### 1.4 The filters and the legend (Surveillance Go)
 
