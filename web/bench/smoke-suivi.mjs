@@ -726,6 +726,20 @@ try {
       l.some((dd) => dd.textContent === "aujourd’hui"),
     );
     done("at 320 px: « depuis aujourd’hui » on one line", since && !cut.length, cut.join());
+    // A tab's count in one piece: « · 64 » was cut in two, the point over the figure.
+    const counts = await page.$$eval(`${hook("suivi.tab")} i`, (l) =>
+      l.map((i) => {
+        const range = document.createRange();
+        range.selectNodeContents(i);
+        const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top)));
+        return { text: i.textContent.trim(), lines: lines.size };
+      }),
+    );
+    done(
+      "at 320 px: each tab's count in one piece",
+      counts.length > 0 && counts.every((c) => c.lines === 1),
+      JSON.stringify(counts),
+    );
     await page.setViewportSize({ width: 390, height: 664 });
     const at = () => page.$eval(row, (n) => Math.round(n.getBoundingClientRect().top));
     const far = await at();

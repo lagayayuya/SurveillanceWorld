@@ -357,7 +357,8 @@ administrator's session; a contributor signed in on the map is told so.
   never sent, and its address, `?matin`, keeps it through a reload) and « se déconnecter »;
   four figures from `GET summary`; the tabs (a reviewer's two, an administrator's four;
   « registre » fifth in a build with the index), under the bar as the page scrolls, two by
-  two on a phone. A reviewer who asks for « comptes » or « réglages » is told it is an
+  two on a phone; a tab's count that does not fit beside its word (320 px, a page at 200 %) goes
+  under it, whole. A reviewer who asks for « comptes » or « réglages » is told it is an
   administrator's, and the address drops it.
 - « à regarder » (`GET watch`): one row per item (rafale, suppression, désaccord, doublon,
   nom retenu, and « ancienne file » for what waits from before the suivi), its gestures in
@@ -535,8 +536,8 @@ a time of day, nor an author who does not sign.
 
 | Board | Code | Reason |
 |---|---|---|
-| « modifier » (the sheet): the choices are links | buttons (`aria-pressed`) | accessibility: an action that does not change the address is a button |
 | The panel's foot on one row and the four tilts in a row (boards drawn at 1440 px) | under 460 px of panel, the foot on two rows as the phone's boards draw it, and the tilts two by two | data does not fit a 384 px panel (601 to 835 px windows, a page at 200 %): « envoyer » left it, « fortement » touched its borders |
+| « modifier » (the sheet): the choices are links | buttons (`aria-pressed`) | accessibility: an action that does not change the address is a button |
 | « modifier », tilt: four tiles in degrees | « je ne sais pas » and the API's three classes in words | data: the API knows three classes (`rules/`), not degrees |
 | « modifier », who films: two tiles (public / private) | « je ne sais pas » and three classes | the rules have one class more; a rules value the board does not draw stays offered |
 | « modifier »: the operators' names list, « proposer » and the « nombre de boules » legend are not on the boards | kept, in the open line's vocabulary | existing functions kept |

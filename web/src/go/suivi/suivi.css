@@ -111,8 +111,12 @@ body.go {
   flex: 1 1 0%;
   display: flex;
   align-items: center;
+  /* A count that does not fit beside its word goes under it, whole (320 px, a page at 200 %):
+     « · 64 » was cut in two. */
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  align-content: center;
+  gap: 2px 8px;
   min-height: 44px;
   padding: 0 8px;
   background: var(--field);
@@ -130,6 +134,7 @@ body.go {
   background: var(--hover-strong);
 }
 .sv .tabs3 button i {
+  white-space: nowrap;
   font-style: normal;
   color: var(--text-2);
 }
