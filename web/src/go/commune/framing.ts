@@ -3,6 +3,7 @@
 // opening, and again when the window changes size (a phone turned) as long as nobody has moved the
 // map. aside.ts, bench/smoke-pose.mjs.
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
+import { BORDERS, parts } from "../../labelroom.ts";
 import { DETAIL_MIN } from "../../layers.ts";
 import { aside, type Box, risen } from "./aside.ts";
 
@@ -121,7 +122,7 @@ export function framing(
     const off = Math.hypot(to.offset[0] - aimed.offset[0], to.offset[1] - aimed.offset[1]);
     if (off > 1 || Math.abs(to.zoom - aimed.zoom) > 0.005) go(to);
   });
-  if (legend) written.observe(legend);
+  for (const part of legend ? parts(legend) : []) written.observe(part, BORDERS);
   box.addEventListener("wheel", wheel, { capture: true, passive: false });
   map.on("movestart", start);
   map.on("moveend", end);

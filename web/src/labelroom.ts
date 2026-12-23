@@ -41,6 +41,18 @@ export function edges(boxes: Box[], [width, height]: [number, number]): [number,
   return out;
 }
 
+/** What to watch of a page's box to know its size: the legend's title line and body, not the legend.
+ * WebKit reads a box that unfolds twice in one frame (40 px, then 81), and a second size at the
+ * depth of the other boxes watched is an error on the page, « ResizeObserver loop completed with
+ * undelivered notifications »; deeper, it is delivered (2026-12-23). */
+export function parts(box: Element): Element[] {
+  const inner = [...box.querySelectorAll(":scope > :is(.fh, .fb)")];
+  return inner.length ? inner : [box];
+}
+
+/** Their padding counts: a title line folded has none. */
+export const BORDERS: ResizeObserverOptions = { box: "border-box" };
+
 /** Keeps the names of `map` clear of `boxes()`, read again when the map comes to rest and when
  * `watched` change size. While the map moves the squares go with it: a name does not come out from
  * under a button for the time of a gesture. */
@@ -95,6 +107,6 @@ export function keepLabelsClear(map: MlMap, boxes: () => Box[], watched: Element
   };
   map.on("moveend", place);
   const sizes = new ResizeObserver(() => requestAnimationFrame(place));
-  for (const e of watched) sizes.observe(e);
+  for (const e of watched.flatMap(parts)) sizes.observe(e, BORDERS);
   place();
 }
