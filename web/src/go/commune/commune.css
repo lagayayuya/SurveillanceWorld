@@ -173,9 +173,9 @@
   color: var(--text);
 }
 :where(.go) .go-area .tf9 .p {
-  grid-row: span 2;
+  /* Both rows: the points in the middle of their line. */
+  grid-row: 1 / span 2;
   grid-column: 3;
-  grid-row-start: 1;
   font: 400 20px var(--font-display);
   color: var(--text-2);
 }
