@@ -2380,8 +2380,7 @@ def export_data(conn, who: Account) -> dict:
         "cameras": labels(conn, sorted({c["camera"] for c in contributions})),
         "points": points,
         "sessions": {"count": len(expires), "expires_on": expires},
-        # A team member's access keys (their names and days) and last entries (migration 032).
-        "team_access": team_keys.export(conn, who.id),
+        **team_keys.export(conn, who.id),
         "journal": lines,
     }
     return data

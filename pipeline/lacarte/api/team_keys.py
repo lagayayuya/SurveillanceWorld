@@ -243,10 +243,11 @@ def listed(conn, account_id: str) -> list[dict]:
 
 
 def export(conn, account_id: str) -> dict:
-    """For « Télécharger mes données »: the keys' names and days, the entries kept."""
-    return {"keys": [{k: v for k, v in key.items() if k != "id"}
-                     for key in listed(conn, account_id)],
-            "entries": entries(conn, account_id)}  # fmt: skip
+    """For « Télécharger mes données »: a member's keys (names and days) and the entries kept;
+    nothing for an account that has neither."""
+    keys = [{k: v for k, v in key.items() if k != "id"} for key in listed(conn, account_id)]
+    kept = entries(conn, account_id)
+    return {"team_access": {"keys": keys, "entries": kept}} if keys or kept else {}
 
 
 def clean_name(raw: str) -> str:
