@@ -5922,7 +5922,7 @@
   "go.projet.why.3": "La part la plus visible de cette accélération est la prolifération de caméras de surveillance à presque tous les coins de rue, dont le nombre est aujourd'hui estimée à [~2 millions de caméras dans l'espace public].",
   "go.projet.why.4": "On ne sait pourtant presque jamais où elles sont, ce qu’elles voient et ce qui est fait du flux vidéo.",
   "go.projet.why.5": "{app} se base sur les données publics de OpenStreetMap et les met en valeur à travers une carte et un système de contribution, pensé afin de [faciliter la découverte et la documentation] de systèmes de surveillances physiques dans l'espace public.",
-  "go.projet.why.6": "Chacun peut ajouter une caméra ou la compléter, les données sont automatiquement synchronisé avec OpenStreetMap.",
+  "go.projet.why.6": "Chacun peut ajouter une caméra ou la compléter : elle paraît tout de suite sur la carte.",
   "go.projet.why.7": "Si vous souhaitez me faire un retour, proposer une fonctionnalité ou participer à ce projet, vous pouvez me contacter directement par {mail}.",
   "go.projet.why.mail": "mail",
   "go.projet.map": "Comprendre la carte",
