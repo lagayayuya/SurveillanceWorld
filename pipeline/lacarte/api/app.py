@@ -82,6 +82,7 @@ from lacarte.api import (
     stats,
     suivi,
     sync,
+    team_keys,
     tranche,
     written,
 )
@@ -177,6 +178,12 @@ class Settings:
     @property
     def signup_cookie_name(self) -> str:
         return "__Host-osm-signup" if self.cookie_secure else "osm-signup"
+
+    @property
+    def step_cookie_name(self) -> str:
+        """The entry's second step (lacarte.api.team_keys): the password given, the key not
+        yet."""
+        return "__Host-review-key" if self.cookie_secure else "review-key"
 
     @property
     def flow_cookie_name(self) -> str:
@@ -2310,7 +2317,8 @@ def export_data(conn, who: Account) -> dict:
     not, publishing or not, where, since which day, its last refusal), its contributions
     (what each send held, what became of it on OSM, and where it stands as « Mes caméras »
     says it, with each camera's label), its points by month, its sessions
-    (how many, until when), and since lot 2 its lines of the journal: where the person
+    (how many, until when), a team member's access keys and last entries (migration 032),
+    and since lot 2 its lines of the journal: where the person
     acted (a reviewer's or an administrator's own gestures), whole but the pseudonym of the
     account it was about (its target, an id, stays), the day and the action
     only where the journal is about her (never who acted). Nothing else about anyone else:
@@ -2372,6 +2380,7 @@ def export_data(conn, who: Account) -> dict:
         "cameras": labels(conn, sorted({c["camera"] for c in contributions})),
         "points": points,
         "sessions": {"count": len(expires), "expires_on": expires},
+        **team_keys.export(conn, who.id),
         "journal": lines,
     }
     return data
@@ -2976,17 +2985,38 @@ _refusals: dict[str, int] = {}
 _refusals_lock = threading.Lock()
 
 
-def privileged_refused(account_id: str, pseudonym: str) -> None:
+def privileged_refused(account_id: str, *, entry: str | None = None) -> None:
+    """One more refusal; at the entry, what was refused (`password` or `key`) is also one of
+    the member's « dernières entrées » (migration 032)."""
     with _refusals_lock:
         n = _refusals[account_id] = _refusals.get(account_id, 0) + 1
-    if n == REFUSALS_LOGGED:
-        with pool.connection() as conn:
-            journal(conn, None, "signin_refused", account=account_id, name=pseudonym)
+    if n != REFUSALS_LOGGED and entry is None:
+        return
+    with pool.connection() as conn, conn.transaction():
+        if entry is not None:
+            team_keys.entered(conn, account_id, entry, False)
+        if n == REFUSALS_LOGGED:
+            name = conn.execute("SELECT pseudonym FROM accounts WHERE id = %s",
+                                (account_id,)).fetchone()[0]  # fmt: skip
+            journal(conn, None, "signin_refused", account=account_id, name=name)
 
 
 def privileged_accepted(account_id: str) -> None:
     with _refusals_lock:
         _refusals.pop(account_id, None)
+
+
+def privileged_opened(token: str, account_id: str) -> None:
+    """A session just opened by the whole entry: marked for review.privileged_hours."""
+    privileged_accepted(account_id)
+    hours = review_rules()["privileged_hours"]
+    auth.privileged.put(auth.digest(token), account_id, hours * 3600)
+
+
+def mark_reauthed(request: Request, who: Account) -> None:
+    """A fresh proof given (the password, or the key): good for review.reauth_minutes."""
+    token = session_token(request) or ""
+    auth.reauthed.put(auth.digest(token), who.id, review_rules()["reauth_minutes"] * 60)
 
 
 def journal(conn, who: Account | None, action: str, *, account: str | None = None,
@@ -3008,35 +3038,55 @@ def review_rules() -> dict:
     return participation.rules()["review"]
 
 
-def privileged_sign_in(pseudonym: str, password: str) -> str | None:
-    """sign_in for a reviewer or an administrator only: a new session marked privileged
-    for review.privileged_hours, or None — every other account and every failure alike."""
+def privileged_sign_in(pseudonym: str, password: str, step: str) -> tuple[str, dict | None] | None:
+    """sign_in for a reviewer or an administrator only, or None — every other account and every
+    failure alike. An account without an access key: (a new session's token, None), marked
+    privileged. One with a key (migration 032): (the entry's cookie, the key's options), and no
+    session — the password alone no longer opens anything. `step`: the cookie this browser
+    already has, kept when another of its tabs waits for the same account's key."""
     with pool.connection() as conn:
         account_id, stored, role = auth.login_account(conn, pseudonym)
     ok = auth.verify(stored, password)
     if role not in auth.PRIVILEGED:
         return None
     if not ok:
-        privileged_refused(account_id, pseudonym)
+        privileged_refused(account_id, entry="password")
         return None
-    privileged_accepted(account_id)
     with pool.connection() as conn, conn.transaction():
+        if team_keys.has_keys(conn, account_id):
+            rp = team_keys.rp_id(settings.origin)
+            if rp is None:
+                fail(503, "keys_off")
+            if not (step and team_keys.challenges.bound(auth.digest(step), account_id)):
+                step = auth.new_token()
+            return step, team_keys.ask(conn, rp, account_id, team_keys.ENTER, auth.digest(step))
+        team_keys.entered(conn, account_id, "password", True)
         token = open_session(conn, account_id)
-    hours = review_rules()["privileged_hours"]
-    auth.privileged.put(auth.digest(token), account_id, hours * 3600)
-    return token
+    privileged_opened(token, account_id)
+    return token, None
 
 
 @app.post("/api/review/session")
-async def review_login(body: LoginIn):
+async def review_login(body: LoginIn, request: Request):
     """The privileged entry (behind /revue's own gate): a reviewer or an administrator with
     a password signs in; 204 and the session cookie (as /api/session's), the session
-    marked privileged. Anything else: 401 credentials after the pseudonym's delay, the
-    same answer as /api/session's."""
-    token = await throttled(body.pseudonym.lower(),
-                            lambda: privileged_sign_in(body.pseudonym, body.password))  # fmt: skip
-    if token is None:
+    marked privileged. With an access key, 202 {"key": the options} and the entry's cookie:
+    the key then opens the session (POST /api/review/session/key, lacarte.api.team_keys). Anything
+    else: 401 credentials after the pseudonym's delay, the same answer as /api/session's."""
+    step = request.cookies.get(settings.step_cookie_name, "")
+    done = await throttled(
+        body.pseudonym.lower(), lambda: privileged_sign_in(body.pseudonym, body.password, step)
+    )
+    if done is None:
         return credentials_refused()
+    token, key = done
+    if key is not None:
+        response = JSONResponse({"key": key}, status_code=202,
+                                headers={"Cache-Control": "no-store"})  # fmt: skip
+        response.set_cookie(settings.step_cookie_name, token, max_age=team_keys.CHALLENGE_S,
+                            path="/", secure=settings.cookie_secure, httponly=True,
+                            samesite="strict")  # fmt: skip
+        return response
     response = Response(status_code=204)
     set_session_cookie(response, token)
     return response
@@ -3045,7 +3095,8 @@ async def review_login(body: LoginIn):
 @app.get("/api/review/me")
 def review_me(request: Request, who: Annotated[Account, Depends(staff)]):
     """Who is in /revue: the pseudonym, the role (the page's tabs follow it), and whether the
-    password was given again recently (an administrator's destructive actions need it)."""
+    password, or the access key, was given again recently (an administrator's destructive
+    actions need it)."""
     token = session_token(request) or ""
     return {"pseudonym": who.pseudonym, "role": who.role,
             "reauth": auth.reauthed.has(auth.digest(token))}  # fmt: skip
@@ -3060,19 +3111,26 @@ async def review_reauth(body: ReauthIn, request: Request,
                         who: Annotated[Account, Depends(staff)]):  # fmt: skip
     """« Confirmez avec votre mot de passe »: the password again (with the sign-in's delay);
     the session may then take the destructive administrator actions for
-    review.reauth_minutes. 204, or 401 credentials."""
+    review.reauth_minutes. 204, or 401 credentials; 403 key for an account that has an access
+    key: it confirms with it (POST /api/review/reauth/key), never with the password alone."""
+
+    def with_key() -> bool:
+        with pool.connection() as conn:
+            return team_keys.has_keys(conn, who.id)
+
+    if await run_in_threadpool(with_key):
+        fail(403, "key")
 
     def check() -> bool:
         if password_matches(who.id, body.password):
             privileged_accepted(who.id)
             return True
-        privileged_refused(who.id, who.pseudonym)
+        privileged_refused(who.id)
         return False
 
     if not await throttled(who.pseudonym.lower(), check):
         return credentials_refused()
-    token = session_token(request) or ""
-    auth.reauthed.put(auth.digest(token), who.id, review_rules()["reauth_minutes"] * 60)
+    mark_reauthed(request, who)
     return Response(status_code=204)
 
 
@@ -3375,12 +3433,13 @@ def review_stats():
 
 # --- the journal, an activity feed (lot 2 « Administrer », the « go » of 17/10) -----------
 
-# Migration 030's admin_log_action (020, 026, 028 and the suivi's gestures).
+# Migration 032's admin_log_action (020, 026, 028, the suivi's gestures, the keys').
 ADMIN_ACTIONS = (
     "decide", "undo", "on_site", "role", "disable", "enable", "cut", "reset", "delete",
     "export_account", "export_csv", "suspend", "hide", "unhide", "setting", "signin_refused",
     "registre_accept", "registre_refuse", "publish", "refuse", "revert", "restore",
     "sweep", "settle", "merge", "name", "limit", "dismiss", "threshold", "reverse",
+    "removal", *team_keys.ACTIONS,
 )  # fmt: skip
 # On a contribution: its camera. Migration 028's: the team's lifecycle (lacarte.api.lifecycle).
 DECISION_ACTIONS = ("decide", "undo", "on_site", "publish", "refuse", "revert", "restore")
@@ -4008,3 +4067,5 @@ suivi.install(sys.modules[__name__])
 changes.install(sys.modules[__name__])
 tranche.install(sys.modules[__name__])
 areas.install(sys.modules[__name__])
+# The team's access keys (migration 032).
+team_keys.install(sys.modules[__name__])

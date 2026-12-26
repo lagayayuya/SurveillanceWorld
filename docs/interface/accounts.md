@@ -222,7 +222,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   queue). The session is a cookie the page never reads.
 - The password form (`?compte=motdepasse`) and the team's sign-in at `/revue` (POST
   /api/review/session, `review/auth.ts`: a reviewer's or an administrator's password; a session
-  the map opened never opens it) are separate from the map's OpenStreetMap sign-in.
+  the map opened never opens it; then the account's access key if it has one, participation.md) are separate from the map's OpenStreetMap sign-in.
 - Settings: `GET /api/me/settings` and `POST` {pseudonym?, public?, history_pseudonym?,
   leaderboard?}. Every account starts private (`accounts.public` false): its profile is the
   same 404 as an unknown one, it is in no leaderboard, its pseudonym on no history unless

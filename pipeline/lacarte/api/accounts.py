@@ -1,5 +1,6 @@
 """Accounts, by hand: the owner creates them (the first administrator, migration 020),
 resets a password, changes a role (recovery: an administrator who lost their access),
+forgets a lost access key (forget-keys),
 disables, enables, deletes and lists them; /revue's « Comptes » does the rest. On the
 server, as the deploy user (the tables' owner), from the API release, whose venv has only
 the API's dependencies:
@@ -28,6 +29,7 @@ import sys
 from datetime import date
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from lacarte.api import auth
 
@@ -144,6 +146,27 @@ def set_role(conn, pseudonym: str, role: str) -> None:
     print(f"{name} is now {role}; sessions revoked: {revoke(conn, account_id)}")
 
 
+def forget_keys(conn, pseudonym: str) -> None:
+    """Every access key of the account forgotten (migration 032), for a member who has none
+    left: the password alone enters /revue again, until she adds one. Its sessions are
+    revoked, those a lost device holds included; one line of the journal, without actor (who
+    is on the server is not an account)."""
+    account_id, name, _ = find(conn, pseudonym)
+    with conn.transaction():
+        n = conn.execute("DELETE FROM account_keys WHERE account_id = %s", (account_id,)).rowcount
+        if not n:
+            print(f"{name} has no access key; nothing changed")
+            return
+        sessions = revoke(conn, account_id)
+        conn.execute(
+            "INSERT INTO admin_log (actor, action, target_account, target_name, detail)"
+            " VALUES ('', 'keys_forget', %s, %s, %s)",
+            (account_id, name, Jsonb({"keys": n, "sessions": sessions})),
+        )
+    print(f"access keys of {name} forgotten: {n}; sessions revoked: {sessions}; the password"
+          " alone enters again")  # fmt: skip
+
+
 def set_disabled(conn, pseudonym: str, disabled: bool) -> None:
     account_id, name, _ = find(conn, pseudonym)
     conn.execute("UPDATE accounts SET disabled = %s WHERE id = %s", (disabled, account_id))
@@ -193,11 +216,12 @@ def listing(conn) -> None:
         " coalesce((SELECT server FROM osm_write WHERE account_id = a.id), '-'),"
         " CASE WHEN test THEN 'test' ELSE '' END, CASE WHEN leaderboard THEN 'shown' ELSE '' END,"
         " (SELECT count(*) FROM contributions WHERE author_id = a.id),"
-        " (SELECT count(*) FROM sessions WHERE account_id = a.id)"
+        " (SELECT count(*) FROM sessions WHERE account_id = a.id),"
+        " (SELECT count(*) FROM account_keys WHERE account_id = a.id)"
         " FROM accounts a ORDER BY lower(pseudonym)"
     ).fetchall()
     head = ("pseudonym", "role", "since", "state", "osm", "publish", "test", "leaderboard",
-            "contributions", "sessions")  # fmt: skip
+            "contributions", "sessions", "keys")  # fmt: skip
     table = [head, *[tuple(str(v) for v in r) for r in rows]]
     widths = [max(len(r[i]) for r in table) for i in range(len(head))]
     for r in table:
@@ -227,7 +251,10 @@ def parser(prog: str) -> argparse.ArgumentParser:
                                     " password); the sessions are revoked")  # fmt: skip
     o.add_argument("pseudonym")
     o.add_argument("role", choices=ROLES)
-    for name, text in (("disable", "no sign-in any more; the sessions are revoked"),
+    for name, text in (("forget-keys", "a lost access key: every key of the account forgotten,"
+                                       " the password alone enters again; the sessions are"
+                                       " revoked"),
+                       ("disable", "no sign-in any more; the sessions are revoked"),
                        ("enable", "may sign in again"),
                        ("delete", "the account and its sessions; its contributions"
                                   " stay, without author (type the pseudonym again)")):  # fmt: skip
@@ -251,6 +278,8 @@ def main(argv: list[str] | None = None, prog: str = "python -m lacarte.api.accou
             set_role(conn, args.pseudonym, args.role)
         elif args.command == "reset-password":
             reset_password(conn, args.pseudonym, args.generate)
+        elif args.command == "forget-keys":
+            forget_keys(conn, args.pseudonym)
         elif args.command in ("disable", "enable"):
             set_disabled(conn, args.pseudonym, args.command == "disable")
         elif args.command == "delete":

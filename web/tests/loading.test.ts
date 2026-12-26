@@ -330,8 +330,7 @@ test("the loading's colours are the tokens', in light and dark", () => {
 });
 
 // Without the index a register path is unknown: the browser leaves for « / » by a real
-// navigation (the server answers /registre… with the register's Content-Security-Policy, which
-// a replaced address would keep on the map's page); with it, the register opens: no wait.
+// navigation; with it, the register opens: no wait.
 test("a register path: a real navigation to « / » without the index, nothing with it", () => {
   const visit = (index: string | undefined) => {
     const gone: string[] = [];

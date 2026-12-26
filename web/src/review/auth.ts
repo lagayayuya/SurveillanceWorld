@@ -4,11 +4,13 @@
 // pseudonym, the role the tabs follow, whether the password was given again lately), and the
 // dialog « Confirmez avec votre mot de passe » that a destructive gesture opens when the API
 // answers 403 reauth (POST /api/review/reauth, valid 10 minutes): the action is then tried once
-// more.
+// more. An account with an access key (passkey.ts) enters by its password then its key, and
+// confirms with the key, in the same dialog; without one, nothing of it shows.
 // A native modal <dialog>: the rest of the page is inert while it is open, Escape cancels,
 // the focus goes back where it was.
 import { t } from "../i18n";
 import { ApiError, call } from "../participate/api";
+import { canUseKeys, KeyError, type KeyOptions, stopAsking, useKey } from "./passkey";
 import { el } from "./rows";
 import { say } from "./say";
 
@@ -18,15 +20,24 @@ export type Who = { pseudonym: string; role: Role; reauth: boolean };
 /** GET /api/review/me; throws the API's refusal (401 privileged: not signed in here). */
 export const fetchWho = () => call<Who>("GET", "/api/review/me");
 
-/** What the privileged entry gave: in, refused (one answer for every refusal, after the
+/** What the privileged entry gave: in, the account's key to give now, refused (one answer for every refusal, after the
  * server's delay), too many tries, offline, or anything else. */
-export type SignInResult = "ok" | "credentials" | "rate" | "offline" | "error";
+export type SignInResult =
+  | "ok"
+  | { key: KeyOptions }
+  | "credentials"
+  | "rate"
+  | "offline"
+  | "error";
 
 /** POST /api/review/session: the session cookie, marked privileged for a few hours. */
 export async function signIn(pseudonym: string, password: string): Promise<SignInResult> {
   try {
-    await call("POST", "/api/review/session", { pseudonym, password });
-    return "ok";
+    const next = await call<{ key: KeyOptions } | null>("POST", "/api/review/session", {
+      pseudonym,
+      password,
+    });
+    return next?.key ? { key: next.key } : "ok";
   } catch (e) {
     if (e instanceof ApiError)
       return e.status === 401 ? "credentials" : e.status === 429 ? "rate" : "error";
@@ -34,10 +45,29 @@ export async function signIn(pseudonym: string, password: string): Promise<SignI
   }
 }
 
-/** The password not given again: the action did not run. */
+/** The entry's second step: the key. `silent`: the device gave nothing, the same question may
+ * be asked again; `refused` and `late`: from the password again. */
+export type KeyResult = "ok" | "silent" | "refused" | "late" | "offline" | "error";
+export async function signInKey(options: KeyOptions): Promise<KeyResult> {
+  try {
+    const credential = await useKey(options);
+    await call("POST", "/api/review/session/key", { credential });
+    return "ok";
+  } catch (e) {
+    if (e instanceof KeyError) return e.why === "silent" ? "silent" : "error";
+    if (e instanceof ApiError)
+      return e.status !== 401 ? "error" : e.code === "challenge" ? "late" : "refused";
+    return "offline";
+  }
+}
+
+/** The password, or the key, not given again: the action did not run. */
 export class Cancelled extends Error {
-  constructor() {
+  /** What to say of it. */
+  readonly word: string;
+  constructor(key = false) {
     super("cancelled");
+    this.word = t(key ? "go.suivi.cancelled_key" : "go.suivi.cancelled");
   }
 }
 
@@ -45,6 +75,9 @@ let dialog: {
   box: HTMLDialogElement;
   form: HTMLFormElement;
   what: HTMLParagraphElement;
+  h2: HTMLHeadingElement;
+  hint: HTMLParagraphElement;
+  label: HTMLLabelElement;
   input: HTMLInputElement;
   error: HTMLParagraphElement;
   submit: HTMLButtonElement;
@@ -84,51 +117,87 @@ function build(): NonNullable<typeof dialog> {
   form.append(h2, what, hint, label, error, actions);
   box.append(form);
   document.body.append(box);
-  return { box, form, what, input, error, submit };
+  return { box, form, h2, what, hint, label, input, error, submit };
 }
 
-/** « Confirmez avec votre mot de passe », `of` the gesture that asks it (the page may show another
- * line since): true once the API took it (204), false when
- * cancelled (Annuler, Escape). A wrong password is said in the dialog, which stays. */
-export function askPassword(of = ""): Promise<boolean> {
+/** What the dialog asks: the key's options, or null for the password (an account without a key,
+ * an API before the keys). */
+async function keyAsked(): Promise<KeyOptions | null> {
+  try {
+    return (await call<{ key: KeyOptions | null }>("POST", "/api/review/reauth/options", {})).key;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** Why a try did not confirm, in a sentence. */
+function whyNot(e: unknown): string {
+  if (e instanceof KeyError)
+    return t(e.why === "silent" ? "go.suivi.key.silent" : "go.suivi.key.failed");
+  if (!(e instanceof ApiError)) return t("account.form.offline");
+  if (e.code === "credentials") return t("go.suivi.reauth.wrong");
+  if (e.code === "key") return t("go.suivi.key.refused");
+  if (e.code === "challenge") return t("go.suivi.key.late");
+  return t(e.status === 401 ? "go.suivi.signin.ended" : "account.form.failed");
+}
+
+/** « Confirmez avec votre mot de passe », or « avec votre clé » (`key`: its first question), `of` the
+ * gesture that asks it (the page may show another line since): true once the API took it (204),
+ * false when cancelled (Annuler, Escape). A wrong password, a key that did not answer are said in
+ * the dialog, which stays. */
+export function askAgain(key: KeyOptions | null, of = ""): Promise<boolean> {
   dialog ??= build();
-  const { box, form, what, input, error, submit } = dialog;
+  const { box, form, h2, what, hint, label, input, error, submit } = dialog;
   const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const able = !key || canUseKeys();
   what.textContent = of && t("go.suivi.reauth.what", { what: of });
   what.hidden = !of;
+  h2.textContent = t(key ? "go.suivi.reauth.title_key" : "go.suivi.reauth.title");
+  hint.textContent = t(key ? "go.suivi.reauth.hint_key" : "go.suivi.reauth.hint");
+  submit.textContent = t(key ? "go.suivi.key.use" : "go.suivi.reauth.submit");
+  submit.hidden = !able;
+  label.hidden = !!key;
+  input.required = !key;
   input.value = "";
-  error.hidden = true;
+  error.hidden = able;
+  error.textContent = able ? "" : t("go.suivi.key.unable");
   box.returnValue = "";
   return new Promise((resolve) => {
     let busy = false;
-    const onSubmit = async (e: SubmitEvent) => {
-      e.preventDefault();
+    // The question drawn before the dialog serves its first try; then a new one each time.
+    let first = key;
+    const send = async () => {
+      if (!key) return call("POST", "/api/review/reauth", { password: input.value });
+      const options = first ?? (await keyAsked());
+      first = null;
+      if (!options) return;
+      const credential = await useKey(options);
+      return call("POST", "/api/review/reauth/key", { credential });
+    };
+    const onSubmit = async (e?: SubmitEvent) => {
+      e?.preventDefault();
       if (busy) return;
       busy = true;
       submit.setAttribute("aria-disabled", "true");
       form.setAttribute("aria-busy", "true");
+      error.hidden = true;
       let why: string | null = null;
       try {
-        await call("POST", "/api/review/reauth", { password: input.value });
+        await send();
       } catch (err) {
-        why =
-          err instanceof ApiError
-            ? err.status === 401 && err.code === "credentials"
-              ? "go.suivi.reauth.wrong"
-              : err.status === 401
-                ? "go.suivi.signin.ended"
-                : "account.form.failed"
-            : "account.form.offline";
+        why = whyNot(err);
       } finally {
         busy = false;
         submit.removeAttribute("aria-disabled");
         form.removeAttribute("aria-busy");
       }
+      if (!box.open) return;
       if (why) {
-        error.textContent = t(why);
+        error.textContent = why;
         error.hidden = false;
         input.value = "";
-        input.focus();
+        (key ? submit : input).focus();
         return;
       }
       box.close("ok");
@@ -136,8 +205,9 @@ export function askPassword(of = ""): Promise<boolean> {
     const onClose = () => {
       form.removeEventListener("submit", onSubmit);
       box.removeEventListener("close", onClose);
+      stopAsking();
       const ok = box.returnValue === "ok";
-      if (ok) say(t("go.suivi.reauth.done"));
+      if (ok) say(t(key ? "go.suivi.reauth.done_key" : "go.suivi.reauth.done"));
       // The focus back on what opened it (the action's button), if still in the page.
       if (back?.isConnected) back.focus({ preventScroll: true });
       resolve(ok);
@@ -145,18 +215,23 @@ export function askPassword(of = ""): Promise<boolean> {
     form.addEventListener("submit", onSubmit);
     box.addEventListener("close", onClose);
     box.showModal();
-    input.focus();
+    if (!key) input.focus();
+    else if (able) {
+      submit.focus();
+      void onSubmit();
+    }
   });
 }
 
-/** Run `act` (`of`: its words); on 403 reauth, the password asked, then `act` once more. Throws Cancelled
- * when the password is not given, and any other refusal as it came. */
+/** Run `act` (`of`: its words); on 403 reauth, the password or the key asked, then `act` once more.
+ * Throws Cancelled when it is not given, and any other refusal as it came. */
 export async function withReauth<T>(act: () => Promise<T>, of = ""): Promise<T> {
   try {
     return await act();
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 403 && e.code === "reauth")) throw e;
   }
-  if (!(await askPassword(of))) throw new Cancelled();
+  const key = await keyAsked();
+  if (!(await askAgain(key, of))) throw new Cancelled(!!key);
   return act();
 }

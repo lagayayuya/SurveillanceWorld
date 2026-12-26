@@ -11,6 +11,7 @@
 import { has, t } from "../../i18n";
 import { ApiError, call } from "../../participate/api";
 import { Cancelled, withReauth } from "../../review/auth";
+import { canUseKeys, KeyError, type KeyOptions, makeKey } from "../../review/passkey";
 import { mode } from "../../theme";
 import { LOGO, nameParts } from "../brand.ts";
 import { type DcEvent, type Mounted, mount, parse, parseParts, type Vals, View } from "../dc.ts";
@@ -59,6 +60,9 @@ type S = {
   areas: A.Areas | null;
   accounts: { q: string; rows: A.Account[]; left: number } | null;
   settings: A.Settings | null;
+  /** Her access keys and last entries; null: an API before them. `name`: the one being added. */
+  keys: A.Keys | null;
+  name: string | null;
   /** The row chosen, in the tab that is open. */
   sel: string | null;
   sheet: Loaded | null;
@@ -98,6 +102,7 @@ const ONE = "(max-width: 899px), (pointer: coarse) and (max-height: 500px)";
 const oneColumn = () => window.matchMedia(ONE).matches;
 /** An answer waited for no longer than this: then the page says so and offers to try again. */
 const PATIENCE = 20_000;
+const patience = () => AbortSignal.timeout(PATIENCE);
 /** A sheet read in advance is good for this long. */
 const FRESH = 60_000;
 const enc = encodeURIComponent;
@@ -173,6 +178,8 @@ class Suivi extends View<SuiviProps, S> {
       areas: null,
       accounts: null,
       settings: null,
+      keys: null,
+      name: null,
       sel: null,
       sheet: null,
       account: null,
@@ -262,7 +269,7 @@ class Suivi extends View<SuiviProps, S> {
     if (tab === "watch") return { items: null };
     if (tab === "changes") return { parts: null, looked: [] };
     if (tab === "accounts") return { accounts: null };
-    return tab === "settings" ? { settings: null } : {};
+    return tab === "settings" ? { settings: null, keys: null, name: null } : {};
   }
 
   // --- reading ---------------------------------------------------------------------------------
@@ -316,7 +323,14 @@ class Suivi extends View<SuiviProps, S> {
       const list = await get<A.Accounts>(`accounts?${this.scope(q)}`);
       return { accounts: { q, rows: list.accounts, left: list.left } };
     }
-    if (tab === "settings") return { settings: await get<A.Settings>("settings") };
+    if (tab === "settings") {
+      const keys = call<A.Keys>("GET", "/api/review/keys").catch((e) => {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      });
+      const [settings, mine] = await Promise.all([get<A.Settings>("settings"), keys]);
+      return { settings, keys: mine };
+    }
     return {};
   }
   scope = (q: string): string => (q ? `scope=all&q=${enc(q)}` : "scope=active");
@@ -746,7 +760,7 @@ class Suivi extends View<SuiviProps, S> {
       error = e;
     }
     this.setState({ going: null, decided: !error && tab === "watch" ? sel : null });
-    if (error instanceof Cancelled) return this.say(t("go.suivi.cancelled"), false, null, true);
+    if (error instanceof Cancelled) return this.say(error.word, false, null, true);
     if (ended(error)) return this.props.signedOut(true);
     this.cache.clear();
     let done = !error;
@@ -1468,7 +1482,7 @@ class Suivi extends View<SuiviProps, S> {
       this.setState({ settings });
       this.say(W.settingWord(key, value) ?? "", false, null, true);
     } catch (e) {
-      if (e instanceof Cancelled) this.say(t("go.suivi.cancelled"));
+      if (e instanceof Cancelled) this.say(e.word);
       else if (unanswered(e)) {
         this.say(t("go.suivi.unsure.reading", { what }), true);
         const settings = await now().catch(() => null);
@@ -1487,6 +1501,153 @@ class Suivi extends View<SuiviProps, S> {
   reset(key: string): void {
     const field = this.root?.querySelector<HTMLInputElement>(`[data-setting="${key}"] input`);
     if (field) field.value = String(this.state.settings?.thresholds[key] ?? "");
+  }
+
+  /** A key added or removed: the proof asked again when the API wants it, what it answers shown
+   * (her keys, the last entries). Without an answer her keys are read before anything is said of it
+   * (`made`: whether they tell it was done). The focus after it: « ajouter une clé », or `back` when
+   * nothing was done. */
+  async keyed(
+    word: string,
+    act: () => Promise<A.Keys>,
+    made: (k: A.Keys) => boolean,
+    done: (k: A.Keys) => string,
+    back: string,
+  ): Promise<void> {
+    if (this.waiting()) return;
+    const what = `«\u00a0${word}\u00a0»`;
+    this.setState({ going: { id: "key", sel: null, what }, armed: null });
+    this.say(t("go.suivi.going", { what }), false, null, true);
+    const answered = async (): Promise<A.Keys> => {
+      try {
+        return await act();
+      } catch (e) {
+        if (!unanswered(e)) throw e;
+        this.say(t("go.suivi.unsure.reading", { what }), true);
+        const keys = await call<A.Keys>("GET", "/api/review/keys", undefined, patience()).catch(
+          () => null,
+        );
+        if (keys && made(keys)) return keys;
+        this.say(t(`go.suivi.unsure.${keys ? "not" : "unknown"}`, { what }), true);
+        throw e;
+      }
+    };
+    try {
+      const keys = await answered();
+      this.focusNext = '[data-go="suivi.key.add"]';
+      this.setState({ keys, name: null });
+      this.say(done(keys));
+    } catch (e) {
+      if (e instanceof Cancelled) this.say(e.word);
+      else if (e instanceof KeyError) this.say(t(`go.suivi.key.not_made.${e.why}`), true);
+      else if (!unanswered(e)) this.fail(e);
+      this.focusNext = back;
+    } finally {
+      this.setState({ going: null });
+    }
+  }
+  addKey(): void {
+    const name = this.state.name?.trim();
+    if (!name) {
+      this.say(t("go.suivi.key.nameless"), true);
+      this.root?.querySelector<HTMLElement>('[data-go="suivi.key.name"]')?.focus();
+      return;
+    }
+    const before = new Set(this.state.keys?.keys.map((k) => k.id));
+    const word = t("go.suivi.key.add");
+    void this.keyed(
+      word,
+      async () => {
+        const { key } = await withReauth(
+          () => call<{ key: KeyOptions }>("POST", "/api/review/keys/options", {}, patience()),
+          word,
+        );
+        const credential = await makeKey(key);
+        return call<A.Keys>("POST", "/api/review/keys", { name, credential }, patience());
+      },
+      (k) => k.keys.some((x) => !before.has(x.id)),
+      (k) => t(k.keys.length === 1 ? "go.suivi.key.added_first" : "go.suivi.key.added", { name }),
+      '[data-go="suivi.key.name"]',
+    );
+  }
+  removeKey(id: string): void {
+    const word = t("go.suivi.key.remove");
+    void this.keyed(
+      word,
+      () =>
+        withReauth(
+          () =>
+            call<A.Keys>("POST", "/api/review/keys/remove", { id }, AbortSignal.timeout(PATIENCE)),
+          word,
+        ),
+      (k) => !k.keys.some((x) => x.id === id),
+      (k) => t(k.keys.length ? "go.suivi.key.removed" : "go.suivi.key.removed_last"),
+      `[data-arm="${CSS.escape(`key:${id}`)}"]`,
+    );
+  }
+
+  keysVals(k: A.Keys) {
+    const { armed, name } = this.state;
+    const today = this.state.summary?.day ?? "";
+    const able = k.available && canUseKeys();
+    return {
+      title: t("go.suivi.settings.keys"),
+      rows: k.keys.map((x) => {
+        const id = `key:${x.id}`;
+        const last = k.keys.length === 1;
+        return {
+          name: x.name,
+          when: W.keyWord(x, today),
+          id,
+          remove: t("go.suivi.key.remove"),
+          label: t("go.suivi.key.remove_it", { name: x.name }),
+          press: () =>
+            this.arm(
+              id,
+              t(last ? "go.suivi.confirm.key_last" : "go.suivi.confirm.key", { name: x.name }),
+              () => this.removeKey(x.id),
+            ),
+          ask: armed?.id === id ? [this.question()] : [],
+        };
+      }),
+      none: k.keys.length ? null : t("go.suivi.key.none"),
+      off: able ? null : t(k.available ? "go.suivi.key.unable" : "go.suivi.key.off"),
+      add:
+        able && name === null && k.keys.length < k.max
+          ? {
+              word: t("go.suivi.key.add"),
+              press: () => {
+                this.focusNext = '[data-go="suivi.key.name"]';
+                this.setState({ name: "", armed: null, said: "" });
+              },
+            }
+          : null,
+      form:
+        able && name !== null
+          ? {
+              say: t(k.keys.length ? "go.suivi.key.next" : "go.suivi.key.first"),
+              word: t("go.suivi.key.add"),
+              label: t("go.suivi.key.name"),
+              value: name,
+              save: t("go.suivi.key.save"),
+              no: t("go.suivi.confirm.no"),
+              input: (e: DcEvent) => this.setState({ name: e.value }),
+              enter: (e: DcEvent) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                this.addKey();
+              },
+              press: () => this.addKey(),
+              cancel: () => {
+                this.focusNext = '[data-go="suivi.key.add"]';
+                this.setState({ name: null, said: "" });
+              },
+            }
+          : null,
+      last: t("go.suivi.settings.entries"),
+      entries: k.entries.map((e) => W.entryWords(e, today)),
+      nobody: k.entries.length ? null : t("go.suivi.entry.none"),
+    };
   }
 
   settingsVals() {
@@ -1558,6 +1719,7 @@ class Suivi extends View<SuiviProps, S> {
             },
           ]
         : [],
+      keys: st && this.state.keys ? [this.keysVals(this.state.keys)] : [],
     };
   }
 }

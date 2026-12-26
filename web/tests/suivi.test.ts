@@ -691,6 +691,7 @@ test("every key the suivi names is in the catalogue", () => {
     ...readdirSync(DIR).filter((f) => f.endsWith(".ts")),
     "../../review/main.ts",
     "../../review/auth.ts",
+    "../../review/passkey.ts",
   ];
   const missing: string[] = [];
   for (const f of files)
@@ -709,6 +710,8 @@ test("every key the suivi names is in the catalogue", () => {
     "confirm.reverse": ["limit", "alert"],
     unsure: ["made", "not", "unknown"],
     "map": ["not_in_force", "gone"],
+    "key.not_made": ["silent", "known", "other"],
+    "entry": ["wrong_password", "wrong_key"],
   }))
     for (const end of ends)
       if (!(`go.suivi.${prefix}.${end}` in FR)) missing.push(`${prefix}.${end}`);
@@ -738,7 +741,7 @@ test("one is one: no « 1 comptes actifs », no « les 1 autres »", () => {
 
 test("a contribution is never « acceptée » nor « refusée »: it is published, then undone", () => {
   // (a name held is refused, a correction of the register is accepted: neither is a contribution)
-  const kept = /^go\.suivi\.(act\.refuse|done\.refuse|why\.refused|team\.(name_refuse|registre_)|signin\.refused|error\.other)/;
+  const kept = /^go\.suivi\.(act\.refuse|done\.refuse|why\.refused|team\.(name_refuse|registre_)|signin\.refused|entry\.refused|error\.other)/;
   const said = Object.entries(FR)
     .filter(([k, x]) => k.startsWith("go.suivi.") && !kept.test(k) && /accept|refus/i.test(x))
     .map(([k]) => k);
@@ -770,4 +773,23 @@ test("a place confirmed is the same place: nothing struck, nothing « plus loin 
   ]);
   assert.equal(row("change", 16)?.[0]?.cls, "old");
   assert.equal(W.infoWord(info({ line: "position", what: "confirm", m: 0 })), "position");
+});
+
+test("« vos clés d’accès » and « dernières entrées »: days, never an hour; a refusal says what", () => {
+  const key = { id: "k", name: "MacBook", added: "2026-12-26", used: null as string | null };
+  assert.equal(W.keyWord(key, "2026-12-26"), "ajoutée le 26 déc. 2026");
+  assert.equal(
+    W.keyWord({ ...key, used: "2026-12-26" }, "2026-12-26"),
+    "ajoutée le 26 déc. 2026 · utilisée aujourd’hui",
+  );
+  const entry = (x: object) =>
+    W.entryWords({ day: "2026-12-22", how: "key", ok: true, key: "MacBook", n: 2, ...x }, "2026-12-26");
+  assert.deepEqual(entry({}), { name: "MacBook", when: "il y a 4 j." });
+  assert.equal(entry({ key: null }).name, "clé retirée depuis");
+  assert.equal(entry({ how: "password", key: null }).name, "mot de passe");
+  assert.deepEqual(entry({ how: "password", ok: false, key: null, n: 1 }), {
+    name: "refusée",
+    when: "mot de passe faux, il y a 4 j.",
+  });
+  assert.equal(entry({ ok: false, key: null }).when, "clé non reconnue 2 fois, il y a 4 j.");
 });

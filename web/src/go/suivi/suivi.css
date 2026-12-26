@@ -1064,6 +1064,20 @@ dialog.su-dlg .b9.q {
 }
 .su .re9 li > span:first-child {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* « vos clés d'accès »: the box a key is added in, a line where there is nothing to list. */
+.su .re9 .as9 {
+  margin: 0 0 20px;
+}
+.su .re9 .lm9 input {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
+}
+.su .re9 .nt9 {
+  margin: 0 0 20px;
+  color: var(--text-2);
 }
 /* What a gesture did, or why it did not: at the foot of the page, said aloud. It stays until the
    next gesture, so it takes its own room: nothing is under it. */
@@ -1225,6 +1239,9 @@ dialog.su-dlg .fm9 {
   border-radius: 0;
   color: var(--text);
   font: 400 16px var(--font-text);
+}
+dialog.su-dlg .fm9 [hidden] {
+  display: none;
 }
 dialog.su-dlg {
   width: min(440px, calc(100vw - 32px));
