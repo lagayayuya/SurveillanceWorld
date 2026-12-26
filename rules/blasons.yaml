@@ -102,6 +102,9 @@ unreadable:
   # A Commons file by its title, a drawing of Armorial de France by its page.
   files:
     - "https://armorialdefrance.fr/page_blason.php?ville=4775"
+    - "https://armorialdefrance.fr/page_blason.php?ville=10892"
+    - "https://armorialdefrance.fr/page_blason.php?ville=13877"
+    - "https://armorialdefrance.fr/page_blason.php?ville=21271"
     - "File:Blason ville fr Chapelle-en-Vercors (La) (Drôme).svg"
     - "File:Blason ville fr Courcelles 25.svg"
     - "File:Blason-Meung.png"
@@ -110,6 +113,7 @@ unreadable:
     - "File:Blason de la ville d'Hagenthal-le-Bas (68).svg"
     - "File:Blason Saint Martin d'Uriage.svg"
     - "File:Blason mouen.jpg"
+    - "File:Blason de la ville de Cadolive (13).svg"
 
 # Who may be named (lacarte_blasons.authors), for the licences with `author: required`. The
 # person rule extends rules/names.yaml `operator_persons` and `first_names` for this use only
