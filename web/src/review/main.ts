@@ -1,6 +1,6 @@
 // /revue, the team's page: the « Suivi » of Surveillance Go (boards V-Suivi-*; go/suivi/).
-// Contributions are published at once and the team watches afterwards: « à regarder » (the
-// alerts and requests), the journal (everything that changed, « défaire »), and for an
+// Contributions are published at once and the team watches afterwards: « à trancher » (what only
+// the team can settle), « changements » (everything that changed, undone or put back), and for an
 // administrator « comptes » and « réglages ». It opens by its own entry (POST
 // /api/review/session: auth.ts); any other session, or none, reads the sign-in. The page wears
 // Surveillance Go (data-ui="go", theme/go/), set before the first paint by revue-prepaint.js.
@@ -13,11 +13,11 @@ import { Protocol } from "pmtiles";
 import { loadSession, logout, pseudonym } from "../account/session";
 import { errorWord, mountSuivi } from "../go/suivi/suivi";
 import "../go/suivi/suivi.css";
-import { LOGO } from "../go/brand";
+import { LOGO, nameParts } from "../go/brand";
 import { t } from "../i18n";
 import { loadPunkFonts, loadReviewRegistre, SITE_INDEX } from "../index-flag";
 import { ApiError } from "../participate/api";
-import { followMode, modeChoice, toggleMode } from "../theme";
+import { followMode, modeChoice } from "../theme";
 import "../theme/go/go.css";
 import type { AdminNav } from "./admin";
 import { fetchWho, signIn, type Who } from "./auth";
@@ -72,96 +72,68 @@ function registreInto(host: HTMLElement, who: Who): void {
 
 // --- the sign-in --------------------------------------------------------------------------
 
-/** The page's own sign-in (no board draws it: the boards' frame — the top bar, the crumb,
- * the title —, and C-Connexion's box and buttons): « Connexion au suivi », who may enter,
- * the form; a contributor signed in on the map is named; a session that ended is said. */
-async function signInView(ended = false): Promise<void> {
-  const s = await loadSession();
-  const page = el("div", "", "v3 x3 fcm sv");
+/** A page before the suivi (the sign-in, the API down), in its frame: the bar with the brand, one
+ * column under it (no board draws them: the suivi's own vocabulary). */
+function plainPage(hook: string, title: string, ...body: Node[]): void {
+  const page = el("div", "", "su");
   page.lang = "fr";
-  page.dataset.go = "suivi.signin";
-  const bar = el("div", "", "osd3");
-  bar.setAttribute("role", "banner");
-  const brand = el("a", "", "brand");
-  brand.href = "/";
+  page.dataset.go = hook;
   const name = t("app.name");
-  const cut = name.lastIndexOf(" ");
+  const { first, last } = nameParts(name);
+  const brand = el("a", "", "br9");
+  brand.href = "/";
   brand.setAttribute("aria-label", t("go.suivi.brand", { name }));
-  const logo = el("span", "", "lgo");
-  logo.setAttribute("aria-hidden", "true");
   const files = LOGO[document.documentElement.dataset.mode === "dark" ? "dark" : "light"];
   const picture = el("picture");
   const phone = el("source");
-  phone.media = "(max-width: 600px), (pointer: coarse) and (max-height: 500px)";
+  phone.media = "(max-width: 899px), (pointer: coarse) and (max-height: 500px)";
   phone.srcset = files.on48;
   const img = el("img");
   img.src = files.on;
   img.alt = "";
   picture.append(phone, img);
-  logo.append(picture);
-  brand.append(
-    logo,
-    cut > 0 ? name.slice(0, cut) : name,
-    el("b", cut > 0 ? name.slice(cut + 1) : ""),
-  );
-  const r3 = el("span", "", "r3");
-  const theme = el("button", "", "ib sv-keep");
-  theme.type = "button";
-  theme.setAttribute("aria-label", t("go.suivi.theme.switch"));
-  theme.append(themeIcon());
-  theme.addEventListener("click", () => toggleMode());
-  r3.append(theme);
-  bar.append(brand, r3);
-  const hd = el("div", "", "hd");
-  const crumb = el("p", "", "crb");
-  crumb.append(el("b", t("go.suivi.crumb")));
-  const idr = el("div", "", "idr");
-  const box = el("div");
-  const h1 = el("h1", t("go.suivi.signin.title"), "h1");
+  brand.append(picture, el("span", first), el("b", last));
+  const bar = el("header", "", "ba9");
+  const side = el("span", "", "r9");
+  side.append(el("span", t("go.suivi.team"), "me9"));
+  bar.append(brand, side);
+  const h1 = el("h1", title);
   h1.tabIndex = -1;
-  box.append(h1, el("p", t("go.suivi.signin.lead"), "t2"));
-  idr.append(box);
-  hd.append(crumb, idr);
-  const one = el("div", "", "one");
-  const card = el("section", "", "cd3 sv-signin");
-  const body = el("div", "", "bd");
-  if (ended) body.append(el("p", t("go.suivi.signin.ended"), "sv-line"));
-  if (s.state === "signed" && (s.me.role ?? "contributor") === "contributor")
-    body.append(el("p", t("go.suivi.signin.signed", { name: pseudonym(s.me) }), "t2 sm sv-line"));
-  body.append(loginForm());
-  const back = el("a", t("go.suivi.signin.map"), "sv-back");
-  back.href = "/";
-  body.append(back);
-  card.append(body);
-  one.append(card);
-  page.append(bar, hd, one);
+  const column = el("div");
+  column.append(h1, ...body);
+  const at = el("div", "", "in9");
+  at.append(column);
+  page.append(bar, at);
   app.replaceChildren(page);
   h1.focus({ preventScroll: true });
 }
 
-function themeIcon(): SVGSVGElement {
-  const NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const c = document.createElementNS(NS, "circle");
-  c.setAttribute("cx", "12");
-  c.setAttribute("cy", "12");
-  c.setAttribute("r", "8");
-  const p = document.createElementNS(NS, "path");
-  p.setAttribute("d", "M12 4a8 8 0 0 0 0 16z");
-  p.setAttribute("class", "fillc");
-  svg.append(c, p);
-  return svg;
+/** The sign-in: who may enter, the form; a contributor signed in on the map is named; a session
+ * that ended is said. */
+async function signInView(ended = false): Promise<void> {
+  const s = await loadSession();
+  const back = el("a", t("go.suivi.signin.map"));
+  back.href = "/";
+  const lines = [t("go.suivi.signin.lead")];
+  if (ended) lines.unshift(t("go.suivi.signin.ended"));
+  else if (s.state === "signed" && (s.me.role ?? "contributor") === "contributor")
+    lines.push(t("go.suivi.signin.signed", { name: pseudonym(s.me) }));
+  plainPage(
+    "suivi.signin",
+    t("go.suivi.signin.title"),
+    ...lines.map((x) => el("p", x)),
+    loginForm(),
+    back,
+  );
 }
 
 /** The privileged entry's form: identifiant, mot de passe, « entrer », its error. */
 function loginForm(): HTMLFormElement {
-  const form = el("form", "", "sv-form");
+  const form = el("form", "", "fm9");
   form.dataset.go = "suivi.signin.form";
   const field = (label: string, input: HTMLInputElement) => {
-    const l = el("label", "", "sv-field");
-    l.append(el("span", label, "lab"), input);
+    const l = el("label");
+    l.append(el("span", label), input);
     return l;
   };
   const user = el("input");
@@ -176,10 +148,10 @@ function loginForm(): HTMLFormElement {
   pass.type = "password";
   pass.autocomplete = "current-password";
   pass.required = true;
-  const error = el("p", "", "sv-line sv-error");
+  const error = el("p", "", "er9");
   error.setAttribute("role", "alert");
   error.hidden = true;
-  const submit = el("button", t("go.suivi.signin.submit"), "o3b pri");
+  const submit = el("button", t("go.suivi.signin.submit"), "b9 pri");
   submit.type = "submit";
   form.append(
     field(t("account.form.pseudonym"), user),
@@ -203,12 +175,14 @@ function loginForm(): HTMLFormElement {
       return;
     }
     error.hidden = false;
+    // One sentence for every refusal: which of the two was wrong is not said.
     error.textContent = t(
-      result === "credentials"
-        ? "account.form.error"
-        : result === "offline"
-          ? "account.form.offline"
-          : "account.form.failed",
+      {
+        credentials: "go.suivi.signin.refused",
+        rate: "go.suivi.signin.rate",
+        offline: "account.form.offline",
+        error: "account.form.failed",
+      }[result],
     );
     if (result === "credentials") {
       pass.value = "";
@@ -222,15 +196,10 @@ function loginForm(): HTMLFormElement {
 
 /** The API unreachable (a dev server without it, the API down): said in the page. */
 function down(e: unknown): void {
-  const page = el("div", "", "v3 x3 fcm sv");
-  const hd = el("div", "", "hd");
-  const h1 = el("h1", t("go.suivi.down.title"), "h1");
-  h1.tabIndex = -1;
-  hd.append(h1, el("p", errorWord(e), "t2"));
-  page.append(hd);
-  page.dataset.go = "suivi.down";
-  app.replaceChildren(page);
-  h1.focus({ preventScroll: true });
+  const again = el("button", t("go.suivi.retry"), "b9");
+  again.type = "button";
+  again.addEventListener("click", () => window.location.reload());
+  plainPage("suivi.down", t("go.suivi.down.title"), el("p", errorWord(e)), again);
 }
 
 async function load(): Promise<void> {
@@ -246,18 +215,22 @@ async function load(): Promise<void> {
     void signInView();
     return;
   }
+  // Several requests may learn at once that the session ended: one sign-in.
+  let out = false;
+  const leave = (ended = false) => {
+    if (out) return;
+    out = true;
+    m.unmount();
+    void signInView(ended);
+  };
   const m = mountSuivi(app, {
     who: { pseudonym: who.pseudonym, role: who.role },
     index: SITE_INDEX,
     mountRegistre: (host) => registreInto(host, who),
-    signedOut: (ended) => {
-      m.unmount();
-      void signInView(ended);
-    },
+    signedOut: leave,
     logout: async () => {
       await logout();
-      m.unmount();
-      void signInView();
+      leave();
     },
   });
   // The h1 says where the page is; Tab starts from it.
