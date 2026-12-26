@@ -5980,7 +5980,7 @@
   "go.projet.foot.privacy": "confidentialité",
   "go.projet.foot.odbl": "licence ODbL",
   "legal.sources.blasons.h": "Les blasons",
-  "legal.sources.blasons.1": "Les blasons viennent de Wikimedia Commons : pour chaque commune ou département, le fichier que Wikidata désigne comme son blason. Sans blason, l’écu porte l’initiale du lieu.",
+  "legal.sources.blasons.1": "Les blasons viennent de Wikimedia Commons : pour chaque commune ou département, le fichier que Wikidata désigne comme son blason, ou un autre dessin des mêmes armes. Sans blason, l’écu porte l’initiale du lieu.",
   "legal.sources.blasons.2": "Seuls sont repris les fichiers dans le domaine public ou sous licence CC0, CC BY ou CC BY-SA (2.0 à 4.0). Sous les versions 2.0 à 3.0, le fichier doit être signé d’un nom d’emprunt : signé d’un nom de personne, ou pas signé, il n’est pas repris.",
   "legal.sources.blasons.3": "Chaque image est modifiée : réduite à 22 points de large et pixelisée, 7 couleurs au plus.",
   "legal.sources.blasons.4": "Ce nom d’emprunt est écrit ci-dessous. Sinon, l’auteur est crédité sur la page Commons du fichier, liée avec sa licence.",
