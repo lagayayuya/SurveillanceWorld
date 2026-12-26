@@ -1,4 +1,5 @@
 <div class="go-compte{{rootCls}}" data-go="compte.page" aria-busy="{{busy}}">
+<p class="sr" role="status" data-go="compte.said">{{said}}</p>
 <sc-if value="{{waiting}}"><p class="wt" role="status" data-go="compte.waiting">{{t.loading}}</p></sc-if>
 <sc-if value="{{noticeAlone}}"><div class="dc"><sc-if value="{{notice}}"><p class="nt{{notice.cls}}" role="{{notice.role}}" data-go="compte.notice">{{notice.text}}</p></sc-if></div></sc-if>
 <sc-if value="{{error}}"><div class="er" role="alert" data-go="compte.error"><p>{{error}}</p><button class="bk" type="button" onclick="{{retry}}" data-go="compte.retry">{{t.retry}}</button></div></sc-if>

@@ -17,7 +17,7 @@ import "../badges/medal.css";
 import { pressAdd } from "../addbutton.ts";
 import { FAMILIES, type Medal, medal, roman } from "../badges/medal.ts";
 import { takeNotice } from "../connexion/land.ts";
-import type { Notice } from "../connexion/landing.ts";
+import { leaves, type Notice } from "../connexion/landing.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
@@ -146,7 +146,8 @@ export function inventoryVals(
 export function summaryVals(o: {
   /** null: not in the leaderboard. */
   rank: { month: number | null; period: string } | null;
-  points: number;
+  /** null: said elsewhere (the account's, in the tier's line). */
+  points: number | null;
   cameras: number;
   places: number;
   placesWord: string;
@@ -178,6 +179,9 @@ export function summaryVals(o: {
 
 // --- the view -------------------------------------------------------------------------------
 
+/** How long a line that goes away by itself is shown. */
+const NOTICE_MS = 7000;
+
 type Dialog = { kind: "droits" } | { kind: "reglages" } | { kind: "badge"; family: string } | null;
 type State = {
   d: Dashboard | null;
@@ -185,6 +189,10 @@ type State = {
   waiting: boolean;
   dialog: Dialog;
   notice: Notice | null;
+  /** The same line in the region a screen reader follows, filled once the page stands. */
+  said: string;
+  /** It is on its way out. */
+  leaving: boolean;
   phone: boolean;
   /** The inventory's filter, and its page while another filter's is asked. */
   which: Which;
@@ -232,6 +240,8 @@ class Compte extends View<Props, State> {
       waiting: true,
       dialog: null,
       notice: takeNotice(),
+      said: "",
+      leaving: false,
       phone: matchMedia(PHONE_QUERY).matches,
       which: back?.which ?? "all",
       invBusy: false,
@@ -398,11 +408,13 @@ class Compte extends View<Props, State> {
       retry: () => void this.load(),
       d: d ? this.figures(d) : null,
       dlgOpen: Boolean(dlg) && !s.phone,
+      said: s.said,
       notice: s.notice
         ? {
             text: t(s.notice.key, s.notice.params),
-            role: s.notice.warn ? "alert" : "status",
-            cls: s.notice.warn ? " warn" : "",
+            // Not a second « status »: the region above says it.
+            role: s.notice.warn ? "alert" : null,
+            cls: `${s.notice.warn ? " warn" : ""}${s.leaving ? " bye9" : ""}`,
           }
         : null,
       hrefClassement: ctx.href({ classement: "" }),
@@ -610,8 +622,24 @@ class Compte extends View<Props, State> {
     } satisfies Record<string, unknown> & { medals: Medal[] };
   }
 
+  private timers: number[] = [];
+
+  /** The line one landed with: read by a screen reader once its region stands (a region made with
+   * its words is not), and gone by itself when the page says as much (landing.ts leaves). */
+  componentDidMount(): void {
+    const { notice } = this.state;
+    if (!notice || notice.warn) return;
+    const at = (ms: number, s: Partial<State>) =>
+      this.timers.push(window.setTimeout(() => this.setState(s), ms));
+    at(400, { said: t(notice.key, notice.params) });
+    if (!leaves(notice)) return;
+    at(NOTICE_MS, { leaving: true });
+    at(NOTICE_MS + 300, { notice: null, said: "", leaving: false });
+  }
+
   componentWillUnmount(): void {
     this.live = false;
+    this.timers.forEach(clearTimeout);
   }
 }
 

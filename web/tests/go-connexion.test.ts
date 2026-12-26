@@ -2,7 +2,7 @@
 // the line it says; « ↻ un autre » numbering as the API does (src/go/connexion/connexion.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { another, landingOf, noticeOf } from "../src/go/connexion/landing.ts";
+import { another, landingOf, leaves, noticeOf } from "../src/go/connexion/landing.ts";
 
 const back = (outcome: string | null, password = false, why: string | null = null) =>
   ({ outcome, why, password }) as Parameters<typeof landingOf>[0];
@@ -18,6 +18,17 @@ test("a first sign-in: the pseudonym signed out, the account if a session exists
 
 test("signed in on the way to a camera: its sheet, nothing else", () => {
   assert.deepEqual(landingOf(back("signed"), "signed", true), { to: "nothing" });
+});
+
+test("a line that repeats what the page shows goes away by itself, a refusal stays", () => {
+  const said = (o: string) => noticeOf(o as Parameters<typeof noticeOf>[0], true, null);
+  assert.deepEqual(["signed", "linked"].map(said).map(leaves), [true, true]);
+  assert.deepEqual(["link_taken", "failed", "write_on"].map(said).map(leaves), [
+    false,
+    false,
+    false,
+  ]);
+  assert.ok(leaves({ key: "account.signup.done", params: { name: "ivo" }, warn: false, why: null }));
 });
 
 test("signed in: the account and its line; signed out: the window and its line", () => {

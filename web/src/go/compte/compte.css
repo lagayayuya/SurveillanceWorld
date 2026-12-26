@@ -159,6 +159,11 @@
   background: var(--sunken);
   font-size: 13px;
 }
+/* Said long enough, it goes (compte.ts NOTICE_MS): faded, then its place given back. */
+:where(.go) .go-compte .nt.bye9 {
+  opacity: 0;
+  transition: opacity 300ms;
+}
 :where(.go) .go-compte .nt.warn::before {
   content: "! ";
 }
@@ -823,6 +828,7 @@
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-compte .nt.bye9,
   :where(.go) .go-compte .tf3 a {
     transition: none;
   }

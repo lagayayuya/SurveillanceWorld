@@ -907,7 +907,7 @@
   "account.osm.signin_failed": "La connexion n'a pas abouti. Réessayez.",
   "account.osm.why": "raison : {code}",
   "account.login_to_participate": "Connectez-vous pour participer",
-  "account.osm.outcome.signed": "Vous êtes entré avec OpenStreetMap.",
+  "account.osm.outcome.signed": "Connexion réussie avec OpenStreetMap.",
   "account.osm.outcome.linked": "Votre compte est relié à OpenStreetMap.",
   "account.osm.outcome.link_taken": "Ce compte OpenStreetMap est déjà relié à un autre compte : rien n'a changé.",
   "account.osm.outcome.link_other": "Votre compte est déjà relié à un autre compte OpenStreetMap : rien n'a changé.",

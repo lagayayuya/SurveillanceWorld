@@ -11,6 +11,11 @@ export type Notice = {
   why: Why | null;
 };
 
+/** A line that goes away by itself: it says what the page shows already (one is signed in, the
+ * account is made). What did not go through stays, and what changes for later. */
+export const leaves = (n: Notice): boolean =>
+  !n.warn && n.key !== "account.osm.outcome.write_on" && n.key !== "go.reglages.deleted";
+
 /** The outcomes that did not go through. */
 const WARN: Outcome[] = [
   "link_taken",

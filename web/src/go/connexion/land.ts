@@ -3,7 +3,7 @@
 // parameters leave the address at once), before the router shows anything. One reader: this
 // module, which main.ts calls where the old account sheet did. It says which screen the page
 // lands on (`land`), and keeps what that screen shows until it takes it: the line to say
-// (« Vous êtes entré avec OpenStreetMap. », a refusal), a first sign-in's pending pseudonym
+// (« Connexion réussie avec OpenStreetMap. », a refusal), a first sign-in's pending pseudonym
 // (GET /api/osm/signup, asked at once, beside GET /api/me), the password form. A first
 // sign-in left for a legal page and back finds its pseudonym screen again. No DOM here.
 
