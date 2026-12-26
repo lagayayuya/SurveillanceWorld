@@ -39,9 +39,11 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
   (`src/go/pages/legal.ts`): no board, « le projet »'s vocabulary (breadcrumb, title, the four
   pages' links, each section a frame). Their texts and conditions stay `legal/pages.ts`'s;
   `legal/index.ts` keeps the links other screens use and sends every `?page=` link to the router.
-  « Sources et licences » ends with the coats of arms: five fixed sentences, then one row per
-  file (« {file} — {licence} ↗ — page Commons ↗ — image modifiée »), read on demand from
-  `/data/blasons/attributions.json`, a hundred at a time (« afficher la suite »).
+  « Sources et licences » ends with the coats of arms: five fixed sentences, a search field and
+  the count, then one row per file (« {file} — {author} — {licence} ↗ — page Commons ↗ — image
+  modifiée », the author only below CC 4.0), read once the page is shown from
+  `/data/blasons/attributions.json`, a hundred at a time (« afficher la suite »). The search keeps
+  the rows holding every word, whatever the accents and dashes (place, file, author, licence, code).
 
 ### What the site says of itself, and the legal pages (the launch lot, 2026-10-13)
 
@@ -114,7 +116,7 @@ No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
 | Mockup | Code | Reason |
 |---|---|---|
 | — (no board for the legal pages) | « le projet »'s breadcrumb, title and section frames; the four pages' links under the title | meet a rule with the mockup's own vocabulary before inventing a component (CLAUDE.md) |
-| — | the coats of arms' credits a hundred at a time, « afficher la suite » | 1 136 rows (1 111 communes, 25 départements) in one page would be slow on a phone |
+| — | the coats of arms' credits searched (the search panel's « > » field), a hundred at a time, « afficher la suite » | some 3 000 rows in one page would be slow on a phone, and unreadable without a search |
 | — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
 | — | a screen whose code did not come (`missing.ts`, kind `offline`): « pas de réponse », « réessayer » (the lost files asked for again; the page loaded again only once they answer) | a tap that did nothing, for as long as the page lived; without a network a reload would lose the page |
 | — | the first load's failure: the site's bar, then « introuvable »'s page (« pas de réponse », a framed sentence, « réessayer ») | without the map's data nothing else can be built; a sentence alone on an empty page did not look like the site |
