@@ -1,23 +1,23 @@
-// The account page's commune « in 3D » (boards G-Compte, the middle column): a flat plan of
-// the commune tilted in CSS 3D that turns by itself, the account's cameras and what is to do
-// nearby standing on it, a switcher above, the rotation's button and « ouvrir sur la carte → »
-// under it. Markup and CSS only (not a MapLibre view): plan.ts and outlines.ts draw, this file
-// feeds them. The page gives it its lists (feed()); the communes' outlines are a file of the
-// département's (go/data.ts), asked once the plan is on screen; without it, the commune's bounds
-// as a frame. A public profile has the same plan (go/profil/profil.ts), without a camera on it:
-// a sign with their number stands in the commune (DECISIONS 2026-12-21: a profile lists
-// communes, not places).
-import { shortPlace } from "../../arrondissements.ts";
+// The account page's town « in 3D » (boards G-Compte and G-Compte-zoom, the middle column): the
+// town on its tilted ground, turning by itself, and closer, down to the street; a switcher above,
+// whose name opens the list of the towns; « + » « − », the rotation's button and « ouvrir sur la
+// carte → », which opens the map at the place looked at. planmap.ts draws, this file feeds it: the
+// page gives it its lists (feed()), the outlines are a file of the département's (go/data.ts),
+// asked once the plan is on screen; without it, the town's bounds as a frame.
+// A public profile has the same plan (go/profil/profil.ts), without a camera on it nor any zoom: a
+// sign with their number stands in the town (DECISIONS 2026-12-21: a profile lists towns, not
+// places).
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
+import { hashOf } from "../../url";
 import { areaIndex, boundsOf } from "../commune/mapside.ts";
 import { outlines } from "../data.ts";
-import { mount as mountView, View } from "../dc.ts";
+import { elsewhere, mount as mountView, View } from "../dc.ts";
 import { int } from "../numbers.ts";
 import type { Ctx } from "../views.ts";
 import { capital, type Todo } from "./lists.ts";
 import type { InvCamera } from "./model.ts";
-import { type Drawn, drawn, type Label, names } from "./outlines.ts";
+import { type Drawn, drawn, framed } from "./outlines.ts";
 import template from "./plan.html?raw";
 import "./plan.css";
 import {
@@ -25,23 +25,20 @@ import {
   type Bounds,
   boundsAround,
   cameraPins,
-  covers,
-  framePath,
   gather,
+  middle,
   type Pin,
   type Place,
   places,
-  type Rect,
-  type Standing,
-  sideFor,
+  type Stand,
   todoPins,
-  whole,
 } from "./plan.ts";
+import { type Look, PlanMap, STEP } from "./planmap.ts";
 
-/** What the page gives the plan: the dashboard's communes, the inventory as listed, the rows
- * of « à faire tout près ». */
+/** What the page gives the plan: the dashboard's towns, the inventory as listed, the rows of
+ * « à faire tout près ». */
 export type Feed = {
-  communes: { code: string; name: string; cameras: number }[];
+  towns: { code: string; name: string; cameras: number }[];
   cameras: InvCamera[];
   near: Todo[];
 };
@@ -50,45 +47,49 @@ export type Feed = {
  * number alone, « + ajouter une caméra » or not. */
 export type PlanOf = {
   words: "go.compte.plan" | "go.profil.plan";
-  /** The cameras' places are the reader's own: their pins. */
+  /** The cameras' places are the reader's own: their pins, and the zoom down to them. */
   own: boolean;
   add?: { href: string; open: (e: { preventDefault(): void }) => void };
 };
 
-/** A commune drawn: from its outline, or a frame of its bounds (null: none known either). */
-type Geo = { drawn: Drawn } | { bounds: Bounds | null };
+/** What the plan showed, for Back: the town, and where in it. */
+export type PlanKept = { town: string; look: Look | null };
+
 type State = {
   feed: Feed | null;
   idx: number;
-  /** The visitor's switch (« tourne seule »). */
+  /** The visitor's switch (« tourne seule »); her own hand on the plan turns it off. */
   rot: boolean;
   /** The tab shows, the plan is in the viewport, the visitor asks for less motion. */
   tab: boolean;
   seen: boolean;
   reduced: boolean;
   phone: boolean;
-  /** The plane's side, px. */
-  side: number;
-  geo: Record<string, Geo>;
+  geo: Record<string, Drawn>;
+  /** The towns' list is open. */
+  choosing: boolean;
   /** The gathered pin whose cameras are listed: its first camera's id. */
   list: string | null;
+  /** The town was changed here: said aloud. */
+  changed: boolean;
+  look: Look | null;
 };
 type Props = { ctx: Ctx; of: PlanOf };
 
-/** Past this many communes the dashes say nothing any more: « 3 / 24 ». */
-const DASHES = 8;
 /** A pin's side (plan.css .icb): two stand further apart than this, or are one. */
 const PIN = 38;
 const PIN_PHONE = 44;
-/** What rises over a pin's foot (plan.css): its stem, its square, the count past its corner. */
+/** What rises over a pin's foot (plan.css): its stem, the count past its corner. */
 const STEM = 26;
 const COUNT = 9;
-/** What stands over the plan's ground without turning: a name is not read through it. */
-const OVER = ".sw3, .mb :is(a, button), .gl";
-/** How often the names that do not show whole are looked for: the plan turns by 4° a second. */
-const UNCOVER_MS = 200;
-/** A public profile's sign: its height, its words' room for each letter and around them. */
-const SIGN = { height: 34, letter: 10, around: 26 };
+/** A public profile's sign's height. */
+const SIGN = 34;
+/** What stands over the ground without moving with it. */
+const OVER = ".sw3, .zo9, .mb :is(a, button), .gl";
+/** The plan is made when it comes this near the screen. */
+const NEAR = "300px";
+/** The middle of France: a town nobody knows the place of. */
+const NOWHERE: Bounds = [2.4, 46.5, 2.6, 46.6];
 
 const depOf = (code: string): string =>
   code.startsWith("97") ? code.slice(0, 3) : code.slice(0, 2);
@@ -101,25 +102,23 @@ class Plan extends View<Props, State> {
       idx: 0,
       rot: true,
       tab: !document.hidden,
-      seen: true,
+      seen: false,
       reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
       phone: matchMedia(PHONE_QUERY).matches,
-      side: 580,
       geo: {},
+      choosing: false,
       list: null,
+      changed: false,
+      look: null,
     };
   }
 
-  private memo: { communes: unknown; cameras: unknown; value: Place[] } | null = null;
+  private memo: { towns: unknown; cameras: unknown; value: Place[] } | null = null;
   places(): Place[] {
     const f = this.state.feed;
     if (!f) return [];
-    if (this.memo?.communes !== f.communes || this.memo.cameras !== f.cameras)
-      this.memo = {
-        communes: f.communes,
-        cameras: f.cameras,
-        value: places(f.communes, f.cameras),
-      };
+    if (this.memo?.towns !== f.towns || this.memo.cameras !== f.cameras)
+      this.memo = { towns: f.towns, cameras: f.cameras, value: places(f.towns, f.cameras) };
     return this.memo.value;
   }
 
@@ -128,53 +127,78 @@ class Plan extends View<Props, State> {
     return all[Math.min(this.state.idx, all.length - 1)] ?? null;
   }
 
-  go(by: number): void {
+  pick(idx: number): void {
     const n = this.places().length;
-    if (n < 2) return;
-    this.setState({ idx: (this.state.idx + by + n) % n, list: null });
+    if (!n) return;
+    const to = (idx + n) % n;
+    this.setState({ idx: to, list: null, choosing: false, changed: to !== this.state.idx });
   }
 
-  /** Closed on ✕ or Escape: the focus back on the pin that opened it. */
-  unlist(): void {
-    const id = this.state.list;
-    if (!id) return;
-    this.setState({ list: null });
-    this.refocus?.(id);
+  /** Whether it turns now. */
+  turns(): boolean {
+    const s = this.state;
+    return s.rot && s.tab && s.seen && !s.reduced && s.list === null && !s.choosing;
   }
-  refocus: ((id: string) => void) | null = null;
 
-  private nav(change: Record<string, string | null>) {
+  /** The map (planmap.ts), once made. */
+  map: PlanMap | null = null;
+  /** What stands at the zoom shown. */
+  stands: Stand[] = [];
+  refocus: ((sel: string) => void) | null = null;
+
+  /** Closed on ✕ or Escape: the focus back on what opened it. */
+  close(): void {
+    const { list, choosing } = this.state;
+    if (list) this.refocus?.(`[data-go='compte.plan-group'][data-cam='${CSS.escape(list)}']`);
+    else if (choosing) this.refocus?.("[data-go='compte.plan-choose']");
+    this.setState({ list: null, choosing: false });
+  }
+
+  nav(change: Record<string, string | null>) {
     return (e: { preventDefault(): void }) => {
       e.preventDefault();
       void this.props.ctx.go(change);
     };
   }
 
-  /** The pins of the commune shown, those too close to stand apart gathered. */
-  private stands(place: Place, bounds: Bounds | null) {
-    const { of } = this.props;
-    const s = this.state;
-    if (!of.own || !bounds) return [];
-    const pins = [...cameraPins(place, bounds), ...todoPins(s.feed?.near ?? [], bounds)];
-    return gather(pins, apart(s.phone ? PIN_PHONE : PIN, s.side));
-  }
-
-  private written: { key: string; shape: Drawn; value: ReturnType<typeof names> } | null = null;
-  /** The names on the ground, away from what stands on it: placed again only when that, the
-   * commune or the plane's side changes. */
-  private names(shape: Drawn, standing: Standing[]): ReturnType<typeof names> {
-    const { side } = this.state;
-    const key = JSON.stringify([side, standing]);
-    if (this.written?.shape !== shape || this.written.key !== key)
-      this.written = { key, shape, value: names(shape, standing, side) };
-    return this.written.value;
-  }
-  /** What the last render drew: the names in the template's order, and what stands over them. */
-  ground: { names: Label[]; standing: Standing[] } = { names: [], standing: [] };
-
-  private pinName(p: Pin): string {
+  pinName(p: Pin): string {
     if (p.letter) return t("go.compte.plan.todo", { letter: p.letter });
     return p.name ?? t("go.compte.unnamed");
+  }
+
+  /** « ouvrir sur la carte → »: the town's sheet when the town is whole, else the bare map at the
+   * place looked at. It goes there before the account is left (compte.ts nearMap), and again once
+   * nothing covers it. */
+  private toMap(place: Place) {
+    const { ctx } = this.props;
+    const at = this.state.look;
+    if (!at || !this.map?.zoomed(at))
+      return { href: ctx.href({ insee: place.code }), open: this.nav({ insee: place.code }) };
+    const there = { center: at.center, zoom: at.zoom };
+    const [lng, lat] = at.center;
+    return {
+      href: ctx.href({}).replace(/(#.*)?$/, hashOf(at.zoom, lat, lng)),
+      open: (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        ctx.map.jumpTo(there);
+        void ctx.go({}).then(() => ctx.map.jumpTo(there));
+      },
+    };
+  }
+
+  private townKeys(e: { key: string; preventDefault(): void; nativeEvent: Event }): void {
+    const box = (e.nativeEvent.target as Element).closest("ul");
+    const all = [...(box?.querySelectorAll("li") ?? [])];
+    const at = all.indexOf(document.activeElement as HTMLLIElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key];
+    const picked = e.key === "Enter" || e.key === " ";
+    if (e.key === "Tab") this.close();
+    if (picked) {
+      this.pick(at);
+      this.refocus?.("[data-go='compte.plan-choose']");
+    }
+    if (to !== undefined) all[Math.min(all.length - 1, Math.max(0, to))]?.focus();
+    if (picked || to !== undefined) e.preventDefault();
   }
 
   renderVals() {
@@ -184,7 +208,6 @@ class Plan extends View<Props, State> {
       t(`${of.words}.${k}`, params);
     const all = this.places();
     const place = this.here();
-    const still = !s.rot || !s.tab || !s.seen || s.reduced || s.list !== null;
     const words = {
       group: t("go.compte.plan.group"),
       prev: t("go.compte.plan.prev"),
@@ -193,101 +216,49 @@ class Plan extends View<Props, State> {
       map: t("go.compte.plan.map"),
       add: t("go.compte.add"),
       close: t("go.compte.close"),
+      zoom: t("go.compte.plan.zoom"),
+      in: t("go.compte.plan.in"),
+      out: t("go.compte.plan.out"),
     };
     const add = of.add ?? null;
     if (!place) return { has: false, none: s.feed ? word("none") : null, t: words, add };
-    const geo = s.geo[place.code];
-    const shape = geo && "drawn" in geo ? geo.drawn : null;
-    const bounds = shape?.bounds ?? (geo && "bounds" in geo ? geo.bounds : null);
-    const stands = this.stands(place, bounds);
-    const size = 30;
-    const pins = stands.map(({ x, y, pins: at }) => {
-      const first = at[0];
-      const todo = at.every((p) => p.letter);
-      const base = {
-        cls: todo ? "t" : "c",
-        letters: at.map((p) => (p.letter ? `t${p.letter}` : "")).join(" "),
-        x,
-        y,
-        id: first.id,
-        kind: first.kind,
-        size,
-      };
-      if (at.length === 1)
-        return {
-          ...base,
-          size: todo ? 26 : size,
-          label: todo
-            ? this.pinName(first)
-            : t("go.compte.plan.cam", { name: this.pinName(first) }),
-          hook: todo ? "compte.plan-todo" : "compte.plan-pin",
-          mark: first.letter ?? "",
-          href: ctx.href({ cam: first.id }),
-          open: this.nav({ cam: first.id }),
-        };
-      return {
-        ...base,
-        group: true,
-        label: t("go.compte.plan.several", { n: at.length }),
-        mark: String(at.length),
-        expanded: String(s.list === first.id),
-        open: () => this.setState({ list: s.list === first.id ? null : first.id }),
-      };
-    });
-    const listed = s.list ? (stands.find((x) => x.pins[0].id === s.list) ?? null) : null;
     const at = Math.min(s.idx, all.length - 1);
-    const name = shortPlace(place.name);
-    // A public profile's number of cameras stands in the middle of the commune.
-    const sign = of.own
-      ? null
-      : {
-          x: shape?.own.at[0] ?? 50,
-          y: shape?.own.at[1] ?? 50,
-          n: int(place.cameras),
-          word: t("go.profil.plan.sign", { n: place.cameras }),
-        };
-    const pin = s.phone ? PIN_PHONE : PIN;
-    const signed = sign ? (sign.n.length + 1 + sign.word.length) * SIGN.letter + SIGN.around : 0;
-    const standing: Standing[] = sign
-      ? [
-          {
-            x: sign.x,
-            y: sign.y,
-            left: signed / 2,
-            right: signed / 2,
-            low: STEM,
-            top: STEM + SIGN.height,
-          },
-        ]
-      : stands.map(({ x, y, pins: at }) => {
-          const count = at.length > 1 || at[0].letter ? COUNT : 0;
-          const top = STEM + pin + count;
-          return { x, y, left: pin / 2, right: pin / 2 + count, low: STEM, top };
-        });
-    const written = shape ? this.names(shape, standing) : { own: null, next: [] };
-    const ground = [...written.next, ...(written.own ? [written.own] : [])];
-    this.ground = { names: ground, standing };
+    const nth = { name: place.name, n: at + 1, of: all.length };
+    const listed = s.list ? this.stands.find((x) => x.pins[0].id === s.list) : null;
+    const alone = all.length < 2;
+    const near = s.look !== null && this.map?.zoomed(s.look) === true;
     return {
       has: true,
       none: null,
       t: words,
-      label: word(still ? "label_still" : "label", { name }),
-      still: still ? " still" : "",
-      side: s.side,
-      around: shape?.around ?? "",
-      borders: shape?.borders ?? "",
-      names: ground.map((l) => ({ cls: l === written.own ? "c" : "", ...l })),
-      outline: {
-        d: shape?.outline ?? framePath(bounds ?? SQUARE),
-        kind: shape ? "commune" : "frame",
-      },
-      pins,
-      sign,
+      label: word(this.turns() ? "label" : "label_still", { name: place.name }),
+      name: place.name,
+      said: s.changed ? t("go.compte.plan.said", nth) : "",
+      alone,
+      choose: alone
+        ? null
+        : {
+            open: String(s.choosing),
+            label: t("go.compte.plan.choose", nth),
+            toggle: () => this.setState({ choosing: !s.choosing, list: null }),
+          },
+      towns: s.choosing
+        ? all.map((p, i) => ({
+            name: p.name,
+            count: `${int(p.cameras)}${t("go.profil.town_cameras", { n: p.cameras })}`,
+            on: String(i === at),
+            pick: () => {
+              this.pick(i);
+              this.refocus?.("[data-go='compte.plan-choose']");
+            },
+          }))
+        : null,
+      keys: (e: { key: string; preventDefault(): void; nativeEvent: Event }) => this.townKeys(e),
       list: listed
         ? {
             title: t("go.compte.plan.several", { n: listed.pins.length }),
             id: listed.pins[0].id,
-            close: () => this.unlist(),
+            close: () => this.close(),
             rows: listed.pins.map((p) => ({
               kind: p.kind,
               name: p.letter
@@ -298,16 +269,19 @@ class Plan extends View<Props, State> {
             })),
           }
         : null,
-      name,
-      dashes: all.length > DASHES ? null : all.map((_, i) => (i === at ? "on" : "")),
-      nth: all.length > DASHES ? `${at + 1} / ${all.length}` : null,
-      alone: all.length < 2,
-      prev: () => this.go(-1),
-      next: () => this.go(1),
-      map: {
-        href: ctx.href({ insee: place.code }),
-        open: this.nav({ insee: place.code }),
-      },
+      zoom: of.own
+        ? {
+            closest: String(s.look !== null && this.map?.closest(s.look) === true),
+            whole: String(!near),
+            in: () => this.map?.zoomBy(STEP),
+            out: () => this.map?.zoomBy(-STEP),
+          }
+        : null,
+      // The tiles are OpenStreetMap's: said where they are shown (ODbL).
+      credit: near,
+      prev: () => this.pick(at - 1),
+      next: () => this.pick(at + 1),
+      map: this.toMap(place),
       add,
       rot: {
         pressed: String(s.rot && !s.reduced),
@@ -318,109 +292,210 @@ class Plan extends View<Props, State> {
   }
 }
 
-/** A square near the equator: the frame of a commune whose bounds nobody knows. */
-const SQUARE: Bounds = [-0.5, -0.5, 0.5, 0.5];
-
 /** Mounts the plan in `host`; `feed()` it the page's lists after each of the page's renders. */
 export function mountPlan(
   host: HTMLElement,
   ctx: Ctx,
   of: PlanOf,
   afterRender: (root: Element) => void,
-  start = 0,
+  kept: PlanKept | null = null,
 ) {
-  // Motion stops when the tab is hidden, when the plan leaves the screen, when asked for less.
-  let view: Plan | undefined;
-  let io: IntersectionObserver | null = null;
-  let ro: ResizeObserver | null = null;
   let watched: Element | null = null;
-  const measure = (el: Element) => {
-    const side = sideFor(el.clientWidth, el.clientHeight);
-    if (view && el.clientWidth && side !== view.state.side) view.setState({ side });
-  };
+  let near = false;
   const watch = (root: Element) => {
     const v3 = root.querySelector(".v3");
     if (v3 === watched) return;
-    io?.disconnect();
-    ro?.disconnect();
+    for (const io of [showing, coming]) io.disconnect();
     watched = v3;
-    if (!v3) return;
-    if (typeof IntersectionObserver !== "undefined") {
-      io ??= new IntersectionObserver((es) => {
-        const last = es[es.length - 1];
-        if (last) view?.setState({ seen: last.isIntersecting });
-      });
-      io.observe(v3);
-    }
-    if (typeof ResizeObserver !== "undefined") {
-      ro ??= new ResizeObserver(() => watched && measure(watched));
-      ro.observe(v3);
-    }
+    if (v3) for (const io of [showing, coming]) io.observe(v3);
   };
-  let drawnAgain: (() => void) | null = null;
+  const last = (es: IntersectionObserverEntry[]) => es[es.length - 1]?.isIntersecting ?? false;
+  // Motion stops when the plan leaves the screen; the map is made when it comes near it.
+  const showing = new IntersectionObserver((es) => v.setState({ seen: last(es) }));
+  const coming = new IntersectionObserver(
+    (es) => {
+      near ||= last(es);
+      draw();
+    },
+    { rootMargin: NEAR },
+  );
+  let mounted = false;
   const m = mountView(host, Plan, { ctx, of }, template, {
     afterRender: (root) => {
       afterRender(root);
-      watch(root);
-      drawnAgain?.();
+      if (mounted) {
+        watch(root);
+        draw();
+      }
     },
   });
-  view = m.view;
   const v = m.view;
-  // A name shows whole or not at all: hidden while a pin or the sign passes over it, while the
-  // plan's edge or a button cuts it.
-  const scene = () => host.querySelector<HTMLElement>("[data-go='compte.plan-scene']");
-  let last = "";
-  const uncover = () => {
-    const at = v.state.seen && v.state.tab ? scene() : null;
-    if (!at) return;
-    const a = (Number.parseFloat(getComputedStyle(at).getPropertyValue("--a")) * Math.PI) / 180;
-    const { side } = v.state;
-    const { names: written, standing } = v.ground;
-    if (!Number.isFinite(a)) return;
-    // On the screen from the plane's middle, where the scene is.
-    const o = at.getBoundingClientRect();
-    const rect = (e: Element): Rect => {
-      const r = e.getBoundingClientRect();
-      return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top];
-    };
-    const frame = rect(at.parentElement ?? at);
-    const fixed = [...host.querySelectorAll(OVER)].map(rect);
-    const over = written.map(
-      (l) =>
-        !whole(l.box, a, side, frame, fixed) || standing.some((s) => covers(s, l.box, a, side)),
-    );
-    const texts = at.querySelectorAll("[data-go='compte.plan-ground']");
-    const now = `${texts.length} ${over.map(Number).join("")}`;
-    if (now === last && !redrawn) return;
-    last = now;
-    redrawn = false;
-    for (const [i, el] of texts.entries()) el.classList.toggle("off", over[i] ?? false);
-  };
-  let redrawn = true;
-  const turning = window.setInterval(uncover, UNCOVER_MS);
-  drawnAgain = () => {
-    redrawn = true;
-    uncover();
-  };
-  if (start) v.setState({ idx: start });
   let live = true;
+  /** Where the town come back to was looked at from. */
+  let back = kept;
 
-  const set = (code: string, g: Geo) => v.setState({ geo: { ...v.state.geo, [code]: g } });
+  // --- what stands on the ground ---------------------------------------------------------
 
-  /** The commune shown: its outline from its département's file; without it, a frame of its
-   * bounds (the index of areas, else around the cameras). */
-  const draw = async (p: Place): Promise<void> => {
-    const file = await outlines(depOf(p.code));
-    const shape = file && drawn(file, p.code);
-    if (shape) {
-      if (live) set(p.code, { drawn: shape });
+  const make = (tag: string, cls: string, ...inside: (Node | string)[]): HTMLElement => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    e.append(...inside);
+    return e;
+  };
+  /** By what they stand for: one still there keeps its element, a finger may be on it. */
+  let elements = new Map<string, { key: string; el: HTMLElement }>();
+
+  const pinOf = ({ pins }: Stand): HTMLElement => {
+    const first = pins[0];
+    const todo = pins.every((p) => p.letter);
+    const many = pins.length > 1;
+    const letters = pins.map((p) => (p.letter ? `t${p.letter}` : "")).join(" ");
+    const box = make(many ? "button" : "a", `icb hv ${letters}`);
+    const mark = many ? String(pins.length) : (first.letter ?? "");
+    const label = many
+      ? t("go.compte.plan.several", { n: pins.length })
+      : todo
+        ? v.pinName(first)
+        : t("go.compte.plan.cam", { name: v.pinName(first) });
+    box.setAttribute("aria-label", label);
+    box.title = label;
+    box.dataset.cam = first.id;
+    box.dataset.go = many ? "compte.plan-group" : `compte.plan-${todo ? "todo" : "pin"}`;
+    if (many) {
+      (box as HTMLButtonElement).type = "button";
+      box.dataset.count = mark;
+      box.setAttribute("aria-expanded", "false");
+      box.addEventListener("click", () =>
+        v.setState({ list: v.state.list === first.id ? null : first.id, choosing: false }),
+      );
+    } else {
+      (box as HTMLAnchorElement).href = ctx.href({ cam: first.id });
+      (box as HTMLAnchorElement).draggable = false;
+      box.dataset.mark = mark;
+      box.addEventListener("click", (e) => {
+        if (!elsewhere(e, box)) v.nav({ cam: first.id })(e);
+      });
+    }
+    const sticker = make("span", "gs");
+    Object.assign(sticker.dataset, {
+      kind: first.kind,
+      size: todo ? "26" : "30",
+      framed: "",
+      dcKeep: "",
+    });
+    box.append(sticker);
+    if (mark) {
+      const b = make("b", "", mark);
+      b.setAttribute("aria-hidden", "true");
+      box.append(b);
+    }
+    return make("div", `pin ${todo ? "t" : "c"}`, make("div", "pb", box, make("span", "stm")));
+  };
+
+  const signOf = (place: Place): HTMLElement => {
+    const sign = make("span", "sg", make("b", "", int(place.cameras)));
+    sign.append(` ${t("go.profil.plan.sign", { n: place.cameras })}`);
+    sign.dataset.go = "compte.plan-sign";
+    return make("div", "pin sgn", make("div", "pb", sign, make("span", "stm")));
+  };
+
+  /** Everything that stands, at the zoom shown. */
+  const stand = (zoom: number): void => {
+    const place = v.here();
+    const town = place && v.state.geo[place.code];
+    if (!town || !v.map) return;
+    const before = elements;
+    elements = new Map();
+    const put = (id: string, key: string, el: () => HTMLElement): HTMLElement => {
+      const had = before.get(id);
+      const e = had?.key === key ? had.el : el();
+      elements.set(id, { key, el: e });
+      return e;
+    };
+    if (!of.own) {
+      const own = town.labels.filter((l) => l.own);
+      const at = own.length === 1 ? own[0].at : middle(town.bounds);
+      const el = put("sign", `${place.code} ${place.cameras}`, () => signOf(place));
+      v.map.stand([{ at, el, height: STEM + SIGN }]);
       return;
     }
+    const pin = v.state.phone ? PIN_PHONE : PIN;
+    const pins = [...cameraPins(place), ...todoPins(v.state.feed?.near ?? [], town.bounds)];
+    v.stands = gather(pins, apart(pin), zoom);
+    v.map.own(place.items.map((c) => c.id));
+    v.map.stand(
+      v.stands.map((s) => ({
+        at: s.at,
+        el: put(s.pins[0].id, JSON.stringify(s.pins), () => pinOf(s)),
+        height: STEM + pin + (s.pins.length > 1 || s.pins[0].letter ? COUNT : 0),
+      })),
+    );
+    // Its group came apart: its list goes.
+    const { list } = v.state;
+    if (list && !v.stands.some((s) => s.pins[0].id === list && s.pins.length > 1))
+      v.setState({ list: null });
+    afterRender(host);
+  };
+
+  // --- the town drawn --------------------------------------------------------------------
+
+  let shown = "";
+  let stood: unknown[] = [];
+  const asked = new Set<string>();
+  /** The town chosen, on the map: made the first time, once near the screen. */
+  function draw(): void {
+    const place = v.here();
+    const box = host.querySelector(".ph9");
+    if (!live || !near || !place || !box) return;
+    const town = v.state.geo[place.code];
+    if (!town) {
+      if (asked.has(place.code)) return;
+      asked.add(place.code);
+      void ground(place).then((g) => {
+        if (live) v.setState({ geo: { ...v.state.geo, [place.code]: g } });
+      });
+      return;
+    }
+    v.map ??= new PlanMap({
+      ctx,
+      own: of.own,
+      label: t("go.compte.plan.ground"),
+      taken: () => v.setState({ rot: false }),
+      settled: (look) => v.setState({ look }),
+      regather: stand,
+    });
+    v.map.over = () => host.querySelectorAll(OVER);
+    if (v.map.box.parentElement !== box) box.replaceChildren(v.map.box);
+    if (shown !== place.code) {
+      shown = place.code;
+      const look = back?.town === place.code ? back.look : null;
+      back = null;
+      if (look) v.setState({ rot: false });
+      v.map.show(town, look);
+    }
+    // Drawn again when the lists or the screen changed.
+    const now = [place, v.state.feed, v.state.phone];
+    if (now.some((x, i) => x !== stood[i])) {
+      stood = now;
+      if (v.map.ready()) stand(v.map.look().zoom);
+    }
+    for (const [id, { el }] of elements)
+      el.querySelector("[aria-expanded]")?.setAttribute(
+        "aria-expanded",
+        String(v.state.list === id),
+      );
+    v.map.turn(v.turns());
+  }
+
+  /** The town's ground from its département's file; without it, a frame of its bounds (the index
+   * of areas, else around the cameras). */
+  const ground = async (p: Place): Promise<Drawn> => {
+    const file = await outlines(depOf(p.code));
+    const shape = file && drawn(file, p.code);
+    if (shape) return shape;
     const index = (await areaIndex()) as Parameters<typeof boundsOf>[0];
     const pts = p.items.flatMap((c) => (c.at ? [c.at] : []));
-    const b = boundsOf(index, p.code) ?? boundsAround(pts);
-    if (live) set(p.code, { bounds: b as Bounds | null });
+    return framed((boundsOf(index, p.code) as Bounds | null) ?? boundsAround(pts) ?? NOWHERE);
   };
 
   const visible = () => v.setState({ tab: !document.hidden });
@@ -432,52 +507,66 @@ export function mountPlan(
   const sized = () => v.setState({ phone: phone.matches });
   phone.addEventListener("change", sized);
   const key = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || !v.state.list) return;
+    if (e.key !== "Escape" || !(v.state.list || v.state.choosing)) return;
     e.stopPropagation();
     e.preventDefault();
-    v.unlist();
+    v.close();
   };
   // Before the shell's own Escape, which closes the page.
   window.addEventListener("keydown", key, true);
-  v.refocus = (id) =>
-    requestAnimationFrame(() =>
-      host
-        .querySelector<HTMLElement>(`[data-go='compte.plan-group'][data-cam='${CSS.escape(id)}']`)
-        ?.focus({ preventScroll: true }),
-    );
-
-  // A place shown (the first, or another one chosen) is drawn once, after the page's own first
-  // frame: the file is never asked before the lists are there.
-  const asked = new Set<string>();
-  let list: string | null = null;
-  v.componentDidUpdate = () => {
-    const p = v.here();
-    if (p && !asked.has(p.code)) {
-      asked.add(p.code);
-      requestAnimationFrame(() => void draw(p));
-    }
-    if (v.state.list && v.state.list !== list)
-      requestAnimationFrame(() =>
-        host.querySelector<HTMLElement>(".gl h3")?.focus({ preventScroll: true }),
-      );
-    list = v.state.list;
+  // The towns' list closes on a press beside it.
+  const beside = (e: PointerEvent) => {
+    const el = e.target as Element | null;
+    if (v.state.choosing && !el?.closest?.(".tw9, .nm3")) v.setState({ choosing: false });
   };
+  window.addEventListener("pointerdown", beside, true);
+  const focus = (sel: string) =>
+    requestAnimationFrame(() =>
+      host.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true }),
+    );
+  v.refocus = focus;
+
+  let list: string | null = null;
+  let choosing = false;
+  v.componentDidUpdate = () => {
+    if (v.state.list && v.state.list !== list) focus(".gl h3");
+    if (v.state.choosing && !choosing) focus(".tw9 [aria-selected='true']");
+    list = v.state.list;
+    choosing = v.state.choosing;
+  };
+  mounted = true;
   return {
     box: host,
     feed(f: Feed) {
       const s = v.state.feed;
-      if (s && s.communes === f.communes && s.cameras === f.cameras && s.near === f.near) return;
-      v.setState({ feed: f, list: null });
+      if (s && s.towns === f.towns && s.cameras === f.cameras && s.near === f.near) return;
+      const first = !s;
+      const here = v.here()?.code;
+      v.setState({ feed: f });
+      // Its order may have changed with its figures: the same town.
+      const code = first ? kept?.town : here;
+      const idx = v.places().findIndex((p) => p.code === code);
+      if (idx >= 0) v.setState({ idx });
+    },
+    /** What it shows, for Back (`null`: nothing yet). */
+    kept(): PlanKept | null {
+      const place = v.here();
+      if (!place) return kept;
+      const { look } = v.state;
+      if (!look || shown !== place.code) return back ?? { town: place.code, look: null };
+      return { town: place.code, look: v.map?.zoomed(look) ? look : null };
     },
     unmount() {
       live = false;
-      clearInterval(turning);
       document.removeEventListener("visibilitychange", visible);
       reduced.removeEventListener("change", less);
       phone.removeEventListener("change", sized);
       window.removeEventListener("keydown", key, true);
-      io?.disconnect();
-      ro?.disconnect();
+      window.removeEventListener("pointerdown", beside, true);
+      showing.disconnect();
+      coming.disconnect();
+      v.map?.unmount();
+      v.map = null;
       m.unmount();
     },
     view: v,

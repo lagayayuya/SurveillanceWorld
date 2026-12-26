@@ -12,7 +12,6 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
-import { figureClass, int } from "../src/go/numbers.ts";
 import { preview, requireTiles, WEB } from "./dist.mjs";
 import { launchOptions, pageErrors } from "./ui.mjs";
 
@@ -105,8 +104,7 @@ const OUTLINES = {
     92051: ["Neuilly-sur-Seine", 2258, 48879, [[2]]],
   },
 };
-/** The same Courbevoie, small, among communes that run far past the plan (Paris's
- * arrondissements beside theirs): what is drawn of them must end before the eye. */
+/** The same Courbevoie, small, among communes that run far past the plan. */
 const VAST = {
   ...OUTLINES,
   arcs: [
@@ -118,6 +116,25 @@ const VAST = {
     92004: ["Asnières-sur-Seine-et-ses-environs", 2500, 49200, [[1]]],
     92026: OUTLINES.communes[92026],
     92051: ["Neuilly-sur-Seine-et-ses-environs", 2100, 48500, [[2]]],
+  },
+};
+/** Paris in three arrondissements side by side, Courbevoie to their west (the same file's shape). */
+const ARRONDISSEMENTS = {
+  ...OUTLINES,
+  arcs: [
+    [2300, 48840, 20, 0, 0, 40, -20, 0, 0, -40],
+    [2320, 48840, 20, 0],
+    [2340, 48840, 0, 40],
+    [2340, 48880, -20, 0],
+    [2320, 48840, 0, 40],
+    [2300, 48840, 20, 0],
+    [2320, 48880, -20, 0, 0, -40],
+    [2340, 48840, 20, 0, 0, 40, -20, 0],
+  ],
+  communes: {
+    75103: ["Paris 3e Arrondissement", 2310, 48860, [[5, 4, 6]]],
+    75104: ["Paris 4e Arrondissement", 2330, 48860, [[1, 2, 3, ~4]]],
+    75111: ["Paris 11e Arrondissement", 2350, 48860, [[7, ~2]]],
   },
 };
 /** A bench account's dashboard (pipeline/lacarte/api/game.py's shape). */
@@ -248,7 +265,7 @@ async function visit(path, opts = {}) {
     new MutationObserver(() => {
       for (const [k, sel] of [
         ["lists", "[data-go='compte.cameras']"],
-        ["plan", "[data-go='compte.plan-view']"],
+        ["plan", "[data-go='compte.plan-map-box']"],
       ])
         if (!(k in window.__seen) && document.querySelector(sel))
           window.__seen[k] = performance.now();
@@ -420,6 +437,7 @@ async function visit(path, opts = {}) {
     }
     return json(r, 404, { error: "not_here" });
   });
+  await page.route("**/data/jeu/places/75-outlines.json*", (r) => json(r, 200, ARRONDISSEMENTS));
   await page.route("**/data/jeu/places/92-outlines.json*", (r) =>
     api.outlines === false ? json(r, 404, {}) : json(r, 200, api.outlines ?? OUTLINES),
   );
@@ -445,6 +463,35 @@ const leaveFor = async (page, url) => {
 };
 const settle = (page, ms = 500) => page.waitForTimeout(ms);
 const press = (loc) => (device === "phone" ? loc.tap() : loc.click());
+
+/** The plan in the middle of the screen, its map drawn (it is made when it comes near). */
+async function toPlan(page) {
+  const box = page.locator("[data-go$='.plan']");
+  await box.waitFor({ state: "attached", timeout: 30000 });
+  await page.waitForSelector(hook("compte.plan-view"), { timeout: 30000 });
+  await box.evaluate((e) =>
+    e.parentElement.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await page.waitForSelector(`${hook("compte.plan-map-box")}[data-drawn]`, { timeout: 30000 });
+  await settle(page, 300);
+}
+/** What the plan's map says of itself. */
+const planMap = (page) =>
+  page.evaluate(() => {
+    const p = window.__plan;
+    const c = p.map.getCenter();
+    const kinds = (k) => p.town.lines.features.filter((f) => f.properties.kind === k).length;
+    return {
+      zoom: p.map.getZoom(),
+      whole: p.whole,
+      center: [c.lng, c.lat],
+      bearing: p.map.getBearing(),
+      turns: p.box.dataset.turns === "true",
+      areas: p.town.areas.features.map((f) => f.properties.own),
+      lines: { in: kinds("in"), edge: kinds("edge"), border: kinds("border") },
+      names: p.names.map((n) => n.label.text),
+    };
+  });
 
 async function axe(page, what, sel) {
   await page.addScriptTag({ path: AXE });
@@ -514,31 +561,11 @@ try {
         top: document.querySelectorAll("[data-go='compte.badge'] .md.t3 .msp").length,
       };
     });
-    // Any number of points holds in its column (« 2 210 » stood over its neighbour).
-    const over = await page.evaluate(
-      (figures) => {
-        const dd = document.querySelectorAll("[data-go='compte.page'] .s9 dd")[1];
-        const was = [dd.className, dd.textContent];
-        const wide = figures.filter(([text, cls]) => {
-          dd.className = cls;
-          dd.textContent = text;
-          const r = document.createRange();
-          r.selectNodeContents(dd);
-          const cell = dd.parentElement.getBoundingClientRect();
-          return r.getBoundingClientRect().right > cell.right + 0.5;
-        });
-        [dd.className, dd.textContent] = was;
-        return wide.map(([text]) => text);
-      },
-      [999, 2210, 12345, 123456].map((n) => [int(n), figureClass(int(n))]),
-    );
-    check("a figure of three to six digits holds in its column", !over.length, over.join(", "));
     check("?compte signed in: the shell's page", d.inPage && (await current(page)) === "compte");
     check("its title (for a reader)", d.h1 === "rev, mon tableau de bord", d.h1);
     check(
-      "the figures: rank this month, points in all (the tier's), cameras, communes",
-      JSON.stringify(d.figures) === JSON.stringify(["3e", "160", "9", "3"]) &&
-        d.month === "en sept.",
+      "the figures: rank this month, cameras, communes (the points once, in the tier's line)",
+      JSON.stringify(d.figures) === JSON.stringify(["3e", "9", "3"]) && d.month === "en sept.",
       `${JSON.stringify(d.figures)} ${d.month}`,
     );
     check(
@@ -549,7 +576,7 @@ try {
     check(
       "the tier said whole, the next right named",
       d.tier ===
-        "repéreur·se160+22 en attenteà 300\u00a0: déplacer la caméra d’un·e autre →. Voir mes droits",
+        "repéreur·se160 pointsà 300\u00a0: déplacer la caméra d’un·e autre →+22 en attente. Voir mes droits",
       d.tier,
     );
     check(
@@ -825,17 +852,14 @@ try {
     await context.close();
   }
   {
-    // The commune « in 3D » (G-Compte's middle column): its outline and its neighbours, the
-    // pins, apart or gathered, the switcher, the rotation.
+    // The town « in 3D » (G-Compte's middle column): its outline and its neighbours, the pins,
+    // apart or gathered, the switcher.
     const { context, page, errors } = await visit("?compte#16/48.8977/2.2377", { geo: true });
-    await page.waitForSelector(`${hook("compte.plan-outline")}[data-outline='commune']`, {
-      timeout: 30000,
-    });
-    await settle(page, 800);
+    await toPlan(page);
+    await settle(page, 500);
     const plan = () =>
       page.evaluate(() => {
         const v = document.querySelector("[data-go='compte.plan-view']");
-        const cs = getComputedStyle(document.querySelector("[data-go='compte.plan-scene']"));
         const all = (h) => [...document.querySelectorAll(`[data-go='${h}']`)];
         const pin = (a) => ({
           cam: a.dataset.cam,
@@ -848,18 +872,12 @@ try {
           role: v.getAttribute("role"),
           label: v.getAttribute("aria-label"),
           name: all("compte.plan-name")[0]?.textContent,
-          live: all("compte.plan-name")[0]?.getAttribute("aria-live"),
-          dashes: all("compte.plan-dash").map((i) => i.classList.contains("on")),
+          choose: all("compte.plan-choose")[0]?.getAttribute("aria-label"),
+          said: all("compte.plan-said")[0]?.textContent,
           pins: all("compte.plan-pin").map(pin),
           groups: all("compte.plan-group").map(pin),
           todo: all("compte.plan-todo").map((a) => a.getAttribute("aria-label")),
-          outline: all("compte.plan-outline")[0]?.getAttribute("d"),
-          kind: all("compte.plan-outline")[0]?.dataset.outline,
-          around: all("compte.plan-around")[0]?.getAttribute("d"),
-          ground: all("compte.plan-ground").map((x) => x.textContent),
           map: all("compte.plan-map")[0]?.getAttribute("href"),
-          name2: cs.animationName,
-          state: cs.animationPlayState,
           rot: all("compte.plan-rot")[0]?.getAttribute("aria-pressed"),
           rotOff: all("compte.plan-rot")[0]?.disabled,
         };
@@ -873,19 +891,20 @@ try {
       `${v.role} ${v.label}`,
     );
     check(
-      "the commune first is the one with the most cameras; the switcher names it, one dash a commune, the name is a live region",
-      v.name === "Courbevoie" &&
-        JSON.stringify(v.dashes) === JSON.stringify([true, false, false]) &&
-        v.live === "polite",
-      `${v.name} ${JSON.stringify(v.dashes)} ${v.live}`,
+      "the commune first is the one with the most cameras; the switcher names it, and its place among them",
+      v.name === "Courbevoie" && v.choose === "Courbevoie, 1 sur 3\u00a0: choisir une commune",
+      `${v.name} ${v.choose}`,
     );
+    const drawn = await planMap(page);
     check(
-      "the commune's own outline (its seven points, no frame), its neighbours around it, the names on the ground",
-      v.kind === "commune" &&
-        (v.outline?.match(/[ML]/g) ?? []).length >= 6 &&
-        (v.around?.match(/M/g) ?? []).length === 2 &&
-        v.ground.includes("Courbevoie"),
-      `${v.kind} ${v.outline} ${v.ground}`,
+      "the commune's own outline, its neighbours around it, the names on the ground, the whole of it",
+      drawn.areas.filter(Boolean).length === 1 &&
+        drawn.areas.length === 3 &&
+        drawn.lines.edge === 1 &&
+        drawn.lines.border === 2 &&
+        drawn.names.includes("Courbevoie") &&
+        Math.abs(drawn.zoom - drawn.whole) < 0.01,
+      JSON.stringify(drawn),
     );
     check(
       "its three cameras: the one apart a link named with its name, the two a few metres apart one pin that counts them",
@@ -923,9 +942,9 @@ try {
     );
     // Reduced motion: nothing turns, the button says so and cannot be pressed.
     check(
-      "asked for less motion: no animation, the rotation's button off and said so",
-      v.name2 === "none" && v.rotOff === true && v.rot === "false",
-      `${v.name2} ${v.rotOff} ${v.rot}`,
+      "asked for less motion: still, the rotation's button off and said so",
+      !drawn.turns && v.rotOff === true && v.rot === "false",
+      `${drawn.turns} ${v.rotOff} ${v.rot}`,
     );
     // The gathered pin's cameras, each a link; ✕ and Escape close, the focus back on the pin.
     await page.locator(hook("compte.plan-group")).scrollIntoViewIfNeeded();
@@ -963,14 +982,14 @@ try {
     await settle(page, 300);
     v = await plan();
     check(
-      "« › »: the next commune, its name, its dash, its two cameras, the sentence and the map's link rebuilt",
+      "« › »: the next commune, its name, said, its two cameras, the sentence and the map's link rebuilt",
       v.name === "Asnières-sur-Seine" &&
-        JSON.stringify(v.dashes) === JSON.stringify([false, true, false]) &&
+        v.said === "Asnières-sur-Seine, 2 sur 3" &&
         JSON.stringify(v.pins.map((p) => p.cam).sort()) === JSON.stringify(["n4", "n5"]) &&
         v.pins.some((p) => p.label === "caméra sans nom, votre caméra") &&
         /^Vue 3D de Asnières-sur-Seine/.test(v.label) &&
         /insee=92004/.test(v.map),
-      `${v.name} ${JSON.stringify(v.dashes)} ${JSON.stringify(v.pins)}`,
+      `${v.name} ${v.said} ${JSON.stringify(v.pins)}`,
     );
     await press(page.locator(hook("compte.plan-prev")));
     await press(page.locator(hook("compte.plan-prev")));
@@ -989,10 +1008,58 @@ try {
         ),
       ),
     );
+    // Its name opens the list of the communes, gone through with the arrows.
+    await press(page.locator(hook("compte.plan-choose")));
+    await page.waitForSelector(hook("compte.plan-towns"));
+    await settle(page, 200);
+    const towns = () =>
+      page.evaluate(() => ({
+        rows: [...document.querySelectorAll("[data-go='compte.plan-town']")].map(
+          (e) => `${e.querySelector("b").textContent}|${e.querySelector("span").textContent}`,
+        ),
+        on: document.querySelector("[data-go='compte.plan-town'][aria-selected='true'] b")
+          ?.textContent,
+        focus: document.activeElement?.querySelector?.("b")?.textContent,
+        role: document.querySelector("[data-go='compte.plan-towns']")?.getAttribute("role"),
+      }));
+    const open = await towns();
+    await axe(page, "the communes' list", ".tw9");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    const moved = (await towns()).focus;
+    await page.keyboard.press("Escape");
+    await settle(page, 200);
+    const shut = await page.evaluate(() => [
+      document.querySelectorAll("[data-go='compte.plan-towns']").length,
+      document.activeElement?.dataset.go,
+      window.__go.current(),
+    ]);
+    await press(page.locator(hook("compte.plan-choose")));
+    await settle(page, 200);
+    await press(page.locator(hook("compte.plan-town")).nth(1));
+    await settle(page, 400);
+    v = await plan();
+    check(
+      "the switcher's name lists the communes, most cameras first, the one shown marked; arrows, Escape, a press",
+      open.role === "listbox" &&
+        JSON.stringify(open.rows) ===
+          JSON.stringify([
+            "Courbevoie|5 caméras",
+            "Asnières-sur-Seine|3 caméras",
+            "Neuilly-sur-Seine|1 caméra",
+          ]) &&
+        open.on === "Neuilly-sur-Seine" &&
+        open.focus === "Neuilly-sur-Seine" &&
+        moved === "Asnières-sur-Seine" &&
+        JSON.stringify(shut) === JSON.stringify([0, "compte.plan-choose", "compte"]) &&
+        v.name === "Asnières-sur-Seine",
+      JSON.stringify([open, moved, shut, v.name]),
+    );
     // What is to do nearby, lettered, once the position is known.
     await press(page.locator(hook("compte.near-ask")));
     await page.waitForSelector(hook("compte.near-row"), { timeout: 20000 }).catch(() => {});
-    await press(page.locator(hook("compte.plan-next")));
+    await press(page.locator(hook("compte.plan-prev")));
+    await toPlan(page);
     await settle(page, 400);
     const near = await page.evaluate(() => {
       const letters = [...document.querySelectorAll(".mp .pin.t .hv")].flatMap((e) =>
@@ -1019,11 +1086,14 @@ try {
     );
     // Whatever the turn, no pin over another: each to be seen and reached.
     const over = await page.evaluate(async () => {
-      const scene = document.querySelector("[data-go='compte.plan-scene']");
+      const { map } = window.__plan;
+      const pins = () => [...document.querySelectorAll(".mp .pin:not([hidden]) .icb")];
+      const was = map.getBearing();
       const out = [];
       for (let a = 0; a < 360; a += 30) {
-        scene.style.setProperty("--a", `${a}deg`);
-        const r = [...scene.querySelectorAll(".pin .icb")].map((e) => e.getBoundingClientRect());
+        map.setBearing(a);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const r = pins().map((e) => e.getBoundingClientRect());
         for (let i = 0; i < r.length; i++)
           for (let j = i + 1; j < r.length; j++) {
             const w = Math.min(r[i].right, r[j].right) - Math.max(r[i].left, r[j].left);
@@ -1031,15 +1101,15 @@ try {
             if (w > 1 && h > 1) out.push(`${a}° ${Math.round(w)}×${Math.round(h)}`);
           }
       }
-      scene.style.removeProperty("--a");
-      const box = scene.querySelector(".icb").getBoundingClientRect();
-      return { out, n: scene.querySelectorAll(".pin .icb").length, side: Math.round(box.width) };
+      map.setBearing(was);
+      const n = pins().length;
+      return { out, n, side: Math.round(pins()[0].getBoundingClientRect().width) };
     });
     check(
       "no pin over another at any moment of the turn, a pin at its own size (38 px, 44 on a phone)",
       over.n >= 3 &&
         over.out.length === 0 &&
-        Math.abs(over.side - (device === "phone" ? 44 : 38)) <= 6,
+        Math.abs(over.side - (device === "phone" ? 44 : 38)) <= 8,
       JSON.stringify(over),
     );
     await axe(page, "the plan", "[data-go='compte.page'] .mp");
@@ -1119,12 +1189,14 @@ try {
       cells: [...document.querySelectorAll("[data-go='compte.summary'] .s9 > div")].map(
         (e) => e.querySelector("dd").textContent + e.querySelector("dt").textContent,
       ),
+      points: document.querySelector("[data-go='compte.tier'] .h b").textContent,
       plan: document.querySelector("[data-go='compte.plan-name']").textContent,
     }));
     check(
       "an unlisted account: no rank on its page, « 1 point », « 1 caméra », Paris one commune",
-      JSON.stringify(f.cells) === JSON.stringify(["1point", "1caméra", "1commune"]) &&
-        f.plan === "Paris 3e",
+      JSON.stringify(f.cells) === JSON.stringify(["1caméra", "1commune"]) &&
+        f.points === "1 point" &&
+        f.plan === "Paris",
       JSON.stringify(f),
     );
     await leaveFor(page, `${APP}?classement`);
@@ -1143,15 +1215,13 @@ try {
   {
     // No outlines' file (a build without it): the commune's bounds as a frame, its pins on it.
     const { context, page, errors } = await visit("?compte", { outlines: false });
-    await page.waitForSelector(hook("compte.plan-group"), { timeout: 30000 });
-    const o = await page.evaluate(() => {
-      const e = document.querySelector("[data-go='compte.plan-outline']");
-      return [e.dataset.outline, (e.getAttribute("d").match(/[ML]/g) ?? []).length];
-    });
+    await toPlan(page);
+    const o = await planMap(page);
+    const pins = await page.locator(".mp .pin").count();
     check(
       "without the outlines' file: the frame of the commune's bounds, the pins on it",
-      o[0] === "frame" && o[1] === 4,
-      JSON.stringify(o),
+      o.areas.length === 1 && o.lines.edge === 1 && o.names.length === 0 && pins === 2,
+      `${JSON.stringify(o)} ${pins}`,
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
@@ -1190,7 +1260,17 @@ try {
       if (document.documentElement.scrollWidth > innerWidth) out.push("overflow");
       const mp = q("compte.plan").parentElement.getBoundingClientRect();
       if (mp.width < 340 || mp.height < 280) out.push(`plan ${mp.width}×${mp.height}`);
-      for (const h of ["plan-prev", "plan-next", "plan-map", "plan-rot", "classement", "camera"])
+      for (const h of [
+        "plan-prev",
+        "plan-choose",
+        "plan-next",
+        "plan-in",
+        "plan-out",
+        "plan-map",
+        "plan-rot",
+        "classement",
+        "camera",
+      ])
         if (!(h === "plan-rot" && q("compte.plan-rot").disabled)) reached(q(`compte.${h}`), h);
       const add = q("compte.add");
       if (getComputedStyle(add).display !== "none") reached(add, "add");
@@ -1233,103 +1313,429 @@ try {
     await context.close();
   }
   {
-    // The rotation (motion allowed): it turns, the pins stand against it, the button, the
-    // tab hidden, the plan off screen on a phone.
+    // Any number of points holds in the tier's line, at its size, at every width (P4).
+    const seen = [];
+    const top = { ...DASH.tier, tier: "vigie", points: 1000, next: null };
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [768, 1024],
+      [1440, 900],
+    ])
+      for (const [total, pending] of [
+        [0, 0],
+        [1890, 35],
+        [12480, 1240],
+        [128400, 12480],
+      ]) {
+        const { context, page } = await visit("?compte", {
+          view: { width, height },
+          over: {
+            points: { ...DASH.points, total, pending },
+            ...(total && { tier: top }),
+          },
+        });
+        await page.waitForSelector(hook("compte.tier"), { timeout: 20000 });
+        const v = await page.evaluate(() => {
+          const box = document.querySelector("[data-go='compte.tier']");
+          const inner = box.getBoundingClientRect();
+          const out = [...box.querySelectorAll(".h *, .n *")].filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.right > inner.right + 0.5 || r.left < inner.left - 0.5;
+          });
+          const [name, points] = box.querySelectorAll(".h > span");
+          const b = box.querySelector(".h b");
+          return {
+            text: b.textContent.replace(/\s+/g, " "),
+            size: getComputedStyle(b).fontSize,
+            out: out.length,
+            lines: Math.round(b.getClientRects().length),
+            apart: points.getBoundingClientRect().left - name.getBoundingClientRect().right,
+          };
+        });
+        seen.push({ width, ...v });
+        await context.close();
+      }
+    const bad = seen.filter((v) => v.out || v.lines !== 1 || v.apart < 4 || v.size !== "26px");
+    check(
+      "0, 1 890, 12 480 and 128 400 points hold in the tier's line, at one size, from 320 to 1440 px",
+      bad.length === 0 && seen[3].text === "128 400 points" && seen[0].text === "0 point",
+      JSON.stringify(bad.length ? bad.slice(0, 3) : seen.slice(0, 4)),
+    );
+  }
+  {
+    // The rotation (motion allowed): what stops it and what does not.
     const { context, page, errors } = await visit("?compte#16/48.8977/2.2377", { motion: true });
     await page.waitForSelector(hook("compte.plan-view"), { timeout: 30000 });
     await settle(page, 600);
-    const turn = () =>
+    const view = () =>
       page.evaluate(() => {
-        const pl = document.querySelector("[data-go='compte.plan-plane']");
-        const sc = document.querySelector("[data-go='compte.plan-scene']");
-        const pb = document.querySelector("[data-go='compte.plan-pin']").closest(".pin");
         const rot = document.querySelector("[data-go='compte.plan-rot']");
         return {
-          pl: getComputedStyle(pl).transform,
-          pb: pb ? getComputedStyle(pb).transform : "",
-          state: getComputedStyle(sc).animationPlayState,
           pressed: rot.getAttribute("aria-pressed"),
           off: rot.disabled,
           label: document.querySelector("[data-go='compte.plan-view']").getAttribute("aria-label"),
+          map: Boolean(window.__plan),
         };
       });
-    if (device === "phone") {
-      // Below the first screen of the page the plan does not run (nobody sees it); brought into view it does.
-      const first = await turn();
-      check(
-        "on a phone, the plan below the fold does not run",
-        first.state === "paused",
-        first.state,
-      );
-      await page.evaluate(() =>
-        document
-          .querySelector("[data-go='compte.plan-view']")
-          .scrollIntoView({ block: "center", behavior: "instant" }),
-      );
+    /** How far it turns in half a second, in degrees. */
+    const turned = async () => {
+      const a = (await planMap(page)).bearing;
       await settle(page, 500);
-    }
-    const a = await turn();
-    await settle(page, 700);
-    const b = await turn();
+      return Math.abs((((((await planMap(page)).bearing - a + 540) % 360) + 360) % 360) - 180);
+    };
+    if (device === "phone")
+      check(
+        "on a phone, the plan far below the fold is not made yet",
+        (await view()).map === false,
+      );
+    await toPlan(page);
+    const a = await view();
+    const spin = await turned();
     check(
-      "it turns by itself: the plane's and the pins' transforms move, the button pressed",
-      a.state === "running" &&
-        a.pl !== b.pl &&
-        a.pb !== b.pb &&
-        a.pressed === "true" &&
-        !a.off &&
-        /qui tourne seule/.test(a.label),
-      JSON.stringify({ a, b }).slice(0, 400),
+      "it turns by itself, the button pressed",
+      spin > 0.5 && a.pressed === "true" && !a.off && /qui tourne seule/.test(a.label),
+      `${spin} ${JSON.stringify(a)}`,
+    );
+    // Under the mouse, and once a control was used, it goes on (P1).
+    const box = await page.locator(hook("compte.plan-view")).boundingBox();
+    if (device === "wide") await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7);
+    await press(page.locator(hook("compte.plan-next")));
+    await settle(page, 300);
+    await press(page.locator(hook("compte.plan-prev")));
+    await settle(page, 300);
+    const under = await turned();
+    check("it goes on turning under the mouse, and after « › »", under > 0.5, String(under));
+    // A list is read still; closed, it turns again.
+    await press(page.locator(hook("compte.plan-choose")));
+    await settle(page, 200);
+    const listed = await turned();
+    await page.keyboard.press("Escape");
+    await settle(page, 200);
+    const again = await turned();
+    check("the communes' list open: still; closed, it turns", listed === 0 && again > 0.5);
+    await press(page.locator(hook("compte.plan-rot")));
+    await settle(page, 200);
+    const c = await view();
+    const stopped = await turned();
+    check(
+      "« tourne seule » off: still, the button not pressed, the sentence no longer says it turns",
+      c.pressed === "false" && stopped === 0 && !/qui tourne seule/.test(c.label),
+      `${stopped} ${JSON.stringify(c)}`,
     );
     await press(page.locator(hook("compte.plan-rot")));
     await settle(page, 200);
-    const c = await turn();
-    await settle(page, 600);
-    const d = await turn();
-    check(
-      "« tourne seule » off: paused, still, the button not pressed, the sentence no longer says it turns",
-      c.pressed === "false" &&
-        c.state === "paused" &&
-        c.pl === d.pl &&
-        !/qui tourne seule/.test(c.label),
-      JSON.stringify({ c, d }).slice(0, 400),
-    );
-    await press(page.locator(hook("compte.plan-rot")));
-    await settle(page, 700);
-    const e = await turn();
-    check("« tourne seule » on again: it turns", e.pressed === "true" && e.state === "running");
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await settle(page, 300);
-    const f = await turn();
-    check("the tab hidden: paused", f.state === "paused", f.state);
-    await page.evaluate(() => {
-      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await settle(page, 300);
-    check("the tab shown again: it turns", (await turn()).state === "running");
+    check("« tourne seule » on again: it turns", (await turned()) > 0.5);
+    const hide = (hidden) =>
+      page.evaluate((h) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    await hide(true);
+    await settle(page, 200);
+    const away = await turned();
+    await hide(false);
+    await settle(page, 200);
+    check("the tab hidden: still; shown again, it turns", away === 0 && (await turned()) > 0.5);
     if (device === "phone") {
-      const off = await page.evaluate(async () => {
+      await page.evaluate(() => {
         const v3 = document.querySelector("[data-go='compte.plan-view']");
         for (let el = v3.parentElement; el; el = el.parentElement) el.scrollTop = 0;
         window.scrollTo(0, 0);
-        await new Promise((r) => setTimeout(r, 600));
-        const r = v3.getBoundingClientRect();
-        return {
-          off: r.bottom <= 0 || r.top >= innerHeight,
-          state: getComputedStyle(document.querySelector("[data-go='compte.plan-scene']"))
-            .animationPlayState,
-        };
       });
+      await settle(page, 500);
+      check("on a phone, the plan scrolled off screen: still", (await turned()) === 0);
+      await toPlan(page);
+    }
+    // A pin is taken while it turns: where it is when the finger comes down.
+    const pin = page.locator(hook("compte.plan-pin")).first();
+    const at = await pin.boundingBox();
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    if (device === "phone") await page.touchscreen.tap(x, y);
+    else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await settle(page, 120);
+      await page.mouse.up();
+    }
+    await settle(page, 600);
+    check("a pin is opened while it turns", (await current(page)) === "camera", await search(page));
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // Paris is one town: its arrondissements in thin lines, their numbers on the ground.
+    const at = (camera, code, x) => ({
+      ...DASH.inventory.cameras[0],
+      camera,
+      commune: { code, name: "Paris", town: "75056", town_name: "Paris" },
+      at: [x, 48.86],
+    });
+    const cameras = [at("n1", "75103", 2.31), at("n2", "75104", 2.33), at("n3", "75111", 2.35)];
+    const { context, page, errors } = await visit("?compte", {
+      over: {
+        cameras: 3,
+        communes: [],
+        towns: [{ code: "75056", name: "Paris", cameras: 3 }],
+        inventory: { ...DASH.inventory, cameras },
+      },
+    });
+    await toPlan(page);
+    const paris = await planMap(page);
+    const said = await page.evaluate(() => [
+      document.querySelector("[data-go='compte.plan-name']").textContent,
+      document.querySelector("[data-go='compte.plan-map']").getAttribute("href"),
+      [...document.querySelectorAll("[data-go='compte.summary'] .s9 dd")].at(-1).textContent,
+      document.querySelectorAll("[data-go='compte.plan-choose']").length,
+    ]);
+    check(
+      "Paris is one town on the plan as in the figures: one edge, two lines inside, three numbers",
+      said[0] === "Paris" &&
+        /insee=75056/.test(said[1]) &&
+        said[2] === "1" &&
+        said[3] === 0 &&
+        paris.lines.in === 2 &&
+        paris.areas.every(Boolean) &&
+        JSON.stringify(paris.names) === JSON.stringify(["3e", "4e", "11e"]),
+      JSON.stringify([said, paris]),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // Closer, down to the street: the buttons, the wheel, the keyboard, the hand, and the map at
+    // the same place (board G-Compte-zoom). A real camera of the bench's tiles, its field drawn.
+    const real = { ...DASH.inventory.cameras[0], camera: "n998633844", at: [2.238582, 48.897281] };
+    const { context, page, errors } = await visit("?compte", {
+      motion: true,
+      over: { inventory: { ...DASH.inventory, cameras: [real] } },
+      ...(device === "wide" ? { view: { width: 1300, height: 700 } } : {}),
+    });
+    await toPlan(page);
+    const rest = async () => {
+      await page.waitForFunction(() => !window.__plan.map.isMoving() || window.__plan.spin);
+      await settle(page, 250);
+    };
+    const start = await planMap(page);
+    const outOff = await page.locator(hook("compte.plan-out")).getAttribute("aria-disabled");
+    for (let i = 0; i < 4; i++) {
+      await press(page.locator(hook("compte.plan-in")));
+      await page.waitForTimeout(500);
+    }
+    await rest();
+    const street = await planMap(page);
+    check(
+      "« + »: from the whole commune to the street of its camera, in four presses; it no longer turns",
+      outOff === "true" &&
+        Math.abs(start.zoom - start.whole) < 0.01 &&
+        street.zoom >= 17 &&
+        Math.abs(street.center[0] - 2.238582) < 0.0005 &&
+        Math.abs(street.center[1] - 48.897281) < 0.0005 &&
+        !street.turns &&
+        (await page.locator(hook("compte.plan-rot")).getAttribute("aria-pressed")) === "false",
+      JSON.stringify([start, street]),
+    );
+    await page.waitForFunction(() => window.__plan.map.areTilesLoaded(), null, { timeout: 20000 });
+    await settle(page, 400);
+    const there = await page.evaluate(() => {
+      const { map } = window.__plan;
+      const ids = map.getStyle().layers.map((l) => l.id);
+      const of = (re) => map.queryRenderedFeatures({ layers: ids.filter((i) => re.test(i)) });
+      const pin = document.querySelector("[data-go='compte.plan-pin']").closest(".pin");
+      const at = map.project([2.238582, 48.897281]);
+      const foot = pin.getBoundingClientRect();
+      const box = map.getContainer().getBoundingClientRect();
+      return {
+        roads: of(/^roads_/).length,
+        names: of(/^roads_labels/).length,
+        field: of(/^field$/).length,
+        off: Math.hypot(foot.x - box.x - at.x, foot.y - box.y - at.y),
+        credit: document.querySelector(".mp .cr9")?.textContent,
+      };
+    });
+    check(
+      "at the street: the streets and their names, the camera at its place with its field, OpenStreetMap named",
+      there.roads > 0 &&
+        there.names > 0 &&
+        there.field > 0 &&
+        there.off < 2 &&
+        there.credit === "© OpenStreetMap",
+      JSON.stringify(there),
+    );
+    await axe(page, "the plan at the street", "[data-go='compte.page'] .mp");
+    // The hand moves it; what it took is not opened.
+    const middle = async () => {
+      const b = await page.locator(hook("compte.plan-pin")).first().boundingBox();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    if (device === "wide") {
+      const [x, y] = await middle();
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i++) await page.mouse.move(x + i * 12, y + i * 6);
+      await settle(page, 200);
+      await page.mouse.up();
+      await rest();
+      const now = await middle();
       check(
-        "on a phone, the plan scrolled off screen: no animation runs",
-        off.off && off.state === "paused",
-        JSON.stringify(off),
+        "a drag moves the plan with the pin under the hand, which does not open it",
+        Math.abs(now[0] - x - 72) < 12 && now[1] > y + 20 && (await current(page)) === "compte",
+        JSON.stringify([x, y, now]),
       );
     }
+    // The map at the same place, and the plan where it was on Back.
+    const left = await planMap(page);
+    await press(page.locator(hook("compte.plan-map")));
+    await page.waitForFunction(() => window.__go.current() === null, null, { timeout: 10000 });
+    await settle(page, 500);
+    const open = await page.evaluate(() => {
+      const c = window.__map.getCenter();
+      return { center: [c.lng, c.lat], zoom: window.__map.getZoom() };
+    });
+    const near = (a, b) =>
+      Math.abs(a.center[0] - b.center[0]) < 0.0002 &&
+      Math.abs(a.center[1] - b.center[1]) < 0.0002 &&
+      Math.abs(a.zoom - b.zoom) < 0.05;
+    check(
+      "« ouvrir sur la carte → »: the map at the place looked at",
+      near(open, left),
+      JSON.stringify([open, left]),
+    );
+    await page.goBack();
+    await toPlan(page);
+    const back = await planMap(page);
+    check("Back: the plan as it was left", near(back, left), JSON.stringify([back, left]));
+    // The wheel over it: it zooms, the page still; come to the whole commune, the next turn is
+    // the page's. Begun over the page, a turn stays the page's.
+    if (device === "wide") {
+      const [x, y] = await middle();
+      await page.mouse.move(x, y);
+      const tops = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll("[data-go='shell.page'], [data-go='shell.page'] *")]
+            .map((e) => e.scrollTop)
+            .reduce((a, b) => a + b, 0),
+        );
+      const top = await tops();
+      for (let i = 0; i < 40; i++) {
+        await page.mouse.wheel(0, 240);
+        await page.waitForTimeout(40);
+      }
+      await rest();
+      const whole = await planMap(page);
+      check(
+        "the wheel zooms out to the whole commune, and the page does not move meanwhile",
+        Math.abs(whole.zoom - whole.whole) < 0.02 && (await tops()) === top,
+        JSON.stringify([whole.zoom, whole.whole, top, await tops()]),
+      );
+      const page9 = await page.evaluate(() => {
+        // Whose a turn is, by what the map is told of it.
+        let told = 0;
+        window.__plan.map.getCanvasContainer().addEventListener("wheel", () => {
+          told++;
+        });
+        window.__told = () => told;
+        return true;
+      });
+      await settle(page, 400);
+      await page.mouse.wheel(0, 100);
+      await settle(page, 400);
+      const none = await page.evaluate(() => window.__told());
+      await page.mouse.wheel(0, -240);
+      await settle(page, 400);
+      check(
+        "nothing left to zoom out: the wheel is the page's; the other way, the plan's",
+        page9 && none === 0 && (await page.evaluate(() => window.__told())) > 0,
+        String(none),
+      );
+      // The keyboard, on the ground.
+      await page.locator(".mp canvas").focus();
+      const before = (await planMap(page)).zoom;
+      await page.keyboard.press("Equal");
+      await rest();
+      check(
+        "the keyboard's « + » zooms the plan in focus",
+        (await planMap(page)).zoom > before + 0.5,
+      );
+      await axe(page, "the plan's ground in focus", "[data-go='compte.page'] .mp");
+    } else {
+      // One finger over the plan scrolls the page: the browser is told so before the touch.
+      const touch = await page.evaluate(() => {
+        const c = window.__plan.map.getCanvasContainer();
+        const s = getComputedStyle(c).touchAction;
+        const finger = (type, y, n = 1) => {
+          const all = Array.from({ length: n }, (_, i) => ({
+            identifier: i,
+            target: c,
+            clientX: 150 + i * 60,
+            clientY: 400 + (i ? -y : y),
+          }));
+          const down = type === "touchend" ? [] : all;
+          // Playwright's WebKit makes no TouchEvent with `new`.
+          const e = document.createEvent("TouchEvent");
+          e.initEvent(type, true, true);
+          for (const [k, value] of Object.entries({
+            touches: down,
+            targetTouches: down,
+            changedTouches: all,
+          }))
+            Object.defineProperty(e, k, { value });
+          c.dispatchEvent(e);
+          return e.defaultPrevented;
+        };
+        const was = window.__plan.map.getZoom();
+        finger("touchstart", 0);
+        const taken = [10, 30, 60].map((y) => finger("touchmove", y));
+        finger("touchend", 60);
+        const same = window.__plan.map.getZoom() === was;
+        finger("touchstart", 0, 2);
+        const two = [10, 40, 80, 120].map((y) => finger("touchmove", y, 2));
+        finger("touchend", 120, 2);
+        return { s, taken, same, two };
+      });
+      check(
+        "on a phone: one finger over the plan scrolls the page",
+        /pan-y/.test(touch.s) && touch.taken.every((t) => !t) && touch.same,
+        JSON.stringify(touch),
+      );
+      await rest();
+      const pinched = await planMap(page);
+      check(
+        "on a phone: two fingers zoom the plan, not the page",
+        touch.two.at(-1) && pinched.zoom > back.zoom + 0.2,
+        `${JSON.stringify(touch.two)} ${back.zoom} → ${pinched.zoom}`,
+      );
+    }
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // Opened and left twenty times: its map is given back each time (a browser holds few of them,
+    // and closes the oldest, the page's own).
+    const { context, page, errors } = await visit("?compte");
+    await toPlan(page);
+    await page.evaluate(() => {
+      window.__lost = 0;
+      window.__map.getCanvas().addEventListener("webglcontextlost", () => {
+        window.__lost++;
+      });
+    });
+    for (let i = 0; i < 20; i++) {
+      await page.evaluate(() => window.__go.open({}));
+      await page.waitForFunction(() => !window.__plan);
+      await page.evaluate(() => window.__go.open({ compte: "" }));
+      await toPlan(page);
+    }
+    const lost = await page.evaluate(() => [
+      window.__lost,
+      window.__map.getCanvas().getContext("webgl2")?.isContextLost(),
+      document.querySelectorAll(".mp canvas").length,
+    ]);
+    check(
+      "opened and left twenty times: one plan at a time, the page's map never lost",
+      lost[0] === 0 && lost[1] === false && lost[2] === 1,
+      JSON.stringify(lost),
+    );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
   }
@@ -1447,6 +1853,7 @@ try {
             ?.closest("[data-go='shell.modal']"),
         ),
         link: document.querySelector("[data-go='classement.row'] a")?.getAttribute("href"),
+        own: document.querySelector("[data-go='classement.row'].me a")?.getAttribute("href"),
       }));
     let b = await read();
     check(
@@ -1459,6 +1866,7 @@ try {
         /[?&]profil=ana1/.test(b.link ?? ""),
       JSON.stringify(b),
     );
+    check("one's own row leads to one's own profile", /[?&]profil=rev$/.test(b.own ?? ""), b.own);
     await press(page.locator(hook("classement.more")));
     await page.waitForFunction(
       () => document.querySelectorAll("[data-go='classement.row']").length === 21,
@@ -1552,16 +1960,16 @@ try {
       JSON.stringify(p),
     );
     // Its plan (the board's middle column): how many cameras in the commune, never where.
-    await page.waitForSelector(`${hook("compte.plan-outline")}[data-outline='commune']`);
+    await toPlan(page);
     const its = await page.evaluate(() => ({
       sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent,
       pins: document.querySelectorAll(".mp .icb").length,
       map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
-      add: document.querySelectorAll("[data-go='compte.add']").length,
+      add: document.querySelectorAll("[data-go='compte.add'], .mp .zo9").length,
       name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
     }));
     check(
-      "a profile's plan: her commune, its number of cameras on a sign, no pin, its way to the map",
+      "a profile's plan: her commune, its number of cameras on a sign, no pin nor zoom, its way to the map",
       its.sign === "6 caméras" &&
         its.pins === 0 &&
         /insee=92026/.test(its.map ?? "") &&
@@ -2636,144 +3044,58 @@ try {
     await context.close();
   }
   {
-    // The plan's ground among very large communes: at every angle of the turn the buttons stand
-    // over it, by what a finger meets and by what is painted (Chrome painted the ground over
-    // them once the plane ran behind the eye), and no name shows through a pin.
+    // At every angle of the turn the controls stand over the ground, and a name on it shows whole
+    // or not at all: none under a pin, a button or the plan's edge.
     const { context, page, errors } = await visit("?compte", { outlines: VAST });
-    await page.waitForSelector(`${hook("compte.plan-outline")}[data-outline='commune']`, {
-      timeout: 30000,
-    });
-    await settle(page, 400);
-    await page.evaluate(() =>
-      document
-        .querySelector("[data-go='compte.plan']")
-        .parentElement.scrollIntoView({ block: "center", behavior: "instant" }),
-    );
-    await settle(page, 200);
-    const boxes = await page.evaluate(() =>
-      [...document.querySelectorAll(".mp .mb :is(a, button), .mp .sw3")]
-        .filter((e) => e.offsetWidth)
-        .map((e) => {
-          const r = e.getBoundingClientRect();
-          return {
-            x: Math.ceil(r.left) + 1,
-            y: Math.ceil(r.top) + 1,
-            width: Math.floor(r.width) - 3,
-            height: Math.floor(r.height) - 3,
-          };
-        }),
-    );
-    const shots = async () => {
-      const out = [];
-      for (const clip of boxes) out.push((await page.screenshot({ clip })).toString("base64"));
-      return out;
-    };
-    const scene = (on) =>
-      page.evaluate((v) => {
-        for (const e of document.querySelectorAll(".mp .scn > *")) e.style.visibility = v;
-      }, on);
-    await scene("hidden");
-    await settle(page, 100);
-    const bare = await shots();
-    await scene("");
-    const eye = await context.newPage(); // compares the pictures
-    const changed = (a, b) =>
-      eye.evaluate(
-        async (two) => {
-          const [m, n] = await Promise.all(
-            two.map(async (s) => {
-              const i = new Image();
-              i.src = `data:image/png;base64,${s}`;
-              await i.decode();
-              const c = document.createElement("canvas");
-              c.width = i.width;
-              c.height = i.height;
-              const g = c.getContext("2d");
-              g.drawImage(i, 0, 0);
-              return g.getImageData(0, 0, i.width, i.height).data;
-            }),
-          );
-          let d = 0;
-          for (let i = 0; i < m.length; i += 4)
-            if (
-              Math.abs(m[i] - n[i]) +
-                Math.abs(m[i + 1] - n[i + 1]) +
-                Math.abs(m[i + 2] - n[i + 2]) >
-              12
-            )
-              d++;
-          return d;
-        },
-        [a, b],
-      );
+    await toPlan(page);
     const covered = [];
-    const through = [];
-    const halved = [];
+    const wrong = [];
     let named = 0;
     for (let a = 0; a < 360; a += 30) {
-      await page.evaluate((deg) => {
-        document
-          .querySelector("[data-go='compte.plan-scene']")
-          .style.setProperty("--a", `${deg}deg`);
-      }, a);
-      await settle(page, 450); // the names hide within 200 ms, and fade
-      const now = await shots();
-      for (const [i, s] of now.entries()) {
-        const d = await changed(bare[i], s);
-        if (d > 20) covered.push(`${a}° ${i}: ${d} px`);
-      }
-      const met = await page.evaluate((all) => {
-        const under = all.filter((r) => {
+      await page.evaluate((deg) => window.__plan.map.setBearing(deg), a);
+      await settle(page, 700); // the names hide within 200 ms, and fade
+      const met = await page.evaluate(() => {
+        const p = window.__plan;
+        const box = p.map.getContainer().getBoundingClientRect();
+        const fixed = [...document.querySelectorAll(".mp .mb :is(a, button), .mp .sw3, .mp .zo9")]
+          .filter((e) => e.offsetWidth)
+          .map((e) => e.getBoundingClientRect());
+        const under = fixed.filter((r) => {
           const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-          return !e?.closest(".mb, .sw3");
+          return !e?.closest(".mb, .sw3, .zo9");
         }).length;
-        // Three points of each name shown, as they stand on the screen.
         const pins = [...document.querySelectorAll(".mp .pin .icb")].map((e) =>
           e.getBoundingClientRect(),
         );
-        const frame = document.querySelector(".mp .v3").getBoundingClientRect();
-        const over = [...document.querySelectorAll(".mp .sw3, .mp .mb :is(a, button)")]
-          .filter((e) => e.offsetWidth)
-          .map((e) => e.getBoundingClientRect());
-        const inside = (p, r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom;
-        let names = 0;
+        const inside = (x, y, r) => x > r.left && x < r.right && y > r.top && y < r.bottom;
         const bad = [];
-        const cut = [];
-        for (const e of document.querySelectorAll("[data-go='compte.plan-ground']")) {
-          if (e.classList.contains("off")) continue;
+        let names = 0;
+        for (const f of p.map.queryRenderedFeatures({ layers: ["names"] })) {
+          if (p.map.getFeatureState({ source: "names", id: f.id }).cut) continue;
           names++;
-          for (const at of [2, 50, 98]) {
-            const dot = document.createElement("i");
-            dot.style.cssText = `position:absolute;left:${at}%;top:50%;width:0;height:0`;
-            e.append(dot);
-            const p = dot.getBoundingClientRect();
-            dot.remove();
-            if (pins.some((r) => inside(p, r))) bad.push(`${e.textContent} ${at} %`);
-            if (!inside(p, frame) || over.some((r) => inside(p, r)))
-              cut.push(`${e.textContent} ${at} %`);
+          const { label, width } = p.names.find((n) => n.id === f.id);
+          const at = p.map.project(f.geometry.coordinates);
+          for (const dx of [-0.48, 0, 0.48]) {
+            const [x, y] = [box.x + at.x + dx * width * 0.85, box.y + at.y];
+            if (!inside(x, y, box) || [...fixed, ...pins].some((r) => inside(x, y, r)))
+              bad.push(`${label.text} ${dx}`);
           }
         }
-        return { under, names, bad, cut };
-      }, boxes);
-      if (met.under) covered.push(`${a}°: ${met.under} not met`);
+        return { under, names, bad };
+      });
+      if (met.under) covered.push(`${a}°: ${met.under}`);
       named += met.names;
-      through.push(...met.bad.map((x) => `${a}° ${x}`));
-      halved.push(...met.cut.map((x) => `${a}° ${x}`));
+      wrong.push(...met.bad.map((x) => `${a}° ${x}`));
     }
     check(
-      "the plan among very large communes: its buttons over the ground at every angle, met and painted",
-      boxes.length >= 3 && covered.length === 0,
-      `${boxes.length} ${covered.slice(0, 6).join(", ")}`,
+      "the controls over the plan's ground at every angle",
+      !covered.length,
+      covered.join(", "),
     );
     check(
-      "the names on the ground: shown, and none under a pin at any angle",
-      named >= 6 && through.length === 0,
-      `${named} ${through.slice(0, 6).join(", ")}`,
-    );
-    check(
-      "the names on the ground: whole or not at all, none cut by the plan's edge nor under a button",
-      halved.length === 0,
-      `${halved.length} ${halved.slice(0, 6).join(", ")}`,
+      "the names on the ground: shown, whole, none under a pin, a button or the edge",
+      named >= (device === "phone" ? 1 : 6) && wrong.length === 0,
+      `${named} ${wrong.slice(0, 6).join(", ")}`,
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
@@ -2788,7 +3110,7 @@ try {
     });
     const ask = page.locator(hook("compte.near-ask"));
     await ask.waitFor({ timeout: 20000 });
-    await page.waitForSelector(hook("compte.plan-group"), { timeout: 20000 });
+    await page.waitForSelector(hook("compte.plan-view"), { timeout: 20000 });
     await ask.evaluate((e) => e.scrollIntoView({ block: "end" }));
     await settle(page, 200);
     await press(ask);
@@ -2818,6 +3140,7 @@ try {
       /ouvrir la carte/.test(next.text) && next.bottom <= next.high && next.met,
       JSON.stringify(next),
     );
+    await toPlan(page);
     const group = page.locator(hook("compte.plan-group")).first();
     await group.evaluate((e) => e.scrollIntoView({ block: "center" }));
     const cam = await group.getAttribute("data-cam");

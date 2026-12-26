@@ -51,7 +51,7 @@ import {
   WHICH,
   type Which,
 } from "./model.ts";
-import { mountPlan } from "./planview.ts";
+import { mountPlan, type PlanKept } from "./planview.ts";
 import { mountReglages } from "./reglages.ts";
 
 // --- the words ------------------------------------------------------------------------------
@@ -206,8 +206,8 @@ type State = {
 /** What the page shows, given back to it by Back (kept.ts). */
 type Shown = Pick<State, "d" | "which" | "near"> & {
   nearAt: [number, number] | null;
-  /** The commune of the plan. */
-  plan: number;
+  /** The plan's town, and where in it. */
+  plan: PlanKept | null;
 };
 type Props = { ctx: Ctx; back: Shown | null };
 
@@ -723,12 +723,12 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       settings = { box, unmount: () => r.unmount() };
     }
   };
-  // The commune « in 3D »: mounted after the lists are drawn (a frame and a task later), fed
+  // The town « in 3D »: mounted after the lists are drawn (a frame and a task later), fed
   // by each render of the page.
   let plan: ReturnType<typeof mountPlan> | null = null;
   const kept: Keeper<Shown> = keeper(host, "compte", faceOf(params));
-  // The plan's commune, known before it is mounted and once it is gone.
-  let commune = kept.back?.plan ?? 0;
+  // The plan's place, known before it is mounted and once it is gone.
+  let place = kept.back?.plan ?? null;
   let planWait = false;
   let alive = true;
   let ready = false;
@@ -736,7 +736,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     const st = m.view.state;
     if (!plan || !st.d) return;
     plan.feed({
-      communes: st.d.communes,
+      towns: st.d.towns,
       cameras: st.d.inventory?.cameras ?? [],
       near: st.near.rows,
     });
@@ -745,7 +745,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     if (!ready) return;
     const box = root.querySelector<HTMLElement>("[data-go='compte.plan']");
     if (plan && plan.box !== box) {
-      commune = plan.view.state.idx;
+      place = plan.kept();
       plan.unmount();
       plan = null;
     }
@@ -768,7 +768,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
             fillShapes(root);
             kept.again();
           };
-          plan = mountPlan(now, ctx, of, drawn, commune);
+          plan = mountPlan(now, ctx, of, drawn, place);
           planFeed();
         }, 0),
       );
@@ -859,7 +859,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       settings?.unmount();
       alive = false;
       const { d, which, near } = view.state;
-      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan?.view.state.idx ?? commune });
+      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan ? plan.kept() : place });
       plan?.unmount();
       plan = null;
       m.unmount();
