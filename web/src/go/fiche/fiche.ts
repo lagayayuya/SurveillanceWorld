@@ -216,6 +216,8 @@ const whyRefused = (code: string): string =>
 const STREET_MS = 1500;
 /** Twice the same place, but for the rounding of its two sources (the tiles, the API). */
 const SAME_M = 0.5;
+/** Where a sentence takes a pseudonym: split there, it is a link. */
+const SLOT = "\u0001";
 /** An address longer than this is written smaller (G-Fiche's fixed row, two lines). */
 const LONG_ADDRESS = 34;
 /** An origin (« anonyme », a pseudonym of 32 letters at most) by its letters: whole and smaller in a
@@ -773,11 +775,27 @@ class FicheView extends View<Props, State> {
         : (s.street ?? town ?? (adding ? t("go.fiche.no_street") : unread));
     const parts = s.answer?.participants;
     const renamed = renamedBy(history, me.state === "signed" ? me.me.pseudonym : null);
+    // A pseudonym as it is written wherever the sheet has one: the way to a public profile, or text.
+    const person = (name: string | null | undefined, profile: boolean | undefined) => ({
+      name: name ?? "",
+      href: name && profile ? ctx.href({ profil: name }) : null,
+      text: name && profile ? null : (name ?? ""),
+      open: (e: Event) => {
+        e.preventDefault();
+        if (name) void ctx.go({ profil: name });
+      },
+    });
+    const profiles = new Set(parts?.profiles);
+    // Its sentence split where the pseudonym stands.
+    const [renamedBefore, renamedAfter] = t(
+      renamed?.onSite ? "go.fiche.renamed_by_on_site" : "go.fiche.renamed_by",
+      { who: SLOT },
+    ).split(SLOT);
     const histRows = history.map((e) => {
       const h = historyLine(e, t, s.street);
       return {
         ...h,
-        who: { ...h.who, plain: !h.who.signed },
+        who: { ...h.who, ...person(h.who.text, h.who.profile), plain: !h.who.signed },
         cls: h.undone ? "un9" : "",
       };
     });
@@ -810,11 +828,11 @@ class FicheView extends View<Props, State> {
         ? {
             none: false,
             prior: renamed.prior,
-            text: t(renamed.onSite ? "go.fiche.renamed_by_on_site" : "go.fiche.renamed_by", {
-              who: renamed.by ?? t("go.fiche.renamed_anonymous"),
-            }),
+            before: renamedBefore,
+            who: person(renamed.by ?? t("go.fiche.renamed_anonymous"), renamed.profile),
+            after: renamedAfter,
           }
-        : { none: true, prior: "", text: "" },
+        : { none: true, prior: "", before: "", who: person(null, false), after: "" },
       // While the camera is modified: the lines alone (G-Modifier), under its name and its pencil.
       editing,
       ids: this.ids,
@@ -833,14 +851,14 @@ class FicheView extends View<Props, State> {
         address,
         addressCls: address.length > LONG_ADDRESS ? "lg9" : "",
         modified: modified ? dayText(modified) : unread,
-        origin: from,
+        origin: person(from, origin?.profile),
         originCls: originClass(from.length),
       },
       rows,
       noGap: !SITE_INDEX || editing,
       hist: {
         people: Boolean(parts && (parts.signed.length || parts.anonymous || parts.osm)),
-        signed: parts?.signed ?? [],
+        signed: (parts?.signed ?? []).map((name) => person(name, profiles.has(name))),
         anonymous: parts?.anonymous
           ? t(
               parts.anonymous > 1

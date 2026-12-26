@@ -307,6 +307,12 @@ test("history lines as the board writes them", () => {
   assert.equal(historyBits({ what: "moved", by: "rev", camera: { camera: "n2", name: "X" } })[0].k, "who");
   const who = historyBits({ what: "moved", by: null, camera: { camera: "n2", name: "X" } })[0];
   assert.ok(who.k === "who" && who.pseudo === null);
+  // A signature is a link only where the API says the profile is public.
+  const signed = (profile?: true) =>
+    historyBits({ what: "moved", by: "ivo", ...(profile && { profile }), camera: null })[0];
+  const [shown, kept] = [signed(true), signed()];
+  assert.ok(shown.k === "who" && shown.pseudo === "ivo" && shown.signed);
+  assert.ok(kept.k === "who" && kept.pseudo === null && kept.signed && kept.text === "ivo");
 });
 
 test("history lines agree with their number and their camera's name", () => {

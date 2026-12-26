@@ -216,7 +216,10 @@ aussi sur OpenStreetMap ».
   with who films in the tiles' code and their field). The history: each published, undone or accepted change with what it
   replaced, each undo and « Rétablir » (by the team or by its author), each refused
   deletion (« conservée »), the OSM fact last; days only; the author's pseudonym only when
-  she signs, else anonymous, counted. A written name undone, by the team or its author, is
+  she signs, else anonymous, counted, and `profile: true` beside it when her profile is public
+  (`participants.profiles` lists them; `auth.PUBLIC`): the page's link. Of a private one the answer
+  says nothing more, not even a « false », and `GET /api/profile` answers it as an unknown one:
+  the same 404. A written name undone, by the team or its author, is
   written nowhere in public, unless the same text stands there through another line and the
   team has not refused it (`state.Names`): its entry stays, `value` null and `withdrawn`
   (« nom retiré »), as does the « avant » of a later change (`prior` null,
@@ -601,7 +604,7 @@ a time of day, nor an author who does not sign.
   operator, height, tilt, seen, removed, undone, restored, kept; `status` published, undone
   or accepted; the same rows: never pending, rejected but a kept deletion, withdrawn, held,
   nor a test account's), each with `day`, `by` (the pseudonym only if its author signs,
-  else null), `camera` {camera, name, position: null once removed or undone}, `count` 1;
+  else null) and `profile` as the camera history's, `camera` {camera, name, position: null once removed or undone}, `count` 1;
   `prior` and `value` for named, shape, operator (its class), height, tilt, direction;
   `on_site`. A signed author's entries of one day, one `what` and one status on several
   cameras are one entry: `count`, `cameras` [{camera, position}]. Anonymous rows are never

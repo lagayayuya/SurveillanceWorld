@@ -188,12 +188,16 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   host; hooks `data-go="classement.*"`): GET /api/classement, « ce mois-ci » / « depuis le
   début », the area (« France », then the person's main town's département and the town, from
   the API's `me.town`; a native select), ten rows a page: rank, pseudonym (a link to its
-  profile), its main town, cameras, towns, points; the person's own row marked « vous » (after
+  profile, one's own too), its main town, cameras, towns, points; the person's own row marked « vous » (after
   the page when she is below it or not listed, the API giving it to her only; not listed, no
   rank: « hors classement : vous seriez 6e »); « les N suivants → » asks the next ten. Its ⓘ
   says who is in it and that points, cameras and towns count there once confirmed: a profile
   may show more. Anyone may open it. On a phone the dialog is the page: rank,
   pseudonym and cameras.
+- A pseudonym is a link to its profile wherever it is written (the leaderboard, a camera's
+  « origine », « renommée par », « participants » and history, a commune's history) when that profile is
+  public, by the API's word (participation.md); a private one that signs stays text, and nothing says
+  that it has a profile. Links are underlined, told from a signature by more than their colour.
 - A public profile (`src/go/profil/`, route `profil`, `?profil=<pseudonyme>`, page host; hooks
   `data-go="profil.*"`): GET /api/profile; the account page's layout and rules (compte.css):
   « profil public · depuis <mois> », the pseudonym drawn big, its rank this month, its points in all,

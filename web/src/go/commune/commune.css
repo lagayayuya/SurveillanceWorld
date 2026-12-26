@@ -477,6 +477,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* A signature without a public profile: the board's colour, and no link. */
+:where(.go) .go-area .hl .who9 {
+  color: var(--action);
+}
 /* The history's links underlined: told from the text by more than their colour (WCAG 1.4.1). */
 :where(.go) .go-area .hl .w a {
   text-decoration: underline;

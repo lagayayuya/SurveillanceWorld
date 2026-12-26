@@ -79,7 +79,8 @@ function history(q) {
     what: i % 2 ? "named" : "seen",
     status: "published",
     day,
-    by: i % 3 ? "ivo" : null,
+    by: i % 3 ? (i === 1 ? "ivo" : "rev") : null,
+    ...(i === 1 && { profile: true }),
     camera: { camera: `n9${String(i).padStart(8, "0")}`, name: `Banc ${i}`, position: AT },
     count: 1,
     on_site: i % 2 === 0,
@@ -856,6 +857,16 @@ try {
         .waitForSelector(`${hook("area.history")} li`, { timeout: 15000 })
         .catch(() => null);
       const h1 = await page.locator(`${hook("area.history")} li`).count();
+      const who = await page.evaluate(() =>
+        [...document.querySelectorAll("[data-go='area.history'] li .w > :first-child")].map(
+          (e) => `${e.textContent} ${e.getAttribute("href") ?? "—"}`,
+        ),
+      );
+      check(
+        `${mode}: the history: a public profile's name a link, a private one's text`,
+        JSON.stringify(who) === JSON.stringify(["ivo /?profil=ivo", "rev —", "anonyme —"]),
+        JSON.stringify(who),
+      );
       await axe(page, `${mode}: the commune's history`, panel);
       await press(page.locator(hook("area.history-more")));
       const older = await waitAsked(page, asked, /history\?.*before=2026-11-01/);

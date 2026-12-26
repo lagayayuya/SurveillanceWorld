@@ -284,7 +284,7 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
     texts = written.of_many(conn, [r[0] for r in rows if r[2] == "name"])
     names = {cam: state.Names(cam, said) for cam, said in texts.items()}
     for (cam, uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
-         decided_on, on_site, who, _author, _given, _named, was_held, _x, _y,
+         decided_on, on_site, who, public, _author, _given, _named, was_held, _x, _y,
          recent) in rows:  # fmt: skip
         if status == "rejected":
             if recent and decided_on is not None:
@@ -294,11 +294,12 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
             continue
         what = ("removed" if state.removal(kind, answer) else "seen" if kind == "verify"
                 else state.WHAT[kind])  # fmt: skip
-        what_of[uid] = (cam, what, who)
+        by = state.signature(who, public)
+        what_of[uid] = (cam, what, by)
         if was_held:
             held.add(uid)
         out.append(((day, 0, pub_seq or dec_seq or 0), cam, {
-            "day": day.isoformat(), "what": what, "by": who,
+            "day": day.isoformat(), "what": what, **by,
             "status": status if status in ("published", "undone") else "accepted",
             "on_site": on_site, **change_detail(what, kind, answer, deg, op_name, prior_,
                                                  names.get(cam)),
@@ -312,7 +313,7 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
         _, what, author = what_of[uid]
         out.append(((day, 1, seq), cam, {
             "day": day.isoformat(), "what": "undone" if action == "undo" else "restored",
-            "of": what, "by": None if by_team else author, "by_team": by_team,
+            "of": what, **(state.signature(None) if by_team else author), "by_team": by_team,
         }))  # fmt: skip
     # The month is the element's last edit: an addition only while it has one version.
     for month, edited, n in conn.execute(OSM_MONTHS_SQL, (cams,)):
@@ -348,7 +349,7 @@ def grouped(entries: list[tuple]) -> list[tuple]:
         top = max(m[0] for m in members)
         head = {"day": body["day"], "what": body["what"], "by": body["by"], "count": len(cams),
                 "cameras": cams}  # fmt: skip
-        for extra in ("status", "of"):
+        for extra in ("status", "of", "profile"):
             if extra in body:
                 head[extra] = body[extra]
         out.append((top, None, head))

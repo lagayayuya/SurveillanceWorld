@@ -240,9 +240,8 @@ def in_area(tabs, code: str | None, area: str | None) -> bool:
 
 # --- the leaderboard -------------------------------------------------------------------------
 
-# Who may be ranked or shown: a public account (migration 028, off for every account before
-# it) that keeps `leaderboard` on, neither a test account nor disabled nor a placeholder.
-PUBLIC = f"a.public AND NOT a.test AND NOT a.disabled AND {auth.CLAIMED}"
+# Who may be shown (auth.PUBLIC) and, keeping `leaderboard` on, ranked.
+PUBLIC = auth.PUBLIC
 
 
 def ranked_accounts(conn) -> dict[str, str]:

@@ -51,13 +51,21 @@ export type HistoryEntry = {
   month?: string | null;
   on_site?: boolean;
   by?: string | null;
+  /** Her profile is public: her name is a link to it. Nothing said of a private one. */
+  profile?: boolean;
   by_team?: boolean;
   of?: string;
   status?: string;
   /** « osm »: the month is a later edit's, not the addition's (the API knows no other). */
   edited?: boolean;
 };
-export type Participants = { signed: string[]; anonymous: number; osm: boolean };
+export type Participants = {
+  signed: string[];
+  /** Those of `signed` whose profile is public. */
+  profiles?: string[];
+  anonymous: number;
+  osm: boolean;
+};
 export type Rarity = { step: Step; multiplier_pct: number };
 export type PendingBox = {
   points: number;
@@ -347,15 +355,17 @@ export function modifiedOn(history: HistoryEntry[] | undefined): string | null {
 export function originOf(a: Pick<CameraAnswer, "osm" | "history">): {
   osm: boolean;
   by: string | null;
+  profile: boolean;
 } {
-  if (a.osm) return { osm: true, by: null };
+  if (a.osm) return { osm: true, by: null, profile: false };
   const add = (a.history ?? []).find((e) => e.what === "added");
-  return { osm: false, by: add?.by ?? null };
+  return { osm: false, by: add?.by ?? null, profile: add?.profile === true };
 }
 
 export type HistoryLine = {
   day: string;
-  who: { text: string; signed: boolean; site: boolean };
+  /** `profile`: signed by someone whose profile is public, a link to it. */
+  who: { text: string; signed: boolean; profile: boolean; site: boolean };
   key: string;
   prior: string;
   value: string;
@@ -372,15 +382,21 @@ const SAID_WHOLE = ["seen", "removed", "added"];
  * sentence. */
 export function historyLine(e: HistoryEntry, t: T, origin: string | null): HistoryLine {
   const empty = { prior: "", value: "", plain: "", key: "" };
+  const unsigned = (key: string) => ({
+    text: t(`go.fiche.history.${key}`),
+    signed: false,
+    profile: false,
+    site: false,
+  });
   const who = (by: string | null | undefined) =>
     by
-      ? { text: by, signed: true, site: false }
-      : { text: t("go.fiche.history.anonymous"), signed: false, site: false };
+      ? { text: by, signed: true, profile: e.profile === true, site: false }
+      : unsigned("anonymous");
   const undone = e.status === "undone";
   if (e.what === "osm")
     return {
       day: e.month ? dayText(e.month) : t("go.fiche.unread"),
-      who: { text: t("go.fiche.history.osm"), signed: false, site: false },
+      who: unsigned("osm"),
       ...empty,
       plain: e.edited
         ? t("go.fiche.history.osm_edited")
@@ -407,7 +423,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
     case "kept":
       return {
         day,
-        who: { text: t("go.fiche.history.team"), signed: false, site: false },
+        who: unsigned("team"),
         ...empty,
         plain: t("go.fiche.history.kept"),
         undone: false,
@@ -441,9 +457,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
       const gone = e.what === "undone" && e.of === "named" && e.withdrawn;
       return {
         day,
-        who: e.by_team
-          ? { text: t("go.fiche.history.team"), signed: false, site: false }
-          : who(e.by),
+        who: e.by_team ? unsigned("team") : who(e.by),
         ...empty,
         key: whole || gone ? "" : label,
         plain: t(gone ? "go.fiche.history.withdrawn" : `go.fiche.history.${e.what}${of}`),
@@ -485,14 +499,19 @@ const sameName = (a: unknown, b: unknown): boolean =>
 export function renamedBy(
   history: HistoryEntry[] | undefined,
   me: string | null,
-): { prior: string; by: string | null; onSite: boolean } | null {
+): { prior: string; by: string | null; profile: boolean; onSite: boolean } | null {
   const e = (history ?? []).find(
     (x) =>
       x.what === "named" && x.status !== "undone" && !x.withdrawn && !sameName(x.prior, x.value),
   );
   if (!e || e.prior === null || e.prior === undefined) return null;
   if (me && e.by && e.by.toLowerCase() === me.toLowerCase()) return null;
-  return { prior: String(e.prior), by: e.by ?? null, onSite: e.on_site === true };
+  return {
+    prior: String(e.prior),
+    by: e.by ?? null,
+    profile: e.profile === true,
+    onSite: e.on_site === true,
+  };
 }
 
 /** The legend's reaches, one per level (focus.ts cameraReaches): rounded up to the metre; no

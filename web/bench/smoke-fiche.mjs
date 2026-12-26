@@ -61,7 +61,14 @@ const answer = (extra = {}) => ({
   pending_points: null,
   asked: [],
   history: [
-    { what: "seen", day: "2026-03-04", on_site: true, by: "ivo", status: "published" },
+    {
+      what: "seen",
+      day: "2026-03-04",
+      on_site: true,
+      by: "ivo",
+      profile: true,
+      status: "published",
+    },
     {
       what: "named",
       line: "name",
@@ -74,7 +81,7 @@ const answer = (extra = {}) => ({
     },
     { what: "osm", month: "2021-06" },
   ],
-  participants: { signed: ["ivo", "rev"], anonymous: 1, osm: true },
+  participants: { signed: ["ivo", "rev"], profiles: ["ivo"], anonymous: 1, osm: true },
   ...extra,
 });
 
@@ -332,6 +339,35 @@ try {
       "2.2: the participants",
       (await page.textContent(hook("fiche.participants")))?.includes("1 anonyme"),
     );
+    // A public pseudonym is a link wherever it is written, a private one text (P5).
+    const people = await page.evaluate(() => {
+      const names = (s) =>
+        [...document.querySelectorAll(`${s} .who9`)].map(
+          (e) => `${e.textContent} ${e.getAttribute("href") ?? "—"}`,
+        );
+      return {
+        parts: names("[data-go='fiche.participants']"),
+        rows: names("[data-go='fiche.history-row']"),
+        renamed: names("[data-go='fiche.renamed']"),
+      };
+    });
+    check(
+      "2.2: a public profile's name is a link to it, a private one's is text",
+      JSON.stringify(people.parts) === JSON.stringify(["ivo /?profil=ivo", "rev —"]) &&
+        JSON.stringify(people.rows) === JSON.stringify(["ivo /?profil=ivo", "rev —"]) &&
+        people.renamed.length === 0,
+      JSON.stringify(people),
+    );
+    await tap(page, `${hook("fiche.history-row")} ${hook("fiche.profile")}`);
+    await settle(page);
+    check(
+      "2.2: it opens the profile, and Back the sheet's history",
+      (await page.evaluate(() => window.__go.current())) === "profil",
+      await page.evaluate(() => location.search),
+    );
+    await page.goBack();
+    await page.waitForSelector(hook("fiche.history-row"));
+    await settle(page);
     await tap(page, hook("fiche.tab-main"));
 
     // « toujours là ? »: a verify, then taken back.

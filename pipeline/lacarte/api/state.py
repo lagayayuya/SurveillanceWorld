@@ -35,7 +35,7 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
 from lacarte import direction, participation
-from lacarte.api import game, live, written
+from lacarte.api import auth, game, live, written
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu import names, rules
 
@@ -481,14 +481,12 @@ WHAT = {"move": "moved", "add": "added", "name": "named", "shape": "shape",
         "tilt": "tilt"}  # fmt: skip
 # The author's pseudonym, only when she chose to sign (migration 024) and her account is a
 # claimed one in use; else NULL, « anonyme ».
-WHO = (
-    "CASE WHEN a.history_pseudonym AND NOT a.disabled"
-    " AND (a.password_hash IS NOT NULL OR a.osm_id IS NOT NULL) THEN a.pseudonym END"
-)
+WHO = f"CASE WHEN a.history_pseudonym AND NOT a.disabled AND {auth.CLAIMED} THEN a.pseudonym END"
 HISTORY_SQL = f"""
 SELECT c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name, c.dome_count,
        c.status, c.prior, coalesce(c.published_on, c.day), c.published_seq,
        c.decision_seq, c.decided_on, c.on_site IS TRUE, {WHO},
+       coalesce({auth.PUBLIC}, false),
        coalesce(c.author_id::text, 'gone:' || c.uuid::text), {written.ADD_NAME}, c.payload ? 'name',
        c.payload ? 'held', ST_X(c.geom), ST_Y(c.geom), c.received_on IS NOT NULL
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
@@ -516,6 +514,13 @@ WHERE c.camera_id = %s
   AND NOT (e.action = 'undo' AND NOT e.by_team AND e.why = 'alert')
 ORDER BY e.seq
 """
+
+
+def signature(who: str | None, public: bool = False) -> dict:
+    """Who made a change, for a history: `by`, and `profile` when she signs and her profile is
+    public (the page's link to it). Of a private one nothing, not even a « false »: neither
+    the history nor /api/profile tells a private profile from none."""
+    return {"by": who, "profile": True} if who and public else {"by": who}
 
 
 @lru_cache(maxsize=4096)
@@ -590,20 +595,21 @@ def history(conn, camera_id: str) -> dict:
     """A camera's history, newest first: one entry per published, undone or accepted change
     (`what`, `line`, `prior` → `value`, whether what it replaced was surveyed or only
     assumed (`prior_status`), the day, made on site, who: the pseudonym only when its author
-    signs, else null, « anonyme »), one per undo and per « rétablir » (`undone`,
-    `restored`: by the team or by its author, never a deletion of the entry it undoes), one
-    per deletion the team refused (`kept`); the build's OSM fact closes it (`osm`, the month
-    of the element's last OSM edit). And the participants: signed pseudonyms, how many
-    anonymous, whether OSM is one. A written name undone keeps its entry without its text
-    (`withdrawn`, `prior_withdrawn`: Names). Never a uuid, a time of day nor a reviewer's name."""
+    signs, else null, « anonyme »; `profile` with it: signature), one per undo and per
+    « rétablir » (`undone`, `restored`: by the team or by its author, never a deletion of the
+    entry it undoes), one per deletion the team refused (`kept`); the build's OSM fact closes it
+    (`osm`, the month of the element's last OSM edit). And the participants: signed pseudonyms,
+    those of them whose profile is public (`profiles`), how many anonymous, whether OSM is one. A
+    written name undone keeps its entry without its text (`withdrawn`, `prior_withdrawn`: Names).
+    Never a uuid, a time of day nor a reviewer's name."""
     rows = conn.execute(HISTORY_SQL, (camera_id,)).fetchall()
     events = conn.execute(EVENTS_SQL, (camera_id,)).fetchall()
     texts = Names(camera_id, written.of(conn, camera_id))
     what_of: dict[str, tuple] = {}
     entries: list[tuple] = []
-    signed, anonymous, held = set(), set(), set()
+    signed, profiles, anonymous, held = set(), set(), set(), set()
     for (uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
-         decided_on, on_site, who, author_key, given, named, was_held, x, y,
+         decided_on, on_site, who, public, author_key, given, named, was_held, x, y,
          recent) in rows:  # fmt: skip
         if status == "rejected":
             if recent and decided_on is not None:
@@ -623,15 +629,18 @@ def history(conn, camera_id: str) -> dict:
         elif kind == "name":
             said = texts.value(answer)
         before = texts.prior(prior_) if kind == "name" else {"prior": (prior_ or {}).get("value")}
-        what_of[uid] = (what, ln, said, who)
+        by = signature(who, public)
+        what_of[uid] = (what, ln, said, by)
         if who:
             signed.add(who)
+            if public:
+                profiles.add(who)
         else:
             anonymous.add(author_key)
         entries.append(((day, 0, pub_seq or dec_seq or 0), {
             "what": what, "line": ln, **before,
             "prior_status": (prior_ or {}).get("status"), **said,
-            "day": day.isoformat(), "on_site": on_site, "by": who,
+            "day": day.isoformat(), "on_site": on_site, **by,
             "status": status if status in ("published", "undone") else "accepted",
         }))  # fmt: skip
     for uid, seq, day, action, by_team in told(events, held):
@@ -641,7 +650,7 @@ def history(conn, camera_id: str) -> dict:
         entries.append(((day, 1, seq), {
             "what": "undone" if action == "undo" else "restored", "of": what, "line": ln,
             **said, "day": day.isoformat(), "by_team": by_team,
-            "by": None if by_team else author,
+            **(signature(None) if by_team else author),
         }))  # fmt: skip
     entries.sort(key=lambda e: e[0], reverse=True)
     out = [e for _, e in entries[:HISTORY_MAX]]
@@ -653,8 +662,8 @@ def history(conn, camera_id: str) -> dict:
         # The month is the element's last edit: an addition only while it has one version.
         out.append({"what": "osm", "month": osm[0], "edited": osm[2]})
     return {"history": out,
-            "participants": {"signed": sorted(signed), "anonymous": len(anonymous),
-                             "osm": bool(osm and osm[1])}}  # fmt: skip
+            "participants": {"signed": sorted(signed), "profiles": sorted(profiles),
+                             "anonymous": len(anonymous), "osm": bool(osm and osm[1])}}  # fmt: skip
 
 
 # --- routes --------------------------------------------------------------------------------
@@ -706,7 +715,8 @@ def install(api: ModuleType) -> None:
         with api.pool.connection() as conn:
             hidden = conn.execute("SELECT EXISTS (SELECT FROM hidden_cameras WHERE"
                                   " camera_id = %s)", (camera,)).fetchone()[0]  # fmt: skip
-            body = ({"history": [], "participants": {"signed": [], "anonymous": 0, "osm": False}}
+            body = ({"history": [], "participants": {"signed": [], "profiles": [], "anonymous": 0,
+                                     "osm": False}}
                     if hidden else history(conn, camera))  # fmt: skip
         return JSONResponse({"camera": camera, **body}, headers={"Cache-Control": "no-store"})
 
