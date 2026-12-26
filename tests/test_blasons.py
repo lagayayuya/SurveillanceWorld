@@ -4,6 +4,7 @@ in the Wikidata and Commons shapes."""
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import json
 from pathlib import Path
@@ -11,8 +12,19 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
+from test_blasons_armorial import drawing, town_page
 
-from lacarte_blasons import authors, commons, fetch, licences, pixel, places, site, wikidata
+from lacarte_blasons import (
+    armorial,
+    authors,
+    commons,
+    fetch,
+    licences,
+    pixel,
+    places,
+    site,
+    wikidata,
+)
 
 RULES = licences.load()
 
@@ -183,6 +195,12 @@ def test_insignia_alone_is_no_reason_to_refuse():
 )
 def test_a_title_naming_a_family_or_a_lord_is_refused(title, kept):
     assert licences.judge(meta("pd"), title, RULES).kept is kept
+
+
+def test_a_file_read_as_blank_once_pixelated_gives_way_to_the_initial():
+    rules = licences.load()
+    verdict = licences.judge(meta("pd"), "File:Blason-Meung.png", rules)
+    assert (verdict.kept, verdict.reason) == (False, "unreadable")
 
 
 def test_every_licence_rule_has_an_id_and_a_rationale():
@@ -505,6 +523,46 @@ def test_check_refuses_a_persons_name_and_a_missing_one(built):
 def _fault(out: Path, needle: str) -> None:
     faults = site.check(out)
     assert any(needle in f for f in faults), faults
+
+
+def armorial_cache(raw: Path, insee: str, ville: int = 7) -> None:
+    pages, img = raw / "armorial/pages", raw / "armorial/img"
+    pages.mkdir(parents=True)
+    img.mkdir(parents=True)
+    (pages / f"ville-{ville}.html").write_text(town_page(insee, "UN LIEU"))
+    (img / f"ville-{ville}.jpg").write_bytes(drawing())
+
+
+def test_armorial_fills_only_what_commons_leaves(tmp_path):
+    raw = raw_cache(tmp_path)
+    armorial_cache(raw, "01007")
+    (raw / "armorial/pages/ville-8.html").write_text(town_page("01004", "DEJA LA"))
+    (raw / "armorial/img/ville-8.jpg").write_bytes(drawing())
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    attrib = json.loads((tmp_path / "site" / "attributions.json").read_text())
+    assert attrib["c"]["01007"] == {
+        "source": "armorial",
+        "file": "UN LIEU",
+        "page": "https://armorialdefrance.fr/page_blason.php?ville=7",
+        "modification": "dessin réduit et pixellisé, usage non commercial",
+    }
+    assert "source" not in attrib["c"]["01004"]
+    assert "Armorial de France" in (tmp_path / "site" / "SOURCES.md").read_text()
+    assert site.check(tmp_path / "site") == []
+
+
+def test_one_line_withdraws_the_whole_source(tmp_path, monkeypatch):
+    raw = raw_cache(tmp_path)
+    armorial_cache(raw, "01007")
+    site.build(raw, tmp_path / "with", log=lambda *_: None)
+    rules = dataclasses.replace(armorial.load(), enabled=False)
+    monkeypatch.setattr(armorial, "load", lambda *_: rules)
+    assert any("01007" in f for f in site.check(tmp_path / "with"))
+    site.build(raw, tmp_path / "without", log=lambda *_: None)
+    index = json.loads((tmp_path / "without" / "index.json").read_text())
+    assert "01007" not in index["c"]
+    assert site.check(tmp_path / "without") == []
+    assert "Armorial" not in (tmp_path / "without" / "SOURCES.md").read_text()
 
 
 def test_check_catches_a_missing_png(built):

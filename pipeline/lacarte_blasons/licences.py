@@ -32,6 +32,7 @@ class Rules:
     families: tuple[Family, ...]
     restrictions: frozenset[str]
     title_refuse: tuple[re.Pattern, ...]
+    unreadable: frozenset[str] = frozenset()  # files whose render was read and found blank
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ def load(path: Path = blasons.RULES) -> Rules:
         fams,
         frozenset(d["restrictions"]["allowed"]),
         tuple(re.compile(p, re.I) for p in d["titles"]["refuse"]),
+        frozenset(d["unreadable"]["files"]),
     )
 
 
@@ -88,6 +90,8 @@ def judge(rec: dict | None, title: str, rules: Rules, author: dict | None = None
     for p in rules.title_refuse:
         if p.search(title):
             return Verdict(False, "title")
+    if title in rules.unreadable:
+        return Verdict(False, "unreadable")
     for fam in rules.families:
         for c in fam.codes:
             m = c.fullmatch(code)

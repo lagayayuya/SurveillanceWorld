@@ -71,10 +71,14 @@ export type PlacesFile = {
 export type BlasonIndex = { v: number; c: string[]; d: string[] };
 /** data/blasons/site/attributions.json: per place, its Commons file, page and licence. */
 export type BlasonCredit = {
+  /** Where the drawing comes from when it is not Wikimedia Commons: no licence of ours. */
+  source?: "armorial";
+  /** The Commons file's title, or the name the source's page writes. */
   file: string;
   page: string;
-  licence: string;
-  licence_url: string;
+  /** Commons files only. */
+  licence?: string;
+  licence_url?: string;
   render?: string;
   modification?: string;
   /** Only where the licence asks for the name (CC BY and BY-SA 2.0 to 3.0): a pseudonym. */

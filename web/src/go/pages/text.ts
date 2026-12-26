@@ -52,9 +52,9 @@ export function creditRows(c: BlasonCredits | null): CreditRow[] {
   const ok = (x: BlasonCredit | undefined): x is BlasonCredit =>
     !!x &&
     typeof x.file === "string" &&
-    typeof x.licence === "string" &&
     /^https:\/\//.test(x.page ?? "") &&
-    /^https:\/\//.test(x.licence_url ?? "");
+    (x.source === "armorial" ||
+      (typeof x.licence === "string" && /^https:\/\//.test(x.licence_url ?? "")));
   const rows: CreditRow[] = [];
   for (const kind of ["d", "c"] as const) {
     const set = c[kind];
@@ -80,21 +80,25 @@ export function searchCredits(rows: CreditRow[], query: string): CreditRow[] {
   if (!words.length) return rows;
   return rows.filter((r) => {
     const c = r.credit;
-    const text = folded(`${c.file} ${c.author ?? ""} ${c.licence} ${r.key.slice(1)}`);
+    const from = c.source === "armorial" ? "armorial de france" : c.licence;
+    const text = folded(`${c.file} ${c.author ?? ""} ${from} ${r.key.slice(1)}`);
     return words.every((w) => text.includes(w));
   });
 }
 
 /** A credit's row: « {file} — {author} — {licence} ↗ — page Commons ↗ — image modifiée »,
- * the author only where the licence asks for the name. */
+ * the author only where the licence asks for the name; a drawing of Armorial de France is
+ * credited to the site, with its page. */
 export function creditRich(
   c: BlasonCredit,
-  words: { commons: string; modified: string },
+  words: { commons: string; modified: string; armorial: string; armorialModified: string },
 ): RichItem[] {
   const title = c.file.replace(/^File:/, "");
+  if (c.source === "armorial")
+    return [`${title} — `, outward(c.page, words.armorial), ` — ${words.armorialModified}`];
   return [
     typeof c.author === "string" && c.author ? `${title} — ${c.author} — ` : `${title} — `,
-    outward(c.licence_url, c.licence),
+    outward(c.licence_url ?? "", c.licence ?? ""),
     " — ",
     outward(c.page, words.commons),
     ` — ${words.modified}`,

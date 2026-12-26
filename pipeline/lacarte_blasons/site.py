@@ -19,6 +19,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import urllib.parse
 from collections import Counter
@@ -28,12 +29,15 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from lacarte_blasons import authors, fetch, licences, pixel
+from lacarte_blasons import armorial, authors, fetch, licences, pixel
 
 RECORD_KEYS = ("file", "page", "licence", "licence_url", "render", "modification")
 # Every render is a modified copy (CC BY 4.0 § 3(a)(1)(B): indicate the modification).
 MODIFICATION = "image modifiée : réduite à 22 points de large et pixelisée, 7 couleurs au plus"
 KINDS = ("c", "d")
+# Armorial de France (armorial.py): no licence of ours, its own record and words.
+ARMORIAL_KEYS = ("source", "file", "page", "modification")
+ARMORIAL_MODIFICATION = "dessin réduit et pixellisé, usage non commercial"
 
 SOURCES = """# Blasons
 
@@ -48,6 +52,18 @@ Chaque image est une version modifiée de l'original : réduite à 22 points de 
 pixelisée, 7 couleurs au plus, par lacarte-blasons. L'original, son auteur et sa licence sont
 sur la page Commons du fichier, donnée pour chaque lieu dans attributions.json. Une image tirée
 d'un fichier sous CC BY-SA est diffusée sous la même licence.
+
+{counts}
+"""
+
+ARMORIAL = """
+## Armorial de France
+
+Là où Wikimedia Commons ne donne rien : les dessins d'Armorial de France
+(https://armorialdefrance.fr/), chaque lieu lié à sa page par le code Insee qu'elle porte.
+Dessins réduits et pixellisés, usage non commercial. Ils ne sont ni sous ODbL, ni sous licence
+Creative Commons, ni sous AGPL : leur auteur les réserve à un usage non commercial, et ils ne
+sont ni dans le dépôt du code, ni dans un export de données.
 
 {counts}
 """
@@ -109,14 +125,44 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
         if verdict.author:
             attrib[kind][code]["author"] = verdict.author
         counts[f"{kind} shown:{verdict.family}"] += 1
+    drawings = armorial.cached(raw / "armorial", armorial.load())
+    for (kind, code), found in sorted(drawings.items()):
+        # Only what Commons left without arms, among the places with cameras.
+        here = sel["places"].communes if kind == "c" else sel["places"].departements
+        if code not in here or code in index[kind]:
+            continue
+        if found.file is None:
+            counts[f"{kind} armorial:{found.refused or 'no_drawing'}"] += 1
+            continue
+        try:
+            render = pixel.pixelate(armorial.raster(found.file.read_bytes()))
+        except (OSError, ValueError) as e:
+            log(f"unreadable {found.page}: {e}")
+            counts[f"{kind} armorial:unreadable"] += 1
+            continue
+        renders.append((f"{kind}/{code}", render))
+        (tmp / kind / f"{code}.png").write_bytes(pixel.png(render))
+        index[kind].append(code)
+        attrib[kind][code] = {
+            "source": "armorial",
+            "file": found.name,
+            "page": found.page,
+            "modification": ARMORIAL_MODIFICATION,
+        }
+        counts[f"{kind} shown:armorial"] += 1
     for k in KINDS:
         index[k].sort()
     _write_json(tmp / "index.json", {"v": 1, **index})
     _write_json(tmp / "attributions.json", {"v": 1, **attrib})
+    theirs = {k: sum("source" in r for r in attrib[k].values()) for k in KINDS}
     lines = [
-        f"- {len(index['c'])} communes et {len(index['d'])} départements ont un blason.",
+        f"- {len(index['c']) - theirs['c']} communes et {len(index['d']) - theirs['d']}"
+        " départements ont un blason de Wikimedia Commons.",
     ]
-    (tmp / "SOURCES.md").write_text(SOURCES.format(counts="\n".join(lines)))
+    text = SOURCES.format(counts="\n".join(lines))
+    if any(theirs.values()):
+        text += ARMORIAL.format(counts=f"- {theirs['c']} communes et {theirs['d']} départements.")
+    (tmp / "SOURCES.md").write_text(text)
     if out.exists():
         shutil.rmtree(out)
     os.replace(tmp, out)
@@ -190,6 +236,9 @@ def check(site: Path) -> list[str]:
             if not isinstance(rec, dict):
                 faults.append(f"{k}/{code}: no attribution")
                 continue
+            if "source" in rec:
+                faults += [f"{k}/{code}: {f}" for f in _check_armorial(rec)]
+                continue
             if any(not isinstance(rec.get(x), str) or not rec.get(x) for x in RECORD_KEYS):
                 faults.append(f"{k}/{code}: empty attribution field")
                 continue
@@ -210,6 +259,24 @@ def check(site: Path) -> list[str]:
             if not rec["page"].startswith("https://commons.wikimedia.org/wiki/File:"):
                 faults.append(f"{k}/{code}: page {rec['page']!r} is not a Commons file page")
     return faults
+
+
+def _check_armorial(rec: dict) -> list[str]:
+    if rec["source"] != "armorial" or not armorial.load().enabled:
+        return [f"source {rec['source']!r} not allowed"]
+    if set(rec) != set(ARMORIAL_KEYS):
+        return [f"attribution keys {sorted(rec)}"]
+    if any(not isinstance(rec[x], str) or not rec[x] for x in ARMORIAL_KEYS):
+        return ["empty attribution field"]
+    out = []
+    if rec["modification"] != ARMORIAL_MODIFICATION:
+        out.append(f"modification {rec['modification']!r}")
+    if not re.fullmatch(
+        re.escape(armorial.BASE) + r"(page_blason\.php\?ville=\d+|blasons_departements\.php)",
+        rec["page"],
+    ):
+        out.append(f"page {rec['page']!r} is not a page of the site")
+    return out
 
 
 def _check_png(path: Path, label: str) -> list[str]:

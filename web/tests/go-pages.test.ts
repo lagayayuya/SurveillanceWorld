@@ -111,3 +111,37 @@ test("credits are searched by place, file, author or code, whatever the accents 
   assert.deepEqual(keys("27229"), ["c27229"]);
   assert.deepEqual(keys("nulle part"), []);
 });
+
+test("a drawing of Armorial de France is credited to the site, with its page and its words", () => {
+  const rows = creditRows({
+    v: 1,
+    c: {
+      "27229": {
+        source: "armorial",
+        file: "ZORBEVILLE",
+        page: "https://armorial.example/p",
+        modification: "dessin réduit et pixellisé, usage non commercial",
+      },
+    },
+    d: {},
+  });
+  assert.equal(rows.length, 1);
+  const words = {
+    commons: "page Commons",
+    modified: "image modifiée",
+    armorial: "Armorial de France",
+    armorialModified: "dessin réduit et pixellisé, usage non commercial",
+  };
+  assert.deepEqual(creditRich(rows[0].credit, words), [
+    "ZORBEVILLE — ",
+    {
+      a: {
+        href: "https://armorial.example/p",
+        text: "Armorial de France ↗",
+        label: "Armorial de France",
+      },
+    },
+    " — dessin réduit et pixellisé, usage non commercial",
+  ]);
+  assert.equal(searchCredits(rows, "armorial zorbeville").length, 1);
+});

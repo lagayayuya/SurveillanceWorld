@@ -75,7 +75,12 @@ class Legal extends View<Props, State> {
     const found = searchCredits(rows, q);
     const p = page(slug);
     const e = env();
-    const words = { commons: t("go.pages.commons"), modified: t("go.pages.modified") };
+    const words = {
+      commons: t("go.pages.commons"),
+      modified: t("go.pages.modified"),
+      armorial: t("go.pages.armorial"),
+      armorialModified: t("go.pages.armorial_modified"),
+    };
     return {
       t: {
         home: t("go.pages.home"),
