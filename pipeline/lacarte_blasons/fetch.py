@@ -182,6 +182,7 @@ def selection(raw: Path, rules: licences.Rules) -> dict:
     }
     meta: dict[str, dict] = read_json(raw / "commons.json", {})
     who: dict[str, dict] = read_json(raw / "authors.json", {})
+    names = authors.load()
     out: dict[str, Any] = {"places": p, "wd": wd, "items": {}}
     for kind, code in p.ordered():
         cand = wd[kind].chosen.get(code)
@@ -190,7 +191,8 @@ def selection(raw: Path, rules: licences.Rules) -> dict:
         rec = meta.get(cand.title)
         verdict = None
         if rec is not None:
-            verdict = licences.judge(rec, cand.title, rules, who.get(cand.title))
+            author = authors.again(who.get(cand.title), names)
+            verdict = licences.judge(rec, cand.title, rules, author)
         out["items"][(kind, code)] = (cand, rec, verdict)
     return out
 

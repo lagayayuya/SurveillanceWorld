@@ -473,6 +473,18 @@ def test_the_build_writes_kept_places_only(built):
     assert (built[0].parent / "planche.png").is_file()
 
 
+def test_a_name_kept_by_an_earlier_fetch_is_judged_again_by_the_build(tmp_path):
+    raw = raw_cache(tmp_path)
+    fetch.write_json(
+        raw / "authors.json",
+        {"File:Blason vieux.svg": {"author": "Zébulon Martinel"}},
+    )
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    index = json.loads((tmp_path / "site" / "index.json").read_text())
+    assert "01009" not in index["c"]
+    assert site.check(tmp_path / "site") == []
+
+
 def test_an_author_is_written_only_where_the_licence_asks_for_it(built):
     out, _ = built
     for code, rec in json.loads((out / "attributions.json").read_text())["c"].items():

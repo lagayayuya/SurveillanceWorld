@@ -168,6 +168,18 @@ def _credit(found: list[tuple[str, ...]], rules: Rules) -> Author:
     return Author(", ".join(out)) if out else Author(None, "missing")
 
 
+def again(entry: dict | None, rules: Rules) -> dict | None:
+    """authors.json's entry judged by today's rules: a name kept by an earlier fetch is
+    refused as soon as a rule says so, without asking Commons again."""
+    if not entry or "author" not in entry:
+        return entry
+    for name in entry["author"].split(", "):
+        reason = judge_name(name, rules)
+        if reason:
+            return {"refused": reason}
+    return entry
+
+
 class _Text(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
