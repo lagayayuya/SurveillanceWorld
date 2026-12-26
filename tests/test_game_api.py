@@ -79,7 +79,7 @@ def write_tables(d, conn, step="common", little=()):
 
 
 @pytest.fixture(scope="module")
-def client(live_mode, pg_loaded, pg_dsn, tmp_path_factory):
+def client(pg_loaded, pg_dsn, tmp_path_factory):
     sessions.configure(pg_dsn)
     d = tmp_path_factory.mktemp("jeu") / "jeu"
     before = list(gametables.DIRS)
@@ -943,6 +943,6 @@ def test_029_and_030_give_the_same_schema_in_either_order(pg_dsn, pg_loaded):
                     str(db.MIGRATIONS / "030_suivi.sql"), "-c",
                     "INSERT INTO schema_migrations VALUES ('030_suivi')"],
                    check=True, capture_output=True)  # fmt: skip
-    assert db.migrate(late) == ["029_game"]
+    assert db.migrate(late)[0] == "029_game"
     assert schema(late) == schema(dsns["order_029_030"])
     assert ["names_hold", "1"] in schema(late)[2]

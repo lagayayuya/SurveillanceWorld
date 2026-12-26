@@ -112,6 +112,19 @@ def offered(ln: dict) -> dict:
     return {**ln, "status": OFFERED, "under": ln["status"]}
 
 
+def asked(kind: str, name: str) -> bool:
+    """Whether a camera of this kind is asked this line; one it is never asked is offered,
+    counted (rules/game.yaml `offered`: the PTZ's height too, as
+    lacarte_jeu.points.line_states has it). A shape not known yet offers no direction nor
+    tilt: they wait for it (`undecided_kinds`)."""
+    if name == "height":
+        return kind not in participation.questions()["height"]["modify_excludes"]
+    if name in ("direction", "tilt"):
+        kinds = direction.kinds() if name == "direction" else participation.tilt_kinds()
+        return kind in rules.game()["offered"]["undecided_kinds"] or kind in kinds
+    return True
+
+
 def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added: bool,
          osm_month: str | None = None) -> dict:  # fmt: skip
     """The effective state: `lines` (the base) with `changes` applied in publication order —
@@ -157,17 +170,9 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
         name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
         name["value"] = default_name(camera_id, name_kind, draw)
     final = lines["shape"]["value"]
-    # A line the kind is never asked: offered, counted (rules/game.yaml `offered`: the PTZ's
-    # height too, as lacarte_jeu.points.line_states has it). A shape not known yet offers
-    # nothing: its lines wait for it (`undecided_kinds`). `under`: what the line is without it,
-    # and is again with a shape that asks it.
-    decided = final not in rules.game()["offered"]["undecided_kinds"]
-    if final in q["height"]["modify_excludes"]:
-        lines["height"] = offered(lines["height"])
-    if decided and final not in direction.kinds():
-        lines["direction"] = offered(lines["direction"])
-    if decided and final not in participation.tilt_kinds():
-        lines["tilt"] = offered(lines["tilt"])
+    # `under`: what a line the kind is never asked is without it, and is again with a shape
+    # that asks it.
+    lines = {k: ln if asked(final, k) else offered(ln) for k, ln in lines.items()}
     changed = [k for k in GEOMETRY_LINES if lines[k]["by"] is not None]
     return {
         "camera": camera_id,
@@ -271,18 +276,23 @@ def effective_many(conn, camera_ids: list[str]) -> dict[str, dict]:
         return {}
     hidden = {r[0] for r in conn.execute(
         "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (ids,))}  # fmt: skip
-    bases = {r[0]: r for r in conn.execute(BASE_SQL, (ids,))}
     changes: dict[str, list[tuple]] = defaultdict(list)
     for cam, *r in conn.execute(CHANGES_SQL, (ids,)):
         changes[cam].append(tuple(r))
+    return made_of(conn, {c: changes.get(c, []) for c in ids if c not in hidden})
+
+
+def made_of(conn, changes: dict[str, list[tuple]]) -> dict[str, dict]:
+    """camera id -> its state with these changes (CHANGES_SQL's columns, in the order they
+    apply), a name the team refused left out; none for a camera neither in the build nor
+    added by one of them."""
+    ids = sorted(changes)
+    bases = {r[0]: r for r in conn.execute(BASE_SQL, (ids,))}
     texts = written.of_many(conn, [c for c, rs in changes.items() if any(map(name_in, rs))])
-    changes = {c: unrefused(rs, texts[c]) if c in texts else rs for c, rs in changes.items()}
     template = None
     out = {}
     for cam in ids:
-        if cam in hidden:
-            continue
-        rows = changes.get(cam, [])
+        rows = unrefused(changes[cam], texts[cam]) if cam in texts else changes[cam]
         if cam in bases:
             row = bases[cam]
             out[cam] = fold(cam, build_lines(row), rows, osm=row[1] is not None,
@@ -457,6 +467,8 @@ WHERE c.camera_id = %s
   -- A name held for the team (migration 029), never in force: in no history (once kept,
   -- restored, an ordinary name).
   AND NOT (c.kind = 'name' AND c.payload ? 'team')  -- nobody's name: its add's entry says it
+  -- What a merge brought here and took back with it (migration 031): said on its own camera.
+  AND (c.merged_from IS NULL OR c.undone_why IS DISTINCT FROM 'merge')
   AND NOT (c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held'
            AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid
                            AND e.action = 'restore'))
