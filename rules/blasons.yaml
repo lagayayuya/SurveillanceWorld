@@ -201,6 +201,7 @@ armorial:
       - "\\b(armes|armoiries|blason|celui|celle|ceux|celles)\\s+du\\s+(maréchal|cardinal|chancelier|amiral|connétable|chevalier)\\b"
       - "\\b(armes|armoiries|blason)\\s+(de\\s+|d['’])(?-i:(?!Saint|Sainte)[A-ZÀ-Þ][\\w'’-]+)\\s+(de\\s+|d['’]|du\\s+)(?-i:[A-ZÀ-Þ])"
       - "\\b(celui|celle|ceux|celles)\\s+de\\s+(la\\s+)?(famille|maison|seigneurie)\\b"
+      - "\\b(armes|armoiries|blasons?)\\b[^.!?;]*?\\bmaison\\s+(de\\s+|d['’]\\s*)(?-i:[A-ZÀ-Þ])"
   # Communes whose notes were read and tell of a family's or a lord's arms in words the
   # patterns above do not hold, by their Insee code.
   by_hand: ["42044", "44182", "71351", "90008", "94016"]

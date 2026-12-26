@@ -174,6 +174,8 @@ def test_a_server_fault_stops_the_run_only(tmp_path):
         ("C'était le blason de Pierre de Zorbec.", "family"),
         ("Armoiries de Jean d'Avorbec.", "family"),
         ("Le blason reprend ceux de quatre familles.", "family"),
+        ("Armes de la maison de Zorbec.", "family"),
+        ("A senestre, sont les armes de la Maison de ZORBEC.", "family"),
         ("Armes du comté de Zorbec.", None),
         ("Le poursuivant d'armes de la ville, d'une famille de peintres, l'a relevé.", None),
         ("D'azur à l'écu d'or sommé d'une couronne de comte.", None),
