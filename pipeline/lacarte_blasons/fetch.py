@@ -185,16 +185,22 @@ def selection(raw: Path, rules: licences.Rules) -> dict:
     who: dict[str, dict] = read_json(raw / "authors.json", {})
     names = authors.load()
     out: dict[str, Any] = {"places": p, "wd": wd, "items": {}}
+
+    def judged(cand: wikidata.Candidate) -> tuple:
+        rec = meta.get(cand.title)
+        if rec is None:
+            return cand, None, None
+        author = authors.again(who.get(cand.title), names)
+        return cand, rec, licences.judge(rec, cand.title, rules, author)
+
     for kind, code in p.ordered():
         cand = wd[kind].chosen.get(code)
-        if cand is None:
-            continue
-        rec = meta.get(cand.title)
-        verdict = None
-        if rec is not None:
-            author = authors.again(who.get(cand.title), names)
-            verdict = licences.judge(rec, cand.title, rules, author)
-        out["items"][(kind, code)] = (cand, rec, verdict)
+        item = judged(cand) if cand else None
+        other = rules.instead.get(kind, {}).get(code)
+        if other and not (item and item[2] and item[2].kept):
+            item = judged(wikidata.Candidate("", code, other, False, True))
+        if item:
+            out["items"][(kind, code)] = item
     return out
 
 
@@ -216,6 +222,7 @@ def run(
         for name, codes in (("communes", p.communes), ("departements", p.departements)):
             ch = wikidata.choose(wikidata.parse(wd[name]), set(codes))
             titles |= {c.title for c in ch.chosen.values()}
+            titles |= {t for c, t in rules.instead.get(name[0], {}).items() if c in codes}
         meta = f.commons(sorted(titles))
         f.authors([t for t in titles if licences.needs_author(meta.get(t), t, rules)])
         if images:

@@ -178,6 +178,35 @@ authors:
     - d761cd1d93a28a3ea0387bf7a574170122dc9016f6af682e41c1aa4f9ed89d1c
     - e96c40531af5d684633be4d3e489d02cbeeb6aabb96c0ecf149e56d0e5a75065
 
+# Another drawing of the same arms on Commons, for a place whose own file (Wikidata's) is
+# refused: found by its name, compared by eye with the refused one, then judged like any other.
+instead:
+  id: rule:blasons@6:instead
+  rationale: >-
+    Commons often holds the same arms drawn by several people: one of them can be credited.
+  departements:
+    "01": "File:Blason Département Ain (FR01).svg"
+    "06": "File:Blason département Alpes-Maritimes.svg"
+    "15": "File:Armoiries du Cantal.svg"
+    "35": "File:Blason Département Ille-et-Vilaine.svg"
+    "37": "File:Blason département fr Indre-et-Loire.svg"
+    "38": "File:Blason Département Isère.svg"
+    "42": "File:Blason Loire.svg"
+    "56": "File:Blason Département Morbihan.svg"
+    "63": "File:Blason Puy de dome.svg"
+    "70": "File:Blason Haute-Saône.svg"
+    "76": "File:Arms of the French Department of Seine-Maritime.svg"
+    "79": "File:Blason Deux-Sèvres.svg"
+    "87": "File:Blason Département Haute-Vienne.svg"
+  communes:
+    "05046": "File:Arms of Embrun.svg"
+    "34032": "File:Arms of Béziers.svg"
+    "35238": "File:Arms of Rennes.svg"
+    "49007": "File:Arms of Angers.svg"
+    "63113": "File:Arms of Clermont-Ferrand.svg"
+    "64445": "File:Arms of Pau.svg"
+    "73065": "File:Arms of Chambéry.svg"
+
 # Files whose charges are thin and heavily outlined: the usual render leaves dark strokes or
 # nothing. Each is rendered from a finer first quantisation, the dark outline giving way to
 # the fill it surrounds; read by eye, file by file, as that render is worse for others.

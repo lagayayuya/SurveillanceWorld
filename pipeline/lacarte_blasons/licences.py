@@ -9,7 +9,7 @@ The shown licence name and link come from the rule, never from the file's free t
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -38,6 +38,8 @@ class Rules:
     redrawn: frozenset[str] = (
         frozenset()
     )  # files whose thin outlined charges need pixel's other way
+    # Another drawing of a place's arms, read by eye: {"c": {code: title}, "d": {…}}
+    instead: dict[str, dict[str, str]] = field(default_factory=dict)
     people: authors.Rules | None = None  # first names and particles, for a title's person
 
 
@@ -71,6 +73,7 @@ def load(path: Path = blasons.RULES) -> Rules:
         tuple(re.compile(p, re.I) for p in d["titles"]["refuse"]),
         frozenset(d["unreadable"]["files"]),
         frozenset(d["redrawn"]["files"]),
+        {"c": dict(d["instead"]["communes"]), "d": dict(d["instead"]["departements"])},
         authors.load(path),
     )
 

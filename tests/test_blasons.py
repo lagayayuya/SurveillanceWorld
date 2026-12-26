@@ -575,6 +575,21 @@ def test_a_name_kept_by_an_earlier_fetch_is_judged_again_by_the_build(tmp_path):
     assert site.check(tmp_path / "site") == []
 
 
+def test_another_drawing_listed_by_the_rules_takes_the_place_of_a_refused_file(tmp_path):
+    raw = raw_cache(tmp_path)
+    rules = dataclasses.replace(
+        licences.load(),
+        instead={"c": {"01010": "File:Blason vieux.svg", "99999": "File:Blason Ain.svg"}, "d": {}},
+    )
+    items = fetch.selection(raw, rules)["items"]
+    cand, _, verdict = items[("c", "01010")]
+    assert (cand.title, verdict.kept) == ("File:Blason vieux.svg", True)
+    assert ("c", "99999") not in items
+    # Judged like any other: a refused one is refused again.
+    rules = dataclasses.replace(rules, instead={"c": {"01010": "File:Blason nc.svg"}, "d": {}})
+    assert not fetch.selection(raw, rules)["items"][("c", "01010")][2].kept
+
+
 def test_each_record_says_which_place_it_is(built):
     out, _ = built
     attrib = json.loads((out / "attributions.json").read_text())
