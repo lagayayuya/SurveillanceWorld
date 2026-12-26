@@ -891,7 +891,7 @@
   "modify.value.not_visible": "je ne vois pas",
   "modify.value.here": "Sur la carte",
   "modify.done_offline": "{n, plural, one {Merci, # modification enregistrée sur ce téléphone ; envoi dès que le réseau revient.} other {Merci, # modifications enregistrées sur ce téléphone ; envoi dès que le réseau revient.}}",
-  "modify.operator.under_review": "nom proposé, vu bientôt par l’équipe",
+  "modify.operator.under_review": "nom proposé, pas affiché",
   "prop.add_answer.none": "pas de réponse",
   "loading.word": "Chargement",
   "loading.line.map": "de la carte",

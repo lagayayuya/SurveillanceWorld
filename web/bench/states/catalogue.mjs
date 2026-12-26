@@ -186,6 +186,10 @@ async function suivi(k, query, hook) {
   await k.page.waitForTimeout(400);
 }
 
+/** The sheet's map drawn (go/suivi/carte.ts). */
+const drawn = (k) =>
+  k.page.waitForSelector('[data-go="suivi.map-box"][data-drawn]', { timeout: 20000 });
+
 /** The API's answer without a session (lot « comptes »). */
 const SESSION_401 = (r) =>
   r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"session"}' });
@@ -1083,9 +1087,9 @@ export const STATES = [
     },
   },
 
-  // /revue, the suivi (boards V-Suivi-*: « à regarder », journal, comptes, réglages). rev is
+  // /revue, the suivi (boards V-Suivi-*: « à trancher », changements, comptes, réglages). rev is
   // an administrator, rvw a reviewer (harness.mjs); both enter by POST /api/review/session
-  // (session.mjs). The seed `full` leaves the old review's waiting sends: « ancienne file ».
+  // (session.mjs). On a wide screen a tab opens its first line beside the list.
   {
     // Signed out, or a session the privileged entry did not open: the sign-in.
     id: "suivi-signin",
@@ -1114,7 +1118,7 @@ export const STATES = [
       await k.page.fill(`${form} input[autocomplete="username"]`, "ana");
       await k.page.fill(`${form} input[autocomplete="current-password"]`, "mauvais");
       await k.tap(`${form} button[type=submit]`);
-      await k.page.waitForSelector(`${form} .sv-error:not([hidden])`);
+      await k.page.waitForSelector(`${form} .er9:not(:empty)`);
       await k.page.waitForTimeout(400);
     },
   },
@@ -1160,87 +1164,106 @@ export const STATES = [
       await suivi(k, "", "suivi.down");
     },
   },
-  { id: "suivi-watch", seed: "full", who: "rev", run: (k) => suivi(k, "", "suivi.watch.item") },
-  { id: "suivi-watch-empty", who: "rev", run: (k) => suivi(k, "", "suivi.watch.empty") },
+  { id: "suivi-watch", seed: "full", who: "rev", run: (k) => suivi(k, "", "suivi.list") },
+  { id: "suivi-watch-empty", who: "rev", run: (k) => suivi(k, "", "suivi.state") },
   {
-    // A row opened: its detail (the send's pieces, its small map) under it.
-    id: "suivi-watch-detail",
+    // A line chosen: its sheet, the map in it. On a phone it takes the list's place.
+    id: "suivi-sheet",
     seed: "full",
     who: "rev",
     async run(k) {
-      await suivi(k, "", "suivi.watch.item");
-      await k.tap('[data-go="suivi.watch.open"]');
-      await k.page.waitForSelector('[data-go="suivi.watch.detail"]');
-      // On a phone the detail comes after the list: scrolled to it.
-      if (k.phone) await k.show('[data-go="suivi.watch.detail"]');
-      await k.page.waitForTimeout(600);
+      await suivi(k, "", "suivi.list");
+      await k.tap('.rw[data-type="removal"]');
+      await drawn(k);
     },
   },
   {
-    // The reviewer: « à regarder » and the journal only, no « comptes » nor « réglages ».
+    // The address of a line someone else decided: said in the sheet's place.
+    id: "suivi-gone",
+    seed: "full",
+    who: "rev",
+    async run(k) {
+      await suivi(k, "ligne=removal:n1", "suivi.root");
+      await k.page.waitForSelector('[data-go="suivi.sheet"] [data-go="suivi.state"]');
+      await k.page.waitForTimeout(400);
+    },
+  },
+  {
+    // The reviewer: « à trancher » and « changements » only.
     id: "suivi-reviewer",
     seed: "full",
     who: "rvw",
-    run: (k) => suivi(k, "", "suivi.watch.item"),
+    run: (k) => suivi(k, "", "suivi.list"),
   },
   {
-    // The tab's list not come: said under the tabs, with « réessayer ».
+    // The tab's list not come: said in its place, with « réessayer ».
     id: "suivi-error",
     who: "rev",
     async run(k) {
       await k.page.route("**/api/review/suivi/watch*", (r) => r.fulfill({ status: 500, body: "" }));
-      await suivi(k, "", "suivi.failed");
+      await suivi(k, "", "suivi.retry");
     },
   },
   {
-    // A gesture that takes something away says it first: « supprimer » on a removal asked.
+    // A gesture that takes something away says it first: « retirer » on a removal asked.
     id: "suivi-confirm",
     seed: "full",
     who: "rev",
     async run(k) {
-      await suivi(k, "", "suivi.watch.item");
-      await k.tap('[data-go="suivi.watch.act"][data-act="remove"]');
+      await suivi(k, "", "suivi.list");
+      await k.tap('.rw[data-type="removal"]');
+      await drawn(k);
+      await k.tap('[data-arm="remove"]');
       await k.page.waitForSelector('[data-go="suivi.confirm"]');
       await k.page.waitForTimeout(400);
     },
   },
   {
-    // A phone's « ⋯ »: the way to the rest of the site.
-    id: "suivi-menu",
+    id: "suivi-changes",
     seed: "full",
     who: "rev",
-    devices: ["phone"],
-    async run(k) {
-      await suivi(k, "", "suivi.watch.item");
-      await k.tap('[data-go="suivi.menu"]');
-      await k.page.waitForSelector('[data-go="suivi.menu.link"]');
-      await k.page.waitForTimeout(400);
-    },
+    run: (k) => suivi(k, "vue=changements", "suivi.list"),
   },
   {
-    id: "suivi-journal",
-    seed: "full",
-    who: "rev",
-    run: (k) => suivi(k, "vue=journal", "suivi.journal.row"),
-  },
-  {
-    // Nothing in the days asked (the bench's own accounts leave lines of their making: the
-    // API's answer emptied by the page).
-    id: "suivi-journal-empty",
+    // Nothing yet (the bench's own accounts leave lines of their making: the API's answer
+    // emptied by the page).
+    id: "suivi-changes-empty",
     who: "rev",
     async run(k) {
-      await k.page.route("**/api/review/suivi/journal*", (r) =>
-        r.fulfill({ json: { entries: [], next: null, left: 0 } }),
+      await k.page.route("**/api/review/suivi/changes*", (r) =>
+        r.fulfill({ json: { entries: [], total: 0, gestures: 0, next: null, mark: "0" } }),
       );
-      await suivi(k, "vue=journal", "suivi.journal.empty");
+      await suivi(k, "vue=changements", "suivi.state");
     },
   },
   {
-    // « comptes »: the list, the first account's sheet beside it (below on a phone).
+    // A change's sheet: before and after, on the map and line by line.
+    id: "suivi-change",
+    seed: "full",
+    who: "rev",
+    async run(k) {
+      await suivi(k, "vue=changements", "suivi.list");
+      await k.tap('.rw[data-type="change"]');
+      await drawn(k);
+    },
+  },
+  {
     id: "suivi-accounts",
     seed: "full",
     who: "rev",
-    run: (k) => suivi(k, "vue=comptes", "suivi.account"),
+    run: (k) => suivi(k, "vue=comptes", "suivi.list"),
+  },
+  {
+    // An account's sheet: its figures, its changes, its gestures.
+    id: "suivi-account",
+    seed: "full",
+    who: "rev",
+    async run(k) {
+      await suivi(k, "vue=comptes", "suivi.list");
+      await k.tap(k.page.locator(".rw").filter({ hasText: "bob" }).first());
+      await k.page.waitForSelector('[data-arm="access"]');
+      await k.page.waitForTimeout(600);
+    },
   },
   {
     id: "suivi-accounts-empty",
@@ -1248,11 +1271,11 @@ export const STATES = [
     async run(k) {
       await suivi(k, "vue=comptes", "suivi.accounts.search");
       await k.page.fill('[data-go="suivi.accounts.search"]', "zzzz");
-      await k.page.waitForSelector('[data-go="suivi.accounts.empty"]');
+      await k.page.waitForSelector('[data-go="suivi.list"] [data-go="suivi.state"]');
       await k.page.waitForTimeout(400);
     },
   },
-  { id: "suivi-settings", who: "rev", run: (k) => suivi(k, "vue=reglages", "suivi.setting") },
+  { id: "suivi-settings", who: "rev", run: (k) => suivi(k, "vue=reglages", "suivi.settings") },
   {
     // A gesture after the password's 10 minutes: « Confirmez avec votre mot de passe » (the
     // change answered 403 reauth by the page: nothing written).
@@ -1264,8 +1287,8 @@ export const STATES = [
           ? r.fulfill({ status: 403, contentType: "application/json", body: '{"error":"reauth"}' })
           : r.fallback(),
       );
-      await suivi(k, "vue=reglages", "suivi.setting");
-      await k.tap('[data-go="suivi.setting"][data-key="signups_open"] [aria-pressed="false"]');
+      await suivi(k, "vue=reglages", "suivi.settings");
+      await k.tap('[data-arm="no:signups_open"]');
       await k.tap('[data-go="suivi.confirm.yes"]');
       await k.page.waitForSelector('[data-go="suivi.reauth"][open]');
       await k.page.waitForTimeout(400);

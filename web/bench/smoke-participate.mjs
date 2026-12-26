@@ -12,7 +12,7 @@
 //     camera (the tier's rights); the tube's height then tilt;
 //   - what another account sees (the living layer), the sheet's pending box and « annuler »,
 //     « Vos contributions », the points pending then counted;
-//   - /revue, the suivi (the team's page): access, the tabs, « comptes », the journal,
+//   - /revue, the suivi (the team's page): access, the tabs, « comptes », « changements »,
 //     « réglages », the Content-Security-Policy;
 //   - « Me localiser » (followed position, « on site » from it).
 // Real taps on every button (page.touchscreen.tap). Sliding the map under the pin:
@@ -1740,11 +1740,13 @@ try {
   /** An element of the suivi by its hook (bench/smoke-suivi.mjs checks each tab). */
   const go = (name, extra = "") => `[data-go="${name}"]${extra}`;
   await desk.goto(`${APP}revue`);
-  await desk.waitForSelector(go("suivi.tab"), { timeout: 60000 });
-  const tabsShown = await desk.$$eval(go("suivi.tab"), (bs) => bs.map((b) => b.dataset.tab));
+  await desk.waitForSelector(go("suivi.tab.watch"), { timeout: 60000 });
+  const tabsShown = await desk.$$eval('[data-go^="suivi.tab."]', (bs) =>
+    bs.map((b) => b.dataset.go.slice(10)),
+  );
   check(
     `review: /revue is the suivi, an administrator's four tabs${INDEX ? " and the register's" : ""}`,
-    tabsShown.join() === `watch,journal,accounts,settings${INDEX ? ",registre" : ""}`,
+    tabsShown.join() === `watch,changes,accounts,settings${INDEX ? ",registre" : ""}`,
     tabsShown.join(),
   );
   await reauthed();
@@ -1787,7 +1789,7 @@ try {
   // 5b. The privileged entry through the suivi's own form, the address kept; « comptes »:
   // gil (a bench account this smoke never signs in) found by a search, its role changed after
   // « Confirmez avec votre mot de passe », blocked and unblocked, deleted in two taps; one's
-  // own sheet offers none of those; the journal names the gestures; « réglages » closes and
+  // own sheet offers none of those; « changements » names the gestures; « réglages » closes and
   // opens sign-ups at once.
   const entry = await recorded(
     await newContext({
@@ -1805,7 +1807,7 @@ try {
   await gate.fill(`${form} input[autocomplete="username"]`, "rev");
   await gate.fill(`${form} input[autocomplete="current-password"]`, BENCH_PASSWORD);
   await gate.click(`${form} button[type=submit]`);
-  await gate.waitForSelector(go("suivi.accounts"), { timeout: 60000 });
+  await gate.waitForSelector(go("suivi.accounts.search"), { timeout: 60000 });
   check(
     "review: the privileged entry by the suivi's form, the address kept (« comptes » opened)",
     gate.url().includes("vue=comptes"),
@@ -1821,33 +1823,37 @@ try {
   const openSheet = async (name) => {
     const id = await accountId(name);
     await gate.fill(go("suivi.accounts.search"), name);
-    const row = go("suivi.accounts.row", `[data-account="${id}"]`);
-    await gate.waitForSelector(row, { timeout: 20000 });
-    await gate.click(`${row} ${go("suivi.accounts.open")}`);
-    await gate.waitForSelector(go("suivi.account", `[data-account="${id}"]`), { timeout: 20000 });
+    await gate.click(`.rw[data-row="${id}"]`, { timeout: 20000 });
+    await gate.waitForFunction(
+      ([h2, n]) => document.querySelector(h2)?.textContent.trim() === n,
+      [go("suivi.sheet.h2"), name],
+      { timeout: 20000 },
+    );
     return id;
   };
-  const act = (id) => go("suivi.account.act", `[data-act="${id}"]`);
+  const act = (id) => `[data-arm="${id}"]`;
+  /** A gesture inside a panel of the sheet (« changer son rôle », « limiter, ou bloquer »). */
+  const inside = async (panel, id) => {
+    if (!(await gate.$(act(id)))) await gate.click(act(panel));
+    await gate.click(act(id));
+  };
   const own = await openSheet("rev");
-  const ownActs = await gate.$$eval(go("suivi.account.act"), (b) => b.map((x) => x.dataset.act));
+  const ownActs = await gate.$$eval("[data-arm]", (b) => b.map((x) => x.dataset.arm));
   check(
     "review: one's own sheet offers neither the role, the limit nor « supprimer le compte »",
-    Boolean(own) && !ownActs.some((a) => ["role", "limit", "delete"].includes(a)),
+    Boolean(own) && !ownActs.some((a) => ["role", "access", "delete"].includes(a)),
     ownActs.join(),
   );
   const gil = await openSheet("gil");
-  await gate.click(act("role"));
-  await gate.click(go("suivi.account.role", '[data-role="reviewer"]'));
+  await inside("role", "role:reviewer");
   await gate.click(go("suivi.confirm.yes"));
   await gate.waitForSelector(`${go("suivi.reauth")}[open]`, { timeout: 20000 });
   const dialogFocus = await gate.evaluate(() => document.activeElement?.id);
   await gate.fill(`${go("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
   await gate.keyboard.press("Enter");
   await waitFor("gil a reviewer", async () => (await accountOf(gil))?.role === "reviewer");
-  await gate.click(go("suivi.account.role", '[data-role="contributor"]')).catch(async () => {
-    await gate.click(act("role"));
-    await gate.click(go("suivi.account.role", '[data-role="contributor"]'));
-  });
+  await gate.waitForSelector(go("suivi.confirm"), { state: "detached" });
+  await inside("role", "role:contributor");
   await gate.click(go("suivi.confirm.yes"));
   await waitFor(
     "gil a contributor again",
@@ -1858,41 +1864,38 @@ try {
     dialogFocus === "review-reauth-password",
     String(dialogFocus),
   );
-  if (!(await gate.$(go("suivi.account.block")))) await gate.click(act("limit"));
-  await gate.click(go("suivi.account.block"));
+  await gate.waitForSelector(go("suivi.confirm"), { state: "detached" });
+  await inside("access", "block");
   await gate.click(go("suivi.confirm.yes"));
   await waitFor("gil blocked", async () => (await accountOf(gil))?.disabled === true);
-  await gate.click(go("suivi.account.block"));
+  await gate.waitForSelector(go("suivi.confirm"), { state: "detached" });
+  await inside("access", "block");
   await waitFor("gil unblocked", async () => (await accountOf(gil))?.disabled === false);
   check("review: « bloquer » then « débloquer »", true);
   await gate.click(act("delete"));
   await gate.click(go("suivi.confirm.yes"));
   await waitFor("gil deleted", async () => !(await accountId("gil")));
   check("review: « supprimer le compte » in two taps, the account gone", true);
-  // The journal: the team's gestures above, the account named, never a uuid.
-  await gate.click(go("suivi.tab", '[data-tab="journal"]'));
-  await gate.click(go("suivi.journal.filter", '[data-filter="team"]'));
-  await gate.waitForSelector(go("suivi.journal.row", '[data-type="team"][data-action="role"]'), {
-    timeout: 20000,
-  });
-  const journal = await gate.locator(go("suivi.journal")).innerText();
+  // « changements », the team's: the gestures above, the account named, never a uuid.
+  await gate.click(go("suivi.tab.changes"));
+  await gate.selectOption(go("suivi.filter.quoi"), "team");
+  await gate.waitForSelector('.rw[data-type="team"]', { timeout: 20000 });
+  const journal = await gate.locator(go("suivi.list")).innerText();
   check(
-    "review: the journal's « l'équipe » names the gestures and the account, no uuid",
+    "review: « changements », the team's lines name the gestures and the account, no uuid",
     /gil/.test(journal) && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(journal),
     journal.replace(/\n/g, " | ").slice(0, 200),
   );
   // « réglages »: sign-ups closed and open again, at once (the password given above).
-  await gate.click(go("suivi.tab", '[data-tab="settings"]'));
-  const signups = go("suivi.setting", '[data-key="signups_open"]');
-  await gate.waitForSelector(signups);
-  await gate.click(`${signups} ${go("suivi.setting.no")}`);
+  await gate.click(go("suivi.tab.settings"));
+  await gate.click(act("no:signups_open"));
   await gate.click(go("suivi.confirm.yes"));
-  await gate.waitForSelector(`${signups} ${go("suivi.setting.no")}[aria-pressed="true"]`);
+  await gate.waitForSelector(`${act("no:signups_open")}[aria-pressed="true"]`);
   const closedConfig = await (
     await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })
   ).json();
-  await gate.click(`${signups} ${go("suivi.setting.yes")}`);
-  await gate.waitForSelector(`${signups} ${go("suivi.setting.yes")}[aria-pressed="true"]`);
+  await gate.click(act("yes:signups_open"));
+  await gate.waitForSelector(`${act("yes:signups_open")}[aria-pressed="true"]`);
   const openConfig = await (
     await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })
   ).json();
@@ -1906,20 +1909,18 @@ try {
   const deskCsp = await desk.evaluate(() => window.__csp ?? []);
   await entry.close();
 
-  // A row's small map drawn (MapLibre's worker and tiles under the policy) before reading.
+  // A sheet's map drawn (MapLibre's worker and tiles under the policy) before reading.
   await desk.goto(`${APP}revue`);
-  await desk.waitForSelector(go("suivi.watch.item"), { timeout: 60000 });
-  await desk.click(`${go("suivi.watch.item")} ${go("suivi.watch.open")}`);
-  await desk.click(go("suivi.watch.map-link"));
+  await desk.click(".rw", { timeout: 60000 });
   const mapDrawn = await desk
-    .waitForFunction(() => Boolean(window.__suiviMap?.loaded?.()), null, { timeout: 20000 })
+    .waitForSelector(go("suivi.map-box", "[data-drawn]"), { timeout: 20000 })
     .then(
       () => true,
       () => false,
     );
   const violations = [...deskCsp, ...(await desk.evaluate(() => window.__csp ?? [])), ...gateCsp];
   check(
-    "review: no Content-Security-Policy violation (the sign-in, the tabs, the dialog, a small map)" +
+    "review: no Content-Security-Policy violation (the sign-in, the tabs, the dialog, a map)" +
       (proxyMode === "caddy" ? " behind the real site file" : " (node proxy: no policy sent)"),
     mapDrawn &&
       violations.length === 0 &&

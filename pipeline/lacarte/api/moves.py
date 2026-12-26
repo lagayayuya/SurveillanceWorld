@@ -6,7 +6,7 @@ A gesture is a list of steps (plan() gives those that reverse a journal line):
 - `undo`: a published row undone;
 - `take_back`: the same, and waiting to be decided on again (a request granted, a name kept);
 - `restore`: an undone row published again. Not one that waits: it is the team's to decide.
-  A written name goes to « à regarder » instead (« laisser » alone publishes it), unless its
+  A written name goes to « à trancher » instead (« laisser » alone publishes it), unless its
   text is in force already through another line; so does the name an add comes back with;
 - `wait`: a refused or undone row to decide on again. Not a name whose text is in force since:
   there is nothing left to put back, and waiting would take it off the map;
@@ -171,7 +171,7 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
         elif r.bears and not in_force(r):
             m.lost.add(r.name)
         # A line of the same text still in force once the team withdrew it with the add: one
-        # of them waits, or nothing in « à regarder » would say why the camera lost its name.
+        # of them waits, or nothing in « à trancher » would say why the camera lost its name.
         same = [ln for ln in texts.of(r.text) if ln.stands and ln.kind == "name"]
         if (same and texts.refused(r.text) and r.name not in m.names
                 and not texts.waiting(r.text)):  # fmt: skip
@@ -183,10 +183,10 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
 
 def effect(steps: list[tuple[str, list[str]]], facts: Facts) -> dict:
     """What a gesture would do as things are now, counted for the question the page asks:
-    `off` (undone) and `on` (published again), `wait` (goes to « à regarder ») — each by what
+    `off` (undone) and `on` (published again), `wait` (goes to « à trancher ») — each by what
     it is: cameras of an `add` or a `removal` that really leave the map or come back, a
     `name` (a text on a camera, however many lines say it: `times`), a `change`, a `seen` —,
-    `drop` (leaves « à regarder », undone as it was), `lost`, the names of deleted accounts
+    `drop` (leaves « à trancher », undone as it was), `lost`, the names of deleted accounts
     that do not come back with their add (lifecycle.hold_names), `kept`, the cameras other
     requests keep removed and how many, `same`, the rows that change nothing on the
     map (a camera removed already, a name in force already or refused already), `moved`, the
@@ -280,7 +280,7 @@ class Done:
 
     @property
     def to_decide(self) -> int:
-        """How many new items « à regarder » holds."""
+        """How many new items « à trancher » holds."""
         return sum(self.effect["wait"].values())
 
 

@@ -75,10 +75,10 @@ export default async function (j) {
   j.step("the team's suivi");
   const team = await j.person({ role: "team" });
   await team.signInTeam(accounts.reviewer);
-  const request = `${go("suivi.watch.item")}[data-type='removal'][data-camera='${no.id}']`;
+  const request = `[data-row='removal:${no.id}']`;
   j.ok(await team.shows(request, 30_000), "the suivi lists the request to remove the second");
   j.ok(
-    (await team.page.locator(`${go("suivi.watch.item")}[data-camera='${yes.id}']`).count()) === 0,
+    (await team.page.locator(`[data-row='removal:${yes.id}']`).count()) === 0,
     "and nothing about the first",
   );
   await team.healthy("on the suivi");

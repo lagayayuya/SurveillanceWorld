@@ -3,7 +3,7 @@ site where nothing is reviewed before it shows. Four tabs under one header, at /
 address and behind its protection (every route under /api/review/suivi/, a privileged
 session: lacarte.api.app.staff).
 
-Who sees what (roles, migration 020): a reviewer the header, « à regarder » and the
+Who sees what (roles, migration 020): a reviewer the header, « à trancher » and the
 journal, with every gesture they offer (undo, restore, remove a camera or keep it, settle,
 merge, a name, a day's sweep, a daily limit, « c'est normal »); an
 administrator besides « comptes » and « réglages » (accounts, roles, blocking, an account's
@@ -14,7 +14,7 @@ Definitions (days only, never a time of day; a test account's rows out of the fi
 - a change: a contribution that is no opinion (agree, disagree), no « je ne sais pas »
   (unknown, not_visible, unsure), neither withdrawn nor refused; its day the server's
   (received_on), the phone's for the rows before 028 (CHANGE, SEEN);
-- the header: to look at = the items of « à regarder » (requests: deletions, held names,
+- the header: to look at = the items of « à trancher » (requests: deletions, held names,
   alerts: bursts, disagreements, duplicates, published names); changes since
   yesterday (yesterday and today) and the share undone; the share made on site over the
   last WINDOW_DAYS days (today included); the active accounts (a change in those days, not
@@ -39,7 +39,7 @@ What it does and what the page says it will do are one computation (lacarte.api.
 gestures on several changes (a journal group, a sweep, a disagreement) touch only those the
 page showed (`seen`, as_seen()) and answer how many came since (`arrived`).
 A written name the team refused is refused on that camera whatever row bears it
-(lacarte.api.written): it waits in « à regarder », where « laisser » alone publishes it.
+(lacarte.api.written): it waits in « à trancher », where « laisser » alone publishes it.
 """
 
 import base64
@@ -161,7 +161,7 @@ ACCOUNT_COLS = "a.id::text, a.pseudonym, a.created_on, a.created_month, a.test"
 
 
 def figures(conn, today: date) -> dict:
-    """The header's figures but « à regarder » (watch() counts it)."""
+    """The header's figures but « à trancher » (watch() counts it)."""
     since, month = today - timedelta(days=1), today - timedelta(days=WINDOW_DAYS - 1)
     n_day, undone, n_month, on_site = conn.execute(
         f"SELECT count(*) FILTER (WHERE {SEEN} >= %(since)s),"
@@ -184,7 +184,7 @@ def figures(conn, today: date) -> dict:
     }  # fmt: skip
 
 
-# --- « à regarder » ---------------------------------------------------------------------------
+# --- « à trancher » ---------------------------------------------------------------------------
 
 
 def item(kind: str, day: date, *, camera=None, account=None, facts=None, detail=None,
@@ -604,7 +604,7 @@ def read_group(raw: str) -> tuple:
 def change_rows(conn, start: date, end: date, whats) -> list[tuple]:
     """JOURNAL_SQL's rows, each camera's commune last (lacarte.api.places). A name published
     whose text the team refused on the camera is in force through nothing: `waiting` when that
-    text is in « à regarder », else `undone`."""
+    text is in « à trancher », else `undone`."""
     rows = conn.execute(
         JOURNAL_SQL, {"start": start, "end": end, "whats": list(whats)}).fetchall()  # fmt: skip
     texts = written.of_many(conn, [r[7] for r in rows if r[9] is not None])
@@ -624,7 +624,7 @@ def change_rows(conn, start: date, end: date, whats) -> list[tuple]:
 def change_entries(rows: list[tuple], at: tuple[int, int]) -> list[dict]:
     """The changes as the board lists them: one line per account, day, kind of change and
     commune when GROUP_MIN or more (« a ajouté 41 caméras »), else one line each. The status:
-    the contribution's, or `waiting` (undone, in « à regarder »). A group's `seen` (mark):
+    the contribution's, or `waiting` (undone, in « à trancher »). A group's `seen` (mark):
     what its gestures send back, so that they touch what was shown, no more."""
     groups: dict[tuple, list] = defaultdict(list)
     for r in rows:
@@ -1270,7 +1270,7 @@ def install(api: ModuleType) -> None:
     ):
         """« Comptes »: the active accounts and the blocked ones after them (or all), a part of
         a pseudonym searched, the most changes first, ACCOUNTS_PAGE a page; each its role,
-        month, counts, on-site share, points, whether « à regarder » holds it."""
+        month, counts, on-site share, points, whether « à trancher » holds it."""
         today = date.today()
         where, args = ("lower(a.pseudonym) LIKE %(q)s", {"q": api.like(q)}) if q else ("true", {})
         with api.pool.connection() as conn:

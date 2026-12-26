@@ -165,7 +165,7 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     """Published changes undone: by their author (`why` author: her own rows only) or by the
     team (UNDO_WHY: any row). uuid -> camera of those undone (others are left). What waits
     for the team (a held name, a request put back) its author may take back too: it is
-    undone already, her event takes it out of « à regarder »."""
+    undone already, her event takes it out of « à trancher »."""
     own = " AND c.author_id = %s" if why == "author" else ""
     rows = conn.execute(
         "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
@@ -264,7 +264,7 @@ def hold_names(conn, reviewer_id: str, adds: list[str], refused: bool = False) -
 
 
 def wait(conn, actor_id: str, uuids: list[str]) -> list[str]:
-    """Back in « à regarder », to be decided again: a refused row pending again, an undone one
+    """Back in « à trancher », to be decided again: a refused row pending again, an undone one
     held by no one (an event: written.LAST_WAITS; it stays undone, a row once published is
     never pending again), and a published name whose text the team refused here (in force
     through nothing: undone from now on). What waits already, or is in force, is left. Their
