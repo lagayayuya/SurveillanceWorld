@@ -141,8 +141,9 @@ straight there, without the flight, behind « Chargement » or, on a slow networ
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
 - The head: the gauge (ten arcs, the share of the area's lines surveyed, the API's as the count),
-  the coat of arms (`data.ts blason`; without one, or when its image does not load, the place's
-  initial in an empty shield, `go/blason.ts`: the proper name's first letter, the article left out,
+  the coat of arms (`data.ts blason`; the place's initial in an empty shield from the first draw, the
+  image taking its place once arrived, each shield on its own; it stays without one, or when the image
+  or the index does not load or answer, `go/blason.ts`: the proper name's first letter, the article left out,
   « Le Neubourg » is N, « Évreux » É; board G-Icones), « N caméras répertoriées »
   (the API's live count once in, the build's before; its communes' in a département's list, and the
   search's, the same one, `model.ts liveRows`: one number per territory), the name, three figures. A commune:

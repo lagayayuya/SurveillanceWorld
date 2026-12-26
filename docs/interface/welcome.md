@@ -39,12 +39,14 @@ The welcome, « Chargement », « le projet », the legal pages, and what the si
   (`src/go/pages/legal.ts`): no board, « le projet »'s vocabulary (breadcrumb, title, the four
   pages' links, each section a frame). Their texts and conditions stay `legal/pages.ts`'s;
   `legal/index.ts` keeps the links other screens use and sends every `?page=` link to the router.
-  « Sources et licences » ends with the coats of arms: six fixed sentences, a search field and
-  the count, then one row per file (« {file} — {author} — {licence} ↗ — page Commons ↗ — image
-  modifiée », the author only below CC 4.0; « {name} — Armorial de France ↗ — dessin réduit et
-  pixellisé, usage non commercial » for that source's), read once the page is shown from
-  `/data/blasons/attributions.json`, a hundred at a time (« afficher la suite »). The search keeps
-  the rows holding every word, whatever the accents and dashes (place, file, author, licence, code).
+  « Sources et licences » ends with the coats of arms: five fixed sentences, a sixth on Armorial de
+  France only while some of its drawings are on the site, a search field and the count, then one row
+  per file (« {commune} ({dép}) — {file} — {author} — {licence} ↗ — page Commons ↗ — image
+  modifiée », « {name} (département) » for a département, the author only below CC 4.0;
+  « {commune} ({dép}) — Armorial de France ↗ — dessin réduit et pixellisé, usage non commercial » for
+  that source's), read once the page is shown from `/data/blasons/attributions.json`, a hundred at a
+  time (« afficher la suite »); a sentence says when they did not come. The search keeps the rows
+  holding every word, whatever the accents, ligatures and dashes (place, file, author, licence, code).
 
 ### What the site says of itself, and the legal pages (the launch lot, 2026-10-13)
 

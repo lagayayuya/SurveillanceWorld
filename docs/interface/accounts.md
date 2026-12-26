@@ -197,7 +197,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   `data-go="profil.*"`): GET /api/profile; the account page's layout and rules (compte.css):
   « profil public · depuis <mois> », the pseudonym drawn big, its rank this month, its points in all,
   cameras, towns; « ses badges » (earned only); « ses villes » (each town's coat of arms,
-  go/data.ts `blason`, in its frame, the town's initial in the empty shield without one; its count; a link to its
+  go/data.ts `blason`, in its frame, the town's initial in the empty shield until its image arrives, or without one; its count; a link to its
   commune); her communes on the account's plan, a sign saying how many of her cameras each has,
   never where; « ses caméras » (the account's inventory and filter). A private, unknown or closed
   account is one 404: « introuvable », « Ce profil est privé, ou n'existe pas. », « la carte → »;

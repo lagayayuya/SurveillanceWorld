@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import io
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
@@ -231,3 +232,8 @@ def test_a_drawing_keeps_its_white_field_and_loses_its_shadow():
     assert a[0, 0, 3] == 0  # around the shield
     assert a[300, 40, 3] == 1 and a[300, 40, :3].min() > 0.9  # the argent field
     assert a[300, 434, 3] == 0  # the shadow on the right
+
+
+def test_the_readme_speaks_of_armorial_only_while_the_source_is_used():
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    assert ("Armorial de France" in readme) is armorial.load().enabled
