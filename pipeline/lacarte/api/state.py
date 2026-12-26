@@ -22,9 +22,10 @@ GET /api/live — for everyone, signed in or not; never a hidden camera (018), n
 author's name unless she chose to sign (024), never a uuid nor a time of day.
 """
 
+import hashlib
 import math
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import astuple, replace
 from functools import lru_cache
 from types import ModuleType
 from typing import Annotated
@@ -317,25 +318,31 @@ def effective(conn, camera_id: str) -> dict | None:
 def effective_camera(conn, st: dict) -> live.Camera | None:
     """The live.Camera the effective state draws: the build's (or the add's default camera)
     moved and answered."""
-    cam = live.camera(conn, st["camera"])
-    lines = st["lines"]
-    if cam is None:
+    return effective_cameras(conn, [st]).get(st["camera"])
+
+
+def effective_cameras(conn, states: list[dict]) -> dict[str, live.Camera]:
+    """camera id -> effective_camera of each of these states, read together."""
+    built = live.cameras(conn, [st["camera"] for st in states])
+    template = None
+    if any(st["camera"] not in built for st in states):
         template = live.add_template(conn)
-        if template is None:
-            return None
+    out = {}
+    for st in states:
+        cam, lines = built.get(st["camera"]), st["lines"]
         x, y = lines["position"]["value"]
-        cam = live.added(template, st["camera"], x, y)
-
-    def given(k):
-        return lines[k]["value"] if lines[k]["by"] is not None else None
-
-    bearing = given("direction")
-    new = answered_camera(cam, given("shape"), bearing[0] if bearing else None,
-                          given("height"), given("tilt"))  # fmt: skip
-    if st["moved"]:
-        x, y = lines["position"]["value"]
-        new = replace(new, x=x, y=y, position_source="contribution")
-    return new
+        if cam is None:
+            if template is None:
+                continue
+            cam = live.added(template, st["camera"], x, y)
+        given = {k: ln["value"] for k, ln in lines.items() if ln["by"] is not None}
+        bearing = given.get("direction")
+        new = answered_camera(cam, given.get("shape"), bearing[0] if bearing else None,
+                              given.get("height"), given.get("tilt"))  # fmt: skip
+        if st["moved"]:
+            new = replace(new, x=x, y=y, position_source="contribution")
+        out[st["camera"]] = new
+    return out
 
 
 def field_bands(conn, cam: live.Camera) -> dict:
@@ -344,28 +351,56 @@ def field_bands(conn, cam: live.Camera) -> dict:
             "features": live.shown_bands(live.field(cam, cam.x, cam.y, polys))}  # fmt: skip
 
 
-def store_field(conn, camera_id: str) -> dict | None:
-    """The living layer's field of a camera, as its effective state now draws it, kept in
-    live_fields (in the caller's transaction): removed when the tiles' field is the right one
-    (nothing published changes its geometry, or the camera is removed or unknown). Called
-    by every action that publishes, undoes or publishes again a GEOMETRY_KINDS row."""
-    st = effective(conn, camera_id)
-    cam = effective_camera(conn, st) if st and st["geometry"] and not st["removed"] else None
-    if cam is None:
-        conn.execute("DELETE FROM live_fields WHERE camera_id = %s", (camera_id,))
-        return None
-    bands = field_bands(conn, cam)
-    conn.execute(
-        "INSERT INTO live_fields (camera_id, bands) VALUES (%s, %s) ON CONFLICT (camera_id)"
-        " DO UPDATE SET bands = EXCLUDED.bands, changed_on = current_date",
-        (camera_id, Jsonb(bands)),
-    )
-    return bands
+def drawn_from(build: str, cam: live.Camera) -> str:
+    """What a field was computed from, told apart: the build (its buildings, its rules) and
+    the camera as it stood and looked."""
+    return hashlib.sha256(repr((build, astuple(cam))).encode()).hexdigest()[:16]
+
+
+def store_field(conn, camera_id: str) -> None:
+    store_fields(conn, [camera_id])
+
+
+def store_fields(conn, camera_ids) -> None:
+    """The living layer's fields of these cameras, as their effective state now draws them, kept
+    in live_fields (in the caller's transaction). Called by every action that publishes, undoes
+    or publishes again a GEOMETRY_KINDS row.
+
+    Removed when the tiles' field is the right one (nothing published changes its geometry, or
+    the camera is hidden). Left when the camera is off the map (removed, its add undone), where
+    nothing reads it: a field takes 40 ms to compute, and an account's 400 adds undone, then
+    put back, must not take half a minute. `of` (drawn_from) says what it was computed from:
+    one that is still right is not computed again."""
+    ids = sorted(set(camera_ids))
+    if not ids:
+        return
+    states = effective_many(conn, ids)
+    hidden = {c for (c,) in conn.execute(
+        "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (ids,))}  # fmt: skip
+    off = {c for c in ids if c not in hidden and (c not in states or states[c]["removed"])}
+    cams = effective_cameras(conn, [st for c, st in sorted(states.items())
+                                    if st["geometry"] and c not in off])  # fmt: skip
+    conn.execute("DELETE FROM live_fields WHERE camera_id = ANY(%s)",
+                 (sorted(set(ids) - off - set(cams)),))  # fmt: skip
+    if not cams:
+        return
+    build = conn.execute("SELECT build_id FROM meta").fetchone()[0]
+    had = dict(conn.execute("SELECT camera_id, bands->>'of' FROM live_fields"
+                            " WHERE camera_id = ANY(%s)", (sorted(cams),)).fetchall())  # fmt: skip
+    for camera_id, cam in cams.items():
+        of = drawn_from(build, cam)
+        if had.get(camera_id) == of:
+            continue
+        conn.execute(
+            "INSERT INTO live_fields (camera_id, bands) VALUES (%s, %s) ON CONFLICT (camera_id)"
+            " DO UPDATE SET bands = EXCLUDED.bands, changed_on = current_date",
+            (camera_id, Jsonb({**field_bands(conn, cam), "of": of})),
+        )
 
 
 def stored_bands(conn, camera_ids: list[str]) -> dict[str, dict]:
     return dict(conn.execute(
-        "SELECT camera_id, bands FROM live_fields WHERE camera_id = ANY(%s)",
+        "SELECT camera_id, bands - 'of' FROM live_fields WHERE camera_id = ANY(%s)",
         (sorted(set(camera_ids)),)).fetchall())  # fmt: skip
 
 

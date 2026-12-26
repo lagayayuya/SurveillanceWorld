@@ -102,8 +102,8 @@ def brake(conn, account_id: str) -> None:
 
 
 def lock(conn, cameras) -> None:
-    for cam in sorted(set(cameras)):
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (cam,))
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext(c)) FROM unnest(%s::text[]) c",
+                 (sorted(set(cameras)),))  # fmt: skip
 
 
 def lock_family(conn, uuids) -> None:
@@ -127,15 +127,14 @@ def lock_family(conn, uuids) -> None:
 def refresh(conn, rows: list[tuple]) -> None:
     """The living layer's field again for the cameras of (uuid, camera, kind) rows whose kind
     draws it, or may remove the camera (a `verify`: a granted deletion undone or restored)."""
-    for cam in sorted({c for _, c, k in rows if k in (*state.GEOMETRY_KINDS, "verify")}):
-        state.store_field(conn, cam)
+    state.store_fields(conn, {c for _, c, k in rows if k in (*state.GEOMETRY_KINDS, "verify")})
 
 
 def events(conn, uuids: list[str], action: str, by_team: bool, why: str | None) -> None:
     """`why`: an undo's reason; of a « rétablir », `merge` alone, for a merge undone."""
-    for uid in uuids:
-        conn.execute("INSERT INTO contribution_events (uuid, action, by_team, why)"
-                     " VALUES (%s, %s, %s, %s)", (uid, action, by_team, why))  # fmt: skip
+    conn.execute("INSERT INTO contribution_events (uuid, action, by_team, why)"
+                 " SELECT u, %s, %s, %s FROM unnest(%s::uuid[]) u",
+                 (action, by_team, why, list(uuids)))  # fmt: skip
 
 
 # On `contributions c`. A name someone wrote (a row of the team's gives a drawn one); a row
@@ -297,12 +296,15 @@ def hold_names(conn, reviewer_id: str, adds: list[str], refused: bool = False) -
     account is gone is taken off for good (game.cover_added_name): none to return. One in
     force through another line is left to it, but to be `refused`."""
     held = []
-    for uid, cam, author, name, build, day, x, y in conn.execute(
+    rows = conn.execute(
         f"SELECT c.uuid::text, c.camera_id, c.author_id, {written.ADD_NAME}, c.build_id, c.day,"
         " ST_X(c.geom), ST_Y(c.geom) FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
         f" AND {written.ADD_NAME} IS NOT NULL ORDER BY c.uuid", (adds,)
-    ).fetchall():  # fmt: skip
-        if not refused and written.of(conn, cam).public(name, but=uid):
+    ).fetchall()  # fmt: skip
+    # A camera has one add: holding one's name changes no other's.
+    texts = {} if refused else written.of_many(conn, [r[1] for r in rows])
+    for uid, cam, author, name, build, day, x, y in rows:
+        if not refused and texts[cam].public(name, but=uid):
             continue
         if author is None:
             game.cover_added_name(conn, reviewer_id, uid, cam, build, x, y)

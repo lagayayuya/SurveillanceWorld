@@ -22,7 +22,7 @@ from test_names_withdrawn import fresh, go, world  # noqa: F401 — fixtures
 from test_suivi import around, log, ok
 
 from lacarte import participation
-from lacarte.api import game, score, state
+from lacarte.api import game, live, score, state
 
 TODAY = date.today()
 WHO = ("lea", "pixel", "joe")
@@ -113,7 +113,14 @@ def test_what_the_camera_kept_lacks_is_taken_in_its_authors_name(go, pair):  # n
                                      ("shape", "lea", True, TODAY - timedelta(days=9))]  # fmt: skip
     assert [k[5] for k in kept] == [got["direction"], got["shape"]]
     # The field is A's with B's answers, drawn at once.
-    assert rows(go, "SELECT count(*) FROM live_fields WHERE camera_id = ANY(%s)", [a, b]) == [(1,)]
+    # B's, kept aside in case it comes back, is served by neither public route.
+    lon, lat = live.to_lonlat(*go.effective(a)["lines"]["position"]["value"])
+    box = f"{lon - 0.002},{lat - 0.002},{lon + 0.002},{lat + 0.002}"
+    seen = {f["properties"]["c"]: "bands" in f["properties"]
+            for f in ok(go.c.get("/api/live", params={"bbox": box}))["features"]}  # fmt: skip
+    assert seen[a] and not seen.get(b, False)
+    gone = go.c.get("/api/camera", params={"camera": b})
+    assert gone.status_code == 404 and "bands" not in gone.json()
     # joe's direction still waits as it did; lea keeps her shape's points, counted already,
     # and loses her add's (this camera was found) and her height's (A had one).
     pts = dict(rows(go, "SELECT kind, points FROM contributions WHERE uuid = ANY(%s::uuid[])",

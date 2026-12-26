@@ -89,9 +89,17 @@ def db_row(pg_dsn, uid, cols="status, published_on, published_seq, received_on, 
 
 def stored(pg_dsn, camera_id):
     with psycopg.connect(pg_dsn) as conn:
-        row = conn.execute("SELECT bands FROM live_fields WHERE camera_id = %s",
+        row = conn.execute("SELECT bands - 'of' FROM live_fields WHERE camera_id = %s",
                            (camera_id,)).fetchone()  # fmt: skip
     return row[0] if row else None
+
+
+def drawn(client, camera_id, at):
+    """The field the living layer gives of this camera, None without: a row may be kept while
+    its camera is off the map, never served."""
+    feats = ok(client.get("/api/live", params={"bbox": bbox_around(*at)}))["features"]
+    return next((f["properties"].get("bands") for f in feats
+                 if f["properties"]["c"] == camera_id), None)  # fmt: skip
 
 
 def sheet(client, cam_id):
@@ -402,7 +410,7 @@ def test_an_added_camera_lives_from_its_add(client, cams, build_id, pg_dsn):
     assert f["properties"]["o"] == "unk"
     # Undone, the camera is gone again.
     client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
-    assert sheet(client, cid).status_code == 404 and stored(pg_dsn, cid) is None
+    assert sheet(client, cid).status_code == 404 and drawn(client, cid, at) is None
 
 
 def test_a_deletion_granted_removes_the_camera_and_refused_keeps_it(client, cams, build_id,
@@ -563,13 +571,15 @@ def test_a_granted_deletion_undone_puts_the_field_back(client, cams, build_id, n
     ur, _ = verify(client, cam, build_id, who="bob", answer="not_found")
     ok(client.post("/api/review/suivi/removal", json={"camera": cam.camera_id,
                    "decision": "remove"}, headers=headers("rvw")))  # fmt: skip
-    assert stored(pg_dsn, cam.camera_id) is None
+    assert drawn(client, cam.camera_id, lonlat(cam)) is None
     ok(client.post("/api/review/suivi/undo", json={"uuids": [ur]}, headers=headers("rvw")))
     assert stored(pg_dsn, cam.camera_id) == bands
+    assert drawn(client, cam.camera_id, lonlat(cam)) == bands
     assert ok(sheet(client, cam.camera_id))["bands"] == bands
     # Published again, the camera is removed again and its field goes.
     ok(client.post("/api/review/suivi/restore", json={"uuids": [ur]}, headers=headers("rvw")))
-    assert stored(pg_dsn, cam.camera_id) is None and sheet(client, cam.camera_id).status_code == 410
+    assert drawn(client, cam.camera_id, lonlat(cam)) is None
+    assert sheet(client, cam.camera_id).status_code == 410
 
 
 def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wall, pg_dsn):

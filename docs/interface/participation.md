@@ -205,7 +205,9 @@ aussi sur OpenStreetMap ».
   every published change applied in publication order; six lines (position, shape, owner,
   height, direction, tilt) each `surveyed`, `assumed`, `empty` or `offered` (a kind with no
   direction or tilt to ask), « relevés » n/6. Its field is computed when a change is
-  published, undone or restored (`live_fields`), never on read.
+  published, undone or restored (`live_fields`), never on read; the row keeps the fingerprint
+  of what it was drawn from, and stays while its camera is off the map: put back as it was, a
+  camera is not computed again.
 - Read by everyone, signed in or not, `no-store`: `GET /api/camera?camera=` (the state, the
   stored field when it differs from the tiles', the game's extras, the history; 404 unknown
   or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=`

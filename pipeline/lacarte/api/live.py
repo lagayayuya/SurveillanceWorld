@@ -84,6 +84,12 @@ def camera(conn, camera_id: str) -> Camera | None:
     return Camera(*row) if row else None
 
 
+def cameras(conn, camera_ids: list[str]) -> dict[str, Camera]:
+    return {c.camera_id: c for c in (Camera(*r) for r in conn.execute(
+        f"SELECT {CAMERA_COLUMNS} FROM cameras WHERE camera_id = ANY(%s)",
+        (sorted(set(camera_ids)),)))}  # fmt: skip
+
+
 def add_template(conn) -> dict | None:
     """The default camera an add creates (meta.add_camera, written by `lacarte db load`)."""
     row = conn.execute("SELECT add_camera FROM meta").fetchone()
