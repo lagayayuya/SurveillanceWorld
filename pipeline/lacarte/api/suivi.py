@@ -790,17 +790,19 @@ def standing(conn, lines: list[tuple]) -> set[int]:
 def team_lines(conn, start: date, end: date) -> list[dict]:
     """The team's gestures over some days, the latest first: each line of the journal, those
     made one per contribution (publish, refuse, revert, restore, and the old review's
-    decisions) together by day, actor, action and whether they were reversed — a line said
-    « défait » holds reversed gestures only, one made since has its own. {type, key, day,
-    _lines, _done}: describe_team() says the rest."""
+    decisions) together by day, actor, action, whether they were reversed and whether they can
+    be (settled_lines) — a line said « défait » holds reversed gestures only, one made since
+    has its own. {type, key, day, _lines, _done, _settled}: describe_team() says the rest."""
     done = reversed_seqs(conn, start)
     groups: dict[tuple, list] = defaultdict(list)
-    for ln in conn.execute(TEAM_SQL, {"start": start, "end": end}).fetchall():
+    found = conn.execute(TEAM_SQL, {"start": start, "end": end}).fetchall()
+    settled = settled_lines(conn, [(ln[0], ln[4], ln[7]) for ln in found])
+    for ln in found:
         seq, day, actor_id, _, action = ln[:5]
         per = action in PER_CONTRIBUTION
-        groups[(day, actor_id, action, seq in done) if per else (seq,)].append(ln)
+        groups[(day, actor_id, action, seq in done, seq in settled) if per else (seq,)].append(ln)
     return [{"type": "team", "key": "t" + "-".join(str(ln[0]) for ln in reversed(ls)),
-             "day": ls[0][1].isoformat(), "_lines": ls, "_done": done}
+             "day": ls[0][1].isoformat(), "_lines": ls, "_done": done, "_settled": settled}
             for ls in groups.values()]  # fmt: skip
 
 
@@ -812,6 +814,7 @@ def describe_team(conn, api: ModuleType, who, entries: list[dict]) -> None:
     one line: each apart (`parts`), to reverse one without the others."""
     lines = [ln for e in entries for ln in e["_lines"]]
     done = entries[0]["_done"] if entries else set()
+    settled = entries[0]["_settled"] if entries else set()
     steps = {ln[0]: moves.plan(ln[4], ln[8] or {}, ln[7]) for ln in lines if ln[4] in REVERSIBLE}
     facts = moves.Facts(conn, {u for ss in steps.values() for _, us in ss for u in us if u})
     stands = standing(conn, lines)
@@ -846,12 +849,14 @@ def describe_team(conn, api: ModuleType, who, entries: list[dict]) -> None:
                 "kinds": sorted({kinds.get(ln[7]) for ln in ls if ln[7] in kinds}),
                 "seqs": seqs, "reversed": was, "effect": would,
                 "undoable": action in REVERSIBLE and not was and reversible(action, detail)
+                and not any(q in settled for q in seqs)
                 and (who.admin or not whole_sweep(action, detail))
                 and (would["n"] > 0 or any(q in stands for q in seqs))}  # fmt: skip
 
     for e in entries:
         ls = e.pop("_lines")
         e.pop("_done")
+        e.pop("_settled")
         _, _, actor_id, actor, action, _, _, target, detail = ls[0]
         e.update(about(ls))
         parts = gestures(ls) if action in REVERSIBLE and action in PER_CONTRIBUTION else [ls]
@@ -908,6 +913,18 @@ def reversible(action: str, detail: dict) -> bool:
             and not (detail.get("decision") == "keep" and detail.get("from") == "pending")
         )
     return True
+
+
+def settled_lines(conn, lines) -> set[int]:
+    """Of these lines (seq, action, target), those of the old queue (`publish`, `refuse`, before
+    2026-12-26) that nothing reverses: what they decided has no place in « à trancher » any
+    more. A deletion request has: granted or refused, it is decided on again. A change they
+    published is undone as any other, from its own line."""
+    old = [(seq, target) for seq, action, target in lines if action in ("publish", "refuse")]
+    asked = {u for (u,) in conn.execute(
+        f"SELECT c.uuid::text FROM contributions c WHERE c.uuid::text = ANY(%s)"
+        f" AND {game.DECIDED_ON}", ([t for _, t in old if t],))} if old else set()  # fmt: skip
+    return {seq for seq, target in old if target not in asked}
 
 
 def journal(conn, api: ModuleType, who, which: str, days: int,
@@ -1121,7 +1138,8 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     was, what changed since left as it is. A written name comes back to decide, never on the
     map; a request granted or a name kept waits again. The right the gesture asked is asked
     again (403 admin, 403 reauth: a whole account's sweep). 409
-    not_reversible for a gesture the journal does not reverse or reversed already, 409
+    not_reversible for a gesture the journal does not reverse (a decision of the old queue
+    but on a deletion request, settled_lines) or reversed already, 409
     nothing when nothing of it is left to put back: the journal says « défait » of what
     was. {reversed, undone, restored, waiting, limits, dismissals, still_removed}."""
     lines = conn.execute(
@@ -1129,6 +1147,7 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
         " WHERE seq = ANY(%s) ORDER BY seq", (sorted(set(seqs)),)).fetchall()  # fmt: skip
     done = reversed_seqs(conn, date.min)
     refused = [a not in REVERSIBLE or not reversible(a, d or {}) for _, a, _, _, d in lines]
+    refused.append(bool(settled_lines(conn, [(q, a, t) for q, a, _, t, _ in lines])))
     if len(lines) != len(set(seqs)) or any(s in done for s in seqs) or any(refused):
         api.fail(409, "not_reversible")
     for _, action, _, _, detail in lines:

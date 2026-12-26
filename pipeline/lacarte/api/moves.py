@@ -5,10 +5,12 @@ exactly those (do()), so that what is announced is what is done.
 A gesture is a list of steps (plan() gives those that reverse a journal line):
 - `undo`: a published row undone;
 - `take_back`: the same, and waiting to be decided on again (a request granted, a name kept);
+  nothing else (Row.decided_on): it would wait where no one sees it;
 - `restore`: an undone row published again. Not one that waits: it is the team's to decide.
   A written name goes to « à trancher » instead (« laisser » alone publishes it), unless its
   text is in force already through another line; so does the name an add comes back with;
-- `wait`: a refused or undone row to decide on again. Not a name whose text is in force since:
+- `wait`: a refused or undone request or name to decide on again, and nothing else. Not a name
+  whose text is in force since:
   there is nothing left to put back, and waiting would take it off the map;
 - `unwait`: a row put back to decide, left undone as it was;
 - `bring_back`: a change a merge took to another camera (lacarte.api.merging), published
@@ -52,6 +54,11 @@ class Row:
     text: str | None  # that name, or the one an add was sent with
     bears: bool  # an add that says its name itself
     orphan: bool  # its author's account is gone
+
+    @property
+    def decided_on(self) -> bool:
+        """« À trancher » holds it (game.DECIDED_ON)."""
+        return self.what == "removal" or self.written
 
     @property
     def name(self) -> tuple[str, str]:
@@ -119,7 +126,9 @@ class Moves:
 
 def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
     m = Moves()
-    m.undo = [r for r in facts.asked(steps, "undo", "take_back") if r.status == "published"]
+    taken = [r for r in facts.asked(steps, "take_back") if r.decided_on]
+    m.undo = [r for r in dict.fromkeys([*facts.asked(steps, "undo"), *taken])
+              if r.status == "published"]  # fmt: skip
     withdrawn = {r.name for r in m.undo if r.text}
 
     def in_force(r: Row) -> bool:
@@ -130,13 +139,15 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
         if r.written:
             m.names.add(r.name)
 
-    for r in facts.asked(steps, "take_back"):
+    for r in taken:
         if r.status == "published":
             wait(r)
     m.unwait = [r for r in facts.asked(steps, "unwait") if r.waits]
     for r in facts.asked(steps, "wait"):
-        if (r.status == "rejected" or (r.status == "undone" and not r.waits)) and not (
-            r.written and in_force(r)
+        if (
+            r.decided_on
+            and (r.status == "rejected" or (r.status == "undone" and not r.waits))
+            and not (r.written and in_force(r))
         ):
             wait(r)
     back = facts.asked(steps, "restore")

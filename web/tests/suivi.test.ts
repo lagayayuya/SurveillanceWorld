@@ -536,6 +536,21 @@ test("a merge is undone from its line, and says what comes back", () => {
   assert.deepEqual(s.scene?.pins.map((p) => p.label), ["Méduse", "Cyclope, retirée"]);
 });
 
+test("a decision of the old queue is read: no button, and it is said", () => {
+  for (const action of ["publish", "refuse"]) {
+    const s = gestureSheet(
+      {
+        type: "team", key: "t9", day: TODAY, new: false, camera: "c1", cameras: 1, label: LABEL, actor: "rev",
+        you: false, action, n: 1, account: ana, to: null, detail: {}, seqs: [9], undoable: false,
+        reversed: false, effect: X({}, 0), view: camera("c1", "Méduse"), points: [], left: 0,
+      } as never,
+      C,
+    );
+    assert.deepEqual(s.acts, []);
+    assert.ok(s.notes.some((n) => /ne se défait pas/.test(flat(n.text))), action);
+  }
+});
+
 // --- « comptes » -----------------------------------------------------------------------------
 
 test("an account: her profile only when it is public, nothing to do on one's own", () => {

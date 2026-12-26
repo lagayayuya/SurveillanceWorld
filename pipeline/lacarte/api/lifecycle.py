@@ -267,11 +267,11 @@ def wait(conn, actor_id: str, uuids: list[str]) -> list[str]:
     """Back in « à trancher », to be decided again: a refused row pending again, an undone one
     held by no one (an event: written.LAST_WAITS; it stays undone, a row once published is
     never pending again), and a published name whose text the team refused here (in force
-    through nothing: undone from now on). What waits already, or is in force, is left. Their
-    uuids."""
+    through nothing: undone from now on). What waits already, or is in force, is left, and
+    what « à trancher » has no place for (game.DECIDED_ON). Their uuids."""
     rows = conn.execute(
         f"SELECT c.uuid::text, c.camera_id, c.status, c.answer FROM contributions c"
-        f" WHERE c.uuid = ANY(%s::uuid[]) AND (c.status = 'rejected'"
+        f" WHERE c.uuid = ANY(%s::uuid[]) AND {game.DECIDED_ON} AND (c.status = 'rejected'"
         f" OR (c.status = 'published' AND {WRITTEN})"
         f" OR (c.status = 'undone' AND NOT ({WAITS})))", (sorted(uuids),)).fetchall()  # fmt: skip
     lock(conn, (r[1] for r in rows))

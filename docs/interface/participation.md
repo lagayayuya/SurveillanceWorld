@@ -299,7 +299,10 @@ figures.
   429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
   `reverse` {seqs} (« défaire » a team gesture: what it changed put back, or waiting to be
   decided on again; 409 `not_reversible` for a role, a block, a deletion, a setting, or one
-  reversed already, `nothing` when nothing of it is left to put back).
+  reversed already, `nothing` when nothing of it is left to put back). A « publier » or
+  « refuser » of the old queue (before 2026-12-26) is read only (`undoable` false, 409
+  `not_reversible`), but on a deletion request: only a request and a name wait for the team
+  (`game.DECIDED_ON`), anything else would wait where no one sees it.
   What `undo`, `restore`, `group` and `reverse` do and what the journal says they will do are
   one computation (`lacarte.api.moves`: `moves`, `effect`, `do`); a request that waits is not
   « rétabli » (409 `not_undone`). `group`, `sweep` and `settle` touch only what the page

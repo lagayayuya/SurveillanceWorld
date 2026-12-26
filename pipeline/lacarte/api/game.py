@@ -119,7 +119,11 @@ def names_hold(conn) -> bool:
 # published, the camera bears it; from then on an ordinary name) or refuses it (an undo
 # event of the team's: it stays undone). On `contributions c`: a row put back to decide
 # (lacarte.api.lifecycle.wait), and a name that waits, on receipt or again.
-WAITS_AGAIN = f"c.status = 'undone' AND coalesce({written.LAST_WAITS}, false)"
+# Only a deletion request and a name are decided on: « à trancher » has a place for nothing
+# else, and what waited there unseen would be lost. Another row put to wait (before
+# 2026-12-26, a line of the old queue reversed) is an undone one, that can be published again.
+DECIDED_ON = "(c.kind = 'name' OR (c.kind = 'verify' AND c.answer = 'not_found'))"
+WAITS_AGAIN = f"c.status = 'undone' AND {DECIDED_ON} AND coalesce({written.LAST_WAITS}, false)"
 HELD_WAITING = written.WAITING
 # What the team has to decide on: the pending queue, and what was put back.
 OPEN = f"(c.status = 'pending' OR ({WAITS_AGAIN}))"
