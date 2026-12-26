@@ -77,6 +77,8 @@ export type BlasonCredit = {
   licence_url: string;
   render?: string;
   modification?: string;
+  /** Only where the licence asks for the name (CC BY and BY-SA 2.0 to 3.0): a pseudonym. */
+  author?: string;
 };
 export type BlasonCredits = {
   v: number;

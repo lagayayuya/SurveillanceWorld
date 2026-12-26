@@ -4,7 +4,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { creditRich, creditRows, type LegalEnv, legalRich } from "../src/go/pages/text.ts";
+import {
+  creditRich,
+  creditRows,
+  type LegalEnv,
+  legalRich,
+  searchCredits,
+} from "../src/go/pages/text.ts";
 
 const env = (contact: string): LegalEnv => ({
   contact,
@@ -62,4 +68,46 @@ test("« introuvable »: one sentence per kind, and the first load's failure, in
   for (const k of ["title", "page", "camera", "commune", "profil", "map"])
     assert.ok(fr[`go.pages.missing.${k}`], k);
   assert.ok(fr["loading.fail"] && fr["loading.retry"]);
+});
+
+test("a credit's row names its author where the licence asks, its title without « File: »", () => {
+  const credit = {
+    file: "File:Blason ville fr Zorbe.svg",
+    page: "https://commons.example/f",
+    licence: "CC BY-SA 3.0",
+    licence_url: "https://licence.example/by-sa",
+    author: "Zorbeliax",
+  };
+  const words = { commons: "page Commons", modified: "image modifiée" };
+  assert.equal(creditRich(credit, words)[0], "Blason ville fr Zorbe.svg — Zorbeliax — ");
+  assert.equal(
+    creditRich({ ...credit, author: undefined }, words)[0],
+    "Blason ville fr Zorbe.svg — ",
+  );
+});
+
+test("credits are searched by place, file, author or code, whatever the accents and dashes", () => {
+  const c = (file: string, author?: string) => ({
+    file,
+    author,
+    page: "https://commons.example/f",
+    licence: "CC BY-SA 3.0",
+    licence_url: "https://licence.example/by-sa",
+  });
+  const rows = creditRows({
+    v: 1,
+    c: {
+      "27229": c("File:Blason ville fr Évreux (Eure).svg", "Zorbeliax"),
+      "94046": c("File:Blason Maisons-Alfort 94.svg", "Plumetis"),
+    },
+    d: { "27": c("File:Blason département fr Eure.svg") },
+  });
+  const keys = (q: string) => searchCredits(rows, q).map((r) => r.key);
+  assert.deepEqual(keys(""), ["d27", "c27229", "c94046"]);
+  assert.deepEqual(keys("evreux"), ["c27229"]);
+  assert.deepEqual(keys("maisons alfort"), ["c94046"]);
+  assert.deepEqual(keys("Plumétis"), ["c94046"]);
+  assert.deepEqual(keys("eure zorb"), ["c27229"]);
+  assert.deepEqual(keys("27229"), ["c27229"]);
+  assert.deepEqual(keys("nulle part"), []);
 });

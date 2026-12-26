@@ -4,8 +4,8 @@
 // sections' frames, its legal links) and the kit's tokens. Their texts are legal/pages.ts's
 // (which part shows when: contributions open, the publisher given, publishing offered, the
 // index built), the contact the build's address (legal/contact.ts). « Sources et licences »
-// ends its coats of arms' section with their credits, read on demand from
-// /data/blasons/attributions.json (go/data.ts), shown a hundred at a time. Test hooks:
+// ends its coats of arms' section with their credits, read on demand (once that page is shown)
+// from /data/blasons/attributions.json (go/data.ts), searched, shown a hundred at a time. Test hooks:
 // data-go="pages.*".
 import { siteConfig } from "../../config.ts";
 import { t } from "../../i18n.ts";
@@ -20,7 +20,14 @@ import type { Ctx, Mounted } from "../views.ts";
 import { mountMissing } from "./missing.ts";
 import "./pages.css";
 import tpl from "./legal.html?raw";
-import { type CreditRow, creditRich, creditRows, type LegalEnv, legalRich } from "./text.ts";
+import {
+  type CreditRow,
+  creditRich,
+  creditRows,
+  type LegalEnv,
+  legalRich,
+  searchCredits,
+} from "./text.ts";
 
 const CNIL = "https://www.cnil.fr/fr/plaintes";
 const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
@@ -55,16 +62,17 @@ const env = (): LegalEnv => ({
 });
 
 type Props = { ctx: Ctx; slug: Slug };
-type State = { slug: Slug; rows: CreditRow[]; count: number };
+type State = { slug: Slug; rows: CreditRow[]; count: number; q: string };
 
 class Legal extends View<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { slug: props.slug, rows: [], count: STEP };
+    this.state = { slug: props.slug, rows: [], count: STEP, q: "" };
   }
   renderVals() {
     const { ctx } = this.props;
-    const { slug, rows, count } = this.state;
+    const { slug, rows, count, q } = this.state;
+    const found = searchCredits(rows, q);
     const p = page(slug);
     const e = env();
     const words = { commons: t("go.pages.commons"), modified: t("go.pages.modified") };
@@ -74,6 +82,7 @@ class Legal extends View<Props, State> {
         nav: t("legal.nav"),
         credits: t("go.pages.credits"),
         more: t("go.pages.more"),
+        search: t("go.pages.search"),
       },
       title: t(`${p.key}.title`),
       pages: SLUGS.map((s) => ({
@@ -87,8 +96,12 @@ class Legal extends View<Props, State> {
         ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
         credits: s.key === "legal.sources.blasons",
       })),
-      credits: rows.slice(0, count).map((r) => creditRich(r.credit, words)),
-      more: rows.length > count,
+      hasCredits: rows.length > 0,
+      q,
+      type: ((ev) => this.setState({ q: ev.value, count: STEP })) as Handler,
+      found: t("go.pages.found", { n: found.length }),
+      credits: found.slice(0, count).map((r) => creditRich(r.credit, words)),
+      more: found.length > count,
       showMore: () => this.setState({ count: count + STEP }),
       accueilHref: ctx.href({ accueil: "" }),
       toAccueil: ((ev) => {
@@ -124,7 +137,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   return {
     update(p) {
       if (!isSlug(p.page)) return;
-      m.view.setState({ slug: p.page, count: STEP });
+      m.view.setState({ slug: p.page, count: STEP, q: "" });
       show(p.page);
       host.querySelector<HTMLElement>("[data-go='pages.title']")?.focus({ preventScroll: true });
     },

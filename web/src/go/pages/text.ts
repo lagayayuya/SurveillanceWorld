@@ -65,13 +65,35 @@ export function creditRows(c: BlasonCredits | null): CreditRow[] {
   return rows;
 }
 
-/** A credit's row: « {file} — {licence} ↗ — page Commons ↗ — image modifiée ». */
+/** Lower case, without accents, dashes, apostrophes nor underscores as spaces. */
+const folded = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[-_'’]/g, " ");
+
+/** The rows holding every word of `query`: in the file's title (which names the place), the
+ * author, the licence or the place's code. All of them without a word. */
+export function searchCredits(rows: CreditRow[], query: string): CreditRow[] {
+  const words = folded(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return rows;
+  return rows.filter((r) => {
+    const c = r.credit;
+    const text = folded(`${c.file} ${c.author ?? ""} ${c.licence} ${r.key.slice(1)}`);
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/** A credit's row: « {file} — {author} — {licence} ↗ — page Commons ↗ — image modifiée »,
+ * the author only where the licence asks for the name. */
 export function creditRich(
   c: BlasonCredit,
   words: { commons: string; modified: string },
 ): RichItem[] {
+  const title = c.file.replace(/^File:/, "");
   return [
-    `${c.file} — `,
+    typeof c.author === "string" && c.author ? `${title} — ${c.author} — ` : `${title} — `,
     outward(c.licence_url, c.licence),
     " — ",
     outward(c.page, words.commons),
