@@ -494,6 +494,14 @@ test("undone, the map shows what is in force; « depuis » is someone's change, 
 
 // --- a gesture sent ----------------------------------------------------------------------------
 
+test("a request given up is no answer in Safari too, which calls it « AbortError »", () => {
+  for (const name of ["TimeoutError", "AbortError"]) {
+    const late = new DOMException("", name);
+    assert.ok(unanswered(late), name);
+    assert.equal(errorWord(late), FR["go.suivi.error.slow"], name);
+  }
+});
+
 test("a refusal is told in words, never by the server's code", () => {
   const late = new DOMException("", "TimeoutError");
   const said = (status: number, code: string, deciding = false) => errorWord(refused(status, code), deciding);

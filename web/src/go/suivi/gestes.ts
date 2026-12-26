@@ -11,7 +11,10 @@ const refusal = (e: unknown): { status: number; code: string } | null =>
   e instanceof Error && "status" in e && "code" in e ? (e as never) : null;
 /** Offline, connection reset: fetch throws a TypeError. */
 const cut = (e: unknown): boolean => e instanceof TypeError;
-const late = (e: unknown): boolean => e instanceof DOMException && e.name === "TimeoutError";
+/** The page gave the request up (suivi.ts PATIENCE, its only reason to): « TimeoutError » by the
+ * standard, « AbortError » in WebKit once the request had left. */
+const late = (e: unknown): boolean =>
+  e instanceof DOMException && ["TimeoutError", "AbortError"].includes(e.name);
 
 /** No answer, or a failing server's: whether the gesture was made is not known. */
 export const unanswered = (e: unknown): boolean =>
