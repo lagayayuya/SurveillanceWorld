@@ -246,13 +246,6 @@ def undone_then_restored(go):
     return go.cams[0].camera_id, PLAIN
 
 
-def undone_by_its_author_then_restored(go):
-    uid = go.named(go.cams[0], PLAIN)
-    go.author("undo", uid)
-    go.team("restore", {"uuids": [uid]})
-    return go.cams[0].camera_id, PLAIN
-
-
 def group_restored(go):
     for _ in range(3):
         go.named(go.cams[0], PLAIN)
@@ -293,19 +286,23 @@ def settled_then_reversed(go):
     return go.cams[0].camera_id, PLAIN
 
 
-def merged_then_reversed(go):
-    _, cam = go.add(NAME)
+def withdrawn_merged_then_reversed(go):
+    """A merge undone puts a name back as it was (tests/test_suivi_merge.py): withdrawn."""
+    uid, cam = go.add(None)
+    name = go.named(cam, PLAIN, who="pixel")
+    go.team("undo", {"uuids": [name]})
     go.team("merge", {"keep": go.cams[0].camera_id, "drop": cam})
     go.reverse("merge")
-    return cam, NAME
-
-
-def merged_after_a_rename_then_reversed(go):
-    _, cam = go.add(None)
-    go.named(cam, PLAIN, who="pixel")
-    go.team("merge", {"keep": go.cams[0].camera_id, "drop": cam})
-    go.reverse("merge")
+    go.team("restore", {"uuids": [name]})
     return cam, PLAIN
+
+
+def merged_then_put_back_alone(go):
+    """« Rétablir » is not « défaire »: the add asked for by itself comes without its name."""
+    uid, cam = go.add(NAME)
+    go.team("merge", {"keep": go.cams[0].camera_id, "drop": cam})
+    go.team("restore", {"uuids": [uid]})
+    return cam, NAME
 
 
 def add_undone_then_restored(go):
@@ -319,13 +316,6 @@ def add_undone_then_reversed(go):
     uid, cam = go.add(NAME)
     go.team("undo", {"uuids": [uid]})
     go.reverse("revert")
-    return cam, NAME
-
-
-def add_undone_by_its_author_then_restored(go):
-    uid, cam = go.add(NAME)
-    go.author("undo", uid)
-    go.team("restore", {"uuids": [uid]})
     return cam, NAME
 
 
@@ -355,10 +345,10 @@ def refused_add_name_then_add_undone_and_restored(go):
 
 PATHS = [refused_rename, refused_held_rename, refused_add_name, refused_held_add_name,
          kept_held_rename, undone_then_reversed, undone_then_restored,
-         undone_by_its_author_then_restored, group_restored, group_undone_then_reversed,
+         group_restored, group_undone_then_reversed,
          day_swept_then_reversed, account_swept_then_reversed, settled_then_reversed,
-         merged_then_reversed, merged_after_a_rename_then_reversed, add_undone_then_restored,
-         add_undone_then_reversed, add_undone_by_its_author_then_restored,
+         withdrawn_merged_then_reversed, merged_then_put_back_alone, add_undone_then_restored,
+         add_undone_then_reversed,
          adds_group_restored, add_swept_then_reversed,
          refused_add_name_then_add_undone_and_restored]  # fmt: skip
 
@@ -383,6 +373,19 @@ def test_a_name_that_waits_again_is_refused_for_good(go, path):
         go.team("name", {"uuid": i["uuid"], "decision": "refuse"})
     assert [i for i in go.watched() if i["camera"] == cam] == []
     assert_public_nowhere(go, cam, text)
+
+
+def test_a_name_its_author_took_back_is_hers_to_put_back(go):
+    """Alone or with her add: the team's « rétablir » is refused, nothing waits."""
+    alone = go.named(go.cams[0], PLAIN)
+    add, cam = go.add(NAME)
+    for uid in (alone, add):
+        go.author("undo", uid)
+        go.team("restore", {"uuids": [uid]}, status=409)
+    assert go.watched() == [] and go.effective(cam) is None
+    assert_public_nowhere(go, go.cams[0].camera_id, PLAIN)
+    go.author("restore", add)
+    assert_public(go, cam, NAME)
 
 
 # --- a name undone is written nowhere in public -----------------------------------------------
@@ -507,12 +510,20 @@ def test_a_name_its_author_withdrew_is_out_of_the_teams_hands(go):
     assert_public_nowhere(go, go.cams[0].camera_id, NAME)
 
 
+def taken_up(go, uid):
+    """What the team's « rétablir » did of a name its author had undone, until 2026-12-26 (it
+    leaves it now): put back to decide. Such rows are in the base."""
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO contribution_events (uuid, action, by_team, why)"
+                     " VALUES (%s, 'undo', false, 'alert')", (uid,))  # fmt: skip
+
+
 def test_its_author_cannot_publish_again_what_the_team_took_up(go):
     """Undone by its author, put back to decide by the team: hers no more, waiting then
     refused (the row keeps « why author »)."""
     uid = go.named(go.cams[0], PLAIN)
     go.author("undo", uid)
-    go.team("restore", {"uuids": [uid]})
+    taken_up(go, uid)
     go.author("restore", uid, status=409)
     go.team("name", {"uuid": uid, "decision": "refuse"})
     go.author("restore", uid, status=409)
@@ -699,7 +710,7 @@ def test_an_author_does_not_decide_of_a_name_the_team_refused(go):
     other, _ = go.rename(cam, PLAIN)
     for u in (uid, other):
         go.author("undo", u)
-    go.team("restore", {"uuids": [uid]})
+    taken_up(go, uid)
     go.team("name", {"uuid": uid, "decision": "refuse"})
     go.reverse("name")
     go.author("undo", uid)

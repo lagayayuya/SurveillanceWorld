@@ -25,6 +25,7 @@ from types import ModuleType
 from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Request
+from psycopg import Rollback
 from pydantic import BaseModel, Field
 
 from lacarte import participation
@@ -105,6 +106,24 @@ def lock(conn, cameras) -> None:
         conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (cam,))
 
 
+def lock_family(conn, uuids) -> None:
+    """The cameras of these rows and of the copies a merge made of them (lacarte.api.merging),
+    all at once: one more locked after the others would break the common order (two gestures,
+    each waiting for the other's). A merge meanwhile may have made one more: they are let go
+    of (the savepoint undone) and asked for again."""
+    held: set[str] = set()
+    while True:
+        with conn.transaction() as savepoint:
+            lock(conn, held)
+            now = {c for (c,) in conn.execute(
+                "SELECT DISTINCT camera_id FROM contributions WHERE uuid = ANY(%s::uuid[])",
+                (sorted({*uuids, *merging.families(conn, uuids)}),))}  # fmt: skip
+            if now <= held:
+                return
+            held |= now
+            raise Rollback(savepoint)
+
+
 def refresh(conn, rows: list[tuple]) -> None:
     """The living layer's field again for the cameras of (uuid, camera, kind) rows whose kind
     draws it, or may remove the camera (a `verify`: a granted deletion undone or restored)."""
@@ -113,30 +132,41 @@ def refresh(conn, rows: list[tuple]) -> None:
 
 
 def events(conn, uuids: list[str], action: str, by_team: bool, why: str | None) -> None:
+    """`why`: an undo's reason; of a « rétablir », `merge` alone, for a merge undone."""
     for uid in uuids:
         conn.execute("INSERT INTO contribution_events (uuid, action, by_team, why)"
                      " VALUES (%s, %s, %s, %s)", (uid, action, by_team, why))  # fmt: skip
 
 
 # On `contributions c`. A name someone wrote (a row of the team's gives a drawn one); a row
-# undone that the team has to decide on (game.HELD_WAITING, game.WAITS_AGAIN); hers to
-# publish again: the last word on it her own undo, not the team's.
+# undone that the team has to decide on (game.HELD_WAITING, game.WAITS_AGAIN); its author's
+# to publish again: the last word on it her own undo, not the team's (its camera may have been
+# merged before it: taken_back()).
 WRITTEN = "c.kind = 'name' AND NOT c.payload ? 'team'"
 WAITS = f"({game.HELD_WAITING}) OR ({game.WAITS_AGAIN})"
 # A request the team has to decide on, but a name: pending, or put back.
 OPEN = game.OPEN
 OWN_WORD = (
-    "c.undone_why = 'author' AND coalesce((SELECT e.why = 'author'"
-    " FROM contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1), true)"
+    "c.undone_why IN ('author', 'merge') AND coalesce((SELECT e.why = 'author' FROM"
+    " contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1),"
+    " c.undone_why = 'author')"
 )
-HERS = f"c.undone_by_id = %s AND {OWN_WORD}"
+# The last word on it a merge's: nobody took back what it says.
+MERGED = (
+    "c.status = 'undone' AND (SELECT e.action = 'undo' AND e.why = 'merge' FROM"
+    " contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1)"
+)
 
 
 def taken_back(conn, uuids: list[str]) -> set[str]:
-    """Those of these rows their own author undid, the last word on them."""
-    return {u for (u,) in conn.execute(
-        "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
-        f" AND c.status = 'undone' AND {OWN_WORD}", (sorted(set(uuids)),))}  # fmt: skip
+    """Those of these rows their own author undid, the last word on them — said of the
+    information, on whichever camera a merge had taken it to."""
+    families = merging.families(conn, uuids)
+    return {u for u in uuids if u in families and merging.word(families[u]) == "author"} | {
+        u for (u,) in conn.execute(
+            "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+            f" AND c.status = 'undone' AND {OWN_WORD}",
+            (sorted(set(uuids) - set(families)),))}  # fmt: skip
 
 
 def waits(conn, author_id: str, uid: str) -> bool:
@@ -165,8 +195,14 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     """Published changes undone: by their author (`why` author: her own rows only) or by the
     team (UNDO_WHY: any row). uuid -> camera of those undone (others are left). What waits
     for the team (a held name, a request put back) its author may take back too: it is
-    undone already, her event takes it out of « à trancher »."""
+    undone already, her event takes it out of « à trancher ». So with what a merge took to
+    another camera, or left behind: hers to take back by the number she sent, there and for
+    good (the merge undone does not publish it again)."""
     own = " AND c.author_id = %s" if why == "author" else ""
+    asked = sorted(uuids)
+    if own:
+        lock_family(conn, asked)
+        uuids = {*asked, *merging.families(conn, asked)}
     rows = conn.execute(
         "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
         f" WHERE c.uuid = ANY(%s::uuid[]) AND c.status = 'published'{own}",
@@ -183,6 +219,14 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
             "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c WHERE c.uuid ="
             f" ANY(%s::uuid[]) AND c.author_id = %s AND ({WAITS})",
             (sorted(uuids), actor_id)).fetchall()  # fmt: skip
+        gone = conn.execute(
+            "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c WHERE c.uuid ="
+            f" ANY(%s::uuid[]) AND c.author_id = %s AND {MERGED}",
+            (asked, actor_id),
+        ).fetchall()
+        families = merging.families(conn, asked)  # as they are now, its copy undone
+        taken += [r for r in gone if r[0] not in families
+                  or merging.word(families[r[0]]) == merging.WHY]  # fmt: skip
         rows += taken
         done += [r[0] for r in taken]
     events(conn, done, "undo", why != "author", why)
@@ -190,15 +234,19 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     return {u: c for u, c, _ in rows if u in done}
 
 
-def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
-            decided: bool = False) -> dict[str, str]:  # fmt: skip
+def restore(conn, actor_id: str, uuids: list[str], by_team: bool, decided: bool = False,
+            why: str | None = None) -> dict[str, str]:  # fmt: skip
     """Undone changes published again (their day and number unchanged): by the team, any but
     a written name (`decided`: « laisser », game.decide_held, or a text in force already
     through another line, lacarte.api.moves); by their author, only what she undid herself,
     and no name the team refused or has to decide on (written.holds). uuid -> camera of
     those restored. An add the team puts back comes without the name written with it: held
-    beside it, waiting (hold_names). The one door from undone to published."""
-    guard = f" AND {HERS}" if not by_team else "" if decided else f" AND NOT ({WRITTEN})"
+    beside it, waiting (hold_names) — but `why` merge: a merge undone, as it was before it.
+    The one door from undone to published."""
+    guard = " AND c.author_id = %s" if not by_team else "" if decided else f" AND NOT ({WRITTEN})"
+    if not by_team:
+        lock_family(conn, uuids)
+        uuids = taken_back(conn, uuids)
     rows = conn.execute(
         "SELECT c.uuid::text, c.camera_id, c.kind, c.answer FROM contributions c"
         f" WHERE c.uuid = ANY(%s::uuid[]) AND c.status = 'undone'{guard}",
@@ -211,27 +259,27 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
     rows = [r[:3] for r in rows]
     if not by_team:
         rows = where_it_belongs(conn, rows)
-    if by_team:
+    elif why is None:
         hold_names(conn, actor_id, [u for u, _, k in rows if k == "add"])
     done = [r[0] for r in conn.execute(
         "UPDATE contributions SET status = 'published', undone_on = NULL,"
         " undone_by_id = NULL, undone_why = NULL"
         " WHERE uuid = ANY(%s::uuid[]) AND status = 'undone' RETURNING uuid::text",
         ([r[0] for r in rows],))]  # fmt: skip
-    events(conn, done, "restore", by_team, None)
+    events(conn, done, "restore", by_team, why)
     refresh(conn, [r for r in rows if r[0] in done])
     return {u: c for u, c, _ in rows if u in done}
 
 
 def where_it_belongs(conn, rows: list[tuple]) -> list[tuple]:
     """These rows, each a merge copied or that is a copy (lacarte.api.merging) as the one of
-    them to publish now; none for one published already elsewhere. The team's own gestures
-    do the same, and undo that other one (lacarte.api.moves)."""
+    them to publish now, once; none for one published already elsewhere. The team's own
+    gestures do the same, and undo that other one (lacarte.api.moves). Their cameras are
+    locked already (lock_family)."""
     families = merging.families(conn, [r[0] for r in rows])
     if not families:
         return rows
     there = merging.standing(conn, [m.camera for ms in families.values() for m in ms])
-    lock(conn, [m.camera for ms in families.values() for m in ms])
     out = {}
     for uid, cam, kind in rows:
         family = families.get(uid)
@@ -239,7 +287,7 @@ def where_it_belongs(conn, rows: list[tuple]) -> list[tuple]:
             out[uid] = (uid, cam, kind)
         elif merging.living(family) is None:
             to = merging.place(uid, family, there.__contains__)
-            out[to.uuid] = (to.uuid, to.camera, kind)
+            out.setdefault(family[0].uuid, (to.uuid, to.camera, kind))
     return list(out.values())
 
 
@@ -437,7 +485,8 @@ def install(api: ModuleType) -> None:
                      who: Annotated[object, Depends(api.staff)]):  # fmt: skip
         """Undone changes published again by the team (« rétablir »); a written name, one an
         add bears included, waits for a decision instead (`waiting`: how many items to
-        decide), unless it is in force already through another line. 409 not_undone, for what
+        decide), unless it is in force already through another line. What its author undid
+        herself is hers to put back: left. 409 not_undone when nothing is left, for what
         waits for a decision too."""
         ids = sorted({api.v4(u) for u in body.uuids})
         api.review_rate(who)

@@ -1137,7 +1137,8 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     steps = [s for _, action, _, target, detail in lines
              for s in moves.plan(action, detail or {}, target)]  # fmt: skip
     whole = {u for _, a, _, _, d in lines if a == "sweep" for u in (d or {}).get("undone", [])}
-    may_restore(conn, api, request, who, [u for step, uuids in steps if step == "restore"
+    may_restore(conn, api, request, who, [u for step, uuids in steps
+                                          if step in ("restore", "put_back")
                                           for u in uuids if u not in whole])  # fmt: skip
     done = moves.do(conn, who.id, steps)
     limits = dismissals = 0

@@ -140,7 +140,7 @@ class Member:
     status: str
     seq: int
     word: int  # its last undo or « rétablir » (contribution_events)
-    why: str | None  # that one's reason; None for a « rétablir »
+    why: str | None  # that one's reason; None for a « rétablir », `merge` for a merge undone
 
 
 FAMILY_SQL = """
@@ -176,13 +176,17 @@ def living(family: list[Member]) -> Member | None:
     return next((m for m in family if m.status == "published"), None)
 
 
+def word(family: list[Member]) -> str | None:
+    """Why this information is nowhere now, whichever camera it was undone on: the reason of
+    the last undo; None while it is published."""
+    last = max(family, key=lambda m: m.word)
+    return None if living(family) is not None or not last.word else last.why
+
+
 def taken_back(family: list[Member]) -> bool:
     """Whether someone took this information back where it was: its last word is an undo that
     is no merge's."""
-    if living(family) is not None:
-        return False
-    last = max(family, key=lambda m: m.word)
-    return last.word > 0 and last.why not in (None, WHY)
+    return word(family) not in (None, WHY)
 
 
 def place(uid: str, family: list[Member], on_map) -> Member:

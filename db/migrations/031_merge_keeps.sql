@@ -14,16 +14,26 @@ ALTER TABLE contributions ADD CONSTRAINT contributions_merged CHECK (merged_from
         AND status IN ('published', 'undone') AND merged_from <> uuid));
 CREATE INDEX contributions_merged_from ON contributions (merged_from)
     WHERE merged_from IS NOT NULL;
+-- Held to it here, whatever the code does: published twice, it would be read on two cameras
+-- and pay twice. No row in place has a copy: each is alone under its own number. (The API
+-- before this migration, back after a merge, is refused when it reverses one: see
+-- deploy/rollback.sh.)
+CREATE UNIQUE INDEX contributions_one_place ON contributions ((coalesce(merged_from, uuid)))
+    WHERE status = 'published';
 
 -- Why a row is undone gains `merge`: its camera was the other one. A verdict on nothing it
--- says (its information may be read on the camera kept), but for a written name, withdrawn
--- as by any undo of the team's (lacarte.api.written).
+-- says (its information may be read on the camera kept), a written name included
+-- (lacarte.api.written). Nor is the merge undone one on what it publishes again: that event
+-- says `merge` too, the only « rétablir » with a reason.
 ALTER TABLE contributions DROP CONSTRAINT contributions_undone_why;
 ALTER TABLE contributions ADD CONSTRAINT contributions_undone_why CHECK (undone_why IS NULL
     OR undone_why IN ('author', 'team', 'account_sweep', 'alert', 'merge'));
 ALTER TABLE contribution_events DROP CONSTRAINT contribution_events_why;
 ALTER TABLE contribution_events ADD CONSTRAINT contribution_events_why CHECK (why IS NULL
     OR why IN ('author', 'team', 'account_sweep', 'alert', 'merge'));
+ALTER TABLE contribution_events DROP CONSTRAINT contribution_events_undo_why;
+ALTER TABLE contribution_events ADD CONSTRAINT contribution_events_undo_why
+    CHECK ((action = 'undo') = (why IS NOT NULL) OR (action = 'restore' AND why = 'merge'));
 
 -- A copy has its row's author, or none when the account is gone since.
 CREATE OR REPLACE FUNCTION contributions_author_required() RETURNS trigger LANGUAGE plpgsql AS $$

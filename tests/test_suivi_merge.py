@@ -9,6 +9,8 @@ apart; once everything is put back, the base is as it was. LACARTE_SESSIONS=<n>:
 import json
 import os
 import random
+import threading
+import time
 from collections import Counter
 from datetime import date, timedelta
 
@@ -284,6 +286,327 @@ def test_a_line_sent_again_then_put_back_pays_once(go, pair):  # noqa: F811
     assert sum(points(go, "lea")) == once
 
 
+# --- what someone takes back, one place, two gestures at once -----------------------------------
+
+
+def published(go, uid):  # noqa: F811
+    """Where a change is said: the cameras of it and of its copies that are published."""
+    return [c for (c,) in rows(go, "SELECT camera_id FROM contributions WHERE status = 'published'"
+                                   " AND coalesce(merged_from, uuid) = %s", uid)]  # fmt: skip
+
+
+@pytest.mark.parametrize("answers", [True, False], ids=["taken", "left behind"])
+def test_taken_back_by_the_number_she_sent_it_is_taken_back_everywhere(go, pair, answers):  # noqa: F811
+    """A page open since before the merge knows the number she sent alone: the information goes
+    from the camera kept, does not come back with the merge undone, and is hers to put back."""
+    a, b, got = pair
+    merge(go, a, b, answers=answers)
+    go.author("undo", got["height"])
+    assert published(go, got["height"]) == [] and lines(go, a)["height"][0] == "assumed"
+    go.author("undo", got["height"])  # asked twice: the same
+    go.reverse("merge")
+    assert published(go, got["height"]) == []
+    assert lines(go, b)["height"][0] == "assumed" and lines(go, b)["shape"][0] == "surveyed"
+    go.author("restore", got["height"])
+    assert published(go, got["height"]) == [b]
+
+
+def test_taken_back_then_put_back_by_the_number_she_sent(go, pair):  # noqa: F811
+    a, b, got = pair
+    merge(go, a, b)
+    before = lines(go, a), points(go, "lea")
+    go.author("undo", got["height"])
+    go.author("restore", got["height"])
+    assert published(go, got["height"]) == [a] and (lines(go, a), points(go, "lea")) == before
+
+
+def test_her_word_is_the_last_whichever_number_she_used(go, pair):  # noqa: F811
+    """The team's undo since is not hers to lift, by an older copy either."""
+    a, b, got = pair
+    merge(go, a, b)
+    [(copy,)] = rows(go, "SELECT uuid::text FROM contributions WHERE merged_from = %s",
+                     got["height"])  # fmt: skip
+    go.author("undo", copy)
+    go.reverse("merge")
+    go.author("restore", copy)
+    go.team("undo", {"uuids": [got["height"]]})
+    for uid in (copy, got["height"]):
+        go.author("restore", uid, status=409)
+
+
+@pytest.mark.parametrize("taken", [True, False], ids=["taken back", "left"])
+def test_an_account_deleted_since_leaves_no_name_on_either_camera(go, pair, taken):  # noqa: F811
+    from lacarte.api import app as api
+
+    a, b, got = pair
+    merge(go, a, b)
+    if taken:
+        go.author("undo", got["height"])
+    lea = sessions.account_id("lea")
+    try:
+        api.remove_self(lea)
+        assert rows(go, "SELECT count(*) FROM contributions WHERE author_id = %s", lea) == [(0,)]
+        go.reverse("merge")
+        assert published(go, got["height"]) == ([] if taken else [b])
+        assert "lea" not in json.dumps([history(go, a), history(go, b)])
+        with psycopg.connect(go.dsn) as conn:
+            assert not [e for e in score.earned(conn, TODAY) if e.account in (lea, None)]
+    finally:
+        sessions.forget()
+
+
+@pytest.mark.parametrize("what", ["change", "add"])
+def test_the_team_does_not_put_back_what_its_author_took_back(go, pair, what):  # noqa: F811
+    a, b, got = pair
+    uid = got["add" if what == "add" else "height"]
+    go.author("undo", uid)
+    go.team("restore", {"uuids": [uid]}, status=409)
+    assert published(go, uid) == []
+    # Asked with others: the others alone. And « défaire » of an older gesture neither.
+    go.team("undo", {"uuids": [got["shape"]]})
+    r = go.team("restore", {"uuids": [uid, got["shape"]]})
+    assert r["restored"] == [got["shape"]]
+    go.author("restore", uid)
+    assert published(go, uid) == [b]
+
+
+def test_an_older_gesture_undone_leaves_what_its_author_took_back(go, pair):  # noqa: F811
+    _, _, got = pair
+    go.team("undo", {"uuids": [got["height"], got["shape"]]})
+    go.team("restore", {"uuids": [got["height"]]})
+    go.author("undo", got["height"])
+    go.reverse("revert")
+    assert published(go, got["height"]) == [] and published(go, got["shape"]) != []
+
+
+def test_one_information_put_back_from_two_places_is_in_one(go, pair):  # noqa: F811
+    """Taken to one camera then to another, undone on each by the team: the journal's line of
+    both undos reversed, or both asked for at once, publish it once and pay it once."""
+    a, b, got = pair
+    _, c = added(go, 44, 40, "pixel")
+    uid = got["height"]
+    total = sum(points(go, "lea"))
+
+    def copy(cam):
+        [(u,)] = rows(go, "SELECT uuid::text FROM contributions WHERE merged_from = %s"
+                          " AND camera_id = %s", uid, cam)  # fmt: skip
+        return u
+
+    merge(go, a, b)
+    go.team("undo", {"uuids": [copy(a)]})
+    go.reverse("merge")
+    go.team("restore", {"uuids": [uid]})
+    merge(go, c, b)
+    go.team("undo", {"uuids": [copy(c)]})
+    go.reverse("revert")
+    assert published(go, uid) == [c]
+    assert sum(points(go, "lea")) <= total
+    go.team("undo", {"uuids": [copy(c)]})
+    go.team("restore", {"uuids": [copy(a), copy(c)]})
+    assert published(go, uid) == [c]
+    assert sum(points(go, "lea")) <= total
+
+
+def test_the_base_refuses_one_information_in_two_places(go, pair):  # noqa: F811
+    a, b, got = pair
+    merge(go, a, b)
+    with psycopg.connect(go.dsn) as conn, pytest.raises(psycopg.errors.UniqueViolation):
+        conn.execute("UPDATE contributions SET status = 'published', undone_on = NULL,"
+                     " undone_by_id = NULL, undone_why = NULL WHERE uuid = %s",
+                     (got["height"],))  # fmt: skip
+
+
+def test_the_base_refuses_a_copy_worth_more_than_its_row(go, pair):  # noqa: F811
+    """The API's role writes a copy, never a better paid one."""
+    a, b, got = pair
+    merge(go, a, b)
+    copied = ("INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day, on_site,"
+              " answer, geom, payload, body_sha256, status, points, merged_from, osm_tags, target)"
+              " SELECT gen_random_uuid(), kind, %(cam)s, build_id, author_id, day, on_site, answer,"
+              " geom, '{}', 'x', 'published', points + %(more)s, uuid, '{}', (SELECT uuid FROM"
+              " contributions WHERE camera_id = %(cam)s AND kind = 'add') FROM contributions"
+              " WHERE uuid = %(uuid)s")  # fmt: skip
+    [(copy,)] = rows(go, "SELECT uuid::text FROM contributions WHERE merged_from = %s",
+                     got["height"])  # fmt: skip
+    go.team("undo", {"uuids": [copy]})
+    row = {"cam": a, "uuid": got["height"]}
+    with psycopg.connect(go.dsn) as conn:
+        conn.execute("SET ROLE preview_api")
+        with conn.transaction(force_rollback=True):
+            conn.execute(copied, {**row, "more": 0})
+        with pytest.raises(psycopg.errors.InsufficientPrivilege, match="says what the undone one"):
+            conn.execute(copied, {**row, "more": 1})
+
+
+def waiting(go):  # noqa: F811
+    """How many gestures wait for a camera another one holds."""
+    return rows(go, "SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database"
+                    " WHERE l.locktype = 'advisory' AND NOT l.granted"
+                    " AND d.datname = current_database()")[0][0]  # fmt: skip
+
+
+def until(go, n, thread):  # noqa: F811
+    for _ in range(600):
+        if waiting(go) == n or not thread.is_alive():
+            break
+        time.sleep(0.05)
+    return waiting(go) == n
+
+
+LOCK = "SELECT pg_advisory_xact_lock(hashtext(%s))"
+
+
+@pytest.mark.parametrize("side", ["keep", "drop"])
+def test_a_merge_waits_for_a_gesture_on_either_camera(go, pair, side):  # noqa: F811
+    """Something is said of one of the two while the merge is asked for: it waits, reads what
+    was said, and refuses (the page did not show it)."""
+    a, b, got = pair
+    held = {"keep": a, "drop": b}[side]
+    from lacarte.api import suivi
+
+    with psycopg.connect(go.dsn) as conn:
+        seen = suivi.mark_of(conn, a, b)
+    said = []
+    with psycopg.connect(go.dsn) as conn:
+        conn.execute(LOCK, (held,))
+        conn.execute("INSERT INTO contributions (uuid, kind, camera_id, build_id, author_id, day,"
+                     " on_site, answer, geom, payload, body_sha256, status, osm_tags, target)"
+                     " SELECT gen_random_uuid(), 'tilt', camera_id, build_id, author_id, day, true,"
+                     " 'slight', geom, '{}', 'x', 'published', '{}', uuid FROM contributions"
+                     " WHERE camera_id = %s AND kind = 'add'", (held,))  # fmt: skip
+        body = {"keep": a, "drop": b, "seen": seen}
+        t = threading.Thread(target=lambda: said.append(go.c.post(
+            "/api/review/suivi/merge", json=body, headers=headers("rvw")).status_code))  # fmt: skip
+        t.start()
+        assert until(go, 1, t), said
+        conn.commit()
+        t.join(60)
+    assert said == [409] and go.effective(b) is not None
+
+
+def test_gestures_take_a_familys_cameras_in_one_order(go, pair):  # noqa: F811
+    """Two gestures at once on a camera and the one it was merged into: neither holds the one
+    the other needs while it waits (a deadlock: 500)."""
+    a, b, got = pair
+    merge(go, a, b)
+    [(copy,)] = rows(go, "SELECT uuid::text FROM contributions WHERE merged_from = %s",
+                     got["height"])  # fmt: skip
+    go.reverse("merge")
+    first, last = sorted((a, b))
+    # Asked by the row that stands on the camera that comes last.
+    uid = {a: copy, b: got["height"]}[last]
+    for path in ("undo", "restore"):
+        said = []
+        with psycopg.connect(go.dsn) as conn:
+            conn.execute(LOCK, (first,))
+            t = threading.Thread(target=lambda p=path, s=said: s.append(go.c.post(
+                f"/api/contributions/{p}", json={"uuid": uid},
+                headers=headers("lea")).status_code))  # fmt: skip
+            t.start()
+            assert until(go, 1, t), (path, said)
+            [(free,)] = conn.execute("SELECT pg_try_advisory_xact_lock(hashtext(%s))",
+                                     (last,)).fetchall()  # fmt: skip
+            conn.commit()
+            t.join(60)
+        assert free and said == [200], path
+
+
+# --- the names people wrote ---------------------------------------------------------------------
+
+
+def names(go, cam):  # noqa: F811
+    """A camera's names: the one it bears, each written one's state, those to decide on."""
+    from lacarte.api import written
+
+    with psycopg.connect(go.dsn) as conn:
+        texts = written.of(conn, cam)
+        st = state.effective(conn, cam)
+    return (st and st["name"]["value"], [(ln.text, ln.status, ln.waits, texts.refused(ln.text))
+                                         for ln in texts.lines],
+            sorted(i["facts"]["name"] for i in go.watched() if i["camera"] == cam))  # fmt: skip
+
+
+def held(go, cam, text):  # noqa: F811
+    uid, sent = go.rename(cam, text, who="pixel")
+    assert sent["status"] == "held"
+    return uid
+
+
+def test_every_written_name_comes_back_as_it_was(go):  # noqa: F811
+    """Replaced, refused before, in force, waiting: a merge undone puts each back as it was,
+    and asks nobody anything."""
+    _, a = added(go, 40, 40, "pixel")
+    _, b = go.add("Zorblax Tututu", dx=42)
+    refused = go.named(b, "Pierre Durand", who="joe")
+    go.team("name", {"uuid": refused, "decision": "refuse"})
+    go.named(b, "Vieux Nom")
+    go.named(b, "Gribouille")
+    held(go, b, "Marie Dupont")
+    before, told = names(go, b), [h for h in history(go, b)]
+    assert before[0] == "Gribouille" and before[2] == ["Marie Dupont"]
+    merge(go, a, b)
+    assert go.effective(b) is None
+    r = go.reverse("merge")
+    assert names(go, b) == before and "waiting" not in r
+    back = [h for h in history(go, b) if h["what"] not in ("undone", "restored")]
+    assert back == [h for h in told if h["what"] not in ("undone", "restored")]
+
+
+def test_the_name_given_with_the_add_comes_back_with_it(go):  # noqa: F811
+    _, a = added(go, 40, 40, "pixel")
+    _, b = go.add("Marie Dupont", dx=42)
+    before = names(go, b)
+    assert before[0] == "Marie Dupont"
+    for _ in range(2):  # merged and undone twice
+        merge(go, a, b)
+        go.reverse("merge")
+        assert names(go, b) == before
+
+
+def test_a_name_refused_before_the_merge_stays_refused(go):  # noqa: F811
+    """A line of the refused text still stands (sent by another): hidden before, hidden after,
+    and a merge undone is no way round « publier »."""
+    _, a = added(go, 40, 40, "pixel")
+    _, b = added(go, 42, 40, "pixel")
+    first = go.named(b, "Marie Dupont")
+    go.named(b, "Marie Dupont", who="joe")
+    go.team("name", {"uuid": first, "decision": "refuse"})
+    before = names(go, b)
+    assert before[0] != "Marie Dupont"
+    merge(go, a, b)
+    go.reverse("merge")
+    assert names(go, b) == before
+
+
+def test_a_name_refused_since_the_merge_is_to_decide(go):  # noqa: F811
+    """The team refused that text while the camera was merged: it does not come back alone."""
+    _, a = added(go, 40, 40, "pixel")
+    _, b = added(go, 42, 40, "pixel")
+    go.named(b, "Marie Dupont")
+    merge(go, a, b)
+    add = rows(go, "SELECT uuid::text FROM contributions WHERE camera_id = %s AND kind = 'add'",
+               b)[0][0]  # fmt: skip
+    go.team("restore", {"uuids": [add]})
+    uid = held(go, b, "Marie Dupont")
+    go.team("name", {"uuid": uid, "decision": "refuse"})
+    go.reverse("merge")
+    shown, _, waits = names(go, b)
+    assert shown != "Marie Dupont" and waits == ["Marie Dupont"]
+
+
+def test_a_name_taken_back_by_its_author_since_stays_so(go):  # noqa: F811
+    _, a = added(go, 40, 40, "pixel")
+    _, b = added(go, 42, 40, "pixel")
+    uid = go.named(b, "Zorblax Tututu")
+    merge(go, a, b)
+    go.author("undo", uid)
+    go.reverse("merge")
+    shown, _, waits = names(go, b)
+    assert shown != "Zorblax Tututu" and waits == []
+    go.author("restore", uid)
+    assert names(go, b)[0] == "Zorblax Tututu"
+
+
 # --- at random -------------------------------------------------------------------------------
 
 HIGH = ("surveyed", float(participation.questions()["height"]["classes"]["upper"]))
@@ -335,6 +658,8 @@ def play(go, rnd, steps):  # noqa: F811
     for _ in range(rnd.randrange(4, 12)):
         kind, answer = rnd.choice(ANSWERS)
         sent(go, rnd.choice(cams), kind, rnd.choice(WHO), rnd.choice((0, 3, 9)), **answer)
+    for text in ("Zorblax Tututu", "Vieux Nom", "Gribouille"):
+        go.named(rnd.choice(cams), text, who=rnd.choice(WHO))
     start = base(go, cams)
     merges, undone, told = [], [], []
 
@@ -366,12 +691,16 @@ def play(go, rnd, steps):  # noqa: F811
             go.author("undo", uid, who)
             told.append((what, cam, kind, who))
         elif what == "take_back":
-            hers = rows(go, "SELECT c.uuid::text, a.pseudonym FROM contributions c"
+            # By its number, or the one she sent (a page open since before the merge).
+            hers = rows(go, "SELECT c.uuid::text, a.pseudonym, coalesce(c.merged_from,"
+                            " c.uuid)::text FROM contributions c"
                             " JOIN accounts a ON a.id = c.author_id WHERE c.status = 'published'"
                             " AND c.kind <> 'add' ORDER BY c.published_seq")  # fmt: skip
             if hers:
-                uid, who = rnd.choice(hers)
+                uid, who, first = rnd.choice(hers)
+                uid = rnd.choice((uid, first))
                 go.author("undo", uid, who)
+                assert published(go, first) == [], told
                 undone.append((uid, who))
                 told.append((what, uid, who))
         elif what == "put_back" and undone:

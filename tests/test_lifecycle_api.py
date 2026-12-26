@@ -547,7 +547,7 @@ def test_the_build_s_export_is_byte_identical_whatever_is_published_or_undone(
     for uid in sent[::2]:
         ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
     ok(client.post("/api/review/suivi/undo", json={"uuids": sent[1::4]}, headers=headers("rvw")))
-    ok(client.post("/api/review/suivi/restore", json={"uuids": sent[:1]}, headers=headers("rvw")))
+    ok(client.post("/api/review/suivi/restore", json={"uuids": sent[1:2]}, headers=headers("rvw")))
     with psycopg.connect(pg_dsn) as conn:
         statuses = {s for (s,) in conn.execute("SELECT DISTINCT status FROM contributions")}
     assert {"published", "undone"} <= statuses
