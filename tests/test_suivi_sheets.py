@@ -454,3 +454,24 @@ def test_every_kind_of_camera_is_drawn(client, pg_dsn, kind):  # noqa: F811
         with psycopg.connect(pg_dsn) as conn:  # the build's own computation
             own = state.field_bands(conn, live.camera(conn, row[0]))
         assert v["bands"] == json.loads(json.dumps(own))
+
+
+def test_one_line_opened_reads_its_own_cameras_only(client, cams, pg_dsn, monkeypatch):  # noqa: F811
+    """A duplicate opened among others: the state and the place of its two cameras, never
+    of every pair that waits."""
+    _, a = seed(pg_dsn, "add", who="ana", xy=around(cams[0], 30, 30))
+    _, b = seed(pg_dsn, "add", who="bob", xy=around(cams[0], 32, 30))
+    _, c = seed(pg_dsn, "add", who="ana", xy=around(cams[0], 30, 60))
+    _, d = seed(pg_dsn, "add", who="bob", xy=around(cams[0], 32, 60))
+    listed = {tuple(i["cameras"]): i for i in items(client, "duplicate")}
+    assert {tuple(sorted((a, b))), tuple(sorted((c, d)))} <= set(listed)
+    read = set()
+    many, labels = state.effective_many, api.labels
+    monkeypatch.setattr(state, "effective_many",
+                        lambda conn, ids: read.update(ids) or many(conn, ids))  # fmt: skip
+    monkeypatch.setattr(api, "labels", lambda conn, ids: read.update(ids) or labels(conn, ids))
+    i = listed[tuple(sorted((a, b)))]
+    got = get(client, "item", key=i["key"])
+    got.pop("sheet")
+    assert got == i
+    assert read == {a, b}

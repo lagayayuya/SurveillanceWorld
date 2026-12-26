@@ -250,7 +250,6 @@ def install(api: ModuleType) -> None:
             api.fail(422, "key")
         with api.pool.connection() as conn, conn.transaction():
             suivi.snapshot(conn)
-            found = next((i for i in suivi.watch(conn, api, only=kind)["items"]
-                          if i["key"] == key), None)  # fmt: skip
+            found = next(iter(suivi.watch(conn, api, only=kind, key=key)["items"]), None)
             sheet = found and SHEETS[kind](conn, found)
         return api.fail(404, "unknown_item") if found is None else {**found, "sheet": sheet}

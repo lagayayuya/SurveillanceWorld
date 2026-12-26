@@ -372,11 +372,11 @@ WHERE p.one < p.other
 """
 
 
-def duplicates(conn, th: dict, gone: dict) -> list[dict]:
+def duplicates(conn, th: dict, gone: dict, key: str | None = None) -> list[dict]:
     """« Doublon »: a published add closer than duplicate_m metres to a tiles' camera or
     another published add (where each was placed), neither removed nor hidden. Its
     accounts (the adds' authors), and whether an add's author said it was another camera
-    (« Non, c'en est une autre »: the add's `near`)."""
+    (« Non, c'en est une autre »: the add's `near`). `key`: that pair only."""
     out = []
     off = {r[0] for r in conn.execute("SELECT camera_id FROM hidden_cameras")}
     for a, b, m, author_a, author_b, day_a, day_b, near_a, near_b in conn.execute(
@@ -387,7 +387,7 @@ def duplicates(conn, th: dict, gone: dict) -> list[dict]:
         pair = sorted((a, b))
         day = max(d for d in (day_a, day_b) if d is not None)
         subject = "|".join(pair)
-        if hidden(gone, "duplicate", subject, day):
+        if key not in (None, f"duplicate:{subject}") or hidden(gone, "duplicate", subject, day):
             continue
         accounts = {x for x in (author_a, author_b) if x is not None}
         added_on = {a: day_a, b: day_b}
@@ -453,17 +453,20 @@ def flagged_names(conn, gone: dict) -> list[dict]:
     return out
 
 
-def watch(conn, api: ModuleType, today: date | None = None, only: str | None = None) -> dict:
+def watch(conn, api: ModuleType, today: date | None = None, only: str | None = None,
+          key: str | None = None) -> dict:  # fmt: skip
     """« À regarder »: every item, typed, in the board's order (bursts, deletions,
     disagreements, duplicates, names; each the latest first), and its counts: requests
-    (deletions, held names) and alerts. `only`: the items of one type."""
+    (deletions, held names) and alerts. `only`: the items of one type; `key`: that one,
+    the others' cameras not read."""
     today = today or date.today()
     th, gone = thresholds(conn), dismissed(conn)
     lists = {"burst": lambda: bursts(conn, th, gone, today, api), "removal": lambda: removals(conn),
              "disagreement": lambda: disagreements(conn, th, gone, today),
-             "duplicate": lambda: duplicates(conn, th, gone),
+             "duplicate": lambda: duplicates(conn, th, gone, key),
              "name": lambda: flagged_names(conn, gone)}  # fmt: skip
-    items = [i for kind, of in lists.items() if only in (None, kind) for i in of()]
+    items = [i for kind, of in lists.items() if only in (None, kind) for i in of()
+             if key in (None, i["key"])]  # fmt: skip
     names = api.labels(conn, sorted({c for i in items for c in i.get("cameras") or [i["camera"]]
                                      if c}))  # fmt: skip
     for i in items:
