@@ -318,6 +318,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | G-Classement: the dialog over the account's page | over the map (the shell's modal host) | one screen per address (the shell's router): `?classement` replaces `?compte`; ✕ and Back come back to the account |
 | G-Classement: « <ville> ▾ », the person's town chosen | « France » first; the département and the town once the first answer names her town | data: the town is known from GET /api/classement's `me.town` only |
 | G-Classement on a phone: the periods and the area on one line | the area under the periods when it would not be read (360 px, the commonest Android width) | « France » read « Fran » |
+| G-Classement: one's own name in the text's colour | in the links' colour | it leads to one's own profile, as others see it |
 | G-Classement: the area a link with « ▾ » | a native select under the same box, 16 px on a phone | WCAG 4.1.2; an iPhone zooms on a smaller field |
 | G-Classement: « les N suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
 | G-Profil: the cameras' numbered pins on the 3D town | the account's plan without them nor its zoom: a sign with their number stands in the commune, « ouvrir sur la carte → » under it | privacy: a profile lists communes, not places (DECISIONS 2026-12-21; `/api/profile` carries no point) |
