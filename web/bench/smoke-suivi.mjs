@@ -716,6 +716,21 @@ try {
       mute && (await page.getAttribute(arm("keep"), "aria-disabled")) === null,
       await saidWhat(page),
     );
+    // The phone's engine names a request given up another way: the same words there.
+    const phone = await open(browsers, "phone", "clair", "rev", `?ligne=${q(it.key)}`, arm("keep"));
+    await phone.page.route(REMOVAL, () => {});
+    await phone.page.tap(arm("keep"));
+    done(
+      "phone: no answer in 20 s, said and the line read again, no refusal made up",
+      await until(
+        phone.page,
+        (s) => /rien n’a changé/.test(document.querySelector(s).textContent),
+        hook("suivi.say"),
+        30000,
+      ),
+      await saidWhat(phone.page),
+    );
+    await phone.context.close();
 
     await on(async (r) => {
       await h.api("rvw", "POST", "/api/review/suivi/removal", {
