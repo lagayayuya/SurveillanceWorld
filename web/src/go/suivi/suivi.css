@@ -1065,22 +1065,39 @@ dialog.su-dlg .b9.q {
 .su .re9 li > span:first-child {
   min-width: 0;
 }
-/* What a gesture did, or why it did not: over the foot of the page, said aloud. */
+/* What a gesture did, or why it did not: at the foot of the page, said aloud. It stays until the
+   next gesture, so it takes its own room: nothing is under it. */
 .su .say9 {
-  position: absolute;
-  left: 24px;
-  bottom: 20px;
-  z-index: 5;
+  order: 1;
+  align-self: flex-start;
   max-width: min(560px, calc(100% - 48px));
-  margin: 0;
+  margin: 12px 24px 20px;
   padding: 12px 16px;
   border: 1px solid var(--text);
   background: var(--bg);
   color: var(--text);
 }
-.su .say9:empty {
+.su .say9:not(.on) {
+  margin: 0;
   padding: 0;
   border: 0;
+}
+.su .say9 .to9 {
+  margin-left: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.su .say9 button.to9 {
+  padding: 0;
+}
+/* A gesture on its way: inert until its answer comes. */
+.su .b9[aria-disabled="true"],
+.su .u[aria-disabled="true"] {
+  border-color: var(--line);
+  background: none;
+  color: var(--text-2);
+  text-decoration: none;
+  cursor: default;
 }
 .su .say9.err::before {
   content: "! ";
@@ -1252,6 +1269,17 @@ dialog.su-dlg .acs {
 @media (max-width: 1099px) {
   .su .two {
     grid-template-columns: 340px minmax(0, 1fr);
+  }
+  /* « INCLINAISON » and its two signs need 166 px, and room beside. */
+  .su .cmp th[scope="col"]:first-child {
+    width: 180px;
+  }
+  .su .cmp.n3 th[scope="col"]:not(:first-child),
+  .su .cmp.n4 th[scope="col"]:not(:first-child) {
+    width: auto;
+  }
+  .su .cmp.n4 th[scope="col"]:last-child {
+    width: 72px;
   }
 }
 /* --- one column: the boards' phone -------------------------------------------------------------- */
@@ -1483,9 +1511,7 @@ dialog.su-dlg .acs {
     padding: 14px 0;
   }
   .su .flt select,
-  .su .flt input,
-  .su .lm9 input,
-  .su .re9 input {
+  .su .flt input {
     font-size: 16px;
   }
   .su .flt select,
@@ -1504,9 +1530,13 @@ dialog.su-dlg .acs {
     height: 44px;
   }
   .su .say9 {
-    left: 16px;
-    bottom: 16px;
     max-width: calc(100% - 32px);
+    margin: 8px 16px 12px;
+  }
+  .su .say9 .to9 {
+    display: inline-block;
+    padding: 12px 0;
+    margin-block: -12px;
   }
   .su .as9 .b9 {
     flex: 1 1 100%;
@@ -1522,6 +1552,10 @@ dialog.su-dlg .acs {
 @media (max-width: 359px) {
   .su .cmp .vl {
     font-size: 11px;
+  }
+  .su .cmp thead th {
+    font-size: 13px;
+    letter-spacing: 0.02em;
   }
   .su .cmp thead .nn span {
     font-size: 14px;

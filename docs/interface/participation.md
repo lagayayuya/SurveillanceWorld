@@ -431,7 +431,7 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   public page. What comes late for a row left is dropped (`opens`, and the scene drawn). The
   frame holds every place and field said, from half a metre to the whole country.
   - Fields (`field.ts`): level 2 of the estimate 1. New or first, dots; the second, hatching;
-    before, grey dashes and nothing inside. The patterns are drawn for both modes and read in
+    before, grey dashes and nothing inside, drawn over the others on a ground line. The patterns are drawn for both modes and read in
     grey (one is a grid, the other lines). A field under 3 m is said in a note: « presque rien :
     un mur est juste devant ».
   - Two cameras nearer than a sticker is wide are pushed apart (`place.ts` spread), a line from

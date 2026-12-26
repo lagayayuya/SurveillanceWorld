@@ -178,15 +178,29 @@ export class SheetMap {
               filter: [">", ["get", "look"], 0],
               paint: { "fill-pattern": ["get", "image"], "fill-antialias": false },
             },
-            ...([0, 1, 2] as const).map((kind) => ({
-              id: `field-line-${kind}`,
-              type: "line" as const,
-              source: "field",
-              // before, dots, and the solid edge of the others
-              filter: ["==", ["min", ["get", "look"], 2], kind] as never,
-              layout: { "line-cap": kind === 1 ? ("round" as const) : ("butt" as const) },
-              paint: { "line-color": kind ? cam : grey, "line-width": LINE },
-            })),
+            ...([1, 2, 0] as const).flatMap((kind) => [
+              // What was, over what is: its dashes on a ground of their own, or dots drown them.
+              ...(kind
+                ? []
+                : [
+                    {
+                      id: "field-under",
+                      type: "line" as const,
+                      source: "field",
+                      filter: ["==", ["get", "look"], 0] as never,
+                      paint: { "line-color": bg, "line-width": LINE + 3 },
+                    },
+                  ]),
+              {
+                id: `field-line-${kind}`,
+                type: "line" as const,
+                source: "field",
+                // before, dots, and the solid edge of the others
+                filter: ["==", ["min", ["get", "look"], 2], kind] as never,
+                layout: { "line-cap": kind === 1 ? ("round" as const) : ("butt" as const) },
+                paint: { "line-color": kind ? cam : grey, "line-width": LINE },
+              },
+            ]),
             ...over,
             ...labels,
             {
@@ -430,7 +444,7 @@ export class SheetMap {
       const others = drawn.filter((_, j) => j !== i);
       const number = /^\d$/.test(f.tag ?? "");
       const own = number ? { w: 14, h: 14 } : { w: 30, h: 13 };
-      const p = tagPlace(drawn[i], frame, others, taken, own, corner);
+      const p = tagPlace(drawn[i], frame, others, taken, own, corner, f.look === 0);
       if (!p) continue;
       const tag = put(el("span", `tag9 ${f.look === 0 ? "o" : number ? "n" : ""}`), p);
       tag.textContent = f.tag ?? "";

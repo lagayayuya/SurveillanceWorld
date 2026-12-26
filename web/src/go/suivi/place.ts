@@ -72,7 +72,8 @@ export type Mark = { at: XY; w: number; h: number };
 
 /** Where a field's tag stands: the point of the field deepest inside it, on the frame, clear of
  * the stickers and of the tags already placed (`taken`), and off the other fields when it can.
- * A field too small for it has it at its side. Null for a field the frame does not show. `own`:
+ * A field too small for it has it at its side; `apart`, one wholly under another too (what was,
+ * under what is). Null for a field the frame does not show. `own`:
  * half the tag's width and height. */
 export function tagPlace(
   field: Rings,
@@ -81,6 +82,7 @@ export function tagPlace(
   taken: Mark[],
   own: { w: number; h: number },
   keep?: Box,
+  apart = false,
 ): XY | null {
   const edge = field.flat();
   const [left, right] = [Math.min(...edge.map((p) => p.x)), Math.max(...edge.map((p) => p.x))];
@@ -97,6 +99,24 @@ export function tagPlace(
           ),
           40,
         );
+  const corners = (p: XY): XY[] => [
+    p,
+    ...[-1, 1].flatMap((i) => [-1, 1].map((j) => ({ x: p.x + i * own.w, y: p.y + j * own.h }))),
+  ];
+  /** Out of every field, as near as can be to an edge that is this one's alone. */
+  const outside = (): XY | null => {
+    const lone = edge.filter((e) => !others.some((o) => inside(e, o)));
+    let near: { p: XY; far: number } | null = null;
+    for (let y = y0; y <= y1; y += 6)
+      for (let x = x0; x <= x1; x += 6) {
+        const p = { x, y };
+        if (clear(p) < 2 || corners(p).some((c) => [field, ...others].some((o) => inside(c, o))))
+          continue;
+        const far = Math.min(...(lone.length ? lone : edge).map((e) => distance(e, p)));
+        if (far <= 70 && (!near || far < near.far)) near = { p, far };
+      }
+    return near?.p ?? null;
+  };
   // A narrow field is looked at closer than a wide one.
   for (const step of [10, 4]) {
     let best: { p: XY; score: number } | null = null;
@@ -110,7 +130,10 @@ export function tagPlace(
         const score = deep + room + (others.some((o) => inside(p, o)) ? 0 : 60);
         if (!best || score > best.score) best = { p, score };
       }
-    if (best) return best.p;
+    // In its own field but in another's too, `apart` has it named outside both, close by.
+    const shared = best && others.some((o) => inside((best as { p: XY }).p, o));
+    if (best && !(apart && shared)) return best.p;
+    if (best) return outside() ?? best.p;
   }
   if (right < frame.x || left > frame.x + frame.w || foot < frame.y || top > frame.y + frame.h)
     return null;

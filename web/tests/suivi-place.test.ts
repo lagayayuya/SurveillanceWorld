@@ -84,6 +84,17 @@ test("a tag stands in its own field, off the stickers, the other tags and the li
   assert.ok(!corner || corner.y >= LINK.h + 14 || corner.x <= LINK.x - 14);
 });
 
+test("what was, wholly under what is, is named beside both, not on what is", () => {
+  const own = { w: 30, h: 13 };
+  const [was, is] = [square(210, 60, 60), square(200, 40, 100)];
+  const p = tagPlace(was, FRAME, [is], [], own, undefined, true);
+  assert.ok(p && !inside(p, is) && !inside(p, was));
+  assert.ok(distance(p, { x: 240, y: 90 }) < 130, "far from its field");
+  // with a part of its own, it is named there
+  const own_part = tagPlace(square(200, 40, 200), FRAME, [square(200, 40, 100)], [], own, undefined, true);
+  assert.ok(own_part && inside(own_part, square(200, 40, 200)));
+});
+
 test("a field too small for its tag has it at its side; one out of the frame has none", () => {
   const own = { w: 30, h: 13 };
   const small = square(200, 100, 30);
