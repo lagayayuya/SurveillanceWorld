@@ -315,10 +315,21 @@ export class SheetMap {
       for (const s of shown(f.bands))
         for (const r of rings(s.geometry)) for (const p of r) bounds.extend(p as At);
     if (bounds.isEmpty()) return;
-    const padding = scene.dots ? 22 : { top: 30, bottom: 26, left: 40, right: 40 };
-    const cam = map.cameraForBounds(bounds, { padding, maxZoom: scene.dots ? 17.5 : CLOSEST });
-    const zoom = Math.floor((cam?.zoom ?? 16) * 4) / 4;
-    map.jumpTo({ center: cam?.center ?? bounds.getCenter(), zoom });
+    const frame = (top: number) => {
+      const padding = scene.dots ? 22 : { top, bottom: 26, left: 40, right: 40 };
+      const cam = map.cameraForBounds(bounds, { padding, maxZoom: scene.dots ? 17.5 : CLOSEST });
+      const zoom = Math.floor((cam?.zoom ?? 16) * 4) / 4;
+      map.jumpTo({ center: cam?.center ?? bounds.getCenter(), zoom });
+      return zoom;
+    };
+    let zoom = frame(30);
+    // A camera under « ouvrir sur la carte → », in the corner: all of it lower.
+    const link = this.link();
+    const hidden = scene.pins.some((p) => {
+      const at = map.project(new LngLat(p.at[0], p.at[1]));
+      return at.x > w - link.w - STICKER / 2 && at.y < link.h + STICKER / 2;
+    });
+    if (hidden && link.w) zoom = frame(link.h + STICKER / 2 + 4);
     this.fields(scene, Math.round((zoom - Math.floor(zoom)) * 4));
     (map.getSource("dots") as GeoJSONSource).setData({
       type: "FeatureCollection",
@@ -353,6 +364,12 @@ export class SheetMap {
     });
   }
 
+  /** « ouvrir sur la carte → », in the frame's corner: its size. */
+  private link(): { w: number; h: number } {
+    const a = this.box.parentElement?.parentElement?.querySelector<HTMLElement>(".big");
+    return { w: a?.offsetWidth ?? 0, h: a?.offsetHeight ?? 0 };
+  }
+
   private place(scene: Scene, frame: Box): void {
     const map = this.map as MlMap;
     const px = (at: GeoJSON.Position): XY => {
@@ -360,16 +377,8 @@ export class SheetMap {
       return { x: p.x, y: p.y };
     };
     const out: Element[] = [];
-    // « ouvrir sur la carte → », in the frame's corner.
-    const link = this.box.parentElement?.parentElement?.querySelector(".big");
-    const corner: Box | undefined = link
-      ? {
-          x: frame.w - (link as HTMLElement).offsetWidth,
-          y: 0,
-          w: (link as HTMLElement).offsetWidth,
-          h: (link as HTMLElement).offsetHeight,
-        }
-      : undefined;
+    const link = this.link();
+    const corner: Box | undefined = link.w ? { x: frame.w - link.w, y: 0, ...link } : undefined;
     const drawn: Rings[] = scene.fields.map((f) =>
       shown(f.bands).flatMap((s) => rings(s.geometry).map((r) => r.map(px))),
     );

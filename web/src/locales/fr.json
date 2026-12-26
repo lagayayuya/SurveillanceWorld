@@ -5281,7 +5281,7 @@
   "go.suivi.sheet": "La ligne choisie",
   "go.suivi.choose": "Choisissez une ligne.",
   "go.suivi.back": "← {to}",
-  "go.suivi.loading": "…",
+  "go.suivi.loading": "chargement…",
   "go.suivi.unknown": "inconnu",
   "go.suivi.unknown_day": "date inconnue",
   "go.suivi.anonymous": "anonyme",

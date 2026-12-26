@@ -1,22 +1,21 @@
-// /revue, the suivi (boards V-Suivi-*): its four tabs, its gestures and their undoing from the
-// journal, on the real API (states/harness.mjs: the throwaway API on the CI build, run as the
-// site runs it, STATES_VALIDATION=live: a change is published on receipt). Checks:
-//   - each tab, light and dark, on a wide screen (Chromium 1440 × 900) and a phone (WebKit,
-//     iPhone 14): drawn, nothing wider than the screen, axe-core (WCAG 2.2 A/AA) silent;
-//   - a reviewer sees two tabs (« à regarder », journal), an administrator four;
-//   - a gesture of « à regarder » (« garder » a camera asked removed) re-reads the lists, and is
-//     undone from the journal; a change undone, then restored, from the journal;
-//   - every gesture of the journal asks first and says what it will do: « rétablir » a deletion
-//     request leaves the camera in place until « confirmer »; a refused name put back waits in
-//     « à regarder », in no public answer; one gesture of a line undone without the others; a
-//     name two people wrote is withdrawn once; what comes while a question is open is left
-//     alone, and said; what only an administrator may put back has no button for a reviewer;
-//   - at 320 px the password dialog and a detail's figures inside their frame;
-//   - a setting asks the password again (the dialog, Escape cancels, the password confirms);
-//   - the keyboard: Tab reaches the tabs in order, Enter opens one.
-// Elements are found by their data-go hooks only. Captures in build/shots/suivi (never
-// committed).
-//   node bench/smoke-suivi.mjs [--out DIR] [--axe PATH]
+// /revue, the suivi (boards V-Suivi-*): a list, and the sheet of the line chosen beside it, on
+// the real API (states/harness.mjs: the throwaway API on the CI build, run as the site runs it,
+// STATES_VALIDATION=live: a change is published on receipt). Checks:
+//   - each tab and each kind of sheet, light and dark, on a wide screen (Chromium 1440 × 900) and
+//     a phone (WebKit, iPhone 14): drawn, nothing wider than the screen, one filled button at
+//     most, no button in a list's row, axe-core (WCAG 2.2 A/AA) silent;
+//   - the map: one canvas for every row, a sheet's field drawn, a late answer never drawn over
+//     the row chosen since, two cameras side by side when they are 2 m apart;
+//   - ‹ › and the arrows go through the rows, over a page of the list, never from a field; on a
+//     phone the sheet covers the list, « ← à trancher » and Back return to the same row;
+//   - every gesture that takes something away says what it will do and waits; each is undone
+//     from « changements »: a removal, a name, a merge, an account's day;
+//   - what comes while a question is open is left alone, and said; a line someone else decided,
+//     a session that ended, the API down: said, nothing lost;
+//   - a reviewer sees two tabs, an administrator four; a setting asks the password.
+// Elements are found by their hooks only (data-go, data-row, data-arm, data-setting). Captures
+// in build/shots/suivi (never committed).
+//   node bench/smoke-suivi.mjs [--out DIR] [--axe PATH] [--gestes]   (--gestes: not the states)
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -50,6 +49,8 @@ const done = (name, ok, why = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${why ? ` — ${why}` : ""}`);
 };
 const hook = (name, extra = "") => `[data-go="${name}"]${extra}`;
+const arm = (id) => `[data-arm="${id}"]`;
+const rowOf = (key) => `[data-row="${key}"]`;
 const today = new Date().toISOString().slice(0, 10);
 const UUID = {
   add: "5eed5001-0000-4000-8000-000000000001",
@@ -57,17 +58,26 @@ const UUID = {
   gone: "5eed5003-0000-4000-8000-000000000003",
   twin: "5eed5004-0000-4000-8000-000000000004",
 };
-
+/** The camera an add made. */
+const added = (uuid) => `c${uuid.replaceAll("-", "").slice(0, 12)}`;
 /** Held for the team (rules/names.yaml): a first name and more. */
 const NAME = "Jean Essai";
 
-/** Today's data, published on receipt: ana adds a camera and changes a shape, bob asks a
- * camera removed and adds a camera 2 m from ana's (a duplicate to look at). */
+const send = (who, body) =>
+  h.api(who, "POST", "/api/contributions", {
+    build_id: h.BUILD,
+    day: today,
+    uuid: crypto.randomUUID(),
+    ...body,
+  });
+/** Today's data, published on receipt: ana adds a camera (its name held) and changes a shape;
+ * bob asks a camera removed and adds a camera 2 m from ana's; bob and cara do not agree on
+ * another camera's shape; cara moves one, and says one is still there. */
 async function seed() {
   h.resetContributions();
-  const post = (who, body) =>
-    h.api(who, "POST", "/api/contributions", { build_id: h.BUILD, day: today, ...body });
-  await post("ana", {
+  // First: it stands on a past day, and publication numbers grow with the days.
+  h.givePoints("cara", 400);
+  await send("ana", {
     uuid: UUID.add,
     kind: "add",
     lat: ADD.a1.at[0],
@@ -76,9 +86,10 @@ async function seed() {
     on_site: true,
     name: NAME,
   });
-  await post("ana", { uuid: UUID.shape, kind: "shape", camera: CAM.op.id, answer: "dome" });
-  await post("bob", { uuid: UUID.gone, kind: "verify", camera: CAM.n1.id, answer: "not_found" });
-  await post("bob", {
+  await send("ana", { uuid: UUID.shape, kind: "shape", camera: CAM.op.id, answer: "dome" });
+  await send("ana", { kind: "height", camera: CAM.op.id, answer: "first" });
+  await send("bob", { uuid: UUID.gone, kind: "verify", camera: CAM.n1.id, answer: "not_found" });
+  await send("bob", {
     uuid: UUID.twin,
     kind: "add",
     lat: ADD.a1.at[0] + 0.000018,
@@ -86,12 +97,26 @@ async function seed() {
     placement: "facade",
     on_site: false,
   });
+  for (const [who, answer] of [
+    ["ana", "dome"],
+    ["bob", "bullet"],
+    ["cara", "ptz"],
+  ])
+    await send(who, { kind: "shape", camera: CAM.dir.id, answer });
+  await send("cara", { kind: "verify", camera: CAM.rj.id, answer: "present" });
+  await send("cara", {
+    kind: "move",
+    camera: CAM.m1.id,
+    lat: CAM.m1.at[0] + 0.0001,
+    lon: CAM.m1.at[1],
+    placement: "facade",
+  });
 }
 
 async function axe(page) {
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: AXE });
   return page.evaluate(async () => {
-    const r = await window.axe.run(document.querySelector("main"), {
+    const r = await window.axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
     });
     return r.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(" ")}`));
@@ -105,6 +130,41 @@ const overflow = (page) =>
       (x) => x.getBoundingClientRect().right > w + 1,
     );
     return `${document.documentElement.scrollWidth} px: ${e?.outerHTML.slice(0, 80) ?? "?"}`;
+  });
+/** Words cut in two, and texts of the sheet that meet: nothing sits on anything. */
+const crushed = (page) =>
+  page.evaluate(() => {
+    const out = [];
+    const range = document.createRange();
+    const shown = (e) => e.checkVisibility({ visibilityProperty: true });
+    const texts = [];
+    const walk = document.createTreeWalker(document.querySelector('[data-go="suivi.root"]'), 4);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const p = n.parentElement;
+      if (!n.textContent.trim() || !shown(p) || p.closest(".sv-sr, .mp9, option, svg")) continue;
+      for (const m of n.textContent.matchAll(/[\p{L}’]{2,}/gu)) {
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        if (range.getClientRects().length > 1 && m[0].length < 14) out.push(`cut: ${m[0]}`);
+      }
+      if (p.closest(".cmp")) {
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) texts.push({ r, t: n.textContent.trim() });
+      }
+    }
+    for (let i = 0; i < texts.length; i++)
+      for (let j = i + 1; j < texts.length; j++) {
+        const [a, b] = [texts[i].r, texts[j].r];
+        if (
+          a.left < b.right - 1 &&
+          b.left < a.right - 1 &&
+          a.top < b.bottom - 4 &&
+          b.top < a.bottom - 4 &&
+          texts[i].t !== texts[j].t
+        )
+          out.push(`« ${texts[i].t} » over « ${texts[j].t} »`);
+      }
+    return out.slice(0, 4);
   });
 
 // What a page says went wrong: an exception, a message missing from the catalogue (i18n.ts
@@ -121,72 +181,74 @@ async function open(browsers, device, mode, who, query = "", ready = hook("suivi
   await page.waitForSelector(ready, { timeout: 20000 });
   return { context, page };
 }
-const tabs = (page) =>
-  page.$$eval(hook("suivi.tab"), (b) => b.map((x) => x.getAttribute("data-tab")));
 /** Wait until `fn` (in the page) is true; false after `ms`. */
 const until = (page, fn, arg, ms = 10000) =>
   page.waitForFunction(fn, arg, { timeout: ms }).then(
     () => true,
     () => false,
   );
-
-/** « confirmer » under the button that asked. */
-const confirm = (page) => page.click(hook("suivi.confirm.yes"));
-const said = (page) => page.$eval(hook("suivi.say"), (p) => p.textContent?.trim() ?? "");
-/** The tabs and filters that leave the screen (none: all are reachable without sliding). */
-const offScreen = (page) =>
-  page.evaluate(() =>
-    [
-      ...document.querySelectorAll(
-        '[data-go="suivi.tab"], [data-go^="suivi.journal."] button, button[data-go^="suivi.journal."]',
-      ),
-    ]
-      .filter((e) => {
-        const r = e.getBoundingClientRect();
-        return r.width > 0 && (r.left < 0 || r.right > window.innerWidth + 1);
-      })
-      .map((e) => e.textContent?.trim()),
+const there = (page, sel, ms) => until(page, (s) => document.querySelector(s) !== null, sel, ms);
+const away = (page, sel, ms) => until(page, (s) => document.querySelector(s) === null, sel, ms);
+/** The map of `key` drawn (any, when null). */
+const drawn = (page, key = null) =>
+  until(
+    page,
+    ([s, k]) => {
+      const d = document.querySelector(s)?.dataset.drawn;
+      return k ? d === k : Boolean(d);
+    },
+    [hook("suivi.map-box"), key],
+    20000,
   );
-/** The rows whose buttons sit on their words, and the cells cut mid-word (a word on two
- * lines). */
-const crushed = (page) =>
+const tabs = (page) =>
+  page.$$eval('[data-go^="suivi.tab."]', (b) => b.map((x) => x.dataset.go.slice(10)).join());
+const text = (page, sel) => page.$eval(sel, (e) => e.textContent.trim().replace(/\s+/g, " "));
+const saidWhat = (page) => text(page, hook("suivi.say"));
+/** Until the status line says something `re` knows. */
+const says = async (page, re) => {
+  const ok = await until(
+    page,
+    ([s, x]) => new RegExp(x).test(document.querySelector(s)?.textContent ?? ""),
+    [hook("suivi.say"), re.source],
+  );
+  return ok ? "" : `« ${await saidWhat(page)} »`;
+};
+const focus = (page) =>
   page.evaluate(() => {
-    const meet = (a, b) =>
-      a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-    const out = [];
-    for (const li of document.querySelectorAll(".svl li")) {
-      const words = [...li.querySelectorAll(":scope > span:not(.ac)")].map((e) =>
-        e.getBoundingClientRect(),
-      );
-      for (const b of li.querySelectorAll(":scope > .ac button"))
-        if (words.some((w) => meet(w, b.getBoundingClientRect())))
-          out.push(`${b.textContent} over ${li.dataset.type}`);
-      for (let i = 0; i < words.length; i++)
-        for (let j = i + 1; j < words.length; j++)
-          if (meet(words[i], words[j]))
-            out.push(`words over words in ${li.textContent?.slice(0, 40)}`);
-    }
-    const range = document.createRange();
-    for (const e of document.querySelectorAll('[data-go="suivi.journal.row"] td, .jt .u')) {
-      for (const node of e.childNodes) {
-        if (node.nodeType !== Node.TEXT_NODE) continue;
-        for (const m of (node.textContent ?? "").matchAll(/[\p{L}’]{2,}/gu)) {
-          range.setStart(node, m.index);
-          range.setEnd(node, m.index + m[0].length);
-          if (range.getClientRects().length > 1) out.push(`cut: ${m[0]}`);
-        }
-      }
-    }
-    return out.slice(0, 4);
+    const e = document.activeElement;
+    return e?.dataset.row ?? e?.dataset.arm ?? e?.dataset.go ?? e?.tagName ?? "";
   });
-
-const TABS = [
-  ["watch", "suivi.watch"],
-  ["journal", "suivi.journal"],
-  ["accounts", "suivi.accounts"],
-  ["settings", "suivi.settings"],
-];
-const VUE = { watch: "a-regarder", journal: "journal", accounts: "comptes", settings: "reglages" };
+/** Confirms, and gives back what the question said. */
+const confirm = async (page) => {
+  const asked = await text(page, `${hook("suivi.confirm")} p`);
+  await page.click(hook("suivi.confirm.yes"));
+  return asked;
+};
+const q = encodeURIComponent;
+const watch = async (who = "rev") => (await h.api(who, "GET", "/api/review/suivi/watch")).items;
+const itemOf = async (type) => (await watch()).find((i) => i.type === type);
+/** The team's last gesture of this kind: its line in « changements », its sheet opened. */
+async function openGesture(page, action) {
+  const p = await h.api("rev", "GET", "/api/review/suivi/changes?what=team&part=all");
+  const { key } = p.entries.find((e) => e.action === action && !e.reversed);
+  await page.goto(`${h.APP}revue?vue=changements&quoi=team`);
+  await page.click(rowOf(key));
+  await page.waitForSelector(arm("reverse"));
+}
+/** The line of `who` on `camera`, wherever « changements » has it. */
+async function lineOf(who, camera) {
+  for (const part of ["new", "seen"]) {
+    const p = await h.api("rev", "GET", `/api/review/suivi/changes?what=all&part=${part}`);
+    const e = p.entries.find((x) => x.camera === camera && x.account?.pseudonym === who);
+    if (e) return e;
+  }
+  return null;
+}
+const onMap = (camera) =>
+  h.api("ana", "GET", `/api/camera?camera=${camera}`).then(
+    () => true,
+    () => false,
+  );
 
 let browsers;
 try {
@@ -196,1023 +258,707 @@ try {
     chromium: await chromium.launch(launchOptions("chromium")),
     webkit: await webkit.launch(launchOptions("webkit")),
   };
+  const items = await watch();
+  const types = [...new Set(items.map((i) => i.type))].sort().join();
+  done(
+    "the seed: a duplicate, a removal, a disagreement, a name",
+    types === "disagreement,duplicate,name,removal",
+    types,
+  );
+  const line = (key) => `?vue=changements&ligne=${q(key)}`;
+  const VIEWS = [
+    ["liste", ""],
+    ...items.map((i) => [i.type, `?ligne=${q(i.key)}`]),
+    ["changements", "?vue=changements"],
+    ["modification", line((await lineOf("ana", CAM.op.id)).key)],
+    ["ajout", line((await lineOf("ana", added(UUID.add))).key)],
+    ["deplacement", line((await lineOf("cara", CAM.m1.id)).key)],
+    ["toujours-la", line((await lineOf("cara", CAM.rj.id)).key)],
+    ["comptes", "?vue=comptes"],
+    ["reglages", "?vue=reglages"],
+  ];
 
-  // --- every tab, both modes, both sizes --------------------------------------------------
-  for (const device of ["wide", "phone"])
+  // --- every state, both modes, both sizes ------------------------------------------------
+  const looks = args.includes("--gestes") ? [] : ["wide", "phone"];
+  for (const device of looks)
     for (const mode of ["clair", "sombre"]) {
-      for (const [tab, section] of TABS) {
-        const name = `${tab} ${device} ${mode}`;
-        const { context, page } = await open(browsers, device, mode, "rev", `?vue=${VUE[tab]}`);
+      const { context, page } = await open(browsers, device, mode, "rev");
+      for (const [view, query] of VIEWS) {
+        const name = `${view} ${device} ${mode}`;
         try {
-          await page.waitForSelector(hook(section), { timeout: 10000 });
+          await page.goto(`${h.APP}revue${query}`);
+          const list = view === "liste" || view === "changements" || view === "comptes";
+          const settings = view === "reglages";
+          // (on a phone the sheet of the address covers the list)
+          await page.waitForSelector(settings ? "[data-setting]" : ".rw", {
+            state: "attached",
+            timeout: 15000,
+          });
+          const map = settings || (list && device === "phone") ? true : await drawn(page);
           const dark = await page.evaluate(() => document.documentElement.dataset.mode);
-          done(`${name}: drawn`, dark === (mode === "sombre" ? "dark" : "light"), `mode ${dark}`);
+          done(`${name}: drawn`, map && dark === (mode === "sombre" ? "dark" : "light"), dark);
           const wide = await overflow(page);
           done(`${name}: no sideways scroll`, wide === "", wide);
-          const off = await offScreen(page);
-          done(`${name}: every tab and filter on the screen`, off.length === 0, off.join());
           const bad = await crushed(page);
           done(`${name}: nothing crushed, no word cut`, bad.length === 0, bad.join("; "));
-          const filled = await page.$$eval("#review-app .pri", (b) =>
-            b.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent),
+          const filled = await page.$$eval(".b9.pri", (b) =>
+            b
+              .filter((e) => e.checkVisibility({ visibilityProperty: true }))
+              .map((e) => e.textContent),
           );
           done(`${name}: one filled button at most`, filled.length <= 1, filled.join());
-          if (tab === "journal" && device === "phone") {
-            const place = await page.$$eval(`${hook("suivi.journal.row")} .jl`, (c) =>
-              c.every((e) => e.getBoundingClientRect().height > 0),
-            );
-            done(`${name}: the place is shown`, place);
-          }
           const v = await axe(page);
           done(`${name}: axe`, v.length === 0, v.slice(0, 4).join("; "));
-          await page.screenshot({ path: join(OUT, `${tab}-${device}-${mode}.png`) });
+          await page.screenshot({ path: join(OUT, `${view}-${device}-${mode}.png`) });
         } catch (e) {
           done(name, false, String(e).split("\n")[0]);
         }
-        await context.close();
       }
+      await context.close();
     }
 
-  // --- between the phone and the board -------------------------------------------------------
-  for (const [width, height] of [
-    [768, 1024],
-    [1024, 768],
-  ]) {
-    const { context, page } = await open(browsers, "wide", "clair", "rev");
-    await page.setViewportSize({ width, height });
-    for (const [tab, section] of TABS) {
-      await page.click(hook("suivi.tab", `[data-tab="${tab}"]`));
-      await page.waitForSelector(hook(section), { timeout: 10000 });
-      await page.waitForTimeout(300);
-      const wide = await overflow(page);
-      const bad = await crushed(page);
-      done(
-        `${tab} at ${width}: nothing off the screen or crushed`,
-        !wide && !bad.length,
-        `${wide} ${bad.join("; ")}`,
-      );
-    }
-    await context.close();
-  }
-
-  // --- the detail beside a long list ---------------------------------------------------------
+  // --- between the phone and the board, and a page zoomed --------------------------------
   {
     const { context, page } = await open(browsers, "wide", "clair", "rev");
-    await page.waitForSelector(hook("suivi.watch.item"));
-    // forty more rows, drawn only: the list far taller than the window
-    await page.$eval(".svl", (ul) => {
-      for (let i = 0; i < 40; i++) ul.append(ul.lastElementChild.cloneNode(true));
-      window.scrollTo(0, document.documentElement.scrollHeight);
-    });
-    await page.waitForTimeout(200);
-    const at = await page.$eval(hook("suivi.detail.h2"), (h) => {
-      const r = h.getBoundingClientRect();
-      return { top: Math.round(r.top), bottom: Math.round(r.bottom), of: window.innerHeight };
-    });
-    done(
-      "à regarder: the detail stays in view down the list",
-      at.top >= 40 && at.bottom <= at.of,
-      JSON.stringify(at),
-    );
-    await context.close();
-  }
-
-  // --- the list that does not come ----------------------------------------------------------
-  {
-    const context = await h.newContext(browsers, { device: "wide", mode: "clair" }, { who: "rev" });
-    const page = await context.newPage();
-    await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
-    await page.goto(`${h.APP}revue`);
-    await page.waitForSelector(hook("suivi.failed"), { timeout: 20000 });
-    const card = await page.$(hook("suivi.watch"));
-    done(
-      "API down: « à regarder » counts nothing it has not read, and draws no empty card",
-      card === null && (await page.$(hook("suivi.watch.item"))) === null,
-      card && (await card.textContent()),
-    );
-    await page.unroute("**/api/review/suivi/watch");
-    await page.click(hook("suivi.retry"));
-    const back = await until(
-      page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.watch.item"),
-    );
-    done(
-      "API back: « réessayer » reads the list",
-      back && (await page.$(hook("suivi.failed"))) === null,
-    );
-    await context.close();
-  }
-  {
-    const { context, page } = await open(browsers, "phone", "clair", "rev");
-    await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
-    await page.reload();
-    await page.waitForSelector(hook("suivi.failed"), { timeout: 20000 });
-    const lines = await page.$eval(hook("suivi.failed"), (n) =>
-      Math.round(n.getBoundingClientRect().height),
-    );
-    const retry = await page.$eval(hook("suivi.retry"), (n) =>
-      Math.round(n.getBoundingClientRect().height),
-    );
-    done(
-      "phone: the failed read is two lines, its « réessayer » still 44 px",
-      lines <= 40 && retry >= 44,
-      `${lines} px, retry ${retry} px`,
-    );
-    await context.close();
-  }
-
-  // --- who sees what -------------------------------------------------------------------------
-  {
-    const { context, page } = await open(browsers, "wide", "clair", "rvw", "?vue=comptes");
-    const t = await tabs(page);
-    done("reviewer: two tabs", t.join() === "watch,journal", t.join());
-    done(
-      "reviewer: « comptes » asked, « à regarder » shown",
-      (await page.$(hook("suivi.watch"))) !== null &&
-        (await page.$(hook("suivi.accounts"))) === null,
-    );
-    done("reviewer: no morning e-mail link", (await page.$(hook("suivi.digest-link"))) === null);
-    const told = await said(page);
-    done(
-      "reviewer: told « comptes » is not theirs, the address cleared",
-      /réservé/.test(told) && !page.url().includes("vue="),
-      `${told} ${page.url()}`,
-    );
-    await context.close();
-  }
-  const { context, page } = await open(browsers, "wide", "clair", "rev");
-  const t = await tabs(page);
-  done("administrator: four tabs", t.join() === "watch,journal,accounts,settings", t.join());
-  const figures = await page.$$eval(`${hook("suivi.figures")} > *`, (d) => d.length);
-  done("administrator: four figures", figures === 4, String(figures));
-
-  // --- the keyboard: Tab reaches the tabs in order, Enter opens one ------------------------
-  {
-    const seen = [];
-    await page.evaluate(() => document.activeElement?.blur());
-    for (let i = 0; i < 12 && seen.length < 4; i++) {
-      await page.keyboard.press("Tab");
-      const at = await page.evaluate(() => {
-        const e = document.activeElement;
-        return e?.getAttribute("data-go") === "suivi.tab" ? e.getAttribute("data-tab") : null;
-      });
-      if (at) seen.push(at);
-    }
-    done(
-      "keyboard: the tabs in order",
-      seen.join() === "watch,journal,accounts,settings",
-      seen.join(),
-    );
-    // back to « journal » and open it
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Enter");
-    const opened = await until(
-      page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.journal"),
-    );
-    const pressed = await page.$eval(hook("suivi.tab", '[data-tab="journal"]'), (b) =>
-      b.getAttribute("aria-pressed"),
-    );
-    done("keyboard: Enter opens the journal", opened && pressed === "true", `pressed ${pressed}`);
-    const focus = await page.evaluate(() => document.activeElement?.tagName ?? "");
-    done("keyboard: the focus stays in the page", focus !== "BODY" && focus !== "", focus);
-  }
-
-  // --- a change undone, then restored, from the journal ------------------------------------
-  {
-    const row = hook("suivi.journal.row");
-    const actOf = async () =>
-      page.$$eval(`${row} ${hook("suivi.journal.act")}`, (b) => b.map((x) => x.dataset.act));
-    const undoSel = `${row} ${hook("suivi.journal.act")}[data-act$="undo"]`;
-    await until(page, (s) => document.querySelector(s) !== null, undoSel);
-    const before = await actOf();
-    const undo = await page.$(undoSel);
-    done("journal: a published change offers « défaire »", undo !== null, before.join());
-    if (undo) {
-      const key = await undo.evaluate((b) => b.closest("tr")?.dataset.key);
-      await undo.click();
-      const asked = await said(page);
-      const sentence = await page.textContent(`${hook("suivi.confirm")} p`);
-      done(
-        "journal: « défaire » says what it will do",
-        /(annulé|quittera|quitteront)/.test(sentence ?? "") && asked === "",
-        sentence,
-      );
-      await page.keyboard.press("Escape");
-      const back = await page.evaluate(() => document.activeElement?.getAttribute("data-go"));
-      done(
-        "journal: Escape gives it up, the focus back on « défaire »",
-        (await page.$(hook("suivi.confirm"))) === null && back === "suivi.journal.act",
-        back,
-      );
-      await page.click(`${row}[data-key="${key}"] ${hook("suivi.journal.act")}`);
-      await confirm(page);
-      const sel = `${row}[data-key="${key}"] ${hook("suivi.journal.act")}`;
-      const restored = await until(
-        page,
-        (s) => /restore$/.test(document.querySelector(s)?.dataset.act ?? ""),
-        sel,
-      );
-      done("journal: « défaire » then « rétablir » offered", restored);
-      if (restored) {
-        await page.click(sel);
-        const says = await page.textContent(`${hook("suivi.confirm")} p`);
-        done("journal: « rétablir » says what it will do", /nouveau|reviendr/.test(says), says);
-        await confirm(page);
-        const back = await until(
-          page,
-          (s) => /undo$/.test(document.querySelector(s)?.dataset.act ?? ""),
-          sel,
-        );
-        done("journal: « rétablir » then « défaire » again", back);
-      }
-    }
-  }
-
-  // --- a gesture of « à regarder », undone from the journal --------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-    const removal = hook("suivi.watch.item", '[data-type="removal"]');
-    const there = await until(page, (s) => document.querySelector(s) !== null, removal);
-    done("à regarder: bob's removal request listed", there);
-    if (there) {
-      await page.click(`${removal} ${hook("suivi.watch.act")}[data-act="keep"]`);
-      const gone = await until(page, (s) => document.querySelector(s) === null, removal);
-      done("à regarder: « garder » takes it off the list", gone);
-      const said = await page.$eval(hook("suivi.say"), (p) => p.textContent?.trim() ?? "");
-      done("à regarder: the status line says it", said !== "", said);
-      await page.click(hook("suivi.tab", '[data-tab="journal"]'));
-      await page.click(hook("suivi.journal.filter", '[data-filter="team"]'));
-      // the team's lines, newest first: the decision on the removal, not the undo and the
-      // restore of the journal's step above
-      const teamRows = hook("suivi.journal.row", '[data-type="team"]');
-      // the filter applied: every line is the team's
-      await until(
-        page,
-        ([all, team]) =>
-          document.querySelector(team) !== null &&
-          document.querySelectorAll(all).length === document.querySelectorAll(team).length,
-        [hook("suivi.journal.row"), teamRows],
-      );
-      const rows = await page.$$eval(teamRows, (r) =>
-        r.map((x) => ({ action: x.dataset.action, key: x.dataset.key })),
-      );
-      const actions = rows.map((r) => r.action);
-      const pick = rows.find((r) => !["revert", "restore"].includes(r.action));
-      const reverse = `${teamRows}[data-key="${pick?.key}"] ${hook("suivi.journal.act")}[data-act="reverse"]`;
-      const can = pick !== undefined && (await page.$(reverse)) !== null;
-      const teamApi = can
-        ? ""
-        : JSON.stringify(
-            (await h.api("rev", "GET", "/api/review/suivi/journal?filter=team&days=7")).entries[0],
-          );
-      done("journal: the team's decision offers « défaire »", can, `${actions.join()} ${teamApi}`);
-      if (can) {
-        const before = await page.$eval(hook("suivi.say"), (p) => p.textContent);
-        await page.click(reverse);
-        await confirm(page);
-        await until(page, ([s, b]) => document.querySelector(s)?.textContent !== b, [
-          hook("suivi.say"),
-          before,
-        ]);
-        await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-        const again = await until(page, (s) => document.querySelector(s) !== null, removal);
-        const watch = again
-          ? ""
-          : JSON.stringify(await h.api("rev", "GET", "/api/review/suivi/watch")).slice(0, 300);
-        done("journal: « défaire » puts the request back", again, watch);
-      }
-    }
-  }
-
-  // --- « rétablir » a deletion request: the camera stays until « confirmer » ----------------
-  {
-    const there = () =>
-      h.api("ana", "GET", `/api/camera?camera=${CAM.n1.id}`).then(
-        () => true,
-        () => false,
-      );
-    const [grant] = (await h.api("rev", "GET", "/api/review/suivi/watch")).items.filter(
-      (i) => i.type === "removal",
-    );
-    await h.api("rev", "POST", "/api/review/suivi/removal", {
-      camera: grant?.camera,
-      decision: "remove",
-    });
-    done("suppression: accepted, the camera is off the map", !(await there()));
-    await h.api("rev", "POST", "/api/review/suivi/undo", { uuids: [UUID.gone], why: "team" });
-    done("suppression: undone, the camera is back", await there());
-    await page.reload();
-    await page.waitForSelector(hook("suivi.h1"));
-    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
-    const back = `${hook("suivi.journal.row", '[data-action="removal"]')} ${hook("suivi.journal.act", '[data-act="restore"]')}`;
-    await page.click(back);
-    const says = await page.textContent(`${hook("suivi.confirm")} p`);
-    done("journal: « rétablir » says the camera will go", /retirée de la carte/.test(says), says);
-    done("journal: nothing done before « confirmer »", await there());
-    await page.click(hook("suivi.confirm.no"));
-    done("journal: given up, the camera is still there", await there());
-  }
-
-  // --- a refused name, put back: to decide, never on the map -------------------------------
-  {
-    const open = async () =>
-      JSON.stringify([
-        await h.api(
-          "bob",
-          "GET",
-          `/api/camera?camera=c${UUID.add.replaceAll("-", "").slice(0, 12)}`,
-        ),
-        await h.api(
-          null,
-          "GET",
-          `/api/camera/history?camera=c${UUID.add.replaceAll("-", "").slice(0, 12)}`,
-        ),
-      ]);
-    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-    const held = hook("suivi.watch.item", '[data-type="name"]');
-    await page.waitForSelector(held);
-    await page.click(`${held} ${hook("suivi.watch.act", '[data-act="refuse"]')}`);
-    await confirm(page);
-    done(
-      "nom: refused, off the list",
-      await until(page, (s) => document.querySelector(s) === null, held),
-    );
-    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
-    const line = hook("suivi.journal.row", '[data-action="name"]');
-    await page.waitForSelector(line);
-    const words = await page.textContent(line);
-    done("journal: a name refused says so, and which", /refusé.*Jean Essai/s.test(words), words);
-    await page.click(`${line} ${hook("suivi.journal.act")}`);
-    const says = await page.textContent(`${hook("suivi.confirm")} p`);
-    done(
-      "journal: « défaire » says the name will wait, not be published",
-      /attendra.*à regarder.*sans être publié/.test(says),
-      says,
-    );
-    await confirm(page);
-    await until(
-      page,
-      (s) => /à décider/.test(document.querySelector(s)?.textContent ?? ""),
-      hook("suivi.say"),
-    );
-    done("journal: said to be decided on", /à décider/.test(await said(page)), await said(page));
-    const told = await open();
-    done(
-      "nom: in no public answer",
-      told.length > 200 && !/Jean Essai/.test(told),
-      told.slice(0, 80),
-    );
-    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-    const again = await until(page, (s) => document.querySelector(s) !== null, held);
-    done("nom: back in « à regarder »", again, again ? await page.textContent(held) : "");
-  }
-
-  // --- the duplicate: which one stays is chosen ----------------------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-    const dup = hook("suivi.watch.item", '[data-type="duplicate"]');
-    const there = await until(page, (s) => document.querySelector(s) !== null, dup);
-    done("à regarder: the two cameras 2 m apart listed", there);
-    if (there) {
-      await page.click(`${dup} ${hook("suivi.watch.act")}[data-act="merge"]`);
-      await page.waitForTimeout(400);
-      const keep = `${hook("suivi.watch.detail")} ${hook("suivi.detail.act")}[data-act="merge"]`;
-      const choices = await page.$$eval(keep, (b) => b.map((x) => x.textContent?.trim()));
-      done(
-        "doublon: « fusionner » merges nothing, it offers which one to keep",
-        choices.length === 2 &&
-          choices.every((c) => /^garder «\s.+\s»$/.test(c ?? "")) &&
-          (await page.$(dup)) !== null,
-        choices.join(),
-      );
-      await page.click(`${keep} >> nth=0`);
-      const sentence = await page.textContent(`${hook("suivi.confirm")} p`);
-      done(
-        "doublon: says which stays and which goes",
-        /reste\..*retirée/.test(sentence ?? ""),
-        sentence,
-      );
-      await confirm(page);
-      const merged = await until(page, (s) => document.querySelector(s) === null, dup);
-      const told = await said(page);
-      done("doublon: confirmed, merged and said", merged && /gardée.*retirée/.test(told), told);
-    }
-  }
-
-  // --- a setting asks the password ---------------------------------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="settings"]'));
-    const row = hook("suivi.setting", '[data-key="signups_open"]');
-    await page.waitForSelector(row);
-    await page.click(`${row} ${hook("suivi.setting.no")}`);
-    const sentence = await page.textContent(`${row} ${hook("suivi.confirm")} p`);
-    done("réglages: closing sign-ups says what it closes", /compte/.test(sentence ?? ""), sentence);
-    await confirm(page);
-    const asked = await until(
-      page,
-      (s) => document.querySelector(s)?.open === true,
-      hook("suivi.reauth"),
-    );
-    done("réglages: the password is asked", asked);
-    if (asked) {
-      const inside = await page.evaluate(
-        (s) => document.querySelector(s)?.contains(document.activeElement) ?? false,
-        hook("suivi.reauth"),
-      );
-      done("réglages: the focus is in the dialog", inside);
-      await page.keyboard.press("Escape");
-      const closed = await until(
-        page,
-        (s) => !document.querySelector(s)?.open,
-        hook("suivi.reauth"),
-      );
-      const still = await page.$eval(`${row} ${hook("suivi.setting.yes")}`, (b) =>
-        b.getAttribute("aria-pressed"),
-      );
-      done("réglages: Escape cancels, nothing changed", closed && still === "true", `oui ${still}`);
-      await page.click(`${row} ${hook("suivi.setting.no")}`);
-      await confirm(page);
-      await until(page, (s) => document.querySelector(s)?.open === true, hook("suivi.reauth"));
-      await page.fill(`${hook("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
-      await page.keyboard.press("Enter");
-      const off = await until(
-        page,
-        (s) => document.querySelector(s)?.getAttribute("aria-pressed") === "true",
-        `${row} ${hook("suivi.setting.no")}`,
-      );
-      done("réglages: the password given, the setting changes", off);
-      await until(page, ([s]) => document.querySelector(s)?.textContent !== "", [
-        hook("suivi.say"),
-      ]);
-      done("réglages: the line says the value", /: non$/.test(await said(page)), await said(page));
-      const api = await h.api("rev", "GET", "/api/review/suivi/settings");
-      done("réglages: the API says so", api.switches?.signups_open === false);
-      // back as it was (the password is not asked again for 10 minutes)
-      await page.click(`${row} ${hook("suivi.setting.yes")}`);
-      const on = await until(
-        page,
-        (s) => document.querySelector(s)?.getAttribute("aria-pressed") === "true",
-        `${row} ${hook("suivi.setting.yes")}`,
-      );
-      done("réglages: set back without the password again", on);
-    }
-    // « noms » off lets names out unread: asked first
-    const names = hook("suivi.setting", '[data-key="names_hold"]');
-    await page.click(`${names} ${hook("suivi.setting.no")}`);
-    const warns = await page.textContent(`${names} ${hook("suivi.confirm")} p`);
-    const kept = (await h.api("rev", "GET", "/api/review/suivi/settings")).thresholds?.names_hold;
-    done("réglages: « noms : non » asks first", kept === 1 && /sans que/.test(warns), warns);
-    await page.click(hook("suivi.confirm.no"));
-    const v = await axe(page);
-    done("after the gestures: axe", v.length === 0, v.slice(0, 4).join("; "));
-  }
-
-  // --- one gesture of a line undone, the others kept; a disagreement on a phone -------------
-  {
-    await seed();
-    for (const [who, answer] of [
-      ["bob", "bullet"],
-      ["cara", "ptz"],
-    ])
-      await h.api(who, "POST", "/api/contributions", {
-        build_id: h.BUILD,
-        day: today,
-        uuid: crypto.randomUUID(),
-        kind: "shape",
-        camera: CAM.op.id,
-        answer,
-      });
-    const { context, page } = await open(browsers, "phone", "clair", "rev");
-    const row = hook("suivi.watch.item", '[data-type="disagreement"]');
-    await page.waitForSelector(row);
-    await page.tap(`${row} ${hook("suivi.watch.open")}`);
-    await page.waitForTimeout(400);
-    const days = await page.$$eval(`${hook("suivi.watch.detail")} .swh li`, (l) =>
-      l.map((li) => {
-        const [b, r] = [li.querySelector("b"), li.getBoundingClientRect()];
-        const range = document.createRange();
-        range.selectNodeContents(b);
-        const w = range.getBoundingClientRect();
-        return {
-          text: b.textContent,
-          out: Math.round(Math.max(w.right - r.right, r.left - w.left)),
-        };
-      }),
-    );
-    done(
-      "phone: a disagreement's days whole, inside their row",
-      days.length > 2 && days.every((d) => d.text === "aujourd’hui" && d.out <= 0),
-      JSON.stringify(days),
-    );
-    await page.setViewportSize({ width: 320, height: 568 });
-    const cut = await page.$$eval(`${hook("suivi.watch.detail")} dl dd`, (l) =>
-      l.flatMap((dd) => {
-        const range = document.createRange();
-        const text = dd.firstChild;
-        return [...(text?.textContent ?? "").matchAll(/[\p{L}’]{2,}/gu)]
-          .filter((m) => {
-            range.setStart(text, m.index);
-            range.setEnd(text, m.index + m[0].length);
-            return range.getClientRects().length > 1;
-          })
-          .map((m) => m[0]);
-      }),
-    );
-    const since = await page.$$eval(`${hook("suivi.watch.detail")} dl dd`, (l) =>
-      l.some((dd) => dd.textContent === "aujourd’hui"),
-    );
-    done("at 320 px: « depuis aujourd’hui » on one line", since && !cut.length, cut.join());
-    // A tab's count in one piece, a long one too: « · 64 » was cut in two, the point over the
-    // figure. At 320 px, and in a window zoomed to 200 % (720 × 450).
-    for (const size of [
-      { width: 320, height: 568 },
-      { width: 720, height: 450 },
+    for (const [width, height] of [
+      [320, 568],
+      [720, 450],
+      [768, 1024],
+      [1024, 768],
     ]) {
-      await page.setViewportSize(size);
-      const counts = await page.$$eval(`${hook("suivi.tab")} i`, (l) =>
-        l.map((i) => {
-          const was = i.textContent;
-          i.textContent = "· 10 640";
-          const range = document.createRange();
-          range.selectNodeContents(i);
-          const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size;
-          const [r, tab] = [i, i.parentElement].map((e) => e.getBoundingClientRect());
-          i.textContent = was;
-          return { lines, out: Math.round(Math.max(r.right - tab.right, tab.left - r.left)) };
-        }),
-      );
-      done(
-        `at ${size.width} px: each tab's count in one piece, inside its tab`,
-        counts.length > 0 && counts.every((c) => c.lines === 1 && c.out <= 0),
-        JSON.stringify(counts),
-      );
+      await page.setViewportSize({ width, height });
+      for (const [view, query] of VIEWS.filter(([v]) =>
+        ["duplicate", "modification", "comptes", "reglages"].includes(v),
+      )) {
+        await page.goto(`${h.APP}revue${query}`);
+        await page.waitForSelector(view === "reglages" ? "[data-setting]" : ".rw", {
+          state: "attached",
+        });
+        await page.waitForTimeout(300);
+        const why = [await overflow(page), ...(await crushed(page))].filter(Boolean).join("; ");
+        done(`${view} at ${width}: nothing off the screen or crushed`, why === "", why);
+      }
     }
-    await page.setViewportSize({ width: 390, height: 664 });
-    const at = () => page.$eval(row, (n) => Math.round(n.getBoundingClientRect().top));
-    const far = await at();
-    await page.tap(hook("suivi.detail.back"));
-    await page.waitForTimeout(400);
-    done(
-      "phone: « ← la liste » back to the row",
-      far < 0 && (await at()) >= 0,
-      `${far} ${await at()}`,
-    );
+    await context.close();
+  }
 
-    for (const uuid of [UUID.shape, UUID.twin])
-      await h.api("rev", "POST", "/api/review/suivi/undo", { uuids: [uuid], why: "team" });
-    const status = async () => {
-      const es = (await h.api("rev", "GET", "/api/review/suivi/journal?filter=all&days=7")).entries;
-      return [UUID.shape, UUID.twin].map((u) => es.find((e) => e.uuid === u)?.status ?? "?").join();
-    };
-    done("journal: both undone", (await status()) === "undone,undone", await status());
-    await page.tap(hook("suivi.tab", '[data-tab="journal"]'));
-    const line = hook("suivi.journal.row", '[data-action="revert"]');
-    await page.tap(`${line} ${hook("suivi.journal.parts")}`);
-    const parts = hook("suivi.journal.part");
-    await page.waitForSelector(parts);
-    await page.tap(`${parts} ${hook("suivi.journal.act")} >> nth=0`);
-    const says = await page.textContent(`${hook("suivi.confirm")} p`);
-    done("journal: one gesture says what it alone will do", /ajoutée reviendra/.test(says), says);
-    const wide = await overflow(page);
-    const bad = await axe(page);
-    done(
-      "phone: a line's gestures: nothing off the screen, axe",
-      !wide && !bad.length,
-      `${wide} ${bad.join("; ")}`,
+  const { context, page } = await open(browsers, "wide", "clair", "rev");
+
+  // --- who sees what, and the keyboard ----------------------------------------------------
+  {
+    const t = await tabs(page);
+    done("administrator: four tabs", t === "watch,changes,accounts,settings", t);
+    const r = await open(browsers, "wide", "clair", "rvw", "?vue=comptes");
+    const own = await tabs(r.page);
+    done("reviewer: two tabs", own === "watch,changes", own);
+    const why = await says(r.page, /réservé/);
+    done("reviewer: told « comptes » is not theirs, « à trancher » shown", why === "", why);
+    await r.context.close();
+    await page.reload();
+    await page.waitForSelector(".rw");
+    const seen = [];
+    for (let i = 0; i < 9 && seen.length < 4; i++) {
+      await page.keyboard.press("Tab");
+      const at = await focus(page);
+      if (at.startsWith("suivi.tab.")) seen.push(at.slice(10));
+    }
+    done("keyboard: the tabs in order", seen.join() === t, seen.join());
+  }
+
+  // --- the rows and the one map -----------------------------------------------------------
+  {
+    await page.goto(`${h.APP}revue`);
+    await page.waitForSelector(".rw");
+    await drawn(page);
+    const keys = await page.$$eval(".rw", (r) => r.map((x) => x.dataset.row));
+    const inRow = await page.$$eval(".rw", (r) => r.some((x) => x.querySelector("a, button")));
+    done("à trancher: no button in a row", !inRow && keys.length >= 4, String(keys.length));
+    await page.evaluate(() => {
+      window.__one = document.querySelector('[data-go="suivi.map-box"] canvas');
+    });
+    await page.click(rowOf(keys[1]));
+    await page.keyboard.press("ArrowDown");
+    await drawn(page, keys[2]);
+    done("arrows: ↓ opens the next row, the focus on it", (await focus(page)) === keys[2]);
+    await page.focus(hook("suivi.next"));
+    await page.keyboard.press("ArrowRight");
+    const ok = await drawn(page, keys[3]);
+    const at = await focus(page);
+    done("arrows: → from the sheet, the focus stays on it", ok && at === "suivi.next", at);
+    const place = await text(page, `${hook("suivi.sheet")} nav span`);
+    done("the sheet says its place", place === `4 / ${keys.length}`, place);
+    const one = await page.evaluate(
+      () =>
+        window.__one === document.querySelector('[data-go="suivi.map-box"] canvas') &&
+        document.querySelectorAll(".maplibregl-canvas").length === 1,
     );
-    await confirm(page);
-    await until(
+    done("one map, the same from row to row", one);
+    const field = await page.evaluate(
+      () => window.__suiviMap.queryRenderedFeatures({ layers: ["field-fill"] }).length,
+    );
+    done("the camera's field is on the map", field > 0, String(field));
+
+    // The answer of a row left comes after the next one's: it is not drawn.
+    const slow = await itemOf("removal");
+    const fast = await itemOf("duplicate");
+    await page.goto(`${h.APP}revue?ligne=${q((await itemOf("name")).key)}`);
+    await drawn(page);
+    let release;
+    const held = new Promise((r) => {
+      release = r;
+    });
+    await page.route("**/api/review/suivi/item?*", async (r) => {
+      if (decodeURIComponent(r.request().url()).includes(slow.key)) await held;
+      await r.continue();
+    });
+    await page.click(rowOf(slow.key));
+    await page.click(rowOf(fast.key));
+    await drawn(page, fast.key);
+    release();
+    await page.waitForTimeout(800);
+    const now = await page.$eval(hook("suivi.map-box"), (b) => b.dataset.drawn);
+    const h2 = await text(page, hook("suivi.sheet.h2"));
+    done(
+      "a late answer is neither drawn nor written",
+      now === fast.key && h2 === "doublon",
+      `${now} ${h2}`,
+    );
+    await page.unroute("**/api/review/suivi/item?*");
+    // Two cameras 2 m apart: their stickers do not cover each other, each tied to its point.
+    const marks = await page.$$eval(`${hook("suivi.map-box")} .cm`, (m) =>
+      m.map((e) => e.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2]),
+    );
+    const gap = Math.hypot(marks[0][0] - marks[1][0], marks[0][1] - marks[1][1]);
+    const ties = await page.$$eval(`${hook("suivi.map-box")} .ld`, (l) => l.length);
+    done(
+      "doublon: the two stickers apart, tied to their points",
+      gap >= 58 && ties === 2,
+      `${Math.round(gap)} px, ${ties} lines`,
+    );
+    const signs = await page.$$eval(".cmp tbody tr", (r) =>
+      r.map((x) =>
+        [x.querySelector(".sg9").textContent, x.querySelector(".sv-sr")?.textContent.trim()].join(
+          " ",
+        ),
+      ),
+    );
+    done(
+      "doublon: each line has its sign and its word",
+      signs.length > 0 && signs.every((s) => s === "≠ différent"),
+      signs.join(),
+    );
+  }
+
+  // --- a list longer than its page: › goes over its edge --------------------------------
+  {
+    const entries = (part, from) => ({
+      entries: Array.from({ length: 3 }, (_, i) => ({
+        ...sample,
+        key: `${sample.key}#${from + i}`,
+        name: `Page ${from + i}`,
+      })),
+      total: part === "new" ? 6 : 0,
+      gestures: 0,
+      next: from ? null : "c2",
+      mark: "m",
+    });
+    const sample = await lineOf("ana", CAM.op.id);
+    const { mark: _m, ...whole } = await h.api(
+      "rev",
+      "GET",
+      `/api/review/suivi/change?key=${q(sample.key)}`,
+    );
+    await page.route("**/api/review/suivi/changes?*", (r) => {
+      const u = new URL(r.request().url());
+      const part = u.searchParams.get("part");
+      r.fulfill({
+        json:
+          part === "new"
+            ? entries(part, u.searchParams.get("cursor") ? 3 : 0)
+            : { entries: [], total: 0, gestures: 0, next: null, mark: "m" },
+      });
+    });
+    await page.route("**/api/review/suivi/change?*", (r) =>
+      r.fulfill({ json: { ...whole, key: new URL(r.request().url()).searchParams.get("key") } }),
+    );
+    await page.route("**/api/review/suivi/seen", (r) => r.fulfill({ json: { seen: 1 } }));
+    await page.goto(`${h.APP}revue?vue=changements`);
+    await page.waitForSelector(rowOf(`${sample.key}#2`));
+    await page.click(rowOf(`${sample.key}#2`));
+    await page.click(hook("suivi.next"));
+    const over = await until(
       page,
-      (s) => /rétabli/.test(document.querySelector(s)?.textContent ?? ""),
-      hook("suivi.say"),
+      (s) => document.querySelector(s)?.getAttribute("aria-current"),
+      rowOf(`${sample.key}#3`),
     );
+    const place = await text(page, `${hook("suivi.sheet")} nav span`);
+    done("changements: › reads the list's next page and goes on", over && place === "4 / 6", place);
+    // Typing in a field moves nothing.
+    await page.focus(hook("suivi.filter.quoi"));
+    const url = page.url();
+    await page.keyboard.press("ArrowLeft");
+    done("arrows: nothing moves from a field", page.url() === url);
+    await page.unrouteAll();
+  }
+
+  // --- what is new, then what was seen: the administrator has opened lines above, the
+  // reviewer none ---------------------------------------------------------------------------
+  {
+    const r = await open(browsers, "wide", "clair", "rvw", "?vue=changements");
+    await r.page.waitForSelector('[data-part="new"] .rw');
+    await r.page.waitForTimeout(600);
+    const count = () =>
+      r.page.$$eval(".day9 h2", (t) => t.map((x) => x.textContent.replace(/\u00a0/g, " ")));
+    const news = async (who) => (await h.api(who, "GET", "/api/review/suivi/summary")).new.changes;
+    const hers = await news("rev");
+    const before = await count();
+    await r.page.click('[data-part="new"] li:nth-child(2) .rw');
+    await r.page.waitForTimeout(600);
+    const after = await count();
+    const n = (l) => Number(/· (\d+)/.exec(l[0])?.[1]);
     done(
-      "journal: one gesture undone, the other kept",
-      (await status()) === "undone,published",
+      "changements: a line opened is no longer new",
+      /^depuis votre passage/.test(before[0]) && n(after) === n(before) - 1,
+      `${before[0]} → ${after[0]}`,
+    );
+    await r.page.click(hook("suivi.all-seen"));
+    await until(r.page, () => !document.querySelector('[data-go="suivi.all-seen"]'));
+    const all = await count();
+    done(
+      "changements: « tout est vu », each member's own",
+      n(all) === 0 && (await news("rvw")) === 0 && (await news("rev")) === hers,
+      `${all.join()} ; the administrator ${hers}`,
+    );
+    await r.context.close();
+  }
+
+  // --- a change undone, then put back; one information among several ---------------------
+  {
+    const e = await lineOf("ana", CAM.op.id);
+    const status = async () => {
+      const s = await h.api("rev", "GET", `/api/review/suivi/change?key=${q(e.key)}`);
+      return s.infos
+        .map((i) => `${i.line} ${i.status}`)
+        .sort()
+        .join();
+    };
+    await page.goto(`${h.APP}revue${line(e.key)}`);
+    await page.waitForSelector(".cmp .u");
+    await page.click(`[data-info="${UUID.shape}"] .u`);
+    const asked = await text(page, `${hook("suivi.confirm")} p`);
+    done(
+      "changements: « annuler » says what it will do, and waits",
+      /sera annulée/.test(asked) && /shape published/.test(await status()),
+      asked,
+    );
+    await page.keyboard.press("Escape");
+    done(
+      "changements: Escape gives it up, the focus back on it",
+      (await page.$(hook("suivi.confirm"))) === null &&
+        (await focus(page)) === `undo-${UUID.shape}`,
+      await focus(page),
+    );
+    await page.click(`[data-info="${UUID.shape}"] .u`);
+    await confirm(page);
+    await says(page, /annulé/);
+    done(
+      "changements: one information undone, the other kept",
+      (await status()) === "height published,shape undone",
       await status(),
     );
-    await context.close();
+    await page.click(arm(`restore-${UUID.shape}`));
+    const why = await says(page, /rétabli/);
+    done(
+      "changements: put back from the same line",
+      why === "" && (await status()) === "height published,shape published",
+      why,
+    );
+    // What comes while the question is open is left alone.
+    await page.click(arm("undo"));
+    await send("ana", { kind: "tilt", camera: CAM.op.id, answer: "slight" });
+    const asks = await confirm(page);
+    await says(page, /annulés/);
+    const told = await saidWhat(page);
+    done(
+      "changements: what came meanwhile is left alone, and said",
+      /^2 modifications/.test(asks) &&
+        /^2 changements annulés/.test(told) &&
+        /tilt published/.test(await status()),
+      `${asks} | ${told} | ${await status()}`,
+    );
   }
 
-  // --- a name two people wrote; what comes while a question is open --------------------------
+  // --- « retirer » a camera, and it comes back --------------------------------------------
   {
-    await seed();
-    const PLAIN = "Zorblax Tututu";
-    const send = (who, body) =>
-      h.api(who, "POST", "/api/contributions", {
-        build_id: h.BUILD,
-        day: today,
-        uuid: crypto.randomUUID(),
-        camera: CAM.op.id,
-        ...body,
-      });
-    await send("bob", { kind: "shape", answer: "dome" });
-    for (const who of ["ana", "bob"]) {
-      h.givePoints(who, 100); // the tier that may rename
-      await send(who, { kind: "name", answer: PLAIN });
-    }
+    const it = await itemOf("removal");
+    await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(arm("remove"));
+    await page.click(arm("remove"));
+    done("suppression: nothing done before « confirmer »", await onMap(CAM.n1.id));
+    const asked = await confirm(page);
+    const gone = await away(page, rowOf(it.key));
+    const f = await focus(page);
+    done(
+      "suppression: the camera leaves, the row too, the next one opens",
+      gone &&
+        !(await onMap(CAM.n1.id)) &&
+        /quittera la carte/.test(asked) &&
+        f === "suivi.sheet.h2",
+      `${asked} ; focus ${f}`,
+    );
+    done(
+      "suppression: said",
+      /retirée de la carte/.test(await saidWhat(page)),
+      await saidWhat(page),
+    );
+    await openGesture(page, "removal");
+    await page.click(arm("reverse"));
+    await confirm(page);
+    await says(page, /rétabli|défait|annulé|trancher/);
+    done(
+      "suppression: undone from « changements », back on the map and to decide",
+      (await onMap(CAM.n1.id)) && (await itemOf("removal")) !== undefined,
+      await saidWhat(page),
+    );
+  }
+
+  // --- a name refused, put back: to decide, never on the map ------------------------------
+  {
+    const it = await itemOf("name");
+    const camera = added(UUID.add);
     const open_ = async () =>
       JSON.stringify([
-        await h.api("cara", "GET", `/api/camera?camera=${CAM.op.id}`),
-        await h.api(null, "GET", `/api/camera/history?camera=${CAM.op.id}`),
+        await h.api("bob", "GET", `/api/camera?camera=${camera}`),
+        await h.api(null, "GET", `/api/camera/history?camera=${camera}`),
       ]);
-    done("nom: written by two, on the map", (await open_()).includes(PLAIN));
-    const { context, page } = await open(browsers, "wide", "clair", "rvw", "?vue=journal");
-    const lines = page.locator(hook("suivi.journal.row"), { hasText: PLAIN });
-    await lines.first().waitFor();
-    await lines.first().locator(hook("suivi.journal.act", '[data-act="undo"]')).click();
-    const says = await page.textContent(`${hook("suivi.confirm")} p`);
-    done("journal: a name written twice says so", /retiré \(écrit 2 fois\)/.test(says), says);
-    await page.screenshot({ path: join(OUT, "name-twice.png") });
+    await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.click(arm("refuse"));
     await confirm(page);
-    await until(page, ([s]) => /défait/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    done("nom: undone once, read nowhere", !(await open_()).includes(PLAIN), await said(page));
-    const again = await until(
-      page,
-      ([row, act]) =>
-        [...document.querySelectorAll(row)].some(
-          (r) => r.textContent?.includes("Zorblax") && r.querySelector(act),
-        ),
-      [hook("suivi.journal.row"), hook("suivi.journal.act", '[data-act="restore"]')],
-    );
-    done("journal: undone, its line offers « rétablir »", again);
-
-    for (const [kind, answer] of [
-      ["shape", "bullet"],
-      ["height", "first"],
-      ["operator", "public"],
-    ])
-      await send("cara", { kind, answer });
-    await page.reload();
-    const group = page.locator(hook("suivi.journal.row"), { hasText: "cara" });
-    await group.first().waitFor();
-    await group.first().locator(hook("suivi.journal.act")).click();
-    const asks = await page.textContent(`${hook("suivi.confirm")} p`);
-    const late = crypto.randomUUID();
-    await send("cara", { uuid: late, kind: "tilt", answer: "slight" });
-    await confirm(page);
-    await until(page, ([s]) => /défaits/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    const told = await said(page);
-    const camera = await h.api(null, "GET", `/api/camera/history?camera=${CAM.op.id}`);
+    done("nom: refused, off the list", await away(page, rowOf(it.key)));
+    await page.goto(`${h.APP}revue?vue=changements&quoi=team`);
+    await page.waitForSelector(".rw");
+    const words = await text(page, ".rw >> nth=0");
+    done("changements: a name refused says so, and which", /refusé.*Jean Essai/.test(words), words);
+    await page.click(".rw >> nth=0");
+    await page.click(arm("reverse"));
+    const asks = await confirm(page);
+    await says(page, /à trancher/);
+    const told = await open_();
     done(
-      "journal: what came while the question was open is left alone, and said",
-      /^3 modifications/.test(asks) &&
-        told === "3 changements défaits ; 1 nouveau changement est arrivé, il n’a pas été touché" &&
-        camera.history.some((e) => e.line === "tilt" && e.status === "published"),
-      `${asks} | ${told}`,
+      "nom: put back, it waits, in no public answer",
+      /sans être publié/.test(asks) &&
+        told.length > 200 &&
+        !told.includes(NAME) &&
+        (await itemOf("name")) !== undefined,
+      asks,
     );
-    await page.screenshot({ path: join(OUT, "arrived.png") });
-    await context.close();
-    await seed();
   }
 
-  // --- the password dialog at 320 px ----------------------------------------------------------
+  // --- a merge says what it takes, and is undone -----------------------------------------
   {
-    const { context, page } = await open(browsers, "phone", "sombre", "rev", "?vue=reglages");
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.route("**/api/review/suivi/settings", (r) =>
-      r.request().method() === "POST"
-        ? r.fulfill({ status: 403, json: { error: "reauth" } })
-        : r.continue(),
+    const it = await itemOf("duplicate");
+    await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector('[data-arm^="keep-"]');
+    const pair = [added(UUID.add), added(UUID.twin)];
+    const left = async () => (await Promise.all(pair.map(onMap))).filter(Boolean).length;
+    await page.click('[data-arm^="keep-"] >> nth=0');
+    const asks = await confirm(page);
+    const gone = await away(page, rowOf(it.key));
+    done(
+      "doublon: merged, one camera left",
+      gone && (await left()) === 1 && /quittera la carte/.test(asks),
+      asks,
     );
-    const names = hook("suivi.setting", '[data-key="names_hold"]');
-    await page.tap(`${names} ${hook("suivi.setting.no")}`);
+    done(
+      "doublon: said, and still said once the next row is open",
+      /gardée, l’autre retirée/.test(await saidWhat(page)),
+      await saidWhat(page),
+    );
+    await openGesture(page, "merge");
+    await page.click(arm("reverse"));
     await confirm(page);
-    await until(page, (s) => document.querySelector(s)?.open === true, hook("suivi.reauth"));
-    const room = await page.$eval(hook("suivi.reauth"), (d) => {
-      const box = d.getBoundingClientRect();
-      const inside = [...d.querySelectorAll("h2, p, input, button")].filter((e) => !e.hidden);
-      return inside.map((e) => Math.round(box.right - e.getBoundingClientRect().right));
+    await says(page, /rétabli|défait/);
+    done(
+      "doublon: undone from « changements », both back",
+      (await left()) === 2,
+      await saidWhat(page),
+    );
+  }
+
+  // --- someone else decided meanwhile; the session ended; the API down -------------------
+  {
+    const it = await itemOf("disagreement");
+    await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(arm("settle-1"));
+    await page.click(arm("settle-1"));
+    // Another answer kept by the reviewer between the question and « confirmer ».
+    const whole = await h.api("rvw", "GET", `/api/review/suivi/item?key=${q(it.key)}`);
+    const keeps = [...JSON.stringify(whole).matchAll(/"keep":\s*"([^"]+)"/g)].map((m) => m[1]);
+    await page.route("**/api/review/suivi/settle", async (r) => {
+      const body = r.request().postDataJSON();
+      await h.api("rvw", "POST", "/api/review/suivi/settle", {
+        ...body,
+        keep: keeps.find((k) => k !== body.keep && k !== "base"),
+      });
+      await r.continue();
     });
-    done("at 320 px: the password dialog keeps its margins", Math.min(...room) >= 20, room.join());
-    await page.screenshot({ path: join(OUT, "password-320.png") });
-    await context.close();
-  }
-
-  // --- an account's sheet: limit ana to 5 a day, then lift it ------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
-    const rows = hook("suivi.accounts.row");
-    await page.waitForSelector(rows);
-    const anaId = (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
-      (a) => a.pseudonym === "ana",
-    )?.id;
-    // Late answers (a slow network): none closes what was opened, nor takes back what is typed.
-    {
-      const act = (id) => page.click(`${hook("suivi.account.act")}[data-act="${id}"]`);
-      const row = (id) =>
-        page.click(`${rows}[data-account="${id}"] ${hook("suivi.accounts.open")}`);
-      const field = hook("suivi.account.limit-input");
-      const shown = () => page.getAttribute(hook("suivi.account"), "data-account");
-      let late = 0;
-      const slow = async (r) => {
-        await new Promise((ok) => setTimeout(ok, 1500));
-        await r.continue();
-        late++;
-      };
-      const answered = async (n) => {
-        for (let i = 0; i < 40 && late < n; i++) await page.waitForTimeout(100);
-        await page.waitForTimeout(400);
-      };
-      const other = await page.$$eval(
-        rows,
-        (all, ana) => all.map((r) => r.dataset.account).find((id) => id !== ana),
-        anaId,
-      );
-      const one = "**/api/review/suivi/account?*";
-      await page.route(one, slow);
-      await row(other);
-      await answered(1);
-      await row(anaId);
-      const at = await shown();
-      await act("role");
-      await page.click(hook("suivi.account.role", '[data-role="reviewer"]'));
-      await answered(2);
-      const asks = (await page.$(hook("suivi.confirm"))) !== null;
-      done(
-        "comptes: a row opens its sheet at once; its late answer leaves the role's question",
-        at === anaId && asks,
-        `${at === anaId ? "ana" : "another"}, question ${asks}`,
-      );
-      if (asks) await page.click(hook("suivi.confirm.no"));
-      if (!(await page.$(field))) await act("limit");
-      await row(anaId);
-      await page.fill(field, "7");
-      await answered(3);
-      const typed = await page
-        .$eval(field, (e) => `${e.value} ${document.activeElement === e}`)
-        .catch(() => "closed");
-      done(
-        "comptes: a late answer leaves the number typed, its field still in hand",
-        typed === "7 true",
-        typed,
-      );
-      await page.unroute(one, slow);
-
-      // The list of a search, late, another row opened since: that row's sheet stays.
-      const lists = "**/api/review/suivi/accounts?*";
-      late = 0;
-      await page.route(lists, slow);
-      await page.fill(hook("suivi.accounts.search"), "ana");
-      await page.waitForTimeout(500);
-      await row(other);
-      await act("limit");
-      await answered(1);
-      const kept = (await shown()) === other && (await page.$(field)) !== null;
-      done("comptes: a search's late list leaves the account opened since", kept);
-      await page.unroute(lists, slow);
-      await page.fill(hook("suivi.accounts.search"), "");
-      await page.waitForSelector(`${rows}[data-account="${other}"]`);
-    }
-    await page.click(`${rows}[data-account="${anaId}"] ${hook("suivi.accounts.open")}`);
-    await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
-    await page.fill(hook("suivi.account.limit-input"), "5");
-    await page.click(hook("suivi.account.limit"));
-    await confirm(page);
-    const limited = async (n) => {
-      for (let i = 0; i < 20; i++) {
-        const a = await h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
-        if ((a.account ?? a).daily_limit === n) return true;
-        await page.waitForTimeout(250);
-      }
-      return false;
-    };
-    done("comptes: « limiter » sets ana's limit", await limited(5));
-    const state = hook("suivi.accounts.row", `[data-account="${anaId}"]`);
-    const shows = await until(
-      page,
-      ([row, sheet]) =>
-        /5 par jour/.test(document.querySelector(row)?.textContent ?? "") &&
-        /5 par jour/.test(document.querySelector(sheet)?.textContent ?? ""),
-      [`${state} ${hook("suivi.accounts.state")}`, `${hook("suivi.account")} .swh`],
-    );
-    done("comptes: her limit is on her row and her sheet", shows, await page.textContent(state));
-    await until(page, ([s]) => /limité/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    if (!(await page.$(hook("suivi.account.limit-input"))))
-      await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
-    await page.fill(hook("suivi.account.limit-input"), "");
-    await page.click(hook("suivi.account.limit"));
-    done("comptes: an empty limit lifts it", await limited(null));
-
-    // the roles fit their column
-    await page.click(`${hook("suivi.account.act")}[data-act="role"]`);
-    const out = await page.$$eval(hook("suivi.account.role"), (b) => {
-      const box = b[0].closest("section").getBoundingClientRect();
-      return b
-        .filter(
-          (e) => e.getBoundingClientRect().right > box.right + 0.5 || e.scrollWidth > e.clientWidth,
-        )
-        .map((e) => e.textContent);
-    });
-    done("comptes: the three roles inside the column", out.length === 0, out.join());
-    await page.click(hook("suivi.account.role", '[data-role="reviewer"]'));
-    const roleSays = await page.textContent(`${hook("suivi.confirm")} p`);
-    done("comptes: a role says what it opens", /journal/.test(roleSays ?? ""), roleSays);
-    await page.click(hook("suivi.confirm.no"));
-
-    // Blocked: still listed, at the end, with its state; then unblocked.
-    {
-      const names = () =>
-        page.$$eval(rows, (all) => all.map((r) => [r.dataset.account, r.textContent]));
-      await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
-      await page.click(hook("suivi.account.block"));
-      await confirm(page);
-      const last = await until(
-        page,
-        ([s, id]) => {
-          const r = [...document.querySelectorAll(s)].at(-1);
-          return r?.dataset.account === id && /bloqué/.test(r.textContent ?? "");
-        },
-        [rows, anaId],
-      );
-      done("comptes: blocked, listed at the end with its state", last, String(await names()));
-      if (!(await page.$(hook("suivi.account.block"))))
-        await page.click(`${hook("suivi.account.act")}[data-act="limit"]`);
-      await page.click(hook("suivi.account.block"));
-      const free = await until(
-        page,
-        ([s, id]) =>
-          !/bloqué/.test(
-            document.querySelector(`${s}[data-account="${id}"]`)?.textContent ?? "bloqué",
-          ),
-        [rows, anaId],
-      );
-      done("comptes: unblocked", free);
-    }
-
-    // « annuler tous ses changements » waits for « confirmer »
-    const sheet = () => h.api("rev", "GET", `/api/review/suivi/account?id=${anaId}`);
-    const was = (await sheet()).published;
-    await page.click(`${hook("suivi.account.act")}[data-act="sweep_all"]`);
-    await page.waitForTimeout(500);
-    done(
-      "comptes: « annuler tous ses changements » undoes nothing yet",
-      was > 0 && (await sheet()).published === was,
-      `${was}`,
-    );
-    await confirm(page);
-    await until(page, ([s]) => /annulés/.test(document.querySelector(s)?.textContent ?? ""), [
-      hook("suivi.say"),
-    ]);
-    done(
-      "comptes: confirmed, undone and said",
-      (await sheet()).published === 0 && (await said(page)) === `${was} changements d’ana annulés`,
-      await said(page),
-    );
-    // what an administrator undid whole is hers to put back
-    const other = await open(browsers, "wide", "clair", "rvw", "?vue=journal");
-    await other.page.waitForSelector(hook("suivi.journal.row"));
-    // the sweep's own line, and the changes it undid (one undone before it is anyone's)
-    const swept = (
-      await h.api("rvw", "GET", "/api/review/suivi/journal?filter=all&days=7")
-    ).entries.filter((e) => e.locked || e.action === "sweep");
-    const offered = (p) =>
-      p.$$eval(
-        hook("suivi.journal.row"),
-        (rows, keys) =>
-          rows
-            .filter((r) => keys.includes(r.dataset.key))
-            .map((r) => r.querySelector('[data-go="suivi.journal.act"]')?.dataset.act ?? "-"),
-        swept.map((e) => e.key),
-      );
-    const his = await offered(other.page);
-    await page.click(hook("suivi.tab", '[data-tab="journal"]'));
-    await page.click(hook("suivi.journal.filter", '[data-filter="all"]'));
-    await page.waitForTimeout(600);
-    const hers = await offered(page);
-    done(
-      "journal: a whole account's sweep, put back by an administrator, not a reviewer",
-      his.length > 1 && his.every((a) => a === "-") && hers.every((a) => a !== "-"),
-      `reviewer ${his.join()}; administrator ${hers.join()}`,
-    );
-    await other.context.close();
-  }
-
-  // --- « supprimer le compte » -----------------------------------------------------------------
-  {
-    await page.click(hook("suivi.tab", '[data-tab="accounts"]'));
-    const list = (q) => h.api("rev", "GET", `/api/review/suivi/accounts?scope=all&q=${q}`);
-    const bob = (await list("bob")).accounts.find((a) => a.pseudonym === "bob");
-    await page.click(
-      `${hook("suivi.accounts.row")}[data-account="${bob.id}"] ${hook("suivi.accounts.open")}`,
-    );
+    await page.click(hook("suivi.confirm.yes"));
     await until(
       page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.account", `[data-account="${bob.id}"]`),
-    );
-    await page.click(`${hook("suivi.account.act")}[data-act="delete"]`);
-    await confirm(page);
-    await until(page, ([s]) => /supprimé/.test(document.querySelector(s)?.textContent ?? ""), [
+      (s) => document.querySelector(s)?.textContent.trim() !== "",
       hook("suivi.say"),
-    ]);
-    await page.waitForTimeout(500);
-    const told = await said(page);
-    const open = await page.$eval(hook("suivi.account"), (e) => e.dataset.account).catch(() => "");
-    done(
-      "comptes: deleted, said so, another sheet open",
-      told === "compte bob supprimé" && open !== bob.id,
-      `${told} ${open}`,
     );
+    await page.waitForTimeout(800);
+    const told = await saidWhat(page);
+    done(
+      "a line decided meanwhile: said, and the list read again",
+      told !== "" && (await page.$(rowOf(it.key))) === null,
+      told,
+    );
+    const lost = await h.api("rvw", "GET", "/api/review/suivi/watch");
+    done("… and off the list for both", !lost.items.some((i) => i.key === it.key));
+
+    await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(hook("suivi.state"));
+    const state = await text(page, `${hook("suivi.sheet")} ${hook("suivi.state")}`).catch(
+      () => "none",
+    );
+    done("an address of a line already decided says so", /tranchée entre-temps/.test(state), state);
+
+    await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
+    await page.goto(`${h.APP}revue`);
+    await page.waitForSelector(hook("suivi.retry"), { timeout: 20000 });
+    const rows = (await page.$$(".rw")).length;
+    await page.unroute("**/api/review/suivi/watch");
+    await page.click(hook("suivi.retry"));
+    done(
+      "API down: said, nothing invented; « réessayer » reads the list",
+      rows === 0 && (await there(page, ".rw")),
+    );
+
+    const removal = await itemOf("removal");
+    await page.goto(`${h.APP}revue?ligne=${q(removal.key)}`);
+    await page.waitForSelector(arm("keep"));
+    await page.route("**/api/review/suivi/removal", (r) =>
+      r.fulfill({ status: 401, json: { error: "privileged" } }),
+    );
+    await page.click(arm("keep"));
+    await page.waitForSelector(hook("suivi.signin.form"));
+    const why = await text(page, hook("suivi.signin"));
+    done(
+      "the session ended mid-gesture: said, the way in shown",
+      /session a pris fin/.test(why),
+      why.slice(0, 80),
+    );
+    await page.unrouteAll();
+    const form = hook("suivi.signin.form");
+    const refused = async (name) => {
+      await page.fill(`${form} input[autocomplete="username"]`, name);
+      await page.fill(`${form} input[autocomplete="current-password"]`, "not the password");
+      await Promise.all([
+        page.waitForResponse("**/api/review/session"),
+        page.keyboard.press("Enter"),
+      ]);
+      await page.waitForTimeout(300);
+      return text(page, `${form} [role="alert"]`);
+    };
+    const [known, nobody] = [await refused("rev"), await refused("personne-ici")];
+    done(
+      "sign-in: a refusal in words, the same whichever is wrong",
+      known !== "" && known === nobody,
+      `${known} | ${nobody}`,
+    );
+    const v = await axe(page);
+    done("sign-in: axe", v.length === 0, v.slice(0, 4).join("; "));
+    await page.screenshot({ path: join(OUT, "entree.png") });
+    await page.fill(`${form} input[autocomplete="username"]`, "rev");
+    await page.fill(`${form} input[autocomplete="current-password"]`, BENCH_PASSWORD);
+    await page.keyboard.press("Enter");
+    done("sign-in: back where she was", await there(page, arm("keep"), 20000), page.url());
   }
 
-  // --- the small map and the morning e-mail ------------------------------------------------
+  // --- « comptes »: limited, swept, put back; « réglages »: the password -----------------
   {
-    await page.click(hook("suivi.tab", '[data-tab="watch"]'));
-    await page.click(`${hook("suivi.watch.item")} ${hook("suivi.watch.open")}`);
-    await page.click(hook("suivi.watch.map-link"));
-    const drawn = await until(
-      page,
-      (s) => {
-        const m = document.querySelector(s);
-        return Boolean(m?.querySelector("canvas") && window.__suiviMap?.loaded?.());
-      },
-      hook("suivi.map"),
-      20000,
-    );
-    done("à regarder: « sur la carte → » draws the small map", drawn);
-    await page.click(hook("suivi.digest-link"));
-    const shown = await until(
-      page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.digest"),
-    );
-    const focus = await page.evaluate(() => document.activeElement?.getAttribute("data-go"));
+    await page.click(hook("suivi.tab.accounts"));
+    await page.waitForSelector(".rw");
+    await page.fill(hook("suivi.accounts.search"), "ana");
+    await until(page, () => document.querySelectorAll(".rw").length === 1);
     done(
-      "the morning e-mail: shown, its heading focused",
-      shown && focus === "suivi.digest.h2",
-      focus,
+      "comptes: the search leaves the focus in its field",
+      (await focus(page)) === "suivi.accounts.search",
     );
-    await page.reload();
-    const kept = await until(page, (s) => document.querySelector(s) !== null, hook("suivi.digest"));
+    await page.click(".rw");
+    await page.waitForSelector(arm("access"));
+    await page.click(arm("access"));
     done(
-      "the morning e-mail: its own address, kept on reload",
-      kept && page.url().includes("matin"),
-      page.url(),
+      "comptes: the limit's field takes the focus",
+      (await focus(page)) === "suivi.limit.value",
+      await focus(page),
     );
-    await page.goBack();
-    const closed = await until(
+    await page.fill(hook("suivi.limit.value"), "5");
+    await page.click(arm("limit"));
+    const limiting = await confirm(page);
+    const why = await says(page, /5 par jour/);
+    const ana = async () =>
+      (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
+        (a) => a.pseudonym === "ana",
+      );
+    done("comptes: limited to 5 a day", why === "" && (await ana()).daily_limit === 5, why);
+    await page.click(arm("sweep_all"));
+    const asks = await confirm(page);
+    const guarded = await there(page, `${hook("suivi.reauth")}[open]`);
+    await page.fill(`${hook("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
+    await page.keyboard.press("Enter");
+    const did = await says(page, /annulé/);
+    const swept = await ana();
+    done(
+      "comptes: « annuler tous ses changements » says how many, asks the password, and does",
+      /^Les? \d* ?changements? d’ana/.test(asks) && guarded && swept.published === 0,
+      `${asks} ; ${swept.published} left ; ${did}`,
+    );
+    await openGesture(page, "sweep");
+    await page.click(arm("reverse"));
+    await confirm(page);
+    await says(page, /rétabli/);
+    const again = (await ana()).published;
+    done(
+      "comptes: and all of it comes back from « changements »",
+      again > 1 && asks.includes(String(again)),
+      String(again),
+    );
+
+    await page.click(hook("suivi.tab.settings"));
+    await page.waitForSelector("[data-setting]");
+    let first = true;
+    await page.route("**/api/review/suivi/settings", (r) => {
+      if (r.request().method() !== "POST" || !first) return r.continue();
+      first = false;
+      return r.fulfill({ status: 403, json: { error: "reauth" } });
+    });
+    await page.click(arm("no:signups_open"));
+    const closing = await confirm(page);
+    const dialog = `${hook("suivi.reauth")}[open]`;
+    done(
+      "réglages: closing says what it closes, then asks the password",
+      /compte/.test(closing) && (await there(page, dialog)),
+      closing,
+    );
+    await page.keyboard.press("Escape");
+    await away(page, dialog);
+    const open_ = async () =>
+      (await h.api("rev", "GET", "/api/review/suivi/settings")).switches.signups_open;
+    done("réglages: Escape cancels, nothing changed", await open_());
+    await page.click(arm("no:signups_open"));
+    await confirm(page);
+    await until(
       page,
-      (s) => document.querySelector(s) === null,
-      hook("suivi.digest"),
+      (s) => document.querySelector(s)?.getAttribute("aria-pressed") === "true",
+      arm("no:signups_open"),
     );
-    done("the morning e-mail: « back » closes it", closed, page.url());
-    const bar = await page.$$eval(".osd3 a.ib", (a) => a.map((x) => x.getAttribute("href")));
+    done("réglages: confirmed, closed", !(await open_()));
+    await page.click(arm("yes:signups_open"));
+    await until(
+      page,
+      (s) => document.querySelector(s)?.getAttribute("aria-pressed") === "true",
+      arm("yes:signups_open"),
+    );
+    done("réglages: opened again, without a question", await open_());
+    const field = '[data-setting="duplicate_m"] input';
+    const was = await page.inputValue(field);
+    await page.fill(field, "9999");
+    await page.keyboard.press("Tab");
+    const bounds = await says(page, /de \d+ à \d+/);
     done(
-      "the bar leads to the search, the project and the account",
-      bar.join() === "/?q=,/?projet,/?compte",
-      bar.join(),
+      "réglages: a number out of bounds is refused, with its bounds",
+      bounds === "" &&
+        (await h.api("rev", "GET", "/api/review/suivi/settings")).thresholds.duplicate_m ===
+          Number(was),
+      await saidWhat(page),
     );
   }
   await context.close();
 
-  // --- the phone's « ⋯ » -------------------------------------------------------------------
+  // --- a phone: the sheet covers the list ------------------------------------------------
   {
-    const { context, page } = await open(browsers, "phone", "clair", "rev");
-    await page.click(hook("suivi.menu"));
-    const links = await page.$$eval(hook("suivi.menu.link"), (a) =>
-      a.map((x) => x.getAttribute("href")),
+    const p = await open(browsers, "phone", "sombre", "rev");
+    await p.page.waitForSelector(".rw");
+    const keys = await p.page.$$eval(".rw", (r) => r.map((x) => x.dataset.row));
+    const seen = (sel) => p.page.$eval(sel, (e) => e.checkVisibility({ visibilityProperty: true }));
+    await p.page.tap(rowOf(keys[0]));
+    await drawn(p.page, keys[0]);
+    done(
+      "phone: the sheet replaces the list",
+      (await seen(hook("suivi.sheet"))) &&
+        !(await seen(hook("suivi.list"))) &&
+        (await focus(p.page)) === "suivi.sheet.h2",
+      await focus(p.page),
+    );
+    await p.page.tap(hook("suivi.next"));
+    await drawn(p.page, keys[1]);
+    await p.page.goBack();
+    await until(
+      p.page,
+      (s) => document.querySelector(s).checkVisibility({ visibilityProperty: true }),
+      hook("suivi.list"),
     );
     done(
-      "phone: « ⋯ » lists the way to the map",
-      links.includes("/") && links.includes("/?compte"),
-      links.join(),
+      "phone: Back returns to the list, on the row left",
+      (await focus(p.page)) === keys[1] && !p.page.url().includes("ligne="),
+      `${await focus(p.page)} ${p.page.url()}`,
     );
-    await page.keyboard.press("Escape");
-    done("phone: Escape closes it", await page.$eval(hook("suivi.menu-list"), (n) => n.hidden));
-    await context.close();
+    await p.page.tap(rowOf(keys[0]));
+    await p.page.tap(hook("suivi.back"));
+    await until(
+      p.page,
+      (s) => document.querySelector(s).checkVisibility({ visibilityProperty: true }),
+      hook("suivi.list"),
+    );
+    done("phone: « ← à trancher » too", (await focus(p.page)) === keys[0], await focus(p.page));
+    const small = await p.page.$$eval(".su button, .su a, .su select", (b) =>
+      b
+        .filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.closest("p"))
+        .map((e) => [
+          e.textContent.trim().slice(0, 20),
+          Math.round(e.getBoundingClientRect().height),
+        ])
+        .filter(([, px]) => px < 44),
+    );
+    done("phone: every control at least 44 px high", small.length === 0, JSON.stringify(small));
+    // The password dialog keeps its margins on the narrowest screen.
+    await p.page.goto(`${h.APP}revue?vue=reglages`);
+    await p.page.setViewportSize({ width: 320, height: 568 });
+    await p.page.route("**/api/review/suivi/settings", (r) =>
+      r.request().method() === "POST"
+        ? r.fulfill({ status: 403, json: { error: "reauth" } })
+        : r.continue(),
+    );
+    await p.page.tap(arm("no:names_hold"));
+    await confirm(p.page);
+    await there(p.page, `${hook("suivi.reauth")}[open]`);
+    const room = await p.page.$eval(hook("suivi.reauth"), (d) => {
+      const box = d.getBoundingClientRect();
+      return [...d.querySelectorAll("h2, p, input, button")]
+        .filter((e) => !e.hidden)
+        .map((e) => Math.round(box.right - e.getBoundingClientRect().right));
+    });
+    done("at 320 px: the password dialog keeps its margins", Math.min(...room) >= 16, room.join());
+    await p.context.close();
   }
-
-  // --- the sign-in, signed out -------------------------------------------------------------
-  {
-    const out = await open(browsers, "phone", "clair", null, "", hook("suivi.signin.form"));
-    const form = hook("suivi.signin.form");
-    await out.page.fill(`${form} input[autocomplete="username"]`, "rvw");
-    await out.page.fill(`${form} input[autocomplete="current-password"]`, BENCH_PASSWORD);
-    await out.page.keyboard.press("Enter");
-    const inside = await until(
-      out.page,
-      (s) => document.querySelector(s) !== null,
-      hook("suivi.h1"),
-      20000,
-    );
-    const t2 = inside ? await tabs(out.page) : [];
+  h.resetContributions();
+  for (const device of ["wide", "phone"]) {
+    const p = await open(browsers, device, "clair", "rev");
+    await p.page.waitForSelector(hook("suivi.state"));
+    const none = await text(p.page, `${hook("suivi.list")} ${hook("suivi.state")}`);
+    const v = await axe(p.page);
     done(
-      "sign-in: the form opens the suivi, a reviewer's two tabs",
-      t2.join() === "watch,journal",
-      t2.join(),
+      `nothing to decide, ${device}: said, no sheet left open, axe`,
+      none === "Rien à trancher." &&
+        v.length === 0 &&
+        (await p.page.$(hook("suivi.sheet.h2"))) === null,
+      `${none} ${v.join("; ")}`,
     );
-    await out.context.close();
+    await p.page.screenshot({ path: join(OUT, `rien-${device}.png`) });
+    await p.context.close();
   }
   done("no page error, no missing message", troubles.length === 0, troubles.slice(0, 4).join("; "));
 } catch (e) {
@@ -1221,7 +967,7 @@ try {
     false,
     String(e?.stack ?? e)
       .split("\n")
-      .slice(0, 3)
+      .slice(0, 4)
       .join(" | "),
   );
 } finally {

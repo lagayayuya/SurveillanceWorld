@@ -11,6 +11,7 @@ import {
   spread,
   STICKER,
   tagPlace,
+  viewHash,
   type XY,
 } from "../src/go/suivi/place.ts";
 
@@ -99,4 +100,18 @@ test("a hole of a field is not the field", () => {
   const holed = [...square(0, 0, 100), ...square(30, 30, 40)];
   assert.equal(inside({ x: 50, y: 50 }, holed), false);
   assert.equal(inside({ x: 10, y: 50 }, holed), true);
+});
+
+test("the public map's address holds every point, from one camera to the country", () => {
+  assert.equal(viewHash([[2.35, 48.85]]), "#17.0/48.85000/2.35000");
+  const [zoom, lat, lng] = viewHash([
+    [2.35, 48.85],
+    [4.85, 45.75],
+  ])
+    .slice(1)
+    .split("/")
+    .map(Number);
+  assert.ok(lng === 3.6 && lat > 47.2 && lat < 47.4, `${lat} ${lng}`);
+  // 3.1° of latitude there are 4.5° of the map's width: 340 px of it on a phone.
+  assert.ok(zoom === Math.floor(Math.log2((340 / 512) * (360 / 4.5)) * 10) / 10, String(zoom));
 });

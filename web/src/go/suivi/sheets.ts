@@ -23,6 +23,7 @@ import type {
 import type { Bands, Look, Pin, Scene } from "./carte.ts";
 import { rings, shown } from "./field.ts";
 import { ICONS, type Stroke, wedges } from "./glyphs.ts";
+import { viewHash } from "./place.ts";
 import * as W from "./words.ts";
 
 /** A gesture's button. `ask`: what it will do, said first, and « confirmer » waited for; without
@@ -92,6 +93,8 @@ export type Context = { today: string; admin: boolean };
 const SIGN_NE = "≠";
 export const cameraHref = (camera: string, at: [number, number]): string =>
   `/?cam=${encodeURIComponent(camera)}#18/${at[1].toFixed(5)}/${at[0].toFixed(5)}`;
+const pointsHref = (points: readonly { at: [number, number] }[]): string =>
+  points.length ? `/${viewHash(points.map((p) => p.at))}` : "/";
 export const accountHref = (id: string): string =>
   `/revue?vue=comptes&compte=${encodeURIComponent(id)}`;
 /** A pseudonym, leading to her public profile when she has one. */
@@ -499,7 +502,7 @@ function burst(it: OpenItem, s: BurstSheet, c: Context): Sheet {
       `${what} ${W.dayWord(it.day, c.today)}, ${place}`,
       created && t("go.suivi.created", { day: W.dayWord(created, c.today) }),
     ),
-    href: "/",
+    href: pointsHref(s.points),
     scene: {
       key: it.key,
       say: t("go.suivi.map.points", { n: s.points.length, confirmed: s.confirmed }),
@@ -879,7 +882,7 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
     ...base(s.key),
     title: W.teamTitle(s),
     sub: W.dots(W.dayWord(s.day, c.today), s.label && W.placeRich(s.label)),
-    href: v ? cameraHref(v.camera, v.at) : "/",
+    href: v ? cameraHref(v.camera, v.at) : pointsHref(s.points),
     scene: v
       ? one(s.key, v, t("go.suivi.map.one", { name: v.name ?? "" }), {
           pins: [
@@ -959,7 +962,7 @@ export function accountSheet(a: Account, points: Scene["dots"] | null, mine: boo
         },
       ],
     ),
-    href: "/",
+    href: pointsHref(points ?? []),
     scene: points?.length
       ? {
           key,

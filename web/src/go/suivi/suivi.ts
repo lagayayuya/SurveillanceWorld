@@ -995,9 +995,10 @@ class Suivi extends View<SuiviProps, S> {
           : null,
       d: at && {
         busy,
+        wait: busy ? "wt" : "",
         title,
         sub: d?.sub ?? "",
-        href: d?.scene && s.tab !== "accounts" && d.href !== "/" ? d.href : "",
+        href: d?.scene ? d.href : "",
         state,
         facts: d?.facts.length ? d.facts : null,
         bars: d?.bars.length ? d.bars : null,

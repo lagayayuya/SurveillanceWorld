@@ -123,3 +123,18 @@ export function tagPlace(
   ].filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && clear(p) >= 2);
   return sides.find((p) => !others.some((o) => inside(p, o))) ?? sides[0] ?? null;
 }
+
+/** The public map's address (`#zoom/lat/lng`) holding all of `points`, [lng, lat]: read on
+ * a phone as on a wide screen. */
+export function viewHash(points: readonly (readonly [number, number])[]): string {
+  const x = (lng: number) => (lng + 180) / 360;
+  const y = (lat: number) => 0.5 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI);
+  const xs = points.map((p) => x(p[0]));
+  const ys = points.map((p) => y(p[1]));
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // 340 px of the world's 512 at zoom 0: what a phone shows between its bars.
+  const zoom = Math.min(17, Math.log2(340 / 512 / Math.max(x1 - x0, y1 - y0, 1e-9)));
+  const lat = (Math.atan(Math.sinh((0.5 - (y0 + y1) / 2) * 2 * Math.PI)) * 180) / Math.PI;
+  const lng = ((x0 + x1) / 2) * 360 - 180;
+  return `#${(Math.floor(zoom * 10) / 10).toFixed(1)}/${lat.toFixed(5)}/${lng.toFixed(5)}`;
+}

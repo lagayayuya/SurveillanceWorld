@@ -927,7 +927,6 @@ dialog.su-dlg :focus-visible {
 }
 .su .st9 .f9 + .f9::before {
   content: "·";
-  margin-right: 7px;
 }
 .su .st9 .f9 {
   display: inline-flex;
@@ -949,6 +948,15 @@ dialog.su-dlg :focus-visible {
 }
 .su .bk9 {
   display: none;
+}
+/* « chargement… », once it has lasted. */
+.su .dh h2.wt {
+  animation: su-wait 1ms 0.4s both;
+}
+@keyframes su-wait {
+  from {
+    opacity: 0;
+  }
 }
 .su a.big:hover {
   text-decoration: underline;
@@ -1421,8 +1429,19 @@ dialog.su-dlg .acs {
   .su .dh h2 {
     font-size: 26px;
   }
-  .su .cmp th .ti {
+  .su .cmp tbody th .ti {
     max-width: calc(100% - 20px);
+  }
+  /* A long name goes under its letter, whole. */
+  .su .cmp thead .nn {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    margin-top: 6px;
+  }
+  .su .cmp thead .nn span {
+    flex: 1 1 min-content;
+    max-width: none;
+    overflow-wrap: break-word;
   }
   .su .cmp td,
   .su .cmp tbody th {
@@ -1487,8 +1506,21 @@ dialog.su-dlg .acs {
 .su .mc9 {
   transition: opacity 80ms linear;
 }
+/* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
+@media (max-width: 359px) {
+  .su .cmp .vl {
+    font-size: 11px;
+  }
+  .su .cmp thead .nn span {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .su .mc9 {
     transition: none;
+  }
+  .su .dh h2.wt {
+    animation: none;
   }
 }
