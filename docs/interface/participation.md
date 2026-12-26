@@ -342,7 +342,8 @@ figures.
   départements, the communes and the people of the filters.
 - « Depuis votre passage »: a mark per member of the team, in publication and journal numbers,
   never a time (`suivi_marks`, `suivi_looked`): `POST seen` {lines, mark} marks the entries
-  looked at, or all up to the `mark` the page read; opening the page marks nothing. Another
+  looked at (a team's line by its last gesture, `t26`), or all up to the `mark` the page read;
+  opening the page marks nothing. Another
   member's mark is their own; at a first visit, what came before yesterday is seen.
 - « Voir » (`GET map?account=&day=` or `?cameras=a,b`): the cameras at their effective
   position (an undone add where it was placed), with the changes asked about.

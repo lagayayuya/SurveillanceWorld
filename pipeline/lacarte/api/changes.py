@@ -46,6 +46,7 @@ PAGE = 50
 WHATS = ("all", "adds", "edits", "removals", "team")
 PARTS = ("all", "new", "seen")
 NEAR_M = 200  # « la plus proche »: no farther
+TEAM_KEY = r"^t[0-9]{1,15}$"  # a line of the team, by the number of one of its gestures
 ANSWERS_MAX = 400  # lines one gesture of the page marks as looked at
 
 # What appeared, on `contributions c`: its number is that of the change it is a copy of.
@@ -116,18 +117,32 @@ def news(conn, account_id: str) -> dict:
         LINES_SQL.format(rows="AND c.published_seq > %(mark)s")
         + " SELECT count(*) FROM n WHERE new", {"mark": published, "me": account_id}
     ).fetchone()  # fmt: skip
-    [g] = conn.execute(
-        "SELECT count(*) FROM admin_log WHERE seq > %s AND action <> 'signin_refused'"
-        " AND actor_id IS DISTINCT FROM %s", (gesture, account_id)
-    ).fetchone()  # fmt: skip
-    return {"changes": n, "gestures": g}
+    [start] = conn.execute("SELECT min(day) FROM admin_log WHERE seq > %s", (gesture,)).fetchone()
+    lines = suivi.team_lines(conn, start, date.today()) if start else []
+    is_new = unread(conn, account_id)
+    return {"changes": n, "gestures": sum(map(is_new, lines))}
+
+
+def unread(conn, account_id: str):
+    """Whether a line of the team (suivi.team_lines) is new to her: another's, since her mark,
+    not opened. Known by the number of its last gesture: one more makes it new again."""
+    seen = marks(conn, account_id)[1]
+    opened = {ln for (ln,) in conn.execute(
+        "SELECT line FROM suivi_looked WHERE account_id = %s AND line ~ %s", (account_id, TEAM_KEY))
+    }  # fmt: skip
+
+    def is_new(entry: dict) -> bool:
+        last = entry["_lines"][0]
+        return last[0] > seen and last[2] != account_id and f"t{last[0]}" not in opened
+
+    return is_new
 
 
 def looked(conn, account_id: str, lines: list[tuple[str, int]]) -> None:
-    """Lines she opened, up to the number each showed."""
-    published, _ = marks(conn, account_id)
+    """Lines she opened, up to the number each showed (a team's: that of its last gesture)."""
+    published, gesture = marks(conn, account_id)
     for key, num in lines:
-        if num > published:
+        if num > (gesture if key[0] == "t" else published):
             conn.execute(
                 "INSERT INTO suivi_looked (account_id, line, published) VALUES (%s, %s, %s)"
                 " ON CONFLICT (account_id, line) DO UPDATE SET published ="
@@ -145,8 +160,9 @@ def all_seen(conn, account_id: str, published: int, gesture: int) -> None:
                  " gesture = greatest(gesture, least(%s, %s)) WHERE account_id = %s",
                  (published, top, gesture, last, account_id))  # fmt: skip
     conn.execute("DELETE FROM suivi_looked l USING suivi_marks m WHERE l.account_id = %s"
-                 " AND m.account_id = l.account_id AND l.published <= m.published",
-                 (account_id,))  # fmt: skip
+                 " AND m.account_id = l.account_id AND l.published <="
+                 " CASE WHEN l.line ~ %s THEN m.gesture ELSE m.published END",
+                 (account_id, TEAM_KEY))  # fmt: skip
 
 
 # --- what an information says ----------------------------------------------------------------
@@ -323,7 +339,7 @@ def described(conn, api: ModuleType, lines: list[dict]) -> None:
         e.update(
             what="add" if "added" in whats else "removal" if "removed" in whats
             else "seen" if whats == {"seen"} else "edit",
-            account=who.get(e.pop("_who")), name=st and st["name"]["value"],
+            account=who.get(e.pop("_who")), name=st and st["name"]["value"], kind=st and st["kind"],
             label=suivi.label(labels, e["camera"]),
             on_site=all(i["on_site"] for i in e["infos"]),
             standing=sum(i["status"] != "undone" for i in e["infos"]),
@@ -334,15 +350,16 @@ def listed(conn, api: ModuleType, who, which: str, part: str, area: str | None,
            account: str | None, after: tuple | None) -> dict:  # fmt: skip
     """A page of « changements »: PAGE lines, with the team's gestures (its own filter, or
     `all` without a place nor a person), a day's changes first then its gestures; `total` the
-    changes (the gestures when only they are asked for); `next` the
+    changes (the gestures when only they are asked for), `gestures` the team's; `next` the
     `cursor` of the page after it; `mark`: what « tout est vu » sends back."""
     lines, total = change_lines(conn, who, which, part, area, account, after, PAGE + 1)
-    entries = lines[:]
+    entries, theirs = lines[:], 0
     if which == "team" or (which == "all" and area is None and account is None):
+        theirs = len(gestures(conn, api, who, part, date.min, None))
         last = date.fromisoformat(lines[-1]["day"]) if len(lines) > PAGE else date.min
         entries += gestures(conn, api, who, part, last, after)
     if which == "team":
-        total = len(entries if after is None else gestures(conn, api, who, part, last, None))
+        total = theirs
     entries.sort(key=lambda e: (e["_at"][1], -e["_at"][2], e["_at"][3]))
     entries.sort(key=lambda e: e["day"], reverse=True)
     page = entries[:PAGE]
@@ -353,17 +370,18 @@ def listed(conn, api: ModuleType, who, which: str, part: str, area: str | None,
         e.pop("_at")
     published, _ = suivi.mark(conn)
     [gesture] = conn.execute("SELECT coalesce(max(seq), 0) FROM admin_log").fetchone()
-    return {"what": which, "part": part, "entries": page, "total": total, "next": following,
-            "new": news(conn, who.id), "mark": f"{published}.{gesture}"}  # fmt: skip
+    return {"what": which, "part": part, "entries": page, "total": total, "gestures": theirs,
+            "next": following, "new": news(conn, who.id),
+            "mark": f"{published}.{gesture}"}  # fmt: skip
 
 
 def gestures(conn, api: ModuleType, who, part: str, start: date, after: tuple | None) -> list[dict]:
     """The team's gestures from `start` on, after a place in the list."""
-    seen = marks(conn, who.id)[1]
+    is_new = unread(conn, who.id)
     out = []
     for e in suivi.team_lines(conn, start, after[0] if after else date.today()):
         last = e["_lines"][0]
-        new = last[0] > seen and last[2] != who.id
+        new = is_new(e)
         at = (e["day"], 1, last[0], e["key"])
         if after and e["day"] == after[0].isoformat() and after[1] and (
             (-at[2], at[3]) <= (-after[2], after[3])):  # fmt: skip
@@ -468,11 +486,10 @@ def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
                        (seq,)).fetchone()  # fmt: skip
     if row is None:
         return None
-    seen = marks(conn, who.id)[1]
     [e] = [e for e in suivi.team_lines(conn, row[0], row[0])
            if any(ln[0] == seq for ln in e["_lines"])]  # fmt: skip
     ls = e["_lines"]
-    new = ls[0][0] > seen and ls[0][2] != who.id
+    new = unread(conn, who.id)(e)
     said = [ln[8] or {} for ln in ls]
     uuids = {u for d in said for k in ("undone", "lines") if isinstance(d.get(k), list)
              for u in d[k] if isinstance(u, str)}  # fmt: skip
@@ -554,7 +571,7 @@ def install(api: ModuleType) -> None:
     def suivi_change(who: Staff, key: Annotated[str, Query(max_length=120)]):
         """A line's sheet, with the fields before and after; a team's line (`t26`) with where
         it was. 404 when nothing of it is left."""
-        team = re.fullmatch(r"t(\d{1,15})", key)
+        team = re.match(TEAM_KEY, key)
         if not team and (asked := read_key(key)) is None:
             api.fail(422, "key")
         if not team and asked[0]:
@@ -563,7 +580,7 @@ def install(api: ModuleType) -> None:
             started(conn, who)
             with conn.transaction():
                 suivi.snapshot(conn)
-                out = (gesture_sheet(conn, api, who, int(team[1])) if team
+                out = (gesture_sheet(conn, api, who, int(key[1:])) if team
                        else sheet(conn, api, who, key))  # fmt: skip
         return api.fail(404, "unknown_change") if out is None else out
 
@@ -578,7 +595,9 @@ def install(api: ModuleType) -> None:
         """What she looked at: some lines (`lines`, as the list gave them), or everything a
         page's `mark` stands for. {changes, gestures}: what is still new."""
         with api.pool.connection() as conn, conn.transaction():
-            looked(conn, who.id, [(ln.key, ln.number) for ln in body.lines if read_key(ln.key)])
+            looked(conn, who.id, [
+                (ln.key, int(ln.key[1:]) if team else ln.number) for ln in body.lines
+                if (team := re.match(TEAM_KEY, ln.key)) or read_key(ln.key)])  # fmt: skip
             if body.mark is not None:
                 try:
                     published, gesture = map(int, body.mark.split("."))

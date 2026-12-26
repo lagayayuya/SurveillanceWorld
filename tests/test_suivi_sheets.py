@@ -329,7 +329,8 @@ def test_a_gesture_on_several_cameras_gives_their_points(client, cams, pg_dsn): 
     ok(post(client, "sweep", {"account": who, "day": TODAY.isoformat()}))
     [e] = get(client, "changes", what="team")["entries"]
     s = get(client, "change", key=f"t{e['seqs'][0]}")
-    assert s["view"] is None and {p["camera"] for p in s["points"]} == {c.camera_id for c in cams[:2]}
+    assert s["view"] is None
+    assert {p["camera"] for p in s["points"]} == {c.camera_id for c in cams[:2]}
 
 
 # --- « depuis votre passage » ------------------------------------------------------------------
@@ -376,6 +377,15 @@ def test_the_others_gestures_are_new_her_own_never(client, cams, pg_dsn):  # noq
     ok(post(client, "undo", {"uuids": [u]}, "rev"))
     assert get(client, "summary")["new"]["gestures"] == 1
     assert get(client, "summary", "rev")["new"]["gestures"] == 0
+    # Opened: no longer new to her; one more gesture on that line makes it new again.
+    [line] = get(client, "changes", part="new", what="team")["entries"]
+    seen = {"lines": [{"key": f"t{line['seqs'][-1]}", "number": 0}]}
+    assert ok(post(client, "seen", seen))["gestures"] == 0
+    assert get(client, "changes", part="new", what="team")["total"] == 0
+    got = get(client, "changes", part="seen")
+    assert got["gestures"] == 1 and got["total"] == 0 and not got["entries"][0]["new"]
+    ok(post(client, "undo", {"uuids": [seed(pg_dsn, "shape", cams[1], answer="dome")]}, "rev"))
+    assert get(client, "summary")["new"]["gestures"] == 1
 
 
 def test_the_marks_keep_no_date(pg_dsn):
