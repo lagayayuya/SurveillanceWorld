@@ -939,9 +939,24 @@ try {
       const box = d.getBoundingClientRect();
       return [...d.querySelectorAll("h2, p, input, button")]
         .filter((e) => !e.hidden)
-        .map((e) => Math.round(box.right - e.getBoundingClientRect().right));
+        .map((e) => Math.round(Math.min(box.right, innerWidth) - e.getBoundingClientRect().right))
+        .concat(Math.round(box.left), Math.round(innerWidth - box.right));
     });
     done("at 320 px: the password dialog keeps its margins", Math.min(...room) >= 16, room.join());
+    const drawnBox = await p.page.$eval(hook("suivi.reauth"), (d) => {
+      const [yes, no] = [...d.querySelectorAll("button")].map((b) => getComputedStyle(b));
+      const last = d.querySelector(".acs").getBoundingClientRect().bottom;
+      return {
+        under: Math.round(d.getBoundingClientRect().bottom - last),
+        filled: yes.backgroundColor === getComputedStyle(d.querySelector("input")).borderColor,
+        family: [yes, no].every((b) => b.textTransform === "uppercase"),
+      };
+    });
+    done(
+      "the password dialog is no taller than what it holds, its buttons the page's own",
+      drawnBox.under <= 40 && drawnBox.filled && drawnBox.family,
+      JSON.stringify(drawnBox),
+    );
     await p.context.close();
   }
   h.resetContributions();

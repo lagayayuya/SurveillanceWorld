@@ -1243,7 +1243,7 @@ export const STATES = [
     who: "rev",
     async run(k) {
       await suivi(k, "vue=changements", "suivi.list");
-      await k.tap('.rw[data-type="change"]');
+      await k.tap('.rw[data-type="edit"]');
       await drawn(k);
     },
   },
