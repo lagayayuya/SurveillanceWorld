@@ -43,6 +43,8 @@ export type Act = {
   panel?: "limit" | "role";
   /** The account is gone with it. */
   leaves?: boolean;
+  /** What the account is once done: in the page at once, before its sheet is read again. */
+  sets?: Partial<Pick<Account, "role" | "daily_limit" | "disabled">>;
 };
 export type Cell = {
   cls: string;

@@ -1,9 +1,10 @@
-// Who is in /revue (the suivi) and the password asked again: the privileged entry (POST /api/review/session: a reviewer's or an
-// administrator's password; the map's sessions, OpenStreetMap's or /api/session's, never
-// open /revue), who it is (GET /api/review/me: the pseudonym, the role the tabs follow,
-// whether the password was given again lately), and the dialog « Confirmez avec votre mot
-// de passe » that a destructive gesture opens when the API answers 403
-// reauth (POST /api/review/reauth, valid 10 minutes): the action is then tried once more.
+// Who is in /revue (the suivi) and the password asked again: the privileged entry (POST
+// /api/review/session: a reviewer's or an administrator's password; the map's sessions,
+// OpenStreetMap's or /api/session's, never open /revue), who it is (GET /api/review/me: the
+// pseudonym, the role the tabs follow, whether the password was given again lately), and the
+// dialog « Confirmez avec votre mot de passe » that a destructive gesture opens when the API
+// answers 403 reauth (POST /api/review/reauth, valid 10 minutes): the action is then tried once
+// more.
 // A native modal <dialog>: the rest of the page is inert while it is open, Escape cancels,
 // the focus goes back where it was.
 import { t } from "../i18n";

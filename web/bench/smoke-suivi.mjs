@@ -816,6 +816,29 @@ try {
       /^Les? \d* ?changements? d’ana/.test(asks) && guarded && swept.published === 0,
       `${asks} ; ${swept.published} left ; ${did}`,
     );
+    // The sheet read again slowly: what the server took already stands in the page.
+    const lag = (u) => u.pathname.endsWith("/suivi/account");
+    await page.route(lag, async (r) => {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      await r.continue().catch(() => {});
+    });
+    await page.click(arm("role"));
+    await page.click(arm("role:reviewer"));
+    await confirm(page);
+    await says(page, /relecteur/);
+    await page.click(arm("role"));
+    await page.click(arm("role:contributor"));
+    const backAsked = await there(page, hook("suivi.confirm.yes"), 1500);
+    if (backAsked) {
+      await confirm(page);
+      await says(page, /contributeur/);
+    }
+    done(
+      "comptes: a role given, then taken back at once on a slow network: no press is lost",
+      backAsked && (await ana()).role === "contributor",
+      (await ana()).role,
+    );
+    await page.unroute(lag);
     await openGesture(page, "sweep");
     await page.click(arm("reverse"));
     await confirm(page);

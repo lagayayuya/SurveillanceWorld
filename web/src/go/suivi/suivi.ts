@@ -700,7 +700,12 @@ class Suivi extends View<SuiviProps, S> {
     try {
       const answer = await withReauth(() => call("POST", `/api/review/${a.path}`, a.body));
       this.say(typeof a.done === "function" ? a.done(answer) : (a.done ?? ""));
-      this.setState({ panel: null, limit: null });
+      const { account } = this.state;
+      this.setState({
+        panel: null,
+        limit: null,
+        ...(a.sets && account ? { account: { ...account, ...a.sets } } : {}),
+      });
     } catch (e) {
       error = e;
       if (e instanceof Cancelled) this.say(t("go.suivi.cancelled"));
@@ -1269,6 +1274,7 @@ class Suivi extends View<SuiviProps, S> {
                 ask: t(`go.suivi.confirm.role.${id}`, { who }),
                 path: "account/role",
                 body: { id: a.id, role: id },
+                sets: { role: id },
                 done: t("go.suivi.done.role", { who, role: W.roleWord(id) }),
               }),
           })),
@@ -1299,6 +1305,7 @@ class Suivi extends View<SuiviProps, S> {
             ...(n === null ? {} : { ask: t("go.suivi.confirm.limit", { who, n }) }),
             path: "suivi/limit",
             body: { account: a.id, per_day: n },
+            sets: { daily_limit: n },
             done:
               n === null
                 ? t("go.suivi.done.unlimit", { who })
@@ -1312,6 +1319,7 @@ class Suivi extends View<SuiviProps, S> {
             ...(a.disabled ? {} : { ask: t("go.suivi.confirm.block", { who }) }),
             path: "account/state",
             body: { id: a.id, disabled: !a.disabled },
+            sets: { disabled: !a.disabled },
             done: t(`go.suivi.done.${a.disabled ? "unblock" : "block"}`, { who }),
           }),
       },
