@@ -245,6 +245,7 @@ function keyStep(options: KeyOptions, back: (why: string) => void): HTMLFormElem
     // Its question served, or it is too late for it: from the password again.
     if (result === "refused") return back(t("go.suivi.signin.key_refused"));
     if (result === "late") return back(t("go.suivi.signin.key_late"));
+    if (result === "served") return back(t("go.suivi.signin.key_served"));
     error.textContent = t(
       {
         silent: "go.suivi.key.silent",

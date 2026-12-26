@@ -4,6 +4,7 @@ does, restored into a fresh database set up as bootstrap.sh sets the server's (a
 that owns it, the API's role by default privileges, postgis made by the superuser) by that
 deploy role, migrated; then the test accounts listed, and deleted only with --delete."""
 
+import re
 import subprocess
 
 import pytest
@@ -63,6 +64,14 @@ def in_service(pg_dsn, pg_loaded):
              " SELECT id, 7, 3 FROM accounts LIMIT 1;"
              " INSERT INTO suivi_looked (account_id, line, published)"
              " SELECT account_id, 'n42:2026-12-17', 9 FROM suivi_marks")  # fmt: skip
+    # Since 032, joe's access key, added and used, and his entries.
+    sql(dsn, "INSERT INTO account_keys (account_id, credential_id, public_key, sign_count, name,"
+             " used_on) SELECT id, '\\x01ff', '\\xa50102', 7, 'téléphone', '2026-12-26' FROM"
+             " accounts WHERE pseudonym = 'joe';"
+             " INSERT INTO admin_log (seq, actor, action, target_account, target_name)"
+             " SELECT 5, 'joe', 'key_add', id, 'joe' FROM accounts WHERE pseudonym = 'joe';"
+             " INSERT INTO team_entries (account_id, day, how, ok, key_id, n)"
+             " SELECT account_id, '2026-12-26', 'key', true, id, 2 FROM account_keys")  # fmt: skip
     return dsn
 
 
@@ -103,8 +112,59 @@ def counts(dsn) -> dict[str, int]:
               "site_counters_hour", "site_counters", "site_counters_month",
               "registre_reports", "contribution_events", "live_fields",
               "site_thresholds", "suivi_dismissals", "suivi_marks",
-              "suivi_looked")  # fmt: skip
+              "suivi_looked", "account_keys", "team_entries")  # fmt: skip
     return {t: int(sql(dsn, f"SELECT count(*) FROM {t}")[0][0]) for t in tables}
+
+
+def listed(script: str) -> set[str]:
+    """The tables the backup of deploy.sh or of bootstrap.sh takes."""
+    text = (regions.ROOT / "deploy" / script).read_text()
+    return set(re.findall(r"-t (\w+)", text[text.index("pg_dump -Fc") :].split(" -f ")[0]))
+
+
+# What a backup leaves out, each for its reason: what every deploy loads (cameras, buildings, the
+# register's index), the extension's own, the sessions (nobody stays signed in through a restore).
+LEFT = {"cameras", "buildings", "spatial_ref_sys", "sessions"}
+
+
+def test_every_table_is_in_the_backups_and_in_what_a_restore_counts(in_service):
+    """A table a migration adds is in both backups and in the restore's report, or in LEFT."""
+    made = {t for (t,) in sql(in_service, "SELECT tablename FROM pg_tables"
+                                          " WHERE schemaname = 'public'")} - LEFT  # fmt: skip
+    counted = set(re.search(r"for t in (accounts .*?); do", RESTORE.read_text(), re.S)[1].split())
+    made -= {t for t in made if t.startswith("registre_recherche")}
+    assert made - listed("deploy.sh") == {"meta"}  # the build's row, which the deploy loads
+    # The write tokens, sealed: choosing to publish again recovers them.
+    assert made - listed("bootstrap.sh") == {"osm_write"}
+    assert made - counted == {"schema_migrations"}
+
+
+@pytest.mark.parametrize("script", ["deploy.sh", "bootstrap.sh"])
+def test_a_key_comes_back_with_its_account(pg_dsn, in_service, tmp_path, script):
+    """The dump each script takes, restored: the key whole, the entries, the numbers going on."""
+    there = {t for (t,) in sql(in_service, "SELECT tablename FROM pg_tables")}
+    target = fresh(pg_dsn, "restored_keys")
+    path = dump(in_service, tmp_path / "copy.dump", *sorted(listed(script) & there))
+    out = restore(path, target)
+    assert out.returncode == 0, out.stderr
+    assert "account_keys: 1" in out.stdout and "without" not in out.stdout
+    for q in ("SELECT id, account_id, credential_id, public_key, sign_count, name, added_on,"
+              " used_on, seq FROM account_keys", "SELECT * FROM team_entries"):  # fmt: skip
+        assert sql(target, q) == sql(in_service, q)
+    assert sql(target, "SELECT nextval('team_entries_seq') > max(seq) FROM team_entries") == [["t"]]
+    sql(target, "INSERT INTO account_keys (account_id, credential_id, public_key, name)"
+                " SELECT account_id, '\\x02', '\\x02', 'b' FROM account_keys")  # fmt: skip
+    assert sql(target, "SELECT count(DISTINCT seq) FROM account_keys") == [["2"]]
+
+
+def test_a_restore_without_the_keys_says_so(pg_dsn, in_service, tmp_path):
+    """A backup made before its script knew the keys: who had one is named, and what follows."""
+    there = {t for (t,) in sql(in_service, "SELECT tablename FROM pg_tables")}
+    tables = sorted(listed("deploy.sh") & there - {"account_keys", "team_entries"})
+    out = restore(dump(in_service, tmp_path / "k.dump", *tables), fresh(pg_dsn, "restored_nokeys"))
+    assert out.returncode == 0, out.stderr
+    assert "WARNING: this dump holds no access keys" in out.stdout
+    assert "without the access key it had: joe" in out.stdout
 
 
 @pytest.mark.parametrize("tables", [(), ("contributions", "accounts", "schema_migrations",
@@ -115,7 +175,8 @@ def counts(dsn) -> dict[str, int]:
                                          "registre_reports", "contribution_events",
                                          "live_fields", "site_thresholds",
                                          "suivi_dismissals", "suivi_marks",
-                                         "suivi_looked")])  # fmt: skip
+                                         "suivi_looked", "account_keys",
+                                         "team_entries")])  # fmt: skip
 def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, tmp_path, tables):
     sql(in_service, "UPDATE meta SET buildings_sha256 = 'abc'")  # its buildings: not dumped
     path = dump(in_service, tmp_path / "copy.dump", *tables)

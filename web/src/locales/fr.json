@@ -6676,7 +6676,7 @@
   "go.suivi.key.failed": "La clé n’a pas pu servir ici. Recommencez, ou prenez un autre appareil.",
   "go.suivi.key.refused": "Cette clé n’ouvre pas ce compte.",
   "go.suivi.key.late": "Trop de temps a passé. Recommencez.",
-  "go.suivi.key.not_made.silent": "La clé n’a pas été créée. Recommencez.",
+  "go.suivi.key.not_made.silent": "La clé n’a pas été créée. Appuyez encore sur « créer la clé ».",
   "go.suivi.key.not_made.known": "Cet appareil a déjà une clé pour ce compte.",
   "go.suivi.key.not_made.other": "Cet appareil n’a pas pu créer de clé.",
   "go.suivi.entry.none": "Aucune entrée notée.",
@@ -6697,5 +6697,15 @@
   "go.suivi.error.unknown_key": "cette clé n’existe plus : rechargez la page",
   "go.suivi.error.keys_off": "cette adresse du site ne permet pas les clés d’accès",
   "go.suivi.error.key": "la clé n’a pas pu être vérifiée : recommencez",
-  "go.suivi.error.challenge": "trop de temps a passé : recommencez"
+  "go.suivi.error.challenge": "trop de temps a passé : recommencez",
+  "board.delete.key_silent": "Votre clé d'accès est demandée aussi et n'a pas répondu : appuyez encore sur le bouton. Rien n'a été supprimé.",
+  "board.delete.key_unable": "Votre clé d'accès est demandée aussi et ne peut pas servir sur cet appareil. Rien n'a été supprimé.",
+  "board.delete.key_wrong": "Clé d'accès non reconnue : rien n'a été supprimé.",
+  "board.delete.key_again": "La demande de clé ne vaut plus : recommencez. Rien n'a été supprimé.",
+  "legal.privacy.account.7": "Un membre de l'équipe peut ajouter une clé d'accès (empreinte, visage ou code de son appareil, qui ne le quittent jamais). Le site en garde la partie publique, un compteur, le nom que la personne lui donne, le jour où elle l'a ajoutée et le dernier où elle a servi, jusqu'à ce qu'elle soit retirée ou le compte supprimé, puis 14 jours au plus dans les sauvegardes. Il garde aussi 12 mois les entrées dans la page d'équipe : le jour, le moyen et si elles ont réussi. Entre le mot de passe et la clé, un cookie technique dure 5 minutes au plus.",
+  "go.suivi.confirm.role_keys": "Ses clés d’accès seront oubliées et ses sessions fermées.",
+  "go.suivi.key.served": "La réponse s’est perdue en route. Recommencez.",
+  "go.suivi.entry.stopped": "arrêtée",
+  "go.suivi.entry.wrong_no_key": "bon mot de passe, clé absente{n, plural, one {} other { # fois}}, {day}",
+  "go.suivi.signin.key_served": "La réponse s’est perdue en route : recommencez depuis le mot de passe."
 }

@@ -24,6 +24,7 @@ import { t } from "../../i18n";
 import { ApiError } from "../../participate/api";
 import { deleteAccount, EXPORT_FILE, exportData } from "../../profile/api";
 import { forgetVisit } from "../../profile/context";
+import { canUseKeys, Held, KeyError, stopAsking, useKey } from "../../review/passkey";
 import { chooseMode, type ModeChoice, modeChoice, onTheme } from "../../theme";
 import { sayNext } from "../connexion/land.ts";
 import { type DcEvent, type Mounted as DcMounted, mount as mountView, View } from "../dc.ts";
@@ -51,6 +52,8 @@ export function nameError(status: number, code: string | null): string {
 export function deleteError(status: number, code: string | null, byName: boolean): string {
   if (status === 401) return "board.delete.wrong";
   if (status === 400 && byName) return "board.delete.pseudonym_wrong";
+  if (status === 422 && code === "key") return "board.delete.key_wrong";
+  if (status === 422) return "board.delete.key_again";
   if (status === 409 && code === "last_admin") return "board.delete.last_admin";
   if (status === 409) return "board.delete.test";
   return "board.delete.failed";
@@ -424,6 +427,8 @@ class Reglages extends View<Props, State> {
     });
   }
 
+  private delKey = new Held();
+
   private async sendDelete(): Promise<void> {
     const byName = this.props.me.password === false;
     const value = this.state.delValue;
@@ -436,9 +441,28 @@ class Reglages extends View<Props, State> {
     }
     this.setState({ delBusy: true, delError: null });
     try {
-      await deleteAccount(byName ? { pseudonym: value } : { password: value });
+      const proof = byName ? { pseudonym: value } : { password: value };
+      // The access key, for an account of the team's that has one: held until the device
+      // answers, so that the button asks it again in its own click (passkey.ts Held).
+      let key = this.delKey.get();
+      if (!key) {
+        key = (await deleteAccount(proof))?.key ?? null;
+        this.delKey.set(key);
+      }
+      if (key) {
+        if (!canUseKeys()) throw new KeyError("other");
+        const credential = await useKey(key);
+        this.delKey.set(null);
+        await deleteAccount({ ...proof, credential });
+      }
     } catch (err) {
       if (!this.live || this.expired(err)) return;
+      if (err instanceof KeyError) {
+        this.focus = "reglages.delete-confirm";
+        const line = err.why === "silent" ? "board.delete.key_silent" : "board.delete.key_unable";
+        this.setState({ delBusy: false, delError: t(line) });
+        return;
+      }
       const st = err instanceof ApiError ? err.status : 0;
       const code = err instanceof ApiError ? err.code : null;
       if (st === 401 || st === 400) this.focus = "reglages.delete-input";
@@ -645,6 +669,8 @@ class Reglages extends View<Props, State> {
         form: s.delOpen,
         toggle: () => {
           this.focus = s.delOpen ? "reglages.delete" : "reglages.delete-input";
+          this.delKey.set(null);
+          stopAsking();
           this.setState({ delOpen: !s.delOpen, delValue: "", delError: null });
         },
         bad: s.delError ? "true" : null,

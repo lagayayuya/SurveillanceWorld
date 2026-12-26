@@ -22,13 +22,14 @@ CREATE INDEX account_keys_account ON account_keys (account_id);
 
 -- « Dernières entrées »: one row per member, day, means (`how`) and outcome, with how many
 -- times (`n`); `seq`, drawn again at each time, orders them. Neither an address, nor an hour,
--- nor the device: the key's name when a key was used (none once it is removed). Kept 12
+-- nor the device: the key's name when a key was used (none once it is removed). `no_key`: the
+-- right password, and no key after it (what a stolen password looks like). Kept 12
 -- months, as the journal (lacarte.api.team_keys.entered deletes the older ones).
 CREATE SEQUENCE team_entries_seq;
 CREATE TABLE team_entries (
     account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
     day date NOT NULL DEFAULT current_date,
-    how text NOT NULL CHECK (how IN ('password', 'key')),
+    how text NOT NULL CHECK (how IN ('password', 'key', 'no_key')),
     ok boolean NOT NULL,
     key_id uuid REFERENCES account_keys ON DELETE SET NULL,
     n integer NOT NULL DEFAULT 1 CHECK (n > 0),

@@ -136,26 +136,30 @@ def set_role(conn, pseudonym: str, role: str) -> None:
     """A role, for the first administrator or a recovery (/revue does the rest). A reviewer
     or an administrator signs in to /revue with a password: an account without one (a
     placeholder, an OpenStreetMap account) is refused. Its sessions are revoked: a session
-    opened under the old role keeps nothing of it."""
+    opened under the old role keeps nothing of it. Its access keys are forgotten unless it is
+    an administrator still (« réglages » alone shows them)."""
     account_id, name, _ = find(conn, pseudonym)
     has_password = conn.execute("SELECT password_hash IS NOT NULL FROM accounts WHERE id = %s",
                                 (account_id,)).fetchone()[0]  # fmt: skip
     if role != "contributor" and not has_password:
         raise SystemExit(f"refused: {name} has no password (a {role} signs in with one)")
     conn.execute("UPDATE accounts SET role = %s WHERE id = %s", (role, account_id))
+    if role != "admin":
+        forget_keys(conn, name, quiet=True)
     print(f"{name} is now {role}; sessions revoked: {revoke(conn, account_id)}")
 
 
-def forget_keys(conn, pseudonym: str) -> None:
+def forget_keys(conn, pseudonym: str, quiet: bool = False) -> None:
     """Every access key of the account forgotten (migration 032), for a member who has none
     left: the password alone enters /revue again, until she adds one. Its sessions are
     revoked, those a lost device holds included; one line of the journal, without actor (who
-    is on the server is not an account)."""
+    is on the server is not an account). `quiet`: nothing said when there was none."""
     account_id, name, _ = find(conn, pseudonym)
     with conn.transaction():
         n = conn.execute("DELETE FROM account_keys WHERE account_id = %s", (account_id,)).rowcount
         if not n:
-            print(f"{name} has no access key; nothing changed")
+            if not quiet:
+                print(f"{name} has no access key; nothing changed")
             return
         sessions = revoke(conn, account_id)
         conn.execute(

@@ -41,7 +41,8 @@ page is its zone's file (README).
   iPhone shows WebKit's focus zoom.
 - **Nothing written in a page runs or styles it**: every answer carries one strict
   Content-Security-Policy (`deploy/site.py` `CSP`: scripts, styles, fonts and API of the site
-  alone). No `<script>` nor `on…=` with code in it, no `style` attribute set from a string of
+  alone; `/licences.txt`, a plain text, has `TEXT_CSP`: the style Safari writes to fold its lines, and
+  nothing else). No `<script>` nor `on…=` with code in it, no `style` attribute set from a string of
   markup: a screen's templates go through `go/dc.ts` (nodes made one by one, styles by the
   CSSOM), a pre-paint is a file of `public/`. Checked by `web/bench/smoke-policy.mjs` (the gate's steps « policy-… »): every screen,
   signing in with OpenStreetMap and `/revue` behind a real Caddy, and a camera's name that is

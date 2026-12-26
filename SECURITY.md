@@ -13,9 +13,11 @@ service.
 
 ## Les clés d'accès de l'équipe
 
-Un membre de l'équipe peut ajouter à son compte une clé d'accès (empreinte, visage ou code de
-l'appareil : WebAuthn), dans « réglages ». Dès la première, son mot de passe seul n'ouvre plus la
-page d'équipe et ne confirme plus les gestes graves. Le site garde la partie publique de la clé, son
+Une administratrice ou un administrateur peut ajouter à son compte une clé d'accès (empreinte,
+visage ou code de l'appareil : WebAuthn), dans « réglages », l'écran de ce seul rôle : les relectrices
+et relecteurs entrent avec leur mot de passe. Dès la première clé, le mot de passe seul n'ouvre plus
+la page d'équipe, ne confirme plus les gestes graves et ne supprime plus le compte. Perdre le rôle
+oublie les clés et ferme les sessions. Le site garde la partie publique de la clé, son
 compteur, le nom que la personne lui donne et deux jours (ajoutée, utilisée) ; rien de l'appareil,
 ni adresse, ni heure.
 
@@ -27,6 +29,13 @@ serveur, à côté des autres commandes des comptes :
 Toutes les clés du compte sont oubliées, ses sessions fermées, et le geste noté dans le journal ; le
 mot de passe seul suffit de nouveau, jusqu'à la prochaine clé. Si l'appareil a pu être volé, changer
 aussi le mot de passe (`reset-password`).
+
+**Mot de passe volé.** « Bon mot de passe, clé absente », dans « dernières entrées », le montre : si
+ce n'était pas vous, changez-le.
+
+**Sauvegardes.** Les clés et les dernières entrées sont dans la sauvegarde de chaque nuit et dans
+celle d'avant un déploiement. Une restauration qui ramène un compte sans la clé qu'il avait le dit
+et le nomme : ce compte s'ouvre avec son mot de passe seul, la clé est à ajouter de nouveau.
 
 ## Délais
 

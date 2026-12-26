@@ -398,20 +398,33 @@ password alone, as before.
 
 - The entry: `POST /api/review/session` answers 204 and the session without a key; with one, 202
   {key: the options} and a 5-minute cookie, no session: `POST /api/review/session/key`
-  {credential} opens it (401 `challenge`: too late, used, another browser's; 401 `key`: refused).
+  {credential} opens it (401 `challenge`: too late, another browser's; `served`: answered already,
+  the answer lost on its way; `key`: refused).
 - A grave gesture (403 `reauth`): `POST /api/review/reauth/options` says {key: options}, or null
-  for the password; `POST /api/review/reauth/key` (422 `challenge`, `key`). The password alone is
-  then refused (403 `key`).
+  for the password; `POST /api/review/reauth/key` (422 `challenge`, `served`, `key`). The password alone
+  is then refused (403 `key`).
+- Safari asks the device only in a gesture, which one request may separate from it, for 10 seconds
+  (webkit.org/blog/11312); it refuses at once otherwise. The options received are held
+  (`passkey.ts` `Held`), and the button asks the device in its own click, without the network: at
+  the entry, before a grave gesture, for a new key, for the account's deletion.
+- Deleting one's account (`POST /api/me/delete`): 202 {key: options} once the password is right, then
+  the same with `credential` (422 `challenge`, `served`, `key`).
+- An administrator's only: another role given (« comptes », or the server's command) forgets the
+  account's keys (`keys_forget`) and ends its sessions; the question says it.
 - One's own, an administrator's (« réglages »): `GET /api/review/keys` {available, max, keys: [{id,
   name, added, used}], entries: [{day, how, ok, key, n}]}; `POST keys/options`, `POST keys` {name,
   credential}, `POST keys/remove` {id}, each after a fresh proof. Adding or removing ends the
-  account's other sessions; the last one removed, the password alone enters again.
+  account's other sessions; the last one removed, the password alone enters again. An entry and an
+  addition lock the account's row: no session of the password alone outlives the first key.
 - Checked: the person verified, the origin (ALLOWED_ORIGIN) and its host as rpId, no frame of
   another site, a challenge that serves once, for one purpose, account and browser, 5 minutes in
   memory; the counter must grow unless it is always 0 (a synchronised key). A site served by an
   address, not a name, has no keys (`available` false).
 - Kept: the key's public half, its counter, the name its owner gives it, the days added and used;
-  of the entries, the day, the means, let in or refused, how many times, 12 months. Never an
+  of the entries, the day, the means, let in or refused, how many times, 12 months (`how`
+  `no_key`: the right password and no key after it, « bon mot de passe, clé absente »; it gives way
+  to the key's entry when the key follows). Both are in the backups; a restore names the accounts
+  whose key did not come back. Never an
   address, an hour, nor what the device is. Both go with the account, and are in its export
   (`team_access`).
 - A key lost with no other left: `lacarte accounts forget-keys PSEUDONYM` on the server

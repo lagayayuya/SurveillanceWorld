@@ -197,6 +197,15 @@ async function gestures() {
       await press(page, go("shell.mode"));
       await drawn(page);
     });
+  await scene("the licences' text, its lines folded by the browser", page, async () => {
+    await page.goto(new URL("/licences.txt", h.APP).href);
+    const [wide, screen] = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      window.innerWidth,
+    ]);
+    // By Safari's own style, which the policy of this one address allows.
+    return { ok: wide <= screen, why: `${wide} px, the screen ${screen}` };
+  });
   await scene("an address of the register", page, () => open(page, "/registre/", MAP));
   await page.context().close();
 }
