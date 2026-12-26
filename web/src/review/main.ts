@@ -20,7 +20,8 @@ import { ApiError } from "../participate/api";
 import { followMode, modeChoice } from "../theme";
 import "../theme/go/go.css";
 import type { AdminNav } from "./admin";
-import { fetchWho, signIn, type Who } from "./auth";
+import { fetchWho, signIn, signInKey, type Who } from "./auth";
+import { canUseKeys, type KeyOptions, stopAsking } from "./passkey";
 import "./review.css";
 import { el } from "./rows";
 
@@ -174,6 +175,20 @@ function loginForm(): HTMLFormElement {
       window.location.reload();
       return;
     }
+    if (typeof result === "object") {
+      pass.value = "";
+      error.hidden = true;
+      form.replaceWith(
+        keyStep(result.key, (why) => {
+          document.querySelector('[data-go="suivi.signin.key"]')?.replaceWith(form);
+          error.textContent = why;
+          error.hidden = !why;
+          pass.focus();
+        }),
+      );
+      document.querySelector<HTMLElement>('[data-go="suivi.signin.key"] button')?.focus();
+      return;
+    }
     error.hidden = false;
     // One sentence for every refusal: which of the two was wrong is not said.
     error.textContent = t(
@@ -189,6 +204,60 @@ function loginForm(): HTMLFormElement {
       pass.focus();
     }
   });
+  return form;
+}
+
+/** The entry's second step, for an account with an access key: asked at once, then again at the
+ * button (a browser may want a gesture of its own); `back`: to the password, with why. */
+function keyStep(options: KeyOptions, back: (why: string) => void): HTMLFormElement {
+  const form = el("form", "", "fm9");
+  form.dataset.go = "suivi.signin.key";
+  const able = canUseKeys();
+  const hint = el("p", t(able ? "go.suivi.signin.key" : "go.suivi.key.unable"));
+  hint.id = "review-key-hint";
+  const error = el("p", "", "er9");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  const use = el("button", t("go.suivi.key.use"), "b9 pri");
+  use.type = "submit";
+  use.setAttribute("aria-describedby", hint.id);
+  const other = el("button", t("go.suivi.signin.key_back"), "b9 q");
+  other.type = "button";
+  other.addEventListener("click", () => {
+    stopAsking();
+    back("");
+  });
+  form.append(hint, error, ...(able ? [use] : []), other);
+  let busy = false;
+  const ask = async () => {
+    if (busy) return;
+    busy = true;
+    error.hidden = true;
+    use.setAttribute("aria-disabled", "true");
+    form.setAttribute("aria-busy", "true");
+    const result = await signInKey(options);
+    busy = false;
+    use.removeAttribute("aria-disabled");
+    form.removeAttribute("aria-busy");
+    if (result === "ok") return window.location.reload();
+    if (!form.isConnected) return;
+    // Its question served, or it is too late for it: from the password again.
+    if (result === "refused") return back(t("go.suivi.signin.key_refused"));
+    if (result === "late") return back(t("go.suivi.signin.key_late"));
+    error.textContent = t(
+      {
+        silent: "go.suivi.key.silent",
+        offline: "account.form.offline",
+        error: "go.suivi.key.failed",
+      }[result],
+    );
+    error.hidden = false;
+  };
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void ask();
+  });
+  if (able) void ask();
   return form;
 }
 

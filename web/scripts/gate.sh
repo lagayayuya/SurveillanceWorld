@@ -264,6 +264,12 @@ steps() {
   for engine in webkit chromium; do
     step "policy-$engine" "$B" node bench/smoke-policy.mjs --browser "$engine"
   done
+  # The team's access keys, behind a real Caddy: the first key, the entry in two steps, a grave
+  # gesture, two tabs, an answer sent twice, the last key removed, with Chromium's virtual
+  # authenticator; without a key, and on a device that knows none, WebKit too (the same ports).
+  for engine in webkit chromium; do
+    step "keys-$engine" "$B" node bench/smoke-keys.mjs --browser "$engine"
+  done
   # The living layer (lot V): a published add, move, shape and removal on another visitor's map
   # after a pan, the tiles' camera masked, a tap opening it, then undone; Chromium and WebKit,
   # wide and phone, on the API run live (its own ports: 4580, 4581, 4881).

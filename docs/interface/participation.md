@@ -387,6 +387,37 @@ figures.
   thresholds within their bounds (422 `bounds`: burst and brake 1–1000, disagreement 2–50,
   duplicate 1–100 m), « noms » (`names_hold`, 0 or 1).
 
+### The team's access keys (2026-12-26, migration 032)
+
+`lacarte.api.team_keys` (webauthn 3.1.0), `web/src/review/passkey.ts`: passkeys, a finger, a face or
+the device's code. None is ever required; an account without one enters and confirms by its
+password alone, as before.
+
+- The entry: `POST /api/review/session` answers 204 and the session without a key; with one, 202
+  {key: the options} and a 5-minute cookie, no session: `POST /api/review/session/key`
+  {credential} opens it (401 `challenge`: too late, used, another browser's; 401 `key`: refused).
+- A grave gesture (403 `reauth`): `POST /api/review/reauth/options` says {key: options}, or null
+  for the password; `POST /api/review/reauth/key` (422 `challenge`, `key`). The password alone is
+  then refused (403 `key`).
+- One's own, an administrator's (« réglages »): `GET /api/review/keys` {available, max, keys: [{id,
+  name, added, used}], entries: [{day, how, ok, key, n}]}; `POST keys/options`, `POST keys` {name,
+  credential}, `POST keys/remove` {id}, each after a fresh proof. Adding or removing ends the
+  account's other sessions; the last one removed, the password alone enters again.
+- Checked: the person verified, the origin (ALLOWED_ORIGIN) and its host as rpId, no frame of
+  another site, a challenge that serves once, for one purpose, account and browser, 5 minutes in
+  memory; the counter must grow unless it is always 0 (a synchronised key). A site served by an
+  address, not a name, has no keys (`available` false).
+- Kept: the key's public half, its counter, the name its owner gives it, the days added and used;
+  of the entries, the day, the means, let in or refused, how many times, 12 months. Never an
+  address, an hour, nor what the device is. Both go with the account, and are in its export
+  (`team_access`).
+- A key lost with no other left: `lacarte accounts forget-keys PSEUDONYM` on the server
+  (SECURITY.md). The journal keeps the three gestures (`key_add`, `key_remove`, `keys_forget`);
+  « changements » does not list them. Back on the API before migration 032, the password alone
+  enters.
+- Bench: `web/bench/smoke-keys.mjs` (the gate's steps « keys »), behind a real Caddy, with
+  Chromium's virtual authenticator; `tests/test_team_keys.py` for the answers no browser gives.
+
 ### Suivi: the page (2026-12-26, boards V-Suivi-*)
 
 /revue is the suivi (`web/src/review/main.ts`, `web/src/go/suivi/`): Surveillance Go's
@@ -417,7 +448,8 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   (`GET account`, `GET map?account=`): the cameras on the map, the figures, « ses
   changements », the profile when it is public, then the gestures. One's own and the protected
   accounts have none that would lock their owner out. Typed again, only the last search counts.
-- réglages (`GET`/`POST settings`): the three switches as oui/non, the thresholds in fields;
+- réglages: « vos clés d'accès » and « dernières entrées » (above) on the right, under the rest on
+  a phone; then (`GET`/`POST settings`) the three switches as oui/non, the thresholds in fields;
   a value out of its bounds is refused with them.
 - The sheet: its title and place, « 3 / 77 » and ‹ ›, the map, a table « avant / après » (or A
   and B, today and proposed), what is the same, the gestures. ‹ › and the ← → keys go from row
@@ -440,7 +472,7 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   « laisser » or Escape give it up, the focus back on its button. It touches what the page
   showed; what came since is left alone and said. The others (« la garder », « publier »,
   « rétablir » one information, opening again) act at once. Those the API guards ask the
-  password again (403 `reauth`), then go on.
+  password again, or the account's access key when it has one (403 `reauth`), then go on.
 - After a gesture: in « à trancher » the row goes and the one that takes its place opens; in
   « changements » the line stays where it is, as it is now, with « rétablir » (or « annuler »
   for a gesture of the team). What it did is said in the strip at the foot (`role="status"`),
@@ -629,7 +661,9 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | a field, always | a note when it is under 3 m, inside a building or gone | data: nothing to see on the map would read as a fault |
 | an icon for shape, owner, height, direction | also for tilt, position, camera | data: the board's lines are not all there are |
 | « il y a 2 j. », « il y a 3 j. » | « avant-hier » in a sheet's sentence; the month beyond 31 days | data older than the board's |
-| « ses clés », « dernières entrées » in « réglages » and an account's sheet | not there | not made yet (passkeys): nothing announced on screen |
+| « ses clés », « dernières entrées » in an account's sheet | not there: in « réglages », one's own only | another member's entries are hers; a lost key is forgotten from the server |
+| « dernières entrées »: « MacBook », « il y a 4 jours » | the key's name as given, « mot de passe » without a key; « il y a 4 j. » | the device is never read nor kept; the page's own way of saying a day |
+| « ajouter une clé »: the button alone | under it, the name and what the first key changes, in the box of « limiter »; the entry's second step and the key's dialog in the entry's and the password's | no board draws them; the first key changes the entry, said before it is made |
 | « l'e-mail du matin », the search, the theme | not on the page | the boards of 2026-12-26 have none; the switch stays in the API |
 | the figures at the end of the tabs' row | on a row of their own under 1280 px | the tabs and their counts come first |
 | a pseudonym or a camera's name, a link in a sentence, told by its colour alone | underlined | WCAG 1.4.1 (axe `link-in-text-block`: under 3:1 with the words around) |

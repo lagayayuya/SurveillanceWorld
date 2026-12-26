@@ -243,6 +243,16 @@ export type Settings = {
   thresholds: Record<string, number>;
   bounds: Record<string, [number, number]>;
 };
+/** One's own access keys and last entries: days, never an hour nor an address. */
+export type Key = { id: string; name: string; added: string; used: string | null };
+export type TeamEntry = {
+  day: string;
+  how: "password" | "key";
+  ok: boolean;
+  key: string | null;
+  n: number;
+};
+export type Keys = { available: boolean; max: number; keys: Key[]; entries: TeamEntry[] };
 export type Summary = {
   day: string;
   role: Role;

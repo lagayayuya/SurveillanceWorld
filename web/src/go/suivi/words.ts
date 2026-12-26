@@ -6,7 +6,18 @@ import { has, t } from "../../i18n";
 import type { Rich } from "../dc.ts";
 import { tiltClass } from "../fiche/model.ts";
 import { dec, int } from "../numbers.ts";
-import type { CameraView, Effect, Gesture, Info, Label, LineValue, Role, Said } from "./api.ts";
+import type {
+  CameraView,
+  Effect,
+  Gesture,
+  Info,
+  Key,
+  Label,
+  LineValue,
+  Role,
+  Said,
+  TeamEntry,
+} from "./api.ts";
 
 export type Tab = "watch" | "changes" | "accounts" | "settings" | "registre";
 
@@ -394,4 +405,36 @@ export function teamWords(e: Gesture): string {
   }
   const who = e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
   return `${who} ${t(`go.suivi.team.${action}`, params)}`;
+}
+
+/** « 26 déc. 2026 »: the whole day, for what is kept as a date. */
+export const dateWord = (day: string): string =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("fr", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+/** Under a key: « ajoutée le 26 déc. 2026 · utilisée aujourd’hui ». */
+export const keyWord = (k: Key, today: string): string =>
+  [
+    t("go.suivi.key.when", { day: dateWord(k.added) }),
+    k.used && t("go.suivi.key.used", { day: dayWord(k.used, today) }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** A line of « dernières entrées »: what let her in and the day, or « refusée », by what. */
+export function entryWords(e: TeamEntry, today: string): { name: string; when: string } {
+  const day = dayWord(e.day, today);
+  if (!e.ok)
+    return {
+      name: t("go.suivi.entry.refused"),
+      when: t(`go.suivi.entry.wrong_${e.how}`, { n: e.n, day }),
+    };
+  return {
+    name: e.how === "password" ? t("go.suivi.entry.password") : (e.key ?? t("go.suivi.entry.gone")),
+    when: day,
+  };
 }
