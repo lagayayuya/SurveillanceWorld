@@ -24,6 +24,12 @@ about the camera it creates naming it by its id.
   someone confirms it, nor to the one who answered one of its lines, that day or as long as her
   answers are on the device (`fiche.ts own`), nor to the one whose « non » the team has not
   decided: her sheet says that it waits, with « annuler » (sheets.md).
+- **A camera only in a commune** (`rules/participation.yaml` place): a new position, of an add
+  or a move, farther than 100 m from every commune's outline (at sea, abroad) is refused. The
+  field asked for that place says « Aucune commune ici (mer, étranger) : pas de caméra. » and
+  « valider » waits; the API answers 422 `outside_communes` (the two previews and the send),
+  said on the add or the sheet. A camera the build has farther out than that (a pier) keeps all
+  its corrections and may move, never farther out than it was (10 m of slack).
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
   opens it in place (`ligne.ts`), one line at a time, Escape closing the line and not the sheet; an
@@ -112,7 +118,8 @@ about the camera it creates naming it by its id.
   the sheet reads the API once, when all of it has left (`fiche.ts unread`; the queue's `taken` says
   what left before the sheet was there to hear it: a page loaded again as the network comes back). Signed out, or a build without the questions: the screen closes at once; no queue
   (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: why, in
-  the name's window (`refus.ts`: the rule its name does not follow, a place out of the region).
+  the name's window (`refus.ts`: the rule its name does not follow, a place out of the region or
+  in no commune).
   Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
   only): the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
   takes it up again, the question asked again if it was not answered; elsewhere on the map (its

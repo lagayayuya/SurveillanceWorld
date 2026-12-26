@@ -203,6 +203,7 @@ const GONE = { removed: "removed", unknown: "not_found", undone: "add_undone" } 
 const REFUSED = new Set([
   "too_far",
   "outside_region",
+  "outside_communes",
   "operator_name",
   "operator_proposed",
   "removed",

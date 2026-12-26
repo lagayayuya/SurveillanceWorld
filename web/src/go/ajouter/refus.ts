@@ -21,6 +21,7 @@ export function whyNameCode(code: string): string | null {
 export function whyAddRefused(code: string): string {
   const name = whyNameCode(code);
   if (name) return t("go.ajouter.send.refused_name", { why: name });
+  if (code === "outside_communes") return t("go.ajouter.send.refused_sea");
   return t(
     code === "outside_region" ? "go.ajouter.send.refused_outside" : "go.ajouter.send.refused",
   );

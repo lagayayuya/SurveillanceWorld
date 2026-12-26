@@ -60,7 +60,15 @@ const CARRIED_PX = 240;
 export const SAME_M = 0.1;
 
 /** Why no field is drawn (fr.json go.modifier.map.field.*). */
-export type Problem = "outside" | "offline" | "error" | "busy" | "slow" | "blocked" | "inside";
+export type Problem =
+  | "outside"
+  | "sea"
+  | "offline"
+  | "error"
+  | "busy"
+  | "slow"
+  | "blocked"
+  | "inside";
 
 const known = <T>(v: T | "unknown" | undefined): T | undefined => (v === "unknown" ? undefined : v);
 const still = (type: string) => ({
@@ -353,11 +361,13 @@ export class DraftField {
       this.why(
         code === "outside_region"
           ? "outside"
-          : e instanceof ApiError && e.status === 429
-            ? "busy"
-            : isNetworkError(e)
-              ? "offline"
-              : "error",
+          : code === "outside_communes"
+            ? "sea"
+            : e instanceof ApiError && e.status === 429
+              ? "busy"
+              : isNetworkError(e)
+                ? "offline"
+                : "error",
       );
       return null;
     } finally {

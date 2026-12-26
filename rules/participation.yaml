@@ -46,6 +46,25 @@ add:
   # /revue shows an add with the cameras within this distance. [TO ADJUST]
   review_near_m: 10
 
+# Where a camera may be put (an add, a move): in a commune. Surveillance Go's API alone
+# (lacarte.api.app require_commune); the outlines are the game tables' (lacarte.api.gametables).
+place:
+  id: rule:participation@1:place
+  rationale: >-
+    A point at sea, abroad or in no commune was accepted and paid (2026-12-26). A new
+    position must lie in a commune's outline, or within margin_m of one: IGN ADMIN EXPRESS
+    COG CARTO is generalised and stops at the shore, leaving out quays, port basins, jetties
+    and beaches. Measured on France's build of 2026-10-15 (76,987 cameras) with the served
+    outlines (simplified by 10 m): 83 cameras in no outline, 81 of them within 100 m, the
+    others at 136 and 270 m. A move of a camera that stands farther out than margin_m may
+    also go no farther out than the build has it, plus slack_m: none of those there already
+    becomes impossible to correct, and no run of moves walks one out to sea. What it costs:
+    a point up to margin_m into the sea or across a land border is still taken, and one in
+    the middle of a long bridge over the sea (Ré, Normandie: 600 to 700 m) is refused.
+    Without the build's tables nothing is refused. [TO ADJUST]
+  margin_m: 100
+  slack_m: 10
+
 # /revue (lot 1 « Modérer »): how a camera is named in the queue.
 review:
   # A camera's street is the name of the nearest named way (a `highway` with a `name`)
