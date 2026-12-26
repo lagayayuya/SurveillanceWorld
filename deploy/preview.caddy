@@ -22,6 +22,12 @@ ${PREVIEW_HOST} {
 ${MODE_HEADERS}
 	}
 
+	# One strict Content-Security-Policy on every answer (site.py CSP says what and why): no
+	# script nor style written in a page, nothing from elsewhere, never framed. Outside the block
+	# above, whose `-Server` defers it to the answer: an error (the 401, a 404), answered again by
+	# handle_errors, would lose it.
+	header Content-Security-Policy "${CSP}"
+
 	# No request the site expects is larger (the biggest, a publication of 1000 ids, is
 	# about 50 kB): anything over is refused (413) before the API reads it.
 	request_body {
@@ -58,20 +64,12 @@ ${GATE_ACCOUNTS}
 	}
 
 	# The review page: its API answers a session opened by its privileged entry only (401
-	# privileged otherwise), the page then shows its own sign-in. It alone gets a Content-Security-Policy (both modes):
-	# its own scripts, fonts and API only, inline styles (the theme's), images and workers
-	# from data: and blob: (the map), never framed, no <base>, no plugin, forms to itself.
-	# Set before basic_auth, it rides on the 401 too (site.py check reads it there).
+	# privileged otherwise), the page then shows its own sign-in.
 	@review path /revue /revue.html
-	header @review Content-Security-Policy "${REVIEW_CSP}"
 	rewrite @review /revue.html
 
 	# The register: every /registre path is the map's page, the register opening over the map
-	# (web/src/registre/hote.ts), its data under /data/registre/. A strict Content-Security-Policy
-	# (both modes): no inline script or style at all, the page's pre-paints are files of their own
-	# and the register's template engine builds the DOM itself (web/src/registre/dc.ts).
-	@registre path /registre /registre/*
-	header @registre Content-Security-Policy "${REGISTRE_CSP}"
+	# (web/src/registre/hote.ts), its data under /data/registre/.
 	# A record's entry page (lacarte-registre pages: its share tags, its content without
 	# JavaScript) when the build wrote one; the map's page otherwise. Only the first matching
 	# rewrite runs: @entree's, before @carte's (every other register path, but an old address).

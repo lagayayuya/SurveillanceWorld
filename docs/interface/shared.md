@@ -37,6 +37,13 @@ page is its zone's file (README).
   `data-page-zoomed` and every gesture is allowed again so that two fingers or a double tap
   zoom it back. Checked by `web/bench/smoke-formats.mjs` on every touch format; only a real
   iPhone shows WebKit's focus zoom.
+- **Nothing written in a page runs or styles it**: every answer carries one strict
+  Content-Security-Policy (`deploy/site.py` `CSP`: scripts, styles, fonts and API of the site
+  alone). No `<script>` nor `on…=` with code in it, no `style` attribute set from a string of
+  markup: a screen's templates go through `go/dc.ts` (nodes made one by one, styles by the
+  CSSOM), a pre-paint is a file of `public/`. Checked by `web/bench/smoke-policy.mjs` (the gate's steps « policy-… »): every screen,
+  signing in with OpenStreetMap and `/revue` behind a real Caddy, and a camera's name that is
+  markup.
 - **One sentence per case** (`fr.json`, `messages.ts`): a number goes through the plural, given
   as a number or as it is written (« 1 234 »); a gender or an elision has its own key. No
   sentence is glued from pieces.

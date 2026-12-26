@@ -25,7 +25,7 @@ The register is the site's second part: the public documents on video surveillan
 (DECP), tender notices (BOAMP), prefectural decrees (the préfectures' recueils, the Rhône's first)
 and subsidies — tied to communes, companies and buyers. Since v2 (`design/registre/v2`) it opens
 over the map: every `/registre` path is the map's page (`index.html`, rewritten by
-`deploy/preview.caddy` and by Vite), under the register's strict Content-Security-Policy, not
+`deploy/preview.caddy` and by Vite), under the site's strict Content-Security-Policy, not
 indexed until its public opening; its code in `src/registre/` (`hote.ts` in the map's bundle, the
 rest a chunk asked when a register path opens), its data the static files `lacarte-registre construire` writes under
 `/data/registre/` (`pipeline/lacarte_registre/`), after exporting the corrections accepted in
@@ -507,7 +507,7 @@ figure, a link, a shared part) is no deviation.
 | Autorisations-grand: on a phone, two close dates on the steps' axis; « valable jusqu'au » across the « auj. » line | the second date hidden on a phone (the table gives them all); the label above the line | 390 px: they overlapped |
 | Autorisations-grand: the drones' list, date beside text | on a phone, the date above | 390 px: 130 px of date left a word per line |
 | (no board) « Ce que couvre le registre » | the kit's vocabulary: crumbs, title, lead, tables, typewriter notes | DECISIONS 2026-10-28 (the coverage page) |
-| The header: Carte · Registre · Glossaire in the work plane's header, in style attributes | the same, its styles in `registre.css` | the register's Content-Security-Policy allows no inline style in the page's own markup |
+| The header: Carte · Registre · Glossaire in the work plane's header, in style attributes | the same, its styles in `registre.css` | the site's Content-Security-Policy allows no inline style in the page's own markup |
 
 ### The register (lot R1b)
 

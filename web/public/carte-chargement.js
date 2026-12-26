@@ -220,9 +220,8 @@
     const line = q.has("osm") || q.get("compte") === "motdepasse" ? "account" : "map";
     // A register path: in a build with the index (<html data-index="on">, vite.config.ts) its page
     // opens over the map and shows at once, not the map's wait; without it the path is unknown
-    // here: the browser leaves for « / » by a real navigation — the server answers a register
-    // path with the register's Content-Security-Policy (no inline style), which a replaced
-    // address would keep on the map's page (src/url.ts replaces it too, should this not run).
+    // here: the browser leaves for « / » by a real navigation, the map then opening at its own
+    // address (src/url.ts replaces it too, should this not run).
     if (/^\/registre(\/|$)/.test(location.pathname)) {
       if (root.dataset.index === "on") return;
       location.replace("/");

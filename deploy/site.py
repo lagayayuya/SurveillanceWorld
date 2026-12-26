@@ -10,8 +10,8 @@ template, two modes (SITE_MODE, default preview):
         # anonymous requests; exit 1 on any leak (preview: anything but a generic 401;
         # public: a missing header, a password asked outside the review paths or not on
         # them, www.<host> not redirecting permanently to the host with path and query, an
-        # AAAA record for either name, an A record other than SITE_IP when set; both: the
-        # review page without its Content-Security-Policy, another path with one; public
+        # AAAA record for either name, an A record other than SITE_IP when set; both: an
+        # answer without the site's Content-Security-Policy; public
         # without the index, SITE_INDEX not `on`: the register's data or search served, or
         # /registre/ not the map's page), or when the build id of the served
         # tiles/meta.json differs from the database's
@@ -49,35 +49,21 @@ HEADERS = {
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "geolocation=(self), camera=(), microphone=()",
 }
-# The review page's Content-Security-Policy (both modes, /revue and /revue.html only): its
-# own scripts, styles (inline allowed: the theme), fonts and API; images and workers from
-# data: and blob: too (the map); no plugin, no <base>, never framed, forms to itself.
-REVIEW_CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';"
-    " img-src 'self' data: blob:; font-src 'self'; connect-src 'self';"
-    " worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none';"
-    " form-action 'self'"
-)
-REVIEW_PAGES = ("/revue", "/revue.html")
-# The register's Content-Security-Policy (both modes, every /registre path: the map's page, the
-# register over the map): stricter than the review's, no inline script or style at all (the page's
-# pre-paints are files, the register's template engine builds the DOM itself and sets styles
-# through the CSSOM, web/src/registre/dc.ts), its own scripts, styles, fonts and data; images and
-# workers from data: and blob: too (the map); no plugin, no <base>, never framed.
-REGISTRE_CSP = (
+# The site's Content-Security-Policy (both modes, every answer: the map, the review, the
+# register, the files, the API, the errors). One for all: /revue shares the map's address and
+# its session cookie, so markup run on the map would act with the team's rights. Its own
+# scripts, styles, fonts and API, and nothing written in a page: the pre-paints are files
+# (web/public/*-prepaint.js), the template engine builds the DOM itself and sets styles through
+# the CSSOM (web/src/go/dc.ts), MapLibre too. Images and workers from data: and blob: as well
+# (the map's icons, its worker); no plugin, no <base>, never framed, forms to itself (signing
+# in with OpenStreetMap is a navigation, not a form). web/bench/smoke-policy.mjs opens every
+# screen under it.
+CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self';"
     " img-src 'self' data: blob:; font-src 'self'; connect-src 'self';"
     " worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none';"
     " form-action 'self'"
 )
-
-
-def registre_page(path: str) -> bool:
-    """A register path (the map's page, served for /registre and below)."""
-    p = urlsplit(path).path
-    return p == "/registre" or p.startswith("/registre/")
-
-
 # The gate's basic-auth users (not the API's accounts, which sign in with a session).
 ACCOUNT_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # Words that must never be readable without the password (case-insensitive): the project's
@@ -181,8 +167,7 @@ def render(env: dict[str, str] | None = None) -> str:
         raise SystemExit("API_PORT must be a port number")
     env["GATE_ACCOUNTS"] = accounts(env[ACCOUNTS[mode]], ACCOUNTS[mode])
     env["GATED_PATHS"] = GATED[mode]
-    env["REVIEW_CSP"] = REVIEW_CSP
-    env["REGISTRE_CSP"] = REGISTRE_CSP
+    env["CSP"] = CSP
     env["MODE_HEADERS"] = "\n".join(f"\t\t{h}" for h in MODE_HEADERS[mode])
     env["WWW_SITE"], env["BARE_URL"] = www_site(env["PREVIEW_HOST"])
     text = TEMPLATE.read_text()
@@ -318,16 +303,10 @@ def header_problems(mode: str, path: str, status: int, headers: dict[str, str]) 
     problems = []
     if "server" in headers:
         problems.append(f"{path}: Server header {headers['server']!r}")
-    # The review page's policy, also on its 401 (set before the gate); no other path has one.
+    # The policy on every answer, an error's too (set outside the header block, below).
     csp = headers.get("content-security-policy")
-    if urlsplit(path).path in REVIEW_PAGES:
-        if csp != REVIEW_CSP:
-            problems.append(f"{path}: Content-Security-Policy {csp!r}, expected the review's")
-    elif registre_page(path):
-        if csp != REGISTRE_CSP:
-            problems.append(f"{path}: Content-Security-Policy {csp!r}, expected the register's")
-    elif csp is not None:
-        problems.append(f"{path}: Content-Security-Policy {csp!r} outside /revue and /registre")
+    if csp != CSP:
+        problems.append(f"{path}: Content-Security-Policy {csp!r}, expected the site's")
     if status >= 400:  # an error is answered again by handle_errors, empty and bare
         return problems
     want = {k.lower(): v for k, v in HEADERS.items()}

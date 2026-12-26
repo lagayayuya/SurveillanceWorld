@@ -245,14 +245,14 @@ def test_the_password_opens_the_preview(caddy_server):
 @needs_caddy
 def test_a_record_s_address_serves_its_entry_page_else_the_map_s(public_server, tmp_path):
     """A register path with an entry page (lacarte-registre pages: registre/<ref>.html in the
-    web build) gets it, with the register's CSP; any other the map's page (index.html), which
+    web build) gets it, with the site's CSP; any other the map's page (index.html), which
     the register opens over (lot R3 on the v2)."""
     page = tmp_path / "web" / "registre" / "entreprise" / "431903954.html"
     page.parent.mkdir(parents=True)
     page.write_text('<meta property="og:title" content="Serfim T.I.C.">')
     status, headers, body = authed(public_server + "/registre/entreprise/431903954", None)
     assert status == 200 and b"Serfim" in body
-    assert headers["Content-Security-Policy"] == site.REGISTRE_CSP
+    assert headers["Content-Security-Policy"] == site.CSP
     for path in ("/registre/entreprise/999999999", "/registre/commune/69283/documents",
                  "/registre/", "/registre/entreprises"):  # fmt: skip
         status, _, body = authed(public_server + path, None)
@@ -465,52 +465,51 @@ def test_the_review_page_opens_past_the_gate(caddy_server):
             assert status == 200 and b"revue" in body
 
 
-def test_the_review_page_and_the_register_alone_have_a_content_security_policy():
-    """Both modes render the review's on /revue and /revue.html, the register's on every
-    /registre path; the check wants each there (on the 401 too) and none elsewhere. The
-    register's is the stricter: no inline style at all."""
-    line = (f'\t@review path /revue /revue.html\n'
-            f'\theader @review Content-Security-Policy "{site.REVIEW_CSP}"\n')  # fmt: skip
-    assert line in site.render(ENV) and line in site.render(PUBLIC)
-    line = (f'\t@registre path /registre /registre/*\n'
-            f'\theader @registre Content-Security-Policy "{site.REGISTRE_CSP}"\n')  # fmt: skip
-    assert line in site.render(ENV) and line in site.render(PUBLIC)
-    assert site.render(ENV).count("Content-Security-Policy") == 2
-    assert "script-src 'self';" in site.REVIEW_CSP and "'unsafe-eval'" not in site.REVIEW_CSP
-    assert "style-src 'self';" in site.REGISTRE_CSP and "unsafe" not in site.REGISTRE_CSP
+def test_the_whole_site_has_one_strict_content_security_policy():
+    """One policy on every path of both modes, the map's, the review's and the register's:
+    /revue shares the map's address and its session, so a name drawn wrongly on the map would
+    act with the team's rights. Nothing written in a page runs or styles it: no unsafe word."""
+    line = f'\theader Content-Security-Policy "{site.CSP}"\n'
+    for env in (ENV, PUBLIC):
+        out = site.render(env)
+        assert line in out and out.count("Content-Security-Policy") == 1
+    rules = dict(d.strip().split(" ", 1) for d in site.CSP.split(";"))
+    assert rules["script-src"] == rules["style-src"] == rules["connect-src"] == "'self'"
+    assert rules["object-src"] == rules["base-uri"] == rules["frame-ancestors"] == "'none'"
+    assert rules["default-src"] == rules["form-action"] == "'self'"
+    assert "unsafe" not in site.CSP and "*" not in site.CSP and "http" not in site.CSP
+
+
+def test_the_check_wants_the_policy_on_every_answer():
+    """Any path, any status, both modes; a weaker policy is a problem as none is."""
     bare = {k.lower(): v for k, v in site.HEADERS.items()}
-    assert site.header_problems("preview", "/revue", 401, {}) == [
-        "/revue: Content-Security-Policy None, expected the review's"]  # fmt: skip
-    csp = {"content-security-policy": site.REVIEW_CSP}
-    assert site.header_problems("preview", "/revue.html", 401, csp) == []
-    assert site.header_problems("public", "/", 200, {**bare, **csp,
-                                "strict-transport-security": "max-age=31536000"}) == [
-        f"/: Content-Security-Policy {site.REVIEW_CSP!r} outside /revue and /registre"]  # fmt: skip
-    assert site.header_problems("preview", "/registre/commune/69283", 401, csp) == [
-        f"/registre/commune/69283: Content-Security-Policy {site.REVIEW_CSP!r},"
-        " expected the register's"]  # fmt: skip
-    ours = {"content-security-policy": site.REGISTRE_CSP}
-    assert site.header_problems("preview", "/registre", 401, ours) == []
-    assert site.registre_page("/registre/") and not site.registre_page("/registres")
+    ours = {"content-security-policy": site.CSP}
+    public = {**bare, "strict-transport-security": "max-age=31536000"}
+    preview = {**bare, "x-robots-tag": "noindex, nofollow, noarchive"}
+    assert site.header_problems("public", "/", 200, {**public, **ours}) == []
+    assert site.header_problems("preview", "/registre/", 200, {**preview, **ours}) == []
+    assert site.header_problems("preview", "/revue", 401, ours) == []
+    weak = site.CSP.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
+    for path in ("/", "/revue", "/registre/commune/69283", "/api/config", "/tiles/meta.json"):
+        assert site.header_problems("public", path, 401, {}) == [
+            f"{path}: Content-Security-Policy None, expected the site's"]  # fmt: skip
+        assert site.header_problems("public", path, 401, {"content-security-policy": weak}) == [
+            f"{path}: Content-Security-Policy {weak!r}, expected the site's"
+        ]
 
 
 @needs_caddy
 @pytest.mark.parametrize("server", ["caddy_server", "public_server"])
-def test_the_review_page_is_served_with_its_policy(request, server):
+def test_every_answer_is_served_with_the_policy(request, server):
+    """By a real Caddy: the pages, the files, the API, and the errors too (the gate's 401, a
+    missing file), which lose the other headers."""
     base = request.getfixturevalue(server)
-    for path in ("/revue", "/revue.html"):
-        status, headers, _ = authed(base + path, "reviewer")
-        assert status == 200 and headers["Content-Security-Policy"] == site.REVIEW_CSP
-        status, headers, _ = authed(base + path, None)  # the gate's 401 carries it
-        assert status == 401 and headers["Content-Security-Policy"] == site.REVIEW_CSP
-    for path in ("/registre/", "/registre/commune/69283/documents"):
-        status, headers, body = authed(base + path, "reviewer")
-        # the map's page: the register opens over the map
-        assert status == 200 and b"la-carte" in body, path
-        assert headers["Content-Security-Policy"] == site.REGISTRE_CSP, path
-    for path in ("/", "/tiles/meta.json", "/data/registre/index.json", "/api/review/suivi/watch"):
-        _, headers, _ = authed(base + path, "reviewer")
-        assert "Content-Security-Policy" not in headers, path
+    for path in ("/", "/revue", "/revue.html", "/registre/", "/registre/commune/69283/documents",
+                 "/tiles/meta.json", "/data/registre/index.json", "/api/review/suivi/watch",
+                 "/no-such-file"):  # fmt: skip
+        for who in ("reviewer", None):
+            status, headers, _ = authed(base + path, who)
+            assert headers.get("Content-Security-Policy") == site.CSP, (path, who, status)
 
 
 @needs_caddy
@@ -569,11 +568,8 @@ def public_site(**answers):
 
     def fetch(url, _method):
         path = url.removeprefix("http://127.0.0.1:1")
-        headers = {**site.HEADERS, "Strict-Transport-Security": "max-age=31536000"}
-        if path in site.REVIEW_PAGES:
-            headers["Content-Security-Policy"] = site.REVIEW_CSP
-        elif site.registre_page(path):
-            headers["Content-Security-Policy"] = site.REGISTRE_CSP
+        headers = {**site.HEADERS, "Strict-Transport-Security": "max-age=31536000",
+                   "Content-Security-Policy": site.CSP}  # fmt: skip
         if path in [p for _, p in site.REVIEW_PROBES]:
             return 401, {**headers, "WWW-Authenticate": 'Basic realm="restricted"'}, b""
         status, body = served.get(path, (200, b"{}"))
