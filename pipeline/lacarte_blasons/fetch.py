@@ -62,6 +62,7 @@ class Fetch:
     def places(self, build_dir: Path) -> places.Places:
         p = places.read(build_dir)
         write_json(self.raw / "places.json", p.as_json())
+        write_json(self.raw / "names.json", places.names(build_dir))
         self.log(f"places: {len(p.departements)} départements, {len(p.communes)} communes")
         return p
 

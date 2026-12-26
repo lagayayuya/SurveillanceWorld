@@ -12,7 +12,7 @@ import "../badges/medal.css";
 import { FAMILIES, medal, roman } from "../badges/medal.ts";
 import "../compte/bar.css";
 import "../compte/compte.css";
-import { initial } from "../blason.ts";
+import { shield } from "../blason.ts";
 import { fillShapes, inventoryVals, invFailed, summaryVals } from "../compte/compte.ts";
 import { keeper } from "../compte/kept.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
@@ -115,8 +115,13 @@ class Profil extends View<Props, State> {
   }
 
   private async loadArms(towns: Place[]): Promise<void> {
-    const got = await Promise.all(towns.map(async (p) => [p.code, await blason(p.code)] as const));
-    if (this.live) this.setState({ arms: Object.fromEntries(got) });
+    // Each town's on its own: one that does not answer holds no other back.
+    await Promise.all(
+      towns.map(async (p) => {
+        const src = await blason(p.code);
+        if (this.live) this.setState({ arms: { ...this.state.arms, [p.code]: src } });
+      }),
+    );
   }
 
   private nav(change: Record<string, string | null>) {
@@ -180,9 +185,7 @@ class Profil extends View<Props, State> {
         name: p.name,
         cameras: n(p.cameras),
         after: t("go.profil.town_cameras", { n: p.cameras }),
-        src,
-        empty: !src,
-        letter: src === null ? initial(p.name) : "",
+        ...shield(src, p.name),
         href: this.props.ctx.href({ insee: p.code }),
         open: this.nav({ insee: p.code }),
       };

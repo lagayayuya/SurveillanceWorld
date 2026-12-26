@@ -31,12 +31,12 @@ from PIL import Image
 
 from lacarte_blasons import armorial, authors, fetch, licences, pixel
 
-RECORD_KEYS = ("file", "page", "licence", "licence_url", "render", "modification")
+RECORD_KEYS = ("file", "place", "page", "licence", "licence_url", "render", "modification")
 # Every render is a modified copy (CC BY 4.0 § 3(a)(1)(B): indicate the modification).
 MODIFICATION = "image modifiée : réduite à 22 points de large et pixelisée, 7 couleurs au plus"
 KINDS = ("c", "d")
 # Armorial de France (armorial.py): no licence of ours, its own record and words.
-ARMORIAL_KEYS = ("source", "file", "page", "modification")
+ARMORIAL_KEYS = ("source", "file", "place", "page", "modification")
 ARMORIAL_MODIFICATION = "dessin réduit et pixellisé, usage non commercial"
 
 SOURCES = """# Blasons
@@ -82,6 +82,7 @@ def _write_json(path: Path, data: Any) -> None:
 def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict:
     rules = licences.load()
     sel = fetch.selection(raw, rules)
+    named = json.loads((raw / "names.json").read_text())  # the places' names (places.py)
     tmp = out.with_name(out.name + ".part")
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -121,6 +122,7 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
         index[kind].append(code)
         attrib[kind][code] = {
             "file": cand.title,
+            "place": named[kind].get(code, ""),
             "page": commons_page(rec.get("resolved") or cand.title),
             "licence": verdict.licence,
             "licence_url": verdict.licence_url,
@@ -157,6 +159,7 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
         attrib[kind][code] = {
             "source": "armorial",
             "file": found.name,
+            "place": named[kind].get(code, ""),
             "page": found.page,
             "modification": ARMORIAL_MODIFICATION,
         }

@@ -10,7 +10,7 @@ import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { isTouch } from "../../layout.ts";
-import { initial } from "../blason.ts";
+import { shield } from "../blason.ts";
 import { keeper } from "../compte/kept.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
@@ -116,7 +116,7 @@ export const depOf = (insee: string): string =>
 type Blason = {
   src: string | null | undefined;
   empty: boolean;
-  /** The initial in an empty shield, once the place is known to have no coat of arms. */
+  /** The initial in an empty shield (go/blason.ts). */
   letter: string;
   w: number;
   h: number;
@@ -129,9 +129,7 @@ const blasonVals = (
   h: number,
   name: unknown,
 ): Blason => ({
-  src,
-  empty: !src,
-  letter: src === null ? initial(typeof name === "string" ? name : "") : "",
+  ...shield(src, name),
   w,
   h,
   frame: `${BLASON_OUTER}${BLASON_SHIELD}`,

@@ -354,11 +354,7 @@ def run(root: Path, build_dir: Path, *, minutes: float | None, log=print) -> int
     # The most surveyed communes first (places.py's order).
     missing = [c for k, c in where.ordered() if k == "c" and c not in commons["c"]]
     departements = [c for k, c in where.ordered() if k == "d" and c not in commons["d"]]
-    names: dict[str, str] = {}
-    for path in (build_dir / "jeu" / "places").glob("*.json"):
-        if "-" not in path.stem:
-            for insee, commune in json.loads(path.read_text()).get("communes", {}).items():
-                names[insee] = commune["name"]
+    names = places.names(build_dir)["c"]
     log(f"armorial: {len(missing)} communes and {len(departements)} départements without arms")
     try:
         counts = fetch(

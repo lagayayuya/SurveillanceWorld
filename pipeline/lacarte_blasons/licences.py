@@ -35,7 +35,9 @@ class Rules:
     restrictions: frozenset[str]
     title_refuse: tuple[re.Pattern, ...]
     unreadable: frozenset[str] = frozenset()  # files whose render was read and found blank
-    redrawn: frozenset[str] = frozenset()  # files whose thin outlined charges need pixel's other way
+    redrawn: frozenset[str] = (
+        frozenset()
+    )  # files whose thin outlined charges need pixel's other way
     people: authors.Rules | None = None  # first names and particles, for a title's person
 
 

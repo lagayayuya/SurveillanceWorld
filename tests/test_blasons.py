@@ -472,6 +472,20 @@ def raw_cache(root: Path) -> Path:
         },
     )
     fetch.write_json(
+        raw / "names.json",
+        {
+            "c": {
+                "01004": "Ambérieu-en-Bugey",
+                "75056": "Paris",
+                "01007": "Ambronay",
+                "01008": "Ambutrix",
+                "01009": "Andert-et-Condon",
+                "01010": "Anglefort",
+            },
+            "d": {"01": "Ain"},
+        },
+    )
+    fetch.write_json(
         raw / "wikidata-communes.json",
         {
             "results": {
@@ -532,6 +546,7 @@ def test_the_build_writes_kept_places_only(built):
     att = json.loads((out / "attributions.json").read_text())
     assert att["c"]["01004"] == {
         "file": "File:Blason ville fr A.svg",
+        "place": "Ambérieu-en-Bugey",
         "page": "https://commons.wikimedia.org/wiki/File:Blason_ville_fr_A.svg",
         "licence": "CC BY-SA 4.0",
         "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr",
@@ -558,6 +573,31 @@ def test_a_name_kept_by_an_earlier_fetch_is_judged_again_by_the_build(tmp_path):
     index = json.loads((tmp_path / "site" / "index.json").read_text())
     assert "01009" not in index["c"]
     assert site.check(tmp_path / "site") == []
+
+
+def test_each_record_says_which_place_it_is(built):
+    out, _ = built
+    attrib = json.loads((out / "attributions.json").read_text())
+    assert attrib["c"]["01004"]["place"] == "Ambérieu-en-Bugey"
+    assert attrib["d"]["01"]["place"] == "Ain"
+    _edit_attrib(out, lambda d: d["c"]["01004"].pop("place"))
+    _fault(out, "c/01004: empty attribution field")
+
+
+def test_the_places_names_are_read_from_the_built_region(tmp_path):
+    folder = tmp_path / "jeu" / "places"
+    folder.mkdir(parents=True)
+    (folder / "27.json").write_text(
+        json.dumps(
+            {
+                "departement": {"code": "27", "name": "Eure"},
+                "communes": {"27428": {"name": "Le Neubourg"}},
+            }
+        )
+    )
+    (folder / "27-outlines.json").write_text("{}")
+    (folder / "positions.json").write_text('{"positions": []}')
+    assert places.names(tmp_path) == {"c": {"27428": "Le Neubourg"}, "d": {"27": "Eure"}}
 
 
 def test_an_author_is_written_only_where_the_licence_asks_for_it(built):
@@ -608,6 +648,7 @@ def test_armorial_fills_only_what_commons_leaves(tmp_path):
     assert attrib["c"]["01007"] == {
         "source": "armorial",
         "file": "UN LIEU",
+        "place": "Ambronay",
         "page": "https://armorialdefrance.fr/page_blason.php?ville=7",
         "modification": "dessin réduit et pixellisé, usage non commercial",
     }

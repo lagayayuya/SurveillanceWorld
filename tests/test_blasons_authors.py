@@ -54,7 +54,7 @@ def test_a_pseudonym_passes(name):
         "Alex erson",
         "Le Martinel",
         "Frédéric",  # a first name alone: in doubt
-        "Flying kettle",  # two words: nothing tells a common word from a first name in small letters
+        "Flying kettle",  # two words: nothing tells a common word from a first name
         "zorbec zébulon",  # a family name then a first name no list holds
         "Zorbec zébulon",
         "Azorbel",  # an initial stuck to a name, a vowel as much as a consonant

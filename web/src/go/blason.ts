@@ -10,3 +10,9 @@ export function initial(name: string | null | undefined): string {
   const first = (name ?? "").replace(ARTICLE, "").trim().charAt(0);
   return /\p{L}/u.test(first) ? first.toLocaleUpperCase("fr-FR") : "";
 }
+
+/** What a shield shows: the initial from its first draw, the image in its place once it has
+ * arrived (`src` undefined while asked, null without one). */
+export function shield(src: string | null | undefined, name: unknown) {
+  return { src, empty: !src, letter: src ? "" : initial(typeof name === "string" ? name : "") };
+}

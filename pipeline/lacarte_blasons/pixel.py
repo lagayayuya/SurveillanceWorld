@@ -290,7 +290,11 @@ def _nearest(pixels: np.ndarray, pal: np.ndarray) -> np.ndarray:
 
 
 def vote(
-    idx: np.ndarray, ok: np.ndarray, field: int, give: float = 0.34, outline: frozenset = frozenset()
+    idx: np.ndarray,
+    ok: np.ndarray,
+    field: int,
+    give: float = 0.34,
+    outline: frozenset = frozenset(),
 ) -> np.ndarray:
     """Each cell's colour index (-1 when nothing of the source falls in it). `outline`: the
     dark colours of a heavy outline, which gives way to the fill it surrounds."""
