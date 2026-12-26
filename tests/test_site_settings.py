@@ -158,7 +158,7 @@ def test_config_needs_no_session_and_says_the_five(client, monkeypatch):
     r = client.get("/api/config")
     assert r.status_code == 200
     assert set(r.json()) == {"contributions", "signups", "publish", "sync", "publisher",
-                             "validation"}  # fmt: skip
+                             "validation", "osm_sending"}  # fmt: skip
     assert r.json()["validation"] == api.participation.rules()["validation"]
     assert r.json()["contributions"] is True and r.json()["publisher"] is None
     assert r.json()["signups"] is True
@@ -176,7 +176,7 @@ def test_config_says_closed_and_offers_no_publishing_then(client, closed):
     assert client.get("/api/config").json() == {
         "contributions": False, "signups": False, "publish": False,
         "sync": api.publish_server() is not None, "publisher": api.settings.publisher,
-        "validation": api.participation.rules()["validation"]}  # fmt: skip
+        "validation": api.participation.rules()["validation"], "osm_sending": False}  # fmt: skip
 
 
 # --- sign-ups closed -----------------------------------------------------------------------
@@ -263,7 +263,7 @@ def test_closed_a_password_account_signs_in_and_reaches_the_review(client, close
     r = client.post("/api/review/session", json=login, headers=JSON)
     assert r.status_code == 204, r.text
     assert client.get("/api/me").json()["reviewer"] is True
-    assert client.get("/api/review/queue").status_code == 200
+    assert client.get("/api/review/suivi/watch").status_code == 200
     assert client.delete("/api/session", headers={"Origin": ORIGIN}).status_code == 204
 
 

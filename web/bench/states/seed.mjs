@@ -8,6 +8,7 @@
 import {
   api,
   BUILD,
+  decided,
   madeOnVersion,
   resetContributions,
   restore,
@@ -69,7 +70,6 @@ const base = (day, extra = {}) => ({
   ...extra,
 });
 const post = (who, body) => api(who, "POST", "/api/contributions", body);
-const decide = (uuid, decision) => api("rev", "POST", "/api/review/decide", { uuid, decision });
 const move = (who, uuid, cam, [lon, lat], placement, day, extra = {}) =>
   post(who, { ...base(day, extra), uuid, kind: "move", camera: cam, lon, lat, placement });
 const verify = (who, uuid, cam, answer, day, extra = {}) =>
@@ -168,19 +168,19 @@ export const SEEDS = {
     testAuthor("tess");
     await verify("tess", U.ts, CAM.ts.id, "present", "2026-10-05");
     // The review: one validated, one rejected; the author withdraws one.
-    await decide(U.v1, "validated");
-    await decide(ADD.a3.uuid, "validated");
-    await decide(U.rj, "rejected");
+    decided(U.v1, "validated");
+    decided(ADD.a3.uuid, "validated");
+    decided(U.rj, "rejected");
     await api("cara", "POST", "/api/contributions/withdraw", { uuid: U.wd });
     // The fixture's history, validated, then settled as the deploy of the CI build did.
     for (const [who, kind, uuid, camera, x, y, day, onSite] of FIXTURE) {
       const extra = onSite ? { on_site: true } : {};
       if (kind === "move") await move(who, uuid, camera, x, y, day, extra);
       else await verify(who, uuid, camera, x, day, extra);
-      await decide(uuid, "validated");
+      decided(uuid, "validated");
     }
     await add("bob", ADD.dup, "free", "2026-10-03");
-    await decide(ADD.dup.uuid, "validated");
+    decided(ADD.dup.uuid, "validated");
     madeOnVersion("00000000-0000-4000-8000-0000000000e1", 2);
     const settled = settle();
     snapshot("full");

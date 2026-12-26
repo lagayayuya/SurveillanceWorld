@@ -254,7 +254,7 @@ class Session:
     def decide_removal(self, a, b):
         if items := self.go.watched("removal"):
             it = items[a % len(items)]
-            decision = ("grant", "grant", "refuse")[b % 3]
+            decision = ("remove", "remove", "keep")[b % 3]
             return self.team("removal", {"camera": it["camera"], "decision": decision})
 
     def decide_name(self, a, b):

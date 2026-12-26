@@ -492,7 +492,7 @@ def test_an_add_not_sent_yet_previews_and_lists_from_where_it_will_be(
     assert half.status_code == 422
 
 
-def test_answers_and_opinions_on_a_pending_add(client, build_id, facade_point, pg_dsn):
+def test_answers_and_opinions_on_an_add(client, build_id, facade_point, pg_dsn):
     uid, _ = post_add(client, build_id, facade_point)
     cid = participation.added_id(uid)
     s, r = post(client, cid, build_id, "shape", answer="dome")
@@ -505,10 +505,6 @@ def test_answers_and_opinions_on_a_pending_add(client, build_id, facade_point, p
         got = conn.execute("SELECT kind, target::text, osm_type FROM contributions"
                            " WHERE uuid = ANY(%s)", ([s, d, o],)).fetchall()  # fmt: skip
     assert {(t, osm) for _, t, osm in got} == {(uid, None)}
-    _, r = post(
-        client, cid, build_id, "move", lon=facade_point[0], lat=facade_point[1], placement="free"
-    )
-    assert r.status_code == 422 and r.json()["error"] == "add_pending"
     _, r = post(client, cid, build_id, "agree", who="bob", target=uid)
     assert r.status_code == 200
     _, r = post(client, cid, build_id, "agree", target=uid)  # its own author
@@ -526,43 +522,7 @@ def test_proposals_show_an_add_to_everyone_without_its_author(client, build_id, 
         assert "ana" not in json.dumps(p)
 
 
-def test_rejecting_an_add_rejects_what_was_said_of_it(client, build_id, facade_point, pg_dsn):
-    uid, _ = post_add(client, build_id, facade_point)
-    s, _ = post(client, participation.added_id(uid), build_id, "shape", answer="dome")
-    r = client.post(
-        "/api/review/decide", json={"uuid": uid, "decision": "rejected"}, headers=headers("rev")
-    )
-    assert r.status_code == 200
-    with psycopg.connect(pg_dsn) as conn:
-        assert conn.execute("SELECT status FROM contributions WHERE uuid = %s",
-                            (s,)).fetchone()[0] == "rejected"  # fmt: skip
-    # A rejected add is no camera any more.
-    _, r = post(client, participation.added_id(uid), build_id, "shape", answer="ptz")
-    assert r.status_code == 404
-
-
-def test_validating_an_add_validates_its_authors_answers_with_it(client, build_id,
-                                                                facade_point, pg_dsn):  # fmt: skip
-    uid, _ = post_add(client, build_id, facade_point)
-    cid = participation.added_id(uid)
-    s, _ = post(client, cid, build_id, "shape", answer="dome")
-    blank, _ = post(client, cid, build_id, "operator", answer="unknown")
-    other, _ = post(client, cid, build_id, "direction", who="bob", direction=90, aim_kind="dome")
-    r = client.post(
-        "/api/review/decide", json={"uuid": uid, "decision": "validated"}, headers=headers("rev")
-    )
-    assert r.status_code == 200 and r.json()["decided"] == sorted([uid, s])
-    with psycopg.connect(pg_dsn) as conn:
-        got = dict(conn.execute("SELECT uuid::text, status FROM contributions WHERE uuid ="
-                                " ANY(%s::uuid[])", ([s, blank, other],)).fetchall())  # fmt: skip
-    # Another account's answer waits for its own decision; « Je ne sais pas » decides nothing.
-    assert got == {s: "validated", blank: "pending", other: "pending"}
-    # « Annuler » puts both back.
-    r = client.post("/api/review/undo", json={"uuids": [uid, s]}, headers=headers("rev"))
-    assert r.status_code == 200 and sorted(r.json()["undone"]) == sorted([uid, s])
-
-
-def test_review_lists_the_cameras_near_an_add_and_its_answers(client, build_id, pg_dsn):
+def test_review_lists_the_cameras_near_an_add(client, build_id, pg_dsn):
     with psycopg.connect(pg_dsn) as conn:
         x, y = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = %s",
                             (DUPLICATE_OF,)).fetchone()  # fmt: skip
@@ -572,15 +532,6 @@ def test_review_lists_the_cameras_near_an_add_and_its_answers(client, build_id, 
     rows = client.get("/api/review/contributions?kind=add", headers=headers("rev")).json()
     near = rows["contributions"][0]["near"]
     assert near[0]["camera"] == DUPLICATE_OF and 3.0 <= near[0]["m"] <= 3.3
-    # In the queue: the add and its answered question wait, « Je ne sais pas » does not;
-    # its label takes the answer (who films), no kind from an unknown shape.
-    queue = client.get("/api/review/queue", headers=headers("rev")).json()
-    [item] = queue["items"]
-    assert item["camera"] == participation.added_id(uid) and item["on_site"] is True
-    assert sorted(p["kind"] for p in item["pieces"]) == ["add", "operator"]
-    label = item["label"]
-    assert (label["add"], label["built"], label["kind"], label["operator_class"]) == (
-        True, False, None, "public")  # fmt: skip
 
 
 # --- "sur place" only when it is true (rules/contributions.yaml on_site) --------------------

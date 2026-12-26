@@ -248,18 +248,12 @@ def test_malformed_height_and_tilt_answers_are_refused(client, cams, fields):
 
 
 @pytest.mark.usefixtures("fresh")
-def test_review_leaves_blank_answers_out_and_sees_agreement_by_class(client, cams):
+def test_review_leaves_blank_answers_out(client, cams):
     tube = cams["tube"]
     post(client, cams, tube, "tilt", answer="slight", who="ana")
     post(client, cams, tube, "tilt", answer="slight", who="bob")
     post(client, cams, tube, "tilt", answer="unknown", who="cid")
     post(client, cams, tube, "height", answer="unknown", who="ana")
-    queue = client.get("/api/review/queue", headers=headers("rev")).json()
-    [item] = [i for i in queue["items"] if i["camera"] == tube.camera_id]
-    assert [p["answer"] for p in item["pieces"]] == ["slight", "slight"]
-    assert item["confirmed"] == 2  # the same class from two accounts, on site
-    # "Je ne sais pas" waits for no decision: out of the camera's list.
+    # "Je ne sais pas" says nothing: out of the camera's list.
     rows = client.get("/api/review/contributions", headers=headers("rev")).json()
     assert sorted(r["answer"] for r in rows["contributions"]) == ["slight", "slight"]
-    w = client.get(f"/api/review/camera?camera={tube.camera_id}", headers=headers("rev")).json()
-    assert w["served"]["tilt"] is None and w["served"]["height_certainty"] == "estimated"

@@ -3,7 +3,12 @@ web/bench/shots-states.mjs: the captures empty the contributions between states,
 what a deploy does after a build (db/settle.sh: the build's outcome written as the tables'
 owner), which the API alone never does. Nothing else changes: same database, same API.
 
-    uv run python web/bench/states/apiserver.py --dsn-file PATH [tests/apiserver.py's options]
+    uv run python web/bench/states/apiserver.py --dsn-file PATH [--old-review]
+        [tests/apiserver.py's options]
+
+--old-review: what is sent waits, as before 2026-12-17 (the review before publishing, gone
+from the API): the seeds of the classic interface's states (web/bench/states/seed.mjs)
+write rows of that time, decided by SQL (harness.mjs decided()).
 
 The file holds two lines: the libpq DSN, then the folder of the PostgreSQL binaries (psql)
 of that cluster, empty when the database comes from TEST_DSN.
@@ -22,8 +27,24 @@ import apiserver  # noqa: E402
 import pgcluster  # noqa: E402
 
 
+def old_review() -> None:
+    """The API receives as it did: every contribution pending, no tier nor points."""
+    from lacarte import participation
+    from lacarte.api import game, lifecycle
+
+    rules = {**participation.rules(), "validation": "review"}
+    participation.rules = lambda: rules
+    lifecycle.receipt = lambda kind, answer: "pending"
+    lifecycle.gate = lifecycle.brake = lambda *args: None
+    game.award = lambda conn, row: None
+    game.sent_answer = lambda conn, uid, who: {}
+
+
 def main() -> None:
     argv = sys.argv[1:]
+    if "--old-review" in argv:
+        argv.remove("--old-review")
+        old_review()
     at = argv.index("--dsn-file")
     target = Path(argv[at + 1])
     del argv[at : at + 2]

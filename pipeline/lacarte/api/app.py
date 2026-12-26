@@ -67,6 +67,7 @@ from lacarte import buildings, direction, participation
 from lacarte.api import (
     areas,
     auth,
+    changes,
     confirm,
     game,
     leaderboard,
@@ -81,6 +82,7 @@ from lacarte.api import (
     stats,
     suivi,
     sync,
+    tranche,
     written,
 )
 from lacarte.api.auth import Account
@@ -448,7 +450,8 @@ def config():
     """What the page shows of the site, read at its start (no session, nothing personal):
     whether contributions are open, whether an OpenStreetMap account may sign up
     (`signups`: never while contributions are closed), whether publishing to OSM is
-    offered (`publish`: and contributions open; `sync`: whatever they are), the
+    offered (`publish`: and contributions open; `sync`: whatever they are) and whether what
+    is sent now may leave (`osm_sending`: false, nothing should offer it), the
     publisher's identity when set (plain text; null otherwise), and how a send is validated
     (`validation`: `live` publishes on receipt — the map then draws the living layer and no
     pending mark, for a visitor without a session too)."""
@@ -461,6 +464,7 @@ def config():
             # The OSM synchronisation offered (« Compte » shows its setting): also while
             # contributions are closed, so that a person can always stop it.
             "sync": offered,
+            "osm_sending": osm_sending(),
             "publisher": settings.publisher,
             "validation": participation.rules()["validation"]}  # fmt: skip
 
@@ -550,12 +554,11 @@ def requested_point(conn, cam: live.Camera, lon: float, lat: float) -> tuple[flo
 
 
 def get_camera(conn, camera_id: str) -> live.Camera:
-    """A camera of the served build, or an added camera no build has applied yet. In `live`
-    mode (migration 028), the camera as its effective state draws it (lacarte.api.state:
-    moved and answered by its published changes; an added camera once its add is
-    published), 410 removed once its deletion is granted; else (an add still pending from
-    before 028, a hidden camera) as in `review` mode."""
-    st = state.effective(conn, camera_id) if lifecycle.mode() == "live" else None
+    """A camera of the served build, or an added camera no build has applied yet: as its
+    effective state draws it (lacarte.api.state: moved and answered by its published
+    changes; an added camera once its add is published), 410 removed once the team removed
+    it; a hidden one as the build has it."""
+    st = state.effective(conn, camera_id)
     if st is not None:
         if st["removed"]:
             fail(410, "removed")
@@ -1318,16 +1321,12 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     """Idempotent on the uuid: the same uuid with the same body is a no-op (200), with
     another body or author a conflict (409). {uuid, status, new}, and `osm: "will_publish"`
     when it will leave for OSM in her name once accepted, or `osm: "kept"` with
-    `osm_reason` when a rule keeps it on Surveillance World (osm_outlook). In `live` mode
-    (lifecycle, migration 028): published at once but a deletion signal (pending), behind
-    the tier's rights (403 tier_*) and the brake (429 brake, daily_limit), with what it
-    replaces (`prior`) and its worth (`points`); a published change of the field stores the
-    living layer's (state.store_field). `name` and `remove` exist in `live` mode only (422
-    live_only)."""
+    `osm_reason` when a rule keeps it on Surveillance World (osm_outlook). Published at
+    once (lifecycle, migration 028) but a deletion signal (pending), behind the tier's
+    rights (403 tier_*) and the brake (429 brake, daily_limit), with what it replaces
+    (`prior`) and its worth (`points`); a published change of the field stores the living
+    layer's (state.store_field)."""
     uid = v4(body.uuid)
-    live_mode = lifecycle.mode() == "live"
-    if body.kind in ("name", "remove") and not live_mode:
-        fail(422, "live_only")
     kind = "verify" if body.kind == "remove" else body.kind
     today = date.today()
     if not FIRST_DAY <= body.day <= today + timedelta(days=1):
@@ -1355,8 +1354,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                 return {"uuid": uid, "status": held, "new": False}
             out = {"uuid": uid, "status": old[2], "new": False}
             out.update(osm_outlook(conn, who.id, uid))
-            if live_mode:
-                out.update(game.sent_answer(conn, uid, who))
+            out.update(game.sent_answer(conn, uid, who))
             return out
         rules = participation.rules()
         if not limits.allow(who.id, "write", rules["limits"]["writes_per_minute"]):
@@ -1385,8 +1383,6 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             if body.kind != "add":
                 add = add_of(conn, cam.camera_id)
                 target = add[0]
-                if row is None and body.kind in ("verify", "move") and not live_mode:
-                    fail(422, "add_pending")  # before a build: "Ce n'est pas ça"
         elif row is None or row[0] is None:
             fail(503, "tags_unavailable")  # tables loaded before migration 006
         else:
@@ -1472,32 +1468,30 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             for legacy in ("under_arcade", "mount_observed"):
                 if getattr(body, legacy) is not None:
                     payload[legacy] = getattr(body, legacy)
-        status, prior, points = "pending", None, None
         held_name = None
-        if live_mode:
-            lifecycle.gate(conn, who.id, body.kind, camera_id)
-            lifecycle.brake(conn, who.id)
-            status = lifecycle.receipt(kind, answer)
-            # A name that may be a person's waits for the team when its « noms » switch is
-            # on (migration 029), and one the team refused on this camera whatever the switch
-            # (lacarte.api.written): a rename is received held (undone, why alert, by no
-            # one); an add is published with its drawn name, the written one held beside it.
-            if (payload.get("name_alert") and game.names_hold(conn)) or (
-                kind == "name" and written.of(conn, camera_id).holds(answer)
-            ):
-                if kind == "name":
-                    status, payload["held"] = "undone", True
-                else:
-                    held_name = payload.pop("name")
-                    payload.pop("name_alert")
-            before = state.effective(conn, camera_id) if kind != "add" else None
-            prior = state.prior(before, kind)
-            points = 0 if status == "undone" else game.award(conn, {
-                "uuid": uid, "kind": kind, "camera_id": camera_id, "answer": answer,
-                "status": status, "author_id": who.id, "on_site": body.on_site,
-                "prior": prior, "request": payload.get("request"), "state": before,
-                "payload": payload, "x": x, "y": y, "direction_deg": direction_deg,
-            })  # fmt: skip
+        lifecycle.gate(conn, who.id, body.kind, camera_id)
+        lifecycle.brake(conn, who.id)
+        status = lifecycle.receipt(kind, answer)
+        # A name that may be a person's waits for the team when its « noms » switch is
+        # on (migration 029), and one the team refused on this camera whatever the switch
+        # (lacarte.api.written): a rename is received held (undone, why alert, by no
+        # one); an add is published with its drawn name, the written one held beside it.
+        if (payload.get("name_alert") and game.names_hold(conn)) or (
+            kind == "name" and written.of(conn, camera_id).holds(answer)
+        ):
+            if kind == "name":
+                status, payload["held"] = "undone", True
+            else:
+                held_name = payload.pop("name")
+                payload.pop("name_alert")
+        before = state.effective(conn, camera_id) if kind != "add" else None
+        prior = state.prior(before, kind)
+        points = 0 if status == "undone" else game.award(conn, {
+            "uuid": uid, "kind": kind, "camera_id": camera_id, "answer": answer,
+            "status": status, "author_id": who.id, "on_site": body.on_site,
+            "prior": prior, "request": payload.get("request"), "state": before,
+            "payload": payload, "x": x, "y": y, "direction_deg": direction_deg,
+        })  # fmt: skip
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
             " osm_timestamp, build_id, author_id, day, on_site, answer, target, geom,"
@@ -1521,16 +1515,11 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                                  body.day, x, y)  # fmt: skip
         if status == "published" and kind in state.GEOMETRY_KINDS:
             state.store_field(conn, camera_id)
-        recompute(conn, camera_id)
-        status = conn.execute(
-            "SELECT status FROM contributions WHERE uuid = %s", (uid,)
-        ).fetchone()[0]
         out = {"uuid": uid, "status": status, "new": True}
         out.update(osm_outlook(conn, who.id, uid))
-        if live_mode:
-            out.update(game.sent_answer(conn, uid, who))
-            if held_name is not None:
-                out["name_held"] = True
+        out.update(game.sent_answer(conn, uid, who))
+        if held_name is not None:
+            out["name_held"] = True
     return out
 
 
@@ -1564,7 +1553,7 @@ def osm_outlook(conn, account_id: str, uid: str) -> dict:
     "osm_reason": ...} when a rule keeps it on Surveillance World (publish.kept_reason:
     multidome_count_unknown, « Multi-boules » without its number); {} otherwise."""
     server = publish_server()
-    if server is None:
+    if server is None or not osm_sending():
         return {}
     row = conn.execute(
         "SELECT c.kind, c.answer, c.direction_deg, c.operator_name, c.operator_proposed,"
@@ -1756,21 +1745,6 @@ def agreement_counts(conn, camera_ids: list[str]) -> dict[str, tuple[int, int]]:
     return out
 
 
-def recompute(conn, camera_id: str) -> None:
-    """`peer` mode only: validate what other authors agree with. In `review` mode (the
-    default) statuses change by the review account's decisions alone."""
-    if participation.rules()["validation"] != "peer":
-        return
-    rows = camera_rows(conn, [camera_id])[camera_id]
-    within = participation.rules()["confirm"]["move_within_m"]
-    new = confirm.statuses(rows, within)
-    for r in rows:
-        if r.uuid in new and new[r.uuid] != r.status:
-            conn.execute(
-                "UPDATE contributions SET status = %s WHERE uuid = %s", (new[r.uuid], r.uuid)
-            )
-
-
 PROPOSALS_SQL = """
 SELECT c.uuid::text, c.camera_id, c.kind, c.answer, c.status, to_char(c.day, 'YYYY-MM'),
        c.author_id::text, coalesce(k.kind, 'unknown'),
@@ -1783,7 +1757,7 @@ WHERE (c.status IN ('pending', 'validated', 'published')
        OR ({conflicts} AND c.kind = 'add' AND c.status = 'conflict'))
   AND (c.kind IN ('move', 'add') OR (c.kind = 'verify' AND c.answer = 'not_found'))
   AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
-  AND (NOT %s OR c.status <> 'pending' OR c.kind <> 'verify' OR c.author_id = %s)
+  AND (c.status <> 'pending' OR c.kind <> 'verify' OR c.author_id = %s)
   AND {where}
 ORDER BY c.day DESC, c.uuid
 LIMIT %s
@@ -1830,7 +1804,7 @@ def proposals(
     with pool.connection() as conn:
         rows = conn.execute(
             PROPOSALS_SQL.format(where=where, bands=bands, conflicts=str(conflicts).lower()),
-            (lifecycle.mode() == "live", who.id if who else None, *args, BBOX_MAX_FEATURES),
+            (who.id if who else None, *args, BBOX_MAX_FEATURES),
         ).fetchall()
         # One camera: an add's field is the one its open answers give, not the default
         # camera's stored at receipt; a move of « Modifier » draws its whole send's field.
@@ -1995,6 +1969,7 @@ def me(request: Request, who: Annotated[Account, Depends(author)]):
         # offered write server); `publish`, its former name, kept for the page until then.
         "sync": publishes,
         "publish": publishes,
+        "osm_sending": osm_sending(),
     }
 
 
@@ -2511,6 +2486,13 @@ def publish_server(live: bool | None = None) -> osm.Server | None:
     return server
 
 
+def osm_sending() -> bool:
+    """Whether a contribution made today may leave for OpenStreetMap: publishing offered, and
+    what is published without review among what it takes. It is not (publish.LEAVES_LIVE), so
+    no page offers « publier aussi sur OpenStreetMap »."""
+    return publish.LEAVES_LIVE and publish_server() is not None
+
+
 def osm_unavailable() -> JSONResponse:
     return JSONResponse({"error": "osm_unavailable"}, status_code=503)
 
@@ -3009,16 +2991,17 @@ def privileged_accepted(account_id: str) -> None:
 
 def journal(conn, who: Account | None, action: str, *, account: str | None = None,
             name: str | None = None, target: str | None = None,
-            detail: dict | None = None) -> None:  # fmt: skip
+            detail: dict | None = None) -> int:  # fmt: skip
     """One line of the journal (migration 020): who acted (none: '' — a refused sign-in),
     the action, the account it was about and its pseudonym, the camera, contribution or
-    setting, and a detail the API composes (statuses, counts, ids; never a person's text)."""
-    conn.execute(
+    setting, and a detail the API composes (statuses, counts, ids; never a person's text).
+    Its number."""
+    return conn.execute(
         "INSERT INTO admin_log (actor_id, actor, action, target_account, target_name, target,"
-        " detail) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        " detail) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING seq",
         (who.id if who else None, who.pseudonym if who else "", action, account, name, target,
          Jsonb(detail) if detail is not None else None),
-    )  # fmt: skip
+    ).fetchone()[0]  # fmt: skip
 
 
 def review_rules() -> dict:
@@ -3214,12 +3197,10 @@ def review_list(
     return {"contributions": rows, "authors": sorted(authors)}
 
 
-# --- the review queue (lot 1 « Modérer ») -------------------------------------------------
+# --- how the team's pages name a camera ---------------------------------------------------
 
-# What a decision is about: no opinion, no "Je ne sais pas" / "Je ne vois pas" (they wait
-# for nothing).
+# What an account did: no opinion, no "Je ne sais pas" / "Je ne vois pas" (they say nothing).
 DECIDABLE = f"kind NOT IN ('agree', 'disagree') AND NOT {BLANK_SQL}"
-QUEUE_FILTERS = ("todo", "conflicts", "names", "osm", "all")
 # A send's pieces in the order the phone asks them.
 PIECE_ORDER = ("add", "verify", *BATCH_KINDS)
 # Accepted: validated by the review, then applied by a build (or superseded since).
@@ -3280,318 +3261,11 @@ def labels(conn, camera_ids: list[str], served: dict[str, dict] | None = None) -
     return out
 
 
-def before_value(kind: str, s: dict | None):
-    """What the map shows of the field a piece is about, in the served build's words, or
-    None — not built, or only a generic assumption (certainty `default`): « inconnue ».
-    move: [lon, lat]; shape: the kind; direction: degrees (a list: a mount may have
-    several); height: metres; tilt: its class; operator: {class, name}; verify, add: None."""
-    if s is None:
-        return None
-    if kind == "move":
-        return [round(s["lon"], 7), round(s["lat"], 7)]
-    if kind == "shape":
-        return s["kind"] if s["kind_certainty"] != "default" else None
-    if kind == "direction":
-        known = s["direction_certainty"] != "default" and s["directions"]
-        return [round(d) for d in s["directions"]] if known else None
-    if kind == "height":
-        return s["height_m"] if s["height_certainty"] != "default" else None
-    if kind == "tilt":
-        return participation.tilt_class(s["tilt"])
-    if kind == "operator":
-        known = s["operator_class"] not in (None, "unknown")
-        return {"class": s["operator_class"], "name": s["operator"]} if known else None
-    return None
-
-
-def author_records(conn, author_ids: list[str]) -> dict[str, dict]:
-    """{accepted, rejected} of each author: their decidable contributions, a « Modifier »
-    send counted once (coalesce(batch, uuid))."""
-    return {a: {"accepted": acc, "rejected": rej} for a, acc, rej in conn.execute(
-        "SELECT author_id::text,"
-        " count(DISTINCT coalesce(batch, uuid)) FILTER (WHERE status IN"
-        f"   ({', '.join(repr(s) for s in ACCEPTED)})),"
-        " count(DISTINCT coalesce(batch, uuid)) FILTER (WHERE status = 'rejected')"
-        f" FROM contributions WHERE author_id = ANY(%s::uuid[]) AND {DECIDABLE}"
-        " GROUP BY author_id", (list(author_ids),))}  # fmt: skip
-
-
-def on_site_confirmed(conn, camera_ids: list[str]) -> dict[str, set[str]]:
-    """uuid -> the other accounts confirming it on site (confirm.on_site_confirmers)."""
-    rules = participation.rules()["confirm"]
-    out: dict[str, set[str]] = {}
-    for rows in camera_rows(conn, camera_ids).values():
-        out.update(confirm.on_site_confirmers(rows, rules["move_within_m"],
-                                              rules["direction_within_deg"]))  # fmt: skip
-    return out
-
-
-def in_filters(rows: list[dict]) -> dict[str, bool]:
-    """Which filters a camera's live decidable rows put it in: todo (something waits),
-    conflicts (a build's conflict), names (a proposed operator name waits for its choice),
-    osm (a publication to OSM in conflict or uncertain, migration 022), all."""
-    return {
-        "todo": any(r["status"] == "pending" for r in rows),
-        "conflicts": any(r["status"] == "conflict" for r in rows),
-        "names": any(r["status"] == "pending" and r["operator_proposed"] is not None
-                     and r["operator_choice"] is None for r in rows),
-        "osm": any(r["osm"] is not None for r in rows),
-        "all": bool(rows),
-    }  # fmt: skip
-
-
-QUEUE_KEYS = ("uuid", "camera", "kind", "status", "on_site", "day", "batch", "answer",
-              "direction", "move_m", "operator_name", "operator_proposed", "operator_choice",
-              "author_id", "pseudonym", "test", "osm")  # fmt: skip
-# A publication to OSM that needs a look (migration 022): in conflict, or uncertain; the
-# most recent one. {state, reason, server} or NULL.
-OSM_TROUBLE = (
-    "(SELECT json_build_object('state', p.state, 'reason', p.reason, 'server', p.server)"
-    " FROM osm_publications p WHERE p.uuid = contributions.uuid"
-    " AND p.state IN ('conflict', 'uncertain') ORDER BY p.month DESC, p.server = 'live' DESC"
-    " LIMIT 1)"
-)
-
-
-def review_queue(conn, which: str = "todo", search: str | None = None) -> dict:
-    """GET /api/review/queue: one item per camera with a live decidable contribution
-    (withdrawn ones say nothing here), in the filter `which`, searched by `search`; and the
-    summary of what waits, test accounts left out."""
-    rows = [dict(zip(QUEUE_KEYS, r, strict=True)) for r in conn.execute(
-        "SELECT uuid::text, camera_id, kind, status, on_site, day, batch::text, answer,"
-        " direction_deg, (payload->>'move_m')::float, operator_name, operator_proposed,"
-        f" operator_choice, author_id::text, {PSEUDONYM_OF.format('author_id')}, {IS_TEST},"
-        f" {OSM_TROUBLE} FROM contributions WHERE {DECIDABLE} AND status <> 'withdrawn'"
-    ).fetchall()]  # fmt: skip
-    by_cam: dict[str, list[dict]] = defaultdict(list)
-    for r in rows:
-        by_cam[r["camera"]].append(r)
-    today = date.today()
-    real = [r for r in rows if not r["test"]]
-    waiting = [r for r in real if r["status"] == "pending"]
-    counts = {k: 0 for k in QUEUE_FILTERS if k != "all"}
-    for rs in by_cam.values():
-        member = in_filters([r for r in rs if not r["test"]])
-        for k in counts:
-            counts[k] += member[k]
-    summary = {
-        "pending": len({r["batch"] or r["uuid"] for r in waiting}),
-        "oldest_days": (today - min(r["day"] for r in waiting)).days if waiting else None,
-        "counts": counts,
-    }
-    chosen = sorted(c for c, rs in by_cam.items() if in_filters(rs)[which])
-    served = served_labels(conn, chosen)
-    names = labels(conn, chosen, served)
-    if search:
-        needle = search.lower()
-        chosen = [c for c in chosen if any(
-            needle in (v or "").lower() for v in (
-                c, names[c]["street"], names[c]["commune"],
-                *(r["pseudonym"] for r in by_cam[c])))]  # fmt: skip
-    hidden = {r[0] for r in conn.execute("SELECT camera_id FROM hidden_cameras")}
-    confirmed = on_site_confirmed(conn, chosen)
-    items = []
-    for cam in chosen:
-        rs = sorted(by_cam[cam], key=lambda r: (r["day"], r["uuid"]))
-        wait = [r for r in rs if r["status"] == "pending"]
-        conflicts = [r for r in rs if r["status"] == "conflict"]
-        # Under « OSM », the publications that need a look are pieces too.
-        troubles = [r for r in rs if which == "osm" and r["osm"] is not None
-                    and r not in wait and r not in conflicts]  # fmt: skip
-        # Who and since when: the oldest waiting piece; else the oldest conflict; else
-        # the latest contribution.
-        first = wait[0] if wait else conflicts[0] if conflicts else rs[-1]
-        member = in_filters(rs)
-        # What waits, then what the build found in conflict (S2: a conflicts-only item
-        # has its pieces too), each by day, send and the phone's order.
-        pieces = sorted(wait + conflicts + troubles, key=lambda r: (
-            r["status"] != "pending", r["day"], r["batch"] or r["uuid"],
-            PIECE_ORDER.index(r["kind"])))  # fmt: skip
-        items.append({
-            "camera": cam,
-            "label": names[cam],
-            "pieces": [{
-                "uuid": r["uuid"], "kind": r["kind"], "status": r["status"],
-                "answer": r["answer"],
-                "direction": r["direction"], "move_m": r["move_m"],
-                "operator_name": r["operator_name"],
-                "operator_proposed": r["operator_proposed"],
-                "before": before_value(r["kind"], served.get(cam)), "batch": r["batch"],
-                "osm": r["osm"],
-            } for r in pieces],
-            "conflict": member["conflicts"],
-            "names": member["names"],
-            "on_site": (True if any(r["on_site"] is True for r in wait)
-                        else False if any(r["on_site"] is False for r in wait) else None),
-            "confirmed": len(set().union(*(confirmed.get(r["uuid"], set()) for r in wait))),
-            "author": {"pseudonym": first["pseudonym"], "id": first["author_id"]},
-            "oldest_day": first["day"].isoformat(),
-            "day": rs[-1]["day"].isoformat(),
-            "test": all(r["test"] for r in rs),
-            "hidden": cam in hidden,
-            "_conflict_day": conflicts[0]["day"] if conflicts else None,
-        })  # fmt: skip
-    records = author_records(conn, sorted({i["author"]["id"] for i in items} - {None}))
-    for i in items:
-        aid = i["author"].pop("id")
-        i["author"].update(records.get(aid, {"accepted": 0, "rejected": 0}))
-    if which in ("todo", "names"):
-        items.sort(key=lambda i: (i["confirmed"] == 0, i["oldest_day"], i["camera"]))
-    elif which == "conflicts":
-        items.sort(key=lambda i: (i["_conflict_day"], i["camera"]))
-    elif which == "osm":
-        items.sort(key=lambda i: i["camera"])
-        items.sort(key=lambda i: i["day"], reverse=True)
-    else:
-        items.sort(key=lambda i: i["camera"])
-        items.sort(key=lambda i: i["day"], reverse=True)
-    for i in items:
-        del i["_conflict_day"]
-    return {"summary": summary, "items": items}
-
-
-@app.get("/api/review/queue", dependencies=[Depends(staff)])
-def review_queue_route(
-    which: Annotated[Literal[QUEUE_FILTERS], Query(alias="filter")] = "todo",
-    q: Annotated[str | None, Query(max_length=64)] = None,
-):
-    with pool.connection() as conn:
-        return review_queue(conn, which, q)
-
-
-@app.get("/api/review/camera", dependencies=[Depends(staff)])
-def review_camera(camera: Annotated[str, Query(max_length=32)]):
-    """Everything /revue's window shows of one camera: its label (labels), the served
-    build's state (tags, version, what the map draws, where its position comes from, its
-    field), every contribution (withdrawn ones included, opinions as counts; an add with the
-    cameras within review_near_m) with where it goes (`destination`: stays here, or its
-    latest publication on OSM), its author's record and the other accounts confirming it on
-    site, and the cameras within review_near_m of it."""
-    within = participation.rules()["add"]["review_near_m"]
-    with pool.connection() as conn:
-        rows = [r for r in review_rows(conn, camera=camera, withdrawn=True)
-                if r["kind"] not in OPINIONS]  # fmt: skip
-        state = conn.execute(
-            "SELECT osm_type, osm_id, osm_version, tags, kind, kind_certainty, mount_group,"
-            " directions, direction_certainty, height_m, height_certainty, operator_class,"
-            " operator_norm, commune, geom_certainty, ST_X(ST_Transform(geom, 4326)),"
-            " ST_Y(ST_Transform(geom, 4326)), tilt_deg, position_source"
-            " FROM cameras WHERE camera_id = %s",
-            (camera,),
-        ).fetchone()
-        if state is None and not rows:
-            fail(404, "unknown_camera")
-        authors = dict(conn.execute(
-            "SELECT uuid::text, author_id::text FROM contributions WHERE camera_id = %s",
-            (camera,)).fetchall())  # fmt: skip
-        records = author_records(conn, sorted(set(authors.values()) - {None}))
-        confirmed = on_site_confirmed(conn, [camera])
-        bound = bound_for_osm(conn, camera, sorted(set(authors.values()) - {None}))
-        for r in rows:
-            if r["kind"] == "add":
-                r["near"] = cameras_near_add(conn, r["uuid"])
-            pub = r.pop("osm_publish")
-            r["destination"] = ({"where": "osm", **pub} if pub
-                                else bound.get(r["uuid"], {"where": "sw"}))  # fmt: skip
-            r["author_record"] = records.get(authors[r["uuid"]], {"accepted": 0, "rejected": 0})
-            r["confirmed"] = len(confirmed.get(r["uuid"], ()))
-        served = None
-        field: list[dict] = []
-        if state is not None:
-            keys = ("osm_type", "osm_id", "osm_version", "tags", "kind", "kind_certainty",
-                    "mount_group", "directions", "direction_certainty", "height_m",
-                    "height_certainty", "operator_class", "operator", "commune",
-                    "geom_certainty", "lon", "lat", "tilt", "position_source")  # fmt: skip
-            served = dict(zip(keys, state, strict=True))
-            # A class, never degrees (phase D3); it counts only with an estimated height.
-            served["tilt"] = participation.tilt_class(served["tilt"])
-            cam = live.camera(conn, camera)
-            polys = live.buildings_near(conn, cam.x, cam.y, live.fetch_radius(cam))
-            field = live.shown_bands(live.field(cam, cam.x, cam.y, polys))
-        add = next((r for r in rows if r["kind"] == "add"), None)
-        at = (served["lon"], served["lat"]) if served else (add["lon"], add["lat"])
-        x, y = live.to_metres(*at)
-        near = [
-            {"camera": c, "kind": k, "m": round(d, 1), "at": [round(lo, 7), round(la, 7)]}
-            for c, k, d, lo, la in conn.execute(
-                "SELECT camera_id, kind, ST_Distance(geom, p),"
-                " ST_X(ST_Transform(geom, 4326)), ST_Y(ST_Transform(geom, 4326))"
-                " FROM cameras, ST_SetSRID(ST_MakePoint(%s, %s), 2154) p"
-                " WHERE ST_DWithin(geom, p, %s) AND camera_id <> %s ORDER BY 3, 1",
-                (x, y, within, camera),
-            )
-        ]  # fmt: skip
-        # An add no build has applied: the field its open answers give (answered_add).
-        proposed = answered_add_bands(conn, camera) if add is not None else None
-        # A « Modifier » send: the field its pieces give together (batch_field).
-        batches = {b: batch_field(conn, b) for b in sorted({r["batch"] for r in rows} - {None})}
-        label = labels(conn, [camera])[camera]
-    return {"camera": camera, "label": label, "served": served, "field": field,
-            "contributions": rows, "near": near, "proposed": proposed,
-            "batches": batches}  # fmt: skip
-
-
-def bound_for_osm(conn, camera: str, author_ids: list[str]) -> dict[str, dict]:
-    """uuid -> where a contribution of the camera not gone to OSM is bound, when its author's
-    synchronisation is on (publish.history): waiting (it leaves once accepted and applied,
-    at the next pass: {where osm, server, state waiting}), or kept_edited (the review
-    changed it: {where sw, state kept_edited}). Observed before her choice: nothing said."""
-    server = publish_server()
-    if server is None or not author_ids:
-        return {}
-    out = {}
-    for author_id, consent in conn.execute(
-        "SELECT account_id::text, consent_day FROM osm_write WHERE account_id = ANY(%s::uuid[])"
-        " AND server = %s AND token IS NOT NULL AND coalesce(last_error, '') <> 'blocked'",
-        (author_ids, server.name),
-    ).fetchall():
-        for h in publish.history(conn, author_id, server.name, consent, camera):
-            if h["state"] == "waiting":
-                out[h["uuid"]] = {"where": "osm", "server": server.name, "state": "waiting",
-                                  "reason": None, "changeset": None, "month": None}  # fmt: skip
-            elif h["state"] == "kept_edited":
-                out[h["uuid"]] = {"where": "sw", "state": "kept_edited"}
-    return out
-
-
 def review_rate(who: Account) -> None:
-    """The reviewer's decisions (decide, decide-on-site, undo) share one bucket:
+    """The team's gestures share one bucket:
     rules/participation.yaml limits.review_per_minute; over it, 429 rate."""
     if not limits.allow(who.id, "review", participation.rules()["limits"]["review_per_minute"]):
         fail(429, "rate")
-
-
-class OnSiteIn(BaseModel):
-    camera: str = Field(max_length=32)
-
-
-@app.post("/api/review/decide-on-site")
-def decide_on_site(body: OnSiteIn, who: Annotated[Account, Depends(staff)]):
-    """ "Valider tout ce qui a été fait sur place": every pending contribution of the camera
-    made on site (on_site true), opinions and "Je ne sais pas" aside, validated as one
-    decision each (the database numbers them) — but an operator name proposed and not
-    chosen yet, and the rest of its « Modifier » send (`left`): the reviewer decides it."""
-    review_rate(who)
-    with pool.connection() as conn, conn.transaction():
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (body.camera,))
-        mine = "camera_id = %s AND status = 'pending' AND on_site IS TRUE"
-        waiting = (
-            f"EXISTS (SELECT FROM contributions p WHERE {PROPOSED_WAITING.format(c='p.')}"
-            " AND (p.uuid = contributions.uuid OR p.batch = contributions.batch))"
-        )
-        left = [r[0] for r in conn.execute(
-            f"SELECT uuid::text FROM contributions WHERE {mine} AND {DECIDABLE} AND {waiting}",
-            (body.camera,),
-        ).fetchall()]  # fmt: skip
-        done = [r[0] for r in conn.execute(
-            "UPDATE contributions SET status = 'validated', decided_by_id = %s,"
-            f" decided_on = %s WHERE {mine} AND {DECIDABLE} AND NOT {waiting}"
-            " RETURNING uuid::text",
-            (who.id, date.today(), body.camera),
-        ).fetchall()]  # fmt: skip
-        journal_decisions(conn, who, "on_site", dict.fromkeys(done, "pending"), "validated")
-        recompute(conn, body.camera)
-    return {"camera": body.camera, "validated": sorted(done), "left": sorted(left)}
 
 
 def cameras_near_add(conn, add_uuid: str) -> list[dict]:
@@ -3634,132 +3308,6 @@ def placement_of(payload: dict) -> str | None:
     return "facade" if payload["snap"] and not payload.get("under_arcade") else "free"
 
 
-class OperatorChoice(BaseModel):
-    """What a reviewer accepts of an operator name proposed (migration 017): the name as
-    typed, a name of the list (`name`), or no name — the class answer stands."""
-
-    choice: Literal["proposed", "listed", "none"]
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-
-    @model_validator(mode="after")
-    def _name(self):
-        if (self.choice == "listed") != (self.name is not None):
-            raise ValueError("name")
-        return self
-
-
-class DecideIn(BaseModel):
-    uuid: str = Field(max_length=36)
-    decision: Literal["validated", "rejected"]
-    # Validating a contribution (or a send) whose operator name was proposed and not chosen
-    # yet needs it; given again, it replaces the choice. Never with a rejection.
-    operator: OperatorChoice | None = None
-
-
-# What a decision may change (corrections after the D3 iPhone tests, "Changer la
-# décision"): a waiting or conflicting contribution either way, a validated one to
-# rejected and back, an applied one to rejected (the next build puts the camera back);
-# nothing for a superseded or withdrawn one.
-CHANGES = {
-    "pending": {"validated", "rejected"},
-    "conflict": {"validated", "rejected"},
-    "validated": {"rejected"},
-    "rejected": {"validated"},
-    "applied": {"rejected"},
-}
-
-
-@app.post("/api/review/decide")
-def decide(body: DecideIn, who: Annotated[Account, Depends(staff)]):
-    """The review account validates or rejects a contribution, or changes its decision
-    (CHANGES); the decision keeps who and which day (the database numbers each one,
-    migrations 005 and 011). A validated contribution is applied by the next build
-    deployed; rejecting an applied one puts the camera back in the next build; validating
-    a conflict accepts the OSM version the deploy found (apply_detail) — not when the
-    element is gone. A piece of a « Modifier » send, or the send's own id: one decision for
-    the whole send (decide_batch). An operator name proposed (migration 017) is accepted
-    only by a validation that says how (`operator`, operator_decision); a rejection
-    refuses it."""
-    uid = v4(body.uuid)
-    if body.operator is not None and body.decision != "validated":
-        fail(422, "operator_choice")
-    review_rate(who)
-    with pool.connection() as conn, conn.transaction():
-        batch = batch_of(conn, uid)
-        if batch is not None:
-            return decide_batch(conn, uid, batch, body.decision, who, body.operator)
-        row = conn.execute(
-            "SELECT camera_id, kind, status, apply_detail->>'reason' FROM contributions"
-            " WHERE uuid = %s",
-            (uid,),
-        ).fetchone()
-        if row is None:
-            fail(404, "unknown_contribution")
-        if row[1] in OPINIONS:
-            fail(422, "not_decidable")
-        if row[2] == "withdrawn":
-            fail(409, "withdrawn")  # its author took it back: nothing to decide
-        if body.decision not in CHANGES.get(row[2], set()):
-            fail(409, "not_a_change")
-        if body.decision == "validated" and row[2:] == ("conflict", "osm_deleted"):
-            fail(422, "element_gone")
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (row[0],))
-        before = {uid: row[2]}
-        if row[1] == "add" and body.decision == "validated" and row[2] == "pending":
-            # The add and what its author answered with it are one gesture in /revue: its
-            # author's waiting answers are validated with it, in this transaction.
-            before |= add_author_answers(conn, uid)
-        moving = sorted(before)
-        name = operator_decision(conn, moving, body.decision, body.operator)
-        if body.operator is not None and not name:
-            fail(422, "operator_choice")  # nothing proposed to choose for
-        conn.execute(
-            "UPDATE contributions SET status = %s, decided_by_id = %s, decided_on = %s"
-            " WHERE uuid = ANY(%s::uuid[])",
-            (body.decision, who.id, date.today(), moving),
-        )
-        settle_name(conn, name)
-        journal_decisions(conn, who, "decide", before, body.decision)
-        if row[1] == "add" and body.decision == "rejected":
-            moving += reject_add_answers(conn, who, uid)
-        recompute(conn, row[0])
-    return {"uuid": uid, "status": body.decision, "decided": sorted(set(moving))}
-
-
-def add_author_answers(conn, add_uuid: str) -> dict[str, str]:
-    """uuid -> status of the waiting answers the add's own author gave with it (other
-    accounts' answers wait for their own decision; « Je ne sais pas » decides nothing)."""
-    return dict(conn.execute(
-        "SELECT c.uuid::text, c.status FROM contributions c"
-        " JOIN contributions a ON a.uuid = c.target"
-        " WHERE c.target = %s AND c.status = 'pending' AND c.author_id = a.author_id"
-        f" AND NOT {BLANK_SQL.replace('kind', 'c.kind').replace('answer', 'c.answer')}",
-        (add_uuid,)).fetchall())  # fmt: skip
-
-
-def reject_add_answers(conn, who: Account, add_uuids: list[str] | str,
-                       action: str = "decide") -> list[str]:  # fmt: skip
-    """An add rejected: the camera leaves the next build with everything said of it (still
-    open); a name proposed in its answers is refused with them, as a rejection does. Each
-    rejected answer enters the journal (`action`); returns their uuids."""
-    adds = [add_uuids] if isinstance(add_uuids, str) else add_uuids
-    before = dict(conn.execute(
-        "SELECT uuid::text, status FROM contributions WHERE target = ANY(%s::uuid[])"
-        " AND status IN ('pending', 'validated')", (adds,)).fetchall())  # fmt: skip
-    conn.execute(
-        "UPDATE contributions SET status = 'rejected', decided_by_id = %s,"
-        " decided_on = %s,"
-        " operator_choice = CASE WHEN operator_proposed IS NULL"
-        "   THEN operator_choice END,"
-        " operator_name = CASE WHEN operator_proposed IS NULL THEN operator_name END"
-        " WHERE uuid = ANY(%s::uuid[])",
-        (who.id, date.today(), sorted(before)),
-    )
-    if action == "decide":
-        journal_decisions(conn, who, action, before, "rejected")
-    return sorted(before)
-
-
 def journal_decisions(conn, who: Account, action: str, before: dict[str, str], to: str) -> None:
     """One journal line per contribution a reviewer's gesture changed (decide, undo,
     on_site): its uuid, its author (account and pseudonym), {from, to, camera}, and when it
@@ -3773,143 +3321,6 @@ def journal_decisions(conn, who: Account, action: str, before: dict[str, str], t
         " ORDER BY c.uuid", (sorted(before),)).fetchall():  # fmt: skip
         journal(conn, who, action, account=author_id, name=name, target=uid,
                 detail={"from": before[uid], "to": to, "camera": cam, **gesture})  # fmt: skip
-
-
-class UndoIn(BaseModel):
-    uuids: list[str] = Field(min_length=1, max_length=100)
-
-
-# What the caller may undo: their own decision of today, still standing (neither applied
-# by a build since nor superseded: those statuses are no longer validated or rejected).
-UNDOABLE = "status IN ('validated', 'rejected') AND decided_by_id = %s AND decided_on = %s"
-
-
-@app.post("/api/review/undo")
-def undo(body: UndoIn, who: Annotated[Account, Depends(staff)]):
-    """« Annuler » for a few seconds after a decision (lot 1): each contribution the caller
-    validated or rejected today goes back to pending, its decider and day cleared, and an
-    operator name proposed waits for its choice again (the choice and the name a
-    validation set are cleared: a proposed name always arrived without them). A send's id
-    or one of its pieces undoes the send's pieces so decided; an add's rejection undone
-    brings back its answers the caller rejected today with it (decide's cascade). The
-    decision's number (decision_seq) stays: a later decision takes a new one. 409
-    not_undoable when nothing is."""
-    ids = sorted({v4(u) for u in body.uuids})
-    review_rate(who)
-    today = date.today()
-    with pool.connection() as conn, conn.transaction():
-        batches = sorted({b for u in ids if (b := batch_of(conn, u)) is not None})
-        rows = conn.execute(
-            "SELECT uuid::text, camera_id, kind, status FROM contributions"
-            f" WHERE (uuid = ANY(%s::uuid[]) OR batch = ANY(%s::uuid[])) AND {UNDOABLE}",
-            (ids, batches, who.id, today),
-        ).fetchall()
-        adds = [u for u, _, kind, status in rows if kind == "add" and status == "rejected"]
-        if adds:
-            rows += conn.execute(
-                "SELECT uuid::text, camera_id, kind, status FROM contributions"
-                f" WHERE target = ANY(%s::uuid[]) AND status = 'rejected' AND {UNDOABLE}",
-                (adds, who.id, today),
-            ).fetchall()
-        if not rows:
-            fail(409, "not_undoable")
-        cameras = sorted({r[1] for r in rows})
-        for cam in cameras:
-            conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (cam,))
-        done = [r[0] for r in conn.execute(
-            "UPDATE contributions SET status = 'pending', decided_by_id = NULL,"
-            " decided_on = NULL,"
-            " operator_choice = CASE WHEN operator_proposed IS NULL THEN operator_choice END,"
-            " operator_name = CASE WHEN operator_proposed IS NULL THEN operator_name END"
-            f" WHERE uuid = ANY(%s::uuid[]) AND {UNDOABLE} RETURNING uuid::text",
-            (sorted({r[0] for r in rows}), who.id, today),
-        ).fetchall()]  # fmt: skip
-        if not done:
-            fail(409, "not_undoable")  # decided again meanwhile
-        statuses = {r[0]: r[3] for r in rows}
-        journal_decisions(conn, who, "undo", {u: statuses[u] for u in done}, "pending")
-        for cam in cameras:
-            recompute(conn, cam)
-    return {"undone": sorted(done)}
-
-
-def operator_decision(
-    conn, uuids: list[str], decision: str, given: OperatorChoice | None
-) -> dict[str, tuple[str | None, str | None]]:
-    """For the contributions among `uuids` with an operator name proposed: uuid ->
-    (operator_choice, operator_name) the decision leaves them with. A rejection clears both
-    (the name is refused with the contribution); a validation takes `given`, else keeps the
-    choice made before — none made before and none given is a 422 operator_choice. A listed
-    name must be one the answer's class allows (operator_allowed), else 422 operator_name."""
-    out = {}
-    for u, cam_id, answer, proposed, choice, name in conn.execute(
-        "SELECT uuid::text, camera_id, answer, operator_proposed, operator_choice, operator_name"
-        " FROM contributions WHERE uuid = ANY(%s::uuid[]) AND operator_proposed IS NOT NULL",
-        (uuids,),
-    ).fetchall():
-        if decision == "rejected":
-            out[u] = (None, None)
-        elif given is None:
-            if choice is None:
-                fail(422, "operator_choice")
-            out[u] = (choice, name)
-        elif given.choice == "listed":
-            cam = live.camera(conn, cam_id) or pending_add(conn, cam_id)
-            ok = {"name": given.name, "class": answer} in participation.all_operators() or (
-                cam is not None and operator_allowed(conn, cam, answer, given.name)
-            )
-            if not ok:
-                fail(422, "operator_name")
-            out[u] = ("listed", given.name)
-        else:
-            out[u] = (given.choice, proposed if given.choice == "proposed" else None)
-    return out
-
-
-def settle_name(conn, names: dict[str, tuple[str | None, str | None]]) -> None:
-    for u, (choice, name) in names.items():
-        conn.execute(
-            "UPDATE contributions SET operator_choice = %s, operator_name = %s WHERE uuid = %s",
-            (choice, name, u),
-        )
-
-
-def decide_batch(
-    conn, uid: str, batch: str, decision: str, who: Account, given: OperatorChoice | None = None
-) -> dict:
-    """decide() for a « Modifier » send (DECISIONS 2026-10-08: one decision per send): every
-    piece the decision may change (CHANGES) takes it, in one transaction — a piece the build
-    applied stays applied when the send is validated again, a conflict whose element is gone
-    stays a conflict. Refused when it changes none (not_a_change) or the send was withdrawn.
-    `decided` lists the pieces it changed."""
-    rows = conn.execute(
-        "SELECT uuid::text, camera_id, status, apply_detail->>'reason' FROM contributions"
-        " WHERE batch = %s",
-        (batch,),
-    ).fetchall()
-    if all(r[2] == "withdrawn" for r in rows):
-        fail(409, "withdrawn")
-    moving = [
-        u for u, _, status, reason in rows
-        if decision in CHANGES.get(status, set())
-        and not (decision == "validated" and (status, reason) == ("conflict", "osm_deleted"))
-    ]  # fmt: skip
-    if not moving:
-        fail(409, "not_a_change")
-    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (rows[0][1],))
-    names = operator_decision(conn, moving, decision, given)
-    if given is not None and not names:
-        fail(422, "operator_choice")  # no piece proposed a name
-    conn.execute(
-        "UPDATE contributions SET status = %s, decided_by_id = %s, decided_on = %s"
-        " WHERE uuid = ANY(%s::uuid[])",
-        (decision, who.id, date.today(), moving),
-    )
-    settle_name(conn, names)
-    statuses = {u: status for u, _, status, _ in rows}
-    journal_decisions(conn, who, "decide", {u: statuses[u] for u in moving}, decision)
-    recompute(conn, rows[0][1])
-    return {"uuid": uid, "status": decision, "batch": batch, "decided": sorted(moving)}
 
 
 # Columns the CSV leaves out or moves (test stays the last one, as before accounts).
@@ -4462,42 +3873,6 @@ def review_account_export(id: Annotated[str, Query(max_length=36)],  # noqa: A00
     return export_response(data, f"surveillance-world-donnees-{whose.pseudonym}.json")
 
 
-@app.post("/api/review/account/suspend")
-def review_account_suspend(body: AccountIn, who: Annotated[Account, Depends(reauthed)]):
-    """« Suspendre et rejeter ses envois en attente » (stopping a vandal in one gesture):
-    the account disabled, its sessions cut, and every pending contribution of its that
-    waits for a decision rejected by the caller today — an add's answers by others going
-    with it, as decide does; each undoable by /api/review/undo, decision by decision.
-    Not one's own, never the last administrator. One `suspend` line, {"rejected":
-    [uuids]}. {"rejected": n}."""
-    today = date.today()
-    with pool.connection() as conn, conn.transaction():
-        t = target(conn, body, who)
-        keep_an_admin(conn, t)
-        conn.execute("UPDATE accounts SET disabled = true WHERE id = %s", (t["id"],))
-        n = cut_sessions(conn, t["id"])
-        waiting = conn.execute(
-            f"SELECT uuid::text, camera_id, kind FROM contributions WHERE author_id = %s"
-            f" AND status = 'pending' AND {DECIDABLE}", (t["id"],)).fetchall()  # fmt: skip
-        for cam in sorted({c for _, c, _ in waiting}):
-            conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (cam,))
-        mine = sorted(u for u, _, _ in waiting)
-        conn.execute(
-            "UPDATE contributions SET status = 'rejected', decided_by_id = %s, decided_on = %s,"
-            " operator_choice = CASE WHEN operator_proposed IS NULL THEN operator_choice END,"
-            " operator_name = CASE WHEN operator_proposed IS NULL THEN operator_name END"
-            " WHERE uuid = ANY(%s::uuid[]) AND status = 'pending'",
-            (who.id, today, mine),
-        )
-        adds = sorted(u for u, _, kind in waiting if kind == "add")
-        rejected = sorted({*mine, *reject_add_answers(conn, who, adds, action="suspend")})
-        for cam in sorted({c for _, c, _ in waiting}):
-            recompute(conn, cam)
-        journal(conn, who, "suspend", account=t["id"], name=t["pseudonym"],
-                detail={"rejected": rejected, "sessions": n})  # fmt: skip
-    return {"rejected": len(rejected)}
-
-
 # --- hidden cameras, for administrators (lot 2 « Retraits ») -------------------------------
 
 
@@ -4630,4 +4005,6 @@ state.install(sys.modules[__name__])
 game.install(sys.modules[__name__])
 # The suivi, Surveillance Go's team page (migration 030).
 suivi.install(sys.modules[__name__])
+changes.install(sys.modules[__name__])
+tranche.install(sys.modules[__name__])
 areas.install(sys.modules[__name__])

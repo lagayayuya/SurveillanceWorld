@@ -279,6 +279,8 @@ export class Person {
         // Cut by an edge; wholly outside is put away (a drawer, a mark kept off screen). The
         // drawing of the account's little map is larger than its frame, which crops it.
         if (/^compte\.plan-(around|plane|outline|ground)$/.test(e.dataset.go)) continue;
+        // The suivi's tabs slide under a finger, the next one half seen (its phone boards).
+        if (/^suivi\.tab\./.test(e.dataset.go)) continue;
         if (b.width && ((b.right > vw + 1 && b.left < vw) || (b.left < -1 && b.right > 0)))
           out.push(`${e.dataset.go} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }

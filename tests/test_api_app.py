@@ -35,7 +35,7 @@ def client(pg_loaded, pg_dsn):
 
 
 @pytest.fixture(autouse=True)
-def fresh(pg_dsn, client):
+def fresh(pg_dsn, client, every_right):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions CASCADE")
     api.limits.hits.clear()
@@ -128,8 +128,10 @@ def move(client, cam, build_id, to, who="ana", placement="facade", uid=None, leg
 # --- guards ------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("path", "error"), [("/api/me/contributions", "session"),
-                                             ("/api/review/queue", "privileged")])  # fmt: skip
+@pytest.mark.parametrize(
+    ("path", "error"),
+    [("/api/me/contributions", "session"), ("/api/review/suivi/watch", "privileged")],
+)
 def test_nothing_answers_without_a_session_and_x_author_is_no_one(client, path, error):
     """Who writes is the session's account: an X-Author header (Caddy strips it anyway)
     names no one (tests/test_accounts_api.py: every route's requirement)."""
@@ -158,8 +160,8 @@ def test_writes_need_our_origin_and_json(client, near_wall, build_id):
 
 
 def test_review_is_for_the_review_account_only(client):
-    assert client.get("/api/review/queue", headers=headers("ana")).status_code == 401
-    assert client.get("/api/review/queue", headers=headers("rev")).status_code == 200
+    assert client.get("/api/review/suivi/watch", headers=headers("ana")).status_code == 401
+    assert client.get("/api/review/suivi/watch", headers=headers("rev")).status_code == 200
 
 
 # --- preview -----------------------------------------------------------------------------
@@ -252,13 +254,10 @@ def test_the_regions_box_is_the_builds_in_metres():
 def test_a_contribution_is_idempotent(client, near_wall, build_id):
     cam, _ = near_wall
     uid, first = verify(client, cam, build_id)
-    assert first.status_code == 200 and first.json() == {
-        "uuid": uid,
-        "status": "pending",
-        "new": True,
-    }
+    said = {k: first.json()[k] for k in ("uuid", "status", "new")}
+    assert first.status_code == 200 and said == {"uuid": uid, "status": "published", "new": True}
     _, again = verify(client, cam, build_id, uid=uid)
-    assert again.json() == {"uuid": uid, "status": "pending", "new": False}
+    assert {k: again.json()[k] for k in said} == {**said, "new": False}
     _, changed = verify(client, cam, build_id, uid=uid, answer="unsure")
     assert changed.status_code == 409
     _, other = verify(client, cam, build_id, who="bob", uid=uid)
@@ -284,49 +283,19 @@ def review_row(client, uid):
     return next(r for r in rows["contributions"] if r["uuid"] == uid)
 
 
-def test_review_mode_counts_agreement_and_only_the_review_account_decides(
-    client, near_wall, build_id
-):
+def test_agreement_is_counted_for_the_team_and_for_the_author(client, near_wall, build_id):
     cam, _ = near_wall
     a, r1 = verify(client, cam, build_id, who="ana", answer="not_found")
     _, r2 = verify(client, cam, build_id, who="bob", answer="not_found")
     _, r3 = verify(client, cam, build_id, who="cy", answer="present")
-    assert [r.json()["status"] for r in (r1, r2, r3)] == ["pending"] * 3
+    assert [r.json()["status"] for r in (r1, r2, r3)] == ["pending", "pending", "published"]
     row = review_row(client, a)
     assert (row["agree"], row["disagree"], row["decided_by"]) == (1, 1, None)
-    decide = {"uuid": a, "decision": "validated"}
-    assert client.post("/api/review/decide", json=decide, headers=headers("ana")).status_code == 401
-    r = client.post("/api/review/decide", json=decide, headers=headers("rev"))
-    # The answer lists every contribution the decision took (its own here).
-    assert r.status_code == 200 and r.json() == {"uuid": a, "status": "validated", "decided": [a]}
-    row = review_row(client, a)
-    assert (row["status"], row["decided_by"], row["decided_on"]) == ("validated", "rev", TODAY)
     mine = client.get("/api/me/contributions", headers=headers("ana")).json()["contributions"]
-    assert [c["status"] for c in mine] == ["validated"]
+    assert [c["status"] for c in mine] == ["pending"]
     # The profile (25b) reads where it stands and what the others said, as /revue counts it.
     assert (mine[0]["agree"], mine[0]["disagree"]) == (1, 1)
     assert mine[0]["lng"] is not None and mine[0]["lat"] is not None and "commune" in mine[0]
-    rejected = {"uuid": a, "decision": "rejected"}
-    assert (
-        client.post("/api/review/decide", json=rejected, headers=headers("rev")).status_code == 200
-    )
-    assert review_row(client, a)["status"] == "rejected"
-
-
-def test_peer_mode_validates_on_another_author_s_agreement(
-    client, near_wall, build_id, monkeypatch
-):
-    rules = {**participation.rules(), "validation": "peer"}
-    monkeypatch.setattr(participation, "rules", lambda: rules)
-    cam, to = near_wall
-    verify(client, cam, build_id, who="ana")
-    _, r = verify(client, cam, build_id, who="bob")
-    assert r.json()["status"] == "validated"
-    m1, r1 = move(client, cam, build_id, to, who="ana")
-    assert r1.json()["status"] == "pending"
-    _, r2 = opinion(client, cam, build_id, m1, who="cy")
-    assert r2.status_code == 200
-    assert review_row(client, m1)["status"] == "validated"
 
 
 def test_opinions_are_about_another_author_s_proposal(client, near_wall, build_id):
@@ -343,18 +312,15 @@ def test_opinions_are_about_another_author_s_proposal(client, near_wall, build_i
     assert opinion(client, cam, build_id, str(uuid.uuid4()))[1].status_code == 404
     rows = client.get("/api/review/contributions", headers=headers("rev")).json()
     assert {c["kind"] for c in rows["contributions"]} == {"move", "verify"}  # counts, not rows
-    op_uuid = opinion(client, cam, build_id, m1, who="dee")[0]
-    decide = {"uuid": op_uuid, "decision": "validated"}
-    r = client.post("/api/review/decide", json=decide, headers=headers("rev"))
-    assert r.json()["error"] == "not_decidable"
 
 
 def test_me_says_the_role_and_the_validation_mode(client):
     assert client.get("/api/me", headers=headers("rev")).json() == {
         "author": "rev", "pseudonym": "rev", "reviewer": True, "role": "admin",
         "since": date.today().strftime("%Y-%m"), "leaderboard": False,
-        "history_pseudonym": False, "validation": "review", "osm": False, "password": True,
-        "sync": False, "publish": False}  # fmt: skip
+        "history_pseudonym": False, "validation": "live", "osm": False, "password": True,
+        "sync": False, "osm_sending": False,
+        "publish": False}  # fmt: skip
     me = client.get("/api/me", headers=headers("ana")).json()
     assert (me["reviewer"], me["role"]) == (False, "contributor")
 
@@ -362,7 +328,7 @@ def test_me_says_the_role_and_the_validation_mode(client):
 def test_a_move_stores_the_computed_field(client, near_wall, build_id, pg_dsn):
     cam, to = near_wall
     uid, r = move(client, cam, build_id, to, who="ana")
-    assert r.status_code == 200 and r.json()["status"] == "pending"
+    assert r.status_code == 200 and r.json()["status"] == "published"
     with psycopg.connect(pg_dsn) as conn:
         p, day = conn.execute(
             "SELECT payload, day FROM contributions WHERE uuid = %s", (uid,)
@@ -501,17 +467,18 @@ def test_proposals_are_shown_to_every_account_without_author(client, near_wall, 
     bbox = f"{lon - 0.002},{lat - 0.002},{lon + 0.002},{lat + 0.002}"
     seen_by_bob = client.get(f"/api/proposals?bbox={bbox}", headers=headers("bob")).json()
     props = {f["properties"]["u"]: f["properties"] for f in seen_by_bob["features"]}
-    assert set(props) == {gone, moved}
+    assert set(props) == {moved}  # a deletion asked for: its author's and the team's alone
     assert props[moved]["k"] == "move" and props[moved]["n"] == 1 and props[moved]["o"] == "agree"
     assert props[moved]["m"] is False and len(props[moved]["to"]) == 2 and props[moved]["mv"] > 0
-    assert props[gone]["k"] == "not_found" and props[gone]["o"] is None
     for f in seen_by_bob["features"]:  # on the camera, where the map draws it
         assert f["geometry"]["coordinates"] == pytest.approx([lon, lat], abs=1e-6)
         assert "bands" not in f["properties"]
     body = json.dumps(seen_by_bob)
     assert "ana" not in body and "bob" not in body  # no author on the map
     seen_by_ana = client.get(f"/api/proposals?bbox={bbox}", headers=headers("ana")).json()
-    assert all(f["properties"]["m"] for f in seen_by_ana["features"])
+    props = {f["properties"]["u"]: f["properties"] for f in seen_by_ana["features"]}
+    assert set(props) == {gone, moved} and all(p["m"] for p in props.values())
+    assert props[gone]["k"] == "not_found" and props[gone]["o"] is None
     one = client.get(f"/api/proposals?camera={cam.camera_id}", headers=headers("bob")).json()
     by_uuid = {f["properties"]["u"]: f["properties"] for f in one["features"]}
     fields = [by_uuid[moved].get("bands")]
@@ -536,31 +503,35 @@ def test_proposals_give_the_public_a_month_and_reviewers_the_day(client, near_wa
     assert {c["uuid"]: c["day"] for c in mine}[moved] == TODAY
 
 
-def test_a_rejected_proposal_leaves_the_map(client, near_wall, build_id):
+def test_a_deletion_the_team_did_not_keep_leaves_its_author_s_map(client, near_wall, build_id):
     cam, _ = near_wall
     gone, _ = verify(client, cam, build_id, who="ana", answer="not_found")
-    client.post("/api/review/decide", json={"uuid": gone, "decision": "rejected"},
-                headers=headers("rev"))  # fmt: skip
-    one = client.get(f"/api/proposals?camera={cam.camera_id}", headers=headers("bob")).json()
-    assert one["features"] == []
+
+    def shown(who):
+        one = client.get(f"/api/proposals?camera={cam.camera_id}", headers=headers(who)).json()
+        return [f["properties"]["u"] for f in one["features"]]
+
+    assert (shown("ana"), shown("bob")) == ([gone], [])
+    r = client.post("/api/review/suivi/removal", headers=headers("rev"),
+                    json={"camera": cam.camera_id, "decision": "keep"})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert (shown("ana"), shown("bob")) == ([], [])
 
 
 def test_what_a_build_applied_leaves_the_map_and_shows_its_state(
     client, near_wall, build_id, pg_dsn
 ):
     """Migration 005: applied, superseded and conflict (written by the deploy, here as the
-    owner) are no longer proposals; the review may reject an applied contribution and may
-    revalidate a conflict, unless the element is gone."""
+    owner, on rows accepted by the review of before 2026-12-17) are no longer proposals;
+    they stay readable."""
     cam, to = near_wall
     applied, _ = move(client, cam, build_id, to, who="ana")
     superseded, _ = move(client, cam, build_id, to, who="ana")
     conflict, _ = verify(client, cam, build_id, who="ana", answer="not_found")
     gone, _ = verify(client, cam, build_id, who="bob", answer="not_found")
     still, _ = move(client, cam, build_id, to, who="bob")
-    for uid in (applied, superseded, conflict, gone, still):
-        client.post("/api/review/decide", json={"uuid": uid, "decision": "validated"},
-                    headers=headers("rev"))  # fmt: skip
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET status = 'validated'")
         for uid, status, detail in (
             (applied, "applied", {"osm_version": 1, "result": "applied"}),
             (superseded, "superseded", {"osm_version": 1, "result": "superseded"}),
@@ -589,15 +560,6 @@ def test_what_a_build_applied_leaves_the_map_and_shows_its_state(
     whole = client.get("/api/review/contributions?status=conflict", headers=headers("rvw"))
     assert (whole.status_code, whole.json()) == (403, {"error": "admin"})
 
-    def decide(uid, decision):
-        return client.post("/api/review/decide", json={"uuid": uid, "decision": decision},
-                           headers=headers("rev"))  # fmt: skip
-
-    assert decide(applied, "rejected").json()["status"] == "rejected"  # the camera goes back
-    assert decide(gone, "validated").json() == {"error": "element_gone"}
-    assert decide(gone, "rejected").status_code == 200
-    assert decide(conflict, "validated").status_code == 200  # accepts OSM version 2
-
 
 def test_review_lists_counts_and_exports(client, near_wall, build_id):
     cam, to = near_wall
@@ -608,8 +570,6 @@ def test_review_lists_counts_and_exports(client, near_wall, build_id):
         "ana",
         "bob",
     ]
-    queue = client.get("/api/review/queue", headers=headers("rev")).json()
-    assert queue["summary"]["pending"] == 2
     csv = client.get("/api/review/export.csv", headers=headers("rev"))
     lines = csv.text.strip().splitlines()
     assert lines[0].startswith("uuid,kind,camera") and len(lines) == 3

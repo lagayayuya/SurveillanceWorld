@@ -86,7 +86,7 @@ def write_tables(d, conn):
 
 
 @pytest.fixture(scope="module")
-def client(live_mode, pg_loaded, pg_dsn, tmp_path_factory):
+def client(pg_loaded, pg_dsn, tmp_path_factory):
     sessions.configure(pg_dsn)
     d = tmp_path_factory.mktemp("jeu") / "jeu"
     before = list(gametables.DIRS)

@@ -208,6 +208,27 @@ def seed(dsn: str) -> dict:
                                          "camera": one})))  # fmt: skip
         conn.execute("INSERT INTO suivi_dismissals (alert, subject, day) VALUES"
                      " ('burst', 'ana', current_date)")  # fmt: skip
+        # Migration 031: a line a merge took to another camera, its source undone; a deletion
+        # decided in one line of the journal; where a member of the team has got to.
+        carried, copied = u(), u()
+        conn.execute(CAMERA_ROW, {**base, "uuid": carried, "kind": "tilt", "cam": two,
+                                  "status": "published", "answer": "slight"})  # fmt: skip
+        conn.execute("UPDATE contributions SET status = 'undone', undone_on = current_date,"
+                     " undone_by_id = %s, undone_why = 'merge' WHERE uuid = %s",
+                     (rev, carried))  # fmt: skip
+        conn.execute("INSERT INTO contribution_events (uuid, action, by_team, why)"
+                     " VALUES (%s, 'undo', true, 'merge')", (carried,))  # fmt: skip
+        conn.execute(CAMERA_ROW, {**base, "uuid": copied, "kind": "tilt", "cam": three,
+                                  "status": "published", "answer": "slight"})  # fmt: skip
+        conn.execute("UPDATE contributions SET merged_from = %s WHERE uuid = %s",
+                     (carried, copied))  # fmt: skip
+        conn.execute("INSERT INTO admin_log (actor_id, actor, action, detail) VALUES"
+                     " (%s, 'rev', 'removal', %s)",
+                     (rev, Jsonb({"camera": one, "decision": "keep", "lines": []})))  # fmt: skip
+        conn.execute("INSERT INTO suivi_marks (account_id, published, gesture) VALUES"
+                     " (%s, 3, 2)", (rev,))  # fmt: skip
+        conn.execute("INSERT INTO suivi_looked (account_id, line, published) VALUES"
+                     " (%s, 'n42:2026-12-17', 4)", (rev,))  # fmt: skip
         # The game (migration 029): points and payload.game on the new rows (the old ones
         # keep NULL), a held name waiting, one refused, the « noms » switch.
         conn.execute("UPDATE contributions SET points = 20, payload = payload || %s"

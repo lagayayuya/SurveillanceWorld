@@ -22,9 +22,10 @@ GET /api/live — for everyone, signed in or not; never a hidden camera (018), n
 author's name unless she chose to sign (024), never a uuid nor a time of day.
 """
 
+import hashlib
 import math
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import astuple, replace
 from functools import lru_cache
 from types import ModuleType
 from typing import Annotated
@@ -112,6 +113,19 @@ def offered(ln: dict) -> dict:
     return {**ln, "status": OFFERED, "under": ln["status"]}
 
 
+def asked(kind: str, name: str) -> bool:
+    """Whether a camera of this kind is asked this line; one it is never asked is offered,
+    counted (rules/game.yaml `offered`: the PTZ's height too, as
+    lacarte_jeu.points.line_states has it). A shape not known yet offers no direction nor
+    tilt: they wait for it (`undecided_kinds`)."""
+    if name == "height":
+        return kind not in participation.questions()["height"]["modify_excludes"]
+    if name in ("direction", "tilt"):
+        kinds = direction.kinds() if name == "direction" else participation.tilt_kinds()
+        return kind in rules.game()["offered"]["undecided_kinds"] or kind in kinds
+    return True
+
+
 def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added: bool,
          osm_month: str | None = None) -> dict:  # fmt: skip
     """The effective state: `lines` (the base) with `changes` applied in publication order —
@@ -157,17 +171,9 @@ def fold(camera_id: str, lines: dict, changes: list[tuple], *, osm: bool, added:
         name_kind = (first_shape or base_kind) if added or base_kind == "unknown" else base_kind
         name["value"] = default_name(camera_id, name_kind, draw)
     final = lines["shape"]["value"]
-    # A line the kind is never asked: offered, counted (rules/game.yaml `offered`: the PTZ's
-    # height too, as lacarte_jeu.points.line_states has it). A shape not known yet offers
-    # nothing: its lines wait for it (`undecided_kinds`). `under`: what the line is without it,
-    # and is again with a shape that asks it.
-    decided = final not in rules.game()["offered"]["undecided_kinds"]
-    if final in q["height"]["modify_excludes"]:
-        lines["height"] = offered(lines["height"])
-    if decided and final not in direction.kinds():
-        lines["direction"] = offered(lines["direction"])
-    if decided and final not in participation.tilt_kinds():
-        lines["tilt"] = offered(lines["tilt"])
+    # `under`: what a line the kind is never asked is without it, and is again with a shape
+    # that asks it.
+    lines = {k: ln if asked(final, k) else offered(ln) for k, ln in lines.items()}
     changed = [k for k in GEOMETRY_LINES if lines[k]["by"] is not None]
     return {
         "camera": camera_id,
@@ -271,18 +277,23 @@ def effective_many(conn, camera_ids: list[str]) -> dict[str, dict]:
         return {}
     hidden = {r[0] for r in conn.execute(
         "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (ids,))}  # fmt: skip
-    bases = {r[0]: r for r in conn.execute(BASE_SQL, (ids,))}
     changes: dict[str, list[tuple]] = defaultdict(list)
     for cam, *r in conn.execute(CHANGES_SQL, (ids,)):
         changes[cam].append(tuple(r))
+    return made_of(conn, {c: changes.get(c, []) for c in ids if c not in hidden})
+
+
+def made_of(conn, changes: dict[str, list[tuple]]) -> dict[str, dict]:
+    """camera id -> its state with these changes (CHANGES_SQL's columns, in the order they
+    apply), a name the team refused left out; none for a camera neither in the build nor
+    added by one of them."""
+    ids = sorted(changes)
+    bases = {r[0]: r for r in conn.execute(BASE_SQL, (ids,))}
     texts = written.of_many(conn, [c for c, rs in changes.items() if any(map(name_in, rs))])
-    changes = {c: unrefused(rs, texts[c]) if c in texts else rs for c, rs in changes.items()}
     template = None
     out = {}
     for cam in ids:
-        if cam in hidden:
-            continue
-        rows = changes.get(cam, [])
+        rows = unrefused(changes[cam], texts[cam]) if cam in texts else changes[cam]
         if cam in bases:
             row = bases[cam]
             out[cam] = fold(cam, build_lines(row), rows, osm=row[1] is not None,
@@ -307,25 +318,31 @@ def effective(conn, camera_id: str) -> dict | None:
 def effective_camera(conn, st: dict) -> live.Camera | None:
     """The live.Camera the effective state draws: the build's (or the add's default camera)
     moved and answered."""
-    cam = live.camera(conn, st["camera"])
-    lines = st["lines"]
-    if cam is None:
+    return effective_cameras(conn, [st]).get(st["camera"])
+
+
+def effective_cameras(conn, states: list[dict]) -> dict[str, live.Camera]:
+    """camera id -> effective_camera of each of these states, read together."""
+    built = live.cameras(conn, [st["camera"] for st in states])
+    template = None
+    if any(st["camera"] not in built for st in states):
         template = live.add_template(conn)
-        if template is None:
-            return None
+    out = {}
+    for st in states:
+        cam, lines = built.get(st["camera"]), st["lines"]
         x, y = lines["position"]["value"]
-        cam = live.added(template, st["camera"], x, y)
-
-    def given(k):
-        return lines[k]["value"] if lines[k]["by"] is not None else None
-
-    bearing = given("direction")
-    new = answered_camera(cam, given("shape"), bearing[0] if bearing else None,
-                          given("height"), given("tilt"))  # fmt: skip
-    if st["moved"]:
-        x, y = lines["position"]["value"]
-        new = replace(new, x=x, y=y, position_source="contribution")
-    return new
+        if cam is None:
+            if template is None:
+                continue
+            cam = live.added(template, st["camera"], x, y)
+        given = {k: ln["value"] for k, ln in lines.items() if ln["by"] is not None}
+        bearing = given.get("direction")
+        new = answered_camera(cam, given.get("shape"), bearing[0] if bearing else None,
+                              given.get("height"), given.get("tilt"))  # fmt: skip
+        if st["moved"]:
+            new = replace(new, x=x, y=y, position_source="contribution")
+        out[st["camera"]] = new
+    return out
 
 
 def field_bands(conn, cam: live.Camera) -> dict:
@@ -334,28 +351,56 @@ def field_bands(conn, cam: live.Camera) -> dict:
             "features": live.shown_bands(live.field(cam, cam.x, cam.y, polys))}  # fmt: skip
 
 
-def store_field(conn, camera_id: str) -> dict | None:
-    """The living layer's field of a camera, as its effective state now draws it, kept in
-    live_fields (in the caller's transaction): removed when the tiles' field is the right one
-    (nothing published changes its geometry, or the camera is removed or unknown). Called
-    by every action that publishes, undoes or publishes again a GEOMETRY_KINDS row."""
-    st = effective(conn, camera_id)
-    cam = effective_camera(conn, st) if st and st["geometry"] and not st["removed"] else None
-    if cam is None:
-        conn.execute("DELETE FROM live_fields WHERE camera_id = %s", (camera_id,))
-        return None
-    bands = field_bands(conn, cam)
-    conn.execute(
-        "INSERT INTO live_fields (camera_id, bands) VALUES (%s, %s) ON CONFLICT (camera_id)"
-        " DO UPDATE SET bands = EXCLUDED.bands, changed_on = current_date",
-        (camera_id, Jsonb(bands)),
-    )
-    return bands
+def drawn_from(build: str, cam: live.Camera) -> str:
+    """What a field was computed from, told apart: the build (its buildings, its rules) and
+    the camera as it stood and looked."""
+    return hashlib.sha256(repr((build, astuple(cam))).encode()).hexdigest()[:16]
+
+
+def store_field(conn, camera_id: str) -> None:
+    store_fields(conn, [camera_id])
+
+
+def store_fields(conn, camera_ids) -> None:
+    """The living layer's fields of these cameras, as their effective state now draws them, kept
+    in live_fields (in the caller's transaction). Called by every action that publishes, undoes
+    or publishes again a GEOMETRY_KINDS row.
+
+    Removed when the tiles' field is the right one (nothing published changes its geometry, or
+    the camera is hidden). Left when the camera is off the map (removed, its add undone), where
+    nothing reads it: a field takes 40 ms to compute, and an account's 400 adds undone, then
+    put back, must not take half a minute. `of` (drawn_from) says what it was computed from:
+    one that is still right is not computed again."""
+    ids = sorted(set(camera_ids))
+    if not ids:
+        return
+    states = effective_many(conn, ids)
+    hidden = {c for (c,) in conn.execute(
+        "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (ids,))}  # fmt: skip
+    off = {c for c in ids if c not in hidden and (c not in states or states[c]["removed"])}
+    cams = effective_cameras(conn, [st for c, st in sorted(states.items())
+                                    if st["geometry"] and c not in off])  # fmt: skip
+    conn.execute("DELETE FROM live_fields WHERE camera_id = ANY(%s)",
+                 (sorted(set(ids) - off - set(cams)),))  # fmt: skip
+    if not cams:
+        return
+    build = conn.execute("SELECT build_id FROM meta").fetchone()[0]
+    had = dict(conn.execute("SELECT camera_id, bands->>'of' FROM live_fields"
+                            " WHERE camera_id = ANY(%s)", (sorted(cams),)).fetchall())  # fmt: skip
+    for camera_id, cam in cams.items():
+        of = drawn_from(build, cam)
+        if had.get(camera_id) == of:
+            continue
+        conn.execute(
+            "INSERT INTO live_fields (camera_id, bands) VALUES (%s, %s) ON CONFLICT (camera_id)"
+            " DO UPDATE SET bands = EXCLUDED.bands, changed_on = current_date",
+            (camera_id, Jsonb({**field_bands(conn, cam), "of": of})),
+        )
 
 
 def stored_bands(conn, camera_ids: list[str]) -> dict[str, dict]:
     return dict(conn.execute(
-        "SELECT camera_id, bands FROM live_fields WHERE camera_id = ANY(%s)",
+        "SELECT camera_id, bands - 'of' FROM live_fields WHERE camera_id = ANY(%s)",
         (sorted(set(camera_ids)),)).fetchall())  # fmt: skip
 
 
@@ -457,6 +502,8 @@ WHERE c.camera_id = %s
   -- A name held for the team (migration 029), never in force: in no history (once kept,
   -- restored, an ordinary name).
   AND NOT (c.kind = 'name' AND c.payload ? 'team')  -- nobody's name: its add's entry says it
+  -- What a merge brought here and took back with it (migration 031): said on its own camera.
+  AND (c.merged_from IS NULL OR c.undone_why IS DISTINCT FROM 'merge')
   AND NOT (c.kind = 'name' AND c.status = 'undone' AND c.payload ? 'held'
            AND NOT EXISTS (SELECT FROM contribution_events e WHERE e.uuid = c.uuid
                            AND e.action = 'restore'))

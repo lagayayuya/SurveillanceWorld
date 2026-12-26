@@ -135,8 +135,9 @@ export async function startServers() {
      "--region", "ci", "--port", String(API_PORT), "--origin", APP.slice(0, -1),
      "--review-user", "rvw", "--fixtures", fixtures, "--reset",
      ...(process.env.STATES_API_ARGS?.split(" ") ?? []),
-     // STATES_VALIDATION=live: the API as the site runs it (bench/smoke-suivi.mjs)
-     ...(process.env.STATES_VALIDATION ? ["--validation", process.env.STATES_VALIDATION] : [])],
+     // STATES_VALIDATION=live: the API as the site runs it (bench/smoke-suivi.mjs); else the
+     // rows of the review before publishing, for the classic interface's states
+     ...(process.env.STATES_VALIDATION === "live" ? [] : ["--old-review"])],
     { cwd: ROOT },
   ); // biome-ignore format: argv
   // Ready once it answers HTTP: tests/apiserver.py says "api ready" before uvicorn binds.
@@ -321,6 +322,15 @@ const psql = (sql) =>
   execFileSync(db.bin ? join(db.bin, "psql") : "psql", [db.dsn, "-X", "-q", "-c", sql], {
     stdio: "pipe",
   });
+
+/** `uuid` decided as the review before publishing did (rev, that day): no gesture of the API
+ * does any more. */
+export function decided(uuid, decision) {
+  psql(
+    `UPDATE contributions SET status = '${decision}', decided_on = current_date,` +
+      ` decided_by_id = (SELECT id FROM accounts WHERE pseudonym = 'rev') WHERE uuid = '${uuid}';`,
+  );
+}
 
 /** Every contribution gone (what tests/apiserver.py --reset does at startup), and the
  * accounts' flags (test, shown in the leaderboard, the pseudonym in the cameras' history:

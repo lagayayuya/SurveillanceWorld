@@ -1,127 +1,19 @@
-<div class="v3 x3 fcm sv {{rootCls}}" lang="fr" onkeydown="{{key}}" data-go="suivi.root">
-<div class="osd3" role="banner">
-<a class="brand" href="/" aria-label="{{brandLabel}}">
-<span class="lgo" aria-hidden="true">
-<picture><source media="(max-width: 600px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.on48}}"><img src="{{logo.on}}" alt=""></picture><picture><source media="(max-width: 600px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.off48}}"><img class="off" src="{{logo.off}}" alt=""></picture>
-</span><span>{{brandA}} <b>{{brandB}}</b></span>
-</a>
-<span class="r3">
-<a class="ib" href="/?q=" aria-label="{{bar.search}}" data-go="suivi.bar.search">
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<circle cx="10.5" cy="10.5" r="6">
-</circle>
-<path d="M15 15l5.5 5.5">
-</path>
-</svg>
-</a>
-<a class="ib" href="/?projet" aria-label="{{bar.about}}" data-go="suivi.bar.about">
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<circle cx="12" cy="12" r="8">
-</circle>
-<path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.2c-.8.5-1.2 1-1.2 1.9M12 16.6v.2">
-</path>
-</svg>
-</a>
-<button class="ib" type="button" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.theme">
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<circle cx="12" cy="12" r="8">
-</circle>
-<path d="M12 4a8 8 0 0 0 0 16z" class="fillc">
-</path>
-</svg>
-</button>
-<a class="ib" href="/?compte" aria-label="{{bar.account}}" data-go="suivi.bar.account">
-<svg viewBox="0 0 24 24" aria-hidden="true">
-<circle cx="12" cy="8.5" r="3.6">
-</circle>
-<path d="M5 20c.9-3.9 3.7-6 7-6s6.1 2.1 7 6">
-</path>
-</svg>
-</a>
-<button class="mn9" type="button" aria-label="{{bar.menu}}" aria-expanded="{{bar.open}}" aria-controls="sv-menu" onclick="{{bar.toggle}}" data-go="suivi.menu">
-<span aria-hidden="true">⋯</span>
-</button>
-</span>
-</div>
-<nav class="feed sv-menu" id="sv-menu" aria-label="{{bar.menuLabel}}" hidden="{{bar.closed}}" data-go="suivi.menu-list">
-<i class="vf tl" aria-hidden="true">
-</i>
-<i class="vf tr" aria-hidden="true">
-</i>
-<i class="vf bl" aria-hidden="true">
-</i>
-<i class="vf br" aria-hidden="true">
-</i>
-<ul>
-<sc-for list="{{bar.links}}" as="l">
-<li>
-<a class="o3b" href="{{l.href}}" data-go="suivi.menu.link" data-link="{{l.id}}">{{l.word}}</a>
-</li>
-</sc-for>
-<li>
-<button type="button" class="o3b" aria-label="{{themeLabel}}" onclick="{{toggleTheme}}" data-go="suivi.menu.theme">{{bar.theme}}</button>
-</li>
-</ul>
-</nav>
-<div class="hd">
-<p class="crb">
-<b>{{crumb}}</b>
-</p>
-<div class="idr">
-<div>
-<h1 class="h1" tabindex="-1" data-go="suivi.h1">{{title}}</h1>
-<p class="t2">{{whoLine}}</p>
-</div>
-<span class="acts">
-<sc-if value="{{digest.link}}">
-<a href="{{digest.href}}" onclick="{{digest.open}}" aria-expanded="{{digest.shown}}" data-go="suivi.digest-link">{{digest.word}}</a>
-</sc-if>
-<button class="lk" type="button" onclick="{{logout}}" data-go="suivi.logout">{{logoutWord}}</button>
-</span>
-</div>
-</div>
-<div class="fx4" data-go="suivi.figures">
-<sc-for list="{{figs}}" as="fg">
-<div>
-<span class="lab">{{fg.lab}}</span>
-<span class="{{fg.cls}}">{{fg.num}}</span>
-<span class="t2 sm">{{fg.sub}}</span>
-</div>
-</sc-for>
-</div>
-<nav class="tabs3" aria-label="{{tabsLabel}}">
-<sc-for list="{{tabs}}" as="tb">
-<button type="button" class="{{tb.cls}}" aria-pressed="{{tb.pressed}}" onclick="{{tb.go}}" data-go="suivi.tab" data-tab="{{tb.id}}">{{tb.word}}<sc-if value="{{tb.count}}"><i>{{tb.count}}</i>
-</sc-if>
-</button>
-</sc-for>
-</nav>
-<p class="sv-say {{sayCls}}" role="status" tabindex="-1" data-go="suivi.say">{{said}}</p>
-<sc-if value="{{state.loading}}">
-<p class="sv-state t2" data-go="suivi.loading">{{state.loading}}</p>
-</sc-if>
-<sc-for list="{{state.failed}}" as="f">
-<p class="sv-state" role="alert" data-go="suivi.failed">{{f.why}} <button type="button" class="lk" onclick="{{f.run}}" data-go="suivi.retry">{{f.word}}</button>
-</p>
-</sc-for>
-<sc-if value="{{digest.shown}}">
-<dc-include src="matin"></dc-include>
-</sc-if>
-<sc-if value="{{show.watch}}">
-<dc-include src="regarder"></dc-include>
-</sc-if>
-<sc-if value="{{show.journal}}">
-<dc-include src="journal"></dc-include>
-</sc-if>
-<sc-if value="{{show.accounts}}">
-<dc-include src="comptes"></dc-include>
-</sc-if>
-<sc-if value="{{show.settings}}">
-<dc-include src="reglages"></dc-include>
-</sc-if>
-<sc-if value="{{show.registre}}">
-<div class="one">
-<div class="sv-registre" data-ui="punk" data-dc-keep data-go="suivi.registre"></div>
-</div>
-</sc-if>
+<div class="su" data-go="suivi.root" lang="fr" onkeydown="{{key}}">
+<header class="ba9"><a class="br9" href="/" aria-label="{{brandLabel}}"><picture><source media="(max-width: 899px), (pointer: coarse) and (max-height: 500px)" srcset="{{logo.on48}}"><img src="{{logo.on}}" alt=""></picture><span>{{brandA}}</span> <b>{{brandB}}</b></a><span class="r9"><span class="me9">{{team}}</span><button type="button" class="lk9" data-go="suivi.logout" onclick="{{logout}}">{{logoutWord}}</button></span></header>
+<h1 class="sv-sr" tabindex="-1" data-go="suivi.h1">{{title}}</h1>
+<nav class="tb9" aria-label="{{tabsLabel}}"><sc-for list="{{tabs}}" as="t"><button type="button" class="{{t.cls}}" aria-current="{{t.current}}" data-go="suivi.tab.{{t.id}}" onclick="{{t.go}}">{{t.word}}<sc-if value="{{t.count}}"><i>{{t.count}}</i></sc-if></button></sc-for></nav>
+<sc-if value="{{figs}}"><p class="st9" data-go="suivi.figures"><sc-for list="{{figs}}" as="f"><span class="f9"><b>{{f.n}}</b> {{f.word}}</span></sc-for></p></sc-if>
+<p class="say9 {{sayCls}}" role="status" tabindex="-1" data-go="suivi.say">{{said}}<sc-if value="{{way}}"><sc-if value="{{way.href}}"><a class="to9" href="{{way.href}}" data-go="suivi.to-undo">{{way.word}}</a></sc-if><sc-if value="{{way.run}}"><button type="button" class="u to9" data-go="suivi.again" onclick="{{way.run}}">{{way.word}}</button></sc-if></sc-if></p>
+<p class="sv-sr" aria-live="polite" data-go="suivi.live">{{live}}</p>
+<sc-if value="{{two}}"><div class="two {{open}}">
+<section class="li9" data-go="suivi.list" aria-label="{{listLabel}}" aria-busy="{{listBusy}}" onkeydown="{{listKey}}">
+<sc-if value="{{w}}"><dc-include src="trancher"></dc-include></sc-if>
+<sc-if value="{{h}}"><dc-include src="changements"></dc-include></sc-if>
+<sc-if value="{{c}}"><dc-include src="comptes"></dc-include></sc-if>
+<sc-for list="{{listState}}" as="x"><dc-include src="state"></dc-include></sc-for>
+</section>
+<dc-include src="fiche"></dc-include>
+</div></sc-if>
+<sc-if value="{{r}}"><dc-include src="reglages"></dc-include></sc-if>
+<sc-if value="{{registre}}"><div class="rg9" data-go="suivi.registre" data-dc-keep></div></sc-if>
 </div>

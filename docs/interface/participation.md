@@ -159,28 +159,29 @@ about the camera it creates naming it by its id.
 
 ### Surveillance Go: the lifecycle and the living layer (2026-12-17, migration 028)
 
-The API's core; the map draws the living layer (map.md 1.7). The mode is the API's (rules/participation.yaml `validation: live`, read by
-`lacarte.api.lifecycle.mode()`; `/api/config` and `/api/me` say it as `validation`, the
-tiles' meta.json does not).
+The API's core; the map draws the living layer (map.md 1.7). There is one mode: what is sent
+shows at once (rules/participation.yaml `validation: live`, which `/api/config` and `/api/me`
+still say as `validation`; the review before publishing is gone since 2026-12-26). Both also say
+`osm_sending`: whether a contribution made today may leave for OpenStreetMap; it is false while
+nothing published on receipt leaves (`publish.LEAVES_LIVE`), and no page then offers « publier
+aussi sur OpenStreetMap ».
 
 - Received (`POST /api/contributions`): an add or a change is `published` at once, its day
   and publication number written by the database (published_on, published_seq); a
   deletion signal stays `pending` for the team — « Je ne la trouve pas » (`verify`
   `not_found`) and the explicit request (`kind: "remove"`, stored as one with
   `payload.request: "remove"`); an opinion stays `pending`. New: `kind: "name"` (after a
-  published change of one's own on the camera) and an add's `name`; both `live` only (422
-  `live_only` otherwise). The tier's rights answer 403 `tier_rename`, `tier_move_other`
+  published change of one's own on the camera) and an add's `name`. The tier's rights answer 403 `tier_rename`, `tier_move_other`
   (not one's own add), `tier_request_removal`, and `rename_needs_change`; the brake 429
   `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50) or
   `daily_limit` (the team's, per account). `prior` keeps what a change replaced.
 - Undone, never deleted: `POST /api/contributions/undo` and `/restore` {uuid: a
   contribution or a send}, its author, any time (« Rétablir » only what she undid, the
   last word on it hers). The
-  team, under `/api/review/suivi/` (reviewers and administrators): `pending` {uuid,
-  decision: publish | refuse} for the old queue's rows (with their send, or an add with
-  its author's answers), `removal` {camera, decision: grant | refuse}, `undo` {uuids, why:
-  team | account_sweep | alert}, `restore` {uuids}; journalled `publish`, `refuse`,
-  `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
+  team, under `/api/review/suivi/` (reviewers and administrators): `removal` {camera,
+  decision: remove | keep} (« retirer », « garder »: every request on the camera, one line of
+  the journal, `removal`), `undo` {uuids, why: team | account_sweep | alert}, `restore`
+  {uuids}; journalled `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
 - A name the team refuses is refused for its camera (2026-12-23, `lacarte.api.written`): one
   question, « did the team refuse this text on this camera? », asked by every way in and every
   public answer. The text is compared by its letters and digits, case and accents aside; the
@@ -192,10 +193,10 @@ tiles' meta.json does not).
   back to every line that says it. A different name of before, never refused, is the
   camera's again.
 - Put back to decide (2026-12-23, `lifecycle.wait`): such a name never comes back on the map
-  by « rétablir » or « défaire »; it waits in « à regarder », where « laisser » alone
+  by « rétablir » or « défaire »; it waits in « à trancher », where « laisser » alone
   publishes it (`lifecycle.restore` is the one door from undone to published, `decided` that
-  gesture's or a text already in force through another line). So does a request whose « accepter »
-  or « laisser » is undone. The database never sends a published row back to `pending`: it
+  gesture's or a text already in force through another line). So does a request whose « retirer »
+  or « garder » is undone. The database never sends a published row back to `pending`: it
   stays undone, and its last event is an undo, why `alert`, not the team's (029's « held by
   no one »; `written.LAST_WAITS`). An add put back comes without the name written with it, taken
   out of the add into a `name` row of its author's that waits beside it (`hold_names`; a
@@ -205,7 +206,9 @@ tiles' meta.json does not).
   every published change applied in publication order; six lines (position, shape, owner,
   height, direction, tilt) each `surveyed`, `assumed`, `empty` or `offered` (a kind with no
   direction or tilt to ask), « relevés » n/6. Its field is computed when a change is
-  published, undone or restored (`live_fields`), never on read.
+  published, undone or restored (`live_fields`), never on read; the row keeps the fingerprint
+  of what it was drawn from, and stays while its camera is off the map: put back as it was, a
+  camera is not computed again.
 - Read by everyone, signed in or not, `no-store`: `GET /api/camera?camera=` (the state, the
   stored field when it differs from the tiles', the game's extras, the history; 404 unknown
   or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=`
@@ -243,21 +246,21 @@ protection. Every route under `/api/review/suivi/`, a privileged
 session (as /revue's). Days only, never a time of day; a test account's rows out of the
 figures.
 
-- Roles: a reviewer has the header, « à regarder » and the journal, with every gesture they
+- Roles: a reviewer has the header, « à trancher », « changements » and the journal, with every gesture they
   offer; an administrator also « comptes » and « réglages » (403 `admin` otherwise); the
   whole sweep of an account, a role, blocking, deleting and the settings after the password
   again (403 `reauth`). `GET summary` says the role and its `tabs`.
 - A change: a contribution that is no opinion, no « je ne sais pas » (unknown, not_visible,
   unsure), neither withdrawn nor refused; its day the server's (`received_on`; the phone's
   for the rows before 028).
-- Header (`GET summary`): « à regarder » = the list's items, as requests (deletions, held
-  names, the old queue) and alerts (bursts, disagreements, duplicates, published names);
+- Header (`GET summary`): « à trancher » = the list's items, as requests (deletions, held
+  names) and alerts (bursts, disagreements, duplicates, published names);
   « changements depuis hier » = the changes of yesterday and today, and the share of them
   undone; « sur place » = the share of the changes of the last 30 days made on site;
   « comptes actifs » = the accounts with a change in the last 30 days, neither disabled nor
   test, and « arrivés aujourd'hui » those of them created today. Shares in whole percents,
   half up.
-- « À regarder » (`GET watch`), one list in this order, each item typed (`type`, `group`,
+- « À trancher » (`GET watch`), one list in this order, each item typed (`type`, `group`,
   `day`, `camera` and its `label`: street, commune, kind; `account`; `facts`; `detail`;
   `dismiss` for an alert). A camera no build has (an add) is in the commune whose outline holds
   it, and in the street of the build's nearest camera only when that one stands within
@@ -284,29 +287,29 @@ figures.
     not (`facts.again`); not while its add is undone. One item per camera and text, however
     many lines say it (`facts.times`), and where it reads now (`facts.shown`: `name`, the
     camera bears it; `history`; null);
-  - `queue` (« ancienne file »): the old review's pending rows, one item per send (a
-    « Modifier » batch, an add with its author's answers, else the row), its pieces;
-    `publishable` false when it holds only « je ne sais pas ».
   « C'est normal » (`POST dismiss` {alert, subject, day}: the item's `dismiss`) hides an
   alert until a newer day: a new burst, a new disputed change, a newer add.
 - Gestures (POST, each one transaction and journalled with the actor and the day):
-  `removal` {camera, decision: grant | refuse} and `undo` / `restore` {uuids} (the
-  lifecycle's); `queue` {uuid, decision: publish | refuse} (its « je ne sais pas » refused
-  with it); `sweep` {account, day, keep_confirmed} (« tout annuler, sauf les n
+  `removal` {camera, decision: remove | keep} and `undo` / `restore` {uuids} (the
+  lifecycle's); `sweep` {account, day, keep_confirmed} (« tout annuler, sauf les n
   confirmées »: undone `account_sweep`; without a day, every change of the account:
   administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
-  the 7 days undone); `merge` {keep, drop} (« fusionner »: the dropped add and every change
-  published on it undone, its pending rows refused); `name` {uuid, decision: refuse | keep}
+  the 7 days undone; `keep: "base"`: all of them, OpenStreetMap's stays); `merge` (below);
+  `name` {uuid, decision: refuse | keep}
   (the text of that row on its camera, all its lines: those waiting kept — restored, the
   alert dismissed — or refused, `game.decide_held`; none waiting, the one in force undone; an
   add's own name taken out of it and refused, the camera's drawn name back); `limit` {account, per_day} (the account's own cap,
   429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
   `reverse` {seqs} (« défaire » a team gesture: what it changed put back, or waiting to be
   decided on again; 409 `not_reversible` for a role, a block, a deletion, a setting, or one
-  reversed already, `nothing` when nothing of it is left to put back).
+  reversed already, `nothing` when nothing of it is left to put back). A « publier » or
+  « refuser » of the old queue (before 2026-12-26) is read only (`undoable` false, 409
+  `not_reversible`), but on a deletion request: only a request and a name wait for the team
+  (`game.DECIDED_ON`), anything else would wait where no one sees it.
   What `undo`, `restore`, `group` and `reverse` do and what the journal says they will do are
   one computation (`lacarte.api.moves`: `moves`, `effect`, `do`); a request that waits is not
-  « rétabli » (409 `not_undone`). `group`, `sweep` and `settle` touch only what the page
+  « rétabli », nor what its author undid herself, the last word on it (409 `not_undone` when
+  nothing else is asked). `group`, `sweep` and `settle` touch only what the page
   showed: the entry, the burst, the account or the disagreement carries `seen` (where the
   changes and their undos were when it was read, and how many it counted), the gesture sends
   it back (422 `seen` without it), and answers how many came since, left alone (`arrived`);
@@ -317,6 +320,43 @@ figures.
   comes back, whole, by group or one by one, by an administrator after the password again.
   Role, blocking and deleting an account are /revue's routes (`/api/review/account/role`,
   `/state`, `/delete`: its contributions stay, signed « anonyme »).
+- A merge (`POST merge` {keep, drop, answers, take, seen}; `lacarte.api.merging`, migration
+  031): the add dropped and what was published on it are undone (why `merge`), and the lines the
+  camera kept lacks (assumed or empty) are taken from it: a copy of the change on the camera kept
+  (`merged_from`), its author's, with its day, its « sur place » and its points. `answers: false`
+  takes nothing; never the position nor the name. Only an add can be dropped (409 `not_an_add`);
+  409 `changed` when the sides are no longer what the page showed (`take`, `seen`). One
+  information, one place: of a change and its copies one at most is published (a unique index
+  holds it), a line of a camera
+  pays its author once (`score.once`), and the copy a merge undone leaves behind is said nowhere.
+  « Défaire » it at any time after: each change goes back to its own camera with what happened
+  since taken into account. What its author or the team undid on the camera kept stays undone —
+  by its author under the number she sent, or the copy's: `POST /api/contributions/undo` and
+  `restore` follow the information wherever it is; a
+  change made meanwhile on the camera kept stays there; the camera dropped, taken off by something
+  else since, stays off, and the copies where they are. The written names of the
+  camera dropped come back as they were, shown, replaced, refused or waiting: a merge says nothing
+  of a text. One the team refused since comes back to decide.
+- What a line shows once chosen (`lacarte.api.views`: a camera's state, its six lines, its field,
+  as the map draws them; the last 400 fields are kept in memory, by build and by what makes
+  them; `no_field`: `indoor`, `removed`): `GET item?key=` (« à trancher », `lacarte.api.tranche`:
+  a duplicate's two sides and what each merge would take, a deletion's voices for and against,
+  a field per opinion of a disagreement, a burst's points and streets, a name's two texts and
+  why it waits) and `GET change?key=`. The lists carry no field.
+- « Changements » (`GET changes?what=all|adds|edits|removals|team&part=all|new|seen&area=
+  &account=&cursor=`, `lacarte.api.changes`): what has appeared, newest first, one entry per
+  person, camera and day, 50 a page by an opaque cursor; each information is an `add` (the line was
+  empty or assumed), a `change` (before, after) or a `confirm`; `GET change?key=` its sheet (before,
+  after, now when it has changed since, what did not move, the nearest camera of an add, what
+  `undo` and `restore` would do); of a team's gesture (`t26`, one of its numbers) the camera it
+  was about with its field, the one a merge dropped, or the points of several. `GET areas`: the
+  départements, the communes and the people of the filters.
+- « Depuis votre passage »: a mark per member of the team, in publication and journal numbers,
+  never a time (`suivi_marks`, `suivi_looked`): `POST seen` {lines, mark} marks the entries
+  looked at (a team's line by its last gesture, `t26`, its `key`; an account's lines go with it
+  when it is deleted), or all up to the `mark` the page read;
+  opening the page marks nothing. Another
+  member's mark is their own; at a first visit, what came before yesterday is seen.
 - « Voir » (`GET map?account=&day=` or `?cameras=a,b`): the cameras at their effective
   position (an undone add where it was placed), with the changes asked about.
 - Journal (`GET journal?filter=all|adds|changes|removals|team&days=7|30&before=`): newest
@@ -333,7 +373,7 @@ figures.
   actor, action and whether they were reversed: a line « défait » holds reversed gestures
   only; its gestures apart in `parts`, each with its `seqs`, to reverse one of them). What
   « annuler », « rétablir » or « défaire » would do now is counted on read (`undo`,
-  `restore`, `effect`: what leaves the map, comes back, waits, leaves « à regarder »
+  `restore`, `effect`: what leaves the map, comes back, waits, leaves « à trancher »
   (`drop`); `times`, how many lines say the names withdrawn; `same`, what changes nothing on
   the map; `kept`, the cameras other requests keep removed; `locked`, an administrator's to
   put back); a change that waits has the status `waiting`, a name published in a line but
@@ -342,80 +382,96 @@ figures.
   blocked ones come last in the active scope): pseudonym, role,
   month, created today, changes, published (what « annuler tous ses changements » would
   undo), undone, on site, adds, modifications, verifications,
-  points (the game's score, `game.score`: legacy and counted), whether « à regarder » holds it; the most changes first, 50 a page.
+  points (the game's score, `game.score`: legacy and counted), whether the profile is `public`
+  (its link is offered only then), whether « à trancher » holds it; the most changes first, 50 a page.
 - Réglages (`GET`/`POST settings` {key, value}): contributions and sign-ups open, the morning
   e-mail (a stored switch: the server has no mail relay and its configuration is frozen, so
   nothing is sent; `GET digest` is what it would say, `quiet` when nothing waits), the
   thresholds within their bounds (422 `bounds`: burst and brake 1–1000, disagreement 2–50,
   duplicate 1–100 m), « noms » (`names_hold`, 0 or 1).
 
-### Suivi: the page (2026-12-18, boards V-Suivi-*)
+### Suivi: the page (2026-12-26, boards V-Suivi-*)
 
 /revue is the suivi (`web/src/review/main.ts`, `web/src/go/suivi/`): Surveillance Go's
-tokens (`data-ui="go"`), the boards' markup through the template engine, every string in
-`fr.json` (`go.suivi.*`). Its sign-in (C-Connexion's vocabulary) opens only a reviewer's or an
-administrator's session; a contributor signed in on the map is told so.
+tokens (`data-ui="go"`), the boards' markup through the template engine (`frame.html`,
+`parts.html`), every string in `fr.json` (`go.suivi.*`). A list on the left, the sheet of the
+line chosen beside it; on a phone (under 900 px) one or the other.
 
-- The bar: the brand (to the map), the search, « le projet », the theme, « mon compte », each
-  a link to the map's own address; on a phone « ⋯ », which lists them with « pages légales »
-  and « la carte » (Escape closes it).
-- The head: « Suivi », « équipe · vous êtes {role} · au jour près, jamais l'heure », the
-  morning e-mail (an administrator's: what it would say, as a section under the tabs; it is
-  never sent, and its address, `?matin`, keeps it through a reload) and « se déconnecter »;
-  four figures from `GET summary`; the tabs (a reviewer's two, an administrator's four;
-  « registre » fifth in a build with the index), under the bar as the page scrolls, two by
-  two on a phone; a tab's count that does not fit beside its word (320 px, a page at 200 %) goes
-  under it, whole. A reviewer who asks for « comptes » or « réglages » is told it is an
-  administrator's, and the address drops it.
-- « à regarder » (`GET watch`): one row per item (rafale, suppression, désaccord, doublon,
-  nom retenu, and « ancienne file » for what waits from before the suivi), its gestures in
-  the row (none filled), its detail beside the list, in view however far down the row (below
-  900 px: under the list, with « ← la liste » back to its row): figures, rows, the gestures in words (the main one filled), « sur
-  la carte → » for a small map of its cameras (`GET map`). A burst's sentence says what was
-  done (`by_what`), how much on site and where. A duplicate is merged from its detail, by
-  choosing which camera stays (« garder « … » »; only an added one can go).
-- journal (`GET journal`): filters, 7 or 30 days, a line per group, change or team gesture;
-  « défaire », « tout défaire », « rétablir » where the API allows them; « les N autres → ».
-  A group counts cameras, then its changes when they are more, and says « sur place » only of
-  those seen there; a line waiting or undone says so. The same answer again is « comme
-  avant » (or « supposition confirmée »), never « 4 m → 4 m »; a name refused or withdrawn is
-  named, here only; the team's lines say what their changes were (« accepté 6 changements :
-  ajout, suppression »), and one of several gestures has « tout défaire » and « les n gestes,
-  un par un → », each with its own « défaire ». On a phone each line is a card, the place
-  included.
-- comptes (`GET accounts`, `GET account`): the active accounts (their count in the title),
-  then those blocked, a search among every account (`scope=all`: one that never contributed is found), « bloqué »
-  and « n par jour au plus » on the row and the sheet of an account blocked or limited, a sheet
-  with its figures and gestures (its cameras on the map, role, limit or block, undo all, delete).
-  A row opens its sheet at once, from its own figures; what the API answers later brings them up
-  to date, and closes nothing opened nor takes back anything typed meanwhile. Of two readings of
-  a tab only the last asked counts.
-- réglages (`GET`/`POST settings`): the switches as oui/non, the thresholds as fields; the
-  line says the new value, a refused one its bounds.
-- A gesture that takes something away (supprimer une caméra, fusionner, trancher, tout
-  annuler, a role, a limit, a block, a deletion, a name refused, contributions or sign-ups
-  closed, « noms » off) and every gesture of the journal (défaire, rétablir, tout défaire,
-  tout rétablir) says what it will do under its button and waits for « confirmer »
-  (« annuler » or Escape give it up). The journal's question is counted from the data
-  (`words.ts` askWords): how many changes when they are of several sorts (« 6 changements,
-  dont 1 suppression »), the cameras that leave the map or come back, the names that will
-  wait in « à regarder », the cameras other requests keep removed, a name withdrawn and how
-  often it was written (« écrit 2 fois »), what changes nothing on the map. Those that take nothing
-  away outside the journal (garder, accepter, refuser an old send, laisser, c'est normal,
-  débloquer, lifting a limit, opening again) act at once.
-- After every gesture the lists and the head are read again; what it did, what came since the
-  question and was left alone (« 1 nouveau changement est arrivé »), or the API's reason
-  in the catalogue's words, is said in the status line under the tabs, which follows the
-  reader; the gestures the API guards ask the password again (403 `reauth`: the dialog, then
-  the gesture once more). A list that does not come says so with « réessayer »: nothing is
-  counted that was not read, and no empty card is drawn.
-- What left the page with the old /revue: statistics, withdrawals (hidden cameras), the CSV
-  export and the camera view; their API routes stay. The old queue's waiting sends are
-  « ancienne file » rows (accepter, refuser).
-- The register's reports (`review/registre.ts`) stay as the fifth tab in a build with the
+- The way in (`suivi.signin`): the pseudonym and the password of a reviewer or an
+  administrator. A refusal is one sentence, whichever of the two is wrong; too many tries, no
+  network and a session that ended are said apart. A contributor signed in on the map is told
+  she is not of the team. In again, the page is where it was (its address).
+- The bar: the brand (to the map), « équipe », « sortir ». The tabs with their counts (a
+  reviewer's « à trancher » and « changements », an administrator's « comptes » and
+  « réglages » too; « registre » fifth in a build with the index), then the figures of
+  `GET summary`. A reviewer who asks for « comptes » or « réglages » is told they are an
+  administrator's. The address holds the tab (`vue`), the line (`ligne`, `compte`) and the
+  filters (`quoi`, `ou`, `qui`); the old `vue=a-regarder` and `vue=journal` still open.
+- « à trancher » (`GET watch`): one row per question (rafale, suppression, désaccord, doublon,
+  nom retenu) with its sticker or its number, where, since when. No button in a row, of any
+  list: the gestures are the sheet's.
+- « changements » (`GET changes`): what, where and by whom, then « depuis votre passage · N »
+  and « déjà vus · N », each member's own. A row is a camera, an account and a day, with each
+  information's sign: « + » an add, « ≠ » a change, « ✓ » a confirmation, spoken as a word. A
+  line opened is no longer new (dimmed where it stands, counted at once: `POST seen`);
+  « tout est vu » does it for all those the page has read. The team's own gestures are lines
+  too (« l'équipe »).
+- comptes (`GET accounts`): the active accounts, or the search among all; the sheet
+  (`GET account`, `GET map?account=`): the cameras on the map, the figures, « ses
+  changements », the profile when it is public, then the gestures. One's own and the protected
+  accounts have none that would lock their owner out. Typed again, only the last search counts.
+- réglages (`GET`/`POST settings`): the three switches as oui/non, the thresholds in fields;
+  a value out of its bounds is refused with them.
+- The sheet: its title and place, « 3 / 77 » and ‹ ›, the map, a table « avant / après » (or A
+  and B, today and proposed), what is the same, the gestures. ‹ › and the ← → keys go from row
+  to row over the end of the list's page, never while a field is typed in; ↑ ↓ in the list open
+  the row beside it (on a phone they move the focus only). The next row's sheet is read in
+  advance; a sheet is kept a minute.
+- The map (`carte.ts`): one `maplibregl.Map`, still (no gesture), moved from sheet to sheet;
+  the site's own style, streets, buildings and stickers (`mapstyle.ts`, `paint/`), without the
+  public page. What comes late for a row left is dropped (`opens`, and the scene drawn). The
+  frame holds every place and field said, from half a metre to the whole country.
+  - Fields (`field.ts`): level 2 of the estimate 1. New or first, dots; the second, hatching;
+    before, grey dashes and nothing inside, drawn over the others on a ground line. The patterns are drawn for both modes and read in
+    grey (one is a grid, the other lines). A field under 3 m is said in a note: « presque rien :
+    un mur est juste devant ».
+  - Two cameras nearer than a sticker is wide are pushed apart (`place.ts` spread), a line from
+    each to its point; of the tags « avant », « après », A, B, the distance, none covers
+    another.
+  - What is drawn full is in force. Undone, a field is a grey outline, « annulé » ; the head of
+    the sheet says once that the line is undone, and by whom. « depuis » is only for what someone
+    changed on the camera afterwards (`since`).
+- A gesture sent shows at once: « … : en cours… » in the strip, its button inert. One at a time:
+  another pressed meanwhile is told so. With no answer in 20 s, or an answer lost, the page reads
+  the line again before it says whether it was done, not done, or that it does not know (« relire
+  la ligne »). An answer is written only on the account or the line it was sent for; the
+  password's window names the gesture and whose it is. No code of the server is ever shown.
+- By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
+  key held down presses once: it confirms nothing.
+- A gesture that takes something away, or touches several lines, says what it will do, counted
+  by the server (`effect`), in the buttons' place, and waits for « confirmer » (filled, focused);
+  « laisser » or Escape give it up, the focus back on its button. It touches what the page
+  showed; what came since is left alone and said. The others (« la garder », « publier »,
+  « rétablir » one information, opening again) act at once. Those the API guards ask the
+  password again (403 `reauth`), then go on.
+- After a gesture: in « à trancher » the row goes and the one that takes its place opens; in
+  « changements » the line stays where it is, as it is now, with « rétablir » (or « annuler »
+  for a gesture of the team). What it did is said in the strip at the foot (`role="status"`),
+  until the next gesture, with « pour le défaire », a link to the gesture's own line (`gesture` in the
+  API's answers), or « pour le rétablir » to the line itself. A line decided rests until the list is
+  read again: its buttons are inert.
+- A merge says what is taken: « garder A + hauteur de B », « garder A » when there is nothing
+  to take; against a camera of OpenStreetMap, which is never the one to go, « garder A » and
+  « garder A, avec les réponses de B ».
+- What goes wrong: a list that does not come says so with « réessayer » and counts nothing; one
+  that came before stays, said older; a line someone else decided meanwhile says so and leaves
+  the list; a session ended brings the sign-in back, the address kept.
+- The register's reports (`review/registre.ts`) are the fifth tab in a build with the
   index, in their punk skin inside their container (`.review-punk[data-ui="punk"]`,
   `review/review.css` restates the punk tokens it reads, light and dark).
-- Bench: `web/bench/smoke-suivi.mjs` (the gate's step « suivi »), on the API run live.
+- Benches: `web/bench/smoke-suivi.mjs` (the gate's step « suivi »), on the API run live, and
+  journeys 12 and 14 (`web/bench/parcours/`). Hooks: `suivi.*`, a row's `data-row`, a gesture's
+  `data-arm`, `data-drawn` on `suivi.map-box` once its line's map is drawn.
 
 ### Surveillance Go: the game (2026-12-18, migration 029)
 
@@ -573,36 +629,30 @@ a time of day, nor an author who does not sign.
 
 ### Suivi (boards V-Suivi-*)
 
-Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair}--{a-regarder,journal,comptes,reglages}.
+Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « changements », « comptes »,
+« réglages »).
 
 | Board | Code | Reason |
 |---|---|---|
-| « vous êtes administratrice », « contributrice » | inclusive words: « administrateur·rice », « relecteur·rice », « contributeur·rice » | data: the API knows no gender |
-| « un compte créé ce matin » | « créé aujourd'hui », « hier », « il y a N jours » | the page's rule (« au jour près, jamais l'heure ») and the API's days |
-| the top bar: search, filtres, ?, theme, account | the same without « filtres », each a link to the map; a phone's « ⋯ » lists them; « se déconnecter » beside « l'e-mail du matin » | data: this page has no map to filter; a phone's bar has no room for the sign-out |
-| the logo L3 | the shell's logo (`go/brand.ts` LOGO, by mode) since 2026-12-18 | the logo's assets are the shell's |
-| the alerts' values in a box | the same box, a number field | the thresholds are settings to change |
-| « limiter ce compte à 10 par jour » | N is the burst threshold (`burst_per_day`) | data: the API serves no proposed limit |
-| the phone boards cut long lines (« au jour prè… »), tabs and filters | the lines wrap, the tabs stand two by two, the filters wrap | WCAG 1.4.10 (reflow): nothing hidden |
-| the phone journal as a table without « où » | a card per line, the place under « quoi » | WCAG 1.4.10: at 390 px four columns cut words apart; the team decides on the place |
-| filled buttons on several rows (supprimer, refuser, tout annuler) | rows' buttons outlined; the filled one is the detail's main gesture, or « confirmer » | DECISIONS 2026-12-23 (one filled button per view) |
-| « vous » + « a masqué » | « vous avez masqué » | French agreement |
-| one « fusionner » | in the detail, « garder « … » » for each camera that may stay | data: which of the two goes must be chosen |
-| no confirmation drawn | the sentence and « confirmer » / « annuler » under the button | DECISIONS 2026-12-23 (nothing taken away on one tap) |
-| « e-mail du matin: oui » | its hint adds « aucun e-mail ne part pour l'instant » | data: the server has no mail relay |
-| fields at 13 px | 16 px on a phone | an iPhone zooms the page on a smaller field |
-| no state on a journal line | a small badge on a line waiting (« en attente ») or undone | data: a request not decided yet would read as done |
-| no line for what a gesture did | a status line under the tabs, read aloud | WCAG 4.1.3 (status messages) |
-| the morning e-mail as a link | a section under the tabs, « fermer » | no board for its content; nothing is sent |
-| the five types | a sixth, « ancienne file » (accepter, refuser) | data: sends waiting from before the suivi |
-| « supprimer le compte efface son pseudonyme » (the accounts' foot) | « … retire son pseudonyme du site (le journal de l’équipe le garde 12 mois) » | the journal keeps it, as the privacy page says: the team is not told otherwise |
-| details for rafale and suppression | a detail for each type, in the same grammar | no board for the others |
-| a row's title | a button holding the row's words | the keyboard opens the detail |
-| no map in the detail | « sur la carte → » opens a small map in the detail | the brief: the small map of the old /revue, reused |
-| no tab drawn as the current one (its `.on` rule unused) | the current tab filled, `aria-pressed` | WCAG 2.4.8 / 4.1.2: where the reader is, shown and said |
-| « Surveillance Go » in the brand | the site's name from the catalogue (`app.name`) | the name is the shell's to change |
-| the nav's label « Sections de la fiche » | « Sections du suivi » | a sheet's word on another page, read aloud only |
-| a team line, one « défaire » | « tout défaire » and its gestures one by one (« les n gestes, un par un → ») | decision 2026-12-23: one gesture undone without the others |
-| « rétablir » acts at once | asks, as « défaire » | decision 2026-12-23: it can take a camera off the map |
-| the detail under its list on a phone, no way back | « ← la liste » | the list is 7,000 px tall |
-| an account's row: role and month | with « bloqué » or « n par jour au plus » in the journal's grey frame | data: two of the team must see what the other decided |
+| « contributrice », « contributeur » | « contributeur·rice » | data: the API knows no gender |
+| « depuis votre passage · 4 », nothing to do with it | « tout est vu » beside it | hundreds of lines at a first visit: they are not all opened |
+| the lines seen, under the new ones | a line opened stays where it is, dimmed, until the list is read again | it would leave from under the finger |
+| no line of the team's in « changements » | a line, and its sheet: whose gesture, what it touched, « annuler » | the brief: every gesture is undone from there; no board |
+| no sheet for a move, nor for « toujours là » | in the same grammar: both places and fields, « position ≠ » ; one field, « présence ✓ » | no board for them |
+| no confirmation drawn | the sentence, « confirmer » and « laisser » in the buttons' place | DECISIONS 2026-12-26 (nothing taken away on one tap) |
+| no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
+| nothing undone drawn | its field a grey outline tagged « annulé », the one in force green | what is full on the map is what the public map shows |
+| the map without a credit | « © OpenStreetMap » in its corner | ODbL |
+| one line A, one line B, their fields whole | the levels and the estimate the public map draws first (level 2, estimate 1) | several fields at once cover each other |
+| a field, always | a note when it is under 3 m, inside a building or gone | data: nothing to see on the map would read as a fault |
+| an icon for shape, owner, height, direction | also for tilt, position, camera | data: the board's lines are not all there are |
+| « il y a 2 j. », « il y a 3 j. » | « avant-hier » in a sheet's sentence; the month beyond 31 days | data older than the board's |
+| « ses clés », « dernières entrées » in « réglages » and an account's sheet | not there | not made yet (passkeys): nothing announced on screen |
+| « l'e-mail du matin », the search, the theme | not on the page | the boards of 2026-12-26 have none; the switch stays in the API |
+| the figures at the end of the tabs' row | on a row of their own under 1280 px | the tabs and their counts come first |
+| a pseudonym or a camera's name, a link in a sentence, told by its colour alone | underlined | WCAG 1.4.1 (axe `link-in-text-block`: under 3:1 with the words around) |
+| fields of 40 px, letters of 13 px on a phone | 44 px and 16 px | WCAG 2.5.8; an iPhone zooms the page on a smaller field |
+| a sheet's name on one line | wrapped, 32 letters in a word included; on a phone a camera's name too long for its column under its letter | WCAG 1.4.10: nothing cut |
+| the way in, the server down, nothing to decide: none drawn | the board's own words: field, button, the frame's bar | no board |
+| ‹ › in the title's letter | in the text's letter | the title's has no such sign: another one showed |
+| Accounts: « ce qu'il a fait », « arrivé aujourd'hui » | « ses gestes », « là depuis aujourd'hui » | the site does not guess anyone's gender |

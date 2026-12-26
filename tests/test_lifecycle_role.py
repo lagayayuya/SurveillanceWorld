@@ -8,7 +8,6 @@ from datetime import date
 import psycopg
 import pytest
 import sessions
-from conftest import validation
 from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
 from sessions import headers
@@ -22,7 +21,7 @@ TODAY = date.today().isoformat()
 
 
 @pytest.fixture(scope="module")
-def as_role(live_mode, pg_dsn, pg_loaded):
+def as_role(pg_dsn, pg_loaded):
     """A database set up as bootstrap.sh sets production's, and the API on it as its role."""
     _, out = pg_loaded
     sql(pg_dsn, "DROP DATABASE IF EXISTS lifecycle_role")
@@ -97,20 +96,15 @@ def test_every_transition_passes_the_guard_as_the_api_role(as_role):
     assert r.status_code == 409
     assert ok(c.post("/api/review/suivi/restore", json={"uuids": [us]},
                      headers=headers("rev")))["restored"] == [us]  # fmt: skip
-    # The old queue's pending row, and a deletion, decided.
-    with validation("review"):
-        up, s = post(c, build, kind="height", camera=other.camera_id, answer="first")
-    assert s == "pending"
-    assert ok(c.post("/api/review/suivi/pending", json={"uuid": up, "decision": "publish"},
-                     headers=headers("rvw")))["decided"] == [up]  # fmt: skip
+    # A deletion, decided.
     assert ok(c.post("/api/review/suivi/removal", json={"camera": other.camera_id,
-              "decision": "grant"}, headers=headers("rvw")))["decided"] == [ur]  # fmt: skip
+              "decision": "remove"}, headers=headers("rvw")))["decided"] == [ur]  # fmt: skip
     assert c.get("/api/camera", params={"camera": other.camera_id}).status_code == 410
     assert ok(c.get("/api/camera", params={"camera": participation.added_id(ua)}))["added"]
     with psycopg.connect(owner) as conn:
         statuses = dict(conn.execute("SELECT uuid::text, status FROM contributions").fetchall())
         assert statuses == {us: "published", um: "published", un: "undone", ua: "published",
-                            ur: "published", up: "published"}  # fmt: skip
+                            ur: "published"}  # fmt: skip
         assert conn.execute("SELECT count(*) FROM contribution_events").fetchone()[0] == 5
         assert conn.execute("SELECT count(*) FROM live_fields").fetchone()[0] >= 2
 

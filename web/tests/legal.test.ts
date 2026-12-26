@@ -109,7 +109,7 @@ test("the OSM synchronisation (16/10): said only while offered — what leaves, 
   const words = [
     "publier sur OSM",
     "sans autre geste",
-    "acceptée par la relecture puis appliquée à la prochaine mise à jour de la carte",
+    "à une prochaine mise à jour de la carte, si elle n'a pas été annulée",
     "check_date",
     "Jamais une caméra de particulier",
     "sous votre nom OSM",

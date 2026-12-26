@@ -110,7 +110,7 @@ def test_a_privileged_account_enters_by_the_review_entry_only(client, pg_dsn, cl
     client.cookies.clear()
     me = client.get("/api/review/me", headers=signed(token))
     assert answer(me) == (200, {"pseudonym": "rina", "role": role, "reauth": False})
-    assert client.get("/api/review/queue", headers=signed(token)).status_code == 200
+    assert client.get("/api/review/suivi/watch", headers=signed(token)).status_code == 200
     assert client.get("/api/me", headers=signed(token)).json()["reviewer"] is True
     assert auth.privileged.entries[auth.digest(token)][0] == aid
 
@@ -134,9 +134,9 @@ def test_an_ordinary_session_of_a_reviewer_opens_nothing_of_the_review(client, p
     aid = make(pg_dsn, "rina", "admin")
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         token = auth.open_session(conn, aid, auth.date.today())
-    for path in ("/api/review/me", "/api/review/queue", "/api/review/camera?camera=n1"):
+    for path in ("/api/review/me", "/api/review/suivi/watch", "/api/review/suivi/item?key=x"):
         assert answer(client.get(path, headers=signed(token))) == PRIVILEGED, path
-    r = client.post("/api/review/decide", json={"uuid": "x", "decision": "validated"},
+    r = client.post("/api/review/suivi/undo", json={"uuids": ["x"]},
                     headers=signed(token))  # fmt: skip
     assert answer(r) == PRIVILEGED
     me = client.get("/api/me", headers=signed(token)).json()

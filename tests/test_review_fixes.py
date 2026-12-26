@@ -1,7 +1,5 @@
-"""Corrections after the D3 iPhone tests, over HTTP: the field of a pending add follows its
-open answers (sector, blind zone; a withdrawn or rejected answer recomputes it), and the
-review can change a decision (validated <-> rejected, applied -> rejected, a conflict
-either way, nothing else), each change numbered by the database (migration 011)."""
+"""Corrections after the D3 iPhone tests, over HTTP: the field of an add follows its answers
+(sector, blind zone; an undone answer recomputes it)."""
 
 import uuid
 
@@ -88,35 +86,25 @@ def field(client, cam, who="ana"):
     return shapely.Point(x, y), shapely.union_all(geoms)
 
 
-def test_a_pending_add_draws_the_field_its_answers_give(client, build_id):
+def test_an_add_draws_the_field_its_answers_give(client, build_id):
     _, cam, ids = add_with_answers(client, build_id)
     origin, f = field(client, cam)
     # Aimed east (90 degrees): nothing filmed west of it; at 8 m, a little down: a blind zone.
     west = shapely.box(origin.x - 200, origin.y - 200, origin.x - 1, origin.y + 200)
     assert f.area > 0 and f.intersection(west).area < 0.01 * f.area
     assert f.distance(origin) > 3.0
-    # The tilt withdrawn by its author: no blind zone any more, still a sector.
-    r = client.post("/api/contributions/withdraw", json={"uuid": ids["tilt"]},
+    # The tilt undone by its author: no blind zone any more, still a sector.
+    r = client.post("/api/contributions/undo", json={"uuid": ids["tilt"]},
                     headers=headers("ana"))  # fmt: skip
     assert r.status_code == 200, r.text
     origin, f = field(client, cam)
     assert f.distance(origin) < 1.0 and f.intersection(west).area < 0.01 * f.area
-    # The direction rejected by the review: the full circle of a camera without direction.
-    r = client.post("/api/review/decide", json={"uuid": ids["direction"], "decision": "rejected"},
+    # The direction undone by the team: the full circle of a camera without direction.
+    r = client.post("/api/review/suivi/undo", json={"uuids": [ids["direction"]]},
                     headers=headers("rev"))  # fmt: skip
     assert r.status_code == 200, r.text
     origin, f = field(client, cam)
     assert f.intersection(west).area > 0.1 * f.area
-
-
-def test_the_review_window_of_an_add_has_its_proposed_field(client, build_id):
-    _, cam, _ = add_with_answers(client, build_id)
-    w = client.get(f"/api/review/camera?camera={cam}", headers=headers("rev")).json()
-    assert w["proposed"]["features"]
-    _, f = field(client, cam)
-    got = shapely.union_all([shapely.ops.transform(TO_M.transform, shape(g["geometry"]))
-                             for g in w["proposed"]["features"]])  # fmt: skip
-    assert abs(got.area - f.area) < 1.0
 
 
 def test_an_add_s_answers_come_with_its_camera_not_with_the_view(client, build_id):
@@ -137,48 +125,3 @@ def test_an_add_s_answers_come_with_its_camera_not_with_the_view(client, build_i
     cam2 = participation.added_id(bare)
     one = client.get(f"/api/proposals?camera={cam2}", headers=headers("bob")).json()
     assert next(f["properties"] for f in one["features"])["ans"] == {}
-
-
-def seq(pg_dsn, uid):
-    with psycopg.connect(pg_dsn) as conn:
-        return conn.execute(
-            "SELECT status, decision_seq FROM contributions WHERE uuid = %s", (uid,)
-        ).fetchone()
-
-
-def decide(client, uid, decision):
-    return client.post("/api/review/decide", json={"uuid": uid, "decision": decision},
-                       headers=headers("rev"))  # fmt: skip
-
-
-def test_a_decision_can_be_changed_and_each_change_is_numbered(client, build_id, pg_dsn):
-    add = send(client, build_id, "add", lon=SPOT[0], lat=SPOT[1], placement="free")
-    cam = participation.added_id(add)
-    uid = send(client, build_id, "height", camera=cam, answer="first")
-    numbers = []
-    for decision in ("validated", "rejected", "validated", "rejected"):
-        r = decide(client, uid, decision)
-        assert r.status_code == 200, r.text
-        status, n = seq(pg_dsn, uid)
-        assert status == decision
-        numbers.append(n)
-    assert numbers == sorted(numbers) and len(set(numbers)) == 4
-    # Applied by a build (the deploy writes it): only "rejected" is a change.
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE contributions SET status = 'applied' WHERE uuid = %s", (uid,))
-    assert decide(client, uid, "validated").status_code == 409
-    r = decide(client, uid, "rejected")
-    assert r.status_code == 200 and seq(pg_dsn, uid)[1] > numbers[-1]
-    # Superseded or withdrawn: nothing to change.
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE contributions SET status = 'superseded' WHERE uuid = %s", (uid,))
-    assert decide(client, uid, "rejected").status_code == 409
-    assert decide(client, uid, "validated").status_code == 409
-    other = send(client, build_id, "tilt", camera=cam, answer="slight")
-    client.post("/api/contributions/withdraw", json={"uuid": other}, headers=headers("ana"))
-    assert decide(client, other, "validated").status_code == 409
-    # A conflict either way, as before.
-    third = send(client, build_id, "shape", camera=cam, answer="dome")
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE contributions SET status = 'conflict' WHERE uuid = %s", (third,))
-    assert decide(client, third, "validated").status_code == 200

@@ -1,9 +1,10 @@
-// Who is in /revue (the suivi) and the password asked again: the privileged entry (POST /api/review/session: a reviewer's or an
-// administrator's password; the map's sessions, OpenStreetMap's or /api/session's, never
-// open /revue), who it is (GET /api/review/me: the pseudonym, the role the tabs follow,
-// whether the password was given again lately), and the dialog « Confirmez avec votre mot
-// de passe » that a destructive gesture opens when the API answers 403
-// reauth (POST /api/review/reauth, valid 10 minutes): the action is then tried once more.
+// Who is in /revue (the suivi) and the password asked again: the privileged entry (POST
+// /api/review/session: a reviewer's or an administrator's password; the map's sessions,
+// OpenStreetMap's or /api/session's, never open /revue), who it is (GET /api/review/me: the
+// pseudonym, the role the tabs follow, whether the password was given again lately), and the
+// dialog « Confirmez avec votre mot de passe » that a destructive gesture opens when the API
+// answers 403 reauth (POST /api/review/reauth, valid 10 minutes): the action is then tried once
+// more.
 // A native modal <dialog>: the rest of the page is inert while it is open, Escape cancels,
 // the focus goes back where it was.
 import { t } from "../i18n";
@@ -18,8 +19,8 @@ export type Who = { pseudonym: string; role: Role; reauth: boolean };
 export const fetchWho = () => call<Who>("GET", "/api/review/me");
 
 /** What the privileged entry gave: in, refused (one answer for every refusal, after the
- * server's delay), offline, or anything else. */
-export type SignInResult = "ok" | "credentials" | "offline" | "error";
+ * server's delay), too many tries, offline, or anything else. */
+export type SignInResult = "ok" | "credentials" | "rate" | "offline" | "error";
 
 /** POST /api/review/session: the session cookie, marked privileged for a few hours. */
 export async function signIn(pseudonym: string, password: string): Promise<SignInResult> {
@@ -27,7 +28,8 @@ export async function signIn(pseudonym: string, password: string): Promise<SignI
     await call("POST", "/api/review/session", { pseudonym, password });
     return "ok";
   } catch (e) {
-    if (e instanceof ApiError) return e.status === 401 ? "credentials" : "error";
+    if (e instanceof ApiError)
+      return e.status === 401 ? "credentials" : e.status === 429 ? "rate" : "error";
     return "offline";
   }
 }
@@ -42,56 +44,58 @@ export class Cancelled extends Error {
 let dialog: {
   box: HTMLDialogElement;
   form: HTMLFormElement;
+  what: HTMLParagraphElement;
   input: HTMLInputElement;
   error: HTMLParagraphElement;
   submit: HTMLButtonElement;
 } | null = null;
 
 function build(): NonNullable<typeof dialog> {
-  // C-Connexion's box (.o3m: its head, its line, its buttons), on the page's tokens; the
-  // suivi's scope (.sv) on the dialog itself, which lives at the end of the body.
-  const box = el("dialog", "", "x3 sv o3m sv-dlg");
+  const box = el("dialog", "", "su-dlg");
   box.id = "review-reauth";
   box.dataset.go = "suivi.reauth";
   box.setAttribute("aria-labelledby", "review-reauth-title");
-  box.setAttribute("aria-describedby", "review-reauth-hint");
-  const form = el("form", "", "sv-form");
-  const head = el("div", "", "mh");
+  box.setAttribute("aria-describedby", "review-reauth-what review-reauth-hint");
+  const form = el("form", "", "fm9");
   const h2 = el("h2", t("go.suivi.reauth.title"));
   h2.id = "review-reauth-title";
-  head.append(h2);
-  const hint = el("p", t("go.suivi.reauth.hint"), "l");
+  const what = el("p");
+  what.id = "review-reauth-what";
+  const hint = el("p", t("go.suivi.reauth.hint"));
   hint.id = "review-reauth-hint";
-  const label = el("label", "", "sv-field");
+  const label = el("label");
   const input = el("input");
   input.id = "review-reauth-password";
   input.type = "password";
   input.autocomplete = "current-password";
   input.required = true;
-  label.append(el("span", t("go.suivi.reauth.password"), "lab"), input);
-  const error = el("p", "", "sv-line sv-error");
+  label.append(el("span", t("go.suivi.reauth.password")), input);
+  const error = el("p", "", "er9");
   error.setAttribute("role", "alert");
   error.hidden = true;
-  const actions = el("div", "", "ac");
-  const submit = el("button", t("go.suivi.reauth.submit"), "o3b pri");
+  const actions = el("div", "", "acs");
+  const submit = el("button", t("go.suivi.reauth.submit"), "b9 pri");
   submit.type = "submit";
-  const cancel = el("button", t("go.suivi.reauth.cancel"), "o3b");
+  const cancel = el("button", t("go.suivi.reauth.cancel"), "b9 q");
   cancel.type = "button";
   cancel.value = "cancel";
   cancel.addEventListener("click", () => box.close("cancel"));
   actions.append(submit, cancel);
-  form.append(head, hint, label, error, actions);
+  form.append(h2, what, hint, label, error, actions);
   box.append(form);
   document.body.append(box);
-  return { box, form, input, error, submit };
+  return { box, form, what, input, error, submit };
 }
 
-/** « Confirmez avec votre mot de passe »: true once the API took it (204), false when
+/** « Confirmez avec votre mot de passe », `of` the gesture that asks it (the page may show another
+ * line since): true once the API took it (204), false when
  * cancelled (Annuler, Escape). A wrong password is said in the dialog, which stays. */
-export function askPassword(): Promise<boolean> {
+export function askPassword(of = ""): Promise<boolean> {
   dialog ??= build();
-  const { box, form, input, error, submit } = dialog;
+  const { box, form, what, input, error, submit } = dialog;
   const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  what.textContent = of && t("go.suivi.reauth.what", { what: of });
+  what.hidden = !of;
   input.value = "";
   error.hidden = true;
   box.returnValue = "";
@@ -145,14 +149,14 @@ export function askPassword(): Promise<boolean> {
   });
 }
 
-/** Run `act`; on 403 reauth, the password asked, then `act` once more. Throws Cancelled
+/** Run `act` (`of`: its words); on 403 reauth, the password asked, then `act` once more. Throws Cancelled
  * when the password is not given, and any other refusal as it came. */
-export async function withReauth<T>(act: () => Promise<T>): Promise<T> {
+export async function withReauth<T>(act: () => Promise<T>, of = ""): Promise<T> {
   try {
     return await act();
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 403 && e.code === "reauth")) throw e;
   }
-  if (!(await askPassword())) throw new Cancelled();
+  if (!(await askPassword(of))) throw new Cancelled();
   return act();
 }

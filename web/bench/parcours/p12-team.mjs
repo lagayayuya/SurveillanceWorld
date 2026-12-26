@@ -1,5 +1,5 @@
 // 12. The team's page (/revue, an administrator): a change of one account undone (the map and its
-// author's points follow), a request to remove a camera accepted, an account limited (its next
+// author's points follow), a camera asked removed taken off, an account limited (its next
 // send is refused, with the right sentence). The author is this journey's own account: no other
 // journey's account is touched.
 import { go } from "./toolbox.mjs";
@@ -24,13 +24,18 @@ const points = async (person) => {
   return body.points.total + body.points.pending;
 };
 
-/** « confirmer », and the password again when the page asks it. */
+/** « confirmer », when the gesture asks. */
 async function confirm(team) {
   await team.press(go("suivi.confirm.yes"));
+  await password(team);
+}
+/** The password again, when the page asks it before it tells what it did. */
+async function password(team) {
   await team.until(
     () =>
       document.querySelector("#review-reauth[open]") !== null ||
-      document.querySelector("[data-go='suivi.confirm']") === null,
+      // (« … : en cours… » first)
+      !/^$|en cours…$/.test(document.querySelector("[data-go='suivi.say']")?.textContent ?? ""),
   );
   if (await team.page.locator("#review-reauth[open]").count()) {
     await team.type("#review-reauth-password", "bench-password-not-a-secret");
@@ -80,15 +85,15 @@ export default async function (j) {
   await team.healthy("on the team's page");
 
   j.step("undo the change");
-  await team.press(`${go("suivi.tab")}[data-tab='journal']`);
-  const line = team.page
-    .locator(go("suivi.journal.row"))
-    .filter({ hasText: names.p12 })
-    .filter({ has: team.page.locator(`${go("suivi.journal.act")}[data-act$='undo']`) });
-  j.need(await team.shows(line.first()), "the journal has her change, with « défaire »");
-  await team.healthy("on the journal");
-  await team.shot("journal");
-  await team.press(line.first().locator(`${go("suivi.journal.act")}[data-act$='undo']`));
+  await team.press(go("suivi.tab.changes"));
+  const line = `.rw[data-row*=':${change.id}:']`;
+  j.need(await team.shows(line), "« changements » has her change");
+  await team.healthy("on the changes");
+  await team.press(line);
+  j.need(await team.shows("[data-arm='undo']"), "its sheet offers « annuler »");
+  await team.healthy("on the change's sheet");
+  await team.shot("changement");
+  await team.press("[data-arm='undo']");
   await confirm(team);
   await team.until(
     async ([id, value]) =>
@@ -108,12 +113,15 @@ export default async function (j) {
     `${drawn?.k}, was ${drawnBefore}`,
   );
 
-  j.step("accept the removal");
-  await team.press(`${go("suivi.tab")}[data-tab='watch']`);
-  const asked = `${go("suivi.watch.item")}[data-type='removal'][data-camera='${remove.id}']`;
-  j.need(await team.shows(asked), "the request is in « à regarder »");
-  await team.shot("a-regarder");
-  await team.press(`${asked} ${go("suivi.watch.act")}[data-act='remove']`);
+  j.step("take the camera off");
+  if (team.phone) await team.press(go("suivi.back"));
+  await team.press(go("suivi.tab.watch"));
+  const asked = `[data-row='removal:${remove.id}']`;
+  j.need(await team.shows(asked), "the request is in « à trancher »");
+  await team.press(asked);
+  await team.see("[data-arm='remove']");
+  await team.shot("a-trancher");
+  await team.press("[data-arm='remove']");
   await confirm(team);
   j.ok(await team.shows(go("suivi.say")), "the team is told it is done");
   await team.gone(asked);
@@ -126,20 +134,20 @@ export default async function (j) {
   j.ok(left === null, "the camera is gone for another visitor", JSON.stringify(left));
 
   j.step("limit the account");
-  await team.press(`${go("suivi.tab")}[data-tab='accounts']`);
-  // The search is asked a moment after the last key, and its answer clears a question asked
-  // meanwhile: the answer first, then the row, as one reads the results before clicking.
+  await team.press(go("suivi.tab.accounts"));
+  // The search is asked a moment after the last key: the answer first, then the row, as one
+  // reads the results before clicking.
   await Promise.all([
-    team.page.waitForResponse((r) => r.url().includes(`accounts?scope=all&q=${names.p12}`), {
-      timeout: team.patience,
-    }),
+    team.page.waitForResponse(
+      (r) => r.url().includes("suivi/accounts?") && r.url().includes(`q=${names.p12}`),
+      { timeout: team.patience },
+    ),
     team.type(go("suivi.accounts.search"), names.p12),
   ]);
-  const row = team.page.locator(go("suivi.accounts.row")).filter({ hasText: names.p12 });
-  await team.press(row.first());
-  await team.press(`${go("suivi.account.act")}[data-act='limit']`);
-  await team.type(go("suivi.account.limit-input"), "1");
-  await team.press(go("suivi.account.limit"));
+  await team.press(team.page.locator(".rw").filter({ hasText: names.p12 }).first());
+  await team.press("[data-arm='access']");
+  await team.type(go("suivi.limit.value"), "1");
+  await team.press("[data-arm='limit']");
   await confirm(team);
   j.ok(await team.shows(go("suivi.say")), "the team is told the limit is set");
   await team.healthy("on the accounts");

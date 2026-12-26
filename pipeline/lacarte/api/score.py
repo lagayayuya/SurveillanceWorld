@@ -23,8 +23,8 @@ nothing else (tier, badges, ranking).
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from lacarte.api import auth, leaderboard, state
@@ -56,7 +56,9 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
            AND o.published_on >= c.published_on
            AND o.author_id IS DISTINCT FROM c.author_id
            AND o.answer IS NOT DISTINCT FROM c.answer
-           AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg)),
+           AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg),
+        -- What a merge brought (lacarte.api.merging): counted already, it stays so.
+        (c.payload->'merged'->>'counted')::date),
        EXISTS (SELECT FROM contributions o
         WHERE o.camera_id = c.camera_id AND o.status = 'published'
           AND o.published_on BETWEEN c.published_on AND c.published_on + %(days)s
@@ -70,7 +72,8 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
        OR EXISTS (SELECT FROM contributions o
         WHERE o.camera_id = c.camera_id AND o.status = 'pending' AND o.kind = 'verify'
           AND o.answer = 'not_found' AND o.author_id IS DISTINCT FROM c.author_id
-          AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))
+          AND o.received_on <= coalesce(c.published_on + %(days)s, current_date)),
+       coalesce(c.published_seq, 0)
 FROM contributions c
 WHERE c.points > 0 AND c.author_id IS NOT NULL AND c.status IN ('published', 'pending') {f}
 """
@@ -98,7 +101,7 @@ class Earned:
 
 def judged(row: tuple, today: date) -> Earned:
     (uid, account, cam, kind, answer, status, published_on, pts, game, confirmed_on,
-     contested) = row  # fmt: skip
+     contested, _) = row  # fmt: skip
     if status == "pending":
         return Earned(uid, account, cam, kind, answer, pts, False, None, None,
                       waits="team", game=game)  # fmt: skip
@@ -116,7 +119,32 @@ def judged(row: tuple, today: date) -> Earned:
 def new_rows(conn, today: date, account: str | None = None) -> list[Earned]:
     f, args = ("AND c.author_id = %(who)s", {"who": account}) if account else ("", {})
     rows = conn.execute(ROWS_SQL.format(f=f), {"days": pending_days(), **args}).fetchall()
-    return [judged(r, today) for r in rows]
+    return once(sorted(((judged(r, today), r[-1]) for r in rows),
+                       key=lambda p: (not p[0].counted, p[1])))  # fmt: skip
+
+
+def once(items: list[tuple[Earned, int]]) -> list[Earned]:
+    """A line of a camera pays its author once (lacarte.api.game.paid_lines says it at the
+    send): when an answer taken back and sent again is published again, or a merge brings it
+    back, beside the one paid since, the first counted keeps the points."""
+    paid: dict[tuple[str, str], set[str]] = defaultdict(set)
+    out = []
+    for e, _ in items:
+        lines = {k: v for k, v in ((e.game or {}).get("lines") or {}).items() if v}
+        had = paid[(e.account, e.camera)]
+        points = e.points - sum(v for k, v in lines.items() if k in had)
+        had |= set(lines)
+        if points > 0:
+            out.append(e if points == e.points else replace(e, points=points))
+    return out
+
+
+def counted_on(conn, uuids: list[str], today: date | None = None) -> dict[str, date]:
+    """uuid -> the day its points counted, for those of these changes whose points do."""
+    rows = conn.execute(ROWS_SQL.format(f="AND c.uuid = ANY(%(uuids)s::uuid[])"),
+                        {"days": pending_days(), "uuids": uuids}).fetchall()  # fmt: skip
+    judges = [judged(r, today or date.today()) for r in rows]
+    return {e.uuid: e.day for e in judges if e.counted}
 
 
 # The legacy rows as the old scale reads them: an old queue's row the team published since

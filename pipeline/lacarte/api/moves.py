@@ -5,17 +5,29 @@ exactly those (do()), so that what is announced is what is done.
 A gesture is a list of steps (plan() gives those that reverse a journal line):
 - `undo`: a published row undone;
 - `take_back`: the same, and waiting to be decided on again (a request granted, a name kept);
+  nothing else (Row.decided_on): it would wait where no one sees it;
 - `restore`: an undone row published again. Not one that waits: it is the team's to decide.
-  A written name goes to « à regarder » instead (« laisser » alone publishes it), unless its
-  text is in force already through another line; so does the name an add comes back with;
-- `wait`: a refused or undone row to decide on again. Not a name whose text is in force since:
+  A written name goes to « à trancher » instead (« laisser » alone publishes it), unless its
+  text is in force already through another line; so does the name an add comes back with.
+  Not what its author undid herself, the last word on it: hers to publish again;
+- `put_back`: `restore`, for what a merge undone gives back, unless someone took it back since.
+  A written name comes back as it was, in force, replaced or refused: the merge said nothing
+  of it. To « à trancher » only when the team refused its text since;
+- `wait`: a refused or undone request or name to decide on again, and nothing else. Not a name
+  whose text is in force since:
   there is nothing left to put back, and waiting would take it off the map;
-- `unwait`: a row put back to decide, left undone as it was."""
+- `unwait`: a row put back to decide, left undone as it was;
+- `bring_back`: a change a merge took to another camera (lacarte.api.merging), published
+  again unless someone took it back there since.
+
+A change published again goes where it belongs (merging.place): of a change and its copies one
+is published — the last place asked for, of several —, the other that was is undone with it
+(`moved`)."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from lacarte.api import lifecycle, written
+from lacarte.api import lifecycle, merging, written
 
 REMOVAL = "c.kind = 'verify' AND c.answer = 'not_found'"
 WHAT = (
@@ -49,6 +61,11 @@ class Row:
     orphan: bool  # its author's account is gone
 
     @property
+    def decided_on(self) -> bool:
+        """« À trancher » holds it (game.DECIDED_ON)."""
+        return self.what == "removal" or self.written
+
+    @property
     def name(self) -> tuple[str, str]:
         return self.camera, written.key(self.text)
 
@@ -58,8 +75,16 @@ class Facts:
     keeps those cameras on the map."""
 
     def __init__(self, conn, uuids) -> None:
+        self.families = merging.families(conn, uuids)
+        uuids = {*uuids, *self.families}
         self.rows = {r[0]: Row(*r) for r in conn.execute(ROWS_SQL, (sorted(set(uuids)),))}
         cams = sorted({r.camera for r in self.rows.values()})
+        self.own = lifecycle.taken_back(conn, uuids)
+        # Undone by a merge, nothing said since: the number of that event.
+        self.merged = dict(conn.execute(
+            "SELECT c.uuid::text, (SELECT max(seq) FROM contribution_events WHERE uuid = c.uuid)"
+            f" FROM contributions c WHERE c.uuid = ANY(%s::uuid[]) AND {lifecycle.MERGED}",
+            (sorted(uuids),)).fetchall())  # fmt: skip
         self.texts = written.of_many(conn, [r.camera for r in self.rows.values() if r.text])
         self.waited = {(cam, written.key(ln.text)) for cam, texts in self.texts.items()
                        for ln in texts.lines if ln.waits}  # fmt: skip
@@ -80,6 +105,17 @@ class Facts:
         return (cam not in self.hidden and (cam in self.built or "add" in whats)
                 and "removal" not in whats)  # fmt: skip
 
+    def after(self, undone: list[Row], adds: list[Row]):
+        """on_map(camera), whether a camera is there (in the build, or its add published)
+        once these rows are undone and these adds published again."""
+        gone, back = {r.uuid for r in undone}, {r.camera for r in adds}
+
+        def there(cam: str) -> bool:
+            stands = (w for u, w in self.stands[cam].items() if u not in gone)
+            return cam in self.built or cam in back or "add" in stands
+
+        return there
+
 
 @dataclass
 class Moves:
@@ -91,15 +127,20 @@ class Moves:
     wait: dict[str, Row | None] = field(default_factory=dict)  # None: a line not asked about
     names: set[tuple[str, str]] = field(default_factory=set)  # those that wait after it
     lost: set[tuple[str, str]] = field(default_factory=set)  # gone for good with an account
+    moved: list[Row] = field(default_factory=list)  # undone here, published where they belong
+    as_was: set[str] = field(default_factory=set)  # of `publish`, with its name as it was
 
     @property
     def touched(self) -> set[str]:
-        return {r.uuid for r in (*self.undo, *self.publish, *self.unwait)} | set(self.wait)
+        rows = (*self.undo, *self.publish, *self.unwait, *self.moved)
+        return {r.uuid for r in rows} | set(self.wait)
 
 
 def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
     m = Moves()
-    m.undo = [r for r in facts.asked(steps, "undo", "take_back") if r.status == "published"]
+    taken = [r for r in facts.asked(steps, "take_back") if r.decided_on]
+    m.undo = [r for r in dict.fromkeys([*facts.asked(steps, "undo"), *taken])
+              if r.status == "published"]  # fmt: skip
     withdrawn = {r.name for r in m.undo if r.text}
 
     def in_force(r: Row) -> bool:
@@ -110,18 +151,45 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
         if r.written:
             m.names.add(r.name)
 
-    for r in facts.asked(steps, "take_back"):
+    for r in taken:
         if r.status == "published":
             wait(r)
     m.unwait = [r for r in facts.asked(steps, "unwait") if r.waits]
     for r in facts.asked(steps, "wait"):
-        if (r.status == "rejected" or (r.status == "undone" and not r.waits)) and not (
-            r.written and in_force(r)
+        if (
+            r.decided_on
+            and (r.status == "rejected" or (r.status == "undone" and not r.waits))
+            and not (r.written and in_force(r))
         ):
             wait(r)
-    for r in facts.asked(steps, "restore"):
+    back = {r.uuid for r in facts.asked(steps, "restore")}
+    put_back = {r.uuid for r in facts.asked(steps, "put_back")}
+    asked = [r for r in facts.asked(steps, "restore", "put_back", "bring_back")
+             if r.uuid not in facts.own]  # fmt: skip
+    adds = [r for r in asked if r.what == "add" and r.status == "undone" and not r.waits]
+    there = facts.after(m.undo, adds)
+    uuids, placed = {r.uuid for r in asked}, set()
+    for r in asked:
+        if family := facts.families.get(r.uuid):
+            if family[0].uuid in placed:
+                continue
+            placed.add(family[0].uuid)
+            here = merging.living(family)
+            last = max((x for x in family if x.uuid in uuids), key=lambda x: x.seq)
+            to = merging.place(last.uuid, family, there)
+            left = not any(x.uuid in back for x in family) and merging.taken_back(family)
+            if left or to is here:
+                continue
+            m.publish.append(facts.rows[to.uuid])
+            if here is not None and facts.rows[here.uuid] not in m.undo:
+                m.moved.append(facts.rows[here.uuid])
+            continue
         texts = facts.texts[r.camera]
-        if r.status == "undone" and not r.waits:
+        if (r.uuid in put_back and r.text and r.uuid in facts.merged
+                and not texts.refused(r.text, since=facts.merged[r.uuid])):  # fmt: skip
+            m.publish.append(r)
+            m.as_was.add(r.uuid)
+        elif r.status == "undone" and not r.waits:
             if r.written and not in_force(r):
                 wait(r)
             else:
@@ -130,7 +198,7 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
                 and not texts.waiting(r.text)):  # fmt: skip
             wait(r)  # in force through nothing: to decide on
     for r in m.publish:
-        if r.what != "add" or r.text is None:
+        if r.what != "add" or r.text is None or r.uuid in m.as_was:
             continue
         texts = facts.texts[r.camera]
         if r.bears and not r.orphan and not in_force(r):
@@ -138,7 +206,7 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
         elif r.bears and not in_force(r):
             m.lost.add(r.name)
         # A line of the same text still in force once the team withdrew it with the add: one
-        # of them waits, or nothing in « à regarder » would say why the camera lost its name.
+        # of them waits, or nothing in « à trancher » would say why the camera lost its name.
         same = [ln for ln in texts.of(r.text) if ln.stands and ln.kind == "name"]
         if (same and texts.refused(r.text) and r.name not in m.names
                 and not texts.waiting(r.text)):  # fmt: skip
@@ -150,14 +218,15 @@ def moves(steps: list[tuple[str, list[str]]], facts: Facts) -> Moves:
 
 def effect(steps: list[tuple[str, list[str]]], facts: Facts) -> dict:
     """What a gesture would do as things are now, counted for the question the page asks:
-    `off` (undone) and `on` (published again), `wait` (goes to « à regarder ») — each by what
+    `off` (undone) and `on` (published again), `wait` (goes to « à trancher ») — each by what
     it is: cameras of an `add` or a `removal` that really leave the map or come back, a
     `name` (a text on a camera, however many lines say it: `times`), a `change`, a `seen` —,
-    `drop` (leaves « à regarder », undone as it was), `lost`, the names of deleted accounts
+    `drop` (leaves « à trancher », undone as it was), `lost`, the names of deleted accounts
     that do not come back with their add (lifecycle.hold_names), `kept`, the cameras other
     requests keep removed and how many, `same`, the rows that change nothing on the
-    map (a camera removed already, a name in force already or refused already), and `n`, how
-    many rows. What it would leave as it is, is not counted."""
+    map (a camera removed already, a name in force already or refused already), `moved`, the
+    informations that go back from the camera a merge had taken them to, and `n`, how many
+    rows. What it would leave as it is, is not counted."""
     m = moves(steps, facts)
     out: dict[str, dict] = {k: defaultdict(set) for k in ("off", "on", "wait", "lost", "drop")}
     same: set[str] = set()
@@ -204,7 +273,11 @@ def effect(steps: list[tuple[str, list[str]]], facts: Facts) -> dict:
             times += sum(ln.stands for ln in texts.of(text))
         elif shown(cam) or not facts.on_map(cam, facts.stands[cam]):
             same.update(r.uuid for r in rows)  # else it leaves with its camera
-    same.update(r.uuid for r in m.publish if r.written)
+    for r in m.publish:
+        if r.uuid not in m.as_was:
+            same.update([r.uuid] if r.written else [])
+        elif r.written and facts.on_map(r.camera, facts.stands[r.camera]):
+            out["on"]["name"].add(r.name)  # else it comes back with its camera
     out["wait"]["name"] = m.names - facts.waited
     for r in m.wait.values():
         if r is not None and not r.written:
@@ -233,6 +306,7 @@ def effect(steps: list[tuple[str, list[str]]], facts: Facts) -> dict:
     return {**said, "n": len(m.touched), **({"drop": drop} if drop else {}),
             **({"times": times} if times > len(out["off"]["name"]) else {}),
             **({"same": dict(Counter(what(u) for u in sorted(same)))} if same else {}),
+            **({"moved": len(m.moved)} if m.moved else {}),
             **({"kept": still} if still["cameras"] else {})}  # fmt: skip
 
 
@@ -245,7 +319,7 @@ class Done:
 
     @property
     def to_decide(self) -> int:
-        """How many new items « à regarder » holds."""
+        """How many new items « à trancher » holds."""
         return sum(self.effect["wait"].values())
 
 
@@ -253,17 +327,19 @@ def do(conn, actor_id: str, steps: list[tuple[str, list[str]]], why: str = "team
     """The gesture, in the caller's transaction: the cameras locked, then what moves() says of
     things as they are then, no more."""
     uuids = sorted({u for _, us in steps for u in us if u})
-    lifecycle.lock(conn, (c for (c,) in conn.execute(
-        "SELECT DISTINCT camera_id FROM contributions WHERE uuid = ANY(%s::uuid[])",
-        (uuids,)).fetchall()))  # fmt: skip
+    lifecycle.lock_family(conn, uuids)
     facts = Facts(conn, uuids)
     m, x = moves(steps, facts), effect(steps, facts)
     undone = lifecycle.undo(conn, actor_id, [r.uuid for r in m.undo], why) if m.undo else {}
+    if m.moved:
+        lifecycle.undo(conn, actor_id, [r.uuid for r in m.moved], merging.WHY)
     left = [r.uuid for r in m.unwait]
     lifecycle.events(conn, left, "undo", True, "team")
-    names = [r.uuid for r in m.publish if r.written]
-    rows = [r.uuid for r in m.publish if not r.written]
-    restored = {**lifecycle.restore(conn, actor_id, rows, by_team=True),
+    names = [r.uuid for r in m.publish if r.written and r.uuid not in m.as_was]
+    rows = [r.uuid for r in m.publish if not r.written and r.uuid not in m.as_was]
+    restored = {**lifecycle.restore(conn, actor_id, sorted(m.as_was), by_team=True, decided=True,
+                                    why=merging.WHY),
+                **lifecycle.restore(conn, actor_id, rows, by_team=True),
                 **lifecycle.restore(conn, actor_id, names, by_team=True, decided=True)}  # fmt: skip
     return Done(sorted([*undone, *left]), sorted(restored),
                 lifecycle.wait(conn, actor_id, list(m.wait)), x)  # fmt: skip
@@ -280,7 +356,16 @@ def plan(action: str, detail: dict, target: str | None) -> list[tuple[str, list[
         return [("restore", [target])]
     if action == "refuse":
         return [("wait", [target])]
-    if action in ("sweep", "settle", "merge"):
+    if action == "merge":
+        carried = {c["from"] for c in d.get("carried") or []}
+        return [
+            ("put_back", [u for u in d.get("undone") or [] if u not in carried]),
+            ("bring_back", sorted({*carried, *(d.get("away") or [])})),
+            ("wait", d.get("refused") or []),
+        ]
+    if action == "removal":
+        return [("take_back" if d.get("decision") == "remove" else "wait", d.get("lines") or [])]
+    if action in ("sweep", "settle"):
         return [("restore", d.get("undone") or []), ("wait", d.get("refused") or [])]
     if action == "name" and d.get("decision") == "refuse":
         return [("wait", d.get("lines") or [d.get("carrier") or d["uuid"]])]

@@ -155,7 +155,7 @@ def client(pg_loaded, pg_dsn):
         yield c
 
 
-def test_review_marks_them_test_and_leaves_them_out_of_the_summary(client, pg_dsn, near_wall):
+def test_review_marks_them_test(client, pg_dsn, near_wall):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions CASCADE")
         build_id = conn.execute("SELECT build_id FROM meta").fetchone()[0]
@@ -169,8 +169,6 @@ def test_review_marks_them_test_and_leaves_them_out_of_the_summary(client, pg_ds
     rows = client.get("/api/review/contributions", headers=headers("rev")).json()
     assert sorted((r["author"], r["test"]) for r in rows["contributions"]) == [
         ("ivo", True), ("joe", False)]  # fmt: skip
-    queue = client.get("/api/review/queue", headers=headers("rev")).json()
-    assert queue["summary"]["pending"] == 1 and [i["test"] for i in queue["items"]] == [False]
     lines = list(csv.DictReader(io.StringIO(
         client.get("/api/review/export.csv", headers=headers("rev")).text)))  # fmt: skip
     assert sorted((r["author"], r["test"]) for r in lines) == [("ivo", "True"), ("joe", "False")]

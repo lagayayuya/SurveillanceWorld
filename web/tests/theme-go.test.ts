@@ -252,7 +252,7 @@ test("a field and its window have the one edge the boards draw", () => {
     ["recherche/recherche.css", ":where(.go) .go-search"],
     ["recherche/recherche.css", ":where(.go) .go-search kbd"],
     ["ajouter/noms.css", ":where(.go) .go-noms .mdlg"],
-    ["suivi/suivi.css", "dialog.sv-dlg"],
+    ["suivi/suivi.css", "dialog.su-dlg"],
   ];
   for (const [file, selector] of drawn) {
     const css = readFileSync(new URL(`../src/go/${file}`, import.meta.url), "utf8");

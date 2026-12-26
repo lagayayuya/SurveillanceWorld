@@ -310,6 +310,11 @@ class Item:
     operator: str | None = None
 
 
+# Whether what is published without review may leave: it never does (SELECTION_SQL below, which
+# leaves out every row once published), and nothing is received otherwise since 2026-12-17.
+# The day a rule lets some leave, both change together (tests/test_osm_publish_api.py).
+LEAVES_LIVE = False
+
 SELECTION_SQL = """
 SELECT c.uuid::text, c.kind, c.camera_id, c.osm_type, c.osm_id,
        coalesce((c.apply_detail ->> 'osm_version')::integer, c.osm_version), c.answer,

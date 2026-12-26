@@ -81,7 +81,10 @@ async function change() {
   });
   await post("ana", { uuid: UUID.shape, kind: "shape", camera: CAM.op.id, answer: "dome" });
   await post("ana", { uuid: UUID.gone, kind: "verify", camera: CAM.n1.id, answer: "not_found" });
-  await h.api("rev", "POST", "/api/review/suivi/removal", { camera: CAM.n1.id, decision: "grant" });
+  await h.api("rev", "POST", "/api/review/suivi/removal", {
+    camera: CAM.n1.id,
+    decision: "remove",
+  });
 }
 
 async function undo() {

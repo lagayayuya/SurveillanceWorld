@@ -58,7 +58,11 @@ def in_service(pg_dsn, pg_loaded):
              " SELECT max(uuid::text)::uuid, 'undo', false, 'author' FROM contributions;"
              " INSERT INTO live_fields (camera_id, bands) VALUES ('n42', '{}');"
              " UPDATE site_thresholds SET value = 30, changed_on = '2026-12-17'"
-             " WHERE key = 'brake_per_day'")  # fmt: skip
+             " WHERE key = 'brake_per_day';"
+             " INSERT INTO suivi_marks (account_id, published, gesture)"
+             " SELECT id, 7, 3 FROM accounts LIMIT 1;"
+             " INSERT INTO suivi_looked (account_id, line, published)"
+             " SELECT account_id, 'n42:2026-12-17', 9 FROM suivi_marks")  # fmt: skip
     return dsn
 
 
@@ -98,7 +102,8 @@ def counts(dsn) -> dict[str, int]:
               "hidden_cameras", "cameras", "meta", "admin_log", "site_settings",
               "site_counters_hour", "site_counters", "site_counters_month",
               "registre_reports", "contribution_events", "live_fields",
-              "site_thresholds")  # fmt: skip
+              "site_thresholds", "suivi_dismissals", "suivi_marks",
+              "suivi_looked")  # fmt: skip
     return {t: int(sql(dsn, f"SELECT count(*) FROM {t}")[0][0]) for t in tables}
 
 
@@ -108,7 +113,9 @@ def counts(dsn) -> dict[str, int]:
                                          "site_settings", "site_counters_hour",
                                          "site_counters", "site_counters_month",
                                          "registre_reports", "contribution_events",
-                                         "live_fields", "site_thresholds")])  # fmt: skip
+                                         "live_fields", "site_thresholds",
+                                         "suivi_dismissals", "suivi_marks",
+                                         "suivi_looked")])  # fmt: skip
 def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, tmp_path, tables):
     sql(in_service, "UPDATE meta SET buildings_sha256 = 'abc'")  # its buildings: not dumped
     path = dump(in_service, tmp_path / "copy.dump", *tables)

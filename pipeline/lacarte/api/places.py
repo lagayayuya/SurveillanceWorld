@@ -27,12 +27,13 @@ class Place(NamedTuple):
 def communes(conn, tabs: gametables.Tables | None, camera_ids) -> dict[str, str | None]:
     """camera -> its unit's code: a tiles' camera as the build placed it, an added one where
     its add was placed (payload.game.commune, written at publish) or, for an add from
-    before the game, where its point falls."""
+    before the game, where its point falls. Where one stands does not change while this
+    build is served (an add's place is its own, for good): read once (Tables.placed)."""
     ids = sorted(set(camera_ids))
     if tabs is None or not ids:
         return dict.fromkeys(ids)
-    out = {c: tabs.camera_commune.get(c) for c in ids}
-    rest = [c for c in ids if out[c] is None]
+    out = {c: tabs.camera_commune.get(c) or tabs.placed.get(c) for c in ids}
+    rest = unplaced = [c for c in ids if out[c] is None]
     if rest:
         for cam, code, x, y in conn.execute(
             "SELECT DISTINCT ON (camera_id) camera_id, payload->'game'->>'commune',"
@@ -48,6 +49,7 @@ def communes(conn, tabs: gametables.Tables | None, camera_ids) -> dict[str, str 
             (rest,),
         ):
             out[cam] = tabs.place(x, y)
+    tabs.placed.update((c, out[c]) for c in unplaced if out[c] is not None)
     return out
 
 
@@ -79,7 +81,7 @@ def of(conn, camera_ids) -> dict[str, Place]:
     within = participation.rules()["review"]["add_street_within_m"]
     for cam, code, x, y, street, commune, by, near in conn.execute(UNBUILT_SQL, (within, rest)):
         if tabs is not None:
-            code = code or tabs.place(x, y)
+            code = tabs.placed.get(cam) or code or tabs.place(x, y)
             near = near and tabs.camera_commune.get(by) == code
             commune = tabs.name(code)
         elif not near:

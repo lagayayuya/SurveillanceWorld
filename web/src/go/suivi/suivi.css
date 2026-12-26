@@ -1,599 +1,56 @@
-/* The suivi (boards V-Suivi-* and V-Suivi-tel-*): the boards' rules this view uses, minus the
-   kit's (theme/go/kit.css, base.css), colours as tokens, every selector under the view's root
-   class `.sv` (the boards' own root: `v3 x3 fcm sv`); the phone's rules last, under the site's
-   phone query (layout.ts PHONE_QUERY), written `.go .sv X` as the kit asks. After them, what
-   no board draws (the sign-in, the password dialog, the status line, the small map, the
-   search field): the tokens and the boards' grammar, no new component. */
-/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept so
-   that the same rules win as on the boards */
-/* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
-
-/* The page under the view: no margin, the view's own background past its end. */
+/* The team's page (boards V-Suivi-*): the boards' own rules on the site's tokens, then what a
+   real page needs that a drawing does not (long words, states, the map). One column under 900 px:
+   the boards' phone. */
 body.go {
   margin: 0;
-  background: var(--bg);
 }
-/* The root: the boards' cascade (.v3, then .sv, then .x3) as it computes — 13 px text, the
-   page's ink. Lines wrap (the boards' `.sv` forbids it, at their one width): between the
-   phone and the board's 1440 px nothing may leave the screen. `clip`, not `hidden`: hidden
-   would make the root a scroller, and nothing under it could stick. */
-.sv.v3 {
+.su {
+  display: flex;
+  flex-direction: column;
   position: relative;
-  overflow: clip;
-  min-height: 100vh;
-  padding: 40px 0;
-  box-sizing: border-box;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font: 400 13px / 1.5 var(--font-text);
 }
-/* The bar stays, as on the map: the tabs stick under it, and a detail under them. */
-.sv .osd3 {
-  position: fixed;
+.su *,
+dialog.su-dlg,
+dialog.su-dlg * {
+  box-sizing: border-box;
 }
-.sv .r3 a.ib {
-  justify-content: center;
+.su a {
+  color: var(--action);
   text-decoration: none;
 }
-.sv .brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text) !important;
-  font: 400 17px var(--font-display);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.sv .g {
-  color: var(--cam);
-}
-.sv .ib {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  min-width: 36px;
-  padding: 0 8px;
-  background: none;
-  border: 1px solid transparent;
-  color: var(--action);
-}
-.sv .ib.lab span {
-  font: 400 17px var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.sv .num.t1 {
-  color: var(--text);
-}
-.sv .sm {
-  font-size: 12px;
-}
-.sv .idr .t2 {
-  margin: 8px 0 0;
-}
-.sv .cd3 > header .r {
-  margin-left: auto;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.sv .acts {
-  margin-left: auto;
-  display: flex;
-  gap: 18px;
-  font-size: 13px;
-}
-.sv .fx4 {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 20px 48px 0;
-  border: 1px solid var(--line);
-}
-.sv .fx4 > div {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px 18px;
-}
-.sv .fx4 > div + div {
-  border-left: 1px solid var(--line);
-}
-.sv .tabs3 {
-  display: flex;
-  position: sticky;
-  top: 40px;
-  z-index: 5;
-  margin: 16px 48px 0;
-  border: 1px solid var(--action);
-  background: var(--bg);
-}
-.sv .tabs3 button {
-  flex: 1 1 0%;
-  display: flex;
-  align-items: center;
-  /* A count that does not fit beside its word goes under it, whole (320 px, a page at 200 %):
-     « · 64 » was cut in two. */
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: center;
-  gap: 2px 8px;
-  min-height: 44px;
-  padding: 0 8px;
-  background: var(--field);
-  border: 0;
-  color: var(--action);
-  font: 400 17px / 1 var(--font-display);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.sv .tabs3 button + button {
-  border-left: 1px solid var(--action);
-}
-.sv .tabs3 button:not(.on):hover {
-  background: var(--hover-strong);
-}
-.sv .tabs3 button i {
-  white-space: nowrap;
-  font-style: normal;
-  color: var(--text-2);
-}
-.sv .tabs3 button.on {
-  background: var(--action);
-  color: var(--on-action);
-}
-.sv .tabs3 button.on i {
-  color: var(--on-action-2);
-}
-.sv .o3b {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 16px;
-  background: var(--field);
-  border: 1px solid var(--action);
-  color: var(--action);
-  font: 400 17px / 1 var(--font-display);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  cursor: pointer;
-  text-decoration: none;
-}
-.sv .ib4 > *,
-.sv .cpl > * {
-  min-width: 0;
-}
-/* A list's own width decides where its rows' buttons go. */
-.sv .ib4 > .cd3:not([data-detail]) {
-  container-type: inline-size;
-}
-/* The detail stays beside its list, however far down the row chosen; its own scroll when it
-   is taller than the window. */
-.sv [data-detail] {
-  position: sticky;
-  top: 98px;
-  align-self: start;
-  max-height: calc(100vh - 110px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.sv.said [data-detail] {
-  top: 134px;
-  max-height: calc(100vh - 146px);
-}
-
-/* « à regarder » (V-Suivi-*--a-regarder) */
-.sv .ib4 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 420px);
-  gap: 16px;
-  padding: 16px 48px 0;
-}
-.sv .svl {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.sv .svl li {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  min-height: 64px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s,
-    background 0.12s;
-}
-.sv .svl li:hover {
-  transform: translateY(-2px);
-  background: var(--hover-faint);
-  box-shadow:
-    var(--action) 0 0 0 1px inset,
-    var(--hover-ring) 0 3px 0;
-}
-.sv .svl li.on {
-  box-shadow: var(--text) 0 0 0 2px inset;
-}
-.sv .svl .tg {
-  justify-self: start;
-  padding: 4px 7px;
-  border: 1px solid var(--text-2);
-  font: 400 14px / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text);
-}
-.sv .svl .tg.a {
-  border-color: var(--cam);
-  color: var(--cam);
-}
-.sv .svl b {
-  display: block;
-  font: 400 18px / 1.1 var(--font-display);
-  letter-spacing: 0.04em;
-  color: var(--text);
-}
-.sv .svl .s {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.sv .svl .ac {
-  display: flex;
-  gap: 8px;
-}
-.sv .sbt {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 0 10px;
-  background: var(--field);
-  border: 1px solid var(--action);
-  color: var(--action);
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.sv .sbt.pri {
-  background: var(--action);
-  color: var(--on-action);
-}
-.sv .sdt dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  border: 1px solid var(--line);
-}
-.sv .sdt dl div {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-}
-.sv .sdt dl div:nth-child(2n + 1) {
-  border-right: 1px solid var(--line);
-}
-.sv .sdt dt {
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-.sv .sdt dd {
-  margin: 0;
-  font: 400 26px / 1 var(--font-display);
-  color: var(--text);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.sv .sdt dd.g {
-  color: var(--cam);
-}
-.sv .sdt p {
-  margin: 12px 0 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-soft);
-  white-space: normal;
-}
-.sv .sdt .acs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 14px 0 0;
-}
-.sv .sdt .acs .o3b {
-  width: 100%;
-}
-.sv .swh {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-}
-/* The figures' column is as wide as what it says: a count, or a day (« aujourd'hui »). */
-.sv .swh li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(40px, auto);
-  gap: 10px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line-2);
-  font-size: 12.5px;
-  color: var(--text-soft);
-  white-space: normal;
-}
-.sv .swh li b {
-  font: 400 16px var(--font-display);
-  color: var(--text);
-  text-align: right;
-  white-space: nowrap;
-}
-
-/* journal (V-Suivi-*--journal) */
-.sv table thead th {
-  background: none !important;
-}
-.sv .lk {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: 400 13px var(--font-text);
-  color: var(--action);
-  cursor: pointer;
-}
-.sv .lk:hover {
+.su a:hover {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.sv .gfl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0 0 14px;
-}
-.sv .seg3 {
-  display: inline-flex;
-  border: 1px solid var(--action);
-}
-.sv .seg3 button {
-  min-height: 36px;
-  padding: 0 12px;
-  background: var(--field);
-  border: 0;
-  color: var(--action);
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.sv .seg3 button + button {
-  border-left: 1px solid var(--action);
-}
-.sv .seg3 button.on {
-  background: var(--action);
-  color: var(--on-action);
-}
-.sv .tb3 {
-  width: 100%;
-  border-collapse: collapse;
-}
-.sv .tb3 th {
-  padding: 0 10px 10px 0;
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--text-2);
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-.sv .tb3 td {
-  padding: 0 10px 0 0;
-  height: 48px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-.sv .tb3 tr.hv3r {
-  cursor: pointer;
-  transition: transform 0.12s;
-}
-.sv .tb3 tr.hv3r:hover {
-  transform: translateY(-2px);
-  background: var(--hover-faint);
-}
-.sv .tb3 tr.hv3r:hover td {
-  box-shadow:
-    var(--action) 0 1px inset,
-    var(--action) 0 -1px inset;
-}
-.sv .tb3 tr.hv3r:hover td:first-child {
-  box-shadow:
-    var(--action) 1px 1px inset,
-    var(--action) 0 -1px inset;
-}
-.sv .tb3 tr.hv3r:hover td:last-child {
-  box-shadow:
-    var(--action) -1px 1px inset,
-    var(--action) 0 -1px inset;
-}
-.sv .tb3 .nm {
-  color: var(--text);
-}
-.sv .jt .jd,
-.sv .jt .ja {
-  white-space: nowrap;
-}
-.sv .jt .jq {
-  overflow-wrap: anywhere;
-}
-/* A line's gestures one by one, under it: as its rows, set in from its words. */
-.sv .jt .jpt {
-  display: block;
-  margin: 4px 0 0;
-}
-.sv .jt tr.part .jq {
-  padding-left: 14px;
-}
-/* « ← la liste »: only where the detail is under its list. */
-.go .sv .sv-back {
-  display: none;
-}
-/* What is not done, or no longer: said beside what was asked, in grey; an account blocked or
-   limited too. */
-.sv .cpl .jst,
-.sv .jt .jst {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  color: var(--text-2);
-  font-size: 12px;
-  font-style: normal;
-  white-space: nowrap;
-}
-.sv .cpl .jst {
-  margin: 5px 0 0;
-}
-.sv .jt tr.asked td {
-  height: auto;
-  padding: 8px 0;
-}
-.sv .jt td .u {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--action);
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.su button,
+dialog.su-dlg button {
+  font: inherit;
+  color: inherit;
   cursor: pointer;
 }
-.sv .jt td s {
-  color: var(--text-2);
+.su :focus-visible,
+dialog.su-dlg :focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sv .svl li,
-  .sv .tb3 tr.hv3r {
-    transition: none;
-  }
-  .sv .svl li:hover,
-  .sv .tb3 tr.hv3r:hover {
-    transform: none;
-  }
+.su::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  background: repeating-linear-gradient(0deg, var(--scanline) 0 1px, transparent 1px 3px);
 }
-
-/* comptes (V-Suivi-*--comptes) */
-.sv .val {
-  font: 400 20px / 1 var(--font-display);
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
-.sv .cpl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 420px);
-  gap: 16px;
-  padding: 16px 48px 0;
-}
-
-/* réglages (V-Suivi-*--reglages) */
-.sv .rgl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  padding: 16px 48px 0;
-}
-.sv .rg {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.sv .rg li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  min-height: 56px;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--text-soft);
-}
-.sv .rg li:last-child {
-  border-bottom: 0;
-}
-.sv .rg b {
-  display: block;
-  font: 400 18px / 1.1 var(--font-display);
-  letter-spacing: 0.04em;
-  color: var(--text);
-}
-.sv .rg .v {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 52px;
-  min-height: 36px;
-  border: 1px solid var(--text);
-  font: 400 20px / 1 var(--font-display);
-  color: var(--text);
-}
-.sv .rg .sg {
-  display: inline-flex;
-  border: 1px solid var(--action);
-}
-.sv .rg .sg button {
-  min-height: 36px;
-  padding: 0 12px;
-  background: var(--field);
-  border: 0;
-  color: var(--action);
-  font: 400 15px / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.sv .rg .sg button.on {
-  background: var(--action);
-  color: var(--on-action);
-}
-.sv .rg .sg button + button {
-  border-left: 1px solid var(--action);
-}
-
-/* --- not on the boards: the tokens and the grammar ------------------------------------- */
-
-/* A threshold is the board's value box (.v), made a field: a width for three digits, the
-   number's own font, no spinner. */
-.sv .rg input.v {
-  width: 64px;
-  padding: 0 4px;
-  background: transparent;
-  text-align: center;
-  appearance: textfield;
-}
-.sv .rg input.v::-webkit-inner-spin-button,
-.sv .rg input.v::-webkit-outer-spin-button {
-  appearance: none;
-  margin: 0;
-}
-/* A heading the page focuses (a tab opened, a detail shown) to say where the reader is: not
-   a control, no ring. */
-.sv [tabindex="-1"]:focus {
-  outline: none;
-}
-/* A detail's title is the row's words, of any length: it wraps (the boards' are short). */
-.sv .ib4 .cd3 > header h2,
-.sv .cpl .cd3 > header h2 {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-/* Where the title and « sur la carte → » do not fit side by side, the link goes under. */
-.sv [data-detail] > header {
-  flex-wrap: wrap;
+.su .sup {
+  font-size: 0.62em;
+  line-height: 0;
+  vertical-align: super;
+  text-transform: none;
 }
 /* Read by screen readers only. */
 .sv-sr {
@@ -607,524 +64,1509 @@ body.go {
   white-space: nowrap;
   border: 0;
 }
-/* What a gesture did, or why it did not: a line under the tabs, said aloud, that follows
-   the reader down the page. */
-.sv .sv-say {
-  position: sticky;
-  top: 86px;
-  z-index: 4;
-  margin: 12px 48px 0;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  background: var(--bg);
+.su .ba9 {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 24px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.su .br9 {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: 8px;
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.su .br9 img {
+  align-self: flex-start;
+}
+.su .br9 b {
+  font-weight: 400;
+  color: var(--cam);
+  margin-left: 0;
+}
+.su .r9 {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.su .me9 {
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.su .lk9 {
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  color: var(--action);
+}
+.su .tb9 {
+  display: flex;
+  height: 52px;
+  padding: 0 24px;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.su .tb9 button {
+  position: relative;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action);
+}
+.su .tb9 button.on {
+  color: var(--text);
+}
+.su .tb9 button.on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: var(--text);
+}
+.su .tb9 i {
+  font-style: normal;
+  margin-left: 8px;
+  padding: 1px 6px 0;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.su .st9 {
+  position: absolute;
+  right: 24px;
+  top: 40px;
+  margin: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 12px;
   color: var(--text-2);
 }
-.sv .sv-say:empty {
+.su .st9 b {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text);
+}
+.su .ls9 {
+  list-style: none;
   margin: 0;
   padding: 0;
-  border: 0;
 }
-.sv .sv-say.err {
-  border-color: var(--text);
+.su .rw {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 20px 10px 16px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.su .rw:hover {
+  background: var(--action-tint-on);
+}
+.su .rw.on {
+  background: var(--bg);
+  box-shadow: inset 4px 0 0 var(--text);
+}
+.su .im9 {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.su .x2 {
+  position: absolute;
+  right: -4px;
+  bottom: 0;
+  font: 400 15px / 1 var(--font-display);
   color: var(--text);
 }
-/* The page's lists not there yet, or not come. */
-.sv .sv-state {
-  margin: 12px 48px 0;
-  font-size: 13px;
+.su .big9 {
+  font: 400 26px / 1 var(--font-display);
+  color: var(--cam);
 }
-/* « réessayer » keeps its 44 px without pushing the sentence's lines apart. */
-.go .sv .sv-state .lk {
-  padding-block: 12px;
-  margin-block: -12px;
+.su .tx b {
+  display: block;
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
 }
-/* What a gesture will do, asked where its button was: the sentence, « confirmer »,
-   « annuler ». */
-.sv .sv-confirm {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--action);
-  background: var(--field);
-  cursor: auto;
-}
-.sv .sv-confirm p {
-  margin: 0;
-  font-size: 13px;
+.su .tx > span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
   line-height: 1.5;
+  color: var(--text-2);
+}
+.su .rw time {
+  font-size: 12px;
+  color: var(--text-2);
+  align-self: start;
+  padding-top: 3px;
+}
+.su .tx em {
+  font-style: normal;
+  color: var(--text-2);
+  margin-right: 10px;
+  white-space: nowrap;
+}
+.su .tx em.a {
+  color: var(--cam);
+}
+.su .tx em.c {
   color: var(--text);
 }
-.sv .sv-choice {
+.su .vu .rw {
+  opacity: 0.62;
+}
+.su .vu .rw:hover,
+.su .vu .rw.on,
+.su .vu .rw:focus-visible {
+  opacity: 1;
+}
+.su .day9 {
+  margin: 0;
+  padding: 14px 20px 8px 16px;
+  border-bottom: 1px solid var(--line);
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.su .flt {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
 }
-.sv .svl li > .sv-confirm,
-.sv .rg li > .sv-confirm {
-  grid-column: 1 / -1;
+.su .flt label {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
-.sv .rg li > .sv-confirm {
-  margin-bottom: 8px;
+/* The same square field and arrow on every engine (an iPhone's own are round). */
+.su .flt select {
+  appearance: none;
+  -webkit-appearance: none;
+  text-overflow: ellipsis;
 }
-/* The three roles, one under the other: their words do not fit side by side. */
-.sv .sv-roles {
-  display: grid;
-  gap: 1px;
-  margin: 14px 0 0;
-  border: 1px solid var(--action);
-  background: var(--action);
+.su .flt label:has(select)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 5px);
+  right: 11px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--action);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
-.sv .sv-roles button {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 0;
+.su .flt select,
+.su .flt input {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
   background: var(--field);
+  border: 1px solid var(--action);
+  border-radius: 0;
   color: var(--action);
   font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+}
+.su .flt select {
+  padding-right: 24px;
+}
+.su .flt input {
+  color: var(--text);
+  font: 400 13px var(--font-text);
+}
+.su .dh {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 76px;
+  padding: 12px 24px;
+}
+.su .dh > div {
+  min-width: 0;
+  flex: 1;
+}
+.su .dh h2 {
+  margin: 0;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.su .dh p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.su .dh nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+}
+.su .dh nav button {
+  width: 40px;
+  height: 40px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font: 400 26px / 1 var(--font-display);
+}
+.su .bd9 {
+  padding: 0 24px 24px;
+}
+.su .mp9 {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+.su .mp9 svg {
+  display: block;
+}
+.su .cm {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  width: 58px;
+  height: 58px;
+}
+.su .cm b {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--text);
+  color: var(--bg);
+  font: 400 20px / 1 var(--font-display);
+}
+.su .cm.far {
+  opacity: 0.75;
+}
+.su .ld {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+.su .ld path {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  fill: none;
+}
+.su .pt {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.su .tag9 {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 3px 7px 2px;
+  background: var(--field);
+  border: 1px solid var(--cam);
+  font: 400 15px / 1.1 var(--font-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  cursor: pointer;
+  white-space: nowrap;
 }
-.sv .sv-roles button.on {
+.su .tag9.o {
+  border: 1px dashed var(--text-2);
+  color: var(--text-2);
+}
+.su .tag9.n {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+  font-size: 20px;
+  line-height: 1;
+}
+.su .dt {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--cam);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.su .dt.ok {
+  background: var(--bg);
+  box-shadow: 0 0 0 3px var(--cam);
+}
+.su .big {
+  position: absolute;
+  right: 0;
+  top: 0;
+  padding: 9px 14px;
+  background: var(--field);
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.su .cmp {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.su .cmp thead th {
+  height: 44px;
+  padding: 0 12px 0 0;
+  text-align: left;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--line);
+}
+.su .nn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text);
+}
+.su .nn i {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--text);
+  color: var(--bg);
+  font-style: normal;
+}
+.su .cmp tbody th,
+.su .cmp td {
+  height: 52px;
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  text-align: left;
+  font-weight: 400;
+}
+.su .cmp tbody th {
+  display: table-cell;
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.su .cmp tbody th > * {
+  vertical-align: middle;
+}
+.su .cmp tbody th span {
+  display: inline-block;
+}
+.su .cmp tbody th small {
+  display: block;
+  margin-top: 3px;
+  font: 400 12px / 1 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-2);
+}
+.su .sg9 {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  margin-right: 6px;
+  font-style: normal;
+  color: var(--text);
+}
+.su .add .sg9,
+.su .add th small {
+  color: var(--cam);
+}
+.su .ok .sg9 {
+  color: var(--text-2);
+}
+.su .g7 {
+  width: 26px;
+  height: 26px;
+  margin-right: 12px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.su .g7 .th {
+  stroke-width: 1.4;
+}
+.su .g7 .da {
+  stroke-dasharray: 3, 3;
+}
+.su .g7 .fl {
+  fill: var(--text);
+  stroke: none;
+}
+.su .vl {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+.su .vl small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.su .vl.no {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.su .vl.old > span {
+  text-decoration-line: line-through;
+  text-decoration-color: var(--text-2);
+  color: var(--text-2);
+}
+.su .vl.old small {
+  display: inline;
+  margin-left: 6px;
+}
+.su .ros {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1;
+}
+.su .ros .w {
+  fill: var(--cam);
+  fill-opacity: 0.85;
+  stroke: none;
+}
+.su .ros .n {
+  stroke: var(--text);
+  stroke-width: 1.6;
+}
+.su .old .ros .w,
+.su .ros.old .w {
+  fill: var(--text-2);
+}
+.su .vl.old .ros .w {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-dasharray: 2, 2;
+}
+.su .same {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.su .same b {
+  margin-right: 8px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.su .u {
+  background: none;
+  border: 0;
+  padding: 10px 0;
+  color: var(--action);
+}
+.su .u:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.su .acs,
+dialog.su-dlg .acs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+.su .acs.c3 {
+  display: grid;
+  grid-template-columns: 224px 1fr 1fr;
+  gap: 12px;
+}
+.su .b9,
+dialog.su-dlg .b9 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+}
+@media (hover: hover) {
+  .su .b9:hover,
+  dialog.su-dlg .b9:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
+}
+.su .b9 small,
+dialog.su-dlg .b9 small {
+  font: 400 12px / 1 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.su .b9.pri,
+dialog.su-dlg .b9.pri {
   background: var(--action);
   color: var(--on-action);
 }
-.sv .sv-roles + .sv-confirm,
-.sv .sv-pick + .sv-confirm {
-  margin: 8px 0 0;
+.su .b9.q,
+dialog.su-dlg .b9.q {
+  background: none;
+  border-color: transparent;
+  padding-left: 0;
+  justify-content: flex-start;
 }
-/* The phone's « ⋯ » and its list: the map's bar (the kit's frame and corners). */
-.sv .mn9,
-.sv .sv-menu[hidden] {
-  display: none;
+@media (hover: hover) {
+  .su .b9.q:hover,
+  dialog.su-dlg .b9.q:hover {
+    background: none;
+    text-decoration: underline;
+    color: var(--action);
+  }
 }
-.sv .sv-menu {
-  top: 56px;
-  right: 8px;
-  z-index: 70;
-  width: min(320px, calc(100% - 16px));
-  padding: 12px;
-  background: var(--bg);
-}
-.sv .sv-menu ul {
-  display: grid;
-  gap: 8px;
+.su .ev {
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
 }
-.sv .sv-menu .o3b {
-  width: 100%;
+.su .ev li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--line);
 }
-/* A row's title, the button that opens its detail: the row's words, as drawn. */
-.sv .sv-open {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: left;
-  white-space: normal;
-  cursor: pointer;
+.su .ev b {
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.03em;
 }
-/* The small map (« voir », « sur la carte → »). */
-.sv .sv-map {
-  margin: 0 0 12px;
-}
-.sv .sv-mapcanvas {
-  height: 280px;
-  border: 1px solid var(--line);
-}
-.sv .sv-legend {
-  margin: 6px 0 0;
-  white-space: normal;
-}
-/* The search of « comptes »: the board's `.o3in` holding the field. */
-.sv .sv-search input,
-.sv .sv-limit input {
-  flex: 1;
-  min-width: 0;
-  min-height: 42px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: 400 13px var(--font-text);
-  outline: none;
-}
-.sv .sv-search input::placeholder,
-.sv .sv-limit input::placeholder {
+.su .ev time {
+  margin-left: auto;
   color: var(--text-2);
 }
-.sv .o3in:focus-within {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
+.su .ev span {
+  color: var(--text-soft);
 }
-.sv .sv-pick {
-  flex-wrap: wrap;
-  margin: 14px 0 0;
+.su .ev .m {
+  color: var(--text-2);
 }
-.sv .sv-limit {
-  width: 140px;
+.su .ev .m span {
+  color: var(--text-2);
 }
-.sv .sv-registre {
-  white-space: normal;
-}
-/* The sign-in (C-Connexion's box in the page) and the password dialog. */
-.sv .sv-signin {
-  max-width: 460px;
-}
-.sv .sv-form {
+.su .ev li > i {
+  width: 22px;
+  height: 22px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  background: var(--text);
+  color: var(--bg);
+  font-style: normal;
+}
+.su .ev.s b {
+  width: 260px;
+}
+.su .br {
+  flex: 1;
+  height: 10px;
+  background: var(--surface);
+}
+.su .br i {
+  display: block;
+  height: 100%;
+  background: var(--cam);
+}
+.su .ev.s time {
+  width: 40px;
+  text-align: right;
+  font: 400 20px / 1 var(--font-display);
+  color: var(--cam);
+}
+.su .ev.s li {
+  min-height: 40px;
+}
+.su .ln9 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 36px;
+  margin: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.su .ln9 div {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.su .ln9 dt {
+  color: var(--text-2);
+}
+.su .ln9 dd {
+  order: -1;
+  margin: 0;
+  font: 400 26px / 1 var(--font-display);
+}
+.su .vv {
+  font: 400 26px / 1 var(--font-display);
+  color: var(--cam);
+  text-align: right;
+}
+.su .vv small {
+  display: block;
+  margin-top: 4px;
+  font: 400 12px / 1 var(--font-text);
+  color: var(--text-2);
+}
+.su .re9 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 64px;
+  padding: 20px 24px;
+}
+.su .re9 h2 {
+  margin: 20px 0 6px;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.su .re9 ul {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+}
+.su .re9 li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.su .re9 li b {
+  display: block;
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.03em;
+}
+.su .re9 li small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.su .re9 input {
+  width: 72px;
+  height: 40px;
+  padding: 0 10px;
+  text-align: right;
+  background: var(--field);
+  border: 1px solid var(--action);
+  border-radius: 0;
+  color: var(--text);
+  font: 400 20px / 1 var(--font-display);
+}
+.su .oui {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+.su .oui button {
+  min-width: 52px;
+  height: 38px;
+  background: var(--field);
+  border: 0;
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+  text-transform: uppercase;
+}
+.su .oui .on {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* --- the page's two columns, each scrolling on its own ------------------------------------------ */
+.su > * {
+  flex: 0 0 auto;
+}
+.su .two {
+  display: grid;
+  grid-template-columns: 432px minmax(0, 1fr);
+  flex: 1 1 0;
+  min-height: 0;
+}
+.su .li9 {
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  background: var(--surface);
+}
+.su .de9 {
+  overflow: auto;
+}
+.su .li9,
+.su .de9,
+.su .re9,
+.su .rg9 {
+  overscroll-behavior: contain;
+}
+.su .re9,
+.su .rg9 {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  align-content: start;
+}
+.su .br9 picture {
+  align-self: flex-start;
+}
+.su .br9 img {
+  display: block;
+  width: 20px;
+  height: 30px;
+}
+.su .rw:focus-visible,
+.su .tb9 button:focus-visible {
+  outline-offset: -2px;
+}
+.su h2:focus-visible,
+.su .say9:focus-visible {
+  outline: 0;
+}
+.su .rw .tx {
+  min-width: 0;
+}
+.su .tx b,
+.su .tx > span,
+.su .dh h2,
+.su .dh p,
+.su .nn span,
+.su .vl,
+.su .same,
+.su .ev span,
+.su .ev b {
+  overflow-wrap: anywhere;
+}
+.su .tx em.off {
+  text-decoration: line-through;
+}
+.su .tx .by {
+  display: block;
+}
+.su .tx em .sv-sr {
+  position: absolute;
+}
+.su .lu {
+  opacity: 0.62;
+}
+.su .lu.on,
+.su .lu:hover,
+.su .lu:focus-visible {
+  opacity: 1;
+}
+.su .rw time {
+  white-space: nowrap;
+}
+.su .co .rw {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.su .day9 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 37px;
+  padding: 0 20px 0 16px;
+}
+.su .day9 h2 {
+  margin: 0;
+  font: inherit;
+}
+.su .day9 .u {
+  padding: 11px 0;
+  font: 400 12px / 1.2 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.su .mo9 {
+  display: block;
+  min-height: 44px;
+  margin-left: 16px;
+}
+.su .em9 {
+  padding: 20px 16px;
+  color: var(--text-2);
+}
+.su .em9 p {
+  margin: 0 0 12px;
+}
+.su .bd9 .em9 {
+  padding: 20px 0;
+}
+.su .st9 .f9 + .f9::before {
+  content: "·";
+}
+.su .st9 .f9 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+/* The boards' ‹ › are the content font's (their VT323 has none). */
+.su .dh nav button {
+  padding: 0 0 4px;
+  font-family: var(--font-text);
+}
+.su .dh nav button[aria-disabled="true"] {
+  border-color: var(--line);
+  color: var(--text-2);
+  cursor: default;
+}
+.su .dh nav span {
+  white-space: nowrap;
+}
+.su .bk9 {
+  display: none;
+}
+/* « chargement… », once it has lasted. */
+.su .dh h2.wt {
+  animation: su-wait 1ms 0.4s both;
+}
+@keyframes su-wait {
+  from {
+    opacity: 0;
+  }
+}
+.su a.big:hover {
+  text-decoration: underline;
+}
+.su .cmp .nn i {
+  flex: 0 0 auto;
+}
+.su .cmp th .ti {
+  max-width: calc(100% - 66px);
+}
+.su .cmp .g7 {
+  flex: 0 0 auto;
+}
+.su .cmp .ac7 {
+  padding-right: 0;
+  text-align: right;
+}
+.su .cmp .old .ros .w {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-dasharray: 2 2;
+}
+.su .cmp .off .sg9 {
+  color: var(--text-2);
+}
+.su .ev b {
+  max-width: 60%;
+}
+.su .ev li {
+  padding: 5px 0;
+}
+/* Why it no longer holds is not struck with it. */
+.su .off .vl.old small {
+  display: inline-block;
+  margin: 0 0 0 8px;
+}
+/* A link inside a sentence is told by more than its colour (WCAG 1.4.1). */
+.su .same a,
+.su .dh p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The columns: a line's name, then its values (n: how many columns). */
+.su .cmp th[scope="col"]:first-child {
+  width: 24.5%;
+}
+.su .cmp.n3 th[scope="col"]:not(:first-child) {
+  width: 37.75%;
+}
+.su .cmp.n4 th[scope="col"]:not(:first-child) {
+  width: 32.75%;
+}
+.su .cmp.n4 th[scope="col"]:last-child {
+  width: 10%;
+}
+.su .as9 {
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.su .as9 p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.su .lm9 {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
   gap: 12px;
 }
-.sv .sv-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.sv .sv-field input {
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--action);
+.su .lm9 input {
+  width: 96px;
+  height: 44px;
+  padding: 0 10px;
+  text-align: right;
   background: var(--field);
+  border: 1px solid var(--action);
+  border-radius: 0;
   color: var(--text);
-  font: 400 13px var(--font-text);
+  font: 400 20px / 1 var(--font-display);
 }
-.sv .sv-line {
-  margin: 0 0 12px;
-  font-size: 13px;
-  white-space: normal;
-}
-.sv .sv-error {
+.su .as9 .b9[aria-pressed="true"] {
+  border-color: var(--text);
   color: var(--text);
 }
-.sv .sv-back {
-  display: inline-block;
-  margin-top: 16px;
-  font-size: 13px;
+.su .re9 .as7 {
+  display: block;
+  padding: 0 0 12px;
+  border-top: 0;
 }
-dialog.sv-dlg {
-  box-sizing: border-box;
-  width: min(460px, calc(100vw - 32px));
+.su .re9 .as7 .acs {
+  margin-top: 0;
+}
+.su .re9 li > span:first-child {
+  min-width: 0;
+}
+/* What a gesture did, or why it did not: at the foot of the page, said aloud. It stays until the
+   next gesture, so it takes its own room: nothing is under it. */
+.su .say9 {
+  order: 1;
+  align-self: flex-start;
+  max-width: calc(100% - 48px);
+  margin: 12px 24px 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--text);
+  background: var(--bg);
+  color: var(--text);
+}
+.su .say9:not(.on) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.su .say9 .to9 {
+  margin-left: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.su .say9 button.to9 {
+  padding: 0;
+}
+/* A gesture on its way: inert until its answer comes. */
+.su .b9[aria-disabled="true"],
+.su .u[aria-disabled="true"] {
+  border-color: var(--line);
+  background: none;
+  color: var(--text-2);
+  text-decoration: none;
+  cursor: default;
+}
+.su .say9.err::before {
+  content: "! ";
+  font: 400 20px / 1 var(--font-display);
+}
+
+/* --- the map of a sheet ------------------------------------------------------------------------- */
+.su .mp9 {
+  height: 300px;
+}
+.su .mp9.none {
+  display: none;
+}
+.su .mh9,
+.su .mk9,
+.su .mc9 {
+  position: absolute;
+  inset: 0;
+}
+.su .mk9.wait .mc9 {
+  opacity: 0.35;
+}
+.su .ms9 > * {
+  pointer-events: none;
+}
+.su .mn9 {
+  margin: 0;
+  padding: 60px 24px;
+  color: var(--text-2);
+}
+.su .ov9 {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.su .ov9 path {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.su .ov9.ds9 path {
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+.su .cm svg {
+  display: block;
+}
+.su .cm.sel {
+  background:
+    linear-gradient(var(--text) 0 0) 0 0 / 14px 3px,
+    linear-gradient(var(--text) 0 0) 0 0 / 3px 14px,
+    linear-gradient(var(--text) 0 0) 100% 0 / 14px 3px,
+    linear-gradient(var(--text) 0 0) 100% 0 / 3px 14px,
+    linear-gradient(var(--text) 0 0) 0 100% / 14px 3px,
+    linear-gradient(var(--text) 0 0) 0 100% / 3px 14px,
+    linear-gradient(var(--text) 0 0) 100% 100% / 14px 3px,
+    linear-gradient(var(--text) 0 0) 100% 100% / 3px 14px;
+  background-repeat: no-repeat;
+}
+.su .osm9 {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 1px 5px;
+  background: var(--bg);
+  font-size: 10px;
+  color: var(--text-2);
+}
+
+/* --- the entry, the password asked again -------------------------------------------------------- */
+.su .in9 {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 56px 24px 24px;
+}
+.su .in9 > div {
+  max-width: 420px;
+  margin: 0 auto;
+}
+.su .in9 h1 {
+  margin: 0 0 8px;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.su .in9 h1:focus-visible {
+  outline: 0;
+}
+.su .in9 p {
+  margin: 0 0 16px;
+  color: var(--text-2);
+}
+.su .in9 .er9,
+dialog.su-dlg .er9 {
+  margin: 0;
+  color: var(--text);
+}
+.su .fm9,
+dialog.su-dlg .fm9 {
+  display: grid;
+  gap: 16px;
+  margin: 24px 0 20px;
+}
+dialog.su-dlg .fm9 {
+  margin: 0;
+}
+.fm9 label {
+  display: grid;
+  gap: 6px;
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.fm9 input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  border-radius: 0;
+  color: var(--text);
+  font: 400 16px var(--font-text);
+}
+dialog.su-dlg {
+  width: min(440px, calc(100vw - 32px));
+  height: fit-content;
   padding: 22px 24px 20px;
   border: 1px solid var(--field-edge);
   background: var(--bg);
   color: var(--text);
   font: 400 13px / 1.5 var(--font-text);
 }
-dialog.sv-dlg::backdrop {
+dialog.su-dlg::backdrop {
   background: var(--backdrop-dim);
 }
-dialog.sv-dlg * {
-  box-sizing: border-box;
+dialog.su-dlg::after {
+  content: none;
 }
-dialog.sv-dlg :focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
-}
-dialog.sv-dlg .mh {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-dialog.sv-dlg h2 {
+dialog.su-dlg h2 {
   margin: 0;
   font: 400 26px / 1 var(--font-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-dialog.sv-dlg p.l {
+dialog.su-dlg p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-}
-dialog.sv-dlg .ac {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 6px 0 0;
-}
-dialog.sv-dlg .lab {
-  font: 400 15px / 1.1 var(--font-display);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
-
-/* --- between the phone and the board (no board draws it) ------------------------------- */
-@container (max-width: 640px) {
-  .sv .ib4 .svl li {
-    grid-template-columns: 110px minmax(0, 1fr);
-  }
-  .sv .ib4 .svl .ac {
-    grid-column: 2;
-    flex-wrap: wrap;
-  }
-}
-/* One column: the detail under its list, the figures two by two. */
-@media (max-width: 899px), (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  .sv .ib4,
-  .sv .cpl,
-  .sv .rgl {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sv [data-detail],
-  .sv.said [data-detail] {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
-  .go .sv .sv-back {
-    display: block;
-    margin: 0 0 12px;
-  }
-  .sv .fx4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sv .fx4 > div:nth-child(3) {
-    border-left: 0;
-  }
-  .sv .fx4 > div:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
-  }
-  .sv .idr {
-    flex-wrap: wrap;
-  }
+dialog.su-dlg .acs {
+  margin-top: 4px;
 }
 
-/* --- the phone (V-Suivi-tel-*: lists as cards, the buttons under the text, the journal's
-   lines as cards), and 44 px for what is touched ----------------------------------------- */
-@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  .go .sv.v3 {
-    padding-top: 0;
-  }
-  /* The bar scrolls away, as the kit has it; the status line takes the top. */
-  .go .sv .osd3 {
-    position: relative;
-  }
-  .go .sv .mn9 {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  /* The sign-in's bar has the theme alone, and no « ⋯ » to hold it. */
-  .go .sv .osd3 .r3 > .sv-keep {
-    display: inline-flex !important;
-  }
-  .go .sv .sv-say {
-    top: 0;
-  }
-  .go .sv .acts {
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .go .sv .acts > * {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  .go .sv .fx4,
-  .go .sv .tabs3,
-  .go .sv .sv-say,
-  .go .sv .sv-state {
-    margin-left: 16px !important;
-    margin-right: 16px !important;
-  }
-  .go .sv .sv-say:empty {
-    margin: 0 !important;
-  }
-  .go .sv .h1 {
-    font-size: 40px !important;
-  }
-  .go .sv .ib4,
-  .go .sv .cpl,
-  .go .sv .rgl {
-    grid-template-columns: minmax(0, 1fr) !important;
-    padding-left: 16px !important;
-    padding-right: 16px !important;
-  }
-  .go .sv .ib4 .svl li {
-    grid-template-columns: minmax(0, 1fr) !important;
-    gap: 8px !important;
-  }
-  .go .sv .ib4 .svl li > .ac {
-    grid-column: 1;
-    flex-wrap: wrap;
-  }
-  .go .sv .cpl .svl li {
-    grid-template-columns: minmax(0, 1fr) 56px !important;
-  }
-  .go .sv .cpl .svl li > .s {
-    grid-column: 1 / -1;
-    margin-top: -6px;
-  }
-  .go .sv .svl .s,
-  .go .sv .rg li > span:first-child,
-  .go .sv .tb3 td {
-    overflow-wrap: anywhere;
-    white-space: normal !important;
-  }
-  .go .sv .ib4 a,
-  .go .sv .ib4 button {
-    white-space: normal !important;
-  }
-  .go .sv .ib4 .sbt,
-  .go .sv .cpl .sbt {
-    white-space: normal !important;
-    line-height: 1.15 !important;
-    padding-top: 8px !important;
-    padding-bottom: 8px !important;
-    font-size: 15px !important;
-  }
-  /* Every tab on the screen, two by two (the board's row runs off it). */
-  .go .sv .tabs3 {
+/* Between a phone and a wide screen the figures go under the tabs' line. */
+@media (max-width: 1279px) {
+  .su .st9 {
     position: static;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
-    background: var(--action);
-  }
-  .go .sv .tabs3 > button {
-    border: 0;
-  }
-  .go .sv .tabs3 > button:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-  .go .sv .cd3 > header,
-  .go .sv .cd3 > .bd {
-    padding-left: 12px !important;
-    padding-right: 12px !important;
-  }
-  /* Every filter on the screen: the group wraps. */
-  .go .sv .seg3 {
-    display: flex;
+    height: auto;
+    min-height: 36px;
+    padding: 6px 24px;
     flex-wrap: wrap;
-    gap: 1px;
-    max-width: 100%;
-    background: var(--action);
-  }
-  .go .sv .seg3 button {
-    flex: 1 1 auto;
-    border: 0;
-  }
-  /* The journal's lines as cards: day and who, what, where, the gesture. */
-  .go .sv .jt,
-  .go .sv .jt tbody,
-  .go .sv .jt td {
-    display: block;
-  }
-  .go .sv .jt thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .go .sv .jt tr {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "d w" "q q" "l l" "a a";
-    column-gap: 10px;
-    padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
-  .go .sv .jt td {
-    height: auto;
-    padding: 0;
-    border: 0;
-    box-shadow: none !important;
+}
+@media (max-width: 1099px) {
+  .su .two {
+    grid-template-columns: 340px minmax(0, 1fr);
   }
-  .go .sv .jt .jd {
-    grid-area: d;
-    color: var(--text-2);
+  /* « INCLINAISON » and its two signs need 166 px, and room beside. */
+  .su .cmp th[scope="col"]:first-child {
+    width: 180px;
   }
-  .go .sv .jt .jw {
-    grid-area: w;
+  .su .cmp.n3 th[scope="col"]:not(:first-child),
+  .su .cmp.n4 th[scope="col"]:not(:first-child) {
+    width: auto;
   }
-  .go .sv .jt .jq {
-    grid-area: q;
-  }
-  .go .sv .jt .jl {
-    grid-area: l;
-    font-size: 12px;
-  }
-  .go .sv .jt .ja {
-    grid-area: a;
-  }
-  .go .sv .jt tr.part {
-    padding-left: 14px;
-    grid-template-areas: "q q" "l l" "a a";
-  }
-  .go .sv .jt tr.part .jd,
-  .go .sv .jt tr.part .jw {
-    display: none;
-  }
-  .go .sv .jt tr.part .jq {
-    padding-left: 0;
-  }
-  .go .sv .jt tr.asked {
-    display: block;
-    padding-top: 0;
-  }
-  .go .sv .rg li {
-    grid-template-columns: minmax(0, 1fr) !important;
-    gap: 8px !important;
-    padding: 10px 0 !important;
-  }
-  .go .sv .rg li > .sg,
-  .go .sv .rg li > .v {
-    justify-self: start;
-  }
-  .go .sv .brand {
-    align-items: center;
-    min-height: 44px !important;
-    display: inline-flex !important;
-  }
-  .go .sv .tabs3 button,
-  .go .sv .sv-roles button,
-  .go .sv .seg3 button,
-  .go .sv .sg button,
-  .go .sv .sbt,
-  .go .sv .o3b,
-  .go .sv .rg .v,
-  .go .sv .jt td .u,
-  .go .sv .lk {
-    min-height: 44px !important;
-  }
-  /* A row's title keeps its drawn line: its 44 px are a target around it, not a taller row
-     (the kit gives every button 44 px of height; taken back from the flow by the margins). */
-  .go .sv .sv-open {
-    padding: 12px 8px;
-    margin: -12px -8px;
-  }
-  .go .sv .ib {
-    min-width: 44px !important;
-    min-height: 44px !important;
-  }
-  .go .sv .sv-search input,
-  .go .sv .sv-limit input {
-    min-height: 44px;
-  }
-  /* An iPhone zooms the page on a field under 16 px and stays zoomed. */
-  .go .sv input,
-  .go dialog.sv-dlg input {
-    font-size: 16px !important;
+  .su .cmp.n4 th[scope="col"]:last-child {
+    width: 72px;
   }
 }
-/* At 320 px a detail's words (« aujourd’hui », « Rochechouart ») are not cut. */
-@media (max-width: 359px) {
-  .go .sv .sdt dl div {
-    padding-left: 8px;
+/* --- one column: the boards' phone -------------------------------------------------------------- */
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
+  .su .st9,
+  .su .me9 {
+    display: none;
+  }
+  /* The sheet over the list; hidden, it keeps its size: its map is ready before the first row. */
+  .su .two {
+    position: relative;
+    display: block;
+    overflow: hidden;
+  }
+  .su .li9,
+  .su .de9 {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    background: var(--bg);
+  }
+  .su .li9 {
+    background: var(--surface);
+  }
+  .su .de9 {
+    visibility: hidden;
+  }
+  .su .open .de9 {
+    visibility: visible;
+  }
+  .su .open .li9 {
+    visibility: hidden;
+  }
+  .su .mp9 {
+    height: 230px;
+    margin: 0;
+  }
+  .su .bk9 {
+    display: block;
+  }
+  .su .ba9 {
+    height: 48px;
+    padding: 0 16px;
+  }
+  .su .tb9 {
+    height: 52px;
+    padding: 0 16px;
+    gap: 22px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .su .tb9 button {
+    flex: 0 0 auto;
+  }
+  .su .dh {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 12px;
+    padding: 4px 16px 12px;
+  }
+  .su .bk9 {
+    grid-column: 1 / -1;
+    justify-self: start;
+    min-height: 44px;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--action);
+  }
+  .su .dh nav {
+    align-self: start;
+  }
+  .su .dh nav span {
+    display: none;
+  }
+  .su .dh nav {
+    gap: 8px;
+  }
+  .su .dh nav button {
+    width: 44px;
+    height: 44px;
+  }
+  .su .bd9 {
+    padding: 0 16px 16px;
+    margin: 0;
+  }
+  .su .cmp tbody th .g7 {
+    display: none;
+  }
+  .su .cmp tbody th {
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .su .cmp tbody th small {
+    font-size: 12px;
+  }
+  .su .sg9 {
+    width: 14px;
+    margin-right: 4px;
+  }
+  .su .vl {
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .su .ros {
+    width: 26px;
+    height: 26px;
+  }
+  .su .nn {
+    font-size: 15px;
+    gap: 6px;
+    letter-spacing: 0.02em;
+  }
+  .su .vl.old small {
+    display: block;
+    margin: 0;
+  }
+  .su .acs,
+  dialog.su-dlg .acs {
+    gap: 8px;
+  }
+  .su .acs .b9,
+  dialog.su-dlg .acs .b9 {
+    flex: 1 1 100%;
+    padding: 0 10px;
+  }
+  .su .acs.c3 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .su .acs.c3 .q {
+    grid-column: 1 / -1;
+    order: 3;
+    justify-content: center;
+    padding: 0;
+  }
+  .su .b9.q,
+  dialog.su-dlg .b9.q {
+    justify-content: center;
+  }
+  .su .acs.c3 .b9 {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 52px;
+  }
+  .su .ev li {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 9px 0;
+  }
+  .su .ev.r span {
+    flex-basis: 100%;
+    order: 5;
+    font-size: 12px;
+    margin-top: -4px;
+  }
+  .su .ev.s b {
+    width: 170px;
+    font-size: 17px;
+  }
+  .su .ev.s time {
+    width: 26px;
+  }
+  .su .re9 {
+    display: block;
+  }
+  .su .flt {
+    gap: 6px;
+    padding: 10px 16px;
+  }
+  .su .flt select {
+    padding: 0 20px 0 8px;
+  }
+  .su .ln9 {
+    gap: 6px 22px;
+  }
+  .su .rw {
+    padding-right: 16px;
+  }
+  .su .br9 img {
+    height: 34px;
+  }
+  .su .tb9::-webkit-scrollbar {
+    display: none;
+  }
+  .su .dh h2 {
+    font-size: 26px;
+  }
+  .su .cmp tbody th .ti {
+    max-width: calc(100% - 20px);
+  }
+  /* A long name goes under its letter, whole. */
+  .su .cmp thead .nn {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    margin-top: 6px;
+  }
+  .su .cmp thead .nn span {
+    flex: 1 1 min-content;
+    max-width: none;
+    overflow-wrap: break-word;
+  }
+  .su .cmp td,
+  .su .cmp tbody th {
     padding-right: 8px;
   }
-  .go .sv .sdt dd[style*="20px"] {
-    font-size: 16px !important;
+  /* The columns of the phone boards: the names of the lines need theirs whole. */
+  .su .cmp th[scope="col"]:first-child {
+    width: 34%;
+  }
+  .su .cmp.n3 th[scope="col"]:not(:first-child) {
+    width: 33%;
+  }
+  .su .cmp.n4 th[scope="col"]:not(:first-child) {
+    width: 24.5%;
+  }
+  .su .cmp.n4 th[scope="col"]:last-child {
+    width: 17%;
+  }
+  .su .mp9 .lg {
+    display: none;
+  }
+  .su .cmp td:last-child {
+    padding-right: 0;
+  }
+  .su .cmp .u {
+    font-size: 12px;
+    padding: 14px 0;
+  }
+  .su .flt select,
+  .su .flt input {
+    font-size: 16px;
+  }
+  .su .flt select,
+  .su .flt input {
+    height: 44px;
+  }
+  .su .lk9,
+  .su .day9 .u {
+    min-height: 44px;
+  }
+  .su .oui button {
+    min-width: 52px;
+    height: 44px;
+  }
+  .su .re9 input {
+    height: 44px;
+  }
+  .su .say9 {
+    max-width: calc(100% - 32px);
+    margin: 8px 16px 12px;
+  }
+  .su .say9 .to9 {
+    display: inline-block;
+    padding: 12px 0;
+    margin-block: -12px;
+  }
+  .su .as9 .b9 {
+    flex: 1 1 100%;
+  }
+  .su .re9 {
+    padding: 0 16px 24px;
+  }
+}
+.su .mc9 {
+  transition: opacity 80ms linear;
+}
+/* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
+@media (max-width: 359px) {
+  .su .cmp .vl {
+    font-size: 11px;
+  }
+  .su .cmp thead th {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+  .su .cmp thead .nn span {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .su .mc9 {
+    transition: none;
+  }
+  .su .dh h2.wt {
+    animation: none;
   }
 }
