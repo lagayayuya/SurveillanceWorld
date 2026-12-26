@@ -789,6 +789,113 @@ try {
     );
     await context.close();
   }
+  // --- the filters opened over it, the map taken elsewhere, ✕ -------------------------------------
+  {
+    const { context, page, errors } = await visit(`${APP}?load=1f`);
+    const over = async () => {
+      if (device === "phone") {
+        await tap(page, hook("shell.menu"));
+        await tap(page, hook("shell.menu.filters"));
+      } else await tap(page, hook("shell.filters"));
+      await page.waitForSelector(hook("filters.kind"), { state: "visible", timeout: 15000 });
+      await settle(page, 600);
+    };
+    const view = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        const { x, y } = m.project([2.2403746, 48.8981364]);
+        return { x, y, zoom: m.getZoom() };
+      });
+    /** The filters opened, the map taken to `zoom`, `dx` degrees east, and ✕: what it moved. */
+    const away = async (zoom, dx) => {
+      await over();
+      await page.evaluate(
+        ([z, d]) => {
+          const c = window.__map.getCenter();
+          window.__map.jumpTo({ center: [c.lng + d, c.lat], zoom: z });
+        },
+        [zoom, dx],
+      );
+      await settle(page, 700);
+      const was = await view();
+      await page
+        .locator(`${hook("shell.close")}:visible, ${hook("shell.close-sheet")}:visible`)
+        .first()
+        [device === "phone" && TOUCH ? "tap" : "click"]();
+      await settle(page, 1500);
+      const is = await view();
+      return {
+        px: +Math.hypot(is.x - was.x, is.y - was.y).toFixed(1),
+        zoom: +(is.zoom - was.zoom).toFixed(3),
+      };
+    };
+    const still = (m) => m.px <= 1 && Math.abs(m.zoom) < 0.001;
+    const keptAdd = () => page.evaluate(() => sessionStorage.getItem("go-add"));
+
+    // Not put yet: back to putting it, where the map is now; too far out for it, the bare map.
+    await startAdd(page, FREE);
+    let moved = await away(17, 0.0004);
+    check(
+      "a camera not put yet, ✕ of the filters: the map does not move, the place is asked there",
+      still(moved) && (await page.locator(hook("ajouter.place")).count()) === 1,
+      JSON.stringify(moved),
+    );
+    moved = await away(13, 0);
+    check(
+      "too far out to put it: the bare map, unmoved",
+      still(moved) && (await addEnded(page)) && !(await state(page)).q.includes("ajouter"),
+      `${JSON.stringify(moved)} ${(await state(page)).q}`,
+    );
+
+    // Put, a line answered: the add is where it was left, wherever the map is.
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, pencil("shape"));
+    await page.waitForSelector(choice("shape", "bullet"), { timeout: 5000 });
+    await tap(page, choice("shape", "bullet"));
+    await settle(page, 400);
+    const kept = await keptAdd();
+    for (const [what, zoom, dx] of [
+      ["at the streets", 17.3, 0.01],
+      ["at the town", 13, 0.02],
+    ]) {
+      moved = await away(zoom, dx);
+      check(
+        `an add under way, the map taken away ${what}, ✕ of the filters: the map does not move`,
+        still(moved),
+        JSON.stringify(moved),
+      );
+      check(
+        `the add is there with its answers, its draft whole (${what})`,
+        (await text(page, `${line("shape")} .v`)) === "tube" &&
+          (await dashed(page)) === 2 &&
+          !!kept &&
+          (await keptAdd()) === kept,
+        `${await text(page, `${line("shape")} .v`)} ${await dashed(page)}`,
+      );
+    }
+    await tap(page, hook("ajouter.abandon"));
+    await settle(page, 600);
+    check("« abandonner »: nothing of it is kept", (await keptAdd()) === null);
+
+    // « déjà sur la carte ? » not answered: still asked, though the map no longer has its cameras.
+    await startAdd(page, [CAM_AT[1], CAM_AT[0]]);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 });
+    await settle(page, 400);
+    moved = await away(17.3, 0.01);
+    check(
+      "« déjà sur la carte ? » under the filters: the map does not move, it is still asked",
+      still(moved) &&
+        (await page.locator(hook("ajouter.near-other")).count()) === 1 &&
+        (await page.locator(hook("ajouter.near-camera")).count()) >= 1,
+      `${JSON.stringify(moved)} ${await page.locator(hook("ajouter.near-camera")).count()}`,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+
   // --- the add that waits on the device, then leaves; its refusal; the draft kept -----------------
   {
     const { context, page, errors, posts } = await visit(`${APP}?load=1d`);

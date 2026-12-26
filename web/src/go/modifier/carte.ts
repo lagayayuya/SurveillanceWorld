@@ -95,6 +95,9 @@ export type MapHost = {
   moveMax: number;
   /** « rue … · à 6 m »: a move in the sheet's words. */
   moved(at: [number, number], m: number): string;
+  /** Back from under what ✕ has just closed: the place is asked where the map is, which does not
+   * move until she moves it. */
+  stays?: boolean;
 };
 
 /** The point `m` metres from `from` towards `deg` (degrees from north). */
@@ -212,6 +215,7 @@ export class MapMode {
       map,
       () => (this.alive ? this.padding() : null),
       () => this.onMove(),
+      (p) => this.pad(p),
     );
     const panel = this.panel;
     if (panel) {
@@ -222,7 +226,7 @@ export class MapMode {
       ro.observe(slot);
       this.undo.push(() => ro.disconnect());
     }
-    map.setPadding(this.padding());
+    this.pad(this.padding());
     map.on("move", this.onMove);
     map.on("resize", this.onMove);
     this.undo.push(() => {
@@ -244,11 +248,21 @@ export class MapMode {
     clearTimeout(this.timer);
     clearTimeout(this.telling);
     for (const f of this.undo.splice(0).reverse()) f();
-    const map = this.map;
     this.over.remove();
     this.block.unmount();
+    this.padUnmoved(this.saved);
+  }
+
+  private pad(p: PaddingOptions): void {
+    if (this.host.stays && !this.touched) this.padUnmoved(p);
+    else this.map.setPadding(p);
+  }
+
+  /** The map's padding, what it shows staying where it is on the screen. */
+  private padUnmoved(padding: PaddingOptions): void {
+    const map = this.map;
     const c = map.getContainer();
-    const s = { top: 0, bottom: 0, left: 0, right: 0, ...this.saved };
+    const s = { top: 0, bottom: 0, left: 0, right: 0, ...padding };
     const x = s.left + (c.clientWidth - s.left - s.right) / 2;
     const y = s.top + (c.clientHeight - s.top - s.bottom) / 2;
     map.jumpTo({ center: map.unproject([x, y]), padding: s });
@@ -590,7 +604,8 @@ export class MapMode {
     const map = this.map;
     const d = this.host.draft;
     const m = d.changes.move;
-    const at: [number, number] = m ? [m.lon, m.lat] : d.cam.lngLat;
+    const stays = this.host.stays ?? false;
+    const at: [number, number] = stays ? this.centre() : m ? [m.lon, m.lat] : d.cam.lngLat;
     const lift = new Lifted(
       map,
       this.over,
@@ -601,7 +616,7 @@ export class MapMode {
     const zoom = Math.max(map.getZoom(), MAP_ZOOM);
     if (this.centred) {
       this.undo.push(slideMode(map));
-      map.jumpTo({ center: at, zoom });
+      if (!stays) map.jumpTo({ center: at, zoom });
       // A jump: MapLibre stops a camera animation on the touch events that follow.
       this.undo.push(
         this.taps(lift.grip, (to) => {
@@ -621,7 +636,7 @@ export class MapMode {
       const box = map.getContainer();
       box.dataset.goPlacing = "";
       this.undo.push(() => delete box.dataset.goPlacing);
-      map.easeTo({ center: at, zoom, duration: lessMotion() ? 0 : 300 });
+      if (!stays) map.easeTo({ center: at, zoom, duration: lessMotion() ? 0 : 300 });
       const put = (p: { x: number; y: number }, start: { x: number; y: number }) => {
         const room = this.room();
         const { x, y } = into(p, room);

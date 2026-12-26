@@ -131,11 +131,12 @@ export function flatten(map: MlMap): () => void {
  * panel growing mid-drag (a status line appearing) dropped the rest of the drag: the map
  * stopped following the finger. While a finger is down or the map moves, it looks again
  * on the next frame; an unchanged padding is not set again. Returns the scheduler (one
- * pending application at a time), for the panel's ResizeObserver. */
+ * pending application at a time), for the panel's ResizeObserver. `set`: how it is set. */
 export function paddingFollower(
   map: MlMap,
   padding: () => PaddingOptions | null,
   after: () => void = () => {},
+  set: (p: PaddingOptions) => void = (p) => void map.setPadding(p),
 ): () => void {
   let pending = false;
   const apply = () => {
@@ -153,7 +154,7 @@ export function paddingFollower(
       p.left !== now.left ||
       p.right !== now.right
     )
-      map.setPadding(p);
+      set(p);
     after();
   };
   return () => {

@@ -63,6 +63,19 @@ export function keptAdd(who: string): KeptAdd | null {
   }
 }
 
+/** The add whose screen this page showed last: its uuid, null when it was not put on its place yet,
+ * sent or dropped; undefined: the page has shown none since it was loaded. */
+let shown: string | null | undefined;
+/** Its screen goes. */
+export function leaveAdd(uuid: string | null): void {
+  shown = uuid;
+}
+/** The add ✕ and Back find again under what they close, wherever the map is since. */
+export function leftAdd(who: string): KeptAdd | null {
+  const add = keptAdd(who);
+  return add && (shown === undefined || shown === add.uuid) ? add : null;
+}
+
 /** The draft kept for `camera`, hers only (a shared device). */
 export function kept(camera: string, who: string): Kept | null {
   return read().find((e) => e.camera === camera && e.who === who) ?? null;

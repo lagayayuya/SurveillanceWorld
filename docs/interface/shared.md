@@ -130,6 +130,8 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
     the cameras seen since and the search or the page that led here; its panel comes back, unframed.
     Off the screen, or none: the bare map;
   - the filters, an add: the camera or the territory they were opened over, on the same condition;
+    an add under the filters comes back whole wherever the map is, or, its camera not put yet, asks
+    for the place where the map is (too far out for it: the bare map);
   - a dialog, a page: what it covered, wherever the map is.
 
   ✕ adds no step to the history. It goes back over the steps of what it closes, and the one it

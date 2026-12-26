@@ -116,7 +116,8 @@ about the camera it creates naming it by its id.
   Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
   only): the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
   takes it up again, the question asked again if it was not answered; elsewhere on the map (its
-  place out of view) she adds another; « abandonner » or its send drops it.
+  place out of view) « + ajouter » adds another, while ✕ and Back over the filters find hers again
+  (`leftAdd`), the map unmoved by ✕; « abandonner » or its send drops it.
   An add that waits on the device (offline, the day's limit, a session that has ended) has its sheet
   all the same (`fiche.ts addWaits`: its name, its lines « pas envoyée », why, « annuler »), its
   sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Refused then,

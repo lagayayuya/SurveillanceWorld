@@ -37,6 +37,7 @@ import { handTurns } from "./go/flat";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
+import { leftAdd } from "./go/modifier/kept";
 import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
 import {
@@ -429,6 +430,12 @@ const router = new Router(
           if (!at) return true;
           const p = map.project([at[0], at[1]]);
           return p.x >= free[0] && p.x <= free[2] && p.y >= free[1] && p.y <= free[3];
+        }
+        // A camera being added is put at the streets' zooms; put, it is there wherever the map is.
+        if (name === "ajouter") {
+          const s = session();
+          const who = s.state === "signed" ? s.me.pseudonym : "";
+          return map.getZoom() >= DETAIL_MIN || leftAdd(who) !== null;
         }
         const code = params.insee ?? params.dep;
         return code === undefined || areaInView(map, code, params.insee === undefined, free, at);

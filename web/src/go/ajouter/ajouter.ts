@@ -40,7 +40,7 @@ import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Moved, type Part } from "../modifier/draft.ts";
 import { SAME_M } from "../modifier/field.ts";
 import { bringIn, keepSeen } from "../modifier/inview.ts";
-import { type KeptAdd, keepAdd, keptAdd } from "../modifier/kept.ts";
+import { type KeptAdd, keepAdd, keptAdd, leaveAdd, leftAdd } from "../modifier/kept.ts";
 import { lessMotion } from "../modifier/lifted.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
@@ -68,6 +68,8 @@ const ADDED_WAIT_MS = 3000;
  * question takes with its row (the shapes, the owner), px. */
 const STRIP = 90;
 const LINE = 272;
+/** The cameras « déjà sur la carte ? » last asked about: the map elsewhere, it no longer has them. */
+let lastNear: Near[] = [];
 /** The listed names last received in this session: offline, the search still has them. */
 let lastAll: Listed[] = [];
 
@@ -310,10 +312,15 @@ export class Add {
   ) {
     const q = ctx.meta.participation.questions;
     if (!q) throw new Error("ajouter: no questions");
-    // One left under way here (the page loaded again, Back, a camera looked at): taken up again.
-    // The map elsewhere: she adds another.
+    // One left under way here (the page loaded again, a camera looked at): taken up again. The map
+    // elsewhere: she adds another, but under what ✕ or Back closes it is the one she left.
     const kept = keptAdd(this.who());
-    this.back = kept && ctx.map.getBounds().contains(kept.at) ? kept : null;
+    this.back =
+      kept && ctx.map.getBounds().contains(kept.at)
+        ? kept
+        : ctx.arrival === "opened"
+          ? null
+          : leftAdd(this.who());
     const uuid = this.back?.uuid ?? crypto.randomUUID();
     const c = ctx.map.getCenter();
     this.draft = new Draft(
@@ -403,11 +410,12 @@ export class Add {
     // Back from a département or a town of the breadcrumb: the map on the place again, as a
     // camera's sheet does.
     const { map } = this.ctx;
-    if (this.ctx.arrival !== "closed" && map.getZoom() < DETAIL_MIN)
+    const stays = this.ctx.arrival === "closed";
+    if (!stays && (map.getZoom() < DETAIL_MIN || !map.getBounds().contains(this.at())))
       map.jumpTo({ center: this.at(), zoom: 18 });
     if (!this.back.near) {
       void this.locate();
-      this.other();
+      this.other(stays);
       // Its street is read on the map, which may still be coming.
       this.ctx.map.once("idle", () => {
         if (this.alive) this.refresh();
@@ -418,7 +426,7 @@ export class Add {
     const ask = () => {
       if (!this.alive || this.step !== "near" || this.layer) return;
       void this.locate();
-      this.placed();
+      this.placed(undefined, null, stays);
     };
     if (this.ctx.map.loaded()) ask();
     else this.ctx.map.once("idle", ask);
@@ -529,6 +537,7 @@ export class Add {
   private mapHost(done: () => void) {
     const ctx = this.ctx;
     return {
+      stays: this.step === "place" && ctx.arrival === "closed",
       map: ctx.map,
       draft: this.draft,
       est: () => ctx.estimate(),
@@ -550,8 +559,12 @@ export class Add {
 
   /** A place put, or put elsewhere from its line: the cameras near it she has not already said
    * hers is not (`undo`: what « annuler » goes back to; none, the add is dropped), else on to what
-   * is seen, then `next`. */
-  private placed(next: () => void = () => {}, undo: (() => void) | null = null): void {
+   * is seen, then `next`. `stays`: the map does not move for it. */
+  private placed(
+    next: () => void = () => {},
+    undo: (() => void) | null = null,
+    stays = false,
+  ): void {
     const at = this.draft.cam.lngLat;
     const m = this.ctx.meta.participation.add?.duplicate_m ?? DUPLICATE_M;
     this.near = nearby(
@@ -560,7 +573,9 @@ export class Add {
       m,
       (id) => this.others.has(id) || this.ctx.live.liveState(id) === "removed",
     );
+    if (stays && !this.near.length) this.near = lastNear;
     if (this.near.length) {
+      lastNear = this.near;
       this.next = next;
       this.undo = undo;
       this.step = "near";
@@ -574,7 +589,7 @@ export class Add {
         (id) => this.ctx.href({ cam: id }),
       );
       this.refresh();
-      this.clearWindow(at, m);
+      if (!stays) this.clearWindow(at, m);
       // After the map mode's own close has given the focus back to what it came from.
       setTimeout(() => {
         if (this.alive && this.step === "near")
@@ -583,7 +598,7 @@ export class Add {
       return;
     }
     if (this.step !== "infos") {
-      this.other();
+      this.other(stays);
       this.onLines();
     }
     next();
@@ -640,8 +655,8 @@ export class Add {
     if (over > 0) map.panBy([0, over], { duration: lessMotion() ? 0 : 250 });
   }
 
-  /** « non, une autre → » (or no camera near): what is seen. */
-  other(): void {
+  /** « non, une autre → » (or no camera near): what is seen. `stays`: the map does not move for it. */
+  other(stays = false): void {
     this.layer?.remove();
     this.layer = null;
     this.step = "infos";
@@ -651,9 +666,9 @@ export class Add {
     // On a phone, the camera in the middle of the strip its sheet leaves to the map: the window it
     // was put with left it lower. Where the sheet takes the whole screen, as she will lower it.
     this.ctx.host.sheet("half");
-    this.centre();
-    this.fit(true);
-    if (!this.filled) this.centre();
+    if (!stays) this.centre();
+    this.fit(true, stays);
+    if (!stays && !this.filled) this.centre();
   }
 
   private centre(): void {
@@ -674,8 +689,8 @@ export class Add {
    * the open line needs it (all bottomsheet.ts gives it on a phone lying down); the whole of it
    * where a question and the camera do not fit. Never lower from one question to the next; left as
    * it is once she has pulled it up or put it down, but for `set` (the way in, a line opened on the
-   * map). A line on the map leaves it what it does not need. */
-  private fit(set = false): void {
+   * map). A line on the map leaves it what it does not need. `stays`: the map does not move. */
+  private fit(set = false, stays = false): void {
     const { host } = this.ctx;
     const is = document.body.dataset.sheet;
     if (!isPhone() || this.step !== "infos" || focusedField()) return;
@@ -705,7 +720,7 @@ export class Add {
     const least =
       lying && !map ? visibleHeight() : Math.min(room, map ? around + open : this.least);
     host.sheet(pulled ? "full" : "half", least);
-    if (pulled) return;
+    if (pulled || stays) return;
     // Higher over the camera: brought back into the strip (a line on the map keeps its own).
     if (!this.mode && this.ctx.freePadding().bottom > pad.bottom)
       bringIn(this.ctx, () => (this.alive && !this.mode ? { to: this.at() } : null), true);
@@ -1227,6 +1242,7 @@ export class Add {
 
   stop(): void {
     this.alive = false;
+    leaveAdd(this.step === "place" || this.done ? null : this.draft.adding);
     window.removeEventListener("keydown", this.onKey, true);
     window.removeEventListener("online", this.onOnline);
     window.removeEventListener("resize", this.onSize);
