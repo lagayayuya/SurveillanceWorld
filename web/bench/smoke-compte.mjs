@@ -2233,7 +2233,7 @@ try {
       "what was sent to OSM: a line a camera under the publication row, its state in words, the changeset's link on the published one only",
       rows.length === 3 &&
         /^Dôme · Rue du Banc, Courbevoie · publiée · ?changeset n° 12345/.test(rows[0]) &&
-        /partira après relecture$/.test(rows[1]) &&
+        /attend l’équipe avant de partir$/.test(rows[1]) &&
         /^Dôme · Rue du Banc, Courbevoie · conflit\s: la caméra a changé sur OSM/.test(rows[2]) &&
         (await link.count()) === 1 &&
         (await link.getAttribute("href")) === "https://osm.invalid/changeset/12345" &&
