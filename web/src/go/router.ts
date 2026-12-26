@@ -134,8 +134,11 @@ export class Router {
       if (env.foreign()) return;
       // The register's step before: the map's address is still aside, its place with it.
       if (env.aside()) return void this.apply();
-      if (closed) env.map?.keep();
-      else env.map?.restore();
+      if (closed) {
+        // What was still coming for the closed screen may have set it off again meanwhile.
+        env.map?.stop();
+        env.map?.keep();
+      } else env.map?.restore();
       const loose = (env.state() as Mark | null)?.go?.loose === true;
       void this.apply(closed ? "closed" : loose ? "opened" : "back");
     });

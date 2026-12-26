@@ -5,6 +5,14 @@
 
 const cam = (id, lat, lon) => ({ id, at: [lon, lat] });
 
+/** p13: from Paris out to Hauts-de-Seine, a commune there, then off to the north. */
+const STROLL = {
+  from: { code: "75", name: "Paris" },
+  out: { code: "92", name: "Hauts-de-Seine", at: [2.2377, 48.8977] },
+  commune: { insee: "92026", at: [2.2377, 48.8977] },
+  away: [2.26, 48.99],
+};
+
 /** The CI extract: every camera of it stands in Courbevoie. The readers have its west side. */
 export const CI = {
   region: "ci",
@@ -54,6 +62,8 @@ export const CI = {
     remove: cam("n1945922096", 48.89983, 2.24006),
     after: cam("n2001239239", 48.89709, 2.23874),
   },
+  // p13: Paris, which the extract has not, is a frame made up beside Hauts-de-Seine.
+  p13: { ...STROLL, from: { ...STROLL.from, box: [1.6, 48.6, 2.1, 49.05] } },
 };
 
 /** The test site on the whole of France (--site): Paris 9e, its readers to the west and its
@@ -116,6 +126,7 @@ export function france(format) {
       camera: cam("n12657468147", 48.87318, 2.335271),
     },
     p4: { at: [2.33, 48.876], zoom: { ordi: 17, tel: 16 } },
+    p13: STROLL,
     ...writers,
   };
 }

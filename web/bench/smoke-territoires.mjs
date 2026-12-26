@@ -401,6 +401,208 @@ async function publicColours() {
   await context.close();
 }
 
+const atRest = (page) =>
+  page.waitForFunction(
+    () => {
+      const m = window.__map;
+      window.__still = m && !m.isMoving() && m.areTilesLoaded() ? (window.__still ?? 0) + 1 : 0;
+      return window.__still > 5;
+    },
+    null,
+    { timeout: 60000, polling: "raf" },
+  );
+/** The open département outlined, and the map at rest on it. */
+const framedOn = async (page) => {
+  await page.waitForFunction(
+    () => {
+      const m = window.__map;
+      return (
+        m?.getLayer("around") && m.getLayoutProperty("deps-selected", "visibility") === "visible"
+      );
+    },
+    null,
+    { timeout: 60000 },
+  );
+  await atRest(page);
+};
+/** The areas outlined under the mouse, whichever layer draws them. */
+const overs = (page) =>
+  page.evaluate(() => {
+    const m = window.__map;
+    const ids = ["communes-hover", "near-hover", "deps-hover", "around-hover"];
+    const shown = ids.filter((id) => m.getLayoutProperty(id, "visibility") !== "none");
+    return [
+      ...new Set(
+        m
+          .queryRenderedFeatures({ layers: shown })
+          .filter((f) => f.state.over)
+          .map((f) => f.properties.c),
+      ),
+    ];
+  });
+const namedOver = (page) =>
+  page.evaluate(() => document.querySelector("[data-go='area.legend-over'] b")?.textContent ?? "");
+
+/** An open département: inside it one aims at its communes, outside at a whole département, and what
+ * the legend names is outlined, it alone. The extract holds one département: opened, it is the
+ * inside; Paris opened, whose frame alone is made up, it is the outside. */
+async function insideAndOut() {
+  const paris = async (page) => {
+    await page.route("**/tiles/areas.json", async (r) => {
+      const areas = await (await r.fetch()).json();
+      const body = JSON.stringify({ ...areas, 75: ["Paris", "75", [2.05, 48.83, 2.16, 48.9]] });
+      await r.fulfill({ status: 200, contentType: "application/json", body });
+    });
+    await page.route("**/data/jeu/places/**", (r) => r.abort());
+  };
+  for (const [open, aimed, name, opens, before] of [
+    [DEP, INSEE, "Courbevoie", `insee=${INSEE}`, null],
+    ["75", DEP, "Hauts-de-Seine", `dep=${DEP}`, paris],
+  ]) {
+    const where = open === DEP ? "inside" : "outside";
+    const wrong = [];
+    for (const zoom of [7.4, 8.6, 9.8, 11.2]) {
+      const { context, page } = await visit(`?dep=${open}&mode=clair`, "clair", before);
+      await framedOn(page);
+      const at = await page.evaluate(
+        ([center, zoom]) => {
+          const m = window.__map;
+          const panel = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+          const sheet = panel.width > innerWidth * 0.8;
+          const x = (sheet ? innerWidth : panel.left) / 2;
+          const y = (sheet ? panel.top : innerHeight) / 2 + 20;
+          m.jumpTo({ center, zoom });
+          const p = m.project(center);
+          m.panBy([p.x - x, p.y - y], { duration: 0 });
+          return { x, y };
+        },
+        [AT, zoom],
+      );
+      await atRest(page);
+      if (device === "wide") {
+        await page.mouse.move(at.x + 2, at.y);
+        await page.mouse.move(at.x, at.y);
+        await page.waitForTimeout(150);
+        const [said, outlined] = [await namedOver(page), await overs(page)];
+        if (said !== name || outlined.join() !== aimed)
+          wrong.push(`z${zoom}: « ${said} », outlined ${outlined.join() || "nothing"}`);
+        await page.mouse.click(at.x, at.y);
+      } else await page.touchscreen.tap(at.x, at.y);
+      const there = await page
+        .waitForFunction((q) => location.search.includes(q), opens, { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!there) wrong.push(`z${zoom}: opens ${await page.evaluate(() => location.search)}`);
+      await context.close();
+    }
+    check(
+      `clair: ${where} an open département, ${name} is what is named, outlined and opened, at every zoom`,
+      wrong.length === 0,
+      wrong.join("; "),
+    );
+  }
+}
+
+/** Passed over quickly, the communes leave no outline behind them: at each frame the one named is
+ * outlined, it alone. */
+async function sweptOver() {
+  const { context, page } = await visit(`?dep=${DEP}&mode=clair`, "clair");
+  await framedOn(page);
+  await page.evaluate((center) => window.__map.jumpTo({ center, zoom: 10.6 }), AT);
+  await atRest(page);
+  const p = await page.evaluate((c) => window.__map.project(c), AT);
+  const seen = [];
+  const names = new Map();
+  for (let i = 0; i < 24; i++) {
+    const a = i * 2.4;
+    await page.mouse.move(p.x + Math.cos(a) * i * 2.5, p.y + Math.sin(a) * i * 2.5);
+    if (i % 3 === 2) await page.evaluate(() => new Promise(requestAnimationFrame));
+    const [said, outlined] = [await namedOver(page), await overs(page)];
+    if (said && outlined.length === 1) names.set(said, outlined[0]);
+    if (outlined.length > 1 || (said === "") !== (outlined.length === 0))
+      seen.push(`« ${said} », outlined ${outlined.join() || "nothing"}`);
+  }
+  check(
+    "clair: passed quickly from one commune to the next, the one named is outlined, it alone",
+    seen.length === 0 && names.size >= 3 && new Set(names.values()).size === names.size,
+    seen.join("; ") || JSON.stringify([...names]),
+  );
+  await context.close();
+}
+
+/** ✕ and Escape leave the map where it is, to the pixel, whatever is under; Back gives the screen
+ * before and its place. */
+async function closedInPlace() {
+  for (const by of device === "phone" ? ["✕"] : ["✕", "Escape"]) {
+    const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair");
+    await page.waitForSelector(hook("commune.camera"), { timeout: 30000 });
+    await atRest(page);
+    const place = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        return { c: m.getCenter().toArray(), z: m.getZoom(), on: window.__go.current() };
+      });
+    /** How far what was in the middle has gone, px; 1000 more for another zoom (the address rounds
+     * it: Back's is within `dz`). */
+    const px = (a, dz = 1e-6) =>
+      page.evaluate(
+        ([a, dz]) => {
+          const m = window.__map;
+          const [p, box] = [m.project(a.c), m.getContainer()];
+          const off = Math.hypot(p.x - box.clientWidth / 2, p.y - box.clientHeight / 2);
+          return Math.round(off * 10) / 10 + (Math.abs(a.z - m.getZoom()) > dz ? 1000 : 0);
+        },
+        [a, dz],
+      );
+    const close = async () => {
+      if (by === "✕") await press(page.locator(hook("shell.close")).first());
+      else await page.keyboard.press("Escape");
+      await page.waitForTimeout(900);
+      await atRest(page);
+    };
+    const area = await place();
+    const camera = async () => {
+      await press(page.locator(hook("commune.camera")).first());
+      await page.waitForFunction(() => window.__go.current() === "camera");
+      await atRest(page);
+    };
+    await camera();
+    const near = await place();
+    await close();
+    const [back, moved] = [await place(), await px(near)];
+    check(
+      `clair: ${by} on a camera of an area still there: its panel again, the map unmoved`,
+      back.on === "commune" && moved < 0.5,
+      `${back.on}, ${moved} px`,
+    );
+    await page.evaluate((a) => window.__map.jumpTo({ center: a.c, zoom: a.z }), area);
+    await atRest(page);
+    await camera();
+    await page.evaluate(() => window.__map.jumpTo({ center: [1.1, 49.4], zoom: 13 }));
+    await atRest(page);
+    const far = await place();
+    await close();
+    const [bare, slid] = [await place(), await px(far)];
+    check(
+      `clair: ${by} on that camera, the map taken elsewhere: all closed, the map unmoved`,
+      bare.on === null && slid < 0.5,
+      `${bare.on}, ${slid} px`,
+    );
+    await page.goBack();
+    await page
+      .waitForFunction(() => window.__go.current() === "commune", null, { timeout: 8000 })
+      .catch(() => {});
+    await atRest(page);
+    const [again, off] = [await place(), await px(area, 0.006)];
+    check(
+      `clair: ${by}, then Back: the area, at its place`,
+      again.on === "commune" && off < 12,
+      `${again.on}, ${off} px`,
+    );
+    await context.close();
+  }
+}
+
 async function visit(path, mode, before = null) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
@@ -1077,6 +1279,9 @@ try {
       await footLines();
       await linksOfAnotherHand();
       if (device === "wide") await publicColours();
+      await insideAndOut();
+      if (device === "wide") await sweptOver();
+      await closedInPlace();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
     // the départements' colours, the board's title, its classes and its sentence (not the

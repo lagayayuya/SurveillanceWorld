@@ -524,6 +524,8 @@ export class Person {
       await this.page.mouse.move(to.x, to.y, { steps: 5 });
       await this.page.waitForTimeout(220);
       await this.page.mouse.up();
+      // Let go over the legend, MapLibre hears of it at the hand's next move only; a hand moves.
+      await this.page.mouse.move(to.x + 1, to.y);
       return;
     }
     await this.fingers([[from, to]]);

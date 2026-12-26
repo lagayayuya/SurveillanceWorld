@@ -1,10 +1,10 @@
-// The twelve journeys (web/bench/parcours/): stories played end to end as a person plays them,
+// The thirteen journeys (web/bench/parcours/): stories played end to end as a person plays them,
 // with a mouse on a wide screen (Chromium, 1440 × 900) and a finger on a phone (WebKit,
 // 390 × 844), on the real API publishing on receipt. No fake server but OpenStreetMap's
 // sign-in; the API is read only to check what was recorded and what another visitor sees.
 //   node bench/smoke-parcours.mjs [--format ordi|tel] [--parcours 5,6] [--parallele N]
 //                                 [--captures <folder>] [--casse 5,6|all] [--site <url>]
-// All twelve run at once (--parallele: fewer at a time); journey 10 deletes the account journey
+// All thirteen run at once (--parallele: fewer at a time); journey 10 deletes the account journey
 // 9 makes, so it follows it. --casse breaks one thing in each named journey and expects it red:
 // the proof that it can fail. Without --site: the CI extract on a throwaway database
 // (states/harness.mjs, ports 4690, 4691, 8890: STATES_PORTS moves them). With it: a test site of
@@ -30,6 +30,7 @@ const FILES = {
   10: "p10-account",
   11: "p11-offline",
   12: "p12-team",
+  13: "p13-stroll",
 };
 const AFTER = { 10: 9 };
 /** A journey that hangs does not hang the run. */
