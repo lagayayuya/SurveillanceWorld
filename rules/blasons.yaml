@@ -152,9 +152,28 @@ authors:
     mael, gaetan, tristan, killian, quentin, kylian, enzo, theo, leo, noel, hubert, lionel,
     regis, raphael, gabriel, samuel, simon, victor, arthur, charles, edouard, francois,
   ]
-  # A name a reading of the accepted ones found to be a person's: its sha256 (folded), so
-  # that no name stands here.
-  doubts: []
+  # Credits a reading of the accepted ones refused in doubt (an initial and a name in one
+  # word, a lone first name, a word that may be a family name): the sha256 of each, folded,
+  # so that no name stands here.
+  doubts:
+    - 100dfb5d4c704f49f8fbcfdb4b976af8cf6df09034036ad428150e046eecb2df
+    - 260f021a42404175b68cef5012b81371fac0ee19e10080e49c971e7f4d8b8887
+    - 2804423dbf2dcd4447f15fb43f02515c1115444dabfd5e303227514234e56d8a
+    - 3257aaf20f93ccc77e92909d149d56ae91a99a13e99046a3b3a0482ff3b58d80
+    - 3b269f6605e1ac503805ffcbd3d1d04c2699bb0461475aa396bcd102cf1febb5
+    - 3ce90064ae42f1cc809516774da4c56997da785c780091c1edee1d3e4ec234dd
+    - 3ddb99ac0f52c7d7419a6010dd9ce920ecab209b94ccfe4752f0d98758d35b2d
+    - 3fce5f14bb0cd03030f1b67a8516783e5a9862e720b95a57a0363196b6ce84ab
+    - 456f7befd968e0be8aaa99ab995e5d51c49577ff80abd96089c70d5f21fb049f
+    - 68583af9cf1e1eedc0a86cac4dc2ad56fa264a40eeaf68e05831c9d3510696f3
+    - 6e4fa02c8da103154125c05f55a5e86ca6724c6ea981dddb69e234497aee5c84
+    - 75dd05368bd7bdef3d645e9932821ed9fc9b0733bb34f0b02f5d9e02776bbb9f
+    - 77dd28e8c8d24594ca22b5e38555e6d494310455e6c1ac653e148c6114d68f63
+    - 7b1c3169a97bbab0b0d582eb499980658e006f5b54d10c020f5cc658975bbf00
+    - 8840de2e5f76cdcc69ac6e1ef1b1d21080a9385d7c16958977eee9e2d5d68393
+    - d6279107632c8d91442e161adec94c38637c5d5be40d588658e125680b133f3e
+    - d761cd1d93a28a3ea0387bf7a574170122dc9016f6af682e41c1aa4f9ed89d1c
+    - e96c40531af5d684633be4d3e489d02cbeeb6aabb96c0ecf149e56d0e5a75065
 
 # Armorial de France (lacarte_blasons.armorial): for the places Commons leaves without arms.
 # Its author draws them himself and allows any use but a commercial one, without a written

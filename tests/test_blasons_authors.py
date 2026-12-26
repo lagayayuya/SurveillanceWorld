@@ -18,7 +18,6 @@ RULES = authors.load()
         "Plumetis",
         "Quartz67",
         "Jeannot12 dit le Grand",
-        "Flying kettle",
         "Z.Q-2013",
         "BlazonXXI",
         "QXR",
@@ -55,6 +54,11 @@ def test_a_pseudonym_passes(name):
         "Alex erson",
         "Le Martinel",
         "Frédéric",  # a first name alone: in doubt
+        "Flying kettle",  # two words: nothing tells a common word from a first name in small letters
+        "zorbec zébulon",  # a family name then a first name no list holds
+        "Zorbec zébulon",
+        "Azorbel",  # an initial stuck to a name, a vowel as much as a consonant
+        "Ozorbel",
         "Kraznov 16",
         "ZorbelM",  # a word and an initial
         "Mzorbel",  # an initial stuck to a name, in small letters
@@ -104,7 +108,7 @@ def test_the_artist_field_is_read_as_text_only(value, credit):
         ("{{Uwt|Zorbeliax}}", "Zorbeliax"),
         ("{{U|Zorbeliax}} 28/09/2007", "Zorbeliax"),
         ("{{u|Zorbeliax|Plumetis}}", "Plumetis"),
-        ("{{U|Flying kettle||fr}}", "Flying kettle"),
+        ("{{U|Kettle42||fr}}", "Kettle42"),
         ("[[User:Zorbeliax|Zorbeliax]] le 16/12/2006", "Zorbeliax"),
         ("[[:fr:Utilisateur:Quartz67|quartz67]]", "quartz67"),
         ("[[user:Plumetis]]", "Plumetis"),

@@ -78,7 +78,9 @@ INITIAL_AND_NAME = re.compile(
 # An amateur radio callsign: its holder's name stands beside it in a public register.
 CALLSIGN = re.compile(r"^F\d[A-Z]{2,3}$")
 # « Mmartinel »: a word of five letters or more whose first two no word starts with is an
-# initial and a name. The pairs words do start with, beside a vowel or a doubled letter:
+# initial and a name. After a vowel (« Amartinel ») every pair starts a word, so nothing
+# tells the initial apart: such a word is refused in doubt. The pairs words do start with,
+# beside a doubled letter:
 _PAIRS = """
     bh bl br bz ch cl cr cz dh dj dr dw dz fl fr gh gl gn gr gw kh kl kn kr kv mn ng ph pl pn
     pr ps rh sc sh sk sl sm sn sp sq sr st sv sw sz th tr ts tv tw tz vl vr wh wr zh zw
@@ -108,18 +110,9 @@ def judge_name(name: str, rules: Rules) -> str | None:
             return "person"
         if SIGNATURE.match(name):
             return None
-        # Two words or more read as a first and a family name, unless there are two, none a
-        # first name, the second written as a common word (« Flying kettle »).
-        if any(names.fold(r) in first for r in runs):
-            return "person"
-        nick = (
-            len(words) == 2
-            and words[1].isalpha()
-            and words[1].islower()
-            and len(words[1]) > 2
-            and words[1] not in rules.particles
-        )
-        return None if nick else "person"
+        # Any other name of two words or more: nothing tells a common word from a family name
+        # or from a first name no list holds.
+        return "person"
     if INITIAL_AND_NAME.match(name):
         return "person"
     if CALLSIGN.match(name):
@@ -136,14 +129,11 @@ def judge_name(name: str, rules: Rules) -> str | None:
     if any(len(f) >= 4 and stem.startswith(f) and len(stem) - len(f) >= 4 for f in first):
         return "person"  # « jeandupont », « jeandupont69 »
     a, b = stem[:1], stem[1:2]
-    if (
-        len(runs[0]) >= 5
-        and runs[0].istitle()
-        and a != b
-        and a not in VOWELS
-        and b not in VOWELS | {"y"}
-        and a + b not in ONSETS
-    ):
+    if len(runs[0]) < 5 or not runs[0].istitle() or a == b or b in VOWELS:
+        return None
+    if a in VOWELS:
+        return "doubt"
+    if b != "y" and a + b not in ONSETS:
         return "person"
     return None
 
