@@ -158,8 +158,9 @@ authors:
 armorial:
   id: rule:blasons@4:armorial
   enabled: true
-  # One request at a time, at least this many seconds apart, each thing asked once.
-  interval_s: 3
+  # One request at a time, at least this many seconds apart (never under 3), each thing asked once;
+  # 4 since the server once dropped a connection (2026-12-26).
+  interval_s: 4
   # What a commune's page says of arms that are not taken, searched in its notes.
   refuse:
     pseudo: "pseudo[- ]?blason|non h[ée]raldique"
