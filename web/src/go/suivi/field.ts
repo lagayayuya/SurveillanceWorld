@@ -6,9 +6,19 @@ import type { Bands } from "./carte.ts";
  * do too; « détecte » would cover the frame. */
 const LEVEL = 2;
 const ESTIMATE = 1;
+/** « détecte »: all a camera has when it recognises nobody (high up, looking far). */
+const LEAST = 1;
 
-export const shown = (b: Bands | undefined): GeoJSON.Feature[] =>
-  (b?.features ?? []).filter((f) => f.properties?.lv === LEVEL && f.properties?.b === ESTIMATE);
+type Field = Bands | null | undefined;
+const at = (b: Field, level: number): GeoJSON.Feature[] =>
+  (b?.features ?? []).filter((f) => f.properties?.lv === level && f.properties?.b === ESTIMATE);
+
+/** The level a frame draws its fields at: one for all of them, that a before and an after compare;
+ * « détecte » as soon as one of them has no other. */
+export const levelOf = (fields: Field[]): number =>
+  fields.some((b) => !at(b, LEVEL).length && at(b, LEAST).length) ? LEAST : LEVEL;
+
+export const shown = (b: Field, level = levelOf([b])): GeoJSON.Feature[] => at(b, level);
 
 /** A geometry's rings, whatever its kind. */
 export function rings(g: GeoJSON.Geometry): GeoJSON.Position[][] {

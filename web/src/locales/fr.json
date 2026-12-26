@@ -6465,6 +6465,7 @@
   "go.suivi.nearest.none": "aucune à moins de 200 m",
   "go.suivi.at_metres": "à {m}",
   "go.suivi.field": "champ de vision",
+  "go.suivi.field.detects": "dessiné là où elle détecte quelqu’un ; à ces réglages, elle ne reconnaît personne",
   "go.suivi.field.indoor": "non dessiné : la caméra est à l’intérieur",
   "go.suivi.field.wall": "presque rien : un mur est juste devant",
   "go.suivi.field.wall_of": "{n} : presque rien, un mur est juste devant",

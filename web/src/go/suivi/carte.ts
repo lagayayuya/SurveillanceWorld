@@ -11,7 +11,7 @@ import { t } from "../../i18n";
 import type { Kind } from "../../icons";
 import { token } from "../../theme";
 import { stickerSvg } from "../stickers.ts";
-import { rings, shown } from "./field.ts";
+import { levelOf, rings, shown } from "./field.ts";
 import {
   type Box,
   distance,
@@ -322,11 +322,12 @@ export class SheetMap {
     const [w, h] = [size.clientWidth, size.clientHeight];
     if (!w || !h) return;
     const bounds = new LngLatBounds();
+    const level = levelOf(scene.fields.map((f) => f.bands));
     for (const p of scene.pins) bounds.extend(p.at);
     for (const d of scene.dots ?? []) bounds.extend(d.at);
     if (scene.gap) bounds.extend(scene.gap.from).extend(scene.gap.to);
     for (const f of scene.fields)
-      for (const s of shown(f.bands))
+      for (const s of shown(f.bands, level))
         for (const r of rings(s.geometry)) for (const p of r) bounds.extend(p as At);
     if (bounds.isEmpty()) return;
     const frame = (top: number) => {
@@ -366,10 +367,11 @@ export class SheetMap {
       map.setPaintProperty("field-line-0", "line-dasharray", dash(3, 2.4));
       map.setPaintProperty("field-line-1", "line-dasharray", dash(0, 2.2));
     }
+    const level = levelOf(scene.fields.map((f) => f.bands));
     (map.getSource("field") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: scene.fields.flatMap((f) =>
-        shown(f.bands).map((s) => ({
+        shown(f.bands, level).map((s) => ({
           type: "Feature" as const,
           geometry: s.geometry,
           properties: { look: f.look, image: `f${f.look}-${quarter}` },
@@ -393,8 +395,9 @@ export class SheetMap {
     const out: Element[] = [];
     const link = this.link();
     const corner: Box | undefined = link.w ? { x: frame.w - link.w, y: 0, ...link } : undefined;
+    const level = levelOf(scene.fields.map((f) => f.bands));
     const drawn: Rings[] = scene.fields.map((f) =>
-      shown(f.bands).flatMap((s) => rings(s.geometry).map((r) => r.map(px))),
+      shown(f.bands, level).flatMap((s) => rings(s.geometry).map((r) => r.map(px))),
     );
     const at = scene.pins.map((p) => px(p.at));
     const off = at.map(() => ({ x: 0, y: 0 }));

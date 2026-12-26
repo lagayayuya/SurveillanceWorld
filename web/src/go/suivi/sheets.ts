@@ -21,7 +21,7 @@ import type {
   RemovalSheet,
 } from "./api.ts";
 import type { Bands, Look, Pin, Scene } from "./carte.ts";
-import { rings, shown } from "./field.ts";
+import { levelOf, rings, shown } from "./field.ts";
 import { ICONS, type Stroke, wedges } from "./glyphs.ts";
 import { viewHash } from "./place.ts";
 import * as W from "./words.ts";
@@ -131,9 +131,12 @@ const pin = (v: CameraView, more: Partial<Pin> = {}): Pin => ({
   label: v.name ?? t("go.suivi.camera"),
   ...more,
 });
-/** What the map cannot show of a field, said under its table: indoors, or a wall before it. */
+/** What the map cannot show of a field, said under its table: indoors, a wall before it, or that it
+ * is where the camera detects, for want of recognising anybody. */
 const unseen = (v: CameraView | null): Sheet["notes"] => {
-  const why = v?.no_field === "indoor" ? "indoor" : v && walled(v.bands) ? "wall" : "";
+  const far = v && shown(v.bands).length > 0 && levelOf([v.bands]) === 1;
+  const why =
+    v?.no_field === "indoor" ? "indoor" : v && walled(v.bands) ? "wall" : far ? "detects" : "";
   return why ? [{ b: t("go.suivi.field"), text: t(`go.suivi.field.${why}`) }] : [];
 };
 /** A field of less than 3 m: the camera looks into a wall, nothing of it reads on the map. */

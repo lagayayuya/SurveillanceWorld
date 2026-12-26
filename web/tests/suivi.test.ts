@@ -22,6 +22,7 @@ import { render } from "../src/messages.ts";
 // The sheets import the catalogue as Vite does (no extension, JSON without an attribute).
 register("./index-flag-hooks.mjs", import.meta.url);
 const W = await import("../src/go/suivi/words.ts");
+const { levelOf, shown } = await import("../src/go/suivi/field.ts");
 const { errorWord, made, unanswered } = await import("../src/go/suivi/gestes.ts");
 const refused = (status: number, code: string) => Object.assign(new Error(code), { status, code });
 const { itemSheet, changeSheet, accountSheet, gestureSheet } = await import(
@@ -490,6 +491,26 @@ test("undone, the map shows what is in force; « depuis » is someone's change, 
   const part = changeSheet(change([info(off), info({ uuid: "u2" })]), C);
   assert.equal(part.table?.rows[0].cells[1].small, "annulé par l’équipe");
   assert.ok(!flat(part.sub).includes("annulé"));
+});
+
+test("a camera that recognises nobody has its field drawn where it detects, a before and an after at one level", () => {
+  const band = (...levels: number[]) => ({
+    type: "FeatureCollection" as const,
+    features: levels.map((lv) => ({
+      type: "Feature" as const,
+      geometry: { type: "Polygon" as const, coordinates: [[[lv, 0], [lv, 1], [lv + 1, 1], [lv, 0]]] },
+      properties: { lv, b: 1, r: 10 },
+    })),
+  });
+  const levels = (b: ReturnType<typeof band>, level?: number) =>
+    shown(b, level).map((f) => f.properties?.lv);
+  assert.deepEqual(levels(band(1, 2, 3)), [2]);
+  assert.deepEqual(levels(band(1)), [1]);
+  assert.deepEqual(shown(null), []);
+  // Compared: at the level both have; one without any field changes nothing.
+  assert.equal(levelOf([band(1, 2), band(1)]), 1);
+  assert.deepEqual(levels(band(1, 2), levelOf([band(1, 2), band(1)])), [1]);
+  assert.equal(levelOf([band(1, 2), null, band()]), 2);
 });
 
 // --- a gesture sent ----------------------------------------------------------------------------

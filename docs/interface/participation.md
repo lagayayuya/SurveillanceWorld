@@ -463,7 +463,9 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   the site's own style, streets, buildings and stickers (`mapstyle.ts`, `paint/`), without the
   public page. What comes late for a row left is dropped (`opens`, and the scene drawn). The
   frame holds every place and field said, from half a metre to the whole country.
-  - Fields (`field.ts`): level 2 of the estimate 1. New or first, dots; the second, hatching;
+  - Fields (`field.ts`): level 2 (« reconnaît ») of the estimate 1; for a camera that recognises
+    nobody (6 m and more, looking far), level 1 (« détecte »), its sheet says so; a before and an
+    after are drawn at one level. New or first, dots; the second, hatching;
     before, grey dashes and nothing inside, drawn over the others on a ground line. The patterns are drawn for both modes and read in
     grey (one is a grid, the other lines). A field under 3 m is said in a note: « presque rien :
     un mur est juste devant ».
@@ -675,7 +677,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
 | nothing undone drawn | its field a grey outline tagged « annulé », the one in force green | what is full on the map is what the public map shows |
 | the map without a credit | « © OpenStreetMap » in its corner | ODbL |
-| one line A, one line B, their fields whole | the levels and the estimate the public map draws first (level 2, estimate 1) | several fields at once cover each other |
+| one line A, one line B, their fields whole | the levels and the estimate the public map draws first (level 2, or 1 for want of it, estimate 1) | several fields at once cover each other |
 | a field, always | a note when it is under 3 m, inside a building or gone | data: nothing to see on the map would read as a fault |
 | an icon for shape, owner, height, direction | also for tilt, position, camera | data: the board's lines are not all there are |
 | « il y a 2 j. », « il y a 3 j. » | « avant-hier » in a sheet's sentence; the month beyond 31 days | data older than the board's |
