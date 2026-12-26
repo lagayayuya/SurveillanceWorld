@@ -38,13 +38,14 @@ const NOTICES = `${import.meta.env.BASE_URL}licences.txt`;
 const STEP = 100;
 
 /** What the site is now: whether each condition holds. */
-const shown = (): Shown => {
+const shown = (armorial: boolean): Shown => {
   const c = siteConfig();
   return {
     open: c.contributions,
     publisher: c.publisher !== null,
     publish: c.publish,
     index: SITE_INDEX,
+    armorial,
   };
 };
 
@@ -62,16 +63,17 @@ const env = (): LegalEnv => ({
 });
 
 type Props = { ctx: Ctx; slug: Slug };
-type State = { slug: Slug; rows: CreditRow[]; count: number; q: string };
+/** `lost`: the credits were asked and did not come. */
+type State = { slug: Slug; rows: CreditRow[]; lost: boolean; count: number; q: string };
 
 class Legal extends View<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { slug: props.slug, rows: [], count: STEP, q: "" };
+    this.state = { slug: props.slug, rows: [], lost: false, count: STEP, q: "" };
   }
   renderVals() {
     const { ctx } = this.props;
-    const { slug, rows, count, q } = this.state;
+    const { slug, rows, lost, count, q } = this.state;
     const found = searchCredits(rows, q);
     const p = page(slug);
     const e = env();
@@ -80,6 +82,7 @@ class Legal extends View<Props, State> {
       modified: t("go.pages.modified"),
       armorial: t("go.pages.armorial"),
       armorialModified: t("go.pages.armorial_modified"),
+      departement: (name: string) => t("go.pages.departement", { name }),
     };
     return {
       t: {
@@ -88,6 +91,7 @@ class Legal extends View<Props, State> {
         credits: t("go.pages.credits"),
         more: t("go.pages.more"),
         search: t("go.pages.search"),
+        lost: t("go.pages.credits_lost"),
       },
       title: t(`${p.key}.title`),
       pages: SLUGS.map((s) => ({
@@ -95,17 +99,20 @@ class Legal extends View<Props, State> {
         text: t(`${page(s).key}.nav`),
         current: s === slug ? "page" : null,
       })),
-      sections: shownSections(p, shown()).map((s) => ({
-        id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
-        h: t(`${s.key}.h`),
-        ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
-        credits: s.key === "legal.sources.blasons",
-      })),
+      sections: shownSections(p, shown(rows.some((r) => r.credit.source === "armorial"))).map(
+        (s) => ({
+          id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
+          h: t(`${s.key}.h`),
+          ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
+          credits: s.key === "legal.sources.blasons",
+        }),
+      ),
       hasCredits: rows.length > 0,
+      lost,
       q,
       type: ((ev) => this.setState({ q: ev.value, count: STEP })) as Handler,
       found: t("go.pages.found", { n: found.length }),
-      credits: found.slice(0, count).map((r) => creditRich(r.credit, words)),
+      credits: found.slice(0, count).map((r) => creditRich(r, words)),
       more: found.length > count,
       showMore: () => this.setState({ count: count + STEP }),
       accueilHref: ctx.href({ accueil: "" }),
@@ -132,7 +139,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (s === "sources" && !asked) {
       asked = true;
       void credits().then((c: BlasonCredits | null) => {
-        if (live) m.view.setState({ rows: creditRows(c) });
+        if (live) m.view.setState({ rows: creditRows(c), lost: !c });
       });
     }
   };

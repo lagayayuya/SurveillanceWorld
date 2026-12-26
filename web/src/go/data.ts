@@ -75,6 +75,8 @@ export type BlasonCredit = {
   source?: "armorial";
   /** The Commons file's title, or the name the source's page writes. */
   file: string;
+  /** The commune's or the département's name. */
+  place?: string;
   page: string;
   /** Commons files only. */
   licence?: string;

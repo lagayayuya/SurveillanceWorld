@@ -13,7 +13,9 @@ const FR = JSON.parse(
 const STATES: Shown[] = [true, false].flatMap((open) =>
   [true, false].flatMap((publisher) =>
     [true, false].flatMap((publish) =>
-      [true, false].map((index) => ({ open, publisher, publish, index })),
+      [true, false].flatMap((index) =>
+        [true, false].map((armorial) => ({ open, publisher, publish, index, armorial })),
+      ),
     ),
   ),
 );
@@ -50,7 +52,7 @@ test("closed contributions: no word of an account, a contribution's rules or a c
 });
 
 test("open contributions: the account's parts, deletion and the CC0 licence", () => {
-  const all = text({ open: true, publisher: false, publish: false, index: false });
+  const all = text({ open: true, publisher: false, publish: false, index: false, armorial: false });
   for (const words of ["supprime votre compte", "CC0", "30 jours", "14 jours", "pseudonyme"])
     assert.ok(all.includes(words), words);
 });
@@ -72,14 +74,14 @@ test("the transfer: sign-in through OpenStreetMap in the United Kingdom, nothing
 });
 
 test("the export: everything the site keeps of the account, its secrets only signalled", () => {
-  const all = text({ open: true, publisher: false, publish: false, index: false });
+  const all = text({ open: true, publisher: false, publish: false, index: false, armorial: false });
   const said =
     "tout ce que le site garde de votre compte\u00a0; les secrets techniques (empreintes, jetons) y sont seulement signalés";
   assert.ok(all.includes(said));
 });
 
 test("the sources: the basemap's data, style, icons and fonts, ESA WorldCover's attribution verbatim", () => {
-  const all = text({ open: false, publisher: false, publish: false, index: false });
+  const all = text({ open: false, publisher: false, publish: false, index: false, armorial: false });
   for (const words of [
     "Natural Earth (domaine public)",
     "CC BY 4.0",
@@ -190,4 +192,8 @@ test("no address, host or domain of the site in the texts", () => {
     .map(([, v]) => v)
     .join("\n");
   assert.doesNotMatch(all, /@|https?:|www\.|\.(org|fr|com|net|eu)\b/i);
+});
+
+test("Armorial de France is spoken of only while its drawings are on the site", () => {
+  for (const s of STATES) assert.equal(/Armorial/.test(text(s)), s.armorial);
 });
