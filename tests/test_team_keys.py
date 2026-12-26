@@ -6,6 +6,7 @@ one on the new schema. Passkeys made of code (tests/passkey.py), fictitious acco
 import json
 import re
 import threading
+import time
 import uuid
 from datetime import date, timedelta
 
@@ -382,6 +383,29 @@ def test_no_session_of_the_password_alone_outlives_the_first_key(client, pg_dsn,
     left = {bytes(d) for (d,) in run(pg_dsn, "SELECT token_sha256 FROM sessions"
                                              " WHERE account_id = %s", tab.id)}  # fmt: skip
     assert left == {auth.digest(tab.jar["session"])}
+
+
+def test_a_role_changed_as_the_key_enters(keyed, pg_dsn):
+    """A role taken away locks the account, then its keys: so does an entry, which waits for it
+    and is refused. The other way round each waited for the other, and one failed."""
+    _, passkey, t = keyed
+    answer = passkey.get(t.password().json()["key"])
+    got = []
+    entry = threading.Thread(target=lambda: got.append(t.key(answer)))
+    with psycopg.connect(pg_dsn) as conn:
+        conn.execute("SELECT FROM accounts WHERE pseudonym = 'kea' FOR UPDATE")
+        entry.start()
+        waits = ("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                 " AND datname = current_database()")  # fmt: skip
+        for _ in range(100):
+            if run(pg_dsn, waits) != [(0,)]:
+                break
+            time.sleep(0.05)
+        else:
+            pytest.fail("the entry does not wait")
+        conn.execute("DELETE FROM account_keys")
+    entry.join(10)
+    assert said(got[0]) == (401, "key")
 
 
 # --- before a grave gesture ---------------------------------------------------------------------

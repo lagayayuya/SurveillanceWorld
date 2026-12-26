@@ -1547,6 +1547,8 @@ class Suivi extends View<SuiviProps, S> {
       else if (!unanswered(e)) this.fail(e);
       // The device said nothing (or Safari refused to ask it): the button asks it directly.
       const again = e instanceof KeyError && e.why === "silent" && this.newKey.get();
+      // Any other end: the next question is a new one, with the account's keys as they are then.
+      if (!again) this.newKey.set(null);
       this.focusNext = again ? '[data-go="suivi.key.save"]' : back;
     } finally {
       this.setState({ going: null });
@@ -1588,6 +1590,7 @@ class Suivi extends View<SuiviProps, S> {
     );
   }
   removeKey(id: string): void {
+    this.newKey.set(null);
     const word = t("go.suivi.key.remove");
     void this.keyed(
       word,
@@ -1657,6 +1660,7 @@ class Suivi extends View<SuiviProps, S> {
               press: () => this.addKey(),
               cancel: () => {
                 this.focusNext = '[data-go="suivi.key.add"]';
+                this.newKey.set(null);
                 this.setState({ name: null, said: "" });
               },
             }

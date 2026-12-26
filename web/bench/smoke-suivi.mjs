@@ -191,6 +191,7 @@ const until = (page, fn, arg, ms = 10000) =>
     () => false,
   );
 const there = (page, sel, ms) => until(page, (s) => document.querySelector(s) !== null, sel, ms);
+/** Gone from the list: the list read first (`waitForSelector(rowOf(…))` after a page opened). */
 const away = (page, sel, ms) => until(page, (s) => document.querySelector(s) === null, sel, ms);
 /** The map of `key` drawn (any, when null). */
 const drawn = (page, key = null) =>
@@ -340,6 +341,8 @@ try {
         await page.waitForSelector(view === "reglages" ? "[data-setting]" : ".rw", {
           state: "attached",
         });
+        // Measured in the page's own type, not in the one it waits with.
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
         await page.waitForTimeout(300);
         // The longest line's name there is, and what most cameras say of it.
         if (view === "modification")
@@ -608,6 +611,7 @@ try {
   {
     const it = await itemOf("removal");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector(arm("remove"));
     await page.click(arm("remove"));
     done("suppression: nothing done before « confirmer »", await onMap(CAM.n1.id));
@@ -781,6 +785,7 @@ try {
         await h.api(null, "GET", `/api/camera/history?camera=${camera}`),
       ]);
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.click(arm("refuse"));
     await confirm(page);
     done("nom: refused, off the list", await away(page, rowOf(it.key)));
@@ -807,6 +812,7 @@ try {
   {
     const it = await itemOf("duplicate");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector('[data-arm^="keep-"]');
     const pair = [added(UUID.add), added(UUID.twin)];
     const left = async () => (await Promise.all(pair.map(onMap))).filter(Boolean).length;
@@ -838,6 +844,7 @@ try {
   {
     const it = await itemOf("disagreement");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector(arm("settle-1"));
     await page.click(arm("settle-1"));
     // Another answer kept by the reviewer between the question and « confirmer ».
@@ -869,6 +876,7 @@ try {
     done("… and off the list for both", !lost.items.some((i) => i.key === it.key));
 
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector(hook("suivi.state"));
     const state = await text(page, `${hook("suivi.sheet")} ${hook("suivi.state")}`).catch(
       () => "none",
@@ -888,6 +896,7 @@ try {
 
     const removal = await itemOf("removal");
     await page.goto(`${h.APP}revue?ligne=${q(removal.key)}`);
+    await page.waitForSelector(rowOf(removal.key));
     await page.waitForSelector(arm("keep"));
     await page.route("**/api/review/suivi/removal", (r) =>
       r.fulfill({ status: 401, json: { error: "privileged" } }),
