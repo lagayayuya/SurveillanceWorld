@@ -25,9 +25,8 @@ from lacarte_jeu import names as jeu_names
 STREETS = 3  # the streets a burst names, the others together
 POINTS_MAX = 2000
 
-WHO_COLS = (
-    "a.id::text, a.pseudonym, c.on_site IS TRUE, coalesce(c.published_on, c.received_on, c.day)"
-)
+# The day she said it: a request granted, then put back to decide, was not said that day.
+WHO_COLS = f"a.id::text, a.pseudonym, c.on_site IS TRUE, {suivi.SEEN}"
 
 
 def by(row) -> dict:
@@ -74,7 +73,13 @@ def duplicate(conn, i: dict) -> dict:
     for stay, go in ((a, b), (b, a)):
         may = participation.is_added(go) and st[go]["added"]
         takes = merging.takes(st[stay], st[go]) if may else []
+        # A camera whose shape nobody knew takes the drawn name of what it is.
+        then = views.states(
+            conn, {"then": {"camera": stay, "take": [u for _, u in takes], "from": go}}
+        )["then"]
+        name = then["name"]["value"]
         keep.append({"keep": stay, "drop": go, "allowed": may,
+                     "renamed": name if name != st[stay]["name"]["value"] else None,
                      "why_not": None if may else "from_the_base",
                      "take": [ln for ln, _ in takes], "seen": seen})  # fmt: skip
     return {"sides": sides, "differ": differ, "alike": alike, "keep": keep}

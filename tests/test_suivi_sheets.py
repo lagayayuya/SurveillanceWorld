@@ -127,6 +127,16 @@ def test_a_removals_sheet_says_who_and_what_it_bears(client, cams, pg_dsn):  # n
     assert s["named_by"]["account"]["pseudonym"] == "bob"
 
 
+def test_a_removal_undone_gives_its_witness_her_day_back(client, cams, pg_dsn):  # noqa: F811
+    cam = cams[0].camera_id
+    seed(pg_dsn, "verify", cams[0], who="cara", status="pending", answer="not_found", day=YESTERDAY)
+    said = opened(client, "removal")["gone"]
+    assert said[0]["day"] == YESTERDAY.isoformat()
+    r = ok(post(client, "removal", {"camera": cam, "decision": "remove"}))
+    ok(post(client, "reverse", {"seqs": [int(r["gesture"][1:])]}))
+    assert opened(client, "removal")["gone"] == said
+
+
 def test_a_disagreement_gives_one_field_by_opinion_and_the_bases(client, cams, pg_dsn):  # noqa: F811
     threshold(pg_dsn, "disagreement_changes", 3)
     cam = cams[0].camera_id
@@ -222,6 +232,20 @@ def test_one_line_by_person_camera_and_day_says_add_change_confirm(client, cams,
     assert sorted(s["restore"]["uuids"]) == sorted(us) and s["undo"]["uuids"] == []
     ok(post(client, "restore", {"uuids": s["restore"]["uuids"]}))
     assert get(client, "change", key=e["key"])["standing"] == 3
+
+
+def test_a_sheet_says_what_is_in_force_and_what_someone_changed_since(client, cams, pg_dsn):  # noqa: F811
+    cam = cams[0]
+    u = seed(pg_dsn, "shape", cam, answer="bullet" if cam.kind == "dome" else "dome")
+    [e] = get(client, "changes")["entries"]
+    s = get(client, "change", key=e["key"])
+    assert s["now"] is None and not s["since"]
+    ok(post(client, "undo", {"uuids": [u]}))
+    s = get(client, "change", key=e["key"])
+    assert not s["since"]  # undone, not changed again
+    assert s["now"]["bands"] == s["before"]["bands"] != s["after"]["bands"]
+    seed(pg_dsn, "height", cam, who="bob", answer="upper")
+    assert get(client, "change", key=e["key"])["since"]
 
 
 def test_an_adds_sheet_gives_the_nearest_camera_and_no_before(client, cams, pg_dsn):  # noqa: F811
@@ -416,6 +440,20 @@ def test_a_merges_line_opens_on_both_cameras(client, cams, pg_dsn):  # noqa: F81
     s = get(client, "change", key=f"t{e['seqs'][0]}")
     assert s["view"]["camera"] == keep["keep"] and s["dropped"]["camera"] == keep["drop"]
     assert s["undoable"] and s["points"] == []
+
+
+def test_a_merge_says_the_name_that_changes_both_ways(client, cams, pg_dsn):  # noqa: F811
+    _, a = seed(pg_dsn, "add", who="ana", xy=around(cams[0], 30, 30))
+    _, b = seed(pg_dsn, "add", who="bob", xy=around(cams[0], 32, 30))
+    seed(pg_dsn, "shape", b, who="bob", answer="dome")
+    seed(pg_dsn, "height", b, who="bob", answer="upper")
+    name = effective(pg_dsn, a)["name"]["value"]
+    keep = {k["keep"]: k for k in opened(client, "duplicate")["keep"]}
+    assert keep[a]["take"] == ["shape", "height"] and keep[b]["renamed"] is None
+    r = ok(post(client, "merge", {k: keep[a][k] for k in ("keep", "drop", "take", "seen")}))
+    assert effective(pg_dsn, a)["name"]["value"] == keep[a]["renamed"] != name
+    s = get(client, "change", key=r["gesture"])
+    assert s["leaves"] == {"lines": ["shape", "height"], "renamed": name}
 
 
 def test_a_gesture_on_several_cameras_gives_their_points(client, cams, pg_dsn):  # noqa: F811

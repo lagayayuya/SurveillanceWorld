@@ -448,8 +448,8 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
     """A line of « changements », opened: the camera `before` and `after` it (the same view
     twice when only its name or its owner changed; no `before` for an add), what did not
     change, the nearest camera for an add, and what « annuler » and « rétablir » would touch:
-    `undo` and `restore`, {uuids, effect}. `now`: the camera's state today when someone
-    changed it since."""
+    `undo` and `restore`, {uuids, effect}. `now`: the camera as it is today, when it is not as
+    `after`; `since`: whether someone changed it since — undoing this line is no such change."""
     account, cam, day = read_key(key)
     found = conn.execute(
         LINES_SQL.format(rows="AND c.camera_id = %(cam)s AND c.author_id IS NOT DISTINCT FROM"
@@ -470,13 +470,17 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
     then = views.states(conn, {
         "before": {"camera": cam, "without": shown, "before": first or 0},
         "after": {"camera": cam, "with": shown, "before": (last or 0) + 1},
+        # What this line left there, whatever of it was undone since: the camera untouched.
+        "left": {"camera": cam, "before": (last or 0) + 1,
+                 "with": [i["uuid"] for i in e["infos"] if i["status"] == "published"]},
         "now": {"camera": cam},
     })  # fmt: skip
     if e["what"] == "add":
         then["before"] = None
     e["before"], e["after"] = views.view(conn, then["before"]), views.view(conn, then["after"])
     now = then["now"]
-    e["now"] = None if now == then["after"] else views.view(conn, now, drawn=False)
+    e["now"] = None if now == then["after"] else views.view(conn, now)
+    e["since"] = now != then["left"]
     e["gone"] = now is None
     touched = {i["line"] for i in e["infos"]}
     lines = (e["after"] or e["before"] or {}).get("lines", {})
@@ -529,7 +533,25 @@ def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
     if e["action"] == "merge" and (drop := said[0].get("dropped")):
         then = views.states(conn, {"d": {"camera": drop, "with": uuids}})["d"]
         e["dropped"] = views.view(conn, then, drawn=False)
+        if e["undoable"]:
+            e["leaves"] = leaves(conn, e["camera"], said[0], ls[0][7])
     return e
+
+
+def leaves(conn, camera: str, detail: dict, target: str | None) -> dict:
+    """What a merge undone takes off the camera kept, that goes back to the other: the `lines`,
+    and the name it bears again (`renamed`) when it had taken another with its shape."""
+    steps = moves.plan("merge", detail, target)
+    m = moves.moves(steps, moves.Facts(conn, {u for _, us in steps for u in us}))
+    gone = [r.uuid for r in (*m.moved, *m.undo) if r.camera == camera]
+    lines = [state.LINE_OF[k] for (k,) in conn.execute(
+        "SELECT DISTINCT kind FROM contributions WHERE uuid = ANY(%s::uuid[])", (gone,))
+        if k in state.LINE_OF]  # fmt: skip
+    st = views.states(conn, {"now": {"camera": camera},
+                             "then": {"camera": camera, "without": gone}})  # fmt: skip
+    names = [st[k] and st[k]["name"]["value"] for k in ("now", "then")]
+    return {"lines": [ln for ln in state.LINES if ln in lines],
+            "renamed": names[1] if names[0] != names[1] else None}  # fmt: skip
 
 
 def gesture_of(conn, who, action: str, told: list[dict]) -> dict:

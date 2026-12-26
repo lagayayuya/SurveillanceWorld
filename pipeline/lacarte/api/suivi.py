@@ -1367,11 +1367,11 @@ def install(api: ModuleType) -> None:
             shown = as_seen(conn, api, uuids, body.seen)
             kept = sorted(confirmed(conn, shown)) if body.keep_confirmed else []
             done = undo_rows(conn, who, sorted(set(shown) - set(kept)), "account_sweep")
-            api.journal(conn, who, "sweep", account=aid, name=pseudonym, detail={
+            line = api.journal(conn, who, "sweep", account=aid, name=pseudonym, detail={
                 "day": body.day.isoformat() if body.day else None, "undone": done,
                 "kept": len(kept)})  # fmt: skip
         return {"account": aid, "undone": len(done), "kept": len(kept),
-                "arrived": len(uuids) - len(shown)}  # fmt: skip
+                "arrived": len(uuids) - len(shown), "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/settle")
     def suivi_settle(body: SettleIn, who: Staff):
@@ -1403,10 +1403,10 @@ def install(api: ModuleType) -> None:
             others = [u for u, v, recent in sides if recent and v is not None and v != kept]
             shown = as_seen(conn, api, others, body.seen)
             done = undo_rows(conn, who, shown, "alert")
-            api.journal(conn, who, "settle", detail={"camera": cam, "line": body.line,
-                                                     "kept": uid, "undone": done})  # fmt: skip
+            line = api.journal(conn, who, "settle", detail={
+                "camera": cam, "line": body.line, "kept": uid, "undone": done})  # fmt: skip
         return {"camera": cam, "line": body.line, "undone": len(done),
-                "arrived": len(others) - len(shown)}  # fmt: skip
+                "arrived": len(others) - len(shown), "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/merge")
     def suivi_merge(body: MergeIn, who: Staff):
@@ -1435,11 +1435,11 @@ def install(api: ModuleType) -> None:
                 did = merging.merge(conn, who.id, kept, gone, body.answers, body.take)
             except merging.Changed:
                 api.fail(409, "changed")
-            api.journal(conn, who, "merge", detail={"camera": keep, "kept": keep,
-                                                    "dropped": drop, **did})  # fmt: skip
+            line = api.journal(conn, who, "merge", detail={"camera": keep, "kept": keep,
+                                                           "dropped": drop, **did})  # fmt: skip
         done, refused, carried = did["undone"], did["refused"], did["carried"]
         return {"kept": keep, "dropped": drop, "undone": len(done), "refused": len(refused),
-                "taken": [c["line"] for c in carried]}  # fmt: skip
+                "taken": [c["line"] for c in carried], "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/name")
     def suivi_name(body: NameIn, who: Staff):
@@ -1479,8 +1479,9 @@ def install(api: ModuleType) -> None:
                 detail.update(refuse_added_name(conn, who, uid))
             if keep and dismiss(conn, "name", uid, day):
                 detail["dismissed"] = day.isoformat()
-            api.journal(conn, who, "name", detail=detail)
-        return {"uuid": uid, "decision": body.decision, "from": detail["from"]}
+            line = api.journal(conn, who, "name", detail=detail)
+        return {"uuid": uid, "decision": body.decision, "from": detail["from"],
+                "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/limit")
     def suivi_limit(body: LimitIn, who: Staff):
@@ -1489,12 +1490,17 @@ def install(api: ModuleType) -> None:
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
             aid, pseudonym, before = account_or_404(conn, body.account)
+            line = None
             if before != body.per_day:
                 conn.execute("UPDATE accounts SET daily_limit = %s WHERE id = %s",
                              (body.per_day, aid))  # fmt: skip
-                api.journal(conn, who, "limit", account=aid, name=pseudonym,
-                            detail={"from": before, "to": body.per_day})  # fmt: skip
-        return {"account": aid, "per_day": body.per_day}
+                line = api.journal(conn, who, "limit", account=aid, name=pseudonym,
+                                   detail={"from": before, "to": body.per_day})  # fmt: skip
+        return {
+            "account": aid,
+            "per_day": body.per_day,
+            **({"gesture": f"t{line}"} if line else {}),
+        }
 
     @r.post("/api/review/suivi/dismiss")
     def suivi_dismiss(body: DismissIn, who: Staff):
@@ -1502,12 +1508,13 @@ def install(api: ModuleType) -> None:
         brings it back."""
         if body.day > date.today():
             api.fail(422, "day")
+        line = None
         with api.pool.connection() as conn, conn.transaction():
             if dismiss(conn, body.alert, body.subject, body.day):
-                api.journal(conn, who, "dismiss", detail={"alert": body.alert,
-                                                          "subject": body.subject,
-                                                          "day": body.day.isoformat()})  # fmt: skip
-        return {"dismissed": True}
+                line = api.journal(conn, who, "dismiss", detail={
+                    "alert": body.alert, "subject": body.subject,
+                    "day": body.day.isoformat()})  # fmt: skip
+        return {"dismissed": True, **({"gesture": f"t{line}"} if line else {})}
 
     @r.post("/api/review/suivi/group")
     def suivi_group(body: GroupIn, request: Request, who: Staff):

@@ -2991,16 +2991,17 @@ def privileged_accepted(account_id: str) -> None:
 
 def journal(conn, who: Account | None, action: str, *, account: str | None = None,
             name: str | None = None, target: str | None = None,
-            detail: dict | None = None) -> None:  # fmt: skip
+            detail: dict | None = None) -> int:  # fmt: skip
     """One line of the journal (migration 020): who acted (none: '' — a refused sign-in),
     the action, the account it was about and its pseudonym, the camera, contribution or
-    setting, and a detail the API composes (statuses, counts, ids; never a person's text)."""
-    conn.execute(
+    setting, and a detail the API composes (statuses, counts, ids; never a person's text).
+    Its number."""
+    return conn.execute(
         "INSERT INTO admin_log (actor_id, actor, action, target_account, target_name, target,"
-        " detail) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        " detail) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING seq",
         (who.id if who else None, who.pseudonym if who else "", action, account, name, target,
          Jsonb(detail) if detail is not None else None),
-    )  # fmt: skip
+    ).fetchone()[0]  # fmt: skip
 
 
 def review_rules() -> dict:

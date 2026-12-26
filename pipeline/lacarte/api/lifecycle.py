@@ -465,9 +465,10 @@ def install(api: ModuleType) -> None:
             done = decide_removal(conn, who.id, body.camera, remove)
             if not done:
                 api.fail(409, "no_request")
-            api.journal(conn, who, "removal", detail={
+            line = api.journal(conn, who, "removal", detail={
                 "camera": body.camera, "decision": body.decision, "lines": done})  # fmt: skip
-        return {"camera": body.camera, "decision": body.decision, "decided": done}
+        return {"camera": body.camera, "decision": body.decision, "decided": done,
+                "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/undo")
     def team_undo(body: TeamUndoIn, who: Annotated[object, Depends(api.staff)]):

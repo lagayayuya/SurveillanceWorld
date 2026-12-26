@@ -34,10 +34,12 @@ ROWS_SQL = (
 def states(conn, asked: dict[str, dict]) -> dict:
     """key -> a camera's state, for each asked {camera, with: changes counted whatever their
     status, without: changes left out, before: only what was published before this number
-    (`with` apart)}; None for a camera that is not there then."""
+    (`with` apart), take: changes of the camera `from` it would have too, last}; None for a
+    camera that is not there then."""
     extra = sorted({u for a in asked.values() for u in a.get("with", ())})
     rows = defaultdict(list)
-    for cam, *r in conn.execute(ROWS_SQL, (sorted({a["camera"] for a in asked.values()}), extra)):
+    cameras = {a[k] for a in asked.values() for k in ("camera", "from") if k in a}
+    for cam, *r in conn.execute(ROWS_SQL, (sorted(cameras), extra)):
         rows[cam].append(tuple(r))
     out = {}
     for key, a in asked.items():
@@ -49,6 +51,8 @@ def states(conn, asked: dict[str, dict]) -> dict:
             if r[0] in plus
             or (r[11] == "published" and r[0] not in minus and (until is None or r[10] < until))
         ]
+        if a.get("take"):
+            kept += [r[:10] for r in rows[a["from"]] if r[0] in set(a["take"])]
         out[key] = state.made_of(conn, {a["camera"]: kept}).get(a["camera"])
     return out
 

@@ -493,6 +493,48 @@ def test_sweeping_a_burst_keeps_the_confirmed_ones_and_reverses(client, cams, pg
     assert sweep["reversed"] and not sweep["undoable"]
 
 
+def test_a_burst_put_back_draws_again_what_changed_meanwhile_only(
+    client, cams, pg_dsn, monkeypatch
+):
+    """A field takes 40 ms to compute: 400 adds undone, then put back, took 24 s."""
+    nox = acc("nox", TODAY)
+    adds = [seed(pg_dsn, "add", who="nox", xy=around(cams[i % 4], 70, 10 + 3 * i))
+            for i in range(6)]  # fmt: skip
+    turned = adds[0][1]
+
+    def fields():
+        with psycopg.connect(pg_dsn) as conn:
+            return state.stored_bands(conn, [c for _, c in adds])
+
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        for _, c in adds:
+            state.store_field(conn, c)
+    before = fields()
+    assert len(before) == 6 and all(set(b) == {"type", "features"} for b in before.values())
+    r = ok(post(client, "sweep", {"account": nox, "day": TODAY.isoformat()}))
+    assert r["undone"] == 6 and [effective(pg_dsn, c) for _, c in adds] == [None] * 6
+    seed(pg_dsn, "direction", turned, who="ana", deg=200)  # while it was off the map
+    drawn, draw = [], state.field_bands
+    monkeypatch.setattr(state, "field_bands", lambda conn, cam: drawn.append(cam.camera_id)
+                        or draw(conn, cam))  # fmt: skip
+    ok(post(client, "reverse", {"seqs": [int(r["gesture"][1:])]}))
+    assert drawn == [turned]
+    now = fields()
+    assert now.pop(turned) != before.pop(turned) and now == before
+
+
+def test_a_gesture_answers_with_the_line_that_undoes_it(client, cams, pg_dsn):
+    cam = cams[0].camera_id
+    seed(pg_dsn, "verify", cams[0], who="cara", status="pending", answer="not_found")
+    r = ok(post(client, "removal", {"camera": cam, "decision": "remove"}))
+    line = ok(client.get("/api/review/suivi/change", params={"key": r["gesture"]},
+                         headers=headers("rvw")))  # fmt: skip
+    assert line["action"] == "removal" and line["undoable"]
+    assert ok(post(client, "limit", {"account": acc("nox"), "per_day": 5}))["gesture"]
+    # Nothing changed: nothing to undo.
+    assert "gesture" not in ok(post(client, "limit", {"account": acc("nox"), "per_day": 5}))
+
+
 def test_a_limit_and_its_reversal(client, pg_dsn):
     nox = acc("nox", TODAY)
     ok(post(client, "limit", {"account": nox, "per_day": 10}))
