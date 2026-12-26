@@ -688,10 +688,7 @@ try {
       );
       if (options.motion) {
         await still(page);
-        await page.evaluate((to) => {
-          history.pushState({}, "", `${to}${location.hash}`);
-          dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-        }, link);
+        await page.evaluate((dep) => void window.__go.open({ dep }), code);
         await page.waitForFunction(() => window.__map.isMoving());
         await page.evaluate(() => {
           document.querySelector("[data-go='shell.legend-body']").style.paddingBottom = "44px";
@@ -960,8 +957,7 @@ try {
         if (!e.tile || e.sourceId !== "admin") return;
         if (!before.has(e.tile.uid)) again.push(e.tile.tileID.key);
       });
-      history.pushState({}, "", `?dep=${dep}&mode=clair${location.hash}`);
-      dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+      void window.__go.open({ dep });
       await new Promise((ok) => m.once("moveend", ok));
       await new Promise((ok) => m.once("idle", ok));
       return { near: near.size, again: again.length, squares, zoom: m.getZoom() };
@@ -1024,11 +1020,7 @@ try {
     // map to whoever takes it, and follows the window while nobody has.
     const { context, page } = await visit("?mode=clair#10/48.8/2.6", "clair", { motion: true });
     await still(page);
-    const open = (code) =>
-      page.evaluate((c) => {
-        history.pushState({}, "", `?insee=${c}&mode=clair${location.hash}`);
-        dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-      }, code);
+    const open = (code) => page.evaluate((insee) => void window.__go.open({ insee }), code);
     const turn = () =>
       page.evaluate(async () => {
         const box = window.__map.getCanvasContainer();
@@ -1190,10 +1182,7 @@ try {
     // Two areas in a row, the first one still asking for the areas' index.
     await page.evaluate(
       ([first, then]) => {
-        for (const code of [first, then]) {
-          history.pushState({}, "", `?insee=${code}&mode=clair`);
-          dispatchEvent(new PopStateEvent("popstate", { state: {} }));
-        }
+        for (const insee of [first, then]) void window.__go.open({ insee });
       },
       ["92050", INSEE],
     );

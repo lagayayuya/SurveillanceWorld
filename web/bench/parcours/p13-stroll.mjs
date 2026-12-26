@@ -19,11 +19,22 @@ export const fault = {
     }),
 };
 
-const view = (me) =>
-  me.page.evaluate(() => {
-    const m = window.__map;
-    return { c: m.getCenter().toArray(), z: m.getZoom() };
-  });
+/** ✕ pressed; where the map was at that very moment (its field framed in two moves on a slow machine,
+ * what was read before the tap was not the last of it). */
+async function close(me) {
+  await me.page.evaluate(() =>
+    window.addEventListener(
+      "click",
+      () => {
+        const m = window.__map;
+        window.__closed = { c: m.getCenter().toArray(), z: m.getZoom() };
+      },
+      { capture: true, once: true },
+    ),
+  );
+  await me.press(go("shell.close"));
+  return me.page.evaluate(() => window.__closed);
+}
 
 /** What was in the middle of `then` stands there still, at its zoom: to the pixel, or, by the
  * address, to what it rounds away. */
@@ -107,9 +118,8 @@ export default async function (j) {
     await me.atRest();
   };
   await camera();
-  const near = await view(me);
   j.step("✕ on the camera");
-  await me.press(go("shell.close"));
+  const near = await close(me);
   j.ok(await on(me, "commune"), "✕: the commune's panel is back, the map still shows it");
   await still(me, near, "✕ has not moved the map");
   await me.healthy("back on the commune");
@@ -119,8 +129,7 @@ export default async function (j) {
   const { x, y } = await me.freeMiddle();
   for (let i = 0; i < 6 && (await me.zoom()) > 15; i++) await me.zoomStep({ x, y }, -1.5);
   await me.bring(away);
-  const far = await view(me);
-  await me.press(go("shell.close"));
+  const far = await close(me);
   j.ok(await on(me, null), "✕ far from it: all is closed", me.page.url());
   await still(me, far, "✕ has not moved the map, far from the commune");
   await me.healthy("on the bare map");

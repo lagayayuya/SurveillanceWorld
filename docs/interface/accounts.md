@@ -160,8 +160,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   view says « La carte n'est pas ouverte autour de vous… » with « ouvrir la carte autour de
   moi → », which on that tap opens the map near there, not on the spot (its middle rounded to
   1/200 of a degree, up to some 300 m away: the map's requests carry its view, never her
-  position, as the card says); Back finds the rows. Refused or lost, a line and « me localiser » again. The button stays,
-  dimmed, while the position is looked for, and what the tap gives comes in view with its own
+  position, as the card says). The map goes there before the account is left, so that Back, which gives
+  a screen and its place, finds the rows. Refused or lost, a line and « me localiser » again. The
+  button stays, dimmed, while the position is looked for, and what the tap gives comes in view with its own
   button.
 - One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard, a commune's or
   a département's panel): Back from a camera, a profile or the leaderboard finds the page as it was left — what it showed at once

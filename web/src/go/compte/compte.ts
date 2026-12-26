@@ -322,12 +322,17 @@ class Compte extends View<Props, State> {
   }
 
   /** « ouvrir la carte autour de moi »: the map about where the device stands, on this tap
-   * only; Back finds the list. */
+   * only; Back finds the list. The map goes there before the account is left: it is the place
+   * Back gives the account with (go/router.ts), and the list needs the cameras around her. */
   private async nearMap(): Promise<void> {
     const at = tracker.fix?.lngLat;
     if (!at) return this.nearAsk();
-    await this.props.ctx.go({});
-    this.props.ctx.map.jumpTo({ center: nearby(at), zoom: NEAR_ZOOM });
+    const { map, go } = this.props.ctx;
+    const there = { center: nearby(at), zoom: NEAR_ZOOM };
+    map.jumpTo(there);
+    await go({});
+    // In the middle of what the account no longer covers.
+    map.jumpTo(there);
   }
 
   private nearCompute(at: [number, number]): void {

@@ -1485,14 +1485,20 @@ async function mountRoute(m: RouteMatch, arrival: Arrival): Promise<Mounted | nu
 }
 declare global {
   interface Window {
-    __go: { routes(): { name: string; example: string }[]; current(): string | null };
+    __go: {
+      routes(): { name: string; example: string }[];
+      current(): string | null;
+      open(change: Record<string, string>): Promise<void>;
+    };
   }
 }
-// The benches' view of the registry (bench/smoke-zoom.mjs walks every route).
+// The benches' view of the registry (bench/smoke-zoom.mjs walks every route), and their way to open
+// a screen as a tap does: a popstate made up is Back, which gives a place back and frames nothing.
 window.__go = {
   routes: () =>
     ROUTES.flatMap((r) => (r.example && r.load ? [{ name: r.name, example: r.example }] : [])),
   current: () => router.route?.name ?? null,
+  open: (change) => router.go(change),
 };
 void (resumed() ? router.resume() : router.apply());
 map.on("moveend", arrived);

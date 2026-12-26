@@ -1534,7 +1534,12 @@ try {
       badges: [...document.querySelectorAll("[data-go='profil.badge']")].map((e) =>
         e.innerText.replace(/\s+/g, " "),
       ),
-      towns: [...document.querySelectorAll("[data-go='profil.town']")].map((a) => a.textContent),
+      // As a screen reader has them: the initial in the shield is a drawing.
+      towns: [...document.querySelectorAll("[data-go='profil.town']")].map((a) => {
+        const read = a.cloneNode(true);
+        for (const drawn of read.querySelectorAll("[aria-hidden='true']")) drawn.remove();
+        return read.textContent;
+      }),
       cams: document.querySelectorAll("[data-go='profil.camera']").length,
     }));
     check(
