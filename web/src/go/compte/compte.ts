@@ -163,7 +163,7 @@ export function summaryVals(o: {
   };
   const rank = o.rank?.month ?? null;
   const cells = [
-    figure(o.points, "go.compte.points"),
+    ...(o.points === null ? [] : [figure(o.points, "go.compte.points")]),
     figure(o.cameras, "go.compte.cameras", "g"),
     figure(o.places, o.placesWord),
   ];
@@ -174,7 +174,7 @@ export function summaryVals(o: {
       sup: rank === null ? null : t(rank === 1 ? "go.compte.first" : "go.compte.nth"),
       word: t("go.compte.month", { month: month(o.rank.period, "short") }),
     });
-  return { cls: o.rank ? "" : " n3", cells };
+  return { cls: cells.length === 4 ? "" : ` n${cells.length}`, cells };
 }
 
 // --- the view -------------------------------------------------------------------------------
@@ -454,7 +454,8 @@ class Compte extends View<Props, State> {
     const tier = d.tier;
     const bar = tierBar(d.points.total, d.points.pending, tier);
     const next = tier.next;
-    const nextRight = next ? rightName(next.rights[0] ?? "") : "";
+    // The next right, or at the top all of them.
+    const nextRight = next ? rightName(next.rights[0] ?? "") : t("go.compte.top");
     const pending = d.points.pending ? t("go.compte.pending", { n: n(d.points.pending) }) : "";
     return {
       since: d.since ? t("go.compte.since", { month: month(d.since, "long") }) : t("go.compte.tag"),
@@ -462,9 +463,7 @@ class Compte extends View<Props, State> {
       pt: bigName(d.pseudonym),
       sum: summaryVals({
         rank: d.rank.listed ? d.rank : null,
-        // The total, as the tier below and the figures beside it: this month's, unnamed, read as
-        // another account's; the rank alone is a month's, and says which.
-        points: d.points.total,
+        points: null,
         cameras: d.cameras,
         // Paris is one commune, as on her profile and in the leaderboard, not its arrondissements.
         places: d.towns.length,
@@ -474,12 +473,13 @@ class Compte extends View<Props, State> {
       tier: {
         name: tierName(tier.tier),
         points: n(d.points.total),
+        unit: t("go.compte.points", { n: d.points.total }),
         pending,
         done: bar.done,
         wait: bar.wait,
-        at: next ? t("go.compte.next_at", { points: String(next.points) }) : t("go.compte.top"),
+        at: next ? t("go.compte.next_at", { points: n(next.points) }) : "",
         nextRight,
-        nextLink: next ? t("go.compte.next_link", { right: nextRight }) : "",
+        nextLink: t("go.compte.next_link", { right: nextRight }),
       },
       badgesCount: t("go.compte.badges_count", { n: d.badges.earned, of: d.badges.of }),
       badges: FAMILIES.map((f) => {

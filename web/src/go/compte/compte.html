@@ -15,7 +15,7 @@
 <sc-if value="{{notice}}"><p class="nt{{notice.cls}}" role="{{notice.role}}" data-go="compte.notice">{{notice.text}}</p></sc-if>
 <section class="cd sg9" aria-label="{{t.summary}}" data-go="compte.summary">
 <dl class="s9{{d.sum.cls}}"><sc-for list="{{d.sum.cells}}" as="c"><div><dd class="{{c.cls}}">{{c.value}}<sc-if value="{{c.sup}}"><sup>{{c.sup}}</sup></sc-if></dd><dt>{{c.word}}</dt></div></sc-for></dl>
-<a class="lv9" href="{{hrefDroits}}" onclick="{{toDroits}}" data-go="compte.tier"><dc-include src="tier"></dc-include><span class="n">{{d.tier.at}}<b>{{d.tier.nextLink}}</b></span><span class="sr">{{t.seeDroits}}</span></a>
+<a class="lv9" href="{{hrefDroits}}" onclick="{{toDroits}}" data-go="compte.tier"><dc-include src="tier"></dc-include><span class="n"><span>{{d.tier.at}}<b>{{d.tier.nextLink}}</b></span><sc-if value="{{d.tier.pending}}"><em>{{d.tier.pending}}</em></sc-if></span><span class="sr">{{t.seeDroits}}</span></a>
 <sc-if value="{{d.reviewing}}"><p class="rv9" data-go="compte.reviewing">{{d.reviewing}}</p></sc-if>
 </section>
 <section class="cd" data-go="compte.badges">
@@ -51,7 +51,7 @@
 <sc-if value="{{droits}}"><div class="bpo" onclick="{{backdrop}}"><section class="bpd wd" role="dialog" aria-modal="true" aria-labelledby="go-compte-dlg" data-go="compte.droits">
 <button class="x" type="button" aria-label="{{t.close}}" onclick="{{closeDlg}}" data-go="compte.close">✕</button>
 <h2 id="go-compte-dlg" tabindex="-1">{{t.droits.title}}</h2>
-<div class="lv9 in"><dc-include src="tier"></dc-include><span class="n">{{d.tier.at}}<b>{{d.tier.nextRight}}</b></span></div>
+<div class="lv9 in"><dc-include src="tier"></dc-include><span class="n"><span>{{d.tier.at}}<b>{{d.tier.nextRight}}</b></span><sc-if value="{{d.tier.pending}}"><em>{{d.tier.pending}}</em></sc-if></span></div>
 <ol class="pl9"><sc-for list="{{droits.tiers}}" as="r"><li class="{{r.cls}}" aria-current="{{r.cur}}"><span class="dt"></span><span class="p">{{r.points}}</span><span class="t">{{r.name}}</span><span class="r">{{r.rights}}</span></li></sc-for></ol>
 <sc-if value="{{droits.pending}}"><p class="ph9">{{droits.pendingTitle}}</p>
 <ul class="pw9" data-go="compte.pending"><sc-for list="{{droits.pending}}" as="p"><li><a href="{{p.href}}" onclick="{{p.open}}" data-go="compte.pending-camera">{{p.name}}</a><b>{{p.points}}</b><span>{{p.when}}</span></li></sc-for></ul></sc-if>
@@ -69,4 +69,4 @@
 </div>
 </sc-if>
 </div>
-<dc-part name="tier"><span class="h"><span>{{d.tier.name}}</span><span><b>{{d.tier.points}}</b><sc-if value="{{d.tier.pending}}"><small>{{d.tier.pending}}</small></sc-if></span></span><span class="trk"><span class="d" style="width: {{d.tier.done}}%"></span><span class="w" style="width: {{d.tier.wait}}%"></span></span></dc-part>
+<dc-part name="tier"><span class="h"><span>{{d.tier.name}}</span><span><b>{{d.tier.points}} <small>{{d.tier.unit}}</small></b></span></span><span class="trk"><span class="d" style="width: {{d.tier.done}}%"></span><span class="w" style="width: {{d.tier.wait}}%"></span></span></dc-part>

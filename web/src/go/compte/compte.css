@@ -206,6 +206,9 @@
 :where(.go) .go-compte .s9.n3 {
   grid-template-columns: repeat(3, 1fr);
 }
+:where(.go) .go-compte .s9.n2 {
+  grid-template-columns: repeat(2, 1fr);
+}
 :where(.go) .go-compte .s9 > div {
   display: grid;
   grid-template-rows: 38px auto;
@@ -223,14 +226,15 @@
   font: 400 40px / 38px var(--font-display);
   color: var(--text);
 }
-/* Five signs and more (« 2 210 », numbers.ts figureClass): smaller, in the figure's own cell. */
-:where(.go) .go-compte .s9 dd.w5 {
+/* Five signs and more in one cell of four (a profile's points, « 2 210 », numbers.ts
+   figureClass): smaller, in the figure's own cell. */
+:where(.go) .go-compte .s9:not(.n3, .n2) dd.w5 {
   font-size: 27px;
 }
-:where(.go) .go-compte .s9 dd.w6 {
+:where(.go) .go-compte .s9:not(.n3, .n2) dd.w6 {
   font-size: 22px;
 }
-:where(.go) .go-compte .s9 dd.w7 {
+:where(.go) .go-compte .s9:not(.n3, .n2) dd.w7 {
   font-size: 19px;
 }
 :where(.go) .go-compte .s9 dd sup {
@@ -268,7 +272,7 @@
 :where(.go) .go-compte .lv9 .h {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   font: 400 15px / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -276,7 +280,8 @@
 :where(.go) .go-compte .lv9 .h b {
   font-weight: 400;
   color: var(--cam);
-  font-size: 20px;
+  font-size: 26px;
+  white-space: nowrap;
 }
 :where(.go) .go-compte .lv9 .h small {
   font-size: 15px;
@@ -303,12 +308,19 @@
   );
 }
 :where(.go) .go-compte .lv9 .n {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
   font-size: 12px;
   color: var(--text-2);
 }
 :where(.go) .go-compte .lv9 .n b {
   font-weight: 400;
   color: var(--action);
+}
+:where(.go) .go-compte .lv9 .n em {
+  font-style: normal;
 }
 
 /* --- the badges --- */
@@ -972,7 +984,7 @@
     font-size: 13px;
     letter-spacing: 0;
   }
-  .go .go-compte .s9 dd.w5 {
+  .go .go-compte .s9:not(.n3, .n2) dd.w5 {
     font-size: 22px;
   }
   .go .go-compte .bgd b {

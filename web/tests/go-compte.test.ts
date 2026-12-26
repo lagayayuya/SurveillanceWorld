@@ -103,8 +103,9 @@ test("the tier's bar: the share done, the pending share after it, kept within th
   // Below the tier's floor or past the next one: held at the ends.
   assert.deepEqual(tierBar(50, 0, tier(next)), { done: 0, wait: 0 });
   assert.deepEqual(tierBar(900, 0, tier(next)), { done: 100, wait: 0 });
-  // The top tier is full, whatever is pending.
-  assert.deepEqual(tierBar(5000, 40, tier(null)), { done: 100, wait: 0 });
+  // The top tier has no next one: what counts, and what still waits, of them all.
+  assert.deepEqual(tierBar(5000, 0, tier(null)), { done: 100, wait: 0 });
+  assert.deepEqual(tierBar(960, 40, tier(null)), { done: 96, wait: 4 });
 });
 
 test("the big pseudonym: upper case, its box grows with its letters, a pattern id of its own", () => {

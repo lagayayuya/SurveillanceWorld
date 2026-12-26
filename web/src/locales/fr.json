@@ -5654,7 +5654,7 @@
   "go.compte.reviewing": "{n, plural, one {# changement attend} other {# changements attendent}} l’équipe : caméras et points s’ajouteront ensuite.",
   "go.compte.next_at": "à {points} : ",
   "go.compte.next_link": "{right} →",
-  "go.compte.top": "le palier le plus haut : tous les droits",
+  "go.compte.top": "tous les droits",
   "go.compte.badges": "badges",
   "go.compte.badges_count": "· {n} sur {of}",
   "go.compte.add": "+ ajouter une caméra",
