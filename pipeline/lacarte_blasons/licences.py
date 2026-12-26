@@ -15,6 +15,8 @@ from pathlib import Path
 import yaml
 
 import lacarte_blasons as blasons
+from lacarte_blasons import authors
+from lacarte_jeu import names
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,7 @@ class Rules:
     restrictions: frozenset[str]
     title_refuse: tuple[re.Pattern, ...]
     unreadable: frozenset[str] = frozenset()  # files whose render was read and found blank
+    people: authors.Rules | None = None  # first names and particles, for a title's person
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,33 @@ def load(path: Path = blasons.RULES) -> Rules:
         frozenset(d["restrictions"]["allowed"]),
         tuple(re.compile(p, re.I) for p in d["titles"]["refuse"]),
         frozenset(d["unreadable"]["files"]),
+        authors.load(path),
     )
+
+
+# « Drawn by X », « after X », « J. Martinel »: the title says who.
+BY = re.compile(r"(?i:\b(?:par|by)\s+|\bd['’]apr[èe]s\s+)(?=[A-ZÀ-ÖØ-Þ])")
+INITIAL = re.compile(r"\b[A-ZÀ-ÖØ-Þ]\.\s?[A-ZÀ-ÖØ-Þ][a-zß-öø-ÿ]{2,}")
+SAINTS = frozenset({"saint", "sainte", "st", "ste", "san", "santa", "sant"})
+
+
+def title_names_a_person(title: str, people: authors.Rules) -> bool:
+    """Whether a file's title, which the credits page writes, names someone: an author's
+    signature, or a first name followed by a capitalised word (a saint's is a place)."""
+    text = title.removeprefix("File:").rsplit(".", 1)[0].replace("_", " ")
+    if BY.search(text) or INITIAL.search(text):
+        return True
+    for part in re.split(r"[()\[\],;/]| [-–—] ", text):
+        words = part.split()
+        for i, word in enumerate(words):
+            if names.fold(word.split("-")[0]) not in people.first_names:
+                continue
+            if i and names.fold(words[i - 1]) in SAINTS:
+                continue
+            after = [w for w in words[i + 1 :] if w.lower() not in people.particles]
+            if after and re.sub(r"^[dl]['’]", "", after[0])[:1].isupper():
+                return True
+    return False
 
 
 def _truthy(v: str) -> bool:
@@ -90,6 +119,8 @@ def judge(rec: dict | None, title: str, rules: Rules, author: dict | None = None
     for p in rules.title_refuse:
         if p.search(title):
             return Verdict(False, "title")
+    if rules.people and title_names_a_person(title, rules.people):
+        return Verdict(False, "title")
     if title in rules.unreadable:
         return Verdict(False, "unreadable")
     for fam in rules.families:

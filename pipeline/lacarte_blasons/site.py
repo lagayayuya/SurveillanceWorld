@@ -239,6 +239,9 @@ def check(site: Path) -> list[str]:
             if not isinstance(rec, dict):
                 faults.append(f"{k}/{code}: no attribution")
                 continue
+            listed = rec.get("page") if "source" in rec else rec.get("file")
+            if listed in rules.unreadable:
+                faults.append(f"{k}/{code}: listed as unreadable")
             if "source" in rec:
                 faults += [f"{k}/{code}: {f}" for f in _check_armorial(rec)]
                 continue
@@ -246,6 +249,11 @@ def check(site: Path) -> list[str]:
                 faults.append(f"{k}/{code}: empty attribution field")
                 continue
             fam = licences.family_of(rec["licence"], rules)
+            title = rec["file"]
+            if any(p.search(title) for p in rules.title_refuse) or (
+                rules.people and licences.title_names_a_person(title, rules.people)
+            ):
+                faults.append(f"{k}/{code}: title names a person, a family or a logo")
             keys = set(RECORD_KEYS) | ({"author"} if fam and fam.author else set())
             if set(rec) != keys:
                 faults.append(f"{k}/{code}: attribution keys {sorted(rec)}")

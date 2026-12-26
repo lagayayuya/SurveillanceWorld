@@ -191,6 +191,22 @@ def test_insignia_alone_is_no_reason_to_refuse():
         ("File:Blason ville fr Bar-le-Duc (Meuse).svg", True),
         ("File:Blason Maisons-Alfort 94.svg", True),
         ("File:Blason de la ville de Vic-le-Comte (Puy-de-Dôme).svg", True),
+        ("File:Blason fam fr Zorbec.svg", False),
+        ("File:Logozorbec.png", False),
+        ("File:ZorbecLogo.png", False),
+        ("File:Blason ville fr Logonna-Daoulas (Finistère).svg", True),
+        ("File:Blason ville fr Plogoff (Finistère).svg", True),
+        # A person named in a title, which the credits page writes. Invented names.
+        ("File:Blason de Z tiré des armoiries dessinées en 1894 par Pierre de Martinel.png", False),
+        ("File:Blason de Z par Martinel.svg", False),
+        ("File:Blason de Z d'après Martinel.svg", False),
+        ("File:Blason Pierre Martinel.svg", False),
+        ("File:Blason Charles le Zorbec.svg", False),
+        ("File:Blason Jean d'Avorbec.svg", False),
+        ("File:Blason J. Martinel.svg", False),
+        ("File:Blason Saint Pierre de Zorbec.svg", True),
+        ("File:Blason ville fr Saint-Martin-de-Zorbec (Savoie).svg", True),
+        ("File:Blason ville fr Pierre-Bénite (Rhône).svg", True),
     ],
 )
 def test_a_title_naming_a_family_or_a_lord_is_refused(title, kept):
@@ -518,6 +534,14 @@ def test_check_refuses_a_persons_name_and_a_missing_one(built):
     _fault(out, "c/01009: attribution keys")
     _edit_attrib(out, lambda d: d["c"]["01004"].update(author="Zorbeliax"))
     _fault(out, "c/01004: attribution keys")
+
+
+def test_check_reads_the_titles_and_the_blank_list_again(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(file="File:Blason par Zébulon Martinel.svg"))
+    _fault(out, "c/01004: title")
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(file="File:Blason-Meung.png"))
+    _fault(out, "c/01004: listed as unreadable")
 
 
 def _fault(out: Path, needle: str) -> None:

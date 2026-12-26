@@ -86,12 +86,14 @@ restrictions:
 titles:
   id: rule:blasons@1:titles
   refuse:
-    - "\\bfamill?(e|y|es)\\b"
+    - "\\bfam(ill?(e|y|es))?\\b"
     - "\\bmaison\\b"
     - "\\bseigneur"
     - "(?<![-\\w])(vi)?comtes?\\s+(de|d'|du)"
     - "(?<![-\\w])(ducs?|marquis|barons?|princes?|rois?|dauphins?)\\s+(de|d'|du)"
-    - "\\blogo\\b"
+    # Glued to a name too (« Logozorbec », « ZorbecLogo »); « Logonna » and « Plogoff » are
+    # communes.
+    - "(\\blogo|(?-i:Logo))(?!nna)"
 
 # Files whose pixelated render, read by eye, is blank or unreadable (charges drawn as thin
 # lines, too small for 22 points) or keeps a logo's lettering: the initial says more.
