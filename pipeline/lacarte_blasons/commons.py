@@ -2,14 +2,19 @@
 
 50 titles per call; `normalized` and `redirects` mapped back to the asked titles; `continue`
 followed (a batch's metadata can come in several answers); a missing file is recorded as
-such and refused later. Only the licence's fields are asked (`iiextmetadatafilter`): the
-author's (Artist, Credit) never reach this program.
+such and refused later. The first pass asks the licence's fields only
+(`iiextmetadatafilter`). The author is asked in a second pass, only for the files whose
+licence requires the name (author_params): `Artist`, and the file page's text for the files
+where Commons gives no `Artist`. authors.py keeps a pseudonym; a name it refuses is not
+kept, only why.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import Any
+
+from lacarte_blasons import authors
 
 API = "https://commons.wikimedia.org/w/api.php"
 BATCH = 50
@@ -95,6 +100,54 @@ def merge(asked: Iterable[str], answers: list[dict]) -> dict[str, dict]:
         if target != t and rec and not rec.get("missing"):
             rec = {**rec, "resolved": target}
         out[t] = rec
+    return out
+
+
+def author_params(titles: list[str]) -> dict[str, str]:
+    return {
+        "action": "query",
+        "titles": "|".join(titles),
+        "redirects": "1",
+        "prop": "imageinfo|revisions",
+        "iiprop": "extmetadata",
+        "iiextmetadatafilter": "Artist",
+        "iiextmetadatalanguage": "en",
+        "rvprop": "content",
+        "rvslots": "main",
+    }
+
+
+def merge_authors(
+    asked: Iterable[str], answers: list[dict], rules: authors.Rules
+) -> dict[str, dict]:
+    """{"author": name} or {"refused": reason} per asked title, from one batch's answers."""
+    alias: dict[str, str] = {}
+    artist: dict[str, str] = {}
+    text: dict[str, str] = {}
+    for a in answers:
+        q = a.get("query", {})
+        for n in q.get("normalized", []) + q.get("redirects", []):
+            alias[n["from"]] = n["to"]
+        for p in q.get("pages", []):
+            title = p.get("title", "")
+            for ii in p.get("imageinfo") or []:
+                value = _value((ii.get("extmetadata") or {}).get("Artist"))
+                if value:
+                    artist[title] = value
+            for rev in p.get("revisions") or []:
+                content = ((rev.get("slots") or {}).get("main") or {}).get("content")
+                if content:
+                    text[title] = content
+    out = {}
+    for t in asked:
+        target = t
+        for _ in range(5):
+            target = alias.get(target, target)
+        if artist.get(target):
+            got = authors.from_artist(artist[target], rules)
+        else:
+            got = authors.from_page(text.get(target, ""), rules)
+        out[t] = {"author": got.name} if got.name else {"refused": got.reason}
     return out
 
 

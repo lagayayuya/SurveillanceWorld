@@ -24,6 +24,7 @@ class Family:
     name: str  # the short name shown, "{v}" the version when the code has one
     url: str  # the licence's deed, "{v}" the version
     render: str  # the licence the pixelated render carries ("same" or a name)
+    author: bool = False  # its text asks for the author's name (authors.py)
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class Verdict:
     licence_url: str = ""
     render: str = ""
     family: str = ""
+    author: str = ""  # the name to write, where the licence asks for one
 
 
 def load(path: Path = blasons.RULES) -> Rules:
@@ -52,6 +54,7 @@ def load(path: Path = blasons.RULES) -> Rules:
             f["name"],
             f["url"],
             f.get("render", "same"),
+            f.get("author") == "required",
         )
         for f in d["licences"]
     )
@@ -66,7 +69,9 @@ def _truthy(v: str) -> bool:
     return v.strip().lower() in ("true", "1", "yes")
 
 
-def judge(rec: dict | None, title: str, rules: Rules) -> Verdict:
+def judge(rec: dict | None, title: str, rules: Rules, author: dict | None = None) -> Verdict:
+    """`author`: what authors.json holds for the title ({"author": name} or {"refused":
+    reason}), read only for a licence that asks for the name."""
     if not rec:
         return Verdict(False, "no_metadata")
     if rec.get("missing"):
@@ -91,8 +96,20 @@ def judge(rec: dict | None, title: str, rules: Rules) -> Verdict:
                 port = m.groupdict().get("port") or ""
                 name = fam.name.replace("{v}", v + (" " + port.upper() if port else ""))
                 url = fam.url.replace("{v}", v).replace("{port}", port + "/" if port else "")
-                return Verdict(True, "ok", name, url, expected_render(fam, name), fam.id)
+                who = ""
+                if fam.author:
+                    if author is None:
+                        return Verdict(False, "author:not_asked")
+                    who = author.get("author", "")
+                    if not who:
+                        return Verdict(False, "author:" + author.get("refused", "missing"))
+                return Verdict(True, "ok", name, url, expected_render(fam, name), fam.id, who)
     return Verdict(False, "licence:" + code)
+
+
+def needs_author(rec: dict | None, title: str, rules: Rules) -> bool:
+    """Whether the file would be kept but for its author's name."""
+    return judge(rec, title, rules).reason == "author:not_asked"
 
 
 def expected_render(fam: Family, name: str) -> str:

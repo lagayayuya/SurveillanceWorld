@@ -10,8 +10,9 @@ An offline step of its own, never run by the map's build (`lacarte-blasons`, cli
   data/blasons/site/: one PNG per place, the index the browser reads, the attributions;
 - `check` verifies such a folder (site.py), as the deploy does before shipping it.
 
-No author is ever kept: the attribution is the file's title, its Commons page, where its
-author is credited, and its licence.
+The attribution is the file's title, its Commons page, where its author is credited, and its
+licence. An author is kept only where the licence asks for the name (CC BY and BY-SA 2.0 to
+3.0), and only when it reads as a pseudonym (authors.py): no natural person is named.
 """
 
 from __future__ import annotations

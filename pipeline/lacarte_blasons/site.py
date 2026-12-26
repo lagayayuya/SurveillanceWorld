@@ -9,7 +9,9 @@ site/
 A record: `file` (the Commons title), `page` (its Commons page, where its author is
 credited), `licence` and `licence_url` (the source file's, from rules/blasons.yaml) and
 `render` (the licence the pixelated render carries), `modification` (what was changed: the
-same sentence for all). Never an author: `check` refuses any other key.
+same sentence for all), and `author`, only where the licence asks for the name (authors.py:
+a pseudonym). `check` refuses any other key, an author where none is asked, and a name that
+reads as a person's.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from lacarte_blasons import fetch, licences, pixel
+from lacarte_blasons import authors, fetch, licences, pixel
 
 RECORD_KEYS = ("file", "page", "licence", "licence_url", "render", "modification")
 # Every render is a modified copy (CC BY 4.0 § 3(a)(1)(B): indicate the modification).
@@ -37,13 +39,15 @@ SOURCES = """# Blasons
 
 Les blasons des communes et des départements viennent de Wikimedia Commons : pour chaque lieu,
 le fichier que Wikidata donne comme son blason (propriété P94), retenu seulement sous une
-licence qui permet de créditer l'auteur par un lien vers la page du fichier (domaine public, CC0,
-CC BY 4.0, CC BY-SA 4.0 ; liste et raisons dans rules/blasons.yaml).
+licence libre de la liste (domaine public, CC0, CC BY et CC BY-SA 2.0 à 4.0 ; raisons dans
+rules/blasons.yaml). Sous les versions 2.0 à 3.0, qui demandent le nom ou le pseudonyme de
+l'auteur, il est écrit dans attributions.json ; un fichier dont l'auteur se lit comme le nom
+d'une personne, ou manque, n'est pas repris.
 
 Chaque image est une version modifiée de l'original : réduite à 22 points de large et
 pixelisée, 7 couleurs au plus, par lacarte-blasons. L'original, son auteur et sa licence sont
 sur la page Commons du fichier, donnée pour chaque lieu dans attributions.json. Une image tirée
-d'un fichier sous CC BY-SA 4.0 est diffusée sous la même licence.
+d'un fichier sous CC BY-SA est diffusée sous la même licence.
 
 {counts}
 """
@@ -102,6 +106,8 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
             "render": verdict.render,
             "modification": MODIFICATION,
         }
+        if verdict.author:
+            attrib[kind][code]["author"] = verdict.author
         counts[f"{kind} shown:{verdict.family}"] += 1
     for k in KINDS:
         index[k].sort()
@@ -156,6 +162,7 @@ def check(site: Path) -> list[str]:
     """Every fault of a site folder; none means the deploy may ship it."""
     faults: list[str] = []
     rules = licences.load()
+    who = authors.load()
     try:
         index = json.loads((site / "index.json").read_text())
         attrib = json.loads((site / "attributions.json").read_text())
@@ -183,12 +190,17 @@ def check(site: Path) -> list[str]:
             if not isinstance(rec, dict):
                 faults.append(f"{k}/{code}: no attribution")
                 continue
-            if set(rec) != set(RECORD_KEYS):
-                faults.append(f"{k}/{code}: attribution keys {sorted(rec)}")
             if any(not isinstance(rec.get(x), str) or not rec.get(x) for x in RECORD_KEYS):
                 faults.append(f"{k}/{code}: empty attribution field")
                 continue
             fam = licences.family_of(rec["licence"], rules)
+            keys = set(RECORD_KEYS) | ({"author"} if fam and fam.author else set())
+            if set(rec) != keys:
+                faults.append(f"{k}/{code}: attribution keys {sorted(rec)}")
+            elif fam and fam.author:
+                written = str(rec["author"]).split(", ")
+                if any(authors.judge_name(name, who) for name in written):
+                    faults.append(f"{k}/{code}: author reads as a person's name or is none")
             if fam is None:
                 faults.append(f"{k}/{code}: licence {rec['licence']!r} not allowed")
             elif rec["render"] != licences.expected_render(fam, rec["licence"]):

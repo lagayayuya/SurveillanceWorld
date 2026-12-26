@@ -1,20 +1,19 @@
 # The coats of arms (pipeline/lacarte_blasons, `lacarte-blasons`): which Wikimedia Commons
 # files the commune and département panels may show. Conservative: a file is kept only when
 # every test below passes; anything missing, unknown or in doubt is refused, and the panel
-# shows an empty shield. Not in buildinfo's hashed rules: no map build depends on it.
+# shows the place's initial in an empty shield. Not in buildinfo's hashed rules: no map build
+# depends on it.
 #
-# The attribution kept for each image is the file's title, its Commons page and its licence,
-# never its author: no natural person is named on the site. The Commons page credits the
-# author. Only licences whose own text accepts a credit given by a link to such a page are
-# kept: CC BY 4.0 and CC BY-SA 4.0, § 3(a)(2) ("it may be reasonable to satisfy the
-# conditions by providing a URI or hyperlink to a resource that includes the required
-# information"). CC BY and BY-SA 3.0 and earlier require "the name of the Original Author …
-# if supplied" (3.0 § 4(b)/4(c)): a link alone is not grounded in their text, so they are
-# refused, as are the Free Art License and the GFDL (whose terms ask for more than a link).
+# The attribution kept for each image is the file's title, its Commons page and its licence.
+# CC BY and BY-SA 4.0 accept a credit given by a link to such a page (§ 3(a)(2)): no author
+# is written. Versions 2.0 to 3.0 require « the name of the Original Author (or pseudonym, if
+# applicable) … if supplied » (3.0 § 4(b)/4(c)): the pseudonym is written on the attribution
+# page only, and a file whose author reads as a person's name, or is missing, is refused
+# (`authors` below). The Free Art License and the GFDL, whose terms ask for more, are refused.
 # A render is a reduced, pixelated copy: a modified work, said so in every attribution
 # record and on the attribution page (4.0 § 3(a)(1)(B)); a CC BY-SA file's render carries
-# the same licence (§ 3(b)).
-version: 1
+# the same licence (§ 3(b), 3.0 § 4(b)).
+version: 2
 
 # Matched on the file's machine-readable licence (Commons extmetadata `License`, lowercased),
 # never on its free text. The name and link shown come from here.
@@ -42,7 +41,7 @@ licences:
     rationale: >-
       Free reuse and adaptation, with a credit the licence lets us give by a link to the
       file's Commons page (§ 3(a)(2)) and an indication of changes (each record's
-      `modification`). 4.0 only: earlier versions require the author's name itself.
+      `modification`). 4.0 only: earlier versions require the name (the families below).
   - id: rule:blasons@2:cc_by_sa
     codes: ["cc-by-sa-(?P<v>4\\.0)"]
     name: "CC BY-SA {v}"
@@ -50,7 +49,25 @@ licences:
     render: same
     rationale: >-
       As CC BY 4.0, and an adaptation is shared alike: each render is published under its
-      source's CC BY-SA 4.0, recorded per image (`render`). 4.0 only, as CC BY.
+      source's CC BY-SA 4.0, recorded per image (`render`).
+
+  - id: rule:blasons@3:cc_by_before_4
+    codes: ["cc-by-(?P<v>2\\.0|2\\.5|3\\.0)(?:-(?P<port>[a-z]{2}))?"]
+    name: "CC BY {v}"
+    url: "https://creativecommons.org/licenses/by/{v}/{port}deed.fr"
+    render: same
+    author: required
+    rationale: >-
+      Free reuse and adaptation with the author's name or pseudonym, the file's title, its
+      address, the licence and a mention of the changes: all on the attribution page.
+  - id: rule:blasons@3:cc_by_sa_before_4
+    codes: ["cc-by-sa-(?P<v>2\\.0|2\\.5|3\\.0)(?:-(?P<port>[a-z]{2}))?"]
+    name: "CC BY-SA {v}"
+    url: "https://creativecommons.org/licenses/by-sa/{v}/{port}deed.fr"
+    render: same
+    author: required
+    rationale: >-
+      As CC BY before 4.0, and each render is published under its source's licence.
 
 # Commons' non-copyright restriction templates (extmetadata `Restrictions`). Only
 # `insignia` is allowed: it marks a coat of arms or an emblem whose use as an official sign
@@ -65,7 +82,7 @@ restrictions:
 # Titles the attribution would show that name a family, a lord or a person (a commune
 # sometimes takes its lords' arms: « Blason famille fr de … », « … seigneur de … »), or
 # that are a logo, not a coat of arms. The site names no natural person, the file's title
-# included: refused, the panel shows an empty shield. Matched case-insensitively.
+# included: refused, the panel shows the initial. Matched case-insensitively.
 titles:
   id: rule:blasons@1:titles
   refuse:
@@ -75,3 +92,44 @@ titles:
     - "(?<![-\\w])(vi)?comtes?\\s+(de|d'|du)"
     - "(?<![-\\w])(ducs?|marquis|barons?|princes?|rois?|dauphins?)\\s+(de|d'|du)"
     - "\\blogo\\b"
+
+# Who may be named (lacarte_blasons.authors), for the licences with `author: required`. The
+# person rule extends rules/names.yaml `operator_persons` and `first_names` for this use only
+# (what they do to operators is unchanged): an author is kept when the name reads as a
+# pseudonym. Refused: a civility; two words or more (unless they are two, none a first name,
+# the second a common word in small letters, or « name42 dit … »); one word made of
+# a first name and another (« JeanDupont », « jeandupont69 »), of two capitalised words
+# stuck together, or of an initial and a name (« J.Martinel », « RMartinel », « Mmartinel »,
+# « MartinelZ »); a radio callsign; a first name alone; anything with a link's or a tag's
+# signs; no name at all. In doubt, refused.
+authors:
+  id: rule:blasons@3:authors
+  rationale: >-
+    CC BY and BY-SA 2.0 to 3.0 ask for « the name of the Original Author (or pseudonym, if
+    applicable) »: a pseudonym is enough, and the site names no natural person.
+  max_signs: 40
+  # What stands where an author would, naming nobody.
+  nobody: [unknown, unknown author, inconnu, anonyme, anonymous, own work, travail personnel,
+    moi, moi meme, moi-meme, self, n/a, none, unbekannt, auteur inconnu]
+  # Small words of family names: they do not make a phrase of one.
+  particles: [de, du, des, la, le, les, van, von, der, den, di, da, del, y]
+  # First names beside names.yaml's: those it leaves out as common words, and others a
+  # username may hold. Too many is the safe side: a refused pseudonym costs an initial.
+  more_first_names: [
+    rose, pierre, olivier, claire, marine, jade, ambre, ocean, charlotte, martin, marc,
+    pascal, romain, julien, maxime, clement, benjamin, isabelle, veronique, sylvain,
+    violette, marguerite, olive, clementine, prudence, constance, victoire, aime, ben, alex,
+    yann, yves, william, henry, henri, peter, paul, louis, lucas, hugo, guillaume, benoit,
+    bruno, remi, gael, erwan, loic, kevin, gilles, herve, didier, gerard, andre, rene, roger,
+    robert, richard, serge, claude, denis, joel, fabrice, fabien, sylvie, yvan, yvon, jerome,
+    mathieu, matthieu, arnaud, cedric, vincent, antoine, xavier, damien, florian, adrien,
+    aurelien, cyril, jonathan, anthony, mickael, michael, ludovic, emmanuel, manuel, joseph,
+    francis, franck, frank, georges, george, jacques, john, james, thomas, tom, max, sam,
+    nicolas, nico, jeanne, joan, hans, karl, jose, juan, carlos, marco, luca, andrea, anna,
+    maria, elena, laura, eva, emma, sarah, chloe, manon, lea, ines, alice, mathilde, pauline,
+    mael, gaetan, tristan, killian, quentin, kylian, enzo, theo, leo, noel, hubert, lionel,
+    regis, raphael, gabriel, samuel, simon, victor, arthur, charles, edouard, francois,
+  ]
+  # A name a reading of the accepted ones found to be a person's: its sha256 (folded), so
+  # that no name stands here.
+  doubts: []

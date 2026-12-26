@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from lacarte_blasons import commons, fetch, licences, pixel, places, site, wikidata
+from lacarte_blasons import authors, commons, fetch, licences, pixel, places, site, wikidata
 
 RULES = licences.load()
 
@@ -85,11 +85,10 @@ def test_free_licences_are_kept_with_the_rules_name_and_link(code, name):
 @pytest.mark.parametrize(
     "rec, reason",
     [
-        # 3.0 and earlier require the author's name itself: a link is not enough.
-        (meta("cc-by-sa-3.0"), "licence:cc-by-sa-3.0"),
-        (meta("cc-by-3.0"), "licence:cc-by-3.0"),
-        (meta("cc-by-2.5"), "licence:cc-by-2.5"),
-        (meta("cc-by-sa-2.0-fr"), "licence:cc-by-sa-2.0-fr"),
+        # 2.0 to 3.0 require the author's name itself: without it asked, nothing.
+        (meta("cc-by-sa-3.0"), "author:not_asked"),
+        (meta("cc-by-3.0"), "author:not_asked"),
+        (meta("cc-by-sa-1.0"), "licence:cc-by-sa-1.0"),
         (meta("fal"), "licence:fal"),
         (meta("gfdl"), "licence:gfdl"),
         (meta("cc-by-nc-sa-4.0"), "licence:cc-by-nc-sa-4.0"),
@@ -108,6 +107,60 @@ def test_free_licences_are_kept_with_the_rules_name_and_link(code, name):
 def test_anything_else_is_refused_with_its_reason(rec, reason):
     v = licences.judge(rec, "File:Blason ville fr X.svg", RULES)
     assert not v.kept and v.reason == reason
+
+
+@pytest.mark.parametrize(
+    "code, name, url",
+    [
+        ("cc-by-sa-3.0", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/deed.fr"),
+        ("cc-by-2.5", "CC BY 2.5", "https://creativecommons.org/licenses/by/2.5/deed.fr"),
+        (
+            "cc-by-sa-2.0-fr",
+            "CC BY-SA 2.0 FR",
+            "https://creativecommons.org/licenses/by-sa/2.0/fr/deed.fr",
+        ),
+    ],
+)
+def test_an_older_licence_is_kept_with_its_authors_name(code, name, url):
+    v = licences.judge(meta(code), "File:B.svg", RULES, {"author": "Zorbeliax"})
+    assert v.kept and v.licence == name and v.licence_url == url and v.author == "Zorbeliax"
+
+
+def test_an_older_licence_without_a_name_that_may_be_written_is_refused():
+    v = licences.judge(meta("cc-by-sa-3.0"), "File:B.svg", RULES, {"refused": "person"})
+    assert not v.kept and v.reason == "author:person"
+    # A 4.0 file's author stays on its Commons page, whatever is known of them.
+    v = licences.judge(meta("cc-by-sa-4.0"), "File:B.svg", RULES, {"author": "Zorbeliax"})
+    assert v.kept and v.author == ""
+
+
+def test_the_authors_answers_keep_no_refused_name():
+    asked = ["File:A.svg", "File:B.svg", "File:C.svg"]
+
+    def page(title, artist=None, text=None):
+        p = {"title": title, "imageinfo": [{"extmetadata": {}}]}
+        if artist:
+            p["imageinfo"][0]["extmetadata"]["Artist"] = {"value": artist}
+        if text:
+            p["revisions"] = [{"slots": {"main": {"content": text}}}]
+        return p
+
+    answer = {
+        "query": {
+            "pages": [
+                page("File:A.svg", artist="<a href='x'>Zorbeliax</a>"),
+                page("File:B.svg", text="{{COAInformation|artist={{U|Plumetis}}}}"),
+                page("File:C.svg", text="{{COAInformation|artist=Zébulon Martinel}}"),
+            ]
+        }
+    }
+    got = commons.merge_authors(asked, [answer], authors.load())
+    assert got == {
+        "File:A.svg": {"author": "Zorbeliax"},
+        "File:B.svg": {"author": "Plumetis"},
+        "File:C.svg": {"refused": "person"},
+    }
+    assert "Martinel" not in json.dumps(got, ensure_ascii=False)
 
 
 def test_insignia_alone_is_no_reason_to_refuse():
@@ -338,7 +391,10 @@ def raw_cache(root: Path) -> Path:
     raw = root / "raw"
     fetch.write_json(
         raw / "places.json",
-        {"communes": {"01004": 5, "75056": 9, "01007": 1, "01008": 2}, "departements": {"01": 7}},
+        {
+            "communes": {"01004": 5, "75056": 9, "01007": 1, "01008": 2, "01009": 1, "01010": 1},
+            "departements": {"01": 7},
+        },
     )
     fetch.write_json(
         raw / "wikidata-communes.json",
@@ -349,6 +405,8 @@ def raw_cache(root: Path) -> Path:
                     binding("Q2", "75056", "Blason%20Paris.svg"),
                     binding("Q3", "01007", "Blason%20famille%20fr%20de%20X.svg"),
                     binding("Q4", "01008", "Blason%20nc.svg"),
+                    binding("Q5", "01009", "Blason%20vieux.svg"),
+                    binding("Q6", "01010", "Blason%20signe.svg"),
                 ]
             }
         },
@@ -358,6 +416,8 @@ def raw_cache(root: Path) -> Path:
         {"results": {"bindings": [binding("Q9", "01", "Blason%20Ain.svg")]}},
     )
     cc = {
+        "File:Blason vieux.svg": meta("cc-by-sa-3.0"),
+        "File:Blason signe.svg": meta("cc-by-sa-3.0"),
         "File:Blason ville fr A.svg": meta("cc-by-sa-4.0", Restrictions="insignia"),
         "File:Blason Paris.svg": meta("pd"),
         "File:Blason famille fr de X.svg": meta("pd"),
@@ -365,6 +425,13 @@ def raw_cache(root: Path) -> Path:
         "File:Blason Ain.svg": meta("cc-by-4.0"),
     }
     fetch.write_json(raw / "commons.json", cc)
+    fetch.write_json(
+        raw / "authors.json",
+        {
+            "File:Blason vieux.svg": {"author": "Zorbeliax"},
+            "File:Blason signe.svg": {"refused": "person"},
+        },
+    )
     (raw / "img").mkdir()
     for i, t in enumerate(cc):
         (raw / "img" / f"{fetch.image_key(t)}.png").write_bytes(
@@ -384,8 +451,9 @@ def built(tmp_path):
 def test_the_build_writes_kept_places_only(built):
     out, report = built
     index = json.loads((out / "index.json").read_text())
-    assert index == {"v": 1, "c": ["01004", "75056"], "d": ["01"]}
-    assert sorted(p.name for p in (out / "c").iterdir()) == ["01004.png", "75056.png"]
+    assert index == {"v": 1, "c": ["01004", "01009", "75056"], "d": ["01"]}
+    kept = ["01004.png", "01009.png", "75056.png"]
+    assert sorted(p.name for p in (out / "c").iterdir()) == kept
     att = json.loads((out / "attributions.json").read_text())
     assert att["c"]["01004"] == {
         "file": "File:Blason ville fr A.svg",
@@ -396,19 +464,30 @@ def test_the_build_writes_kept_places_only(built):
         "modification": site.MODIFICATION,
     }
     assert att["d"]["01"]["licence"] == "CC BY 4.0"
+    assert att["c"]["01009"]["author"] == "Zorbeliax"
+    assert att["c"]["01009"]["licence"] == "CC BY-SA 3.0"
+    assert report["counts"]["c refused:author"] == 1
     assert report["counts"]["c refused:title"] == 1
     assert report["counts"]["c refused:licence"] == 1
     assert site.check(out) == []
     assert (built[0].parent / "planche.png").is_file()
 
 
-def test_no_attribution_carries_an_author(built):
+def test_an_author_is_written_only_where_the_licence_asks_for_it(built):
     out, _ = built
-    for rec in json.loads((out / "attributions.json").read_text())["c"].values():
-        assert set(rec) == set(site.RECORD_KEYS)
-    text = (out / "attributions.json").read_text().lower()
-    for word in ("artist", "author", "auteur", "credit"):
-        assert word not in text
+    for code, rec in json.loads((out / "attributions.json").read_text())["c"].items():
+        keys = set(site.RECORD_KEYS) | ({"author"} if code == "01009" else set())
+        assert set(rec) == keys, code
+
+
+def test_check_refuses_a_persons_name_and_a_missing_one(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01009"].update(author="Zébulon Martinel"))
+    _fault(out, "c/01009: author")
+    _edit_attrib(out, lambda d: d["c"]["01009"].pop("author"))
+    _fault(out, "c/01009: attribution keys")
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(author="Zorbeliax"))
+    _fault(out, "c/01004: attribution keys")
 
 
 def _fault(out: Path, needle: str) -> None:
@@ -472,7 +551,7 @@ def test_check_catches_a_licence_outside_the_rules(built):
 def test_check_catches_a_licence_version_outside_the_rules(built):
     out, _ = built
     _edit_attrib(
-        out, lambda d: d["c"]["01004"].update(licence="CC BY-SA 3.0", render="CC BY-SA 3.0")
+        out, lambda d: d["c"]["01004"].update(licence="CC BY-SA 1.0", render="CC BY-SA 1.0")
     )
     _fault(out, "not allowed")
 
