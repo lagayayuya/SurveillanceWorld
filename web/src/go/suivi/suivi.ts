@@ -630,7 +630,6 @@ class Suivi extends View<SuiviProps, S> {
   };
   /** In the list, up and down go from row to row: its sheet beside it on a wide screen, the
    * focus alone on a phone, where a sheet would cover the list. */
-
   listKey = (e: DcEvent): void => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const from = e.target instanceof Element ? e.target.closest(".rw") : null;
@@ -767,7 +766,8 @@ class Suivi extends View<SuiviProps, S> {
         ...(a.sets && account?.id === sel ? { account: { ...account, ...a.sets } } : {}),
       });
     }
-    if (tab !== this.state.tab) return;
+    // Gone to another tab: its line may come back there, put back from « changements ».
+    if (tab !== this.state.tab) return this.setState({ decided: null });
     if (tab === "watch") return this.settled(sel, at, error);
     if (tab === "accounts") return this.touched(sel, !!a.leaves && done);
     if (sel && here) {
@@ -1466,7 +1466,7 @@ class Suivi extends View<SuiviProps, S> {
         W.settingWord(key, value) ?? "",
       );
       this.setState({ settings });
-      this.say(W.settingWord(key, value) ?? "");
+      this.say(W.settingWord(key, value) ?? "", false, null, true);
     } catch (e) {
       if (e instanceof Cancelled) this.say(t("go.suivi.cancelled"));
       else if (unanswered(e)) {
