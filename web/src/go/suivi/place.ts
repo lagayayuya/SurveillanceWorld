@@ -72,8 +72,8 @@ export type Mark = { at: XY; w: number; h: number };
 
 /** Where a field's tag stands: the point of the field deepest inside it, on the frame, clear of
  * the stickers and of the tags already placed (`taken`), and off the other fields when it can.
- * Null for a field the frame does not show, or that what is taken covers. `own`: half the tag's
- * width and height. */
+ * A field too small for it has it at its side. Null for a field the frame does not show. `own`:
+ * half the tag's width and height. */
 export function tagPlace(
   field: Rings,
   frame: Box,
@@ -85,29 +85,41 @@ export function tagPlace(
   const edge = field.flat();
   const [left, right] = [Math.min(...edge.map((p) => p.x)), Math.max(...edge.map((p) => p.x))];
   const [top, foot] = [Math.min(...edge.map((p) => p.y)), Math.max(...edge.map((p) => p.y))];
-  // A narrow field is looked at closer than a wide one.
-  for (const step of [10, 4]) {
-    let best: { p: XY; score: number } | null = null;
-    const x0 = Math.max(frame.x + own.w + 4, left);
-    const y0 = Math.max(frame.y + own.h + 4, top);
-    for (let y = y0; y <= Math.min(frame.y + frame.h - own.h - 4, foot); y += step)
-      for (let x = x0; x <= Math.min(frame.x + frame.w - own.w - 4, right); x += step) {
-        const p = { x, y };
-        if (!inside(p, field)) continue;
-        if (keep && p.x > keep.x - own.w && p.y < keep.y + keep.h + own.h) continue;
-        const clear = Math.min(
+  const [x0, x1] = [frame.x + own.w + 4, frame.x + frame.w - own.w - 4];
+  const [y0, y1] = [frame.y + own.h + 4, frame.y + frame.h - own.h - 4];
+  /** How far from everything taken, at most 40; under 2, it would touch. */
+  const clear = (p: XY): number =>
+    keep && p.x > keep.x - own.w && p.y < keep.y + keep.h + own.h
+      ? 0
+      : Math.min(
           ...taken.map((t) =>
-            Math.max(Math.abs(t.at.x - x) - t.w - own.w, Math.abs(t.at.y - y) - t.h - own.h),
+            Math.max(Math.abs(t.at.x - p.x) - t.w - own.w, Math.abs(t.at.y - p.y) - t.h - own.h),
           ),
           40,
         );
-        if (clear < 2) continue;
+  // A narrow field is looked at closer than a wide one.
+  for (const step of [10, 4]) {
+    let best: { p: XY; score: number } | null = null;
+    for (let y = Math.max(y0, top); y <= Math.min(y1, foot); y += step)
+      for (let x = Math.max(x0, left); x <= Math.min(x1, right); x += step) {
+        const p = { x, y };
+        if (!inside(p, field)) continue;
+        const room = clear(p);
+        if (room < 2) continue;
         const deep = Math.min(...edge.map((e) => distance(e, p)), 60);
-        const alone = others.some((o) => inside(p, o)) ? 0 : 60;
-        const score = deep + clear + alone;
+        const score = deep + room + (others.some((o) => inside(p, o)) ? 0 : 60);
         if (!best || score > best.score) best = { p, score };
       }
     if (best) return best.p;
   }
-  return null;
+  if (right < frame.x || left > frame.x + frame.w || foot < frame.y || top > frame.y + frame.h)
+    return null;
+  const [mx, my] = [(left + right) / 2, (top + foot) / 2];
+  const sides = [
+    { x: mx, y: foot + own.h + 4 },
+    { x: mx, y: top - own.h - 4 },
+    { x: left - own.w - 4, y: my },
+    { x: right + own.w + 4, y: my },
+  ].filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && clear(p) >= 2);
+  return sides.find((p) => !others.some((o) => inside(p, o))) ?? sides[0] ?? null;
 }

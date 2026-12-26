@@ -92,7 +92,7 @@ function plainPage(hook: string, title: string, ...body: Node[]): void {
   img.src = files.on;
   img.alt = "";
   picture.append(phone, img);
-  brand.append(picture, el("span", first), el("b", last));
+  brand.append(picture, el("span", first), " ", el("b", last));
   const bar = el("header", "", "ba9");
   const side = el("span", "", "r9");
   side.append(el("span", t("go.suivi.team"), "me9"));

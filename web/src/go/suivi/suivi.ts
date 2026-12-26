@@ -273,9 +273,11 @@ class Suivi extends View<SuiviProps, S> {
     if (key && this.state.tab !== "accounts") void this.choose(key, { address: false });
     await this.read(ask);
     if (ask !== this.reads || this.state.sel) return;
-    if (key) return void this.choose(key, { address: false });
+    // Opened by the page, not by her: what it has just said stays (« réservé… »).
+    const itself = { address: false, keep: true };
+    if (key) return void this.choose(key, itself);
     const first = this.keys()[0];
-    if (first && !oneColumn()) void this.choose(first, { address: false });
+    if (first && !oneColumn()) void this.choose(first, itself);
   }
 
   async read(ask = ++this.reads): Promise<void> {
@@ -952,7 +954,7 @@ class Suivi extends View<SuiviProps, S> {
     const i = s.sel ? keys.indexOf(s.sel) : -1;
     const busy = !!at && !d && !at.why;
     const p = s.parts;
-    const last = i >= keys.length - 1 && !(s.tab === "changes" && p?.seen.next);
+    const last = i >= keys.length - 1 && !(s.tab === "changes" && (p?.new.next || p?.seen.next));
     const state = at?.why
       ? [
           at.stale

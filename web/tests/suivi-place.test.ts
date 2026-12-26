@@ -83,13 +83,16 @@ test("a tag stands in its own field, off the stickers, the other tags and the li
   assert.ok(!corner || corner.y >= LINK.h + 14 || corner.x <= LINK.x - 14);
 });
 
-test("a field out of the frame, or covered whole, has no tag", () => {
-  const own = { w: 14, h: 14 };
+test("a field too small for its tag has it at its side; one out of the frame has none", () => {
+  const own = { w: 30, h: 13 };
+  const small = square(200, 100, 30);
+  const sticker = { at: { x: 200, y: 100 }, w: 29, h: 29 };
+  const p = tagPlace(small, FRAME, [], [sticker], own);
+  assert.ok(p, "no tag");
+  assert.ok(!inside(p, small));
+  assert.ok(Math.abs(p.x - 200) >= 59 || Math.abs(p.y - 100) >= 42, "over the sticker");
+  assert.ok(distance(p, { x: 215, y: 115 }) < 80, "far from its field");
   assert.equal(tagPlace(square(2000, 40, 80), FRAME, [], [], own), null);
-  assert.equal(
-    tagPlace(square(200, 100, 20), FRAME, [], [{ at: { x: 210, y: 110 }, w: 40, h: 40 }], own),
-    null,
-  );
 });
 
 test("a hole of a field is not the field", () => {

@@ -256,8 +256,27 @@ dialog.su-dlg :focus-visible {
   border-bottom: 1px solid var(--line);
 }
 .su .flt label {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+/* The same square field and arrow on every engine (an iPhone's own are round). */
+.su .flt select {
+  appearance: none;
+  -webkit-appearance: none;
+  text-overflow: ellipsis;
+}
+.su .flt label:has(select)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 5px);
+  right: 11px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--action);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 .su .flt select,
 .su .flt input {
@@ -270,6 +289,9 @@ dialog.su-dlg :focus-visible {
   color: var(--action);
   font: 400 15px / 1 var(--font-display);
   letter-spacing: 0.05em;
+}
+.su .flt select {
+  padding-right: 24px;
 }
 .su .flt input {
   color: var(--text);
@@ -603,9 +625,11 @@ dialog.su-dlg :focus-visible {
   color: var(--action);
   font: 400 17px / 1 var(--font-display);
 }
-.su .b9:hover {
-  background: var(--action);
-  color: var(--on-action);
+@media (hover: hover) {
+  .su .b9:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 .su .b9 small {
   font: 400 12px / 1 var(--font-text);
@@ -622,10 +646,12 @@ dialog.su-dlg :focus-visible {
   padding-left: 0;
   justify-content: flex-start;
 }
-.su .b9.q:hover {
-  background: none;
-  text-decoration: underline;
-  color: var(--action);
+@media (hover: hover) {
+  .su .b9.q:hover {
+    background: none;
+    text-decoration: underline;
+    color: var(--action);
+  }
 }
 .su .ev {
   list-style: none;
@@ -958,6 +984,12 @@ dialog.su-dlg :focus-visible {
 .su .off .vl.old small {
   display: inline-block;
   margin: 0 0 0 8px;
+}
+/* A link inside a sentence is told by more than its colour (WCAG 1.4.1). */
+.su .same a,
+.su .dh p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 /* The columns: a line's name, then its values (n: how many columns). */
 .su .cmp th[scope="col"]:first-child {
@@ -1372,7 +1404,7 @@ dialog.su-dlg .acs {
     padding: 10px 16px;
   }
   .su .flt select {
-    padding: 0 6px;
+    padding: 0 20px 0 8px;
   }
   .su .ln9 {
     gap: 6px 22px;
