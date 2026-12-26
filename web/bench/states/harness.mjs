@@ -21,7 +21,14 @@ const PORTS = (process.env.STATES_PORTS ?? "4460,4461,8799").split(",").map(Numb
 export const APP_PORT = PORTS[0];
 export const STATIC_PORT = PORTS[1];
 export const API_PORT = PORTS[2];
-export const APP = `http://127.0.0.1:${APP_PORT}/`;
+// STATES_CADDY=1: the site as it is served, by a real Caddy from the site file in its public
+// mode (deploy/site.py: its headers, its policy, /revue behind the gate's password below), in
+// the place of vite preview and of the Node proxy: nobody is signed in by an address.
+const CADDY = process.env.STATES_CADDY === "1";
+/** The gate's basic-auth user in front of /revue and its API, behind Caddy. */
+export const GATE = { username: "team", password: "gate-password-not-a-secret" };
+// STATES_HOST=localhost: an access key's site has a name, never an address (WebAuthn's rpId).
+export const APP = `http://${process.env.STATES_HOST ?? "127.0.0.1"}:${APP_PORT}/`;
 /** The served build's id (DIST's tiles/meta.json, DIST being web/dist or LACARTE_DIST), which
  * the seed's contributions carry; read by startServers(), once requireTiles() has checked
  * that DIST serves the CI build (a missing web/dist must not stop --list). */
@@ -143,10 +150,37 @@ export async function startServers() {
   // Ready once it answers HTTP: tests/apiserver.py says "api ready" before uvicorn binds.
   await waitFor("the API", async () => existsSync(dsnFile) && (await up(API_PROBE)), api);
   [db.dsn, db.bin] = readFileSync(dsnFile, "utf8").split("\n");
+  if (CADDY) {
+    await startCaddy();
+    return JSON.parse(readFileSync(fixtures, "utf8"));
+  }
   const vite = run("npx", preview(STATIC_PORT, "127.0.0.1"), { cwd: WEB });
   await waitFor("vite preview", () => up(`http://127.0.0.1:${STATIC_PORT}/`), vite);
   proxy ??= await listenProxy();
   return JSON.parse(readFileSync(fixtures, "utf8"));
+}
+
+/** Caddy on APP_PORT, serving DIST and the API by the file a deploy writes. */
+async function startCaddy() {
+  const hash = execFileSync("caddy", ["hash-password", "--plaintext", GATE.password]);
+  const file = execFileSync("uv", ["run", "python", "deploy/site.py", "render"], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      SITE_MODE: "public",
+      PREVIEW_HOST: APP.slice(0, -1),
+      PREVIEW_ROOT: DIST,
+      REVIEW_ACCOUNTS: `${GATE.username} ${hash.toString().trim()}`,
+      API_PORT: String(API_PORT),
+    },
+  });
+  const config = join(tmp(), "Caddyfile");
+  writeFileSync(
+    config,
+    `{\n\tadmin off\n\tauto_https off\n\tdefault_bind 127.0.0.1 [::1]\n}\n\n${file}`,
+  );
+  const caddy = run("caddy", ["run", "--adapter", "caddyfile", "--config", config]);
+  await waitFor("caddy", () => up(APP), caddy);
 }
 
 /** The session of the bench account `who`, opened through POST /api/session — a reviewer's
@@ -318,6 +352,8 @@ export async function serversUp() {
 
 // --- the participation database ------------------------------------------------------
 
+/** One statement as the tables' owner (what no route of the API would write). */
+export const sql = (statement) => psql(statement);
 const psql = (sql) =>
   execFileSync(db.bin ? join(db.bin, "psql") : "psql", [db.dsn, "-X", "-q", "-c", sql], {
     stdio: "pipe",

@@ -258,6 +258,12 @@ steps() {
   # /revue, the suivi: every sheet of its four tabs (both modes, both sizes, axe), its gestures
   # and their undoing from « changements », the password asked, on the API run live.
   step "suivi" "$B" node bench/smoke-suivi.mjs
+  # The site's Content-Security-Policy (2026-12-26): every screen, the sign-in with a fake
+  # OpenStreetMap and /revue behind a real Caddy with the deploy's site file, no violation; a
+  # name that is markup does nothing (its own ports: 4750, 4751, 8850).
+  for engine in webkit chromium; do
+    step "policy-$engine" "$B" node bench/smoke-policy.mjs --browser "$engine"
+  done
   # The living layer (lot V): a published add, move, shape and removal on another visitor's map
   # after a pan, the tiles' camera masked, a tap opening it, then undone; Chromium and WebKit,
   # wide and phone, on the API run live (its own ports: 4580, 4581, 4881).
