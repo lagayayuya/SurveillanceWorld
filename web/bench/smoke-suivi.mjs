@@ -792,8 +792,11 @@ try {
     done("nom: refused, off the list", await away(page, rowOf(it.key)));
     await page.goto(`${h.APP}revue?vue=changements&quoi=team`);
     await page.waitForSelector(".rw");
-    const words = await text(page, ".rw >> nth=0");
+    // Not the first row: another reviewer's gesture, unread, is listed before one's own.
+    const refused = page.locator(".rw", { hasText: "refusé" }).first();
+    const words = (await refused.textContent()) ?? "";
     done("changements: a name refused says so, and which", /refusé.*Jean Essai/.test(words), words);
+    await refused.click();
     await page.click(".rw >> nth=0");
     await page.click(arm("reverse"));
     const asks = await confirm(page);
