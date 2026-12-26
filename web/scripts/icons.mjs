@@ -2,7 +2,7 @@
 // icone-sombre.svg) into public/: favicon-16 and -32 in light and dark, on nothing (the browser's
 // tab shows through); apple-touch-icon (180), icon-192 and -512 (the manifest's, vite.config.ts)
 // on the mode's ground, a phone painting an icon's transparency black; og.jpg (1200 × 630: the
-// dark logo and the site's name, VT323, from the catalogue). The outputs are versioned; run again
+// dark logo and the site's name, VT323, from the catalogue); favicon.ico. The outputs are versioned; run again
 // when the logo changes: node scripts/icons.mjs
 // Drawn by Chromium's canvas (Playwright, already the benches' dependency): no new tool.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -75,3 +75,23 @@ for (const [file, w, h, tone, ground, share] of OUT) {
   console.log(file, `${w}×${h}`);
 }
 await browser.close();
+
+// favicon.ico, which a browser asks for by itself where no page names an icon (the licences' text, an
+// answer of the API): the light 16 and 32 px, legible on both grounds, as they are (an .ico holds PNGs).
+const pngs = [16, 32].map((px) => [px, readFileSync(new URL(`public/favicon-${px}.png`, web))]);
+const head = Buffer.alloc(6 + 16 * pngs.length);
+head.writeUInt16LE(1, 2);
+head.writeUInt16LE(pngs.length, 4);
+let offset = head.length;
+for (const [i, [px, png]] of pngs.entries()) {
+  const at = 6 + 16 * i;
+  head.writeUInt8(px, at);
+  head.writeUInt8(px, at + 1);
+  head.writeUInt16LE(1, at + 4);
+  head.writeUInt16LE(32, at + 6);
+  head.writeUInt32LE(png.length, at + 8);
+  head.writeUInt32LE(offset, at + 12);
+  offset += png.length;
+}
+writeFileSync(new URL("public/favicon.ico", web), Buffer.concat([head, ...pngs.map(([, b]) => b)]));
+console.log("favicon.ico", pngs.map(([px]) => px).join(", "));

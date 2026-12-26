@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -25,6 +26,13 @@ if (site && !/^https:\/\/[a-z0-9.-]+$/.test(site))
 // src/index-flag.ts), the map's page as <html data-index> (%index%, which
 // public/carte-chargement.js reads before the code arrives).
 const INDEX = process.env.VITE_SITE_INDEX === "on";
+// The icons keep their names, which a browser keeps its first drawing by, for months: their addresses
+// carry the print of what they hold (?v=), theirs in the pages' heads and in the manifest, and the
+// manifest's own. A changed drawing is a new address, with nothing to remember (2026-12-26).
+const print = (content: string | Buffer) =>
+  createHash("sha256").update(content).digest("hex").slice(0, 8);
+const icon = (path: string) =>
+  `${path}?v=${print(readFileSync(resolve(import.meta.dirname, "public", path.slice(1))))}`;
 const headStrings: Plugin = {
   name: "head-strings",
   transformIndexHtml: (html) => {
@@ -39,7 +47,12 @@ const headStrings: Plugin = {
         if (value === undefined) throw new Error(`head-strings: no "${key}" in fr.json`);
         // The site's name, one key (app.name), as i18n.ts t() fills it.
         return escapeHtml(value.replaceAll("{app}", catalogue["app.name"]));
-      });
+      })
+      .replace(
+        /(<link rel="(?:icon|apple-touch-icon)" href=")([^"]+)"/g,
+        (_, link: string, path: string) => `${link}${icon(path)}"`,
+      )
+      .replace('"/manifest.webmanifest"', `"/manifest.webmanifest?v=${print(manifestJson)}"`);
     // A malformed key (a dash, a space) would otherwise reach the page as written.
     const left = out.match(/%t:[^%<"]*%?/);
     if (left) throw new Error(`head-strings: "${left[0]}" is not a catalogue key`);
@@ -49,30 +62,27 @@ const headStrings: Plugin = {
 
 // The web app manifest (the home screen's name and icons: board G-Logo, scripts/icons.mjs), its name
 // from the catalogue as every string of the page.
+const manifestJson = `${JSON.stringify(
+  {
+    name: catalogue["app.name"],
+    short_name: catalogue["app.name"],
+    lang: "fr",
+    start_url: "/",
+    display: "browser",
+    background_color: "#ffffff",
+    theme_color: "#f6f3ee",
+    icons: [
+      { src: icon("/icon-192.png"), sizes: "192x192", type: "image/png" },
+      { src: icon("/icon-512.png"), sizes: "512x512", type: "image/png" },
+    ],
+  },
+  null,
+  2,
+)}\n`;
 const manifest: Plugin = {
   name: "manifest",
   generateBundle() {
-    this.emitFile({
-      type: "asset",
-      fileName: "manifest.webmanifest",
-      source: `${JSON.stringify(
-        {
-          name: catalogue["app.name"],
-          short_name: catalogue["app.name"],
-          lang: "fr",
-          start_url: "/",
-          display: "browser",
-          background_color: "#ffffff",
-          theme_color: "#f6f3ee",
-          icons: [
-            { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-            { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-          ],
-        },
-        null,
-        2,
-      )}\n`,
-    });
+    this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifestJson });
   },
 };
 

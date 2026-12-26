@@ -18,6 +18,7 @@
 //   node bench/smoke-launch.mjs [--browser webkit|chromium] [--port N]
 // WebKit runs a phone (390 × 845), Chromium a wide screen (960 × 581).
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
 import { ME } from "./account.mjs";
@@ -399,7 +400,7 @@ try {
     // served as a PNG of that size (its IHDR).
     const pngIcons = async (page) =>
       Promise.all(
-        [...page.matchAll(/<link rel="icon" href="([^"]+\.png)"[^>]*>/g)].map(async (m) => {
+        [...page.matchAll(/<link rel="icon" href="([^"]+\.png[^"]*)"[^>]*>/g)].map(async (m) => {
           const r = await fetch(`${APP}${m[1].slice(1)}`);
           const bytes = new DataView(await r.arrayBuffer());
           const side = r.ok && bytes.byteLength > 24 ? bytes.getUint32(16) : 0;
@@ -421,6 +422,33 @@ try {
       ) && icons.length === sizes.length * 2;
     const icons = await pngIcons(html);
     const review = await pngIcons(await (await fetch(`${APP}revue.html`)).text());
+    // Each icon's address says what it holds, the manifest's too: a browser that keeps the old
+    // drawing by its name asks for the new one. And /favicon.ico, asked for without being named.
+    const reviewPage = await (await fetch(`${APP}revue.html`)).text();
+    const named = [html, reviewPage].flatMap((page) =>
+      [...page.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)].map(
+        (m) => m[1],
+      ),
+    );
+    const stale = [];
+    for (const href of [...named, ...(app?.icons ?? []).map((i) => i.src)]) {
+      const r = await fetch(`${APP}${href.slice(1)}`);
+      const held = createHash("sha256").update(Buffer.from(await r.arrayBuffer()));
+      if (!r.ok || !href.endsWith(`?v=${held.digest("hex").slice(0, 8)}`)) stale.push(href);
+    }
+    const ico = await fetch(`${APP}favicon.ico`);
+    const icoBytes = Buffer.from(await ico.arrayBuffer());
+    check(
+      "the icons' and the manifest's addresses carry the print of what they serve; /favicon.ico served alone, 16 and 32 px",
+      named.length === 8 &&
+        app?.icons?.length === 2 &&
+        stale.length === 0 &&
+        ico.ok &&
+        /icon/.test(ico.headers.get("content-type") ?? "") &&
+        icoBytes.readUInt32LE(0) === 0x00010000 &&
+        icoBytes.readUInt16LE(4) === 2,
+      JSON.stringify({ named: named.length, stale, ico: [ico.status, icoBytes.length] }),
+    );
     const head = {
       title: meta("property", "og:title"),
       card: meta("name", "twitter:card"),

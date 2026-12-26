@@ -24,7 +24,9 @@ page is its zone's file (README).
   (`share.*`, `twitter:card`, `og:url` and `og:image` `/og.jpg` 1200×630, absolute from the
   deploy's host `VITE_SITE_URL`, left out of a build without it), the favicons (PNG 16 / 32
   on nothing, light and dark by the system's mode), the Apple icon and the manifest's icons, all made by
-  `web/scripts/icons.mjs`. Checked by `web/bench/smoke-launch.mjs`.
+  `web/scripts/icons.mjs`, with a `/favicon.ico` for what names no icon. Their addresses, and the
+  manifest's, carry the print of what they hold (`?v=`, `vite.config.ts`): a browser keeps an icon by
+  its address for months. Checked by `web/bench/smoke-launch.mjs`.
 
 ### 1.2 What every screen keeps
 
