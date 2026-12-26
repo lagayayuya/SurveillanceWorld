@@ -292,6 +292,8 @@ def test_the_filters_by_place_and_by_kind(client, cams, pg_dsn, placed):  # noqa
     town = where["communes"][0]
     assert town["name"] and get(client, "changes", area=town["code"])["total"] == town["n"]
     assert get(client, "changes", area="2A")["total"] == 0
+    [p] = where["people"]
+    assert p["n"] == 2 and get(client, "changes", account=p["id"])["total"] == 2
 
 
 def test_a_teams_gesture_is_listed_with_what_reversing_it_does(client, cams, pg_dsn):  # noqa: F811
@@ -301,8 +303,33 @@ def test_a_teams_gesture_is_listed_with_what_reversing_it_does(client, cams, pg_
     [e] = got["entries"]
     assert got["total"] == 1 and got["next"] is None
     assert e["type"] == "team" and e["action"] == "revert" and e["undoable"] and e["you"]
+    s = get(client, "change", key=f"t{e['seqs'][0]}")
+    assert s["seqs"] == e["seqs"] and s["undoable"] and s["points"] == []
+    assert s["view"]["camera"] == cams[0].camera_id and s["view"]["bands"]["features"]
+    get(client, "change", key="t999999", status=404)
     ok(post(client, "reverse", {"seqs": e["seqs"]}))
     assert get(client, "changes", what="edits")["entries"][0]["standing"] == 1
+
+
+def test_a_merges_line_opens_on_both_cameras(client, cams, pg_dsn):  # noqa: F811
+    seed(pg_dsn, "add", who="ana", xy=around(cams[0], 30, 30))
+    seed(pg_dsn, "add", who="bob", xy=around(cams[0], 32, 30))
+    keep = opened(client, "duplicate")["keep"][0]
+    ok(post(client, "merge", {k: keep[k] for k in ("keep", "drop", "take", "seen")}))
+    [e] = get(client, "changes", what="team")["entries"]
+    s = get(client, "change", key=f"t{e['seqs'][0]}")
+    assert s["view"]["camera"] == keep["keep"] and s["dropped"]["camera"] == keep["drop"]
+    assert s["undoable"] and s["points"] == []
+
+
+def test_a_gesture_on_several_cameras_gives_their_points(client, cams, pg_dsn):  # noqa: F811
+    seed(pg_dsn, "shape", cams[0], answer="dome")
+    seed(pg_dsn, "shape", cams[1], answer="dome")
+    who = get(client, "areas")["people"][0]["id"]
+    ok(post(client, "sweep", {"account": who, "day": TODAY.isoformat()}))
+    [e] = get(client, "changes", what="team")["entries"]
+    s = get(client, "change", key=f"t{e['seqs'][0]}")
+    assert s["view"] is None and {p["camera"] for p in s["points"]} == {c.camera_id for c in cams[:2]}
 
 
 # --- « depuis votre passage » ------------------------------------------------------------------

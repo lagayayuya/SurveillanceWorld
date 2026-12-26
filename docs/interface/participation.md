@@ -337,7 +337,9 @@ figures.
   person, camera and day, 50 a page by an opaque cursor; each information is an `add` (the line was
   empty or assumed), a `change` (before, after) or a `confirm`; `GET change?key=` its sheet (before,
   after, now when it has changed since, what did not move, the nearest camera of an add, what
-  `undo` and `restore` would do). `GET areas`: the départements and communes of the filter.
+  `undo` and `restore` would do); of a team's gesture (`t26`, one of its numbers) the camera it
+  was about with its field, the one a merge dropped, or the points of several. `GET areas`: the
+  départements, the communes and the people of the filters.
 - « Depuis votre passage »: a mark per member of the team, in publication and journal numbers,
   never a time (`suivi_marks`, `suivi_looked`): `POST seen` {lines, mark} marks the entries
   looked at, or all up to the `mark` the page read; opening the page marks nothing. Another

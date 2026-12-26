@@ -18,6 +18,7 @@ lines she opened. Reading a list marks nothing: the page says what was looked at
 /api/review/suivi/seen). Her first reading starts her mark at yesterday's changes."""
 
 import json
+import re
 from collections import Counter
 from datetime import date, timedelta
 from types import ModuleType
@@ -236,8 +237,8 @@ def cameras_in(conn, area: str) -> list[str]:
 
 
 def areas(conn) -> dict:
-    """« Où »: the départements and the towns something appeared in, the most lines first.
-    A département by its code alone: its name is the page's."""
+    """« Où » and « qui »: the départements, the towns and the people something appeared by,
+    the most lines first. A département by its code alone: its name is the page's."""
     rows = conn.execute(
         f"SELECT c.camera_id, count(DISTINCT (c.author_id, {suivi.SEEN}))"
         f" FROM contributions c WHERE {APPEARED} GROUP BY 1").fetchall()  # fmt: skip
@@ -250,7 +251,11 @@ def areas(conn) -> dict:
             towns[tabs.town(code)] += n
     return {"departements": [{"code": c, "n": n} for c, n in deps.most_common()],
             "communes": [{"code": c, "name": tabs.name(c), "n": n}
-                         for c, n in towns.most_common()]}  # fmt: skip
+                         for c, n in towns.most_common()],
+            "people": [{"id": a, "pseudonym": p, "n": n} for a, p, n in conn.execute(
+                f"SELECT a.id::text, a.pseudonym, count(DISTINCT (c.camera_id, {suivi.SEEN})) AS n"
+                " FROM contributions c JOIN accounts a ON a.id = c.author_id"
+                f" WHERE {APPEARED} GROUP BY a.id ORDER BY n DESC, a.pseudonym")]}  # fmt: skip
 
 
 def people(conn, ids) -> dict[str, dict]:
@@ -455,6 +460,41 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
     return e
 
 
+def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
+    """A line of the team, opened by the number of one of its gestures: the line, and where it
+    was. One camera: its `view` as it is today (none once it left the map); for a merge the one
+    `dropped`, as it was. Several: their `points` (MAP_MAX at most, `left` the others)."""
+    row = conn.execute("SELECT day FROM admin_log WHERE seq = %s AND action <> 'signin_refused'",
+                       (seq,)).fetchone()  # fmt: skip
+    if row is None:
+        return None
+    seen = marks(conn, who.id)[1]
+    [e] = [e for e in suivi.team_lines(conn, row[0], row[0])
+           if any(ln[0] == seq for ln in e["_lines"])]  # fmt: skip
+    ls = e["_lines"]
+    new = ls[0][0] > seen and ls[0][2] != who.id
+    said = [ln[8] or {} for ln in ls]
+    uuids = {u for d in said for k in ("undone", "lines") if isinstance(d.get(k), list)
+             for u in d[k] if isinstance(u, str)}  # fmt: skip
+    uuids |= {ln[7] for ln in ls if ln[4] in suivi.PER_CONTRIBUTION and ln[7]}
+    suivi.describe_team(conn, api, who, [e])
+    cameras = {e["camera"]} if e["camera"] else {c for (c,) in conn.execute(
+        "SELECT DISTINCT camera_id FROM contributions WHERE uuid::text = ANY(%s)",
+        (sorted(uuids),))}  # fmt: skip
+    e |= {"new": new, "view": None, "points": [], "left": 0}
+    if len(cameras) == 1:
+        e["view"] = views.view(conn, state.effective(conn, *cameras))
+    if e["view"] is None:
+        found = suivi.map_features(conn, sorted(cameras))["features"]
+        e["points"] = [{"camera": f["properties"]["camera"], "at": f["geometry"]["coordinates"],
+                        "undone": not f["properties"]["exists"]} for f in found]  # fmt: skip
+        e["left"] = max(0, len(cameras) - suivi.MAP_MAX)
+    if e["action"] == "merge" and (drop := said[0].get("dropped")):
+        then = views.states(conn, {"d": {"camera": drop, "with": uuids}})["d"]
+        e["dropped"] = views.view(conn, then, drawn=False)
+    return e
+
+
 def gesture_of(conn, who, action: str, told: list[dict]) -> dict:
     """What « annuler » or « rétablir » would touch, as POST undo and restore take it, and
     what it would do (moves.effect). Not what its author undid herself (`own`), nor what an
@@ -512,21 +552,24 @@ def install(api: ModuleType) -> None:
 
     @r.get("/api/review/suivi/change")
     def suivi_change(who: Staff, key: Annotated[str, Query(max_length=120)]):
-        """A line's sheet, with the fields before and after. 404 when nothing of it is left."""
-        if (asked := read_key(key)) is None:
+        """A line's sheet, with the fields before and after; a team's line (`t26`) with where
+        it was. 404 when nothing of it is left."""
+        team = re.fullmatch(r"t(\d{1,15})", key)
+        if not team and (asked := read_key(key)) is None:
             api.fail(422, "key")
-        if asked[0]:
+        if not team and asked[0]:
             api.v4(asked[0])
         with api.pool.connection() as conn:
             started(conn, who)
             with conn.transaction():
                 suivi.snapshot(conn)
-                out = sheet(conn, api, who, key)
+                out = (gesture_sheet(conn, api, who, int(team[1])) if team
+                       else sheet(conn, api, who, key))  # fmt: skip
         return api.fail(404, "unknown_change") if out is None else out
 
     @r.get("/api/review/suivi/areas")
     def suivi_areas(who: Staff):
-        """« Où »: the places something changed in."""
+        """« Où » and « qui »: the places something changed in, and who changed it."""
         with api.pool.connection() as conn:
             return areas(conn)
 
