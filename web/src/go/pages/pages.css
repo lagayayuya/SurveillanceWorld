@@ -88,6 +88,10 @@
   color: var(--text);
   font: 400 16px var(--font-text);
 }
+/* The box's own line marks the focus, as the search panel's. */
+:where(.go) .go-pages .cqi:focus-visible {
+  outline: none;
+}
 :where(.go) .go-pages .cqn {
   margin: 8px 0;
   font-size: 12px;
