@@ -121,7 +121,8 @@ MapLibre's expressions at build).
 - A tapped or clicked camera: the map moves only when its 20 px tap target lies outside the
   part the panels leave free, then just enough to bring it in, in 300 ms, the zoom kept, once
   the map is at rest (`main.ts` revealCamera, `nudge.ts`); a `?cam=` link, a new estimate and the
-  marker frame its field (`main.ts` fitField).
+  marker frame its field (`main.ts` fitField), on a wide screen clear of the legend, the zoom,
+  « + ajouter » and « me localiser », beside or over each, whichever shows it largest (`fieldframe.ts`).
 
 ### 1.6 Surveillance Go's map (lot M)
 

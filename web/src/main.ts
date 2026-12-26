@@ -21,6 +21,7 @@ import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
 import { DEBUG, debugEvent, debugInit } from "./debug";
 import { keepAround } from "./fararound";
+import { clearOf } from "./fieldframe";
 import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./filters";
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
@@ -785,6 +786,8 @@ panel.labelRoom = (): LabelRoom => {
 // panels leave free (on a phone: above the sheet at half height).
 /** Half the selected camera's pictogram with its focus brackets, in pixels. */
 const FOCUS_HALF = 32;
+/** The closest a field is framed. */
+const FIELD_ZOOM = 19;
 const fitField = () => {
   if (!panel.focus) return;
   const est = panel.mode.est;
@@ -805,21 +808,24 @@ const fitField = () => {
       left: p.left + wide,
       right: p.right + wide,
     };
-    return { pad, cam: map.cameraForBounds(bounds, { padding: pad, maxZoom: 19 }) };
+    return { pad, cam: map.cameraForBounds(bounds, { padding: pad, maxZoom: FIELD_ZOOM }) };
   };
-  // Beside the legend box or over it, whichever shows the field larger: never the camera nor its
-  // field under it (a wide screen; a phone has no legend).
-  const box = shell.part("shell.legend").getBoundingClientRect();
-  const { pad, cam } = (
-    box.height && !isPhone()
-      ? [
-          { ...free, left: Math.max(free.left, box.right + 12) },
-          { ...free, bottom: Math.max(free.bottom, clientHeight - box.top + 12) },
-        ]
-      : [free]
-  )
-    .map(around)
-    .reduce((a, b) => ((b.cam?.zoom ?? 0) > (a.cam?.zoom ?? 0) ? b : a));
+  // Never the camera nor its field under the legend or the map's buttons (a wide screen: a phone's
+  // strip has no room to spare for its one button).
+  const boxes = (isPhone() ? [] : ["shell.legend", "shell.controls", "shell.madd"])
+    .map((name) => shell.part(name).getBoundingClientRect())
+    .filter((box) => box.height > 0);
+  const [sw, ne] = [map.project(bounds.getSouthWest()), map.project(bounds.getNorthEast())];
+  const { pad, cam } = around(
+    clearOf(
+      [ne.x - sw.x, sw.y - ne.y],
+      2 ** (FIELD_ZOOM - map.getZoom()),
+      free,
+      [wide, high],
+      boxes,
+      [clientWidth, clientHeight],
+    ),
+  );
   if (!cam?.center) return;
   locate.release();
   // Below the street level the detail tiles (and the camera) are gone.
