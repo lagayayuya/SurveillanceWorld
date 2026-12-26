@@ -389,17 +389,24 @@ const placeNow = (): [number, number, number] => {
   const c = map.getCenter();
   return [map.getZoom(), c.lat, c.lng];
 };
+/** The address says where the map is, however it was written (« 18/48.896 », by hand). */
+const atAddress = (): boolean => {
+  const to = readHash();
+  return !!to && hashOf(to.zoom, to.center[1], to.center[0]) === hashOf(...placeNow());
+};
 const router = new Router(
   browserEnv(
     { mapAddress, isAside, setAside, writeAddress },
     {
       stop: () => map.stop(),
       moving: () => map.isMoving(),
-      keep: () => writeHash(...placeNow()),
+      keep: () => {
+        if (!atAddress()) writeHash(...placeNow());
+      },
       // Not for the few pixels that the address rounds away.
       restore: () => {
         const to = readHash();
-        if (to && window.location.hash !== hashOf(...placeNow())) map.jumpTo(to);
+        if (to && !atAddress()) map.jumpTo(to);
       },
       extent: ({ name, params }) => {
         if (name === "camera" && shown && String(shown.id) === params.cam && panel.focus) {
