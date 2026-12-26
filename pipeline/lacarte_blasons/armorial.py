@@ -405,8 +405,10 @@ def cached(root: Path, rules: Rules) -> dict[tuple[str, str], Drawing]:
             out[("c", t.insee)] = found
     page = root / "pages" / "departements.html"
     if page.is_file():
-        for code in departments(_text(page.read_bytes())):
+        for code, path in departments(_text(page.read_bytes())).items():
             img = root / "img" / f"dept-{code}.jpg"
             if img.is_file():
-                out[("d", code)] = Drawing(code, BASE + DEPARTMENTS, img, None)
+                # « 04-Vaux_de_Zorbe.jpg »: the name the credit is searched by.
+                name = path.rsplit("/", 1)[-1].split("-", 1)[1].rsplit(".", 1)[0]
+                out[("d", code)] = Drawing(name.replace("_", " "), BASE + DEPARTMENTS, img, None)
     return out

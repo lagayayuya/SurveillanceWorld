@@ -189,6 +189,17 @@ def test_the_departments_are_told_by_the_number_written(tmp_path):
     }
 
 
+def test_a_departments_drawing_is_named_as_its_file_writes_it(tmp_path):
+    root = tmp_path / "armorial"
+    (root / "pages").mkdir(parents=True)
+    (root / "img").mkdir()
+    (root / "pages/departements.html").write_text(
+        '<img src= "images/departements/04-Vaux_de_Zorbe.jpg" />'
+    )
+    (root / "img/dept-04.jpg").write_bytes(drawing())
+    assert armorial.cached(root, RULES)[("d", "04")].name == "Vaux de Zorbe"
+
+
 def test_a_drawing_keeps_its_white_field_and_loses_its_shadow():
     a = armorial.raster(drawing())
     assert a[0, 0, 3] == 0  # around the shield
