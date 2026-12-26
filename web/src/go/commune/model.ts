@@ -468,6 +468,10 @@ export const ratio = (
 ): number | null =>
   (n === null ? null : per1000(n, c?.population ?? undefined)) ?? c?.per_1000 ?? null;
 
+/** A département's code from a commune's (2A, 2B, 971…). */
+export const depOf = (insee: string): string =>
+  insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2);
+
 /** tiles/areas.json: code -> [name, département, [west, south, east, north]]. */
 export type AreaIndex = Record<string, [string, string, [number, number, number, number]]>;
 

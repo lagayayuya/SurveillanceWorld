@@ -102,6 +102,7 @@ export function sources(base: string): Record<string, SourceSpecification> {
     // is open.
     "admin-deps": {
       ...src("admin"),
+      promoteId: "c",
       maxzoom: DEPS_TILES_MAX,
       attribution: t("attribution.ign"),
     } as SourceSpecification,
@@ -109,6 +110,7 @@ export function sources(base: string): Record<string, SourceSpecification> {
     // (go/commune/mapside.ts sets their size, MapLibre taking no other than 512 px here).
     "admin-near": {
       ...src("admin"),
+      promoteId: "c",
       minzoom: DEPS_TILES_MAX,
       maxzoom: DEPS_TILES_MAX,
       attribution: t("attribution.ign"),
@@ -567,24 +569,31 @@ export const AREA_SELECTED_LAYERS = [
 export const NEAR_SCALE = 4;
 /** The communes below their zoom, over the départements' flat colours, on « admin-near »; and
  * past it under the communes' own, until those have come. */
-export const NEAR_LAYERS = ["near-none", "near", "near-line"];
+export const NEAR_LAYERS = ["near-none", "near", "near-line", "near-hover"];
 /** The areas' borders (filters.ts apply: another line under a filter). */
 export const AREA_BORDERS = ["deps-line", "communes-line", "near-line", "communes-early"];
 /** Its neighbours under the page's ground, whole: their names and their borders stay (« around-line »),
  * their colours go, as on the board. Seen through a veil, four classes in five read as another
  * (2026-12-22). From « admin-deps »: MapLibre reads no tile of the communes again for it. */
 export const VEIL_LAYER = "around";
-export const AROUND_LAYERS = [VEIL_LAYER, "around-line"];
+export const AROUND_LAYERS = [VEIL_LAYER, "around-line", "around-hover"];
 
 const AT_ONCE = { duration: 0, delay: 0 };
+const nearBase = () => ({
+  source: "admin-near",
+  "source-layer": "communes",
+  minzoom: 6,
+  maxzoom: CITY_FADE[1],
+  layout: { visibility: "none" },
+});
+const aroundBase = () => ({
+  source: "admin-deps",
+  "source-layer": "departements",
+  maxzoom: HELD_MAX,
+  layout: { visibility: "none" },
+});
 function nearLayers(breaks: number[], mode: Mode): LayerSpecification[] {
-  const near = {
-    source: "admin-near",
-    "source-layer": "communes",
-    minzoom: 6,
-    maxzoom: CITY_FADE[1],
-    layout: { visibility: "none" },
-  };
+  const near = nearBase();
   return [
     {
       ...near,
@@ -623,12 +632,7 @@ function nearLayers(breaks: number[], mode: Mode): LayerSpecification[] {
 }
 
 function aroundLayers(): LayerSpecification[] {
-  const around = {
-    source: "admin-deps",
-    "source-layer": "departements",
-    maxzoom: HELD_MAX,
-    layout: { visibility: "none" },
-  };
+  const around = aroundBase();
   return [
     {
       ...around,
@@ -654,19 +658,28 @@ function aroundLayers(): LayerSpecification[] {
  * colour. A state and not a filter: a filter's change has MapLibre read every tile of the source
  * again, for each area crossed; a sweep then a click waited 7 to 26 s for its outline (2026-12-22).
  * Every area's line is thus in the tiles, clear: these layers have their borders' own source, zooms
- * and layout (areaLayers), which makes MapLibre build one line for the two. */
+ * and layout (areaLayers), which makes MapLibre build one line for the two. An open département's
+ * communes and its neighbours are drawn from sources of their own: a line for each there too
+ * (2026-12-26), « near-hover » thinner by what its tiles are said to be smaller. */
 export const AREA_OVER = "over";
+const HOVER_WIDTH = 2;
 function hoverLayers(): LayerSpecification[] {
-  return (["departements", "communes"] as const).map((layer) => ({
-    ...areaBase(layer),
-    id: layer === "departements" ? "deps-hover" : "communes-hover",
+  const line = (id: string, base: object, width = HOVER_WIDTH) => ({
+    ...base,
+    id,
     type: "line",
     paint: {
       "line-color": palette().areaSelected,
-      "line-width": 2,
+      "line-width": width,
       "line-opacity": ["case", ["boolean", ["feature-state", AREA_OVER], false], 1, 0],
     },
-  })) as LayerSpecification[];
+  });
+  return [
+    line("deps-hover", areaBase("departements")),
+    line("communes-hover", areaBase("communes")),
+    line("near-hover", nearBase(), HOVER_WIDTH / NEAR_SCALE),
+    line("around-hover", aroundBase()),
+  ] as LayerSpecification[];
 }
 
 /** The open area's outline, over both levels' colours and the streets, at every zoom: it holds

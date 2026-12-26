@@ -55,9 +55,10 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-let depOpen = false;
-/** A département is open: its communes are the areas drawn, at every zoom (layers.ts nearLayers). */
-export const communesOnly = (): boolean => depOpen;
+let depOpen: string | null = null;
+/** The open département's code: its communes are the areas drawn, at every zoom (layers.ts nearLayers). */
+export const openDep = (): string | null => depOpen;
+export const communesOnly = (): boolean => depOpen !== null;
 
 /** The open area outlined, a département's communes drawn at every zoom and its neighbours without
  * their colours (a commune's keep them: the boards), until the function given back is called. The map
@@ -116,7 +117,7 @@ export function outline(
     show(held);
   };
   const around = (code: string | null) => {
-    depOpen = code !== null;
+    depOpen = code;
     if (code) {
       near();
       map.setFilter(VEIL_LAYER, ["!=", ["get", "c"], code]);

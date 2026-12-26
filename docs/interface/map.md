@@ -89,7 +89,10 @@ MapLibre's expressions at build).
   (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a commune, a
   département) empties it; this one draws again once that screen is gone. Its last line names the
   commune or the département under the mouse with its class (« Bron · entre 15 et 30 % »), which
-  the map outlines (`go/commune/hover.ts`, a mouse only, by feature state: no tile is read again); the box keeps
+  the map outlines, it and nothing else (`go/commune/hover.ts`, a mouse only, by feature state: no
+  tile is read again). What is named, outlined, and opened by a click or a tap is one reading of the
+  map (`areaAt`): the colour drawn there; around an open département, whose communes answer inside it,
+  a whole département, never one of its communes (they are in the tiles, under the page's ground). The box keeps
   its height, a long name cut before its class. Over an open area (« publiques » alone) it names
   that one, whole. The line that says how to open a place speaks of
   a click or of a touch (`isTouch`).

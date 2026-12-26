@@ -25,7 +25,7 @@ import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./fil
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
-import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
+import { areaAt, hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
@@ -39,7 +39,7 @@ import type { Params } from "./go/router";
 import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
-import { communesDrawn, onHandover, paintHandover, watchHandover } from "./handover";
+import { onHandover, paintHandover, watchHandover } from "./handover";
 import { hitWhenShown } from "./hit";
 import { locale, t, tp } from "./i18n";
 import { addImages, GO_TAG_PREFIX, loadStickers, TAG_PREFIX } from "./icons";
@@ -1032,8 +1032,6 @@ const TAP_MAX_MS = 500;
 const TAP_CLICK_DEDUP_MS = 800;
 const TAP_SELECT_DELAY_MS = 60;
 let lastTapAt = -Infinity;
-// Communes and départements answer a tap below the street level.
-const AREA_LAYERS = ["communes", "communes-none", "near", "near-none", "deps", "deps-none"];
 const selectAt = (point: { x: number; y: number }, how: string) => {
   // Beside the register's panel (its 3D view, registre/vues/carte.ts) a click on the map is the
   // view's: a zone chosen, the map centred on the point, another commune's view, an arrondissement
@@ -1085,10 +1083,9 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
     openCamera(f, how);
     return;
   }
-  const area = communesDrawn()
-    ? map.queryRenderedFeatures([point.x, point.y], { layers: AREA_LAYERS })[0]
-    : undefined;
-  if (area) openArea(String(area.properties.c), how);
+  // Communes and départements answer a tap below the street level.
+  const area = areaAt(map, point);
+  if (area) openArea(area.code, how);
   else closeSheet(`empty ${how}`);
 };
 const canvasBox = map.getCanvasContainer();
@@ -1185,7 +1182,7 @@ map.on("click", (e: MapLayerMouseEvent) => {
 map.on("movestart", () => debugEvent("movestart"));
 let shown: CameraProps | null = null;
 
-watchHover(map, AREA_LAYERS);
+watchHover(map);
 // The hand where a click opens something: an area as long as its colours are drawn (its layer stays
 // under the streets, unseen, until z15: the hand came there for nothing).
 onHover(() => {

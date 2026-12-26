@@ -51,6 +51,7 @@ import {
   dec1,
   gaugeOn,
   type HistoryEntry,
+  depOf,
   historyBits,
   int,
   kindTiles,
@@ -107,10 +108,6 @@ const SORTS = ["recent", "rare", "empty"] as const;
 const DEP_SORTS = ["cameras", "per_1000"] as const;
 /** The département's communes shown at first, then this many more at each « les n autres → ». */
 const DEP_PAGE = 8;
-
-/** A département's code from a commune's (2A, 2B, 971…). */
-export const depOf = (insee: string): string =>
-  insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2);
 
 type Blason = {
   src: string | null;
