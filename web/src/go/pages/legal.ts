@@ -4,8 +4,8 @@
 // sections' frames, its legal links) and the kit's tokens. Their texts are legal/pages.ts's
 // (which part shows when: contributions open, the publisher given, publishing offered, the
 // index built), the contact the build's address (legal/contact.ts). « Sources et licences »
-// ends its coats of arms' section with their credits, read on demand from
-// /data/blasons/attributions.json (go/data.ts), shown a hundred at a time. Test hooks:
+// ends its coats of arms' section with their credits, read on demand (once that page is shown)
+// from /data/blasons/attributions.json (go/data.ts), searched, shown a hundred at a time. Test hooks:
 // data-go="pages.*".
 import { siteConfig } from "../../config.ts";
 import { t } from "../../i18n.ts";
@@ -20,7 +20,14 @@ import type { Ctx, Mounted } from "../views.ts";
 import { mountMissing } from "./missing.ts";
 import "./pages.css";
 import tpl from "./legal.html?raw";
-import { type CreditRow, creditRich, creditRows, type LegalEnv, legalRich } from "./text.ts";
+import {
+  type CreditRow,
+  creditRich,
+  creditRows,
+  type LegalEnv,
+  legalRich,
+  searchCredits,
+} from "./text.ts";
 
 const CNIL = "https://www.cnil.fr/fr/plaintes";
 const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
@@ -31,13 +38,14 @@ const NOTICES = `${import.meta.env.BASE_URL}licences.txt`;
 const STEP = 100;
 
 /** What the site is now: whether each condition holds. */
-const shown = (): Shown => {
+const shown = (armorial: boolean): Shown => {
   const c = siteConfig();
   return {
     open: c.contributions,
     publisher: c.publisher !== null,
     publish: c.publish,
     index: SITE_INDEX,
+    armorial,
   };
 };
 
@@ -55,25 +63,35 @@ const env = (): LegalEnv => ({
 });
 
 type Props = { ctx: Ctx; slug: Slug };
-type State = { slug: Slug; rows: CreditRow[]; count: number };
+/** `lost`: the credits were asked and did not come. */
+type State = { slug: Slug; rows: CreditRow[]; lost: boolean; count: number; q: string };
 
 class Legal extends View<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { slug: props.slug, rows: [], count: STEP };
+    this.state = { slug: props.slug, rows: [], lost: false, count: STEP, q: "" };
   }
   renderVals() {
     const { ctx } = this.props;
-    const { slug, rows, count } = this.state;
+    const { slug, rows, lost, count, q } = this.state;
+    const found = searchCredits(rows, q);
     const p = page(slug);
     const e = env();
-    const words = { commons: t("go.pages.commons"), modified: t("go.pages.modified") };
+    const words = {
+      commons: t("go.pages.commons"),
+      modified: t("go.pages.modified"),
+      armorial: t("go.pages.armorial"),
+      armorialModified: t("go.pages.armorial_modified"),
+      departement: (name: string) => t("go.pages.departement", { name }),
+    };
     return {
       t: {
         home: t("go.pages.home"),
         nav: t("legal.nav"),
         credits: t("go.pages.credits"),
         more: t("go.pages.more"),
+        search: t("go.pages.search"),
+        lost: t("go.pages.credits_lost"),
       },
       title: t(`${p.key}.title`),
       pages: SLUGS.map((s) => ({
@@ -81,14 +99,21 @@ class Legal extends View<Props, State> {
         text: t(`${page(s).key}.nav`),
         current: s === slug ? "page" : null,
       })),
-      sections: shownSections(p, shown()).map((s) => ({
-        id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
-        h: t(`${s.key}.h`),
-        ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
-        credits: s.key === "legal.sources.blasons",
-      })),
-      credits: rows.slice(0, count).map((r) => creditRich(r.credit, words)),
-      more: rows.length > count,
+      sections: shownSections(p, shown(rows.some((r) => r.credit.source === "armorial"))).map(
+        (s) => ({
+          id: `go-pages-${s.key.split(".").slice(1).join("-")}`,
+          h: t(`${s.key}.h`),
+          ps: s.paragraphs.map((x) => legalRich(template(x.key), e)),
+          credits: s.key === "legal.sources.blasons",
+        }),
+      ),
+      hasCredits: rows.length > 0,
+      lost,
+      q,
+      type: ((ev) => this.setState({ q: ev.value, count: STEP })) as Handler,
+      found: t("go.pages.found", { n: found.length }),
+      credits: found.slice(0, count).map((r) => creditRich(r, words)),
+      more: found.length > count,
       showMore: () => this.setState({ count: count + STEP }),
       accueilHref: ctx.href({ accueil: "" }),
       toAccueil: ((ev) => {
@@ -114,7 +139,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (s === "sources" && !asked) {
       asked = true;
       void credits().then((c: BlasonCredits | null) => {
-        if (live) m.view.setState({ rows: creditRows(c) });
+        if (live) m.view.setState({ rows: creditRows(c), lost: !c });
       });
     }
   };
@@ -124,7 +149,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   return {
     update(p) {
       if (!isSlug(p.page)) return;
-      m.view.setState({ slug: p.page, count: STEP });
+      m.view.setState({ slug: p.page, count: STEP, q: "" });
       show(p.page);
       host.querySelector<HTMLElement>("[data-go='pages.title']")?.focus({ preventScroll: true });
     },

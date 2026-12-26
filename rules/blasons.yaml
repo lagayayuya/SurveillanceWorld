@@ -1,20 +1,19 @@
 # The coats of arms (pipeline/lacarte_blasons, `lacarte-blasons`): which Wikimedia Commons
 # files the commune and département panels may show. Conservative: a file is kept only when
 # every test below passes; anything missing, unknown or in doubt is refused, and the panel
-# shows an empty shield. Not in buildinfo's hashed rules: no map build depends on it.
+# shows the place's initial in an empty shield. Not in buildinfo's hashed rules: no map build
+# depends on it.
 #
-# The attribution kept for each image is the file's title, its Commons page and its licence,
-# never its author: no natural person is named on the site. The Commons page credits the
-# author. Only licences whose own text accepts a credit given by a link to such a page are
-# kept: CC BY 4.0 and CC BY-SA 4.0, § 3(a)(2) ("it may be reasonable to satisfy the
-# conditions by providing a URI or hyperlink to a resource that includes the required
-# information"). CC BY and BY-SA 3.0 and earlier require "the name of the Original Author …
-# if supplied" (3.0 § 4(b)/4(c)): a link alone is not grounded in their text, so they are
-# refused, as are the Free Art License and the GFDL (whose terms ask for more than a link).
+# The attribution kept for each image is the file's title, its Commons page and its licence.
+# CC BY and BY-SA 4.0 accept a credit given by a link to such a page (§ 3(a)(2)): no author
+# is written. Versions 2.0 to 3.0 require « the name of the Original Author (or pseudonym, if
+# applicable) … if supplied » (3.0 § 4(b)/4(c)): the pseudonym is written on the attribution
+# page only, and a file whose author reads as a person's name, or is missing, is refused
+# (`authors` below). The Free Art License and the GFDL, whose terms ask for more, are refused.
 # A render is a reduced, pixelated copy: a modified work, said so in every attribution
 # record and on the attribution page (4.0 § 3(a)(1)(B)); a CC BY-SA file's render carries
-# the same licence (§ 3(b)).
-version: 1
+# the same licence (§ 3(b), 3.0 § 4(b)).
+version: 3
 
 # Matched on the file's machine-readable licence (Commons extmetadata `License`, lowercased),
 # never on its free text. The name and link shown come from here.
@@ -42,7 +41,7 @@ licences:
     rationale: >-
       Free reuse and adaptation, with a credit the licence lets us give by a link to the
       file's Commons page (§ 3(a)(2)) and an indication of changes (each record's
-      `modification`). 4.0 only: earlier versions require the author's name itself.
+      `modification`). 4.0 only: earlier versions require the name (the families below).
   - id: rule:blasons@2:cc_by_sa
     codes: ["cc-by-sa-(?P<v>4\\.0)"]
     name: "CC BY-SA {v}"
@@ -50,7 +49,25 @@ licences:
     render: same
     rationale: >-
       As CC BY 4.0, and an adaptation is shared alike: each render is published under its
-      source's CC BY-SA 4.0, recorded per image (`render`). 4.0 only, as CC BY.
+      source's CC BY-SA 4.0, recorded per image (`render`).
+
+  - id: rule:blasons@3:cc_by_before_4
+    codes: ["cc-by-(?P<v>2\\.0|2\\.5|3\\.0)(?:-(?P<port>[a-z]{2}))?"]
+    name: "CC BY {v}"
+    url: "https://creativecommons.org/licenses/by/{v}/{port}deed.fr"
+    render: same
+    author: required
+    rationale: >-
+      Free reuse and adaptation with the author's name or pseudonym, the file's title, its
+      address, the licence and a mention of the changes: all on the attribution page.
+  - id: rule:blasons@3:cc_by_sa_before_4
+    codes: ["cc-by-sa-(?P<v>2\\.0|2\\.5|3\\.0)(?:-(?P<port>[a-z]{2}))?"]
+    name: "CC BY-SA {v}"
+    url: "https://creativecommons.org/licenses/by-sa/{v}/{port}deed.fr"
+    render: same
+    author: required
+    rationale: >-
+      As CC BY before 4.0, and each render is published under its source's licence.
 
 # Commons' non-copyright restriction templates (extmetadata `Restrictions`). Only
 # `insignia` is allowed: it marks a coat of arms or an emblem whose use as an official sign
@@ -65,13 +82,187 @@ restrictions:
 # Titles the attribution would show that name a family, a lord or a person (a commune
 # sometimes takes its lords' arms: « Blason famille fr de … », « … seigneur de … »), or
 # that are a logo, not a coat of arms. The site names no natural person, the file's title
-# included: refused, the panel shows an empty shield. Matched case-insensitively.
+# included: refused, the panel shows the initial. Matched case-insensitively.
 titles:
   id: rule:blasons@1:titles
   refuse:
-    - "\\bfamill?(e|y|es)\\b"
+    - "\\bfam(ill?(e|y|es))?\\b"
     - "\\bmaison\\b"
     - "\\bseigneur"
     - "(?<![-\\w])(vi)?comtes?\\s+(de|d'|du)"
     - "(?<![-\\w])(ducs?|marquis|barons?|princes?|rois?|dauphins?)\\s+(de|d'|du)"
-    - "\\blogo\\b"
+    # Glued to a name too (« Logozorbec », « ZorbecLogo »); « Logonna » and « Plogoff » are
+    # communes.
+    - "(\\blogo|(?-i:Logo))(?!nna)"
+
+# Files whose pixelated render, read by eye, is blank or unreadable (charges drawn as thin
+# lines, too small for 22 points) or keeps a logo's lettering: the initial says more.
+unreadable:
+  id: rule:blasons@4:unreadable
+  rationale: >-
+    A reader takes such a shield for a fault; an empty one with the place's initial is not.
+  # A Commons file by its title, a drawing of Armorial de France by its page.
+  files:
+    - "https://armorialdefrance.fr/page_blason.php?ville=4775"
+    - "https://armorialdefrance.fr/page_blason.php?ville=10892"
+    - "https://armorialdefrance.fr/page_blason.php?ville=13877"
+    - "https://armorialdefrance.fr/page_blason.php?ville=21271"
+    - "File:Blason ville fr Chapelle-en-Vercors (La) (Drôme).svg"
+    - "File:Blason ville fr Courcelles 25.svg"
+    - "File:Blason-Meung.png"
+    - "File:Blason ville fr Condé-sur-Vire 50.svg"
+    - "File:Blason fr Darbres (Ardèche).svg"
+    - "File:Blason de la ville d'Hagenthal-le-Bas (68).svg"
+    - "File:Blason Saint Martin d'Uriage.svg"
+    - "File:Blason mouen.jpg"
+    - "File:Blason de la ville de Cadolive (13).svg"
+    - "File:Blason Courtry.svg"
+
+# Who may be named (lacarte_blasons.authors), for the licences with `author: required`. The
+# person rule extends rules/names.yaml `operator_persons` and `first_names` for this use only
+# (what they do to operators is unchanged): an author is kept when the name reads as a
+# pseudonym. Refused: a civility; two words or more (unless they are two, none a first name,
+# the second a common word in small letters, or « name42 dit … »); one word made of
+# a first name and another (« JeanDupont », « jeandupont69 »), of two capitalised words
+# stuck together, or of an initial and a name (« J.Martinel », « RMartinel », « Mmartinel »,
+# « MartinelZ »); a radio callsign; a first name alone; anything with a link's or a tag's
+# signs; no name at all. In doubt, refused.
+authors:
+  id: rule:blasons@3:authors
+  rationale: >-
+    CC BY and BY-SA 2.0 to 3.0 ask for « the name of the Original Author (or pseudonym, if
+    applicable) »: a pseudonym is enough, and the site names no natural person.
+  max_signs: 40
+  # What stands where an author would, naming nobody.
+  nobody: [unknown, unknown author, inconnu, anonyme, anonymous, own work, travail personnel,
+    moi, moi meme, moi-meme, self, n/a, none, unbekannt, auteur inconnu]
+  # Small words of family names: they do not make a phrase of one.
+  particles: [de, du, des, la, le, les, van, von, der, den, di, da, del, y]
+  # First names beside names.yaml's: those it leaves out as common words, and others a
+  # username may hold. Too many is the safe side: a refused pseudonym costs an initial.
+  more_first_names: [
+    rose, pierre, olivier, claire, marine, jade, ambre, ocean, charlotte, martin, marc,
+    pascal, romain, julien, maxime, clement, benjamin, isabelle, veronique, sylvain,
+    violette, marguerite, olive, clementine, prudence, constance, victoire, aime, ben, alex,
+    yann, yves, william, henry, henri, peter, paul, louis, lucas, hugo, guillaume, benoit,
+    bruno, remi, gael, erwan, loic, kevin, gilles, herve, didier, gerard, andre, rene, roger,
+    robert, richard, serge, claude, denis, joel, fabrice, fabien, sylvie, yvan, yvon, jerome,
+    mathieu, matthieu, arnaud, cedric, vincent, antoine, xavier, damien, florian, adrien,
+    aurelien, cyril, jonathan, anthony, mickael, michael, ludovic, emmanuel, manuel, joseph,
+    francis, franck, frank, georges, george, jacques, john, james, thomas, tom, max, sam,
+    nicolas, nico, jeanne, joan, hans, karl, jose, juan, carlos, marco, luca, andrea, anna,
+    maria, elena, laura, eva, emma, sarah, chloe, manon, lea, ines, alice, mathilde, pauline,
+    mael, gaetan, tristan, killian, quentin, kylian, enzo, theo, leo, noel, hubert, lionel,
+    regis, raphael, gabriel, samuel, simon, victor, arthur, charles, edouard, francois,
+  ]
+  # Credits a reading of the accepted ones refused in doubt (an initial and a name in one
+  # word, a lone first name, a word that may be a family name): the sha256 of each, folded,
+  # so that no name stands here.
+  doubts:
+    - 100dfb5d4c704f49f8fbcfdb4b976af8cf6df09034036ad428150e046eecb2df
+    - 260f021a42404175b68cef5012b81371fac0ee19e10080e49c971e7f4d8b8887
+    - 2804423dbf2dcd4447f15fb43f02515c1115444dabfd5e303227514234e56d8a
+    - 3257aaf20f93ccc77e92909d149d56ae91a99a13e99046a3b3a0482ff3b58d80
+    - 3b269f6605e1ac503805ffcbd3d1d04c2699bb0461475aa396bcd102cf1febb5
+    - 3ce90064ae42f1cc809516774da4c56997da785c780091c1edee1d3e4ec234dd
+    - 3ddb99ac0f52c7d7419a6010dd9ce920ecab209b94ccfe4752f0d98758d35b2d
+    - 3fce5f14bb0cd03030f1b67a8516783e5a9862e720b95a57a0363196b6ce84ab
+    - 456f7befd968e0be8aaa99ab995e5d51c49577ff80abd96089c70d5f21fb049f
+    - 68583af9cf1e1eedc0a86cac4dc2ad56fa264a40eeaf68e05831c9d3510696f3
+    - 6e4fa02c8da103154125c05f55a5e86ca6724c6ea981dddb69e234497aee5c84
+    - 75dd05368bd7bdef3d645e9932821ed9fc9b0733bb34f0b02f5d9e02776bbb9f
+    - 77dd28e8c8d24594ca22b5e38555e6d494310455e6c1ac653e148c6114d68f63
+    - 7b1c3169a97bbab0b0d582eb499980658e006f5b54d10c020f5cc658975bbf00
+    - 8840de2e5f76cdcc69ac6e1ef1b1d21080a9385d7c16958977eee9e2d5d68393
+    - d6279107632c8d91442e161adec94c38637c5d5be40d588658e125680b133f3e
+    - d761cd1d93a28a3ea0387bf7a574170122dc9016f6af682e41c1aa4f9ed89d1c
+    - e96c40531af5d684633be4d3e489d02cbeeb6aabb96c0ecf149e56d0e5a75065
+
+# Another drawing of the same arms on Commons, for a place whose own file (Wikidata's) is
+# refused: found by its name, compared by eye with the refused one, then judged like any other.
+instead:
+  id: rule:blasons@6:instead
+  rationale: >-
+    Commons often holds the same arms drawn by several people: one of them can be credited.
+  departements:
+    "01": "File:Blason Département Ain (FR01).svg"
+    "06": "File:Blason département Alpes-Maritimes.svg"
+    "15": "File:Armoiries du Cantal.svg"
+    "35": "File:Blason Département Ille-et-Vilaine.svg"
+    "37": "File:Blason département fr Indre-et-Loire.svg"
+    "38": "File:Blason Département Isère.svg"
+    "42": "File:Blason Loire.svg"
+    "56": "File:Blason Département Morbihan.svg"
+    "63": "File:Blason Puy de dome.svg"
+    "70": "File:Blason Haute-Saône.svg"
+    "76": "File:Arms of the French Department of Seine-Maritime.svg"
+    "79": "File:Blason Deux-Sèvres.svg"
+    "87": "File:Blason Département Haute-Vienne.svg"
+  communes:
+    "05046": "File:Arms of Embrun.svg"
+    "34032": "File:Arms of Béziers.svg"
+    "35238": "File:Arms of Rennes.svg"
+    "49007": "File:Arms of Angers.svg"
+    "63113": "File:Arms of Clermont-Ferrand.svg"
+    "64445": "File:Arms of Pau.svg"
+    "73065": "File:Arms of Chambéry.svg"
+
+# Files whose charges are thin and heavily outlined: the usual render leaves dark strokes or
+# nothing. Each is rendered from a finer first quantisation, the dark outline giving way to
+# the fill it surrounds; read by eye, file by file, as that render is worse for others.
+redrawn:
+  id: rule:blasons@5:redrawn
+  files:
+    - "File:Blason ville fr Tramoyes (Ain).svg"
+    - "File:Blason DignelesBains.svg"
+    - "File:Blason ville fr Saint-Vallier-de-Thiey (Alpes-Maritimes).svg"
+    - "File:Blason de la ville de Mas-Blanc-des-Alpilles (13).svg"
+    - "File:Blason ville fr Saint-Victoret (Bouches-du-Rhône).svg"
+    - "File:Blason Saint-Pierre-sur-Dives.svg"
+    - "File:Blason ville fr Brive-la-Gaillarde (Corrèze).svg"
+    - "File:Blason de la ville de Plombières-lès-Dijon (21).svg"
+    - "File:Blason ville fr Orchamps-Vennes 25.svg"
+    - "File:COA fr Ile de Sein.svg"
+    - "File:Monistrol-sur-Loire.svg"
+    - "File:Blason ville fr Valognes (Manche).svg"
+    - "File:Blason Jarville-la-Malgrange 54.svg"
+    - "File:Blason ville fr Vernaison (Rhône).svg"
+    - "File:Blason ville fr Saint-Rémy-lès-Chevreuse (Yvelines).svg"
+    - "File:Blason ville fr Arcs-sur-Argens.svg"
+    - "File:Blason ville fr Courthezon (Vaucluse).svg"
+    - "File:Blason ville fr Entraigues-sur-la-Sorgue (Vaucluse).svg"
+    - "File:Blason ville fr Valréas (Vaucluse).svg"
+    - "File:Blason ville fr Sermamagny (Territoire de Belfort).svg"
+    - "File:Blason ville fr Oncy-sur-École (Essonne).svg"
+
+# Armorial de France (lacarte_blasons.armorial): for the places Commons leaves without arms.
+# Its author draws them himself and allows any use but a commercial one, without a written
+# licence: they are under none of the project's licences (not ODbL, not CC, not AGPL), in
+# neither the repository nor an export, and each is credited to the site with a link to its
+# page. To withdraw the whole source, set `enabled: false` (one line) and build again.
+armorial:
+  id: rule:blasons@4:armorial
+  enabled: true
+  # One request at a time, at least this many seconds apart (never under 3), each thing asked once;
+  # 4 since the server once dropped a connection (2026-12-26).
+  interval_s: 4
+  # What a commune's page says of arms that are not taken, searched in its notes.
+  refuse:
+    pseudo: "pseudo[- ]?blason|non h[ée]raldique"
+    logo: "\\blogo(type)?\\b"
+    # A family's or a lord's arms: a word for arms and a word for who bears them in one
+    # sentence, in either order; or arms « of » someone named.
+    family:
+      - "(?<!poursuivant d')(?<!poursuivant d’)\\b(armes|armoiries|blasons?|écu|écusson)\\b[^.!?;]*?(?<!couronne de )\\b(familles?|fam\\.|seigneurs?|seigneuries?|sires?|sieurs?|comtes?|vicomtes?|ducs?|marquis|barons?|princes?)\\b"
+      - "(?<!couronne de )\\b(familles?|fam\\.|seigneurs?|seigneuries?|sires?|sieurs?|comtes?|vicomtes?|ducs?|marquis|barons?|princes?)\\b[^.!?;]*?\\b(armes|armoiries|blasons?)\\b"
+      - "\\b(armes|armoiries|blason|celui|celle|ceux|celles)\\s+des\\s+(?-i:[A-ZÀ-Þ])"
+      - "\\b(armes|armoiries|blason|celui|celle|ceux|celles)\\s+du\\s+(maréchal|cardinal|chancelier|amiral|connétable|chevalier)\\b"
+      - "\\b(armes|armoiries|blason)\\s+(de\\s+|d['’])(?-i:(?!Saint|Sainte)[A-ZÀ-Þ][\\w'’-]+)\\s+(de\\s+|d['’]|du\\s+)(?-i:[A-ZÀ-Þ])"
+      - "\\b(celui|celle|ceux|celles)\\s+de\\s+(la\\s+)?(famille|maison|seigneurie)\\b"
+      - "\\b(armes|armoiries|blasons?)\\b[^.!?;]*?\\bmaison\\s+(de\\s+|d['’]\\s*)(?-i:[A-ZÀ-Þ])"
+  # Communes whose notes were read and tell of a family's or a lord's arms in words the
+  # patterns above do not hold, by their Insee code.
+  by_hand: ["42044", "44182", "71351", "90008", "94016"]
+  rationale: >-
+    « Toute utilisation dans un but commercial est interdite »: this site has no commercial
+    use. A pseudo-blason, a logo or a family's arms are not a commune's arms in force.

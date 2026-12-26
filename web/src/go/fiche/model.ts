@@ -563,9 +563,14 @@ export type IconPart = {
 /** The six lines' icons (G-Fiche .gl2 .g7), and « toujours là ? »'s eye. */
 export const ICONS: Record<Info | "still", IconPart[]> = {
   position: [
-    { path: "M2 30L38 22M12 2L18 38", cls: "th" },
-    { cx: 16, cy: 25, r: 6 },
-    { path: "M16 13v6M16 31v6M4 25h6M22 25h6" },
+    {
+      path: "M20 5c-6 0-10.5 4.4-10.5 10.2C9.5 22.5 20 31 20 31s10.5-8.5 10.5-15.8C30.5 9.4 26 5 20 5z",
+    },
+    { cx: 20, cy: 15.5, r: 3.8 },
+    {
+      path: "M11 32.5c-3 .7-5 1.7-5 2.9M29 32.5c3 .7 5 1.7 5 2.9M14 37.3c1.8.3 3.8.5 6 .5s4.2-.2 6-.5",
+      cls: "th",
+    },
   ],
   shape: [
     { path: "M7 12h26v4H7z" },

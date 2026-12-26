@@ -227,14 +227,20 @@ def fit(rgba: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return out, ok
 
 
-def palette(pixels: np.ndarray, n: int = MAX_COLOURS, merge: float = 0.18) -> np.ndarray:
+BOXES = 16  # median cut's first boxes
+FINE_BOXES = 64  # for a source whose small charges the field's shades would swallow
+
+
+def palette(
+    pixels: np.ndarray, n: int = MAX_COLOURS, merge: float = 0.18, boxes: int = BOXES
+) -> np.ndarray:
     """At most n flat colours (RGB in [0, 1]) for an (N, 3) array of points."""
     if len(pixels) == 0:
         return np.zeros((1, 3))
     im = Image.fromarray(np.uint8(np.round(pixels * 255)).reshape(1, -1, 3), "RGB")
-    q = im.quantize(colors=16, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    pal = np.array(q.getpalette()[: 16 * 3], dtype=np.float64).reshape(-1, 3) / 255
-    counts = np.bincount(np.asarray(q).ravel(), minlength=16)[: len(pal)]
+    q = im.quantize(colors=boxes, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = np.array(q.getpalette()[: boxes * 3], dtype=np.float64).reshape(-1, 3) / 255
+    counts = np.bincount(np.asarray(q).ravel(), minlength=boxes)[: len(pal)]
     cols = [(int(c), pal[i]) for i, c in enumerate(counts) if c > 0]
     total = sum(c for c, _ in cols)
     # Merge into a more frequent colour, which keeps its own value, any colour near it or a
@@ -283,8 +289,15 @@ def _nearest(pixels: np.ndarray, pal: np.ndarray) -> np.ndarray:
     return d.argmin(axis=1)
 
 
-def vote(idx: np.ndarray, ok: np.ndarray, field: int, give: float = 0.34) -> np.ndarray:
-    """Each cell's colour index (-1 when nothing of the source falls in it)."""
+def vote(
+    idx: np.ndarray,
+    ok: np.ndarray,
+    field: int,
+    give: float = 0.34,
+    outline: frozenset = frozenset(),
+) -> np.ndarray:
+    """Each cell's colour index (-1 when nothing of the source falls in it). `outline`: the
+    dark colours of a heavy outline, which gives way to the fill it surrounds."""
     out = np.full((SH, SW), -1, dtype=int)
     for cy in range(SH):
         for cx in range(SW):
@@ -293,6 +306,12 @@ def vote(idx: np.ndarray, ok: np.ndarray, field: int, give: float = 0.34) -> np.
             if len(vals) == 0:
                 continue
             c = Counter(vals.tolist()).most_common()
+            if outline:
+                fill = [(k, v) for k, v in c if k != field and k not in outline]
+                charge = sum(v for k, v in c if k != field)
+                if charge >= give * len(vals) and sum(v for _, v in fill) >= 0.05 * len(vals):
+                    out[cy, cx] = fill[0][0]
+                    continue
             win = c[0][0]
             if win == field and len(c) > 1 and c[1][1] >= give * len(vals):
                 win = c[1][0]
@@ -322,14 +341,15 @@ def _fill(cells: np.ndarray) -> np.ndarray:
     return out
 
 
-def pixelate(rgba: np.ndarray) -> np.ndarray:
+def pixelate(rgba: np.ndarray, outlined: bool = False) -> np.ndarray:
     """The 24 x 30 RGBA render (uint8): the shield's points, transparent elsewhere."""
     rgb, ok = fit(rgba)
     pts = rgb[ok]
-    pal = palette(pts)
+    pal = palette(pts, boxes=FINE_BOXES if outlined else BOXES)
+    dark = frozenset(i for i, c in enumerate(pal) if outlined and c.max() < 0.45)
     idx = _nearest(rgb.reshape(-1, 3), pal).reshape(ok.shape)
     field = int(np.bincount(idx[ok].ravel(), minlength=len(pal)).argmax()) if len(pts) else 0
-    cells = _fill(vote(idx, ok, field))
+    cells = _fill(vote(idx, ok, field, outline=dark))
     pal8 = np.uint8(np.round(pal * 255))
     out = np.zeros((H, W, 4), dtype=np.uint8)
     shield = out[Y0 : Y0 + SH, X0 : X0 + SW]
@@ -345,6 +365,18 @@ def png(render: np.ndarray) -> bytes:
     buf = io.BytesIO()
     im.save(buf, "PNG", optimize=True)
     return buf.getvalue()
+
+
+# A shield on which fewer points than this stand out from its main colour says nothing.
+STANDS_OUT, APART = 0.02, 80.0
+
+
+def blank(render: np.ndarray) -> bool:
+    """Whether a render is, as good as, one flat colour (RGB distance from the main one)."""
+    points = render[SHIELD][:, :3].astype(np.float64)
+    found, counts = np.unique(points, axis=0, return_counts=True)
+    apart = np.sqrt(((points - found[counts.argmax()]) ** 2).sum(axis=1)) >= APART
+    return bool(apart.mean() < STANDS_OUT)
 
 
 def colours(render: np.ndarray) -> set[tuple[int, int, int]]:

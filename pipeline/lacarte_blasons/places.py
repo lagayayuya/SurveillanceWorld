@@ -8,6 +8,7 @@ arrondissement takes its city's arms, keyed by the city's code, as the register 
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,20 @@ class Places:
     @classmethod
     def from_json(cls, d: dict) -> Places:
         return cls(dict(d["communes"]), dict(d["departements"]))
+
+
+def names(build_dir: Path) -> dict[str, dict[str, str]]:
+    """{"c": {INSEE: name}, "d": {code: name}}, as the site writes them (jeu/places/)."""
+    out: dict[str, dict[str, str]] = {"c": {}, "d": {}}
+    for path in (build_dir / "jeu" / "places").glob("*.json"):
+        if "-" in path.stem:
+            continue
+        d = json.loads(path.read_text())
+        for code, commune in d.get("communes", {}).items():
+            out["c"][code] = commune["name"]
+        if "departement" in d:
+            out["d"][d["departement"]["code"]] = d["departement"]["name"]
+    return out
 
 
 def read(build_dir: Path) -> Places:

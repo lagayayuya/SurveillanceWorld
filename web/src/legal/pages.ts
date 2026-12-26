@@ -4,13 +4,14 @@
 // be shown only when contributions are open (`open`: every part that speaks of accounts),
 // only when they are closed (`closed`), only when the API gives the publisher's identity
 // (`publisher`) or offers publishing to OpenStreetMap (`publish`), or only in a build with the
-// index (`index`: the register, src/index-flag.ts). Pure data: the tests read it without a page
+// index (`index`: the register, src/index-flag.ts), or only while drawings of Armorial de France
+// are among the coats of arms (`armorial`). Pure data: the tests read it without a page
 // (web/tests/legal.test.ts).
 
 export const SLUGS = ["mentions-legales", "confidentialite", "conditions", "sources"] as const;
 export type Slug = (typeof SLUGS)[number];
 
-export type When = "open" | "closed" | "publisher" | "publish" | "index";
+export type When = "open" | "closed" | "publisher" | "publish" | "index" | "armorial";
 export type Paragraph = { key: string; when?: When };
 export type Section = { key: string; when?: When; paragraphs: Paragraph[] };
 export type Page = { slug: Slug; key: string; sections: Section[] };
@@ -85,7 +86,7 @@ export const PAGES: Page[] = [
       section("sources", "code", 3),
       section("sources", "fonts", [null, "index"]),
       // The coats of arms last: their credits' long list follows it (go/pages/legal.ts).
-      section("sources", "blasons", 5),
+      section("sources", "blasons", [null, null, null, null, null, "armorial"]),
     ],
   },
 ];
@@ -96,7 +97,14 @@ export const isSlug = (s: string | null): s is Slug =>
 export const page = (slug: Slug): Page => PAGES.find((p) => p.slug === slug) as Page;
 
 /** What the site is now: whether each condition holds. */
-export type Shown = { open: boolean; publisher: boolean; publish: boolean; index: boolean };
+export type Shown = {
+  open: boolean;
+  publisher: boolean;
+  publish: boolean;
+  index: boolean;
+  /** Drawings of Armorial de France are among the coats of arms (their credits say). */
+  armorial: boolean;
+};
 
 export function holds(when: When | undefined, s: Shown): boolean {
   if (when === undefined) return true;

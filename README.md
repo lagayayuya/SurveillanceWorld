@@ -249,6 +249,13 @@ juridique sur sa conformité. Une caméra absente d'OSM n'apparaît pas sur la c
 - Catalogue des caméras (`catalogue/`) : [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/),
   tiré des fiches techniques des fabricants et des appels d'offres publics des communes,
   chaque ligne avec sa source.
+- Blasons des communes et des départements (hors dépôt) : Wikimedia Commons, chaque image sous la
+  licence de son fichier (domaine public, CC0, CC BY ou CC BY-SA), réduite et pixelisée ; la liste
+  est sur la page « Sources et licences » du site.
+- Blasons que Commons ne donne pas (hors dépôt) : dessins d'[Armorial de France](https://armorialdefrance.fr/),
+  réduits et pixellisés, **usage non commercial**. Ils ne sont sous aucune des licences ci-dessus
+  (ni ODbL, ni CC, ni AGPL) et ne figurent dans aucun export de données. Une ligne de
+  `rules/blasons.yaml` les retire tous.
 - Fond de carte : [Protomaps](https://protomaps.com) (données OSM, ODbL), glyphes Noto Sans
   (SIL OFL 1.1) et icônes tangrams (MIT) de `basemaps-assets`. Rendu par
   [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause).

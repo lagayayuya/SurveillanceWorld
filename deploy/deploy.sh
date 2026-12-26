@@ -156,7 +156,7 @@ print(" ".join(sorted({json.load(open(f))["build_id"] for f in sys.argv[1:]})))'
   "${JEU_FILES[@]}")" = "$BUILD_ID" ] ||
   { echo "the game's files differ from the tiles' build ($BUILD_ID)" >&2; exit 1; }
 # The coats of arms (lacarte-blasons build, served under /data/blasons/ when made): checked
-# (licences, attributions, no author) when the checker is there.
+# (licences, attributions, authors' and titles' rules, blank shields) when the checker is there.
 if [ -d data/blasons/site ] && [ -f pipeline/lacarte_blasons/cli.py ]; then
   uv run lacarte-blasons check data/blasons/site
 fi

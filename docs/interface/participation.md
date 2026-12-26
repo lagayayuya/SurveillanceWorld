@@ -474,8 +474,10 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   missing): `/data/jeu/` serves `tables.json`, `places/<dép>.json` (the panels' figures) and
   `places/<dép>-outlines.json` (the account's plan: its communes and those that touch it) only, never `cameras.json` nor `units.wkb` (deploy refuses a site holding them);
   `/data/blasons/` serves `index.json`, `c/<insee>.png`, `d/<code>.png` and
-  `attributions.json` from `data/blasons/site` (`lacarte-blasons build`, checked by deploy)
-  when made, otherwise nothing and the views draw an empty shield. Linked by
+  `attributions.json` (each record with its place's name) from `data/blasons/site` (`lacarte-blasons build`; deploy's check reads again the licences, the authors' and titles' rules, the list of blank renders and each shield's colours)
+  when made, otherwise nothing and the views draw the place's initial in an empty shield. The
+  images are Wikimedia Commons' and, for what it lacks, Armorial de France's (`lacarte-blasons
+  armorial`, non-commercial only, in neither the repository nor an export). Linked by
   `web/scripts/fetch-assets.sh`, copied by the gate's `put_data`.
 
 ### Communes, départements and the search: the API (2026-12-18)

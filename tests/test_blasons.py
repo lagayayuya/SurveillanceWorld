@@ -4,6 +4,7 @@ in the Wikidata and Commons shapes."""
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import json
 from pathlib import Path
@@ -11,8 +12,19 @@ from pathlib import Path
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
+from test_blasons_armorial import drawing, town_page
 
-from lacarte_blasons import commons, fetch, licences, pixel, places, site, wikidata
+from lacarte_blasons import (
+    armorial,
+    authors,
+    commons,
+    fetch,
+    licences,
+    pixel,
+    places,
+    site,
+    wikidata,
+)
 
 RULES = licences.load()
 
@@ -40,6 +52,13 @@ def shield(w=250, h=280, *, alpha=True, field=(30, 60, 200), charge=(240, 200, 2
         jitter = rng.integers(-noise, noise + 1, a[..., :3].shape)
         a[..., :3] = np.clip(a[..., :3].astype(int) + jitter, 0, 255)
     return a
+
+
+def plain(field=(30, 60, 200)) -> np.ndarray:
+    """A shield of one colour, its black outline around it."""
+    im = Image.new("RGBA", (250, 280), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rectangle((2, 2, 247, 277), fill=(*field, 255), outline=(0, 0, 0, 255))
+    return np.asarray(im).copy()
 
 
 def as_png(a: np.ndarray) -> bytes:
@@ -85,11 +104,10 @@ def test_free_licences_are_kept_with_the_rules_name_and_link(code, name):
 @pytest.mark.parametrize(
     "rec, reason",
     [
-        # 3.0 and earlier require the author's name itself: a link is not enough.
-        (meta("cc-by-sa-3.0"), "licence:cc-by-sa-3.0"),
-        (meta("cc-by-3.0"), "licence:cc-by-3.0"),
-        (meta("cc-by-2.5"), "licence:cc-by-2.5"),
-        (meta("cc-by-sa-2.0-fr"), "licence:cc-by-sa-2.0-fr"),
+        # 2.0 to 3.0 require the author's name itself: without it asked, nothing.
+        (meta("cc-by-sa-3.0"), "author:not_asked"),
+        (meta("cc-by-3.0"), "author:not_asked"),
+        (meta("cc-by-sa-1.0"), "licence:cc-by-sa-1.0"),
         (meta("fal"), "licence:fal"),
         (meta("gfdl"), "licence:gfdl"),
         (meta("cc-by-nc-sa-4.0"), "licence:cc-by-nc-sa-4.0"),
@@ -110,6 +128,60 @@ def test_anything_else_is_refused_with_its_reason(rec, reason):
     assert not v.kept and v.reason == reason
 
 
+@pytest.mark.parametrize(
+    "code, name, url",
+    [
+        ("cc-by-sa-3.0", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/deed.fr"),
+        ("cc-by-2.5", "CC BY 2.5", "https://creativecommons.org/licenses/by/2.5/deed.fr"),
+        (
+            "cc-by-sa-2.0-fr",
+            "CC BY-SA 2.0 FR",
+            "https://creativecommons.org/licenses/by-sa/2.0/fr/deed.fr",
+        ),
+    ],
+)
+def test_an_older_licence_is_kept_with_its_authors_name(code, name, url):
+    v = licences.judge(meta(code), "File:B.svg", RULES, {"author": "Zorbeliax"})
+    assert v.kept and v.licence == name and v.licence_url == url and v.author == "Zorbeliax"
+
+
+def test_an_older_licence_without_a_name_that_may_be_written_is_refused():
+    v = licences.judge(meta("cc-by-sa-3.0"), "File:B.svg", RULES, {"refused": "person"})
+    assert not v.kept and v.reason == "author:person"
+    # A 4.0 file's author stays on its Commons page, whatever is known of them.
+    v = licences.judge(meta("cc-by-sa-4.0"), "File:B.svg", RULES, {"author": "Zorbeliax"})
+    assert v.kept and v.author == ""
+
+
+def test_the_authors_answers_keep_no_refused_name():
+    asked = ["File:A.svg", "File:B.svg", "File:C.svg"]
+
+    def page(title, artist=None, text=None):
+        p = {"title": title, "imageinfo": [{"extmetadata": {}}]}
+        if artist:
+            p["imageinfo"][0]["extmetadata"]["Artist"] = {"value": artist}
+        if text:
+            p["revisions"] = [{"slots": {"main": {"content": text}}}]
+        return p
+
+    answer = {
+        "query": {
+            "pages": [
+                page("File:A.svg", artist="<a href='x'>Zorbeliax</a>"),
+                page("File:B.svg", text="{{COAInformation|artist={{U|Plumetis}}}}"),
+                page("File:C.svg", text="{{COAInformation|artist=Zébulon Martinel}}"),
+            ]
+        }
+    }
+    got = commons.merge_authors(asked, [answer], authors.load())
+    assert got == {
+        "File:A.svg": {"author": "Zorbeliax"},
+        "File:B.svg": {"author": "Plumetis"},
+        "File:C.svg": {"refused": "person"},
+    }
+    assert "Martinel" not in json.dumps(got, ensure_ascii=False)
+
+
 def test_insignia_alone_is_no_reason_to_refuse():
     assert licences.judge(meta("cc-by-sa-4.0", Restrictions="insignia"), "File:B.svg", RULES).kept
 
@@ -126,10 +198,53 @@ def test_insignia_alone_is_no_reason_to_refuse():
         ("File:Blason ville fr Bar-le-Duc (Meuse).svg", True),
         ("File:Blason Maisons-Alfort 94.svg", True),
         ("File:Blason de la ville de Vic-le-Comte (Puy-de-Dôme).svg", True),
+        ("File:Blason fam fr Zorbec.svg", False),
+        ("File:Logozorbec.png", False),
+        ("File:ZorbecLogo.png", False),
+        ("File:Blason ville fr Logonna-Daoulas (Finistère).svg", True),
+        ("File:Blason ville fr Plogoff (Finistère).svg", True),
+        # A person named in a title, which the credits page writes. Invented names.
+        ("File:Blason de Z tiré des armoiries dessinées en 1894 par Pierre de Martinel.png", False),
+        ("File:Blason de Z par Martinel.svg", False),
+        ("File:Blason de Z d'après Martinel.svg", False),
+        ("File:Blason Pierre Martinel.svg", False),
+        ("File:Blason Charles le Zorbec.svg", False),
+        ("File:Blason Jean d'Avorbec.svg", False),
+        ("File:Blason J. Martinel.svg", False),
+        ("File:Blason Saint Pierre de Zorbec.svg", True),
+        ("File:Blason ville fr Saint-Martin-de-Zorbec (Savoie).svg", True),
+        ("File:Blason ville fr Pierre-Bénite (Rhône).svg", True),
     ],
 )
 def test_a_title_naming_a_family_or_a_lord_is_refused(title, kept):
     assert licences.judge(meta("pd"), title, RULES).kept is kept
+
+
+def test_a_file_read_as_blank_once_pixelated_gives_way_to_the_initial():
+    rules = licences.load()
+    verdict = licences.judge(meta("pd"), "File:Blason-Meung.png", rules)
+    assert (verdict.kept, verdict.reason) == (False, "unreadable")
+
+
+def test_a_shield_of_one_colour_is_not_shipped(tmp_path):
+    raw = raw_cache(tmp_path)
+    fetch.image_path(raw, "File:Blason ville fr A.svg").write_bytes(as_png(plain()))
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    index = json.loads((tmp_path / "site" / "index.json").read_text())
+    assert "01004" not in index["c"]
+    assert site.check(tmp_path / "site") == []
+
+
+def test_check_catches_a_shield_of_one_colour(built):
+    out, _ = built
+    flat = pixel.pixelate(pixel.load(as_png(plain())))
+    (out / "c" / "01004.png").write_bytes(pixel.png(flat))
+    _fault(out, "c/01004: nothing to read")
+
+
+def test_a_redrawn_file_is_one_the_rules_list():
+    rules = licences.load()
+    assert any("Brive-la-Gaillarde" in t for t in rules.redrawn)
 
 
 def test_every_licence_rule_has_an_id_and_a_rationale():
@@ -306,6 +421,19 @@ def test_a_thin_charge_survives():
     assert rows_with_gold  # still visible
 
 
+def test_a_gold_charge_drawn_with_a_heavy_outline_keeps_its_gold():
+    a = shield(w=220, h=280, charge=(30, 60, 200))  # a plain blue field
+    for x in (60, 110, 160):
+        a[50:200, x - 6 : x + 6, :3] = 0  # the outline
+        a[50:200, x - 2 : x + 2, :3] = (240, 200, 20)
+
+    def gold(render):
+        rgb = render[pixel.SHIELD][:, :3].astype(int)
+        return int(((rgb[:, 0] > 180) & (rgb[:, 1] > 150) & (rgb[:, 2] < 120)).sum())
+
+    assert gold(pixel.pixelate(pixel.load(as_png(a)), outlined=True)) >= 40
+
+
 def test_the_same_source_gives_the_same_bytes():
     data = as_png(shield(noise=6))
     assert pixel.png(pixel.pixelate(pixel.load(data))) == pixel.png(
@@ -338,7 +466,24 @@ def raw_cache(root: Path) -> Path:
     raw = root / "raw"
     fetch.write_json(
         raw / "places.json",
-        {"communes": {"01004": 5, "75056": 9, "01007": 1, "01008": 2}, "departements": {"01": 7}},
+        {
+            "communes": {"01004": 5, "75056": 9, "01007": 1, "01008": 2, "01009": 1, "01010": 1},
+            "departements": {"01": 7},
+        },
+    )
+    fetch.write_json(
+        raw / "names.json",
+        {
+            "c": {
+                "01004": "Ambérieu-en-Bugey",
+                "75056": "Paris",
+                "01007": "Ambronay",
+                "01008": "Ambutrix",
+                "01009": "Andert-et-Condon",
+                "01010": "Anglefort",
+            },
+            "d": {"01": "Ain"},
+        },
     )
     fetch.write_json(
         raw / "wikidata-communes.json",
@@ -349,6 +494,8 @@ def raw_cache(root: Path) -> Path:
                     binding("Q2", "75056", "Blason%20Paris.svg"),
                     binding("Q3", "01007", "Blason%20famille%20fr%20de%20X.svg"),
                     binding("Q4", "01008", "Blason%20nc.svg"),
+                    binding("Q5", "01009", "Blason%20vieux.svg"),
+                    binding("Q6", "01010", "Blason%20signe.svg"),
                 ]
             }
         },
@@ -358,6 +505,8 @@ def raw_cache(root: Path) -> Path:
         {"results": {"bindings": [binding("Q9", "01", "Blason%20Ain.svg")]}},
     )
     cc = {
+        "File:Blason vieux.svg": meta("cc-by-sa-3.0"),
+        "File:Blason signe.svg": meta("cc-by-sa-3.0"),
         "File:Blason ville fr A.svg": meta("cc-by-sa-4.0", Restrictions="insignia"),
         "File:Blason Paris.svg": meta("pd"),
         "File:Blason famille fr de X.svg": meta("pd"),
@@ -365,6 +514,13 @@ def raw_cache(root: Path) -> Path:
         "File:Blason Ain.svg": meta("cc-by-4.0"),
     }
     fetch.write_json(raw / "commons.json", cc)
+    fetch.write_json(
+        raw / "authors.json",
+        {
+            "File:Blason vieux.svg": {"author": "Zorbeliax"},
+            "File:Blason signe.svg": {"refused": "person"},
+        },
+    )
     (raw / "img").mkdir()
     for i, t in enumerate(cc):
         (raw / "img" / f"{fetch.image_key(t)}.png").write_bytes(
@@ -384,11 +540,13 @@ def built(tmp_path):
 def test_the_build_writes_kept_places_only(built):
     out, report = built
     index = json.loads((out / "index.json").read_text())
-    assert index == {"v": 1, "c": ["01004", "75056"], "d": ["01"]}
-    assert sorted(p.name for p in (out / "c").iterdir()) == ["01004.png", "75056.png"]
+    assert index == {"v": 1, "c": ["01004", "01009", "75056"], "d": ["01"]}
+    kept = ["01004.png", "01009.png", "75056.png"]
+    assert sorted(p.name for p in (out / "c").iterdir()) == kept
     att = json.loads((out / "attributions.json").read_text())
     assert att["c"]["01004"] == {
         "file": "File:Blason ville fr A.svg",
+        "place": "Ambérieu-en-Bugey",
         "page": "https://commons.wikimedia.org/wiki/File:Blason_ville_fr_A.svg",
         "licence": "CC BY-SA 4.0",
         "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr",
@@ -396,24 +554,146 @@ def test_the_build_writes_kept_places_only(built):
         "modification": site.MODIFICATION,
     }
     assert att["d"]["01"]["licence"] == "CC BY 4.0"
+    assert att["c"]["01009"]["author"] == "Zorbeliax"
+    assert att["c"]["01009"]["licence"] == "CC BY-SA 3.0"
+    assert report["counts"]["c refused:author"] == 1
     assert report["counts"]["c refused:title"] == 1
     assert report["counts"]["c refused:licence"] == 1
     assert site.check(out) == []
     assert (built[0].parent / "planche.png").is_file()
 
 
-def test_no_attribution_carries_an_author(built):
+def test_a_name_kept_by_an_earlier_fetch_is_judged_again_by_the_build(tmp_path):
+    raw = raw_cache(tmp_path)
+    fetch.write_json(
+        raw / "authors.json",
+        {"File:Blason vieux.svg": {"author": "Zébulon Martinel"}},
+    )
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    index = json.loads((tmp_path / "site" / "index.json").read_text())
+    assert "01009" not in index["c"]
+    assert site.check(tmp_path / "site") == []
+
+
+def test_another_drawing_listed_by_the_rules_takes_the_place_of_a_refused_file(tmp_path):
+    raw = raw_cache(tmp_path)
+    rules = dataclasses.replace(
+        licences.load(),
+        instead={"c": {"01010": "File:Blason vieux.svg", "99999": "File:Blason Ain.svg"}, "d": {}},
+    )
+    items = fetch.selection(raw, rules)["items"]
+    cand, _, verdict = items[("c", "01010")]
+    assert (cand.title, verdict.kept) == ("File:Blason vieux.svg", True)
+    assert ("c", "99999") not in items
+    # Judged like any other: a refused one is refused again.
+    rules = dataclasses.replace(rules, instead={"c": {"01010": "File:Blason nc.svg"}, "d": {}})
+    assert not fetch.selection(raw, rules)["items"][("c", "01010")][2].kept
+
+
+def test_each_record_says_which_place_it_is(built):
     out, _ = built
-    for rec in json.loads((out / "attributions.json").read_text())["c"].values():
-        assert set(rec) == set(site.RECORD_KEYS)
-    text = (out / "attributions.json").read_text().lower()
-    for word in ("artist", "author", "auteur", "credit"):
-        assert word not in text
+    attrib = json.loads((out / "attributions.json").read_text())
+    assert attrib["c"]["01004"]["place"] == "Ambérieu-en-Bugey"
+    assert attrib["d"]["01"]["place"] == "Ain"
+    _edit_attrib(out, lambda d: d["c"]["01004"].pop("place"))
+    _fault(out, "c/01004: empty attribution field")
+
+
+def test_the_places_names_are_read_from_the_built_region(tmp_path):
+    folder = tmp_path / "jeu" / "places"
+    folder.mkdir(parents=True)
+    (folder / "27.json").write_text(
+        json.dumps(
+            {
+                "departement": {"code": "27", "name": "Eure"},
+                "communes": {"27428": {"name": "Le Neubourg"}},
+            }
+        )
+    )
+    (folder / "27-outlines.json").write_text("{}")
+    (folder / "positions.json").write_text('{"positions": []}')
+    assert places.names(tmp_path) == {"c": {"27428": "Le Neubourg"}, "d": {"27": "Eure"}}
+
+
+def test_an_author_is_written_only_where_the_licence_asks_for_it(built):
+    out, _ = built
+    for code, rec in json.loads((out / "attributions.json").read_text())["c"].items():
+        keys = set(site.RECORD_KEYS) | ({"author"} if code == "01009" else set())
+        assert set(rec) == keys, code
+
+
+def test_check_refuses_a_persons_name_and_a_missing_one(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01009"].update(author="Zébulon Martinel"))
+    _fault(out, "c/01009: author")
+    _edit_attrib(out, lambda d: d["c"]["01009"].pop("author"))
+    _fault(out, "c/01009: attribution keys")
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(author="Zorbeliax"))
+    _fault(out, "c/01004: attribution keys")
+
+
+def test_check_reads_the_titles_and_the_blank_list_again(built):
+    out, _ = built
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(file="File:Blason par Zébulon Martinel.svg"))
+    _fault(out, "c/01004: title")
+    _edit_attrib(out, lambda d: d["c"]["01004"].update(file="File:Blason-Meung.png"))
+    _fault(out, "c/01004: listed as unreadable")
 
 
 def _fault(out: Path, needle: str) -> None:
     faults = site.check(out)
     assert any(needle in f for f in faults), faults
+
+
+def armorial_cache(raw: Path, insee: str, ville: int = 7) -> None:
+    pages, img = raw / "armorial/pages", raw / "armorial/img"
+    pages.mkdir(parents=True)
+    img.mkdir(parents=True)
+    (pages / f"ville-{ville}.html").write_text(town_page(insee, "UN LIEU"))
+    (img / f"ville-{ville}.jpg").write_bytes(drawing())
+
+
+def test_armorial_fills_only_what_commons_leaves(tmp_path):
+    raw = raw_cache(tmp_path)
+    armorial_cache(raw, "01007")
+    (raw / "armorial/pages/ville-8.html").write_text(town_page("01004", "DEJA LA"))
+    (raw / "armorial/img/ville-8.jpg").write_bytes(drawing())
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    attrib = json.loads((tmp_path / "site" / "attributions.json").read_text())
+    assert attrib["c"]["01007"] == {
+        "source": "armorial",
+        "file": "UN LIEU",
+        "place": "Ambronay",
+        "page": "https://armorialdefrance.fr/page_blason.php?ville=7",
+        "modification": "dessin réduit et pixellisé, usage non commercial",
+    }
+    assert "source" not in attrib["c"]["01004"]
+    assert "Armorial de France" in (tmp_path / "site" / "SOURCES.md").read_text()
+    assert site.check(tmp_path / "site") == []
+
+
+def test_an_armorial_drawing_read_as_blank_is_listed_by_its_page(tmp_path, monkeypatch):
+    raw = raw_cache(tmp_path)
+    armorial_cache(raw, "01007")
+    rules = licences.load()
+    blank = frozenset({"https://armorialdefrance.fr/page_blason.php?ville=7"})
+    monkeypatch.setattr(licences, "load", lambda *_: dataclasses.replace(rules, unreadable=blank))
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    assert "01007" not in json.loads((tmp_path / "site" / "index.json").read_text())["c"]
+
+
+def test_one_line_withdraws_the_whole_source(tmp_path, monkeypatch):
+    raw = raw_cache(tmp_path)
+    armorial_cache(raw, "01007")
+    site.build(raw, tmp_path / "with", log=lambda *_: None)
+    rules = dataclasses.replace(armorial.load(), enabled=False)
+    monkeypatch.setattr(armorial, "load", lambda *_: rules)
+    assert any("01007" in f for f in site.check(tmp_path / "with"))
+    site.build(raw, tmp_path / "without", log=lambda *_: None)
+    index = json.loads((tmp_path / "without" / "index.json").read_text())
+    assert "01007" not in index["c"]
+    assert site.check(tmp_path / "without") == []
+    assert "Armorial" not in (tmp_path / "without" / "SOURCES.md").read_text()
 
 
 def test_check_catches_a_missing_png(built):
@@ -472,7 +752,7 @@ def test_check_catches_a_licence_outside_the_rules(built):
 def test_check_catches_a_licence_version_outside_the_rules(built):
     out, _ = built
     _edit_attrib(
-        out, lambda d: d["c"]["01004"].update(licence="CC BY-SA 3.0", render="CC BY-SA 3.0")
+        out, lambda d: d["c"]["01004"].update(licence="CC BY-SA 1.0", render="CC BY-SA 1.0")
     )
     _fault(out, "not allowed")
 

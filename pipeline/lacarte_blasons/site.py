@@ -9,7 +9,9 @@ site/
 A record: `file` (the Commons title), `page` (its Commons page, where its author is
 credited), `licence` and `licence_url` (the source file's, from rules/blasons.yaml) and
 `render` (the licence the pixelated render carries), `modification` (what was changed: the
-same sentence for all). Never an author: `check` refuses any other key.
+same sentence for all), and `author`, only where the licence asks for the name (authors.py:
+a pseudonym). `check` refuses any other key, an author where none is asked, and a name that
+reads as a person's.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import urllib.parse
 from collections import Counter
@@ -26,24 +29,41 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from lacarte_blasons import fetch, licences, pixel
+from lacarte_blasons import armorial, authors, fetch, licences, pixel
 
-RECORD_KEYS = ("file", "page", "licence", "licence_url", "render", "modification")
+RECORD_KEYS = ("file", "place", "page", "licence", "licence_url", "render", "modification")
 # Every render is a modified copy (CC BY 4.0 § 3(a)(1)(B): indicate the modification).
 MODIFICATION = "image modifiée : réduite à 22 points de large et pixelisée, 7 couleurs au plus"
 KINDS = ("c", "d")
+# Armorial de France (armorial.py): no licence of ours, its own record and words.
+ARMORIAL_KEYS = ("source", "file", "place", "page", "modification")
+ARMORIAL_MODIFICATION = "dessin réduit et pixellisé, usage non commercial"
 
 SOURCES = """# Blasons
 
 Les blasons des communes et des départements viennent de Wikimedia Commons : pour chaque lieu,
 le fichier que Wikidata donne comme son blason (propriété P94), retenu seulement sous une
-licence qui permet de créditer l'auteur par un lien vers la page du fichier (domaine public, CC0,
-CC BY 4.0, CC BY-SA 4.0 ; liste et raisons dans rules/blasons.yaml).
+licence libre de la liste (domaine public, CC0, CC BY et CC BY-SA 2.0 à 4.0 ; raisons dans
+rules/blasons.yaml). Sous les versions 2.0 à 3.0, qui demandent le nom ou le pseudonyme de
+l'auteur, il est écrit dans attributions.json ; un fichier dont l'auteur se lit comme le nom
+d'une personne, ou manque, n'est pas repris.
 
 Chaque image est une version modifiée de l'original : réduite à 22 points de large et
 pixelisée, 7 couleurs au plus, par lacarte-blasons. L'original, son auteur et sa licence sont
 sur la page Commons du fichier, donnée pour chaque lieu dans attributions.json. Une image tirée
-d'un fichier sous CC BY-SA 4.0 est diffusée sous la même licence.
+d'un fichier sous CC BY-SA est diffusée sous la même licence.
+
+{counts}
+"""
+
+ARMORIAL = """
+## Armorial de France
+
+Là où Wikimedia Commons ne donne rien : les dessins d'Armorial de France
+(https://armorialdefrance.fr/), chaque lieu lié à sa page par le code Insee qu'elle porte.
+Dessins réduits et pixellisés, usage non commercial. Ils ne sont ni sous ODbL, ni sous licence
+Creative Commons, ni sous AGPL : leur auteur les réserve à un usage non commercial, et ils ne
+sont ni dans le dépôt du code, ni dans un export de données.
 
 {counts}
 """
@@ -62,6 +82,7 @@ def _write_json(path: Path, data: Any) -> None:
 def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict:
     rules = licences.load()
     sel = fetch.selection(raw, rules)
+    named = json.loads((raw / "names.json").read_text())  # the places' names (places.py)
     tmp = out.with_name(out.name + ".part")
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -85,9 +106,14 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
             continue
         if cand.title not in cache:
             try:
-                render = pixel.pixelate(pixel.load(src.read_bytes()))
+                render = pixel.pixelate(
+                    pixel.load(src.read_bytes()), outlined=cand.title in rules.redrawn
+                )
             except (OSError, ValueError) as e:
                 log(f"unreadable {cand.title}: {e}")
+                counts[f"{kind} refused:unreadable"] += 1
+                continue
+            if pixel.blank(render):
                 counts[f"{kind} refused:unreadable"] += 1
                 continue
             cache[cand.title] = pixel.png(render)
@@ -96,21 +122,61 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
         index[kind].append(code)
         attrib[kind][code] = {
             "file": cand.title,
+            "place": named[kind].get(code, ""),
             "page": commons_page(rec.get("resolved") or cand.title),
             "licence": verdict.licence,
             "licence_url": verdict.licence_url,
             "render": verdict.render,
             "modification": MODIFICATION,
         }
+        if verdict.author:
+            attrib[kind][code]["author"] = verdict.author
         counts[f"{kind} shown:{verdict.family}"] += 1
+    drawings = armorial.cached(raw / "armorial", armorial.load())
+    for (kind, code), found in sorted(drawings.items()):
+        # Only what Commons left without arms, among the places with cameras.
+        here = sel["places"].communes if kind == "c" else sel["places"].departements
+        if code not in here or code in index[kind]:
+            continue
+        if found.file is None:
+            counts[f"{kind} armorial:{found.refused or 'no_drawing'}"] += 1
+            continue
+        if found.page in rules.unreadable:
+            counts[f"{kind} armorial:unreadable"] += 1
+            continue
+        try:
+            render = pixel.pixelate(armorial.raster(found.file.read_bytes()))
+        except (OSError, ValueError) as e:
+            log(f"unreadable {found.page}: {e}")
+            counts[f"{kind} armorial:unreadable"] += 1
+            continue
+        if pixel.blank(render):
+            counts[f"{kind} armorial:unreadable"] += 1
+            continue
+        renders.append((f"{kind}/{code}", render))
+        (tmp / kind / f"{code}.png").write_bytes(pixel.png(render))
+        index[kind].append(code)
+        attrib[kind][code] = {
+            "source": "armorial",
+            "file": found.name,
+            "place": named[kind].get(code, ""),
+            "page": found.page,
+            "modification": ARMORIAL_MODIFICATION,
+        }
+        counts[f"{kind} shown:armorial"] += 1
     for k in KINDS:
         index[k].sort()
     _write_json(tmp / "index.json", {"v": 1, **index})
     _write_json(tmp / "attributions.json", {"v": 1, **attrib})
+    theirs = {k: sum("source" in r for r in attrib[k].values()) for k in KINDS}
     lines = [
-        f"- {len(index['c'])} communes et {len(index['d'])} départements ont un blason.",
+        f"- {len(index['c']) - theirs['c']} communes et {len(index['d']) - theirs['d']}"
+        " départements ont un blason de Wikimedia Commons.",
     ]
-    (tmp / "SOURCES.md").write_text(SOURCES.format(counts="\n".join(lines)))
+    text = SOURCES.format(counts="\n".join(lines))
+    if any(theirs.values()):
+        text += ARMORIAL.format(counts=f"- {theirs['c']} communes et {theirs['d']} départements.")
+    (tmp / "SOURCES.md").write_text(text)
     if out.exists():
         shutil.rmtree(out)
     os.replace(tmp, out)
@@ -156,6 +222,7 @@ def check(site: Path) -> list[str]:
     """Every fault of a site folder; none means the deploy may ship it."""
     faults: list[str] = []
     rules = licences.load()
+    who = authors.load()
     try:
         index = json.loads((site / "index.json").read_text())
         attrib = json.loads((site / "attributions.json").read_text())
@@ -183,12 +250,28 @@ def check(site: Path) -> list[str]:
             if not isinstance(rec, dict):
                 faults.append(f"{k}/{code}: no attribution")
                 continue
-            if set(rec) != set(RECORD_KEYS):
-                faults.append(f"{k}/{code}: attribution keys {sorted(rec)}")
+            listed = rec.get("page") if "source" in rec else rec.get("file")
+            if listed in rules.unreadable:
+                faults.append(f"{k}/{code}: listed as unreadable")
+            if "source" in rec:
+                faults += [f"{k}/{code}: {f}" for f in _check_armorial(rec)]
+                continue
             if any(not isinstance(rec.get(x), str) or not rec.get(x) for x in RECORD_KEYS):
                 faults.append(f"{k}/{code}: empty attribution field")
                 continue
             fam = licences.family_of(rec["licence"], rules)
+            title = rec["file"]
+            if any(p.search(title) for p in rules.title_refuse) or (
+                rules.people and licences.title_names_a_person(title, rules.people)
+            ):
+                faults.append(f"{k}/{code}: title names a person, a family or a logo")
+            keys = set(RECORD_KEYS) | ({"author"} if fam and fam.author else set())
+            if set(rec) != keys:
+                faults.append(f"{k}/{code}: attribution keys {sorted(rec)}")
+            elif fam and fam.author:
+                written = str(rec["author"]).split(", ")
+                if any(authors.judge_name(name, who) for name in written):
+                    faults.append(f"{k}/{code}: author reads as a person's name or is none")
             if fam is None:
                 faults.append(f"{k}/{code}: licence {rec['licence']!r} not allowed")
             elif rec["render"] != licences.expected_render(fam, rec["licence"]):
@@ -198,6 +281,24 @@ def check(site: Path) -> list[str]:
             if not rec["page"].startswith("https://commons.wikimedia.org/wiki/File:"):
                 faults.append(f"{k}/{code}: page {rec['page']!r} is not a Commons file page")
     return faults
+
+
+def _check_armorial(rec: dict) -> list[str]:
+    if rec["source"] != "armorial" or not armorial.load().enabled:
+        return [f"source {rec['source']!r} not allowed"]
+    if set(rec) != set(ARMORIAL_KEYS):
+        return [f"attribution keys {sorted(rec)}"]
+    if any(not isinstance(rec[x], str) or not rec[x] for x in ARMORIAL_KEYS):
+        return ["empty attribution field"]
+    out = []
+    if rec["modification"] != ARMORIAL_MODIFICATION:
+        out.append(f"modification {rec['modification']!r}")
+    if not re.fullmatch(
+        re.escape(armorial.BASE) + r"(page_blason\.php\?ville=\d+|blasons_departements\.php)",
+        rec["page"],
+    ):
+        out.append(f"page {rec['page']!r} is not a page of the site")
+    return out
 
 
 def _check_png(path: Path, label: str) -> list[str]:
@@ -218,6 +319,8 @@ def _check_png_bytes(data: bytes) -> list[str]:
     if a.shape != (pixel.H, pixel.W, 4):
         return [f"size {a.shape[1]}x{a.shape[0]}, not {pixel.W}x{pixel.H}"]
     out = []
+    if pixel.blank(a):
+        out.append("nothing to read")
     if (a[pixel.SHIELD, 3] != 255).any():
         out.append("a shield point is not opaque")
     if (a[~pixel.SHIELD, 3] != 0).any():

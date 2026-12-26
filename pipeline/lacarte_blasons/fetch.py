@@ -3,7 +3,9 @@
 Stages, each resumed from its cache (a re-run asks nothing twice):
 1. places.json: the region's places with a camera (places.py), written once per run;
 2. wikidata-communes.json, wikidata-departements.json: the two SPARQL answers as received;
-3. commons.json: each chosen file's imageinfo record (commons.py), written after each batch;
+3. commons.json: each chosen file's imageinfo record (commons.py), written after each batch,
+   then authors.json: the author's name (or why it is refused) of each file whose licence
+   requires it (authors.py);
 4. img/<key>.<ext>: the raster of each file the licence rules keep (licences.py), in the
    places' order (départements, then communes by cameras); a 404 is recorded in
    missing.json and not asked again.
@@ -19,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from lacarte_blasons import commons, licences, net, places, wikidata
+from lacarte_blasons import authors, commons, licences, net, places, wikidata
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -60,6 +62,7 @@ class Fetch:
     def places(self, build_dir: Path) -> places.Places:
         p = places.read(build_dir)
         write_json(self.raw / "places.json", p.as_json())
+        write_json(self.raw / "names.json", places.names(build_dir))
         self.log(f"places: {len(p.departements)} départements, {len(p.communes)} communes")
         return p
 
@@ -101,6 +104,25 @@ class Fetch:
             have.update(commons.merge(batch, answers))
             write_json(path, have)
             self.log(f"commons: batch {i + 1}, {len(have)} files known")
+        return have
+
+    def authors(self, titles: list[str]) -> dict[str, dict]:
+        path = self.raw / "authors.json"
+        have: dict[str, dict] = read_json(path, {})
+        todo = sorted({t for t in titles if t not in have})
+        rules = authors.load()
+        for i, batch in enumerate(commons.batches(todo)):
+            answers, cont = [], {}
+            while True:
+                query = {**commons.author_params(batch), **cont}
+                answer = self.client.get_json(commons.API, query)
+                answers.append(answer)
+                cont = answer.get("continue") or {}
+                if not cont:
+                    break
+            have.update(commons.merge_authors(batch, answers, rules))
+            write_json(path, have)
+            self.log(f"authors: batch {i + 1}, {len(have)} files known")
         return have
 
     # 4
@@ -160,14 +182,25 @@ def selection(raw: Path, rules: licences.Rules) -> dict:
         ),
     }
     meta: dict[str, dict] = read_json(raw / "commons.json", {})
+    who: dict[str, dict] = read_json(raw / "authors.json", {})
+    names = authors.load()
     out: dict[str, Any] = {"places": p, "wd": wd, "items": {}}
+
+    def judged(cand: wikidata.Candidate) -> tuple:
+        rec = meta.get(cand.title)
+        if rec is None:
+            return cand, None, None
+        author = authors.again(who.get(cand.title), names)
+        return cand, rec, licences.judge(rec, cand.title, rules, author)
+
     for kind, code in p.ordered():
         cand = wd[kind].chosen.get(code)
-        if cand is None:
-            continue
-        rec = meta.get(cand.title)
-        verdict = licences.judge(rec, cand.title, rules) if rec is not None else None
-        out["items"][(kind, code)] = (cand, rec, verdict)
+        item = judged(cand) if cand else None
+        other = rules.instead.get(kind, {}).get(code)
+        if other and not (item and item[2] and item[2].kept):
+            item = judged(wikidata.Candidate("", code, other, False, True))
+        if item:
+            out["items"][(kind, code)] = item
     return out
 
 
@@ -189,7 +222,9 @@ def run(
         for name, codes in (("communes", p.communes), ("departements", p.departements)):
             ch = wikidata.choose(wikidata.parse(wd[name]), set(codes))
             titles |= {c.title for c in ch.chosen.values()}
-        f.commons(sorted(titles))
+            titles |= {t for c, t in rules.instead.get(name[0], {}).items() if c in codes}
+        meta = f.commons(sorted(titles))
+        f.authors([t for t in titles if licences.needs_author(meta.get(t), t, rules)])
         if images:
             sel = selection(raw, rules)
             wanted, seen = [], set()

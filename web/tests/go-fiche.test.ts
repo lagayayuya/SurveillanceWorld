@@ -315,3 +315,12 @@ test("« toujours là ? » is not asked to the one who has just added or answere
   assert.equal(justAnswered(a(true, box(["position", "shape"], "2026-12-27")), "2026-12-23"), true, "hers, until it is confirmed");
   assert.equal(justAnswered(a(true, box(["shape"], "2026-12-27")), "2026-12-23"), false, "another's add");
 });
+
+test("« position » is a pin on its ground (board G-Icones, option A), not a sight on streets", async () => {
+  const { ICONS } = await import("../src/go/fiche/model.ts");
+  const paths = ICONS.position.map((p) => p.path ?? `circle ${p.cx} ${p.cy} ${p.r}`);
+  assert.equal(paths.length, 3);
+  assert.match(paths[0], /^M20 5c-6 0-10\.5 4\.4/);
+  assert.equal(paths[1], "circle 20 15.5 3.8");
+  assert.equal(ICONS.position[2].cls, "th");
+});

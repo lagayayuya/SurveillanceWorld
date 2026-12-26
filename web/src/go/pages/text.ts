@@ -52,9 +52,9 @@ export function creditRows(c: BlasonCredits | null): CreditRow[] {
   const ok = (x: BlasonCredit | undefined): x is BlasonCredit =>
     !!x &&
     typeof x.file === "string" &&
-    typeof x.licence === "string" &&
     /^https:\/\//.test(x.page ?? "") &&
-    /^https:\/\//.test(x.licence_url ?? "");
+    (x.source === "armorial" ||
+      (typeof x.licence === "string" && /^https:\/\//.test(x.licence_url ?? "")));
   const rows: CreditRow[] = [];
   for (const kind of ["d", "c"] as const) {
     const set = c[kind];
@@ -65,14 +65,64 @@ export function creditRows(c: BlasonCredits | null): CreditRow[] {
   return rows;
 }
 
-/** A credit's row: « {file} — {licence} ↗ — page Commons ↗ — image modifiée ». */
+/** Lower case, without accents nor ligatures, dashes, apostrophes and underscores as spaces. */
+const folded = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
+    .replace(/[-_'’]/g, " ");
+
+/** The rows holding every word of `query`: in the place's name or code, the file's title, the
+ * author or the licence. All of them without a word. */
+export function searchCredits(rows: CreditRow[], query: string): CreditRow[] {
+  const words = folded(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return rows;
+  return rows.filter((r) => {
+    const c = r.credit;
+    const from = c.source === "armorial" ? "armorial de france" : c.licence;
+    const text = folded(`${c.place ?? ""} ${c.file} ${c.author ?? ""} ${from} ${r.key.slice(1)}`);
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/** The place a row is of: « Vernon (27) », « Eure (département) »; "" without a name. */
+function placeOf(row: CreditRow, departement?: (name: string) => string): string {
+  const name = row.credit.place;
+  if (!name) return "";
+  if (row.key.startsWith("d")) return departement ? departement(name) : name;
+  const insee = row.key.slice(1);
+  return `${name} (${insee.slice(0, insee.startsWith("97") ? 3 : 2)})`;
+}
+
+/** A credit's row: « {place} — {file} — {author} — {licence} ↗ — page Commons ↗ — image
+ * modifiée », the author only where the licence asks for the name; a drawing of Armorial de
+ * France is credited to the site, with its page (the place names it: the site writes names in
+ * capitals). */
 export function creditRich(
-  c: BlasonCredit,
-  words: { commons: string; modified: string },
+  row: CreditRow,
+  words: {
+    commons: string;
+    modified: string;
+    armorial?: string;
+    armorialModified?: string;
+    departement?: (name: string) => string;
+  },
 ): RichItem[] {
+  const c = row.credit;
+  const where = placeOf(row, words.departement);
+  if (c.source === "armorial")
+    return [
+      `${where || c.file} — `,
+      outward(c.page, words.armorial ?? ""),
+      ` — ${words.armorialModified}`,
+    ];
+  const title = [where, c.file.replace(/^File:/, "")].filter(Boolean).join(" — ");
   return [
-    `${c.file} — `,
-    outward(c.licence_url, c.licence),
+    typeof c.author === "string" && c.author ? `${title} — ${c.author} — ` : `${title} — `,
+    outward(c.licence_url ?? "", c.licence ?? ""),
     " — ",
     outward(c.page, words.commons),
     ` — ${words.modified}`,

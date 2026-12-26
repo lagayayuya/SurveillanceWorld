@@ -141,7 +141,10 @@ straight there, without the flight, behind « Chargement » or, on a slow networ
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
 - The head: the gauge (ten arcs, the share of the area's lines surveyed, the API's as the count),
-  the coat of arms (`data.ts blason`, an empty shield without one), « N caméras répertoriées »
+  the coat of arms (`data.ts blason`; the place's initial in an empty shield from the first draw, the
+  image taking its place once arrived, each shield on its own; it stays without one, or when the image
+  or the index does not load or answer, `go/blason.ts`: the proper name's first letter, the article left out,
+  « Le Neubourg » is N, « Évreux » É; board G-Icones), « N caméras répertoriées »
   (the API's live count once in, the build's before; its communes' in a département's list, and the
   search's, the same one, `model.ts liveRows`: one number per territory), the name, three figures. A commune:
   « pour 1 000 hab. », « N % des rues filmées » (Y, the tile's `hi`: streets within reach of at least one camera, rounded down, whatever the
@@ -201,7 +204,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | Figures at 26 px | « à calculer » and « non classée » side by side at 18 px | two figures in words are wider than a phone |
 | « non lu » for any missing figure (the rules, 7) | « … », « inconnu », or one sentence and « réessayer » | read by whom, and is it coming? The same two words said a wait, a failure and a figure that does not exist |
 | G-Departement draws the département alone on the page's ground | the same ground, whole, over its neighbours' colours; their borders and the names stay, and each still opens on a click | the ground alone would hide where it is, and they lead to their own panels |
-| Example coats of arms | an empty shield when the build has none for the code | data that does not fit |
+| Example coats of arms | the place's initial in an empty shield when the build has none for the code | data that does not fit; board G-Icones |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |
 | C-Histo's legend « derniers changements » without Standard / Prudent | the shell's legend box keeps its estimate toggle | the toggle is the shell's (shared.md 1.4); the map behind still depends on it |

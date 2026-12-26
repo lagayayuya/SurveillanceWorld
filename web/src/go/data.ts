@@ -71,12 +71,20 @@ export type PlacesFile = {
 export type BlasonIndex = { v: number; c: string[]; d: string[] };
 /** data/blasons/site/attributions.json: per place, its Commons file, page and licence. */
 export type BlasonCredit = {
+  /** Where the drawing comes from when it is not Wikimedia Commons: no licence of ours. */
+  source?: "armorial";
+  /** The Commons file's title, or the name the source's page writes. */
   file: string;
+  /** The commune's or the département's name. */
+  place?: string;
   page: string;
-  licence: string;
-  licence_url: string;
+  /** Commons files only. */
+  licence?: string;
+  licence_url?: string;
   render?: string;
   modification?: string;
+  /** Only where the licence asks for the name (CC BY and BY-SA 2.0 to 3.0): a pseudonym. */
+  author?: string;
 };
 export type BlasonCredits = {
   v: number;
@@ -91,6 +99,8 @@ export type GoDataOptions = {
   fetch?: typeof fetch;
   /** Before every path (default "": the page's own origin). */
   base?: string;
+  /** Whether the image at an address loads (by default, asked of the browser). */
+  loads?: (url: string) => Promise<boolean>;
 };
 
 export type GoData = {
@@ -106,6 +116,17 @@ export type GoData = {
   /** The coats of arms' credits (« Sources et licences »), or null. */
   credits(): Promise<BlasonCredits | null>;
 };
+
+/** Whether an image loads; true where there is no `Image` (node's tests). */
+const imageLoads = (url: string): Promise<boolean> =>
+  typeof Image === "undefined"
+    ? Promise.resolve(true)
+    : new Promise((done) => {
+        const image = new Image();
+        image.onload = () => done(true);
+        image.onerror = () => done(false);
+        image.src = url;
+      });
 
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
@@ -170,6 +191,21 @@ export function goData(opts: GoDataOptions = {}): GoData {
     return sets;
   };
 
+  /** `url` when its image loads, else null: no broken picture stands in a shield. Kept once it
+   * loaded; asked again after a failure. */
+  const loads = opts.loads ?? imageLoads;
+  const images = new Map<string, Promise<boolean>>();
+  const image = async (url: string): Promise<string | null> => {
+    let p = images.get(url);
+    if (!p) {
+      p = loads(url);
+      images.set(url, p);
+    }
+    if (await p) return url;
+    images.delete(url);
+    return null;
+  };
+
   return {
     tables: () => read<GoTables>("jeu/tables.json"),
     place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`),
@@ -180,7 +216,8 @@ export function goData(opts: GoDataOptions = {}): GoData {
       if (!i) return null;
       const place = parentCommune(code);
       const [set, dir] = place.length === 5 ? [i.c, "c"] : [i.d, "d"];
-      return set.has(place) ? address(`blasons/${dir}/${encodeURIComponent(place)}.png`) : null;
+      if (!set.has(place)) return null;
+      return image(await address(`blasons/${dir}/${encodeURIComponent(place)}.png`));
     },
     credits: () => read<BlasonCredits>("blasons/attributions.json"),
   };

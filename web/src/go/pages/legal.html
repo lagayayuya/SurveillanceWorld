@@ -9,6 +9,9 @@
 <header><h2 class="h2" id="{{s.id}}">{{s.h}}</h2></header>
 <div class="bd"><sc-for list="{{s.ps}}" as="p"><p class="tx">{{{p}}}</p></sc-for>
 <sc-if value="{{s.credits}}"><h3 class="lab" id="go-pages-credits">{{t.credits}}</h3>
+<sc-if value="{{hasCredits}}"><div class="cq"><input type="search" class="cqi" value="{{q}}" placeholder="{{t.search}}" aria-label="{{t.search}}" autocomplete="off" spellcheck="false" oninput="{{type}}" data-go="pages.search"></div>
+<p class="cqn" role="status" data-go="pages.found">{{found}}</p></sc-if>
+<sc-if value="{{lost}}"><p class="cqn" role="status" data-go="pages.lost">{{t.lost}}</p></sc-if>
 <ul class="crd" aria-labelledby="go-pages-credits" data-go="pages.credits"><sc-for list="{{credits}}" as="c"><li>{{{c}}}</li></sc-for></ul>
 <sc-if value="{{more}}"><button class="bk" type="button" onclick="{{showMore}}" data-go="pages.more">{{t.more}}</button></sc-if></sc-if>
 </div>

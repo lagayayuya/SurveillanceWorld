@@ -23,6 +23,11 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--root", type=Path, default=blasons.ROOT)
     f.add_argument("--no-images", action="store_true", help="stop before the rasters")
     f.add_argument("--hours", type=float, help="stop the rasters after this long")
+    m = sub.add_parser("armorial", help="Armorial de France, for what the built site/ lacks")
+    m.add_argument("--region", required=True)
+    m.add_argument("--build-dir", type=Path, help="the built region (default data/build/<r>)")
+    m.add_argument("--root", type=Path, default=blasons.ROOT)
+    m.add_argument("--minutes", type=float, help="stop asking after this long")
     b = sub.add_parser("build", help="pixelate the cache into site/")
     b.add_argument("--root", type=Path, default=blasons.ROOT)
     b.add_argument("--sheet", action="store_true", help="also draw planche.png")
@@ -42,6 +47,11 @@ def main(argv: list[str] | None = None) -> int:
             hours=a.hours,
             log=_log,
         )
+    if a.cmd == "armorial":
+        from lacarte_blasons import armorial
+
+        build_dir = a.build_dir or regions.BUILD_ROOT / a.region
+        return armorial.run(a.root, build_dir, minutes=a.minutes, log=_log)
     if a.cmd == "build":
         from lacarte_blasons import site
 
