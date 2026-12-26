@@ -40,7 +40,7 @@ def check_game(g: dict) -> dict:
     _check(tuple(g["infos"]["order"]) == INFOS, "infos.order")
     undecided = g["offered"]["undecided_kinds"]
     _check(set(undecided) <= set(g["rarity"]["kinds"]["values"]), "offered.undecided_kinds")
-    for key in ("empty", "surveyed", "offered", "still_there"):
+    for key in ("empty", "surveyed", "offered", "still_there", "own_add"):
         _check(isinstance(g["points"][key]["value"], int), f"points.{key}")
     _check(g["points"]["rounding"]["value"] == "half_up", "points.rounding")
     _check(g["pending"]["days"] > 0 and g["pending"]["confirmations"] > 0, "pending")

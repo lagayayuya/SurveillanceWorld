@@ -294,7 +294,7 @@ def award(conn, row: dict) -> int:
         real = answer not in NO_ANSWER and not (kind == "direction" and
                                                row.get("direction_deg") is None)  # fmt: skip
         if kind == "verify":
-            if answer in ("present", "not_found"):
+            if answer in ("present", "not_found") and not added_by(conn, cam, row.get("author_id")):
                 split = {"still_there": points.still_there_points(step or COMMON)}
         elif line is not None and real:
             old = kind_of(st)
@@ -330,6 +330,14 @@ def rarity_kinds() -> list[str]:
 # --- the sheet -------------------------------------------------------------------------------
 
 
+def added_by(conn, camera_id: str, account_id: str | None) -> bool:
+    """Whether the account added this camera: its « toujours là ? » on it earns nothing
+    (rules/game.yaml points.own_add)."""
+    return bool(account_id) and conn.execute(
+        "SELECT EXISTS (SELECT FROM contributions WHERE kind = 'add' AND camera_id = %s"
+        " AND author_id = %s)", (camera_id, account_id)).fetchone()[0]  # fmt: skip
+
+
 def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) -> dict:
     """What the reader may do on this camera, and the points still missing when her tier
     does not allow it: rename (after a change of hers), move (her own add, or the tier),
@@ -339,9 +347,7 @@ def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) 
         need = threshold_of(name)
         return {"allowed": allowed, "missing": 0 if points_now >= need else need - points_now}
 
-    own = conn.execute(
-        "SELECT EXISTS (SELECT FROM contributions WHERE kind = 'add' AND camera_id = %s"
-        " AND author_id = %s)", (camera_id, account_id)).fetchone()[0]  # fmt: skip
+    own = added_by(conn, camera_id, account_id)
     has = {r: tiers.has_right(points_now, RIGHT_OF[r]) for r in RIGHTS}
     did = changed(conn, camera_id, account_id)
     return {
@@ -422,6 +428,8 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         return out
     paid = paid_lines(conn, who.id, camera_id)
     out["points"] = {k: 0 if k in paid else v for k, v in sheet.items()}
+    if added_by(conn, camera_id, who.id):
+        out["points"]["still_there"] = rules.game()["points"]["own_add"]["value"]
     out["paid"] = sorted(paid)
     items = scoring.earned(conn, date.today(), who.id)
     out["rights"] = rights_of(conn, camera_id, who.id, st, scoring.total(items))

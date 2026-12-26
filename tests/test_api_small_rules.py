@@ -134,3 +134,61 @@ def test_without_the_builds_tables_no_place_is_refused(client, domes, build_id, 
     (client.jeu / "tables.json").unlink()
     gametables.forget()
     assert add(client, cam, 400 * inland(pg_dsn, cam), build_id).status_code == 200
+
+
+# --- the add's author and « toujours là ? » ---------------------------------------------------
+
+
+def test_who_added_a_camera_earns_nothing_answering_it_is_still_there(
+    client, domes, build_id, pg_dsn
+):
+    """Neither announced nor paid, before and after another confirms it; what was paid
+    before the rule stays."""
+    near = lonlat(domes[0], 20)
+    uid = str(uuid.uuid4())
+    body = {"kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+            **near}  # fmt: skip
+    ok(client.post("/api/contributions", json=body, headers=headers()))
+    with psycopg.connect(pg_dsn) as conn:
+        cam = live.camera(conn, domes[0].camera_id)
+        [added] = conn.execute("SELECT camera_id FROM contributions WHERE uuid = %s",
+                               (uid,)).fetchone()  # fmt: skip
+    cam = type(cam)(**{**cam.__dict__, "camera_id": added})
+    assert sheet(client, added, "ana")["points"]["still_there"] == 0
+    confirmed, r = send(client, cam, build_id, "verify", who="bob", answer="present")
+    assert ok(r)["game"]["points"] == 5
+    age(pg_dsn, uid, 1)
+    age(pg_dsn, confirmed, 1)
+    assert sheet(client, added, "ana")["points"]["still_there"] == 0
+    assert sheet(client, added, "cara")["points"]["still_there"] == 5
+    mine, r = send(client, cam, build_id, "verify", answer="present")
+    assert ok(r)["game"]["points"] == 0 and r.json()["game"]["lines"] == {}
+    assert row(pg_dsn, mine)[0] == 0
+    _, r = send(client, cam, build_id, "verify", answer="not_found")
+    assert ok(r)["game"]["points"] == 0
+    assert row(pg_dsn, confirmed)[0] == 5  # another's, untouched
+
+
+def test_the_communes_things_to_do_ask_nobody_for_points_on_her_own_camera(
+    client, domes, build_id, pg_dsn
+):
+    """« À faire ici »: a public camera nobody saw on site pays « toujours là ? » to anyone
+    but the one who added it."""
+    body = {"kind": "add", "uuid": str(uuid.uuid4()), "build_id": build_id, "day": TODAY,
+            "on_site": False, **lonlat(domes[0], 20)}  # fmt: skip
+    ok(client.post("/api/contributions", json=body, headers=headers()))
+    added = "c" + body["uuid"].replace("-", "")[:12]
+    with psycopg.connect(pg_dsn) as conn:
+        cam = live.camera(conn, domes[0].camera_id)
+    cam = type(cam)(**{**cam.__dict__, "camera_id": added})
+    for kind, answer in (("operator", "public"), ("shape", "dome"), ("height", "first")):
+        ok(send(client, cam, build_id, kind, answer=answer, on_site=False)[1])
+    unit = sheet(client, added)["commune"]["code"]
+
+    def todo(who):
+        r = client.get("/api/area/cameras", params={"insee": unit},
+                       headers=headers(who) if who else {})  # fmt: skip
+        return ok(r)["todo"]["total"]
+
+    # Hers is one thing to do fewer for her alone.
+    assert todo(None) == todo("bob") == todo("ana") + 1

@@ -23,7 +23,9 @@ about the camera it creates naming it by its id.
   a line opened before would start from nowhere. Not asked to the one who added the camera, until
   someone confirms it, nor to the one who answered one of its lines, that day or as long as her
   answers are on the device (`fiche.ts own`), nor to the one whose « non » the team has not
-  decided: her sheet says that it waits, with « annuler » (sheets.md).
+  decided: her sheet says that it waits, with « annuler » (sheets.md). Answered by the one who
+  added the camera, at any time, it earns nothing and no screen announces points for it
+  (`rules/game.yaml` points.own_add).
 - **A camera only in a commune** (`rules/participation.yaml` place): a new position, of an add
   or a move, farther than 100 m from every commune's outline (at sea, abroad) is refused. The
   field asked for that place says « Aucune commune ici (mer, étranger) : pas de caméra. » and
