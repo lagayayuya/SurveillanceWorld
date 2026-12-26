@@ -437,6 +437,16 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   - Two cameras nearer than a sticker is wide are pushed apart (`place.ts` spread), a line from
     each to its point; of the tags « avant », « après », A, B, the distance, none covers
     another.
+  - What is drawn full is in force. Undone, a field is a grey outline, « annulé » ; the head of
+    the sheet says once that the line is undone, and by whom. « depuis » is only for what someone
+    changed on the camera afterwards (`since`).
+- A gesture sent shows at once: « … : en cours… » in the strip, its button inert. One at a time:
+  another pressed meanwhile is told so. With no answer in 20 s, or an answer lost, the page reads
+  the line again before it says whether it was done, not done, or that it does not know (« relire
+  la ligne »). An answer is written only on the account or the line it was sent for; the
+  password's window names the gesture and whose it is. No code of the server is ever shown.
+- By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
+  key held down presses once: it confirms nothing.
 - A gesture that takes something away, or touches several lines, says what it will do, counted
   by the server (`effect`), in the buttons' place, and waits for « confirmer » (filled, focused);
   « laisser » or Escape give it up, the focus back on its button. It touches what the page
@@ -446,7 +456,9 @@ line chosen beside it; on a phone (under 900 px) one or the other.
 - After a gesture: in « à trancher » the row goes and the one that takes its place opens; in
   « changements » the line stays where it is, as it is now, with « rétablir » (or « annuler »
   for a gesture of the team). What it did is said in the strip at the foot (`role="status"`),
-  and still there once the next row is open.
+  until the next gesture, with « pour le défaire », a link to the gesture's own line (`gesture` in the
+  API's answers), or « pour le rétablir » to the line itself. A line decided rests until the list is
+  read again: its buttons are inert.
 - A merge says what is taken: « garder A + hauteur de B », « garder A » when there is nothing
   to take; against a camera of OpenStreetMap, which is never the one to go, « garder A » and
   « garder A, avec les réponses de B ».
@@ -625,7 +637,8 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | no line of the team's in « changements » | a line, and its sheet: whose gesture, what it touched, « annuler » | the brief: every gesture is undone from there; no board |
 | no sheet for a move, nor for « toujours là » | in the same grammar: both places and fields, « position ≠ » ; one field, « présence ✓ » | no board for them |
 | no confirmation drawn | the sentence, « confirmer » and « laisser » in the buttons' place | DECISIONS 2026-12-26 (nothing taken away on one tap) |
-| no line for what a gesture did | a strip at the foot, read aloud | WCAG 4.1.3 (status messages) |
+| no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
+| nothing undone drawn | its field a grey outline tagged « annulé », the one in force green | what is full on the map is what the public map shows |
 | the map without a credit | « © OpenStreetMap » in its corner | ODbL |
 | one line A, one line B, their fields whole | the levels and the estimate the public map draws first (level 2, estimate 1) | several fields at once cover each other |
 | a field, always | a note when it is under 3 m, inside a building or gone | data: nothing to see on the map would read as a fault |

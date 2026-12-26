@@ -69,6 +69,8 @@ export type Keep = {
   allowed: boolean;
   why_not: string | null;
   take: Line[];
+  /** The drawn name it takes with the other's shape. */
+  renamed: string | null;
   seen: string;
 };
 export type DuplicateSheet = {
@@ -186,7 +188,10 @@ export type Entry = Change | Gesture;
 export type ChangeSheet = Change & {
   before: CameraView | null;
   after: CameraView | null;
+  /** As it is today, when that is not as `after`. */
   now: CameraView | null;
+  /** Someone changed it since: undoing this line is no such change. */
+  since: boolean;
   gone: boolean;
   unchanged: Line[];
   nearest?: (CameraView & { m: number }) | null;
@@ -197,6 +202,8 @@ export type ChangeSheet = Change & {
 export type GestureSheet = Gesture & {
   view: CameraView | null;
   dropped?: CameraView | null;
+  /** A merge undone: what the camera kept gives back, and the name it bears again. */
+  leaves?: { lines: Line[]; renamed: string | null };
   points: Point[];
   left: number;
 };

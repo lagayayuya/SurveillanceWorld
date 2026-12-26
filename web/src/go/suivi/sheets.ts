@@ -187,6 +187,10 @@ const dismiss = (it: Item, word: string): Act[] =>
       ]
     : [];
 
+/** « forme, hauteur et direction ». */
+const listed = (names: string[]): string =>
+  names.join(", ").replace(/, ([^,]*)$/, ` ${t("go.suivi.and")} $1`);
+
 function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
   const [a, b] = s.sides;
   const m = Number(it.facts.m ?? 0);
@@ -233,7 +237,7 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
   const merge = (k: DuplicateSheet["keep"][number], answers: boolean): Act => {
     const [keep, drop] = [side(k.keep), side(k.drop)];
     const taken = answers ? k.take.map(W.lineWord) : [];
-    const lines = taken.join(", ").replace(/, ([^,]*)$/, ` ${t("go.suivi.and")} $1`);
+    const lines = listed(taken);
     return {
       id: `keep-${keep.side}${answers && taken.length ? "-with" : ""}`,
       word: t("go.suivi.act.keep_side", { side: letter(keep) }),
@@ -242,6 +246,9 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
         t("go.suivi.confirm.merge", { side: letter(drop), name: drop.name ?? "" }),
         taken.length ? t("go.suivi.confirm.merge_with", { lines, side: letter(keep) }) : "",
         !answers && k.take.length ? t("go.suivi.confirm.merge_without") : "",
+        answers && k.renamed
+          ? t("go.suivi.confirm.renamed", { side: letter(keep), name: k.renamed })
+          : "",
         t("go.suivi.confirm.back"),
       ]
         .filter(Boolean)
@@ -454,11 +461,21 @@ function disagreement(it: OpenItem, s: DisagreementSheet, c: Context): Sheet {
     acts: [
       ...values.map((v, i) => {
         const text = says(v.opinions[0]).text;
-        const others = values.length - 1;
+        // What OpenStreetMap says is nobody's change: kept or not, it is never undone.
+        const people = (x: (typeof values)[number]) =>
+          x.opinions.some((o) => o.source === "people");
+        const others = values.filter((x) => x !== v && people(x)).length;
+        const osm = values.some((x) => x !== v && !people(x));
         return {
           id: `settle-${i + 1}`,
           word: t("go.suivi.act.settle", { n: i + 1, value: text }),
-          ask: `${t("go.suivi.confirm.settle", { value: v.text, n: others })} ${t("go.suivi.confirm.back")}`,
+          ask: [
+            t("go.suivi.confirm.settle", { value: v.text, n: others }),
+            osm ? t("go.suivi.confirm.settle_osm") : "",
+            t("go.suivi.confirm.back"),
+          ]
+            .filter(Boolean)
+            .join(" "),
           path: "suivi/settle",
           body: {
             camera: it.camera,
@@ -611,9 +628,9 @@ function held(it: OpenItem, s: NameSheet, c: Context): Sheet {
         id: "refuse",
         word: t("go.suivi.act.refuse"),
         cls: "pri",
-        ask: t(`go.suivi.confirm.refuse${s.why.includes("in_force") ? "_shown" : ""}`, {
+        ask: `${t(`go.suivi.confirm.refuse${s.why.includes("in_force") ? "_shown" : ""}`, {
           name: s.proposed.name,
-        }),
+        })} ${t("go.suivi.confirm.back")}`,
         path: "suivi/name",
         body: { uuid: it.uuid, decision: "refuse" },
         done: t("go.suivi.done.refuse"),
@@ -636,6 +653,10 @@ const undoOne = (i: Info): string => {
   return `${W.effectWords({ off: { [key]: 1 }, on: {}, wait: {}, lost: {}, n: 1 })} ${t("go.suivi.confirm.here")}`;
 };
 
+/** Every information of the line undone: said once, at the head of the sheet. */
+const allOff = (s: ChangeSheet): boolean =>
+  s.infos.length > 0 && s.infos.every((i) => i.status === "undone");
+
 function infoRow(i: Info, s: ChangeSheet, alone: boolean): Row {
   const sign = W.signOf(i.what);
   const off = i.status === "undone";
@@ -644,7 +665,7 @@ function infoRow(i: Info, s: ChangeSheet, alone: boolean): Row {
     before = words(t("go.suivi.place.now"));
     after = words(t("go.suivi.place.same"));
   } else if (i.line === "position") {
-    before = words(t("go.suivi.place.before"), "", "old");
+    before = words(t("go.suivi.place.before"), "", off ? "" : "old");
     after = words(
       i.m == null ? t("go.suivi.place.after") : t("go.suivi.place.moved", { m: W.metres(i.m) }),
     );
@@ -654,13 +675,14 @@ function infoRow(i: Info, s: ChangeSheet, alone: boolean): Row {
       i.what === null
         ? words(t("go.suivi.unknown"), "", "no")
         : // (a value confirmed as it stood is not a value replaced)
-          cell(was, i.what !== "confirm" || i.before_status === "assumed");
+          // (nor is one whose replacement was undone)
+          cell(was, !off && (i.what !== "confirm" || i.before_status === "assumed"));
     after = cell(W.sayValue(i.line, i.value));
   } else {
     before = words(t("go.suivi.was_there"));
     after = words(infoAfter(i), W.siteWord(i.on_site));
   }
-  if (off) after = { ...after, cls: "old", small: W.undoneWord(i) };
+  if (off) after = { ...after, cls: "old", small: allOff(s) ? "" : W.undoneWord(i) };
   else if (i.from) after = { ...after, small: t("go.suivi.taken") };
   const again = off && s.restore.uuids.includes(i.uuid);
   const act: Act | null =
@@ -739,7 +761,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       ask: `${W.effectWords(s.undo.effect)} ${t("go.suivi.confirm.here")}`,
       path: "suivi/undo",
       body: { uuids: s.undo.uuids },
-      done: (r: W.Did) => W.doneWords(r),
+      done: (r: W.Did) => W.doneWords(r, s.undo.effect),
     });
   const m = s.restore.uuids.length;
   if (m && (alone || m > 1) && !s.restore.locked) {
@@ -752,7 +774,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
         : {}),
       path: "suivi/restore",
       body: { uuids: s.restore.uuids },
-      done: (r: W.Did) => W.doneWords(r),
+      done: (r: W.Did) => W.doneWords(r, s.restore.effect),
     });
   }
   if (s.account && c.admin)
@@ -793,8 +815,8 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       text: W.dots(...s.unchanged.map((k) => W.lineSays(k, view.lines[k]))),
     });
   const state = [
-    s.gone ? t("go.suivi.state.gone") : "",
-    s.now ? t("go.suivi.state.changed_since") : "",
+    s.gone && !(add && allOff(s)) ? t("go.suivi.state.gone") : "",
+    s.since && !s.gone ? t("go.suivi.state.changed_since") : "",
     s.restore.own ? t("go.suivi.state.own", { n: s.restore.own }) : "",
     s.restore.merged ? t("go.suivi.state.merged") : "",
     s.restore.locked ? t("go.suivi.state.locked") : "",
@@ -805,6 +827,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
     ...base(s.key),
     title: s.name ?? t("go.suivi.camera"),
     sub: W.dots(
+      allOff(s) && offWord(s.infos),
       [
         `${t(`go.suivi.by.${s.what}`)} `,
         personRich(s.account),
@@ -833,22 +856,55 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
   };
 }
 
+/** « annulé par l’équipe », of a line undone whole; « annulé » when several did. */
+function offWord(infos: Info[]): string {
+  const said = new Set(infos.map(W.undoneWord));
+  return said.size === 1 ? [...said][0] : t("go.suivi.undone.head");
+}
+
+/** A line undone, whole or in part: the camera as it is today, and what was undone as a grey
+ * outline beside it — alone when the camera left the map with it. */
+function undoneScene(s: ChangeSheet, view: CameraView, name: string): Scene {
+  const now = s.gone ? null : (s.now ?? view);
+  const there = now && !now.removed ? now : null;
+  const moved = s.infos.find((i) => i.line === "position" && i.m && i.status === "undone");
+  return {
+    key: s.key,
+    say: t(`go.suivi.map.${there ? "not_in_force" : "gone"}`, { name }),
+    fields: [
+      ...(view.removed || (there && alike(there.bands, view.bands))
+        ? []
+        : [{ bands: view.bands ?? null, look: 0 as const, tag: t("go.suivi.map.undone") }]),
+      ...(there ? [{ bands: there.bands ?? null, look: 1 as const }] : []),
+    ],
+    pins: [
+      ...(there ? [pin(there, { look: "sel" })] : []),
+      ...(!there || moved
+        ? [pin(view, { look: "far", label: t("go.suivi.map.undone_at", { name }) })]
+        : []),
+    ],
+    ...(moved?.m && there ? { gap: { from: there.at, to: view.at, text: W.metres(moved.m) } } : {}),
+  };
+}
+
 function changeScene(s: ChangeSheet, view: CameraView): Scene {
   const { before, after } = s;
   const name = s.name ?? view.name ?? "";
-  if (s.what === "add") {
-    const near = s.nearest;
+  const near = s.what === "add" ? (s.nearest ?? null) : null;
+  const beside = near
+    ? [pin(near, { look: "far", label: t("go.suivi.map.near", { name: near.name ?? "" }) })]
+    : [];
+  const apart = near ? { gap: { from: view.at, to: near.at, text: W.metres(near.m) } } : {};
+  if (s.infos.some((i) => i.status === "undone")) {
+    const scene = undoneScene(s, view, name);
+    return { ...apart, ...scene, pins: [...scene.pins, ...beside] };
+  }
+  if (s.what === "add")
     return {
       ...one(s.key, view, t("go.suivi.map.add", { name })),
-      pins: [
-        pin(view, { look: "sel" }),
-        ...(near
-          ? [pin(near, { look: "far", label: t("go.suivi.map.near", { name: near.name ?? "" }) })]
-          : []),
-      ],
-      ...(near ? { gap: { from: view.at, to: near.at, text: W.metres(near.m) } } : {}),
+      pins: [pin(view, { look: "sel" }), ...beside],
+      ...apart,
     };
-  }
   const gone = !after || after.removed;
   const was = before ?? view;
   const moved = s.infos.find((i) => i.line === "position" && i.m);
@@ -881,9 +937,21 @@ function changeScene(s: ChangeSheet, view: CameraView): Scene {
 
 export function gestureSheet(s: GestureSheet, c: Context): Sheet {
   const v = s.view;
-  const undo = s.effect?.n
-    ? W.effectWords(s.effect)
-    : t(`go.suivi.confirm.reverse.${s.action === "limit" ? "limit" : "alert"}`);
+  const kept = v?.name ?? t("go.suivi.camera");
+  const undo = [
+    s.effect?.n
+      ? W.effectWords(s.effect)
+      : t(`go.suivi.confirm.reverse.${s.action === "limit" ? "limit" : "alert"}`),
+    s.leaves?.lines.length
+      ? t("go.suivi.confirm.gives_back", {
+          name: kept,
+          lines: listed(s.leaves.lines.map(W.lineWord)),
+        })
+      : "",
+    s.leaves?.renamed ? t("go.suivi.confirm.named_again", { name: s.leaves.renamed }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return {
     ...base(s.key),
     title: W.teamTitle(s),
@@ -931,7 +999,7 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
             ask: undo,
             path: "suivi/reverse",
             body: { seqs: s.seqs },
-            done: (r: W.Did) => W.doneWords(r),
+            done: (r: W.Did) => W.doneWords(r, s.effect),
           },
         ]
       : [],

@@ -272,11 +272,16 @@ export type Did = {
 };
 const count = (v: number | string[] | undefined) => (Array.isArray(v) ? v.length : (v ?? 0));
 export const arrivedWords = (n?: number): string => (n ? t("go.suivi.done.arrived", { n }) : "");
-export function doneWords(d: Did): string {
+export function doneWords(d: Did, effect?: Effect): string {
   const say = (key: string, n: number) => (n ? t(`go.suivi.done.${key}`, { n }) : "");
+  // Requests granted, then undone: what is seen of it is the cameras they had removed.
+  const back = effect && Object.keys(effect.off).join() === "removal" ? effect.off.removal : 0;
+  // A merge undone, an add put back: the camera first, then what else came with it.
+  const added = Math.min(effect?.on.add ?? 0, count(d.restored));
   const said = [
-    say("undone", count(d.undone)),
-    say("restored", count(d.restored)),
+    back ? say("returned", back) : say("undone", count(d.undone)),
+    say("returned", added),
+    say("restored", count(d.restored) - added),
     say("waiting", count(d.waiting)),
     d.still_removed?.cameras
       ? t("go.suivi.done.kept", {

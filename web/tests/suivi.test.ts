@@ -22,6 +22,8 @@ import { render } from "../src/messages.ts";
 // The sheets import the catalogue as Vite does (no extension, JSON without an attribute).
 register("./index-flag-hooks.mjs", import.meta.url);
 const W = await import("../src/go/suivi/words.ts");
+const { errorWord, made, unanswered } = await import("../src/go/suivi/gestes.ts");
+const refused = (status: number, code: string) => Object.assign(new Error(code), { status, code });
 const { itemSheet, changeSheet, accountSheet, gestureSheet } = await import(
   "../src/go/suivi/sheets.ts"
 );
@@ -131,6 +133,7 @@ const change = (infos: Info[], more: Partial<ChangeSheet> = {}): ChangeSheet => 
   before: camera("c1", "Méduse Patiente", { bands: field(0.0003) }),
   after: camera("c1", "Méduse Patiente"),
   now: null,
+  since: false,
   gone: false,
   unchanged: [],
   undo: { uuids: infos.map((i) => i.uuid), effect: X({ off: { change: infos.length } }) },
@@ -232,6 +235,7 @@ const keeps = (keep: string, drop: string, take: string[], allowed = true) => ({
   allowed,
   why_not: null,
   take,
+  renamed: null as string | null,
   seen: "m",
 });
 
@@ -444,7 +448,9 @@ test("a change undone is put back from its line; one its author withdrew is not"
     C,
   );
   assert.equal(s.acts[0].word, "rétablir ce changement");
-  assert.equal(s.table?.rows[0].cells[1].small, "annulé par l’équipe");
+  // said once, at the head; the value before is in force again, only the other is struck
+  assert.match(flat(s.sub), /^annulé par l’équipe · modifiée par ana/);
+  assert.deepEqual(s.table?.rows[0].cells.map((c) => [c.cls, c.small]), [["", "20°"], ["old", ""]]);
   const own = changeSheet(
     change([{ ...undone, undone_by: "author" }], {
       undo: { uuids: [], effect: X({}, 0) },
@@ -454,6 +460,89 @@ test("a change undone is put back from its line; one its author withdrew is not"
   );
   assert.ok(!own.acts.some((a) => a.id === "restore"));
   assert.match(flat(own.notes.at(-1)?.text), /retirée par son auteur·rice/);
+});
+
+test("undone, the map shows what is in force; « depuis » is someone's change, not the undoing", () => {
+  const off = { status: "undone" as const, undone_by: "team" };
+  const [then, today] = [field(0.0002), field(0.0003)];
+  const none = { uuids: [], effect: X({}, 0) };
+  const edit = change([info(off)], {
+    undo: none, after: camera("c1", "X", { bands: then }), now: camera("c1", "X", { bands: today }),
+  });
+  const s = changeSheet(edit, C);
+  assert.deepEqual(s.scene?.fields, [
+    { bands: then, look: 0, tag: "annulé" },
+    { bands: today, look: 1 },
+  ]);
+  assert.ok(!s.notes.some((n) => n.b === "depuis"));
+  assert.ok(changeSheet({ ...edit, since: true }, C).notes.some((n) => /a encore changé/.test(flat(n.text))));
+  // An add undone left the map: its outline alone, and nothing says it twice.
+  const add = changeSheet(
+    change([info({ ...off, what: "added", line: null })], {
+      what: "add", undo: none, before: null, now: null, gone: true, nearest: null,
+    }),
+    C,
+  );
+  assert.deepEqual(add.scene?.fields.map((f) => [f.look, f.tag]), [[0, "annulé"]]);
+  assert.deepEqual(add.scene?.pins.map((p) => p.look), ["far"]);
+  assert.ok(!add.notes.some((n) => n.b === "depuis"));
+  // Undone in part: each line says its own.
+  const part = changeSheet(change([info(off), info({ uuid: "u2" })]), C);
+  assert.equal(part.table?.rows[0].cells[1].small, "annulé par l’équipe");
+  assert.ok(!flat(part.sub).includes("annulé"));
+});
+
+// --- a gesture sent ----------------------------------------------------------------------------
+
+test("a refusal is told in words, never by the server's code", () => {
+  const late = new DOMException("", "TimeoutError");
+  const said = (status: number, code: string, deciding = false) => errorWord(refused(status, code), deciding);
+  for (const code of ["no_request", "unknown_camera", "not_an_add", "not_a_name", "unknown_item"])
+    for (const status of [404, 409])
+      assert.equal(said(status, code, true), "tranchée entre-temps par quelqu’un de l’équipe");
+  assert.match(said(409, "changed", true), /rien n’a été fait/);
+  for (const e of [refused(418, "teapot"), refused(502, "bad"), new TypeError("x"), late, new Error("y")])
+    assert.ok(!/\d|teapot|bad|[xy]$|go\./.test(errorWord(e)), errorWord(e));
+  assert.deepEqual(
+    [late, new TypeError("x"), refused(504, ""), refused(409, "changed"), null].map(unanswered),
+    [true, true, true, false, false],
+  );
+});
+
+test("a gesture whose answer is lost: its line says whether it was made", () => {
+  const s = changeSheet(change([info({}), info({ uuid: "u2" })]), C);
+  const undo = s.acts[0];
+  const one = s.table?.rows[0].act;
+  assert.ok(one && !made(undo, s) && !made(one, s));
+  assert.ok(made(one, changeSheet(change([info({ status: "undone" }), info({ uuid: "u2" })]), C)));
+  assert.ok(made(undo, null)); // the line is no more
+  const role = { id: "role:admin", word: "", sets: { role: "admin" } };
+  assert.ok(made(role, s, { role: "admin" } as Account) && !made(role, s, { role: "reviewer" } as Account));
+  assert.ok(!made(role, null)); // the account gone: its role was not set
+});
+
+test("a disagreement's question counts what is undone, OpenStreetMap's value apart", () => {
+  const opinion = (deg: number, source: string) => ({
+    keep: `k${deg}`, value: [deg], source, month: null, said: source === "osm" ? [] : [said(ana)],
+    current: false, view: null,
+  });
+  const s = itemSheet(
+    item("disagreement", { line: "direction", opinions: [opinion(0, "osm"), opinion(90, "people"), opinion(180, "people"), opinion(270, "people")] }),
+    C,
+  );
+  const people = s.acts.filter((a) => (a.body as { keep?: string }).keep?.match(/k(90|180|270)/));
+  assert.equal(people.length, 3);
+  for (const a of people)
+    assert.match(a.ask ?? "", /les 2 autres valeurs.*Celle d’OpenStreetMap n’est pas touchée/);
+  const osm = s.acts.find((a) => (a.body as { keep?: string }).keep === "k0");
+  assert.match(osm?.ask ?? "", /les 3 autres valeurs/);
+  assert.ok(!/OpenStreetMap/.test(osm?.ask ?? ""));
+});
+
+test("a merge says the drawn name it changes, and gives it back undone", () => {
+  const keep = { ...keeps("c1", "c2", ["shape"]), renamed: "Cyclope Vigilant" };
+  const s = itemSheet(pair([keep, keeps("c2", "c1", [])]), C);
+  assert.match(s.acts[1].ask ?? "", /A s’appellera «\u00a0Cyclope Vigilant\u00a0»/);
 });
 
 // --- questions and answers -------------------------------------------------------------------
@@ -521,19 +610,36 @@ test("a setting's gesture whose value was not kept names the setting alone, neve
   assert.equal(W.settingWord("something else", 1), null);
 });
 
+test("a removal undone says the camera is back, not how many rows changed", () => {
+  assert.equal(
+    W.doneWords({ undone: 2, waiting: 1 }, X({ off: { removal: 1 }, wait: { removal: 1 } })),
+    "caméra revenue sur la carte ; 1 à trancher",
+  );
+});
+
+test("a merge undone says the camera is back, then what came with it", () => {
+  assert.equal(
+    W.doneWords({ restored: 2 }, X({ on: { add: 1, height: 1 } })),
+    "caméra revenue sur la carte ; 1 changement rétabli",
+  );
+});
+
 test("a merge is undone from its line, and says what comes back", () => {
-  const s = gestureSheet(
-    {
+  const MERGE = {
       type: "team", key: "t25", day: TODAY, new: true, camera: "c1", cameras: 1, label: LABEL, actor: "rev",
       you: true, action: "merge", n: 1, account: null, to: null, detail: {}, seqs: [25], undoable: true,
       reversed: false, effect: X({ on: { add: 1 } }), view: camera("c1", "Méduse"), dropped: camera("c2", "Cyclope"),
       points: [], left: 0,
-    },
-    C,
-  );
+    };
+  const s = gestureSheet(MERGE as never, C);
   assert.equal(s.acts[0].word, "défaire ce geste");
   assert.equal(s.acts[0].ask, "Une caméra ajoutée reviendra sur la carte.");
   assert.deepEqual(s.scene?.pins.map((p) => p.label), ["Méduse", "Cyclope, retirée"]);
+  const back = gestureSheet(
+    { ...(MERGE as object), leaves: { lines: ["shape", "height"], renamed: "Fantôme Vigilant" } } as never,
+    C,
+  );
+  assert.match(back.acts[0].ask ?? "", /Méduse\u00a0» rendra à l’autre\u00a0: forme et hauteur\. Elle s’appellera de nouveau «\u00a0Fantôme Vigilant/);
 });
 
 test("a decision of the old queue is read: no button, and it is said", () => {
@@ -601,6 +707,8 @@ test("every key the suivi names is in the catalogue", () => {
     "confirm.role": ["contributor", "reviewer", "admin"],
     "confirm.close": ["contributions_open", "signups_open", "names_hold"],
     "confirm.reverse": ["limit", "alert"],
+    unsure: ["made", "not", "unknown"],
+    "map": ["not_in_force", "gone"],
   }))
     for (const end of ends)
       if (!(`go.suivi.${prefix}.${end}` in FR)) missing.push(`${prefix}.${end}`);

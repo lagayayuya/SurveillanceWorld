@@ -149,15 +149,18 @@ const crushed = (page) =>
       }
       if (p.closest(".cmp")) {
         range.selectNodeContents(n);
-        for (const r of range.getClientRects()) texts.push({ r, t: n.textContent.trim() });
+        const cell = p.closest("th, td");
+        for (const r of range.getClientRects()) texts.push({ r, cell, t: n.textContent.trim() });
       }
     }
     for (let i = 0; i < texts.length; i++)
       for (let j = i + 1; j < texts.length; j++) {
         const [a, b] = [texts[i].r, texts[j].r];
+        // Two columns are told apart by a space between them.
+        const room = texts[i].cell === texts[j].cell ? -1 : 4;
         if (
-          a.left < b.right - 1 &&
-          b.left < a.right - 1 &&
+          a.left < b.right + room &&
+          b.left < a.right + room &&
           a.top < b.bottom - 4 &&
           b.top < a.bottom - 4 &&
           texts[i].t !== texts[j].t
@@ -208,7 +211,10 @@ const saidWhat = (page) => text(page, hook("suivi.say"));
 const says = async (page, re) => {
   const ok = await until(
     page,
-    ([s, x]) => new RegExp(x).test(document.querySelector(s)?.textContent ?? ""),
+    ([s, x]) => {
+      const said = document.querySelector(s)?.textContent ?? "";
+      return !said.endsWith("en cours…") && new RegExp(x).test(said);
+    },
     [hook("suivi.say"), re.source],
   );
   return ok ? "" : `« ${await saidWhat(page)} »`;
@@ -328,13 +334,19 @@ try {
     ]) {
       await page.setViewportSize({ width, height });
       for (const [view, query] of VIEWS.filter(([v]) =>
-        ["duplicate", "modification", "comptes", "reglages"].includes(v),
+        ["duplicate", "name", "modification", "comptes", "reglages"].includes(v),
       )) {
         await page.goto(`${h.APP}revue${query}`);
         await page.waitForSelector(view === "reglages" ? "[data-setting]" : ".rw", {
           state: "attached",
         });
         await page.waitForTimeout(300);
+        // The longest line's name there is, and what most cameras say of it.
+        if (view === "modification")
+          await page.evaluate(() => {
+            document.querySelector(".cmp tbody .ti").firstChild.textContent = "inclinaison";
+            document.querySelector(".cmp tbody td .vl").textContent = "non relevée";
+          });
         const why = [await overflow(page), ...(await crushed(page))].filter(Boolean).join("; ");
         done(`${view} at ${width}: nothing off the screen or crushed`, why === "", why);
       }
@@ -566,6 +578,10 @@ try {
       (await status()) === "height published,shape undone",
       await status(),
     );
+    done(
+      "changements: the strip links to the line, where it is put back",
+      /ligne=/.test((await page.getAttribute(hook("suivi.to-undo"), "href")) ?? ""),
+    );
     await page.click(arm(`restore-${UUID.shape}`));
     const why = await says(page, /rétabli/);
     done(
@@ -607,19 +623,137 @@ try {
       `${asked} ; focus ${f}`,
     );
     done(
-      "suppression: said",
-      /retirée de la carte/.test(await saidWhat(page)),
+      "suppression: said, with the way to undo it",
+      /retirée de la carte.*pour le défaire/.test(await saidWhat(page)),
       await saidWhat(page),
     );
-    await openGesture(page, "removal");
+    await page.waitForTimeout(9500);
+    await page.click(hook("suivi.to-undo"));
+    await page.waitForSelector(arm("reverse"));
+    done(
+      "the way back is still there 9 s later: the gesture's own line, opened",
+      /ligne=t\d+/.test(page.url()) && (await focus(page)) === "suivi.sheet.h2",
+      `${page.url()} ${await focus(page)}`,
+    );
     await page.click(arm("reverse"));
     await confirm(page);
-    await says(page, /rétabli|défait|annulé|trancher/);
+    const why = await says(page, /revenue sur la carte/);
     done(
-      "suppression: undone from « changements », back on the map and to decide",
-      (await onMap(CAM.n1.id)) && (await itemOf("removal")) !== undefined,
+      "suppression: undone from its line, back on the map and to decide",
+      why === "" && (await onMap(CAM.n1.id)) && (await itemOf("removal")) !== undefined,
       await saidWhat(page),
     );
+  }
+
+  // --- a gesture on its way: slow, lost, never answered, too late --------------------------
+  {
+    const it = await itemOf("removal");
+    const at = `${h.APP}revue?ligne=${q(it.key)}`;
+    const REMOVAL = "**/api/review/suivi/removal";
+    const back = async () => {
+      const p = await h.api("rev", "GET", "/api/review/suivi/changes?what=team&part=all");
+      const { seqs } = p.entries.find((e) => e.action === "removal" && !e.reversed);
+      await h.api("rev", "POST", "/api/review/suivi/reverse", { seqs });
+    };
+    const on = async (answer) => {
+      await page.unrouteAll();
+      await page.route(REMOVAL, answer);
+      await page.goto(at);
+      await page.waitForSelector(arm("keep"));
+    };
+    await on(async (r) => {
+      await new Promise((ok) => setTimeout(ok, 2500));
+      await r.continue();
+    });
+    await page.click(arm("keep"));
+    await until(
+      page,
+      (s) => /en cours…$/.test(document.querySelector(s).textContent),
+      hook("suivi.say"),
+      800,
+    );
+    const going = await saidWhat(page);
+    const inert = await page.getAttribute(arm("keep"), "aria-disabled");
+    done(
+      "a gesture sent shows at once: said, its button inert",
+      /garder.*en cours…$/.test(going) && inert === "true",
+      `${going} ${inert}`,
+    );
+    await page.click(arm("remove"));
+    const second = await says(page, /un geste à la fois/);
+    done(
+      "another gesture meanwhile: told why not, nothing asked",
+      second === "" && (await page.$(hook("suivi.confirm"))) === null,
+      second,
+    );
+    done("… and the first one's answer comes", (await says(page, /caméra gardée/)) === "");
+    await back();
+
+    await on(async (r) => {
+      await r.fetch();
+      await r.abort();
+    });
+    await page.click(arm("keep"));
+    const lost = await says(page, /mais c’est fait/);
+    done(
+      "an answer lost, the gesture made: read again before it is told",
+      lost === "" && (await away(page, rowOf(it.key))),
+      lost,
+    );
+    await back();
+
+    await on(() => {});
+    await page.click(arm("keep"));
+    const mute = await until(
+      page,
+      (s) => /rien n’a changé/.test(document.querySelector(s).textContent),
+      hook("suivi.say"),
+      30000,
+    );
+    await page.waitForTimeout(500);
+    done(
+      "no answer in 20 s: said, the line read again, the button given back",
+      mute && (await page.getAttribute(arm("keep"), "aria-disabled")) === null,
+      await saidWhat(page),
+    );
+
+    await on(async (r) => {
+      await h.api("rvw", "POST", "/api/review/suivi/removal", {
+        camera: it.camera,
+        decision: "keep",
+      });
+      await r.continue();
+    });
+    await page.click(arm("keep"));
+    const late = await says(page, /^tranchée entre-temps par quelqu’un de l’équipe$/);
+    done(
+      "a line two people decide: the second is told, in words, and the list is read again",
+      late === "" && (await away(page, rowOf(it.key))),
+      late,
+    );
+    await page.unrouteAll();
+    await back();
+
+    // By the keyboard: into the sheet and back; a key held confirms nothing.
+    await page.goto(`${h.APP}revue`);
+    await page.waitForSelector(rowOf(it.key));
+    await page.focus(rowOf(it.key));
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(arm("remove"));
+    const into = await focus(page);
+    await page.keyboard.press("Escape");
+    done(
+      "keyboard: Enter goes into the sheet, Escape back to its row",
+      into === "suivi.sheet.h2" && (await focus(page)) === it.key,
+      `${into} ${await focus(page)}`,
+    );
+    await page.focus(arm("remove"));
+    for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
+    await page.waitForTimeout(300);
+    const waits = (await page.$(hook("suivi.confirm"))) !== null;
+    await page.keyboard.up("Enter");
+    done("keyboard: Enter held asks, and confirms nothing", waits && (await onMap(it.camera)));
+    await page.keyboard.press("Escape");
   }
 
   // --- a name refused, put back: to decide, never on the map ------------------------------
@@ -708,11 +842,12 @@ try {
       (s) => document.querySelector(s)?.textContent.trim() !== "",
       hook("suivi.say"),
     );
+    await says(page, /entre-temps/);
     await page.waitForTimeout(800);
     const told = await saidWhat(page);
     done(
       "a line decided meanwhile: said, and the list read again",
-      told !== "" && (await page.$(rowOf(it.key))) === null,
+      /entre-temps/.test(told) && (await page.$(rowOf(it.key))) === null,
       told,
     );
     const lost = await h.api("rvw", "GET", "/api/review/suivi/watch");
@@ -807,6 +942,12 @@ try {
     await page.click(arm("sweep_all"));
     const asks = await confirm(page);
     const guarded = await there(page, `${hook("suivi.reauth")}[open]`);
+    const asker = await text(page, "#review-reauth-what");
+    done(
+      "comptes: the password is asked for a gesture it names, and whose",
+      /annuler tous ses changements · ana/.test(asker),
+      asker,
+    );
     await page.fill(`${hook("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
     await page.keyboard.press("Enter");
     const did = await says(page, /annulé/);
@@ -816,6 +957,30 @@ try {
       /^Les? \d* ?changements? d’ana/.test(asks) && guarded && swept.published === 0,
       `${asks} ; ${swept.published} left ; ${did}`,
     );
+    // Another account opened before the answer: nothing of the first is written on it.
+    await page.route("**/api/review/suivi/limit", async (r) => {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      await r.continue();
+    });
+    await page.fill(hook("suivi.accounts.search"), "");
+    await until(page, () => document.querySelectorAll(".rw").length > 2);
+    const row = (name) => page.locator(".rw").filter({ hasText: new RegExp(`^${name}`) });
+    await row("ana").first().click();
+    await page.click(arm("access"));
+    await page.fill(hook("suivi.limit.value"), "7");
+    await page.click(arm("limit"));
+    await page.click(hook("suivi.confirm.yes"));
+    await row("cara").first().click();
+    await page.click(arm("access"));
+    const told = await says(page, /ana.*7 par jour/);
+    const hers = await page.inputValue(hook("suivi.limit.value"));
+    done(
+      "comptes: an answer late says its own account, and leaves the one open alone",
+      told === "" && hers === "" && (await ana()).daily_limit === 7,
+      `${told} « ${hers} »`,
+    );
+    await page.unrouteAll();
+    await row("ana").first().click();
     // The sheet read again slowly: what the server took already stands in the page.
     const lag = (u) => u.pathname.endsWith("/suivi/account");
     await page.route(lag, async (r) => {

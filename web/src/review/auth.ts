@@ -44,6 +44,7 @@ export class Cancelled extends Error {
 let dialog: {
   box: HTMLDialogElement;
   form: HTMLFormElement;
+  what: HTMLParagraphElement;
   input: HTMLInputElement;
   error: HTMLParagraphElement;
   submit: HTMLButtonElement;
@@ -54,10 +55,12 @@ function build(): NonNullable<typeof dialog> {
   box.id = "review-reauth";
   box.dataset.go = "suivi.reauth";
   box.setAttribute("aria-labelledby", "review-reauth-title");
-  box.setAttribute("aria-describedby", "review-reauth-hint");
+  box.setAttribute("aria-describedby", "review-reauth-what review-reauth-hint");
   const form = el("form", "", "fm9");
   const h2 = el("h2", t("go.suivi.reauth.title"));
   h2.id = "review-reauth-title";
+  const what = el("p");
+  what.id = "review-reauth-what";
   const hint = el("p", t("go.suivi.reauth.hint"));
   hint.id = "review-reauth-hint";
   const label = el("label");
@@ -78,18 +81,21 @@ function build(): NonNullable<typeof dialog> {
   cancel.value = "cancel";
   cancel.addEventListener("click", () => box.close("cancel"));
   actions.append(submit, cancel);
-  form.append(h2, hint, label, error, actions);
+  form.append(h2, what, hint, label, error, actions);
   box.append(form);
   document.body.append(box);
-  return { box, form, input, error, submit };
+  return { box, form, what, input, error, submit };
 }
 
-/** « Confirmez avec votre mot de passe »: true once the API took it (204), false when
+/** « Confirmez avec votre mot de passe », `of` the gesture that asks it (the page may show another
+ * line since): true once the API took it (204), false when
  * cancelled (Annuler, Escape). A wrong password is said in the dialog, which stays. */
-export function askPassword(): Promise<boolean> {
+export function askPassword(of = ""): Promise<boolean> {
   dialog ??= build();
-  const { box, form, input, error, submit } = dialog;
+  const { box, form, what, input, error, submit } = dialog;
   const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  what.textContent = of && t("go.suivi.reauth.what", { what: of });
+  what.hidden = !of;
   input.value = "";
   error.hidden = true;
   box.returnValue = "";
@@ -143,14 +149,14 @@ export function askPassword(): Promise<boolean> {
   });
 }
 
-/** Run `act`; on 403 reauth, the password asked, then `act` once more. Throws Cancelled
+/** Run `act` (`of`: its words); on 403 reauth, the password asked, then `act` once more. Throws Cancelled
  * when the password is not given, and any other refusal as it came. */
-export async function withReauth<T>(act: () => Promise<T>): Promise<T> {
+export async function withReauth<T>(act: () => Promise<T>, of = ""): Promise<T> {
   try {
     return await act();
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 403 && e.code === "reauth")) throw e;
   }
-  if (!(await askPassword())) throw new Cancelled();
+  if (!(await askPassword(of))) throw new Cancelled();
   return act();
 }

@@ -34,7 +34,8 @@ async function password(team) {
   await team.until(
     () =>
       document.querySelector("#review-reauth[open]") !== null ||
-      document.querySelector("[data-go='suivi.say']")?.textContent !== "",
+      // (« … : en cours… » first)
+      !/^$|en cours…$/.test(document.querySelector("[data-go='suivi.say']")?.textContent ?? ""),
   );
   if (await team.page.locator("#review-reauth[open]").count()) {
     await team.type("#review-reauth-password", "bench-password-not-a-secret");

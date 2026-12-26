@@ -24,7 +24,7 @@ const lines = async (person, id) => {
 async function confirm(team) {
   const asked = await team.text(`${go("suivi.confirm")} p`);
   await team.press(go("suivi.confirm.yes"));
-  await team.reads(go("suivi.say"), /\S/);
+  await team.reads(go("suivi.say"), /^(?!.*en cours…$).*\S/);
   return asked;
 }
 

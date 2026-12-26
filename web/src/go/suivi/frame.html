@@ -3,7 +3,7 @@
 <h1 class="sv-sr" tabindex="-1" data-go="suivi.h1">{{title}}</h1>
 <nav class="tb9" aria-label="{{tabsLabel}}"><sc-for list="{{tabs}}" as="t"><button type="button" class="{{t.cls}}" aria-current="{{t.current}}" data-go="suivi.tab.{{t.id}}" onclick="{{t.go}}">{{t.word}}<sc-if value="{{t.count}}"><i>{{t.count}}</i></sc-if></button></sc-for></nav>
 <sc-if value="{{figs}}"><p class="st9" data-go="suivi.figures"><sc-for list="{{figs}}" as="f"><span class="f9"><b>{{f.n}}</b> {{f.word}}</span></sc-for></p></sc-if>
-<p class="say9 {{sayCls}}" role="status" tabindex="-1" data-go="suivi.say">{{said}}</p>
+<p class="say9 {{sayCls}}" role="status" tabindex="-1" data-go="suivi.say">{{said}}<sc-if value="{{way}}"><sc-if value="{{way.href}}"><a class="to9" href="{{way.href}}" data-go="suivi.to-undo">{{way.word}}</a></sc-if><sc-if value="{{way.run}}"><button type="button" class="u to9" data-go="suivi.again" onclick="{{way.run}}">{{way.word}}</button></sc-if></sc-if></p>
 <p class="sv-sr" aria-live="polite" data-go="suivi.live">{{live}}</p>
 <sc-if value="{{two}}"><div class="two {{open}}">
 <section class="li9" data-go="suivi.list" aria-label="{{listLabel}}" aria-busy="{{listBusy}}" onkeydown="{{listKey}}">
