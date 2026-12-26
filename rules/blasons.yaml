@@ -99,7 +99,9 @@ unreadable:
   id: rule:blasons@4:unreadable
   rationale: >-
     A reader takes such a shield for a fault; an empty one with the place's initial is not.
+  # A Commons file by its title, a drawing of Armorial de France by its page.
   files:
+    - "https://armorialdefrance.fr/page_blason.php?ville=4775"
     - "File:Blason ville fr Chapelle-en-Vercors (La) (Drôme).svg"
     - "File:Blason ville fr Courcelles 25.svg"
     - "File:Blason-Meung.png"

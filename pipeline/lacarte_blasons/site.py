@@ -134,6 +134,9 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
         if found.file is None:
             counts[f"{kind} armorial:{found.refused or 'no_drawing'}"] += 1
             continue
+        if found.page in rules.unreadable:
+            counts[f"{kind} armorial:unreadable"] += 1
+            continue
         try:
             render = pixel.pixelate(armorial.raster(found.file.read_bytes()))
         except (OSError, ValueError) as e:

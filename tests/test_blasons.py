@@ -551,6 +551,16 @@ def test_armorial_fills_only_what_commons_leaves(tmp_path):
     assert site.check(tmp_path / "site") == []
 
 
+def test_an_armorial_drawing_read_as_blank_is_listed_by_its_page(tmp_path, monkeypatch):
+    raw = raw_cache(tmp_path)
+    armorial_cache(raw, "01007")
+    rules = licences.load()
+    blank = frozenset({"https://armorialdefrance.fr/page_blason.php?ville=7"})
+    monkeypatch.setattr(licences, "load", lambda *_: dataclasses.replace(rules, unreadable=blank))
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    assert "01007" not in json.loads((tmp_path / "site" / "index.json").read_text())["c"]
+
+
 def test_one_line_withdraws_the_whole_source(tmp_path, monkeypatch):
     raw = raw_cache(tmp_path)
     armorial_cache(raw, "01007")
