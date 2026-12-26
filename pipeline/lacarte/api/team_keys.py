@@ -201,6 +201,9 @@ def check(conn, origin: str, credential: dict, purpose: str, binding: bytes) -> 
         handle = (credential.get("response") or {}).get("userHandle")
         if handle and webauthn.base64url_to_bytes(handle) != uuid.UUID(account_id).bytes:
             raise Refused("another account's")
+        # The account before its key, as every gesture on an account locks them (key_add, a role
+        # changed): the other way round, the two wait for each other.
+        conn.execute("SELECT FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
         row = conn.execute(
             "SELECT id::text, public_key, sign_count FROM account_keys"
             " WHERE account_id = %s AND credential_id = %s FOR UPDATE",
