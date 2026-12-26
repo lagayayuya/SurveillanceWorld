@@ -3,7 +3,7 @@
 <svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="area.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
 <span class="bzc"><span class="bzw">
 <sc-if value="{{blason.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{blason.src}}" width="{{blason.w}}" height="{{blason.h}}"></sc-if>
-<svg class="bzf" viewBox="0 0 24 30" width="{{blason.w}}" height="{{blason.h}}" aria-hidden="true"><sc-if value="{{blason.empty}}"><path class="bze" d="{{blason.shield}}"></path></sc-if><path class="bzr" fill-rule="evenodd" d="{{blason.frame}}"></path></svg>
+<svg class="bzf" viewBox="0 0 24 30" width="{{blason.w}}" height="{{blason.h}}" aria-hidden="true"><sc-if value="{{blason.empty}}"><path class="bze" d="{{blason.shield}}"></path></sc-if><sc-if value="{{blason.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{blason.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{blason.frame}}"></path></svg>
 </span></span>
 <div class="ps"><span><b data-go="area.count">{{count}}</b> {{t.listed}}</span></div>
 </div>
@@ -52,7 +52,7 @@
 <sc-if value="{{showDep}}">
 <sc-if value="{{showList}}"><div class="blk2" data-go="departement.communes">
 <div class="lh9"><span class="tl">{{t.mostSurveyed}}</span><span class="sel9w"><select class="sel9" aria-label="{{t.sortLabel}}" onchange="{{pickDepSort}}" data-go="departement.sort"><sc-for list="{{depSorts}}" as="s"><option value="{{s.value}}" selected="{{s.on}}">{{s.words}}</option></sc-for></select></span></div>
-<ul class="dl9"><sc-for list="{{communes.rows}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" data-go="departement.commune"><span class="n">{{c.rank}}</span><span class="bz9"><span class="bzw sm"><sc-if value="{{c.blason.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{c.blason.src}}" width="22" height="28"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="22" height="28" aria-hidden="true"><sc-if value="{{c.blason.empty}}"><path class="bze" d="{{c.blason.shield}}"></path></sc-if><path class="bzr" fill-rule="evenodd" d="{{c.blason.frame}}"></path></svg></span></span><span class="nm">{{c.name}}</span><span class="c">{{c.n}}</span><span class="sr9">{{c.unit}}</span><span class="bar" aria-hidden="true"><i style="{{c.bar}}"></i></span></a></li></sc-for></ul>
+<ul class="dl9"><sc-for list="{{communes.rows}}" as="c"><li><a href="{{c.href}}" onclick="{{c.open}}" data-go="departement.commune"><span class="n">{{c.rank}}</span><span class="bz9"><span class="bzw sm"><sc-if value="{{c.blason.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{c.blason.src}}" width="22" height="28"></sc-if><svg class="bzf" viewBox="0 0 24 30" width="22" height="28" aria-hidden="true"><sc-if value="{{c.blason.empty}}"><path class="bze" d="{{c.blason.shield}}"></path></sc-if><sc-if value="{{c.blason.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{c.blason.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{c.blason.frame}}"></path></svg></span></span><span class="nm">{{c.name}}</span><span class="c">{{c.n}}</span><span class="sr9">{{c.unit}}</span><span class="bar" aria-hidden="true"><i style="{{c.bar}}"></i></span></a></li></sc-for></ul>
 <sc-if value="{{communes.more}}"><a class="more9" href="#" onclick="{{communes.next}}" data-go="departement.more">{{communes.moreWords}}</a></sc-if>
 </div></sc-if>
 <sc-if value="{{registre}}"><div class="go-registre" data-ui="punk" data-dc-keep="" data-go="area.registre"></div></sc-if>

@@ -10,6 +10,7 @@ import { communesDrawn, onHandover } from "../../handover.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { isTouch } from "../../layout.ts";
+import { initial } from "../blason.ts";
 import { keeper } from "../compte/kept.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
@@ -113,16 +114,24 @@ export const depOf = (insee: string): string =>
   insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2);
 
 type Blason = {
-  src: string | null;
+  src: string | null | undefined;
   empty: boolean;
+  /** The initial in an empty shield, once the place is known to have no coat of arms. */
+  letter: string;
   w: number;
   h: number;
   frame: string;
   shield: string;
 };
-const blasonVals = (src: string | null, w: number, h: number): Blason => ({
+const blasonVals = (
+  src: string | null | undefined,
+  w: number,
+  h: number,
+  name: unknown,
+): Blason => ({
   src,
   empty: !src,
+  letter: src === null ? initial(typeof name === "string" ? name : "") : "",
   w,
   h,
   frame: `${BLASON_OUTER}${BLASON_SHIELD}`,
@@ -136,7 +145,8 @@ type State = {
   tile: AreaTile | null;
   /** The tile had its time to come. */
   tileLate: boolean;
-  blason: string | null;
+  /** undefined while it is asked, null without one. */
+  blason: string | null | undefined;
   cams: AreaCameras | null | undefined;
   /** « réessayer » pressed once: a new failure says it is one. */
   asked: boolean;
@@ -147,7 +157,7 @@ type State = {
   historyNext: string | null;
   depSort: (typeof DEP_SORTS)[number];
   depShown: number;
-  depBlasons: Record<string, string | null>;
+  depBlasons: Record<string, string | null | undefined>;
   est: number;
 };
 /** What the panel shows, given back to it by Back (../compte/kept.ts): its lists as far as they were
@@ -167,7 +177,7 @@ class AreaView extends View<Props, State> {
       places: undefined,
       tile: null,
       tileLate: false,
-      blason: null,
+      blason: undefined,
       cams: undefined,
       asked: false,
       extra: [],
@@ -357,7 +367,7 @@ class AreaView extends View<Props, State> {
       tabId: s.tab === "main" ? ids.tab1 : ids.tab2,
       arc: ARC.map((d, i) => ({ d, cls: i < on ? "on" : "" })),
       gaugeLabel: t("go.commune.gauge", { n: count === null ? noCount() : int(count) }),
-      blason: blasonVals(s.blason, dep ? 57 : 65, dep ? 71 : 82),
+      blason: blasonVals(s.blason, dep ? 57 : 65, dep ? 71 : 82, this.own()?.name ?? s.tile?.nm),
       count: count !== null ? int(count) : waits ? blank(true) : "",
       tabCounted: dep ? s.places !== null : knows,
       name: this.name(),
@@ -533,7 +543,7 @@ class AreaView extends View<Props, State> {
             n: shown,
             bar: `width:${Math.round((100 * (v ?? 0)) / max)}%`,
             unit: t(`go.departement.row_unit.${key}`),
-            blason: blasonVals(s.depBlasons[insee] ?? null, 22, 28),
+            blason: blasonVals(s.depBlasons[insee], 22, 28, c.name ?? undefined),
             href: this.props.ctx.href({ insee }),
             open: (e: { preventDefault(): void }) => {
               e.preventDefault();
@@ -766,7 +776,7 @@ class AreaView extends View<Props, State> {
 
   async depBlason(insee: string): Promise<void> {
     if (insee in this.state.depBlasons) return;
-    this.state.depBlasons[insee] = null;
+    this.state.depBlasons[insee] = undefined;
     const src = await blason(insee);
     this.setState({ depBlasons: { ...this.state.depBlasons, [insee]: src } });
   }

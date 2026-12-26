@@ -122,3 +122,22 @@ test("without the coats of arms' index, every code is null", async () => {
   assert.equal(await d.blason("92"), null);
   assert.equal(s.asked.filter((u) => u.includes("blasons/")).length, 1);
 });
+
+test("an indexed coat of arms whose image does not load is no coat of arms", async () => {
+  const s = server(ALL);
+  const asked: string[] = [];
+  const d = goData({
+    buildId: () => BUILD,
+    fetch: s.fetch,
+    loads: async (url) => {
+      asked.push(url);
+      return !url.includes("/d/");
+    },
+  });
+  assert.equal(await d.blason("92026"), `/data/blasons/c/92026.png?v=${BUILD}`);
+  assert.equal(await d.blason("2A"), null);
+  assert.deepEqual(asked, [
+    `/data/blasons/c/92026.png?v=${BUILD}`,
+    `/data/blasons/d/2A.png?v=${BUILD}`,
+  ]);
+});

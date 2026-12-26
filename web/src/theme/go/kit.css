@@ -402,6 +402,11 @@
   flex: none;
   image-rendering: crisp-edges;
 }
+/* The initial in an empty shield (go/blason.ts), in the shield's 24 x 30 units (G-Icones). */
+:where(.go) .bzl {
+  fill: var(--text);
+  font: 400 18px var(--font-svg);
+}
 :where(.go) .st {
   margin: 16px 0 0;
   border-top: 1px solid var(--line);
