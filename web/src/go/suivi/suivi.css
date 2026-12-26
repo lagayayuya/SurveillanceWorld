@@ -1096,8 +1096,11 @@ dialog.su-dlg .b9.q {
   padding: 0;
   border: 0;
 }
+/* The gap before the link is a space: it goes with the line when the link wraps under. */
+.su .say9 .sp9 {
+  word-spacing: calc(12px - 1ch);
+}
 .su .say9 .to9 {
-  margin-left: 12px;
   text-decoration: underline;
   text-underline-offset: 3px;
 }

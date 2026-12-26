@@ -700,6 +700,12 @@ try {
       lost === "" && (await away(page, rowOf(it.key))),
       lost,
     );
+    const toUndo = await page.getAttribute(hook("suivi.to-undo"), "href").catch(() => null);
+    done(
+      "… with « pour le défaire » to the gesture's own line, though its answer never came",
+      /ligne=t\d+/.test(toUndo ?? ""),
+      String(toUndo),
+    );
     await back();
 
     await on(() => {});
@@ -740,7 +746,7 @@ try {
       await r.continue();
     });
     await page.click(arm("keep"));
-    const late = await says(page, /^tranchée entre-temps par quelqu’un de l’équipe$/);
+    const late = await says(page, /^déjà tranchée$/);
     done(
       "a line two people decide: the second is told, in words, and the list is read again",
       late === "" && (await away(page, rowOf(it.key))),
@@ -857,12 +863,12 @@ try {
       (s) => document.querySelector(s)?.textContent.trim() !== "",
       hook("suivi.say"),
     );
-    await says(page, /entre-temps/);
+    await says(page, /entre-temps|déjà tranchée/);
     await page.waitForTimeout(800);
     const told = await saidWhat(page);
     done(
       "a line decided meanwhile: said, and the list read again",
-      /entre-temps/.test(told) && (await page.$(rowOf(it.key))) === null,
+      /entre-temps|déjà tranchée/.test(told) && (await page.$(rowOf(it.key))) === null,
       told,
     );
     const lost = await h.api("rvw", "GET", "/api/review/suivi/watch");

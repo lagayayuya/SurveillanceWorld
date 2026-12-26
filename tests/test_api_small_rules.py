@@ -192,3 +192,68 @@ def test_the_communes_things_to_do_ask_nobody_for_points_on_her_own_camera(
 
     # Hers is one thing to do fewer for her alone.
     assert todo(None) == todo("bob") == todo("ana") + 1
+
+
+# --- a text the team refuses ----------------------------------------------------------------
+
+
+def public(client, cam: str, unit: str) -> str:
+    """Every public answer that could write a camera's texts, as one string."""
+    lon, lat = client.get("/api/camera", params={"camera": cam}).json()["lines"]["position"][
+        "value"
+    ]
+    bbox = f"{lon - 0.002},{lat - 0.002},{lon + 0.002},{lat + 0.002}"
+    with_ = [
+        client.get("/api/camera", params={"camera": cam}),
+        client.get("/api/camera/history", params={"camera": cam}),
+        client.get("/api/area/cameras", params={"insee": unit}),
+        client.get("/api/area/history", params={"insee": unit}),
+        client.get("/api/search", params={"q": "Zébulon"}),
+        client.get("/api/search", params={"q": "Lou Zéb"}),
+        client.get("/api/proposals", params={"camera": cam}),
+        client.get("/api/live", params={"bbox": bbox}),
+    ]
+    assert all(r.status_code == 200 for r in with_), [r.text for r in with_]
+    # (the search says back what it was asked)
+    return json.dumps(
+        [{k: v for k, v in r.json().items() if k != "q"} for r in with_], ensure_ascii=False
+    )
+
+
+def test_an_adds_name_refused_from_its_change_is_read_nowhere_public(
+    client, domes, build_id, pg_dsn
+):
+    """« Changements » says an add's name may be refused, the camera staying; once refused,
+    no public answer writes it, the team's journal does."""
+    uid = str(uuid.uuid4())
+    body = {"kind": "add", "uuid": uid, "build_id": build_id, "day": TODAY, "on_site": True,
+            "name": "Lou Zébulon", **lonlat(domes[0], 20)}  # fmt: skip
+    ok(client.post("/api/contributions", json=body, headers=headers()))
+    cam = "c" + uid.replace("-", "")[:12]
+    unit = sheet(client, cam)["commune"]["code"]
+    assert "Zébulon" in public(client, cam, unit)
+
+    def team(path, **params):
+        return ok(client.get(f"/api/review/suivi/{path}", params=params, headers=headers("rev")))
+
+    def added():
+        [entry] = [e for e in team("changes", what="adds")["entries"] if e["camera"] == cam]
+        [info] = [i for i in team("change", key=entry["key"])["infos"] if i["what"] == "added"]
+        return info
+
+    assert added()["name"] == "Lou Zébulon" and added()["erasable"] is True
+    ok(client.post("/api/review/suivi/name", json={"uuid": uid, "decision": "refuse"},
+                   headers=headers("rev")))  # fmt: skip
+    assert "Zébulon" not in public(client, cam, unit)
+    assert "erasable" not in added()
+    assert "Zébulon" in json.dumps(team("journal"), ensure_ascii=False)
+
+
+def test_an_operator_typed_by_hand_is_published_nowhere(client, domes, build_id):
+    """There is nothing to erase of it: a name that is in no list is kept for the team."""
+    cam = domes[0]
+    _, r = send(client, cam, build_id, "operator", answer="business",
+                operator_proposed="Zébulon Gardiennage")  # fmt: skip
+    ok(r)
+    unit = sheet(client, cam.camera_id)["commune"]["code"]
+    assert "Zébulon" not in public(client, cam.camera_id, unit)

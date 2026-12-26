@@ -20,7 +20,7 @@ import { stickerSvg } from "../stickers.ts";
 import type * as A from "./api.ts";
 import { type Scene, SheetMap } from "./carte.ts";
 import frame from "./frame.html?raw";
-import { errorWord, lineHref, made, unanswered } from "./gestes.ts";
+import { errorWord, gestureLine, lineHref, made, unanswered } from "./gestes.ts";
 import parts from "./parts.html?raw";
 import type { Act, Sheet } from "./sheets.ts";
 import * as Sheets from "./sheets.ts";
@@ -819,8 +819,22 @@ class Suivi extends View<SuiviProps, S> {
       }
     }
     const done = made(a, now?.sheet ?? null, now?.account);
-    this.say(t(`go.suivi.unsure.${done ? "made" : "not"}`, { what }), !done, null, true);
+    const way = done ? await this.wayBack(a, tab, sel) : null;
+    this.say(t(`go.suivi.unsure.${done ? "made" : "not"}`, { what }), !done, way, true);
     return done;
+  }
+  /** « pour le défaire » of a gesture made whose answer never came: where the answer would have
+   * led, found on the team's lines; none, no link. */
+  async wayBack(a: Act, tab: W.Tab, sel: string | null): Promise<S["way"]> {
+    const same = this.sameLine(a.path, tab, sel);
+    if (same) return same;
+    try {
+      const page = await get<A.ChangesPage>("changes?what=team");
+      const line = gestureLine(a, page.entries);
+      return line ? { word: t("go.suivi.to_undo"), href: lineHref(line) } : null;
+    } catch {
+      return null;
+    }
   }
   /** « relire la ligne »: the whole list with it. */
   async again(a: Act, tab: W.Tab, sel: string | null, what: string): Promise<void> {

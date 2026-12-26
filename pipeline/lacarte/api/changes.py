@@ -38,6 +38,7 @@ from lacarte.api import (
     state,
     suivi,
     views,
+    written,
 )
 from lacarte.api import score as scoring
 from lacarte.regions import CAMERA_ID
@@ -257,7 +258,24 @@ def infos(conn, uuids: list[str]) -> dict[str, dict]:
         if status == "undone" and (there or into):
             i["to"] = there or into
         out[uid] = i
+    erasable(conn, out)
     return out
+
+
+def erasable(conn, told: dict[str, dict]) -> None:
+    """`erasable` on an add whose written name still stands: « refuser » (POST suivi/name, its
+    uuid) then writes it nowhere public, the camera staying."""
+    named = [uid for uid, i in told.items() if "name" in i]
+    if not named:
+        return
+    cams = dict(conn.execute("SELECT uuid::text, camera_id FROM contributions"
+                             " WHERE uuid = ANY(%s::uuid[])", (named,)))  # fmt: skip
+    texts = written.of_many(conn, cams.values())
+    for uid in named:
+        said = texts[cams[uid]]
+        stands = any(ln.uuid == uid and ln.status == "published" for ln in said.lines)
+        if stands and not said.refused(told[uid]["name"]):
+            told[uid]["erasable"] = True
 
 
 # --- the list --------------------------------------------------------------------------------

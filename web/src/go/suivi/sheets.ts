@@ -21,7 +21,7 @@ import type {
   RemovalSheet,
 } from "./api.ts";
 import type { Bands, Look, Pin, Scene } from "./carte.ts";
-import { levelOf, rings, shown } from "./field.ts";
+import { levelOf, recognises, rings, shown } from "./field.ts";
 import { ICONS, type Stroke, wedges } from "./glyphs.ts";
 import { viewHash } from "./place.ts";
 import * as W from "./words.ts";
@@ -131,12 +131,21 @@ const pin = (v: CameraView, more: Partial<Pin> = {}): Pin => ({
   label: v.name ?? t("go.suivi.camera"),
   ...more,
 });
-/** What the map cannot show of a field, said under its table: indoors, a wall before it, or that it
- * is where the camera detects, for want of recognising anybody. */
-const unseen = (v: CameraView | null): Sheet["notes"] => {
-  const far = v && shown(v.bands).length > 0 && levelOf([v.bands]) === 1;
+/** What the map cannot show of a field, said under its table: indoors, a wall before it, or that
+ * the fields are drawn where they detect (the level the frame really draws, `scene`): because the
+ * camera in force recognises nobody, else (one that does is drawn at that level too) said of the
+ * drawing alone. `now`: the camera or cameras in force, the first the one spoken of. */
+const unseen = (
+  scene: Scene | null | undefined,
+  ...now: (CameraView | null | undefined)[]
+): Sheet["notes"] => {
+  const [v] = now;
+  const fields = (scene?.fields ?? []).map((f) => f.bands);
+  const level = levelOf(fields);
+  const far = level === 1 && fields.some((b) => shown(b, level).length > 0);
+  const detects = now.some((c) => recognises(c?.bands)) ? "detects_too" : "detects";
   const why =
-    v?.no_field === "indoor" ? "indoor" : v && walled(v.bands) ? "wall" : far ? "detects" : "";
+    v?.no_field === "indoor" ? "indoor" : v && walled(v.bands) ? "wall" : far ? detects : "";
   return why ? [{ b: t("go.suivi.field"), text: t(`go.suivi.field.${why}`) }] : [];
 };
 /** A field of less than 3 m: the camera looks into a wall, nothing of it reads on the map. */
@@ -264,7 +273,9 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
         ...(answers ? { take: k.take } : {}),
         seen: k.seen,
       },
-      done: t("go.suivi.done.merge", { keep: keep.name ?? letter(keep) }),
+      done: t("go.suivi.done.merge", {
+        keep: (answers && k.renamed) || keep.name || letter(keep),
+      }),
     };
   };
   // Against a camera of OpenStreetMap only one can stay: with the other's answers, or without.
@@ -272,6 +283,17 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
     allowed.length === 1 && allowed[0].take.length
       ? [merge(allowed[0], false), merge(allowed[0], true)]
       : allowed.map((k) => merge(k, true));
+  const scene: Scene = {
+    key: it.key,
+    say: t("go.suivi.map.duplicate", { a: a.name ?? "", b: b.name ?? "", m: W.metres(m) }),
+    fields: [
+      { bands: a.bands ?? null, look: 1 },
+      { bands: b.bands ?? null, look: 2 },
+    ],
+    pins: s.sides.map((v) =>
+      pin(v, { letter: letter(v), label: `${letter(v)}, ${v.name ?? t("go.suivi.camera")}` }),
+    ),
+  };
   return {
     ...base(it.key),
     title: t("go.suivi.type.duplicate"),
@@ -280,17 +302,7 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
       m < 0.5 ? t("go.suivi.same_place") : t("go.suivi.apart", { m: W.metres(m) }),
     ),
     href: cameraHref(a.camera, a.at),
-    scene: {
-      key: it.key,
-      say: t("go.suivi.map.duplicate", { a: a.name ?? "", b: b.name ?? "", m: W.metres(m) }),
-      fields: [
-        { bands: a.bands ?? null, look: 1 },
-        { bands: b.bands ?? null, look: 2 },
-      ],
-      pins: s.sides.map((v) =>
-        pin(v, { letter: letter(v), label: `${letter(v)}, ${v.name ?? t("go.suivi.camera")}` }),
-      ),
-    },
+    scene,
     table: {
       cols: [first(), ...s.sides.map((v) => col(v.name ?? "", letter(v)))],
       rows,
@@ -307,7 +319,7 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
       ...(it.facts.said_distinct
         ? [{ b: t("go.suivi.at_add"), text: t("go.suivi.said_distinct") }]
         : []),
-      ...unseen(a),
+      ...unseen(scene, a, b),
     ],
     acts: [...dismiss(it, t("go.suivi.act.distinct")), ...keeps],
   };
@@ -346,12 +358,13 @@ function removal(it: OpenItem, s: RemovalSheet, c: Context): Sheet {
         ]
       : []),
   ];
+  const scene = v && one(it.key, v, t("go.suivi.map.one", { name: v.name ?? "" }));
   return {
     ...base(it.key),
     title: t("go.suivi.title.removal"),
     sub: W.placeRich(it.label),
     href: v ? cameraHref(v.camera, v.at) : "/",
-    scene: v && one(it.key, v, t("go.suivi.map.one", { name: v.name ?? "" })),
+    scene,
     votes,
     notes: v
       ? [
@@ -363,7 +376,7 @@ function removal(it: OpenItem, s: RemovalSheet, c: Context): Sheet {
               s.named_by && t("go.suivi.named_by", { who: W.whoWord(s.named_by.account) }),
             ),
           },
-          ...unseen(v),
+          ...unseen(scene, v),
         ]
       : [],
     acts: [
@@ -432,6 +445,27 @@ function disagreement(it: OpenItem, s: DisagreementSheet, c: Context): Sheet {
   const apart = drawn.length > 1 && drawn.some((v) => !alike(v.bands, drawn[0].bands));
   const view = drawn[0] ?? null;
   const days = Math.max(1, W.daysBetween(String(it.facts.first_day ?? it.day), it.day) + 1);
+  const scene = view && {
+    ...one(it.key, view, t("go.suivi.map.opinions", { name: view.name ?? "", n: values.length })),
+    ...(apart
+      ? {
+          fields: values.map((v, i) => ({
+            bands: v.opinions[0].view?.bands ?? null,
+            look: ((i % 4) + 1) as Look,
+            tag: String(i + 1),
+          })),
+        }
+      : {}),
+  };
+  // Apart, each walled field is said by its number.
+  const walls = apart
+    ? values.flatMap((v, i) =>
+        walled(v.opinions[0].view?.bands)
+          ? [{ b: t("go.suivi.field"), text: t("go.suivi.field.wall_of", { n: i + 1 }) }]
+          : [],
+      )
+    : [];
+  const current = opinions.find((o) => o.current)?.view ?? view;
   return {
     ...base(it.key),
     title: t(`go.suivi.title.disagreement.${s.line}`),
@@ -440,27 +474,10 @@ function disagreement(it: OpenItem, s: DisagreementSheet, c: Context): Sheet {
       t("go.suivi.changed_times", { n: Number(it.facts.changes ?? 0), days }),
     ),
     href: view ? cameraHref(view.camera, view.at) : "/",
-    scene: view && {
-      ...one(it.key, view, t("go.suivi.map.opinions", { name: view.name ?? "", n: values.length })),
-      ...(apart
-        ? {
-            fields: values.map((v, i) => ({
-              bands: v.opinions[0].view?.bands ?? null,
-              look: ((i % 4) + 1) as Look,
-              tag: String(i + 1),
-            })),
-          }
-        : {}),
-    },
+    scene,
     votes,
     numbered: true,
-    notes: apart
-      ? values.flatMap((v, i) =>
-          walled(v.opinions[0].view?.bands)
-            ? [{ b: t("go.suivi.field"), text: t("go.suivi.field.wall_of", { n: i + 1 }) }]
-            : [],
-        )
-      : unseen(view),
+    notes: walls.length ? walls : unseen(scene, current),
     acts: [
       ...values.map((v, i) => {
         const text = says(v.opinions[0]).text;
@@ -586,6 +603,7 @@ function held(it: OpenItem, s: NameSheet, c: Context): Sheet {
   const v = s.view;
   const by = s.proposed.said;
   const why = s.why.map((w) => t(`go.suivi.why.${w}`)).join(", ");
+  const scene = v && one(it.key, v, t("go.suivi.map.one", { name: s.today.name ?? "" }));
   return {
     ...base(it.key),
     title: t("go.suivi.type.name"),
@@ -598,7 +616,7 @@ function held(it: OpenItem, s: NameSheet, c: Context): Sheet {
         }),
     ),
     href: v ? cameraHref(v.camera, v.at) : "/",
-    scene: v && one(it.key, v, t("go.suivi.map.one", { name: s.today.name ?? "" })),
+    scene,
     table: {
       cols: [first(), col(t("go.suivi.col.today")), col(t("go.suivi.col.proposed"))],
       rows: [
@@ -625,7 +643,7 @@ function held(it: OpenItem, s: NameSheet, c: Context): Sheet {
         },
       ],
     },
-    notes: unseen(v),
+    notes: unseen(scene, v),
     acts: [
       {
         id: "refuse",
@@ -780,6 +798,16 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       done: (r: W.Did) => W.doneWords(r, s.restore.effect),
     });
   }
+  const named = s.infos.find((i) => i.what === "added" && i.erasable);
+  if (named)
+    acts.push({
+      id: "refuse-name",
+      word: t("go.suivi.act.refuse_name"),
+      ask: `${t("go.suivi.confirm.refuse_shown", { name: named.name ?? "" })} ${t("go.suivi.confirm.back")}`,
+      path: "suivi/name",
+      body: { uuid: named.uuid, decision: "refuse" },
+      done: t("go.suivi.done.refuse"),
+    });
   if (s.account && c.admin)
     acts.push({
       id: "account",
@@ -825,7 +853,9 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
     s.restore.locked ? t("go.suivi.state.locked") : "",
   ].filter(Boolean);
   if (state.length) notes.push({ b: t("go.suivi.since"), text: W.dots(...state) });
-  notes.push(...unseen(view));
+  const scene = view && changeScene(s, view);
+  // Gone, the map shows what it was; else the camera as it is today.
+  notes.push(...unseen(scene, s.gone ? view : (s.now ?? view)));
   return {
     ...base(s.key),
     title: s.name ?? t("go.suivi.camera"),
@@ -840,7 +870,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
     ),
     // A camera gone since has no sheet on the map: its place.
     href: s.gone ? pointsHref(view ? [view] : []) : view ? cameraHref(view.camera, view.at) : "/",
-    scene: view && changeScene(s, view),
+    scene,
     table: rows.length
       ? {
           cols: add

@@ -3,7 +3,7 @@
 // An answer can be lost though the gesture was made: nothing is said of it before the line has
 // been read again. A refusal is told in words, never by the server's code.
 import { has, t } from "../../i18n";
-import type { Account } from "./api.ts";
+import type { Account, Entry } from "./api.ts";
 import type { Act, Sheet } from "./sheets.ts";
 
 /** The API's refusal (participate/api.ts ApiError), by its shape: this module asks no server. */
@@ -41,6 +41,34 @@ export function made(a: Act, now: Sheet | null, account?: Account | null): boole
   if (a.sets) return Object.entries(a.sets).every(([k, v]) => account?.[k as keyof Account] === v);
   const offered = [...now.acts, ...(now.table?.rows ?? []).map((r) => r.act)];
   return !offered.some((x) => x?.id === a.id);
+}
+
+/** What tells a gesture's line from another of the same kind, per route of /api/review/: what was
+ * sent, against what the line says. */
+const SAME: Record<
+  string,
+  (body: Record<string, unknown>, e: Entry & { type: "team" }) => boolean
+> = {
+  "suivi/merge": (b, e) => e.camera === b.keep,
+  "suivi/removal": (b, e) => e.camera === b.camera,
+  "suivi/settle": (b, e) => e.camera === b.camera,
+  "suivi/sweep": (b, e) => e.account === b.account,
+  "suivi/limit": (b, e) => e.account === b.account,
+  "suivi/name": (b, e) => e.detail.decision === b.decision,
+  "suivi/dismiss": (b, e) => e.detail.alert === b.alert && e.detail.subject === b.subject,
+};
+
+/** The team's line of a gesture whose answer was lost, to undo it from: the newest of hers that
+ * stands, of that kind, on that camera or account. `entries`: the team's lines, newest first. */
+export function gestureLine(a: Act, entries: Entry[]): string | null {
+  const same = SAME[a.path ?? ""];
+  if (!same) return null;
+  const body = (a.body ?? {}) as Record<string, unknown>;
+  const action = a.path?.split("/")[1];
+  const found = entries.find(
+    (e) => e.type === "team" && e.you && !e.reversed && e.action === action && same(body, e),
+  );
+  return found?.key ?? null;
 }
 
 /** The address of a gesture's own line, where it is undone (`t26`). */

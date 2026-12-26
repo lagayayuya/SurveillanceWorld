@@ -309,7 +309,8 @@ figures.
   `name` {uuid, decision: refuse | keep}
   (the text of that row on its camera, all its lines: those waiting kept — restored, the
   alert dismissed — or refused, `game.decide_held`; none waiting, the one in force undone; an
-  add's own name taken out of it and refused, the camera's drawn name back); `limit` {account, per_day} (the account's own cap,
+  add's own name taken out of it and refused, the camera's drawn name back: offered on the
+  add's line of « changements », whose information says `erasable`); `limit` {account, per_day} (the account's own cap,
   429 `daily_limit` beyond it); `group` {key, action: undo | restore} (a journal group);
   `reverse` {seqs} (« défaire » a team gesture: what it changed put back, or waiting to be
   decided on again; 409 `not_reversible` for a role, a block, a deletion, a setting, or one
@@ -475,8 +476,11 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   public page. What comes late for a row left is dropped (`opens`, and the scene drawn). The
   frame holds every place and field said, from half a metre to the whole country.
   - Fields (`field.ts`): level 2 (« reconnaît ») of the estimate 1; for a camera that recognises
-    nobody (6 m and more, looking far), level 1 (« détecte »), its sheet says so; a before and an
-    after are drawn at one level. New or first, dots; the second, hatching;
+    nobody (6 m and more, looking far), level 1 (« détecte »); a before and an after are drawn at
+    one level. A frame drawn at level 1 says so, after the camera in force: « dessiné là où elle
+    voit quelqu'un, sans pouvoir le reconnaître » when it recognises nobody, else (a before, an
+    undone value or a duplicate asked for that level) « dessiné partout où l'on voit quelqu'un,
+    même sans pouvoir le reconnaître ». New or first, dots; the second, hatching;
     before, grey dashes and nothing inside, drawn over the others on a ground line. The patterns are drawn for both modes and read in
     grey (one is a grid, the other lines). A field under 3 m is said in a note: « presque rien :
     un mur est juste devant ».
@@ -489,7 +493,8 @@ line chosen beside it; on a phone (under 900 px) one or the other.
 - A gesture sent shows at once: « … : en cours… » in the strip, its button inert. One at a time:
   another pressed meanwhile is told so. With no answer in 20 s, or an answer lost, the page reads
   the line again before it says whether it was done, not done, or that it does not know (« relire
-  la ligne »). An answer is written only on the account or the line it was sent for; the
+  la ligne »). Done without its answer, it still says « pour le défaire », the gesture's line
+  found among the team's (`gestes.ts gestureLine`). An answer is written only on the account or the line it was sent for; the
   password's window names the gesture and whose it is. No code of the server is ever shown.
 - By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
   key held down presses once: it confirms nothing.
@@ -504,13 +509,13 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   for a gesture of the team). What it did is said in the strip at the foot (`role="status"`),
   until the next gesture, with « pour le défaire », a link to the gesture's own line (`gesture` in the
   API's answers), or « pour le rétablir » to the line itself. A line decided rests until the list is
-  read again: its buttons are inert.
+  read again: its buttons are inert. After a merge the camera kept is named as it then is.
 - A merge says what is taken: « garder A + hauteur de B », « garder A » when there is nothing
   to take; against a camera of OpenStreetMap, which is never the one to go, « garder A » and
   « garder A, avec les réponses de B ».
 - What goes wrong: a list that does not come says so with « réessayer » and counts nothing; one
-  that came before stays, said older; a line someone else decided meanwhile says so and leaves
-  the list; a session ended brings the sign-in back, the address kept.
+  that came before stays, said older; a line decided meanwhile says « déjà tranchée » (by whom
+  is not known: it may be her own gesture, finished late) and leaves the list; a session ended brings the sign-in back, the address kept.
 - The register's reports (`review/registre.ts`) are the fifth tab in a build with the
   index, in their punk skin inside their container (`.review-punk[data-ui="punk"]`,
   `review/review.css` restates the punk tokens it reads, light and dark).
