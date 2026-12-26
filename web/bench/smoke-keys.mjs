@@ -255,7 +255,7 @@ async function keys() {
   });
   await scene("the same answer again: refused", async () => {
     const r = await post(entry, "/api/review/session/key", answers[0]);
-    if (r[0] !== 401 || r[1] !== "challenge") return JSON.stringify(r);
+    if (r[0] !== 401 || r[1] !== "served") return JSON.stringify(r);
   });
   await scene("a grave gesture: the key in the password's place", async () => {
     await press(entry, go("suivi.tab.settings"));
@@ -374,6 +374,7 @@ async function keys() {
   );
   await second.close();
   await context.close();
+  await safariAdds();
 }
 
 /** Safari on a slow network: a key asked anywhere but in the click itself is refused at once
@@ -433,8 +434,11 @@ async function safari(copies) {
     return why;
   });
   await context.close();
-  // Adding: the device must have no key of the account's yet, so the account has none.
-  h.sql("CREATE TABLE bench_keys AS SELECT * FROM account_keys; DELETE FROM account_keys;");
+}
+/** The same when a key is added, then for the account's deletion: last, on an account without a
+ * key (adding one ends its other sessions). */
+async function safariAdds() {
+  forget();
   const fresh = await device(undefined, strict);
   const p = await tab(fresh, SETTINGS);
   await authenticator(p);
@@ -466,10 +470,6 @@ async function safari(copies) {
     await p.getByText("dernier administrateur").first().waitFor();
   });
   await fresh.close();
-  h.sql(
-    "DELETE FROM account_keys; INSERT INTO account_keys OVERRIDING SYSTEM VALUE" +
-      " SELECT * FROM bench_keys; DROP TABLE bench_keys;",
-  );
 }
 
 /** The screens beside the board: settings, the first key, the entry's second step, the dialog. */

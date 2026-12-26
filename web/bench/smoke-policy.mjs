@@ -203,8 +203,8 @@ async function gestures() {
       document.documentElement.scrollWidth,
       window.innerWidth,
     ]);
-    // Safari folds them (a phone); Chromium leaves a text as wide as it is.
-    return { ok: !phone || wide <= 390, why: `${wide} px, the screen ${screen}` };
+    // By Safari's own style, which the policy of this one address allows.
+    return { ok: wide <= screen, why: `${wide} px, the screen ${screen}` };
   });
   await scene("an address of the register", page, () => open(page, "/registre/", MAP));
   await page.context().close();
