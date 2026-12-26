@@ -631,3 +631,9 @@ test("the lists hold rows, never a gesture: no button inside a row", () => {
     assert.ok(/data-go="suivi\./.test(SRC(f)), f);
   }
 });
+
+test("a camera gone since: the map's link opens its place, not a sheet that no longer is", () => {
+  const link = (gone: boolean) => changeSheet(change([info({})], { gone }), C).href;
+  assert.match(link(false), /^\/\?cam=/);
+  assert.match(link(true), /^\/#17\.0\//);
+});

@@ -807,7 +807,8 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       ],
       W.placeRich(s.label),
     ),
-    href: view ? cameraHref(view.camera, view.at) : "/",
+    // A camera gone since has no sheet on the map: its place.
+    href: s.gone ? pointsHref(view ? [view] : []) : view ? cameraHref(view.camera, view.at) : "/",
     scene: view && changeScene(s, view),
     table: rows.length
       ? {
