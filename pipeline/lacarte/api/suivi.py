@@ -702,11 +702,14 @@ def would_do(conn, entries: list[dict], who) -> None:
         e["locked"] = not who.admin and any(u in theirs for u in e["_uuids"])
 
 
-TEAM_SQL = """
+# Lines of the journal that are no gesture of the team on the site: a refused sign-in, a
+# member's own access keys (lacarte.api.team_keys: « réglages » shows her hers).
+NOT_GESTURES = "('signin_refused', 'key_add', 'key_remove', 'keys_forget')"
+TEAM_SQL = f"""
 SELECT l.seq, l.day, l.actor_id::text, l.actor, l.action, l.target_account::text,
        l.target_name, l.target, l.detail
 FROM admin_log l
-WHERE l.day >= %(start)s AND l.day <= %(end)s AND l.action <> 'signin_refused'
+WHERE l.day >= %(start)s AND l.day <= %(end)s AND l.action NOT IN {NOT_GESTURES}
 ORDER BY l.seq DESC
 """
 

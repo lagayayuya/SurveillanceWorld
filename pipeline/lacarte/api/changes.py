@@ -502,8 +502,9 @@ def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
     """A line of the team, opened by the number of one of its gestures: the line, and where it
     was. One camera: its `view` as it is today (none once it left the map); for a merge the one
     `dropped`, as it was. Several: their `points` (MAP_MAX at most, `left` the others)."""
-    row = conn.execute("SELECT day FROM admin_log WHERE seq = %s AND action <> 'signin_refused'",
-                       (seq,)).fetchone()  # fmt: skip
+    row = conn.execute(
+        "SELECT day FROM admin_log WHERE seq = %s"
+        f" AND action NOT IN {suivi.NOT_GESTURES}", (seq,)).fetchone()  # fmt: skip
     if row is None:
         return None
     [e] = [e for e in suivi.team_lines(conn, row[0], row[0])
