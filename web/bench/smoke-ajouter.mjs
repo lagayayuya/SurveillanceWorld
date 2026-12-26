@@ -1624,8 +1624,9 @@ try {
       none.map((b) => b.kind).join(),
     );
 
-    // Put next to a camera the map knows: the same question as « valider ».
-    await begin([CAM_AT[1], CAM_AT[0] + 0.00016]);
+    // Put next to a camera the map knows: the same question as « valider ». First 19 m west of
+    // it, past the question's 15 m of every camera (it reached 5 m, and 12 m east was enough).
+    await begin([CAM_AT[1], CAM_AT[0] - 0.00026]);
     const count = sent().length;
     const first = await ground(page);
     await open("position");
