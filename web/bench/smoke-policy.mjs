@@ -197,6 +197,15 @@ async function gestures() {
       await press(page, go("shell.mode"));
       await drawn(page);
     });
+  await scene("the licences' text, its lines folded by the browser", page, async () => {
+    await page.goto(new URL("/licences.txt", h.APP).href);
+    const [wide, screen] = await page.evaluate(() => [
+      document.documentElement.scrollWidth,
+      window.innerWidth,
+    ]);
+    // Safari folds them (a phone); Chromium leaves a text as wide as it is.
+    return { ok: !phone || wide <= 390, why: `${wide} px, the screen ${screen}` };
+  });
   await scene("an address of the register", page, () => open(page, "/registre/", MAP));
   await page.context().close();
 }
