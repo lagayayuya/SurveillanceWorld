@@ -343,7 +343,8 @@ try {
     const people = await page.evaluate(() => {
       const names = (s) =>
         [...document.querySelectorAll(`${s} .who9`)].map(
-          (e) => `${e.textContent} ${e.getAttribute("href") ?? "—"}`,
+          (e) =>
+            `${e.textContent} ${e.hash === undefined ? "—" : new URL(e.href).searchParams.get("profil")}`,
         );
       return {
         parts: names("[data-go='fiche.participants']"),
@@ -353,8 +354,8 @@ try {
     });
     check(
       "2.2: a public profile's name is a link to it, a private one's is text",
-      JSON.stringify(people.parts) === JSON.stringify(["ivo /?profil=ivo", "rev —"]) &&
-        JSON.stringify(people.rows) === JSON.stringify(["ivo /?profil=ivo", "rev —"]) &&
+      JSON.stringify(people.parts) === JSON.stringify(["ivo ivo", "rev —"]) &&
+        JSON.stringify(people.rows) === JSON.stringify(["ivo ivo", "rev —"]) &&
         people.renamed.length === 0,
       JSON.stringify(people),
     );

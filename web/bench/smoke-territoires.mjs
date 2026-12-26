@@ -859,12 +859,13 @@ try {
       const h1 = await page.locator(`${hook("area.history")} li`).count();
       const who = await page.evaluate(() =>
         [...document.querySelectorAll("[data-go='area.history'] li .w > :first-child")].map(
-          (e) => `${e.textContent} ${e.getAttribute("href") ?? "—"}`,
+          (e) =>
+            `${e.textContent} ${e.hash === undefined ? "—" : new URL(e.href).searchParams.get("profil")}`,
         ),
       );
       check(
         `${mode}: the history: a public profile's name a link, a private one's text`,
-        JSON.stringify(who) === JSON.stringify(["ivo /?profil=ivo", "rev —", "anonyme —"]),
+        JSON.stringify(who) === JSON.stringify(["ivo ivo", "rev —", "anonyme —"]),
         JSON.stringify(who),
       );
       await axe(page, `${mode}: the commune's history`, panel);
