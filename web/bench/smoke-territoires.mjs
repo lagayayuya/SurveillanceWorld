@@ -482,7 +482,9 @@ async function insideAndOut() {
       if (device === "wide") {
         await page.mouse.move(at.x + 2, at.y);
         await page.mouse.move(at.x, at.y);
-        await page.waitForTimeout(150);
+        // Until it is named, or 5 s: then read as it stands.
+        for (let i = 0; i < 50 && (await namedOver(page)) !== name; i++)
+          await page.waitForTimeout(100);
         const [said, outlined] = [await namedOver(page), await overs(page)];
         if (said !== name || outlined.join() !== aimed)
           wrong.push(`z${zoom}: « ${said} », outlined ${outlined.join() || "nothing"}`);
