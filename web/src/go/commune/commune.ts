@@ -26,7 +26,7 @@ import "./commune.css";
 import template from "./commune.html?raw";
 import { firstLoading, framing } from "./framing.ts";
 import { hovered, onHover } from "./hover.ts";
-import { areaInView, keepShape } from "./inview.ts";
+import { keepShape } from "./inview.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   type AreaIndex,
@@ -957,12 +957,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     const off = outline(ctx.map, units, dep, framed);
     offs.push(() => leaveOutline(off));
     if (framed) {
-      const { left, top, right, bottom } = ctx.freePadding();
-      const { clientWidth: w, clientHeight: h } = ctx.map.getContainer();
-      const free: [number, number, number, number] = [left, top, w - right, h - bottom];
-      const still =
-        ctx.arrival === "closed" ||
-        (ctx.arrival === "back" && areaInView(ctx.map, code, dep, free, framed));
+      const still = ctx.arrival !== "opened";
       offs.push(framing(ctx.map, framed, ctx.freePadding, opened, still));
     }
     const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);

@@ -482,6 +482,10 @@ export function unitsOf(idx: AreaIndex, code: string): string[] {
   return Object.keys(idx).filter((k) => k !== code && parentCommune(k) === code);
 }
 
+/** Is `area` a commune's code or one of its city's arrondissements' (a département's: `dep`)? */
+export const isPart = (area: string, code: string, dep: boolean): boolean =>
+  dep ? area === code || depOf(area) === code : area === code || parentCommune(area) === code;
+
 /** Its bounds: its own, or its arrondissements' together; null when the index has neither. */
 export function boundsOf(idx: AreaIndex, code: string): [number, number, number, number] | null {
   const units = unitsOf(idx, code);

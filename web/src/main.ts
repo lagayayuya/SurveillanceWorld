@@ -113,6 +113,7 @@ import {
   onArrival,
   readHash,
   readParam,
+  resumed,
   setAside,
   writeAddress,
   writeHash,
@@ -397,12 +398,22 @@ const atAddress = (): boolean => {
   const to = readHash();
   return !!to && hashOf(to.zoom, to.center[1], to.center[0]) === hashOf(...placeNow());
 };
+/** The screen just opened whose subject the map has not gone to yet: a camera looked for in the
+ * tiles, an area while the index of their frames is read. */
+let coming: RouteMatch | null = null;
+const comesTo = (): boolean => {
+  if (!coming || router.route?.name !== coming.name || router.route.key !== coming.key)
+    return false;
+  return coming.name === "camera" || areaFrame(coming.key) === null;
+};
+const arrived = () => {
+  if (!map.isMoving() && !revealPending && !comesTo()) router.settled();
+};
 const router = new Router(
   browserEnv(
     { mapAddress, isAside, setAside, writeAddress },
     {
       stop: () => map.stop(),
-      moving: () => map.isMoving(),
       keep: () => {
         if (!atAddress()) writeHash(...placeNow());
       },
@@ -802,6 +813,11 @@ panel.labelRoom = (): LabelRoom => {
 // panels leave free (on a phone: above the sheet at half height).
 /** Half the selected camera's pictogram with its focus brackets, in pixels. */
 const FOCUS_HALF = 32;
+/** What a camera or its field must not go under: the legend, the zoom, « + ajouter » and « me
+ * localiser », where they stand once the phone's sheet has lifted them. `bottom`: the free part's
+ * (without its margin). */
+const buttons = (bottom: number): Box[] =>
+  boxesOver(OVER).map((b) => (isPhone() ? risen(b, bottom) : b));
 /** The closest a field is framed. */
 const FIELD_ZOOM = 19;
 const fitField = () => {
@@ -813,11 +829,6 @@ const fitField = () => {
   // The camera stands on its field's edge when it looks away from it: room for its pictogram
   // and the focus brackets around it, else half of them goes under the bar or the credit.
   // Half the free part at most (a phone held sideways leaves a strip): the margins do the rest.
-/** What a camera or its field must not go under: the legend, the zoom, « + ajouter » and « me
- * localiser », where they stand once the phone's sheet has lifted them. `bottom`: the free part's
- * (without its margin). */
-const buttons = (bottom: number): Box[] =>
-  boxesOver(OVER).map((b) => (isPhone() ? risen(b, bottom) : b));
   const free = freePadding();
   const { clientWidth, clientHeight } = map.getContainer();
   const high = Math.min(FOCUS_HALF, (clientHeight - free.top - free.bottom) / 4);
@@ -834,6 +845,7 @@ const buttons = (bottom: number): Box[] =>
   // Never the camera nor its field under the legend or the map's buttons; on a phone, whose strip
   // is narrow, never the camera, and its field as little as half a level's zoom can do.
   const [sw, ne] = [map.project(bounds.getSouthWest()), map.project(bounds.getNorthEast())];
+  const eyed = map.project(panel.focus.lngLat);
   const { pad, cam } = around(
     clearOf(
       [ne.x - sw.x, sw.y - ne.y],
@@ -842,10 +854,13 @@ const buttons = (bottom: number): Box[] =>
       [wide, high],
       buttons(clientHeight - free.bottom + 12),
       [clientWidth, clientHeight],
+      {
+        eye: [eyed.x - (sw.x + ne.x) / 2, eyed.y - (sw.y + ne.y) / 2],
+        least: isPhone() ? 0.7 : 0,
+      },
     ),
   );
   if (!cam?.center) return;
-  const eyed = map.project(panel.focus.lngLat);
   locate.release();
   // Below the street level the detail tiles (and the camera) are gone.
   const zoom = Math.max(cam.zoom ?? DETAIL_MIN, DETAIL_MIN + 0.3);
@@ -854,10 +869,6 @@ const buttons = (bottom: number): Box[] =>
     return;
   }
   // A zoom raised to the street level: the field's middle in the middle of the free part,
-      {
-        eye: [eyed.x - (sw.x + ne.x) / 2, eyed.y - (sw.y + ne.y) / 2],
-        least: isPhone() ? 0.7 : 0,
-      },
   // by an offset at that zoom. cameraForBounds' centre holds the padding's offset at its own
   // zoom, and 1.5 levels higher it put the camera three times as far (under the estimate bar
   // from a half sheet, lot U). Its field larger than the free part, the camera in it first.
@@ -946,6 +957,7 @@ function revealNow(): void {
     canvas.clientHeight,
     pad,
     CAMERA_HIT_RADIUS,
+    buttons(canvas.clientHeight - pad.bottom + 12),
   );
   if (!d) return;
   debugEvent(`camera kept in view: ${Math.round(d[0])},${Math.round(d[1])} px`);
@@ -957,7 +969,6 @@ map.on("moveend", () => {
 });
 /** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
 const SHEET_ROUTES = new Set(["camera"]);
-    buttons(canvas.clientHeight - pad.bottom + 12),
 const closeSheet = (reason = "close") => {
   if (router.route && SHEET_ROUTES.has(router.route.name)) {
     debugEvent(`close: ${reason}`);
@@ -1090,10 +1101,8 @@ const showCameraLink = (
       // A tiles' camera may have moved or gone: the living layer's answer first.
       const f = live.busy() ? null : (live.find(id) as MapGeoJSONFeature | null);
       if (!f) return f;
-      // Given back by Back, its place is the map's already; under what ✕ has closed, the map stays.
-      const at = (f.geometry as Point).coordinates as [number, number];
-      const seen = map.getBounds().contains(at);
-      showCamera(f, how, arrival === "opened" || (arrival === "back" && !seen));
+      // Given back, by Back or by ✕, the map is where it has to be.
+      showCamera(f, how, arrival === "opened");
       return f;
     };
     const now = map.loaded() ? tryOpen() : null;
@@ -1393,9 +1402,10 @@ const letGo = () => {
 const cameraMap: CameraMap = {
   focus: async (id, still, arrival) => {
     const show = takePicked(`cam:${id}`);
-    if (!show) return showCameraLink(id, still ? "added" : "link", arrival);
-    show();
-    return live.find(id);
+    const found = show ? null : await showCameraLink(id, still ? "added" : "link", arrival);
+    show?.();
+    if (coming?.key === id) coming = null;
+    return show ? live.find(id) : found;
   },
   blur: (id) => {
     // After the next screen's mount (a tap from one camera to another keeps the focus).
@@ -1423,6 +1433,7 @@ const legacy: LegacyHooks = {
 async function mountRoute(m: RouteMatch, arrival: Arrival): Promise<Mounted | null> {
   const def = route(m.name);
   if (!def?.load) return null;
+  coming = arrival === "opened" && /^(camera|commune|departement)$/.test(m.name) ? m : null;
   // Its code not come (no network, a version replaced since): the screen says so, with a way to
   // try again, instead of a tap that does nothing for as long as the page lives.
   const mod = await def.load().catch((e: unknown) => {
@@ -1483,4 +1494,7 @@ window.__go = {
     ROUTES.flatMap((r) => (r.example && r.load ? [{ name: r.name, example: r.example }] : [])),
   current: () => router.route?.name ?? null,
 };
-void router.apply();
+void (resumed() ? router.resume() : router.apply());
+map.on("moveend", arrived);
+// Nothing moved: the subject was in view.
+map.on("idle", arrived);

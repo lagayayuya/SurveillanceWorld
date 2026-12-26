@@ -13,6 +13,7 @@ import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import type { Session } from "../account/session.ts";
 import type { SiteConfig } from "../config.ts";
 import type { Meta } from "../filters.ts";
+import { isPart } from "./commune/model.ts";
 import type { LiveApi } from "./livelayers.ts";
 import type { Arrival, GoOptions, Params, Resolver, RouteMatch } from "./router.ts";
 import type { Host } from "./shell.ts";
@@ -42,9 +43,9 @@ export type Ctx = {
   /** Is this screen still the one shown? False once another was opened while it mounted: a
    * screen that waited asks before it draws or goes elsewhere. */
   current(): boolean;
-  /** How this screen comes up (router.ts): « opened », it may take the map to its subject; « back »,
-   * the map is already at the place it had, moved only when it does not show it; « closed », it was
-   * under what ✕ has just closed: the map does not move at all. */
+  /** How this screen comes up (router.ts): « opened », it may take the map to its subject; « back »
+   * (Back, Forward, the page loaded again), the map is at the place it had; « closed », it was under
+   * what ✕ has just closed. The last two never move the map. */
   arrival: Arrival;
   /** The estimate shown (the index in meta.estimates) and its change. */
   estimate(): number;
@@ -153,6 +154,9 @@ export const resolver = (routes: readonly RouteDef[] = ROUTES): Resolver => ({
     const host = routes.find((r) => r.name === name)?.host;
     return host === "modal" || host === "page" ? "over" : "panel";
   },
+  within: (m, of) =>
+    (of.name === "commune" || of.name === "departement") &&
+    isPart(m.key, of.key, of.name === "departement"),
 });
 
 export const route = (name: string): RouteDef | undefined => ROUTES.find((r) => r.name === name);

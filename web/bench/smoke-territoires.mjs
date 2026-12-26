@@ -603,6 +603,123 @@ async function closedInPlace() {
   }
 }
 
+/** The address says what the map shows, and Back, Forward and the page loaded again give it back
+ * (go/router.ts): stopped while it moves, left in flight, loaded again; a link frames its area. */
+async function addressTrue() {
+  const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair");
+  await page.waitForSelector(hook("commune.camera"), { timeout: 30000 });
+  const place = () =>
+    page.evaluate(() => {
+      const c = window.__map.getCenter();
+      const now = `#${window.__map.getZoom().toFixed(2)}/${c.lat.toFixed(5)}/${c.lng.toFixed(5)}`;
+      return { now, said: location.hash, on: window.__go.current() };
+    });
+  const on = (name) =>
+    page
+      .waitForFunction((n) => window.__go.current() === n, name, { timeout: 15000 })
+      .catch(() => {});
+  /** The map at rest, what it was to do done. */
+  const rest = async () => {
+    await page.waitForTimeout(900);
+    await atRest(page);
+  };
+  const level = (hash) => Number(hash.slice(1).split("/")[0]);
+  await rest();
+  const framed = await place();
+  // Left in flight by Back: Forward takes the map there again.
+  await press(page.locator(hook("commune.camera")).first());
+  await on("camera");
+  await rest();
+  const camera = await place();
+  await page.goBack();
+  await on("commune");
+  await rest();
+  await press(page.locator(hook("commune.camera")).first());
+  await on("camera");
+  await page.goBack();
+  await on("commune");
+  await rest();
+  const before = await place();
+  await page.goForward();
+  await on("camera");
+  await rest();
+  const after = await place();
+  check(
+    "clair: Back at once from a camera, then Forward: the area at its place, the camera framed",
+    before.on === "commune" &&
+      before.now === framed.now &&
+      after.on === "camera" &&
+      Math.abs(level(after.now) - level(camera.now)) < 0.05,
+    JSON.stringify({ framed, before, camera, after }),
+  );
+  await page.goBack();
+  await on("commune");
+  await rest();
+  // Out of sight, then the search over it and Back: its place, not its frame.
+  await page.evaluate(() => window.__map.jumpTo({ center: [2.19, 48.88], zoom: 15 }));
+  await rest();
+  const away = await place();
+  if (device === "phone") await press(page.locator(hook("shell.menu")).first());
+  await press(
+    page.locator(hook(device === "phone" ? "shell.menu.search" : "shell.search")).first(),
+  );
+  await on("recherche");
+  await page.goBack();
+  await on("commune");
+  await rest();
+  const back = await place();
+  check(
+    "clair: an area out of sight, the search over it, Back: where the map was",
+    back.on === "commune" && back.now === away.now,
+    JSON.stringify({ away, back }),
+  );
+  await page.reload();
+  await on("commune");
+  await page.waitForSelector(hook("commune.camera"), { timeout: 30000 });
+  await rest();
+  const again = await place();
+  check(
+    "clair: the page loaded again: the same screen, the same place",
+    again.on === "commune" && again.now === away.now,
+    JSON.stringify({ away, again }),
+  );
+  const link = await context.newPage();
+  await link.goto(page.url());
+  // (The bench's answers of the API are the first tab's: the map alone is looked at here.)
+  await link.waitForFunction(
+    () => window.__map?.queryRenderedFeatures({ layers: ["communes-selected"] }).length,
+    null,
+    { timeout: 30000 },
+  );
+  await link.waitForTimeout(900);
+  await atRest(link);
+  const opened = await link.evaluate(() => location.hash);
+  check(
+    "clair: its address opened in another tab: the area framed",
+    Math.abs(level(opened) - level(framed.now)) < 0.05,
+    `${opened} for ${framed.now}`,
+  );
+  await link.close();
+  // Closed while the map zooms: the address says where it has stopped.
+  await page.evaluate(() => {
+    const canvas = window.__map.getCanvas();
+    const at = { clientX: innerWidth / 4, clientY: innerHeight / 4, bubbles: true };
+    for (let i = 0; i < 5; i++)
+      canvas.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: 240, cancelable: true }));
+  });
+  await page.waitForFunction(() => window.__map.isMoving());
+  await page.waitForTimeout(60);
+  await page.keyboard.press("Escape");
+  await rest();
+  const stopped = await place();
+  check(
+    "clair: closed while the wheel turns: the address where the map has stopped",
+    stopped.on === null && stopped.said === stopped.now && stopped.now !== away.now,
+    JSON.stringify(stopped),
+  );
+  await context.close();
+}
+
 async function visit(path, mode, before = null) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
@@ -1282,6 +1399,7 @@ try {
       await insideAndOut();
       if (device === "wide") await sweptOver();
       await closedInPlace();
+      await addressTrue();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
     // the départements' colours, the board's title, its classes and its sentence (not the

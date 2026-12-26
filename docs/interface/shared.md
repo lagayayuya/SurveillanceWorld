@@ -123,12 +123,13 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 - **The router** (`go/router.ts`): query parameters only, each screen one step of the history
   (`history.state.go`), none for the address she is at already (a tap on the open camera); a deep
   link mounts its screen at start. **Two ways back.** The browser's Back gives the screen before and
-  the map's place there. ✕, Escape and a tap beside never move the map, not by a pixel, even in
+  the map's place there, whether or not the screen's subject shows there still. ✕, Escape and a tap beside never move the map, not by a pixel, even in
   flight: it stops there. What they bring back is what was under, and only if the map still
   shows some of it (`go/commune/inview.ts`: its shape, not its frame):
   - a camera, a commune, a département: the last other territory opened since the bare map, over
     the cameras seen since and the search or the page that led here; its panel comes back, unframed.
-    Off the screen, or none: the bare map;
+    Off the screen, or none: the bare map. Not the commune whose département is closed: she went up
+    from it;
   - the filters, an add: the camera or the territory they were opened over, on the same condition;
     an add under the filters comes back whole wherever the map is, or, its camera not put yet, asks
     for the place where the map is (too far out for it: the bare map);
@@ -140,8 +141,13 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   territory left behind, each at its place), never the one just closed, and ✕ then Back never goes
   round. Each step remembers the forty before it (`go.trail`: screen and frame), through a reload
   too. At the address she came by, ✕ leaves the bare map, or the screen's parent. A step left
-  while the map flew to it is framed again by Back (`go.loose`). A screen knows how it comes up:
-  `ctx.arrival`, « opened », « back », « closed ». A screen's parameters are cleared when another screen opens; every other
+  while the map flew to its subject, by Back, ✕ or a reload, is framed again when it is given back
+  (`go.loose`, taken off once the map has come: `router.settled`), and so is one without a place. A
+  link (pasted, shared, opened in a tab) frames its subject, even with a place at its end; the page
+  loaded again, or come back to from another site, gives the view she had (`url.ts` resumed: the
+  step has a state of ours). The address says where the map is as soon as it is at rest, stopped by
+  ✕ too. A screen knows how it comes up:
+  `ctx.arrival`, « opened », « back », « closed »; only the first moves the map. A screen's parameters are cleared when another screen opens; every other
   parameter (`est`, `qui`, `forme`, `f`, `op`, `mode`…) stays. A link pressed with ⌘, ctrl or maj
   is the browser's (`go/dc.ts` elsewhere), and opens there what a click opens here: the
   breadcrumb's steps, the logo and « pages légales » take their address from the router as the

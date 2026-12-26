@@ -4,9 +4,10 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 register("./index-flag-hooks.mjs", import.meta.url);
-const { areaInView, boxesMeet, isPart, shapeMeets, spans } = await import(
+const { areaInView, boxesMeet, shapeMeets, spans } = await import(
   "../src/go/commune/inview.ts"
 );
+const { isPart } = await import("../src/go/commune/model.ts");
 
 // An L: its frame is 0..10 by 0..10, its upper right quarter is a neighbour's.
 const L: [number, number][][][] = [

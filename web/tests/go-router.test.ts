@@ -191,7 +191,6 @@ function mapped(start: string, seen: () => string[]) {
     stop: () => {
       at.moving = false;
     },
-    moving: () => at.moving,
     keep,
     restore: () => {
       const to = h.env.address().slice(h.env.address().indexOf("#"));
@@ -205,10 +204,11 @@ function mapped(start: string, seen: () => string[]) {
     log.push(`${m.name}:${m.key} ${arrival}`);
     return { unmount() {} };
   });
-  /** The map taken elsewhere by hand. */
+  /** The map comes to rest at `place`: where the screen takes it, or by hand. */
   const move = (place: string) => {
     at.place = place;
     keep();
+    router.settled();
   };
   return { h, at, log, router, move };
 }
@@ -317,7 +317,6 @@ test("a bare map in between: what was closed there does not come back", async ()
 test("✕ stops the map; a screen left while it flew to it is framed again by Back", async () => {
   const { at, h, log, router } = mapped("/#6/46/2", () => ["27681"]);
   await router.go({ insee: "27681" });
-  at.moving = true;
   await router.go({ cam: "n1" });
   h.env.back(1);
   await settle();
@@ -325,6 +324,110 @@ test("✕ stops the map; a screen left while it flew to it is framed again by Ba
   at.moving = true;
   await close(router);
   assert.equal(at.moving, false);
+});
+
+test("✕ on the screen the page was opened at: the address says where the map has stopped", async () => {
+  const { at, h, router } = mapped("/?cam=n1#18/49.1/1.5", () => []);
+  await router.apply();
+  // The wheel turns: nothing is written until the map rests, and a map stopped says nothing.
+  at.moving = true;
+  at.place = "#20/49.2/1.6";
+  await close(router);
+  assert.equal(h.url(), "/#20/49.2/1.6");
+});
+
+test("Back while the map flies to a screen, then Forward: it is framed again, once", async () => {
+  const { at, h, log, router, move } = mapped("/#6/46/2", () => []);
+  await router.go({ dep: "27" });
+  move("#8.5/49/1");
+  await router.go({ insee: "27681" });
+  h.env.back(1);
+  await settle();
+  assert.equal(log.at(-1), "departement:27 back");
+  h.forward();
+  await settle();
+  assert.equal(log.at(-1), "commune:27681 opened");
+  move("#11.8/49.1/1.5");
+  h.env.back(1);
+  await settle();
+  h.forward();
+  await settle();
+  assert.equal(log.at(-1), "commune:27681 back", "left at rest since: its place");
+  assert.equal(at.place, "#11.8/49.1/1.5");
+});
+
+test("a screen left in flight and given back: its place, the next time", async () => {
+  const { h, log, router, move } = mapped("/#6/46/2", () => []);
+  await router.go({ insee: "27681" });
+  await router.go({ page: "sources" });
+  h.env.back(1);
+  await settle();
+  assert.equal(log.at(-1), "commune:27681 opened");
+  move("#11.8/49.1/1.5");
+  await router.go({ page: "sources" });
+  h.env.back(1);
+  await settle();
+  assert.equal(log.at(-1), "commune:27681 back");
+});
+
+test("a step without a place frames its screen", async () => {
+  const h = fakeHistory("/?dep=27");
+  const log: string[] = [];
+  const router = new Router(h.env, resolver(), async (m, arrival) => {
+    log.push(`${m.name} ${arrival}`);
+    return { unmount() {} };
+  });
+  await router.apply();
+  await router.go({ page: "sources" });
+  h.env.back(1);
+  await settle();
+  assert.equal(log.at(-1), "departement opened");
+});
+
+test("a page loaded again gives the view back; a link frames; one left in flight too", async () => {
+  const again = mapped("/?insee=27681#17.5/49.1/1.5", () => []);
+  await again.router.resume();
+  assert.deepEqual(again.log, ["commune:27681 back"]);
+  const link = mapped("/?insee=27681#17.5/49.1/1.5", () => []);
+  await link.router.apply();
+  assert.deepEqual(link.log, ["commune:27681 opened"]);
+  const bare = fakeHistory("/?insee=27681");
+  const log: string[] = [];
+  await new Router(bare.env, resolver(), async (m, arrival) => {
+    log.push(arrival);
+    return { unmount() {} };
+  }).resume();
+  assert.deepEqual(log, ["opened"], "no place: framed");
+  // Loaded again while the map flies: the address has the place it came from.
+  const flying = mapped("/#6/46/2", () => []);
+  await flying.router.go({ insee: "27681" });
+  const reloaded = new Router(flying.h.env, resolver(), async (m, arrival) => {
+    flying.log.push(`${m.name} ${arrival} again`);
+    return { unmount() {} };
+  });
+  await reloaded.resume();
+  assert.equal(flying.log.at(-1), "commune opened again");
+});
+
+test("✕ on a territory opened from inside it: not what she went up from", async () => {
+  const { at, h, router, move } = mapped("/#6/46/2", () => ["27681", "27", "75101", "75056"]);
+  await router.go({ dep: "27" });
+  await router.go({ insee: "27681" });
+  await router.go({ cam: "n1" });
+  move("#18/49.1/1.5");
+  await router.go({ dep: "27" });
+  await close(router);
+  assert.equal(router.route, null);
+  assert.equal(at.moves, 0);
+  h.env.back(1);
+  await settle();
+  assert.equal(router.route?.name, "camera");
+  // Down from the département, it comes back.
+  const down = mapped("/#6/46/2", () => ["27"]);
+  await down.router.go({ dep: "27" });
+  await down.router.go({ insee: "27681" });
+  await close(down.router);
+  assert.equal(down.router.route?.name, "departement");
 });
 
 test("✕ pressed twice before the browser has stepped back closes once", async () => {

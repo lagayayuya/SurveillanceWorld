@@ -147,6 +147,10 @@ export function writeAddress(url: string, state: unknown, push: boolean): void {
 /** Which arrival on the map this step of the history belongs to: the page's opening, or a link
  * followed since (onArrival). */
 let arrival = 0;
+let known = false;
+/** The page was here before (loaded again, come back to from another site, a tab restored): the step
+ * has a state of ours, that a link opened has not. */
+export const resumed = (): boolean => known;
 
 /** A link to this screen elsewhere on the map changes the end of the address alone: the browser
  * loads nothing, it adds a step (without a state) and says so (`hashchange`). `go` shows that place,
@@ -154,6 +158,7 @@ let arrival = 0;
  * closed, Back) stays in its arrival and leaves the map where it is. */
 export function onArrival(go: () => void): void {
   const mark = () => writeState({ ...window.history.state, arrival });
+  known = window.history.state?.arrival !== undefined;
   arrival = window.history.state?.arrival ?? 0;
   mark();
   window.addEventListener("hashchange", () => {

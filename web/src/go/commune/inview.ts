@@ -2,10 +2,9 @@
 // then: go/router.ts.) Read from what the map draws where its tiles are in, else from the shape kept
 // when its panel was there, else from its frame. Pure but for `areaInView`: tests/go-inview.test.ts.
 import type { Map as MlMap } from "maplibre-gl";
-import { parentCommune } from "../../arrondissements.ts";
 import { COMMUNES_MIN, COUNT_MAX } from "../../layers.ts";
 import type { Extent } from "../router.ts";
-import { depOf } from "./model.ts";
+import { isPart } from "./model.ts";
 
 type Ring = [number, number][];
 /** A territory's polygons, cut by its tiles: each its outer ring, then its holes. */
@@ -38,10 +37,6 @@ export function shapeMeets(shape: Shape, view: Extent): boolean {
     }
   return false;
 }
-
-/** Is `area` a commune's code or one of its city's arrondissements' (a département's: `dep`)? */
-export const isPart = (area: string, code: string, dep: boolean): boolean =>
-  dep ? area === code || depOf(area) === code : area === code || parentCommune(area) === code;
 
 /** Does `shape` reach the four sides of `at`, a twentieth of its size aside? */
 export function spans(shape: Shape, [w, s, e, n]: Extent): boolean {

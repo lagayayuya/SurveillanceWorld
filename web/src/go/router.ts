@@ -29,6 +29,8 @@ export type Resolver = {
   resolve(q: URLSearchParams): RouteMatch | null;
   /** What closing the screen `name` may show again. */
   layer(name: string): Layer;
+  /** The territory `m` is inside the territory `of` (a commune of the département). */
+  within(m: RouteMatch, of: RouteMatch): boolean;
 };
 /** - area: a territory's panel, ✕ on a camera or on another territory may bring it back;
  * - camera: a camera's sheet;
@@ -64,7 +66,6 @@ export type RouterEnv = {
 export type RouterMap = {
   /** Stops where it is. */
   stop(): void;
-  moving(): boolean;
   /** Its present place becomes the current step's. */
   keep(): void;
   /** It goes to the current step's place. */
@@ -75,15 +76,17 @@ export type RouterMap = {
   shows(m: RouteMatch, at: Extent | null): boolean;
 };
 
-/** How a screen comes up: opened; given back by the browser's Back or Forward, with its place; or
+/** How a screen comes up: opened; given back with its place by the browser's Back or Forward, or by
+ * the page loaded again (« opened » when that place is unknown, or the step was left in flight); or
  * under what ✕ has closed, the map staying where it is. */
 export type Arrival = "opened" | "back" | "closed";
 
 /** A step this page has left: its screen's parameters (« » for the bare map) and where it stood. */
 type Step = { q: string; at?: Extent };
 /** What a step of ours carries: how far this page has pushed (depth ≥ 1: Back stays in the page), the
- * steps before it, the nearest last, and whether the map was on its way somewhere when it was left
- * (`loose`: the place kept is not the one the screen was going to). */
+ * steps before it, the nearest last, and `loose` for as long as the map has not come to where the screen
+ * takes it: the place kept is not the screen's yet. In the step itself, it is there however the step is
+ * left, by Back, by ✕ or by the page loaded again. */
 type Mark = { go?: { depth: number; trail?: Step[]; loose?: boolean } };
 const depthOf = (state: unknown): number => {
   const d = (state as Mark | null)?.go?.depth;
@@ -111,7 +114,7 @@ export class Router {
    * link followed in it? The keyboard then goes back to what opened it (main.ts). */
   closing = false;
   private dismissed = false;
-  private leaving = Number.NEGATIVE_INFINITY;
+  private awaited = Number.NEGATIVE_INFINITY;
   private seq = 0;
   private listeners: ((m: RouteMatch | null) => void)[] = [];
 
@@ -130,18 +133,45 @@ export class Router {
     this.mount = mount;
     env.onPop(() => {
       const closed = this.dismissed;
-      this.leaving = Number.NEGATIVE_INFINITY;
+      this.awaited = Number.NEGATIVE_INFINITY;
       if (env.foreign()) return;
       // The register's step before: the map's address is still aside, its place with it.
       if (env.aside()) return void this.apply();
+      // Asked first: the map going to the step's place says it has come (settled).
+      const given = this.given();
       if (closed) {
         // What was still coming for the closed screen may have set it off again meanwhile.
         env.map?.stop();
         env.map?.keep();
+        this.settled();
       } else env.map?.restore();
-      const loose = (env.state() as Mark | null)?.go?.loose === true;
-      void this.apply(closed ? "closed" : loose ? "opened" : "back");
+      void this.apply(closed ? "closed" : given);
     });
+  }
+
+  /** The page loaded again: what it showed, where it was. (A link: `apply`.) */
+  resume(): Promise<void> {
+    return this.apply(this.given());
+  }
+
+  /** The map has come to where the open screen takes it, or was taken elsewhere by hand. */
+  settled(): void {
+    if (!this.env.aside() && !this.env.foreign() && this.isLoose()) this.loosen(false);
+  }
+
+  private isLoose(): boolean {
+    return (this.env.state() as Mark | null)?.go?.loose === true;
+  }
+
+  /** How the present step's screen is given back. */
+  private given(): Arrival {
+    return this.isLoose() || !this.parts().hash ? "opened" : "back";
+  }
+
+  private loosen(loose: boolean): void {
+    const state = (this.env.state() ?? {}) as Record<string, unknown> & Mark;
+    const go = { depth: depthOf(state), trail: trailOf(state), ...(loose && { loose }) };
+    this.env.replace(this.env.address(), { ...state, go });
   }
 
   /** The screen shown (null: the bare map). */
@@ -194,20 +224,22 @@ export class Router {
   /** ✕: the screen closed, the map left where it is (above, « Two ways back »). A screen the page was
    * opened at gives way to `parent` (a screen's parameters), or to the bare map. */
   close(parent: Record<string, string | null> = {}): Promise<void> {
-    if (performance.now() - this.leaving < LEAVING) return Promise.resolve();
+    if (performance.now() - this.awaited < LEAVING) return Promise.resolve();
     this.dismissed = true;
-    this.env.map?.stop();
     const { env } = this;
+    env.map?.stop();
     const stay = env.aside() || depthOf(env.state()) === 0;
     const n = stay ? 0 : this.below();
     if (n > 0) {
-      this.leaving = performance.now();
+      this.awaited = performance.now();
       env.back(n);
       return Promise.resolve();
     }
     const url = this.href(stay ? parent : {});
     if (env.aside()) env.setAside(url);
     else env.replace(url, { go: { depth: depthOf(env.state()), trail: trailOf(env.state()) } });
+    // A map stopped says nothing of where it is.
+    env.map?.keep();
     return this.apply("closed");
   }
 
@@ -236,6 +268,8 @@ export class Router {
       if (s.bare) return n === 1 ? 1 : 0;
       if (!s.m || resolver.layer(s.m.name) !== "area") continue;
       if (s.m.name === cur?.name && s.m.key === cur.key) continue;
+      // The commune she went up from, to its département.
+      if (cur && resolver.within(s.m, cur)) continue;
       return shows(s) ? n : 0;
     }
     return 0;
@@ -255,16 +289,13 @@ export class Router {
     const depth = depthOf(state);
     const trail = trailOf(state);
     if (replace) {
-      this.env.replace(url, { ...state, go: { depth, trail } });
+      this.env.replace(url, { ...state, go: { ...state.go, depth, trail } });
       return;
     }
-    const { map } = this.env;
-    if (map?.moving())
-      this.env.replace(this.env.address(), { ...state, go: { depth, trail, loose: true } });
     const left = this.search();
     const m = this.resolver.resolve(left);
     for (const k of [...left.keys()]) if (!this.resolver.screenKeys.includes(k)) left.delete(k);
-    const at = m && map?.extent(m);
+    const at = m && this.env.map?.extent(m);
     const step: Step = { q: left.toString(), ...(at && { at }) };
     this.env.push(url, { go: { depth: depth + 1, trail: [...trail, step].slice(-TRAIL) } });
   }
@@ -284,6 +315,9 @@ export class Router {
       return;
     }
     if (!cur && !next) return;
+    const layer = next && this.resolver.layer(next.name);
+    const goes = arrival === "opened" && (layer === "area" || layer === "camera");
+    if (!this.env.aside() && !this.env.foreign() && goes !== this.isLoose()) this.loosen(goes);
     const seq = ++this.seq;
     const entry = next ? { match: next, view: null as Mounted | null } : null;
     this.current = entry;
