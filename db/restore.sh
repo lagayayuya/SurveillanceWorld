@@ -2,7 +2,8 @@
 # Restore a dump of the participation database into a fresh one, then migrate it: the
 # accounts, the contributions, what publishing to OSM keeps (write tokens, publications,
 # nodes), the hidden cameras, the journal, the settings, the site's counters (021, by hour,
-# day and month), the lifecycle's events, living fields and thresholds (028), and
+# day and month), the lifecycle's events, living fields and thresholds (028), the team's
+# access keys and last entries (032), and
 # the meta row (its region: `lacarte contrib export` reads it before any deploy) — never
 # the sessions nor the cameras and buildings, which the next deploy loads (db/load.sh, the
 # buildings whatever their digest) and settles (db/settle.sh).
@@ -73,6 +74,10 @@ echo "restored: $(echo $tables)"
   coalesce(max(published_seq), 0) + 1, false) FROM contributions" >/dev/null
 "${psql[@]}" -c "SELECT setval('contribution_events_seq_seq', coalesce(max(seq), 0) + 1, false)
   FROM contribution_events" >/dev/null
+"${psql[@]}" -c "SELECT setval('account_keys_seq_seq', coalesce(max(seq), 0) + 1, false)
+  FROM account_keys" >/dev/null
+"${psql[@]}" -c "SELECT setval('team_entries_seq', coalesce(max(seq), 0) + 1, false)
+  FROM team_entries" >/dev/null
 # The buildings were not restored: the next deploy must load them, whatever its digest.
 "${psql[@]}" -c "UPDATE meta SET buildings_sha256 = NULL"
 
@@ -80,7 +85,21 @@ echo "restored: $(echo $tables)"
 for t in accounts contributions osm_write osm_publications osm_nodes hidden_cameras \
   admin_log site_settings site_counters_hour site_counters site_counters_month \
   registre_reports contribution_events live_fields site_thresholds \
-  suivi_dismissals suivi_marks suivi_looked meta; do
+  suivi_dismissals suivi_marks suivi_looked account_keys team_entries meta; do
   "${psql[@]}" -At -c "SELECT '$t: ' || count(*) FROM $t"
 done
+# An access key that did not come back leaves its account open to its password alone: said, with
+# whose it was as far as the journal tells (more keys added than removed since the last time all
+# were forgotten; it goes back 12 months).
+echo "$tables" | grep -qx account_keys ||
+  echo "WARNING: this dump holds no access keys: every member of the team enters with the password" \
+    "alone, whoever had a key must add one again (/revue, « réglages »)"
+lost="$("${psql[@]}" -At -c "SELECT string_agg(a.pseudonym, ', ' ORDER BY a.pseudonym)
+  FROM accounts a WHERE NOT EXISTS (SELECT FROM account_keys k WHERE k.account_id = a.id)
+    AND (SELECT count(*) FILTER (WHERE l.action = 'key_add')
+              > count(*) FILTER (WHERE l.action = 'key_remove')
+         FROM admin_log l WHERE l.target_account = a.id
+           AND l.seq > coalesce((SELECT max(f.seq) FROM admin_log f
+             WHERE f.target_account = a.id AND f.action = 'keys_forget'), 0))")"
+[ -z "$lost" ] || echo "WARNING: without the access key it had: $lost"
 echo "next: the contributions export reads it; a deploy then loads the build and settles them"
