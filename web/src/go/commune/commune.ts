@@ -26,6 +26,7 @@ import "./commune.css";
 import template from "./commune.html?raw";
 import { firstLoading, framing } from "./framing.ts";
 import { hovered, onHover } from "./hover.ts";
+import { areaInView, keepShape } from "./inview.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   type AreaIndex,
@@ -38,6 +39,7 @@ import {
   showMarks,
   tileOf,
   unitsOf,
+  whenStill,
   whenTile,
 } from "./mapside.ts";
 import {
@@ -49,9 +51,9 @@ import {
   BLASON_SHIELD,
   classLabels,
   dec1,
+  depOf,
   gaugeOn,
   type HistoryEntry,
-  depOf,
   historyBits,
   int,
   kindTiles,
@@ -259,8 +261,9 @@ class AreaView extends View<Props, State> {
     const openCamera =
       (id: string, at: Position | undefined) => (e: { preventDefault(): void }) => {
         e.preventDefault();
-        if (at) ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
+        // The step left first: it keeps this panel's place, for Back.
         void ctx.go({ cam: id });
+        if (at) ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
       };
     const figure = (v: string, words: string, sup = "", rest = "") => ({ v, sup, rest, words });
     // No camera, no rank: every commune without one shared the place after the last that has
@@ -953,7 +956,15 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     framed = boundsOf(idx, code);
     const off = outline(ctx.map, units, dep, framed);
     offs.push(() => leaveOutline(off));
-    if (framed) offs.push(framing(ctx.map, framed, ctx.freePadding, opened));
+    if (framed) {
+      const { left, top, right, bottom } = ctx.freePadding();
+      const { clientWidth: w, clientHeight: h } = ctx.map.getContainer();
+      const free: [number, number, number, number] = [left, top, w - right, h - bottom];
+      const still =
+        ctx.arrival === "closed" ||
+        (ctx.arrival === "back" && areaInView(ctx.map, code, dep, free, framed));
+      offs.push(framing(ctx.map, framed, ctx.freePadding, opened, still));
+    }
     const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
     offs.push(() => window.clearTimeout(late));
     offs.push(
@@ -962,6 +973,8 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         () => tileOf(ctx.map, code, units, dep, view.name()),
         (tile) => {
           view.setState({ tile });
+          const at = framed;
+          if (at) offs.push(whenStill(ctx.map, () => keepShape(ctx.map, code, dep, at)));
           // The tile names it too, when its places file did not come.
           const depName = view.state.places?.departement?.name ?? tile.dn;
           crumbs(view.name(), depName ? String(depName) : null, depCode);

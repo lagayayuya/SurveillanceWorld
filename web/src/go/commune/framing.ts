@@ -68,15 +68,17 @@ const WHEEL_MAX = 2000;
 export const firstLoading = (): boolean => "loading" in document.documentElement.dataset;
 
 /** Frames `bounds` in what `padding` says is free, until the function given back is called.
- * `opened`: the page was opened on this area by its link. */
+ * `opened`: the page was opened on this area by its link. `still`: its panel is given back by ✕ or
+ * by Back, the map is where it has to be; it is not framed, nor when the window changes size. */
 export function framing(
   map: MlMap,
   bounds: Bounds,
   padding: () => Required<PaddingOptions>,
   opened = false,
+  still = false,
 ): () => void {
   const box = map.getContainer();
-  let moved = false;
+  let moved = still;
   let since = 0;
   let last = 0;
   let flying = false;
@@ -136,7 +138,7 @@ export function framing(
   map.on("movestart", start);
   map.on("moveend", end);
   window.addEventListener("resize", resized);
-  go(undefined, opened);
+  if (!still) go(undefined, opened);
   return () => {
     window.clearTimeout(timer);
     written.disconnect();

@@ -1542,6 +1542,10 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (wake === ready) wake = () => {};
   });
 
+  // The map goes to the camera when its sheet is opened; given back by Back or by ✕, as they say
+  // (go/router.ts Arrival).
+  const mayMove = (at: [number, number]) =>
+    ctx.arrival === "opened" || (ctx.arrival === "back" && !ctx.map.getBounds().contains(at));
   let missing: Mounted | null = null;
   // The map first (the tiles', or the living layer's), then the API.
   const api = view.reload().then(() => {
@@ -1557,14 +1561,14 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     if (!alive || (view.state.at && !view.addWaits())) return;
     const at = placeOf(view.state.answer) ?? view.state.at;
     if (!at) return;
-    if (!ctx.map.getBounds().contains(at) || ctx.map.getZoom() < DETAIL_MIN)
+    if (mayMove(at) && (!ctx.map.getBounds().contains(at) || ctx.map.getZoom() < DETAIL_MIN))
       ctx.map.jumpTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
     view.setState({ at, street: cmap.street(at) });
     settleFrame();
     ready();
   });
   const find = async () => {
-    const f = await cmap.focus(id, wasAddedHere(id));
+    const f = await cmap.focus(id, wasAddedHere(id), ctx.arrival);
     if (!alive) return;
     if (f && f.geometry.type === "Point") {
       located(f.properties ?? {}, f.geometry.coordinates as [number, number]);
@@ -1577,6 +1581,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         const at = live.geometry.coordinates as [number, number];
         located(live.properties ?? {}, at);
         // Out of the view: the map goes there, then focuses it.
+        if (!mayMove(at)) return;
         ctx.map.easeTo({ center: at, zoom: Math.max(ctx.map.getZoom(), 18) });
         void cmap.focus(id).then(() => alive && lm.update());
       }

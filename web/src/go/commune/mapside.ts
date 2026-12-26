@@ -15,7 +15,7 @@ import {
 } from "../../layers.ts";
 import { tileOf as tileAt } from "../../prefetch.ts";
 import { onTheme } from "../../theme.ts";
-import { type AreaIndex, type AreaTile, foldTiles } from "./model.ts";
+import { type AreaIndex, type AreaTile, boundsOf, foldTiles } from "./model.ts";
 
 export { type AreaIndex, boundsOf, unitsOf } from "./model.ts";
 
@@ -40,6 +40,9 @@ export function addInside(
 }
 
 let index: Promise<AreaIndex> | null = null;
+let read: AreaIndex | null = null;
+/** An area's bounds, once the index is read (a panel was open). */
+export const areaFrame = (code: string) => (read ? boundsOf(read, code) : null);
 /** The areas' names and bounds (tiles/areas.json), read once per page; empty when the read
  * failed, and asked again by the next panel (kept, no area was framed nor outlined any more). */
 export const areaIndex = (): Promise<AreaIndex> => {
@@ -47,6 +50,10 @@ export const areaIndex = (): Promise<AreaIndex> => {
     .then((r) => {
       if (!r.ok) throw new Error(`${r.status}`);
       return r.json() as Promise<AreaIndex>;
+    })
+    .then((idx) => {
+      read = idx;
+      return idx;
     })
     .catch(() => {
       index = null;
@@ -196,6 +203,12 @@ export function whenTile(
   };
   map.on("idle", idle);
   return () => map.off("idle", idle);
+}
+
+/** Once the map is at rest, `then`, unless the function given back is called first. */
+export function whenStill(map: MlMap, then: () => void): () => void {
+  map.once("idle", then);
+  return () => map.off("idle", then);
 }
 
 // --- the last changes' marks (C-Histo) -------------------------------------------------------

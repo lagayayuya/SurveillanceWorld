@@ -5,12 +5,14 @@
 
 import type { Queue } from "../../participate/queue";
 import type { CameraFeature } from "../livelayers.ts";
+import type { Arrival } from "../router.ts";
 
 export type CameraMap = {
   /** Focus the camera on the map (the feature a tap or the list picked, else the tiles' or the
    * living layer's once loaded): its feature, null when the map has none in view. `still`: she
-   * has just put it there, the view she did it in is kept while it shows it. */
-  focus(id: string, still?: boolean): Promise<CameraFeature | null>;
+   * has just put it there, the view she did it in is kept while it shows it. `arrival`: framed or
+   * not (go/router.ts). */
+  focus(id: string, still?: boolean, arrival?: Arrival): Promise<CameraFeature | null>;
   /** The sheet of `id` is gone: its focus let go, unless the next screen focuses another. */
   blur(id: string): void;
   /** The camera is no longer on the map (its add taken back): its focus let go at once. */

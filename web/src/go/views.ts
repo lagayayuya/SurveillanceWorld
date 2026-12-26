@@ -14,7 +14,7 @@ import type { Session } from "../account/session.ts";
 import type { SiteConfig } from "../config.ts";
 import type { Meta } from "../filters.ts";
 import type { LiveApi } from "./livelayers.ts";
-import type { GoOptions, Params, Resolver, RouteMatch } from "./router.ts";
+import type { Arrival, GoOptions, Params, Resolver, RouteMatch } from "./router.ts";
 import type { Host } from "./shell.ts";
 
 /** What a screen is given at mount, besides its host and its parameters (the contract of
@@ -26,7 +26,7 @@ export type Ctx = {
   map: MlMap;
   meta: Meta;
   site: SiteConfig;
-  /** Navigation: another screen (a step of the history), ✕ (back to the parent), a parameter of
+  /** Navigation: another screen (a step of the history), ✕ (the map left where it is), a parameter of
    * this screen changed in place, a link's address for an <a href>. */
   go(change: Record<string, string | null>, opts?: GoOptions): Promise<void>;
   close(parent?: Record<string, string | null>): Promise<void>;
@@ -42,6 +42,10 @@ export type Ctx = {
   /** Is this screen still the one shown? False once another was opened while it mounted: a
    * screen that waited asks before it draws or goes elsewhere. */
   current(): boolean;
+  /** How this screen comes up (router.ts): « opened », it may take the map to its subject; « back »,
+   * the map is already at the place it had, moved only when it does not show it; « closed », it was
+   * under what ✕ has just closed: the map does not move at all. */
+  arrival: Arrival;
   /** The estimate shown (the index in meta.estimates) and its change. */
   estimate(): number;
   onEstimate(listener: () => void): () => void;
@@ -143,6 +147,12 @@ export function resolve(
 export const resolver = (routes: readonly RouteDef[] = ROUTES): Resolver => ({
   screenKeys: [...new Set(routes.flatMap((r) => r.params))],
   resolve: (q) => resolve(q, routes),
+  layer: (name) => {
+    if (name === "commune" || name === "departement") return "area";
+    if (name === "camera") return "camera";
+    const host = routes.find((r) => r.name === name)?.host;
+    return host === "modal" || host === "page" ? "over" : "panel";
+  },
 });
 
 export const route = (name: string): RouteDef | undefined => ROUTES.find((r) => r.name === name);

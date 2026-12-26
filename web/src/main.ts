@@ -26,6 +26,8 @@ import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus"
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { areaAt, hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
+import { areaInView } from "./go/commune/inview";
+import { areaFrame } from "./go/commune/mapside";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
@@ -36,7 +38,14 @@ import { attachLive } from "./go/livelayers";
 import { is3d, setMap3d } from "./go/map3d";
 import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
-import { browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
+import {
+  type Arrival,
+  browserEnv,
+  type Extent,
+  type Mounted,
+  type RouteMatch,
+  Router,
+} from "./go/router";
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
@@ -94,6 +103,7 @@ import {
 } from "./theme";
 import { tileWatch } from "./tilewatch";
 import {
+  hashOf,
   isAside,
   mapAddress,
   onArrival,
@@ -373,10 +383,51 @@ byId("estimate").setAttribute("aria-label", t("estimate.title"));
 const panel = new FilterPanel(map, { estimate: byId("estimate") }, meta);
 // The screens' addresses (go/router.ts, go/views.ts): each one mounted in its host
 // (mountRoute, below), Back closing it.
+const placeNow = (): [number, number, number] => {
+  const c = map.getCenter();
+  return [map.getZoom(), c.lat, c.lng];
+};
 const router = new Router(
-  browserEnv({ mapAddress, isAside, setAside, writeAddress }),
+  browserEnv(
+    { mapAddress, isAside, setAside, writeAddress },
+    {
+      stop: () => map.stop(),
+      moving: () => map.isMoving(),
+      keep: () => writeHash(...placeNow()),
+      // Not for the few pixels that the address rounds away.
+      restore: () => {
+        const to = readHash();
+        if (to && window.location.hash !== hashOf(...placeNow())) map.jumpTo(to);
+      },
+      extent: ({ name, params }) => {
+        if (name === "camera" && shown && String(shown.id) === params.cam && panel.focus) {
+          const [x, y] = panel.focus.lngLat;
+          return [x, y, x, y];
+        }
+        const code = params.insee ?? params.dep;
+        return code === undefined ? null : areaFrame(code);
+      },
+      shows: ({ name, params }, at) => {
+        // The panel's own place set aside, the phone's sheet at its half height: another takes it.
+        const { clientWidth, clientHeight } = map.getContainer();
+        const free: Extent = [
+          0,
+          shell.barBottom(),
+          clientWidth - shell.panelCovers().right,
+          isPhone() ? clientHeight / 2 : clientHeight,
+        ];
+        if (name === "camera") {
+          if (!at) return true;
+          const p = map.project([at[0], at[1]]);
+          return p.x >= free[0] && p.x <= free[2] && p.y >= free[1] && p.y <= free[3];
+        }
+        const code = params.insee ?? params.dep;
+        return code === undefined || areaInView(map, code, params.insee === undefined, free, at);
+      },
+    },
+  ),
   resolver(),
-  (m) => mountRoute(m),
+  (m, arrival) => mountRoute(m, arrival),
 );
 // Every `?page=` link of the page (the account's foot, the pages' own) opens its legal page here.
 legalKit.onOpen((slug) => void router.go({ page: slug }));
@@ -949,7 +1000,7 @@ const cameraGap = (id: string, lngLat: [number, number]): HTMLElement => {
 /** Focus a camera feature (from a tap or a ?cam= link): its field and reach tags, the rest of
  * the map dimmed; a tap leaves the map where it is unless the panels hide the camera, a link or
  * the list frame its field. Its sheet is the camera's route's (go/fiche/fiche.ts). */
-const showCamera = (f: MapGeoJSONFeature, how: string) => {
+const showCamera = (f: MapGeoJSONFeature, how: string, frame = true) => {
   const lngLat = (f.geometry as Point).coordinates as [number, number];
   const p = f.properties;
   const props = { o: String(p.o), k: String(p.k), fl: Number(p.fl ?? 0) } as Focus["props"];
@@ -962,6 +1013,7 @@ const showCamera = (f: MapGeoJSONFeature, how: string) => {
   locate.release();
   // Just added: seen as it was put, close by, not from as far as its field reaches.
   const still = how === "added" && map.getZoom() >= DETAIL_MIN && map.getBounds().contains(lngLat);
+  if (!frame) return;
   if (how === "tap" || how === "click" || still) revealCamera();
   else fitField();
 };
@@ -998,12 +1050,20 @@ const openArea = (code: string, how: string) => {
 /** ?cam=<id> (a link, Back): the camera focused once its tile (or the living layer's camera) is
  * there; null when the map has none after a few settled views (unknown, out of the view, below
  * the street zoom: the sheet asks the API). */
-const showCameraLink = (id: string, how = "link"): Promise<MapGeoJSONFeature | null> =>
+const showCameraLink = (
+  id: string,
+  how = "link",
+  arrival: Arrival = "opened",
+): Promise<MapGeoJSONFeature | null> =>
   new Promise((done) => {
     const tryOpen = () => {
       // A tiles' camera may have moved or gone: the living layer's answer first.
       const f = live.busy() ? null : (live.find(id) as MapGeoJSONFeature | null);
-      if (f) showCamera(f, how);
+      if (!f) return f;
+      // Given back by Back, its place is the map's already; under what ✕ has closed, the map stays.
+      const at = (f.geometry as Point).coordinates as [number, number];
+      const seen = map.getBounds().contains(at);
+      showCamera(f, how, arrival === "opened" || (arrival === "back" && !seen));
       return f;
     };
     const now = map.loaded() ? tryOpen() : null;
@@ -1301,9 +1361,9 @@ const letGo = () => {
 };
 /** The camera's sheet's map (go/fiche/hooks.ts): the focus, the framing, the queue. */
 const cameraMap: CameraMap = {
-  focus: async (id, still) => {
+  focus: async (id, still, arrival) => {
     const show = takePicked(`cam:${id}`);
-    if (!show) return showCameraLink(id, still ? "added" : "link");
+    if (!show) return showCameraLink(id, still ? "added" : "link", arrival);
     show();
     return live.find(id);
   },
@@ -1330,7 +1390,7 @@ const cameraMap: CameraMap = {
 const legacy: LegacyHooks = {
   camera: cameraMap,
 };
-async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
+async function mountRoute(m: RouteMatch, arrival: Arrival): Promise<Mounted | null> {
   const def = route(m.name);
   if (!def?.load) return null;
   // Its code not come (no network, a version replaced since): the screen says so, with a way to
@@ -1357,6 +1417,7 @@ async function mountRoute(m: RouteMatch): Promise<Mounted | null> {
     legend: (title) => shell.legend(title),
     freePadding,
     current,
+    arrival,
     estimate: () => panel.estimate,
     onEstimate: (l) => {
       estimateListeners.add(l);

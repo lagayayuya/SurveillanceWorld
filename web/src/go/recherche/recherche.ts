@@ -144,8 +144,9 @@ export function rowsOf(
     icon: "",
     href: ctx.href({ cam: c.camera }),
     open: () => {
-      if (c.position) ctx.map.jumpTo({ center: c.position, zoom: Math.max(ctx.map.getZoom(), 18) });
+      // The step left first: it keeps the place the search was asked from.
       void ctx.go({ cam: c.camera });
+      if (c.position) ctx.map.jumpTo({ center: c.position, zoom: Math.max(ctx.map.getZoom(), 18) });
     },
   }));
   const places: Row[] = r.places.rows.map((p) => ({

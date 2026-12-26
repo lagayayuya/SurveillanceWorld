@@ -175,9 +175,12 @@ export function readHash(): { zoom: number; center: [number, number] } | null {
   return { zoom: parts[0], center: [parts[2], parts[1]] };
 }
 
+export const hashOf = (zoom: number, lat: number, lng: number): string =>
+  `#${zoom.toFixed(2)}/${lat.toFixed(5)}/${lng.toFixed(5)}`;
+
 /** Write the map position into the hash, keeping the query string, without a history entry. */
 export function writeHash(zoom: number, lat: number, lng: number): void {
-  const hash = `#${zoom.toFixed(2)}/${lat.toFixed(5)}/${lng.toFixed(5)}`;
+  const hash = hashOf(zoom, lat, lng);
   if (aside) {
     aside.hash = hash;
     return;
