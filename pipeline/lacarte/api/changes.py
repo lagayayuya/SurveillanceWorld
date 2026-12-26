@@ -62,6 +62,8 @@ NUMBER = (
     "coalesce((SELECT s.published_seq FROM contributions s WHERE s.uuid = c.merged_from),"
     " c.published_seq, 0)"
 )
+# An account, or none: joined and kept unique as any other (the index of suivi_looked).
+NOBODY = "coalesce({}, '00000000-0000-0000-0000-000000000000')"
 LINES_SQL = f"""
 WITH g AS (
   SELECT c.author_id, c.camera_id, {suivi.SEEN} AS day, max({NUMBER}) AS num,
@@ -75,7 +77,9 @@ WITH g AS (
   GROUP BY c.author_id, c.camera_id, {suivi.SEEN}
 ), n AS (
   SELECT g.*, g.num > %(mark)s AND coalesce(l.published, 0) < g.num AS new
-  FROM g LEFT JOIN suivi_looked l ON l.account_id = %(me)s AND l.line = g.key
+  FROM g LEFT JOIN suivi_looked l ON l.account_id = %(me)s
+    AND {NOBODY.format("l.author_id")} = {NOBODY.format("g.author_id")}
+    AND l.line = g.camera_id || ':' || g.day
 )
 """
 WHAT_SQL = {"all": "true", "adds": "adds", "edits": "edits AND NOT adds", "removals": "removals",
@@ -139,23 +143,39 @@ def unread(conn, account_id: str):
 
 
 def looked(conn, account_id: str, lines: list[tuple[str, int]]) -> None:
-    """Lines she opened, up to the number each showed (a team's: that of its last gesture)."""
+    """Lines she opened, up to the number each showed (a team's: that of its last gesture),
+    never past what exists. The account a line is of is written as one (deleted, its lines go
+    with it), and not at all once it is gone."""
     published, gesture = marks(conn, account_id)
-    for key, num in lines:
-        if num > (gesture if key[0] == "t" else published):
-            conn.execute(
-                "INSERT INTO suivi_looked (account_id, line, published) VALUES (%s, %s, %s)"
-                " ON CONFLICT (account_id, line) DO UPDATE SET published ="
-                " greatest(suivi_looked.published, EXCLUDED.published)",
-                (account_id, key, num))  # fmt: skip
+    top, last = tops(conn)
+    for key, num in sorted(lines):
+        team = key[0] == "t"
+        num = min(num, last if team else top)
+        if num <= (gesture if team else published):
+            continue
+        author, cam, day = (None, None, None) if team else read_key(key)
+        conn.execute(
+            "INSERT INTO suivi_looked (account_id, author_id, line, published)"
+            " SELECT %(me)s, a.id, %(line)s, %(num)s FROM (SELECT 1) one"
+            " LEFT JOIN accounts a ON a.id = %(author)s::uuid"
+            " WHERE a.id IS NOT NULL OR %(author)s::uuid IS NULL"
+            f" ON CONFLICT (account_id, ({NOBODY.format('author_id')}), line) DO UPDATE SET"
+            " published = greatest(suivi_looked.published, EXCLUDED.published)",
+            {"me": account_id, "author": author, "num": num,
+             "line": key if team else f"{cam}:{day.isoformat()}"})  # fmt: skip
+
+
+def tops(conn) -> tuple[int, int]:
+    """The last numbers there are: (published, the journal's)."""
+    return conn.execute(
+        "SELECT (SELECT coalesce(max(published_seq), 0) FROM contributions),"
+        " (SELECT coalesce(max(seq), 0) FROM admin_log)").fetchone()  # fmt: skip
 
 
 def all_seen(conn, account_id: str, published: int, gesture: int) -> None:
     """Everything up to what a page showed is seen: never back, never past what exists."""
     marks(conn, account_id)
-    top, last = conn.execute(
-        "SELECT (SELECT coalesce(max(published_seq), 0) FROM contributions),"
-        " (SELECT coalesce(max(seq), 0) FROM admin_log)").fetchone()  # fmt: skip
+    top, last = tops(conn)
     conn.execute("UPDATE suivi_marks SET published = greatest(published, least(%s, %s)),"
                  " gesture = greatest(gesture, least(%s, %s)) WHERE account_id = %s",
                  (published, top, gesture, last, account_id))  # fmt: skip
@@ -289,9 +309,10 @@ def cursor_of(entry: dict) -> str:
 def read_cursor(raw: str) -> tuple | None:
     try:
         day, group, num, key = json.loads(raw)
-        return date.fromisoformat(day), int(group), int(num), str(key)
-    except (ValueError, TypeError):
+        at = date.fromisoformat(day), int(group), int(num), str(key)
+    except (ValueError, TypeError, OverflowError):
         return None
+    return at if 0 <= at[2] < 2**63 and "\0" not in at[3] else None
 
 
 def change_lines(conn, who, which: str, part: str, area: str | None, account: str | None,
@@ -382,9 +403,8 @@ def gestures(conn, api: ModuleType, who, part: str, start: date, after: tuple | 
     for e in suivi.team_lines(conn, start, after[0] if after else date.today()):
         last = e["_lines"][0]
         new = is_new(e)
-        at = (e["day"], 1, last[0], e["key"])
-        if after and e["day"] == after[0].isoformat() and after[1] and (
-            (-at[2], at[3]) <= (-after[2], after[3])):  # fmt: skip
+        at = (e["day"], 1, last[0], "")  # its number is its own
+        if after and e["day"] == after[0].isoformat() and after[1] and at[2] >= after[2]:
             continue
         if part == "all" or new == (part == "new"):
             out.append({**e, "new": new, "_at": at})
@@ -535,7 +555,7 @@ def gesture_of(conn, who, action: str, told: list[dict]) -> dict:
 
 class LookedIn(BaseModel):
     key: str = Field(max_length=120)
-    number: int = Field(ge=0)
+    number: int = Field(ge=0, lt=2**63)
 
 
 class SeenIn(BaseModel):
@@ -599,9 +619,7 @@ def install(api: ModuleType) -> None:
                 (ln.key, int(ln.key[1:]) if team else ln.number) for ln in body.lines
                 if (team := re.match(TEAM_KEY, ln.key)) or read_key(ln.key)])  # fmt: skip
             if body.mark is not None:
-                try:
-                    published, gesture = map(int, body.mark.split("."))
-                except ValueError:
+                if not re.fullmatch(r"[0-9]{1,18}\.[0-9]{1,18}", body.mark):
                     api.fail(422, "mark")
-                all_seen(conn, who.id, published, gesture)
+                all_seen(conn, who.id, *map(int, body.mark.split(".")))
             return news(conn, who.id)

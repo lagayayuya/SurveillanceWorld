@@ -81,8 +81,10 @@ END $$;
 
 -- « Depuis votre passage »: where each member of the team has got to, in numbers, never a
 -- time (DECISIONS 2026-10-16): everything up to these is seen — the changes' published
--- number, the journal's. Above them, what she opened one by one: a line of the page
--- (an account, a camera, a day) and the last number she saw of it.
+-- number, the journal's. Above them, what she opened one by one, and the last number she saw
+-- of it: a line of « changements » (its author, or none; a camera and a day), or one of the
+-- team's (« t » and a number). The author is an account, not a text: deleted, its lines go
+-- with it, and nothing left here, nor in a dump, tells whose its changes were.
 CREATE TABLE suivi_marks (
     account_id uuid PRIMARY KEY REFERENCES accounts ON DELETE CASCADE,
     published bigint NOT NULL CHECK (published >= 0),
@@ -90,10 +92,13 @@ CREATE TABLE suivi_marks (
 );
 CREATE TABLE suivi_looked (
     account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
-    line text NOT NULL CHECK (char_length(line) BETWEEN 1 AND 120),
-    published bigint NOT NULL,
-    PRIMARY KEY (account_id, line)
+    author_id uuid REFERENCES accounts ON DELETE CASCADE,
+    line text NOT NULL CHECK (line ~ '^(t[0-9]+|[a-z][0-9a-f]+:[0-9]{4}-[0-9]{2}-[0-9]{2})$'),
+    published bigint NOT NULL
 );
+CREATE UNIQUE INDEX suivi_looked_once ON suivi_looked
+    (account_id, (coalesce(author_id, '00000000-0000-0000-0000-000000000000')), line);
+CREATE INDEX suivi_looked_author ON suivi_looked (author_id) WHERE author_id IS NOT NULL;
 
 -- The page's list of changes, the newest first, one line per author, camera and day.
 CREATE INDEX contributions_by_line ON contributions

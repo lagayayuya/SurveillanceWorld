@@ -62,7 +62,7 @@ def in_service(pg_dsn, pg_loaded):
              " INSERT INTO suivi_marks (account_id, published, gesture)"
              " SELECT id, 7, 3 FROM accounts LIMIT 1;"
              " INSERT INTO suivi_looked (account_id, line, published)"
-             " SELECT account_id, 'change:-:n42:2026-12-17', 9 FROM suivi_marks")  # fmt: skip
+             " SELECT account_id, 'n42:2026-12-17', 9 FROM suivi_marks")  # fmt: skip
     return dsn
 
 

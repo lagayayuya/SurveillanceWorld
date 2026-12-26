@@ -55,6 +55,7 @@ class Tables:
         rows = self.index.get("index", [])
         self.boxes = np.array([r[1:5] for r in rows], dtype=float).reshape(-1, 4)
         self.shape = lru_cache(maxsize=512)(self._shape)
+        self.placed: dict[str, str] = {}  # cameras of no list, once placed (lacarte.api.places)
 
     @property
     def build_id(self) -> str:

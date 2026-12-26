@@ -791,15 +791,15 @@ def team_lines(conn, start: date, end: date) -> list[dict]:
     """The team's gestures over some days, the latest first: each line of the journal, those
     made one per contribution (publish, refuse, revert, restore, and the old review's
     decisions) together by day, actor, action and whether they were reversed — a line said
-    « défait » holds reversed gestures only, one made since has its own. {type, key, day,
-    _lines, _done}: describe_team() says the rest."""
+    « défait » holds reversed gestures only, one made since has its own. {type, key (the
+    number of its last gesture), day, _lines, _done}: describe_team() says the rest."""
     done = reversed_seqs(conn, start)
     groups: dict[tuple, list] = defaultdict(list)
     for ln in conn.execute(TEAM_SQL, {"start": start, "end": end}).fetchall():
         seq, day, actor_id, _, action = ln[:5]
         per = action in PER_CONTRIBUTION
         groups[(day, actor_id, action, seq in done) if per else (seq,)].append(ln)
-    return [{"type": "team", "key": "t" + "-".join(str(ln[0]) for ln in reversed(ls)),
+    return [{"type": "team", "key": f"t{ls[0][0]}",
              "day": ls[0][1].isoformat(), "_lines": ls, "_done": done}
             for ls in groups.values()]  # fmt: skip
 
