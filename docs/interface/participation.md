@@ -631,3 +631,4 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | a sheet's name on one line | wrapped, 32 letters in a word included; on a phone a camera's name too long for its column under its letter | WCAG 1.4.10: nothing cut |
 | the way in, the server down, nothing to decide: none drawn | the board's own words: field, button, the frame's bar | no board |
 | ‹ › in the title's letter | in the text's letter | the title's has no such sign: another one showed |
+| Accounts: « ce qu'il a fait », « arrivé aujourd'hui » | « ses gestes », « là depuis aujourd'hui » | the site does not guess anyone's gender |
