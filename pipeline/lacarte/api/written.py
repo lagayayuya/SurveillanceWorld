@@ -1,5 +1,5 @@
 """The names people wrote on a camera, and the one question every door and every public answer
-asks of them: is this text refused here? (DECISIONS 2026-12-23: the team refuses a name on a
+asks of them: is this text refused here? (DECISIONS 2026-12-26: the team refuses a name on a
 camera, not a row.)
 
 A text is refused on a camera from the moment the team refuses, withdraws or takes it up to
@@ -14,7 +14,8 @@ accents and signs aside (key()). While it is:
 The verdict is read, never stored: the last word of the team's on the text
 (contribution_events, whose `seq` orders every row's). Its author's own gestures say nothing
 of it, nor does a name held on receipt before any decision (it only waits: else anyone could
-hide a name in force by sending it again).
+hide a name in force by sending it again). Nor does a merge (lacarte.api.merging), done or
+undone: it says that a camera is another one, nothing of what was written on it.
 
 The rows, on `contributions c`:
 - a `name`: a rename, or the name given with an add once taken out of it (payload.origin add);
@@ -65,7 +66,7 @@ SELECT c.camera_id, c.uuid::text, c.kind, c.status,
 FROM contributions c LEFT JOIN LATERAL (
   SELECT e.seq, e.action FROM contribution_events e WHERE e.uuid = c.uuid
     AND (e.by_team OR (e.action = 'undo' AND e.why = 'alert'))
-    AND (c.kind = 'name' OR e.action = 'undo')
+    AND (c.kind = 'name' OR e.action = 'undo') AND e.why IS DISTINCT FROM 'merge'
   ORDER BY e.seq DESC LIMIT 1) w ON true
 WHERE c.camera_id = ANY(%s) AND {BEARS}
 ORDER BY c.camera_id, {APPLIED}, c.uuid
@@ -108,11 +109,12 @@ class Written:
                 continue
             word = (0, True) if seq is None else (seq, undone)
             words[key(text)] = max(words.get(key(text), word), word)
-        self._refused = {k for k, (_, no) in words.items() if no}
+        self._refused = {k: seq for k, (seq, no) in words.items() if no}
 
-    def refused(self, text: str) -> bool:
-        """Whether the team refused this text on this camera, « laisser » not said since."""
-        return key(text) in self._refused
+    def refused(self, text: str, since: int = -1) -> bool:
+        """Whether the team refused this text on this camera, « laisser » not said since;
+        `since` an event (contribution_events.seq), after it only."""
+        return self._refused.get(key(text), -1) > since
 
     def of(self, text: str) -> list[Line]:
         """The lines that say this text: in force, or waiting to be."""

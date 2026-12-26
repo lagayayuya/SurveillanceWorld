@@ -228,7 +228,7 @@ def seed(dsn: str) -> dict:
         conn.execute("INSERT INTO suivi_marks (account_id, published, gesture) VALUES"
                      " (%s, 3, 2)", (rev,))  # fmt: skip
         conn.execute("INSERT INTO suivi_looked (account_id, line, published) VALUES"
-                     " (%s, 'change:x', 4)", (rev,))  # fmt: skip
+                     " (%s, 'n42:2026-12-17', 4)", (rev,))  # fmt: skip
         # The game (migration 029): points and payload.game on the new rows (the old ones
         # keep NULL), a held name waiting, one refused, the « noms » switch.
         conn.execute("UPDATE contributions SET points = 20, payload = payload || %s"

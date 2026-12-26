@@ -268,6 +268,72 @@ def test_pages_hold_with_a_burst_and_something_sent_meanwhile(client, cams, pg_d
     get(client, "changes", status=422, cursor="nonsense")
 
 
+def test_the_page_after_a_gesture_of_five_hundred(client, cams, pg_dsn, monkeypatch):  # noqa: F811
+    """A line of the team holds as many gestures as one tap made: the page after it opens."""
+    uuids = [seed(pg_dsn, "shape", cams[i % 4], who="ana", answer="dome") for i in range(500)]
+    ok(post(client, "undo", {"uuids": uuids}, "rev"))
+    monkeypatch.setattr(changes, "PAGE", 1)
+    [line] = [e for e in every(client)[0] if e["type"] == "team"]
+    assert line["n"] == 500 and len(line["key"]) <= 120  # what `seen` and `change` take
+    for what in ("all", "team"):
+        cursor, got = None, []
+        while cursor is not None or not got:
+            page = get(client, "changes", what=what, **({"cursor": cursor} if cursor else {}))
+            got += page["entries"]
+            cursor = page["next"]
+            assert len(cursor or "") < 200
+        assert len({e["key"] for e in got}) == len(got) == (5 if what == "all" else 1)
+    opened = {"lines": [{"key": line["key"], "number": 0}]}
+    assert ok(post(client, "seen", opened))["gestures"] == 0
+    assert get(client, "change", key=line["key"])["n"] == 500
+
+
+@pytest.mark.parametrize("cursor", ['["2026-12-26",0,1e999,""]', '["2026-12-26",0,NaN,""]',
+                                    '["2026-12-26",0,1,"\\u0000"]', '["2026-12-26",0]', "[]",
+                                    "1", '["0000-01-01",0,1,""]'])  # fmt: skip
+def test_a_cursor_that_is_none_is_refused(client, cursor):  # noqa: F811
+    get(client, "changes", status=422, cursor=cursor)
+
+
+def test_a_number_beyond_any_is_refused(client, cams, pg_dsn):  # noqa: F811
+    seed(pg_dsn, "shape", cams[0], answer="dome")
+    [line] = get(client, "changes")["entries"]
+    for n in (10**30, 2**63):
+        r = post(client, "seen", {"lines": [{"key": line["key"], "number": n}]})
+        assert r.status_code == 422, r.text
+    ok(post(client, "seen", {"mark": f"{10**17}.{10**17}"}))
+    for mark in (f"{10**30}.1", "1.-1", "1", "1_0.1", "x.y"):
+        assert post(client, "seen", {"mark": mark}).status_code == 422, mark
+    # Nor does a line looked at hide what is said of it later.
+    seed(pg_dsn, "shape", cams[1], answer="dome")
+    line = get(client, "changes", part="new")["entries"][0]
+    ok(post(client, "seen", {"lines": [{"key": line["key"], "number": 2**63 - 1}]}))
+    assert get(client, "summary")["new"]["changes"] == 0
+    seed(pg_dsn, "tilt", cams[1], answer="slight")
+    assert get(client, "summary")["new"]["changes"] == 1
+
+
+def test_a_deleted_accounts_number_stays_in_no_mark(client, cams, pg_dsn):  # noqa: F811
+    """What she looked at says nothing any more of an account since deleted: its changes are
+    nobody's, and nothing links them."""
+    gone = acc("gone", TODAY)
+    for cam in cams[:2]:
+        seed(pg_dsn, "shape", cam, who="gone", answer="dome")
+    lines = [{"key": e["key"], "number": e["number"]} for e in get(client, "changes")["entries"]]
+    assert ok(post(client, "seen", {"lines": lines}))["changes"] == 0
+    api.remove_self(gone)
+    with psycopg.connect(pg_dsn) as conn:
+        assert gone not in str(conn.execute("SELECT * FROM suivi_looked").fetchall())
+    # The page she had open still names it: nothing is written, nothing breaks.
+    ok(post(client, "seen", {"lines": lines}))
+    with psycopg.connect(pg_dsn) as conn:
+        assert gone not in str(conn.execute("SELECT * FROM suivi_looked").fetchall())
+    # Nobody's lines are looked at as any other.
+    lines = [{"key": e["key"], "number": e["number"]} for e in get(client, "changes")["entries"]]
+    assert all(ln["key"].startswith("change:-:") for ln in lines)
+    assert ok(post(client, "seen", {"lines": lines}))["changes"] == 0
+
+
 @pytest.fixture
 def placed(pg_dsn, tmp_path):
     """The build's game tables: its cameras in three units from west to east."""
@@ -294,6 +360,36 @@ def test_the_filters_by_place_and_by_kind(client, cams, pg_dsn, placed):  # noqa
     assert get(client, "changes", area="2A")["total"] == 0
     [p] = where["people"]
     assert p["n"] == 2 and get(client, "changes", account=p["id"])["total"] == 2
+
+
+def test_a_cameras_place_is_read_once(client, cams, pg_dsn, placed, monkeypatch):  # noqa: F811
+    seed(pg_dsn, "shape", cams[0], answer="dome")
+    for i in range(3):
+        seed(pg_dsn, "add", who="ana", xy=around(cams[0], 10 + i, 20))
+    asked = []
+    place = gametables.Tables.place
+    monkeypatch.setattr(gametables.Tables, "place",
+                        lambda self, x, y: asked.append(x) or place(self, x, y))  # fmt: skip
+    first = get(client, "areas")
+    n = len(asked)
+    assert n <= 3 and get(client, "areas") == first
+    get(client, "changes", area=first["departements"][0]["code"])
+    assert len(asked) == n
+    # A camera added since is placed too.
+    seed(pg_dsn, "add", who="ana", xy=around(cams[0], 15, 20))
+    more = get(client, "areas")
+    assert sum(d["n"] for d in more["departements"]) == 5 and len(asked) <= n + 1
+
+
+def test_restore_is_offered_for_nothing_its_author_took_back(client, cams, pg_dsn):  # noqa: F811
+    """« Rétablir » leaves out what she undid herself (`own`), and says how many."""
+    hers = seed(pg_dsn, "shape", cams[0], who="ana", answer="dome")
+    theirs = seed(pg_dsn, "height", cams[0], who="ana", answer="upper")
+    ok(client.post("/api/contributions/undo", json={"uuid": hers}, headers=headers("ana")))
+    ok(post(client, "undo", {"uuids": [theirs]}))
+    [line] = [e for e in get(client, "changes")["entries"] if e["type"] == "change"]
+    offered = get(client, "change", key=line["key"])["restore"]
+    assert offered["uuids"] == [theirs] and offered["own"] == 1
 
 
 def test_a_teams_gesture_is_listed_with_what_reversing_it_does(client, cams, pg_dsn):  # noqa: F811

@@ -305,7 +305,8 @@ figures.
   (`game.DECIDED_ON`), anything else would wait where no one sees it.
   What `undo`, `restore`, `group` and `reverse` do and what the journal says they will do are
   one computation (`lacarte.api.moves`: `moves`, `effect`, `do`); a request that waits is not
-  « rétabli » (409 `not_undone`). `group`, `sweep` and `settle` touch only what the page
+  « rétabli », nor what its author undid herself, the last word on it (409 `not_undone` when
+  nothing else is asked). `group`, `sweep` and `settle` touch only what the page
   showed: the entry, the burst, the account or the disagreement carries `seen` (where the
   changes and their undos were when it was read, and how many it counted), the gesture sends
   it back (422 `seen` without it), and answers how many came since, left alone (`arrived`);
@@ -322,13 +323,17 @@ figures.
   (`merged_from`), its author's, with its day, its « sur place » and its points. `answers: false`
   takes nothing; never the position nor the name. Only an add can be dropped (409 `not_an_add`);
   409 `changed` when the sides are no longer what the page showed (`take`, `seen`). One
-  information, one place: of a change and its copies one at most is published, a line of a camera
+  information, one place: of a change and its copies one at most is published (a unique index
+  holds it), a line of a camera
   pays its author once (`score.once`), and the copy a merge undone leaves behind is said nowhere.
   « Défaire » it at any time after: each change goes back to its own camera with what happened
-  since taken into account. What its author or the team undid on the camera kept stays undone; a
+  since taken into account. What its author or the team undid on the camera kept stays undone —
+  by its author under the number she sent, or the copy's: `POST /api/contributions/undo` and
+  `restore` follow the information wherever it is; a
   change made meanwhile on the camera kept stays there; the camera dropped, taken off by something
-  else since, stays off, and the copies where they are. A written name of the camera dropped
-  comes back to decide.
+  else since, stays off, and the copies where they are. The written names of the
+  camera dropped come back as they were, shown, replaced, refused or waiting: a merge says nothing
+  of a text. One the team refused since comes back to decide.
 - What a line shows once chosen (`lacarte.api.views`: a camera's state, its six lines, its field,
   as the map draws them; the last 400 fields are kept in memory, by build and by what makes
   them; `no_field`: `indoor`, `removed`): `GET item?key=` (« à trancher », `lacarte.api.tranche`:
@@ -345,7 +350,8 @@ figures.
   départements, the communes and the people of the filters.
 - « Depuis votre passage »: a mark per member of the team, in publication and journal numbers,
   never a time (`suivi_marks`, `suivi_looked`): `POST seen` {lines, mark} marks the entries
-  looked at (a team's line by its last gesture, `t26`), or all up to the `mark` the page read;
+  looked at (a team's line by its last gesture, `t26`, its `key`; an account's lines go with it
+  when it is deleted), or all up to the `mark` the page read;
   opening the page marks nothing. Another
   member's mark is their own; at a first visit, what came before yesterday is seen.
 - « Voir » (`GET map?account=&day=` or `?cameras=a,b`): the cameras at their effective

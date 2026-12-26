@@ -792,7 +792,8 @@ def team_lines(conn, start: date, end: date) -> list[dict]:
     made one per contribution (publish, refuse, revert, restore, and the old review's
     decisions) together by day, actor, action, whether they were reversed and whether they can
     be (settled_lines) — a line said « défait » holds reversed gestures only, one made since
-    has its own. {type, key, day, _lines, _done, _settled}: describe_team() says the rest."""
+    has its own. {type, key (the number of its last gesture), day, _lines, _done, _settled}:
+    describe_team() says the rest."""
     done = reversed_seqs(conn, start)
     groups: dict[tuple, list] = defaultdict(list)
     found = conn.execute(TEAM_SQL, {"start": start, "end": end}).fetchall()
@@ -801,7 +802,7 @@ def team_lines(conn, start: date, end: date) -> list[dict]:
         seq, day, actor_id, _, action = ln[:5]
         per = action in PER_CONTRIBUTION
         groups[(day, actor_id, action, seq in done, seq in settled) if per else (seq,)].append(ln)
-    return [{"type": "team", "key": "t" + "-".join(str(ln[0]) for ln in reversed(ls)),
+    return [{"type": "team", "key": f"t{ls[0][0]}",
              "day": ls[0][1].isoformat(), "_lines": ls, "_done": done, "_settled": settled}
             for ls in groups.values()]  # fmt: skip
 
@@ -1156,7 +1157,8 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     steps = [s for _, action, _, target, detail in lines
              for s in moves.plan(action, detail or {}, target)]  # fmt: skip
     whole = {u for _, a, _, _, d in lines if a == "sweep" for u in (d or {}).get("undone", [])}
-    may_restore(conn, api, request, who, [u for step, uuids in steps if step == "restore"
+    may_restore(conn, api, request, who, [u for step, uuids in steps
+                                          if step in ("restore", "put_back")
                                           for u in uuids if u not in whole])  # fmt: skip
     done = moves.do(conn, who.id, steps)
     limits = dismissals = 0

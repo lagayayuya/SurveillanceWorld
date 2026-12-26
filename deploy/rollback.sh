@@ -6,7 +6,9 @@
 # builds now served. Refused, and nothing changed, when there is no release or table to go
 # back to, or when a migration changed the tables since: then restore the deploy's dump
 # (db/restore.sh). Caddy's site file is left as it is (each deploy keeps the one before as
-# .bak.<stamp>). Run twice, it goes forward again only for the tables: relink by hand.
+# .bak.<stamp>). Back before migration 031 (2026-12-26), « défaire » no merge made since: that
+# API does not know the copies, the database refuses it (500). Run twice, it goes forward
+# again only for the tables: relink by hand.
 #   deploy/rollback.sh             (environment: deploy/deploy.env.example)
 set -euo pipefail
 cd "$(dirname "$0")/.."
