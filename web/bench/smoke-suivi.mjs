@@ -791,9 +791,11 @@ try {
     done("nom: refused, off the list", await away(page, rowOf(it.key)));
     await page.goto(`${h.APP}revue?vue=changements&quoi=team`);
     await page.waitForSelector(".rw");
-    const words = await text(page, ".rw >> nth=0");
+    // Not the first line: a colleague's gesture, not read yet, comes before one's own.
+    const refused = page.locator(".rw", { hasText: "refusé" }).first();
+    const words = (await refused.textContent().catch(() => "")) ?? "";
     done("changements: a name refused says so, and which", /refusé.*Jean Essai/.test(words), words);
-    await page.click(".rw >> nth=0");
+    await refused.click();
     await page.click(arm("reverse"));
     const asks = await confirm(page);
     await says(page, /à trancher/);
@@ -876,11 +878,10 @@ try {
     done("… and off the list for both", !lost.items.some((i) => i.key === it.key));
 
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
-    await page.waitForSelector(rowOf(it.key));
-    await page.waitForSelector(hook("suivi.state"));
-    const state = await text(page, `${hook("suivi.sheet")} ${hook("suivi.state")}`).catch(
-      () => "none",
-    );
+    // The sheet's, once read: the list says « lecture » in the same words first.
+    const at = `${hook("suivi.sheet")} ${hook("suivi.state")}`;
+    await until(page, (x) => /entre-temps/.test(document.querySelector(x)?.textContent), at);
+    const state = await text(page, at).catch(() => "none");
     done("an address of a line already decided says so", /tranchée entre-temps/.test(state), state);
 
     await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
