@@ -223,11 +223,5 @@ def test_review_compares_answers_between_accounts(client, some_camera, build_id)
     }
     assert (rows[u1]["agree"], rows[u1]["disagree"]) == (1, 1)  # across north
     assert (rows[u2]["agree"], rows[u2]["disagree"]) == (0, 0)
-    # "Je ne sais pas" waits for no decision: out of the review's list and of the queue.
+    # "Je ne sais pas" says nothing: out of the review's list.
     assert u_blank not in rows
-    queue = client.get("/api/review/queue", headers=headers("rev")).json()
-    [item] = [i for i in queue["items"] if i["camera"] == cam.camera_id]
-    assert sorted(p["kind"] for p in item["pieces"]) == ["direction"] * 3 + ["shape"]
-    assert u_blank not in {p["uuid"] for p in item["pieces"]}
-    # Seconded on site: ana's by bob, bob's by ana and rev, rev's by bob: three accounts.
-    assert item["confirmed"] == 3

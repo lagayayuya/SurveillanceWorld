@@ -91,14 +91,6 @@ def test_administrators_only(client, near_wall):
         assert (r.status_code, r.json()) == expected
 
 
-def test_the_queue_says_a_camera_is_hidden(client, near_wall, build_id):
-    cam = near_wall[0].camera_id
-    review.post(client, cam, build_id, "verify", answer="present")
-    assert review.items(client)[cam]["hidden"] is False
-    hide(client, cam)
-    assert review.items(client)[cam]["hidden"] is True
-
-
 def test_settle_records_the_build_that_left_them_out(client, near_wall, pg_dsn, tmp_path):
     cam = near_wall[0].camera_id
     for c in (cam, UNKNOWN):

@@ -158,28 +158,29 @@ about the camera it creates naming it by its id.
 
 ### Surveillance Go: the lifecycle and the living layer (2026-12-17, migration 028)
 
-The API's core; the map draws the living layer (map.md 1.7). The mode is the API's (rules/participation.yaml `validation: live`, read by
-`lacarte.api.lifecycle.mode()`; `/api/config` and `/api/me` say it as `validation`, the
-tiles' meta.json does not).
+The API's core; the map draws the living layer (map.md 1.7). There is one mode: what is sent
+shows at once (rules/participation.yaml `validation: live`, which `/api/config` and `/api/me`
+still say as `validation`; the review before publishing is gone since 2026-12-26). Both also say
+`osm_sending`: whether a contribution made today may leave for OpenStreetMap; it is false while
+nothing published on receipt leaves (`publish.LEAVES_LIVE`), and no page then offers « publier
+aussi sur OpenStreetMap ».
 
 - Received (`POST /api/contributions`): an add or a change is `published` at once, its day
   and publication number written by the database (published_on, published_seq); a
   deletion signal stays `pending` for the team — « Je ne la trouve pas » (`verify`
   `not_found`) and the explicit request (`kind: "remove"`, stored as one with
   `payload.request: "remove"`); an opinion stays `pending`. New: `kind: "name"` (after a
-  published change of one's own on the camera) and an add's `name`; both `live` only (422
-  `live_only` otherwise). The tier's rights answer 403 `tier_rename`, `tier_move_other`
+  published change of one's own on the camera) and an add's `name`. The tier's rights answer 403 `tier_rename`, `tier_move_other`
   (not one's own add), `tier_request_removal`, and `rename_needs_change`; the brake 429
   `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50) or
   `daily_limit` (the team's, per account). `prior` keeps what a change replaced.
 - Undone, never deleted: `POST /api/contributions/undo` and `/restore` {uuid: a
   contribution or a send}, its author, any time (« Rétablir » only what she undid, the
   last word on it hers). The
-  team, under `/api/review/suivi/` (reviewers and administrators): `pending` {uuid,
-  decision: publish | refuse} for the old queue's rows (with their send, or an add with
-  its author's answers), `removal` {camera, decision: grant | refuse}, `undo` {uuids, why:
-  team | account_sweep | alert}, `restore` {uuids}; journalled `publish`, `refuse`,
-  `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
+  team, under `/api/review/suivi/` (reviewers and administrators): `removal` {camera,
+  decision: remove | keep} (« retirer », « garder »: every request on the camera, one line of
+  the journal, `removal`), `undo` {uuids, why: team | account_sweep | alert}, `restore`
+  {uuids}; journalled `revert`, `restore`. Each undo and « Rétablir » is a line of `contribution_events`.
 - A name the team refuses is refused for its camera (2026-12-23, `lacarte.api.written`): one
   question, « did the team refuse this text on this camera? », asked by every way in and every
   public answer. The text is compared by its letters and digits, case and accents aside; the
@@ -193,8 +194,8 @@ tiles' meta.json does not).
 - Put back to decide (2026-12-23, `lifecycle.wait`): such a name never comes back on the map
   by « rétablir » or « défaire »; it waits in « à regarder », where « laisser » alone
   publishes it (`lifecycle.restore` is the one door from undone to published, `decided` that
-  gesture's or a text already in force through another line). So does a request whose « accepter »
-  or « laisser » is undone. The database never sends a published row back to `pending`: it
+  gesture's or a text already in force through another line). So does a request whose « retirer »
+  or « garder » is undone. The database never sends a published row back to `pending`: it
   stays undone, and its last event is an undo, why `alert`, not the team's (029's « held by
   no one »; `written.LAST_WAITS`). An add put back comes without the name written with it, taken
   out of the add into a `name` row of its author's that waits beside it (`hold_names`; a
@@ -250,7 +251,7 @@ figures.
   unsure), neither withdrawn nor refused; its day the server's (`received_on`; the phone's
   for the rows before 028).
 - Header (`GET summary`): « à regarder » = the list's items, as requests (deletions, held
-  names, the old queue) and alerts (bursts, disagreements, duplicates, published names);
+  names) and alerts (bursts, disagreements, duplicates, published names);
   « changements depuis hier » = the changes of yesterday and today, and the share of them
   undone; « sur place » = the share of the changes of the last 30 days made on site;
   « comptes actifs » = the accounts with a change in the last 30 days, neither disabled nor
@@ -283,19 +284,15 @@ figures.
     not (`facts.again`); not while its add is undone. One item per camera and text, however
     many lines say it (`facts.times`), and where it reads now (`facts.shown`: `name`, the
     camera bears it; `history`; null);
-  - `queue` (« ancienne file »): the old review's pending rows, one item per send (a
-    « Modifier » batch, an add with its author's answers, else the row), its pieces;
-    `publishable` false when it holds only « je ne sais pas ».
   « C'est normal » (`POST dismiss` {alert, subject, day}: the item's `dismiss`) hides an
   alert until a newer day: a new burst, a new disputed change, a newer add.
 - Gestures (POST, each one transaction and journalled with the actor and the day):
-  `removal` {camera, decision: grant | refuse} and `undo` / `restore` {uuids} (the
-  lifecycle's); `queue` {uuid, decision: publish | refuse} (its « je ne sais pas » refused
-  with it); `sweep` {account, day, keep_confirmed} (« tout annuler, sauf les n
+  `removal` {camera, decision: remove | keep} and `undo` / `restore` {uuids} (the
+  lifecycle's); `sweep` {account, day, keep_confirmed} (« tout annuler, sauf les n
   confirmées »: undone `account_sweep`; without a day, every change of the account:
   administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
-  the 7 days undone); `merge` {keep, drop} (« fusionner »: the dropped add and every change
-  published on it undone, its pending rows refused); `name` {uuid, decision: refuse | keep}
+  the 7 days undone; `keep: "base"`: all of them, OpenStreetMap's stays); `merge` (below);
+  `name` {uuid, decision: refuse | keep}
   (the text of that row on its camera, all its lines: those waiting kept — restored, the
   alert dismissed — or refused, `game.decide_held`; none waiting, the one in force undone; an
   add's own name taken out of it and refused, the camera's drawn name back); `limit` {account, per_day} (the account's own cap,
@@ -316,6 +313,35 @@ figures.
   comes back, whole, by group or one by one, by an administrator after the password again.
   Role, blocking and deleting an account are /revue's routes (`/api/review/account/role`,
   `/state`, `/delete`: its contributions stay, signed « anonyme »).
+- A merge (`POST merge` {keep, drop, answers, take, seen}; `lacarte.api.merging`, migration
+  031): the add dropped and what was published on it are undone (why `merge`), and the lines the
+  camera kept lacks (assumed or empty) are taken from it: a copy of the change on the camera kept
+  (`merged_from`), its author's, with its day, its « sur place » and its points. `answers: false`
+  takes nothing; never the position nor the name. Only an add can be dropped (409 `not_an_add`);
+  409 `changed` when the sides are no longer what the page showed (`take`, `seen`). One
+  information, one place: of a change and its copies one at most is published, a line of a camera
+  pays its author once (`score.once`), and the copy a merge undone leaves behind is said nowhere.
+  « Défaire » it at any time after: each change goes back to its own camera with what happened
+  since taken into account. What its author or the team undid on the camera kept stays undone; a
+  change made meanwhile on the camera kept stays there; the camera dropped, taken off by something
+  else since, stays off, and the copies where they are. A written name of the camera dropped
+  comes back to decide.
+- What a line shows once chosen (`lacarte.api.views`: a camera's state, its six lines, its field,
+  as the map draws them; the last 400 fields are kept in memory, by build and by what makes
+  them; `no_field`: `indoor`, `removed`): `GET item?key=` (« à regarder », `lacarte.api.tranche`:
+  a duplicate's two sides and what each merge would take, a deletion's voices for and against,
+  a field per opinion of a disagreement, a burst's points and streets, a name's two texts and
+  why it waits) and `GET change?key=`. The lists carry no field.
+- « Changements » (`GET changes?what=all|adds|edits|removals|team&part=all|new|seen&area=
+  &account=&cursor=`, `lacarte.api.changes`): what has appeared, newest first, one entry per
+  person, camera and day, 50 a page by an opaque cursor; each information is an `add` (the line was
+  empty or assumed), a `change` (before, after) or a `confirm`; `GET change?key=` its sheet (before,
+  after, now when it has changed since, what did not move, the nearest camera of an add, what
+  `undo` and `restore` would do). `GET areas`: the départements and communes of the filter.
+- « Depuis votre passage »: a mark per member of the team, in publication and journal numbers,
+  never a time (`suivi_marks`, `suivi_looked`): `POST seen` {lines, mark} marks the entries
+  looked at, or all up to the `mark` the page read; opening the page marks nothing. Another
+  member's mark is their own; at a first visit, what came before yesterday is seen.
 - « Voir » (`GET map?account=&day=` or `?cameras=a,b`): the cameras at their effective
   position (an undone add where it was placed), with the changes asked about.
 - Journal (`GET journal?filter=all|adds|changes|removals|team&days=7|30&before=`): newest
@@ -341,7 +367,8 @@ figures.
   blocked ones come last in the active scope): pseudonym, role,
   month, created today, changes, published (what « annuler tous ses changements » would
   undo), undone, on site, adds, modifications, verifications,
-  points (the game's score, `game.score`: legacy and counted), whether « à regarder » holds it; the most changes first, 50 a page.
+  points (the game's score, `game.score`: legacy and counted), whether the profile is `public`
+  (its link is offered only then), whether « à regarder » holds it; the most changes first, 50 a page.
 - Réglages (`GET`/`POST settings` {key, value}): contributions and sign-ups open, the morning
   e-mail (a stored switch: the server has no mail relay and its configuration is frozen, so
   nothing is sent; `GET digest` is what it would say, `quiet` when nothing waits), the

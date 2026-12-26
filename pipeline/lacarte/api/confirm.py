@@ -20,10 +20,7 @@ another answer disagrees. "Je ne sais pas" and "Je ne vois pas" neither agree no
 A disabled account's contributions (lot 2: an administrator disabled or suspended it)
 neither agree nor disagree with anything; its own proposals are still counted.
 
-In `review` mode (the default) the counts are a signal for the review account, which alone
-validates or rejects. In `peer` mode a proposal with another author's agreement is
-validated; a present verify agreed by another author too. Rejected contributions and the
-review account's decisions are never counted against or overridden.
+The counts decide nothing: they are said beside a proposal, and exported with it.
 """
 
 from __future__ import annotations
@@ -37,9 +34,6 @@ NO_ANSWER = ("unknown", "not_visible")  # "Je ne sais pas", "Je ne vois pas"
 # Statuses after which a contribution says nothing any more (rejected; withdrawn by its
 # author, migration 008; undone, migration 028).
 CLOSED = ("rejected", "withdrawn", "undone")
-# Statuses peer mode never changes: those, the deploy's (migration 005), and published
-# (migration 028: published at once, only undone afterwards).
-SETTLED = (*CLOSED, "applied", "superseded", "conflict", "published")
 
 
 @dataclass(frozen=True)
@@ -124,62 +118,4 @@ def agreements(rows: list[Row], move_within_m: float) -> dict[str, tuple[int, in
                 elif o.answer == "present":
                     disagree.add(o.author)
         out[p.uuid] = (len(agree), len(disagree))
-    return out
-
-
-def on_site_confirmers(
-    rows: list[Row], move_within_m: float, within_deg: float
-) -> dict[str, set[str]]:
-    """/revue's « confirmée sur place » (lot 1): for every contribution of one camera but
-    the opinions, the distinct other authors whose agreement with it was made on site — an
-    agree opinion on it, the same answer to the same "Compléter" question (same_answer), a
-    move within `move_within_m` — each itself on site, not closed, its account not
-    disabled. A signal that puts the camera first in the queue; the decision stays the
-    reviewer's (peer validation is off). Since lot 2 also another « introuvable » (a
-    not_found verify) for a not_found verify."""
-    voices = [o for o in rows if o.on_site is True and not o.disabled and o.status not in CLOSED]
-    out = {}
-    for p in rows:
-        if p.kind in OPINIONS:
-            continue
-        who = set()
-        for o in voices:
-            if o.author == p.author or o.uuid == p.uuid:
-                continue
-            if o.kind == "agree" and o.target == p.uuid:
-                who.add(o.author)
-            elif p.kind == "move" and o.kind == "move":
-                if math.hypot(o.x - p.x, o.y - p.y) <= move_within_m:
-                    who.add(o.author)
-            elif p.kind == o.kind == "verify" and p.answer == o.answer == "not_found":
-                who.add(o.author)  # « introuvable » seconded from the spot (lot 2)
-            elif (answered(p) and answered(o) and o.kind == p.kind
-                  and same_answer(p, o, within_deg)):  # fmt: skip
-                who.add(o.author)
-        out[p.uuid] = who
-    return out
-
-
-def statuses(rows: list[Row], move_within_m: float) -> dict[str, str]:
-    """`peer` mode: the new status of every verify and move of one camera. A proposal with
-    another author's agreement is validated, as is a present verify matched by another
-    author's; unsure never; the review account's decisions and rejections stay."""
-    agreed = agreements(rows, move_within_m)
-    out = {}
-    for r in rows:
-        if r.kind not in ("verify", "move", "add"):
-            continue
-        if r.decided or r.status in SETTLED:
-            out[r.uuid] = r.status
-        elif r.uuid in agreed:
-            out[r.uuid] = "validated" if agreed[r.uuid][0] >= 1 else "pending"
-        elif r.kind == "verify" and r.answer == "present":
-            same = any(
-                o.kind == "verify" and o.answer == "present" and o.author != r.author
-                and o.status not in CLOSED and not o.disabled
-                for o in rows
-            )  # fmt: skip
-            out[r.uuid] = "validated" if same else "pending"
-        else:
-            out[r.uuid] = "pending"
     return out

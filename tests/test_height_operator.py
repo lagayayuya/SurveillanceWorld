@@ -1,8 +1,8 @@
 """Lot of 2026-10-12, points 5 and 6: the height in metres without « Poteau » (the classique's
 `pole` stored as `first`, migration 017 on stored answers) and the operator — every listed
 name (`POST /api/operators` without a class), a name proposed after public or business
-only, shown nowhere before /revue accepts it (as is, replaced, or without a name), applied
-and published only once accepted."""
+only, shown nowhere; one the review of before 2026-12-17 accepted (as is, replaced, or
+without a name) stays applied."""
 
 import json
 import subprocess
@@ -74,9 +74,13 @@ def stored(pg_dsn, uid):
         ).fetchone()
 
 
-def decide(client, uid, decision="validated", operator=None):
-    b = {"uuid": uid, "decision": decision, **({"operator": operator} if operator else {})}
-    return client.post("/api/review/decide", json=b, headers=headers("rev"))
+def accepted(pg_dsn, uid, choice, name):
+    """A proposed name as the review of before 2026-12-17 accepted it: no route does any
+    more, and what it decided stays read."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET status = 'validated', operator_choice = %s,"
+                     " operator_name = %s, decided_on = current_date WHERE uuid = %s",
+                     (choice, name, uid))  # fmt: skip
 
 
 # --- height ------------------------------------------------------------------------------
@@ -255,8 +259,8 @@ def test_a_proposed_name_is_cleaned_or_taken_as_the_listed_one(client, cam, buil
 NAME = "Boulangerie Dupont"
 
 
-def test_a_proposed_name_is_shown_nowhere_before_it_is_accepted(client, cam, build_id, pg_dsn,
-                                                                tmp_path, monkeypatch):  # fmt: skip
+def test_a_proposed_name_is_shown_nowhere(client, cam, build_id, pg_dsn, tmp_path,
+                                          monkeypatch):  # fmt: skip
     uid, r = post(client, cam, build_id, "operator", answer="business", operator_proposed=NAME)
     assert r.status_code == 200, r.text
     # On an added camera too: its sheet lists the answers it keeps (`ans`).
@@ -282,19 +286,14 @@ def test_a_proposed_name_is_shown_nowhere_before_it_is_accepted(client, cam, bui
         assert r.status_code == 200, (what, r.text)
         assert NAME not in r.text, what
     mine = {c["uuid"]: c for c in reads["me"].json()["contributions"]}
-    assert (mine[uid]["operator_name"], mine[uid]["operator_proposed"]) == (None, True)
-    assert mine[add]["operator_proposed"] is False
-    # Validated in peer mode or by mistake without a choice, the build still has no name.
+    assert (mine[uid]["operator_name"], mine[uid]["operator_proposed"]) == (None, False)
+    # Validated without a choice, the build still has no name.
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE contributions SET status = 'validated' WHERE uuid = %s", (uid,))
     monkeypatch.setattr(regions, "CONTRIB_ROOT", tmp_path)
     contrib.export(dsn=pg_dsn)
     assert NAME not in (tmp_path / "ci.jsonl").read_text()
-    # The review sees it, and its CSV.
-    window = client.get(f"/api/review/camera?camera={cam.camera_id}", headers=headers("rev"))
-    (row,) = [c for c in window.json()["contributions"] if c["uuid"] == uid]
-    assert (row["operator_proposed"], row["operator_choice"], row["operator_name"]) == (
-        NAME, None, None)  # fmt: skip
+    # The team's CSV has it.
     assert NAME in client.get("/api/review/export.csv", headers=headers("rev")).text
 
 
@@ -309,68 +308,17 @@ def exported_name(pg_dsn, tmp_path, monkeypatch, uid):
 
 @pytest.mark.parametrize(
     ("choice", "name"),
-    [({"choice": "proposed"}, NAME), ({"choice": "listed", "name": "Franprix"}, "Franprix"),
-     ({"choice": "none"}, None)],
+    [("proposed", NAME), ("listed", "Franprix"), ("none", None)],
 )  # fmt: skip
-def test_the_review_accepts_as_is_replaced_or_without_a_name(
+def test_a_name_accepted_by_the_review_before_stays_read(
     client, cam, build_id, pg_dsn, tmp_path, monkeypatch, choice, name
 ):
     uid, _ = post(client, cam, build_id, "operator", answer="business", operator_proposed=NAME)
-    r = decide(client, uid)
-    assert (r.status_code, r.json()) == (422, {"error": "operator_choice"})
-    assert stored(pg_dsn, uid)[4] == "pending"
-    r = decide(client, uid, operator=choice)
-    assert r.status_code == 200, r.text
-    assert stored(pg_dsn, uid)[1:5] == (name, NAME, choice["choice"], "validated")
+    accepted(pg_dsn, uid, choice, name)
     assert exported_name(pg_dsn, tmp_path, monkeypatch, uid) == name
     me = client.get("/api/me/contributions", headers=headers()).json()
     mine = {c["uuid"]: c for c in me["contributions"]}
     assert (mine[uid]["operator_name"], mine[uid]["operator_proposed"]) == (name, False)
-    # Rejected afterwards: the name goes with it; validated again, a choice is asked again.
-    assert decide(client, uid, "rejected").status_code == 200
-    assert stored(pg_dsn, uid)[1:5] == (None, NAME, None, "rejected")
-    assert decide(client, uid).json() == {"error": "operator_choice"}
-
-
-def test_the_review_s_choice_is_checked(client, cam, build_id, pg_dsn):
-    uid, _ = post(client, cam, build_id, "operator", answer="business", operator_proposed=NAME)
-    for operator, error in [
-        ({"choice": "listed", "name": "RATP"}, "operator_name"),  # a public name
-        ({"choice": "listed", "name": "Mon voisin"}, "operator_name"),
-    ]:
-        r = decide(client, uid, operator=operator)
-        assert (r.status_code, r.json()) == (422, {"error": error})
-    for operator in ({"choice": "listed"}, {"choice": "proposed", "name": "Franprix"},
-                     {"choice": "maybe"}):  # fmt: skip
-        assert decide(client, uid, operator=operator).status_code == 422
-    # Never with a rejection, never where nothing was proposed.
-    r = decide(client, uid, "rejected", operator={"choice": "none"})
-    assert (r.status_code, r.json()) == (422, {"error": "operator_choice"})
-    plain, _ = post(client, cam, build_id, "operator", answer="business")
-    r = decide(client, plain, operator={"choice": "none"})
-    assert (r.status_code, r.json()) == (422, {"error": "operator_choice"})
-    # Rejected outright: refused with it.
-    assert decide(client, uid, "rejected").status_code == 200
-    assert stored(pg_dsn, uid)[1:5] == (None, NAME, None, "rejected")
-
-
-def test_a_send_with_a_proposed_name_is_one_decision_with_a_choice(client, cam, build_id,
-                                                                    pg_dsn):  # fmt: skip
-    batch = str(uuid.uuid4())
-    shape, _ = post(client, cam, build_id, "shape", answer="dome", batch=batch)
-    who, r = post(client, cam, build_id, "operator", answer="business", operator_proposed=NAME,
-                  batch=batch)  # fmt: skip
-    assert r.status_code == 200, r.text
-    # « Valider tout ce qui a été fait sur place » leaves the send to the reviewer.
-    alone, _ = post(client, cam, build_id, "verify", answer="present")
-    r = client.post("/api/review/decide-on-site", json={"camera": cam.camera_id},
-                    headers=headers("rev"))  # fmt: skip
-    assert r.json()["validated"] == [alone] and r.json()["left"] == sorted([shape, who])
-    assert decide(client, batch).json() == {"error": "operator_choice"}
-    assert stored(pg_dsn, shape)[4] == "pending"  # nothing of the send moved
-    r = decide(client, shape, operator={"choice": "proposed"})
-    assert r.status_code == 200 and r.json()["decided"] == sorted([shape, who]), r.text
-    assert stored(pg_dsn, who)[1:5] == (NAME, NAME, "proposed", "validated")
 
 
 def test_an_accepted_name_absent_from_the_list_is_applied_with_the_answer_s_class(ci_build):
@@ -381,28 +329,3 @@ def test_an_accepted_name_absent_from_the_list_is_applied_with_the_answer_s_clas
     row, _ = normalize.normalize_row("n1", 1, None, json.dumps({"man_made": "surveillance"}), over)
     assert (row["operator_class"], row["operator_name"], row["operator_norm"]) == (
         "private_outdoor", NAME, NAME)  # fmt: skip
-
-
-def test_an_add_rejected_takes_the_name_accepted_on_its_answer(client, build_id, pg_dsn):
-    """Rejecting an add rejects what was said of it; a name proposed in its answers, even one
-    a reviewer had accepted, goes with them (it would otherwise stay as the answer's name)."""
-    at = live.to_lonlat(644329.8662116162 + 0.7, 6866484.319232392 + 0.7)  # test_add's facade
-    add = str(uuid.uuid4())
-    r = client.post("/api/contributions", headers=headers(),
-                    json={"kind": "add", "uuid": add, "build_id": build_id, "day": TODAY,
-                          "duration_ms": 9000, "on_site": True, "lon": at[0], "lat": at[1],
-                          "placement": "facade"})  # fmt: skip
-    assert r.status_code == 200, r.text
-    with psycopg.connect(pg_dsn) as conn:
-        added = conn.execute("SELECT camera_id FROM contributions WHERE uuid = %s",
-                             (add,)).fetchone()[0]  # fmt: skip
-    who = str(uuid.uuid4())
-    r = client.post("/api/contributions", headers=headers(),
-                    json={"kind": "operator", "uuid": who, "camera": added, "build_id": build_id,
-                          "day": TODAY, "duration_ms": 2000, "on_site": True,
-                          "answer": "business", "operator_proposed": NAME})  # fmt: skip
-    assert r.status_code == 200, r.text
-    assert decide(client, who, operator={"choice": "proposed"}).status_code == 200
-    assert stored(pg_dsn, who)[1:5] == (NAME, NAME, "proposed", "validated")
-    assert decide(client, add, "rejected").status_code == 200
-    assert stored(pg_dsn, who)[1:5] == (None, NAME, None, "rejected")

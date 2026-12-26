@@ -137,8 +137,6 @@ async function startApi() {
       "--fixtures",
       fixtures,
       "--reset",
-      "--validation",
-      "live",
     ],
     { cwd: ROOT },
   );
@@ -1616,7 +1614,7 @@ try {
         headers: { "content-type": "application/json", origin: ORIGIN },
         body: JSON.stringify({ camera: d3.camera, decision }),
       });
-    const refused = await decide("refuse");
+    const refused = await decide("keep");
     const afterRefuse = (await review()).find((c) => c.uuid === req.uuid);
     check(
       "removal: refused by the team, the request is closed and the camera is kept",
@@ -1630,7 +1628,7 @@ try {
     await waitFor("the second request stored", async () =>
       (await review()).some((c) => !known8b.has(c.uuid) && c.camera === d3.camera),
     );
-    const granted = await decide("grant");
+    const granted = await decide("remove");
     const gone = await stillThere();
     check(
       "removal: granted by the team, the camera is gone for everyone (its sheet says so)",
@@ -1704,7 +1702,7 @@ try {
   // the API, which answers only a session its privileged entry opened (POST
   // /api/review/session), a reviewer's or an administrator's.
   const ana = await asUser("ana", "/revue");
-  const anaApi = await asUser("ana", "/api/review/queue");
+  const anaApi = await asUser("ana", "/api/review/suivi/watch");
   const revOrdinary = await fetch(new URL("/api/session", APP), {
     method: "POST",
     headers: { origin: ORIGIN, "content-type": "application/json", Authorization: basic("rev") },

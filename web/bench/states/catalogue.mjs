@@ -844,17 +844,6 @@ export const STATES = [
   // Proposals in the camera sheet (seed: full)
   { id: "prop-move-mine", seed: "full", run: (k) => sheet(k, CAM.m1) },
   { id: "prop-move-other", seed: "full", who: "bob", run: (k) => sheet(k, CAM.m1) },
-  { id: "prop-move-reviewer", seed: "full", who: "rev", run: (k) => sheet(k, CAM.m1) },
-  {
-    id: "prop-reviewer-armed",
-    seed: "full",
-    who: "rev",
-    async run(k) {
-      await sheet(k, CAM.m1);
-      await k.tap(k.page.locator("#sheet .part-proposal button.decide-validated"));
-      await k.page.waitForTimeout(300);
-    },
-  },
   { id: "prop-answered-agree", seed: "full", who: "bob", run: (k) => sheet(k, CAM.m2) },
   { id: "prop-answered-disagree", seed: "full", who: "cara", run: (k) => sheet(k, CAM.m2) },
   { id: "prop-counts-mine", seed: "full", run: (k) => sheet(k, CAM.m2) },
@@ -870,7 +859,6 @@ export const STATES = [
   },
   { id: "prop-not-found", seed: "full", run: (k) => sheet(k, CAM.n1) },
   { id: "prop-validated", seed: "full", run: (k) => sheet(k, CAM.v1) },
-  { id: "prop-validated-reviewer", seed: "full", who: "rev", run: (k) => sheet(k, CAM.v1) },
   { id: "prop-more", seed: "full", run: (k) => sheet(k, CAM.x2) },
   {
     id: "prop-withdraw-armed",

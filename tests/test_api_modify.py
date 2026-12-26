@@ -1,7 +1,7 @@
 """« Modifier » (DECISIONS 2026-10-08; migration 012) over HTTP: one send gathers the
 camera's changed pieces — its move and its answers — as contributions of their kinds
-sharing a batch; idempotent; one decision and one withdrawal for the whole send; its field
-in /revue and on the sheet; the export and the build's `apply` stage read the pieces as
+sharing a batch; idempotent; one withdrawal for the whole send; its field on the sheet;
+the export and the build's `apply` stage read the pieces as
 they read « Déplacer » and « Compléter »: a validated send wins over the OSM version it saw
 and becomes a conflict when the node changes since (the « Corriger » rules of 2026-10-05).
 """
@@ -31,7 +31,7 @@ def client(pg_loaded, pg_dsn):
 
 
 @pytest.fixture(autouse=True)
-def fresh(pg_dsn, client):
+def fresh(pg_dsn, client, every_right):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions CASCADE")
     api.limits.hits.clear()
@@ -104,10 +104,18 @@ def rows(pg_dsn, batch):
         ).fetchall()
 
 
-def decide(client, uid, decision):
-    return client.post(
-        "/api/review/decide", json={"uuid": uid, "decision": decision}, headers=headers("rev")
-    )
+def waiting(pg_dsn, batch):
+    """The send as it was received while a review came before publishing."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("SET session_replication_role = replica")
+        conn.execute("UPDATE contributions SET status = 'pending', published_on = NULL,"
+                     " published_seq = NULL, points = NULL WHERE batch = %s", (batch,))  # fmt: skip
+
+
+def validated(pg_dsn, batch):
+    """The send as the review of before 2026-12-17 accepted it: what the export still reads."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE contributions SET status = 'validated' WHERE batch = %s", (batch,))
 
 
 def test_a_send_is_its_pieces_sharing_a_batch(client, tube, build_id, pg_dsn):
@@ -115,7 +123,7 @@ def test_a_send_is_its_pieces_sharing_a_batch(client, tube, build_id, pg_dsn):
     batch, ids = send(client, cam, build_id)
     got = rows(pg_dsn, batch)
     assert [k for k, *_ in got] == sorted(ids)
-    assert {s for _, s, *_ in got} == {"pending"}
+    assert {s for _, s, *_ in got} == {"published"}
     # The direction is aimed from where the move put the camera, not the served position.
     by = {k: (x, y) for k, _, x, y in got}
     assert abs(by["direction"][0] - by["move"][0]) < 0.01
@@ -159,21 +167,10 @@ def test_a_body_without_a_batch_keeps_the_digest_it_had():
         assert api.body_digest(TypeAdapter(api.ContributionIn).validate_python(body)) == digest
 
 
-def test_one_decision_for_the_whole_send(client, tube, build_id, pg_dsn):
-    cam, _ = tube
-    batch, ids = send(client, cam, build_id)
-    r = decide(client, ids["height"], "validated")
-    assert r.status_code == 200 and sorted(r.json()["decided"]) == sorted(ids.values())
-    assert {s for _, s, *_ in rows(pg_dsn, batch)} == {"validated"}
-    # Changed by the send's own id: rejected whole.
-    assert decide(client, batch, "rejected").json()["status"] == "rejected"
-    assert {s for _, s, *_ in rows(pg_dsn, batch)} == {"rejected"}
-    assert decide(client, batch, "rejected").status_code == 409  # not a change
-
-
 def test_the_author_withdraws_the_whole_send(client, tube, build_id, pg_dsn):
     cam, _ = tube
     batch, ids = send(client, cam, build_id)
+    waiting(pg_dsn, batch)
     r = client.post("/api/contributions/withdraw", json={"uuid": ids["move"]}, headers=headers())
     assert r.status_code == 200 and len(r.json()["withdrawn"]) == 5
     assert {s for _, s, *_ in rows(pg_dsn, batch)} == {"withdrawn"}
@@ -192,6 +189,7 @@ def test_a_withdrawn_send_takes_no_piece_sent_after(client, tube, build_id, pg_d
     batch = str(uuid.uuid4())
     shape, r = piece(client, cam, build_id, batch, "shape", answer="bullet")
     assert r.status_code == 200, r.text
+    waiting(pg_dsn, batch)
     w = client.post("/api/contributions/withdraw", json={"uuid": batch}, headers=headers())
     assert w.status_code == 200 and w.json()["status"] == "withdrawn"
     _, late = piece(client, cam, build_id, batch, "height", answer="first")
@@ -206,32 +204,23 @@ def test_a_withdrawn_send_takes_no_piece_sent_after(client, tube, build_id, pg_d
     assert other.status_code == 409 and other.json()["error"] == "batch_taken"
 
 
-def test_its_field_on_the_sheet_and_in_the_review(client, tube, build_id, pg_dsn):
+def test_its_field_on_the_sheet(client, tube, build_id, pg_dsn):
     cam, _ = tube
-    cam_lon, cam_lat = live.to_lonlat(cam.x, cam.y)
     batch, ids = send(client, cam, build_id)
     one = client.get(f"/api/proposals?camera={cam.camera_id}", headers=headers("bob")).json()
     move = next(f for f in one["features"] if f["properties"]["u"] == ids["move"])
     assert move["properties"]["b"] == batch
-    window = client.get(f"/api/review/camera?camera={cam.camera_id}", headers=headers("rev"))
-    field = window.json()["batches"][batch]
+    # The sheet draws the send's whole field, not the move's alone.
+    with psycopg.connect(pg_dsn) as conn:
+        field = api.batch_field(conn, batch)
     assert field["bands"]["features"] and field["old_bands"]["features"]
-    # The sheet draws the send's whole field: the one the review sees.
-    assert move["properties"]["bands"] == field["bands"]
-    queue = client.get("/api/review/queue", headers=headers("rev")).json()
-    assert queue["summary"]["pending"] == 1  # one decision waits, not six
-    item = next(i for i in queue["items"] if i["camera"] == cam.camera_id)
-    assert [p["kind"] for p in item["pieces"]] == [
-        "move", "shape", "direction", "height", "tilt", "operator"]  # fmt: skip
-    assert {p["batch"] for p in item["pieces"]} == {batch}
-    assert item["pieces"][0]["move_m"] == pytest.approx(4, abs=0.5)
-    assert item["pieces"][0]["before"] == pytest.approx([cam_lon, cam_lat], abs=1e-6)
+    assert move["properties"]["bands"] == json.loads(json.dumps(field["bands"]))
 
 
 def test_its_field_leaves_out_unknown_answers(client, tube, build_id, pg_dsn):
     """« Je ne sais pas » for the shape, the height and the tilt (a crafted send: the editor
     sends none) is no class of the rules: the send's field is drawn without them, never a
-    500 on the sheet or in the review."""
+    500 on the sheet."""
     cam, _ = tube
     batch = str(uuid.uuid4())
     lon, lat = offset(cam, 3, 0)
@@ -242,13 +231,10 @@ def test_its_field_leaves_out_unknown_answers(client, tube, build_id, pg_dsn):
         assert r.status_code == 200, (kind, r.text)
     _, r = piece(client, cam, build_id, batch, "direction", answer="not_visible")
     assert r.status_code == 200, r.text
-    window = client.get(f"/api/review/camera?camera={cam.camera_id}", headers=headers("rev"))
-    assert window.status_code == 200, window.text
-    assert window.json()["batches"][batch]["bands"]["features"]
     one = client.get(f"/api/proposals?camera={cam.camera_id}", headers=headers("bob"))
     assert one.status_code == 200, one.text
     props = next(f["properties"] for f in one.json()["features"] if f["properties"]["u"] == move)
-    assert props["bands"] == window.json()["batches"][batch]["bands"]
+    assert props["bands"]["features"]
 
 
 def test_the_preview_places_and_draws_as_the_send_would(client, tube, build_id):
@@ -285,7 +271,7 @@ def test_a_validated_send_replays_and_conflicts_when_osm_changes_since(
     answers still apply (rules/contributions.yaml fine_conflict)."""
     cam, tags = tube
     batch, ids = send(client, cam, build_id)
-    decide(client, batch, "validated")
+    validated(pg_dsn, batch)
     contribs = exported(pg_dsn, tmp_path, monkeypatch)
     assert sorted(c.uuid for c in contribs) == sorted(ids.values())
     assert {c.osm_version for c in contribs} == {cam.osm_version}
@@ -323,13 +309,14 @@ def test_a_validated_send_replays_and_conflicts_when_osm_changes_since(
     assert outcome[ids["move"]] == {"result": "conflict", "reason": "osm_version"}
     assert outcome[ids["shape"]]["result"] == "applied"
     assert outcome[ids["operator"]]["result"] == "applied"
-    # Revalidated by the review, a send in conflict replays on the version the deploy found.
+    # Accepted again by the review of before, a send in conflict replays on the version the
+    # deploy found.
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute(
             "UPDATE contributions SET status = 'conflict', apply_detail = %s WHERE batch = %s",
             (json.dumps({"reason": "osm_version", "osm_version": cam.osm_version + 1}), batch),
         )
-    assert decide(client, ids["shape"], "validated").json()["decided"] == sorted(ids.values())
+    validated(pg_dsn, batch)
     contribs = exported(pg_dsn, tmp_path, monkeypatch)
     assert {c.osm_version for c in contribs} == {cam.osm_version + 1}
     outcome, _ = apply.settle(contribs, v2)

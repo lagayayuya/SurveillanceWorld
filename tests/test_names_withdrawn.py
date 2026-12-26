@@ -34,7 +34,7 @@ assert not jeu_names.maybe_person(PLAIN)
 
 
 @pytest.fixture(scope="module")
-def world(live_mode, pg_dsn, pg_loaded, tmp_path_factory):
+def world(pg_dsn, pg_loaded, tmp_path_factory):
     """(client, the owner's DSN, cameras 50 m apart, the build): the API as `preview_api`."""
     _, out = pg_loaded
     sql(pg_dsn, "DROP DATABASE IF EXISTS names_role")
@@ -749,24 +749,17 @@ def test_a_refused_name_is_no_side_of_a_disagreement(go):
 # stands, on the old queue's rows alone; nothing the team page or its author does publishes it.
 
 
-def typed_operator(go, cam, who="lea", status="pending", batch=None):
-    uid = seed(go.dsn, "operator", cam, who=who, status=status, answer="business", batch=batch)
+def typed_operator(go, cam, status, choice=None):
+    uid = seed(go.dsn, "operator", cam, who="lea", status=status, answer="business")
     with psycopg.connect(go.dsn, autocommit=True) as conn:
-        conn.execute("UPDATE contributions SET operator_proposed = %s WHERE uuid = %s",
-                     (NAME, uid))  # fmt: skip
+        conn.execute("UPDATE contributions SET operator_proposed = %s, operator_choice = %s,"
+                     " operator_name = %s WHERE uuid = %s",
+                     (NAME, choice, NAME if choice else None, uid))  # fmt: skip
     return uid
 
 
-def accepted_operator(go, cam, batch=None):
-    uid = typed_operator(go, cam, batch=batch)
-    decided(go, uid, "validated", operator={"choice": "proposed"})
-    return uid
-
-
-def decided(go, uid, decision, status=200, **body):
-    r = go.c.post("/api/review/decide", headers=headers("rvw"),
-                  json={"uuid": uid, "decision": decision, **body})  # fmt: skip
-    assert r.status_code == status, r.text
+def accepted_operator(go, cam):
+    return typed_operator(go, cam, "validated", "proposed")
 
 
 def operator_name(go, uid):
@@ -814,16 +807,11 @@ BACK = [its_author_undoes_and_restores, the_team_undoes_and_restores,
 
 
 @pytest.mark.parametrize("back", BACK, ids=lambda f: f.__name__)
-@pytest.mark.parametrize("sent", ["received", "accepted from the old queue"])
-def test_a_typed_operator_is_published_without_its_name_and_comes_back_without(go, sent, back):
+def test_a_typed_operator_is_published_without_its_name_and_comes_back_without(go, back):
     cam = go.cams[0].camera_id
-    if sent == "received":
-        uid, answer = go.send(kind="operator", camera=cam, answer="business",
-                              operator_proposed=NAME)  # fmt: skip
-        assert answer["status"] == "published"
-    else:
-        uid = typed_operator(go, cam)
-        go.team("queue", {"uuid": uid, "decision": "publish"})
+    uid, answer = go.send(kind="operator", camera=cam, answer="business",
+                          operator_proposed=NAME)  # fmt: skip
+    assert answer["status"] == "published"
     assert_public_nowhere(go, cam, NAME)
     back(go, uid)
     assert statuses(go.dsn, [uid]) == {uid: "published"} and operator_name(go, uid) is None
@@ -832,34 +820,20 @@ def test_a_typed_operator_is_published_without_its_name_and_comes_back_without(g
     assert go.effective(cam)["lines"]["owner"]["value"] == "private_outdoor"
     assert {(e["value"]["class"], e["value"]["name"]) for e in owner_entries(go, cam)} == {
         ("private_outdoor", None)}  # fmt: skip
-    # The review's « accepter tel quel » does not reach a published change.
-    decided(go, uid, "validated", status=409, operator={"choice": "proposed"})
 
 
-@pytest.mark.parametrize("a_send", [False, True], ids=["alone", "a piece of a send"])
-@pytest.mark.parametrize("cancel", ["refused", "decision undone", "refused after the undo"])
-def test_a_typed_operator_accepted_then_cancelled_is_written_nowhere_in_public(go, cancel, a_send):
+def test_an_operator_the_old_review_accepted_stays_told_and_no_gesture_reaches_it(go):
+    """An answer accepted before publishing without review: its history still writes the name
+    chosen then, nothing of the lifecycle undoes it, and what is said since keeps the class
+    it replaced, never the name."""
     cam = go.cams[0].camera_id
-    uid = accepted_operator(go, cam, batch=str(uuid.uuid4()) if a_send else None)
-    # Accepted, the history writes it; nothing of the lifecycle reaches it.
+    uid = accepted_operator(go, cam)
     assert owner_entries(go, cam)[0]["value"]["name"] == NAME
     go.team("undo", {"uuids": [uid]}, status=409)
     go.author("undo", uid, status=409)
-    # A change made since keeps what it replaced as a class, never a name.
     go.send("pixel", kind="operator", camera=cam, answer="public")
-    if cancel != "refused":
-        r = go.c.post("/api/review/undo", json={"uuids": [uid]}, headers=headers("rvw"))
-        assert r.status_code == 200, r.text
-    if cancel != "decision undone":
-        decided(go, uid, "rejected")
-    assert operator_name(go, uid) is None
-    assert_public_nowhere(go, cam, NAME)
-    [since] = owner_entries(go, cam)
+    since = owner_entries(go, cam)[0]
     assert since["value"]["class"] == "public" and isinstance(since["prior"], str | None)
-    # Back in the queue, the team's « publier » publishes the class alone.
-    if cancel == "decision undone":
-        go.team("queue", {"uuid": uid, "decision": "publish"})
-        assert_public_nowhere(go, cam, NAME)
 
 
 def test_the_areas_history_says_an_operator_by_its_class_only(go):
@@ -945,7 +919,7 @@ def test_a_deletion_the_team_decided_is_no_longer_taken_back_as_a_request(go, gr
     """« annuler » of a page left open: what the team decided stands, the sheet says it."""
     cam = go.cams[0]
     uid = not_found(go, cam)
-    go.team("removal", {"camera": cam.camera_id, "decision": "grant" if grant else "refuse"})
+    go.team("removal", {"camera": cam.camera_id, "decision": "remove" if grant else "keep"})
     go.author("withdraw", uid, status=409)
     if grant:
         sheet_of(go, cam, status=410)
@@ -959,8 +933,8 @@ def test_a_deletion_the_team_decided_is_no_longer_taken_back_as_a_request(go, gr
 def test_a_request_put_back_waits_again_for_its_author_too(go):
     cam = go.cams[0]
     uid = not_found(go, cam)
-    go.team("removal", {"camera": cam.camera_id, "decision": "grant"})
-    go.reverse("publish")
+    go.team("removal", {"camera": cam.camera_id, "decision": "remove"})
+    go.reverse("removal")
     assert statuses(go.dsn, [uid]) == {uid: "undone"}
     assert asked(go, cam) == [("removal", uid)]
     go.author("withdraw", uid)

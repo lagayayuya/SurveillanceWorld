@@ -9,7 +9,6 @@ import psycopg
 import pytest
 import sessions
 import test_api_app
-from conftest import validation
 from fastapi.testclient import TestClient
 from sessions import headers
 from test_api_app import TODAY, move, verify
@@ -22,7 +21,7 @@ near_wall = test_api_app.near_wall  # a fixture: an outdoor camera and a point b
 
 
 @pytest.fixture(scope="module")
-def client(live_mode, pg_loaded, pg_dsn):
+def client(pg_loaded, pg_dsn):
     sessions.configure(pg_dsn)
     with TestClient(api.app) as c:
         yield c
@@ -147,15 +146,6 @@ def test_the_same_send_again_is_a_no_op_and_another_body_a_conflict(client, cams
     assert other.status_code == 409
     with psycopg.connect(pg_dsn) as conn:
         assert conn.execute("SELECT count(*) FROM contributions").fetchone()[0] == 1
-
-
-def test_name_and_remove_exist_in_live_mode_only(client, cams, build_id):
-    with validation("review"):
-        for kind, extra in (("name", {"answer": "Gertrude"}), ("remove", {})):
-            _, r = send(client, cams[0], build_id, kind, **extra)
-            assert (r.status_code, r.json()) == (422, {"error": "live_only"})
-        _, r = send(client, cams[0], build_id, "shape", answer="dome")
-        assert r.json()["status"] == "pending"
 
 
 # --- the tier's gates (game.allows) ----------------------------------------------------------
@@ -381,9 +371,8 @@ def test_the_author_restores_only_what_she_undid(client, cams, build_id, pg_dsn)
 def test_the_team_s_routes_are_the_team_s(client, cams, build_id):
     uid, _ = send(client, cams[0], build_id, "height", answer="first")
     for path, body in (("undo", {"uuids": [uid]}), ("restore", {"uuids": [uid]}),
-                       ("pending", {"uuid": uid, "decision": "publish"}),
                        ("removal", {"camera": cams[0].camera_id,
-                                    "decision": "grant"})):  # fmt: skip
+                                    "decision": "remove"})):  # fmt: skip
         r = client.post(f"/api/review/suivi/{path}", json=body, headers=headers("bob"))
         assert r.status_code in (401, 403), path
     r = client.post("/api/review/suivi/undo", json={"uuids": [uid], "why": "author"},
@@ -424,7 +413,7 @@ def test_a_deletion_granted_removes_the_camera_and_refused_keeps_it(client, cams
     u3, _ = send(client, kept, build_id, "remove")
     assert ok(sheet(client, gone.camera_id))["removed"] is False  # a request changes nothing
     r = client.post("/api/review/suivi/removal", json={"camera": gone.camera_id,
-                    "decision": "grant"}, headers=headers("rvw"))  # fmt: skip
+                    "decision": "remove"}, headers=headers("rvw"))  # fmt: skip
     assert sorted(ok(r)["decided"]) == sorted([u1, u2])
     r = sheet(client, gone.camera_id)
     assert (r.status_code, r.json()) == (410, {"error": "removed", "camera": gone.camera_id})
@@ -437,50 +426,17 @@ def test_a_deletion_granted_removes_the_camera_and_refused_keeps_it(client, cams
     _, r = send(client, gone, build_id, "shape", answer="dome")
     assert r.status_code == 410
     r = client.post("/api/review/suivi/removal", json={"camera": kept.camera_id,
-                    "decision": "refuse"}, headers=headers("rev"))  # fmt: skip
+                    "decision": "keep"}, headers=headers("rev"))  # fmt: skip
     assert ok(r)["decided"] == [u3] and db_row(pg_dsn, u3)[0] == "rejected"
     body = ok(sheet(client, kept.camera_id))
     assert not body["removed"] and body["history"][0]["what"] == "kept"
     r = client.post("/api/review/suivi/removal", json={"camera": kept.camera_id,
-                    "decision": "refuse"}, headers=headers("rev"))  # fmt: skip
+                    "decision": "keep"}, headers=headers("rev"))  # fmt: skip
     assert (r.status_code, r.json()) == (409, {"error": "no_request"})
     # The team undoes a granted deletion: the camera is back.
     r = client.post("/api/review/suivi/undo", json={"uuids": [u1, u2], "why": "alert"},
                     headers=headers("rvw"))  # fmt: skip
     assert ok(sheet(client, gone.camera_id))["removed"] is False
-
-
-def test_the_old_queue_s_pending_rows_are_published_or_refused(client, cams, build_id,
-                                                                near_wall, pg_dsn):  # fmt: skip
-    cam, to = near_wall
-    with validation("review"):
-        um, _ = move(client, cam, build_id, to)
-        us, _ = send(client, cams[1], build_id, "shape", answer="ptz")
-        ua, added = add(client, build_id, live.TO_LL.transform(cams[2].x + 7, cams[2].y))
-        uh = client.post("/api/contributions", headers=headers(), json={
-            "kind": "height", "uuid": str(uuid.uuid4()), "camera": added, "build_id": build_id,
-            "day": TODAY, "on_site": True, "answer": "first"}).json()["uuid"]  # fmt: skip
-    assert db_row(pg_dsn, um)[0] == db_row(pg_dsn, ua)[0] == "pending"
-    assert db_row(pg_dsn, um)[3] is not None  # received that day, still pending: the old queue
-    assert sheet(client, added).status_code == 404  # the living layer: only what is published
-    r = client.post("/api/review/suivi/pending", json={"uuid": um, "decision": "publish"},
-                    headers=headers("rvw"))  # fmt: skip
-    assert ok(r)["decided"] == [um] and db_row(pg_dsn, um)[1].isoformat() == TODAY
-    assert ok(sheet(client, cam.camera_id))["moved"] and stored(pg_dsn, cam.camera_id)
-    # An add goes with its author's answers.
-    r = client.post("/api/review/suivi/pending", json={"uuid": ua, "decision": "publish"},
-                    headers=headers("rvw"))  # fmt: skip
-    assert ok(r)["decided"] == sorted([ua, uh])
-    assert ok(sheet(client, added))["lines"]["height"]["changed"]
-    r = client.post("/api/review/suivi/pending", json={"uuid": us, "decision": "refuse"},
-                    headers=headers("rvw"))  # fmt: skip
-    assert ok(r)["status"] == "rejected" and db_row(pg_dsn, us)[0] == "rejected"
-    r = client.post("/api/review/suivi/pending", json={"uuid": us, "decision": "refuse"},
-                    headers=headers("rvw"))  # fmt: skip
-    assert (r.status_code, r.json()) == (409, {"error": "not_pending"})
-    with psycopg.connect(pg_dsn) as conn:
-        actions = [r[0] for r in conn.execute("SELECT action FROM admin_log ORDER BY seq")]
-    assert actions == ["publish", "publish", "publish", "refuse"]
 
 
 def test_the_history_names_only_who_signs(client, cams, build_id, pg_dsn):
@@ -587,7 +543,7 @@ def test_the_build_s_export_is_byte_identical_whatever_is_published_or_undone(
     verify(client, cams[2], build_id, answer="not_found")
     send(client, cams[2], build_id, "remove", who="bob")
     ok(client.post("/api/review/suivi/removal", json={"camera": cams[2].camera_id,
-                   "decision": "grant"}, headers=headers("rvw")))  # fmt: skip
+                   "decision": "remove"}, headers=headers("rvw")))  # fmt: skip
     for uid in sent[::2]:
         ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
     ok(client.post("/api/review/suivi/undo", json={"uuids": sent[1::4]}, headers=headers("rvw")))
@@ -606,7 +562,7 @@ def test_a_granted_deletion_undone_puts_the_field_back(client, cams, build_id, n
     assert bands is not None
     ur, _ = verify(client, cam, build_id, who="bob", answer="not_found")
     ok(client.post("/api/review/suivi/removal", json={"camera": cam.camera_id,
-                   "decision": "grant"}, headers=headers("rvw")))  # fmt: skip
+                   "decision": "remove"}, headers=headers("rvw")))  # fmt: skip
     assert stored(pg_dsn, cam.camera_id) is None
     ok(client.post("/api/review/suivi/undo", json={"uuids": [ur]}, headers=headers("rvw")))
     assert stored(pg_dsn, cam.camera_id) == bands
@@ -632,19 +588,15 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
     ua, added = add(client, build_id, live.TO_LL.transform(cam.x + 9, cam.y + 9), name="Neuve")
     verify(client, cams[1], build_id, answer="not_found")
     send(client, cams[2], build_id, "remove", who="bob")
-    with validation("review"):
-        up, _ = send(client, cams[1], build_id, "height", who="bob", answer="first")
     for uid in sent[::2]:
         ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
     ok(client.post("/api/review/suivi/undo", json={"uuids": sent[1:2]}, headers=headers("rvw")))
     ok(client.post("/api/review/suivi/restore", json={"uuids": sent[1:2]},
                    headers=headers("rvw")))  # fmt: skip
-    ok(client.post("/api/review/suivi/pending", json={"uuid": up, "decision": "publish"},
-                   headers=headers("rvw")))  # fmt: skip
     ok(client.post("/api/review/suivi/removal", json={"camera": cams[2].camera_id,
-                   "decision": "refuse"}, headers=headers("rvw")))  # fmt: skip
+                   "decision": "keep"}, headers=headers("rvw")))  # fmt: skip
     ok(client.post("/api/review/suivi/removal", json={"camera": cams[1].camera_id,
-                   "decision": "grant"}, headers=headers("rvw")))  # fmt: skip
+                   "decision": "remove"}, headers=headers("rvw")))  # fmt: skip
     ids = [cam.camera_id, added, cams[1].camera_id, cams[2].camera_id]
     lon, lat = lonlat(cam)
     me, team = headers(), headers("rev")
@@ -654,9 +606,6 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
         *[("/api/history", {"camera": c}, {}) for c in ids],
         *[(p, {}, me) for p in ("/api/me", "/api/me/contributions", "/api/me/score",
                                  "/api/me/points", "/api/me/export", "/api/leaderboard")],
-        *[("/api/review/queue", {"filter": w}, team)
-          for w in ("todo", "conflicts", "names", "osm", "all")],
-        *[("/api/review/camera", {"camera": c}, team) for c in ids],
         *[("/api/review/contributions", {"camera": c}, team) for c in ids],
         *[(p, {}, team) for p in ("/api/review/contributions", "/api/review/log",
                                    "/api/review/accounts", "/api/review/hidden",

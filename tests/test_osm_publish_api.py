@@ -1153,9 +1153,9 @@ def test_what_her_history_says_while_her_choice_is_on(client, fake, pg_dsn, clea
     assert [h["uuid"] for h in synced(client, token)["history"]] == [waiting["applied"]]
 
 
-def test_a_contribution_says_it_will_leave_for_osm(client, fake, pg_dsn, clean, monkeypatch):
-    """POST /api/contributions: `osm: "will_publish"` when her choice is on and this
-    contribution can leave there, once accepted; absent otherwise."""
+def test_a_contribution_never_says_it_will_leave_for_osm(client, fake, pg_dsn, clean):
+    """What is published without review never leaves (publish.LEAVES_LIVE): whatever her
+    choice, the answer says nothing of OSM, and the pages know (`osm_sending`)."""
     from lacarte.api import live as live_api
 
     aid = make(pg_dsn, "pub-a")
@@ -1173,54 +1173,11 @@ def test_a_contribution_says_it_will_leave_for_osm(client, fake, pg_dsn, clean, 
         assert r.status_code == 200, r.text
         return r.json()
 
-    plain = session_of(pg_dsn, aid)
-    before = post(plain)
-    assert "osm" not in before
+    assert "osm" not in post(session_of(pg_dsn, aid))
     token = enabled(pg_dsn, fake, aid)
-    # Sent the same day, before she chose: it says nothing, now or resent, and never leaves.
-    assert "osm" not in client.post("/api/contributions", json={**body, "uuid": before["uuid"]},
-                                    headers=signed(token)).json()  # fmt: skip
-    assert post(token)["osm"] == "will_publish"
-    assert "osm" not in post(token, on_site=False)
-    assert "osm" not in post(token, day="2026-09-30")  # before her choice
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE osm_write SET last_error = 'blocked' WHERE account_id = %s", (aid,))
     assert "osm" not in post(token)
-    monkeypatch.setattr(api.settings, "osm_write_server", "")
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE osm_write SET last_error = NULL WHERE account_id = %s", (aid,))
-    assert "osm" not in post(token)  # not offered
-
-
-def test_a_multidome_without_its_count_says_it_stays(client, fake, pg_dsn, clean):
-    """POST /api/contributions with her choice on: « Multi-boules » with its number will
-    leave; without it, `osm: "kept"` and the reason the interface shows."""
-    from lacarte.api import live as live_api
-
-    aid = make(pg_dsn, "pub-a")
-    token = enabled(pg_dsn, fake, aid)
-    with psycopg.connect(pg_dsn) as conn:
-        build = conn.execute("SELECT build_id FROM meta").fetchone()[0]
-    lon, lat = live_api.to_lonlat(644329.8662116162 + 0.7, 6866484.319232392 + 0.7)
-    day = date.today().isoformat()
-    api.limits.hits.clear()
-    add = str(uuid4())
-    r = client.post("/api/contributions", headers=signed(token), json={
-        "kind": "add", "uuid": add, "build_id": build, "day": day, "on_site": True, "lon": lon,
-        "lat": lat, "placement": "facade"})  # fmt: skip
-    assert r.status_code == 200, r.text
-    camera = "c" + add.replace("-", "")[:12]
-
-    def shape(**fields):
-        r = client.post("/api/contributions", headers=signed(token), json={
-            "kind": "shape", "uuid": str(uuid4()), "camera": camera, "build_id": build,
-            "day": day, "on_site": True, "answer": "multidome", **fields})  # fmt: skip
-        assert r.status_code == 200, r.text
-        return r.json()
-
-    kept = shape()
-    assert (kept["osm"], kept["osm_reason"]) == ("kept", "multidome_count_unknown")
-    assert shape(dome_count=4)["osm"] == "will_publish"
+    assert client.get("/api/config").json()["osm_sending"] is False
+    assert client.get("/api/me", headers=signed(token)).json()["osm_sending"] is False
 
 
 # --- the live server: OSM's cameras (the fake stands for it, switched on in /revue) -----------
@@ -1492,37 +1449,17 @@ def test_the_review_says_what_became_of_a_contribution_on_osm(client, fake, pg_d
     # administrator's).
     auth.privileged.put(auth.digest(reviewer), rev, 60)
     auth.reauthed.put(auth.digest(reviewer), rev, 60)
-    rows = client.get("/api/review/camera", params={"camera": cam},
-                      headers=signed(reviewer)).json()["contributions"]  # fmt: skip
-    got = {r["uuid"]: r["destination"] for r in rows}
-    month = date.today().strftime("%Y-%m")
-    assert got[never] == {"where": "sw"}
-    # Her synchronisation on (migration 022): what waits for the review leaves once accepted
-    # and applied; what the review changed stays here.
-    assert got[waits] == {"where": "osm", "server": "dev", "state": "waiting", "reason": None,
-                          "changeset": None, "month": None}  # fmt: skip
-    assert got[edited] == {"where": "sw", "state": "kept_edited"}
-    assert got[add]["changeset"] > 0 and got[aim]["changeset"] is None
-    assert {u: {k: v for k, v in got[u].items() if k != "changeset"} for u in (add, aim)} == {
-        add: {"where": "osm", "server": "dev", "state": "published", "reason": None,
-              "month": month},
-        aim: {"where": "osm", "server": "dev", "state": "conflict", "reason": "osm_version",
-              "month": month}}  # fmt: skip
-    got = {u: {k: v for k, v in d.items() if k != "where"} for u, d in got.items()}
     lines = list(csv.DictReader(io.StringIO(
         client.get("/api/review/export.csv", headers=signed(reviewer)).text)))  # fmt: skip
     by = {r["uuid"]: r for r in lines}
-    assert json.loads(by[aim]["osm_publish"]) == got[aim] and by[never]["osm_publish"] == ""
+    said = {u: json.loads(by[u]["osm_publish"] or "null") for u in (add, aim, never, waits, edited)}
+    month = date.today().strftime("%Y-%m")
+    assert said[never] is said[waits] is said[edited] is None
+    assert said[add].pop("changeset") > 0 and said[aim].pop("changeset") is None
+    assert said[add] == {"server": "dev", "state": "published", "reason": None, "month": month}
+    assert said[aim] == {"server": "dev", "state": "conflict", "reason": "osm_version",
+                         "month": month}  # fmt: skip
     assert list(lines[0])[-2:] == ["osm_publish", "test"]
-    # The queue's « OSM » filter: the cameras with a publication in conflict or uncertain,
-    # its pieces saying so; the summary counts them.
-    queue = client.get("/api/review/queue", params={"filter": "osm"},
-                       headers=signed(reviewer)).json()  # fmt: skip
-    (item,) = queue["items"]
-    assert item["camera"] == cam and queue["summary"]["counts"]["osm"] == 1
-    trouble = {p["uuid"]: p["osm"] for p in item["pieces"]}
-    assert trouble[aim] == {"state": "conflict", "reason": "osm_version", "server": "dev"}
-    assert trouble[waits] is None  # pending: listed as always, nothing wrong on OSM
     # The account sheet: her synchronisation.
     sheet = client.get("/api/review/account", params={"id": aid},
                        headers=signed(reviewer)).json()  # fmt: skip

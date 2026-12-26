@@ -10,7 +10,7 @@ import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
 import { ApiError, takeBack } from "./api";
 import type { CompleteTarget, Rules } from "./camera";
-import { decisionButtons, twoStep } from "./decide";
+import { twoStep } from "./decide";
 import { type MineView, openMine } from "./mine";
 import { onSite } from "./onsite";
 import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
@@ -383,13 +383,6 @@ export class Participation {
         block.append(this.withdrawButton(p.q ?? p.u, "prop.withdraw", p.k === "add", block, p.b));
     } else if (this.hidden) {
       // Signed out without a way to sign in: the proposal's state alone.
-    } else if (this.me?.reviewer) {
-      row.append(
-        ...decisionButtons(p.u, p.s, "part-btn", async () => {
-          await this.proposals.refresh();
-        }),
-      );
-      block.append(row);
     } else if (p.o) {
       block.append(note(`prop.answered.${p.o}`));
       if (p.ou) block.append(this.withdrawButton(p.ou, "prop.withdraw_opinion", false, block));

@@ -461,7 +461,7 @@ try {
         r.map((x) => ({ action: x.dataset.action, key: x.dataset.key })),
       );
       const actions = rows.map((r) => r.action);
-      const pick = rows.find((r) => !["revert", "restore", "publish"].includes(r.action));
+      const pick = rows.find((r) => !["revert", "restore"].includes(r.action));
       const reverse = `${teamRows}[data-key="${pick?.key}"] ${hook("suivi.journal.act")}[data-act="reverse"]`;
       const can = pick !== undefined && (await page.$(reverse)) !== null;
       const teamApi = can
@@ -500,7 +500,7 @@ try {
     );
     await h.api("rev", "POST", "/api/review/suivi/removal", {
       camera: grant?.camera,
-      decision: "grant",
+      decision: "remove",
     });
     done("suppression: accepted, the camera is off the map", !(await there()));
     await h.api("rev", "POST", "/api/review/suivi/undo", { uuids: [UUID.gone], why: "team" });

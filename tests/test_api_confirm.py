@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from lacarte.api.confirm import Row, agreements, d2_agreements, on_site_confirmers, statuses
+from lacarte.api.confirm import Row, agreements, d2_agreements
 
 
 def v(uuid, author, answer, status="pending", decided=False):
@@ -55,65 +55,7 @@ def test_a_disabled_account_s_voice_counts_for_nothing():
     d = lambda u, a, deg: Row(u, "direction", a, "pending", direction_deg=deg)  # noqa: E731
     answers = [d("d1", "ana", 90), off(d("d2", "bob", 95)), off(d("d3", "cy", 200))]
     assert d2_agreements(answers, 20)["d1"] == (0, 0)
-    assert statuses([v("a", "ana", "present"), off(v("b", "bob", "present"))], 3) == {
-        "a": "pending", "b": "validated"}  # fmt: skip
 
 
 def test_a_present_verify_is_not_a_proposal():
     assert agreements([v("a", "ana", "present"), v("b", "bob", "present")], 3) == {}
-
-
-# --- peer mode ---------------------------------------------------------------------------
-
-
-def test_peer_mode_validates_with_another_author_s_agreement():
-    rows = [m("p", "ana", 0.0), op("o", "bob", "agree", "p")]
-    assert statuses(rows, 3) == {"p": "validated"}
-    assert statuses([m("p", "ana", 0.0)], 3) == {"p": "pending"}
-
-
-def test_peer_mode_present_and_unsure():
-    rows = [v("a", "ana", "present"), v("b", "bob", "present"), v("c", "cy", "unsure"),
-            v("d", "dee", "unsure")]  # fmt: skip
-    assert statuses(rows, 3) == {"a": "validated", "b": "validated", "c": "pending",
-                                 "d": "pending"}  # fmt: skip
-
-
-def test_peer_mode_never_overrides_a_review_decision():
-    rows = [
-        v("a", "ana", "not_found", status="rejected", decided=True),
-        v("b", "bob", "not_found"),
-        v("c", "cy", "present", status="validated", decided=True),
-    ]
-    got = statuses(rows, 3)
-    assert got["a"] == "rejected" and got["c"] == "validated"
-    assert got["b"] == "pending"  # ana's rejected not_found no longer agrees
-
-
-# --- /revue's « confirmée sur place » ------------------------------------------------------
-
-
-def here(row, on_site=True, disabled=False):
-    return replace(row, on_site=on_site, disabled=disabled)
-
-
-def test_on_site_confirmers_are_other_accounts_agreeing_from_the_spot():
-    """A move within the distance, an agree opinion, the same answer to a question: each
-    counts once per other account, only made on site, never a disabled account's, a closed
-    one's, a disagreement or a verify."""
-    d = lambda u, a, deg: Row(u, "direction", a, "pending", direction_deg=deg)  # noqa: E731
-    rows = [here(m("p", "ana", 0.0)), here(m("near", "bob", 2.9)), here(m("far", "cy", 10.0)),
-            here(op("o1", "dee", "agree", "p")), here(op("o2", "eve", "agree", "p"), None),
-            here(op("o3", "fay", "disagree", "p")), here(op("o4", "gil", "agree", "p"),
-                                                       disabled=True),
-            here(op("o5", "hal", "agree", "p", status="rejected")),
-            here(v("nf", "ana", "not_found")), here(v("nf2", "bob", "not_found")),
-            here(d("d1", "ana", 90)), here(d("d2", "bob", 105)),
-            here(d("d3", "cy", 200))]  # fmt: skip
-    got = on_site_confirmers(rows, 3, 20)
-    assert got["p"] == {"bob", "dee"}
-    assert got["near"] == {"ana"} and got["far"] == set()
-    assert got["d1"] == {"bob"} and got["d2"] == {"ana"} and got["d3"] == set()
-    # « Introuvable » seconded from the spot (lot 2); a present verify seconds nothing.
-    assert got["nf"] == {"bob"} and got["nf2"] == {"ana"}
-    assert "o1" not in got  # an opinion is no piece

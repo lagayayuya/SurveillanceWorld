@@ -121,41 +121,7 @@ export function valueWord(line: string | null | undefined, value: unknown): stri
   }
 }
 
-/** An old queue's piece (GET watch, type queue): « forme : tube », « déplacée de 7 m »,
- * « ajout », « je ne sais pas ». */
-export function pieceWord(p: Record<string, unknown>): string {
-  const kind = String(p.kind ?? "");
-  const answer = p.answer == null ? null : String(p.answer);
-  const piece = t(`go.suivi.piece.${PIECES.includes(kind) ? kind : "other"}`);
-  if (answer === "unknown" || answer === "not_visible" || answer === "unsure")
-    return t("go.suivi.piece.with", { piece, value: t("go.suivi.piece.unknown") });
-  if (kind === "move" && p.move_m != null)
-    return t("go.suivi.piece.moved", { m: Number(p.move_m) });
-  if (kind === "direction" && p.direction != null)
-    return t("go.suivi.piece.with", {
-      piece,
-      value: t("go.suivi.degrees", { d: Math.round(Number(p.direction)) }),
-    });
-  if (kind === "shape" && answer) {
-    const k = SHAPE_ANSWERS[answer] ?? answer;
-    return t("go.suivi.piece.with", {
-      piece,
-      value: SHAPES.includes(k) ? t(`go.suivi.shape.${k}`) : k,
-    });
-  }
-  if (kind === "operator" && answer)
-    return t("go.suivi.piece.with", {
-      piece,
-      value: valueWord("owner", { answer, class: answer }),
-    });
-  if ((kind === "height" || kind === "tilt" || kind === "verify") && answer) {
-    const key = `go.suivi.answer.${kind}.${answer}`;
-    return t("go.suivi.piece.with", { piece, value: has(key) ? t(key) : answer });
-  }
-  return piece;
-}
 const PIECES = ["add", "verify", "move", "shape", "direction", "operator", "height", "tilt"];
-const SHAPE_ANSWERS: Record<string, string> = { bullet: "fixed", multi: "panorama" };
 
 /** The four figures' captions. */
 export type Summary = {
@@ -491,6 +457,7 @@ export const TEAM_ACTIONS = [
   "export_csv",
   "registre_accept",
   "registre_refuse",
+  "removal",
 ];
 
 /** A group's words: its cameras (« a modifié 5 caméras · 11 changements » when a camera
@@ -573,6 +540,7 @@ export function teamWords(e: Entry): string {
     if (to == null) action = "limit_off";
     else params.to = t("go.suivi.per_day", { n: Number(to) });
   } else if (action === "role") params.role = roleWord(String(to));
+  else if (action === "removal") action = d.decision === "remove" ? action : "removal_kept";
   else if (action === "name" && (d.decision === "refuse" || d.decision === "keep")) {
     action = `name_${d.decision}`;
     params.name = e.name ? t("go.suivi.the_name", { name: e.name }) : t("go.suivi.a_name");

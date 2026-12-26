@@ -29,7 +29,7 @@ import * as W from "./words";
 type Account = { id: string; pseudonym: string; created_on: string | null; since: string | null };
 type Side = { camera: string; name: string; added: boolean; day: string | null };
 type Item = {
-  type: "burst" | "removal" | "disagreement" | "duplicate" | "name" | "queue";
+  type: "burst" | "removal" | "disagreement" | "duplicate" | "name";
   group: "alert" | "request";
   key: string;
   day: string;
@@ -751,8 +751,8 @@ class Suivi extends View<SuiviProps, S> {
         where: W.whereWord(Number(f.on_site ?? 0), Number(f.remote ?? 0)),
       });
       acts = [
-        A("remove", () => this.removal(it, "grant", arm("remove"))),
-        A("keep", () => this.removal(it, "refuse", arm("keep"))),
+        A("remove", () => this.removal(it, "remove", arm("remove"))),
+        A("keep", () => this.removal(it, "keep", arm("keep"))),
       ];
     } else if (it.type === "disagreement") {
       const days = Math.max(1, W.daysBetween(String(f.first_day ?? it.day), it.day) + 1);
@@ -779,14 +779,6 @@ class Suivi extends View<SuiviProps, S> {
       acts = [
         A("refuse", () => this.name(it, "refuse", arm("refuse"))),
         A("let", () => this.name(it, "keep", arm("let"))),
-      ];
-    } else {
-      const pieces = (f.pieces as { kind: string }[]) ?? [];
-      title = pieces.map((p) => t(`go.suivi.piece.${p.kind}`)).join(", ") || t("go.suivi.unread");
-      sub = [who, place, W.dayWord(String(f.first_day ?? it.day), today)].join(" · ");
-      acts = [
-        ...(f.publishable ? [A("accept", () => this.queue(it, "publish"))] : []),
-        A("refuse", () => this.queue(it, "refuse")),
       ];
     }
     const ask = acts.flatMap((a) => this.asked(a.arm));
@@ -912,9 +904,9 @@ class Suivi extends View<SuiviProps, S> {
       ];
       base.acts = [
         O("remove", t("go.suivi.act.remove"), Number(f.on_site ?? 0) > 0, () =>
-          this.removal(it, "grant", arm("remove")),
+          this.removal(it, "remove", arm("remove")),
         ),
-        O("keep", t("go.suivi.act.keep"), false, () => this.removal(it, "refuse", arm("keep"))),
+        O("keep", t("go.suivi.act.keep"), false, () => this.removal(it, "keep", arm("keep"))),
       ];
       base.foot = t("go.suivi.removal.foot");
     } else if (it.type === "disagreement") {
@@ -1037,23 +1029,6 @@ class Suivi extends View<SuiviProps, S> {
         O("refuse", t("go.suivi.act.refuse"), true, () => this.name(it, "refuse", arm("refuse"))),
         O("let", t("go.suivi.act.let"), false, () => this.name(it, "keep", arm("let"))),
       ];
-    } else {
-      const pieces = (f.pieces as Record<string, unknown>[]) ?? [];
-      base.title = t("go.suivi.detail.title", { type: t("go.suivi.type.queue"), what: who });
-      base.facts = [
-        fact("pieces", pieces.length),
-        fact("on_site", t(f.on_site ? "go.suivi.yes" : "go.suivi.no")),
-        fact("place", place, "", "font-size:20px"),
-        fact("since", W.dayWord(String(f.first_day ?? it.day), today), "", "font-size:20px"),
-      ];
-      base.rows = pieces.map((p) => ({ name: W.pieceWord(p), n: "" }));
-      base.acts = [
-        ...(f.publishable
-          ? [O("accept", t("go.suivi.act.accept"), true, () => this.queue(it, "publish"))]
-          : []),
-        O("refuse", t("go.suivi.act.refuse"), !f.publishable, () => this.queue(it, "refuse")),
-      ];
-      base.foot = t("go.suivi.queue.foot");
     }
     if (!it.camera && it.type !== "burst") base.mapWord = "";
     base.ask = base.acts.flatMap((a) => this.asked(a.arm));
@@ -1115,13 +1090,13 @@ class Suivi extends View<SuiviProps, S> {
     return since(did, a);
   }
 
-  removal(it: Item, decision: "grant" | "refuse", key: string): void {
+  removal(it: Item, decision: "remove" | "keep", key: string): void {
     const run = () =>
       void this.act(
         this.post("suivi/removal", { camera: it.camera, decision }),
         t(`go.suivi.done.removal.${decision}`),
       );
-    if (decision === "refuse") run();
+    if (decision === "keep") run();
     else this.arm(key, t("go.suivi.confirm.remove", { place: W.placeWord(it.label, true) }), run);
   }
 
@@ -1140,12 +1115,6 @@ class Suivi extends View<SuiviProps, S> {
     else this.arm(key, t(say, vars), run);
   }
 
-  queue(it: Item, decision: "publish" | "refuse"): void {
-    void this.act(
-      this.post("suivi/queue", { uuid: it.uuid, decision }),
-      t(`go.suivi.done.queue.${decision}`),
-    );
-  }
   dismiss(it: Item): void {
     void this.act(this.post("suivi/dismiss", it.dismiss), t("go.suivi.done.dismiss"));
   }

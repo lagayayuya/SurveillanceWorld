@@ -23,7 +23,7 @@ TODAY = date.today()
 
 
 @pytest.fixture(scope="module")
-def client(live_mode, pg_loaded, pg_dsn):
+def client(pg_loaded, pg_dsn):
     sessions.configure(pg_dsn)
     with TestClient(api.app) as c:
         yield c
@@ -212,16 +212,16 @@ def test_deletion_requests_are_grouped_per_camera(client, cams, pg_dsn):
     assert rs[cams[1].camera_id]["facts"]["people"] == 1  # « 1 personne, à distance »
     assert rs[cam.camera_id]["group"] == "request" and rs[cam.camera_id]["label"]["street"]
     # « Supprimer »: the camera leaves the living layer; the journal reverses it.
-    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "grant"}))
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "remove"}))
     assert effective(pg_dsn, cam.camera_id)["removed"]
     assert cam.camera_id not in {i["camera"] for i in items(client, "removal")}
     lon, lat = live.to_lonlat(cam.x, cam.y)
     bbox = f"{lon - 0.001},{lat - 0.001},{lon + 0.001},{lat + 0.001}"
     feats = ok(client.get("/api/live", params={"bbox": bbox}))["features"]
     assert any(f["properties"]["c"] == cam.camera_id and f["properties"]["removed"] for f in feats)
-    [team] = [e for e in journal(client, "team")["entries"] if e["action"] == "publish"]
-    assert team["n"] == 2 and team["undoable"] and team["camera"] == cam.camera_id
-    assert team["kinds"] == ["verify:not_found"] and team["accounts"] == 2
+    [team] = [e for e in journal(client, "team")["entries"] if e["action"] == "removal"]
+    assert team["undoable"] and team["camera"] == cam.camera_id
+    assert team["detail"]["decision"] == "remove"
     assert team["effect"] == {"off": {"removal": 1}, "on": {}, "wait": {"removal": 1}, "lost": {},
                               "n": 2}  # fmt: skip
     r = ok(post(client, "reverse", {"seqs": team["seqs"]}))
@@ -231,18 +231,18 @@ def test_deletion_requests_are_grouped_per_camera(client, cams, pg_dsn):
     # The request is back in the list, whole, and is decided on again, either way.
     back = {i["camera"]: i for i in items(client, "removal")}[cam.camera_id]
     assert back["facts"]["people"] == 2 and back["facts"]["signals"] == 2
-    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "grant"}))
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "remove"}))
     assert effective(pg_dsn, cam.camera_id)["removed"]
     [again] = [e for e in journal(client, "team")["entries"] if e["undoable"]]
     ok(post(client, "reverse", {"seqs": again["seqs"]}))
-    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "refuse"}))
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "keep"}))
     assert not effective(pg_dsn, cam.camera_id)["removed"]
     assert cam.camera_id not in {i["camera"] for i in items(client, "removal")}
     # « Garder »: refused, and waiting again once reversed.
-    ok(post(client, "removal", {"camera": cams[1].camera_id, "decision": "refuse"}))
+    ok(post(client, "removal", {"camera": cams[1].camera_id, "decision": "keep"}))
     assert items(client, "removal") == []
-    [refused] = [e for e in journal(client, "team")["entries"] if e["action"] == "refuse"]
-    kept = refused["parts"][0]  # the latest of its two gestures
+    kept = journal(client, "team")["entries"][0]
+    assert (kept["action"], kept["detail"]["decision"]) == ("removal", "keep")
     ok(post(client, "reverse", {"seqs": kept["seqs"]}))
     assert [i["camera"] for i in items(client, "removal")] == [cams[1].camera_id]
     assert post(client, "reverse", {"seqs": kept["seqs"]}).status_code == 409  # done already
@@ -390,7 +390,6 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     assert n["uuid"] == held and n["group"] == "request" and n["dismiss"] is None
     assert n["facts"] == {"name": "Kevin Durand", "held": True, "source": "rename",
                           "times": 1, "shown": None}  # fmt: skip
-    assert items(client, "queue") == []  # not the old queue's
     ok(post(client, "name", {"uuid": held, "decision": "keep"}))
     assert statuses(pg_dsn, [held]) == {held: "published"}
     assert effective(pg_dsn, cams[1].camera_id)["name"]["value"] == "Kevin Durand"
@@ -429,40 +428,6 @@ def test_a_held_name_is_a_request(client, cams, build_id, pg_dsn, monkeypatch):
     assert sent["status"] == "published"
     [n] = [i for i in items(client, "name") if i["uuid"] == sent["uuid"]]
     assert n["facts"]["held"] is False and n["group"] == "alert" and n["dismiss"]
-
-
-def test_every_pending_row_of_the_old_queue_is_reachable(client, cams, pg_dsn):
-    batch = str(uuid.uuid4())
-    m = seed(pg_dsn, "move", cams[0], who="ana", status="pending", xy=around(cams[0], 2, 0),
-             batch=batch)  # fmt: skip
-    s = seed(pg_dsn, "shape", cams[0], who="ana", status="pending", answer="dome", batch=batch)
-    ua, added = seed(pg_dsn, "add", who="bob", status="pending", xy=around(cams[1], 25, 0))
-    h = seed(pg_dsn, "height", added, who="bob", status="pending", answer="first")
-    blank = seed(pg_dsn, "tilt", added, who="bob", status="pending", answer="unknown")
-    lone = seed(pg_dsn, "verify", cams[2], who="cara", status="pending", answer="unsure")
-    seed(pg_dsn, "verify", cams[2], who="cara", status="pending", answer="not_found")
-    q = {i["uuid"]: i for i in items(client, "queue")}
-    assert len(q) == 3 and all(i["group"] == "request" for i in q.values())
-    assert {p["uuid"] for p in q[m]["facts"]["pieces"]} == {m, s}
-    assert [p["uuid"] for p in q[ua]["facts"]["pieces"]][0] == ua
-    assert {p["uuid"] for p in q[ua]["facts"]["pieces"]} == {ua, h, blank}
-    assert q[lone]["facts"]["publishable"] is False
-    # Every pending row but opinions is in exactly one item.
-    with psycopg.connect(pg_dsn) as conn:
-        pending = {r[0] for r in conn.execute("SELECT uuid::text FROM contributions"
-                                              " WHERE status = 'pending'")}  # fmt: skip
-    listed = [p["uuid"] for i in q.values() for p in i["facts"]["pieces"]]
-    removal_rows = len(pending) - len(listed)
-    assert len(set(listed)) == len(listed) and removal_rows == 1
-    assert post(client, "queue", {"uuid": lone, "decision": "publish"}).status_code == 409
-    ok(post(client, "queue", {"uuid": lone, "decision": "refuse"}))
-    r = ok(post(client, "queue", {"uuid": h, "decision": "publish"}))  # by any piece
-    assert r["published"] == sorted([ua, h]) and r["refused"] == [blank]
-    assert effective(pg_dsn, added)["added"]  # appears at once
-    ok(post(client, "queue", {"uuid": s, "decision": "publish"}))
-    assert effective(pg_dsn, cams[0].camera_id)["moved"]
-    assert [i["type"] for i in items(client)] == ["removal"]
-    assert {a for _, a, _, _ in log(pg_dsn)} == {"publish", "refuse"}
 
 
 # --- dismissal ----------------------------------------------------------------------------------
@@ -887,7 +852,7 @@ def test_a_granted_removal_says_what_still_keeps_it_removed(client, cams, pg_dsn
     grant would not bring the camera back, and the journal's line says so before the tap."""
     cam = cams[0]
     seed(pg_dsn, "verify", cam, who="ana", status="pending", answer="not_found")
-    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "grant"}))
+    ok(post(client, "removal", {"camera": cam.camera_id, "decision": "remove"}))
     [e] = journal(client, "team")["entries"]
     assert e["effect"]["off"] == {"removal": 1} and "kept" not in e["effect"]
     for w in ("bob", "cara"):
@@ -896,26 +861,6 @@ def test_a_granted_removal_says_what_still_keeps_it_removed(client, cams, pg_dsn
     assert e["effect"]["kept"] == {"cameras": 1, "requests": 2} and e["effect"]["off"] == {}
     did = ok(post(client, "reverse", {"seqs": e["seqs"]}))
     assert did["still_removed"] == e["effect"]["kept"]
-
-
-def test_an_old_queues_decision_undone_waits_again(client, cams, pg_dsn):
-    """« Ancienne file » published then undone from the journal: back in « à regarder »,
-    with its send, and decided on again."""
-    batch = str(uuid.uuid4())
-    us = [seed(pg_dsn, k, cams[0], who="cara", status="pending", answer=a, batch=batch)
-          for k, a in (("shape", "dome"), ("height", "first"))]  # fmt: skip
-    for decision, then in (("publish", "published"), ("refuse", "undone")):
-        ok(post(client, "queue", {"uuid": us[0], "decision": "publish"}))
-        assert items(client, "queue") == []
-        [e] = [e for e in journal(client, "team")["entries"] if e["undoable"]]
-        ok(post(client, "reverse", {"seqs": e["seqs"]}))
-        [q] = items(client, "queue")
-        assert len(q["facts"]["pieces"]) == 2 and q["group"] == "request"
-        ok(post(client, "queue", {"uuid": q["uuid"], "decision": decision}))
-        assert items(client, "queue") == [] and set(statuses(pg_dsn, us).values()) == {then}
-        if decision == "publish":  # once more, from « à regarder »
-            [e] = [e for e in journal(client, "team")["entries"] if e["undoable"]]
-            ok(post(client, "reverse", {"seqs": e["seqs"]}))
 
 
 def test_the_right_to_reverse_is_the_right_to_do(client, cams, pg_dsn):
@@ -1132,7 +1077,6 @@ def test_every_gesture_as_the_api_role(as_role):
     a = seed(dsn, "shape", cams[0], who="ana", answer="dome")
     seed(dsn, "shape", cams[0], who="bob", answer="bullet")
     b = seed(dsn, "shape", cams[0], who="cara", answer="dome")
-    pend = seed(dsn, "height", cams[1], who="cara", status="pending", answer="first")
 
     def go(path, body, who="rvw"):
         r = post(c, path, body, who)
@@ -1146,7 +1090,6 @@ def test_every_gesture_as_the_api_role(as_role):
         ("settle", {"camera": cams[0].camera_id, "line": "shape", "keep": a}),
         ("merge", {"keep": cams[1].camera_id, "drop": near}),
         ("name", {"uuid": ua, "decision": "refuse"}),
-        ("queue", {"uuid": pend, "decision": "publish"}),
     ):
         go(path, body)
     go("settings", {"key": "duplicate_m", "value": 7}, who="rev")
@@ -1173,7 +1116,7 @@ def test_every_gesture_as_the_api_role(as_role):
 
 
 @pytest.fixture(scope="module")
-def as_role(live_mode, pg_dsn, pg_loaded):
+def as_role(pg_dsn, pg_loaded):
     """A database set up as bootstrap.sh sets production's, and the API on it as its role
     (as tests/test_lifecycle_role.py)."""
     from test_db import other_database, sql

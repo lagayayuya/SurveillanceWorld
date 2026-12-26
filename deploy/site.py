@@ -94,7 +94,7 @@ PROBES = (
     ("GET", "/api/proposals?bbox=2.2,48.8,2.3,48.9"),
     ("POST", "/api/preview"),
     ("POST", "/api/contributions"),
-    ("POST", "/api/review/decide"),
+    ("POST", "/api/review/suivi/undo"),
     ("GET", "/api/review/export.csv"),
     ("GET", "/revue"),
     ("GET", "/registre/"),
@@ -129,7 +129,7 @@ REVIEW_PROBES = (
     ("GET", "/revue.html"),
     ("GET", "/api/review/contributions"),
     ("GET", "/api/review/export.csv"),
-    ("POST", "/api/review/decide"),
+    ("POST", "/api/review/suivi/undo"),
 )
 # Public mode: asked of www.<host>, answered by a permanent redirect to the same path and
 # query on the bare host.

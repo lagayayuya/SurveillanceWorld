@@ -321,7 +321,7 @@ def test_public_mode_is_open_indexable_and_keeps_the_review_behind_a_password(pu
     assert headers["Strict-Transport-Security"] == "max-age=31536000"
     status, _, body = authed(public_server + "/api/session", None, data=b"{}")
     assert status == 200 and "authorization" not in body.decode().lower()
-    for path in ("/revue", "/revue.html", "/api/review/queue"):
+    for path in ("/revue", "/revue.html", "/api/review/suivi/watch"):
         assert authed(public_server + path, None)[0] == 401, path
         status, _, body = authed(public_server + path, "reviewer")
         assert status == 200, path
@@ -508,7 +508,7 @@ def test_the_review_page_is_served_with_its_policy(request, server):
         # the map's page: the register opens over the map
         assert status == 200 and b"la-carte" in body, path
         assert headers["Content-Security-Policy"] == site.REGISTRE_CSP, path
-    for path in ("/", "/tiles/meta.json", "/data/registre/index.json", "/api/review/queue"):
+    for path in ("/", "/tiles/meta.json", "/data/registre/index.json", "/api/review/suivi/watch"):
         _, headers, _ = authed(base + path, "reviewer")
         assert "Content-Security-Policy" not in headers, path
 

@@ -707,7 +707,7 @@ def test_me_says_osm_and_password_only(client, pg_dsn):
     token = session_of(pg_dsn, make(pg_dsn, "lin"))
     me = client.get("/api/me", headers=signed(token)).json()
     assert (me["osm"], me["password"]) == (False, True)
-    assert not [k for k in me if "osm" in k and k != "osm"]
+    assert not [k for k in me if "osm" in k and k not in ("osm", "osm_sending")]
 
 
 def test_an_osm_account_without_password_deletes_itself_by_its_pseudonym(client, pg_dsn):

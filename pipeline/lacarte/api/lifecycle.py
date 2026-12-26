@@ -2,25 +2,21 @@
 published on receipt, a deletion stays a request, and the team (or the author) undoes any
 change afterwards.
 
-The mode is the API's: rules/participation.yaml `validation` (mode()), read here and nowhere
-else for this — never the tiles' meta.json, which a build wrote and keeps saying what it
-said. `live` (the product): published on receipt (receipt()), but a deletion signal (a
-`verify` `not_found`, or the explicit request, stored as one with `payload.request =
-remove`) and an opinion, which stay pending. `review` and `peer`: as before 028, everything
-pending (the review, or another author's agreement, decides).
+Published on receipt (receipt()), but a deletion signal (a `verify` `not_found`, or the
+explicit request, stored as one with `payload.request = remove`) and an opinion, which stay
+pending. The review before publishing is gone (2026-12-26): what it decided stays in the
+base and in the journal, read as it was, and nothing decides that way any more.
 
 The transitions (each in the caller's transaction, the camera locked; the database's guard,
 migration 028, checks them again):
-- publish_pending / refuse_pending: the team on a pending row of the old queue (with its
-  send, or an add with its author's answers);
-- grant_removal / refuse_removal: the team on a camera's deletion signals, together;
+- decide_removal: the team on a camera's deletion signals, together: removed, or kept;
 - undo / restore: a published change undone (by its author, or by the team: why `team`,
   `account_sweep`, `alert`), and published again (by the team; by the author only what she
   undid herself). Each writes its event (contribution_events), and the living layer's field
   is stored again when it may have changed (lacarte.api.state.store_field).
 
 Routes (install()): POST /api/contributions/undo and /restore (the author, signed in), and
-the team's minimal ones under /api/review/suivi/ (pending, removal, undo, restore), guarded
+the team's minimal ones under /api/review/suivi/ (removal, undo, restore), guarded
 as /api/review/* (a privileged session), journalled.
 """
 
@@ -32,9 +28,8 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, state, written
+from lacarte.api import game, merging, state, written
 
-MODES = ("review", "peer", "live")
 # The team's thresholds (site_thresholds, migration 028) and what a key without its row
 # counts as.
 THRESHOLDS = {"brake_per_day": 50, "burst_per_day": 20, "disagreement_changes": 3,
@@ -42,14 +37,6 @@ THRESHOLDS = {"brake_per_day": 50, "burst_per_day": 20, "disagreement_changes": 
 YOUNG_DAYS = 7  # an account younger than this is braked (spec section 1, « frein »)
 OPINIONS = ("agree", "disagree")
 UNDO_WHY = ("team", "account_sweep", "alert")  # the team's reasons; the author's: author
-
-
-def mode() -> str:
-    """How a contribution is received: rules/participation.yaml `validation`."""
-    m = participation.rules()["validation"]
-    if m not in MODES:
-        raise ValueError(f"validation: {m}")
-    return m
 
 
 def threshold(conn, key: str) -> int:
@@ -222,6 +209,8 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
         texts = written.of_many(conn, [c for _, c, k, _ in rows if k == "name"])
         rows = [r for r in rows if r[2] != "name" or not texts[r[1]].holds(r[3])]
     rows = [r[:3] for r in rows]
+    if not by_team:
+        rows = where_it_belongs(conn, rows)
     if by_team:
         hold_names(conn, actor_id, [u for u, _, k in rows if k == "add"])
     done = [r[0] for r in conn.execute(
@@ -232,6 +221,26 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool,
     events(conn, done, "restore", by_team, None)
     refresh(conn, [r for r in rows if r[0] in done])
     return {u: c for u, c, _ in rows if u in done}
+
+
+def where_it_belongs(conn, rows: list[tuple]) -> list[tuple]:
+    """These rows, each a merge copied or that is a copy (lacarte.api.merging) as the one of
+    them to publish now; none for one published already elsewhere. The team's own gestures
+    do the same, and undo that other one (lacarte.api.moves)."""
+    families = merging.families(conn, [r[0] for r in rows])
+    if not families:
+        return rows
+    there = merging.standing(conn, [m.camera for ms in families.values() for m in ms])
+    lock(conn, [m.camera for ms in families.values() for m in ms])
+    out = {}
+    for uid, cam, kind in rows:
+        family = families.get(uid)
+        if family is None:
+            out[uid] = (uid, cam, kind)
+        elif merging.living(family) is None:
+            to = merging.place(uid, family, there.__contains__)
+            out[to.uuid] = (to.uuid, to.camera, kind)
+    return list(out.values())
 
 
 def hold_names(conn, reviewer_id: str, adds: list[str], refused: bool = False) -> list[str]:
@@ -282,38 +291,6 @@ def wait(conn, actor_id: str, uuids: list[str]) -> list[str]:
     return sorted([*refused, *undone])
 
 
-# A pending row the old queue may publish: a change (no opinion, no « je ne sais pas »), not
-# a deletion signal (grant_removal decides those, per camera).
-PUBLISHABLE = (
-    "kind NOT IN ('agree', 'disagree')"
-    " AND coalesce(answer, '') NOT IN ('unknown', 'not_visible', 'unsure')"
-    " AND NOT (kind = 'verify' AND answer = 'not_found')"
-)
-
-
-def pending_unit(conn, uid: str) -> list[tuple]:
-    """A pending row of the old queue with what goes with it: its « Modifier » send's
-    pending pieces, or for an add its author's pending answers. [(uuid, camera, kind)]; []
-    when it is no publishable pending row."""
-    row = conn.execute(
-        f"SELECT uuid::text, camera_id, kind, batch::text, author_id, ({PUBLISHABLE})"
-        " FROM contributions WHERE uuid = %s AND status = 'pending'",
-        (uid,)).fetchone()  # fmt: skip
-    if row is None or not row[5]:
-        return []
-    if row[3] is not None:
-        return conn.execute(
-            "SELECT uuid::text, camera_id, kind FROM contributions WHERE batch = %s"
-            f" AND status = 'pending' AND {PUBLISHABLE}", (row[3],)).fetchall()  # fmt: skip
-    rows = [row[:3]]
-    if row[2] == "add":
-        rows += conn.execute(
-            "SELECT uuid::text, camera_id, kind FROM contributions WHERE target = %s"
-            f" AND author_id = %s AND status = 'pending' AND {PUBLISHABLE}",
-            (uid, row[4])).fetchall()  # fmt: skip
-    return rows
-
-
 def decide_pending(conn, reviewer_id: str, rows: list[tuple], to: str) -> list[str]:
     """Pending rows published (`published`: they appear at once, published_on that day) or
     refused (`rejected`) by a reviewer; their decider and day kept. Those put back to
@@ -343,12 +320,12 @@ def removal_signals(conn, camera_id: str) -> list[tuple]:
         (camera_id,)).fetchall()  # fmt: skip
 
 
-def decide_removal(conn, reviewer_id: str, camera_id: str, grant: bool) -> list[str]:
-    """The camera's pending deletion signals together: published (the deletion granted: the
-    camera is removed from the living layer) or refused (the camera kept)."""
+def decide_removal(conn, reviewer_id: str, camera_id: str, remove: bool) -> list[str]:
+    """The camera's pending deletion signals together: published (the camera leaves the
+    living layer) or refused (it is kept)."""
     rows = removal_signals(conn, camera_id)
-    done = decide_pending(conn, reviewer_id, rows, "published" if grant else "rejected")
-    if grant and done:
+    done = decide_pending(conn, reviewer_id, rows, "published" if remove else "rejected")
+    if remove and done:
         state.store_field(conn, camera_id)
     return done
 
@@ -360,13 +337,9 @@ class UuidIn(BaseModel):
     uuid: str = Field(max_length=36)
 
 
-class PendingIn(UuidIn):
-    decision: Literal["publish", "refuse"]
-
-
 class RemovalIn(BaseModel):
     camera: str = Field(max_length=32)
-    decision: Literal["grant", "refuse"]
+    decision: Literal["remove", "keep"]
 
 
 class UuidsIn(BaseModel):
@@ -430,40 +403,21 @@ def install(api: ModuleType) -> None:
                 api.fail(409, "not_undone_by_you")
         return {"uuid": uid, "restored": sorted(done), "status": "published"}
 
-    def journal(conn, who, action: str, before: dict[str, str], to: str) -> None:
-        api.journal_decisions(conn, who, action, before, to)
-
-    @r.post("/api/review/suivi/pending")
-    def team_pending(body: PendingIn, who: Annotated[object, Depends(api.staff)]):
-        """The old queue (spec section 3): a pending row published (with its send, or an add
-        with its author's answers) or refused. A deletion signal: /removal."""
-        uid = api.v4(body.uuid)
-        api.review_rate(who)
-        with api.pool.connection() as conn, conn.transaction():
-            rows = pending_unit(conn, uid)
-            if not rows:
-                api.fail(409, "not_pending")
-            to = "published" if body.decision == "publish" else "rejected"
-            done = decide_pending(conn, who.id, rows, to)
-            journal(conn, who, "publish" if to == "published" else "refuse",
-                    dict.fromkeys(done, "pending"), to)  # fmt: skip
-        return {"uuid": uid, "status": to, "decided": done}
-
     @r.post("/api/review/suivi/removal")
     def team_removal(body: RemovalIn, who: Annotated[object, Depends(api.staff)]):
-        """A camera's deletion requests, together: granted (the camera leaves the living
-        layer) or refused (kept). 409 no_request when none waits."""
+        """A camera's deletion requests, together: the camera removed from the map (`remove`)
+        or kept (`keep`). One line of the journal, reversible. 409 no_request when none
+        waits."""
         api.review_rate(who)
-        grant = body.decision == "grant"
+        remove = body.decision == "remove"
         with api.pool.connection() as conn, conn.transaction():
             lock(conn, [body.camera])
-            done = decide_removal(conn, who.id, body.camera, grant)
+            done = decide_removal(conn, who.id, body.camera, remove)
             if not done:
                 api.fail(409, "no_request")
-            to = "published" if grant else "rejected"
-            journal(conn, who, "publish" if grant else "refuse",
-                    dict.fromkeys(done, "pending"), to)  # fmt: skip
-        return {"camera": body.camera, "status": to, "decided": done}
+            api.journal(conn, who, "removal", detail={
+                "camera": body.camera, "decision": body.decision, "lines": done})  # fmt: skip
+        return {"camera": body.camera, "decision": body.decision, "decided": done}
 
     @r.post("/api/review/suivi/undo")
     def team_undo(body: TeamUndoIn, who: Annotated[object, Depends(api.staff)]):
@@ -474,7 +428,7 @@ def install(api: ModuleType) -> None:
             done = undo(conn, who.id, ids, body.why)
             if not done:
                 api.fail(409, "not_published")
-            journal(conn, who, "revert", dict.fromkeys(done, "published"), "undone")
+            api.journal_decisions(conn, who, "revert", dict.fromkeys(done, "published"), "undone")
             still = suivi.still_removed(conn, done)
         return {"undone": sorted(done), "still_removed": still}
 

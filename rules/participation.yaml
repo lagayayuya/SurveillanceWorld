@@ -80,12 +80,11 @@ review:
 # position. [TO ADJUST]
 proposals_min_zoom: 13
 
-# Who validates a contribution: `live` (Surveillance Go, migration 028) — an add or a
-# change is published on receipt and the team undoes it afterwards; a deletion stays a
-# request the team grants or refuses (lacarte.api.lifecycle). `review` (the prototype) — the
-# review account alone, in /revue and in the camera sheet; other contributors' agreement is
-# counted and shown as a signal. `peer` — another author's agreement validates. Read by the
-# API alone: the tiles' meta.json does not carry it, the build id does not depend on it.
+# How a contribution is received: `live` (Surveillance Go, migration 028) — an add or a change
+# is published on receipt and the team undoes it afterwards; a deletion stays a request: the
+# team removes the camera or keeps it (lacarte.api.lifecycle). The only way since 2026-12-26
+# (the review before publishing, and another author's agreement validating, are gone): the
+# word is what /api/config says to a page. The build id does not depend on it.
 validation: live
 
 confirm:

@@ -1,5 +1,5 @@
 """« Comptes » and « Fiche utilisateur » (lot 2 « Administrer »): the administrator's routes
-on accounts — list, sheet, role, disable / enable, cut, reset, delete, export, suspend —,
+on accounts — list, sheet, role, disable / enable, cut, reset, delete, export —,
 who may call them (an administrator; the destructive ones within the reauthentication),
 what each changes and the journal line each writes. Fictitious accounts and contributions
 in the throwaway database."""
@@ -12,10 +12,9 @@ import pytest
 import sessions
 import test_add
 import test_review_cameras as review
-from test_add import post, post_add
+from test_add import post
 from test_api_app import headers
 
-from lacarte import participation
 from lacarte.api import app as api
 from lacarte.api import auth
 
@@ -45,7 +44,7 @@ GETS = {
     "/api/review/accounts",
     "/api/review/account",
     "/api/review/account/export",
-    "/api/review/queue",
+    "/api/review/suivi/watch",
 }
 
 
@@ -77,7 +76,7 @@ def account(dsn, aid) -> tuple | None:
 # --- who may ------------------------------------------------------------------------------
 
 READS = [("/api/review/accounts", None), ("/api/review/account", "id")]
-WRITES = ["role", "state", "cut", "reset", "delete", "suspend"]
+WRITES = ["role", "state", "cut", "reset", "delete"]
 
 
 def test_administrators_only_and_their_destructive_actions_after_the_password(client, people):
@@ -111,10 +110,11 @@ def test_administrators_only_and_their_destructive_actions_after_the_password(cl
 
 
 def test_the_list_says_the_team_and_the_latest_contributors(client, people, near_wall,
-                                                            build_id, monkeypatch):  # fmt: skip
+                                                            build_id, pg_dsn,
+                                                            monkeypatch):  # fmt: skip
     cam = near_wall[0].camera_id
     one, _ = post(client, cam, build_id, "verify", who="acc-b", answer="present")
-    review.decide(client, one)
+    review.decided(pg_dsn, one)
     batch = str(uuid.uuid4())
     post(client, cam, build_id, "shape", who="acc-b", answer="bullet", batch=batch)
     post(client, cam, build_id, "direction", who="acc-b", direction=90, batch=batch)
@@ -125,10 +125,11 @@ def test_the_list_says_the_team_and_the_latest_contributors(client, people, near
     assert list(rows)[:2] in (["acc-a", "acc-b"], ["acc-b", "acc-a"])  # same day: by name
     assert set(rows) == {"acc-a", "acc-b", "acc-t", "acc-o"}
     assert rows["acc-b"] == {"id": people["acc-b"], "pseudonym": "acc-b", "role": "contributor",
-                             "state": "active", "test": False, "accepted": 1, "pending": 1,
+                             "state": "active", "test": False, "accepted": 1, "pending": 0,
                              "rejected": 0, "last_day": rows["acc-b"]["last_day"]}  # fmt: skip
     assert rows["acc-b"]["last_day"] and rows["acc-t"]["last_day"] is None
     assert rows["acc-t"]["test"] and rows["acc-o"]["state"] == "active"
+    sessions.account_id("rvw")
     everyone = call(client, "/api/review/accounts").json()
     assert {"rev", "rvw"} <= {r["pseudonym"] for r in everyone["team"]}
     assert everyone["team"][0]["role"] == "admin"  # administrators first
@@ -167,9 +168,9 @@ def test_the_sheet_says_what_an_administrator_needs_and_nothing_more(
     }
     assert (sheet["osm"], sheet["publish"], sheet["sessions"]) == (True, False, 1)
     assert sheet["sync"] == {"on": False, "server": None, "since": None, "last_error": None}
-    assert sheet["by_status"] == {"pending": 1} and not sheet["protected"] and not sheet["self"]
+    assert sheet["by_status"] == {"published": 1} and not sheet["protected"] and not sheet["self"]
     [c] = sheet["contributions"]
-    assert (c["uuid"], c["camera"], c["kind"], c["status"]) == (one, cam, "verify", "pending")
+    assert (c["uuid"], c["camera"], c["kind"], c["status"]) == (one, cam, "verify", "published")
     assert c["label"]["built"] and set(c["label"]) >= {"kind", "street", "commune"}
     assert "4040" not in json.dumps(sheet)  # never the OSM id
     mine = call(client, "/api/review/account", {"id": sessions.account_id("rev")}).json()
@@ -225,9 +226,9 @@ def test_a_role(client, people, pg_dsn):
     assert account(pg_dsn, aid)[0] == "reviewer"
     # A demoted reviewer leaves /revue at once.
     sessions.token("acc-r")
-    assert call(client, "/api/review/queue", who="acc-r").status_code == 200
+    assert call(client, "/api/review/suivi/watch", who="acc-r").status_code == 200
     call(client, "/api/review/account/role", {"id": rid, "role": "contributor"})
-    assert call(client, "/api/review/queue", who="acc-r").status_code == 401
+    assert call(client, "/api/review/suivi/watch", who="acc-r").status_code == 401
     call(client, "/api/review/account/role", {"id": rid, "role": "contributor"})  # no change
     refusals = [
         ({"id": people["acc-o"], "role": "admin"}, (422, {"error": "needs_password"})),
@@ -329,31 +330,3 @@ def test_export_is_the_person_s_own(client, people, pg_dsn, near_wall, build_id)
     assert 'filename="surveillance-world-donnees-acc-b.json"' in r.headers["content-disposition"]
     assert r.json() == own.json()
     assert lines(pg_dsn) == [("rev", "export_account", "acc-b", None, None)]
-
-
-def test_suspend_rejects_what_waits_and_each_rejection_undoes(client, people, pg_dsn, near_wall,
-                                                              build_id, facade_point):  # fmt: skip
-    cam = near_wall[0].camera_id
-    waiting, _ = post(client, cam, build_id, "verify", who="acc-b", answer="present")
-    kept, _ = post(client, cam, build_id, "direction", who="acc-b", direction=10)
-    review.decide(client, kept)  # validated before: stays
-    blank, _ = post(client, cam, build_id, "shape", who="acc-b", answer="unknown")  # waits not
-    add, _ = post_add(client, build_id, facade_point, who="acc-b")
-    added = participation.added_id(add)
-    other, _ = post(client, added, build_id, "shape", who="acc-a", answer="dome")
-    sessions.token("acc-b")
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("DELETE FROM admin_log")
-    r = call(client, "/api/review/account/suspend", {"id": people["acc-b"]})
-    assert answer(r) == (200, {"rejected": 3})
-    with psycopg.connect(pg_dsn) as conn:
-        status = dict(conn.execute("SELECT uuid::text, status FROM contributions").fetchall())
-    assert [status[u] for u in (waiting, kept, blank, add, other)] == [
-        "rejected", "validated", "pending", "rejected", "rejected"]  # fmt: skip
-    assert account(pg_dsn, people["acc-b"])[1] is True
-    assert account(pg_dsn, people["acc-b"])[4] == 0
-    assert lines(pg_dsn) == [("rev", "suspend", "acc-b", None, {
-        "rejected": sorted([waiting, add, other]), "sessions": 1})]  # fmt: skip
-    assert review.undo(client, waiting).json() == {"undone": [waiting]}
-    r = call(client, "/api/review/account/suspend", {"id": sessions.account_id("rev")})
-    assert answer(r) == (409, {"error": "self"})

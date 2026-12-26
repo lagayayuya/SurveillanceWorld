@@ -434,12 +434,11 @@ test("a shape nobody read is « non lu », never the data's own word", () => {
   assert.equal(W.valueWord("shape", "doorbell"), "sonnette");
 });
 
-test("an old queue's pieces in the camera sheet's words", () => {
-  assert.equal(W.pieceWord({ kind: "shape", answer: "bullet" }), "forme\u00a0: tube");
-  assert.equal(W.pieceWord({ kind: "move", move_m: 7 }), "déplacée de 7 m");
-  assert.equal(W.pieceWord({ kind: "height", answer: "unknown" }), "hauteur\u00a0: je ne sais pas");
-  assert.equal(W.pieceWord({ kind: "add" }), "ajout");
-  assert.equal(W.pieceWord({ kind: "zzz" }), "changement");
+test("a deletion decided says whether the camera left or stayed", () => {
+  const e = (decision: string) =>
+    W.teamWords({ type: "team", action: "removal", you: true, n: 1, detail: { decision } } as never);
+  assert.equal(e("remove"), "avez retiré une caméra signalée disparue");
+  assert.equal(e("keep"), "avez gardé une caméra signalée disparue");
 });
 
 test("every key the suivi names is in the catalogue", () => {
@@ -457,7 +456,7 @@ test("every confirmation, and every word built from a value, is in the catalogue
     ...["contributions_open", "signups_open", "names_hold"].map((k) => `go.suivi.confirm.close.${k}`),
     ...["maybe", "again"].map((k) => `go.suivi.watch.name.${k}`),
     ...["parts", "parts_close", "parts_left"].map((k) => `go.suivi.journal.${k}`),
-    ...["removal.grant", "removal.refuse", "name.refuse", "name.keep", "queue.publish", "queue.refuse"].map(
+    ...["removal.remove", "removal.keep", "name.refuse", "name.keep"].map(
       (k) => `go.suivi.done.${k}`,
     ),
     ...["yes", "no"].map((k) => `go.suivi.said_distinct.${k}`),
