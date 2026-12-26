@@ -1,7 +1,7 @@
 // The map's layout checks shared by smoke-formats.mjs (each screen format at rest) and
 // smoke-formats-add.mjs (the same formats after « ＋ Ajouter » chained): the formats, and the
 // floating controls of Surveillance Go's shell (the bar, the legend box that holds the
-// estimate buttons, the map's « + », « − » and « 3D », « ＋ Ajouter » and « Me localiser », the attribution line)
+// estimate buttons, the map's « + » and « − », « ＋ Ajouter » and « Me localiser », the attribution line)
 // measured as drawn (each one's box turned by its tilt and scaled as the CSS says), apart
 // from each other and inside the screen.
 
@@ -80,7 +80,6 @@ export const SHAPES = () => {
     shape("legend", hook("shell.legend")),
     shape("zoom +", hook("shell.zoom-in")),
     shape("zoom −", hook("shell.zoom-out")),
-    shape("3D", hook("shell.3d")),
     shape("Ajouter", q(".madd #fab-add")),
     shape("Me localiser", q(".madd #fab-locate")),
     shape("attribution", hook("shell.attribution")),

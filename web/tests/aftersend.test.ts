@@ -65,7 +65,7 @@ const placed = (
   const box = { left, top, right: left + w, bottom: top + h };
   return { ...box, covered: overflow(box, room, o) };
 };
-// A phone's strip: the bar over it, the sheet under it, « 3D » and « légende [+] » on its right.
+// A phone's strip: the bar over it, the sheet under it, a button and « légende [+] » on its right.
 const strip: Box = { left: 0, top: 48, right: 390, bottom: 396 };
 const buttons: Box[] = [
   { left: 334, top: 60, right: 378, bottom: 104 },
@@ -77,7 +77,7 @@ test("a phone: under the camera, on its middle, when nothing is there", () => {
   assert.deepEqual([b.left, b.top, b.covered], [35, 194, 0]);
 });
 
-test("a phone, the camera in the strip's middle: over it, slid past « 3D », its points seen", () => {
+test("a phone, the camera in the strip's middle: over it, slid past a button, its points seen", () => {
   const b = placed({ x: 195, y: 222 }, [320, 112], true, buttons, strip);
   assert.equal(b.covered, 0);
   assert.equal(b.bottom, 178);

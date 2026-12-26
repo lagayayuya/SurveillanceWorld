@@ -32,10 +32,10 @@ import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
 import { pressedCount } from "./go/filtres/model";
+import { handTurns } from "./go/flat";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
-import { is3d, setMap3d } from "./go/map3d";
 import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
 import {
@@ -250,6 +250,7 @@ const map = new MlMap({
     ),
   },
 });
+handTurns(map, false);
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 map.once("load", endFirstLoad);
@@ -470,7 +471,6 @@ const shell = new Shell(
     toggleMode,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
-    toggle3d: () => setMap3d(map, !is3d(map)),
     reload: () => watch.retry(),
     estimate: (i) => {
       panel.setEstimate(i);

@@ -146,10 +146,10 @@ images and basemap read it when they are built, punk's map unchanged.
   (« IDENTIFIE 6 M », VT323, the level in `--text`, the metres in `--cam`, on `--field`
   edged in green), upright.
 - In a view, `stickerSvg(kind, { size, variant })` gives a camera's sticker as inline SVG in
-  the map's tokens. 3D: `go/map3d.ts` setMap3d tilts the map 60° and raises the basemap's
-  buildings with a known height (z15 +), in `--surface`.
+  the map's tokens. The map lies flat, north up: no button nor gesture tilts or
+  turns it (`go/flat.ts`), but in the register's drone view.
 - Since the shell (shared.md 1.4) the page is go's: the open camera shows its three tags at
-  once (`filters.ts` labelFilter); « + », « − » and « 3D » are the shell's `.mctl` (MapLibre's
+  once (`filters.ts` labelFilter); « + » and « − » are the shell's `.mctl` (MapLibre's
   zoom buttons and attribution control gone; the credit is the shell's `.attr`); the map's
   vignette (`--map-vignette`, a radial gradient over the map, under the shell's parts) is the
   shell's `.map-vignette`; the framing (`main.ts` freePadding) starts under the top bar, and

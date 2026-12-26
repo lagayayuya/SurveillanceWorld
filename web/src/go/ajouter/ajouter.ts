@@ -403,7 +403,8 @@ export class Add {
     // Back from a département or a town of the breadcrumb: the map on the place again, as a
     // camera's sheet does.
     const { map } = this.ctx;
-    if (map.getZoom() < DETAIL_MIN) map.jumpTo({ center: this.at(), zoom: 18 });
+    if (this.ctx.arrival !== "closed" && map.getZoom() < DETAIL_MIN)
+      map.jumpTo({ center: this.at(), zoom: 18 });
     if (!this.back.near) {
       void this.locate();
       this.other();

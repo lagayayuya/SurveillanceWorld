@@ -158,7 +158,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   background: radial-gradient(at 45% 45%, transparent 40%, var(--map-vignette));
 }
 
-/* The map's controls: « + », « − », « 3D », then « me localiser » and « + ajouter » (G-Fiche;
+/* The map's controls: « + », « − », then « me localiser » and « + ajouter » (G-Fiche;
    beside the panel while one is open, at the right edge otherwise: G-Ajouter, G-Compte) */
 .go-shell .mctl {
   position: absolute;
@@ -178,10 +178,6 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   color: var(--action);
   font: 400 20px var(--font-display);
   text-transform: uppercase;
-}
-.go-shell .mctl button[aria-pressed="true"] {
-  background: var(--action);
-  color: var(--on-action);
 }
 #go.go-shell .madd {
   position: absolute;
@@ -631,19 +627,8 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     flex: 1 1 auto;
     line-height: 1.3;
   }
-  /* G-Fiche-tel: the « 3D » alone at the right under the bar; the phone pinches to zoom. */
-  .go-shell.go .mctl,
-  .go-shell.go[data-panel] .mctl {
-    left: auto;
-    right: 12px;
-    top: 60px;
-  }
-  .go-shell.go .mctl button {
-    width: 42px;
-    height: 42px;
-    font-size: 15px;
-  }
-  .go-shell.go .mctl > button:not([data-go="shell.3d"]) {
+  /* A phone pinches to zoom. */
+  .go-shell.go .mctl {
     display: none;
   }
   #go.go-shell.go .madd,
@@ -781,10 +766,6 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
     margin: 8px auto 2px;
   }
   .go-shell.go[data-crumbs] .go-panel > .go-grab .shx {
-    display: none;
-  }
-  /* … and the map keeps no « 3D » square above an area's sheet (.tel9 .mctl); a camera's does. */
-  .go-shell.go[data-crumbs]:has(.go-area) .mctl {
     display: none;
   }
   .go-shell.go .go-panel > .go-grab {

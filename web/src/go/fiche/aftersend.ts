@@ -30,7 +30,7 @@ export type Sent = {
   uuids?: string[];
 };
 
-/** A phone: this close to the screen's sides, its box has the board's width beside « 3D » (px). */
+/** A phone: this close to the screen's sides, its box has the board's width (px). */
 const EDGE = 8;
 
 const SHOWN_MS = 9000;

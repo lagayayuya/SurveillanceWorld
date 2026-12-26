@@ -23,7 +23,6 @@
 <div class="mctl" role="group" aria-label="{{t.controls}}" data-go="shell.controls" data-go-obstacle="">
 <button type="button" aria-label="{{t.zoomIn}}" onclick="{{zoomIn}}" data-go="shell.zoom-in">+</button>
 <button type="button" aria-label="{{t.zoomOut}}" onclick="{{zoomOut}}" data-go="shell.zoom-out">−</button>
-<button class="{{map3dClass}}" type="button" aria-pressed="{{map3d}}" onclick="{{toggle3d}}" data-go="shell.3d">3D</button>
 </div>
 <div class="mlost" role="alert" data-go="shell.map-lost" data-go-obstacle=""><sc-if value="{{lost}}"><div class="feed"><i class="vf tl" aria-hidden="true"></i><i class="vf tr" aria-hidden="true"></i><i class="vf bl" aria-hidden="true"></i><i class="vf br" aria-hidden="true"></i><p>{{t.lost}}<span class="why">{{t.lostWhy}}</span>.</p><button class="bk" type="button" aria-busy="{{asking}}" onclick="{{reload}}" data-go="shell.map-reload">{{t.reload}}</button></div></sc-if></div>
 <div data-go="shell.notes" data-dc-keep=""></div>

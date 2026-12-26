@@ -231,7 +231,7 @@
   }
 }
 /* The narrowest, and a phone held sideways: the strip the lines leave is the camera's, the folded
-   legend stood on its frame or on « 3D ». */
+   legend stood on its frame. */
 @media (max-width: 359px), (pointer: coarse) and (max-height: 500px) {
   #go.go-shell.go[data-adding="infos"] .legb {
     display: none;

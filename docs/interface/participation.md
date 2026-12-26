@@ -42,7 +42,7 @@ about the camera it creates naming it by its id.
   (a list of eight at most), and « proposer « <nom> » » for a name not in the list once a public or
   business class is chosen (a proposed name is read before it shows: « à relire »). The position
   and the direction are answered on the map (`carte.ts`, hooks `modifier.map-*`): the sheet stays
-  (a phone's at half), « valider » / « annuler »; the map lies flat meanwhile, 3D or not. The
+  (a phone's at half), « valider » / « annuler »; the map lies flat. The
   direction's target follows the pointer (a phone: it stands at the map's free centre and the map
   slides under it, the arrows move it), its field drawn live (`field.ts`). The position has no
   pin: the camera itself is taken up (`lifted.ts`, hooks `modifier.pin`, `modifier.lift`). Its

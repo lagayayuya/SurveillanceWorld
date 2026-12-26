@@ -5,7 +5,7 @@ import { clearOf, drift, into, roomFor, stepIn } from "../src/go/modifier/room.t
 
 const reach = { over: 112, under: 14, side: 45 };
 const room = roomFor({ left: 0, top: 48, right: 900, bottom: 850 }, reach);
-// The map's zoom and « 3D », one block on its right.
+// The map's zoom, one block on its right.
 const controls = { left: 850, top: 70, right: 894, bottom: 210 };
 
 test("the camera is wholly in the free part of the map", () => {
@@ -41,20 +41,20 @@ test("the map comes along under the hand near an edge, faster past it, never on 
   assert.deepEqual(drift({ x: 450, y: 180 }, { x: 450, y: 165 }, room), [0, 0]);
 });
 
-// A phone upright: under the bar, over the sheet and the credit; « 3D » at its right.
+// A phone upright: under the bar, over the sheet and the credit; a button at its right.
 const phone = { left: 16, top: 60, right: 374, bottom: 384 };
-const threeD = { left: 334, top: 60, right: 378, bottom: 104 };
+const button = { left: 334, top: 60, right: 378, bottom: 104 };
 
 test("the open camera seen whole stays there; cut or under a button, the map takes the shortest way", () => {
-  assert.deepEqual(stepIn({ x: 195, y: 220 }, null, phone, [threeD]), [0, 0]);
-  assert.deepEqual(stepIn({ x: 195, y: 40 }, null, phone, [threeD]), [0, -56]);
-  const [x, y] = stepIn({ x: 330, y: 100 }, null, phone, [threeD]);
+  assert.deepEqual(stepIn({ x: 195, y: 220 }, null, phone, [button]), [0, 0]);
+  assert.deepEqual(stepIn({ x: 195, y: 40 }, null, phone, [button]), [0, -56]);
+  const [x, y] = stepIn({ x: 330, y: 100 }, null, phone, [button]);
   assert.ok(330 - x + 36 <= 334 || 100 - y - 36 >= 104, `${x} ${y}`);
 });
 
 test("moved by a draft: its new place in view, the one it leaves with it where both have room", () => {
-  // Up under « 3D », from a place in view: both, clear of the button.
-  const [x, y] = stepIn({ x: 320, y: 100 }, { x: 320, y: 200 }, phone, [threeD]);
+  // Up under the button, from a place in view: both, clear of the button.
+  const [x, y] = stepIn({ x: 320, y: 100 }, { x: 320, y: 200 }, phone, [button]);
   assert.ok(320 - x + 60 <= 334 || 100 - y - 40 >= 104, `${x} ${y}`);
   assert.ok(200 - y + 66 <= 384, `${y}`);
   // Farther apart than the free part is high: the new place alone.

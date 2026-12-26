@@ -5,7 +5,7 @@
 // one key, the logo's two images; on a wide screen search (disabled until its screen),
 // « filtres », « ? », the mode, the account; on a phone the logo and « ⋯ » alone, whose menu
 // opens, lists six entries, closes by Escape with the focus back on « ⋯ »; every shell button
-// 44 px on a phone; « + », « − » zoom, « 3D » tilts the map; the mode button repaints and
+// 44 px on a phone; « + », « − » zoom; no gesture tilts or turns the map, no « 3D »; the mode button repaints and
 // swaps the logo; « filtres » opens the filters' panel through ?filtres and Back closes it; the
 // attribution's « pages légales → » opens ?page=mentions-legales, Escape closes it; a deep
 // link mounts its screen (?page=, ?cam=), a camera's × closes its route; no page error;
@@ -29,6 +29,37 @@ const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const device = engine === "chromium" ? "wide" : "phone";
+
+const arc = (x, y, r, deg) => [
+  x + r * Math.cos((deg * Math.PI) / 180),
+  y + r * Math.sin((deg * Math.PI) / 180),
+];
+/** Touches on the map's canvas, each finger from one point to another (Playwright only taps). */
+const fingers = (page, paths) =>
+  page.evaluate(async (list) => {
+    const canvas = window.__map.getCanvas();
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    const send = async (type, part) => {
+      const all = list.map(([a, b], identifier) => {
+        const clientX = a[0] + (b[0] - a[0]) * part;
+        const clientY = a[1] + (b[1] - a[1]) * part;
+        return { identifier, target: canvas, clientX, clientY, pageX: clientX, pageY: clientY };
+      });
+      const down = type === "touchend" ? [] : all;
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      for (const [k, value] of Object.entries({
+        touches: down,
+        targetTouches: down,
+        changedTouches: all,
+      }))
+        Object.defineProperty(e, k, { value });
+      canvas.dispatchEvent(e);
+      await frame();
+    };
+    await send("touchstart", 0);
+    for (let i = 1; i <= 12; i++) await send("touchmove", i / 12);
+    await send("touchend", 1);
+  }, paths);
 
 const checks = [];
 function check(name, ok, detail = "") {
@@ -130,7 +161,6 @@ try {
             "menu",
             "zoom-in",
             "zoom-out",
-            "3d",
             "attribution",
           ].map((k) => [k, shown(`[data-go='shell.${k}']`)]),
         ),
@@ -164,21 +194,20 @@ try {
     const p = bar.parts;
     if (device === "phone")
       check(
-        "phone: the logo and « ⋯ » alone in the bar, « 3D » under it, the attribution at the bottom",
+        "phone: the logo and « ⋯ » alone in the bar, no button on the map's right, the attribution at the bottom",
         p.menu &&
           !p.search &&
           !p.filters &&
           !p.about &&
           !p.mode &&
           !p.account &&
-          p["3d"] &&
           !p["zoom-in"] &&
           p.attribution,
         JSON.stringify(p),
       );
     else
       check(
-        "wide: search, filtres, ?, mode, account, + − 3D and the attribution; no « ⋯ »",
+        "wide: search, filtres, ?, mode, account, + − and the attribution; no « ⋯ »",
         p.search &&
           p.filters &&
           p.about &&
@@ -187,7 +216,6 @@ try {
           !p.menu &&
           p["zoom-in"] &&
           p["zoom-out"] &&
-          p["3d"] &&
           p.attribution,
         JSON.stringify(p),
       );
@@ -199,21 +227,68 @@ try {
       );
     check("MapLibre's zoom buttons and attribution control gone", bar.nativeControls === 0);
 
-    // 3D, then the zoom buttons (wide) or a pinch-free check (phone).
-    const pitch0 = await page.evaluate(() => window.__map.getPitch());
-    await tap(page, hook("shell.3d"));
-    await settle(page, 1200);
-    const tilt = await page.evaluate(() => ({
-      pitch: window.__map.getPitch(),
-      pressed: document.querySelector("[data-go='shell.3d']").getAttribute("aria-pressed"),
-    }));
+    // Flat, north up, whatever the hand does; then the zoom buttons (wide).
     check(
-      "« 3D » tilts the map, pressed",
-      tilt.pitch > pitch0 + 20 && tilt.pressed === "true",
-      JSON.stringify(tilt),
+      "no « 3D » button",
+      (await page.locator("#go button").filter({ hasText: /3D/i }).count()) === 0,
     );
-    await tap(page, hook("shell.3d"));
-    await settle(page, 1200);
+    const lying = () =>
+      page.evaluate(() => {
+        const m = window.__map;
+        return [m.getPitch(), m.getBearing()].map((n) => Math.round(n * 10) / 10).join("/");
+      });
+    /** `gesture`, then how the map lies: a gesture that is refused leaves it as it was. */
+    const lies = async (name, gesture) => {
+      await gesture();
+      await settle(page, 700);
+      const now = await lying();
+      check(`${name}: the map stays flat, north up`, now === "0/0", `pitch/bearing ${now}`);
+      await page.evaluate(() => window.__map.jumpTo({ pitch: 0, bearing: 0 }));
+    };
+    const [cx, cy] = device === "wide" ? [600, 450] : [195, 420];
+    if (device === "wide") {
+      const drag = async (button) => {
+        await page.mouse.move(cx, cy);
+        await page.mouse.down({ button });
+        await page.mouse.move(cx + 160, cy - 140, { steps: 8 });
+        await page.mouse.up({ button });
+      };
+      await lies("a drag with the right button", () => drag("right"));
+      await lies("a drag with ctrl held", async () => {
+        await page.keyboard.down("Control");
+        await drag("left");
+        await page.keyboard.up("Control");
+      });
+      await lies("shift and the arrows", async () => {
+        await page.locator(".maplibregl-canvas").focus();
+        for (const k of ["ArrowUp", "ArrowUp", "ArrowRight", "ArrowRight"])
+          await page.keyboard.press(`Shift+${k}`);
+      });
+    } else {
+      await lies("two fingers turned", () =>
+        fingers(page, [
+          [arc(cx, cy, 90, 0), arc(cx, cy, 90, 60)],
+          [arc(cx, cy, 90, 180), arc(cx, cy, 90, 240)],
+        ]),
+      );
+      await lies("two fingers slid up side by side", () =>
+        fingers(page, [
+          [
+            [cx - 40, cy + 60],
+            [cx - 40, cy - 90],
+          ],
+          [
+            [cx + 40, cy + 60],
+            [cx + 40, cy - 90],
+          ],
+        ]),
+      );
+    }
+    await lies("an old link's bearing and tilt", async () => {
+      await page.goto("about:blank");
+      await page.goto(`${APP}${AT}/30/60`);
+      await page.waitForFunction(() => window.__map?.loaded());
+    });
     if (device === "wide") {
       const z0 = await page.evaluate(() => window.__map.getZoom());
       await tap(page, hook("shell.zoom-in"));

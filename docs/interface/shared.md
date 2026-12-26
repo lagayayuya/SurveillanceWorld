@@ -101,8 +101,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   name, « chercher », « filtres », « ? » which opens the welcome, the register's door when
   the site has the index, the mode, the account; on a phone the logo and « ⋯ », whose menu
   lists « chercher », « filtres », « mon compte », « le projet », « thème » and « pages
-  légales »), the map's controls `.mctl` (+, −, 3D through `go/map3d.ts`; the phone's « 3D »
-  alone), `.madd` (« me localiser », « + ajouter »; one width, but under 360 px, where the first
+  légales »), the map's controls `.mctl` (+, −; none on a phone, which pinches), `.madd` (« me localiser », « + ajouter »; one width, but under 360 px, where the first
   would go under the folded legend; under 375 px, while sends wait, the « légende » button stands
   above their counter, not over it), the attribution `.attr` (the build's day,
   IGN, Protomaps, OpenStreetMap ODbL, « pages légales → »; one line, what does not fit behind
@@ -170,6 +169,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 |---|---|---|
 | Fonts loaded from a font service | self-hosted (`theme/fonts/`: JetBrains Mono, VT323, and Archivo and Special Elite for the register's frame) | CLAUDE.md (no third-party runtime service) |
 | Surveillance Go: → ↔ ↗ ▾ ▸ ✕ and the box characters drawn by the system's face (the boards' JetBrains Mono lacks them), ‹ › − by JetBrains Mono (their VT323 lacks them) | JetBrains Mono's own glyphs, VT323's own ‹ › − | the boards' embedded fonts are cut to a smaller set than the characters they show; the fonts are cut to every character the boards show (`web/scripts/fonts.sh`) |
+| Surveillance Go: « 3D » in the map's controls, alone on a phone (G-Fiche, G-Fiche-tel) | absent, the map flat, north up, no gesture tilts or turns it (`go/flat.ts`) | DECISIONS 2026-12-26: raised, the buildings hid the fields |
 | Surveillance Go: the phone's « ⋯ » menu (no board draws it open) | the kit's frame (`.feed`, its corners) under the bar at the right, one `.bk` per line: chercher, filtres, mon compte, le projet, thème, pages légales | the boards draw the button, not its menu: the kit's vocabulary rather than a new component (CLAUDE.md, redesign) |
 | Surveillance Go: the credit hidden on a phone (G-Commune-tel, .tel9 .attr) | one line at the bottom, or on the sheet: « © les contributeurs d’OpenStreetMap, ODbL » and an « i » that says the day, IGN, Protomaps and « pages légales » | ODbL: the OpenStreetMap credit stays visible (DECISIONS 2026-12-18) |
 | Surveillance Go, a phone: the legend box hidden, its content nowhere | a « légende [+] » button at the right over the credit, which unfolds the same box (its Standard / Prudent switch with it); the same button on a wide screen when the panel leaves less than 720 px to the map. On a half sheet the box unfolds below the map, over the sheet | without it no phone says what the greens, the hatching, « identifie » mean, nor lets the estimate be chosen; [+] / [−] are V-Projet's |

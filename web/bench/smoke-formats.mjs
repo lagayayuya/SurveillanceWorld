@@ -3,7 +3,7 @@
 // localiser » floated high above the bottom, nearly touching). From 320 px to 1920 px wide,
 // phones held upright and sideways, tablets, desktops, in light and dark: the floating
 // controls of the shell (go/shell.html) — the bar, the legend box (« Standard / Prudent »),
-// « + », « − » and « 3D » where shown, « ＋ Ajouter », « Me localiser », the attribution
+// « + » and « − » where shown, « ＋ Ajouter », « Me localiser », the attribution
 // line — keep clear of each other (MIN_GAP), stay inside the screen, and the floating buttons
 // sit at the visible bottom (visualViewport). A control hidden on purpose at a format (the
 // zoom buttons on a phone) is skipped. Shapes are measured as drawn: each control's own box

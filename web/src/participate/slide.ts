@@ -6,7 +6,6 @@
 import type { AllPaintProperties, ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { filtersOf } from "../filters";
-import { BUILDINGS_3D, is3d, PITCH_3D } from "../go/map3d.ts";
 import { fieldPaint, focusedPortionColour, NO_CAMERA, opacities, stickerImage } from "../layers";
 
 type PaintName = keyof AllPaintProperties;
@@ -116,24 +115,13 @@ function dim(map: MlMap, camera: number | null): () => void {
   };
 }
 
-/** The map flat, its raised buildings away, while a place or a direction is chosen on it: tilted,
- * a building hid the field and the point aimed at fell on its roof. No tilt nor rotation by
- * gesture meanwhile. Returns the undo: the 3D view back if it is still on (go/map3d.ts). */
+/** The map flat while a place or a direction is chosen on it, should the register's drone view have
+ * left it tilted: the point aimed at would fall elsewhere. Returns the undo. */
 export function flatten(map: MlMap): () => void {
   const max = map.getMaxPitch();
-  const show = (v: "visible" | "none") => {
-    if (map.getLayer(BUILDINGS_3D)) map.setLayoutProperty(BUILDINGS_3D, "visibility", v);
-  };
-  show("none");
   map.setMaxPitch(0);
-  map.dragRotate.disable();
-  map.touchZoomRotate.disableRotation();
   return () => {
     map.setMaxPitch(max);
-    map.dragRotate.enable();
-    map.touchZoomRotate.enableRotation();
-    show("visible");
-    if (is3d(map)) map.jumpTo({ pitch: PITCH_3D });
   };
 }
 

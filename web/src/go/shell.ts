@@ -32,8 +32,6 @@ export type ShellActions = {
   toggleMode(): void;
   zoomIn(): void;
   zoomOut(): void;
-  /** Tilt the map or flatten it (go/map3d.ts); the new state. */
-  toggle3d(): boolean;
   /** « réessayer » over a map whose tiles do not come. */
   reload(): void;
   estimate(i: number): void;
@@ -87,7 +85,6 @@ type Props = {
 type State = {
   menuOpen: boolean;
   mode: Mode;
-  map3d: boolean;
   legendTitle: string;
   legend: boolean;
   /** No room for the legend's box beside the rest (a phone, a tablet with its panel): it is a
@@ -109,7 +106,6 @@ class ShellView extends View<Props, State> {
     this.state = {
       menuOpen: false,
       mode: mode(),
-      map3d: false,
       legendTitle: "",
       legend: true,
       legendFolds: isPhone(),
@@ -220,8 +216,6 @@ class ShellView extends View<Props, State> {
       menu: () => this.setState({ menuOpen: !this.state.menuOpen }),
       zoomIn: () => a.zoomIn(),
       zoomOut: () => a.zoomOut(),
-      map3d: this.state.map3d,
-      map3dClass: this.state.map3d ? "on" : "",
       lost: this.state.lost,
       asking: String(this.state.again === "asking"),
       reload: () => {
@@ -230,7 +224,6 @@ class ShellView extends View<Props, State> {
         this.setState({ again: "asking" });
         a.reload();
       },
-      toggle3d: () => this.setState({ map3d: a.toggle3d() }),
       credit: d.credit,
       homeHref: a.href(LEADS["shell.home"]),
       legalHref: a.href(LEADS["shell.legal"]),
@@ -416,10 +409,6 @@ export class Shell {
     const folds = isPhone() || free < LEGEND_ROOM;
     if (folds !== this.view.state.legendFolds)
       this.view.setState({ legendFolds: folds, legendOpen: false });
-  }
-
-  set3d(on: boolean): void {
-    this.view.setState({ map3d: on });
   }
 
   /** The host of `kind`, opened for a screen (its previous content gone). */

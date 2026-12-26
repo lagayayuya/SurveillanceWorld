@@ -10,6 +10,7 @@
 // hovered one. On leaving, the map loses all it was given and goes back where it was.
 import type { MapMouseEvent, Map as MlMap } from "maplibre-gl";
 import type { Handler, Rich } from "../../go/dc.ts";
+import { handTurns } from "../../go/flat.ts";
 import { etatDepartementLie } from "../collecte.ts";
 import { benefLabel, commune, communeHref, type Donnees } from "../commun.ts";
 import { depNom } from "../corpus.ts";
@@ -178,6 +179,11 @@ const ongletDe = (q: URLSearchParams): "fiche" | "drones" =>
   q.get("onglet") === "fiche" ? "fiche" : "drones";
 
 const reduced = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The site's map is flat, north up, and no hand turns it (go/flat.ts): given back so. */
+const aPlat = (map: MlMap): void => {
+  handTurns(map, false);
+  map.easeTo({ pitch: 0, bearing: 0, duration: reduced() ? 0 : MOVE_MS }, NOTRE);
+};
 /** The ticket « Quitter la vue drones » on the map, once the register is closed over the drone
  * view: it flattens the map and takes the volumes away; so does a register page opened again.
  * Styled here (it lives on the map, outside the register's stylesheet), in the board's ticket. */
@@ -199,11 +205,9 @@ function quitterPlusTard(map: MlMap, layer: Calque): void {
     layer.retirer();
     b.remove();
     laisser(null);
+    aPlat(map);
   };
-  b.addEventListener("click", () => {
-    finir();
-    map.easeTo({ pitch: 0, bearing: 0, duration: reduced() ? 0 : MOVE_MS }, NOTRE);
-  });
+  b.addEventListener("click", finir);
   map.getContainer().append(b);
   laisser(finir);
 }
@@ -511,6 +515,7 @@ class CarteDrones extends Vue<Props, State> {
     const map = carteDuSite();
     if (!map) return;
     this.map = map;
+    handTurns(map, true);
     map.on("pitchend", this.onPitch);
     map.on("moveend", this.onMove);
     map.on("click", this.onCarte);
@@ -678,14 +683,15 @@ class CarteDrones extends Vue<Props, State> {
     // the register closed over this view (✕, Escape): the map stays tilted on the commune with its
     // volumes and the period chosen (v2.2 point 3), a ticket on it to leave them; any other page
     // of the register, the volumes go
-    if (seFerme() && this.layer) quitterPlusTard(map, this.layer);
+    const left = seFerme() && this.layer !== null;
+    if (left && this.layer) quitterPlusTard(map, this.layer);
     else this.layer?.retirer();
     // the map's padding was the view's free part: the site frames with none (main.ts freePadding)
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }, NOTRE);
-    if (auto) map.easeTo({ bearing: 0, duration: reduced() ? 0 : MOVE_MS }, NOTRE);
+    if (!left) aPlat(map);
+    else if (auto) map.easeTo({ bearing: 0, duration: reduced() ? 0 : MOVE_MS }, NOTRE);
     this.layer = null;
-    // the map stays where the view left it: on the commune (v2.1 A5), north up unless a hand
-    // turned it
+    // the map stays where the view left it: on the commune (v2.1 A5)
     this.map = null;
   }
   componentDidUpdate(): void {
