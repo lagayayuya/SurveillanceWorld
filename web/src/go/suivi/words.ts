@@ -218,7 +218,7 @@ export function infoWord(i: Info): string {
   if (i.what === "added") return t("go.suivi.info.camera");
   if (i.what === "seen") return t("go.suivi.info.seen");
   if (i.what === "removed") return t("go.suivi.info.gone");
-  return i.line === "position" && i.m != null
+  return i.what !== "confirm" && i.line === "position" && i.m != null
     ? `${lineWord(i.line)}, ${metres(i.m)}`
     : lineWord(i.line);
 }

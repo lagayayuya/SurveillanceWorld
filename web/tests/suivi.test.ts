@@ -637,3 +637,14 @@ test("a camera gone since: the map's link opens its place, not a sheet that no l
   assert.match(link(false), /^\/\?cam=/);
   assert.match(link(true), /^\/#17\.0\//);
 });
+
+test("a place confirmed is the same place: nothing struck, nothing « plus loin »", () => {
+  const row = (what: string, m: number) =>
+    changeSheet(change([info({ line: "position", what, m } as never)]), C).table?.rows[0]?.cells;
+  assert.deepEqual(row("confirm", 0)?.map((c) => [c.text, c.cls]), [
+    ["sa place", ""],
+    ["même place", ""],
+  ]);
+  assert.equal(row("change", 16)?.[0]?.cls, "old");
+  assert.equal(W.infoWord(info({ line: "position", what: "confirm", m: 0 })), "position");
+});

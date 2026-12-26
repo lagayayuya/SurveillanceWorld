@@ -640,7 +640,10 @@ function infoRow(i: Info, s: ChangeSheet, alone: boolean): Row {
   const sign = W.signOf(i.what);
   const off = i.status === "undone";
   let [before, after]: [Cell, Cell] = [words(""), words("")];
-  if (i.line === "position") {
+  if (i.line === "position" && i.what === "confirm") {
+    before = words(t("go.suivi.place.now"));
+    after = words(t("go.suivi.place.same"));
+  } else if (i.line === "position") {
     before = words(t("go.suivi.place.before"), "", "old");
     after = words(
       i.m == null ? t("go.suivi.place.after") : t("go.suivi.place.moved", { m: W.metres(i.m) }),

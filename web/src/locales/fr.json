@@ -5430,6 +5430,8 @@
   "go.suivi.undone.merge": "parti avec la fusion",
   "go.suivi.place.before": "sa place d’avant",
   "go.suivi.place.after": "déplacée",
+  "go.suivi.place.now": "sa place",
+  "go.suivi.place.same": "même place",
   "go.suivi.place.moved": "{m} plus loin",
   "go.suivi.by.add": "ajoutée par",
   "go.suivi.by.edit": "modifiée par",
