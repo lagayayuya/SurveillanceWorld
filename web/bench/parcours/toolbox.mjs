@@ -569,7 +569,8 @@ export class Person {
 
   /** The map dragged until [lon, lat] stands in the middle of its free part. */
   async bring(lonLat) {
-    for (let i = 0; i < 8; i++) {
+    // Under a phone's sheet a drag is short: many of them for a place out of sight.
+    for (let i = 0; i < 24; i++) {
       await this.atRest();
       const at = await this.screenOf(lonLat);
       const middle = await this.freeMiddle();

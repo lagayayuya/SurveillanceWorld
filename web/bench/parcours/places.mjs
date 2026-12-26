@@ -5,12 +5,13 @@
 
 const cam = (id, lat, lon) => ({ id, at: [lon, lat] });
 
-/** p13: from Paris out to Hauts-de-Seine, a commune there, then off to the north. */
+/** p13: from Paris out to Hauts-de-Seine, a commune there, then off to the west, where the
+ * extract still lets the map stay (src/bounds.ts). */
 const STROLL = {
   from: { code: "75", name: "Paris" },
   out: { code: "92", name: "Hauts-de-Seine", at: [2.2377, 48.8977] },
   commune: { insee: "92026", at: [2.2377, 48.8977] },
-  away: [2.26, 48.99],
+  away: [2.195, 48.895],
 };
 
 /** The CI extract: every camera of it stands in Courbevoie. The readers have its west side. */

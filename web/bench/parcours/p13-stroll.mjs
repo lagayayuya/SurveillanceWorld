@@ -102,6 +102,8 @@ export default async function (j) {
     await me.press(go("commune.camera"));
     j.need(await on(me, "camera"), "a camera of the list opens its sheet", me.page.url());
     await me.see(go("fiche.name"));
+    // Its field framed: on a slow machine the map still rests on the commune when the sheet shows.
+    j.need(await me.until(() => window.__map.getZoom() > 15, null, 30_000), "its field is framed");
     await me.atRest();
   };
   await camera();
@@ -115,7 +117,7 @@ export default async function (j) {
   j.step("the camera again, then the map taken elsewhere");
   await camera();
   const { x, y } = await me.freeMiddle();
-  for (let i = 0; i < 6 && (await me.zoom()) > 13.6; i++) await me.zoomStep({ x, y }, -1.5);
+  for (let i = 0; i < 6 && (await me.zoom()) > 15; i++) await me.zoomStep({ x, y }, -1.5);
   await me.bring(away);
   const far = await view(me);
   await me.press(go("shell.close"));
