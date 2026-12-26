@@ -117,7 +117,7 @@ No board draws them: « le projet »'s vocabulary (V-Projet-carte), tokens only.
 | Mockup | Code | Reason |
 |---|---|---|
 | — (no board for the legal pages) | « le projet »'s breadcrumb, title and section frames; the four pages' links under the title | meet a rule with the mockup's own vocabulary before inventing a component (CLAUDE.md) |
-| — | the coats of arms' credits searched (the search panel's « > » field), a hundred at a time, « afficher la suite » | some 3 000 rows in one page would be slow on a phone, and unreadable without a search |
+| — | the coats of arms' credits searched (the search panel's « > » field), a hundred at a time, « afficher la suite » | several thousand rows in one page would be slow on a phone, and unreadable without a search |
 | — (no board for not found) | « introuvable »: one sentence per kind, « la carte → » | the brief: one screen, one sentence each, a way back to the map |
 | — | a screen whose code did not come (`missing.ts`, kind `offline`): « pas de réponse », « réessayer » (the lost files asked for again; the page loaded again only once they answer) | a tap that did nothing, for as long as the page lived; without a network a reload would lose the page |
 | — | the first load's failure: the site's bar, then « introuvable »'s page (« pas de réponse », a framed sentence, « réessayer ») | without the map's data nothing else can be built; a sentence alone on an empty page did not look like the site |
