@@ -3,6 +3,7 @@ shape; none is a copy of one of its pages, and no drawing of it is in the reposi
 
 from __future__ import annotations
 
+import dataclasses
 import io
 
 import pytest
@@ -161,10 +162,33 @@ def test_a_server_fault_stops_the_run_only(tmp_path):
         ("Pseudo-blason non retenu.", "pseudo"),
         ("Non héraldique.", "pseudo"),
         ("D'azur à la maison d'or.", None),
+        # A family's or a lord's arms, however the page turns it. Invented names.
+        ("Armes des Zorbec, premiers seigneurs au XIIe siècle.", "family"),
+        ("Armes des De Zorbec.", "family"),
+        ("Ces armes sont celles de Gaultier de Zorbec, seigneur du lieu.", "family"),
+        ("Les Zorbec, seigneurs du lieu, portaient ces armes.", "family"),
+        ("Le blason affiché est celui des Zorbec-Martinel.", "family"),
+        ("Armes de l'ancienne famille des Zorbec.", "family"),
+        ("La commune a relevé les armes de la seigneurie de Zorbec.", "family"),
+        ("La commune a relevé les armes du maréchal de Zorbec.", "family"),
+        ("C'était le blason de Pierre de Zorbec.", "family"),
+        ("Armoiries de Jean d'Avorbec.", "family"),
+        ("Le blason reprend ceux de quatre familles.", "family"),
+        ("Armes du comté de Zorbec.", None),
+        ("Le poursuivant d'armes de la ville, d'une famille de peintres, l'a relevé.", None),
+        ("D'azur à l'écu d'or sommé d'une couronne de comte.", None),
+        ("La seigneurie de Zorbec est citée en 1100. Le blason est récent.", None),
+        ("Armoiries des villes de Zorbec, M. Froger.", None),
     ],
 )
 def test_what_a_page_says_of_the_arms(notes, why):
     assert armorial.town(town_page("27001", "X", notes), RULES).refused == why
+
+
+def test_a_commune_a_reading_found_to_bear_a_familys_arms_is_listed_by_its_code():
+    rules = dataclasses.replace(RULES, by_hand=frozenset({"27001"}))
+    assert armorial.town(town_page("27001", "X"), rules).refused == "family"
+    assert armorial.load().by_hand >= {"42044"}
 
 
 def test_a_refused_page_has_no_drawing_asked(tmp_path):

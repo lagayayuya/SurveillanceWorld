@@ -192,7 +192,18 @@ armorial:
   refuse:
     pseudo: "pseudo[- ]?blason|non h[ée]raldique"
     logo: "\\blogo(type)?\\b"
-    family: "\\b(armes|armoiries|blason)\\b[^.;]{0,40}?\\b(de la|de l['’]|des|d['’]une?|de|du)\\s*(famille|maison|seigneurs?|comtes?|vicomtes?|ducs?|marquis|barons?|princes?|sires?)\\b"
+    # A family's or a lord's arms: a word for arms and a word for who bears them in one
+    # sentence, in either order; or arms « of » someone named.
+    family:
+      - "(?<!poursuivant d')(?<!poursuivant d’)\\b(armes|armoiries|blasons?|écu|écusson)\\b[^.!?;]*?(?<!couronne de )\\b(familles?|fam\\.|seigneurs?|seigneuries?|sires?|sieurs?|comtes?|vicomtes?|ducs?|marquis|barons?|princes?)\\b"
+      - "(?<!couronne de )\\b(familles?|fam\\.|seigneurs?|seigneuries?|sires?|sieurs?|comtes?|vicomtes?|ducs?|marquis|barons?|princes?)\\b[^.!?;]*?\\b(armes|armoiries|blasons?)\\b"
+      - "\\b(armes|armoiries|blason|celui|celle|ceux|celles)\\s+des\\s+(?-i:[A-ZÀ-Þ])"
+      - "\\b(armes|armoiries|blason|celui|celle|ceux|celles)\\s+du\\s+(maréchal|cardinal|chancelier|amiral|connétable|chevalier)\\b"
+      - "\\b(armes|armoiries|blason)\\s+(de\\s+|d['’])(?-i:(?!Saint|Sainte)[A-ZÀ-Þ][\\w'’-]+)\\s+(de\\s+|d['’]|du\\s+)(?-i:[A-ZÀ-Þ])"
+      - "\\b(celui|celle|ceux|celles)\\s+de\\s+(la\\s+)?(famille|maison|seigneurie)\\b"
+  # Communes whose notes were read and tell of a family's or a lord's arms in words the
+  # patterns above do not hold, by their Insee code.
+  by_hand: ["42044", "44182", "71351", "90008", "94016"]
   rationale: >-
     « Toute utilisation dans un but commercial est interdite »: this site has no commercial
     use. A pseudo-blason, a logo or a family's arms are not a commune's arms in force.

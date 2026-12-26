@@ -47,6 +47,7 @@ class Rules:
     enabled: bool
     interval_s: float
     refuse: tuple[tuple[str, re.Pattern], ...]  # (reason, pattern) on a page's notes
+    by_hand: frozenset[str] = frozenset()  # Insee codes a reading refused: family arms
 
 
 def load(path: Path = blasons.RULES) -> Rules:
@@ -54,7 +55,12 @@ def load(path: Path = blasons.RULES) -> Rules:
     return Rules(
         bool(d["enabled"]),
         float(d["interval_s"]),
-        tuple((reason, re.compile(p, re.I)) for reason, p in d["refuse"].items()),
+        tuple(
+            (reason, re.compile(p, re.I))
+            for reason, found in d["refuse"].items()
+            for p in ([found] if isinstance(found, str) else found)
+        ),
+        frozenset(d["by_hand"]),
     )
 
 
@@ -117,6 +123,8 @@ def town(page: str, rules: Rules) -> Town | None:
         0
     ]
     refused = next((reason for reason, p in rules.refuse if p.search(text)), None)
+    if code.group(1) in rules.by_hand:
+        refused = refused or "family"
     return Town(code.group(1), name[:80], img.group(2), refused)
 
 
