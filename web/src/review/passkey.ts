@@ -43,6 +43,27 @@ export function base64url(buffer: ArrayBuffer): string {
 const described = (list: KeyOptions["allowCredentials"]) =>
   (list ?? []).map((c) => ({ ...c, id: bytes(c.id) }));
 
+/** A question the API drew, held until the device has answered it. WebKit lets navigator.credentials
+ * follow a gesture through one request, for 10 seconds (webkit.org/blog/11312): on a slow network,
+ * or after two requests, Safari refuses at once (NotAllowedError, as when the person says no). What
+ * was received is then kept, and the button asks the device in its own click, without the network. */
+export class Held {
+  private options: KeyOptions | null = null;
+  private until = 0;
+  constructor(options: KeyOptions | null = null) {
+    this.set(options);
+  }
+  set(options: KeyOptions | null): KeyOptions | null {
+    this.options = options;
+    // A minute less than the API's own (`timeout`): the time to answer.
+    this.until = Date.now() + Number(options?.timeout ?? 0) - 60_000;
+    return options;
+  }
+  get(): KeyOptions | null {
+    return this.options && Date.now() < this.until ? this.options : null;
+  }
+}
+
 /** One question to the device at a time: a new one ends the one before. */
 let asking: AbortController | null = null;
 export function stopAsking(): void {

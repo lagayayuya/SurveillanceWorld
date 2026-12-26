@@ -2231,19 +2231,22 @@ async def my_password(body: PasswordIn, request: Request, who: Annotated[Account
 
 class DeleteIn(BaseModel):
     """The password; an account without one (signed in with OpenStreetMap) retypes its
-    pseudonym instead."""
+    pseudonym instead. `credential`: the access key's answer, for an account that has one."""
 
     password: str | None = Field(default=None, max_length=auth.PASSWORD_MAX)
     pseudonym: str | None = Field(default=None, max_length=64)
+    credential: dict | None = None
 
 
 @app.post("/api/me/delete")
-async def delete_me(body: DeleteIn, who: Annotated[Account, Depends(author)]):
+async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, Depends(author)]):
     """« Supprimer mon compte »: the password checked (with the sign-in's delay), then the
     account and its sessions deleted; its contributions stay, without author (migration
     014: ON DELETE SET NULL), and the cookie is cleared. Not a test account: its
     contributions would lose what marks them as test; the owner deletes it with the CLI,
-    which takes them with it."""
+    which takes them with it. An account with an access key gives it too, after the
+    password: 202 {"key": the options}, then the same again with the key's answer as
+    `credential` (422 challenge, served or key)."""
     if who.test:
         return JSONResponse({"error": "test_account"}, status_code=409)
     if who.password:
@@ -2258,6 +2261,10 @@ async def delete_me(body: DeleteIn, who: Annotated[Account, Depends(author)]):
     elif body.pseudonym != who.pseudonym:
         return JSONResponse({"error": "confirmation"}, status_code=400)
 
+    key = await run_in_threadpool(team_keys.confirmed, sys.modules[__name__], request, who,
+                                  body.credential)  # fmt: skip
+    if key is not None:
+        return key
     await run_in_threadpool(remove_self, who.id)
     response = Response(status_code=204)
     clear_session_cookie(response)
@@ -2994,6 +3001,8 @@ def privileged_refused(account_id: str, *, entry: str | None = None) -> None:
         return
     with pool.connection() as conn, conn.transaction():
         if entry is not None:
+            if entry == "key":
+                team_keys.followed(conn, account_id)
             team_keys.entered(conn, account_id, entry, False)
         if n == REFUSALS_LOGGED:
             name = conn.execute("SELECT pseudonym FROM accounts WHERE id = %s",
@@ -3043,7 +3052,11 @@ def privileged_sign_in(pseudonym: str, password: str, step: str) -> tuple[str, d
     failure alike. An account without an access key: (a new session's token, None), marked
     privileged. One with a key (migration 032): (the entry's cookie, the key's options), and no
     session — the password alone no longer opens anything. `step`: the cookie this browser
-    already has, kept when another of its tabs waits for the same account's key."""
+    already has, kept when another of its tabs waits for the same account's key.
+
+    The account's row is locked while its keys are read and the session opened, as while a key
+    is added (team_keys.key_add): an entry and the first key follow one another, so that no
+    session of the password alone is left once there is a key."""
     with pool.connection() as conn:
         account_id, stored, role = auth.login_account(conn, pseudonym)
     ok = auth.verify(stored, password)
@@ -3053,12 +3066,17 @@ def privileged_sign_in(pseudonym: str, password: str, step: str) -> tuple[str, d
         privileged_refused(account_id, entry="password")
         return None
     with pool.connection() as conn, conn.transaction():
+        row = conn.execute("SELECT role FROM accounts WHERE id = %s AND NOT disabled FOR UPDATE",
+                           (account_id,)).fetchone()  # fmt: skip
+        if row is None or row[0] not in auth.PRIVILEGED:
+            return None  # deleted, blocked or no longer of the team meanwhile
         if team_keys.has_keys(conn, account_id):
             rp = team_keys.rp_id(settings.origin)
             if rp is None:
                 fail(503, "keys_off")
             if not (step and team_keys.challenges.bound(auth.digest(step), account_id)):
                 step = auth.new_token()
+            team_keys.entered(conn, account_id, "no_key", False)  # until the key follows
             return step, team_keys.ask(conn, rp, account_id, team_keys.ENTER, auth.digest(step))
         team_keys.entered(conn, account_id, "password", True)
         token = open_session(conn, account_id)
@@ -3795,7 +3813,9 @@ def review_account_role(body: RoleIn, who: Annotated[Account, Depends(reauthed)]
     """A role: not one's own, never the last administrator's taken away; a reviewer or an
     administrator needs a password (422 needs_password: the privileged entry asks for
     one); a placeholder has none to change (409 placeholder). Its marks are dropped: a
-    promoted account enters /revue by the privileged entry, a demoted one leaves it."""
+    promoted account enters /revue by the privileged entry, a demoted one leaves it. An
+    administrator no more loses her access keys, which only « réglages » shows, and every
+    session with them."""
     with pool.connection() as conn, conn.transaction():
         t = target(conn, body, who)
         if not t["claimed"]:
@@ -3809,6 +3829,11 @@ def review_account_role(body: RoleIn, who: Annotated[Account, Depends(reauthed)]
             journal(conn, who, "role", account=t["id"], name=t["pseudonym"],
                     detail={"from": t["role"], "to": body.role})  # fmt: skip
             auth.forget_marks(account_id=t["id"])
+            if t["role"] == "admin":
+                gone, sessions = team_keys.forget(conn, t["id"]), cut_sessions(conn, t["id"])
+                if gone:
+                    journal(conn, who, "keys_forget", account=t["id"], name=t["pseudonym"],
+                            detail={"keys": gone, "sessions": sessions})  # fmt: skip
         return account_row(conn, t["id"])
 
 

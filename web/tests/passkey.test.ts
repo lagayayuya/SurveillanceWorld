@@ -2,7 +2,7 @@
 // is given, and back; every length of padding.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base64url, bytes } from "../src/review/passkey.ts";
+import { base64url, bytes, Held } from "../src/review/passkey.ts";
 
 test("base64url both ways, without padding, the two characters of its own", () => {
   assert.deepEqual([...bytes("-_8")], [251, 255]);
@@ -14,4 +14,20 @@ test("base64url both ways, without padding, the two characters of its own", () =
     assert.equal(s, Buffer.from(b).toString("base64url"));
     assert.deepEqual(bytes(s), b);
   }
+});
+
+test("a question is held for the button to ask again, until a minute before the API forgets it", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const question = { challenge: "AAAA", timeout: 300_000 };
+  const held = new Held(question);
+  assert.equal(held.get(), question);
+  t.mock.timers.setTime(239_000);
+  assert.equal(held.get(), question);
+  t.mock.timers.setTime(240_000);
+  assert.equal(held.get(), null);
+  held.set({ ...question });
+  assert.ok(held.get());
+  held.set(null);
+  assert.equal(held.get(), null);
+  assert.equal(new Held().get(), null);
 });
