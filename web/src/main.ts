@@ -26,6 +26,8 @@ import { FilterPanel, initialEstimate, type Meta, withoutDirection } from "./fil
 import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus";
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
+import { risen } from "./go/commune/aside.ts";
+import { OVER } from "./go/commune/framing.ts";
 import { areaAt, hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
 import { areaInView } from "./go/commune/inview";
 import { areaFrame } from "./go/commune/mapside";
@@ -811,6 +813,11 @@ const fitField = () => {
   // The camera stands on its field's edge when it looks away from it: room for its pictogram
   // and the focus brackets around it, else half of them goes under the bar or the credit.
   // Half the free part at most (a phone held sideways leaves a strip): the margins do the rest.
+/** What a camera or its field must not go under: the legend, the zoom, « + ajouter » and « me
+ * localiser », where they stand once the phone's sheet has lifted them. `bottom`: the free part's
+ * (without its margin). */
+const buttons = (bottom: number): Box[] =>
+  boxesOver(OVER).map((b) => (isPhone() ? risen(b, bottom) : b));
   const free = freePadding();
   const { clientWidth, clientHeight } = map.getContainer();
   const high = Math.min(FOCUS_HALF, (clientHeight - free.top - free.bottom) / 4);
@@ -824,11 +831,8 @@ const fitField = () => {
     };
     return { pad, cam: map.cameraForBounds(bounds, { padding: pad, maxZoom: FIELD_ZOOM }) };
   };
-  // Never the camera nor its field under the legend or the map's buttons (a wide screen: a phone's
-  // strip has no room to spare for its one button).
-  const boxes = (isPhone() ? [] : ["shell.legend", "shell.controls", "shell.madd"])
-    .map((name) => shell.part(name).getBoundingClientRect())
-    .filter((box) => box.height > 0);
+  // Never the camera nor its field under the legend or the map's buttons; on a phone, whose strip
+  // is narrow, never the camera, and its field as little as half a level's zoom can do.
   const [sw, ne] = [map.project(bounds.getSouthWest()), map.project(bounds.getNorthEast())];
   const { pad, cam } = around(
     clearOf(
@@ -836,11 +840,12 @@ const fitField = () => {
       2 ** (FIELD_ZOOM - map.getZoom()),
       free,
       [wide, high],
-      boxes,
+      buttons(clientHeight - free.bottom + 12),
       [clientWidth, clientHeight],
     ),
   );
   if (!cam?.center) return;
+  const eyed = map.project(panel.focus.lngLat);
   locate.release();
   // Below the street level the detail tiles (and the camera) are gone.
   const zoom = Math.max(cam.zoom ?? DETAIL_MIN, DETAIL_MIN + 0.3);
@@ -849,6 +854,10 @@ const fitField = () => {
     return;
   }
   // A zoom raised to the street level: the field's middle in the middle of the free part,
+      {
+        eye: [eyed.x - (sw.x + ne.x) / 2, eyed.y - (sw.y + ne.y) / 2],
+        least: isPhone() ? 0.7 : 0,
+      },
   // by an offset at that zoom. cameraForBounds' centre holds the padding's offset at its own
   // zoom, and 1.5 levels higher it put the camera three times as far (under the estimate bar
   // from a half sheet, lot U). Its field larger than the free part, the camera in it first.
@@ -948,6 +957,7 @@ map.on("moveend", () => {
 });
 /** The routes whose screen is #sheet (go/legacy/*.ts): closing the sheet closes the route. */
 const SHEET_ROUTES = new Set(["camera"]);
+    buttons(canvas.clientHeight - pad.bottom + 12),
 const closeSheet = (reason = "close") => {
   if (router.route && SHEET_ROUTES.has(router.route.name)) {
     debugEvent(`close: ${reason}`);

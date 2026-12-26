@@ -14,7 +14,7 @@ const FRAME_MAX = DETAIL_MIN - 0.5;
 const FRAME_AIR = 0.1;
 /** What stands over the map beside the panel and may hide an area's edge; not the box unfolded on
  * demand, which hides what it likes. */
-const OVER =
+export const OVER =
   "[data-go='shell.legend']:not([data-fold='open']), [data-go='shell.madd'], [data-go='shell.controls']";
 
 const mercator = (lat: number): number =>

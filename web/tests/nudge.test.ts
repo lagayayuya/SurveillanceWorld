@@ -46,3 +46,13 @@ test("brought into the free part from anywhere, in its middle when it is too sma
   const strip = { top: 60, bottom: 300, left: 16, right: 16 };
   assert.deepEqual(inward({ x: 400, y: 20 }, 844, 390, strip, R), [0, 75 - 20]);
 });
+
+test("never under a button: out by the shortest way, in the free part", () => {
+  const strip = { top: 60, bottom: 434, left: 16, right: 16 };
+  const legend = { left: 264, top: 368, right: 378, bottom: 412 };
+  // Under the sheet, brought above it where the legend's button is: beside that one.
+  assert.deepEqual(nudge({ x: 320, y: 600 }, 390, 844, strip, 20, [legend]), [-76, 390 - 600]);
+  // Nearer its side: beside it.
+  assert.deepEqual(nudge({ x: 250, y: 390 }, 390, 844, strip, 20, [legend]), [-6, 0]);
+  assert.equal(nudge({ x: 100, y: 200 }, 390, 844, strip, 20, [legend]), null);
+});

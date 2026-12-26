@@ -119,10 +119,11 @@ MapLibre's expressions at build).
   part (`main.ts` freePadding, `nudge.ts`) starts under the top bar and leaves out every part
   marked `data-go-obstacle`.
 - A tapped or clicked camera: the map moves only when its 20 px tap target lies outside the
-  part the panels leave free, then just enough to bring it in, in 300 ms, the zoom kept, once
+  part the panels leave free, or under one of the map's buttons, then just enough to bring it in, in 300 ms, the zoom kept, once
   the map is at rest (`main.ts` revealCamera, `nudge.ts`); a `?cam=` link, a new estimate and the
   marker frame its field (`main.ts` fitField), on a wide screen clear of the legend, the zoom,
-  « + ajouter » and « me localiser », beside or over each, whichever shows it largest (`fieldframe.ts`).
+  « + ajouter » and « me localiser », beside or over each, whichever shows it largest (`fieldframe.ts`). On a phone, the camera is never under the legend's
+  button, and its field as little as can be for half a zoom level at most.
 
 ### 1.6 Surveillance Go's map (lot M)
 

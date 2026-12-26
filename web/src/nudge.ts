@@ -2,6 +2,8 @@
 // (main.ts freePadding): a tapped camera's pictogram, the focused camera's marker below the
 // street level. Pure, so that it is tested without a map.
 
+import type { Over } from "./fieldframe.ts";
+
 /** Space the panels take on each side of the map, in CSS px (MapLibre's PaddingOptions). */
 export type Padding = { top: number; bottom: number; left: number; right: number };
 
@@ -25,7 +27,8 @@ export function inward(
 /** How far the point `at` (CSS px in a map of `width` x `height`) must move on the screen
  * for a disc of radius `r` around it to lie wholly in the free part `pad` leaves: [dx, dy],
  * or null when it already does, when the point is off the screen (the user moved away from
- * it), or when the free part is smaller than the disc. The map's content moves by it
+ * it), or when the free part is smaller than the disc. Where it then lies under one of `boxes`
+ * (the buttons over the map), out of it by the shortest way. The map's content moves by it
  * (MapLibre's panBy takes its opposite). */
 export function nudge(
   at: { x: number; y: number },
@@ -33,9 +36,27 @@ export function nudge(
   height: number,
   pad: Padding,
   r: number,
+  boxes: readonly Over[] = [],
 ): [number, number] | null {
   if (at.x < 0 || at.y < 0 || at.x > width || at.y > height) return null;
   if (width - pad.left - pad.right < 2 * r || height - pad.top - pad.bottom < 2 * r) return null;
   const [dx, dy] = inward(at, width, height, pad, r);
-  return dx || dy ? [dx, dy] : null;
+  const under = (x: number, y: number) =>
+    boxes.find((b) => x + r > b.left && x - r < b.right && y + r > b.top && y - r < b.bottom);
+  const [x, y] = [at.x + dx, at.y + dy];
+  const box = under(x, y);
+  if (!box) return dx || dy ? [dx, dy] : null;
+  const ways = [
+    [x, box.top - r],
+    [box.left - r, y],
+    [x, box.bottom + r],
+    [box.right + r, y],
+  ]
+    .filter(([a, b]) => {
+      const [more, down] = inward({ x: a, y: b }, width, height, pad, r);
+      return !more && !down && !under(a, b);
+    })
+    .map(([a, b]): [number, number] => [a - at.x, b - at.y])
+    .sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+  return ways[0] ?? (dx || dy ? [dx, dy] : null);
 }
