@@ -110,7 +110,8 @@ about the camera it creates naming it by its id.
   same object as a move's, « ? » until a shape is chosen, no grey shape nor dashed line: it comes
   from nowhere); if cameras are near (the tiles' and the living layer's, within 15 m,
   `rules/participation.yaml` add.near_m; what counts as a double stays 5 m), « déjà sur la
-  carte ? » lists them, each with its distance, the nearest first, and frames them on the map,
+  carte ? » lists them, each with its distance, the nearest first (on a phone three rows and a
+  half, then they scroll, the place staying in view), and frames them on the map,
   over the one held, each opening its sheet, « non, une autre → » going on; asked again when the place is put
   elsewhere from its line, but for the cameras she has already said hers is not, and « annuler »
   then gives the place back as it was; then the infos (the keyboard on the shape's pencil): the gauge, the name, the rarity and the six lines answered in place

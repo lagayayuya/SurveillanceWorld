@@ -213,6 +213,10 @@
   .go .go-ajouter .nr9 a {
     min-height: 44px;
   }
+  /* Three rows and a half, then they scroll: the place they are compared with stays in view. */
+  #go.go-shell.go[data-adding="near"] .nr9 {
+    max-height: 214px;
+  }
   #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .go-panel {
     top: auto;
     right: 12px;
