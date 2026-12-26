@@ -1,6 +1,7 @@
 // A draft whose sheet goes before it is sent or dropped (✕, Escape, another camera, Back, a page
 // loaded again): kept in the tab's own storage, taken up again when that camera's sheet opens.
 // « abandonner » is what drops one. Nothing leaves the device, and the tab's end clears it.
+import type { Near } from "../ajouter/ajouter.ts";
 import type { Kept } from "./draft.ts";
 
 const KEY = "go-drafts";
@@ -38,8 +39,8 @@ export type KeptAdd = Kept & {
   at: [number, number];
   draw: number;
   name?: string;
-  /** « déjà sur la carte ? » not answered yet. */
-  near?: boolean;
+  /** « déjà sur la carte ? » not answered yet: the cameras it asks about, a reload included. */
+  near?: Near[];
 };
 const ADD_KEY = "go-add";
 

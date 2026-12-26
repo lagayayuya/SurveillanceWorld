@@ -106,9 +106,10 @@ about the camera it creates naming it by its id.
   from one question to the next, as she has put it once she has pulled it; full on a screen too low
   for a question and the camera (deviations below). « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
   same object as a move's, « ? » until a shape is chosen, no grey shape nor dashed line: it comes
-  from nowhere); if cameras are near (the tiles' and the living layer's, within
-  the rules' radius, 5 m), « déjà sur la carte ? » lists them and frames them on the map, over the
-  one held, each opening its sheet, « non, une autre → » going on; asked again when the place is put
+  from nowhere); if cameras are near (the tiles' and the living layer's, within 15 m,
+  `rules/participation.yaml` add.near_m; what counts as a double stays 5 m), « déjà sur la
+  carte ? » lists them, each with its distance, the nearest first, and frames them on the map,
+  over the one held, each opening its sheet, « non, une autre → » going on; asked again when the place is put
   elsewhere from its line, but for the cameras she has already said hers is not, and « annuler »
   then gives the place back as it was; then the infos (the keyboard on the shape's pencil): the gauge, the name, the rarity and the six lines answered in place
   as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
@@ -122,7 +123,8 @@ about the camera it creates naming it by its id.
   in no commune).
   Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
   only): the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
-  takes it up again, the question asked again if it was not answered; elsewhere on the map (its
+  takes it up again, the question asked again if it was not answered (the cameras it asked about
+  are kept with the draft: a page loaded again with the map elsewhere still asks); elsewhere on the map (its
   place out of view) « + ajouter » adds another, while ✕ and Back over the filters find hers again
   (`leftAdd`), the map unmoved by ✕; « abandonner » or its send drops it.
   An add that waits on the device (offline, the day's limit, a session that has ended) has its sheet

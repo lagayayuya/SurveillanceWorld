@@ -45,6 +45,11 @@ add:
   refetch_m: 40
   # /revue shows an add with the cameras within this distance. [TO ADJUST]
   review_near_m: 10
+  # « déjà sur la carte ? » shows the cameras this close to the new one, nearest first, each
+  # with its distance (web/src/go/ajouter NEAR_M, held equal by a test): a double placed
+  # 8 m off left without a question. What counts as a double stays 5 m, the build's
+  # (rules/contributions.yaml duplicate). [TO ADJUST]
+  near_m: 15
 
 # Where a camera may be put (an add, a move): in a commune. Surveillance Go's API alone
 # (lacarte.api.app require_commune); the outlines are the game tables' (lacarte.api.gametables).

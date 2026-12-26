@@ -58,9 +58,9 @@ import { type Dialog, kindOf, type NameChoice, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
 import { whyAddRefused } from "./refus.ts";
 
-/** Where an add's duplicate check looks when the build gives no radius (rules/participation.yaml
- * add.duplicate_m, the old editor's default). */
-const DUPLICATE_M = 5;
+/** « déjà sur la carte ? » shows the cameras this close, metres (rules/participation.yaml
+ * add.near_m; wider than what counts as a double, the build's 5 m). */
+export const NEAR_M = 15;
 const SVG = "http://www.w3.org/2000/svg";
 /** The add's answer awaited before the camera's sheet opens (ms): the sheet asks the API. */
 const ADDED_WAIT_MS = 3000;
@@ -68,8 +68,6 @@ const ADDED_WAIT_MS = 3000;
  * question takes with its row (the shapes, the owner), px. */
 const STRIP = 90;
 const LINE = 272;
-/** The cameras « déjà sur la carte ? » last asked about: the map elsewhere, it no longer has them. */
-let lastNear: Near[] = [];
 /** The listed names last received in this session: offline, the search still has them. */
 let lastAll: Listed[] = [];
 
@@ -354,7 +352,7 @@ export class Add {
       at: this.draft.cam.lngLat,
       draw: this.nameN,
       ...(this.custom === null ? {} : { name: this.custom }),
-      ...(this.step === "near" ? { near: true } : {}),
+      ...(this.step === "near" ? { near: this.near } : {}),
     });
   }
 
@@ -566,16 +564,16 @@ export class Add {
     stays = false,
   ): void {
     const at = this.draft.cam.lngLat;
-    const m = this.ctx.meta.participation.add?.duplicate_m ?? DUPLICATE_M;
+    const m = NEAR_M;
     this.near = nearby(
       this.ctx.map,
       at,
       m,
       (id) => this.others.has(id) || this.ctx.live.liveState(id) === "removed",
     );
-    if (stays && !this.near.length) this.near = lastNear;
+    // The map left elsewhere no longer has the cameras it asked about: the draft does.
+    if (stays && !this.near.length) this.near = this.back?.near ?? [];
     if (this.near.length) {
-      lastNear = this.near;
       this.next = next;
       this.undo = undo;
       this.step = "near";

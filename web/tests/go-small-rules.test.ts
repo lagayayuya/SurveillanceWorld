@@ -19,3 +19,10 @@ test("a place in no commune is refused in words, on the add, its sheet and the f
   assert.match(read("../src/go/fiche/fiche.ts"), /"outside_communes",/);
   assert.match(read("../src/go/modifier/field.ts"), /"outside_communes"\s*\?\s*"sea"/);
 });
+
+test("« déjà sur la carte ? » shows the cameras within add.near_m", () => {
+  const near = /^ {2}near_m: (\d+)$/m.exec(read("../../rules/participation.yaml"))?.[1];
+  const drawn = /export const NEAR_M = (\d+);/.exec(read("../src/go/ajouter/ajouter.ts"))?.[1];
+  assert.ok(near);
+  assert.equal(drawn, near);
+});

@@ -96,7 +96,7 @@ const PLACE = {
 };
 let BUILD = "";
 /** A page on the app, the API mocked; `added`: what the sheet of an added camera answers. */
-async function visit(url, { extra = {}, contribution = null, place = PLACE } = {}) {
+async function visit(url, { extra = {}, contribution = null, place = PLACE, sea = false } = {}) {
   const context = await browser.newContext({
     ...(device === "phone"
       ? TOUCH
@@ -138,6 +138,7 @@ async function visit(url, { extra = {}, contribution = null, place = PLACE } = {
     if (u.pathname === "/api/modify/preview") {
       const b = r.request().postDataJSON();
       previews.push(b);
+      if (sea) return json(422, { error: "outside_communes" });
       if (!place) return json(503, { error: "busy" });
       return json(200, {
         position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
@@ -807,7 +808,7 @@ try {
         return { x, y, zoom: m.getZoom() };
       });
     /** The filters opened, the map taken to `zoom`, `dx` degrees east, and ✕: what it moved. */
-    const away = async (zoom, dx) => {
+    const away = async (zoom, dx, then = async () => {}) => {
       await over();
       await page.evaluate(
         ([z, d]) => {
@@ -817,6 +818,7 @@ try {
         [zoom, dx],
       );
       await settle(page, 700);
+      await then();
       const was = await view();
       await page
         .locator(`${hook("shell.close")}:visible, ${hook("shell.close-sheet")}:visible`)
@@ -891,6 +893,18 @@ try {
         (await page.locator(hook("ajouter.near-other")).count()) === 1 &&
         (await page.locator(hook("ajouter.near-camera")).count()) >= 1,
       `${JSON.stringify(moved)} ${await page.locator(hook("ajouter.near-camera")).count()}`,
+    );
+    await away(17.3, 0.01, async () => {
+      await page.reload();
+      await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+      await page.waitForSelector(hook("filters.kind"), { state: "visible", timeout: 15000 });
+      await settle(page, 900);
+    });
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 }).catch(() => {});
+    check(
+      "the map elsewhere, the page loaded again, ✕: « déjà sur la carte ? » is still asked",
+      (await page.locator(hook("ajouter.near-camera")).count()) >= 1,
+      `${await page.locator(hook("ajouter.near-camera")).count()} ${await page.locator(hook("ajouter.lines")).count()}`,
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
@@ -1687,6 +1701,42 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
+  // --- 8 m from a camera: farther than a double, still asked, with its distance ----------------
+  {
+    const { context, page } = await visit(`${APP}?load=8m`);
+    await startAdd(page, [CAM_AT[1] + 8 / 111_320, CAM_AT[0]]);
+    await page.waitForFunction(
+      () => window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" }).length > 0,
+      null,
+      { timeout: 30000 },
+    );
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 }).catch(() => {});
+    const row = await text(page, `${hook("ajouter.near-camera")}[data-camera='${CAM}']`);
+    check(
+      "a camera 8 m away: « déjà sur la carte ? » shows it with its distance",
+      /(^|\D)8 ?m/.test(row ?? ""),
+      String(row),
+    );
+    await context.close();
+  }
+  // --- at sea: no commune there, said, « valider » waits ----------------------------------------
+  {
+    const { context, page } = await visit(`${APP}?load=sea`, { sea: true });
+    await startAdd(page, FREE);
+    const said = page.getByText("Aucune commune ici", { exact: false });
+    await said.waitFor({ timeout: 10000 }).catch(() => {});
+    const ok = page.locator(hook("modifier.map-ok"));
+    check(
+      "a place in no commune: said in words, « valider » waits",
+      (await said.count()) === 1 &&
+        (await said.isVisible()) &&
+        (await ok.evaluate((b) => b.disabled || b.getAttribute("aria-disabled") === "true")),
+    );
+    await shot(page, "sea");
+    await context.close();
+  }
+
   // --- a camera near: « déjà sur la carte ? » -------------------------------------------------------
   {
     const { context, page, posts } = await visit(`${APP}?load=2`);
