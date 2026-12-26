@@ -54,6 +54,13 @@ def shield(w=250, h=280, *, alpha=True, field=(30, 60, 200), charge=(240, 200, 2
     return a
 
 
+def plain(field=(30, 60, 200)) -> np.ndarray:
+    """A shield of one colour, its black outline around it."""
+    im = Image.new("RGBA", (250, 280), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rectangle((2, 2, 247, 277), fill=(*field, 255), outline=(0, 0, 0, 255))
+    return np.asarray(im).copy()
+
+
 def as_png(a: np.ndarray) -> bytes:
     buf = io.BytesIO()
     Image.fromarray(a, "RGBA").save(buf, "PNG")
@@ -217,6 +224,27 @@ def test_a_file_read_as_blank_once_pixelated_gives_way_to_the_initial():
     rules = licences.load()
     verdict = licences.judge(meta("pd"), "File:Blason-Meung.png", rules)
     assert (verdict.kept, verdict.reason) == (False, "unreadable")
+
+
+def test_a_shield_of_one_colour_is_not_shipped(tmp_path):
+    raw = raw_cache(tmp_path)
+    fetch.image_path(raw, "File:Blason ville fr A.svg").write_bytes(as_png(plain()))
+    site.build(raw, tmp_path / "site", log=lambda *_: None)
+    index = json.loads((tmp_path / "site" / "index.json").read_text())
+    assert "01004" not in index["c"]
+    assert site.check(tmp_path / "site") == []
+
+
+def test_check_catches_a_shield_of_one_colour(built):
+    out, _ = built
+    flat = pixel.pixelate(pixel.load(as_png(plain())))
+    (out / "c" / "01004.png").write_bytes(pixel.png(flat))
+    _fault(out, "c/01004: nothing to read")
+
+
+def test_a_redrawn_file_is_one_the_rules_list():
+    rules = licences.load()
+    assert any("Brive-la-Gaillarde" in t for t in rules.redrawn)
 
 
 def test_every_licence_rule_has_an_id_and_a_rationale():
@@ -391,6 +419,19 @@ def test_a_thin_charge_survives():
         if r[y, x, 3] and r[y, x, 0] > 200 and r[y, x, 1] > 150
     }
     assert rows_with_gold  # still visible
+
+
+def test_a_gold_charge_drawn_with_a_heavy_outline_keeps_its_gold():
+    a = shield(w=220, h=280, charge=(30, 60, 200))  # a plain blue field
+    for x in (60, 110, 160):
+        a[50:200, x - 6 : x + 6, :3] = 0  # the outline
+        a[50:200, x - 2 : x + 2, :3] = (240, 200, 20)
+
+    def gold(render):
+        rgb = render[pixel.SHIELD][:, :3].astype(int)
+        return int(((rgb[:, 0] > 180) & (rgb[:, 1] > 150) & (rgb[:, 2] < 120)).sum())
+
+    assert gold(pixel.pixelate(pixel.load(as_png(a)), outlined=True)) >= 40
 
 
 def test_the_same_source_gives_the_same_bytes():

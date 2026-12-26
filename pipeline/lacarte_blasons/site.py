@@ -105,9 +105,14 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
             continue
         if cand.title not in cache:
             try:
-                render = pixel.pixelate(pixel.load(src.read_bytes()))
+                render = pixel.pixelate(
+                    pixel.load(src.read_bytes()), outlined=cand.title in rules.redrawn
+                )
             except (OSError, ValueError) as e:
                 log(f"unreadable {cand.title}: {e}")
+                counts[f"{kind} refused:unreadable"] += 1
+                continue
+            if pixel.blank(render):
                 counts[f"{kind} refused:unreadable"] += 1
                 continue
             cache[cand.title] = pixel.png(render)
@@ -141,6 +146,9 @@ def build(raw: Path, out: Path, *, sheet: Path | None = None, log=print) -> dict
             render = pixel.pixelate(armorial.raster(found.file.read_bytes()))
         except (OSError, ValueError) as e:
             log(f"unreadable {found.page}: {e}")
+            counts[f"{kind} armorial:unreadable"] += 1
+            continue
+        if pixel.blank(render):
             counts[f"{kind} armorial:unreadable"] += 1
             continue
         renders.append((f"{kind}/{code}", render))
@@ -308,6 +316,8 @@ def _check_png_bytes(data: bytes) -> list[str]:
     if a.shape != (pixel.H, pixel.W, 4):
         return [f"size {a.shape[1]}x{a.shape[0]}, not {pixel.W}x{pixel.H}"]
     out = []
+    if pixel.blank(a):
+        out.append("nothing to read")
     if (a[pixel.SHIELD, 3] != 255).any():
         out.append("a shield point is not opaque")
     if (a[~pixel.SHIELD, 3] != 0).any():

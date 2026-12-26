@@ -116,6 +116,7 @@ unreadable:
     - "File:Blason Saint Martin d'Uriage.svg"
     - "File:Blason mouen.jpg"
     - "File:Blason de la ville de Cadolive (13).svg"
+    - "File:Blason Courtry.svg"
 
 # Who may be named (lacarte_blasons.authors), for the licences with `author: required`. The
 # person rule extends rules/names.yaml `operator_persons` and `first_names` for this use only
@@ -176,6 +177,34 @@ authors:
     - d6279107632c8d91442e161adec94c38637c5d5be40d588658e125680b133f3e
     - d761cd1d93a28a3ea0387bf7a574170122dc9016f6af682e41c1aa4f9ed89d1c
     - e96c40531af5d684633be4d3e489d02cbeeb6aabb96c0ecf149e56d0e5a75065
+
+# Files whose charges are thin and heavily outlined: the usual render leaves dark strokes or
+# nothing. Each is rendered from a finer first quantisation, the dark outline giving way to
+# the fill it surrounds; read by eye, file by file, as that render is worse for others.
+redrawn:
+  id: rule:blasons@5:redrawn
+  files:
+    - "File:Blason ville fr Tramoyes (Ain).svg"
+    - "File:Blason DignelesBains.svg"
+    - "File:Blason ville fr Saint-Vallier-de-Thiey (Alpes-Maritimes).svg"
+    - "File:Blason de la ville de Mas-Blanc-des-Alpilles (13).svg"
+    - "File:Blason ville fr Saint-Victoret (Bouches-du-Rhône).svg"
+    - "File:Blason Saint-Pierre-sur-Dives.svg"
+    - "File:Blason ville fr Brive-la-Gaillarde (Corrèze).svg"
+    - "File:Blason de la ville de Plombières-lès-Dijon (21).svg"
+    - "File:Blason ville fr Orchamps-Vennes 25.svg"
+    - "File:COA fr Ile de Sein.svg"
+    - "File:Monistrol-sur-Loire.svg"
+    - "File:Blason ville fr Valognes (Manche).svg"
+    - "File:Blason Jarville-la-Malgrange 54.svg"
+    - "File:Blason ville fr Vernaison (Rhône).svg"
+    - "File:Blason ville fr Saint-Rémy-lès-Chevreuse (Yvelines).svg"
+    - "File:Blason ville fr Arcs-sur-Argens.svg"
+    - "File:Blason ville fr Courthezon (Vaucluse).svg"
+    - "File:Blason ville fr Entraigues-sur-la-Sorgue (Vaucluse).svg"
+    - "File:Blason ville fr Valréas (Vaucluse).svg"
+    - "File:Blason ville fr Sermamagny (Territoire de Belfort).svg"
+    - "File:Blason ville fr Oncy-sur-École (Essonne).svg"
 
 # Armorial de France (lacarte_blasons.armorial): for the places Commons leaves without arms.
 # Its author draws them himself and allows any use but a commercial one, without a written
