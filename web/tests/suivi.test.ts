@@ -619,6 +619,22 @@ test("the field's note follows the level drawn and the camera in force", () => {
   }));
   const both = { ...twin, sheet: { ...(twin.sheet as object), sides } } as OpenItem;
   assert.deepEqual(said(itemSheet(both, C)), [TOO]);
+  // A gesture's line draws its camera's field the same way.
+  const gesture = {
+    type: "team", key: "t25", day: TODAY, new: true, camera: "c1", cameras: 1, label: LABEL,
+    actor: "rev", you: true, action: "settle", n: 1, account: null, to: null, detail: {},
+    seqs: [25], undoable: true, reversed: false, effect: X({ on: { change: 1 } }),
+    view: cam(sees(0.0004, 1)), points: [], left: 0,
+  };
+  assert.deepEqual(said(gestureSheet(gesture as never, C)), [BLIND]);
+  // No field in force (the camera gone from a building, its field not read): nothing is claimed
+  // of what it recognises.
+  const none = change([info({ line: "height", status: "undone" })], {
+    before: cam(sees(0.0002, 1, 2)),
+    after: cam(sees(0.0004, 1)),
+    now: cam(null as never),
+  });
+  assert.deepEqual(said(changeSheet(none, C)), [TOO]);
 });
 
 test("an add's name is refused from its change, the camera staying", () => {

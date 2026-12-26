@@ -143,7 +143,10 @@ const unseen = (
   const fields = (scene?.fields ?? []).map((f) => f.bands);
   const level = levelOf(fields);
   const far = level === 1 && fields.some((b) => shown(b, level).length > 0);
-  const detects = now.some((c) => recognises(c?.bands)) ? "detects_too" : "detects";
+  // Said of the camera only when it has a field in force and none recognises.
+  const blind =
+    now.some((c) => shown(c?.bands).length > 0) && !now.some((c) => recognises(c?.bands));
+  const detects = blind ? "detects" : "detects_too";
   const why =
     v?.no_field === "indoor" ? "indoor" : v && walled(v.bands) ? "wall" : far ? detects : "";
   return why ? [{ b: t("go.suivi.field"), text: t(`go.suivi.field.${why}`) }] : [];
@@ -985,34 +988,35 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
   ]
     .filter(Boolean)
     .join(" ");
+  const scene: Scene | null = v
+    ? one(s.key, v, t("go.suivi.map.one", { name: v.name ?? "" }), {
+        pins: [
+          pin(v, { look: "sel" }),
+          ...(s.dropped
+            ? [
+                pin(s.dropped, {
+                  look: "far",
+                  label: t("go.suivi.map.dropped", { name: s.dropped.name ?? "" }),
+                }),
+              ]
+            : []),
+        ],
+      })
+    : s.points.length
+      ? {
+          key: s.key,
+          say: t("go.suivi.map.points", { n: s.points.length, confirmed: 0 }),
+          fields: [],
+          pins: [],
+          dots: s.points.map((p) => ({ at: p.at, state: p.undone ? "off" : "on" })),
+        }
+      : null;
   return {
     ...base(s.key),
     title: W.teamTitle(s),
     sub: W.dots(W.dayWord(s.day, c.today), s.label && W.placeRich(s.label)),
     href: v ? cameraHref(v.camera, v.at) : pointsHref(s.points),
-    scene: v
-      ? one(s.key, v, t("go.suivi.map.one", { name: v.name ?? "" }), {
-          pins: [
-            pin(v, { look: "sel" }),
-            ...(s.dropped
-              ? [
-                  pin(s.dropped, {
-                    look: "far",
-                    label: t("go.suivi.map.dropped", { name: s.dropped.name ?? "" }),
-                  }),
-                ]
-              : []),
-          ],
-        })
-      : s.points.length
-        ? {
-            key: s.key,
-            say: t("go.suivi.map.points", { n: s.points.length, confirmed: 0 }),
-            fields: [],
-            pins: [],
-            dots: s.points.map((p) => ({ at: p.at, state: p.undone ? "off" : "on" })),
-          }
-        : null,
+    scene,
     notes: [
       { b: t("go.suivi.team.word"), text: W.teamWords(s) },
       ...(v ? [{ b: t("go.suivi.camera"), text: W.dots(v.name, ...W.bears(v)) }] : []),
@@ -1023,6 +1027,7 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
       ...(!s.undoable && !s.reversed
         ? [{ b: t("go.suivi.act.reverse"), text: t("go.suivi.state.not_undoable") }]
         : []),
+      ...unseen(scene, v),
     ],
     acts: s.undoable
       ? [
