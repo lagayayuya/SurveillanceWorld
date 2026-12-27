@@ -431,9 +431,10 @@ password alone, as before.
   {key: the options} and a 5-minute cookie, no session: `POST /api/review/session/key`
   {credential} opens it (401 `challenge`: too late, another browser's; `served`: answered already,
   the answer lost on its way; `key`: refused).
-- A grave gesture (403 `reauth`): `POST /api/review/reauth/options` says {key: options}, or null
-  for the password; `POST /api/review/reauth/key` (422 `challenge`, `served`, `key`). The password alone
-  is then refused (403 `key`).
+- A gesture that asks the password (« The password again » below; 403 `reauth`): `POST
+  /api/review/reauth/options` says {key: options}, or null for the password; `POST
+  /api/review/reauth/key` (422 `challenge`, `served`, `key`) is worth the password. The password
+  alone is then refused (403 `key`).
 - Safari asks the device only in a gesture, which one request may separate from it, for 10 seconds
   (webkit.org/blog/11312); it refuses at once otherwise. The options received are held
   (`passkey.ts` `Held`), and the button asks the device in its own click, without the network: at
@@ -465,7 +466,38 @@ password alone, as before.
 - Bench: `web/bench/smoke-keys.mjs` (the gate's steps « keys »), behind a real Caddy, with
   Chromium's virtual authenticator; `tests/test_team_keys.py` for the answers no browser gives.
 
-### Suivi: the page (2026-12-26, boards V-Suivi-*)
+### The team deletes a camera, and the password again (2026-12-27)
+
+- `POST suivi/delete` {cameras: one or two} takes any camera off the map, from OpenStreetMap or
+  added, duplicate, disagreement, name or burst; `POST suivi/reverse` {seqs} of its journal line
+  (`hide`) puts it back, row for row. It is a line of `hidden_cameras`, which the living layer, the
+  lists, the search, the filters, the territories and the counts leave out at once, and the next
+  build too; no contribution, name, survey, point or merge is touched. A second deletion, or a way
+  back already taken, is said (409), never done twice.
+- Points: what was counted stays; what still waited waits while the camera is off the map
+  (`score.py`) and counts once it is back. The camera leaves its author's list; a contribution of
+  hers on it that waits says « contestée : attend l'équipe ».
+- `GET /api/camera` answers 410 `removed`: the sheet of a link says « Cette caméra n'est plus sur la
+  carte. » A send arriving after is refused the same way and kept on the phone.
+- « The password again »: a route that needs it answers 403 `reauth`, with `for`, the gesture
+  (`app.py` `proved`). `POST /api/review/reauth` {password, for} (or `reauth/key`) gives {proof}, sent
+  back in `X-Proof`: 60 seconds, once, that session, that account, that gesture alone (`auth.py`
+  `Proofs`, in memory: a restart asks again). Without `for`, 204: the 10 minutes of the settings and keys.
+
+| Gesture | Password |
+|---|---|
+| an account deleted, all its changes undone, its role, blocked or not, a limit of 0, its access cut, its password reset, a file | each time |
+| « tout annuler » a burst or a camera's changes, over 10 lines | each time |
+| the site's settings, access keys | once for 10 minutes |
+| a camera deleted or put back, a change undone, a question decided, a merge, a name | never: undone from « changements » |
+
+  Undoing « annuler tous ses changements » from « changements » keeps an administrator's 10 minutes.
+- The files (`exports.py`, `GET suivi/export?file=`): `cameras.csv`, `cameras.geojson`,
+  `contributions.csv`, `statistics.csv`, streamed. Column names are English identifiers, the
+  values the API's; days only. Tests: `tests/test_suivi_delete.py`, `test_suivi_password.py` (a test per
+  line of the table), `test_suivi_export.py`.
+
+### Suivi: the page (2026-12-26, boards V-Suivi-*; 2026-12-27, boards 4.1 to 4.5)
 
 /revue is the suivi (`web/src/review/main.ts`, `web/src/go/suivi/`): Surveillance Go's
 tokens (`data-ui="go"`), the boards' markup through the template engine (`frame.html`,
@@ -491,12 +523,14 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   line opened is no longer new (dimmed where it stands, counted at once: `POST seen`);
   « tout est vu » does it for all those the page has read. The team's own gestures are lines
   too (« l'équipe »).
-- comptes (`GET accounts`): the active accounts, or the search among all; the sheet
+- comptes (`GET accounts`): every account, those active this month first, then « les autres », each
+  part a page at a time (`offset`, `others`), test accounts marked; the search is among all, and
+  the header says « 22 comptes, 14 actifs ». The sheet
   (`GET account`, `GET map?account=`): the cameras on the map, the figures, « ses
   changements », the profile when it is public, then the gestures. One's own and the protected
   accounts have none that would lock their owner out. Typed again, only the last search counts.
-- réglages: « vos clés d'accès » and « dernières entrées » (above) on the right, under the rest on
-  a phone; then (`GET`/`POST settings`) the three switches as oui/non, the thresholds in fields;
+- réglages: « exporter », « vos clés d'accès » and « dernières entrées » (above) on the right, under
+  the rest on a phone; then (`GET`/`POST settings`) the three switches as oui/non, the thresholds in fields;
   a value out of its bounds is refused with them.
 - The sheet: its title and place, « 3 / 77 » and ‹ ›, the map, a table « avant / après » (or A
   and B, today and proposed), what is the same, the gestures. ‹ › and the ← → keys go from row
@@ -530,16 +564,21 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   password's window names the gesture and whose it is. No code of the server is ever shown.
 - By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
   key held down presses once: it confirms nothing.
+- « supprimer la caméra » stands at the right of every sheet's gestures (« supprimer les deux » on a
+  duplicate) and asks nothing. Then the camera's lines offer « remettre la caméra » alone; its own
+  line, in « changements », says who deleted it, what it bore and where it came from.
 - A gesture that takes something away, or touches several lines, says what it will do, counted
   by the server (`effect`), in the buttons' place, and waits for « confirmer » (filled, focused);
   « laisser » or Escape give it up, the focus back on its button. It touches what the page
   showed; what came since is left alone and said. The others (« la garder », « publier »,
   « rétablir » one information, opening again) act at once. Those the API guards ask the
-  password again, or the account's access key when it has one (403 `reauth`), then go on.
+  password again, or the account's access key when it has one (403 `reauth`), then go on. For a
+  grave gesture the password's window is the question: its title, what it does, a button that
+  names it. A wrong password is said in it, the gesture kept.
 - After a gesture: in « à trancher » the row goes and the one that takes its place opens; in
   « changements » the line stays where it is, as it is now, with « rétablir » (or « annuler »
   for a gesture of the team). What it did is said in the strip at the foot (`role="status"`),
-  until the next gesture, with « pour le défaire », a link to the gesture's own line (`gesture` in the
+  until the next gesture, or another row or tab chosen, with « pour le défaire », a link to the gesture's own line (`gesture` in the
   API's answers), or « pour le rétablir » to the line itself. A line decided rests until the list is
   read again: its buttons are inert. After a merge the camera kept is named as it then is.
 - A merge says what is taken: « garder A + hauteur de B », « garder A » when there is nothing
@@ -552,7 +591,7 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   index, in their punk skin inside their container (`.review-punk[data-ui="punk"]`,
   `review/review.css` restates the punk tokens it reads, light and dark).
 - Benches: `web/bench/smoke-suivi.mjs` (the gate's step « suivi »), on the API run live, and
-  journeys 12 and 14 (`web/bench/parcours/`). Hooks: `suivi.*`, a row's `data-row`, a gesture's
+  journeys 12, 14 and 15 (`web/bench/parcours/`; 15: a camera deleted, then put back). Hooks: `suivi.*`, a row's `data-row`, a gesture's
   `data-arm`, `data-drawn` on `suivi.map-box` once its line's map is drawn.
 
 ### Surveillance Go: the game (2026-12-18, migration 029)
@@ -723,7 +762,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | the lines seen, under the new ones | a line opened stays where it is, dimmed, until the list is read again | it would leave from under the finger |
 | no line of the team's in « changements » | a line, and its sheet: whose gesture, what it touched, « annuler » | the brief: every gesture is undone from there; no board |
 | no sheet for a move, nor for « toujours là » | in the same grammar: both places and fields, « position ≠ » ; one field, « présence ✓ » | no board for them |
-| no confirmation drawn | the sentence, « confirmer » and « laisser » in the buttons' place | DECISIONS 2026-12-26 (nothing taken away on one tap) |
+| no confirmation drawn | the sentence, « confirmer » and « laisser » in the buttons' place | DECISIONS 2026-12-27 (what takes something away says so first; « supprimer la caméra » does not wait) |
 | no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
 | nothing undone drawn | its field a grey outline tagged « annulé », the one in force green | what is full on the map is what the public map shows |
 | the map without a credit | « © OpenStreetMap » in its corner | ODbL |
@@ -741,4 +780,8 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | a sheet's name on one line | wrapped, 32 letters in a word included; on a phone a camera's name too long for its column under its letter | WCAG 1.4.10: nothing cut |
 | the way in, the server down, nothing to decide: none drawn | the board's own words: field, button, the frame's bar | no board |
 | ‹ › in the title's letter | in the text's letter | the title's has no such sign: another one showed |
+| 4.3: the window for deleting an account: « Définitif. », its changes | also « Le journal de l'équipe garde son pseudonyme 12 mois. » | SECURITY.md: what stays of an account is said before it is deleted |
+| 4.1: a burst's window | also « Cela se défait dans « changements » » | WCAG 3.3.4: said where it is undone |
+| « avec ma clé d'accès » beside the password | alone, for an account that has a key; absent otherwise | DECISIONS 2026-12-26: a key takes the password's place, the password alone is then refused |
+| 4.2: a deleted camera's own line | its other lines offer « remettre la caméra » too, and nothing else | the brief: from any sheet; nothing is undone on a camera off the map |
 | Accounts: « ce qu'il a fait », « arrivé aujourd'hui » | « ses gestes », « là depuis aujourd'hui » | the site does not guess anyone's gender |
