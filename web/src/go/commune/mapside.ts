@@ -142,7 +142,9 @@ function show(map: MlMap): void {
   for (const id of AREA_SELECTED_LAYERS) {
     const codes = open && id.startsWith("deps") === open.dep ? open.units : [];
     const filter = ["in", ["get", "c"], ["literal", codes]] as FilterSpecification;
-    if (JSON.stringify(map.getFilter(id)) !== JSON.stringify(filter)) map.setFilter(id, filter);
+    // (Nothing of its kind open: hidden is enough.)
+    if (codes.length && JSON.stringify(map.getFilter(id)) !== JSON.stringify(filter))
+      map.setFilter(id, filter);
     seen(map, id, codes.length > 0);
   }
   if (dep) {

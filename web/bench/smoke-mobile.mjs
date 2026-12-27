@@ -1497,6 +1497,24 @@ try {
     await idle(page);
     const commune = await communeAt();
     check("z10: a commune under the finger", commune !== null, JSON.stringify(commune));
+    // No panel open: a first tap shows what is there, in the bar; the second opens it.
+    if (commune) await page.touchscreen.tap(commune.x, commune.y);
+    const aimed = await page
+      .waitForSelector("[data-go='map.aimed']", { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    check(
+      "first tap on a commune: its name and « ouvrir », nothing open",
+      aimed.toLowerCase().includes(commune?.name.toLowerCase()) &&
+        /ouvrir/.test(aimed) &&
+        !(await sheetState()).open,
+      aimed.replace(/\s+/g, " "),
+    );
+    check(
+      "touch targets >= 44 px (the bar of what is aimed at)",
+      (await smallTargets(page)).length === 0,
+      (await smallTargets(page)).join(" "),
+    );
     if (commune) await page.touchscreen.tap(commune.x, commune.y);
     await page
       .waitForSelector("[data-go='shell.panel'] [data-go='area.name']", { timeout: 15000 })
@@ -1504,7 +1522,7 @@ try {
     await page.waitForTimeout(700);
     let st = await sheetState();
     check(
-      "tap on a commune: its panel, outlined",
+      "second tap on a commune: its panel, outlined",
       st.panel && st.area === commune?.name && st.selected.includes(`"${commune?.code}"`),
       JSON.stringify(st),
     );
