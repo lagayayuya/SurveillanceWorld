@@ -31,6 +31,7 @@ import { OVER } from "./go/commune/framing.ts";
 import { Ground } from "./go/commune/ground";
 import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
 import { areaFrame } from "./go/commune/mapside";
+import { paintNames, watchNames } from "./go/commune/names";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
@@ -366,6 +367,7 @@ function restyle(): void {
   swapUnder(map, () => {
     map.setStyle(style, { diff: true });
     paintHandover(map);
+    paintNames(map);
     painted = to;
     addImages(map);
   });
@@ -580,6 +582,16 @@ map.once("load", () => {
   // same frame, and calls that a loop of its observers. A part inside the box may come second.
   const sized = [...document.querySelectorAll(over)].map((e) => e.querySelector("#go-legend") ?? e);
   keepLabelsClear(map, () => boxesOver(over), sized);
+  watchNames(
+    map,
+    () => boxesOver(over),
+    () => {
+      const { clientWidth: w, clientHeight: h } = map.getCanvas();
+      const pad = freePadding();
+      return { left: pad.left, top: pad.top, right: w - pad.right, bottom: h - pad.bottom };
+    },
+    sized,
+  );
   // The user's position, when asked for (locate.ts), with its accuracy circle.
   map.addSource("me", { type: "geojson", data: EMPTY });
   map.addSource("me-accuracy", { type: "geojson", data: EMPTY });

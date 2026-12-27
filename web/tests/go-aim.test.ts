@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 register("./index-flag-hooks.mjs", import.meta.url);
 const { areaAt } = await import("../src/go/commune/hover.ts");
-const { isOpen, outline } = await import("../src/go/commune/mapside.ts");
+const { isOpen, openUnits, outline } = await import("../src/go/commune/mapside.ts");
 
 type Hit = { layer: string; c: string; source: string };
 /** The map of a point where the tiles hold `hits`, the topmost first. */
@@ -87,6 +87,37 @@ test("a commune open: its neighbours answer, and it is known as the open one", (
   assert.equal(isOpen("75117"), true);
   next();
   assert.equal(isOpen("75117"), false);
+});
+
+test("a city open whole: each arrondissement answers, and what is around it too", () => {
+  const cities = {
+    Paris: ["75101", "75111", "75120"],
+    Lyon: ["69381", "69383", "69389"],
+    Marseille: ["13201", "13208", "13216"],
+  };
+  for (const [city, units] of Object.entries(cities)) {
+    const lines: Record<string, string> = {};
+    const map = {
+      ...(mapOf([]) as object),
+      setLayoutProperty: (id: string, _: string, v: string) => {
+        lines[id] = v;
+      },
+      getLayoutProperty: (id: string) => lines[id] ?? "none",
+    } as never;
+    const close = outline(map, units, false, null);
+    try {
+      for (const c of [...units, "93066"])
+        for (const zoom of [10.4, 13, 14.9]) {
+          assert.equal(areaAt(mapOf([commune(c)], zoom), P)?.code, c);
+          assert.equal(isOpen(c), false, `${city}: ${c} opens by a click`);
+        }
+      assert.deepEqual([...openUnits()], units, "its streets shown, all of them");
+      assert.equal(lines["communes-units"], "visible", "its arrondissements in thin lines");
+      assert.notEqual(lines["communes-selected"], "visible", "not each outlined as open");
+    } finally {
+      close();
+    }
+  }
 });
 
 test("the streets' own bounds are given back once a commune closes", () => {

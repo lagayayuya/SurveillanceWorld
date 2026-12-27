@@ -10,6 +10,7 @@ import {
   AREA_SELECTED_LAYERS,
   AROUND_LAYERS,
   CITY_FADE,
+  CITY_UNITS,
   DEPS_TILES_MAX,
   DETAIL_MIN,
   NEAR_LAYERS,
@@ -71,8 +72,16 @@ let open: Open | null = null;
 /** The open département's code: its communes are the areas drawn, at every zoom (layers.ts nearLayers). */
 export const openDep = (): string | null => (open?.dep ? (open.units[0] ?? null) : null);
 export const communesOnly = (): boolean => openDep() !== null;
-/** Is it the open commune's own code? */
-export const isOpen = (code: string): boolean => !!open && !open.dep && open.units.includes(code);
+/** Is it the open commune's own code? A city open whole is its arrondissements, each of them named and
+ * opened by a click as a commune beside is (2026-12-27: none answered). */
+export const isOpen = (code: string): boolean =>
+  !!open && !open.dep && open.units.length === 1 && open.units[0] === code;
+/** The open commune's codes, a city's arrondissements'; none: no commune open. */
+export const openUnits = (): readonly string[] => (open && !open.dep ? open.units : NONE);
+const NONE: readonly string[] = [];
+const told = new Set<() => void>();
+/** Told each time what is open changes on the map. */
+export const onOpen = (l: () => void): void => void told.add(l);
 
 type Tiled = {
   tileSize?: number;
@@ -140,8 +149,16 @@ function show(map: MlMap): void {
   if (!ready(map)) return;
   const dep = openDep();
   ownTiles(map);
-  for (const id of AREA_SELECTED_LAYERS) {
-    const codes = open && id.startsWith("deps") === open.dep ? open.units : [];
+  // A city's arrondissements in thin lines, its outer edge names.ts's; else the area's outline.
+  const kind = !open
+    ? null
+    : open.dep
+      ? "deps-selected"
+      : open.units.length > 1
+        ? CITY_UNITS
+        : "communes-selected";
+  for (const id of [CITY_UNITS, ...AREA_SELECTED_LAYERS]) {
+    const codes = open && kind && id.startsWith(kind) ? open.units : [];
     const filter = ["in", ["get", "c"], ["literal", codes]] as FilterSpecification;
     // (Nothing of its kind open: hidden is enough.)
     if (codes.length && JSON.stringify(map.getFilter(id)) !== JSON.stringify(filter))
@@ -154,6 +171,7 @@ function show(map: MlMap): void {
   }
   for (const id of [...NEAR_LAYERS, ...AROUND_LAYERS]) seen(map, id, dep !== null);
   holdColours(map, open && (open.dep ? [] : open.units));
+  for (const l of told) l();
 }
 
 function seen(map: MlMap, id: string, on: boolean): void {
