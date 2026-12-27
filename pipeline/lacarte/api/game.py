@@ -423,7 +423,10 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
     camera's rarity (step, multiplier) and commune, the points each line and « toujours
     là ? » are worth now (to anyone not signed in; to the reader, 0 on a line she was already
     paid for), her rights here, her pending points box, and what she asked of the team that
-    waits (`asked`, her answer alone)."""
+    waits (`asked`, her answer alone), and whether « toujours là ? » is put to her (`still`:
+    lacarte.api.asked)."""
+    from lacarte.api import asked  # it imports this module
+
     tabs = gametables.get(conn)
     code = scoring.communes(conn, tabs, [camera_id]).get(camera_id)
     step = step_of(tabs, st, code)
@@ -436,7 +439,9 @@ def camera_extras(conn, camera_id: str, st: dict, who) -> dict:
         "rights": None,
         "pending_points": None,
         "asked": [],
-    }
+        "still": asked.asked(conn, camera_id, who.id if who else None,
+                              added_by(conn, camera_id, who.id if who else None)),
+    }  # fmt: skip
     if who is None:
         return out
     paid = paid_lines(conn, who.id, camera_id)
@@ -670,6 +675,21 @@ def install(api: ModuleType) -> None:
             "cameras": inv["counts"]["all"], "communes": units, "towns": towns,
             "pending": pending, "badges": b["badges"], "inventory": inv,
         }, headers={"Cache-Control": "no-store"})  # fmt: skip
+
+    @r.get("/api/cameras/recent")
+    def recent_cameras(_who: Annotated[object, Depends(api.author)]):
+        """The cameras added, changed or confirmed here in the last `asked_again.days` days
+        (lacarte.api.asked), whose « toujours là ? » is put to nobody: « à faire tout près »
+        reads the whole list, so that what is around the reader stays on her device. Ids alone,
+        as their public histories say; OpenStreetMap's edits are in the tiles. Signed in
+        (the account's page alone reads it)."""
+        from lacarte.api import asked  # it imports this module
+
+        with pool().connection() as conn:
+            cams = asked.changed(conn)
+            hidden = {c for (c,) in conn.execute("SELECT camera_id FROM hidden_cameras")}
+        return JSONResponse({"cameras": sorted(cams - hidden)},
+                            headers={"Cache-Control": "no-store"})  # fmt: skip
 
     @r.get("/api/profile")
     def profile(

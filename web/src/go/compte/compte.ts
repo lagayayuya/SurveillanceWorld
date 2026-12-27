@@ -10,6 +10,7 @@ import { has, t } from "../../i18n";
 import { DETAIL_MIN } from "../../layers";
 import { PHONE_QUERY } from "../../layout";
 import { endFirstLoad } from "../../loading";
+import { today } from "../../participate/queue.ts";
 import { tracker } from "../../position";
 import { metresBetween } from "../../tracker";
 import medalParts from "../badges/medal.html?raw";
@@ -19,6 +20,7 @@ import { FAMILIES, type Medal, medal, roman } from "../badges/medal.ts";
 import { takeNotice } from "../connexion/land.ts";
 import { leaves, type Notice } from "../connexion/landing.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
+import { freshEdit } from "../fiche/model.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { figureClass } from "../numbers.ts";
@@ -345,12 +347,35 @@ class Compte extends View<Props, State> {
     map.jumpTo(there);
   }
 
-  private nearCompute(at: [number, number]): void {
+  /** The cameras changed or seen here not long ago, everywhere: asked whole, so that the place she
+   * stands at is told to nobody. Out of reach, the tiles' own dates stand. */
+  private recent: Promise<Set<string>> | null = null;
+  private readRecent(): Promise<Set<string>> {
+    this.recent ??= this.props.ctx
+      .call<{ cameras: string[] }>("GET", "/api/cameras/recent")
+      .then((r) => new Set(r.cameras))
+      .catch(() => {
+        this.recent = null;
+        return new Set<string>();
+      });
+    return this.recent;
+  }
+
+  private async nearCompute(at: [number, number]): Promise<void> {
     const ctx = this.props.ctx;
     this.nearAt = at;
+    const recent = await this.readRecent();
+    // Another fix, or the page left, meanwhile.
+    if (!this.live || this.nearAt !== at) return;
     // The living layer (ctx.live, lot V) hides a camera removed since the build.
     const live = (ctx as { live?: { liveState(id: string): string | null } }).live;
-    const rows = todoNear(at, tileCameras(ctx), (id) => live?.liveState(id) === "removed");
+    const now = today();
+    const rows = todoNear(
+      at,
+      tileCameras(ctx),
+      (id) => live?.liveState(id) === "removed",
+      (c) => recent.has(String(c.props.id)) || freshEdit(c.props, now),
+    );
     this.setState({ near: { state: "rows", rows } });
   }
 

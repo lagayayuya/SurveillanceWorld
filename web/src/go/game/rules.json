@@ -20,6 +20,9 @@
     "days": 7,
     "confirmations": 1
   },
+  "asked_again": {
+    "days": 180
+  },
   "tiers": [
     {
       "tier": "passant",
@@ -245,7 +248,7 @@
       ["souriant", "souriante"]
     ],
     "min_signs": 3,
-    "max_signs": 16,
+    "max_signs": 24,
     "letters": [[65, 90], [97, 122], [192, 214], [216, 246], [248, 255], [256, 383]],
     "others": [" ", "-", "'", "’"],
     "whitespace": [

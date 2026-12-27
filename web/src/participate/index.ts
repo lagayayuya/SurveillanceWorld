@@ -147,11 +147,10 @@ export class Participation {
     this.addButton.hidden = true;
     document.getElementById("fabs")?.prepend(this.addButton);
     // "＋ Ajouter", short: a long pill reached over the map's middle and hid the followed
-    // dot. Below min_zoom it stays greyed (aria-disabled, so a tap still comes) and a tap
+    // dot. Below the street level it stays greyed (aria-disabled, so a tap still comes) and a tap
     // says "Zoomez pour ajouter" for a few seconds.
-    const minZoom = meta.participation.add?.min_zoom ?? 17;
-    // DECISIONS 2026-10-09: active as soon as the stickers show (the street level); a tap
-    // below min_zoom first zooms there, centred where it is, then opens the add.
+    // DECISIONS 2026-10-09: active as soon as the stickers show (the street level); from below
+    // min_zoom the add brings the map closer itself, in its one movement (go/modifier/carte.ts).
     const activeFrom = DETAIL_MIN;
     const label = () => {
       const near = map.getZoom() >= activeFrom;
@@ -168,17 +167,6 @@ export class Participation {
       // Signed out: the login, then this same tap once signed in.
       if (this.visitor && hooks.login) {
         hooks.login(() => this.addButton.click());
-        return;
-      }
-      if (map.getZoom() >= activeFrom && map.getZoom() < minZoom) {
-        // A finger that stops the zoom halfway stops the add with it. A move still running
-        // (a fling's inertia) is stopped first: its own moveend would come at the old zoom.
-        map.stop();
-        map.once("moveend", () => {
-          if (map.getZoom() < minZoom - 0.01) return;
-          hooks.startAdd();
-        });
-        map.easeTo({ zoom: minZoom, duration: 400 });
         return;
       }
       // Zoomed out: the button already says « zoomez pour ajouter »; nothing opens.

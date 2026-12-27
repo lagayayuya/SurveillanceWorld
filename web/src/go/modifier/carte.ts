@@ -45,6 +45,8 @@ import template from "./carte.html?raw";
 
 // The old editor's (participate/modify.ts), kept as they are.
 const MAP_ZOOM = 19;
+/** The one movement of the map a line opens with, or gives way with (ms). */
+const GLIDE_MS = 300;
 const DEBOUNCE_MS = 150;
 /** The target posed by default along a known direction, and its keyboard steps (px). */
 const TARGET_M = 20;
@@ -69,6 +71,8 @@ const TAG_ROOM = 170;
 const LIFT = { over: 112, under: 14, side: 45 };
 /** What it takes over its point: the camera is drawn smaller there (carte.css). */
 const overIt = (): number => (isLandscapePhone() ? 70 : LIFT.over);
+/** What the target takes around its point (px). */
+const AIMED: Reach = { over: 22, under: 22, side: 22 };
 /** A field asked again at most this often while the camera is held and moved (the build's
  * answer for a place passed is worth showing, not each pixel). */
 const LIVE_MS = 350;
@@ -95,8 +99,11 @@ export type MapHost = {
   moveMax: number;
   /** « rue … · à 6 m »: a move in the sheet's words. */
   moved(at: [number, number], m: number): string;
-  /** Back from under what ✕ has just closed: the place is asked where the map is, which does not
-   * move until she moves it. */
+  /** A new camera, put where the map is: at this zoom or closer the map does not move for it by a
+   * pixel, the camera comes to the middle of what is left free (rules/participation.yaml
+   * add.min_zoom). */
+  putFrom?: number;
+  /** Back from under what ✕ has just closed: nor does it from farther. */
   stays?: boolean;
 };
 
@@ -195,6 +202,8 @@ export class MapMode {
     this.map = host.map;
     this.steps = new Steps(host.map);
     const map = this.map;
+    // What still runs (a fling's end) stops here: the map as she sees it.
+    map.stop();
     if (this.centred) host.half();
     this.saved = map.getPadding();
     const { adding, cam } = host.draft;
@@ -210,12 +219,13 @@ export class MapMode {
     this.undo.push(taken.release);
     this.over = el("div", "go go-carte-over");
     overMap(map, this.over);
-    // The padding follows the sheet (a phone's moves to half, a status line appears).
+    // The sheet changes height (a phone's brought to half, a status line, a keyboard): the map does
+    // not follow it, but where it covers what is held.
     const follow = paddingFollower(
       map,
       () => (this.alive ? this.padding() : null),
       () => this.onMove(),
-      (p) => this.pad(p),
+      () => this.uncover(),
     );
     const panel = this.panel;
     if (panel) {
@@ -226,7 +236,6 @@ export class MapMode {
       ro.observe(slot);
       this.undo.push(() => ro.disconnect());
     }
-    this.pad(this.padding());
     map.on("move", this.onMove);
     map.on("resize", this.onMove);
     this.undo.push(() => {
@@ -234,6 +243,8 @@ export class MapMode {
       map.off("resize", this.onMove);
     });
     this.block = mount(slot, BlockView, { mode: this as MapMode }, template);
+    // Its block drawn, the sheet has its height: the free part's middle, the view as it is.
+    this.padUnmoved(this.padding());
     if (line === "direction") this.enterAim();
     else this.enterPlace();
     this.first = { at: this.pointNow(), deg: this.bearingNow() };
@@ -253,9 +264,53 @@ export class MapMode {
     this.padUnmoved(this.saved);
   }
 
-  private pad(p: PaddingOptions): void {
-    if (this.host.stays && !this.touched) this.padUnmoved(p);
-    else this.map.setPadding(p);
+  /** The sheet, higher, covers what is held (or the bar does, on a phone turned): one glide puts it
+   * back in the middle of what is left free. Else nothing moves. */
+  private uncover(): void {
+    const at = this.held();
+    if (!at) return;
+    const { clientWidth, clientHeight } = this.map.getContainer();
+    const free = this.free();
+    const to = this.padding();
+    const mid = {
+      x: (to.left + clientWidth - to.right) / 2,
+      y: (to.top + clientHeight - to.bottom) / 2,
+    };
+    const room = roomFor(
+      {
+        left: free.left,
+        right: clientWidth - free.right,
+        top: free.top,
+        bottom: clientHeight - free.bottom,
+      },
+      this.line === "position" ? this.reach() : AIMED,
+    );
+    const p = this.map.project(at);
+    // A free part too low for it: its middle is as good as it gets.
+    const seen = (v: number, m: number, a: number, b: number) =>
+      v > Math.min(a, m) - 1 && v < Math.max(b, m) + 1;
+    if (seen(p.x, mid.x, room.left, room.right) && seen(p.y, mid.y, room.top, room.bottom)) return;
+    this.glide({ center: at, padding: to });
+  }
+
+  /** What has to be seen: the point on the ground, or the target (none yet: the camera). */
+  private held(): [number, number] | null {
+    if (this.line === "position") return this.ground();
+    return this.aim?.at ?? this.origin();
+  }
+
+  /** Where the map's free middle will be once the glide under way has ended. */
+  private arriving: [number, number] | null = null;
+
+  /** The map's one movement: what is held keeps its place on the ground meanwhile. */
+  private glide(to: { center: [number, number]; zoom?: number; padding?: PaddingOptions }): void {
+    const { map } = this;
+    map.stop();
+    this.arriving = to.center;
+    map.once("moveend", () => {
+      this.arriving = null;
+    });
+    map.easeTo({ ...to, duration: lessMotion() ? 0 : GLIDE_MS });
   }
 
   /** The map's padding, what it shows staying where it is on the screen. */
@@ -273,10 +328,16 @@ export class MapMode {
     return this.slot.closest<HTMLElement>("[data-go='shell.panel']");
   }
 
+  /** The padding that has what is held stand at the map's centre, in the middle of the free part. */
+  private padding(): Required<PaddingOptions> {
+    const free = this.free();
+    return { ...free, top: this.lowered(free.top, free.bottom) };
+  }
+
   /** The part of the map the bar and the sheet leave free, as the old editor's padding():
    * from their own layout sizes (offsetHeight, offsetWidth, the sheet's computed bottom),
    * never a page rect (short of the visual viewport's offset on an iPhone's zoomed page). */
-  private padding(): PaddingOptions {
+  private free(): Required<PaddingOptions> {
     const bar = document.querySelector<HTMLElement>("[data-go='shell.bar']");
     const top = (bar?.offsetHeight ?? 0) + 8;
     const panel = this.panel;
@@ -289,7 +350,7 @@ export class MapMode {
       const credit = document.querySelector<HTMLElement>("[data-go='shell.attribution']");
       const over = credit && credit.offsetTop < panel.offsetTop ? credit.offsetHeight : 0;
       const bottom = panel.offsetHeight + gap + over + 8;
-      return { top: this.lowered(top, bottom), bottom, left: 0, right: 0 };
+      return { top, bottom, left: 0, right: 0 };
     }
     return { top, bottom: 0, left: 0, right: width - panel.offsetLeft + (isPhone() ? 12 : 30) };
   }
@@ -404,6 +465,7 @@ export class MapMode {
   };
 
   private centre(): [number, number] {
+    if (this.arriving) return this.arriving;
     const c = this.map.getCenter();
     return [c.lng, c.lat];
   }
@@ -605,8 +667,10 @@ export class MapMode {
     const map = this.map;
     const d = this.host.draft;
     const m = d.changes.move;
-    const stays = this.host.stays ?? false;
-    const at: [number, number] = stays ? this.centre() : m ? [m.lon, m.lat] : d.cam.lngLat;
+    const { putFrom, stays } = this.host;
+    // A new camera comes to the middle of the map as it is; else the map goes to where it stands.
+    const fresh = putFrom !== undefined;
+    const at: [number, number] = fresh ? this.centre() : m ? [m.lon, m.lat] : d.cam.lngLat;
     const lift = new Lifted(
       map,
       this.over,
@@ -614,10 +678,13 @@ export class MapMode {
       d.kindNow(),
     );
     this.lift = lift;
-    const zoom = Math.max(map.getZoom(), MAP_ZOOM);
+    const near = fresh && (stays || map.getZoom() >= putFrom);
+    const come = () => {
+      if (!near) this.glide({ center: at, zoom: Math.max(map.getZoom(), MAP_ZOOM) });
+    };
     if (this.centred) {
       this.undo.push(slideMode(map));
-      if (!stays) map.jumpTo({ center: at, zoom });
+      come();
       // A jump: MapLibre stops a camera animation on the touch events that follow.
       this.undo.push(
         this.taps(lift.grip, (to) => {
@@ -637,7 +704,7 @@ export class MapMode {
       const box = map.getContainer();
       box.dataset.goPlacing = "";
       this.undo.push(() => delete box.dataset.goPlacing);
-      if (!stays) map.easeTo({ center: at, zoom, duration: lessMotion() ? 0 : 300 });
+      come();
       const put = (p: { x: number; y: number }, start: { x: number; y: number }) => {
         const room = this.room();
         const { x, y } = into(p, room);
@@ -690,7 +757,7 @@ export class MapMode {
    * under neither the sheet nor the bar. */
   private room(): Box {
     const c = this.map.getContainer();
-    const p = { top: 0, bottom: 0, left: 0, right: 0, ...this.padding() };
+    const p = this.free();
     const free = {
       left: p.left,
       right: c.clientWidth - p.right,
@@ -860,8 +927,10 @@ export class MapMode {
     const c = d.changes.direction;
     const deg = typeof c === "number" ? c : d.adding ? -1 : Number(d.cam.props.d ?? -1);
     const ahead = deg >= 0 ? along(this.origin(), deg, TARGET_M) : null;
-    const zoom = Math.max(map.getZoom(), MAP_ZOOM);
-    map.jumpTo({ center: centred ? (ahead ?? this.origin()) : this.origin(), zoom });
+    this.glide({
+      center: centred ? (ahead ?? this.origin()) : this.origin(),
+      zoom: Math.max(map.getZoom(), MAP_ZOOM),
+    });
     this.aim.known = ahead;
     if (centred) this.aim.at = this.centre();
     else if (ahead) {

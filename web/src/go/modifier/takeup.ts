@@ -23,7 +23,7 @@ export function takeUpAdd(who: string, items: Item[]): [number, number] | null {
       move: { lon: at[0], lat: at[1], at, m: 0 },
     },
     dunno: [],
-    draw: add.body.name_draw ?? 0,
+    ...(add.body.name_draw ? { draw: add.body.name_draw } : {}),
     ...(add.body.name ? { name: add.body.name } : {}),
   });
   return at;

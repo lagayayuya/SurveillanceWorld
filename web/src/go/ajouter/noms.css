@@ -52,7 +52,7 @@
   cursor: pointer;
 }
 :where(.go) .go-noms .mdlg .x:focus-visible,
-:where(.go) .go-noms .nml:focus-visible {
+:where(.go) .go-noms .ef:focus-visible {
   outline: 2px solid var(--action);
   outline-offset: 2px;
 }
@@ -65,16 +65,16 @@
 }
 :where(.go) .go-noms .mf {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 12px;
 }
 :where(.go) .go-noms .fq {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  min-height: 42px;
-  padding: 0 12px;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 6px 0 12px;
   border: 1px solid var(--action);
   background: var(--field);
 }
@@ -93,17 +93,24 @@
   border: 0;
   outline: 0;
   color: var(--text);
-  font: 400 13px var(--font-text);
+  font: 400 15px var(--font-text);
 }
-:where(.go) .go-noms .fq input::placeholder {
-  color: var(--text-2);
+:where(.go) .go-noms .fq input::selection {
+  background: var(--action);
+  color: var(--action-text);
+}
+:where(.go) .go-noms .fq .ef {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  color: var(--action);
+  font: 400 13px var(--font-text);
+  cursor: pointer;
 }
 :where(.go) .go-noms .fq input[aria-invalid="true"] {
   color: var(--action);
-}
-:where(.go) .go-noms .mf .cn {
-  font: 400 15px var(--font-display);
-  color: var(--text-2);
 }
 :where(.go) .go-noms .mrule {
   margin: 8px 0 0;
@@ -111,97 +118,41 @@
   line-height: 1.5;
   color: var(--text-2);
 }
-/* The rule in the way, under the field: its line kept, nothing moves when it comes and goes. */
+:where(.go) .go-noms .r27 {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+:where(.go) .go-noms .r27 b {
+  flex: 0 0 auto;
+  font: 400 15px / 1.2 var(--font-display);
+  letter-spacing: 0.04em;
+}
+/* The rule in the way, under the rules: its line kept, nothing moves when it comes and goes. */
 :where(.go) .go-noms .mwhy {
   min-height: 18px;
-  margin: 8px 0 0;
+  margin: 2px 0 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--text);
-}
-:where(.go) .go-noms .mwhy + .mrule {
-  margin-top: 2px;
 }
 :where(.go) .go-noms .mrule.bad {
   color: var(--text);
 }
 :where(.go) .go-noms .mact {
-  display: flex;
-  align-items: center;
-  gap: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
   margin-top: 18px;
 }
 :where(.go) .go-noms .mact .bk {
-  flex: 1 1 0;
+  justify-content: center;
+  min-height: 44px;
 }
-:where(.go) .go-noms .mact .bk[aria-disabled="true"],
-:where(.go) .go-noms .nma .bk[aria-disabled="true"] {
+:where(.go) .go-noms .mact .bk[aria-disabled="true"] {
   border-style: dashed;
   opacity: 0.6;
   cursor: default;
-}
-:where(.go) .go-noms .nmc {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-:where(.go) .go-noms .nmc .gs {
-  display: block;
-  margin: 4px 0 8px;
-}
-:where(.go) .go-noms .nmn {
-  margin: 0 0 4px;
-  font: 400 40px / 1 var(--font-display);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text);
-}
-:where(.go) .go-noms .nms {
-  margin: 0 0 16px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-:where(.go) .go-noms .nma {
-  display: flex;
-  gap: 10px;
-  align-self: stretch;
-}
-:where(.go) .go-noms .nma .bk {
-  flex: 1 1 0;
-}
-:where(.go) .go-noms .nml {
-  margin: 14px 0 0;
-  font-size: 13px;
-}
-:where(.go) .go-noms .nmo {
-  margin: 0 0 4px;
-  font: 400 20px / 1 var(--font-display);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-2);
-  text-decoration: line-through;
-}
-
-/* --- the name's pencil in the sheet's heading (G-Ajouter-infos .gname .gnp) ---------------- */
-:where(.go) .go-fiche .gname .gnp {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--action);
-  background: var(--field);
-  color: var(--action);
-}
-:where(.go) .go-fiche .gname .gnp svg {
-  width: 16px;
-  height: 16px;
-  fill: currentColor;
-}
-:where(.go) .go-fiche .gname .gnp:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 2px;
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
@@ -221,27 +172,12 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .go .go-fiche .gname .gnp {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .go .go-noms .fq {
-    min-height: 44px;
-  }
   .go .go-noms .fq input {
     font-size: 16px;
   }
-  .go .go-noms .nma a,
-  .go .go-noms .nml {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-  }
 }
 
-/* A phone held sideways (320 to 390 px high): the sticker gives way so the name and its three
-   choices fit the screen with no scrolling (deviation from the phone boards, which are upright). */
+/* A phone held sideways (320 to 390 px high): the window whole, with no scrolling. */
 @media (max-height: 500px) {
   .go .go-noms .mback {
     padding: 8px 0;
@@ -250,9 +186,6 @@
   .go .go-noms .mdlg.nm {
     margin-bottom: 8px;
     padding: 10px 16px 12px;
-  }
-  .go .go-noms .nmc .gs {
-    display: none;
   }
 }
 

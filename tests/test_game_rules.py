@@ -38,7 +38,7 @@ def test_every_entry_has_an_id_and_a_rationale(name):
     # Every top-level value but the version is, or holds, entries.
     for key in doc:
         assert key == "version" or any(p.startswith(f".{key}") for p, _ in found), key
-    expected = {"game.yaml": 26, "names.yaml": 7}[name]
+    expected = {"game.yaml": 27, "names.yaml": 7}[name]
     assert len(found) == expected
 
 
@@ -141,8 +141,9 @@ def test_no_name_list_entry_is_a_first_name():
 
 
 def test_every_drawn_name_is_clean():
-    """Every creature with every adjective of its gender: no alert, allowed signs only, no
-    link and no number (a drawn name is never length-checked: « Concierge Insomniaque »)."""
+    """Every creature with every adjective of its gender: no alert, and it passes the check
+    of a hand-written one, its length included: it is kept as a chosen name as it is drawn
+    (« Concierge Imperturbable », 23 signs of 24)."""
     n = rules.names()
     for kind, c in n["creatures"]["by_kind"].items():
         for forms in n["adjectives"]["values"]:
@@ -150,7 +151,7 @@ def test_every_drawn_name_is_clean():
             text = names.capitalised(f"{c['word']} {adjective}")
             check = names.check_name(text)
             assert not check.maybe_person, text
-            assert check.ok or check.reason == "too_long", (kind, text, check.reason)
+            assert check.ok and check.name == text, (kind, text, check.reason)
 
 
 def test_the_boards_names_can_be_drawn():

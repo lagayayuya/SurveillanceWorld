@@ -1,13 +1,14 @@
 // After a send (G-Ajoutee, 2.12): on the map at the camera's point, its sticker locked in by the
 // viewfinder's corners, two pings, and the box « « Nom » ajoutée », a line per piece with its
 // points, the total and « en attente » (once, 7 s, none of it under reduced motion); by the
-// bar's account button (a phone's « ⋯ »), the points the send adds. The sheet itself shows the pending box
-// (« en attente de confirmation · modifier · annuler », from GET /api/camera pending_points).
+// bar's account button (a phone's « ⋯ »), the points the send adds. The sheet itself says what waits
+// (« +60 en attente, 7 jours au plus · annuler », from GET /api/camera pending_points).
 // The editor hands the API's answers here (gameOf), through the sheet (FicheSheet.sent).
 import { t } from "../../i18n.ts";
 import { isPhone } from "../../layout.ts";
 import { onTakenBack } from "../../participate/api.ts";
 import { floating, overMap, placeOnMap } from "../../participate/overlay.ts";
+import { intoMiddle } from "../modifier/inview.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx } from "../views.ts";
 import { boxAt } from "./sentbox.ts";
@@ -38,6 +39,7 @@ const SHOWN_MS = 9000;
 const SETTLE_MS = 600;
 let shown: (() => void) | null = null;
 let shownFor: string[] | null = null;
+let shownOf: string | null = null;
 
 function el(tag: string, cls: string, text = ""): HTMLElement {
   const e = document.createElement(tag);
@@ -70,8 +72,12 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
 
 /** A phone: the window put down at the bottom, the map whole while the points are played on it;
  * what the returned function does at their end: the window as a sheet opens, unless somebody has
- * touched the screen since (what they look at does not move under their finger). */
-function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
+ * touched the screen since (what they look at does not move under their finger). The camera it comes
+ * over goes back to the middle of what it leaves of the map. */
+function putDown(
+  ctx: Pick<Ctx, "map" | "freePadding" | "host" | "current">,
+  at: [number, number],
+): () => void {
   const was = document.body.dataset.sheet;
   if (!isPhone() || !was || was === "peek") return () => {};
   ctx.host.sheet("peek");
@@ -85,12 +91,18 @@ function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
   for (const e of events) window.addEventListener(e, touch, true);
   return () => {
     for (const e of events) window.removeEventListener(e, touch, true);
-    if (!touched && ctx.current() && document.body.dataset.sheet === "peek") ctx.host.sheet("half");
+    if (touched || !ctx.current() || document.body.dataset.sheet !== "peek") return;
+    ctx.host.sheet("half");
+    intoMiddle(ctx, at);
   };
 }
 
 /** The points still played give way: another add begins. */
 export const endSent = (): void => shown?.();
+/** Another camera's sheet opens: what was said of the one sent before goes with its sheet. */
+export const endSentBut = (camera: string): void => {
+  if (shownOf !== camera) shown?.();
+};
 
 /** Play the after-send on the map (and by the account's button); a second call replaces it. */
 export function showSent(
@@ -98,7 +110,7 @@ export function showSent(
   s: Sent,
 ): void {
   shown?.();
-  const standUp = putDown(ctx);
+  const standUp = putDown(ctx, s.at);
   const map = ctx.map;
   const words = sentWords(s);
   const root = el("div", "bu7 go-sent");
@@ -212,6 +224,7 @@ export function showSent(
   shown = done;
   requestAnimationFrame(settle);
   shownFor = s.uuids ?? null;
+  shownOf = s.camera;
 }
 
 /** What a sheet shows of a send (go/fiche/fiche.ts FicheSheet.sent), the editor's way in. */

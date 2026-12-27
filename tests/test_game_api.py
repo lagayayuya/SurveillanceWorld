@@ -585,7 +585,7 @@ def test_a_written_name_is_checked_with_its_reason(client, domes, build_id):
         ("www.x.fr", "link"),
         ("Œil 42", "number"),
         ("ab", "too_short"),
-        ("Une Très Longue Méduse", "too_long"),
+        ("Une Très Très Longue Méduse", "too_long"),
         ("<b>", "characters"),
     ):
         _, r = send(client, domes[0], build_id, "name", answer=text)

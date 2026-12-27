@@ -35,8 +35,10 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
-  `tables.json` before it answers), the tabs fiche / historique. On a phone the half-open sheet
-  puts the gauge, smaller, beside the name; pulled up, the board's centred head. Lowered, the
+  `tables.json` before it answers), the tabs fiche / historique. The name and its
+  pencil are one button with no frame, 44 px high to the finger, its last word holding the pencil
+  (`model.ts nameParts`; a word too long for the line is written smaller, never cut). On a phone the
+  gauge is small, at the left of the name. Lowered, the
   sheet's top says the camera's name. The phone turned, the open camera, on the screen before, is
   brought back between the bar and the sheet (`modifier/inview.ts`).
 - **Renamed (G-Noms c).** When the latest name was given by someone else: the old name struck,
@@ -82,12 +84,14 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   her alone) the foot says it at each visit, with « annuler », and asks nothing. « annuler »
   withdraws what waits and never what the team decided meanwhile (`takeBackAsked`, 409): the
   camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
-- **A name held.** A second box of the same kind under the pending one, to its author alone:
+  Nor to anybody for 180 days after a change; « vous la voyez aussi ? » while someone else's points
+  wait (participation.md).
+- **A name held.** A box under the line of what waits, to its author alone:
   « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
-- **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
-  attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
-  none for a « toujours là ? »; undo of its uuids, a later correction of the same line among
-  them, but for the « toujours là ? » the foot thanks for, which has its own
+- **What waits, and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws one line
+  with no frame, « +60 en attente, 7 jours au plus » and « annuler » (« annuler l’ajout » for an
+  add; undo of its uuids, a later correction of the same line among
+  them, and of its pieces still on the device, but for the « toujours là ? » the foot thanks for, which has its own
   « annuler »; then the living layer refreshed). A send taken back, from here or from « Vos
   contributions », is said nowhere any more: the foot asks again, the map's box goes
   (`api.ts onTakenBack`). A refused send is kept in the tab until it is read or taken up again
@@ -158,7 +162,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   ADMIN EXPRESS's, INSEE's figure). A département: « pour 1 000 hab. », its rank among
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
-  complete, with their points; no « toujours là ? » of a camera the signed-in reader added), « qui filme ? » (the four owner classes as a bar and their
+  complete, with their points; no « toujours là ? » of a camera the signed-in reader added, nor of one changed or seen in the last 180 days), « qui filme ? » (the four owner classes as a bar and their
   counts, of the cameras the API counts now; « les exploitants » folded, the build's five, each
   name opening the filters on it), « les caméras »
   (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by
@@ -226,7 +230,6 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Fiche-rare: the plate reader's tilt « non relevée +35 » | « offerte », no points | the question rules: a plate reader's tilt is never asked (rules/game.yaml `offered`) |
 | History: « Surveillance Go · nom tiré au sort : … » | not drawn | the API's history has no draw entry (a drawn name has no contribution) |
 | History: « 5 m, supposée » after an arrow | « supposée » before the arrow only | an answer is a survey: only what it replaced can have been a guess |
-| Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name (smaller still, and the name at 20 px, under 375 px wide: the longest names with their pencil, « peu courante » and its « x1,25 »); pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
 | Fixed row: three equal columns | the day and the origin as wide as they are, the address what is left, 15 px when long or in a narrow panel | real streets' names took three to seven lines, a word cut in two; the day stays on the board's one line |
 | Phone lying down: no board | the foot and the gauge smaller, no foot while a line is answered on the map; the camera taken up smaller | 180 to 195 px of sheet, some 90 of map |
 | « publique » | « publique · Ville de … » when the operator is named | data: a name given has to be seen |
@@ -238,8 +241,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
 | The map beside a sheet (G-Fiche): « me localiser » alone | « + ajouter » stays beside it, in outline | one filled button a view, the sheet's « oui » |
 | « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
-| One box, « en attente de confirmation » | a second one, alike, for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
-| G-Ajoutee-tel: the (i)'s box | under the whole waiting box, as wide | from the (i) it left the phone's screen |
+| One line, « +60 en attente » | a box for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
+| No (i) | a held name's (i): its box under the whole box, as wide | from the (i) it left the phone's screen |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
 ### The register's block on the sheets (board 12, « Combien en manque-t-il ? »)

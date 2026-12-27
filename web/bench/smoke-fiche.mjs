@@ -563,7 +563,7 @@ try {
     await context.close();
   }
   {
-    // 2.12: the pending box and its undo (GET /api/camera pending_points).
+    // 2.12: her points that wait, and « annuler » (GET /api/camera pending_points).
     const pending = {
       points: 60,
       lines: ["height"],
@@ -576,7 +576,25 @@ try {
       camera: answer({ pending_points: pending }),
     });
     await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
-    check("2.12: the pending box", true);
+    const waits = await page.locator(hook("fiche.pending")).evaluate((e) => {
+      const css = getComputedStyle(e);
+      const undo = e.querySelector("a").getBoundingClientRect();
+      return {
+        said: e.querySelector("span").textContent.replace(/\s+/g, " ").trim(),
+        frame: css.borderTopWidth + css.borderLeftWidth + css.backgroundColor,
+        undo: [undo.height, e.getBoundingClientRect().height],
+        controls: e.querySelectorAll("a, button, summary").length,
+      };
+    });
+    check(
+      "2.12: one line with no frame, « +60 en attente » and « annuler » alone",
+      waits.said === "+60en attente" &&
+        waits.frame === "0px0pxrgba(0, 0, 0, 0)" &&
+        waits.controls === 1 &&
+        waits.undo[0] >= 44 &&
+        waits.undo[1] < 50,
+      JSON.stringify(waits),
+    );
     await settle(page, 1500);
     const asked = await page.isVisible(hook("fiche.still"));
     await page.route("**/api/camera?**", (r) =>
@@ -597,6 +615,64 @@ try {
       !asked && (await page.isVisible(hook("fiche.still"))),
       `${asked} then ${await page.isVisible(hook("fiche.still"))}`,
     );
+    await context.close();
+  }
+  {
+    // Points a day will count: how long they wait at most.
+    const pending = {
+      points: 60,
+      lines: ["position"],
+      counts_on: "2026-12-30",
+      waits: ["days"],
+      uuids: ["u-1"],
+      undo: true,
+    };
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ pending_points: pending, added: true, still: null }),
+    });
+    await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
+    check(
+      "2.12: « +60 en attente, 7 jours au plus », « annuler l’ajout » said to a screen reader",
+      /^\+60\s*en attente, 7 jours au plus/.test(
+        (await page.locator(`${hook("fiche.pending")} > span`).textContent()).trim(),
+      ) &&
+        (await page.getAttribute(hook("fiche.pending-undo"), "aria-label")) === "annuler l’ajout",
+      await page.textContent(hook("fiche.pending")),
+    );
+    await context.close();
+  }
+  // « toujours là ? » as the API puts it: to nobody for a while after a change, « vous la voyez
+  // aussi ? » while someone's points wait (the same « oui », the same send).
+  for (const [still, title] of [
+    [null, null],
+    ["still", "toujours là ?"],
+    ["also", "vous la voyez aussi ?"],
+  ]) {
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ still }),
+    });
+    await page.waitForSelector(hook("fiche.name"), { timeout: 20000 });
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 30000 });
+    if (title) await page.waitForSelector(hook("fiche.still-yes"), { timeout: 10000 });
+    await settle(page, 1500);
+    const foot = page.locator(hook("fiche.still"));
+    check(
+      `the API says ${JSON.stringify(still)}: ${title ? `« ${title} »` : "nothing is asked, no empty foot"}`,
+      title
+        ? (await foot.locator("b").first().textContent()).replace(/\s/g, " ") === title
+        : !(await foot.isVisible()) && !(await page.locator(".go-foot").first().isVisible()),
+      String(await foot.textContent().catch(() => null)),
+    );
+    if (still === "also") {
+      await tap(page, hook("fiche.still-yes"));
+      await page.waitForSelector(hook("fiche.still-undo"), { timeout: 10000 }).catch(() => {});
+      const sent = posts.find((p) => p.body?.kind === "verify")?.body;
+      check(
+        "« vous la voyez aussi ? » « oui »: the same answer sent, thanked the same way",
+        sent?.answer === "present" && (await page.isVisible(hook("fiche.still-undo"))),
+        JSON.stringify(sent),
+      );
+    }
     await context.close();
   }
   {
@@ -1002,16 +1078,6 @@ try {
       "the plate reader's sticker stands over « n / 6 relevés »",
       gap >= 0,
       `${gap.toFixed(1)} px`,
-    );
-    await tap(page, hook("fiche.pending-modify"));
-    await settle(page, 600);
-    const opened = await page
-      .locator(hook("modifier.line"))
-      .evaluateAll((l) => l.map((e) => e.dataset.line));
-    check(
-      "« modifier » in the box opens the line that waits",
-      opened.join() === "height",
-      opened.join(),
     );
     await context.close();
   }

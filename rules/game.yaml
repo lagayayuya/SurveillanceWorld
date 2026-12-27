@@ -97,6 +97,20 @@ pending:
     to their author beside her total and count for nothing else: no tier, no badge, no
     ranking. An undone contribution loses its points, pending or not.
 
+# « Toujours là ? » (lacarte.api.asked; web/src/go/fiche/fiche.ts).
+asked_again:
+  id: rule:game@1:asked_again
+  days: 180
+  rationale: >-
+    The question is put to nobody for `days` days after an add, a change or a confirmation of the
+    camera, OpenStreetMap's last edit included (the day its sheet says it was « modifiée »): what
+    has just been seen is not worth asking, and it was asked at each sheet, of a camera added the
+    day before too. Half a year: a camera moves or goes with works and contracts, over years, and
+    the question then comes back twice in the time a survey stays fresh. Until the points of an
+    add or a change count (`pending.days` at most), the other accounts are asked « vous la voyez
+    aussi ? »: the same answer, which confirms them. An answer given is worth what it was, asked or
+    not. What was undone does not count as seen.
+
 # A tier is reached at `points` counted points (pending ones excluded) and keeps its
 # rights; each tier adds its own to the previous ones'.
 tiers:

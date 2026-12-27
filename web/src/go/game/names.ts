@@ -139,7 +139,7 @@ export function personOperator(name: string, rules: GameRules = RULES): boolean 
   );
 }
 
-/** A hand-written name (« 3 à 16 signes : ni lien, ni numéro, ni nom de personne »): the
+/** A hand-written name (« 3 à 24 signes : ni lien, ni numéro, ni nom de personne »): the
  * first failing check of link, number, characters (a sign outside the letters and the
  * others), too_short, too_long, characters (no letter at all). */
 export function checkName(text: string, rules: GameRules = RULES): NameCheck {

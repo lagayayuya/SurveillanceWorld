@@ -98,3 +98,17 @@ export function stepIn(
   }
   return [0, 0];
 }
+
+/** How far the map goes (px) for the camera at `at` to stand in the middle of `free`, beside a button
+ * that lies there; not at all where it is already seen whole, nor where there is no strip. */
+export function toMiddle(at: Point, free: Box, obstacles: Box[]): [number, number] {
+  if (free.bottom <= free.top || free.right <= free.left) return [0, 0];
+  const middle = { x: (free.left + free.right) / 2, y: (free.top + free.bottom) / 2 };
+  const room = roomFor(free, FRAME);
+  // A strip lower than its frame: its middle, whatever lies over it.
+  if (room.top > room.bottom || room.left > room.right) return [at.x - middle.x, at.y - middle.y];
+  const seen = clearOf(at, FRAME, room, obstacles);
+  if (Math.hypot(seen.x - at.x, seen.y - at.y) < 0.5) return [0, 0];
+  const to = clearOf(middle, FRAME, room, obstacles);
+  return [at.x - to.x, at.y - to.y];
+}

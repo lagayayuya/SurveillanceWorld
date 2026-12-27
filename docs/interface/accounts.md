@@ -181,7 +181,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   at once; otherwise « Votre position reste sur cet appareil… » and « me localiser » (the
   browser asks on that tap). Within 500 m, nearest first, five at most (letters A…E): a camera
   with at most 2 of its 6 lines surveyed is « à compléter » (« Tube · 1 / 6 »), else a public
-  camera nobody has seen on site (no `vm` month, no on-site bit `os`) is « toujours là ? »; a
+  camera nobody has seen on site (no `vm` month, no on-site bit `os`) is « toujours là ? », unless it was changed or seen in the
+  last 180 days (the tiles' `ed`, and `GET /api/cameras/recent`, the whole list: where she stands is
+  asked of nobody); a
   camera verified gone (`gm`) or removed since the build (`ctx.live`) is left out. A fix never
   moves the map (its view's requests would carry the place): a position outside the map's loaded
   view says « La carte n'est pas ouverte autour de vous… » with « ouvrir la carte autour de

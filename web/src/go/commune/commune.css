@@ -519,6 +519,8 @@
   padding: 14px 0;
 }
 :where(.go) .go-area .hl {
+  /* A name of one word, 24 letters: broken only where it does not fit a line by itself. */
+  overflow-wrap: anywhere;
   list-style: none;
   margin: 6px 0 0;
   padding: 0;

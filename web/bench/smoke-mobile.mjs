@@ -221,6 +221,27 @@ const placedView = (page) =>
     };
   });
 
+/** How far the placed camera is from the middle of the strip the bar, the credit and the sheet leave
+ * to the map (px), and what the map did since it was placed. */
+const inStrip = (page) =>
+  page.evaluate(() => {
+    const m = window.__map;
+    const box = m.getCanvas().getBoundingClientRect();
+    const rect = (h) => document.querySelector(`[data-go='${h}']`)?.getBoundingClientRect();
+    const sheet = rect("shell.panel");
+    const p = m.project(window.__placed);
+    const top = rect("shell.bar").bottom + 12;
+    const bottom = sheet.top - rect("shell.attribution").height - 12;
+    const moves = window.__moves ?? [];
+    return {
+      dx: Math.round((p.x + box.left - box.width / 2) * 10) / 10,
+      dy: Math.round((p.y + box.top - (top + bottom) / 2) * 10) / 10,
+      starts: moves.filter((e) => e[0] === "start").length,
+      zoom: m.getZoom(),
+      focus: document.body.classList.contains("focus"),
+    };
+  });
+
 /** Whether area `code`'s middle (tiles/areas.json bounds) lies in the map the panels leave
  * free: below the estimate bar, above the sheet on a phone, between the side panels on a
  * wide screen. */
@@ -376,22 +397,23 @@ try {
     check("filters close", (await page.locator("[data-go='filters']").count()) === 0);
 
     // Tap a camera: the sheet opens at half height, on top. The camera is where the half
-    // sheet leaves the map free (below the bar, above the sheet and the attribution, beside
-    // the punk ticket, which slides away): the map does not move at all (DECISIONS
-    // 2026-10-18; it used to frame the camera's field, zooming out).
+    // sheet leaves the map free (below the bar, above the sheet and the attribution): it comes to
+    // the middle of that strip all the same, in one movement (DECISIONS 2026-12-27; it stayed where
+    // it was touched, at a border as often as not).
     const cam = await placeCamera(page, 0.72, 0.27);
     check("a camera is tappable", cam !== null, JSON.stringify(cam));
     await page.touchscreen.tap(cam.x, cam.y);
     await page.waitForTimeout(900);
     await idle(page);
     const still = await placedView(page);
+    const first = await inStrip(page);
     check(
-      "tap a camera in the free part: the map does not move (no movestart, same centre and zoom)",
-      still.focus &&
-        still.starts === 0 &&
-        still.zoom === cam.zoom &&
-        still.center.every((v, i) => Math.abs(v - cam.center[i]) < 1e-9),
-      JSON.stringify({ cam, still }),
+      "tap a camera in the free part: one movement brings it to the middle of the strip",
+      first.focus &&
+        first.starts === 1 &&
+        within("tap a camera in the free part", still.ms, 400) &&
+        Math.hypot(first.dx, first.dy) < 3,
+      JSON.stringify({ cam, still, first }),
     );
     const sheet = await page.locator("[data-go='shell.panel']").boundingBox();
     const shownPx = await page.evaluate(() => {
@@ -533,8 +555,7 @@ try {
     );
 
     // A camera where the half sheet will be: the map moves once, in at most 400 ms (DECISIONS
-    // 2026-10-06), just enough for the camera's tap target to be above the sheet, the zoom
-    // kept. Then the visible height changes (Safari's toolbars) with the sheet open: the map
+    // 2026-10-06), to the middle of the strip over the sheet. Then the visible height changes (Safari's toolbars) with the sheet open: the map
     // does not frame anything again, the camera moves only with the canvas (MapLibre keeps
     // its centre: half the change). A second framing on such a change, with another padding,
     // made the map leave and come back (lot U).
@@ -549,16 +570,96 @@ try {
     await idle(page);
     const raised = await placedView(page);
     check(
-      "tap a camera under the sheet's place: one move, <= 400 ms, the camera above the sheet, same zoom",
+      "tap a camera under the sheet's place: one move, <= 400 ms, the camera above the sheet",
       raised.focus &&
         raised.starts === 1 &&
         within("tap a camera under the sheet's place", raised.ms, 400) &&
-        raised.zoom === low.zoom &&
         raised.y >= raised.bar + 20 &&
         raised.sheetTop !== null &&
         raised.y <= raised.sheetTop - 20,
       JSON.stringify({ low, raised }),
     );
+    // DECISIONS 2026-12-27: a camera touched, wherever it is, stands in the middle of the strip,
+    // twenty times out of twenty, a finger's lift lost or not (a system alert: no `pointerup`, no
+    // `pointercancel`); touched again there, the map does not move.
+    {
+      const at = [
+        [0.5, 0.95],
+        [0.1, 0.2],
+        [0.9, 0.2],
+        [0.62, 0.9],
+        [0.5, 0.5],
+        [0.3, 0.6],
+        [0.6, 0.85],
+        [0.5, 0.12],
+        [0.2, 0.75],
+        [0.7, 0.45],
+        [0.5, 0.92],
+        [0.15, 0.5],
+        [0.6, 0.3],
+        [0.4, 0.94],
+        [0.35, 0.35],
+        [0.52, 0.88],
+        [0.55, 0.65],
+        [0.08, 0.7],
+        [0.45, 0.8],
+        [0.5, 0.28],
+      ]; // prettier-ignore
+      const missed = [];
+      let again = 0;
+      for (const [i, [fx, fy]] of at.entries()) {
+        await page
+          .locator("[data-go='shell.close']:visible, [data-go='shell.close-sheet']:visible")
+          .first()
+          .tap()
+          .catch(() => {});
+        await page.waitForTimeout(450);
+        await page.evaluate((z) => window.__map.setZoom(z), i % 2 ? 18 : 17);
+        const c = await placeCamera(page, fx, fy);
+        // A finger put down before it, that nothing says has lifted.
+        if (i % 4 === 3)
+          await page.evaluate(() => {
+            const box = window.__map.getCanvasContainer();
+            const down = { pointerType: "touch", bubbles: true, clientX: 40, clientY: 300 };
+            box.dispatchEvent(
+              new PointerEvent("pointerdown", { ...down, pointerId: 990, isPrimary: true }),
+            );
+            box.dispatchEvent(new PointerEvent("pointerdown", { ...down, pointerId: 991 }));
+          });
+        // On the map itself: under « me localiser » or « + ajouter » the finger is the button's.
+        const bare = await page.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.classList.contains("maplibregl-canvas"),
+          [c.x, c.y],
+        );
+        if (!bare) throw new Error(`no map to touch at ${fx}, ${fy}`);
+        await page.touchscreen.tap(c.x, c.y);
+        await page.waitForTimeout(900);
+        await idle(page);
+        const s = await inStrip(page);
+        if (!s.focus || Math.hypot(s.dx, s.dy) >= 3) missed.push({ fx, fy, ...s });
+        if (i % 5 === 0) {
+          const v = await placedView(page);
+          await page.evaluate(() => {
+            window.__moves = [];
+          });
+          await page.touchscreen.tap(v.x, v.y);
+          await page.waitForTimeout(700);
+          again += (await inStrip(page)).starts;
+        }
+      }
+      check(
+        "twenty cameras touched all over the screen, a lift lost before five of them: each in the middle of the strip",
+        missed.length === 0,
+        JSON.stringify(missed),
+      );
+      check("touched in the middle, the map does not move", again === 0, String(again));
+      await placeCamera(page, 0.4, 0.75);
+      const v = await placedView(page);
+      await page.touchscreen.tap(v.x, v.y);
+      await page.waitForTimeout(1200);
+      await idle(page);
+      Object.assign(raised, await placedView(page));
+    }
     await page.setViewportSize({ width: vw, height: vh + 60 });
     await page.waitForTimeout(900);
     await idle(page);

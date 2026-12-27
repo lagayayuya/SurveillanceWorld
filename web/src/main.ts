@@ -80,7 +80,7 @@ import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
 import { swapUnder } from "./modeswap";
-import { inward, nudge } from "./nudge";
+import { inward, middle, nudge } from "./nudge";
 import { Participation } from "./participate";
 import { call } from "./participate/api";
 import { areaCodeAt, nearestStreet } from "./participate/place";
@@ -99,6 +99,7 @@ import {
   toggleMode,
 } from "./theme";
 import { tileWatch } from "./tilewatch";
+import { Touches } from "./touches";
 import {
   hashOf,
   isAside,
@@ -885,21 +886,25 @@ const sheetPanel = new BottomSheet(
   // Under the top bar; on a wide screen with room for the punk paper's title, which overhangs it.
   () => shell.barBottom() + (isPhone() ? 0 : 36),
 );
-/** A tapped camera (DECISIONS 2026-10-18): the map moves only when the camera's tap target
- * lies outside the part the panels leave free (under the sheet, the bar, a side panel), and
- * then just enough to bring it in, in REVEAL_MS (at most 400 ms, DECISIONS 2026-10-06; a
- * jump under reduced motion, MapLibre's own for an ease that is not `essential`); the zoom
- * never changes. It waits for the map at rest: what still runs at the tap (a wheel's zoom,
- * a double tap's, a fling's end) is the user's own gesture and ends where they wanted, the
- * move is computed from there, once. Never for a camera off the screen. */
+/** A touched camera (DECISIONS 2026-12-27): on a phone, wherever it was, it comes to the middle of
+ * the strip the panels leave to the map, the zoom kept unless its field does not fit there
+ * (REVEAL_ZOOM at the farthest); on a wide screen, seen, it stays where it is, hidden by a panel it
+ * comes out just enough. A camera nobody has touched (just added, its sheet under another size) keeps
+ * the view while it is seen, the zoom always. One movement of REVEAL_MS (a jump under reduced motion, MapLibre's own for
+ * an ease that is not `essential`). It waits for the map at rest: what still runs at the tap (a
+ * wheel's zoom, a double tap's, a fling's end) is the user's own gesture and ends where they
+ * wanted, the move is computed from there, once. */
+const REVEAL_ZOOM = 16;
 const REVEAL_MS = 300;
 let revealPending = false;
-function revealCamera(): void {
+let revealTouched = false;
+function revealCamera(touched = false): void {
   revealPending = true;
+  revealTouched ||= touched;
   requestAnimationFrame(revealNow);
 }
 function revealNow(): void {
-  if (!revealPending || downs.size > 0 || map.isMoving()) return;
+  if (!revealPending || touches.size > 0 || map.isMoving()) return;
   // The visible height just changed (Safari's toolbars, a phone turned): the sheet is placed
   // for it, the map not yet (MapLibre resizes from a ResizeObserver, after this frame's
   // callbacks); from its old size the camera seemed under the new sheet (seen in the bench:
@@ -911,20 +916,40 @@ function revealNow(): void {
     return;
   }
   revealPending = false;
+  const touched = revealTouched;
+  revealTouched = false;
   if (!panel.focus) return;
   const pad = freePadding();
-  const d = nudge(
-    map.project(panel.focus.lngLat),
-    canvas.clientWidth,
-    canvas.clientHeight,
-    pad,
-    CAMERA_HIT_RADIUS,
-    buttons(canvas.clientHeight - pad.bottom + 12),
-  );
-  if (!d) return;
-  debugEvent(`camera kept in view: ${Math.round(d[0])},${Math.round(d[1])} px`);
+  const at = map.project(panel.focus.lngLat);
+  const over = buttons(canvas.clientHeight - pad.bottom + 12);
+  const { clientWidth: w, clientHeight: h } = canvas;
+  const covered = nudge(at, w, h, pad, CAMERA_HIT_RADIUS, over);
+  if (isPhone() && (touched || covered)) {
+    const { est } = panel.mode;
+    const extent = shown ? (shown as Record<string, unknown>)[`x${est}`] : undefined;
+    const bounds = fieldBounds(map, panel.focus, est, extent as string | undefined);
+    const [sw, ne] = [map.project(bounds.getSouthWest()), map.project(bounds.getNorthEast())];
+    const field = touched
+      ? { x: Math.max(at.x - sw.x, ne.x - at.x), y: Math.max(sw.y - at.y, at.y - ne.y) }
+      : { x: 0, y: 0 };
+    const m = middle(at, field, w, h, pad, CAMERA_HIT_RADIUS, over);
+    if (!m) return;
+    const zoom = map.getZoom();
+    // Where the map's centre is on the screen, its own padding counted.
+    const centre = map.project(map.getCenter());
+    debugEvent(`camera to the middle: ${Math.round(m.by[0])},${Math.round(m.by[1])} px`);
+    map.easeTo({
+      center: panel.focus.lngLat,
+      zoom: Math.max(Math.min(zoom, REVEAL_ZOOM), zoom + Math.log2(m.scale)),
+      offset: [at.x + m.by[0] - centre.x, at.y + m.by[1] - centre.y],
+      duration: REVEAL_MS,
+    });
+    return;
+  }
+  if (!covered) return;
+  debugEvent(`camera kept in view: ${Math.round(covered[0])},${Math.round(covered[1])} px`);
   // panBy moves the map's content by minus its offset.
-  map.panBy([-d[0], -d[1]], { duration: REVEAL_MS });
+  map.panBy([-covered[0], -covered[1]], { duration: REVEAL_MS });
 }
 map.on("moveend", () => {
   if (revealPending) requestAnimationFrame(revealNow);
@@ -1017,7 +1042,7 @@ const showCamera = (f: MapGeoJSONFeature, how: string, frame = true) => {
   // Just added: seen as it was put, close by, not from as far as its field reaches.
   const still = how === "added" && map.getZoom() >= DETAIL_MIN && map.getBounds().contains(lngLat);
   if (!frame) return;
-  if (how === "tap" || how === "click" || still) revealCamera();
+  if (how === "tap" || how === "click" || still) revealCamera(!still);
   else fitField();
 };
 /** A camera's sheet by id: the map's camera (its tile loaded), else the sheet asks the API (a
@@ -1155,32 +1180,24 @@ const ground = new Ground(map, {
 });
 router.onChange(() => ground.leave());
 const canvasBox = map.getCanvasContainer();
-const downs = new Map<number, { x: number; y: number; t: number }>();
-let pinch = false;
+const touches = new Touches();
 canvasBox.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse") return;
-  downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
-  if (downs.size > 1) pinch = true;
-  debugEvent(`pointerdown ${Math.round(e.clientX)},${Math.round(e.clientY)} n=${downs.size}`);
+  touches.down(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }, e.isPrimary);
+  debugEvent(`pointerdown ${Math.round(e.clientX)},${Math.round(e.clientY)} n=${touches.size}`);
 });
 canvasBox.addEventListener("pointerup", (e) => {
-  const d = downs.get(e.pointerId);
-  if (!d) return;
-  downs.delete(e.pointerId);
-  if (modifierOnMap()) {
-    if (!downs.size) pinch = false;
-    return; // the map slides under the reticle: no selection
-  }
+  const d = touches.up(e.pointerId);
+  if (!d || modifierOnMap()) return; // the map slides under the reticle: no selection
   const dx = e.clientX - d.x;
   const dy = e.clientY - d.y;
   const dt = e.timeStamp - d.t;
   debugEvent(`pointerup dx=${Math.round(dx)} dy=${Math.round(dy)} ${Math.round(dt)} ms`);
   let reason = "";
-  if (pinch) reason = "two fingers";
+  if (d.pinch) reason = "two fingers";
   else if (Math.hypot(dx, dy) > TAP_MAX_MOVE_PX)
     reason = `moved ${Math.round(Math.hypot(dx, dy))} px`;
   else if (dt > TAP_MAX_MS) reason = `held ${Math.round(dt)} ms`;
-  if (!downs.size) pinch = false;
   if (reason) {
     debugEvent(`tap rejected (${reason})`);
     return;
@@ -1195,10 +1212,27 @@ canvasBox.addEventListener("pointerup", (e) => {
   setTimeout(() => selectAt(point, "tap"), TAP_SELECT_DELAY_MS);
 });
 canvasBox.addEventListener("pointercancel", (e) => {
-  downs.delete(e.pointerId);
-  if (!downs.size) pinch = false;
+  touches.up(e.pointerId);
   debugEvent("pointercancel");
 });
+// A finger whose lift was lost (touches.ts): it no longer holds the map, what waited for it goes on.
+const noFinger = () => {
+  if (!touches.clear()) return;
+  debugEvent("lost touches forgotten");
+  requestAnimationFrame(revealNow);
+  requestAnimationFrame(nudgeMarker);
+};
+for (const lost of ["blur", "pagehide"]) window.addEventListener(lost, noFinger);
+document.addEventListener("visibilitychange", noFinger);
+for (const end of ["touchend", "touchcancel"] as const)
+  window.addEventListener(
+    end,
+    (e) => {
+      // After this gesture's own pointerup.
+      if (!e.touches.length) setTimeout(noFinger, 0);
+    },
+    { capture: true, passive: true },
+  );
 /** The focused camera's marker below the street level, kept clear of the panels: a
  * gesture that ends with it on the screen but under the estimate bar, the sheet or a side
  * panel (outside freePadding's part of the map) moves the map just enough to bring the
@@ -1218,7 +1252,7 @@ function keepMarkerFree(e: { originalEvent?: unknown }): void {
   if (nudgePending) requestAnimationFrame(nudgeMarker);
 }
 function nudgeMarker(): void {
-  if (!nudgePending || downs.size > 0 || map.isMoving()) return;
+  if (!nudgePending || touches.size > 0 || map.isMoving()) return;
   nudgePending = false;
   if (!panel.focus || !document.body.classList.contains("focus-far")) return;
   const canvas = map.getCanvas();

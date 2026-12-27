@@ -16,6 +16,8 @@ export type GameRules = {
   offered: Record<string, Info[]>;
   points: { empty: number; surveyed: number; offered: number; still_there: number };
   pending: { days: number; confirmations: number };
+  /** « Toujours là ? » is not put so many days after a camera was changed or seen. */
+  asked_again: { days: number };
   tiers: { tier: string; points: number; rights: string[] }[];
   rarity: {
     kinds: string[];

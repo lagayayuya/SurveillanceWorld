@@ -142,13 +142,14 @@ draw:
     the default name, n the n-th « ↻ un autre ») takes adjective (start + (n mod N) × step)
     mod N: N consecutive draws never repeat one. The creature is the kind's; the gender
     picks the form. Display: each part of a word (after a space or a hyphen) starts with a
-    capital (« Chouette Grand-Angle »). A drawn name is never checked against `validation`:
-    it may be longer than 16 signs (« Concierge Insomniaque »).
+    capital (« Chouette Grand-Angle »). Every drawn name passes
+    `validation` (the longest, « Concierge Imperturbable », is 23 signs): « garder » in the
+    names' window sends it as a chosen one.
 
 validation:
   id: rule:names@1:validation
   min_signs: 3
-  max_signs: 16
+  max_signs: 24
   # Inclusive code point ranges: Basic Latin letters, Latin-1 letters (× and ÷ left out),
   # Latin Extended-A (œ, ł, ş…).
   letters: [[0x41, 0x5A], [0x61, 0x7A], [0xC0, 0xD6], [0xD8, 0xF6], [0xF8, 0xFF], [0x100, 0x17F]]
@@ -159,7 +160,9 @@ validation:
     [0x2000, 0x200A], [0x2028, 0x2029], [0x202F, 0x202F], [0x205F, 0x205F], [0x3000, 0x3000],
     [0xFEFF, 0xFEFF]]
   rationale: >-
-    « 3 à 16 signes : ni lien, ni numéro, ni nom de personne » (board « Noms »). The text is
+    24 signs since 2026-12-27 (16 before): the names drawn are up to 23, and the one drawn can
+    be kept and corrected in the field; the names given before are not touched.
+    « 3 à 24 signes : ni lien, ni numéro, ni nom de personne » (board « Noms »). The text is
     put in NFC, every run of `whitespace` becomes one space, and the ends are trimmed;
     signs are code points. Checked in this order, the first failure is the reason: `link`
     (once lower-cased: « :// », « www. », « @ », or a letter or digit, a dot and two

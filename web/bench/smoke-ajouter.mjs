@@ -32,7 +32,7 @@ const FREE = [48.8981364, 2.2403746];
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
 const WIDE = { viewport: { width: 1440, height: 900 } };
-const device = engine === "chromium" ? "wide" : "phone";
+let device = engine === "chromium" ? "wide" : "phone";
 // Firefox has no touch emulation (Playwright: « isMobile is not supported in Firefox »): the
 // phone's size and pixel ratio, clicks for taps.
 const TOUCH = engine !== "firefox";
@@ -97,13 +97,17 @@ const PLACE = {
 };
 let BUILD = "";
 /** A page on the app, the API mocked; `added`: what the sheet of an added camera answers. */
-async function visit(url, { extra = {}, contribution = null, place = PLACE, sea = false } = {}) {
+async function visit(
+  url,
+  { extra = {}, contribution = null, place = PLACE, sea = false, viewport = null } = {},
+) {
   const context = await browser.newContext({
     ...(device === "phone"
       ? TOUCH
         ? PHONE
         : { viewport: PHONE.viewport, deviceScaleFactor: PHONE.deviceScaleFactor }
       : WIDE),
+    ...(viewport ? { viewport } : {}),
     locale: "fr-FR",
     colorScheme: "dark",
   });
@@ -205,17 +209,47 @@ const addEnded = (page) =>
   page.evaluate(() => !document.querySelector("#go")?.hasAttribute("data-adding"));
 
 /** « + ajouter » on the map at a place: the button ready, tapped, the place step open. */
+const stands = new Map();
 async function startAdd(page, at) {
   await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-  await page.evaluate(([lat, lng]) => window.__map.jumpTo({ center: [lng, lat], zoom: 19 }), at);
-  await page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])", {
-    timeout: 30000,
-  });
-  await settle(page, 600);
-  await tap(page, "#fab-add");
-  await page.waitForSelector(hook("ajouter.place"), { timeout: 15000 });
-  await page.waitForSelector(`${hook("modifier.line")}[data-line='position']`, { timeout: 10000 });
-  await settle(page, 600);
+  const size = JSON.stringify(page.viewportSize());
+  const open = async () => {
+    // The place at the point of the screen where the new camera comes (the map does not move for it).
+    await page.evaluate(
+      ([lat, lng, from]) => {
+        const m = window.__map;
+        m.jumpTo({ center: [lng, lat], zoom: 19 });
+        if (!from) return;
+        const p = m.project([lng, lat]);
+        m.panBy([p.x - from[0], p.y - from[1]], { duration: 0 });
+      },
+      [...at, stands.get(size)],
+    );
+    await page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])", {
+      timeout: 30000,
+    });
+    await settle(page, 600);
+    await tap(page, "#fab-add");
+    await page.waitForSelector(hook("ajouter.place"), { timeout: 15000 });
+    await page.waitForSelector(`${hook("modifier.line")}[data-line='position']`, {
+      timeout: 10000,
+    });
+    await settle(page, 600);
+  };
+  await open();
+  if (stands.has(size)) return;
+  // The first at this size: where that point is, then again from there.
+  const g = await ground(page);
+  stands.set(
+    size,
+    await page.evaluate((at) => {
+      const p = window.__map.project(at);
+      return [p.x, p.y];
+    }, g),
+  );
+  await tap(page, hook("modifier.map-back"));
+  await page.waitForSelector(hook("ajouter.place"), { state: "detached", timeout: 10000 });
+  await open();
 }
 
 /** G-Ajouter .pop9: to put the camera and to compare it, a window and not the panel. A phone's at
@@ -296,6 +330,81 @@ async function aim(page, dx, dy) {
   }
   await settle(page, 600);
 }
+
+/** Every frame from now on: where a point fixed on the ground (the middle of the map as it is now) is
+ * drawn, and the zoom. */
+const watchView = (page) =>
+  page.evaluate(() => {
+    const m = window.__map;
+    window.__seen?.stop();
+    const c = m.getContainer();
+    const at = m.unproject([c.clientWidth / 2, c.clientHeight / 2]);
+    const seen = { frames: [], on: true };
+    const look = () => {
+      const p = m.project(at);
+      seen.frames.push([p.x - c.clientWidth / 2, p.y - c.clientHeight / 2, m.getZoom()]);
+    };
+    const each = () => {
+      if (!seen.on) return;
+      look();
+      requestAnimationFrame(each);
+    };
+    m.on("render", look);
+    seen.stop = () => {
+      seen.on = false;
+      m.off("render", look);
+    };
+    window.__seen = seen;
+    each();
+  });
+/** What was seen since: the farthest the point went (px), its zooms, whether it ever went back on
+ * its way, how many movements. */
+const viewSeen = (page) =>
+  page.evaluate(() => {
+    const { frames, stop } = window.__seen;
+    stop();
+    const off = frames.map(([x, y]) => Math.hypot(x, y));
+    const zooms = frames.map((f) => f[2]);
+    const steps = (v) => v.slice(1).map((x, i) => x - v[i]);
+    // A movement: frames that differ, after at least three alike.
+    let still = 3;
+    let moves = 0;
+    for (let i = 1; i < frames.length; i++) {
+      const moved = frames[i].some((x, k) => Math.abs(x - frames[i - 1][k]) > 0.001);
+      if (moved && still >= 3) moves += 1;
+      still = moved ? 0 : still + 1;
+    }
+    const back = (v) => steps(v).some((d) => d > 0.05) && steps(v).some((d) => d < -0.05);
+    return {
+      far: Math.max(...off),
+      back: [0, 1, 2].some((k) => back(frames.map((f) => f[k]))),
+      zoom: [zooms[0], zooms[zooms.length - 1]].map((z) => +z.toFixed(2)),
+      moves,
+      frames: frames.length,
+    };
+  });
+/** Where the camera's point on the ground stands, and the middle of the strip of map left to it:
+ * between the bar and what lies on the bottom, or beside the window. */
+const heldAt = (page) =>
+  page.evaluate(() => {
+    const box = (h) => document.querySelector(`[data-go='${h}']`)?.getBoundingClientRect();
+    const tip = box("modifier.pin-tip");
+    const lift = box("modifier.lift");
+    const panel = box("shell.panel");
+    const credit = box("shell.attribution");
+    const across = panel.width > innerWidth / 2;
+    const bottom = across
+      ? Math.min(panel.top, credit.top > 0 ? credit.top : innerHeight)
+      : innerHeight;
+    const right = across ? innerWidth : panel.left;
+    const top = box("shell.bar").bottom;
+    const r = lift ? { top: lift.top, bottom: tip.bottom } : tip;
+    return {
+      x: tip.left + tip.width / 2 - right / 2,
+      y: (r.top + r.bottom) / 2 - (top + bottom) / 2,
+      seen: r.top >= top && r.bottom <= bottom && tip.left >= 0 && tip.right <= right,
+    };
+  });
 
 async function axe(page, what) {
   await page.addScriptTag({ path: AXE });
@@ -380,6 +489,112 @@ await served(APP);
 BUILD = (await (await fetch(`${APP}data/jeu/tables.json`)).json()).build_id;
 browser = await { chromium, webkit, firefox }[engine].launch(launchOptions(engine));
 try {
+  // --- « + ajouter » does not shake the map (the author's report A1 of 2026-12-27) --------------
+  // Frame by frame: close enough, not a pixel; too far, one glide around the place. Then the sheet
+  // that changes height leaves the view where it is, but for one glide where it covers the camera.
+  if (TOUCH) {
+    const own = device;
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [1440, 900],
+    ]) {
+      device = width < 600 ? "phone" : "wide";
+      const size = `${width} px`;
+      const { context, page, errors } = await visit(`${APP}?still=${width}`, {
+        viewport: { width, height },
+      });
+      for (const zoom of [19, 17.2, 15.6]) {
+        await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+        await page.evaluate(
+          ([lat, lng, z]) => window.__map.jumpTo({ center: [lng, lat], zoom: z }),
+          [...FREE, zoom],
+        );
+        await page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])");
+        await settle(page, 700);
+        await watchView(page);
+        await tap(page, "#fab-add");
+        await page.waitForSelector(hook("modifier.pin-tip"), { state: "attached", timeout: 15000 });
+        await settle(page, 1300);
+        const v = await viewSeen(page);
+        const h = await heldAt(page);
+        const say = JSON.stringify({ ...v, ...h });
+        if (zoom >= 17)
+          check(
+            `${size}, zoom ${zoom}: « + ajouter » does not move the map by a pixel`,
+            v.far < 0.05 && v.zoom[0] === v.zoom[1],
+            say,
+          );
+        else
+          check(
+            `${size}, zoom ${zoom}: « + ajouter » brings the map closer in one glide, never back`,
+            v.moves === 1 && !v.back && v.zoom[1] === 19,
+            say,
+          );
+        check(
+          `${size}, zoom ${zoom}: the new camera stands in the middle of the map left free`,
+          // (A wide screen's free part leaves 30 px beside the window.)
+          h.seen && Math.abs(h.x) < 16 && Math.abs(h.y) < 14,
+          say,
+        );
+        if (zoom === 17.2) {
+          // Its place put: the lines' sheet comes, then the shapes, then the owner's.
+          const at = await ground(page);
+          await watchView(page);
+          await tap(page, hook("modifier.map-ok"));
+          await page.waitForSelector(line("shape"), { timeout: 15000 });
+          await settle(page, 1300);
+          const up = await viewSeen(page);
+          const stood = await heldAt(page);
+          const moved = up.far >= 0.05;
+          check(
+            `${size}: the lines' sheet: the map still, or one glide that puts the camera in the middle`,
+            up.moves <= 1 &&
+              !up.back &&
+              // The narrowest: the lines take the whole screen until she puts them down.
+              (stood.seen || width < 360) &&
+              (!moved || (Math.abs(stood.x) < 2 && Math.abs(stood.y) < 14)),
+            JSON.stringify({ ...up, ...stood }),
+          );
+          for (const info of ["shape", "owner"]) {
+            await watchView(page);
+            await tap(page, pencil(info));
+            await page.waitForSelector(hook("modifier.choice"), { timeout: 5000 });
+            await settle(page, 1000);
+            const s = await viewSeen(page);
+            const h2 = await heldAt(page);
+            check(
+              `${size}: « ${info} » unfolded: the map still, or one glide`,
+              s.moves <= 1 && !s.back && (width < 360 || h2.seen),
+              JSON.stringify({ ...s, ...h2 }),
+            );
+          }
+          if (width < 360) {
+            await tap(page, hook("shell.grab"));
+            await settle(page, 600);
+            const h3 = await heldAt(page);
+            check(
+              `${size}: the lines put down, the camera is in the middle of the strip`,
+              h3.seen && Math.abs(h3.x) < 2 && Math.abs(h3.y) < 14,
+              JSON.stringify(h3),
+            );
+          }
+          check(
+            `${size}: the camera has stayed on its place`,
+            apart(at, await ground(page)) < 0.3,
+            String(apart(at, await ground(page))),
+          );
+          await tap(page, hook("ajouter.abandon"));
+        } else await tap(page, hook("modifier.map-back"));
+        await page.waitForFunction(() => !document.querySelector("#go")?.dataset.adding);
+        await settle(page, 400);
+      }
+      check(`${size}: no page error`, errors.length === 0, errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+    device = own;
+  }
+
   // --- « déjà sur la carte ? » on a phone: what it lists is seen ------------------------------
   // The cameras listed and the point, whole, between the bar and the window: on a tall phone, on
   // one with Safari's bars, on the smallest. Where four cameras stand (boulevard de la Mission
@@ -505,9 +720,6 @@ try {
     await tap(page, choice("shape", "bullet"));
     await settle(page, 300);
     await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
-    await tap(page, hook("noms.keep"));
-    await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 15000 });
     await settle(page, 1500);
     await closeSheet();
     await settle(page, 800);
@@ -820,6 +1032,8 @@ try {
     const big = await outWithTextDoubled(page, ".go-ajouter-foot");
     check("the text alone doubled: the add's foot stays on screen", !big.length, big.join());
     if (device === "phone") {
+      // Its one glide ended.
+      await settle(page, 500);
       const y = await page.evaluate((sel) => {
         const r = document.querySelector(sel).getBoundingClientRect();
         return Math.round(r.top + r.height / 2);
@@ -872,41 +1086,56 @@ try {
         (await page.locator(hook("ajouter.lines")).count()) === 1,
     );
     await axe(page, "what is seen");
-    // « envoyer »: the name.
-    await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
-    const first = await text(page, hook("noms.name"));
+    // The name shown is the one that goes: « envoyer » asks nothing. Its pencil opens the one window.
+    const first = await text(page, hook("ajouter.name"));
+    const field = () => page.inputValue(hook("noms.input"));
+    const rename = async () => {
+      await tap(page, hook("ajouter.rename"));
+      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+    };
+    await rename();
     check(
-      "« envoyer » asks the name: the drawn one, « garder », « ↻ un autre », « écrire le mien → »",
+      "the name's pencil: one window, the name shown in its field, selected, « effacer », « garder », « ↻ un autre »",
       !!first &&
+        (await field()) === first &&
+        (await page.evaluate(() => {
+          const e = document.querySelector("[data-go='noms.input']");
+          return (
+            e === document.activeElement &&
+            e.selectionStart === 0 &&
+            e.selectionEnd === e.value.length
+          );
+        })) &&
         (await page.locator(hook("noms.keep")).count()) === 1 &&
         (await page.locator(hook("noms.another")).count()) === 1 &&
-        (await page.locator(hook("noms.write")).count()) === 1,
-      String(first),
-    );
-    check(
-      "the focus is in the dialog",
-      await page.evaluate(() => document.activeElement?.closest("[data-go='noms']") !== null),
+        (await page.locator(hook("noms.clear")).count()) === 1,
+      `${first} / ${await field()}`,
     );
     await phoneChecks(page, "the name");
     await axe(page, "the name's dialog");
     await shot(page, "3-name");
     await tap(page, hook("noms.another"));
     await settle(page);
-    const second = await text(page, hook("noms.name"));
+    const second = await field();
     check(
       "« ↻ un autre » draws another name",
       !!second && second !== first,
       `${first} → ${second}`,
     );
+    await tap(page, hook("noms.clear"));
+    await settle(page, 200);
+    check(
+      "« effacer » empties the field, the focus in it; « garder » waits",
+      (await field()) === "" &&
+        (await page.evaluate(() => document.activeElement?.dataset.go)) === "noms.input" &&
+        (await page.getAttribute(hook("noms.keep"), "aria-disabled")) === "true",
+    );
     // A name written: refused as the API refuses it, kept out.
-    await tap(page, hook("noms.write"));
-    await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
     await page.fill(hook("noms.input"), "x1");
     await settle(page, 200);
     check(
       "a refused name: the button waits, the field says it",
-      (await page.getAttribute(hook("noms.submit"), "aria-disabled")) === "true" &&
+      (await page.getAttribute(hook("noms.keep"), "aria-disabled")) === "true" &&
         (await page.getAttribute(hook("noms.input"), "aria-invalid")) === "true",
     );
     // The rule in the way, by the field as it is typed; the box does not move for it.
@@ -915,7 +1144,7 @@ try {
     const why = {};
     for (const [typed, want] of [
       ["ab", /^3 signes au moins$/],
-      ["Une Caméra Trop Longue", /^16 signes au plus$/],
+      ["Une Caméra Vraiment Trop Longue", /^24 signes au plus$/],
       ["exemple.fr", /lien/],
       ["Méduse 7", /chiffre/],
       ["Méduse !", /lettres/],
@@ -941,8 +1170,8 @@ try {
     await settle(page, 80);
     check(
       "the rules' sentence is shown, the counter counts",
-      /3 à 16 signes/.test((await text(page, hook("noms.rule"))) ?? "") &&
-        (await text(page, hook("noms.count"))) === "2 / 16",
+      /3 à 24 signes/.test((await text(page, hook("noms.rule"))) ?? "") &&
+        (await text(page, hook("noms.count"))) === "2 / 24",
       `${await text(page, hook("noms.rule"))} ${await text(page, hook("noms.count"))}`,
     );
     if (device === "phone") {
@@ -961,39 +1190,37 @@ try {
     await settle(page, 200);
     check(
       "a good name: the button is ready",
-      (await page.getAttribute(hook("noms.submit"), "aria-disabled")) === "false",
+      (await page.getAttribute(hook("noms.keep"), "aria-disabled")) === "false",
     );
-    // Back to the draw (✕), then keep the second draw.
-    await tap(page, hook("noms.close"));
-    await settle(page);
-    check(
-      "✕ in the written name goes back to the draw",
-      (await text(page, hook("noms.name"))) === second,
-    );
-    // Escape closes the window, and it alone: from the draw, and while a name is typed.
-    for (const typed of [false, true]) {
-      if (typed) {
-        await tap(page, hook("noms.write"));
-        await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
-        await page.keyboard.type("Essai");
-      }
-      await page.keyboard.press("Escape");
+    // Escape and ✕ close the window, and it alone: the name is the one it was.
+    for (const way of ["✕", "Escape"]) {
+      if (way === "✕") await tap(page, hook("noms.close"));
+      else await page.keyboard.press("Escape");
       await settle(page, 600);
       check(
-        `Escape ${typed ? "while a name is typed" : "on the draw"} closes the window, not the add; the focus on « envoyer »`,
+        `${way} closes the window, not the add: the name as it was, the focus on its pencil`,
         (await page.locator(hook("noms.dialog")).count()) === 0 &&
           (await page.locator(hook("ajouter.lines")).count()) === 1 &&
           (await state(page)).q.includes("ajouter") &&
-          (await page.evaluate(() => document.activeElement?.dataset.go)) === "ajouter.send",
+          (await text(page, hook("ajouter.name"))) === first &&
+          (await page.evaluate(() => document.activeElement?.dataset.go)) === "ajouter.rename",
         `${(await state(page)).q} ${await page.evaluate(() => document.activeElement?.dataset.go)}`,
       );
-      await tap(page, hook("ajouter.send"));
-      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+      await rename();
     }
     await tap(page, hook("noms.another"));
     await settle(page);
-    const zoom = await page.evaluate(() => window.__map.getZoom());
+    const kept = await field();
     await tap(page, hook("noms.keep"));
+    await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+    check(
+      "« garder »: the sheet of the add says the name kept",
+      (await text(page, hook("ajouter.name"))) === kept && kept !== first,
+      `${kept} / ${await text(page, hook("ajouter.name"))}`,
+    );
+    const zoom = await page.evaluate(() => window.__map.getZoom());
+    await tap(page, hook("ajouter.send"));
+    check("« envoyer » asks nothing", (await page.locator(hook("noms.dialog")).count()) === 0);
     await page.waitForFunction(
       () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
       null,
@@ -1012,8 +1239,8 @@ try {
       "the add carries its place and the draw kept, the answer after it",
       !!add &&
         typeof add.lon === "number" &&
-        add.name_draw === 1 &&
-        add.name === undefined &&
+        add.name_draw === undefined &&
+        add.name === kept &&
         add.placement === "free" &&
         sent.some((b) => b.kind === "shape" && b.answer === "dome" && b.camera?.startsWith("c")),
       JSON.stringify(sent).slice(0, 300),
@@ -1119,6 +1346,26 @@ try {
         (await state(page)).sheet === "half",
         String((await state(page)).sheet),
       );
+      await settle(page, 800);
+      const stood = await page.evaluate(
+        (at) => {
+          const p = window.__map.project(at);
+          const c = window.__map.getContainer().getBoundingClientRect();
+          const top = document.querySelector("[data-go='shell.bar']").getBoundingClientRect();
+          const low = document.querySelector("[data-go='shell.attribution']");
+          return {
+            y: c.top + p.y,
+            middle: (top.bottom + low.getBoundingClientRect().top) / 2,
+            x: c.left + p.x,
+          };
+        },
+        [add.lon, add.lat],
+      );
+      check(
+        "and the camera it covered is back in the middle of the strip",
+        Math.abs(stood.y - stood.middle) < 12 && Math.abs(stood.x - 195) < 60,
+        JSON.stringify(stood),
+      );
     }
     // Closing the new camera's sheet leaves the map: the add's step is not in the history.
     await page.keyboard.press("Escape");
@@ -1162,8 +1409,6 @@ try {
       `${placed} ${await text(page, hook("ajouter.foot-count"))} ${await dashed(page)}`,
     );
     await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
-    await tap(page, hook("noms.keep"));
     const kinds = () =>
       posts.filter((p) => p.path === "/api/contributions").map((p) => p.body.kind);
     for (let i = 0; i < 60 && kinds().length < 5; i++) await settle(page, 100);
@@ -1338,10 +1583,8 @@ try {
       await settle(page, 200);
     };
     const keepName = async () => {
+      const name = await text(page, hook("ajouter.name"));
       await tap(page, hook("ajouter.send"));
-      await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
-      const name = await text(page, hook("noms.name"));
-      await tap(page, hook("noms.keep"));
       await page.waitForSelector(hook("fiche.waiting"), { timeout: 15000 }).catch(() => {});
       await settle(page, 500);
       return name;
@@ -1527,7 +1770,7 @@ try {
       await page.unroute("**/api/camera?**");
     }
     // A slow network, each piece 1.5 s on its way: the camera stays drawn where she has put it, under
-    // the name she has kept, from « garder » to its points; the sheet asks once it has all left.
+    // the name she has kept, from « envoyer » to its points; the sheet asks once it has all left.
     {
       await page.keyboard.press("Escape");
       await settle(page, 800);
@@ -1554,17 +1797,15 @@ try {
         };
         look();
       });
+      const name = await text(page, hook("ajouter.name"));
       await tap(page, hook("ajouter.send"));
-      await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
-      const name = await text(page, hook("noms.name"));
-      await tap(page, hook("noms.keep"));
       await page.waitForSelector(hook("fiche.sent-total"), { timeout: 15000 }).catch(() => {});
       const seen = await page.evaluate(() => {
         window.__seen.end = true;
         return window.__seen;
       });
       check(
-        "a slow network: the camera drawn all along, from « garder » to its points",
+        "a slow network: the camera drawn all along, from « envoyer » to its points",
         seen.looks > 20 && seen.holes === 0,
         `${seen.holes} holes in ${seen.looks} looks`,
       );
@@ -1702,8 +1943,6 @@ try {
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
     out = true;
     await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
-    await tap(page, hook("noms.keep"));
     const says = async (what) => {
       await page.waitForSelector(hook("fiche.waiting-login"), { timeout: 20000 }).catch(() => {});
       await page
@@ -1820,8 +2059,6 @@ try {
       watch();
     });
     await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
-    await tap(page, hook("noms.keep"));
     await page.waitForSelector(hook("fiche.sent"), { state: "attached", timeout: 15000 });
     await settle(page, 1200);
     const tops = await page.evaluate(() => {
@@ -1928,8 +2165,7 @@ try {
     /** Kept, its sheet closed: what left of it. */
     const keep = async (n) => {
       const before = sent().length;
-      await page.waitForSelector(hook("noms.keep"), { timeout: 5000 }).catch(() => {});
-      await tap(page, hook("noms.keep"));
+      await tap(page, hook("ajouter.send"));
       for (let i = 0; i < 60 && sent().length < before + n; i++) await settle(page, 100);
       await settle(page, 600);
       await page.keyboard.press("Escape");
@@ -1949,7 +2185,6 @@ try {
     await open("position");
     await carry(page, 90, -40);
     const seen = await ground(page);
-    await tap(page, hook("ajouter.send"));
     const [moved] = await keep(2);
     check(
       "the place put elsewhere, not validated: « envoyer » sends the point drawn on the ground",
@@ -2003,7 +2238,6 @@ try {
     await aim(page, 90, -60);
     const said = await text(page, `${line("direction")} .v`);
     const three = await foot();
-    await tap(page, hook("ajouter.send"));
     const aimed = (await keep(3)).find((b) => b.kind === "direction");
     check(
       "a direction aimed, not validated: the foot counts it, « envoyer » sends the one shown",
@@ -2016,7 +2250,6 @@ try {
 
     await begin([FREE[0] + 0.0008, FREE[1]]);
     await open("direction");
-    await tap(page, hook("ajouter.send"));
     const none = await keep(2);
     check(
       "the direction's line opened, never aimed: nothing is said of it",
@@ -2085,15 +2318,13 @@ try {
     await open("position");
     await carry(page, 6, 0);
     const last = await ground(page);
-    await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 }).catch(() => {});
+    const [other] = await keep(2);
     check(
-      "answered « non, une autre », it is not asked again of the same camera",
-      (await page.locator(hook("ajouter.near")).count()) === 0 &&
-        (await page.locator(hook("noms.dialog")).count()) === 1 &&
+      "answered « non, une autre », it is not asked again of the same camera: it leaves",
+      !!other &&
+        (await page.locator(hook("ajouter.near")).count()) === 0 &&
         apart(last, beside) < 3,
     );
-    const [other] = await keep(2);
     check(
       "and the point drawn is the one sent",
       apart([other?.lon, other?.lat], last) < 0.05,
@@ -2298,8 +2529,8 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
-  // --- the other names: none chosen (the draw kept), one written ----------------------------
-  for (const way of ["draw", "written"]) {
+  // --- the other names: none chosen (the draw as shown), one written, one kept as drawn --------
+  for (const way of ["draw", "written", "kept"]) {
     const { context, page, errors, posts } = await visit(`${APP}?load=4`);
     await startAdd(page, FREE);
     await slide(page, 40, 20);
@@ -2316,14 +2547,27 @@ try {
     );
     await tap(page, hook("modifier.map-ok"));
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    const unknown = await text(page, hook("ajouter.name"));
+    if (way !== "draw") {
+      await tap(page, hook("ajouter.rename"));
+      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+      if (way === "written") {
+        await page.fill(hook("noms.input"), "Essai Neuf");
+        await page.press(hook("noms.input"), "Enter");
+      } else await tap(page, hook("noms.keep"));
+      await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+    }
+    // Then its shape: a drawn name follows it, a chosen one stays.
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "bullet"));
+    await settle(page, 300);
+    const shown = await text(page, hook("ajouter.name"));
+    check(
+      `its shape said: ${way === "draw" ? "the name drawn becomes that shape's" : "the name chosen stays"}`,
+      way === "draw" ? shown !== unknown : shown === (way === "written" ? "Essai Neuf" : unknown),
+      `${unknown} → ${shown}`,
+    );
     await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
-    if (way === "written") {
-      await tap(page, hook("noms.write"));
-      await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
-      await page.fill(hook("noms.input"), "Essai Neuf");
-      await page.press(hook("noms.input"), "Enter");
-    } else await tap(page, hook("noms.keep"));
     await page.waitForFunction(
       () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
       null,
@@ -2335,12 +2579,11 @@ try {
     const sameAs = (a, b) => Math.hypot((a[0] - b[0]) * 73000, (a[1] - b[1]) * 111320) < 0.5;
     check(
       way === "draw"
-        ? "the draw kept: the add carries no name, no draw (the default)"
-        : "a name written: the add carries it as `name`, no draw",
+        ? "the draw as shown: the add carries no name, no draw (the default)"
+        : `a name ${way}: the add carries it as \`name\`, no draw`,
       !!add &&
-        (way === "draw"
-          ? add.name === undefined && add.name_draw === undefined
-          : add.name === "Essai Neuf" && add.name_draw === undefined),
+        (way === "draw" ? add.name === undefined : add.name === shown) &&
+        add.name_draw === undefined,
       JSON.stringify(add),
     );
     check(
@@ -2376,31 +2619,96 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
-  // --- a written name the API still refuses on the add: said in the dialog, nothing opens ---------
+  // --- the name at its longest, 24 signs, on the narrowest phone -----------------------------------
+  if (device === "phone") {
+    const { context, page } = await visit(`${APP}?load=4b`, {
+      viewport: { width: 320, height: 568 },
+    });
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    for (const name of ["Concierge Imperturbable", "Abcdefghijklmnopqrstuvwx"]) {
+      await tap(page, hook("ajouter.rename"));
+      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+      await page.fill(hook("noms.input"), name);
+      await settle(page, 200);
+      const out = await page.evaluate(() =>
+        [...document.querySelectorAll("[data-go='noms.dialog'], [data-go='noms.dialog'] *")]
+          .filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.width > 1 && (r.right > innerWidth || r.left < 0);
+          })
+          .map((e) => e.dataset.go ?? e.className),
+      );
+      check(`320 px: the window whole over « ${name} »`, out.length === 0, out.join());
+      await tap(page, hook("noms.keep"));
+      await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+      const head = await page.evaluate(() => {
+        const e = document.querySelector("[data-go='ajouter.name']");
+        const cut = [];
+        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode())
+          for (const w of n.data.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(n, w.index);
+            range.setEnd(n, w.index + w[0].length);
+            const tops = [...range.getClientRects()].filter((r) => r.width).map((r) => r.top);
+            if (Math.max(...tops) - Math.min(...tops) > 4) cut.push(w[0]);
+          }
+        const pencil = e.querySelector("svg").getBoundingClientRect().right;
+        const rarity = document.querySelector("[data-go='ajouter.rarity']").lastElementChild;
+        return { cut, right: Math.max(pencil, rarity.getBoundingClientRect().right) };
+      });
+      check(
+        `320 px: « ${name} » on the sheet, no word cut, its pencil in the margins`,
+        head.cut.length === 0 && head.right <= 304.5,
+        JSON.stringify(head),
+      );
+    }
+    await context.close();
+  }
+  // --- a written name the API still refuses on the add: said on the foot, nothing opens ----------
   {
+    let refuses = true;
     const { context, page, errors, posts } = await visit(`${APP}?load=5`, {
       contribution: (body, json) =>
-        body.kind === "add"
+        body.kind === "add" && refuses
           ? json(422, { error: "name_link" })
           : json(200, { uuid: body.uuid, status: "published" }),
     });
     await startAdd(page, FREE);
     await tap(page, hook("modifier.map-ok"));
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
-    await tap(page, hook("ajouter.send"));
-    await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
-    await tap(page, hook("noms.write"));
+    await tap(page, hook("ajouter.rename"));
     await page.fill(hook("noms.input"), "Essai Neuf");
     await page.press(hook("noms.input"), "Enter");
-    await page.waitForSelector(hook("noms.said"), { timeout: 15000 }).catch(() => {});
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("ajouter.said"), { timeout: 15000 }).catch(() => {});
     check(
-      "an add the API refuses: the dialog says so, the add is still there, no sheet opened",
-      (await page.locator(hook("noms.said")).count()) === 1 &&
+      "a name the API refuses: the foot says which rule, the add is still there, no sheet opened",
+      /lien/.test((await text(page, hook("ajouter.said"))) ?? "") &&
         (await page.locator(hook("ajouter.lines")).count()) === 1 &&
         !(await page.evaluate(() => location.search)).includes("cam="),
-      String(await text(page, hook("noms.said"))),
+      String(await text(page, hook("ajouter.said"))),
     );
-    check("the add was posted once", posts.filter((p) => p.body?.kind === "add").length === 1);
+    const adds = () => posts.filter((p) => p.body?.kind === "add");
+    check("the add was posted once", adds().length === 1);
+    // Another name, and it leaves.
+    refuses = false;
+    await tap(page, hook("ajouter.rename"));
+    await page.fill(hook("noms.input"), "Essai Encore");
+    await tap(page, hook("noms.keep"));
+    check(
+      "another name kept: what the API said of the first goes",
+      (await page.locator(hook("ajouter.said")).count()) === 0,
+    );
+    await tap(page, hook("ajouter.send"));
+    for (let i = 0; i < 60 && adds().length < 2; i++) await settle(page, 100);
+    check(
+      "and the add leaves again under it, nothing lost",
+      adds()[1]?.body.name === "Essai Encore",
+      JSON.stringify(adds()[1]?.body),
+    );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
@@ -2448,11 +2756,11 @@ try {
     await tap(page, hook("fiche.rename"));
     await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
     check(
-      "« renommer »: the old name struck, a field, the rules' sentence, a counter, the button waits",
-      (await page.locator(hook("noms.prior")).count()) === 1 &&
-        /3 à 16/.test((await text(page, hook("noms.rule"))) ?? "") &&
-        (await text(page, hook("noms.count")))?.endsWith("/ 16") &&
-        (await page.getAttribute(hook("noms.submit"), "aria-disabled")) === "true",
+      "« renommer »: the same window, the name in the field, the rules' sentence, a counter",
+      (await page.inputValue(hook("noms.input"))) === (await text(page, hook("fiche.name"))) &&
+        /3 à 24/.test((await text(page, hook("noms.rule"))) ?? "") &&
+        (await text(page, hook("noms.count")))?.endsWith("/ 24") &&
+        (await page.locator(hook("noms.another")).count()) === 1,
     );
     await shot(page, "7-rename");
     await phoneChecks(page, "renaming");
@@ -2464,7 +2772,7 @@ try {
     ]) {
       verdict = v;
       await page.fill(hook("noms.input"), "Essai Neuf");
-      await tap(page, hook("noms.submit"));
+      await tap(page, hook("noms.keep"));
       await page
         .waitForFunction(
           (w) =>
@@ -2507,7 +2815,7 @@ try {
     await page.waitForSelector(hook("noms.input"), { timeout: 5000 });
     verdict = "taken";
     await page.fill(hook("noms.input"), "Essai Neuf");
-    await tap(page, hook("noms.submit"));
+    await tap(page, hook("noms.keep"));
     await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
     const body = posts.filter((p) => p.body?.kind === "name").at(-1)?.body;
     check(

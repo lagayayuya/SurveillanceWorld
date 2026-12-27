@@ -182,8 +182,11 @@ def test_the_communes_things_to_do_ask_nobody_for_points_on_her_own_camera(
     with psycopg.connect(pg_dsn) as conn:
         cam = live.camera(conn, domes[0].camera_id)
     cam = type(cam)(**{**cam.__dict__, "camera_id": added})
+    sent = [body["uuid"]]
     for kind, answer in (("operator", "public"), ("shape", "dome"), ("height", "first")):
-        ok(send(client, cam, build_id, kind, answer=answer, on_site=False)[1])
+        uid, r = send(client, cam, build_id, kind, answer=answer, on_site=False)
+        ok(r)
+        sent.append(uid)
     unit = sheet(client, added)["commune"]["code"]
 
     def todo(who):
@@ -191,7 +194,13 @@ def test_the_communes_things_to_do_ask_nobody_for_points_on_her_own_camera(
                        headers=headers(who) if who else {})  # fmt: skip
         return ok(r)["todo"]["total"]
 
-    # Hers is one thing to do fewer for her alone.
+    # Just added: asked to nobody.
+    just = todo(None)
+    assert just == todo("bob") == todo("ana")
+    for uid in sent:
+        age(pg_dsn, uid, 180)
+    # Half a year later, hers is one thing to do fewer for her alone.
+    assert todo(None) == just + 1
     assert todo(None) == todo("bob") == todo("ana") + 1
 
 
