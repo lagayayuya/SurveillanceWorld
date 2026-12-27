@@ -34,6 +34,7 @@ import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import {
+  endSentBut,
   hideSent,
   letGo,
   type SentInput,
@@ -1263,6 +1264,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const id = params.cam;
   const offs: (() => void)[] = [];
   offs.push(keepPresses(host));
+  endSentBut(id);
   let gapDrawn = false;
   let drawn: FicheView | null = null;
   const tab: Tab = params.onglet === "historique" ? "history" : "main";

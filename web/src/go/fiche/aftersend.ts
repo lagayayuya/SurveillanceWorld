@@ -39,6 +39,7 @@ const SHOWN_MS = 9000;
 const SETTLE_MS = 600;
 let shown: (() => void) | null = null;
 let shownFor: string[] | null = null;
+let shownOf: string | null = null;
 
 function el(tag: string, cls: string, text = ""): HTMLElement {
   const e = document.createElement(tag);
@@ -98,6 +99,10 @@ function putDown(
 
 /** The points still played give way: another add begins. */
 export const endSent = (): void => shown?.();
+/** Another camera's sheet opens: what was said of the one sent before goes with its sheet. */
+export const endSentBut = (camera: string): void => {
+  if (shownOf !== camera) shown?.();
+};
 
 /** Play the after-send on the map (and by the account's button); a second call replaces it. */
 export function showSent(
@@ -219,6 +224,7 @@ export function showSent(
   shown = done;
   requestAnimationFrame(settle);
   shownFor = s.uuids ?? null;
+  shownOf = s.camera;
 }
 
 /** What a sheet shows of a send (go/fiche/fiche.ts FicheSheet.sent), the editor's way in. */

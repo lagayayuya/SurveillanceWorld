@@ -101,6 +101,11 @@ export default async function (j) {
   await me.press(`${go("shell.panel")} button.x`);
   await me.bring(one.at);
   await me.tapCamera(one.id);
+  await me.see(go("fiche.pending-undo"));
+  j.ok(
+    await me.until(() => !document.querySelector("[data-go='fiche.sent']"), null, 1000),
+    "the first's sheet open, the map no longer says the second was added",
+  );
   await me.press(go("fiche.pending-undo"));
   j.ok(
     await me.until(
