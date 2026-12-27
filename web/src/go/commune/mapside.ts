@@ -192,6 +192,22 @@ function watch(map: MlMap): void {
 /** How long a territory that closes waits for the next one, in ms: its panel's code is there, its
  * frame read. */
 const NEXT_MS = 60;
+/** And how long the legend waits for it, saying nothing: its panel may come later than that. */
+const SILENT_MS = 2000;
+let waiting = 0;
+/** One has closed and the address has another already, on its way. */
+export const betweenTwo = (): boolean => waiting > 0;
+function wait(on: boolean): void {
+  clearTimeout(waiting);
+  waiting = 0;
+  if (!on) return;
+  waiting = Number(
+    setTimeout(() => {
+      waiting = 0;
+      for (const l of told) l();
+    }, SILENT_MS),
+  );
+}
 
 /** The territory open on the map, outlined, until the function given back is called or another one
  * opens: from one to the next everything changes at once, the first one's colour with the second
@@ -205,6 +221,7 @@ export function outline(
 ): () => void {
   const mine: Open = { units, dep, bounds };
   open = mine;
+  wait(false);
   watch(map);
   const late = () => {
     if (!ready(map)) return;
@@ -219,6 +236,7 @@ export function outline(
     // legend said the streets.
     if (open !== mine) return;
     open = null;
+    wait(/[?&](insee|dep)=/.test(globalThis.location?.search ?? ""));
     setTimeout(() => {
       if (!open) show(map);
     }, NEXT_MS);

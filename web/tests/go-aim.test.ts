@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 register("./index-flag-hooks.mjs", import.meta.url);
 const { areaAt } = await import("../src/go/commune/hover.ts");
-const { isOpen, openUnits, outline } = await import("../src/go/commune/mapside.ts");
+const { betweenTwo, isOpen, openUnits, outline } = await import("../src/go/commune/mapside.ts");
 
 type Hit = { layer: string; c: string; source: string };
 /** The map of a point where the tiles hold `hits`, the topmost first. */
@@ -162,10 +162,15 @@ test("from one commune to the next the map is not drawn with none open in betwee
     off: () => {},
   } as never;
   const close = outline(map, ["75118"], false, null);
+  Object.assign(globalThis, { location: { search: "?insee=75117" } });
   close();
+  assert.equal(betweenTwo(), true, "the legend waits for the next one");
   const next = outline(map, ["75117"], false, null);
+  assert.equal(betweenTwo(), false);
   await new Promise((ok) => setTimeout(ok, 120));
   assert.ok(!set.includes("none"), set.join(" "));
+  Object.assign(globalThis, { location: { search: "" } });
   next();
+  assert.equal(betweenTwo(), false, "closed for good: it says how to open one at once");
   assert.equal(isOpen("75117"), false);
 });
