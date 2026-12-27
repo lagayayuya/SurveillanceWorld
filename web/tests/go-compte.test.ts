@@ -49,6 +49,13 @@ test("a public camera nobody saw on site is to verify; one seen is not", () => {
   assert.deepEqual(todoNear(AT, [cam("a", 50, { ...unseen, o: "pri" })]), []);
 });
 
+test("« toujours là ? » not put on it (changed or seen not long ago): nothing to verify, still to complete", () => {
+  const unseen = { ...full, vm: undefined };
+  const answered = () => true;
+  assert.deepEqual(todoNear(AT, [cam("a", 50, unseen)], undefined, answered), []);
+  assert.equal(todoNear(AT, [cam("a", 50, {})], undefined, answered)[0]?.what, "complete");
+});
+
 test("nearest first, within the radius, at most NEAR_MAX, each camera once", () => {
   const far = cam("z", NEAR_M + 50, {});
   const many = Array.from({ length: NEAR_MAX + 3 }, (_, i) => cam(`c${i}`, 400 - i * 40, {}));

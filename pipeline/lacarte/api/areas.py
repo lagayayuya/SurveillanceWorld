@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import Query, Request
 from fastapi.responses import JSONResponse
 
-from lacarte.api import game, gametables, live, state, written
+from lacarte.api import asked, game, gametables, live, state, written
 from lacarte.api import score as scoring
 from lacarte_jeu import points, rarity
 
@@ -140,12 +140,13 @@ def step_rank(step: str | None) -> int:
     return -1 if step is None else rarity.steps().index(step)
 
 
-def todo_task(st: dict, seen: bool) -> str | None:
+def todo_task(st: dict, seen: bool, recent: bool = False) -> str | None:
     """« À faire ici »: complete a nearly empty camera; else check a public one nobody saw
-    on site (« une caméra publique que personne n'a revue sur place »)."""
+    on site (« une caméra publique que personne n'a revue sur place »), unless the question is
+    not put on it (`recent`: lacarte.api.asked)."""
     if st["surveyed"] <= NEARLY_EMPTY_MAX:
         return "complete"
-    if st["lines"]["owner"]["value"] == "public" and not seen:
+    if st["lines"]["owner"]["value"] == "public" and not seen and not recent:
         return "still_there"
     return None
 
@@ -192,6 +193,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         (ids,))}  # fmt: skip
     last = dict(conn.execute(LAST_CHANGE_SQL, (ids, list(CHANGE_KINDS))).fetchall())
     seen = {r[0] for r in conn.execute(ON_SITE_SQL, (ids, list(ACCEPTED)))}
+    recent = asked.recent(conn, ids)
     # The cameras she added: their « toujours là ? » pays her rules/game.yaml points.own_add.
     hers = {r[0] for r in conn.execute(
         "SELECT camera_id FROM contributions WHERE kind = 'add' AND camera_id = ANY(%s)"
@@ -210,7 +212,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
             "street": build.get(cam, (None, None))[1],
             "position": lonlat(st["lines"]["position"]["value"]),
         }  # fmt: skip
-        task = todo_task(st, cam in seen)
+        task = todo_task(st, cam in seen, cam in recent)
         if task is not None:
             # On a camera she added, « toujours là ? » pays what the rule says: nothing, not asked.
             own = task == "still_there" and cam in hers

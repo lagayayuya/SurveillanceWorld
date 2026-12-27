@@ -199,6 +199,12 @@ def legacy(pg_dsn, cam_id, author_id, *, kind="verify", answer="present", day=TO
     return uid
 
 
+def ages(pg_dsn, uid, days=180):
+    """A row published `days` days earlier (as the owner)."""
+    sql(pg_dsn, "UPDATE contributions SET published_on = published_on - %s,"
+                " received_on = received_on - %s WHERE uuid = %s", (days, days, uid))  # fmt: skip
+
+
 def rename(pg_dsn, cam_id, author_id, name="Zéphyr Fictif"):
     return legacy(pg_dsn, cam_id, author_id, kind="name", answer=name, status="published",
                   published=True)  # fmt: skip
@@ -481,7 +487,7 @@ def every_row(client, **params):
 def test_still_there_until_someone_saw_it_on_site(client, build_id, pg_dsn):
     """Two cameras past « presque vide », made public by an answer sent from afar: each one
     « toujours là ? » until a sighting on site (published, or a legacy one accepted); a
-    sighting from afar changes nothing."""
+    sighting from afar, half a year later, changes nothing."""
     full = [r["camera"] for r in every_row(client, insee="99101") if r["surveyed"]["n"] >= 3]
     assert len(full) >= 2
     a, b = full[:2]
@@ -489,13 +495,16 @@ def test_still_there_until_someone_saw_it_on_site(client, build_id, pg_dsn):
     made = 0
     for cam in (a, b):
         if sheet(client, cam)["lines"]["owner"]["value"] != "public":
-            send(client, cam, build_id, "operator", who="bob", answer="public", on_site=False)
+            uid = send(client, cam, build_id, "operator", who="bob", answer="public",
+                       on_site=False)  # fmt: skip
+            assert cams(client, insee="99101")["todo"]["total"] == start + made
+            ages(pg_dsn, uid)  # not asked of a camera changed in the last 180 days
             made += 1
     total = cams(client, insee="99101")["todo"]["total"]
     assert total == start + made
-    send(client, a, build_id, "verify", who="ana", answer="present", on_site=False)
+    ages(pg_dsn, send(client, a, build_id, "verify", who="ana", answer="present", on_site=False))
     assert cams(client, insee="99101")["todo"]["total"] == total
-    send(client, a, build_id, "verify", who="eve", answer="present")
+    ages(pg_dsn, send(client, a, build_id, "verify", who="eve", answer="present"))
     assert cams(client, insee="99101")["todo"]["total"] == total - 1
     legacy(pg_dsn, b, sessions.account_id("bob", pg_dsn))  # accepted, on site
     assert cams(client, insee="99101")["todo"]["total"] == total - 2

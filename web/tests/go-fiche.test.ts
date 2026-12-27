@@ -9,6 +9,7 @@ import {
   dayText,
   factsFromApi,
   factsFromTile,
+  freshEdit,
   type HistoryEntry,
   historyLine,
   justAnswered,
@@ -343,4 +344,13 @@ test("« position » is a pin on its ground (board G-Icones, option A), not a si
   assert.match(paths[0], /^M20 5c-6 0-10\.5 4\.4/);
   assert.equal(paths[1], "circle 20 15.5 3.8");
   assert.equal(ICONS.position[2].cls, "th");
+});
+
+test("OpenStreetMap changed it in the last 180 days: « toujours là ? » is not put", () => {
+  const on = (ed: unknown) => freshEdit({ ed }, "2026-12-27");
+  assert.equal(on("2026-12-27"), true);
+  assert.equal(on("2026-07-01"), true);
+  assert.equal(on("2026-06-30"), false); // 180 days before
+  assert.equal(on("2014-01-01"), false);
+  assert.equal(on(undefined), false); // an added one has no day of OpenStreetMap's
 });

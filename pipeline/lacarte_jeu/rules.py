@@ -44,6 +44,7 @@ def check_game(g: dict) -> dict:
         _check(isinstance(g["points"][key]["value"], int), f"points.{key}")
     _check(g["points"]["rounding"]["value"] == "half_up", "points.rounding")
     _check(g["pending"]["days"] > 0 and g["pending"]["confirmations"] > 0, "pending")
+    _check(g["asked_again"]["days"] > g["pending"]["days"], "asked_again")
     tiers = g["tiers"]
     _check(tiers[0]["points"] == 0, "the first tier starts at 0")
     _increasing([t["points"] for t in tiers], "tiers")
@@ -145,6 +146,7 @@ def browser_rules(g: dict | None = None, n: dict | None = None) -> dict[str, Any
             k: g["points"][k]["value"] for k in ("empty", "surveyed", "offered", "still_there")
         },
         "pending": {"days": g["pending"]["days"], "confirmations": g["pending"]["confirmations"]},
+        "asked_again": {"days": g["asked_again"]["days"]},
         "tiers": [
             {"tier": t["tier"], "points": t["points"], "rights": list(t["rights"])}
             for t in g["tiers"]

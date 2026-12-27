@@ -36,6 +36,12 @@ the answers about the camera it creates naming it by its id.
   decided: her sheet says that it waits, with « annuler » (sheets.md). Answered by the one who
   added the camera, at any time, it earns nothing and no screen announces points for it
   (`rules/game.yaml` points.own_add).
+  Put to nobody for 180 days after an add, a change or a confirmation, OpenStreetMap's edit
+  included (`rules/game.yaml` asked_again, `api/asked.py`: `still` of `GET /api/camera`; the tiles'
+  `ed` when the API does not answer): there the foot is not shown, « à faire ici » and « à faire
+  tout près » leave the camera out. While the points of an add or a change wait, the other accounts
+  are asked « vous la voyez aussi ? », the same « oui », which confirms them. What is asked does not
+  depend on whose account it was.
 - **A camera only in a commune** (`rules/participation.yaml` place): a new position, of an add
   or a move, farther than 100 m from every commune's outline (at sea, abroad) is refused. The
   field asked for that place says « Aucune commune à moins de 100 m (mer, étranger, milieu d'un

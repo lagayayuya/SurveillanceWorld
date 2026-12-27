@@ -599,6 +599,40 @@ try {
     );
     await context.close();
   }
+  // « toujours là ? » as the API puts it: to nobody for a while after a change, « vous la voyez
+  // aussi ? » while someone's points wait (the same « oui », the same send).
+  for (const [still, title] of [
+    [null, null],
+    ["still", "toujours là ?"],
+    ["also", "vous la voyez aussi ?"],
+  ]) {
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ still }),
+    });
+    await page.waitForSelector(hook("fiche.name"), { timeout: 20000 });
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 30000 });
+    if (title) await page.waitForSelector(hook("fiche.still-yes"), { timeout: 10000 });
+    await settle(page, 1500);
+    const foot = page.locator(hook("fiche.still"));
+    check(
+      `the API says ${JSON.stringify(still)}: ${title ? `« ${title} »` : "nothing is asked, no empty foot"}`,
+      title
+        ? (await foot.locator("b").first().textContent()).replace(/\s/g, " ") === title
+        : !(await foot.isVisible()) && !(await page.locator(".go-foot").first().isVisible()),
+      String(await foot.textContent().catch(() => null)),
+    );
+    if (still === "also") {
+      await tap(page, hook("fiche.still-yes"));
+      await page.waitForSelector(hook("fiche.still-undo"), { timeout: 10000 }).catch(() => {});
+      const sent = posts.find((p) => p.body?.kind === "verify")?.body;
+      check(
+        "« vous la voyez aussi ? » « oui »: the same answer sent, thanked the same way",
+        sent?.answer === "present" && (await page.isVisible(hook("fiche.still-undo"))),
+        JSON.stringify(sent),
+      );
+    }
+    await context.close();
+  }
   {
     // An add taken back: the camera is no longer there, and the sheet says so.
     const pending = { points: 60, counts_on: null, waits: ["confirm"], uuids: ["u-2"], undo: true };

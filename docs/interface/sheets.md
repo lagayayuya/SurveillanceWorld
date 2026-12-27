@@ -82,6 +82,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   her alone) the foot says it at each visit, with « annuler », and asks nothing. « annuler »
   withdraws what waits and never what the team decided meanwhile (`takeBackAsked`, 409): the
   camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
+  Nor to anybody for 180 days after a change; « vous la voyez aussi ? » while someone else's points
+  wait (participation.md).
 - **A name held.** A second box of the same kind under the pending one, to its author alone:
   « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
 - **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
@@ -155,7 +157,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   ADMIN EXPRESS's, INSEE's figure). A département: « pour 1 000 hab. », its rank among
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
-  complete, with their points; no « toujours là ? » of a camera the signed-in reader added), « qui filme ? » (the four owner classes as a bar and their
+  complete, with their points; no « toujours là ? » of a camera the signed-in reader added, nor of one changed or seen in the last 180 days), « qui filme ? » (the four owner classes as a bar and their
   counts, of the cameras the API counts now; « les exploitants » folded, the build's five, each
   name opening the filters on it), « les caméras »
   (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by

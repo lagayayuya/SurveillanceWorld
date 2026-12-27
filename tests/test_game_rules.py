@@ -38,7 +38,7 @@ def test_every_entry_has_an_id_and_a_rationale(name):
     # Every top-level value but the version is, or holds, entries.
     for key in doc:
         assert key == "version" or any(p.startswith(f".{key}") for p, _ in found), key
-    expected = {"game.yaml": 26, "names.yaml": 7}[name]
+    expected = {"game.yaml": 27, "names.yaml": 7}[name]
     assert len(found) == expected
 
 

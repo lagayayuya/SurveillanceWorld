@@ -87,6 +87,8 @@ export type CameraAnswer = {
   lines: Record<Info, ApiLine>;
   surveyed: { n: number; of: number };
   added: boolean;
+  /** « toujours là ? » (`still`), « vous la voyez aussi ? » (`also`), or not asked. */
+  still?: "still" | "also" | null;
   moved: boolean;
   reshaped: boolean;
   removed: boolean;
@@ -118,6 +120,14 @@ export function justAnswered(a: CameraAnswer, today: string): boolean {
   const day = new Date(`${box.counts_on}T12:00:00Z`);
   day.setUTCDate(day.getUTCDate() - RULES.pending.days);
   return day.toISOString().slice(0, 10) >= today;
+}
+
+/** Whether OpenStreetMap changed the camera of a tile (`ed`, « YYYY-MM-DD ») in the days during
+ * which « toujours là ? » is put to nobody (rules/game.yaml asked_again). */
+export function freshEdit(props: Record<string, unknown>, today: string): boolean {
+  const since = new Date(`${today}T12:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - RULES.asked_again.days);
+  return String(props.ed ?? "") > since.toISOString().slice(0, 10);
 }
 
 /** A line as the sheet reads it: its state and its value in the API's terms. */

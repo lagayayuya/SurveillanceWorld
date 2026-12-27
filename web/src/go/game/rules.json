@@ -20,6 +20,9 @@
     "days": 7,
     "confirmations": 1
   },
+  "asked_again": {
+    "days": 180
+  },
   "tiers": [
     {
       "tier": "passant",

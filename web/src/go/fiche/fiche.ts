@@ -54,6 +54,7 @@ import {
   type Facts,
   factsFromApi,
   factsFromTile,
+  freshEdit,
   historyLine,
   ICONS,
   INFOS,
@@ -722,6 +723,15 @@ class FicheView extends View<Props, State> {
     this.onUndone?.();
   }
 
+  /** The question put to this reader (the API's word, lacarte.api.asked): « toujours là ? », « vous
+   * la voyez aussi ? » (someone's points wait), or none — it was changed or seen not long ago. The
+   * API out of reach, the tiles say when OpenStreetMap last changed it. */
+  question(): "still" | "also" | null {
+    const { answer, failed, props } = this.state;
+    if (answer) return answer.still === undefined ? "still" : answer.still;
+    return failed && props && !freshEdit(props, today()) ? "still" : null;
+  }
+
   /** The camera she has added, as long as nobody has confirmed it (she can take it back), or one she
    * has answered about today or whose answer is still on the device: she is not asked whether it is
    * still there. Another day, she may well be passing by again. */
@@ -1088,6 +1098,7 @@ class FootView extends View<FootProps, FootState> {
     const pts = facts ? v.points(facts) : {};
     const p = pts.still_there ?? 0;
     const said = this.said();
+    const also = v.question() === "also";
     const run = (f: () => void) => (e: Event) => {
       e.preventDefault();
       f();
@@ -1108,8 +1119,8 @@ class FootView extends View<FootProps, FootState> {
             })
           : null,
       t: {
-        group: t("go.fiche.still.group"),
-        title: t("go.fiche.still.title"),
+        group: t(also ? "go.fiche.still.also" : "go.fiche.still.group"),
+        title: t(also ? "go.fiche.still.also" : "go.fiche.still.title"),
         yes: t("go.fiche.still.yes"),
         no: t("go.fiche.still.no"),
         undo: t("go.fiche.pending.undo"),
@@ -1308,14 +1319,14 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   // While the camera is modified the map keeps its other buttons (fiche.css: « + ajouter »).
   offs.push(() => document.body.classList.remove("go-editing"));
   const showFoot = () => {
-    // Not before the camera's place is known: its answer says whether its author stands there,
-    // and a tap before that would be lost.
+    // Not before the API's answer (or its silence): it says whether the question is put, and to a
+    // camera whose place is not known a tap would be lost.
     const ok =
       cmap.queue() !== null &&
       view.state.at !== null &&
       view.state.answer?.removed !== true &&
       !view.state.gone &&
-      (!view.own() || fm.view.said() !== null);
+      ((view.question() !== null && !view.own()) || fm.view.said() !== null);
     const el = footEl ?? footBox;
     if (foot.firstElementChild !== el || foot.childElementCount !== 1) foot.replaceChildren(el);
     foot.hidden = !(footEl || ok);

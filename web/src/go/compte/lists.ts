@@ -46,12 +46,14 @@ export type Todo = {
 /** What there is to do around `at`: within NEAR_M, nearest first, NEAR_MAX at most. A
  * camera almost empty is to complete; else a public camera with no sighting on site (no
  * `vm` month, no on-site bit `os`) is to verify; a camera verified gone (`gm`) or hidden
- * (`skip`, the living layer's removals) is left out. The tiles repeat a camera across tile
+ * (`skip`, the living layer's removals) is left out, and one whose « toujours là ? » is not put
+ * (`answered`: changed or seen not long ago) is not to verify. The tiles repeat a camera across tile
  * edges: each counts once. */
 export function todoNear(
   at: [number, number],
   cameras: Iterable<TileCamera>,
   skip: (id: string) => boolean = () => false,
+  answered: (c: TileCamera) => boolean = () => false,
 ): Todo[] {
   const seen = new Set<string>();
   const out: Omit<Todo, "letter">[] = [];
@@ -65,7 +67,8 @@ export function todoNear(
     if (metres > NEAR_M) continue;
     const kind = String(p.k ?? "unknown");
     const n = surveyedCount(lineStates(kind, knownFromTile(p)));
-    const what = n <= ALMOST_EMPTY ? "complete" : p.o === "pub" && !p.vm && !p.os ? "verify" : null;
+    const unseen = p.o === "pub" && !p.vm && !p.os;
+    const what = n <= ALMOST_EMPTY ? "complete" : unseen && !answered(c) ? "verify" : null;
     if (what) out.push({ id, kind, lngLat: c.lngLat, metres, what, n });
   }
   out.sort((a, b) => a.metres - b.metres || a.id.localeCompare(b.id));

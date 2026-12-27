@@ -1681,6 +1681,14 @@ try {
         v.on_site === want,
         JSON.stringify({ on_site: v.on_site, answer: v.answer }),
       );
+      // Seen by someone, the camera would be asked about to nobody (rules/game.yaml asked_again):
+      // taken back, the removal below is still asked there.
+      const back = await asUser("bob", "/api/contributions/undo", {
+        method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/json" },
+        body: JSON.stringify({ uuid: v.uuid }),
+      });
+      if (!back.ok) throw new Error(`verify ${label}: undone, ${back.status}`);
       await ctx.close();
     }
   }
