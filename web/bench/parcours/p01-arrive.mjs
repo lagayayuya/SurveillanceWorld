@@ -101,7 +101,12 @@ export default async function (j) {
     "the communes are coloured on the way",
     JSON.stringify(seen),
   );
-  const end = seen.at(-1);
+  // The cameras are placed a moment after the streets: one drawn is waited for, briefly.
+  let end = seen.at(-1);
+  for (const by = Date.now() + 5000; end.cameras === 0 && Date.now() < by; ) {
+    await me.page.waitForTimeout(100);
+    end = await look(me);
+  }
   j.ok(end.streets > 0, "then the streets", JSON.stringify(end));
   j.ok(end.cameras > 0, "and a camera in sight", JSON.stringify(end));
   await me.shot("rue");
