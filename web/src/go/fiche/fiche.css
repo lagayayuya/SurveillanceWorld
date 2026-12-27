@@ -202,6 +202,12 @@
   margin-top: 0;
 }
 
+:where(.go) .go-fiche .wn9 {
+  margin: 0 24px 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 /* A send kept on the device or refused, a name held: said in a frame, with what to do. */
 :where(.go) .go-fiche .gpd {
   display: flex;
@@ -857,6 +863,7 @@
 /* --- a phone: the sheet holds the panel, 16 px margins, the name at 26 px --------------- */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-fiche .gpd,
+  .go .go-fiche .wn9,
   .go .go-fiche .wt9 {
     margin-left: 16px;
     margin-right: 16px;

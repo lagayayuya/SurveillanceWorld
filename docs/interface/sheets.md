@@ -92,7 +92,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   with no frame, « +60 en attente, 7 jours au plus » and « annuler » (« annuler l’ajout » for an
   add; undo of its uuids, a later correction of the same line among
   them, and of its pieces still on the device, but for the « toujours là ? » the foot thanks for, which has its own
-  « annuler »; then the living layer refreshed). A send taken back, from here or from « Vos
+  « annuler »; then the living layer refreshed). One that does not go through: « pas annulé (hors
+  ligne ?), réessayez » under the line, which stays with its button. A send taken back, from here or from « Vos
   contributions », is said nowhere any more: the foot asks again, the map's box goes
   (`api.ts onTakenBack`). A refused send is kept in the tab until it is read or taken up again
   (`participate/refusals.ts`). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the

@@ -617,6 +617,61 @@ try {
     );
     await context.close();
   }
+  for (const how of ["the server failing", "no network"]) {
+    // « annuler » that does not go through says so, stays, and works once it can.
+    const pending = {
+      points: 60,
+      lines: ["position"],
+      counts_on: "2026-12-30",
+      waits: ["days"],
+      uuids: ["u-1"],
+      undo: true,
+    };
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ pending_points: pending, added: true, still: null }),
+    });
+    await page.waitForSelector(hook("fiche.pending"), { timeout: 20000 });
+    await settle(page, 1200);
+    const gone = how === "no network";
+    if (gone) await context.setOffline(true);
+    let fails = true;
+    let undone = 0;
+    await page.route("**/api/contributions/undo", (r) => {
+      if (fails && gone) return r.abort();
+      if (!fails) undone++;
+      return r.fulfill({
+        status: fails ? 503 : 200,
+        contentType: "application/json",
+        body: fails ? "{}" : '{"uuid":"u-1","undone":["u-1"],"withdrawn":[],"status":"undone"}',
+      });
+    });
+    await tap(page, hook("fiche.pending-undo"));
+    await settle(page, 1200);
+    const said = await page
+      .textContent(hook("fiche.pending-failed"), { timeout: 500 })
+      .catch(() => "");
+    const stays =
+      (await page.isVisible(hook("fiche.pending"))) &&
+      (await page.isVisible(hook("fiche.pending-undo")));
+    const seen = await page
+      .locator(hook("fiche.pending-failed"))
+      .evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight, null, { timeout: 500 })
+      .catch(() => false);
+    fails = false;
+    if (gone) await context.setOffline(false);
+    await tap(page, hook("fiche.pending-undo"));
+    await settle(page, 1200);
+    check(
+      `« annuler », ${how}: « pas annulé », the line and its button there; pressed again, undone, no more said`,
+      /^pas annulé \(hors ligne \?\), réessayez$/.test((said ?? "").replace(/\s/g, " ")) &&
+        seen &&
+        stays &&
+        undone === 1 &&
+        (await page.locator(hook("fiche.pending-failed")).count()) === 0,
+      JSON.stringify({ said, seen, stays, undone }),
+    );
+    await context.close();
+  }
   {
     // Points a day will count: how long they wait at most.
     const pending = {
