@@ -1358,6 +1358,10 @@ try {
     // Every tab in sight, on two rows at most.
     for (const width of [390, 320]) {
       await p.page.setViewportSize({ width, height: 700 });
+      // Counts as wide as they get.
+      await p.page.$$eval('[data-go^="suivi.tab."] i', (b) => {
+        for (const e of b) e.textContent = "449";
+      });
       const bar = await p.page.$$eval('[data-go^="suivi.tab."]', (b) =>
         b
           .map((e) => e.getBoundingClientRect())
