@@ -205,12 +205,6 @@ export function whenTile(
   return () => map.off("idle", idle);
 }
 
-/** Once the map is at rest, `then`, unless the function given back is called first. */
-export function whenStill(map: MlMap, then: () => void): () => void {
-  map.once("idle", then);
-  return () => map.off("idle", then);
-}
-
 // --- the last changes' marks (C-Histo) -------------------------------------------------------
 
 const SOURCE = "go-area-changes";

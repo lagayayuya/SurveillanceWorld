@@ -29,7 +29,6 @@ import { firstVisit } from "./go/accueil/visit";
 import { risen } from "./go/commune/aside.ts";
 import { OVER } from "./go/commune/framing.ts";
 import { areaAt, hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
-import { areaInView } from "./go/commune/inview";
 import { areaFrame } from "./go/commune/mapside";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
@@ -39,17 +38,9 @@ import { handTurns } from "./go/flat";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
-import { leftAdd } from "./go/modifier/kept";
 import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
-import {
-  type Arrival,
-  browserEnv,
-  type Extent,
-  type Mounted,
-  type RouteMatch,
-  Router,
-} from "./go/router";
+import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
@@ -421,37 +412,6 @@ const router = new Router(
       restore: () => {
         const to = readHash();
         if (to && !atAddress()) map.jumpTo(to);
-      },
-      extent: ({ name, params }) => {
-        if (name === "camera" && shown && String(shown.id) === params.cam && panel.focus) {
-          const [x, y] = panel.focus.lngLat;
-          return [x, y, x, y];
-        }
-        const code = params.insee ?? params.dep;
-        return code === undefined ? null : areaFrame(code);
-      },
-      shows: ({ name, params }, at) => {
-        // The panel's own place set aside, the phone's sheet at its half height: another takes it.
-        const { clientWidth, clientHeight } = map.getContainer();
-        const free: Extent = [
-          0,
-          shell.barBottom(),
-          clientWidth - shell.panelCovers().right,
-          isPhone() ? clientHeight / 2 : clientHeight,
-        ];
-        if (name === "camera") {
-          if (!at) return true;
-          const p = map.project([at[0], at[1]]);
-          return p.x >= free[0] && p.x <= free[2] && p.y >= free[1] && p.y <= free[3];
-        }
-        // A camera being added is put at the streets' zooms; put, it is there wherever the map is.
-        if (name === "ajouter") {
-          const s = session();
-          const who = s.state === "signed" ? s.me.pseudonym : "";
-          return map.getZoom() >= DETAIL_MIN || leftAdd(who) !== null;
-        }
-        const code = params.insee ?? params.dep;
-        return code === undefined || areaInView(map, code, params.insee === undefined, free, at);
       },
     },
   ),

@@ -27,7 +27,6 @@ import "./commune.css";
 import template from "./commune.html?raw";
 import { firstLoading, framing } from "./framing.ts";
 import { hovered, onHover } from "./hover.ts";
-import { keepShape } from "./inview.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   type AreaIndex,
@@ -40,7 +39,6 @@ import {
   showMarks,
   tileOf,
   unitsOf,
-  whenStill,
   whenTile,
 } from "./mapside.ts";
 import {
@@ -977,8 +975,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         () => tileOf(ctx.map, code, units, dep, view.name()),
         (tile) => {
           view.setState({ tile });
-          const at = framed;
-          if (at) offs.push(whenStill(ctx.map, () => keepShape(ctx.map, code, dep, at)));
           // The tile names it too, when its places file did not come.
           const depName = view.state.places?.departement?.name ?? tile.dn;
           crumbs(view.name(), depName ? String(depName) : null, depCode);

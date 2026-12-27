@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  type Extent,
   type Mounted,
   type RouteMatch,
   Router,
@@ -178,8 +177,8 @@ test("the same screen updated in place; another subject mounted again", async ()
   ]);
 });
 
-/** A map on the router's history: where it stands (`#z/lat/lng`), and what it shows. */
-function mapped(start: string, seen: () => string[]) {
+/** A map on the router's history: where it stands (`#z/lat/lng`). */
+function mapped(start: string) {
   const h = fakeHistory(start);
   const at = { place: start.slice(start.indexOf("#")), moves: 0, moving: false };
   const log: string[] = [];
@@ -197,8 +196,6 @@ function mapped(start: string, seen: () => string[]) {
       if (to !== at.place) at.moves++;
       at.place = to;
     },
-    extent: (): Extent => [1, 2, 3, 4],
-    shows: (m) => seen().includes(m.key),
   };
   const router = new Router(h.env, resolver(), async (m, arrival) => {
     log.push(`${m.name}:${m.key} ${arrival}`);
@@ -217,54 +214,35 @@ const close = async (r: Router) => {
   await settle();
 };
 
-test("✕ never moves the map: the territory comes back if it shows still, unframed", async () => {
-  let seen = ["27681"];
-  const near = mapped("/#6/46/2", () => seen);
-  await near.router.go({ insee: "27681" });
-  near.move("#12/49/1");
-  await near.router.go({ cam: "n1" });
-  near.move("#18/49.1/1.5");
-  await close(near.router);
-  assert.equal(near.h.url(), "/?insee=27681#18/49.1/1.5", "its step takes the map's place");
-  assert.deepEqual(near.log.at(-1), "commune:27681 closed");
-  assert.equal(near.at.moves, 0);
-  await close(near.router);
-  assert.equal(near.h.url(), "/#18/49.1/1.5", "a second ✕: the bare map, there too");
-  assert.equal(near.at.moves, 0);
-
-  seen = [];
-  const far = mapped("/#6/46/2", () => seen);
-  await far.router.go({ insee: "27681" });
-  far.move("#12/49/1");
-  await far.router.go({ cam: "n1" });
-  far.move("#14/45/4");
-  await close(far.router);
-  assert.equal(far.router.route, null, "off the screen: all closed");
-  assert.equal(far.h.url(), "/#14/45/4");
-  assert.equal(far.at.moves, 0);
-  // Back: the screen before, and its place; not the camera just closed.
-  far.h.env.back(1);
-  await settle();
-  assert.equal(far.router.route?.key, "27681");
-  assert.equal(far.at.place, "#12/49/1");
-  assert.equal(far.log.at(-1), "commune:27681 back");
-  // ✕ then Back never goes round.
-  await close(far.router);
-  assert.equal(far.router.route, null);
-  assert.equal(far.at.place, "#12/49/1");
-});
-
-test("✕ on a camera: over the cameras seen since and the search, to the territory", async () => {
-  const { h, at, log, router, move } = mapped("/#6/46/2", () => ["27681"]);
-  await router.go({ insee: "27681" });
-  await router.go({ q: "rue" });
-  await router.go({ cam: "n1" });
-  await router.go({ cam: "n2" });
-  move("#18/49.1/1.5");
+test("✕ closes everything, however many screens were opened; the map does not move", async () => {
+  const { at, h, log, router, move } = mapped("/#6/46/2");
+  for (const [i, open] of [
+    { insee: "27681" },
+    { insee: "27056" },
+    { dep: "27" },
+    { insee: "27056" },
+    { cam: "n1" },
+    { cam: "n2" },
+  ].entries()) {
+    await router.go(open);
+    move(`#${10 + i}/49/1`);
+  }
+  const steps = h.length();
   await close(router);
-  assert.equal(h.url(), "/?insee=27681#18/49.1/1.5");
-  assert.equal(log.at(-1), "commune:27681 closed");
+  assert.equal(router.route, null);
+  assert.equal(h.url(), "/#15/49/1", "the bare map, where it was");
+  assert.equal(h.length(), steps, "✕ adds no step");
   assert.equal(at.moves, 0);
+  // Back: the screen before, and its place; not the one just closed.
+  h.env.back(1);
+  await settle();
+  assert.equal(router.route?.key, "n1");
+  assert.equal(at.place, "#14/49/1");
+  assert.equal(log.at(-1), "camera:n1 back");
+  h.forward();
+  await settle();
+  assert.equal(router.route, null);
+  assert.equal(at.place, "#15/49/1", "Forward too");
 });
 
 test("✕ on a camera found by the search or the account: the map, and Back gives them back", async () => {
@@ -272,15 +250,13 @@ test("✕ on a camera found by the search or the account: the map, and Back give
     [{ q: "rue" }, "recherche"],
     [{ compte: "" }, "compte"],
   ] as const) {
-    const { h, at, router, move } = mapped("/#6/46/2", () => []);
+    const { h, at, router, move } = mapped("/#6/46/2");
     await router.go(open);
     await router.go({ cam: "n1" });
     move("#18/49.1/1.5");
-    const steps = h.length();
     await close(router);
     assert.equal(router.route, null, name);
     assert.equal(h.url(), "/#18/49.1/1.5");
-    assert.equal(h.length(), steps, "✕ adds no step");
     h.env.back(1);
     await settle();
     assert.equal(router.route?.name, name);
@@ -288,34 +264,57 @@ test("✕ on a camera found by the search or the account: the map, and Back give
   }
 });
 
-test("✕ on a dialog or a page: what it covered, wherever the map is; on the filters, if it shows", async () => {
-  const over = mapped("/#6/46/2", () => []);
-  await over.router.go({ cam: "n1" });
-  await over.router.go({ page: "vie-privee" });
-  await close(over.router);
-  assert.equal(over.log.at(-1), "camera:n1 closed");
-  for (const seen of [["n1"], []]) {
-    const { log, router } = mapped("/#6/46/2", () => seen);
-    await router.go({ cam: "n1" });
-    await router.go({ filtres: "" });
+test("✕ on the filters, an add, a dialog or a page: what it covered, the map where it is", async () => {
+  for (const over of [
+    { filtres: "" },
+    { ajouter: "" },
+    { page: "vie-privee" },
+    { compte: "" },
+    { q: "" },
+  ] as Record<string, string>[]) {
+    const { at, h, log, router, move } = mapped("/#6/46/2");
+    await router.go({ insee: "27681" });
+    move("#12/49/1");
+    await router.go(over);
+    move("#14/45/4");
     await close(router);
-    assert.equal(router.route?.key ?? null, seen[0] ?? null);
-    if (seen.length) assert.equal(log.at(-1), "camera:n1 closed");
+    assert.equal(log.at(-1), "commune:27681 closed", JSON.stringify(over));
+    assert.equal(h.url(), "/?insee=27681#14/45/4", "its step takes the map's place");
+    assert.equal(at.moves, 0);
+    await close(router);
+    assert.equal(router.route, null);
+    assert.equal(h.url(), "/#14/45/4");
+    assert.equal(at.moves, 0);
   }
 });
 
-test("a bare map in between: what was closed there does not come back", async () => {
-  const { h, router } = mapped("/#6/46/2", () => ["27681"]);
-  await router.go({ insee: "27681" });
-  await router.go({});
+test("the filters opened over an add, then ✕: the add, then what it covered", async () => {
+  const { at, log, router, move } = mapped("/#6/46/2");
   await router.go({ cam: "n1" });
+  await router.go({ ajouter: "" });
+  move("#18/49/1");
+  await router.go({ filtres: "" });
+  // Far from the add, at a zoom where nothing is put: it is given back all the same.
+  move("#9/45/4");
+  await close(router);
+  assert.equal(log.at(-1), "ajouter: closed");
+  await close(router);
+  assert.equal(log.at(-1), "camera:n1 closed");
+  assert.equal(at.moves, 0);
+});
+
+test("✕ on the filters opened over the bare map: the bare map", async () => {
+  const { h, router } = mapped("/#6/46/2");
+  await router.go({ insee: "27681" });
+  await close(router);
+  await router.go({ filtres: "" });
   await close(router);
   assert.equal(router.route, null);
-  assert.equal(h.length(), 4);
+  assert.equal(h.url(), "/#6/46/2");
 });
 
 test("✕ stops the map; a screen left while it flew to it is framed again by Back", async () => {
-  const { at, h, log, router } = mapped("/#6/46/2", () => ["27681"]);
+  const { at, h, log, router } = mapped("/#6/46/2");
   await router.go({ insee: "27681" });
   await router.go({ cam: "n1" });
   h.env.back(1);
@@ -327,7 +326,7 @@ test("✕ stops the map; a screen left while it flew to it is framed again by Ba
 });
 
 test("✕ on the screen the page was opened at: the address says where the map has stopped", async () => {
-  const { at, h, router } = mapped("/?cam=n1#18/49.1/1.5", () => []);
+  const { at, h, router } = mapped("/?cam=n1#18/49.1/1.5");
   await router.apply();
   // The wheel turns: nothing is written until the map rests, and a map stopped says nothing.
   at.moving = true;
@@ -337,7 +336,7 @@ test("✕ on the screen the page was opened at: the address says where the map h
 });
 
 test("Back while the map flies to a screen, then Forward: it is framed again, once", async () => {
-  const { at, h, log, router, move } = mapped("/#6/46/2", () => []);
+  const { at, h, log, router, move } = mapped("/#6/46/2");
   await router.go({ dep: "27" });
   move("#8.5/49/1");
   await router.go({ insee: "27681" });
@@ -357,7 +356,7 @@ test("Back while the map flies to a screen, then Forward: it is framed again, on
 });
 
 test("a screen left in flight and given back: its place, the next time", async () => {
-  const { h, log, router, move } = mapped("/#6/46/2", () => []);
+  const { h, log, router, move } = mapped("/#6/46/2");
   await router.go({ insee: "27681" });
   await router.go({ page: "sources" });
   h.env.back(1);
@@ -385,10 +384,10 @@ test("a step without a place frames its screen", async () => {
 });
 
 test("a page loaded again gives the view back; a link frames; one left in flight too", async () => {
-  const again = mapped("/?insee=27681#17.5/49.1/1.5", () => []);
+  const again = mapped("/?insee=27681#17.5/49.1/1.5");
   await again.router.resume();
   assert.deepEqual(again.log, ["commune:27681 back"]);
-  const link = mapped("/?insee=27681#17.5/49.1/1.5", () => []);
+  const link = mapped("/?insee=27681#17.5/49.1/1.5");
   await link.router.apply();
   assert.deepEqual(link.log, ["commune:27681 opened"]);
   const bare = fakeHistory("/?insee=27681");
@@ -399,7 +398,7 @@ test("a page loaded again gives the view back; a link frames; one left in flight
   }).resume();
   assert.deepEqual(log, ["opened"], "no place: framed");
   // Loaded again while the map flies: the address has the place it came from.
-  const flying = mapped("/#6/46/2", () => []);
+  const flying = mapped("/#6/46/2");
   await flying.router.go({ insee: "27681" });
   const reloaded = new Router(flying.h.env, resolver(), async (m, arrival) => {
     flying.log.push(`${m.name} ${arrival} again`);
@@ -409,29 +408,8 @@ test("a page loaded again gives the view back; a link frames; one left in flight
   assert.equal(flying.log.at(-1), "commune opened again");
 });
 
-test("✕ on a territory opened from inside it: not what she went up from", async () => {
-  const { at, h, router, move } = mapped("/#6/46/2", () => ["27681", "27", "75101", "75056"]);
-  await router.go({ dep: "27" });
-  await router.go({ insee: "27681" });
-  await router.go({ cam: "n1" });
-  move("#18/49.1/1.5");
-  await router.go({ dep: "27" });
-  await close(router);
-  assert.equal(router.route, null);
-  assert.equal(at.moves, 0);
-  h.env.back(1);
-  await settle();
-  assert.equal(router.route?.name, "camera");
-  // Down from the département, it comes back.
-  const down = mapped("/#6/46/2", () => ["27"]);
-  await down.router.go({ dep: "27" });
-  await down.router.go({ insee: "27681" });
-  await close(down.router);
-  assert.equal(down.router.route?.name, "departement");
-});
-
 test("✕ pressed twice before the browser has stepped back closes once", async () => {
-  const { h, router } = mapped("/#6/46/2", () => ["75"]);
+  const { h, router } = mapped("/#6/46/2");
   await router.go({ dep: "75" });
   await router.go({ insee: "75109" });
   await router.go({ page: "vie-privee" });
