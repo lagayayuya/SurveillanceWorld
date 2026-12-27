@@ -193,7 +193,8 @@ def figures(conn, today: date) -> dict:
                     "undone_pct": pct(undone, n_day)},
         "on_site": {"days": WINDOW_DAYS, "n": n_month, "on_site": on_site,
                     "pct": pct(on_site, n_month)},
-        "accounts": {"days": WINDOW_DAYS, "active": active, "arrived_today": arrived},
+        "accounts": {"days": WINDOW_DAYS, "active": active, "arrived_today": arrived,
+                     "total": conn.execute("SELECT count(*) FROM accounts").fetchone()[0]},
     }  # fmt: skip
 
 
@@ -1390,28 +1391,36 @@ def install(api: ModuleType) -> None:
     def suivi_accounts(
         who: Admin,
         q: Annotated[str | None, Query(max_length=64)] = None,
-        scope: Literal["active", "all"] = "active",
         offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+        others: Annotated[int, Query(ge=0, le=100000)] = 0,
     ):
-        """« Comptes »: the active accounts and the blocked ones after them (or all), a part of
-        a pseudonym searched, the most changes first, ACCOUNTS_PAGE a page; each its role,
-        month, counts, on-site share, points, whether « à trancher » holds it."""
+        """« Comptes »: every account, the test ones too (`test`), or those whose pseudonym has
+        `q` in it: `active` this month, the most changes first, then the `others`, the latest
+        to contribute first; ACCOUNTS_PAGE of each, from `offset` and from `others`. Each its
+        role, month, counts, on-site share, whether « à trancher » holds it (its points: on
+        its sheet)."""
         today = date.today()
         where, args = ("lower(a.pseudonym) LIKE %(q)s", {"q": api.like(q)}) if q else ("true", {})
         with api.pool.connection() as conn:
             snapshot(conn)
             rows = account_rows(conn, where, args, today)
-            if scope == "active":
-                rows = [d for d in rows if d["active"] or (d["disabled"] and not d["test"])]
-            rows.sort(key=lambda d: (scope == "active" and d["disabled"], -d["changes"],
-                                     d["pseudonym"].lower()))  # fmt: skip
-            page = rows[offset : offset + ACCOUNTS_PAGE]
-            points = points_of(conn, [d["id"] for d in page])
             watched = watched_accounts(conn, api)
-        for d in page:
-            d["points"], d["watched"] = points[d["id"]], d["id"] in watched
-        return {"scope": scope, "total": len(rows), "offset": offset, "accounts": page,
-                "left": max(0, len(rows) - offset - len(page))}  # fmt: skip
+        rows.sort(key=lambda d: d["pseudonym"].lower())
+        parts = {
+            "active": sorted((d for d in rows if d["active"]), key=lambda d: -d["changes"]),
+            "others": sorted((d for d in rows if not d["active"]),
+                             key=lambda d: d["last_day"] or "", reverse=True),
+        }  # fmt: skip
+
+        def page(part: str, start: int) -> dict:
+            shown = parts[part][start : start + ACCOUNTS_PAGE]
+            for d in shown:
+                d["watched"] = d["id"] in watched
+            return {"accounts": shown, "total": len(parts[part]),
+                    "left": max(0, len(parts[part]) - start - len(shown))}  # fmt: skip
+
+        return {"total": len(rows), "active": page("active", offset),
+                "others": page("others", others)}  # fmt: skip
 
     @r.get("/api/review/suivi/account")
     def suivi_account(id: Annotated[str, Query(max_length=36)], who: Admin):  # noqa: A002
