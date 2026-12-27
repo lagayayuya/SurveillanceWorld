@@ -33,7 +33,7 @@ import {
   type Stand,
   todoPins,
 } from "./plan.ts";
-import { type Look, PlanMap, STEP } from "./planmap.ts";
+import { CLOSEST, type Look, PlanMap, STEP } from "./planmap.ts";
 
 /** What the page gives the plan: the dashboard's towns, the inventory as listed, the rows of
  * « à faire tout près ». */
@@ -76,9 +76,13 @@ type State = {
 };
 type Props = { ctx: Ctx; of: PlanOf };
 
-/** A pin's side (plan.css .icb): two stand further apart than this, or are one. */
+/** A pin's side (plan.css .icb). */
 const PIN = 38;
 const PIN_PHONE = 44;
+/** What stays in sight of a pin behind another at the worst of the turn, px, or the two are one:
+ * the whole of it; on a phone two in five of it (a third where several stand in front), the board's
+ * pins standing as close (the whole of it made one pin of Paris). The lists under the plan open the same cameras. */
+const SEEN_PHONE = 18;
 /** What rises over a pin's foot (plan.css): its stem, the count past its corner. */
 const STEM = 26;
 const COUNT = 9;
@@ -399,6 +403,9 @@ export function mountPlan(
     return make("div", "pin sgn", make("div", "pb", sign, make("span", "stm")));
   };
 
+  /** What stands on the stem: the pin's frame, the sign. */
+  const headOf = (el: HTMLElement) => el.querySelector(".icb, .sg") as HTMLElement;
+
   /** Everything that stands, at the zoom shown. */
   const stand = (zoom: number): void => {
     const place = v.here();
@@ -416,19 +423,19 @@ export function mountPlan(
       const own = town.labels.filter((l) => l.own);
       const at = own.length === 1 ? own[0].at : middle(town.bounds);
       const el = put("sign", `${place.code} ${place.cameras}`, () => signOf(place));
-      v.map.stand([{ at, el, height: STEM + SIGN }]);
+      v.map.stand([{ at, el, head: headOf(el), height: STEM + SIGN }]);
       return;
     }
     const pin = v.state.phone ? PIN_PHONE : PIN;
     const pins = [...cameraPins(place), ...todoPins(v.state.feed?.near ?? [], town.bounds)];
-    v.stands = gather(pins, apart(pin), zoom);
+    v.stands = gather(pins, apart(v.state.phone ? SEEN_PHONE : PIN), zoom);
     v.map.own(place.items.map((c) => c.id));
     v.map.stand(
-      v.stands.map((s) => ({
-        at: s.at,
-        el: put(s.pins[0].id, JSON.stringify(s.pins), () => pinOf(s)),
-        height: STEM + pin + (s.pins.length > 1 || s.pins[0].letter ? COUNT : 0),
-      })),
+      v.stands.map((s) => {
+        const el = put(s.pins[0].id, JSON.stringify(s.pins), () => pinOf(s));
+        const height = STEM + pin + (s.pins.length > 1 || s.pins[0].letter ? COUNT : 0);
+        return { at: s.at, el, head: headOf(el), height };
+      }),
     );
     // Its group came apart: its list goes.
     const { list } = v.state;
@@ -459,6 +466,7 @@ export function mountPlan(
     v.map ??= new PlanMap({
       ctx,
       own: of.own,
+      closest: () => (v.state.phone ? CLOSEST.phone : CLOSEST.wide),
       label: t("go.compte.plan.ground"),
       taken: () => v.setState({ rot: false }),
       settled: (look) => v.setState({ look }),

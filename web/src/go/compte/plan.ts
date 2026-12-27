@@ -171,29 +171,26 @@ export const apart = (px: number): number => px / SHOWN;
 
 export type Stand = { at: Point; pins: Pin[] };
 
-/** The pins as they stand at `zoom`: those closer than `gap` px gathered in one, at their middle
- * (the two nearest first, until no two are). */
+/** The pins as they stand at `zoom`: each group at one of its own cameras, never between them,
+ * with those closer to it than `gap` px and no others: a pin does not join it for being near one
+ * that did, so that a town's worth of cameras does not end in one pin. The camera with the most
+ * around it first, then the first listed. */
 export function gather(pins: Pin[], gap: number, zoom: number): Stand[] {
   const near = gap / sizeAt(zoom);
-  const out: Stand[] = pins.map((p) => ({ at: p.at, pins: [p] }));
-  for (;;) {
-    let best = near;
-    let pair: [number, number] | null = null;
-    for (let i = 0; i < out.length; i++)
-      for (let j = i + 1; j < out.length; j++) {
-        const d = Math.hypot(out[i].at[0] - out[j].at[0], out[i].at[1] - out[j].at[1]);
-        if (d < best) {
-          best = d;
-          pair = [i, j];
-        }
-      }
-    if (!pair) return out;
-    const [a, b] = [out[pair[0]], out[pair[1]]];
-    const [n, m] = [a.pins.length, b.pins.length];
-    const mid = (k: 0 | 1) => (a.at[k] * n + b.at[k] * m) / (n + m);
-    out[pair[0]] = { at: [mid(0), mid(1)], pins: [...a.pins, ...b.pins] };
-    out.splice(pair[1], 1);
+  const close = (a: Pin, b: Pin) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < near;
+  const out: Stand[] = [];
+  let left = pins;
+  while (left.length) {
+    let group: Pin[] = [];
+    let foot = left[0];
+    for (const p of left) {
+      const around = left.filter((q) => close(p, q));
+      if (around.length > group.length) [foot, group] = [p, around];
+    }
+    out.push({ at: foot.at, pins: [foot, ...group.filter((p) => p !== foot)] });
+    left = left.filter((p) => !group.includes(p));
   }
+  return out;
 }
 
 /** A name on the ground: the room its commune gives it, in the world's square. */

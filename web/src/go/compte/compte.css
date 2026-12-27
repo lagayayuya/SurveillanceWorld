@@ -217,6 +217,7 @@
   padding: 10px 4px 9px 12px;
   border-left: 1px solid var(--line);
   min-width: 0;
+  container-type: inline-size;
 }
 :where(.go) .go-compte .s9 > div:first-child {
   border-left: 0;
@@ -226,16 +227,17 @@
   font: 400 40px / 38px var(--font-display);
   color: var(--text);
 }
-/* Five signs and more in one cell of four (a profile's points, « 2 210 », numbers.ts
-   figureClass): smaller, in the figure's own cell. */
-:where(.go) .go-compte .s9:not(.n3, .n2) dd.w5 {
-  font-size: 27px;
+/* Five signs and more (« 2 210 », numbers.ts figureClass): smaller where they would leave their
+   cell, however many cells there are (a sign is half an em wide, a rank's ending a quarter; up
+   to « 128 400e »). */
+:where(.go) .go-compte .s9 dd.w5 {
+  font-size: min(40px, 40cqi);
 }
-:where(.go) .go-compte .s9:not(.n3, .n2) dd.w6 {
-  font-size: 22px;
+:where(.go) .go-compte .s9 dd.w6 {
+  font-size: min(40px, 33cqi);
 }
-:where(.go) .go-compte .s9:not(.n3, .n2) dd.w7 {
-  font-size: 19px;
+:where(.go) .go-compte .s9 dd.w7 {
+  font-size: min(40px, 26.6cqi);
 }
 :where(.go) .go-compte .s9 dd sup {
   font-size: 0.5em;
@@ -983,9 +985,6 @@
   .go .go-compte .s9 dt {
     font-size: 13px;
     letter-spacing: 0;
-  }
-  .go .go-compte .s9:not(.n3, .n2) dd.w5 {
-    font-size: 22px;
   }
   .go .go-compte .bgd b {
     font-size: 13px;

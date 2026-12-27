@@ -14,7 +14,7 @@ import {
   Map as MlMap,
   type StyleSpecification,
 } from "maplibre-gl";
-import { basemap, basemapLayers } from "../../basemap";
+import { type Basemap, basemap, basemapLayers } from "../../basemap";
 import { mode, onTheme, token } from "../../theme";
 import { LiveClient, drawn as living, maskedIds, numericId, withMask } from "../live.ts";
 import type { Ctx } from "../views.ts";
@@ -39,14 +39,16 @@ import {
 
 /** Where the plan looks from: kept for Back. */
 export type Look = { center: Point; zoom: number; bearing: number };
-/** One thing standing on the ground: its element, moved with it, and the room it takes from its
- * foot, px. */
-export type Standing = { at: Point; el: HTMLElement; height: number };
+/** One thing standing on the ground: its element, moved with it, the part of it that stands on the
+ * stem (measured: a sign is as wide as its words), and the room it takes from its foot, px. */
+export type Standing = { at: Point; el: HTMLElement; head: HTMLElement; height: number };
 
 export type PlanMapOptions = {
   ctx: Ctx;
   /** The reader's own: it zooms down to the street, its cameras' fields drawn there. */
   own: boolean;
+  /** The closest zoom, on this screen. */
+  closest(): number;
   /** Read aloud: the ground, reached by the keyboard. */
   label: string;
   /** She moved or zoomed the plan herself. */
@@ -57,8 +59,9 @@ export type PlanMapOptions = {
   regather(zoom: number): void;
 };
 
-/** The closest zoom: a camera's field fills the column. */
-const CLOSEST = 19.5;
+/** The closest zoom: a camera's field fills the column, and the street it films still says its
+ * name (at 19.5, 19 cameras of 24 had none on a phone, 10 of 24 on a wide screen). */
+export const CLOSEST = { phone: 17.5, wide: 18.5 };
 /** A press on « + » or « − »: the whole of Paris to a street in five. */
 export const STEP = 1.5;
 const PRESS_MS = 420;
@@ -82,6 +85,13 @@ const STREET_NAME = 14;
 const RATIO = 2;
 /** The pins gather again each time the zoom has gone this far. */
 const GATHER = 0.25;
+/** The turn waits this long once a hand has left the plan, ms: a second tap may follow. */
+const AFTER_HAND = 400;
+/** The room kept around what a name stands clear of, px: what the turn brings nearer before the
+ * name has gone (swept every 200 ms, faded in as much). */
+const CLEAR = 8;
+/** The keys the map answers to. */
+const MOVES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "+", "=", "-", "_"]);
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 const el = (tag: string, cls: string): HTMLElement => {
@@ -118,6 +128,18 @@ function write(g: CanvasRenderingContext2D, text: string, size: number, draw?: P
   return x;
 }
 
+/** The map's theme in the board's colours: seen this close, streets and buildings are what one
+ * finds one's way by, not the ground of a map of cameras. */
+function nearer(theme: Basemap, css: CSSStyleDeclaration): Basemap {
+  const [ground, edge] = ["map-street", "map-street-edge"].map((n) => token(css, n));
+  const flavor = { ...theme.flavor } as unknown as Record<string, unknown>;
+  for (const k of Object.keys(flavor))
+    if (/_casing/.test(k)) flavor[k] = edge;
+    else if (/^(buildings|(bridges_)?(highway|major|minor(_\w+)?|link|other))$/.test(k))
+      flavor[k] = ground;
+  return { ...theme, flavor: flavor as unknown as Basemap["flavor"], roadEdge: edge };
+}
+
 /** The maps made, one that is hers and one that is another's at most, kept when their screen is
  * left and shown again: Safari does not take a removed map's drawing context back at once, and past
  * sixteen it takes the oldest, the page's own map (seen after twenty openings). */
@@ -147,6 +169,9 @@ export class PlanMap {
   private swept = 0;
   private wheel = new Wheel();
   private dragged = false;
+  /** The pointers down on the plan, and when the last one left. */
+  private hands = new Set<number>();
+  private left = Number.NEGATIVE_INFINITY;
   private resizer: ResizeObserver;
   private ruler = document.createElement("canvas").getContext("2d");
   private o: PlanMapOptions;
@@ -162,6 +187,10 @@ export class PlanMap {
       this.box.addEventListener("wheel", this.wheeled, { capture: true, passive: true });
       this.box.addEventListener("pointerdown", this.pressed, true);
       this.box.addEventListener("click", this.clicked, true);
+      this.box.addEventListener("touchstart", this.touched, { capture: true, passive: true });
+      this.box.addEventListener("keydown", this.keyed, true);
+      for (const e of ["pointerup", "pointercancel"] as const)
+        window.addEventListener(e, this.released, true);
       window.addEventListener("wheel", this.elsewhere, { capture: true, passive: true });
     }
     this.box.addEventListener("dragstart", (e) => e.preventDefault());
@@ -174,9 +203,12 @@ export class PlanMap {
     if (!map) return;
     // Two fingers spread on a trackpad say « zoom », nothing else.
     const z = map.getZoom();
-    const more = e.deltaY < 0 ? z < CLOSEST - 0.01 : z > this.whole + 0.01;
+    const more = e.deltaY < 0 ? z < this.o.closest() - 0.01 : z > this.whole + 0.01;
     if (!e.ctrlKey && this.wheel.turn(e.timeStamp, e.deltaY, more) === "page") e.stopPropagation();
-    else map.cooperativeGestures.disable();
+    else {
+      map.cooperativeGestures.disable();
+      this.take();
+    }
   };
   private elsewhere = (e: WheelEvent): void => {
     if (!this.box.contains(e.target as Node)) this.wheel.outside(e.timeStamp);
@@ -184,10 +216,36 @@ export class PlanMap {
   /** One finger scrolls the page and two move the plan; a mouse's button moves it. */
   private pressed = (e: PointerEvent): void => {
     this.dragged = false;
+    this.hands.add(e.pointerId);
     const two = this.map?.cooperativeGestures;
     if (e.pointerType === "touch") two?.enable();
     else two?.disable();
   };
+  private released = (e: PointerEvent): void => {
+    if (this.hands.delete(e.pointerId)) this.left = performance.now();
+  };
+  /** A hand moves the plan: it turns no more. At the gesture's first sign, before the map knows it
+   * for one: each image of the turn is a jump, which puts back to nothing the gesture under way. */
+  private take(): void {
+    this.turn(false);
+    this.o.taken();
+  }
+  private touched = (e: TouchEvent): void => {
+    if (e.touches.length > 1) this.take();
+  };
+  private keyed = (e: KeyboardEvent): void => {
+    if (MOVES.has(e.key) && e.target === this.map?.getCanvas()) this.take();
+  };
+  /** The turn waits: a hand is on the plan or has just left it, a pin has the focus, or the map
+   * still moves by a gesture or a press on « + ». */
+  private waits(now: number): boolean {
+    return (
+      this.hands.size > 0 ||
+      now - this.left < AFTER_HAND ||
+      this.pins.contains(document.activeElement) ||
+      this.map?.isMoving() === true
+    );
+  }
   /** A pin the hand took to move the plan is not opened when it lets go. */
   private clicked = (e: MouseEvent): void => {
     if (!this.dragged) return;
@@ -217,7 +275,13 @@ export class PlanMap {
   private constrain = (at: LngLat, zoom: number) => {
     const b = this.town?.bounds;
     if (!b) return { center: at, zoom };
-    const to = held([at.lng, at.lat], zoom, this.whole, this.o.own ? CLOSEST : this.whole, b);
+    const to = held(
+      [at.lng, at.lat],
+      zoom,
+      this.whole,
+      this.o.own ? this.o.closest() : this.whole,
+      b,
+    );
     return { center: new LngLat(...to.center), zoom: to.zoom };
   };
 
@@ -277,7 +341,7 @@ export class PlanMap {
         ...this.from(look),
         pitch: TILT_DEG,
         maxPitch: TILT_DEG,
-        maxZoom: CLOSEST,
+        maxZoom: CLOSEST.wide,
         transformConstrain: this.constrain,
         interactive: own,
         // One finger scrolls the page (CSS says so to the browser before the first touch).
@@ -319,10 +383,10 @@ export class PlanMap {
       }),
       map.on("dragstart", () => {
         this.dragged = true;
-        this.o.taken();
+        this.take();
       }),
       map.on("zoomstart", (e) => {
-        if ((e as { originalEvent?: unknown }).originalEvent) this.o.taken();
+        if ((e as { originalEvent?: unknown }).originalEvent) this.take();
       }),
       map.on("zoom", () => {
         if (Math.abs(map.getZoom() - this.gathered) >= GATHER) this.regather();
@@ -336,10 +400,13 @@ export class PlanMap {
     ];
     if (own) this.follow(map);
     this.resizer.observe(this.canvas);
-    onTheme(
+    const forget = onTheme(
       () => this.map?.setStyle(this.style()),
       () => this.map !== null,
     );
+    this.heard.push({ unsubscribe: forget });
+    // A sign is as wide as its words once their face is there.
+    void document.fonts.ready.then(() => this.map === map && this.measure());
     this.regather();
     this.o.settled(this.look());
     // The benches read what the plan draws.
@@ -360,7 +427,7 @@ export class PlanMap {
     return at.zoom > this.whole + 0.3;
   }
   closest(at: Look): boolean {
-    return at.zoom > CLOSEST - 0.01;
+    return at.zoom > this.o.closest() - 0.01;
   }
 
   /** « + », « − »: towards the nearest camera in sight. Pressed again meanwhile, it goes on. */
@@ -368,10 +435,10 @@ export class PlanMap {
   zoomBy(by: number): void {
     const map = this.map;
     if (!map) return;
-    this.o.taken();
+    this.take();
     const from = map.isZooming() ? this.aim : map.getZoom();
     const to = by > 0 ? this.nearest() : null;
-    this.aim = Math.min(CLOSEST, Math.max(this.whole, from + by));
+    this.aim = Math.min(this.o.closest(), Math.max(this.whole, from + by));
     map.easeTo({ zoom: this.aim, ...(to && { center: lngLat(to) }), duration: PRESS_MS });
   }
 
@@ -402,6 +469,10 @@ export class PlanMap {
     this.frame = requestAnimationFrame(this.step);
     if (!this.map) return;
     if (this.last && now - this.last < IMAGE_MS) return;
+    if (this.waits(now)) {
+      this.last = 0;
+      return;
+    }
     // A page slowed down does not jump.
     const ms = this.last ? Math.min(now - this.last, 100) : 0;
     this.last = now;
@@ -418,9 +489,19 @@ export class PlanMap {
     const now = new Set<Element>(all.map((s) => s.el));
     for (const e of [...this.pins.children]) if (!now.has(e)) e.remove();
     for (const s of all) if (s.el.parentElement !== this.pins) this.pins.append(s.el);
+    this.measure();
+    this.move();
+  }
+
+  /** How wide what stands is, kept: read once it is in the page, again when the faces are. */
+  private widths = new WeakMap<Element, number>();
+  private measure(): void {
+    for (const { head } of this.standing) this.widths.set(head, head.offsetWidth);
     const source = this.map?.getSource("standing") as GeoJSONSource | undefined;
     source?.setData(this.stands());
-    this.move();
+  }
+  private wide(s: Standing): number {
+    return this.widths.get(s.head) || 44;
   }
 
   /** The room each pin takes, for the names on the ground to keep out of it. */
@@ -429,7 +510,7 @@ export class PlanMap {
       type: "FeatureCollection",
       features: this.standing.map((s) => ({
         type: "Feature",
-        properties: { image: `room|${Math.ceil(s.el.offsetWidth || 44)}|${Math.ceil(s.height)}` },
+        properties: { image: `room|${Math.ceil(this.wide(s))}|${Math.ceil(s.height)}` },
         geometry: { type: "Point", coordinates: lngLat(s.at) },
       })),
     };
@@ -489,13 +570,25 @@ export class PlanMap {
         bottom: r.bottom - o.top,
       };
     });
+    for (const s of this.standing) {
+      const p = this.on(s.at);
+      if (!p) continue;
+      const half = (this.wide(s) / 2) * p[2];
+      const [x, y] = [mx + p[0], my + p[1]];
+      fixed.push({ left: x - half, top: y - s.height * p[2], right: x + half, bottom: y });
+    }
     for (const { label, width, id } of this.names) {
       const p = this.on(label.at);
       const [x, y, k] = p ?? [0, 0, 0];
       const [dx, dy] = [(width / 2) * k, (NAME.next / 2) * LYING * k];
       // A profile's names stand lower (`names`, icon-offset).
       const at = my + y + (this.o.own ? 0 : NAME.own * LYING * k);
-      const r = { left: mx + x - dx, right: mx + x + dx, top: at - dy, bottom: at + dy };
+      const r = {
+        left: mx + x - dx - CLEAR,
+        right: mx + x + dx + CLEAR,
+        top: at - dy - CLEAR / 2,
+        bottom: at + dy + CLEAR / 2,
+      };
       const cut =
         !p ||
         r.left < 0 ||
@@ -536,13 +629,15 @@ export class PlanMap {
       layout: { "line-join": "round", "line-cap": "round" },
       paint: { "line-color": colour, "line-width": width, "line-opacity": until(opacity) },
     });
-    const theme = basemap();
+    const theme = nearer(basemap(), css);
     const near = this.o.own
       ? basemapLayers(theme)
           .filter((l) => l.type !== "background" && (l.maxzoom ?? 24) > from)
           .map((l) => ({ ...l, minzoom: Math.max(from, l.minzoom ?? 0) }) as LayerSpecification)
       : [];
-    const buildings = near.filter((l) => l.id.startsWith("buildings"));
+    const buildings = near
+      .filter((l) => l.id.startsWith("buildings"))
+      .map((l) => ({ ...l, paint: { ...l.paint, "fill-opacity": 1 } }) as LayerSpecification);
     // The streets' names and the houses' numbers (the board's), nothing else: lying on the ground
     // along their street.
     const texts = near
@@ -562,7 +657,7 @@ export class PlanMap {
             }
           : l,
       );
-    const ground = near.filter((l) => l.type !== "symbol" && !buildings.includes(l));
+    const ground = near.filter((l) => l.type !== "symbol" && !l.id.startsWith("buildings"));
     const field = (id: string, source: object, filter: FilterSpecification) =>
       [
         {
@@ -762,6 +857,8 @@ export class PlanMap {
     this.live?.stop();
     this.resizer.disconnect();
     window.removeEventListener("wheel", this.elsewhere, true);
+    for (const e of ["pointerup", "pointercancel"] as const)
+      window.removeEventListener(e, this.released, true);
     const map = this.map;
     this.map = null;
     for (const h of this.heard) h.unsubscribe();
@@ -770,6 +867,9 @@ export class PlanMap {
     if (map && spare.has(this.o.own)) map.remove();
     else if (map) {
       map.stop();
+      // What it asked of this plan is asked of nobody: kept, it would keep the plan.
+      map.setTransformConstrain(null);
+      map.setMissingStyleImageResolver(null);
       // Its tiles are let go.
       map.setStyle(NOTHING);
       spare.set(this.o.own, { map, canvas: this.canvas });

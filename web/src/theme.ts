@@ -150,13 +150,15 @@ export function toggleMode(): void {
   chooseMode(mode() === "dark" ? "clair" : "sombre");
 }
 
-/** Call `redraw` after each change of mode, while `alive()` holds (then forget it). */
-export function onTheme(redraw: () => void, alive: () => boolean): void {
+/** Call `redraw` after each change of mode, while `alive()` holds (then forget it). What it gives
+ * forgets it at once: until the next change, the listener keeps what it draws. */
+export function onTheme(redraw: () => void, alive: () => boolean): () => void {
   const listener = () => {
     if (alive()) redraw();
     else window.removeEventListener(THEME_EVENT, listener);
   };
   window.addEventListener(THEME_EVENT, listener);
+  return () => window.removeEventListener(THEME_EVENT, listener);
 }
 
 // --- the map's colours ----------------------------------------------------------------

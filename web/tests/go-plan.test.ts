@@ -228,6 +228,24 @@ test("pins too close to be told apart are one; closer to the ground, they part",
   assert.equal(gather(pins, 95, 20).length, 3);
 });
 
+test("a group stands at one of its cameras, and takes no pin for being near one it took", () => {
+  // A row of pins, each 40 px from the next: the middle one takes its two neighbours only.
+  const px = (n: number) => world([2.35, 48.85])[0] + n / (512 * 2 ** 11);
+  const row = [0, 40, 80, 120, 160, 200].map((x, i) => ({
+    ...pin(`n${i}`, 2.35),
+    at: [px(x), 0.34] as [number, number],
+  }));
+  const all = gather(row, 50, 11);
+  assert.deepEqual(
+    all.map((s) => s.pins.map((p) => p.id)),
+    [
+      ["n1", "n0", "n2"],
+      ["n4", "n3", "n5"],
+    ],
+  );
+  for (const s of all) assert.deepEqual(s.at, s.pins[0].at);
+});
+
 test("two cameras at the same spot stay one, however close one looks", () => {
   assert.equal(gather([pin("a", 2.35), pin("b", 2.35)], 95, 20).length, 1);
 });
