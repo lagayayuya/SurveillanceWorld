@@ -74,8 +74,9 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
           AND o.answer = 'not_found' AND o.author_id IS DISTINCT FROM c.author_id
           AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))
        -- Deleted by the team meanwhile (018): it waits as long as its camera is off the map.
+       -- Counted the last of these days, it stays, deleted that same day or not.
        OR EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id
-          AND h.added_on <= coalesce(c.published_on + %(days)s, current_date)),
+          AND h.added_on < coalesce(c.published_on + %(days)s, current_date + 1)),
        coalesce(c.published_seq, 0)
 FROM contributions c
 WHERE c.points > 0 AND c.author_id IS NOT NULL AND c.status IN ('published', 'pending') {f}
