@@ -104,7 +104,8 @@ function ownTiles(map: MlMap): void {
     readAt(map, streets, CITY_FADE[0], open.bounds);
   else {
     streets.tileSize = 512;
-    streets.hasTile = undefined;
+    // The source's own is under it (its bounds): not written over by none.
+    delete streets.hasTile;
   }
 }
 

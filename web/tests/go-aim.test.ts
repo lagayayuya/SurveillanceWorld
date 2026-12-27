@@ -89,6 +89,27 @@ test("a commune open: its neighbours answer, and it is known as the open one", (
   assert.equal(isOpen("75117"), false);
 });
 
+test("the streets' own bounds are given back once a commune closes", () => {
+  class Source {
+    tileSize = 512;
+    hasTile() {
+      return false;
+    }
+  }
+  const streets = new Source();
+  const map = {
+    ...(mapOf([]) as object),
+    getSource: (id: string) => (id === "streets" ? streets : {}),
+  } as never;
+  const close = outline(map, ["75118"], false, [2.32, 48.88, 2.37, 48.9]);
+  assert.ok(Object.hasOwn(streets, "hasTile"));
+  const next = outline(map, ["75117"], false, null);
+  assert.ok(!Object.hasOwn(streets, "hasTile"));
+  assert.equal(streets.hasTile(), false, "the source's own answers");
+  close();
+  next();
+});
+
 test("from one commune to the next the map is not drawn with none open in between", async () => {
   const set: string[] = [];
   let seen: string | null = null;
