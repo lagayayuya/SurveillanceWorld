@@ -36,10 +36,17 @@ const WIDE = { viewport: { width: 1440, height: 900 } };
 const device = engine === "chromium" ? "wide" : "phone";
 
 const checks = [];
+/** Where the last button pressed was, before and after: said beside a failure (a press without
+ * effect has been seen once, its cause unknown). */
+let lastPress = null;
+const BOX = ([e]) => {
+  const r = e?.getBoundingClientRect();
+  return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null;
+};
 function check(name, ok, detail = "") {
   checks.push({ name, ok, detail });
   console.log(
-    `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}`,
+    `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}${ok ? "" : ` — last press ${JSON.stringify(lastPress)}`}`,
   );
 }
 
@@ -334,8 +341,15 @@ const choice = (field, answer) =>
 const tap = async (page, selector) => {
   // Playwright's own tap / click: scrolled into view, waited for until it takes the event.
   const target = page.locator(selector).first();
+  const place = () =>
+    page
+      .locator(selector)
+      .evaluateAll(BOX)
+      .catch(() => null);
+  lastPress = { on: selector, before: await place() };
   if (device === "phone") await target.tap({ timeout: 10000 });
   else await target.click({ timeout: 10000 });
+  lastPress.after = await place();
 };
 /** The open camera's field on the map: its tiles in, drawn. */
 const fieldDrawn = (page) =>
