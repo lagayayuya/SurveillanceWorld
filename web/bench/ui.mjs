@@ -38,9 +38,10 @@ export function benchBrowser(browser, asWritten = false) {
   browser.newContext = async (options) => {
     const context = await newContext(options);
     await context.addInitScript(() => {
-      const style = document.createElement("style");
-      style.textContent = "* { text-transform: none !important; }";
-      document.addEventListener("DOMContentLoaded", () => document.head.append(style));
+      // A sheet made by a script: the site's policy refuses a style written in the page.
+      const style = new CSSStyleSheet();
+      style.replaceSync("* { text-transform: none !important; }");
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
     });
     return context;
   };

@@ -67,7 +67,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   password asked again), « publier sur OSM » (below), « mot de passe » (« changer »: the
   current one and a new one of 12 characters at least, POST /api/me/password, the other
   sessions end), « exporter ↓ » (GET /api/me/export), « se déconnecter », « supprimer » (the
-  password, or the pseudonym retyped for an account without one; then the sign-in window says
+  password, or the pseudonym retyped for an account without one, and the access key of an administrator who has one, participation.md; then the sign-in window says
   « Votre compte est supprimé… »). A form opened takes the focus and comes whole into view, its
   refusal too, « ! » before it. The session ended meanwhile (401 `session`, not a wrong
   password's `credentials`): the sign-in window, « Votre session a pris fin : reconnectez-vous. ».

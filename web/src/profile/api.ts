@@ -4,6 +4,7 @@
 // the participation's client (participate/api.ts call: ?debug=1 logs each call, never its
 // body).
 import { ApiError, call } from "../participate/api";
+import type { KeyAnswer, KeyOptions } from "../review/passkey";
 
 /** GET /api/me (`author` and `reviewer` stay for the participation's code). */
 export type Me = {
@@ -91,11 +92,16 @@ export const signOut = () => call<null>("DELETE", "/api/session");
 export const changePassword = (current: string, next: string) =>
   call<null>("POST", "/api/me/password", { current, new: next });
 
+/** What confirms a deletion: the password or the pseudonym, and the access key's answer. */
+export type DeleteProof = ({ password: string } | { pseudonym: string }) & {
+  credential?: KeyAnswer;
+};
 /** POST /api/me/delete: the password, or for an account without one (signed in with
  * OpenStreetMap) the pseudonym retyped; 401 a wrong password, 400 « confirmation » a wrong
- * pseudonym, 409 « test_account ». */
-export const deleteAccount = (confirm: { password: string } | { pseudonym: string }) =>
-  call<null>("POST", "/api/me/delete", confirm);
+ * pseudonym, 409 « test_account ». An account with an access key is asked it: {key}, nothing
+ * deleted yet, then the same with its answer (422 `key`, `challenge`, `served`). */
+export const deleteAccount = (confirm: DeleteProof) =>
+  call<{ key: KeyOptions } | null>("POST", "/api/me/delete", confirm);
 
 /** The file « Télécharger mes données » saves (the API's Content-Disposition). */
 export const EXPORT_FILE = "surveillance-world-mes-donnees.json";

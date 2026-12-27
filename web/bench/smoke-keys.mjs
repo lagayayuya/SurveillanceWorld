@@ -6,7 +6,7 @@
 // person not verified, a counter that goes back, a challenge too old).
 //   - Chromium: without a key as before; the first key, what it changes said first; the entry in
 //     two steps; a grave gesture; two tabs; an answer sent twice; another key; a device that says
-//     no, then yes; a key removed while a session is open; the last one removed;
+//     no, then yes; Safari's refusal when the network was waited for; an answer lost; a key removed while a session is open; the last one removed;
 //   - WebKit (a phone; it has no virtual authenticator): the entry and a grave gesture without a
 //     key, and what a device without access keys reads.
 //   node bench/smoke-keys.mjs [--browser webkit|chromium] [--captures FOLDER]
@@ -255,7 +255,7 @@ async function keys() {
   });
   await scene("the same answer again: refused", async () => {
     const r = await post(entry, "/api/review/session/key", answers[0]);
-    if (r[0] !== 401 || r[1] !== "challenge") return JSON.stringify(r);
+    if (r[0] !== 401 || r[1] !== "served") return JSON.stringify(r);
   });
   await scene("a grave gesture: the key in the password's place", async () => {
     await press(entry, go("suivi.tab.settings"));
@@ -324,12 +324,33 @@ async function keys() {
     await altered.close();
   });
 
+  await scene("the answer lost on its way back: said, from the password again", async () => {
+    const cut = await device();
+    const p = await tab(cut);
+    await authenticator(p, { from: copies() });
+    let lost = 0;
+    await p.route("**/api/review/session/key", async (route) => {
+      if (lost++) return route.continue();
+      await route.fetch();
+      return route.abort();
+    });
+    await password(p);
+    await p.getByText("Pas de connexion").or(p.getByText("hors ligne")).first().waitFor();
+    await press(p, `${go("suivi.signin.key")} [type=submit]`);
+    await p.getByText("La réponse s’est perdue en route").first().waitFor();
+    await password(p);
+    await inside(p);
+    await cut.close();
+  });
+  await safari(copies);
+
   await scene("« dernières entrées »: the key's name, a refusal and what it was", async () => {
     await entry.goto(new URL(SETTINGS, h.APP).href);
     await see(entry, go("suivi.entries"));
     const text = await words(entry, go("suivi.entries"));
     for (const x of [
       "refusée clé non reconnue, aujourd’hui",
+      "arrêtée bon mot de passe, clé absente",
       "macbook aujourd’hui",
       "mot de passe",
     ])
@@ -353,6 +374,102 @@ async function keys() {
   );
   await second.close();
   await context.close();
+  await safariAdds();
+}
+
+/** Safari on a slow network: a key asked anywhere but in the click itself is refused at once
+ * (passkey.ts Held). The button then asks the device directly, and nothing of the API again. */
+const strict = () => {
+  let direct = false;
+  const mark = () => {
+    direct = true;
+    setTimeout(() => {
+      direct = false;
+    }, 0);
+  };
+  for (const e of ["click", "keydown", "submit"]) addEventListener(e, mark, true);
+  window.__refused = 0;
+  for (const name of ["get", "create"]) {
+    const real = navigator.credentials[name].bind(navigator.credentials);
+    navigator.credentials[name] = (options) => {
+      if (direct) return real(options);
+      window.__refused++;
+      return Promise.reject(new DOMException("no gesture", "NotAllowedError"));
+    };
+  }
+};
+async function safari(copies) {
+  const context = await device(undefined, strict);
+  const page = await tab(context);
+  await authenticator(page, { from: copies() });
+  const asked = [];
+  page.on("request", (r) => {
+    if (/\/options$/.test(r.url())) asked.push(new URL(r.url()).pathname);
+  });
+  const once = async (path) => {
+    const n = asked.splice(0).filter((p) => p === path).length;
+    const refusals = await page.evaluate(() => window.__refused);
+    await page.evaluate(() => {
+      window.__refused = 0;
+    });
+    if (n !== 1 || refusals !== 1) return `${n} questions, ${refusals} refusals`;
+  };
+  await scene("Safari refuses at the entry: the button asks the key directly", async () => {
+    await password(page);
+    await page.getByText("Votre clé n’a pas répondu").first().waitFor();
+    if ((await page.evaluate(() => window.__refused)) !== 1) return "not refused";
+    await press(page, `${go("suivi.signin.key")} [type=submit]`);
+    await inside(page);
+  });
+  await scene("… before a grave gesture", async () => {
+    await press(page, go("suivi.tab.settings"));
+    await press(page, '[data-arm="no:signups_open"]');
+    await press(page, go("suivi.confirm.yes"));
+    await page.getByText("Votre clé n’a pas répondu").first().waitFor();
+    await press(page, `${go("suivi.reauth")} [type=submit]`);
+    await see(page, '[data-arm="no:signups_open"][aria-pressed="true"]');
+    const why = await once("/api/review/reauth/options");
+    await press(page, '[data-arm="yes:signups_open"]');
+    await see(page, '[data-arm="yes:signups_open"][aria-pressed="true"]');
+    return why;
+  });
+  await context.close();
+}
+/** The same when a key is added, then for the account's deletion: last, on an account without a
+ * key (adding one ends its other sessions). */
+async function safariAdds() {
+  forget();
+  const fresh = await device(undefined, strict);
+  const p = await tab(fresh, SETTINGS);
+  await authenticator(p);
+  await scene("… when a key is added", async () => {
+    await password(p);
+    let n = 0;
+    p.on("request", (r) => {
+      if (r.url().endsWith("/api/review/keys/options")) n++;
+    });
+    await addKey(p, "iPhone");
+    await p.fill("#review-reauth-password", BENCH_PASSWORD);
+    await press(p, `${go("suivi.reauth")} [type=submit]`);
+    await says(p, "la clé n’a pas été créée");
+    const focus = await p.evaluate(() => document.activeElement?.getAttribute("data-go"));
+    if (focus !== "suivi.key.save") return `the focus: ${focus}`;
+    const before = n;
+    await p.keyboard.press("Enter");
+    await says(p, "elle sera demandée après votre mot de passe");
+    if (n !== before) return "a question asked again";
+  });
+  await scene("deleting one's account: the key after the password", async () => {
+    await p.goto(new URL("/?compte=reglages", h.APP).href);
+    await press(p, go("reglages.delete"));
+    await p.fill(go("reglages.delete-input"), BENCH_PASSWORD);
+    await press(p, go("reglages.delete-confirm"));
+    await p.getByText("n'a pas répondu").first().waitFor();
+    await press(p, go("reglages.delete-confirm"));
+    // The bench's only administrator: the key taken, the API keeps her.
+    await p.getByText("dernier administrateur").first().waitFor();
+  });
+  await fresh.close();
 }
 
 /** The screens beside the board: settings, the first key, the entry's second step, the dialog. */

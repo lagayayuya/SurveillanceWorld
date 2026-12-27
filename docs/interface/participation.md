@@ -401,20 +401,33 @@ password alone, as before.
 
 - The entry: `POST /api/review/session` answers 204 and the session without a key; with one, 202
   {key: the options} and a 5-minute cookie, no session: `POST /api/review/session/key`
-  {credential} opens it (401 `challenge`: too late, used, another browser's; 401 `key`: refused).
+  {credential} opens it (401 `challenge`: too late, another browser's; `served`: answered already,
+  the answer lost on its way; `key`: refused).
 - A grave gesture (403 `reauth`): `POST /api/review/reauth/options` says {key: options}, or null
-  for the password; `POST /api/review/reauth/key` (422 `challenge`, `key`). The password alone is
-  then refused (403 `key`).
+  for the password; `POST /api/review/reauth/key` (422 `challenge`, `served`, `key`). The password alone
+  is then refused (403 `key`).
+- Safari asks the device only in a gesture, which one request may separate from it, for 10 seconds
+  (webkit.org/blog/11312); it refuses at once otherwise. The options received are held
+  (`passkey.ts` `Held`), and the button asks the device in its own click, without the network: at
+  the entry, before a grave gesture, for a new key, for the account's deletion.
+- Deleting one's account (`POST /api/me/delete`): 202 {key: options} once the password is right, then
+  the same with `credential` (422 `challenge`, `served`, `key`).
+- An administrator's only: another role given (« comptes », or the server's command) forgets the
+  account's keys (`keys_forget`) and ends its sessions; the question says it.
 - One's own, an administrator's (« réglages »): `GET /api/review/keys` {available, max, keys: [{id,
   name, added, used}], entries: [{day, how, ok, key, n}]}; `POST keys/options`, `POST keys` {name,
   credential}, `POST keys/remove` {id}, each after a fresh proof. Adding or removing ends the
-  account's other sessions; the last one removed, the password alone enters again.
+  account's other sessions; the last one removed, the password alone enters again. An entry and an
+  addition lock the account's row: no session of the password alone outlives the first key.
 - Checked: the person verified, the origin (ALLOWED_ORIGIN) and its host as rpId, no frame of
   another site, a challenge that serves once, for one purpose, account and browser, 5 minutes in
   memory; the counter must grow unless it is always 0 (a synchronised key). A site served by an
   address, not a name, has no keys (`available` false).
 - Kept: the key's public half, its counter, the name its owner gives it, the days added and used;
-  of the entries, the day, the means, let in or refused, how many times, 12 months. Never an
+  of the entries, the day, the means, let in or refused, how many times, 12 months (`how`
+  `no_key`: the right password and no key after it, « bon mot de passe, clé absente »; it gives way
+  to the key's entry when the key follows). Both are in the backups; a restore names the accounts
+  whose key did not come back. Never an
   address, an hour, nor what the device is. Both go with the account, and are in its export
   (`team_access`).
 - A key lost with no other left: `lacarte accounts forget-keys PSEUDONYM` on the server
@@ -466,7 +479,9 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   the site's own style, streets, buildings and stickers (`mapstyle.ts`, `paint/`), without the
   public page. What comes late for a row left is dropped (`opens`, and the scene drawn). The
   frame holds every place and field said, from half a metre to the whole country.
-  - Fields (`field.ts`): level 2 of the estimate 1. New or first, dots; the second, hatching;
+  - Fields (`field.ts`): level 2 (« reconnaît ») of the estimate 1; for a camera that recognises
+    nobody (6 m and more, looking far), level 1 (« détecte »), its sheet says so; a before and an
+    after are drawn at one level. New or first, dots; the second, hatching;
     before, grey dashes and nothing inside, drawn over the others on a ground line. The patterns are drawn for both modes and read in
     grey (one is a grid, the other lines). A field under 3 m is said in a note: « presque rien :
     un mur est juste devant ».
@@ -678,7 +693,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
 | nothing undone drawn | its field a grey outline tagged « annulé », the one in force green | what is full on the map is what the public map shows |
 | the map without a credit | « © OpenStreetMap » in its corner | ODbL |
-| one line A, one line B, their fields whole | the levels and the estimate the public map draws first (level 2, estimate 1) | several fields at once cover each other |
+| one line A, one line B, their fields whole | the levels and the estimate the public map draws first (level 2, or 1 for want of it, estimate 1) | several fields at once cover each other |
 | a field, always | a note when it is under 3 m, inside a building or gone | data: nothing to see on the map would read as a fault |
 | an icon for shape, owner, height, direction | also for tilt, position, camera | data: the board's lines are not all there are |
 | « il y a 2 j. », « il y a 3 j. » | « avant-hier » in a sheet's sentence; the month beyond 31 days | data older than the board's |

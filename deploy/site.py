@@ -64,6 +64,14 @@ CSP = (
     " worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none';"
     " form-action 'self'"
 )
+# But /licences.txt, a plain text: Safari draws one with a style it writes in the page (its long
+# lines folded), which the site's policy refuses. This path alone allows the styles written in a
+# page, and nothing else at all: no script, no image, no request.
+TEXT = "/licences.txt"
+TEXT_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none';"
+    " form-action 'none'"
+)
 # The gate's basic-auth users (not the API's accounts, which sign in with a session).
 ACCOUNT_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 # Words that must never be readable without the password (case-insensitive): the project's
@@ -94,6 +102,7 @@ OPEN_PROBES = (
     ("GET", "/tiles/meta.json"),
     ("GET", "/api/proposals?bbox=2.2,48.8,2.3,48.9"),
     ("POST", "/api/session"),
+    ("GET", TEXT),  # with its own policy
     ("GET", "/no-such-file"),
 )
 # Public mode with the index (SITE_INDEX=on): the register, open as the map is.
@@ -167,7 +176,7 @@ def render(env: dict[str, str] | None = None) -> str:
         raise SystemExit("API_PORT must be a port number")
     env["GATE_ACCOUNTS"] = accounts(env[ACCOUNTS[mode]], ACCOUNTS[mode])
     env["GATED_PATHS"] = GATED[mode]
-    env["CSP"] = CSP
+    env["CSP"], env["TEXT"], env["TEXT_CSP"] = CSP, TEXT, TEXT_CSP
     env["MODE_HEADERS"] = "\n".join(f"\t\t{h}" for h in MODE_HEADERS[mode])
     env["WWW_SITE"], env["BARE_URL"] = www_site(env["PREVIEW_HOST"])
     text = TEMPLATE.read_text()
@@ -305,8 +314,10 @@ def header_problems(mode: str, path: str, status: int, headers: dict[str, str]) 
         problems.append(f"{path}: Server header {headers['server']!r}")
     # The policy on every answer, an error's too (set outside the header block, below).
     csp = headers.get("content-security-policy")
-    if csp != CSP:
-        problems.append(f"{path}: Content-Security-Policy {csp!r}, expected the site's")
+    text = path.split("?")[0] == TEXT
+    if csp != (TEXT_CSP if text else CSP):
+        whose = "a plain text's" if text else "the site's"
+        problems.append(f"{path}: Content-Security-Policy {csp!r}, expected {whose}")
     if status >= 400:  # an error is answered again by handle_errors, empty and bare
         return problems
     want = {k.lower(): v for k, v in HEADERS.items()}

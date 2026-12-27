@@ -22,6 +22,7 @@ import { render } from "../src/messages.ts";
 // The sheets import the catalogue as Vite does (no extension, JSON without an attribute).
 register("./index-flag-hooks.mjs", import.meta.url);
 const W = await import("../src/go/suivi/words.ts");
+const { levelOf, shown } = await import("../src/go/suivi/field.ts");
 const { errorWord, made, unanswered } = await import("../src/go/suivi/gestes.ts");
 const refused = (status: number, code: string) => Object.assign(new Error(code), { status, code });
 const { itemSheet, changeSheet, accountSheet, gestureSheet } = await import(
@@ -492,7 +493,35 @@ test("undone, the map shows what is in force; « depuis » is someone's change, 
   assert.ok(!flat(part.sub).includes("annulé"));
 });
 
+test("a camera that recognises nobody has its field drawn where it detects, a before and an after at one level", () => {
+  const band = (...levels: number[]) => ({
+    type: "FeatureCollection" as const,
+    features: levels.map((lv) => ({
+      type: "Feature" as const,
+      geometry: { type: "Polygon" as const, coordinates: [[[lv, 0], [lv, 1], [lv + 1, 1], [lv, 0]]] },
+      properties: { lv, b: 1, r: 10 },
+    })),
+  });
+  const levels = (b: ReturnType<typeof band>, level?: number) =>
+    shown(b, level).map((f) => f.properties?.lv);
+  assert.deepEqual(levels(band(1, 2, 3)), [2]);
+  assert.deepEqual(levels(band(1)), [1]);
+  assert.deepEqual(shown(null), []);
+  // Compared: at the level both have; one without any field changes nothing.
+  assert.equal(levelOf([band(1, 2), band(1)]), 1);
+  assert.deepEqual(levels(band(1, 2), levelOf([band(1, 2), band(1)])), [1]);
+  assert.equal(levelOf([band(1, 2), null, band()]), 2);
+});
+
 // --- a gesture sent ----------------------------------------------------------------------------
+
+test("a request given up is no answer in Safari too, which calls it « AbortError »", () => {
+  for (const name of ["TimeoutError", "AbortError"]) {
+    const late = new DOMException("", name);
+    assert.ok(unanswered(late), name);
+    assert.equal(errorWord(late), FR["go.suivi.error.slow"], name);
+  }
+});
 
 test("a refusal is told in words, never by the server's code", () => {
   const late = new DOMException("", "TimeoutError");
@@ -711,7 +740,7 @@ test("every key the suivi names is in the catalogue", () => {
     unsure: ["made", "not", "unknown"],
     "map": ["not_in_force", "gone"],
     "key.not_made": ["silent", "known", "other"],
-    "entry": ["wrong_password", "wrong_key"],
+    "entry": ["wrong_password", "wrong_key", "wrong_no_key"],
   }))
     for (const end of ends)
       if (!(`go.suivi.${prefix}.${end}` in FR)) missing.push(`${prefix}.${end}`);
@@ -787,6 +816,10 @@ test("« vos clés d’accès » and « dernières entrées »: days, never an h
   assert.deepEqual(entry({}), { name: "MacBook", when: "il y a 4 j." });
   assert.equal(entry({ key: null }).name, "clé retirée depuis");
   assert.equal(entry({ how: "password", key: null }).name, "mot de passe");
+  assert.deepEqual(entry({ how: "no_key", ok: false, key: null }), {
+    name: "arrêtée",
+    when: "bon mot de passe, clé absente 2 fois, il y a 4 j.",
+  });
   assert.deepEqual(entry({ how: "password", ok: false, key: null, n: 1 }), {
     name: "refusée",
     when: "mot de passe faux, il y a 4 j.",

@@ -191,6 +191,7 @@ const until = (page, fn, arg, ms = 10000) =>
     () => false,
   );
 const there = (page, sel, ms) => until(page, (s) => document.querySelector(s) !== null, sel, ms);
+/** Gone from the list: the list read first (`waitForSelector(rowOf(…))` after a page opened). */
 const away = (page, sel, ms) => until(page, (s) => document.querySelector(s) === null, sel, ms);
 /** The map of `key` drawn (any, when null). */
 const drawn = (page, key = null) =>
@@ -340,6 +341,8 @@ try {
         await page.waitForSelector(view === "reglages" ? "[data-setting]" : ".rw", {
           state: "attached",
         });
+        // Measured in the page's own type, not in the one it waits with.
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
         await page.waitForTimeout(300);
         // The longest line's name there is, and what most cameras say of it.
         if (view === "modification")
@@ -608,6 +611,7 @@ try {
   {
     const it = await itemOf("removal");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector(arm("remove"));
     await page.click(arm("remove"));
     done("suppression: nothing done before « confirmer »", await onMap(CAM.n1.id));
@@ -716,6 +720,21 @@ try {
       mute && (await page.getAttribute(arm("keep"), "aria-disabled")) === null,
       await saidWhat(page),
     );
+    // The phone's engine names a request given up another way: the same words there.
+    const phone = await open(browsers, "phone", "clair", "rev", `?ligne=${q(it.key)}`, arm("keep"));
+    await phone.page.route(REMOVAL, () => {});
+    await phone.page.tap(arm("keep"));
+    done(
+      "phone: no answer in 20 s, said and the line read again, no refusal made up",
+      await until(
+        phone.page,
+        (s) => /rien n’a changé/.test(document.querySelector(s).textContent),
+        hook("suivi.say"),
+        30000,
+      ),
+      await saidWhat(phone.page),
+    );
+    await phone.context.close();
 
     await on(async (r) => {
       await h.api("rvw", "POST", "/api/review/suivi/removal", {
@@ -766,14 +785,17 @@ try {
         await h.api(null, "GET", `/api/camera/history?camera=${camera}`),
       ]);
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.click(arm("refuse"));
     await confirm(page);
     done("nom: refused, off the list", await away(page, rowOf(it.key)));
     await page.goto(`${h.APP}revue?vue=changements&quoi=team`);
     await page.waitForSelector(".rw");
-    const words = await text(page, ".rw >> nth=0");
+    // Not the first line: a colleague's gesture, not read yet, comes before one's own.
+    const refused = page.locator(".rw", { hasText: "refusé" }).first();
+    const words = (await refused.textContent().catch(() => "")) ?? "";
     done("changements: a name refused says so, and which", /refusé.*Jean Essai/.test(words), words);
-    await page.click(".rw >> nth=0");
+    await refused.click();
     await page.click(arm("reverse"));
     const asks = await confirm(page);
     await says(page, /à trancher/);
@@ -792,6 +814,7 @@ try {
   {
     const it = await itemOf("duplicate");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector('[data-arm^="keep-"]');
     const pair = [added(UUID.add), added(UUID.twin)];
     const left = async () => (await Promise.all(pair.map(onMap))).filter(Boolean).length;
@@ -823,6 +846,7 @@ try {
   {
     const it = await itemOf("disagreement");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector(arm("settle-1"));
     await page.click(arm("settle-1"));
     // Another answer kept by the reviewer between the question and « confirmer ».
@@ -854,10 +878,10 @@ try {
     done("… and off the list for both", !lost.items.some((i) => i.key === it.key));
 
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
-    await page.waitForSelector(hook("suivi.state"));
-    const state = await text(page, `${hook("suivi.sheet")} ${hook("suivi.state")}`).catch(
-      () => "none",
-    );
+    // The sheet's, once read: the list says « lecture » in the same words first.
+    const at = `${hook("suivi.sheet")} ${hook("suivi.state")}`;
+    await until(page, (x) => /entre-temps/.test(document.querySelector(x)?.textContent), at);
+    const state = await text(page, at).catch(() => "none");
     done("an address of a line already decided says so", /tranchée entre-temps/.test(state), state);
 
     await page.route("**/api/review/suivi/watch", (r) => r.fulfill({ status: 500, body: "" }));
@@ -873,6 +897,7 @@ try {
 
     const removal = await itemOf("removal");
     await page.goto(`${h.APP}revue?ligne=${q(removal.key)}`);
+    await page.waitForSelector(rowOf(removal.key));
     await page.waitForSelector(arm("keep"));
     await page.route("**/api/review/suivi/removal", (r) =>
       r.fulfill({ status: 401, json: { error: "privileged" } }),
