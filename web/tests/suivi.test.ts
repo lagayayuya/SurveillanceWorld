@@ -382,6 +382,8 @@ test("a deleted camera a build left out since: what its line kept, and when it w
   const bare = { ...left, bore: { name: null, kind: "dome", owner: null } };
   const b = gestureSheet(bare as never, C);
   assert.deepEqual([b.title, flat(b.notes[0].text)], ["caméra", "demi-boule"]);
+  const blank = { ...left, bore: { name: "Méduse", kind: "unknown", owner: "unknown" } };
+  assert.deepEqual(gestureSheet(blank as never, C).notes.map((n) => n.b), ["remettre la caméra"]);
   // put back: it waits for them
   const back = gestureSheet({ ...left, undoable: false, reversed: true } as never, C);
   assert.deepEqual(back.notes.at(-1), { b: "depuis", text: "la caméra reviendra avec les prochaines données" });

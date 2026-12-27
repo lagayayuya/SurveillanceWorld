@@ -1517,7 +1517,7 @@ try {
       const told = await says(p.page, /reviendra avec les prochaines données/);
       done(
         "a deleted camera a build left out: its name still, and it says when it comes back",
-        sheet.includes(name) && /ce qu’elle portait/.test(sheet) && told === "" && v.length === 0,
+        sheet.includes(name) && /prochaines données/.test(sheet) && told === "" && v.length === 0,
         `${told} ${v.join("; ")} ${sheet.slice(0, 160)}`,
       );
     } finally {

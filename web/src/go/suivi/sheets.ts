@@ -1036,6 +1036,8 @@ function changeScene(s: ChangeSheet, view: CameraView): Scene {
 function deletedSheet(s: GestureSheet, v: CameraView | null, c: Context): Sheet {
   const name = (v ?? s.bore)?.name ?? t("go.suivi.camera");
   const by = s.arrived?.by;
+  // (of a camera out of the data, maybe nothing was known)
+  const bore = v ? W.bears(v) : s.bore ? W.bore(s.bore) : [];
   return {
     ...base(s.key),
     title: name,
@@ -1051,13 +1053,17 @@ function deletedSheet(s: GestureSheet, v: CameraView | null, c: Context): Sheet 
       pins: [pin(v, { look: "gone", label: t("go.suivi.map.dropped", { name }) })],
     },
     notes: [
-      {
-        b: t("go.suivi.bore"),
-        text: W.dots(
-          ...(v ? W.bears(v) : s.bore ? W.bore(s.bore) : []),
-          s.named_by && t("go.suivi.named_by", { who: W.whoWord(s.named_by.account) }),
-        ),
-      },
+      ...(bore.length
+        ? [
+            {
+              b: t("go.suivi.bore"),
+              text: W.dots(
+                ...bore,
+                s.named_by && t("go.suivi.named_by", { who: W.whoWord(s.named_by.account) }),
+              ),
+            },
+          ]
+        : []),
       ...(s.arrived
         ? [
             {
