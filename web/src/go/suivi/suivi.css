@@ -778,6 +778,7 @@ dialog.su-dlg .b9.q {
 .su .xp .b9 {
   min-height: 40px;
   padding: 0 14px;
+  white-space: nowrap;
 }
 .su .re9 h2 {
   margin: 20px 0 6px;
@@ -1616,6 +1617,10 @@ dialog.su-dlg .acs {
 }
 /* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
 @media (max-width: 359px) {
+  .su .xp li {
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
   /* « inclinaison », the longest, clear of the value beside it. */
   .su .cmp tbody th .ti {
     font-size: 13px;
