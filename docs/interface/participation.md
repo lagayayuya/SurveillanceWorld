@@ -41,7 +41,7 @@ the answers about the camera it creates naming it by its id.
   `ed` when the API does not answer): there the foot is not shown, « à faire ici » and « à faire
   tout près » leave the camera out. While the points of an add or a change wait, the other accounts
   are asked « vous la voyez aussi ? », the same « oui », which confirms them. What is asked does not
-  depend on whose account it was.
+  depend on whose account it was, private or deleted since.
 - **A camera only in a commune** (`rules/participation.yaml` place): a new position, of an add
   or a move, farther than 100 m from every commune's outline (at sea, abroad) is refused. The
   field asked for that place says « Aucune commune à moins de 100 m (mer, étranger, milieu d'un

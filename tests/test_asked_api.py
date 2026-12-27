@@ -146,12 +146,37 @@ def test_the_question_says_nothing_of_whose_account_it_is(client, domes, build_i
     assert said == [["also", "also"]] * 3
 
 
-def test_an_account_deleted_its_points_wait_for_nobody(client, domes, build_id, pg_dsn):
-    uid, cam = added(client, pg_dsn, domes[0], build_id)
-    assert still(client, cam.camera_id, "bob") == ["also"]
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE contributions SET author_id = NULL WHERE uuid = %s", (uid,))
-    assert still(client, cam.camera_id, "bob", None) == [None, None]
+def test_an_account_deleted_asks_what_a_private_one_does(client, domes, build_id, pg_dsn):
+    """An add without its author any more reads as an anonymous one: asked about for the days its
+    points would wait, confirmed by someone, then nothing until the rule's days."""
+    said = {}
+    for deleted in (False, True):
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            conn.execute("TRUNCATE contributions, live_fields CASCADE")
+        uid, cam = added(client, pg_dsn, domes[0], build_id)
+        if deleted:
+            with psycopg.connect(pg_dsn, autocommit=True) as conn:
+                conn.execute("UPDATE contributions SET author_id = NULL WHERE uuid = %s", (uid,))
+        said[deleted] = [still(client, cam.camera_id, "bob", None)]
+        for days in (6, 1, DAYS - 7):
+            age(pg_dsn, uid, days)
+            said[deleted].append(still(client, cam.camera_id, "bob", None))
+    assert said[True] == said[False]
+    assert said[True] == [["also"] * 2, ["also"] * 2, [None] * 2, ["still"] * 2]
+
+
+def test_an_account_deleted_its_add_is_confirmed_as_any(client, domes, build_id, pg_dsn):
+    """By an account deleted since, too: two people nobody can tell from one."""
+    for gone in (["ana"], ["ana", "bob"]):
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            conn.execute("TRUNCATE contributions, live_fields CASCADE")
+        _, cam = added(client, pg_dsn, domes[0], build_id)
+        ok(send(client, cam, build_id, "verify", who="bob", answer="present")[1])
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            conn.execute("UPDATE contributions c SET author_id = NULL FROM accounts a"
+                         " WHERE a.id = c.author_id AND a.pseudonym = ANY(%s)",
+                         (gone,))  # fmt: skip
+        assert still(client, cam.camera_id, "lea", None) == [None, None]
 
 
 def test_the_list_for_things_to_do_near(client, domes, build_id, pg_dsn):
