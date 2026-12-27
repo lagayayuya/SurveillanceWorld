@@ -240,7 +240,8 @@ ssh "$DEPLOY_TARGET" "set -e
   # what publishing to OSM keeps (016: the sealed write tokens, the publications, the nodes),
   # the cameras kept off the map (018), the journal and the site's settings (020), the
   # site's counters by hour, day and month (021), the register's reports (026), the
-  # lifecycle's events, living fields and thresholds (028).
+  # lifecycle's events, living fields and thresholds (028), the team page's marks (030, 031),
+  # its access keys and last entries (032).
   # A -t naming no table is no error while another matches (pg_dump: only none matching
   # fails). The deploy user's alone: it holds the accounts' password hashes and the tokens.
   install -d -m 700 '$API/backups' && chmod 700 '$API/backups'
@@ -251,6 +252,7 @@ ssh "$DEPLOY_TARGET" "set -e
         -t site_settings -t site_counters_hour -t site_counters -t site_counters_month \\
         -t registre_reports -t contribution_events -t live_fields -t site_thresholds \\
         -t suivi_dismissals -t suivi_marks -t suivi_looked \\
+        -t account_keys -t team_entries \\
         '$DB_DSN' \\
         -f '$API/backups/contributions-$STAMP.dump' )
   fi

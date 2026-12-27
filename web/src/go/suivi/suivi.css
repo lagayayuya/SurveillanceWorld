@@ -1570,6 +1570,11 @@ dialog.su-dlg .acs {
 }
 /* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
 @media (max-width: 359px) {
+  /* « inclinaison », the longest, clear of the value beside it. */
+  .su .cmp tbody th .ti {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
   .su .cmp .vl {
     font-size: 11px;
   }

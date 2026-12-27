@@ -5,6 +5,8 @@ one on the new schema. Passkeys made of code (tests/passkey.py), fictitious acco
 
 import json
 import re
+import threading
+import time
 import uuid
 from datetime import date, timedelta
 
@@ -261,11 +263,13 @@ def test_a_challenge_serves_once(keyed):
     _, passkey, t = keyed
     answer = passkey.get(t.password().json()["key"])
     assert t.key(answer).status_code == 204
-    assert said(t.key(answer)) == (401, "challenge")
+    # Its answer lost on the way, sent again: said as it is, not as a delay.
+    assert said(t.key(answer)) == (401, "served")
+    assert said(t.other().key(answer)) == (401, "challenge")  # another browser learns nothing
     # Even when it was refused the first time.
     o = t.password().json()["key"]
     assert said(t.key(passkey.get(o, verified=False))) == (401, "key")
-    assert said(t.key(passkey.get(o))) == (401, "challenge")
+    assert said(t.key(passkey.get(o))) == (401, "served")
 
 
 def test_a_challenge_expires(keyed, clock):
@@ -347,6 +351,63 @@ def test_blocked_between_the_password_and_the_key(keyed, pg_dsn):
     assert said(t.key(passkey.get(o))) == (401, "challenge")
 
 
+def test_no_session_of_the_password_alone_outlives_the_first_key(client, pg_dsn, monkeypatch):
+    """The entry stopped after it has seen no key, until the addition is done (or waits for
+    it): whichever goes first, no session opened by the password alone is left."""
+    seen, go_on = threading.Event(), threading.Event()
+    asked = keys.has_keys
+
+    def slow(conn, account_id):
+        answer = asked(conn, account_id)
+        if threading.current_thread().name == "entry":
+            seen.set()
+            go_on.wait(1)
+        return answer
+
+    tab = Tab(client, pg_dsn)
+    tab.password()
+    tab.confirm()
+    options = tab.options()
+    monkeypatch.setattr(keys, "has_keys", slow)
+    got = []
+    entry = threading.Thread(
+        name="entry", target=lambda: got.append(api.privileged_sign_in("kea", PASSWORD, ""))
+    )
+    entry.start()
+    assert seen.wait(5)
+    made = Passkey(ORIGIN, RP).create(options)
+    r = tab.post("/api/review/keys", {"name": "a", "credential": made})
+    go_on.set()
+    entry.join()
+    assert r.status_code == 200, r.text
+    left = {bytes(d) for (d,) in run(pg_dsn, "SELECT token_sha256 FROM sessions"
+                                             " WHERE account_id = %s", tab.id)}  # fmt: skip
+    assert left == {auth.digest(tab.jar["session"])}
+
+
+def test_a_role_changed_as_the_key_enters(keyed, pg_dsn):
+    """A role taken away locks the account, then its keys: so does an entry, which waits for it
+    and is refused. The other way round each waited for the other, and one failed."""
+    _, passkey, t = keyed
+    answer = passkey.get(t.password().json()["key"])
+    got = []
+    entry = threading.Thread(target=lambda: got.append(t.key(answer)))
+    with psycopg.connect(pg_dsn) as conn:
+        conn.execute("SELECT FROM accounts WHERE pseudonym = 'kea' FOR UPDATE")
+        entry.start()
+        waits = ("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                 " AND datname = current_database()")  # fmt: skip
+        for _ in range(100):
+            if run(pg_dsn, waits) != [(0,)]:
+                break
+            time.sleep(0.05)
+        else:
+            pytest.fail("the entry does not wait")
+        conn.execute("DELETE FROM account_keys")
+    entry.join(10)
+    assert said(got[0]) == (401, "key")
+
+
 # --- before a grave gesture ---------------------------------------------------------------------
 
 
@@ -421,6 +482,20 @@ def test_the_last_entries_are_days_and_means(keyed, clock, pg_dsn):
     assert columns == {"account_id", "day", "how", "ok", "key_id", "n", "seq"}
 
 
+def test_the_right_password_without_the_key_is_an_entry_of_its_own(keyed, clock):
+    """What a stolen password looks like: said, until the key follows it."""
+    _, passkey, t = keyed
+    for _ in range(3):
+        o = t.password().json()["key"]
+    alone = {"day": TODAY, "how": "no_key", "ok": False, "key": None, "n": 3}
+    assert t.key(passkey.get(o)).status_code == 204  # the third one's
+    assert t.listed()["entries"][1:2] == [alone | {"n": 2}]
+    t.key(passkey.get(t.password().json()["key"], verified=False))  # refused: said once
+    listed = sorted((e["how"], e["ok"], e["n"]) for e in t.listed()["entries"])
+    assert listed == [("key", False, 1), ("key", True, 1), ("no_key", False, 2),
+                      ("password", True, 1)]  # fmt: skip
+
+
 def test_the_entries_are_kept_as_long_as_the_journal(tab, pg_dsn):
     old = date.today() - timedelta(days=400)
     run(pg_dsn, "INSERT INTO team_entries (account_id, day, how, ok) VALUES (%s, %s, 'key', true)",
@@ -447,6 +522,59 @@ def test_the_keys_gestures_are_not_the_teams_changes(keyed):
     tab, _, _ = keyed
     r = tab.call("GET", f"/api/review/suivi/journal?start={TODAY}&end={TODAY}")
     assert "key_add" not in r.text
+
+
+# --- no longer an administrator, no longer an account ---------------------------------------------
+
+
+@pytest.mark.parametrize("role", ["reviewer", "contributor"])
+def test_an_administrator_no_more_has_no_key_any_more(keyed, client, pg_dsn, role):
+    """« Réglages », the only place a key is seen and removed, is the administrators'."""
+    tab, _, t = keyed
+    kob = Tab(client, pg_dsn, "kob")
+    kob.password()
+    kob.confirm()
+    r = kob.post("/api/review/account/role", {"id": tab.id, "role": role})
+    assert r.status_code == 200, r.text
+    assert run(pg_dsn, "SELECT count(*) FROM account_keys") == [(0,)]
+    assert run(pg_dsn, "SELECT count(*) FROM sessions WHERE account_id = %s", tab.id) == [(0,)]
+    assert tab.me().status_code == 401
+    lines = run(pg_dsn, "SELECT action, detail FROM admin_log ORDER BY seq DESC LIMIT 2")
+    assert lines == [("keys_forget", {"keys": 1, "sessions": 1}),
+                     ("role", {"from": "admin", "to": role})]  # fmt: skip
+    assert t.password().status_code == (204 if role == "reviewer" else 401)
+
+
+def test_the_servers_role_command_forgets_them_too(keyed, pg_dsn, capsys):
+    tab, _, _ = keyed
+    accounts.main(["--dsn", pg_dsn, "role", "kea", "admin"])  # nothing changes for the keys
+    assert run(pg_dsn, "SELECT count(*) FROM account_keys") == [(1,)]
+    accounts.main(["--dsn", pg_dsn, "role", "kea", "reviewer"])
+    assert run(pg_dsn, "SELECT count(*) FROM account_keys") == [(0,)]
+    assert "access keys of kea forgotten: 1" in capsys.readouterr().out
+
+
+def test_deleting_ones_account_asks_the_key_after_the_password(keyed, client, pg_dsn, clock):
+    tab, passkey, _ = keyed
+    Tab(client, pg_dsn, "kob")  # another administrator is left
+    assert said(tab.post("/api/me/delete", {"password": "wrong"})) == (401, "credentials")
+    clock.now += 60
+    r = tab.post("/api/me/delete", {"password": PASSWORD})
+    assert r.status_code == 202, r.text
+    bad = passkey.get(r.json()["key"], verified=False)
+    r = tab.post("/api/me/delete", {"password": PASSWORD, "credential": bad})
+    assert said(r) == (422, "key")
+    assert said(tab.post("/api/me/delete", {"password": PASSWORD, "credential": bad})) == (
+        422, "served")  # fmt: skip
+    o = tab.post("/api/review/reauth/options").json()["key"]  # another purpose's
+    assert said(tab.post("/api/me/delete", {"password": PASSWORD, "credential": passkey.get(o)})
+                ) == (422, "challenge")  # fmt: skip
+    good = passkey.get(tab.post("/api/me/delete", {"password": PASSWORD}).json()["key"])
+    assert tab.post("/api/me/delete", {"password": "wrong", "credential": good}).status_code == 401
+    assert run(pg_dsn, "SELECT count(*) FROM accounts WHERE pseudonym = 'kea'") == [(1,)]
+    clock.now += 60
+    assert tab.post("/api/me/delete", {"password": PASSWORD, "credential": good}).status_code == 204
+    assert run(pg_dsn, "SELECT count(*) FROM accounts WHERE pseudonym = 'kea'") == [(0,)]
 
 
 # --- a key lost ---------------------------------------------------------------------------------

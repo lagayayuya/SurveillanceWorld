@@ -845,7 +845,7 @@ test("every key the suivi names is in the catalogue", () => {
     unsure: ["made", "not", "unknown"],
     "map": ["not_in_force", "gone"],
     "key.not_made": ["silent", "known", "other"],
-    "entry": ["wrong_password", "wrong_key"],
+    "entry": ["wrong_password", "wrong_key", "wrong_no_key"],
   }))
     for (const end of ends)
       if (!(`go.suivi.${prefix}.${end}` in FR)) missing.push(`${prefix}.${end}`);
@@ -921,6 +921,10 @@ test("« vos clés d’accès » and « dernières entrées »: days, never an h
   assert.deepEqual(entry({}), { name: "MacBook", when: "il y a 4 j." });
   assert.equal(entry({ key: null }).name, "clé retirée depuis");
   assert.equal(entry({ how: "password", key: null }).name, "mot de passe");
+  assert.deepEqual(entry({ how: "no_key", ok: false, key: null }), {
+    name: "arrêtée",
+    when: "bon mot de passe, clé absente 2 fois, il y a 4 j.",
+  });
   assert.deepEqual(entry({ how: "password", ok: false, key: null, n: 1 }), {
     name: "refusée",
     when: "mot de passe faux, il y a 4 j.",

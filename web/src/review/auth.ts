@@ -10,7 +10,7 @@
 // the focus goes back where it was.
 import { t } from "../i18n";
 import { ApiError, call } from "../participate/api";
-import { canUseKeys, KeyError, type KeyOptions, stopAsking, useKey } from "./passkey";
+import { canUseKeys, Held, KeyError, type KeyOptions, stopAsking, useKey } from "./passkey";
 import { el } from "./rows";
 import { say } from "./say";
 
@@ -46,8 +46,9 @@ export async function signIn(pseudonym: string, password: string): Promise<SignI
 }
 
 /** The entry's second step: the key. `silent`: the device gave nothing, the same question may
- * be asked again; `refused` and `late`: from the password again. */
-export type KeyResult = "ok" | "silent" | "refused" | "late" | "offline" | "error";
+ * be asked again; `refused`, `late` and `served` (an answer the network lost): from the password
+ * again. */
+export type KeyResult = "ok" | "silent" | "refused" | "late" | "served" | "offline" | "error";
 export async function signInKey(options: KeyOptions): Promise<KeyResult> {
   try {
     const credential = await useKey(options);
@@ -56,7 +57,13 @@ export async function signInKey(options: KeyOptions): Promise<KeyResult> {
   } catch (e) {
     if (e instanceof KeyError) return e.why === "silent" ? "silent" : "error";
     if (e instanceof ApiError)
-      return e.status !== 401 ? "error" : e.code === "challenge" ? "late" : "refused";
+      return e.status !== 401
+        ? "error"
+        : e.code === "challenge"
+          ? "late"
+          : e.code === "served"
+            ? "served"
+            : "refused";
     return "offline";
   }
 }
@@ -139,6 +146,7 @@ function whyNot(e: unknown): string {
   if (e.code === "credentials") return t("go.suivi.reauth.wrong");
   if (e.code === "key") return t("go.suivi.key.refused");
   if (e.code === "challenge") return t("go.suivi.key.late");
+  if (e.code === "served") return t("go.suivi.key.served");
   return t(e.status === 401 ? "go.suivi.signin.ended" : "account.form.failed");
 }
 
@@ -165,14 +173,15 @@ export function askAgain(key: KeyOptions | null, of = ""): Promise<boolean> {
   box.returnValue = "";
   return new Promise((resolve) => {
     let busy = false;
-    // The question drawn before the dialog serves its first try; then a new one each time.
-    let first = key;
+    // The question is held until the device has answered it: the button then asks the device
+    // at once, in its own click, which Safari wants (passkey.ts Held).
+    const held = new Held(key);
     const send = async () => {
       if (!key) return call("POST", "/api/review/reauth", { password: input.value });
-      const options = first ?? (await keyAsked());
-      first = null;
+      const options = held.get() ?? held.set(await keyAsked());
       if (!options) return;
       const credential = await useKey(options);
+      held.set(null);
       return call("POST", "/api/review/reauth/key", { credential });
     };
     const onSubmit = async (e?: SubmitEvent) => {

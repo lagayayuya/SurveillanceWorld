@@ -11,7 +11,7 @@
 import { has, t } from "../../i18n";
 import { ApiError, call } from "../../participate/api";
 import { Cancelled, withReauth } from "../../review/auth";
-import { canUseKeys, KeyError, type KeyOptions, makeKey } from "../../review/passkey";
+import { canUseKeys, Held, KeyError, type KeyOptions, makeKey } from "../../review/passkey";
 import { mode } from "../../theme";
 import { LOGO, nameParts } from "../brand.ts";
 import { type DcEvent, type Mounted, mount, parse, parseParts, type Vals, View } from "../dc.ts";
@@ -1417,7 +1417,11 @@ class Suivi extends View<SuiviProps, S> {
               this.press({
                 id: `role:${id}`,
                 word: t("go.suivi.act.role"),
-                ask: t(`go.suivi.confirm.role.${id}`, { who }),
+                ask: [
+                  t(`go.suivi.confirm.role.${id}`, { who }),
+                  // « réglages » alone shows the keys: they go with the administrator's role.
+                  ...(a.role === "admin" ? [t("go.suivi.confirm.role_keys")] : []),
+                ].join(" "),
                 path: "account/role",
                 body: { id: a.id, role: id },
                 sets: { role: id },
@@ -1555,11 +1559,17 @@ class Suivi extends View<SuiviProps, S> {
       if (e instanceof Cancelled) this.say(e.word);
       else if (e instanceof KeyError) this.say(t(`go.suivi.key.not_made.${e.why}`), true);
       else if (!unanswered(e)) this.fail(e);
-      this.focusNext = back;
+      // The device said nothing (or Safari refused to ask it): the button asks it directly.
+      const again = e instanceof KeyError && e.why === "silent" && this.newKey.get();
+      // Any other end: the next question is a new one, with the account's keys as they are then.
+      if (!again) this.newKey.set(null);
+      this.focusNext = again ? '[data-go="suivi.key.save"]' : back;
     } finally {
       this.setState({ going: null });
     }
   }
+  /** The question for a new key, held until the device has answered it (passkey.ts Held). */
+  newKey = new Held();
   addKey(): void {
     const name = this.state.name?.trim();
     if (!name) {
@@ -1572,12 +1582,21 @@ class Suivi extends View<SuiviProps, S> {
     void this.keyed(
       word,
       async () => {
-        const { key } = await withReauth(
-          () => call<{ key: KeyOptions }>("POST", "/api/review/keys/options", {}, patience()),
+        let key = this.newKey.get();
+        if (!key) {
+          const asked = await withReauth(
+            () => call<{ key: KeyOptions }>("POST", "/api/review/keys/options", {}, patience()),
+            word,
+          );
+          key = asked.key;
+          this.newKey.set(key);
+        }
+        const credential = await makeKey(key);
+        this.newKey.set(null);
+        return withReauth(
+          () => call<A.Keys>("POST", "/api/review/keys", { name, credential }, patience()),
           word,
         );
-        const credential = await makeKey(key);
-        return call<A.Keys>("POST", "/api/review/keys", { name, credential }, patience());
       },
       (k) => k.keys.some((x) => !before.has(x.id)),
       (k) => t(k.keys.length === 1 ? "go.suivi.key.added_first" : "go.suivi.key.added", { name }),
@@ -1585,6 +1604,7 @@ class Suivi extends View<SuiviProps, S> {
     );
   }
   removeKey(id: string): void {
+    this.newKey.set(null);
     const word = t("go.suivi.key.remove");
     void this.keyed(
       word,
@@ -1654,6 +1674,7 @@ class Suivi extends View<SuiviProps, S> {
               press: () => this.addKey(),
               cancel: () => {
                 this.focusNext = '[data-go="suivi.key.add"]';
+                this.newKey.set(null);
                 this.setState({ name: null, said: "" });
               },
             }

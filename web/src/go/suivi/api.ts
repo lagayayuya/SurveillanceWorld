@@ -256,7 +256,8 @@ export type Settings = {
 export type Key = { id: string; name: string; added: string; used: string | null };
 export type TeamEntry = {
   day: string;
-  how: "password" | "key";
+  /** `no_key`: the right password, and no key after it. */
+  how: "password" | "key" | "no_key";
   ok: boolean;
   key: string | null;
   n: number;

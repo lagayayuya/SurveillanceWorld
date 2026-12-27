@@ -435,7 +435,7 @@ export function entryWords(e: TeamEntry, today: string): { name: string; when: s
   const day = dayWord(e.day, today);
   if (!e.ok)
     return {
-      name: t("go.suivi.entry.refused"),
+      name: t(e.how === "no_key" ? "go.suivi.entry.stopped" : "go.suivi.entry.refused"),
       when: t(`go.suivi.entry.wrong_${e.how}`, { n: e.n, day }),
     };
   return {

@@ -161,6 +161,7 @@ def serve(tmp_path, mode, name="127.0.0.1"):
     (web / "tiles").mkdir(parents=True)
     (web / "index.html").write_text("<title>la-carte</title>example-brand")
     (web / "revue.html").write_text("<title>revue</title>")
+    (web / "licences.txt").write_text("BSD-3-Clause")
     (web / "data" / "registre").mkdir(parents=True)
     (web / "data" / "registre" / "index.json").write_text('{"v": 1}')
     (web / "tiles" / "meta.json").write_text('{"name": "la-carte"}')
@@ -469,15 +470,21 @@ def test_the_whole_site_has_one_strict_content_security_policy():
     """One policy on every path of both modes, the map's, the review's and the register's:
     /revue shares the map's address and its session, so a name drawn wrongly on the map would
     act with the team's rights. Nothing written in a page runs or styles it: no unsafe word."""
-    line = f'\theader Content-Security-Policy "{site.CSP}"\n'
+    line = f'\theader @site Content-Security-Policy "{site.CSP}"\n'
+    text = f'\theader @text Content-Security-Policy "{site.TEXT_CSP}"\n'
     for env in (ENV, PUBLIC):
         out = site.render(env)
-        assert line in out and out.count("Content-Security-Policy") == 1
+        assert line in out and text in out and out.count("Content-Security-Policy") == 2
+        assert "\t@site not path /licences.txt\n" in out and "\t@text path /licences.txt\n" in out
     rules = dict(d.strip().split(" ", 1) for d in site.CSP.split(";"))
     assert rules["script-src"] == rules["style-src"] == rules["connect-src"] == "'self'"
     assert rules["object-src"] == rules["base-uri"] == rules["frame-ancestors"] == "'none'"
     assert rules["default-src"] == rules["form-action"] == "'self'"
     assert "unsafe" not in site.CSP and "*" not in site.CSP and "http" not in site.CSP
+    # The licences' plain text: the browser's own style, and nothing else.
+    rules = dict(d.strip().split(" ", 1) for d in site.TEXT_CSP.split(";"))
+    assert rules.pop("style-src") == "'unsafe-inline'"
+    assert rules.pop("default-src") == "'none'" and set(rules.values()) == {"'none'"}
 
 
 def test_the_check_wants_the_policy_on_every_answer():
@@ -496,6 +503,13 @@ def test_the_check_wants_the_policy_on_every_answer():
         assert site.header_problems("public", path, 401, {"content-security-policy": weak}) == [
             f"{path}: Content-Security-Policy {weak!r}, expected the site's"
         ]
+    text = {"content-security-policy": site.TEXT_CSP}
+    assert site.header_problems("public", "/licences.txt", 200, {**public, **text}) == []
+    for path, got, whose in (("/licences.txt", site.CSP, "a plain text's"),
+                             ("/", site.TEXT_CSP, "the site's")):  # fmt: skip
+        assert site.header_problems("public", path, 401, {"content-security-policy": got}) == [
+            f"{path}: Content-Security-Policy {got!r}, expected {whose}"
+        ]
 
 
 @needs_caddy
@@ -506,10 +520,11 @@ def test_every_answer_is_served_with_the_policy(request, server):
     base = request.getfixturevalue(server)
     for path in ("/", "/revue", "/revue.html", "/registre/", "/registre/commune/69283/documents",
                  "/tiles/meta.json", "/data/registre/index.json", "/api/review/suivi/watch",
-                 "/no-such-file"):  # fmt: skip
+                 "/licences.txt", "/licences.txt/x", "/no-such-file"):  # fmt: skip
+        want = site.TEXT_CSP if path == "/licences.txt" else site.CSP
         for who in ("reviewer", None):
             status, headers, _ = authed(base + path, who)
-            assert headers.get("Content-Security-Policy") == site.CSP, (path, who, status)
+            assert headers.get("Content-Security-Policy") == want, (path, who, status)
 
 
 @needs_caddy
@@ -570,6 +585,8 @@ def public_site(**answers):
         path = url.removeprefix("http://127.0.0.1:1")
         headers = {**site.HEADERS, "Strict-Transport-Security": "max-age=31536000",
                    "Content-Security-Policy": site.CSP}  # fmt: skip
+        if path == "/licences.txt":
+            headers["Content-Security-Policy"] = site.TEXT_CSP
         if path in [p for _, p in site.REVIEW_PROBES]:
             return 401, {**headers, "WWW-Authenticate": 'Basic realm="restricted"'}, b""
         status, body = served.get(path, (200, b"{}"))
