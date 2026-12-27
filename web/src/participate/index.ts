@@ -256,13 +256,16 @@ export class Participation {
     this.counter.hidden = !refused && n === 0 && kept === 0;
     const relogin = this.queue.needsLogin && this.hooks.login !== undefined && n > 0;
     this.counter.classList.toggle("relogin", relogin && !refused);
-    this.counter.textContent = refused
-      ? t("part.batch_refused")
-      : relogin
-        ? t("account.queue.relogin", { n })
-        : n === 0
-          ? t("part.refused_kept", { n: kept })
-          : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
+    // Hidden, it says nothing.
+    this.counter.textContent = this.counter.hidden
+      ? ""
+      : refused
+        ? t("part.batch_refused")
+        : relogin
+          ? t("account.queue.relogin", { n })
+          : n === 0
+            ? t("part.refused_kept", { n: kept })
+            : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
     // In the bar (mine.css), where a sentence does not fit: its short word.
     if (refused) this.counter.dataset.bar = t("part.batch_refused.bar");
     else if (relogin) this.counter.dataset.bar = t("account.queue.relogin.bar");
