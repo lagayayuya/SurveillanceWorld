@@ -1470,7 +1470,11 @@ try {
             document
               .querySelector("[data-go='shell.panel']:not([hidden]) [data-go='area.name']")
               ?.textContent.trim() ?? null,
-          selected: JSON.stringify(window.__map.getFilter("communes-selected")),
+          // Hidden with nothing open, its filter left alone (go/commune/mapside.ts show).
+          selected:
+            window.__map.getLayoutProperty("communes-selected", "visibility") === "none"
+              ? "hidden"
+              : JSON.stringify(window.__map.getFilter("communes-selected")),
           fan: JSON.stringify(window.__map.getFilter("bands-fan")),
           focus: document.body.classList.contains("focus"),
         };

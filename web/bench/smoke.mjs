@@ -1199,21 +1199,27 @@ try {
   const at16 = await credited();
   check("z16: the shell's credit is the same, IGN included", at16.ok, JSON.stringify(at16));
 
-  // Our surfaces and lines are under the basemap's labels; pictograms and reach labels above.
+  // Our surfaces and lines are under the names of places, the streets and what is filmed there under
+  // the roads' names too, which the areas' colours cover; pictograms and reach labels above all.
   const order = await page.evaluate(() => {
     const layers = window.__map.getStyle().layers;
     const ours = new Set(["admin", "admin7", "streets", "detail", "focus-points"]);
     const labels = layers.flatMap((l, i) =>
       l.source === "protomaps" && l.type === "symbol" ? [i] : [],
     );
+    const places = labels.filter((i) => /^places_\w+$/.test(layers[i].id));
     const above = ["focus-labels", "camera-hit", "cameras", "camera-gone", "camera-selected"];
     const below = layers.flatMap((l, i) =>
       ours.has(l.source) && !above.includes(l.id) ? [i] : [],
     );
     const aboveIdx = layers.flatMap((l, i) => (above.includes(l.id) ? [i] : []));
+    const streets = below.filter((i) => ["streets", "detail"].includes(layers[i].source));
     return {
       labels: labels.length,
-      below: Math.max(...below) < Math.min(...labels),
+      below:
+        places.length > 0 &&
+        Math.max(...below) < Math.min(...places) &&
+        Math.max(...streets) < Math.min(...labels),
       above: Math.min(...aboveIdx) > Math.max(...labels),
     };
   });
@@ -1711,6 +1717,7 @@ try {
     if (url.includes("/api/proposals"))
       return r.fulfill({ json: { type: "FeatureCollection", features: [add] } });
     if (url.includes("/api/camera?")) return r.fulfill({ json: pending });
+    if (url.includes("/api/area/")) return r.fulfill({ status: 503, body: "" });
     return r.fulfill({ json: { name: "smoke", review: false } });
   });
   const answers = [];
@@ -1731,13 +1738,15 @@ try {
     const opened = () =>
       document.querySelector("[data-go='shell.panel']:not([hidden]) [data-go='fiche']") !== null;
     await ghost.waitForFunction(opened, null, { timeout: 5000 }).catch(() => {});
-    answers.push({ z, dx, cursor, sheet: await ghost.evaluate(opened) });
+    const commune = await ghost.evaluate(() => /[?&]insee=/.test(location.search));
+    answers.push({ z, dx, cursor, sheet: await ghost.evaluate(opened), commune });
   }
   await ghost.close();
   check(
-    "a pending add takes the hand and opens its sheet from z15, its ghost 17 px off; nothing below",
-    answers[0].cursor === "" &&
-      !answers[0].sheet &&
+    "a pending add takes the hand and opens its sheet from z15, its ghost 17 px off; below, the ground's commune",
+    !answers[0].sheet &&
+      answers[0].commune &&
+      !answers[1].commune &&
       answers[1].cursor === "pointer" &&
       answers[1].sheet,
     JSON.stringify(answers),
