@@ -2103,6 +2103,32 @@ try {
     await tap(page, pencil("shape"));
     await tap(page, choice("shape", "bullet"));
     await page.keyboard.press("Escape");
+    // A keyboard that takes its height from the page while one types the operator's name.
+    await tap(page, pencil("owner"));
+    await tap(page, choice("operator", "public"));
+    await settle(page, 1200);
+    const typing = [await look()];
+    await tap(page, hook("modifier.operator"));
+    await settle(page, 600);
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: 500 });
+    await settle(page, 1200);
+    typing.push(await look());
+    await page.setViewportSize(size);
+    await settle(page, 900);
+    await page.evaluate(() => document.activeElement.blur());
+    await settle(page, 1200);
+    typing.push(await look());
+    const [bare, out, back] = typing;
+    check(
+      "a keyboard that shortens the page: the camera in the strip left; gone: the sheet and the camera where they were",
+      inStrip(out) &&
+        Math.abs(back.camera.top - bare.camera.top) < 2 &&
+        Math.abs(back.body.top - bare.body.top) < 2,
+      typing.map(say).join(" / "),
+    );
+    await page.keyboard.press("Escape");
+    await settle(page, 400);
     // A line opened on the map and given up, the sheet pulled up, a question opened, the sheet put
     // down: as high as the question needs, not as the map's line did.
     await page.setViewportSize({ width: 360, height: 740 });
