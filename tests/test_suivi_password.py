@@ -190,14 +190,35 @@ def test_limiting_to_nothing_is_blocking(client, kea, lou, pg_dsn):
     r = kob.do(("POST", S + "limit", {"account": lou, "per_day": 0}))
     assert (r.status_code, r.json()) == (403, {"error": "admin"})
     assert kob.do(("POST", S + "limit", {"account": lou, "per_day": 1})).status_code == 200
-    # Nor by undoing the line that lifted it.
-    zero = ("POST", S + "limit", {"account": lou, "per_day": 0})
-    assert kea.do(zero, kea.prove(kea.asked(zero))).status_code == 200
-    lifted = kob.do(("POST", S + "limit", {"account": lou, "per_day": None})).json()["gesture"]
-    back = ("POST", S + "reverse", {"seqs": [int(lifted[1:])]})
-    assert kob.do(back).json() == {"error": "admin"}
-    assert kea.do(back, kea.prove(kea.asked(back))).status_code == 200
-    assert run(pg_dsn, "SELECT daily_limit FROM accounts WHERE id = %s", lou) == [(0,)]
+
+    def cap():
+        [(n,)] = run(pg_dsn, "SELECT daily_limit FROM accounts WHERE id = %s", lou)
+        return n
+
+    def made(gesture):
+        """Refused to a reviewer, the password asked of an administrator, then done."""
+        assert kob.do(gesture).json() == {"error": "admin"}
+        r = kea.do(gesture, kea.prove(kea.asked(gesture)))
+        assert r.status_code == 200, r.text
+        return r.json().get("gesture")
+
+    def line(gesture):
+        return ("POST", S + "reverse", {"seqs": [int(gesture[1:])]})
+
+    zero = made(("POST", S + "limit", {"account": lou, "per_day": 0}))
+    # Lifting it, to any other cap or none, is unblocking.
+    lifted = made(("POST", S + "limit", {"account": lou, "per_day": None}))
+    assert cap() is None
+    # Nor by undoing the line that lifted it, or the one that set it.
+    made(line(lifted))
+    assert cap() == 0
+    assert kob.do(("GET", S + f"change?key={zero}", None)).json()["undoable"] is False
+    assert kea.do(("GET", S + f"change?key={zero}", None)).json()["undoable"] is True
+    made(line(zero))
+    assert cap() == 1
+    made(("POST", S + "limit", {"account": lou, "per_day": 0}))
+    made(("POST", S + "limit", {"account": lou, "per_day": 5}))
+    assert cap() == 5
 
 
 # --- ten minutes, as before -------------------------------------------------------------------

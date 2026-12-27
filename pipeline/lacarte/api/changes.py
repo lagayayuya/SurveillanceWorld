@@ -526,7 +526,8 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
 def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
     """A line of the team, opened by the number of one of its gestures: the line, and where it
     was. One camera: its `view` as it is today (none once it left the map, but by a deletion that
-    stands: what it bore, and by whom it `arrived`); for a merge the one
+    stands: what it bore, and by whom it `arrived`; left out by a build since, what the line kept
+    of it, `bore`, and whether the `next_data` bring it back); for a merge the one
     `dropped`, as it was. Several: their `points` (MAP_MAX at most, `left` the others)."""
     row = conn.execute(
         "SELECT day FROM admin_log WHERE seq = %s"
