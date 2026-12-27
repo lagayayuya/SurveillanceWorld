@@ -75,7 +75,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   « envoi… » before, why it waits when it does, « refusé : why » when it was. The sheet asks the
   API again and the living layer refreshes once the verify has left. Signed out, « oui », « non » and a line's pencil open
   the sign-in window: nothing is said to be noted without an account.
-  Not asked (no foot) to the one who added the camera, until someone confirms it, nor to the one
+  To the one who added the camera it never pays (no figure shown). Not asked (no foot) to her
+  until someone confirms it, nor to the one
   who answered one of its lines today or whose answer has not left (`model.ts justAnswered`).
   Her « non » waits for the team, on no day: as long as it does (`asked` of GET /api/camera, to
   her alone) the foot says it at each visit, with « annuler », and asks nothing. « annuler »
@@ -154,7 +155,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   ADMIN EXPRESS's, INSEE's figure). A département: « pour 1 000 hab. », its rank among
   départements, its communes.
 - A commune's « caméras » tab: « à faire ici » (up to three cameras to see again or to
-  complete, with their points), « qui filme ? » (the four owner classes as a bar and their
+  complete, with their points; no « toujours là ? » of a camera the signed-in reader added), « qui filme ? » (the four owner classes as a bar and their
   counts, of the cameras the API counts now; « les exploitants » folded, the build's five, each
   name opening the filters on it), « les caméras »
   (« toutes » and a tile per shape, a doorbell's only when there is one; the list sorted by

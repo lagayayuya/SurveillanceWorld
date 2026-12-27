@@ -6,6 +6,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { loadSession, type Me, onSession, pseudonym } from "../account/session";
 import { debugEvent } from "../debug";
 import { refreshLive } from "../go/livelayers";
+import { addUnderWay, takeUpAdd } from "../go/modifier/takeup.ts";
 import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
 import { ApiError, takeBack } from "./api";
@@ -17,9 +18,6 @@ import { type Proposal, ProposalsLayer, proposalsOf } from "./proposals";
 import type { Questions } from "./questions";
 import { Queue, today } from "./queue";
 import { answerWords, type Said } from "./words.ts";
-
-/** How long the counter says a send was refused. */
-const REFUSED_MS = 12_000;
 
 export type ParticipationMeta = {
   build_id: string;
@@ -35,8 +33,6 @@ export class Participation {
   /** A pending add's proposal opened from a link or the review (not in the view's list). */
   private opened: Proposal | null = null;
   private counter: HTMLButtonElement;
-  /** While a refused send is said on the counter: its camera, its timer. */
-  private refused: { camera: string; timer: number } | null = null;
   private me: Me | null = null;
   /** No session, said by the API (account/session.ts): a login is asked where a
    * contribution would start. */
@@ -67,10 +63,10 @@ export class Participation {
     this.counter.id = "queue-count";
     this.counter.hidden = true;
     this.counter.addEventListener("click", () => {
-      // A refused send: its camera's sheet says why, and takes it up again.
-      const refused = this.refused?.camera;
-      this.endRefused();
+      // A refused send not opened yet: its camera's sheet says why, and takes it up again.
+      const refused = this.queue.unseenRefusal();
       if (refused) {
+        this.queue.seeRefusal(refused);
         hooks.open(refused);
         return;
       }
@@ -84,6 +80,8 @@ export class Participation {
         (u, b) => this.withdraw(u, b),
         this.meta.participation,
         this.shapeKinds,
+        (camera) => this.takeUp(camera),
+        () => Boolean(this.me && addUnderWay(pseudonym(this.me))),
       );
     });
     // In the shell's column of buttons (#fabs, beside « ＋ Ajouter »): drawn as its buttons are
@@ -132,7 +130,7 @@ export class Participation {
         } else this.proposals?.draw();
         waiting = q.items.length;
       },
-      (camera) => this.sayRefused(camera),
+      () => this.renderCounter(),
     );
     this.proposals = new ProposalsLayer(
       map,
@@ -249,41 +247,45 @@ export class Participation {
     return true;
   }
 
-  /** The queue's counter: what waits on the phone, or a send just refused; in punk, sends
-   * the API refused for want of a session say they wait for a login (a tap leads to it). */
+  /** The queue's counter: what waits on the phone, a send refused and not opened yet, else the
+   * adds refused and kept (« vos contributions » holds them); in punk, sends the API refused for
+   * want of a session say they wait for a login (a tap leads to it). */
   private renderCounter(): void {
     const n = this.queue.items.length;
-    this.counter.hidden = !this.refused && n === 0;
+    const refused = this.queue.unseenRefusal() !== null;
+    const kept = this.queue.refusedAdds().length;
+    this.counter.hidden = !refused && n === 0 && kept === 0;
     const relogin = this.queue.needsLogin && this.hooks.login !== undefined && n > 0;
-    this.counter.classList.toggle("relogin", relogin && !this.refused);
-    this.counter.textContent = this.refused
-      ? t("part.batch_refused")
-      : relogin
-        ? t("account.queue.relogin", { n })
-        : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
+    this.counter.classList.toggle("relogin", relogin && !refused);
+    // Hidden, it says nothing.
+    this.counter.textContent = this.counter.hidden
+      ? ""
+      : refused
+        ? t("part.batch_refused")
+        : relogin
+          ? t("account.queue.relogin", { n })
+          : n === 0
+            ? t("part.refused_kept", { n: kept })
+            : t(this.queue.limited ? "part.pending_limited" : "part.pending_count", { n });
     // In the bar (mine.css), where a sentence does not fit: its short word.
-    if (this.refused) this.counter.dataset.bar = t("part.batch_refused.bar");
+    if (refused) this.counter.dataset.bar = t("part.batch_refused.bar");
     else if (relogin) this.counter.dataset.bar = t("account.queue.relogin.bar");
-    else if (this.queue.limited) this.counter.dataset.bar = t("part.pending_limited.bar");
+    else if (this.queue.limited && n) this.counter.dataset.bar = t("part.pending_limited.bar");
     else delete this.counter.dataset.bar;
     this.counter.setAttribute("aria-label", this.counter.textContent);
+    if (refused) this.counter.setAttribute("aria-live", "polite");
+    else this.counter.removeAttribute("aria-live");
   }
 
-  /** A send refused by the server (the queue dropped all of it) while its camera's sheet is
-   * closed: said on the counter for a while; a tap opens the sheet, which says why. */
-  private sayRefused(camera: string): void {
-    if (this.refused) clearTimeout(this.refused.timer);
-    this.refused = { camera, timer: window.setTimeout(() => this.endRefused(), REFUSED_MS) };
-    this.counter.setAttribute("aria-live", "polite");
-    this.renderCounter();
-  }
-
-  private endRefused(): void {
-    if (!this.refused) return;
-    clearTimeout(this.refused.timer);
-    this.refused = null;
-    this.counter.removeAttribute("aria-live");
-    this.renderCounter();
+  /** « reprendre » from « vos contributions »: the map on the place, « + ajouter » as it was. */
+  private takeUp(camera: string): void {
+    const refusal = this.queue.refusal(camera);
+    if (!refusal || !this.me) return;
+    const at = takeUpAdd(pseudonym(this.me), refusal.items);
+    if (!at) return;
+    this.queue.forgetRefusal(camera);
+    this.map.jumpTo({ center: at, zoom: Math.max(this.map.getZoom(), 19) });
+    this.hooks.startAdd();
   }
 
   /** Queue state for ?debug=1. */

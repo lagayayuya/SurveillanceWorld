@@ -70,6 +70,7 @@ from lacarte.api import (
     changes,
     confirm,
     game,
+    gametables,
     leaderboard,
     lifecycle,
     live,
@@ -557,7 +558,34 @@ def requested_point(conn, cam: live.Camera, lon: float, lat: float) -> tuple[flo
     x, y = live.to_metres(lon, lat)
     if math.hypot(x - cam.x, y - cam.y) > participation.rules()["move"]["max_m"]:
         fail(422, "too_far")
+    require_commune(conn, x, y, cam.camera_id)
     return x, y
+
+
+# Far enough to measure any camera the build has off every commune (it rescues up to 500 m).
+OFF_LAND_MAX_M = 2000.0
+
+
+def require_commune(conn, x: float, y: float, camera_id: str | None = None) -> None:
+    """A new position (metres) lies in a commune or just off one (rules/participation.yaml
+    place), else 422 outside_communes; a camera moved (`camera_id`) that already stands off
+    every commune may also go no farther out than the build, or its add, has it."""
+    tabs = gametables.get(conn)
+    if tabs is None:
+        return
+    rule = participation.rules()["place"]
+    if tabs.off_land(x, y, rule["margin_m"]) is not None:
+        return
+    if camera_id is not None:
+        # The build's place, not the last move's: no run of moves walks a camera out.
+        stood = conn.execute("SELECT ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = %s",
+                             (camera_id,)).fetchone()  # fmt: skip
+        stood = stood or (add_of(conn, camera_id) or (None,))[2:]
+        if stood:
+            was = tabs.off_land(*stood, OFF_LAND_MAX_M)
+            if was is None or tabs.off_land(x, y, was + rule["slack_m"]) is not None:
+                return
+    fail(422, "outside_communes")
 
 
 def get_camera(conn, camera_id: str) -> live.Camera:
@@ -786,6 +814,7 @@ def preview(body: PreviewIn, who: Annotated[Account, Depends(author)]):
                     "build_id": meta(conn)[0]}  # fmt: skip
         if body.add:
             cam = add_origin(conn, body.lon, body.lat)
+            require_commune(conn, cam.x, cam.y)
             out = computed_at(conn, cam, cam.x, cam.y, body.placement)
             out.pop("_xy")
             return {**out, "build_id": meta(conn)[0]}
@@ -1133,6 +1162,7 @@ def modify_preview(body: ModifyPreviewIn, who: Annotated[Account, Depends(author
         if body.add:
             # Placed as post_contribution places an add (computed_at), then answered.
             cam = add_origin(conn, body.lon, body.lat)
+            require_commune(conn, cam.x, cam.y)
             moved = computed_at(conn, cam, cam.x, cam.y, body.placement)
             x, y = moved.pop("_xy")
             new = modified_camera(live.added(live.add_template(conn), NEW_ADD, x, y),
@@ -1372,6 +1402,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
             if add_of(conn, camera_id) is not None:
                 fail(409, "id_taken")  # 48 bits: another add's id, never merged
             cam = add_origin(conn, body.lon, body.lat, camera_id)
+            require_commune(conn, cam.x, cam.y)
         else:
             cam = get_camera(conn, body.camera)
         served_build = meta(conn)[0]

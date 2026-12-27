@@ -23,7 +23,7 @@ import { render } from "../src/messages.ts";
 register("./index-flag-hooks.mjs", import.meta.url);
 const W = await import("../src/go/suivi/words.ts");
 const { levelOf, shown } = await import("../src/go/suivi/field.ts");
-const { errorWord, made, unanswered } = await import("../src/go/suivi/gestes.ts");
+const { errorWord, gestureLine, made, unanswered } = await import("../src/go/suivi/gestes.ts");
 const refused = (status: number, code: string) => Object.assign(new Error(code), { status, code });
 const { itemSheet, changeSheet, accountSheet, gestureSheet } = await import(
   "../src/go/suivi/sheets.ts"
@@ -528,7 +528,9 @@ test("a refusal is told in words, never by the server's code", () => {
   const said = (status: number, code: string, deciding = false) => errorWord(refused(status, code), deciding);
   for (const code of ["no_request", "unknown_camera", "not_an_add", "not_a_name", "unknown_item"])
     for (const status of [404, 409])
-      assert.equal(said(status, code, true), "tranchée entre-temps par quelqu’un de l’équipe");
+      // Decided, by nobody the page knows: it may be her own gesture, finished after the answer
+      // was given up (2026-12-26).
+      assert.equal(said(status, code, true), "déjà tranchée");
   assert.match(said(409, "changed", true), /rien n’a été fait/);
   for (const e of [refused(418, "teapot"), refused(502, "bad"), new TypeError("x"), late, new Error("y")])
     assert.ok(!/\d|teapot|bad|[xy]$|go\./.test(errorWord(e)), errorWord(e));
@@ -572,6 +574,109 @@ test("a merge says the drawn name it changes, and gives it back undone", () => {
   const keep = { ...keeps("c1", "c2", ["shape"]), renamed: "Cyclope Vigilant" };
   const s = itemSheet(pair([keep, keeps("c2", "c1", [])]), C);
   assert.match(s.acts[1].ask ?? "", /A s’appellera «\u00a0Cyclope Vigilant\u00a0»/);
+  // Said once done by the name it bears then, not the one it loses.
+  assert.equal(s.acts[1].done, "Cyclope Vigilant gardée, l’autre retirée");
+});
+
+/** A field wide enough to read, recognising (levels 1 and 2) or only detecting. */
+const sees = (d: number, ...levels: number[]) => ({
+  type: "FeatureCollection" as const,
+  features: levels.map((lv) => ({ ...field(d).features[0], properties: { lv, b: 1 } })),
+});
+const BLIND = "dessiné là où elle voit quelqu’un, sans pouvoir le reconnaître";
+const TOO = "dessiné partout où l’on voit quelqu’un, même sans pouvoir le reconnaître";
+
+test("the field's note follows the level drawn and the camera in force", () => {
+  const said = (s: { notes: { text: unknown }[] }) =>
+    s.notes.map((n) => flat(n.text)).filter((x) => x === BLIND || x === TOO);
+  const cam = (bands: CameraView["bands"]) => camera("c1", "X", { bands });
+  const removal = (bands: CameraView["bands"]) =>
+    itemSheet(
+      item("removal", { view: cam(bands), gone: [], saw: [], osm: null, named_by: null }),
+      C,
+    );
+  assert.deepEqual(said(removal(sees(0.0002, 1))), [BLIND]);
+  assert.deepEqual(said(removal(sees(0.0002, 1, 2))), []);
+  // A height moved to « 6 m et + » then undone: the camera in force recognises.
+  const undone = change([info({ line: "height", status: "undone" })], {
+    before: cam(sees(0.0002, 1, 2)),
+    after: cam(sees(0.0004, 1)),
+    now: cam(sees(0.0002, 1, 2)),
+  });
+  assert.deepEqual(said(changeSheet(undone, C)), [TOO]);
+  // A height brought down: blind before, recognising now, both drawn where they detect.
+  const lowered = change([info({ line: "height" })], {
+    before: cam(sees(0.0004, 1)),
+    after: cam(sees(0.0002, 1, 2)),
+  });
+  assert.deepEqual(said(changeSheet(lowered, C)), [TOO]);
+  // A duplicate with one high camera.
+  const high = [cam(sees(0.0002, 1, 2)), cam(sees(0.0004, 1))];
+  const twin = pair([keeps("c1", "c2", []), keeps("c2", "c1", [])]);
+  const sides = (twin.sheet as { sides: CameraView[] }).sides.map((s, i) => ({
+    ...s,
+    bands: high[i].bands,
+  }));
+  const both = { ...twin, sheet: { ...(twin.sheet as object), sides } } as OpenItem;
+  assert.deepEqual(said(itemSheet(both, C)), [TOO]);
+  // A gesture's line draws its camera's field the same way.
+  const gesture = {
+    type: "team", key: "t25", day: TODAY, new: true, camera: "c1", cameras: 1, label: LABEL,
+    actor: "rev", you: true, action: "settle", n: 1, account: null, to: null, detail: {},
+    seqs: [25], undoable: true, reversed: false, effect: X({ on: { change: 1 } }),
+    view: cam(sees(0.0004, 1)), points: [], left: 0,
+  };
+  assert.deepEqual(said(gestureSheet(gesture as never, C)), [BLIND]);
+  // No field in force (the camera gone from a building, its field not read): nothing is claimed
+  // of what it recognises.
+  const none = change([info({ line: "height", status: "undone" })], {
+    before: cam(sees(0.0002, 1, 2)),
+    after: cam(sees(0.0004, 1)),
+    now: cam(null as never),
+  });
+  assert.deepEqual(said(changeSheet(none, C)), [TOO]);
+});
+
+test("an add's name is refused from its change, the camera staying", () => {
+  const added = info({ what: "added", line: null, value: null, name: "Lou Ravi", erasable: true });
+  const s = changeSheet(change([added], { what: "add", before: null }), C);
+  const act = s.acts.find((a) => a.path === "suivi/name");
+  assert.equal(act?.word, "refuser le nom");
+  assert.deepEqual(act?.body, { uuid: "u1", decision: "refuse" });
+  assert.match(act?.ask ?? "", /«\u00a0Méduse Patiente|Lou Ravi/);
+  assert.ok(act && !made(act, s));
+  const after = changeSheet(
+    change([{ ...added, erasable: undefined }], { what: "add", before: null }),
+    C,
+  );
+  assert.ok(!after.acts.some((a) => a.path === "suivi/name") && made(act, after));
+});
+
+test("a lost answer's gesture is found back on the team's lines", () => {
+  const line = (key: string, action: string, more: Record<string, unknown> = {}) =>
+    ({ type: "team", key, action, you: true, reversed: false, camera: "c1", account: null,
+       detail: {}, ...more }) as never;
+  const act = (path: string, body: unknown) => ({ id: "x", word: "", path, body });
+  const lines = [
+    line("t9", "merge", { you: false }),
+    line("t8", "merge", { reversed: true }),
+    line("t7", "merge", { camera: "c2" }),
+    line("t6", "merge"),
+    line("t5", "merge"),
+    line("t4", "name", { detail: { decision: "keep" } }),
+    line("t3", "name", { detail: { decision: "refuse" } }),
+    line("t2", "sweep", { camera: null, account: "a" }),
+    line("t1", "dismiss", { camera: null, detail: { alert: "burst", subject: "s" } }),
+  ];
+  const found = (path: string, body: unknown) => gestureLine(act(path, body), lines);
+  assert.equal(found("suivi/merge", { keep: "c1", drop: "c3" }), "t6");
+  assert.equal(found("suivi/name", { uuid: "u", decision: "refuse" }), "t3");
+  assert.equal(found("suivi/sweep", { account: "a" }), "t2");
+  assert.equal(found("suivi/dismiss", { alert: "burst", subject: "s" }), "t1");
+  assert.equal(found("suivi/dismiss", { alert: "burst", subject: "other" }), null);
+  assert.equal(found("suivi/settle", { camera: "c1" }), null);
+  // Undone and put back from their own line, not the team's.
+  assert.equal(found("suivi/undo", { uuids: [] }), null);
 });
 
 // --- questions and answers -------------------------------------------------------------------

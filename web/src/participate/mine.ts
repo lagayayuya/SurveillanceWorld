@@ -9,14 +9,32 @@
 import { readSync, type Sync } from "../account/osm";
 import { stateParts } from "../account/syncline";
 import { siteConfig } from "../config";
+import { whyAddRefused } from "../go/ajouter/refus.ts";
 import { dayText } from "../go/fiche/model.ts";
 import { tp as t } from "../i18n";
 import { ApiError, mine } from "./api";
 import { twoStep } from "./decide";
 import "./mine.css";
 import type { OnSiteRules } from "./onsite";
-import type { Queue } from "./queue";
+import type { Item, Queue } from "./queue";
 import { answerWords, stateWords } from "./words.ts";
+
+/** « tube · rue X, Puteaux · 27 déc. 2026 · ajout refusé »: the add's shape, its place (its
+ * coordinates when neither street nor commune was read) and its day. */
+function refusedLine(items: Item[], kinds: Record<string, string>): string {
+  const add = items.find((i) => i.body.kind === "add") ?? items[0];
+  const shape = items.find((i) => i.body.kind === "shape");
+  const { day, lat, lon } = add?.body ?? {};
+  const coord = (v: number) => v.toFixed(4).replace(".", ",");
+  return [
+    t(`go.fiche.kind.${kinds[String(shape?.body.answer)] ?? "unknown"}`),
+    add?.place ?? (lat === undefined || lon === undefined ? "" : `${coord(lat)}, ${coord(lon)}`),
+    day ? dayText(day) : "",
+    t("part.mine.refused"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** The window open: told each time the queue changes (a send left, one more waits). */
 export type MineView = { changed(): void };
@@ -28,6 +46,10 @@ export function openMine(
   onSite: OnSiteRules,
   /** The kind each shape answer means (the meta's questions). */
   kinds: Record<string, string>,
+  /** « reprendre » a refused add. */
+  takeUp: (camera: string) => void,
+  /** She has an add under way: « reprendre » would take its place. */
+  underWay: () => boolean,
 ): MineView {
   document.getElementById("mine")?.remove();
   // Surveillance Go's dialog (the names' one, go/ajouter/noms.css): a veil over the map, a box
@@ -152,12 +174,72 @@ export function openMine(
     withdrawable(li, line(li, value), item.uuid, value);
     waiting.append(li);
   }
+  // The adds refused: kept on this phone with their reason, taken up again or erased by her.
+  const refused = document.createElement("ul");
+  refused.className = "mine-list";
+  let drawn = "";
+  const drawRefused = () => {
+    const adds = queue.refusedAdds();
+    const now = adds.map(([camera]) => camera).join();
+    if (now === drawn) return;
+    drawn = now;
+    // The focus on a line that goes: kept in the window.
+    if (refused.contains(document.activeElement)) close.focus();
+    refused.replaceChildren(
+      ...adds.map(([camera, r]) => {
+        const li = document.createElement("li");
+        li.dataset.refused = camera;
+        line(li, refusedLine(r.items, kinds));
+        const why = document.createElement("span");
+        why.className = "mine-why";
+        why.textContent = whyAddRefused(r.code);
+        li.append(why);
+        // Not over an add under way: it would take its place.
+        if (!document.getElementById("go")?.dataset.adding) {
+          const go = () => {
+            dismiss();
+            takeUp(camera);
+          };
+          // One left under way elsewhere is not replaced without a word.
+          let resume: HTMLButtonElement;
+          if (underWay())
+            resume = twoStep(
+              "part.mine.resume",
+              "part.mine.resume_confirm",
+              "mine-withdraw",
+              async () => go(),
+            );
+          else {
+            resume = document.createElement("button");
+            resume.type = "button";
+            resume.className = "mine-withdraw";
+            resume.textContent = t("part.mine.resume");
+            resume.addEventListener("click", go);
+          }
+          resume.dataset.go = "mine.resume";
+          li.append(resume);
+        }
+        const erase = twoStep(
+          "part.mine.erase",
+          "part.mine.erase_confirm",
+          "mine-withdraw",
+          async () => queue.forgetRefusal(camera),
+        );
+        erase.dataset.go = "mine.erase";
+        li.append(erase);
+        return li;
+      }),
+    );
+    // Listed, they have been opened.
+    for (const [camera] of adds) queue.seeRefusal(camera);
+  };
   let list: HTMLElement = document.createElement("ul");
   list.className = "mine-list";
-  box.append(waiting, list);
+  box.append(refused, waiting, list);
   page.append(box);
   document.body.append(page);
   close.focus();
+  drawRefused();
   const sync: Promise<Sync | null> = siteConfig().sync ? readSync() : Promise.resolve(null);
   /** « OSM : … » under a contribution, when it went or may still go there. */
   const osmLine = (s: Sync | null, uuid: string, status: string): HTMLElement | null => {
@@ -224,6 +306,7 @@ export function openMine(
     changed() {
       if (!page.isConnected) return;
       sayCount();
+      drawRefused();
       let left = false;
       for (const li of [...waiting.children] as HTMLElement[]) {
         const uuid = li.dataset.uuid ?? "";

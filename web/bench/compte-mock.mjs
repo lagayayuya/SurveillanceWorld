@@ -13,7 +13,7 @@ const SYNC = {
   last_error: null,
   history: [],
 };
-const DASH = {
+export const DASH = {
   pseudonym: "rev",
   since: "2026-03",
   points: { total: 160, month: 90, legacy: 0, pending: 0 },

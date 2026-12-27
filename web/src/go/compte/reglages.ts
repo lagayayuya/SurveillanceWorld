@@ -17,17 +17,19 @@ import {
   stopSync,
   unlink,
 } from "../../account/osm";
-import { loadSession, logout, type Me } from "../../account/session";
+import { loadSession, logout, type Me, pseudonym } from "../../account/session";
 import { cameraName, stateWords } from "../../account/syncline";
 import { loadConfig, siteConfig } from "../../config";
 import { t } from "../../i18n";
 import { ApiError } from "../../participate/api";
+import { Queue } from "../../participate/queue";
 import { deleteAccount, EXPORT_FILE, exportData } from "../../profile/api";
 import { forgetVisit } from "../../profile/context";
 import { canUseKeys, Held, KeyError, stopAsking, useKey } from "../../review/passkey";
 import { chooseMode, type ModeChoice, modeChoice, onTheme } from "../../theme";
 import { sayNext } from "../connexion/land.ts";
 import { type DcEvent, type Mounted as DcMounted, mount as mountView, View } from "../dc.ts";
+import { forgetKept } from "../modifier/kept.ts";
 import type { Ctx } from "../views.ts";
 import template from "./reglages.html?raw";
 import "./reglages.css";
@@ -470,6 +472,9 @@ class Reglages extends View<Props, State> {
       return;
     }
     forgetVisit(this.state.s?.pseudonym ?? this.props.me.pseudonym);
+    const gone = this.state.s?.pseudonym ?? pseudonym(this.props.me);
+    forgetKept(gone);
+    await Queue.forgetAccount(gone.toLowerCase());
     await logout();
     // Said where she lands: the sign-in window, whose « continuer sans compte » is the map.
     sayNext({ key: "go.reglages.deleted", warn: false, why: null });

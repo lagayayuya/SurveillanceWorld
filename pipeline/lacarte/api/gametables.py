@@ -84,6 +84,22 @@ class Tables:
         best = min(((self.shape(int(i)).distance(pt), int(i)) for i in near), default=None)
         return rows[best[1]][0] if best is not None and best[0] <= r else None
 
+    def off_land(self, x: float, y: float, within: float) -> float | None:
+        """Metres from a point (Lambert-93) to the nearest unit's outline, 0 inside one; None
+        farther than `within` from all."""
+        b, pt, best = self.boxes, Point(x, y), None
+        near = np.flatnonzero(
+            (b[:, 0] - within <= x) & (x <= b[:, 2] + within)
+            & (b[:, 1] - within <= y) & (y <= b[:, 3] + within)
+        )  # fmt: skip
+        for i in near:
+            d = self.shape(int(i)).distance(pt)
+            if d == 0:
+                return 0.0
+            if d <= within and (best is None or d < best):
+                best = d
+        return best
+
     def town(self, code: str | None) -> str | None:
         """A unit's town: the commune of an arrondissement (Paris, Lyon, Marseille), else the
         unit itself."""

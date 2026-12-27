@@ -18,6 +18,9 @@ const at = (b: Field, level: number): GeoJSON.Feature[] =>
 export const levelOf = (fields: Field[]): number =>
   fields.some((b) => !at(b, LEVEL).length && at(b, LEAST).length) ? LEAST : LEVEL;
 
+/** Whether a camera recognises somebody somewhere: else « détecte » is all it has. */
+export const recognises = (b: Field): boolean => at(b, LEVEL).length > 0;
+
 export const shown = (b: Field, level = levelOf([b])): GeoJSON.Feature[] => at(b, level);
 
 /** A geometry's rings, whatever its kind. */

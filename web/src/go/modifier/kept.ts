@@ -1,6 +1,7 @@
 // A draft whose sheet goes before it is sent or dropped (✕, Escape, another camera, Back, a page
 // loaded again): kept in the tab's own storage, taken up again when that camera's sheet opens.
 // « abandonner » is what drops one. Nothing leaves the device, and the tab's end clears it.
+import type { Near } from "../ajouter/ajouter.ts";
 import type { Kept } from "./draft.ts";
 
 const KEY = "go-drafts";
@@ -38,8 +39,8 @@ export type KeptAdd = Kept & {
   at: [number, number];
   draw: number;
   name?: string;
-  /** « déjà sur la carte ? » not answered yet. */
-  near?: boolean;
+  /** « déjà sur la carte ? » not answered yet: the cameras it asks about, a reload included. */
+  near?: Near[];
 };
 const ADD_KEY = "go-add";
 
@@ -57,7 +58,10 @@ export function keepAdd(who: string, add: KeptAdd | null): void {
 export function keptAdd(who: string): KeptAdd | null {
   try {
     const add = JSON.parse(sessionStorage.getItem(ADD_KEY) ?? "null");
-    return add?.who === who && add.uuid && Array.isArray(add.at) && add.changes ? add : null;
+    if (!(add?.who === who && add.uuid && Array.isArray(add.at) && add.changes)) return null;
+    // The version before kept a yes or no: the question is asked, of the map as it is.
+    if (!Array.isArray(add.near)) add.near = add.near ? [] : undefined;
+    return add;
   } catch {
     return null;
   }
@@ -74,6 +78,12 @@ export function leaveAdd(uuid: string | null): void {
 export function leftAdd(who: string): KeptAdd | null {
   const add = keptAdd(who);
   return add && (shown === undefined || shown === add.uuid) ? add : null;
+}
+
+/** Her account is deleted: no draft of hers stays. */
+export function forgetKept(who: string): void {
+  write(read().filter((e) => e.who !== who));
+  if (keptAdd(who)) keepAdd(who, null);
 }
 
 /** The draft kept for `camera`, hers only (a shared device). */

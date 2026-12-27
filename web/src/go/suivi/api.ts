@@ -144,6 +144,8 @@ export type Info = {
   on_site: boolean;
   m?: number;
   name?: string;
+  /** An add's written name that may still be refused, the camera staying. */
+  erasable?: boolean;
   from?: string;
   to?: string;
 };

@@ -66,6 +66,14 @@ points:
     rationale: >-
       « Toujours là ? » answered: the camera is seen again on site, or found gone (board
       « Fiche »: « oui +5 »). A correction's worth: it keeps the map true without adding.
+  own_add:
+    id: rule:game@1:points.own_add
+    value: 0
+    rationale: >-
+      « Toujours là ? » answered by the account that added the camera earns nothing, yes or
+      no, before or after someone else confirms it, and is announced nowhere (2026-12-26):
+      her add says already that it was there; the points are for another pair of eyes. Her
+      answer still counts as a sighting. Points already given stay.
   rounding:
     id: rule:game@1:points.rounding
     value: half_up

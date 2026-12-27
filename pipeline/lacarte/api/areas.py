@@ -29,7 +29,7 @@ from datetime import date
 from types import ModuleType
 from typing import Annotated, Any
 
-from fastapi import Query
+from fastapi import Query, Request
 from fastapi.responses import JSONResponse
 
 from lacarte.api import game, gametables, live, state, written
@@ -181,7 +181,8 @@ def who_films(states: dict[str, dict]) -> dict:
     }  # fmt: skip
 
 
-def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: int) -> dict:
+def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: int,
+                   reader: str | None = None) -> dict:  # fmt: skip
     where = area_cameras(conn, tabs, area.units)
     states = {c: st for c, st in state.effective_many(conn, list(where)).items()
               if not st["removed"]}  # fmt: skip
@@ -191,6 +192,10 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         (ids,))}  # fmt: skip
     last = dict(conn.execute(LAST_CHANGE_SQL, (ids, list(CHANGE_KINDS))).fetchall())
     seen = {r[0] for r in conn.execute(ON_SITE_SQL, (ids, list(ACCEPTED)))}
+    # The cameras she added: their « toujours là ? » pays her rules/game.yaml points.own_add.
+    hers = {r[0] for r in conn.execute(
+        "SELECT camera_id FROM contributions WHERE kind = 'add' AND camera_id = ANY(%s)"
+        " AND author_id = %s", (ids, reader))} if reader else set()  # fmt: skip
     counts: dict[str, int] = {}
     units: dict[str, int] = {}
     rows, todo = [], []
@@ -207,7 +212,12 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         }  # fmt: skip
         task = todo_task(st, cam in seen)
         if task is not None:
-            todo.append((step, {**base, "task": task, "points": task_points(st, task, step)}))
+            # On a camera she added, « toujours là ? » pays what the rule says: nothing, not asked.
+            own = task == "still_there" and cam in hers
+            pays = (game.own_still_there(step or game.COMMON) if own
+                    else task_points(st, task, step))  # fmt: skip
+            if pays or not own:
+                todo.append((step, {**base, "task": task, "points": pays}))
         if kind is not None and st["kind"] != kind:
             continue
         day = last.get(cam)
@@ -795,6 +805,7 @@ def install(api: ModuleType) -> None:
 
     @r.get("/api/area/cameras")
     def area_cameras_route(
+        request: Request,
         insee: Annotated[str | None, Query(max_length=5)] = None,
         dep: Annotated[str | None, Query(max_length=3)] = None,
         kind: Annotated[str | None, Query(max_length=32)] = None,
@@ -803,14 +814,17 @@ def install(api: ModuleType) -> None:
     ):
         """A commune's or a département's cameras as their effective state says them: how
         many of each kind, a page of 8 (`sort` recent, rare or empty; `kind` filters the
-        page), and « à faire ici ». 404 an area the served tables do not know."""
+        page), and « à faire ici » (to a signed-in reader, no « toujours là ? » on a camera
+        she added). 404 an area the served tables do not know."""
         if sort not in SORTS:
             api.fail(422, "sort")
+        who = api.visitor(request)  # before the connection: it takes one of its own
+        reader = who.id if who else None
         with api.pool.connection() as conn:
             tabs, area = area_or_fail(conn, insee, dep)
             if kind is not None and kind not in tabs.tables.get("kinds", []):
                 api.fail(422, "kind")
-            return no_store(cameras_answer(conn, tabs, area, kind, sort, page))
+            return no_store(cameras_answer(conn, tabs, area, kind, sort, page, reader))
 
     @r.get("/api/area/history")
     def area_history_route(

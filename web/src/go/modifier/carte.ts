@@ -310,7 +310,8 @@ export class MapMode {
   }
 
   ready(): boolean {
-    if (this.line === "position") return !this.far() && !this.still() && this.problem !== "outside";
+    if (this.line === "position")
+      return !this.far() && !this.still() && this.problem !== "outside" && this.problem !== "sea";
     return this.aimPosed();
   }
 
