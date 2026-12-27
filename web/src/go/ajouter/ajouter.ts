@@ -33,6 +33,7 @@ import {
   unknownRarity,
   unsurveyed,
 } from "../fiche/model.ts";
+import { keepPresses } from "../fiche/press.ts";
 import { streetBy } from "../fiche/street.ts";
 import { cameraName } from "../game/names.ts";
 import { type Info, RULES } from "../game/rules.ts";
@@ -304,6 +305,7 @@ export class Add {
   private view: Dc<AddView> | null = null;
   private foot: Dc<FootView> | null = null;
   private footBox = document.createElement("div");
+  private unpress: (() => void)[] = [];
   private line: Dc<LineView> | null = null;
   private inView: (() => void) | null = null;
   private open: Info | null = null;
@@ -414,6 +416,7 @@ export class Add {
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
     });
+    this.unpress = [this.root, this.footBox].map(keepPresses);
     this.ctx.host.label(t("go.ajouter.panel_label"));
     this.crumbs();
     window.addEventListener("keydown", this.onKey, true);
@@ -1344,6 +1347,7 @@ export class Add {
     window.removeEventListener("resize", this.onSize);
     this.unseen?.();
     this.lowered.disconnect();
+    for (const off of this.unpress) off();
     this.grown.disconnect();
     this.sizes?.disconnect();
     this.dialog?.close();

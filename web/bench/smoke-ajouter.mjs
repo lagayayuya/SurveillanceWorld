@@ -2715,6 +2715,47 @@ try {
       await context.close();
     }
   }
+  // --- a finger down on the add's sheet while it moves: the press goes to what was pressed ---------
+  {
+    const { context, page } = await visit(`${APP}?load=4c`);
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await settle(page, 600);
+    const opened = [];
+    for (const way of ["body", "foot"]) {
+      const target = way === "body" ? hook("ajouter.rename") : hook("ajouter.abandon");
+      const b = await page.locator(target).first().boundingBox();
+      await page.mouse.move(b.x + 14, b.y + 5);
+      await page.mouse.down();
+      await page.evaluate((s) => {
+        window.__clicks = 0;
+        const e = document.querySelector(s);
+        e.addEventListener("click", () => window.__clicks++);
+        const wedge = document.createElement("div");
+        wedge.id = "wedge";
+        const box = e.closest("[data-go='shell.panel-body']");
+        wedge.style.height = box ? "60px" : "0";
+        (box ?? e.parentElement).prepend(wedge);
+        // The foot stands at the bottom: a line said over it pushes it by a few pixels.
+        if (!box) e.style.transform = "translateY(14px)";
+      }, target);
+      await settle(page, 80);
+      await page.mouse.up();
+      await settle(page, 300);
+      opened.push(await page.evaluate(() => window.__clicks));
+      await page.evaluate(() => document.getElementById("wedge")?.remove());
+      if (way === "body" && (await page.locator(hook("noms.close")).count()))
+        await tap(page, hook("noms.close"));
+      await settle(page, 300);
+    }
+    check(
+      "pressed while the sheet moves under it: the name's button and the foot's get the press, once",
+      opened.join() === "1,1",
+      opened.join(),
+    );
+    await context.close();
+  }
   // --- a written name the API still refuses on the add: said on the foot, nothing opens ----------
   {
     let refuses = true;
