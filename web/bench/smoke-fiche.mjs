@@ -344,7 +344,7 @@ try {
       const names = (s) =>
         [...document.querySelectorAll(`${s} .who9`)].map(
           (e) =>
-            `${e.textContent} ${e.hash === undefined ? (getComputedStyle(e).color === getComputedStyle(e.parentElement).color ? "—" : "coloured") : new URL(e.href).searchParams.get("profil")}`,
+            `${e.textContent} ${e.hash === undefined ? (getComputedStyle(e).color === getComputedStyle(document.querySelector("[data-go='fiche.history-row'] a.who9")).color ? "as a link" : "—") : new URL(e.href).searchParams.get("profil")}`,
         );
       return {
         parts: names("[data-go='fiche.participants']"),

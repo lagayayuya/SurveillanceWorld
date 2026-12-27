@@ -1894,6 +1894,11 @@ try {
       await axe(page, "the plan's ground in focus", "[data-go='compte.page'] .mp");
     } else {
       // One finger over the plan scrolls the page: the browser is told so before the touch.
+      // From one step back: at the closest, two fingers have nothing left to open.
+      await press(page.locator(hook("compte.plan-out")));
+      await page.waitForTimeout(500);
+      await rest();
+      const stepped = await planMap(page);
       const touch = await page.evaluate(() => {
         const c = window.__plan.map.getCanvasContainer();
         const s = getComputedStyle(c).touchAction;
@@ -1936,8 +1941,8 @@ try {
       const pinched = await planMap(page);
       check(
         "on a phone: two fingers zoom the plan, not the page",
-        touch.two.at(-1) && pinched.zoom > back.zoom + 0.2,
-        `${JSON.stringify(touch.two)} ${back.zoom} → ${pinched.zoom}`,
+        touch.two.at(-1) && stepped.zoom < back.zoom - 1 && pinched.zoom > stepped.zoom + 0.2,
+        `${JSON.stringify(touch.two)} ${back.zoom}, ${stepped.zoom} → ${pinched.zoom}`,
       );
     }
     check("no page error", errors.length === 0, errors.join(" | "));
