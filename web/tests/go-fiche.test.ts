@@ -358,11 +358,12 @@ test("OpenStreetMap changed it in the last 180 days: « toujours là ? » is not
 
 test("a name's last word holds its pencil, its longest word gives its size", () => {
   const at = (name: string) => {
-    const { first, last, nameCls } = nameParts(name);
-    return [first, last, nameCls];
+    const { first, last, nameStyle } = nameParts(name);
+    return [first, last, nameStyle];
   };
-  assert.deepEqual(at("Méduse Patiente"), ["Méduse ", "Patiente", "gname"]);
-  assert.deepEqual(at("Hydre"), ["", "Hydre", "gname"]);
-  assert.deepEqual(at("Concierge Imperturbable"), ["Concierge ", "Imperturbable", "gname l1"]);
-  assert.deepEqual(at("Abcdefghijklmnopqrstuvwx"), ["", "Abcdefghijklmnopqrstuvwx", "gname l3"]);
+  assert.deepEqual(at("Méduse Patiente"), ["Méduse ", "Patiente", "--long:8"]);
+  assert.deepEqual(at("Hydre"), ["", "Hydre", "--long:5"]);
+  assert.deepEqual(at("Concierge Imperturbable"), ["Concierge ", "Imperturbable", "--long:13"]);
+  assert.deepEqual(at("Abcdefghijklmnopqrstuvwx"), ["", "Abcdefghijklmnopqrstuvwx", "--long:24"]);
+  assert.deepEqual(at("Porte-Voix"), ["Porte-", "Voix", "--long:6"]);
 });

@@ -11,7 +11,7 @@
 </div>
 <div class="hn9">
 <p class="rn9" hidden="{{renamed.none}}" data-go="fiche.renamed"><s>{{renamed.prior}}</s><span>{{renamed.before}}<sc-if value="{{renamed.who.href}}"><a class="who9" href="{{renamed.who.href}}" onclick="{{renamed.who.open}}" data-go="fiche.profile">{{renamed.who.name}}</a></sc-if>{{renamed.who.text}}{{renamed.after}}</span></p>
-<h2 class="{{nameCls}}" data-go="fiche.name"><sc-if value="{{canRename}}"><button type="button" class="nm27" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="fiche.rename">{{first}}<span class="nw9">{{last}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.6L16.2 4.2a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L8.6 19z"></path><path d="M14 6.5l3.5 3.5"></path></svg></span></button></sc-if><sc-if value="{{noRename}}">{{name}}</sc-if></h2>
+<h2 class="gname" style="{{nameStyle}}" data-go="fiche.name"><sc-if value="{{canRename}}"><button type="button" class="nm27" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="fiche.rename">{{first}}<wbr><span class="nw9">{{last}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.6L16.2 4.2a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L8.6 19z"></path><path d="M14 6.5l3.5 3.5"></path></svg></span></button></sc-if><sc-if value="{{noRename}}">{{name}}</sc-if></h2>
 <p class="grr" aria-label="{{rar.label}}" data-go="fiche.rarity"><span class="rr" aria-hidden="true"><sc-for list="{{rar.diamonds}}" as="d"><i class="{{d.cls}}"></i></sc-for></span><span class="{{rar.wordCls}}">{{rar.word}}</span><span class="m">{{rar.mult}}</span></p>
 </div>
 </div>

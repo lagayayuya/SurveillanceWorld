@@ -37,7 +37,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
   `tables.json` before it answers), the tabs fiche / historique. The name and its
   pencil are one button with no frame, 44 px high to the finger, its last word holding the pencil
-  (`model.ts nameParts`; a word too long for the line is written smaller, never cut). On a phone the
+  (`model.ts nameParts`; a word too long for the sheet's width is written as small as it takes, never cut). On a phone the
   gauge is small, at the left of the name. Lowered, the
   sheet's top says the camera's name. The phone turned, the open camera, on the screen before, is
   brought back between the bar and the sheet (`modifier/inview.ts`).

@@ -2643,53 +2643,77 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
-  // --- the name at its longest, 24 signs, on the narrowest phone -----------------------------------
-  if (device === "phone") {
-    const { context, page } = await visit(`${APP}?load=4b`, {
-      viewport: { width: 320, height: 568 },
-    });
-    await startAdd(page, FREE);
-    await tap(page, hook("modifier.map-ok"));
-    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
-    for (const name of ["Concierge Imperturbable", "Abcdefghijklmnopqrstuvwx"]) {
-      await tap(page, hook("ajouter.rename"));
-      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
-      await page.fill(hook("noms.input"), name);
-      await settle(page, 200);
-      const out = await page.evaluate(() =>
-        [...document.querySelectorAll("[data-go='noms.dialog'], [data-go='noms.dialog'] *")]
-          .filter((e) => {
-            const r = e.getBoundingClientRect();
-            return r.width > 1 && (r.right > innerWidth || r.left < 0);
-          })
-          .map((e) => e.dataset.go ?? e.className),
-      );
-      check(`320 px: the window whole over « ${name} »`, out.length === 0, out.join());
-      await tap(page, hook("noms.keep"));
-      await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
-      const head = await page.evaluate(() => {
-        const e = document.querySelector("[data-go='ajouter.name']");
-        const cut = [];
-        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-        for (let n = walk.nextNode(); n; n = walk.nextNode())
-          for (const w of n.data.matchAll(/\S+/g)) {
-            const range = document.createRange();
-            range.setStart(n, w.index);
-            range.setEnd(n, w.index + w[0].length);
-            const tops = [...range.getClientRects()].filter((r) => r.width).map((r) => r.top);
-            if (Math.max(...tops) - Math.min(...tops) > 4) cut.push(w[0]);
-          }
-        const pencil = e.querySelector("svg").getBoundingClientRect().right;
-        const rarity = document.querySelector("[data-go='ajouter.rarity']").lastElementChild;
-        return { cut, right: Math.max(pencil, rarity.getBoundingClientRect().right) };
-      });
+  // --- the name at its longest, 24 signs, from the narrowest phone to a computer -------------------
+  {
+    // One word of so many letters (the pencil with it), two with a hyphen, the longest name drawn.
+    const all = [3, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 24];
+    const some = [13, 17, 24];
+    const sizes = [
+      ...(device === "phone"
+        ? [
+            [320, 568, all],
+            [390, 844, some],
+          ]
+        : [[1440, 900, some]]),
+      [600, 900, some],
+      [768, 1024, all],
+      [820, 1180, some],
+      [1024, 768, some],
+    ];
+    for (const [width, height, lengths] of sizes) {
+      const { context, page } = await visit(`${APP}?load=4b`, { viewport: { width, height } });
+      await startAdd(page, FREE);
+      await tap(page, hook("modifier.map-ok"));
+      await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+      const wrong = [];
+      const words = lengths.map((n) => "Wmbertmouwamentquelleamou".slice(0, n));
+      for (const name of ["Concierge Imperturbable", "Grandissime-Observatrice", ...words]) {
+        await tap(page, hook("ajouter.rename"));
+        await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+        await page.fill(hook("noms.input"), name);
+        await settle(page, 100);
+        const out = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-go='noms.dialog'], [data-go='noms.dialog'] *")]
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width > 1 && (r.right > innerWidth || r.left < 0);
+            })
+            .map((e) => e.dataset.go ?? e.className),
+        );
+        if (out.length) wrong.push(`the window over « ${name} »: ${out.join()}`);
+        await tap(page, hook("noms.keep"));
+        await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+        const head = await page.evaluate(() => {
+          const e = document.querySelector("[data-go='ajouter.name']");
+          const cut = [];
+          const rights = [];
+          const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode())
+            for (const w of n.data.matchAll(/[^\s-]+-?/g)) {
+              const range = document.createRange();
+              range.setStart(n, w.index);
+              range.setEnd(n, w.index + w[0].length);
+              const rects = [...range.getClientRects()].filter((r) => r.width);
+              const tops = rects.map((r) => r.top);
+              if (Math.max(...tops) - Math.min(...tops) > 4) cut.push(w[0]);
+              rights.push(...rects.map((r) => r.right));
+            }
+          rights.push(e.querySelector("svg").getBoundingClientRect().right);
+          const rarity = document.querySelector("[data-go='ajouter.rarity']").lastElementChild;
+          rights.push(rarity.getBoundingClientRect().right);
+          const sheet = e.closest("[data-go='shell.panel']").getBoundingClientRect();
+          return { cut, over: Math.round(Math.max(...rights) - sheet.right) };
+        });
+        // 16 px of margin, less the half one a letter's own space takes.
+        if (head.cut.length || head.over > -15) wrong.push(`« ${name} » ${JSON.stringify(head)}`);
+      }
       check(
-        `320 px: « ${name} » on the sheet, no word cut, its pencil in the margins`,
-        head.cut.length === 0 && head.right <= 304.5,
-        JSON.stringify(head),
+        `${width} px: a name's longest word whole on the sheet, its pencil in the margins`,
+        wrong.length === 0,
+        wrong.join(" ; "),
       );
+      await context.close();
     }
-    await context.close();
   }
   // --- a written name the API still refuses on the add: said on the foot, nothing opens ----------
   {

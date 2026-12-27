@@ -139,9 +139,14 @@
   outline: 2px solid var(--action);
   outline-offset: 4px;
 }
-/* A word longer than the panel at the board's size: smaller, never cut (model.ts nameParts). */
-:where(.go) .go-fiche .gname.l3 {
-  font-size: 30px;
+/* The board's size, or the one at which the longest word (`--long`, model.ts nameParts) and its
+   pencil fit the sheet, whatever its width: a letter is 0.5 em (VT323 has one width) and the space
+   after it 0.05. */
+:where(.go) .go-fiche .hn9 {
+  container-type: inline-size;
+}
+:where(.go) .go-fiche .gname {
+  font-size: min(40px, (100cqi - 48px) / (var(--long, 1) * 0.55 + 0.9));
 }
 /* A phone's small gauge is not a wide screen's. */
 :where(.go) .go-fiche .seg6.sm {
@@ -908,7 +913,8 @@
   .go .go-fiche .hd9 .gname {
     display: block;
     margin: 0;
-    font-size: 26px;
+    /* Its pencil is 27 px wide here. */
+    font-size: min(26px, (100cqi - 28px) / (var(--long, 1) * 0.55));
     line-height: 1.05;
     text-align: left;
   }
@@ -920,15 +926,6 @@
     height: 18px;
     margin-left: 9px;
     vertical-align: 0;
-  }
-  .go .go-fiche .hd9 .gname.l1 {
-    font-size: clamp(20px, 7vw - 2px, 26px);
-  }
-  .go .go-fiche .hd9 .gname.l2 {
-    font-size: clamp(16px, 5.6vw - 2px, 22px);
-  }
-  .go .go-fiche .hd9 .gname.l3 {
-    font-size: clamp(11px, 4.2vw - 2.4px, 16px);
   }
   .go .go-fiche .hd9 .grr {
     justify-content: flex-start;
