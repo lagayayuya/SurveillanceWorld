@@ -220,8 +220,9 @@ export function drawnName(map: MlMap, code: string, dep: boolean): string | null
   return name ? String(name) : null;
 }
 
-/** The tile once the map has it: now, or at one of the next settled views (given up after
- * eight). */
+/** The tile once the map has it: now, as soon as the areas' tiles of the view are in, or at one of
+ * the next settled views (given up after eight). Waited for at rest alone it came after the streets
+ * of the open commune, and moved the panel under the finger. */
 export function whenTile(
   map: MlMap,
   read: () => AreaTile | null,
@@ -233,13 +234,28 @@ export function whenTile(
     return () => {};
   }
   let tries = 0;
-  const idle = () => {
+  const off = () => {
+    map.off("idle", idle);
+    map.off("sourcedata", loaded);
+  };
+  const look = () => {
     const p = read();
-    if (p) done(p);
-    if (p || ++tries >= 8) map.off("idle", idle);
+    if (p) {
+      off();
+      done(p);
+    }
+    return p !== null;
+  };
+  const idle = () => {
+    if (!look() && ++tries >= 8) off();
+  };
+  const loaded = (e: { sourceId?: string; tile?: unknown }) => {
+    const id = e.sourceId;
+    if (e.tile && (id === "admin" || id === "admin-deps") && map.isSourceLoaded(id)) look();
   };
   map.on("idle", idle);
-  return () => map.off("idle", idle);
+  map.on("sourcedata", loaded);
+  return off;
 }
 
 // --- the last changes' marks (C-Histo) -------------------------------------------------------
