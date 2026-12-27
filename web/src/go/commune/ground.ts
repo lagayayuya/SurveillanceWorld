@@ -123,6 +123,9 @@ function bar(tile: AreaTile, open: () => void): HTMLElement {
   button.textContent = t("go.commune.legend.open");
   button.setAttribute("aria-describedby", name.id);
   button.addEventListener("click", open);
-  el.append(name, range, button);
+  // A long name goes on to a second line rather than be cut.
+  const words = document.createElement("p");
+  words.append(name, " ", range);
+  el.append(words, button);
   return el;
 }

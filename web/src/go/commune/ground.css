@@ -15,18 +15,21 @@
   color: var(--text-caption);
   pointer-events: auto;
 }
-.go-shell.go > .t9n b {
+/* A long name goes on to a second line. */
+.go-shell.go > .t9n p {
   min-width: 0;
-  overflow: clip visible;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 400 20px / 1 var(--font-display);
+  margin: 0;
+  line-height: 20px;
+}
+.go-shell.go > .t9n b {
+  overflow-wrap: anywhere;
+  font: 400 20px / 20px var(--font-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text);
 }
 .go-shell.go > .t9n span {
-  flex: none;
+  white-space: nowrap;
 }
 .go-shell.go > .t9n button {
   flex: none;

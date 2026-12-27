@@ -42,6 +42,12 @@ test("a commune's colour hides its streets, whatever is drawn there, and not its
     ...["places_locality", "places_subplace", "places_region", "places_country"],
   ])
     assert.ok(at(id) > high, `${id} over the colours`);
+  // Read over a colour as light or as dark as the basemap's grey: the ink, on a halo.
+  for (const id of ["places_locality", "places_subplace"]) {
+    const paint = all[at(id)]?.paint as Record<string, unknown>;
+    assert.equal(paint["text-color"], "#123456", `${id} in the map's ink`);
+    assert.equal(paint["text-halo-width"], 2);
+  }
   // What goes under the names and over the colours goes there.
   const first = firstPlace(all);
   assert.ok(first && at(first) > at("deps-selected") && at(first) <= at("places_locality"));

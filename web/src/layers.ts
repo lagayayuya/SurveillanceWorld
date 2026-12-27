@@ -965,6 +965,13 @@ const OWN_NAMES: Record<string, [kinds: string[], own: ExpressionSpecification]>
     ["in", "rrondissement", ["to-string", ["coalesce", ["get", "name"], ""]]],
   ],
 };
+/** Read over any of the areas' colours, whose darkest and lightest are the names' own grey: the map's
+ * ink on a halo of its paper. */
+const onColours = () => ({
+  "text-color": palette().ink,
+  "text-halo-color": palette().halo,
+  "text-halo-width": 2,
+});
 /** The half drawn with the streets: `<id>-within`. */
 const WITHIN = "-within";
 function placeNames(l: LayerSpecification): LayerSpecification[] {
@@ -974,7 +981,7 @@ function placeNames(l: LayerSpecification): LayerSpecification[] {
   const of: ExpressionSpecification = ["in", KIND, ["literal", kinds]];
   return [
     { ...l, id: `${l.id}${WITHIN}`, filter: ["all", of, ["!", own]] },
-    { ...l, filter: ["all", of, own] },
+    { ...l, filter: ["all", of, own], paint: { ...l.paint, ...onColours() } },
   ] as LayerSpecification[];
 }
 
