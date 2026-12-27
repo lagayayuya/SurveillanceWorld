@@ -575,7 +575,8 @@ try {
     const back = await go(11.3);
     check(
       `back out to z11.3${way}: the colours whole again, and the legend's classes`,
-      back.end.part > 0.99 && back.end.legend && back.drawn === 0,
+      // (The streets are there, under the whole colours: tests/layer-order.test.ts.)
+      back.end.part > 0.99 && back.end.legend,
       JSON.stringify(back),
     );
     const over = await go(15.5, "jumpTo");
@@ -643,8 +644,10 @@ try {
     const p = await page.evaluate(place, bounds[code][2]);
     check(
       // 4 % off the middle at most: what a tall area moves by to come out from behind the legend.
-      `${path}: whole, in the middle of the free part, as close as its size allows, its south out from behind the legend`,
-      p.off <= 0.04 && p.fills >= 0.75 && p.fills <= 1 && p.hidden <= 0.04,
+      // Seven tenths of the free part at most (DECISIONS 2026-12-27; it filled it): its neighbours
+      // are there to be clicked.
+      `${path}: whole, in the middle of the free part, seven tenths of it, its south out from behind the legend`,
+      p.off <= 0.04 && p.fills >= 0.6 && p.fills <= 0.705 && p.hidden <= 0.04,
       JSON.stringify(p),
     );
     const seen = [];
@@ -674,9 +677,9 @@ try {
     // whose legend grows while the map flies there, as a filter's does, written late (the extract is
     // small: all of it is framed at the streets, where the filters' legend has no second line).
     const low = { width: 1280, height: 720 };
-    for (const [what, code, options, fills = 0.75] of [
+    for (const [what, code, options, fills = 0.6] of [
       ["1280 × 720", "92050", { size: low }],
-      ["1366 × 657, a laptop's", "92050", { size: { width: 1366, height: 657 } }, 0.62],
+      ["1366 × 657, a laptop's", "92050", { size: { width: 1366, height: 657 } }, 0.5],
       ["1280 × 720, its legend grown while it flies", DEP, { size: low, motion: true }],
     ]) {
       const link = `?${code === DEP ? "dep" : "insee"}=${code}&mode=clair`;
@@ -804,8 +807,9 @@ try {
     await context.close();
   }
   {
-    // An open département told apart from its neighbours, its communes drawn below their own zoom
-    // (a phone frames most of them there).
+    // An open département: its communes drawn below their own zoom (a phone frames most of them
+    // there), and around it nothing over its neighbours: they keep their colours, and `around`, unseen,
+    // is what a click there aims at.
     const { context, page } = await visit(`?dep=${DEP}&mode=clair`, "clair");
     await page.waitForSelector(hook("area.name"));
     await still(page);
@@ -821,31 +825,25 @@ try {
         },
         [zoom, layers],
       );
-    const [near, none, ground] = await read(7.2, ["near", "near-none", "around"]);
-    const [closer] = await read(9, ["around"]);
-    // The CI's extract has no neighbour to see under it: the ground is there, whole, over all but
-    // this one, and the borders above it.
+    const [near, none] = await read(7.2, ["near", "near-none"]);
     const around = await page.evaluate(() => {
       const m = window.__map;
       const order = m.getStyle().layers.map((l) => l.id);
       return {
         shown: ["around", "around-line"].map((id) => m.getLayoutProperty(id, "visibility")),
-        filter: JSON.stringify(m.getFilter("around")),
         opacity: m.getPaintProperty("around", "fill-opacity"),
-        over: ["communes", "communes-none", "near", "deps"].every(
-          (id) => order.indexOf(id) < order.indexOf("around"),
+        streets: ["portions", "streets", "roads_labels_major"].every(
+          (id) => order.indexOf(id) < order.indexOf("communes"),
         ),
       };
     });
     check(
-      "a département from far: its communes, its neighbours without their colours and never itself",
+      "a département from far: its communes, its neighbours' colours left alone, the streets under them",
       near.length + none.length > 3 &&
-        [...ground, ...closer].every((p) => p.c !== DEP) &&
         around.shown.every((v) => v === "visible") &&
-        around.filter.includes(`"${DEP}"`) &&
-        around.opacity === 1 &&
-        around.over,
-      JSON.stringify([near.length, none.length, ground.length, around]),
+        around.opacity === 0 &&
+        around.streets,
+      JSON.stringify([near.length, none.length, around]),
     );
     await context.close();
   }
@@ -1044,7 +1042,7 @@ try {
     const held = await page.evaluate(place, bounds[INSEE][2]);
     check(
       "a wheel still turning when an area opens: framed all the same",
-      held.off <= 0.04 && held.fills >= 0.75,
+      held.off <= 0.04 && held.fills >= 0.6,
       JSON.stringify(held),
     );
     const size = page.viewportSize();
@@ -1056,7 +1054,7 @@ try {
     const again = await page.evaluate(place, bounds[INSEE][2]);
     check(
       "the window another size: framed again",
-      again.off <= 0.04 && again.fills >= 0.75 && again.fills <= 1,
+      again.off <= 0.04 && again.fills >= 0.6 && again.fills <= 0.705,
       JSON.stringify(again),
     );
     // Somebody moves the map: it is theirs.
@@ -1108,8 +1106,8 @@ try {
     await page.mouse.move(60, 10);
     await page.waitForTimeout(300);
     check(
-      "the commune under the mouse: outlined, named with its class, the legend's box no taller",
-      /^\S.* · (entre|moins|\d|aucune)/.test(over.trim()) &&
+      "the commune under the mouse: outlined, named with its share, the legend's box no taller",
+      /^\S.* · (\d|aucune)/.test(over.trim()) &&
         drawn.length > 0 &&
         before === after &&
         (await page.locator(hook("map.legend-over")).count()) === 0,
@@ -1191,7 +1189,7 @@ try {
     const [o, p] = [await page.evaluate(outlined), await page.evaluate(place, bounds[INSEE][2])];
     check(
       "an area opened over one still opening: its panel open, outlined, framed, the first one's end undoes nothing",
-      o.drawn.includes(INSEE) && !o.drawn.includes("92050") && p.fills >= 0.75 && p.off <= 0.04,
+      o.drawn.includes(INSEE) && !o.drawn.includes("92050") && p.fills >= 0.6 && p.off <= 0.04,
       JSON.stringify([o, p]),
     );
     await context.close();

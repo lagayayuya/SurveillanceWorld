@@ -19,6 +19,29 @@
   font-size: 13px;
   color: var(--text-caption);
 }
+/* What the streets show, in the open commune or on the bare map (the boards' .win). */
+:where(.go) .go-area-legend .win {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: center;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+:where(.go) .go-area-legend .win:first-child {
+  margin-top: 0;
+}
+:where(.go) .go-area-legend .win > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+:where(.go) .go-area-legend .wl {
+  width: 22px;
+  height: 5px;
+  background: var(--map-level-3);
+}
 /* A camera a filter keeps, as the map's dot (go/filtres/points.ts). */
 :where(.go) .go-area-legend .dt9 {
   width: 8px;

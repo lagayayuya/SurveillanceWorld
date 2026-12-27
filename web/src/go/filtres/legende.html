@@ -5,9 +5,13 @@
 </sc-if>
 <sc-if value="{{kept}}">
 <ul class="leg"><sc-if value="{{kept.dots}}"><li><i class="dt9" style="{{dot}}"></i>{{t.camera}}</li></sc-if><sc-if value="{{kept.streets}}"><li><i class="ls" style="{{dot}}"></i>{{t.street}}</li></sc-if></ul>
-<sc-if value="{{kept.closer}}"><div class="selp2" data-go="map.legend-note"><span>{{t.closer}}</span></div></sc-if>
+<sc-if value="{{keptNote}}"><div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{keptCls}}">{{t.closer}}</span><sc-if value="{{over}}"><span class="over" data-go="map.legend-over"><b>{{over.name}}</b></span></sc-if></span></div></sc-if>
 </sc-if>
 <sc-if value="{{streets}}">
+<p class="win" data-go="map.legend-inside"><span><i class="wl"></i>{{t.inside}}</span></p>
+<div class="selp2" data-go="map.legend-note"><span class="nt"><span class="{{hintCls}}">{{hint}}</span><sc-if value="{{over}}"><span class="over" data-go="map.legend-over"><b>{{over.name}}</b><span> · {{over.range}}</span></span></sc-if></span></div>
+</sc-if>
+<sc-if value="{{detail}}">
 <ul class="leg"><sc-for list="{{levels}}" as="l"><li><i class="ls" style="background: {{l.colour}}"></i>{{l.label}}</li></sc-for></ul>
 </sc-if>
 </div>

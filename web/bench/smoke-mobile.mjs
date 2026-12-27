@@ -1470,7 +1470,11 @@ try {
             document
               .querySelector("[data-go='shell.panel']:not([hidden]) [data-go='area.name']")
               ?.textContent.trim() ?? null,
-          selected: JSON.stringify(window.__map.getFilter("communes-selected")),
+          // Hidden with nothing open, its filter left alone (go/commune/mapside.ts show).
+          selected:
+            window.__map.getLayoutProperty("communes-selected", "visibility") === "none"
+              ? "hidden"
+              : JSON.stringify(window.__map.getFilter("communes-selected")),
           fan: JSON.stringify(window.__map.getFilter("bands-fan")),
           focus: document.body.classList.contains("focus"),
         };
@@ -1497,6 +1501,24 @@ try {
     await idle(page);
     const commune = await communeAt();
     check("z10: a commune under the finger", commune !== null, JSON.stringify(commune));
+    // No panel open: a first tap shows what is there, in the bar; the second opens it.
+    if (commune) await page.touchscreen.tap(commune.x, commune.y);
+    const aimed = await page
+      .waitForSelector("[data-go='map.aimed']", { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    check(
+      "first tap on a commune: its name and « ouvrir », nothing open",
+      aimed.toLowerCase().includes(commune?.name.toLowerCase()) &&
+        /ouvrir/.test(aimed) &&
+        !(await sheetState()).open,
+      aimed.replace(/\s+/g, " "),
+    );
+    check(
+      "touch targets >= 44 px (the bar of what is aimed at)",
+      (await smallTargets(page)).length === 0,
+      (await smallTargets(page)).join(" "),
+    );
     if (commune) await page.touchscreen.tap(commune.x, commune.y);
     await page
       .waitForSelector("[data-go='shell.panel'] [data-go='area.name']", { timeout: 15000 })
@@ -1504,7 +1526,7 @@ try {
     await page.waitForTimeout(700);
     let st = await sheetState();
     check(
-      "tap on a commune: its panel, outlined",
+      "second tap on a commune: its panel, outlined",
       st.panel && st.area === commune?.name && st.selected.includes(`"${commune?.code}"`),
       JSON.stringify(st),
     );
@@ -1572,7 +1594,7 @@ try {
     st = await sheetState();
     check(
       "then a camera: the camera's sheet replaces the panel, no area outlined",
-      cam2 !== null && st.open && !st.panel && st.focus && st.selected.includes("[]"),
+      cam2 !== null && st.open && !st.panel && st.focus && st.selected === "hidden",
       JSON.stringify(st),
     );
     await placeStreet(10);

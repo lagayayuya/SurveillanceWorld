@@ -2,16 +2,18 @@
 // outlined, its tile's properties read (folded over a city's arrondissements), and the last changes' cameras marked while the history tab is open (C-Histo:
 // a filled dot for an added camera, a ring for a changed one). The map's layers are layers.ts's;
 // the marks are a source and a layer of their own, removed with the panel.
-import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
+import type { FilterSpecification, GeoJSONSource, Map as MlMap } from "maplibre-gl";
+import { nearOnly } from "../../areafilter.ts";
+import { holdColours } from "../../handover.ts";
 import {
   AREA_FADE,
   AREA_SELECTED_LAYERS,
   AROUND_LAYERS,
+  CITY_FADE,
   DEPS_TILES_MAX,
   DETAIL_MIN,
   NEAR_LAYERS,
   NEAR_SCALE,
-  VEIL_LAYER,
 } from "../../layers.ts";
 import { tileOf as tileAt } from "../../prefetch.ts";
 import { onTheme } from "../../theme.ts";
@@ -62,102 +64,145 @@ export const areaIndex = (): Promise<AreaIndex> => {
   return index;
 };
 
-let depOpen: string | null = null;
+type Extent = [number, number, number, number];
+type Open = { units: string[]; dep: boolean; bounds: Extent | null };
+/** What is open on the map. */
+let open: Open | null = null;
 /** The open département's code: its communes are the areas drawn, at every zoom (layers.ts nearLayers). */
-export const openDep = (): string | null => depOpen;
-export const communesOnly = (): boolean => depOpen !== null;
+export const openDep = (): string | null => (open?.dep ? (open.units[0] ?? null) : null);
+export const communesOnly = (): boolean => openDep() !== null;
+/** Is it the open commune's own code? */
+export const isOpen = (code: string): boolean => !!open && !open.dep && open.units.includes(code);
 
-/** The open area outlined, a département's communes drawn at every zoom and its neighbours without
- * their colours (a commune's keep them: the boards), until the function given back is called. The map
- * draws its layers with its first frame, which a page opened in a hidden tab waits for: a panel
- * sooner than them has its outline as they come (it was lost for good, 2026-12-22). A département
- * changes no layer of « admin », whose tiles MapLibre would read again. */
+type Tiled = {
+  tileSize?: number;
+  hasTile?: (id: { canonical: { z: number; x: number; y: number } }) => boolean;
+};
+/** `source` reads its tiles of level `z` for the map's present zoom, those over `bounds` alone:
+ * MapLibre asks for the level its zoom and the source's tile size say. Read at each frame. */
+function readAt(map: MlMap, source: Tiled, z: number, bounds: Extent | null): void {
+  source.tileSize = 512 * 2 ** (Math.floor(map.getZoom()) - z);
+  if (!bounds) return;
+  const [w, s, e, n] = bounds;
+  source.hasTile = ({ canonical }) => {
+    const [x0, y0] = tileAt(w, n, canonical.z);
+    const [x1, y1] = tileAt(e, s, canonical.z);
+    return canonical.x >= x0 && canonical.x <= x1 && canonical.y >= y0 && canonical.y <= y1;
+  };
+}
+
+/** The tiles an open territory needs below their own zoom. A département's communes, from
+ * « admin-near »'s z8: the flight there had it read a hundred tiles and more before the ones it was
+ * going to, 5 s of an empty département (2026-12-22). A commune's filmed streets, from the streets'
+ * first zoom: a phone sees a large commune whole two zooms before it. */
+function ownTiles(map: MlMap): void {
+  const near = map.getSource("admin-near") as Tiled | undefined;
+  if (near && open?.dep) readAt(map, near, DEPS_TILES_MAX, open.bounds);
+  const streets = map.getSource("streets") as Tiled | undefined;
+  if (!streets) return;
+  if (open && !open.dep && open.bounds && map.getZoom() < CITY_FADE[0])
+    readAt(map, streets, CITY_FADE[0], open.bounds);
+  else {
+    streets.tileSize = 512;
+    streets.hasTile = undefined;
+  }
+}
+
+/** The size a tile comes in is the size its patterns and its lines are drawn for: one for all the
+ * hatching (layers.ts NEAR_SCALE), the usual one for the streets. */
+function sized(e: { sourceId?: string; tile?: { tileSize: number } }): void {
+  if (!e.tile) return;
+  if (e.sourceId === "admin-near") e.tile.tileSize = 512 / NEAR_SCALE;
+  if (e.sourceId === "streets") e.tile.tileSize = 512;
+}
+
+/** Past the communes' own zoom « near » stays until those are in, once: a view moved later has its
+ * own. */
+let held = true;
+function hold(map: MlMap): void {
+  if (!openDep()) return;
+  const next = map.getZoom() < AREA_FADE[1] || (held && !map.isSourceLoaded("admin"));
+  if (next !== held) showNear(map, next);
+}
+function showNear(map: MlMap, on: boolean): void {
+  held = on;
+  for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", on ? 1 : 0);
+  map.setPaintProperty("near-line", "line-opacity", on ? 1 : 0);
+}
+
+const ready = (map: MlMap) => AREA_SELECTED_LAYERS.every((id) => map.getLayer(id));
+
+/** What is open, drawn: its outline, a département's communes at every zoom and what answers around
+ * it, a commune's streets in place of its colour. Only what changes is set: MapLibre reads the tiles
+ * of a layer's source again for a filter or a visibility. */
+function show(map: MlMap): void {
+  if (!ready(map)) return;
+  const dep = openDep();
+  ownTiles(map);
+  for (const id of AREA_SELECTED_LAYERS) {
+    const codes = open && id.startsWith("deps") === open.dep ? open.units : [];
+    const filter = ["in", ["get", "c"], ["literal", codes]] as FilterSpecification;
+    // (Nothing of its kind open: hidden is enough.)
+    if (codes.length && JSON.stringify(map.getFilter(id)) !== JSON.stringify(filter))
+      map.setFilter(id, filter);
+    seen(map, id, codes.length > 0);
+  }
+  if (dep) {
+    nearOnly(map, dep);
+    showNear(map, true);
+  }
+  for (const id of [...NEAR_LAYERS, ...AROUND_LAYERS]) seen(map, id, dep !== null);
+  holdColours(map, open && (open.dep ? [] : open.units));
+}
+
+function seen(map: MlMap, id: string, on: boolean): void {
+  const to = on ? "visible" : "none";
+  if (map.getLayoutProperty(id, "visibility") !== to) map.setLayoutProperty(id, "visibility", to);
+}
+
+const watched = new WeakSet<MlMap>();
+function watch(map: MlMap): void {
+  if (watched.has(map)) return;
+  watched.add(map);
+  map.on("sourcedata", () => ownTiles(map));
+  map.on("zoom", () => ownTiles(map));
+  map.on("sourcedataloading", sized);
+  map.on("render", () => hold(map));
+}
+
+/** How long a territory that closes waits for the next one, in ms: its panel's code is there, its
+ * frame read. */
+const NEXT_MS = 60;
+
+/** The territory open on the map, outlined, until the function given back is called or another one
+ * opens: from one to the next everything changes at once, the first one's colour with the second
+ * one's. The map draws its layers with its first frame, which a page opened in a hidden tab waits
+ * for: a panel sooner than them has its outline as they come (it was lost for good, 2026-12-22). */
 export function outline(
   map: MlMap,
   units: string[],
   dep: boolean,
-  bounds: [number, number, number, number] | null,
+  bounds: Extent | null,
 ): () => void {
-  const own = AREA_SELECTED_LAYERS.filter((id) => id.startsWith("deps") === dep);
-  const ready = () => own.every((id) => map.getLayer(id));
-  const draw = (codes: string[]) => {
-    for (const id of own) {
-      map.setFilter(id, ["in", ["get", "c"], ["literal", codes]]);
-      map.setLayoutProperty(id, "visibility", codes.length ? "visible" : "none");
-    }
-  };
-  // « admin-near »'s z8 tiles, the département's own alone, whatever the zoom: MapLibre asks for the
-  // level its zoom and the source's tile size say, and cuts a tile into smaller ones at each zoom past
-  // its archive's. The flight there had it read a hundred tiles and more before the ones it was going
-  // to, 5 s of an empty département (2026-12-22). Read by the source at each frame.
-  const near = () => {
-    const source = map.getSource("admin-near") as
-      | {
-          tileSize?: number;
-          hasTile?: (id: { canonical: { z: number; x: number; y: number } }) => boolean;
-        }
-      | undefined;
-    if (!source) return;
-    source.tileSize = 512 * 2 ** (Math.floor(map.getZoom()) - DEPS_TILES_MAX);
-    if (!bounds) return;
-    const [w, s, e, n] = bounds;
-    source.hasTile = ({ canonical: { z, x, y } }) => {
-      const [x0, y0] = tileAt(w, n, z);
-      const [x1, y1] = tileAt(e, s, z);
-      return x >= x0 && x <= x1 && y >= y0 && y <= y1;
-    };
-  };
-  // Their hatching is drawn by the size its tile came in: one for all (layers.ts NEAR_SCALE).
-  const sized = (e: { sourceId?: string; tile?: { tileSize: number } }) => {
-    if (e.sourceId === "admin-near" && e.tile) e.tile.tileSize = 512 / NEAR_SCALE;
-  };
-  // Past the communes' own zoom they stay until those are in, once: a view moved later has its own.
-  let held = true;
-  const show = (on: boolean) => {
-    for (const id of ["near-none", "near"]) map.setPaintProperty(id, "fill-opacity", on ? 1 : 0);
-    map.setPaintProperty("near-line", "line-opacity", on ? 1 : 0);
-  };
-  const hold = () => {
-    const next = map.getZoom() < AREA_FADE[1] || (held && !map.isSourceLoaded("admin"));
-    if (next === held) return;
-    held = next;
-    show(held);
-  };
-  const around = (code: string | null) => {
-    depOpen = code;
-    if (code) {
-      near();
-      map.setFilter(VEIL_LAYER, ["!=", ["get", "c"], code]);
-    }
-    for (const id of [...NEAR_LAYERS, ...AROUND_LAYERS])
-      map.setLayoutProperty(id, "visibility", code ? "visible" : "none");
-  };
+  const mine: Open = { units, dep, bounds };
+  open = mine;
+  watch(map);
   const late = () => {
-    if (!ready()) return;
+    if (!ready(map)) return;
     map.off("styledata", late);
-    draw(units);
-    if (!dep) return;
-    around(units[0]);
-    map.on("render", hold);
+    show(map);
   };
-  if (dep) {
-    map.on("sourcedata", near);
-    map.on("zoom", near);
-    map.on("sourcedataloading", sized);
-  }
-  if (ready()) late();
+  if (ready(map)) show(map);
   else map.on("styledata", late);
   return () => {
     map.off("styledata", late);
-    map.off("sourcedata", near);
-    map.off("zoom", near);
-    map.off("sourcedataloading", sized);
-    map.off("render", hold);
-    if (!ready()) return;
-    draw([]);
-    if (!dep) return;
-    around(null);
-    show(true);
+    // The next one, opened from this one, is a few ms behind: the colours began to leave, and the
+    // legend said the streets.
+    if (open !== mine) return;
+    open = null;
+    setTimeout(() => {
+      if (!open) show(map);
+    }, NEXT_MS);
   };
 }
 
@@ -183,8 +228,9 @@ export function drawnName(map: MlMap, code: string, dep: boolean): string | null
   return name ? String(name) : null;
 }
 
-/** The tile once the map has it: now, or at one of the next settled views (given up after
- * eight). */
+/** The tile once the map has it: now, as soon as the areas' tiles of the view are in, or at one of
+ * the next settled views (given up after eight). Waited for at rest alone it came after the streets
+ * of the open commune, and moved the panel under the finger. */
 export function whenTile(
   map: MlMap,
   read: () => AreaTile | null,
@@ -196,19 +242,28 @@ export function whenTile(
     return () => {};
   }
   let tries = 0;
-  const idle = () => {
+  const off = () => {
+    map.off("idle", idle);
+    map.off("sourcedata", loaded);
+  };
+  const look = () => {
     const p = read();
-    if (p) done(p);
-    if (p || ++tries >= 8) map.off("idle", idle);
+    if (p) {
+      off();
+      done(p);
+    }
+    return p !== null;
+  };
+  const idle = () => {
+    if (!look() && ++tries >= 8) off();
+  };
+  const loaded = (e: { sourceId?: string; tile?: unknown }) => {
+    const id = e.sourceId;
+    if (e.tile && (id === "admin" || id === "admin-deps") && map.isSourceLoaded(id)) look();
   };
   map.on("idle", idle);
-  return () => map.off("idle", idle);
-}
-
-/** Once the map is at rest, `then`, unless the function given back is called first. */
-export function whenStill(map: MlMap, then: () => void): () => void {
-  map.once("idle", then);
-  return () => map.off("idle", then);
+  map.on("sourcedata", loaded);
+  return off;
 }
 
 // --- the last changes' marks (C-Histo) -------------------------------------------------------

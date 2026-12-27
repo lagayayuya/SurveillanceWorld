@@ -131,24 +131,15 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
 - **The router** (`go/router.ts`): query parameters only, each screen one step of the history
   (`history.state.go`), none for the address she is at already (a tap on the open camera); a deep
   link mounts its screen at start. **Two ways back.** The browser's Back gives the screen before and
-  the map's place there, whether or not the screen's subject shows there still. ✕, Escape and a tap beside never move the map, not by a pixel, even in
-  flight: it stops there. What they bring back is what was under, and only if the map still
-  shows some of it (`go/commune/inview.ts`: its shape, not its frame):
-  - a camera, a commune, a département: the last other territory opened since the bare map, over
-    the cameras seen since and the search or the page that led here; its panel comes back, unframed.
-    Off the screen, or none: the bare map. Not the commune whose département is closed: she went up
-    from it;
-  - the filters, an add: the camera or the territory they were opened over, on the same condition;
-    an add under the filters comes back whole wherever the map is, or, its camera not put yet, asks
-    for the place where the map is (too far out for it: the bare map);
-  - a dialog, a page: what it covered, wherever the map is.
+  the map's place there. ✕, Escape and a tap beside never move the map, not by a pixel, even in
+  flight: it stops there, and no step is added to the history:
+  - on a camera, a commune, a département: everything is closed, however many were opened one from
+    another. The bare map takes the closed screen's own step: Back then gives the screen before it,
+    at its place, never the one just closed;
+  - on what covers one of those (the filters, an add, a dialog, a page): what it covered comes back,
+    unframed, its step taking the map's present place. An add under the filters comes back whole.
 
-  ✕ adds no step to the history. It goes back over the steps of what it closes, and the one it
-  lands on takes the map's present place; when the bare map is all there is to show, that map takes
-  the closed screen's own step: Back then gives the screen before it (the account, the search, the
-  territory left behind, each at its place), never the one just closed, and ✕ then Back never goes
-  round. Each step remembers the forty before it (`go.trail`: screen and frame), through a reload
-  too. At the address she came by, ✕ leaves the bare map, or the screen's parent. A step left
+  At the address she came by, ✕ leaves the bare map, or the screen's parent. A step left
   while the map flew to its subject, by Back, ✕ or a reload, is framed again when it is given back
   (`go.loose`, taken off once the map has come: `router.settled`), and so is one without a place. A
   link (pasted, shared, opened in a tab) frames its subject, even with a place at its end; the page

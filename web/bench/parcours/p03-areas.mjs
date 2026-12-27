@@ -114,7 +114,7 @@ export default async function (j) {
   await me.mapReady();
 
   j.step("tap the département");
-  await me.tapMap(p3.depAt);
+  await me.openGround(p3.depAt);
   j.need(await me.address("dep", dep.code), "a tap on the département opens it", me.page.url());
   j.ok(await me.reads(go("area.name"), new RegExp(dep.name)), "its panel is named");
   await outlined(me, dep.code, DEP, "département");

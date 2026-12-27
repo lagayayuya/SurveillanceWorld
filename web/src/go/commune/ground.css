@@ -1,0 +1,50 @@
+/* The commune or the département a phone's first tap aims at (go/commune/ground.ts): the board's bar
+   (G-Loin-tel .t9n), over the buttons at the foot of the bare map. */
+.go-shell.go > .t9n {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--attr-h, 0px) + 116px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-left: 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--text-caption);
+  pointer-events: auto;
+}
+/* A long name goes on to a second line. */
+.go-shell.go > .t9n p {
+  min-width: 0;
+  margin: 0;
+  line-height: 20px;
+}
+.go-shell.go > .t9n b {
+  overflow-wrap: anywhere;
+  font: 400 20px / 20px var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.go-shell.go > .t9n span {
+  white-space: nowrap;
+}
+.go-shell.go > .t9n button {
+  flex: none;
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--action);
+  font: inherit;
+  cursor: pointer;
+}
+/* The legend unfolded names it in its own line. */
+.go-shell.go:has(> .legb[data-fold="open"]) > .t9n,
+body[data-sheet] .go-shell.go > .t9n,
+body:is(.adding, .moving) .go-shell.go > .t9n {
+  display: none;
+}

@@ -6,12 +6,12 @@
 // map's state, not screens: carried over, never cleared. The hash (`#z/lat/lng`) is the map's
 // place, one per step: the one the map had when the step was left.
 //
-// Two ways back (2026-12-26). The browser's Back gives the screen before and its place: the map
-// goes there. ✕ (Escape, a tap beside) never moves the map: what comes back is what was under, if
-// the map still shows it, else nothing (`below`). ✕ adds no step. It goes back over those of what
-// it closes, and the step it lands on takes the map's present place; when nothing may come back it
-// leaves the bare map in the closed screen's own step, so that Back gives the screen before it,
-// never the one just closed.
+// Two ways back. The browser's Back gives the screen before and its place: the map goes there.
+// ✕ (Escape, a tap beside) never moves the map, and adds no step. On a camera or a territory it
+// closes everything, however many were opened one from another: the bare map, left in the closed
+// screen's own step, so that Back gives the screen before it, never the one just closed. On what
+// covers one of those (the filters, an add, a dialog, a page) it goes back to what was covered,
+// whose step takes the map's present place (2026-12-27).
 // Pure: the address and the history come through `RouterEnv`, so that node's tests drive it.
 // With the index (SITE_INDEX), the register owns the page's address under /registre/… and
 // keeps the map's aside (url.ts setAside): the router then reads and writes that address and
@@ -27,18 +27,12 @@ export type Resolver = {
   /** The first route whose parameters are in `q`, with its parameters and a key telling one
    * subject from another (a camera's id): null for the bare map. */
   resolve(q: URLSearchParams): RouteMatch | null;
-  /** What closing the screen `name` may show again. */
   layer(name: string): Layer;
-  /** The territory `m` is inside the territory `of` (a commune of the département). */
-  within(m: RouteMatch, of: RouteMatch): boolean;
 };
-/** - area: a territory's panel, ✕ on a camera or on another territory may bring it back;
- * - camera: a camera's sheet;
- * - panel: beside the map, over one of those two (the filters, an add);
- * - over: a page or a dialog over everything: ✕ shows what it covered. */
-export type Layer = "area" | "camera" | "panel" | "over";
-/** West, south, east, north. */
-export type Extent = [number, number, number, number];
+/** - subject: a camera or a territory, the map goes to it, and ✕ closes everything;
+ * - over: what covers one, beside the map or over it (the filters, an add, a page, a dialog):
+ *   ✕ shows what it covered. */
+export type Layer = "subject" | "over";
 export type RouteMatch = { name: string; key: string; params: Params };
 
 /** A mounted screen, as the router drives it. */
@@ -70,10 +64,6 @@ export type RouterMap = {
   keep(): void;
   /** It goes to the current step's place. */
   restore(): void;
-  /** Where the screen's subject stands, when it is known. */
-  extent(m: RouteMatch): Extent | null;
-  /** Some of the subject is in the part of the map that is seen (`at`: where it stood). */
-  shows(m: RouteMatch, at: Extent | null): boolean;
 };
 
 /** How a screen comes up: opened; given back with its place by the browser's Back or Forward, or by
@@ -81,23 +71,15 @@ export type RouterMap = {
  * under what ✕ has closed, the map staying where it is. */
 export type Arrival = "opened" | "back" | "closed";
 
-/** A step this page has left: its screen's parameters (« » for the bare map) and where it stood. */
-type Step = { q: string; at?: Extent };
-/** What a step of ours carries: how far this page has pushed (depth ≥ 1: Back stays in the page), the
- * steps before it, the nearest last, and `loose` for as long as the map has not come to where the screen
- * takes it: the place kept is not the screen's yet. In the step itself, it is there however the step is
- * left, by Back, by ✕ or by the page loaded again. */
-type Mark = { go?: { depth: number; trail?: Step[]; loose?: boolean } };
+/** What a step of ours carries: how far this page has pushed (depth ≥ 1: Back stays in the page), and
+ * `loose` for as long as the map has not come to where the screen takes it: the place kept is not the
+ * screen's yet. In the step itself, it is there however the step is left, by Back, by ✕ or by the page
+ * loaded again. */
+type Mark = { go?: { depth: number; loose?: boolean } };
 const depthOf = (state: unknown): number => {
   const d = (state as Mark | null)?.go?.depth;
   return typeof d === "number" && d > 0 ? d : 0;
 };
-const trailOf = (state: unknown): Step[] => {
-  const t = (state as Mark | null)?.go?.trail;
-  return Array.isArray(t) ? t : [];
-};
-/** The steps remembered; further back, ✕ looks for nothing. */
-const TRAIL = 40;
 /** A step back asked for is waited for this long, in ms: a second ✕ meanwhile is the same. */
 const LEAVING = 1000;
 
@@ -170,7 +152,7 @@ export class Router {
 
   private loosen(loose: boolean): void {
     const state = (this.env.state() ?? {}) as Record<string, unknown> & Mark;
-    const go = { depth: depthOf(state), trail: trailOf(state), ...(loose && { loose }) };
+    const go = { depth: depthOf(state), ...(loose && { loose }) };
     this.env.replace(this.env.address(), { ...state, go });
   }
 
@@ -226,53 +208,21 @@ export class Router {
   close(parent: Record<string, string | null> = {}): Promise<void> {
     if (performance.now() - this.awaited < LEAVING) return Promise.resolve();
     this.dismissed = true;
-    const { env } = this;
+    const { env, resolver } = this;
     env.map?.stop();
     const stay = env.aside() || depthOf(env.state()) === 0;
-    const n = stay ? 0 : this.below();
-    if (n > 0) {
+    const cur = resolver.resolve(this.search());
+    if (!stay && (!cur || resolver.layer(cur.name) === "over")) {
       this.awaited = performance.now();
-      env.back(n);
+      env.back(1);
       return Promise.resolve();
     }
     const url = this.href(stay ? parent : {});
     if (env.aside()) env.setAside(url);
-    else env.replace(url, { go: { depth: depthOf(env.state()), trail: trailOf(env.state()) } });
+    else env.replace(url, { go: { depth: depthOf(env.state()) } });
     // A map stopped says nothing of where it is.
     env.map?.keep();
     return this.apply("closed");
-  }
-
-  /** How many steps back what ✕ shows again is; 0: nothing is, the bare map. */
-  private below(): number {
-    const { resolver } = this;
-    const trail = trailOf(this.env.state());
-    const read = (n: number) => {
-      const step = trail.at(-n);
-      const m = step ? resolver.resolve(new URLSearchParams(step.q)) : null;
-      return { bare: !step?.q, m, at: step?.at ?? null };
-    };
-    const shows = (s: ReturnType<typeof read>) => !s.m || (this.env.map?.shows(s.m, s.at) ?? true);
-    const cur = resolver.resolve(this.search());
-    const layer = cur ? resolver.layer(cur.name) : "over";
-    // A dialog, a page: what it covers. (Steps of a page from before this one: as far.)
-    if (layer === "over" || trail.length === 0) return 1;
-    if (layer === "panel") {
-      const s = read(1);
-      return s.m && resolver.layer(s.m.name) !== "over" && !shows(s) ? 0 : 1;
-    }
-    // A camera, a territory: the last other territory opened since the bare map, over the cameras
-    // seen since and the search or the page that led here.
-    for (let n = 1; n <= trail.length; n++) {
-      const s = read(n);
-      if (s.bare) return n === 1 ? 1 : 0;
-      if (!s.m || resolver.layer(s.m.name) !== "area") continue;
-      if (s.m.name === cur?.name && s.m.key === cur.key) continue;
-      // The commune she went up from, to its département.
-      if (cur && resolver.within(s.m, cur)) continue;
-      return shows(s) ? n : 0;
-    }
-    return 0;
   }
 
   /** The screen's parameters changed in place (a tab, a filter of the screen): no new step. */
@@ -287,17 +237,8 @@ export class Router {
     }
     const state = (this.env.state() ?? {}) as Record<string, unknown> & Mark;
     const depth = depthOf(state);
-    const trail = trailOf(state);
-    if (replace) {
-      this.env.replace(url, { ...state, go: { ...state.go, depth, trail } });
-      return;
-    }
-    const left = this.search();
-    const m = this.resolver.resolve(left);
-    for (const k of [...left.keys()]) if (!this.resolver.screenKeys.includes(k)) left.delete(k);
-    const at = m && this.env.map?.extent(m);
-    const step: Step = { q: left.toString(), ...(at && { at }) };
-    this.env.push(url, { go: { depth: depth + 1, trail: [...trail, step].slice(-TRAIL) } });
+    if (replace) this.env.replace(url, { ...state, go: { ...state.go, depth } });
+    else this.env.push(url, { go: { depth: depth + 1 } });
   }
 
   /** Show what the address says: the same screen updated, or the old one unmounted and the new
@@ -315,8 +256,7 @@ export class Router {
       return;
     }
     if (!cur && !next) return;
-    const layer = next && this.resolver.layer(next.name);
-    const goes = arrival === "opened" && (layer === "area" || layer === "camera");
+    const goes = arrival === "opened" && !!next && this.resolver.layer(next.name) === "subject";
     if (!this.env.aside() && !this.env.foreign() && goes !== this.isLoose()) this.loosen(goes);
     const seq = ++this.seq;
     const entry = next ? { match: next, view: null as Mounted | null } : null;

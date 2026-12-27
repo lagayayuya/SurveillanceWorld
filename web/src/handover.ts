@@ -1,17 +1,23 @@
 // The communes' colours handed over to the streets (layers.ts CITY_FADE). As the map comes closer
-// they fade to a tint, then the streets draw over it, on a ground already almost theirs; the tint
-// leaves once the whole view is there. By the zoom alone they went before the streets had come: up to
-// 2.5 s of an almost empty map on a phone. Held whole until then, they went in 0.2 s, over the whole
-// screen: from a dark green to white, or in dark from a vivid mint to black, a flash (2026-12-22).
-// Back out they are laid before the streets, which shrink to a rectangle on an empty ground, are
-// gone.
+// they fade to a tint, the streets already under them; the tint leaves once the whole view is there.
+// By the zoom alone they went before the streets had come: up to 2.5 s of an almost empty map on a
+// phone. Held whole until then, they went in 0.2 s, over the whole screen: from a dark green to
+// white, or in dark from a vivid mint to black, a flash (2026-12-22). Back out they are laid before
+// the streets, which shrink to a rectangle on an empty ground, are gone.
+//
+// While a territory is open the colours are held up to the cameras' level: an open commune's
+// neighbours, an open département's communes, seen and opened by a click at any zoom before it. The
+// open commune has none: its streets show in its place (areafilter.ts). Closed, the colours leave
+// as they do on the way in, the map at rest.
 //
 // The fade starts at a moment and not at a zoom: no view at rest has half a colour. What the legend
-// and an open commune say (classes or streets) switches as the tint begins.
+// says (classes or streets) switches as the tint begins.
 import type { Map as MlMap } from "maplibre-gl";
+import { uncolour } from "./areafilter.ts";
 import {
   CITY_FADE,
   communesOpacity,
+  DETAIL_MIN,
   FAR_LAYER,
   HANDOVER_MS,
   STAGE_PART,
@@ -19,14 +25,19 @@ import {
 } from "./layers.ts";
 
 /** Back out: the tint is there from this far before the colours, which then take this long, in ms. */
-const BACK_FROM = CITY_FADE[1] + 0.6;
+const BACK_BEFORE = 0.6;
 const BACK_MS = 250;
 /** Two zoom levels and more from one frame to the next: another view, not a way to it. */
 const JUMP = 2;
 /** Under reduced motion no fade, and no flash either: as many steps to the tint. */
 const STEPS = 3;
+/** An open commune's colour off, waited for this long at most, in ms, before its neighbours' come. */
+const OFF_MAX = 1500;
 
 let stage: Stage = "whole";
+/** The open territory: a commune's codes, none for a département; null: none open. */
+let open: readonly string[] | null = null;
+let again: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 /** The communes' colours are the ones drawn; false: the streets. */
@@ -36,6 +47,14 @@ export const communesDrawn = (): boolean => stage === "whole";
 export function onHandover(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
+}
+
+/** A territory opens (`codes`: a commune's, none for a département) or closes (null). */
+export function holdColours(map: MlMap, codes: readonly string[] | null): void {
+  open = codes;
+  // Closed, its own comes back with the others' or once they are gone (watchHandover).
+  if (codes) uncolour(map, codes);
+  again?.();
 }
 
 /** The stage as it stands, painted (again once the style is another: main.ts restyle), in `ms`. */
@@ -50,6 +69,7 @@ export function paintHandover(map: MlMap, ms = 0, part = STAGE_PART[stage]): voi
 }
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const loading = () => "loading" in document.documentElement.dataset;
 
 /** `lacking`: some of the streets' tiles failed (tilewatch.ts): an empty map is not an answer. */
 export function watchHandover(map: MlMap, lacking: () => boolean): void {
@@ -59,11 +79,15 @@ export function watchHandover(map: MlMap, lacking: () => boolean): void {
   let since = 0;
   let timer = 0;
   let outward = false;
+  /** The frames since the colours were asked back over an open commune's streets; 0: not asked. */
+  let asked = 0;
+  let askedAt = 0;
 
   const go = (next: Stage, ms: number) => {
     const from = STAGE_PART[stage];
     const drawn = communesDrawn();
     stage = next;
+    asked = 0;
     since = performance.now();
     clearTimeout(timer);
     const step = (n: number) => {
@@ -77,18 +101,31 @@ export function watchHandover(map: MlMap, lacking: () => boolean): void {
     if (drawn !== communesDrawn()) for (const l of listeners) l();
   };
 
-  /** The zoom alone: whole below, never above. Before the frame is drawn. */
+  /** The zoom the colours are whole below, never above. */
+  const until = () => (open ? DETAIL_MIN : CITY_FADE[1]);
+
+  /** Before the frame is drawn. */
   const cross = () => {
     if (!map.getLayer("communes")) return;
     const was = zoom;
     zoom = map.getZoom();
     outward = zoom < was;
-    if (zoom < CITY_FADE[1]) {
-      if (stage !== "whole") go("whole", first || was - zoom > JUMP ? 0 : BACK_MS);
-      else if (first) paintHandover(map);
+    if (zoom < until()) {
+      if (stage === "whole") {
+        if (first) paintHandover(map);
+      } else if (first || was - zoom > JUMP) go("whole", 0);
+      else if (!open?.length || stage === "tint") go("whole", BACK_MS);
+      else if (!asked) {
+        // Its own colour first off, unseen: it would come and go.
+        asked = 1;
+        askedAt = performance.now();
+        map.triggerRepaint();
+      }
     } else if (first) go("gone", 0);
+    else if (asked) asked = 0;
     else if (stage === "whole") go("tint", zoom - was > JUMP ? 0 : HANDOVER_MS);
-    else if (stage === "gone" && outward && zoom < BACK_FROM) go("tint", BACK_MS);
+    else if (stage === "gone" && outward && zoom < until() + BACK_BEFORE) go("tint", BACK_MS);
+    if (!open && stage === "whole") uncolour(map, []);
     first = false;
   };
 
@@ -96,9 +133,23 @@ export function watchHandover(map: MlMap, lacking: () => boolean): void {
    * asked for by then. */
   const arrived = () => {
     if (first) cross();
+    if (asked) {
+      const off = asked++ > 1 && map.isSourceLoaded("admin");
+      if (off || performance.now() - askedAt > OFF_MAX) go("whole", loading() ? 0 : BACK_MS);
+      else map.triggerRepaint();
+      return;
+    }
     if (stage !== "tint" || performance.now() - since < HANDOVER_MS) return;
     if (outward && map.isMoving()) return;
-    if (!lacking() && map.isSourceLoaded("streets")) go("gone", HANDOVER_MS);
+    if (lacking() || !map.isSourceLoaded("streets")) return;
+    go("gone", HANDOVER_MS);
+    // Unseen once faded: the open commune, closed meanwhile, has its colour for the next time.
+    window.setTimeout(() => {
+      if (!open && stage === "gone") uncolour(map, []);
+    }, HANDOVER_MS + 50);
+  };
+  again = () => {
+    if (!first) cross();
   };
   map.on("zoom", cross);
   map.on("render", arrived);

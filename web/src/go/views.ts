@@ -13,7 +13,6 @@ import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import type { Session } from "../account/session.ts";
 import type { SiteConfig } from "../config.ts";
 import type { Meta } from "../filters.ts";
-import { isPart } from "./commune/model.ts";
 import type { LiveApi } from "./livelayers.ts";
 import type { Arrival, GoOptions, Params, Resolver, RouteMatch } from "./router.ts";
 import type { Host } from "./shell.ts";
@@ -148,15 +147,8 @@ export function resolve(
 export const resolver = (routes: readonly RouteDef[] = ROUTES): Resolver => ({
   screenKeys: [...new Set(routes.flatMap((r) => r.params))],
   resolve: (q) => resolve(q, routes),
-  layer: (name) => {
-    if (name === "commune" || name === "departement") return "area";
-    if (name === "camera") return "camera";
-    const host = routes.find((r) => r.name === name)?.host;
-    return host === "modal" || host === "page" ? "over" : "panel";
-  },
-  within: (m, of) =>
-    (of.name === "commune" || of.name === "departement") &&
-    isPart(m.key, of.key, of.name === "departement"),
+  layer: (name) =>
+    name === "commune" || name === "departement" || name === "camera" ? "subject" : "over",
 });
 
 export const route = (name: string): RouteDef | undefined => ROUTES.find((r) => r.name === name);

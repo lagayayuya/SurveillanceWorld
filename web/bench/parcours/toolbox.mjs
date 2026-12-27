@@ -648,6 +648,13 @@ export class Person {
     await this.tapAt(at);
   }
 
+  /** The territory at [lon, lat] opened from the bare map: a click, or on a phone a first tap that
+   * names it in the bar, then the bar's « ouvrir ». */
+  async openGround(lonLat) {
+    await this.tapMap(lonLat);
+    if (this.phone) await this.press(go("map.aimed-open"));
+  }
+
   /** The cameras drawn now, by id: the tiles' and the living layer's (each said). */
   cameras() {
     return this.page.evaluate(() => {

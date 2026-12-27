@@ -337,7 +337,7 @@ async function linksOfAnotherHand() {
   );
 }
 
-/** « publiques » alone: the commune under the pointer is said in the class it is painted in. Any
+/** « publiques » alone: the commune under the pointer is said with the share it is painted for. Any
  * other filter takes the colours away, and the borders' green with them. */
 async function publicColours() {
   const { context, page } = await visit(
@@ -362,23 +362,25 @@ async function publicColours() {
           const m = window.__map;
           const layers = ["communes", "communes-none", "near", "near-none"];
           const p = m.queryRenderedFeatures([x, y], { layers })[0]?.properties;
-          const words = document.querySelector("[data-go='shell.legend-body']").innerText;
-          const range = /entre (\d+) et|(moins de)|(\d+)\s% et plus|(aucune)/.exec(words);
-          const low = range?.[1] ?? range?.[3] ?? (range?.[2] ? "0" : range?.[4] ? "none" : "?");
-          const painted = !p
-            ? "?"
-            : p.n_pub > 0
-              ? String([50, 30, 15, 5, 0].find((b) => p.hi_pub >= b))
-              : "none";
-          return { nm: p?.nm, painted, low, all: p?.hi };
+          const words = document.querySelector("[data-go='map.legend-over']")?.innerText ?? "";
+          const share = /· ([\d,]+)\s%|(aucune)/.exec(words);
+          const said = share?.[2] ? "none" : (share?.[1] ?? "?");
+          // Rounded down, a tenth under 1 % (go/commune/model.ts shareText).
+          const down = (v) =>
+            String(v >= 1 ? Math.floor(v) : Math.max(0.1, Math.floor(v * 10) / 10)).replace(
+              ".",
+              ",",
+            );
+          const painted = !p ? "?" : p.n_pub > 0 ? down(p.hi_pub) : "none";
+          return { nm: p?.nm, painted, said, all: p?.hi };
         },
         [x, y],
       ),
     );
   }
   check(
-    "clair: « publiques » alone, a commune is said in the class it is painted in",
-    over.every((o) => o.painted === o.low) && over.some((o) => o.painted !== "?"),
+    "clair: « publiques » alone, a commune is said with the share it is painted for",
+    over.every((o) => o.painted === o.said) && over.some((o) => o.painted !== "?"),
     JSON.stringify(over),
   );
   const line = () =>
@@ -533,8 +535,9 @@ async function sweptOver() {
   await context.close();
 }
 
-/** ✕ and Escape leave the map where it is, to the pixel, whatever is under; Back gives the screen
- * before and its place. */
+/** ✕ and Escape close everything, whatever was opened before, and leave the map where it is, to the
+ * pixel; Back gives the screen before and its place. What only covers a screen (the filters) gives it
+ * back. */
 async function closedInPlace() {
   for (const by of device === "phone" ? ["✕"] : ["✕", "Escape"]) {
     const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair");
@@ -563,47 +566,268 @@ async function closedInPlace() {
       await page.waitForTimeout(900);
       await atRest(page);
     };
-    const area = await place();
-    const camera = async () => {
-      await press(page.locator(hook("commune.camera")).first());
-      await page.waitForFunction(() => window.__go.current() === "camera");
+    const on = async (name) => {
+      await page
+        .waitForFunction((n) => window.__go.current() === n, name, { timeout: 8000 })
+        .catch(() => {});
       await atRest(page);
     };
-    await camera();
+    // The département, the commune, one of its cameras: three screens, one ✕.
+    await page.evaluate((dep) => void window.__go.open({ dep }), DEP);
+    await on("departement");
+    await page.evaluate((insee) => void window.__go.open({ insee }), INSEE);
+    await on("commune");
+    await press(page.locator(hook("commune.camera")).first());
+    await on("camera");
     const near = await place();
     await close();
-    const [back, moved] = [await place(), await px(near)];
+    const [bare, moved] = [await place(), await px(near)];
     check(
-      `clair: ${by} on a camera of an area still there: its panel again, the map unmoved`,
-      back.on === "commune" && moved < 0.5,
-      `${back.on}, ${moved} px`,
-    );
-    await page.evaluate((a) => window.__map.jumpTo({ center: a.c, zoom: a.z }), area);
-    await atRest(page);
-    await camera();
-    await page.evaluate(() => window.__map.jumpTo({ center: [1.1, 49.4], zoom: 13 }));
-    await atRest(page);
-    const far = await place();
-    await close();
-    const [bare, slid] = [await place(), await px(far)];
-    check(
-      `clair: ${by} on that camera, the map taken elsewhere: all closed, the map unmoved`,
-      bare.on === null && slid < 0.5,
-      `${bare.on}, ${slid} px`,
+      `clair: ${by} on a camera opened from a commune, from a département: the bare map, unmoved`,
+      bare.on === null && moved < 0.5 && !/insee|dep=/.test(new URL(page.url()).search),
+      `${bare.on}, ${moved} px, ${new URL(page.url()).search}`,
     );
     await page.goBack();
-    await page
-      .waitForFunction(() => window.__go.current() === "commune", null, { timeout: 8000 })
-      .catch(() => {});
-    await atRest(page);
-    const [again, off] = [await place(), await px(area, 0.006)];
+    await on("commune");
+    const area = await place();
+    await page.goForward();
+    await on(null);
+    const [again, off] = [await place(), await px(near, 0.006)];
     check(
-      `clair: ${by}, then Back: the area, at its place`,
-      again.on === "commune" && off < 12,
-      `${again.on}, ${off} px`,
+      `clair: ${by}, then Back and Forward: the commune, then the bare map at its place`,
+      area.on === "commune" && again.on === null && off < 12,
+      `${area.on}, ${again.on}, ${off} px`,
+    );
+    await page.goBack();
+    await on("commune");
+    // The filters cover the commune: closed, it is there again; closed again, nothing is.
+    await page.evaluate(() => void window.__go.open({ filtres: "" }));
+    await on("filtres");
+    // Drawn: before, there is nothing yet to close.
+    await page.waitForSelector(hook("filters.kind"));
+    const under = await place();
+    await close();
+    const [back, slid] = [await place(), await px(under)];
+    await close();
+    const last = await place();
+    check(
+      `clair: ${by} on the filters over a commune: the commune again, unmoved; then the bare map`,
+      back.on === "commune" && slid < 0.5 && last.on === null,
+      `${back.on}, ${slid} px, ${last.on}`,
     );
     await context.close();
   }
+}
+
+/** The colour the page shows around a point, sRGB: the most common of a small square. */
+const seenAt = async (page, { x, y }) => {
+  const shot = await page.screenshot({ clip: { x: x - 6, y: y - 6, width: 12, height: 12 } });
+  return page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const g = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    g.drawImage(image, 0, 0);
+    const { data } = g.getImageData(0, 0, image.width, image.height);
+    const counts = new Map();
+    for (let i = 0; i < data.length; i += 4) {
+      const c = [data[i], data[i + 1], data[i + 2]].join();
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    return [...counts]
+      .sort((a, b) => b[1] - a[1])[0][0]
+      .split(",")
+      .map(Number);
+  }, shot.toString("base64"));
+};
+
+/** A point of the map the panels leave free, well inside a commune that is not one of `but`, off the
+ * boxes; its code, its name and the colour of its class (null without a camera: hatched). */
+const neighbour = (page, but) =>
+  page.evaluate((but) => {
+    const m = window.__map;
+    const panel = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+    const sheet = panel.width > innerWidth * 0.8;
+    const right = panel.width && !sheet ? panel.left : innerWidth;
+    const bottom = panel.width && sheet ? panel.top : innerHeight - 40;
+    const boxes = [...document.querySelectorAll("[data-go-obstacle]")].map((e) =>
+      e.getBoundingClientRect(),
+    );
+    const at = (x, y) =>
+      m.queryRenderedFeatures([x, y], { layers: ["communes-count"] })[0]?.properties;
+    for (let y = 80; y < bottom - 30; y += 12)
+      for (let x = 30; x < right - 30; x += 12) {
+        const p = at(x, y);
+        if (!p || but.includes(p.c)) continue;
+        if (
+          boxes.some(
+            (b) => x > b.left - 20 && x < b.right + 20 && y > b.top - 20 && y < b.bottom + 20,
+          )
+        )
+          continue;
+        const around = [-14, 14].flatMap((d) => [at(x + d, y), at(x, y + d)]);
+        if (!around.every((q) => q?.c === p.c)) continue;
+        const g = document.createElement("canvas").getContext("2d");
+        g.fillStyle = window.__palette().area[[5, 15, 30, 50].filter((b) => p.hi >= b).length];
+        g.fillRect(0, 0, 1, 1);
+        const colour = p.n > 0 ? [...g.getImageData(0, 0, 1, 1).data].slice(0, 3) : null;
+        return { x, y, c: p.c, nm: p.nm, n: p.n, colour };
+      }
+    return null;
+  }, but);
+const apart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
+/** From town to town: the communes around the open one keep their colour, on the image, at whatever
+ * zoom it is framed; one click opens the next, no larger than seven tenths of the free map, the zoom
+ * going one way only. */
+async function townToTown() {
+  // The extract's four communes; Courbevoie alone has cameras, so a colour: it starts beside it.
+  const from = "92035";
+  const { context, page } = await visit(`?insee=${from}&mode=clair`, "clair");
+  const bounds = await fetch(`${APP}tiles/areas.json`).then((r) => r.json());
+  await page.waitForSelector(hook("area.name"), { timeout: 30000 });
+  await atRest(page);
+  await page.waitForTimeout(500);
+  const wrong = [];
+  const been = [from];
+  let coloured = 0;
+  for (let i = 0; i < 3; i++) {
+    const next = await neighbour(page, been);
+    if (!next) {
+      wrong.push(`no neighbour in view of ${been.at(-1)}`);
+      break;
+    }
+    const layer = next.colour ? "communes" : "communes-none";
+    const [seen, drawn] = [
+      await seenAt(page, next),
+      await page.evaluate(
+        ([p, id, open]) => {
+          const m = window.__map;
+          const codes = (o) =>
+            m.queryRenderedFeatures(o, { layers: [id] }).map((f) => f.properties.c);
+          return codes([p.x, p.y]).includes(p.c) && !codes(undefined).includes(open);
+        },
+        [next, layer, been.at(-1)],
+      ),
+    ];
+    if (!drawn) wrong.push(`${next.nm} has no colour, or ${been.at(-1)}, open, has one`);
+    if (next.colour) {
+      coloured++;
+      if (apart(seen, next.colour) > 14) wrong.push(`${next.nm}: ${seen} for ${next.colour}`);
+    }
+    await page.evaluate(() => {
+      const m = window.__map;
+      window.__zooms = [m.getZoom()];
+      m.on("render", () => window.__zooms.push(m.getZoom()));
+    });
+    await pressAt(page, next);
+    await page
+      .waitForFunction((c) => location.search.includes(`insee=${c}`), next.c, { timeout: 5000 })
+      .catch(() => wrong.push(`${next.nm}: not opened`));
+    await page.waitForTimeout(400);
+    await atRest(page);
+    const { back, fills } = await page.evaluate(([w, s, e, n]) => {
+      const zs = window.__zooms;
+      const way = Math.sign(zs.at(-1) - zs[0]);
+      let [far, back] = [zs[0], 0];
+      for (const z of zs) {
+        back = Math.max(back, (far - z) * way);
+        if ((z - far) * way > 0) far = z;
+      }
+      const m = window.__map;
+      const [a, b] = [m.project([w, n]), m.project([e, s])];
+      const box = (id) => document.querySelector(`[data-go='${id}']`).getBoundingClientRect();
+      const panel = box("shell.panel");
+      const sheet = panel.width > innerWidth * 0.8;
+      const wide = sheet ? innerWidth : panel.left;
+      const high =
+        (sheet ? Math.min(panel.top, box("shell.attribution").top) : box("shell.attribution").top) -
+        box("shell.bar").bottom;
+      return { back, fills: Math.max((b.x - a.x) / wide, (b.y - a.y) / high) };
+    }, bounds[next.c][2]);
+    if (back > 0.02) wrong.push(`${next.nm}: the zoom goes ${back.toFixed(2)} the other way`);
+    if (fills > 0.705) wrong.push(`${next.nm}: ${Math.round(fills * 100)} % of the free map`);
+    been.push(next.c);
+  }
+  check(
+    "clair: from town to town: each neighbour in its colour, open at one press, framed at 70 % at most, no zoom out and back",
+    wrong.length === 0 && coloured > 0,
+    wrong.join("; ") || been.join(" → "),
+  );
+  await context.close();
+}
+const pressAt = (page, { x, y }) =>
+  device === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+
+/** No panel open, among the streets: the ground opens the commune aimed at, a double press or a drag
+ * nothing; on a phone the first tap names it in the bar, the second opens it. */
+async function groundOpens() {
+  const wrong = [];
+  for (const zoom of [12.5, 13.5, 14.6]) {
+    const { context, page } = await visit(
+      `?mode=clair#${zoom}/${AT[1]}/${AT[0]}`,
+      "clair",
+      async (p) => p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1")),
+    );
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+    await atRest(page);
+    let at = await neighbour(page, []);
+    const search = () => page.evaluate(() => location.search);
+    if (device === "wide") {
+      await page.mouse.dblclick(at.x, at.y);
+      await page.waitForTimeout(900);
+      if (/insee/.test(await search())) wrong.push(`z${zoom}: a double click opens`);
+      await page.goto(`${APP}?mode=clair#${zoom}/${AT[1]}/${AT[0]}`);
+      await page.reload();
+      await atRest(page);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 60, at.y + 40, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(900);
+      if (/insee/.test(await search())) wrong.push(`z${zoom}: a drag opens`);
+      await atRest(page);
+      at = await neighbour(page, []);
+      await page.mouse.move(at.x + 4, at.y);
+      await page.mouse.move(at.x, at.y);
+      const said = await page
+        .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
+        .then((e) => e.innerText())
+        .catch(() => "");
+      if (!/· [\d\s]+ caméras?|aucune caméra/.test(said)) wrong.push(`z${zoom}: named « ${said} »`);
+      if ((await overs(page)).join() !== at.c)
+        wrong.push(`z${zoom}: ${await overs(page)} outlined`);
+      await page.mouse.click(at.x, at.y);
+    } else {
+      await page.touchscreen.tap(at.x, at.y);
+      const bar = await page
+        .waitForSelector(hook("map.aimed"), { timeout: 5000 })
+        .then((e) => e.innerText())
+        .catch(() => "");
+      const [outlined, there] = [await overs(page), await search()];
+      if (!bar.toLowerCase().includes(at.nm.toLowerCase()) || !/ouvrir/.test(bar))
+        wrong.push(`z${zoom}: the bar says « ${bar} »`);
+      if (outlined.join() !== at.c) wrong.push(`z${zoom}: ${outlined} outlined`);
+      if (/insee/.test(there)) wrong.push(`z${zoom}: the first tap opens`);
+      if (zoom === 13.5)
+        await axe(page, "clair: the bar of the commune aimed at", hook("map.aimed"));
+      if (zoom === 12.5) await page.touchscreen.tap(at.x, at.y);
+      else await page.locator(hook("map.aimed-open")).tap();
+    }
+    const opened = await page
+      .waitForFunction((c) => location.search.includes(`insee=${c}`), at.c, { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!opened) wrong.push(`z${zoom}: ${at.nm} not opened, ${await search()}`);
+    if (await page.locator(hook("map.aimed")).count()) wrong.push(`z${zoom}: the bar is left`);
+    await context.close();
+  }
+  check(
+    device === "phone"
+      ? "clair: no panel, among the streets: a tap names the commune, a second or the bar opens it"
+      : "clair: no panel, among the streets: a click opens the commune aimed at, a double one or a drag nothing",
+    wrong.length === 0,
+    wrong.join("; "),
+  );
 }
 
 /** The address says what the map shows, and Back, Forward and the page loaded again give it back
@@ -1413,6 +1637,8 @@ try {
       await insideAndOut();
       if (device === "wide") await sweptOver();
       await closedInPlace();
+      await townToTown();
+      await groundOpens();
       await addressTrue();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom
