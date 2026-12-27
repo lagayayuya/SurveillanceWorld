@@ -54,7 +54,18 @@ from fastapi import Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, lifecycle, live, merging, moves, places, state, views, written
+from lacarte.api import (
+    exports,
+    game,
+    lifecycle,
+    live,
+    merging,
+    moves,
+    places,
+    state,
+    views,
+    written,
+)
 from lacarte.api import score as scoring
 from lacarte.api.moves import REMOVAL, WHAT
 from lacarte.regions import CAMERA_ID
@@ -1076,6 +1087,9 @@ def settings_answer(conn) -> dict:
         # The morning e-mail is a stored switch: no mail relay, nothing is ever sent; the
         # digest (GET /api/review/suivi/digest) is what it would say.
         "mail": {"sending": False, "reason": "no_relay"},
+        # The lines of the files she may take away (lacarte.api.exports).
+        "exports": {"cameras": exports.count_cameras(conn),
+                    "contributions": exports.count_contributions(conn)},
     }  # fmt: skip
 
 

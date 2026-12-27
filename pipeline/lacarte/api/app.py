@@ -69,6 +69,7 @@ from lacarte.api import (
     auth,
     changes,
     confirm,
+    exports,
     game,
     gametables,
     leaderboard,
@@ -4167,5 +4168,6 @@ suivi.install(sys.modules[__name__])
 changes.install(sys.modules[__name__])
 tranche.install(sys.modules[__name__])
 areas.install(sys.modules[__name__])
+exports.install(sys.modules[__name__])
 # The team's access keys (migration 032).
 team_keys.install(sys.modules[__name__])
