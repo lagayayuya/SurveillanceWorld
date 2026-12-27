@@ -741,9 +741,12 @@ class Suivi extends View<SuiviProps, S> {
   idle(clicks?: number): boolean {
     return resting(this.rest, this.state.sel, performance.now(), clicks);
   }
-  /** Nor does it take the focus from the title of what has just opened. */
+  /** Nor does it take the focus from the title of what has just opened, or is opening: a button
+   * gone from under the mouse leaves the bare sheet there. */
   onDown = (e: MouseEvent): void => {
-    if (e.target instanceof Element && e.target.closest(".su [data-arm]") && this.idle(e.detail))
+    const at = e.target instanceof Element ? e.target : null;
+    const button = at?.closest(".su [data-arm]");
+    if (button ? this.idle(e.detail) : at?.closest('[data-go="suivi.sheet"]') && this.idle())
       e.preventDefault();
   };
   /** A row shown by a gesture, not by her: its buttons rest until she can have seen them. */
