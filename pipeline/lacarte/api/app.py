@@ -232,7 +232,9 @@ class SiteSwitches:
         values = self.fresh()
         if values is not None:
             return values
-        with pool.connection() as conn:
+        # On a connection of its own: a route asks for the switches while it holds one of the
+        # pool's, and four of them asking for a second would wait for each other.
+        with switches_pool.connection() as conn:
             read = dict(conn.execute("SELECT key, value FROM site_settings").fetchall())
         values = {k: read.get(k, default) for k, default in SWITCH_DEFAULTS.items()}
         with self.lock:
@@ -255,6 +257,7 @@ settings = Settings()
 switches = SiteSwitches()
 limits = RateLimit()
 pool: ConnectionPool | None = None
+switches_pool: ConnectionPool | None = None  # one connection, SiteSwitches.get's only
 
 
 def sync_config() -> sync.Config:
@@ -284,8 +287,9 @@ def retention_once(dsn: str | None = None) -> dict:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global pool
+    global pool, switches_pool
     pool = ConnectionPool(settings.dsn, min_size=1, max_size=4, open=True)
+    switches_pool = ConnectionPool(settings.dsn, min_size=1, max_size=1, open=True)
     # The hash an unknown pseudonym is checked against, made now: made at the first unknown
     # sign-in, it would make that one slower than a known pseudonym's.
     await run_in_threadpool(auth.dummy_hash)
@@ -313,6 +317,7 @@ async def lifespan(_app: FastAPI):
             if thread is not None:
                 await run_in_threadpool(thread.stop)
         pool.close()
+        switches_pool.close()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

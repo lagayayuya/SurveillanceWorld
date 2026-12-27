@@ -124,6 +124,18 @@ def test_a_change_in_the_database_is_read_within_the_delay(client, pg_dsn, monke
         switch(pg_dsn, "contributions_open", True)
 
 
+def test_the_switches_are_read_with_every_connection_taken(client):
+    """A route asks for them while it holds a connection: four at once would otherwise wait
+    for each other, 30 s, then fail."""
+    held = [api.pool.getconn(timeout=5) for _ in range(api.pool.max_size)]
+    try:
+        api.switches.forget()
+        assert api.switches.get()["contributions_open"] is True
+    finally:
+        for conn in held:
+            api.pool.putconn(conn)
+
+
 @pytest.mark.parametrize(("raw", "shown"), [
     (None, None),
     ("", None),

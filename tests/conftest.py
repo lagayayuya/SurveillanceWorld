@@ -1,8 +1,11 @@
+import contextlib
 import dataclasses
 import os
 import tempfile
+import threading
 from pathlib import Path
 
+import psycopg_pool
 import pytest
 from hypothesis import settings
 
@@ -141,3 +144,25 @@ def collecte_server():
     import collecte_fake
 
     yield from collecte_fake.serve()
+
+
+@pytest.fixture(autouse=True)
+def one_connection_at_a_time(monkeypatch):
+    """The API has four connections in all: a request that asks for a second one while it
+    holds the first waits for itself once four of them do (30 s, then a failure). A thread
+    that asks the same pool for a second one fails its test."""
+    held = threading.local()
+    plain = psycopg_pool.ConnectionPool.connection
+
+    @contextlib.contextmanager
+    def connection(self, *args, **kwargs):
+        holding = getattr(held, "pools", ())
+        assert self not in holding, "a second connection asked for while holding one"
+        with plain(self, *args, **kwargs) as conn:
+            held.pools = (*holding, self)
+            try:
+                yield conn
+            finally:
+                held.pools = holding
+
+    monkeypatch.setattr(psycopg_pool.ConnectionPool, "connection", connection)
