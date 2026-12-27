@@ -118,9 +118,13 @@ MapLibre's expressions at build).
   after the app's own moves, for a marker off the screen, or while a finger is down. The free
   part (`main.ts` freePadding, `nudge.ts`) starts under the top bar and leaves out every part
   marked `data-go-obstacle`.
-- A tapped or clicked camera: the map moves only when its 20 px tap target lies outside the
-  part the panels leave free, or under one of the map's buttons, then just enough to bring it in, in 300 ms, the zoom kept, once
-  the map is at rest (`main.ts` revealCamera, `nudge.ts`); a `?cam=` link, a new estimate and the
+- A camera touched on a phone, wherever it is, comes to the middle of the strip of map left free
+  (`main.ts` revealCamera, `nudge.ts` middle), off its buttons, in 300 ms, the zoom kept when its
+  field is whole there, else out just enough (never under z16); in the middle already, nothing
+  moves. A touch whose end was lost (`touches.ts`: a system alert, the page left) no longer holds
+  the map. On a computer the map moves only when the camera's 20 px target lies outside the part
+  the panels leave free, or under one of the map's buttons, then just enough to bring it in
+  (`nudge`); a `?cam=` link, a new estimate and the
   marker frame its field (`main.ts` fitField), on a wide screen clear of the legend, the zoom,
   « + ajouter » and « me localiser », beside or over each, whichever shows it largest (`fieldframe.ts`). On a phone, the camera is never under the legend's
   button, and its field as little as can be for half a zoom level at most.

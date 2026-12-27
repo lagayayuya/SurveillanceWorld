@@ -8,6 +8,7 @@ import { t } from "../../i18n.ts";
 import { isPhone } from "../../layout.ts";
 import { onTakenBack } from "../../participate/api.ts";
 import { floating, overMap, placeOnMap } from "../../participate/overlay.ts";
+import { intoMiddle } from "../modifier/inview.ts";
 import { stickerSvg } from "../stickers.ts";
 import type { Ctx } from "../views.ts";
 import { boxAt } from "./sentbox.ts";
@@ -70,8 +71,12 @@ export function sentWords(s: Sent): { head: string; rows: string[]; label: strin
 
 /** A phone: the window put down at the bottom, the map whole while the points are played on it;
  * what the returned function does at their end: the window as a sheet opens, unless somebody has
- * touched the screen since (what they look at does not move under their finger). */
-function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
+ * touched the screen since (what they look at does not move under their finger). The camera it comes
+ * over goes back to the middle of what it leaves of the map. */
+function putDown(
+  ctx: Pick<Ctx, "map" | "freePadding" | "host" | "current">,
+  at: [number, number],
+): () => void {
   const was = document.body.dataset.sheet;
   if (!isPhone() || !was || was === "peek") return () => {};
   ctx.host.sheet("peek");
@@ -85,7 +90,9 @@ function putDown(ctx: Pick<Ctx, "host" | "current">): () => void {
   for (const e of events) window.addEventListener(e, touch, true);
   return () => {
     for (const e of events) window.removeEventListener(e, touch, true);
-    if (!touched && ctx.current() && document.body.dataset.sheet === "peek") ctx.host.sheet("half");
+    if (touched || !ctx.current() || document.body.dataset.sheet !== "peek") return;
+    ctx.host.sheet("half");
+    intoMiddle(ctx, at);
   };
 }
 
@@ -98,7 +105,7 @@ export function showSent(
   s: Sent,
 ): void {
   shown?.();
-  const standUp = putDown(ctx);
+  const standUp = putDown(ctx, s.at);
   const map = ctx.map;
   const words = sentWords(s);
   const root = el("div", "bu7 go-sent");

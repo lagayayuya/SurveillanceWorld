@@ -3,7 +3,7 @@
 //   node --test --experimental-strip-types tests/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inward, nudge } from "../src/nudge.ts";
+import { inward, middle, nudge } from "../src/nudge.ts";
 
 // A phone: 390 x 664, the estimate bar's 70 px at the top, a half sheet's 352 px at the bottom.
 const PHONE = { top: 70, bottom: 352, left: 16, right: 16 };
@@ -55,4 +55,37 @@ test("never under a button: out by the shortest way, in the free part", () => {
   // Nearer its side: beside it.
   assert.deepEqual(nudge({ x: 250, y: 390 }, 390, 844, strip, 20, [legend]), [-6, 0]);
   assert.equal(nudge({ x: 100, y: 200 }, 390, 844, strip, 20, [legend]), null);
+});
+
+// --- a camera touched on a phone: the middle of the strip ---------------------------------------
+
+const FREE = { x: 195, y: 70 + (664 - 70 - 352) / 2 };
+
+test("touched anywhere, the edge and under the sheet included, it goes to the middle of the free part", () => {
+  for (const at of [
+    { x: 5, y: 5 },
+    { x: 385, y: 660 },
+    { x: 60, y: 200 },
+  ])
+    assert.deepEqual(middle(at, { x: 40, y: 40 }, 390, 664, PHONE, R), {
+      by: [FREE.x - at.x, FREE.y - at.y],
+      scale: 1,
+    });
+});
+
+test("in the middle already, the map does not move", () => {
+  assert.equal(middle(FREE, { x: 40, y: 40 }, 390, 664, PHONE, R), null);
+});
+
+test("its field too large for the strip: the scale at which it is whole; a hair over keeps the zoom", () => {
+  const tall = 664 - 70 - 352;
+  assert.equal(middle(FREE, { x: 40, y: tall }, 390, 664, PHONE, R)?.scale, 0.5);
+  assert.equal(middle(FREE, { x: 40, y: (tall / 2) * 1.04 }, 390, 664, PHONE, R), null);
+});
+
+test("a button over the middle: just off it; no room for the disc: no move", () => {
+  const box = { left: 180, right: 210, top: FREE.y - 5, bottom: FREE.y + 60 };
+  const to = middle(FREE, { x: 20, y: 20 }, 390, 664, PHONE, R, [box]);
+  assert.deepEqual(to?.by, [0, box.top - R - FREE.y]);
+  assert.equal(middle(FREE, { x: 40, y: 40 }, 390, 664, { ...PHONE, bottom: 560 }, R), null);
 });

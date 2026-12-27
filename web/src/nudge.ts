@@ -60,3 +60,27 @@ export function nudge(
     .sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
   return ways[0] ?? (dx || dy ? [dx, dy] : null);
 }
+
+/** A camera touched on a phone: how far the point `at` moves ([dx, dy]) for it to stand in the
+ * middle of the free part, off the `boxes` over it, and the scale (1: kept) at which its field,
+ * that reaches `field` px from it on each side, is whole there. Null: it is there already, or there
+ * is no room for its disc. */
+export function middle(
+  at: { x: number; y: number },
+  field: { x: number; y: number },
+  width: number,
+  height: number,
+  pad: Padding,
+  r: number,
+  boxes: readonly Over[] = [],
+): { by: [number, number]; scale: number } | null {
+  const [w, h] = [width - pad.left - pad.right, height - pad.top - pad.bottom];
+  if (w < 2 * r || h < 2 * r) return null;
+  const mid = { x: pad.left + w / 2, y: pad.top + h / 2 };
+  const [ox, oy] = nudge(mid, width, height, pad, r, boxes) ?? [0, 0];
+  const fits = Math.min(1, w / 2 / Math.max(field.x, r), h / 2 / Math.max(field.y, r));
+  // A hair over the edge is no reason to change the zoom.
+  const scale = fits > 0.95 ? 1 : fits;
+  const by: [number, number] = [mid.x + ox - at.x, mid.y + oy - at.y];
+  return scale === 1 && Math.hypot(...by) < 1 ? null : { by, scale };
+}
