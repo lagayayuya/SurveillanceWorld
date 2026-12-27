@@ -64,7 +64,7 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
 
 /** How far a glide goes, in views of the wider of its two ends: beyond, the map rises and flies. */
 const GLIDE_MAX = 1.5;
-const GLIDE_MS = [450, 1300] as const;
+const GLIDE_MS = [350, 900] as const;
 /** The glide's length in ms from the map's present place to `to`: longer for what is further or of
  * another size; null: too far. */
 function glide(map: MlMap, to: NonNullable<ReturnType<typeof target>>): number | null {
@@ -77,7 +77,7 @@ function glide(map: MlMap, to: NonNullable<ReturnType<typeof target>>): number |
     Math.hypot(clientWidth, clientHeight);
   if (views > GLIDE_MAX) return null;
   const [least, most] = GLIDE_MS;
-  return Math.min(most, least + 500 * views + 130 * Math.abs(to.zoom - zoom));
+  return Math.min(most, least + 300 * views + 90 * Math.abs(to.zoom - zoom));
 }
 
 /** A wheel's last turns, a trackpad's run after the click that opened the area: held off the map
