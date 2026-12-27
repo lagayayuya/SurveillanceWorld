@@ -1130,6 +1130,30 @@ try {
         (await page.evaluate(() => document.activeElement?.dataset.go)) === "noms.input" &&
         (await page.getAttribute(hook("noms.keep"), "aria-disabled")) === "true",
     );
+    // The same with a name being typed, the caret in the field: emptied, typed again, drawn again.
+    const typing = [];
+    await page.keyboard.type("Bonjour");
+    typing.push(await field());
+    await tap(page, hook("noms.clear"));
+    await settle(page, 200);
+    typing.push(await field(), await text(page, hook("noms.count")));
+    await page.keyboard.type("ab");
+    typing.push(await field());
+    await page.focus(hook("noms.input"));
+    await tap(page, hook("noms.another"));
+    await settle(page, 200);
+    const drawn = await field();
+    await page.focus(hook("noms.input"));
+    await page.keyboard.press("End");
+    await page.keyboard.type("x");
+    check(
+      "typed, « effacer »: the field empty; typed again: that alone; « ↻ un autre »: the name drawn, whole",
+      typing.join("|") === "Bonjour||0 / 24|ab" &&
+        /^\S.{4,}$/.test(drawn) &&
+        !/^ab|Bonjour/.test(drawn) &&
+        (await field()) === `${drawn}x`,
+      `${typing.join("|")} / ${drawn} / ${await field()}`,
+    );
     // A name written: refused as the API refuses it, kept out.
     await page.fill(hook("noms.input"), "x1");
     await settle(page, 200);

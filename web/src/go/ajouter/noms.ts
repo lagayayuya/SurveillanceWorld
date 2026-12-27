@@ -41,7 +41,15 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
     const { o } = this.props;
     let n = this.state.n + 1;
     if (o.drawn(n) === normalised(this.state.text)) n += 1;
-    this.setState({ n, text: o.drawn(n), said: "" });
+    this.setState({ n });
+    this.put(o.drawn(n));
+  }
+
+  /** The field given another text by a button: written in it too, which the drawing leaves as it is
+   * while one types (dc.ts setValue). */
+  private put(text: string): void {
+    this.props.dlg.write(text);
+    this.setState({ text, said: "" });
   }
 
   async send(name: string): Promise<void> {
@@ -83,7 +91,7 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       said: s.said,
       another: stop(() => this.another()),
       clear: stop(() => {
-        this.setState({ text: "", said: "" });
+        this.put("");
         dlg.toField();
       }),
       close: stop(() => dlg.close()),
@@ -131,6 +139,11 @@ export class Dialog {
 
   private field(): HTMLInputElement | null {
     return this.host.querySelector<HTMLInputElement>("[data-go='noms.input']");
+  }
+
+  write(text: string): void {
+    const field = this.field();
+    if (field) field.value = text;
   }
 
   toField(): void {
