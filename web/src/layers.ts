@@ -1171,6 +1171,18 @@ function streetLayers(mode: Mode): LayerSpecification[] {
   const p = palette();
   return [
     {
+      // Unseen: the open commune's streets stay in memory below the communes' own zoom, or go on
+      // coming (go/commune/mapside.ts ownTiles): dropped there, a zoom back in found the commune
+      // empty for 4 s on a slow network (2026-12-27). None open, the source has nothing so far out.
+      id: "streets-kept",
+      type: "line",
+      source: "streets",
+      "source-layer": "portions",
+      maxzoom: AREA_FADE[1],
+      filter: ["==", ["get", "b"], -1],
+      paint: { "line-opacity": 0 },
+    },
+    {
       // Every segment, grey, under what is filmed: axes from z14, sidewalks, crossings and
       // paths beside a road from z16 (tiles._edge_features).
       id: "streets",
