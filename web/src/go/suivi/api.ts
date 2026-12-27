@@ -235,6 +235,9 @@ export type Account = {
   role: string;
   since: string | null;
   created_on?: string | null;
+  last_day?: string | null;
+  active?: boolean;
+  test?: boolean;
   disabled: boolean;
   public: boolean;
   daily_limit: number | null;
@@ -246,18 +249,23 @@ export type Account = {
   modifications: number;
   verifications: number;
   removals: number;
-  points: number | null;
+  /** On its sheet alone. */
+  points?: number | null;
   watched: boolean;
   arrived_today: boolean;
   seen?: string;
   self?: boolean;
   protected?: boolean;
 };
-export type Accounts = { accounts: Account[]; total: number; left: number };
+export type AccountsPart = { accounts: Account[]; total: number; left: number };
+/** Every account: active this month, then the others. */
+export type Accounts = { total: number; active: AccountsPart; others: AccountsPart };
 export type Settings = {
   switches: Record<string, boolean>;
   thresholds: Record<string, number>;
   bounds: Record<string, [number, number]>;
+  /** The lines of the files to take away. */
+  exports: { cameras: number; contributions: number };
 };
 /** One's own access keys and last entries: days, never an hour nor an address. */
 export type Key = { id: string; name: string; added: string; used: string | null };
@@ -277,5 +285,5 @@ export type Summary = {
   new: { changes: number; gestures: number };
   changes: { n: number; undone: number; undone_pct: number };
   on_site: { n: number; pct: number };
-  accounts: { active: number };
+  accounts: { total: number; active: number };
 };

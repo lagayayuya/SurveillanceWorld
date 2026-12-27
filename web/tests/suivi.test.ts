@@ -333,6 +333,11 @@ test("a deleted camera: what it bore, where it came from, and one gesture, « re
   const before = changeSheet(change([info({})], { deleted: { gesture: "t30", seq: 30 } }), C);
   assert.deepEqual(before.acts.map((a) => a.id), ["put-back", "account"]);
   assert.deepEqual(before.acts[0].body, { seqs: [30] });
+  const two = changeSheet(
+    change([info({ uuid: "u1" }), info({ uuid: "u2" })], { deleted: { gesture: "t30", seq: 30 } }),
+    C,
+  );
+  assert.deepEqual(two.table?.rows.map((r) => r.act), [null, null], "nor line by line");
 });
 
 test("a removal: who says it left, who saw it, then what it bears; one filled button", () => {
@@ -928,7 +933,8 @@ test("every sentence of the suivi renders whole: no brace, no plural left", () =
 
 test("one is one: no « 1 comptes actifs », no « les 1 autres »", () => {
   const one = (key: string) => render(FR[key] ?? "", { n: 1 });
-  assert.equal(one("go.suivi.fig.accounts"), "compte actif");
+  assert.equal(render(FR["go.suivi.fig.accounts"], { n: 1, active: 1, shown: "1" }), "compte, 1 actif");
+  assert.equal(one("go.suivi.accounts.more.active"), "l’autre actif →");
   assert.equal(one("go.suivi.more"), "l’autre →");
   assert.equal(one("go.suivi.act.sweep_but"), "tout annuler, sauf la confirmée");
   assert.equal(one("go.suivi.communes_n"), "1 commune");

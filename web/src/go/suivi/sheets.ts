@@ -871,7 +871,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
     });
   if (!add && there) acts.push(deletion([s.camera]));
   const notes: Sheet["notes"] = [];
-  const rows = add ? addRows(s) : lines.map((i) => infoRow(i, s, alone));
+  const rows = add ? addRows(s) : lines.map((i) => infoRow(i, s, alone || !!s.deleted));
   if (add) {
     if (!rows.length) notes.push({ b: t("go.suivi.col.at_add"), text: t("go.suivi.nothing") });
     if (s.nearest)

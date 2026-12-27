@@ -234,13 +234,11 @@ dialog.su-dlg :focus-visible {
 .su .tx em.c {
   color: var(--text);
 }
-.su .vu .rw {
-  opacity: 0.62;
+.su .vu .rw:not(.on) :is(b, em, .vv) {
+  color: var(--text-2);
 }
-.su .vu .rw:hover,
-.su .vu .rw.on,
-.su .vu .rw:focus-visible {
-  opacity: 1;
+.su .vu .rw:not(.on) .im9 svg {
+  opacity: 0.55;
 }
 .su .day9 {
   margin: 0;
@@ -772,6 +770,14 @@ dialog.su-dlg .b9.q {
   grid-template-columns: 1fr 1fr;
   gap: 0 64px;
   padding: 20px 24px;
+}
+.su .xp .xf {
+  display: flex;
+  gap: 8px;
+}
+.su .xp .b9 {
+  min-height: 40px;
+  padding: 0 14px;
 }
 .su .re9 h2 {
   margin: 20px 0 6px;
@@ -1582,6 +1588,9 @@ dialog.su-dlg .acs {
   .su .oui button {
     min-width: 52px;
     height: 44px;
+  }
+  .su .xp .b9 {
+    min-height: 44px;
   }
   .su .re9 input {
     height: 44px;

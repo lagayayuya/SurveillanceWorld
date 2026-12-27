@@ -20,7 +20,7 @@ import { stickerSvg } from "../stickers.ts";
 import type * as A from "./api.ts";
 import { type Scene, SheetMap } from "./carte.ts";
 import frame from "./frame.html?raw";
-import { errorWord, gestureLine, lineHref, made, unanswered } from "./gestes.ts";
+import { errorWord, gestureLine, lineHref, linesHref, made, unanswered } from "./gestes.ts";
 import parts from "./parts.html?raw";
 import type { Act, Sheet } from "./sheets.ts";
 import * as Sheets from "./sheets.ts";
@@ -37,6 +37,8 @@ export type SuiviProps = {
   logout: () => Promise<void>;
 };
 
+type AccountsId = "active" | "others";
+const ACCOUNTS: AccountsId[] = ["active", "others"];
 type PartId = "new" | "seen";
 type Part = {
   entries: A.Entry[];
@@ -58,7 +60,7 @@ type S = {
   looked: string[];
   filters: Filters;
   areas: A.Areas | null;
-  accounts: { q: string; rows: A.Account[]; left: number } | null;
+  accounts: ({ q: string } & A.Accounts) | null;
   settings: A.Settings | null;
   /** Her access keys and last entries; null: an API before them. `name`: the one being added. */
   keys: A.Keys | null;
@@ -78,7 +80,7 @@ type S = {
   sayErr: boolean;
   /** Beside what is said: where the gesture is undone, or the line read again. */
   way: { word: string; href?: string; run?: () => void } | null;
-  /** Said of a gesture: it stays until the next one. */
+  /** Said of a gesture: it stays until another row, another tab or the next one. */
   stays: boolean;
   live: string;
   /** The gesture sent, its answer awaited: one at a time. */
@@ -102,6 +104,8 @@ const ONE = "(max-width: 899px), (pointer: coarse) and (max-height: 500px)";
 const oneColumn = () => window.matchMedia(ONE).matches;
 /** An answer waited for no longer than this: then the page says so and offers to try again. */
 const PATIENCE = 20_000;
+/** A whole file: tens of megabytes on a slow line. */
+const EXPORT_PATIENCE = 300_000;
 const patience = () => AbortSignal.timeout(PATIENCE);
 /** A sheet read in advance is good for this long. */
 const FRESH = 60_000;
@@ -237,7 +241,7 @@ class Suivi extends View<SuiviProps, S> {
     const same =
       tab === this.state.tab && JSON.stringify(filters) === JSON.stringify(this.state.filters);
     if (!same) {
-      this.setState({ tab, filters, ...this.closed(), ...this.emptied(tab) });
+      this.setState({ tab, filters, ...this.closed(), ...this.emptied(tab), ...this.leave() });
       void this.enter(focus);
       return;
     }
@@ -320,8 +324,7 @@ class Suivi extends View<SuiviProps, S> {
     }
     if (tab === "accounts") {
       const q = this.state.accounts?.q ?? "";
-      const list = await get<A.Accounts>(`accounts?${this.scope(q)}`);
-      return { accounts: { q, rows: list.accounts, left: list.left } };
+      return { accounts: { q, ...(await get<A.Accounts>(`accounts?q=${enc(q)}`)) } };
     }
     if (tab === "settings") {
       const keys = call<A.Keys>("GET", "/api/review/keys").catch((e) => {
@@ -333,7 +336,6 @@ class Suivi extends View<SuiviProps, S> {
     }
     return {};
   }
-  scope = (q: string): string => (q ? `scope=all&q=${enc(q)}` : "scope=active");
 
   page(part: PartId, cursor: string | null): Promise<A.ChangesPage> {
     const { quoi, ou, qui } = this.state.filters;
@@ -373,17 +375,20 @@ class Suivi extends View<SuiviProps, S> {
       this.fail(e);
     }
   }
-  async moreAccounts(): Promise<void> {
+  /** The next page of a part of « comptes », at its end. */
+  async moreAccounts(id: AccountsId): Promise<void> {
     const list = this.state.accounts;
-    if (!list?.left) return;
+    if (!list?.[id].left) return;
+    const from = { active: "offset", others: "others" }[id];
     try {
       const next = await get<A.Accounts>(
-        `accounts?${this.scope(list.q)}&offset=${list.rows.length}`,
+        `accounts?q=${enc(list.q)}&${from}=${list[id].accounts.length}`,
       );
       if (this.state.accounts !== list) return;
-      this.setState({
-        accounts: { ...list, rows: [...list.rows, ...next.accounts], left: next.left },
-      });
+      const known = new Set(this.keys());
+      const rows = next[id].accounts.filter((a) => !known.has(a.id));
+      const part = { ...next[id], accounts: [...list[id].accounts, ...rows] };
+      this.setState({ accounts: { ...list, [id]: part } });
     } catch (e) {
       this.fail(e);
     }
@@ -391,6 +396,10 @@ class Suivi extends View<SuiviProps, S> {
 
   // --- the row chosen --------------------------------------------------------------------------
 
+  accountRows(): A.Account[] {
+    const list = this.state.accounts;
+    return list ? [...list.active.accounts, ...list.others.accounts] : [];
+  }
   /** The rows of the open tab, in the list's order. */
   keys(): string[] {
     const s = this.state;
@@ -399,7 +408,7 @@ class Suivi extends View<SuiviProps, S> {
       return (["new", "seen"] as const).flatMap((p) =>
         (s.parts?.[p].entries ?? []).map((e) => e.key),
       );
-    return s.tab === "accounts" ? (s.accounts?.rows ?? []).map((a) => a.id) : [];
+    return s.tab === "accounts" ? this.accountRows().map((a) => a.id) : [];
   }
   entry(key: string): A.Entry | undefined {
     const p = this.state.parts;
@@ -459,7 +468,7 @@ class Suivi extends View<SuiviProps, S> {
     const ask = ++this.opens;
     performance.mark("suivi:choose");
     if (one && !was.open) this.scroll = this.list?.scrollTop ?? 0;
-    const row = was.tab === "accounts" ? was.accounts?.rows.find((a) => a.id === key) : undefined;
+    const row = was.tab === "accounts" ? this.accountRows().find((a) => a.id === key) : undefined;
     // An account's figures are on its row: only its map is waited for.
     const early = row ? this.accountSheet(row, null) : null;
     if (key !== was.sel || !was.sheet?.sheet) {
@@ -477,7 +486,7 @@ class Suivi extends View<SuiviProps, S> {
       limit: null,
       armed: null,
       // What the gesture before did, or why it did nothing, is still to be read.
-      ...(how.keep ? {} : this.hush()),
+      ...(how.keep || key === was.sel ? {} : this.leave()),
     });
     if (how.address !== false) {
       const url = address({ ...this.state, sel: key, open });
@@ -574,7 +583,11 @@ class Suivi extends View<SuiviProps, S> {
       const fresh = p?.new.entries.length ?? 0;
       if (p?.new.next && at === fresh - 1) await this.more("new");
       else if (p?.seen.next && at === keys.length - 1) await this.more("seen");
-    } else if (by === 1 && tab === "accounts" && at === keys.length - 1) await this.moreAccounts();
+    } else if (by === 1 && tab === "accounts") {
+      const active = this.state.accounts?.active.accounts.length ?? 0;
+      if (at === active - 1) await this.moreAccounts("active");
+      else if (at === keys.length - 1) await this.moreAccounts("others");
+    }
     if (this.state.sel !== sel) return;
     keys = this.keys();
     const next = keys[at + by];
@@ -606,7 +619,7 @@ class Suivi extends View<SuiviProps, S> {
   backToList(): void {
     this.opens++;
     this.focusNext = this.state.sel ? rowOf(this.state.sel) : null;
-    this.setState({ open: false, armed: null, panel: null });
+    this.setState({ open: false, armed: null, panel: null, ...this.leave() });
     requestAnimationFrame(() => {
       if (this.list) this.list.scrollTop = this.scroll;
     });
@@ -684,7 +697,7 @@ class Suivi extends View<SuiviProps, S> {
     else this.say(errorWord(e), true);
   }
   /** Said aloud and shown; a refusal stays, what went well goes after a while. `stays`: said of
-   * a gesture, it is there until the next one, with its way back (`way`). */
+   * a gesture, it is there until her next row, tab or gesture, with its way back (`way`). */
   say(text: string, error = false, way: S["way"] = null, stays = false): void {
     window.clearTimeout(this.sayTimer);
     // Emptied first: the same words said twice are said again.
@@ -693,9 +706,14 @@ class Suivi extends View<SuiviProps, S> {
     if (!error && !stays)
       this.sayTimer = window.setTimeout(() => this.setState({ said: "", way: null }), 9000);
   }
-  /** What was said is left behind, unless it stays. */
+  /** What was said is left behind, unless it is of a gesture. */
   hush(): Partial<S> {
     return this.state.stays ? {} : { said: "", way: null };
+  }
+  /** Another row, another tab: a gesture's « gardé · pour le défaire » is left with its own; only
+   * a gesture on its way is still said to be. */
+  leave(): Partial<S> {
+    return this.state.going ? {} : { said: "", way: null, stays: false };
   }
 
   arm(id: string, say: string, run: () => void): void {
@@ -744,7 +762,7 @@ class Suivi extends View<SuiviProps, S> {
     try {
       const answer = await withReauth(
         (proof) =>
-          call<{ gesture?: string }>(
+          call<{ gesture?: string; gestures?: string[] }>(
             "POST",
             `/api/review/${a.path}`,
             a.body,
@@ -758,7 +776,7 @@ class Suivi extends View<SuiviProps, S> {
         },
       );
       const back = answer?.gesture
-        ? { word: t("go.suivi.to_undo"), href: lineHref(answer.gesture) }
+        ? { word: t("go.suivi.to_undo"), href: linesHref(answer.gestures ?? [answer.gesture]) }
         : this.sameLine(a.path, tab, sel);
       this.say(typeof a.done === "function" ? a.done(answer) : (a.done ?? ""), false, back, true);
     } catch (e) {
@@ -919,7 +937,7 @@ class Suivi extends View<SuiviProps, S> {
     const filters = { quoi: "all", ou: "", qui: "" };
     this.opens++;
     this.map.clear();
-    this.setState({ tab, filters, ...this.closed(), ...this.emptied(tab), ...this.hush() });
+    this.setState({ tab, filters, ...this.closed(), ...this.emptied(tab), ...this.leave() });
     history.pushState(null, "", address({ tab, filters, sel: null, open: false }));
     void this.enter();
   }
@@ -927,7 +945,7 @@ class Suivi extends View<SuiviProps, S> {
     const filters = { ...this.state.filters, ...change };
     this.opens++;
     this.map.clear();
-    this.setState({ filters, ...this.closed(), ...this.emptied("changes"), ...this.hush() });
+    this.setState({ filters, ...this.closed(), ...this.emptied("changes"), ...this.leave() });
     history.replaceState(null, "", address({ tab: "changes", filters, sel: null, open: false }));
     void this.enter();
   }
@@ -1027,8 +1045,12 @@ class Suivi extends View<SuiviProps, S> {
           word: t("go.suivi.fig.on_site"),
         },
         {
-          n: int(sum.accounts.active),
-          word: t("go.suivi.fig.accounts", { n: sum.accounts.active }),
+          n: int(sum.accounts.total),
+          word: t("go.suivi.fig.accounts", {
+            n: sum.accounts.total,
+            active: sum.accounts.active,
+            shown: int(sum.accounts.active),
+          }),
         },
       ],
       said: s.said,
@@ -1367,37 +1389,44 @@ class Suivi extends View<SuiviProps, S> {
 
   accountsVals() {
     const list = this.state.accounts;
+    const today = this.state.summary?.day ?? "";
+    const part = (id: AccountsId) => {
+      const p = list?.[id];
+      return {
+        id,
+        cls: id === "others" ? "vu" : "",
+        title: t(`go.suivi.accounts.${id}`, { n: int(p?.total ?? 0) }),
+        rows: (p?.accounts ?? []).map((a) => ({
+          ...this.row(a.id, a.disabled ? "off" : ""),
+          name: a.pseudonym,
+          sub: [
+            W.arrivedLately(a, today) || `${W.roleWord(a.role)} · ${W.monthWord(a.since)}`,
+            W.accessWords(a),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          n: int(a.changes),
+          small: W.accountSmall(a, today),
+        })),
+        more: p?.left ? t(`go.suivi.accounts.more.${id}`, { n: p.left }) : "",
+        loadMore: () => void this.moreAccounts(id),
+      };
+    };
     return {
       label: t("go.suivi.accounts.search"),
       hint: t("go.suivi.accounts.search_hint"),
       q: list?.q ?? "",
       search: (e: DcEvent) => {
-        const q = e.value.trim().slice(0, 64);
+        const q = e.value.trim();
         window.clearTimeout(this.searchTimer);
         this.searchTimer = window.setTimeout(() => {
-          this.setState({
-            accounts: { q, rows: this.state.accounts?.rows ?? [], left: 0 },
-            ...this.hush(),
-          });
+          const none = { accounts: [], total: 0, left: 0 };
+          const now = this.state.accounts ?? { total: 0, active: none, others: none };
+          this.setState({ accounts: { ...now, q }, ...this.hush() });
           void this.read();
         }, 250);
       },
-      rows: (list?.rows ?? []).map((a) => ({
-        ...this.row(a.id, a.disabled ? "off" : ""),
-        name: a.pseudonym,
-        sub: [
-          a.arrived_today
-            ? t("go.suivi.accounts.arrived")
-            : `${W.roleWord(a.role)} · ${W.monthWord(a.since)}`,
-          W.accessWords(a),
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        n: int(a.changes),
-        small: a.watched ? t("go.suivi.tab.watch") : t("go.suivi.accounts.undone", { n: a.undone }),
-      })),
-      more: list?.left ? t("go.suivi.more", { n: int(list.left) }) : "",
-      loadMore: () => void this.moreAccounts(),
+      parts: ACCOUNTS.map(part).filter((p) => p.rows.length),
     };
   }
 
@@ -1549,6 +1578,73 @@ class Suivi extends View<SuiviProps, S> {
   reset(key: string): void {
     const field = this.root?.querySelector<HTMLInputElement>(`[data-setting="${key}"] input`);
     if (field) field.value = String(this.state.settings?.thresholds[key] ?? "");
+  }
+
+  /** « ↓ CSV »: the file fetched once the password is given for it, then saved. */
+  async take(id: string, format: string, title: string, n?: number): Promise<void> {
+    if (this.waiting()) return;
+    const file = `${id}.${format.toLowerCase()}`;
+    const what = `«\u00a0${title}\u00a0»`;
+    this.setState({ going: { id: file, sel: null, what }, armed: null });
+    this.say(t("go.suivi.going", { what }), false, null, true);
+    try {
+      const got = await withReauth(
+        async (proof) => {
+          const r = await fetch(`/api/review/suivi/export?file=${file}`, {
+            headers: proofOf(proof),
+            signal: AbortSignal.timeout(EXPORT_PATIENCE),
+          });
+          if (r.ok) return r.blob();
+          const said = await r.json().catch(() => null);
+          throw new ApiError(r.status, String(said?.error ?? r.statusText), said?.for);
+        },
+        {
+          title,
+          what:
+            n === undefined
+              ? t("go.suivi.export.about", { what: t(`go.suivi.export.${id}.hint`), format })
+              : t("go.suivi.export.lines", { n, format }),
+          verb: t("go.suivi.export.take"),
+        },
+      );
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(got);
+      a.download = `surveillance-go-${id}-${this.state.summary?.day ?? ""}.${format.toLowerCase()}`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+      this.say(t("go.suivi.done.export", { file: a.download }));
+    } catch (e) {
+      if (e instanceof Cancelled) this.say(e.word);
+      else this.fail(e);
+    } finally {
+      this.setState({ going: null });
+    }
+  }
+  exportsVals(n: A.Settings["exports"]) {
+    const row = (id: "cameras" | "contributions" | "statistics", ...formats: string[]) => {
+      const title = t(`go.suivi.export.${id}`);
+      const lines = id === "statistics" ? undefined : n[id];
+      return {
+        id,
+        name: t(`go.suivi.export.${id}.name`),
+        hint: t(`go.suivi.export.${id}.hint`, { n: int(n.cameras) }),
+        files: formats.map((f) => ({
+          word: `↓ ${f}`,
+          label: `${title}, ${f}`,
+          id: `export:${id}:${f}`,
+          off: this.state.going?.id === `${id}.${f.toLowerCase()}` ? "true" : null,
+          press: () => void this.take(id, f, title, lines),
+        })),
+      };
+    };
+    return {
+      title: t("go.suivi.settings.export"),
+      rows: [
+        row("cameras", "CSV", "GeoJSON"),
+        row("contributions", "CSV"),
+        row("statistics", "CSV"),
+      ],
+    };
   }
 
   /** A key added or removed: the proof asked again when the API wants it, what it answers shown
@@ -1784,6 +1880,7 @@ class Suivi extends View<SuiviProps, S> {
             },
           ]
         : [],
+      exports: st?.exports ? [this.exportsVals(st.exports)] : [],
       keys: st && this.state.keys ? [this.keysVals(this.state.keys)] : [],
     };
   }

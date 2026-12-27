@@ -73,6 +73,9 @@ export function gestureLine(a: Act, entries: Entry[]): string | null {
   return found?.key ?? null;
 }
 
+/** Where the lines of one press are undone: its own, or the team's when it made several. */
+export const linesHref = (gestures: string[]): string =>
+  gestures.length === 1 ? lineHref(gestures[0]) : "/revue?vue=changements&quoi=team";
 /** The address of a gesture's own line, where it is undone (`t26`). */
 export const lineHref = (gesture: string): string =>
   `/revue?vue=changements&ligne=${encodeURIComponent(gesture)}`;
