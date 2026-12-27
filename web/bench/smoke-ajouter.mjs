@@ -606,7 +606,13 @@ try {
       return [`c5eed500${n}000`, { code: "outside_communes", items, seen: true }];
     };
     const { context, page, errors } = await visit(`${APP}?kept=1`);
+    // A page left while its tiles are coming: WebKit reports the aborted reads as errors.
+    const quiet = async (p) => {
+      await p.waitForFunction(() => window.__map?.areTilesLoaded(), null, { timeout: 30000 });
+      await settle(p, 500);
+    };
     const load = async (p) => {
+      await quiet(p);
       await p.reload();
       await p.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
       await settle(p, 1500);
@@ -715,6 +721,7 @@ try {
           };
         }),
     );
+    await quiet(page);
     await page.goto(`${APP}?compte=reglages`);
     await page.waitForSelector(hook("reglages.delete"), { timeout: 30000 }).catch(() => {});
     await tap(page, hook("reglages.delete"));
