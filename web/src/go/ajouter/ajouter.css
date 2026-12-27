@@ -184,6 +184,17 @@
 .go .go-ajouter-foot .n {
   white-space: nowrap;
 }
+/* The place refused (in no commune): the whole width, over the count and the buttons. */
+.go .go-ajouter-foot .off9 {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--size-text);
+  line-height: 1.4;
+}
+.go .go-ajouter-foot .off9 a {
+  color: var(--action);
+}
 @media (min-width: 601px) and (max-width: 1099px) {
   .go .go-ajouter-foot.gfe {
     gap: 8px;
@@ -213,9 +224,10 @@
   .go .go-ajouter .nr9 a {
     min-height: 44px;
   }
-  /* Three rows and a half, then they scroll: the place they are compared with stays in view. */
+  /* Three rows and a half at most, one and a peek on a short screen, then they scroll: the place
+     they are compared with stays in view. */
   #go.go-shell.go[data-adding="near"] .nr9 {
-    max-height: 214px;
+    max-height: clamp(96px, 100dvh - 480px, 214px);
   }
   #go.go-shell.go:is([data-adding="place"], [data-adding="near"]) .go-panel {
     top: auto;

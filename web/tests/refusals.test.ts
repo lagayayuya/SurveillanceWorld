@@ -46,3 +46,21 @@ test("without a storage it lives with the page", () => {
   r.set("n1", { code: "removed", items: [item("n1")] });
   assert.equal(r.get("n1", null)?.code, "removed");
 });
+
+test("a refusal stays unseen until opened, and a refused add is never pushed out", () => {
+  const s = store();
+  const add = (camera: string): Item => ({
+    ...item(camera, "ivo"),
+    body: { ...item(camera).body, kind: "add" },
+  });
+  const r = new Refusals(() => s);
+  r.set("n1", { code: "outside_communes", items: [add("n1")] });
+  for (let i = 2; i < 20; i++) r.set(`n${i}`, { code: "too_far", items: [item(`n${i}`)] });
+  const again = new Refusals(() => s);
+  assert.deepEqual(again.adds("ivo").map(([c]) => c), ["n1"]);
+  assert.deepEqual(again.adds("ana"), []);
+  assert.equal(again.unseen("ivo"), "n19");
+  assert.equal(again.see("n19"), true);
+  assert.equal(again.see("n19"), false);
+  assert.equal(new Refusals(() => s).unseen("ivo"), "n18");
+});

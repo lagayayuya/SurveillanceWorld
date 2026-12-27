@@ -225,7 +225,24 @@ export class Queue {
   }
 
   forgetRefusal(camera: string): void {
-    if (this.refusals.delete(camera)) for (const w of this.watchers) w();
+    if (!this.refusals.delete(camera)) return;
+    this.onChange(this);
+    for (const w of this.watchers) w();
+  }
+
+  /** The latest refusal not opened yet: its camera. */
+  unseenRefusal(): string | null {
+    return this.refusals.unseen(this.owner);
+  }
+
+  /** The adds refused and neither taken up again nor erased, by camera. */
+  refusedAdds(): [string, Refusal][] {
+    return this.refusals.adds(this.owner);
+  }
+
+  /** She has opened what says the refusal about `camera`. */
+  seeRefusal(camera: string): void {
+    if (this.refusals.see(camera)) this.onChange(this);
   }
 
   /** `watch` told of a camera whose send was refused; true when it says so itself (its sheet,

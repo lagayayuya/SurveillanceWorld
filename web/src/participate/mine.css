@@ -72,6 +72,17 @@
   gap: 12px;
   justify-content: space-between;
 }
+:where(.go).go-mine .mine-why {
+  color: var(--text-2);
+}
+/* A refused add: its words on the whole width, its two answers under them. */
+:where(.go).go-mine .mine-list li[data-refused] {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+:where(.go).go-mine .mine-list li[data-refused] > span {
+  flex: 1 0 100%;
+}
 :where(.go).go-mine .mine-osm {
   display: block;
   color: var(--text-2);

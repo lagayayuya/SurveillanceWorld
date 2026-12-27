@@ -25,8 +25,8 @@ import { cameraName } from "../game/names.ts";
 import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
-import { asks, changesOf } from "../modifier/draft.ts";
-import { keepAdd } from "../modifier/kept.ts";
+import { asks } from "../modifier/draft.ts";
+import { takeUpAdd } from "../modifier/takeup.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb } from "../shell.ts";
@@ -536,6 +536,8 @@ class FicheView extends View<Props, State> {
     });
     const refused = queue?.refusal(id);
     if (this.state.editing) return null;
+    // Said here: opened. Once drawn, not while drawing.
+    if (queue && refused && !refused.seen) queueMicrotask(() => queue.seeRefusal(id));
     const add = queue && this.refusedAdd();
     if (add) {
       return {
@@ -681,24 +683,7 @@ class FicheView extends View<Props, State> {
   private resumeAdd(queue: Queue, { items }: Refusal): void {
     const { ctx, id } = this.props;
     const me = ctx.session();
-    const add = items.find((i) => i.body.kind === "add");
-    if (!add || me.state !== "signed" || add.body.lon === undefined || add.body.lat === undefined)
-      return;
-    const at: [number, number] = [add.body.lon, add.body.lat];
-    keepAdd(me.me.pseudonym, {
-      uuid: add.uuid,
-      at,
-      changes: {
-        ...changesOf(
-          items.map((i) => i.body),
-          () => 0,
-        ),
-        move: { lon: at[0], lat: at[1], at, m: 0 },
-      },
-      dunno: [],
-      draw: add.body.name_draw ?? 0,
-      ...(add.body.name ? { name: add.body.name } : {}),
-    });
+    if (me.state !== "signed" || !takeUpAdd(me.me.pseudonym, items)) return;
     queue.forgetRefusal(id);
     void ctx.go({ ajouter: "" }, { replace: true });
   }

@@ -14,7 +14,12 @@ shows again and every 15 s while something waits. A definitive refusal (a 4xx ot
 and 429) drops the item; a 401 never does: the queue keeps everything and sends nothing more
 until a login. The day's limit (a 429 `daily_limit`) is said as such (« n en attente : limite du
 jour ») and tried again every ten minutes. A refusal is said by the camera's sheet when it is
-open, else by the map's counter, which opens it. A piece of a send takes the whole send with it; an add leaves first, the answers
+open, else by the map's counter (« envoi refusé : voir »), which opens it and stays until
+something has said it. A refusal is kept on the device (`refusals.ts`), the app closed and opened
+again included, and nothing of it is sent again by itself; a refused add is kept until she takes
+it up again or erases it: the counter then says « n ajout refusé » and opens « vos
+contributions » (`mine.ts`), which lists each with its reason, « reprendre » (the map on its
+place, « + ajouter » as it was) and « effacer » (in two steps). A piece of a send takes the whole send with it; an add leaves first, the answers
 about the camera it creates naming it by its id.
 
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
@@ -28,9 +33,11 @@ about the camera it creates naming it by its id.
   (`rules/game.yaml` points.own_add).
 - **A camera only in a commune** (`rules/participation.yaml` place): a new position, of an add
   or a move, farther than 100 m from every commune's outline (at sea, abroad) is refused. The
-  field asked for that place says « Aucune commune ici (mer, étranger) : pas de caméra. » and
-  « valider » waits; the API answers 422 `outside_communes` (the two previews and the send),
-  said on the add or the sheet. A camera the build has farther out than that (a pier) keeps all
+  field asked for that place says « Aucune commune à moins de 100 m (mer, étranger, milieu d'un
+  pont). Rapprochez le point de la terre. » and « valider » waits; the API answers 422
+  `outside_communes` (the two previews and the send), said on the add or the sheet. An answer
+  that comes after « valider » is said on the add's foot at once, with « replacer la caméra »
+  (the line of the place on the map, the other answers kept). A camera the build has farther out than that (a pier) keeps all
   its corrections and may move, never farther out than it was (10 m of slack).
 - **« modifier »** (`web/src/go/modifier/`; boards G-Modifier, G-Modif-proprio, G-Modif-inclinaison,
   G-Modif-multi, G-Viser; hooks `data-go="modifier.*"`): inside the camera's sheet, a line's pencil
@@ -111,7 +118,10 @@ about the camera it creates naming it by its id.
   from nowhere); if cameras are near (the tiles' and the living layer's, within 15 m,
   `rules/participation.yaml` add.near_m; what counts as a double stays 5 m), « déjà sur la
   carte ? » lists them, each with its distance, the nearest first (on a phone three rows and a
-  half, then they scroll, the place staying in view), and frames them on the map,
+  half at most, one and a peek on a short screen, then they scroll), and frames them on the map;
+  on a phone the map moves, and zooms out a level at most, so that the point and every camera
+  listed stand between the bar and the window (`clear.ts`; where they cannot, the point and the
+  nearest first),
   over the one held, each opening its sheet, « non, une autre → » going on; asked again when the place is put
   elsewhere from its line, but for the cameras she has already said hers is not, and « annuler »
   then gives the place back as it was; then the infos (the keyboard on the shape's pencil): the gauge, the name, the rarity and the six lines answered in place
@@ -686,6 +696,8 @@ a time of day, nor an author who does not sign.
 | « ajouter », the foot on one row (G-Ajouter-infos-tel) | the same from 375 px wide; its count over its buttons under that, or when it says « points calculés à l’envoi » | the three do not fit one row |
 | « ajouter »: a pin (G-Ajouter, G-Ajouter-infos) | the camera taken up, « ? » | one object for a move and an add (the board of the move, drawn after them) |
 | « ajouter », « déjà sur la carte ? »: the window beside the point | the board's window, at the right of the map beside its buttons; a phone's as on the board | a window set on a map point must go through the shared overlay (`participate/overlay.ts`; production bug no. 1) and would hide the cameras it compares; the place is brought to the middle of what it leaves |
+| « ajouter » : a place refused, said on the foot (no board) | a line over the foot of the lines, the whole width, with « replacer la caméra » | the refusal can come once she is past the place, and the foot is what is always seen; a toast would go before being read |
+| « vos contributions » : a refused add (no board) | a row of the window, its reason under it, « reprendre » and « effacer » as the window's other buttons | a refused add is kept on the device until she says what becomes of it |
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |

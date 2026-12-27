@@ -58,7 +58,10 @@ export function keepAdd(who: string, add: KeptAdd | null): void {
 export function keptAdd(who: string): KeptAdd | null {
   try {
     const add = JSON.parse(sessionStorage.getItem(ADD_KEY) ?? "null");
-    return add?.who === who && add.uuid && Array.isArray(add.at) && add.changes ? add : null;
+    if (!(add?.who === who && add.uuid && Array.isArray(add.at) && add.changes)) return null;
+    // The version before kept a yes or no: the question is asked, of the map as it is.
+    if (!Array.isArray(add.near)) add.near = add.near ? [] : undefined;
+    return add;
   } catch {
     return null;
   }

@@ -54,6 +54,7 @@ import "../fiche/fiche.css";
 import "../modifier/ligne.css";
 import "./ajouter.css";
 import template from "./ajouter.html?raw";
+import { inStrip } from "./clear.ts";
 import { type Dialog, kindOf, type NameChoice, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
 import { whyAddRefused } from "./refus.ts";
@@ -249,6 +250,12 @@ class FootView extends View<{ add: Add }, object> {
     const a = this.props.add;
     const { count, points } = a.tally();
     return {
+      // Not over the line of the place open on the map: its own field says it.
+      offLand: a.offLand && !a.onPlace ? t("go.ajouter.send.refused_sea") : "",
+      putBack: (e: Event) => {
+        e.preventDefault();
+        a.putBack();
+      },
       count: t("go.ajouter.foot.count", { n: count }),
       points: typeof points === "number" ? t("go.ajouter.foot.points", { n: points }) : "",
       later: points === "later" ? t("go.modifier.foot.later") : "",
@@ -263,7 +270,11 @@ class FootView extends View<{ add: Add }, object> {
         e.preventDefault();
         a.ask();
       },
-      t: { abandon: t("go.ajouter.foot.abandon"), send: t("go.ajouter.foot.send") },
+      t: {
+        abandon: t("go.ajouter.foot.abandon"),
+        send: t("go.ajouter.foot.send"),
+        seaBack: t("go.ajouter.sea_back"),
+      },
     };
   }
 }
@@ -456,6 +467,11 @@ export class Add {
     return this.mode !== null;
   }
 
+  /** It is the place's. */
+  get onPlace(): boolean {
+    return this.open === "position";
+  }
+
   nameNow(): string {
     const d = this.draft;
     return this.custom ?? cameraName(d.cam.id, d.kindNow(), this.nameN).text;
@@ -587,7 +603,7 @@ export class Add {
         (id) => this.ctx.href({ cam: id }),
       );
       this.refresh();
-      if (!stays) this.clearWindow(at, m);
+      if (!stays) this.watchWindow(at);
       // After the map mode's own close has given the focus back to what it came from.
       setTimeout(() => {
         if (this.alive && this.step === "near")
@@ -642,19 +658,59 @@ export class Add {
     }, 0);
   }
 
-  /** The place and its radius out from under the window, on a phone taller than the place's. */
-  private clearWindow(at: [number, number], m: number): void {
-    const map = this.ctx.map;
+  /** The window's height, watched: it is what the window says (the list once drawn, the commune
+   * once read). */
+  private sizes: ResizeObserver | null = null;
+
+  private watchWindow(at: [number, number]): void {
     const panel = this.root.closest<HTMLElement>("[data-go='shell.panel']");
-    if (!panel || panel.offsetWidth < map.getContainer().clientWidth / 2) return;
+    if (!panel) return;
+    const zoom = this.ctx.map.getZoom();
+    this.sizes?.disconnect();
+    // At the next frame: Safari's « ResizeObserver loop », and the first call once it is drawn.
+    this.sizes = new ResizeObserver(() => requestAnimationFrame(() => this.clearWindow(at, zoom)));
+    this.sizes.observe(panel);
+  }
+
+  /** On a phone, the point and the cameras listed out from under the window and in the strip of
+   * map it leaves (clear.ts). `zoom`: the map's before this moved it. */
+  private clearWindow(at: [number, number], zoom: number): void {
+    if (!this.alive || this.step !== "near") return;
+    const map = this.ctx.map;
+    if (map.isMoving()) {
+      map.once("moveend", () => this.clearWindow(at, zoom));
+      return;
+    }
+    const box = map.getContainer().getBoundingClientRect();
+    const panel = this.root.closest<HTMLElement>("[data-go='shell.panel']");
+    if (!panel || panel.offsetWidth < box.width / 2) return;
     const p = map.project(at);
-    const south = map.project([at[0], at[1] - m / 110_574]);
-    const over = Math.min(south.y, p.y + 90) - (panel.offsetTop - 12);
-    if (over > 0) map.panBy([0, over], { duration: lessMotion() ? 0 : 250 });
+    const to = inStrip(
+      p,
+      this.near.map((n) => map.project(n.at).sub(p)),
+      {
+        left: 8,
+        top: this.ctx.freePadding().top,
+        right: box.width - 8,
+        bottom: panel.getBoundingClientRect().top - box.top - 8,
+      },
+      // A level out at most, never to where the cameras are no longer drawn.
+      Math.min(1, zoom - DETAIL_MIN) - (zoom - map.getZoom()),
+    );
+    if (to.scale === 1 && to.x === p.x && to.y === p.y) return;
+    // Where the map's centre is on the screen, its own padding counted.
+    const centre = map.project(map.getCenter());
+    map.easeTo({
+      center: at,
+      zoom: map.getZoom() + Math.log2(to.scale),
+      offset: [to.x - centre.x, to.y - centre.y],
+      duration: lessMotion() ? 0 : 250,
+    });
   }
 
   /** « non, une autre → » (or no camera near): what is seen. `stays`: the map does not move for it. */
   other(stays = false): void {
+    this.sizes?.disconnect();
     this.layer?.remove();
     this.layer = null;
     this.step = "infos";
@@ -766,11 +822,21 @@ export class Add {
   private known: "asking" | "here" | "later" = "asking";
   private asked = 0;
 
+  /** The API refuses a camera where the place is (in no commune): said on the foot at once, with
+   * the way back to the place; its answers stay. */
+  offLand = false;
+
+  /** « replacer la caméra ». */
+  putBack(): void {
+    if (this.open !== "position") this.edit("position");
+  }
+
   /** The place's commune and the kind a new camera has, from the API that will pay the send. */
   private async locate(): Promise<void> {
     const ask = ++this.asked;
     const m = this.draft.changes.move;
     this.known = "asking";
+    this.offLand = false;
     const [tabs, r] = await Promise.all([
       tables(),
       this.ctx
@@ -779,7 +845,11 @@ export class Add {
           lon: m?.lon ?? this.at()[0],
           lat: m?.lat ?? this.at()[1],
         })
-        .catch(() => null),
+        .catch((e) => {
+          if (ask === this.asked)
+            this.offLand = (e as { code?: string })?.code === "outside_communes";
+          return null;
+        }),
     ]);
     if (!this.alive || ask !== this.asked) return;
     // Another build's tables say nothing of this one's rarities.
@@ -829,7 +899,10 @@ export class Add {
   tally(): { count: number; points: number | "later" | null } {
     return {
       count: this.shown().informed().length,
-      points: this.worth()?.total ?? (this.known === "later" ? "later" : null),
+      // Refused where it stands: nothing is to be worked out.
+      points: this.offLand
+        ? null
+        : (this.worth()?.total ?? (this.known === "later" ? "later" : null)),
     };
   }
 
@@ -1199,7 +1272,9 @@ export class Add {
     // The API refused it (the queue drops what a 4xx says no to): the draft is there for another
     // try, and the name's own rule is said by the name.
     const refused = queue.refusal(d.cam.id);
-    if (refused) {
+    // Its screen gone while it left, nobody hears the dialog: the refusal is kept, and said on
+    // the map's counter.
+    if (refused && this.alive) {
       queue.forgetRefusal(d.cam.id);
       this.busy = false;
       this.refresh();
@@ -1207,6 +1282,7 @@ export class Add {
     }
     this.busy = false;
     this.drop();
+    if (refused) return null;
     if (this.alive) this.handOver(queue);
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
     if (this.alive) {
@@ -1246,6 +1322,7 @@ export class Add {
     window.removeEventListener("resize", this.onSize);
     this.unseen?.();
     this.grown.disconnect();
+    this.sizes?.disconnect();
     this.dialog?.close();
     this.inView?.();
     this.mode?.close();

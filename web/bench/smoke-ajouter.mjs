@@ -138,7 +138,10 @@ async function visit(url, { extra = {}, contribution = null, place = PLACE, sea 
     if (u.pathname === "/api/modify/preview") {
       const b = r.request().postDataJSON();
       previews.push(b);
-      if (sea) return json(422, { error: "outside_communes" });
+      // « late »: the network is slow, the refusal comes after her « valider ».
+      const refuse = () => json(422, { error: "outside_communes" });
+      if (sea === "late") return void setTimeout(refuse, 2500);
+      if (sea) return refuse();
       if (!place) return json(503, { error: "busy" });
       return json(200, {
         position: [b.lon ?? CAM_AT[0], b.lat ?? CAM_AT[1]],
@@ -376,6 +379,218 @@ await served(APP);
 BUILD = (await (await fetch(`${APP}data/jeu/tables.json`)).json()).build_id;
 browser = await { chromium, webkit, firefox }[engine].launch(launchOptions(engine));
 try {
+  // --- « déjà sur la carte ? » on a phone: what it lists is seen ------------------------------
+  // The cameras listed and the point, whole, between the bar and the window: on a tall phone, on
+  // one with Safari's bars, on the smallest. Where four cameras stand (boulevard de la Mission
+  // Marchand).
+  if (device === "phone")
+    for (const [width, height] of [
+      [390, 664],
+      [390, 844],
+      [320, 568],
+    ]) {
+      const size = `${width} × ${height}`;
+      const { context, page } = await visit(`${APP}?near=${width}`);
+      await page.setViewportSize({ width, height });
+      await startAdd(page, [48.899022, 2.2396917]);
+      await page.waitForFunction(
+        () => window.__map.querySourceFeatures("detail", { sourceLayer: "cameras" }).length > 0,
+        null,
+        { timeout: 30000 },
+      );
+      await tap(page, hook("modifier.map-ok"));
+      await page.waitForSelector(hook("ajouter.near"), { timeout: 10000 });
+      await settle(page, 1200);
+      const seen = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const part = (h) => box(document.querySelector(`[data-go='${h}']`));
+        const top = part("shell.bar").bottom;
+        const bottom = part("shell.panel").top;
+        const whole = (e) => {
+          const r = box(e);
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return (
+            r.top >= top &&
+            r.bottom <= bottom &&
+            r.left >= 0 &&
+            r.right <= innerWidth &&
+            !at?.closest(".mctl, #fabs, [data-go='shell.attribution']")
+          );
+        };
+        const marks = [...document.querySelectorAll("[data-go='ajouter.near-mark']")];
+        return {
+          listed: marks.length,
+          hidden: marks.filter((m) => !whole(m)).length,
+          point: whole(document.querySelector("[data-go='modifier.pin-tip']")),
+          strip: Math.round(bottom - top),
+          zoom: +window.__map.getZoom().toFixed(2),
+        };
+      });
+      check(
+        `a phone ${size}: « déjà sur la carte ? » hides none of the cameras it lists, nor the point`,
+        seen.listed >= 3 && seen.hidden === 0 && seen.point,
+        JSON.stringify(seen),
+      );
+      await shot(page, `near-${width}x${height}`);
+      await context.close();
+    }
+
+  // --- a place refused after « valider » (a slow network) ------------------------------------
+  {
+    const { context, page, errors } = await visit(`${APP}?sea=late`, { sea: "late" });
+    if (device === "phone") await page.setViewportSize({ width: 320, height: 568 });
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "bullet"));
+    await page.waitForSelector(hook("ajouter.off-land"), { timeout: 15000 }).catch(() => {});
+    await settle(page, 400);
+    const said = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='ajouter.off-land']");
+      const r = e?.getBoundingClientRect();
+      return {
+        text: e?.textContent.replace(/\s+/g, " ").trim() ?? "",
+        within: !!r && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        over: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    check(
+      "a place refused after « valider »: said on the screen she is on, with the way back to it",
+      /moins de 100.m .*pont.*Rapprochez.*replacer la caméra/.test(said.text) &&
+        said.within &&
+        said.over <= 0,
+      JSON.stringify(said),
+    );
+    await shot(page, "off-land");
+    await tap(page, hook("ajouter.put-back"));
+    await page.waitForSelector(`${line("position")}.opn`, { timeout: 10000 }).catch(() => {});
+    check(
+      "« replacer la caméra »: the place's line on the map, what she had answered kept",
+      (await page.locator(`${line("position")}.opn`).count()) === 1 &&
+        (await text(page, `${line("shape")} .v`)) === "tube",
+      String(await text(page, `${line("shape")} .v`)),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+
+  // --- an add refused once the network is back: never lost without a word ----------------------
+  {
+    const { context, page, errors } = await visit(`${APP}?refused=back`);
+    let down = true;
+    let sent = 0;
+    await page.route("**/api/contributions", (r) => {
+      if (down) return r.abort("internetdisconnected");
+      if (r.request().method() !== "POST") return r.fallback();
+      sent++;
+      return r.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "outside_communes" }),
+      });
+    });
+    const counter = () =>
+      page.evaluate(() => {
+        const e = document.getElementById("queue-count");
+        return e && !e.hidden ? e.textContent.replace(/\s+/g, " ") : null;
+      });
+    const closeSheet = () =>
+      tap(page, `${hook("shell.close")}:visible, ${hook("shell.close-sheet")}:visible`);
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, pencil("shape"));
+    await tap(page, choice("shape", "bullet"));
+    await settle(page, 300);
+    await tap(page, hook("ajouter.send"));
+    await page.waitForSelector(hook("noms.keep"), { timeout: 5000 });
+    await tap(page, hook("noms.keep"));
+    await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 15000 });
+    await settle(page, 1500);
+    await closeSheet();
+    await settle(page, 800);
+    down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await settle(page, 13000);
+    check(
+      "refused with its sheet closed: « envoi refusé : voir » stays, past the old 12 s",
+      (await counter()) === "envoi refusé : voir",
+      String(await counter()),
+    );
+    await page.reload();
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+    await settle(page, 1500);
+    check(
+      "and after a page loaded again, nothing sent again by itself",
+      (await counter()) === "envoi refusé : voir" && sent === 1,
+      `${await counter()} ${sent}`,
+    );
+    await tap(page, "#queue-count");
+    await page.waitForSelector(hook("fiche.refused-resume"), { timeout: 15000 }).catch(() => {});
+    check(
+      "it opens the camera's sheet, which says why",
+      /moins de 100.m/.test((await text(page, hook("fiche.refused"))) ?? ""),
+      String(await text(page, hook("fiche.refused"))),
+    );
+    await settle(page, 500);
+    await closeSheet();
+    await settle(page, 800);
+    check(
+      "opened: the counter still leads to the add kept",
+      (await counter()) === "1 ajout refusé",
+      String(await counter()),
+    );
+    await tap(page, "#queue-count");
+    await page.waitForSelector(hook("mine.resume"), { timeout: 10000 }).catch(() => {});
+    const kept = (await text(page, "#mine [data-refused]")) ?? "";
+    check(
+      "« vos contributions »: the refused add, its reason, « reprendre » and « effacer »",
+      /ajout refusé.*moins de 100.m.*reprendre.*effacer/.test(kept),
+      kept,
+    );
+    await shot(page, "refused-kept");
+    await tap(page, hook("mine.resume"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 15000 }).catch(() => {});
+    await settle(page, 800);
+    check(
+      "« reprendre »: « + ajouter » with what she had answered, nothing kept beside",
+      (await text(page, `${line("shape")} .v`)) === "tube" && (await counter()) === null,
+      `${await text(page, `${line("shape")} .v`)} ${await counter()}`,
+    );
+    await tap(page, hook("ajouter.abandon"));
+    await settle(page, 600);
+    // « effacer », in two steps, on one kept as the queue keeps them.
+    await page.evaluate(() => {
+      const body = {
+        kind: "add",
+        camera: "",
+        day: new Date().toISOString().slice(0, 10),
+        lon: 2.24,
+        lat: 48.898,
+      };
+      const items = [{ uuid: "5eed5009-0000-4000-8000-000000000009", body }];
+      localStorage.setItem(
+        "go-refusals",
+        JSON.stringify([["c5eed5009000", { code: "outside_communes", items, seen: true }]]),
+      );
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+    await settle(page, 1500);
+    await tap(page, "#queue-count");
+    await tap(page, hook("mine.erase"));
+    await tap(page, hook("mine.erase"));
+    await settle(page, 600);
+    check(
+      "« effacer », confirmed: gone, the counter with it",
+      (await page.locator("#mine [data-refused]").count()) === 0 && (await counter()) === null,
+      `${await page.locator("#mine [data-refused]").count()} ${await counter()}`,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+
   // --- the whole flow, no camera near ---------------------------------------------------------
   {
     const { context, page, errors, posts, previews } = await visit(`${APP}?load=1`);
@@ -1725,7 +1940,8 @@ try {
   {
     const { context, page } = await visit(`${APP}?load=sea`, { sea: true });
     await startAdd(page, FREE);
-    const said = page.getByText("Aucune commune ici", { exact: false });
+    // The sentence says how far and what to do (2026-12-27: « ici » was false on a long bridge).
+    const said = page.getByText("Aucune commune à moins de", { exact: false });
     await said.waitFor({ timeout: 10000 }).catch(() => {});
     const ok = page.locator(hook("modifier.map-ok"));
     check(
