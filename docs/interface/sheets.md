@@ -86,12 +86,12 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
   Nor to anybody for 180 days after a change; « vous la voyez aussi ? » while someone else's points
   wait (participation.md).
-- **A name held.** A second box of the same kind under the pending one, to its author alone:
+- **A name held.** A box under the line of what waits, to its author alone:
   « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
-- **Pending box and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws « en
-  attente de confirmation (i) · modifier · annuler » (« modifier » opens the first line that waits,
-  none for a « toujours là ? »; undo of its uuids, a later correction of the same line among
-  them, but for the « toujours là ? » the foot thanks for, which has its own
+- **What waits, and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws one line
+  with no frame, « +60 en attente, 7 jours au plus » and « annuler » (« annuler l’ajout » for an
+  add; undo of its uuids, a later correction of the same line among
+  them, and of its pieces still on the device, but for the « toujours là ? » the foot thanks for, which has its own
   « annuler »; then the living layer refreshed). A send taken back, from here or from « Vos
   contributions », is said nowhere any more: the foot asks again, the map's box goes
   (`api.ts onTakenBack`). A refused send is kept in the tab until it is read or taken up again
@@ -234,8 +234,8 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Ajoutee's animation loops | once, then gone after 9 s | a board loops to be seen; the screen plays it once |
 | The map beside a sheet (G-Fiche): « me localiser » alone | « + ajouter » stays beside it, in outline | one filled button a view, the sheet's « oui » |
 | « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
-| One box, « en attente de confirmation » | a second one, alike, for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
-| G-Ajoutee-tel: the (i)'s box | under the whole waiting box, as wide | from the (i) it left the phone's screen |
+| One line, « +60 en attente » | a box for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
+| No (i) | a held name's (i): its box under the whole box, as wide | from the (i) it left the phone's screen |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
 ### The register's block on the sheets (board 12, « Combien en manque-t-il ? »)

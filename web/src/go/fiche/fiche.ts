@@ -24,6 +24,7 @@ import { mount as mountDc, View } from "../dc.ts";
 import { cameraName } from "../game/names.ts";
 import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
+import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { asks } from "../modifier/draft.ts";
 import { addUnderWay, takeUpAdd } from "../modifier/takeup.ts";
@@ -622,33 +623,39 @@ class FicheView extends View<Props, State> {
         ],
       };
     }
+    return null;
+  }
+
+  /** « +60 en attente, 7 jours au plus » and « annuler » (G-Ajoutee): her points that wait here. */
+  waitsLine() {
     const pending = this.state.answer?.pending_points;
-    if (!pending?.uuids.length) return null;
+    if (this.state.editing || !pending?.uuids.length) return null;
     // « toujours là ? » just answered has its own « annuler » in the foot: not this one's.
     const mine = pending.uuids.filter((u) => u !== this.thanked());
-    // « modifier » opens the first line she answered that still opens (a « toujours là ? » has
-    // none: nothing to modify).
-    const q = this.props.ctx.meta.participation?.questions;
-    const first = (pending.lines ?? []).find(
-      (i) =>
-        q &&
-        asks(q, this.kind(), i) &&
-        !(i === "position" && this.state.answer?.rights?.move?.allowed === false),
-    );
+    const add = this.state.answer?.added && pending.lines?.includes("position");
     return {
-      hook: "fiche.pending",
-      role: null,
-      title: t("go.fiche.pending.title"),
-      why: t("go.fiche.pending.why"),
-      actions: [
-        ...(first
-          ? [act("go.fiche.pending.modify", "pending-modify", () => this.modify(first))]
-          : []),
-        ...(pending.undo && mine.length
-          ? [act("go.fiche.pending.undo", "pending-undo", () => void this.undo(mine))]
-          : []),
-      ],
+      points: t("go.fiche.points", { n: pending.points }),
+      // Contested, only someone else's word counts them: no day is said.
+      words: pending.counts_on
+        ? t("go.fiche.pending.days", { n: RULES.pending.days })
+        : t("go.fiche.pending.waits"),
+      undoLabel: t(add ? "go.fiche.pending.undo_add" : "go.fiche.pending.undo"),
+      undoWord: t("go.fiche.pending.undo"),
+      undo:
+        pending.undo && mine.length
+          ? (e: Event) => {
+              e.preventDefault();
+              void this.takeBack(mine);
+            }
+          : null,
     };
+  }
+
+  /** « annuler »: what has left undone, what has not taken out of the queue with it. */
+  private async takeBack(uuids: string[]): Promise<void> {
+    const queue = this.props.cmap.queue();
+    if (queue) await this.takeOut(queue);
+    await this.undo(uuids);
   }
 
   /** The box of a name of hers the team has to look at before it shows (rules/names.yaml), read
@@ -743,12 +750,6 @@ class FicheView extends View<Props, State> {
     return answer !== null && justAnswered(answer, today());
   }
 
-  /** « modifier » of the box: the history tab has no lines, the sheet's has. */
-  modify(info: Info): void {
-    this.pick("main");
-    this.edit(info);
-  }
-
   renderVals() {
     const { ctx, id } = this.props;
     const s = this.state;
@@ -828,6 +829,7 @@ class FicheView extends View<Props, State> {
     const box = facts || s.gone ? this.box() : null;
     const lost = !facts && box?.hook === "fiche.refused" ? box : null;
     const held = facts ? this.heldBox() : null;
+    const waiting = facts && !box ? this.waitsLine() : null;
     const noBox = { none: true, hook: null, role: null, title: "", why: "", actions: [] };
     return {
       shown: facts !== null,
@@ -877,6 +879,8 @@ class FicheView extends View<Props, State> {
       historyCount: s.answer ? t("go.fiche.tab_count", { n: history.length }) : "",
       box: facts && box ? { ...box, none: false } : noBox,
       lost,
+      waits: waiting !== null,
+      waiting: waiting ?? { points: "", words: "", undoLabel: "", undoWord: "", undo: null },
       held: held ? { hook: "fiche.held", ...held, none: false } : noBox,
       fig: {
         address,

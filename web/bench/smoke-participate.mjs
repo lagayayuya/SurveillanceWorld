@@ -902,9 +902,8 @@ try {
     );
     await page6.waitForSelector(hook("fiche.pending"), { timeout: 15000 });
     check(
-      "add: the new camera's sheet opens on its id, its pending box with « modifier » and « annuler », its camera drawn at once on the map",
+      "add: the new camera's sheet opens on its id, its points that wait and « annuler », its camera drawn at once on the map",
       new URL(page6.url()).searchParams.get("cam") === full.camera &&
-        (await hasHook(page6, "fiche.pending-modify")) &&
         (await hasHook(page6, "fiche.pending-undo")) &&
         (await liveShown(page6, [full.lon, full.lat])),
       page6.url(),

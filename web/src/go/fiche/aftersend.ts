@@ -1,8 +1,8 @@
 // After a send (G-Ajoutee, 2.12): on the map at the camera's point, its sticker locked in by the
 // viewfinder's corners, two pings, and the box « « Nom » ajoutée », a line per piece with its
 // points, the total and « en attente » (once, 7 s, none of it under reduced motion); by the
-// bar's account button (a phone's « ⋯ »), the points the send adds. The sheet itself shows the pending box
-// (« en attente de confirmation · modifier · annuler », from GET /api/camera pending_points).
+// bar's account button (a phone's « ⋯ »), the points the send adds. The sheet itself says what waits
+// (« +60 en attente, 7 jours au plus · annuler », from GET /api/camera pending_points).
 // The editor hands the API's answers here (gameOf), through the sheet (FicheSheet.sent).
 import { t } from "../../i18n.ts";
 import { isPhone } from "../../layout.ts";
