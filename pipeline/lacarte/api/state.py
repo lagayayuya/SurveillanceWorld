@@ -459,9 +459,9 @@ def is_deleted(conn, camera_id: str) -> bool:
 def live_features(conn, bbox: tuple[float, float, float, float], limit: int) -> list[dict]:
     """The cameras in `bbox` whose drawn appearance differs from the tiles': added (kind,
     position, name), moved (the new position, `from` the tiles'), reshaped (their pictogram
-    or field), removed (deleted by the team too, of which nothing else is said); with who films (`o`, the tiles' code) and the stored field (`bands`)
-    when it is drawn. The client masks
-    the tiles' feature by id and draws this one."""
+    or field), removed (deleted by the team too, of which nothing else is said); with who films
+    (`o`, the tiles' code) and the stored field (`bands`) when it is drawn. The client masks the
+    tiles' feature by id and draws this one."""
     w, s, e, n = bbox
     ids = [r[0] for r in conn.execute(LIVE_SQL.format(env=ENVELOPE),
                                       (w, s, e, n, w, s, e, n, limit))]  # fmt: skip
@@ -719,7 +719,8 @@ def install(api: ModuleType) -> None:
                      who: Annotated[object, Depends(api.visitor)]):  # fmt: skip
         """A camera's effective state (lines, relevés, name, the stored field when it
         differs from the tiles'), what the game adds for its reader, and its history. 404
-        unknown, 410 removed (or deleted by the team). `no-store`: a signature choice takes effect at once."""
+        unknown, 410 removed (or deleted by the team). `no-store`: a signature choice takes
+        effect at once."""
         known(camera)
         with api.pool.connection() as conn:
             st = effective(conn, camera)

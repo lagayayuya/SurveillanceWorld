@@ -129,7 +129,8 @@ def test_every_route_says_what_it_asks(client, pg_dsn, method, path):
     if review:
         assert (contributor.status_code, contributor.json()) == (401, PRIVILEGED)
         reviewer = client.request(method, path, json=body, headers=sessions.headers("rev"))
-        assert reviewer.status_code not in (401, 403), reviewer.text
+        # A grave gesture asks its own password, and says which (test_suivi_password.py).
+        assert reviewer.status_code not in (401, 403) or "for" in reviewer.json(), reviewer.text
     else:
         assert contributor.status_code not in (401, 403), contributor.text
 

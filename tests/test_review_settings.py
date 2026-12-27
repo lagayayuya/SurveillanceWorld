@@ -107,14 +107,9 @@ def test_the_csv_is_the_administrator_s_after_the_password_and_journalled(client
     path = "/api/review/export.csv"
     r = client.get(path, headers=sessions.headers("rvw"))
     assert (r.status_code, r.json()) == (403, {"error": "admin"})
-    sessions.token("rev")
-    sessions.mark("rev", reauth=False)
-    try:
-        r = client.get(path, headers=sessions.headers("rev"))
-        assert (r.status_code, r.json()) == (403, {"error": "reauth"})
-    finally:
-        sessions.mark("rev")
     r = client.get(path, headers=sessions.headers("rev"))
+    assert (r.status_code, r.json()) == (403, {"error": "reauth", "for": "export:contributions"})
+    r = sessions.proved(client, "GET", path)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     [(actor, action, target, detail)] = lines(pg_dsn)
     assert (actor, action, target, set(detail)) == ("rev", "export_csv", None, {"rows"})

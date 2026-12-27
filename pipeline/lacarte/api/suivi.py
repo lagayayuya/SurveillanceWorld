@@ -43,6 +43,7 @@ A written name the team refused is refused on that camera whatever row bears it
 """
 
 import base64
+import hashlib
 import json
 from collections import Counter, defaultdict
 from datetime import date, timedelta
@@ -86,6 +87,7 @@ LINE_KINDS = {**{v: k for k, v in state.LINE_OF.items()}, "name": "name"}
 # The team's lines made one per contribution (lacarte.api.app.journal_decisions): the
 # journal shows them by day, actor, action and account.
 PER_CONTRIBUTION = ("decide", "undo", "on_site", "publish", "refuse", "revert", "restore")
+PROVED_OVER = 10  # changes undone in one gesture without the password (DECISIONS 2026-12-27)
 PARTS_MAX = 60  # the gestures of one journal line listed one by one, the latest
 REVERSIBLE = ("publish", "refuse", "revert", "restore", "sweep", "settle", "merge", "name",
               "limit", "dismiss", "removal", "hide")  # fmt: skip
@@ -737,6 +739,14 @@ def may_restore(conn, api: ModuleType, request: Request, who, uuids: list[str]) 
         api.reauthed(request, api.admin(who))
 
 
+def many(api: ModuleType, request: Request, who, uuids) -> None:
+    """« Tout annuler » over PROVED_OVER changes, by whatever route: the password for it, each
+    time. The proof is of these changes, and no others."""
+    if len(uuids) > PROVED_OVER:
+        named = hashlib.sha256(" ".join(sorted(uuids)).encode()).hexdigest()[:32]
+        api.proved(request, who, f"undo:{len(uuids)}:{named}")
+
+
 def still_removed(conn, uuids: list[str]) -> dict:
     """Of the deletion requests just undone (or that would be), the cameras others still keep
     removed, and how many: {cameras, requests}."""
@@ -856,8 +866,8 @@ def describe_team(conn, api: ModuleType, who, entries: list[dict]) -> None:
     # A deletion's line bears its camera's name.
     gone = {ln[7] if ln[4] == "hide" else ln[8]["camera"]
             for ln in lines if deletes(ln[4], ln[8] or {})}  # fmt: skip
-    bore = {c: st and st["name"]["value"]
-            for c, st in views.states(conn, {c: {"camera": c} for c in gone if c}).items()}  # fmt: skip
+    stood = views.states(conn, {c: {"camera": c} for c in gone if c})
+    bore = {c: st and st["name"]["value"] for c, st in stood.items()}
 
     def about(ls: list[tuple]) -> dict:
         """What these lines of one action are about, and what reversing them would do."""
@@ -1178,8 +1188,8 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     not_reversible for a gesture the journal does not reverse (a decision of the old queue
     but on a deletion request, settled_lines) or reversed already, 409
     nothing when nothing of it is left to put back: the journal says « défait » of what
-    was. {reversed, undone, restored, waiting, limits, dismissals, cameras (put back on the
-    map), still_removed}."""
+    was. A limit put back to 0 asks what limiting to 0 does. {reversed, undone, restored,
+    waiting, limits, dismissals, cameras (put back on the map), still_removed}."""
     lines = conn.execute(
         "SELECT seq, action, target_account::text, target, detail FROM admin_log"
         " WHERE seq = ANY(%s) ORDER BY seq", (sorted(set(seqs)),)).fetchall()  # fmt: skip
@@ -1191,8 +1201,12 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     for _, action, _, _, detail in lines:
         if whole_sweep(action, detail or {}):
             api.reauthed(request, api.admin(who))
+    for _, action, account, _, detail in lines:
+        if action == "limit" and (detail or {}).get("from") == 0:
+            api.proved(request, api.admin(who), f"limit:{account}:0")
     steps = [s for _, action, _, target, detail in lines
              for s in moves.plan(action, detail or {}, target)]  # fmt: skip
+    many(api, request, who, {u for step, uuids in steps if step == "undo" for u in uuids})
     whole = {u for _, a, _, _, d in lines if a == "sweep" for u in (d or {}).get("undone", [])}
     may_restore(conn, api, request, who, [u for step, uuids in steps
                                           if step in ("restore", "put_back")
@@ -1422,13 +1436,14 @@ def install(api: ModuleType) -> None:
 
     @r.post("/api/review/suivi/sweep")
     def suivi_sweep(body: SweepIn, request: Request, who: Staff):
-        """« Tout annuler » (a burst's day: any reviewer) or « annuler tous ses changements »
+        """« Tout annuler » (a burst's day: any reviewer, the password over PROVED_OVER) or «
+        annuler tous ses changements »
         (every day: an administrator after the password again): the account's published
         changes undone (why account_sweep), « sauf les n confirmées » with keep_confirmed.
         One `sweep` line; {undone, kept, arrived}: `arrived`, those made or put back since
         the page counted them (`seen`), left alone."""
         if body.day is None:
-            api.reauthed(request, api.admin(who))
+            api.proved(request, api.admin(who), f"sweep:{api.v4(body.account)}")
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
             aid, pseudonym, _ = account_or_404(conn, body.account)
@@ -1439,6 +1454,8 @@ def install(api: ModuleType) -> None:
                 (aid, *([body.day] if body.day else [])))]  # fmt: skip
             shown = as_seen(conn, api, uuids, body.seen)
             kept = sorted(confirmed(conn, shown)) if body.keep_confirmed else []
+            if body.day is not None:
+                many(api, request, who, set(shown) - set(kept))
             done = undo_rows(conn, who, sorted(set(shown) - set(kept)), "account_sweep")
             line = api.journal(conn, who, "sweep", account=aid, name=pseudonym, detail={
                 "day": body.day.isoformat() if body.day else None, "undone": done,
@@ -1567,9 +1584,12 @@ def install(api: ModuleType) -> None:
                 "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/limit")
-    def suivi_limit(body: LimitIn, who: Staff):
+    def suivi_limit(body: LimitIn, request: Request, who: Staff):
         """« Limiter ce compte à N par jour » (per_day; null: no limit of the team's): the
-        brake's own cap on the account (429 daily_limit beyond it)."""
+        brake's own cap on the account (429 daily_limit beyond it). 0 blocks it: an
+        administrator's, the password for it, as blocking."""
+        if body.per_day == 0:
+            api.proved(request, api.admin(who), f"limit:{api.v4(body.account)}:0")
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
             aid, pseudonym, before = account_or_404(conn, body.account)
@@ -1629,6 +1649,8 @@ def install(api: ModuleType) -> None:
                 if not uuids:
                     api.fail(409, "nothing")
                 may_restore(conn, api, request, who, uuids)
+            else:
+                many(api, request, who, uuids)
             done = moves.do(conn, who.id, [(body.action, uuids)])
             if undo:
                 api.journal_decisions(conn, who, "revert", dict.fromkeys(done.undone, "published"),

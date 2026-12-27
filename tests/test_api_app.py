@@ -570,7 +570,7 @@ def test_review_lists_counts_and_exports(client, near_wall, build_id):
         "ana",
         "bob",
     ]
-    csv = client.get("/api/review/export.csv", headers=headers("rev"))
+    csv = sessions.proved(client, "GET", "/api/review/export.csv")
     lines = csv.text.strip().splitlines()
     assert lines[0].startswith("uuid,kind,camera") and len(lines) == 3
     rows = {r["kind"]: r for r in DictReader(io.StringIO(csv.text))}

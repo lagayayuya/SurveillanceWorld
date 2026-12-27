@@ -132,8 +132,9 @@ def shown_now(path, body):
 
 
 def post(client, path, body, who="rvw"):
-    return client.post(f"/api/review/suivi/{path}", json=shown_now(path, body),
-                       headers=headers(who))  # fmt: skip
+    """A gesture, its password given when it asks one for itself (test_suivi_password.py)."""
+    return sessions.proved(client, "POST", f"/api/review/suivi/{path}", who,
+                           json=shown_now(path, body))  # fmt: skip
 
 
 def statuses(pg_dsn, uuids):
@@ -576,13 +577,13 @@ def test_roles(client, pg_dsn):
         ("settings", {"key": "burst_per_day", "value": 9}),
     ):
         assert post(client, path, body, who="ana").status_code == 401
-    # A whole account's sweep and the settings: an administrator, after the password again.
+    # A whole account's sweep (its password: test_suivi_password.py) and the settings: an
+    # administrator, after the password again.
     assert post(client, "sweep", {"account": nox}).json() == {"error": "admin"}
     assert post(client, "settings", {"key": "burst_per_day", "value": 9}).status_code == 403
     sessions.token("rev")
     sessions.mark("rev", reauth=False)
     try:
-        assert post(client, "sweep", {"account": nox}, who="rev").json() == {"error": "reauth"}
         assert post(client, "settings", {"key": "burst_per_day", "value": 9},
                     who="rev").json() == {"error": "reauth"}  # fmt: skip
     finally:
@@ -879,8 +880,8 @@ def test_a_blocked_account_stays_listed_after_the_others(client, cams, pg_dsn):
         return ok(client.get("/api/review/suivi/accounts", headers=headers("rev")))
 
     assert [a["pseudonym"] for a in listed()["accounts"]] == ["ana", "bob", "cara"]
-    r = client.post("/api/review/account/state", headers=headers("rev"),
-                    json={"id": acc("ana", TODAY), "disabled": True})  # fmt: skip
+    r = sessions.proved(client, "POST", "/api/review/account/state",
+                        json={"id": acc("ana", TODAY), "disabled": True})  # fmt: skip
     assert r.status_code in (200, 204), r.text
     got = listed()
     assert [(a["pseudonym"], a["disabled"]) for a in got["accounts"]] == [
@@ -989,8 +990,8 @@ def test_accounts_list_and_detail(client, cams, pg_dsn):
     assert client.get("/api/review/suivi/account", params={"id": str(uuid.uuid4())},
                       headers=headers("rev")).status_code == 404  # fmt: skip
     # « Supprimer le compte »: the existing route; its changes stay, without author.
-    r = client.post("/api/review/account/delete", json={"id": nox, "pseudonym": "nox"},
-                    headers=headers("rev"))  # fmt: skip
+    r = sessions.proved(client, "POST", "/api/review/account/delete",
+                        json={"id": nox, "pseudonym": "nox"})  # fmt: skip
     assert r.status_code == 204
     adds = [
         e for e in journal(client, "adds", who="rev")["entries"] if e["day"] == TODAY.isoformat()

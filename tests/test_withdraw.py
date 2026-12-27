@@ -90,7 +90,7 @@ def test_the_author_withdraws_a_deletion_request_and_it_leaves_every_list(
     assert uid not in review_uuids(client)
     assert uid in review_uuids(client, status="withdrawn")
     csv_rows = list(csv.DictReader(io.StringIO(
-        client.get("/api/review/export.csv", headers=headers("rev")).text)))  # fmt: skip
+        sessions.proved(client, "GET", "/api/review/export.csv").text)))  # fmt: skip
     assert [(c["uuid"], c["status"]) for c in csv_rows] == [(uid, "withdrawn")]
     mine = client.get("/api/me/contributions", headers=headers()).json()["contributions"]
     assert [c["status"] for c in mine] == ["withdrawn"]

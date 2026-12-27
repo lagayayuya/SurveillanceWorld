@@ -1445,12 +1445,13 @@ def test_the_review_says_what_became_of_a_contribution_on_osm(client, fake, pg_d
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE accounts SET role = 'admin' WHERE id = %s", (rev,))
     reviewer = session_of(pg_dsn, rev)
-    # As the privileged entry and the reauthentication mark it (lot 2: the CSV is the
+    # As the privileged entry marks it, and the password given for it (lot 2: the CSV is the
     # administrator's).
     auth.privileged.put(auth.digest(reviewer), rev, 60)
-    auth.reauthed.put(auth.digest(reviewer), rev, 60)
+    proof = auth.proofs.draw(auth.digest(reviewer), rev, "export:contributions")
     lines = list(csv.DictReader(io.StringIO(
-        client.get("/api/review/export.csv", headers=signed(reviewer)).text)))  # fmt: skip
+        client.get("/api/review/export.csv",
+                   headers={**signed(reviewer), "X-Proof": proof}).text)))  # fmt: skip
     by = {r["uuid"]: r for r in lines}
     said = {u: json.loads(by[u]["osm_publish"] or "null") for u in (add, aim, never, waits, edited)}
     month = date.today().strftime("%Y-%m")

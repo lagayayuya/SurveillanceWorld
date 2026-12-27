@@ -184,9 +184,9 @@ def legacy_earned(conn, account: str | None = None) -> list[Earned]:
 
 # What everyone's earned items depend on, read in one cheap pass: a new publication, an undo
 # or « rétablir » (an event), a deletion signal received or decided, a decision, a camera
-# deleted by the team or put back, an account deleted (its rows without author) change it. Everyone's items are kept for the last one
-# (per process), so the leaderboard, the dashboards and the profiles read them once per
-# change, not once per request.
+# deleted by the team or put back, an account deleted (its rows without author) change it.
+# Everyone's items are kept for the last one (per process), so the leaderboard, the dashboards
+# and the profiles read them once per change, not once per request.
 FINGERPRINT_SQL = (
     "SELECT max(published_seq), count(*), count(author_id),"
     " count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'undone'),"

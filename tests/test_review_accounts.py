@@ -49,10 +49,11 @@ GETS = {
 
 
 def call(client, path, body=None, who="rev"):
-    """A GET with `body` as its query, or a POST with it as JSON, as `who`."""
+    """A GET with `body` as its query, or a POST with it as JSON, as `who`, the password given
+    for a gesture that asks it."""
     if path in GETS:
-        return client.get(path, params=body, headers=headers(who))
-    return client.post(path, json=body, headers=headers(who))
+        return sessions.proved(client, "GET", path, who, params=body)
+    return sessions.proved(client, "POST", path, who, json=body)
 
 
 def answer(r):
@@ -92,17 +93,14 @@ def test_administrators_only_and_their_destructive_actions_after_the_password(cl
             assert answer(r) == expected, w
         r = call(client, "/api/review/account/export", {"id": aid}, who=who)
         assert answer(r) == expected
-    sessions.token("rev")
-    sessions.mark("rev", reauth=False)
-    try:
-        assert call(client, "/api/review/accounts").status_code == 200  # reading needs none
-        for w in WRITES:
-            r = call(client, f"/api/review/account/{w}", bodies.get(w, {"id": aid}))
-            assert answer(r) == (403, {"error": "reauth"}), w
-        r = call(client, "/api/review/account/export", {"id": aid})
-        assert answer(r) == (403, {"error": "reauth"})
-    finally:
-        sessions.mark("rev")
+    assert client.get("/api/review/accounts", headers=headers("rev")).status_code == 200
+    # Whatever was confirmed lately: each gesture asks for itself (test_suivi_password.py).
+    for w in WRITES:
+        r = client.post(f"/api/review/account/{w}", json=bodies.get(w, {"id": aid}),
+                        headers=headers("rev"))  # fmt: skip
+        assert (r.status_code, r.json()["error"]) == (403, "reauth"), w
+    r = client.get("/api/review/account/export", params={"id": aid}, headers=headers("rev"))
+    assert (r.status_code, r.json()["error"]) == (403, "reauth")
     assert account(api.settings.dsn, aid)[:2] == ("contributor", False)
 
 

@@ -622,8 +622,7 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
         *[("/api/review/contributions", {"camera": c}, team) for c in ids],
         *[(p, {}, team) for p in ("/api/review/contributions", "/api/review/log",
                                    "/api/review/accounts", "/api/review/hidden",
-                                   "/api/review/me", "/api/review/stats",
-                                   "/api/review/export.csv")],
+                                   "/api/review/me", "/api/review/stats")],
         ("/api/review/account", {"id": sessions.account_id("ana")}, team),
         *[(p, {"camera": c}, {}) for c in ids for p in ("/api/camera", "/api/camera/history")],
     ]  # fmt: skip
@@ -632,6 +631,7 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
         r = client.get(path, params=params, headers=hdrs)
         answers[(path, str(params))] = r.status_code
         assert r.status_code < 500, (path, params, r.text)
+    assert sessions.proved(client, "GET", "/api/review/export.csv").status_code == 200
     assert {s for (p, _), s in answers.items() if p.startswith(("/api/me", "/api/review"))} == {
         200}, answers  # fmt: skip
 

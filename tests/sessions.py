@@ -88,3 +88,13 @@ def headers(who: str = "ana", **extra) -> dict:
     """What a page signed in as `who` sends on a write (and harmlessly on a read)."""
     return {"Cookie": f"session={token(who)}", "Origin": ORIGIN,
             "Content-Type": "application/json", **extra}  # fmt: skip
+
+
+def proved(client, method: str, path: str, who: str = "rev", **sent):
+    """A grave gesture made as the page makes it: refused, its password given for it
+    (test_suivi_password.py goes through the password itself), sent again."""
+    r = client.request(method, path, headers=headers(who), **sent)
+    if r.status_code != 403 or "for" not in r.json():
+        return r
+    proof = auth.proofs.draw(auth.digest(token(who)), account_id(who), r.json()["for"])
+    return client.request(method, path, headers=headers(who, **{"X-Proof": proof}), **sent)

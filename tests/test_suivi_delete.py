@@ -115,8 +115,8 @@ def merged(client, cams, pg_dsn):
 
 def settled(client, cams, pg_dsn):
     """A disagreement decided already: what was set aside stays set aside once back."""
-    us = [seed(pg_dsn, "shape", cams[2], who=w, answer=a)
-          for w, a in (("ana", "dome"), ("bob", "bullet"), ("carla", "dome"), ("bob", "ptz"))]  # fmt: skip
+    said = (("ana", "dome"), ("bob", "bullet"), ("carla", "dome"), ("bob", "ptz"))
+    us = [seed(pg_dsn, "shape", cams[2], who=w, answer=a) for w, a in said]
     ok(post(client, "settle", {"camera": cams[2].camera_id, "line": "shape", "keep": us[0]}))
     return [cams[2]], (cams[2].x, cams[2].y)
 
