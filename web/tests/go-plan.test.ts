@@ -1,70 +1,173 @@
-// The account page's commune « in 3D » without DOM (plan.ts, outlines.ts): the projection in the
-// plan's square, the outline rebuilt from the file's shared arcs, the pins apart or gathered.
+// The account's plan without DOM (plan.ts, outlines.ts): the towns and their cameras, the ground of
+// a town of several arrondissements, the tilted view's arithmetic, whose turn a wheel is.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { InvCamera } from "../src/go/compte/model.ts";
+import { drawn, groundName, type Outlines } from "../src/go/compte/outlines.ts";
 import {
-  clipLines,
-  clipRing,
-  drawn,
-  type Ground,
-  groundName,
-  holds,
-  names,
-  type Outlines,
-} from "../src/go/compte/outlines.ts";
-import {
-  apart,
-  type Bounds,
   boundsAround,
   cameraPins,
-  covers,
-  EYE_REACH,
-  framePath,
+  fits,
   gather,
-  type Pin,
+  held,
+  lngLat,
   places,
-  projector,
-  REACH,
-  type Standing,
+  type Pin,
   seen,
   sideFor,
-  sweep,
-  whole,
   todoPins,
+  Wheel,
+  wholeZoom,
+  world,
 } from "../src/go/compte/plan.ts";
 
-const BOX: Bounds = [2.2, 48.8, 2.4, 48.9];
 const inv = (
   camera: string,
-  code: string | null,
+  [code, name]: [string, string],
+  [town, townName]: [string, string],
   at: [number, number] | null = null,
 ): InvCamera => ({
   camera,
   name: null,
   kind: "fixed",
   rarity: null,
-  commune: code ? { code, name: `C${code}`, town: code, town_name: `C${code}` } : null,
+  commune: { code, name, town, town_name: townName },
   surveyed: { n: 1, of: 6 },
   created: false,
   at,
 });
+const PARIS: [string, string] = ["75056", "Paris"];
 
-test("the projection keeps the bounds' proportions, centred, the longer side at 87 %", () => {
-  const p = projector(BOX);
-  assert.deepEqual(p(2.3, 48.85), [50, 50]);
-  // 0.2° of longitude is wider than 0.1° of latitude at this latitude: the width rules.
-  const [west] = p(2.2, 48.85);
-  const [east] = p(2.4, 48.85);
-  assert.ok(Math.abs(east - west - 87) < 0.1);
-  const [, top] = p(2.3, 48.9);
-  const [, bottom] = p(2.3, 48.8);
-  assert.ok(bottom - top < 87 && bottom - top > 60);
-  // The plane is a square: a wide commune fills the width, a tall one the height.
-  const wide = projector([0, 45, 1, 45.01]);
-  assert.ok(Math.abs(wide(1, 45)[0] - wide(0, 45)[0] - 87) < 0.1);
-  const tall = projector([0, 45, 0.01, 46]);
-  assert.ok(Math.abs(tall(0, 46)[1] - tall(0, 45)[1] + 87) < 0.1);
+test("a town of arrondissements is one place, its cameras of every arrondissement in it", () => {
+  const got = places(
+    [
+      { code: "25056", name: "Besançon", cameras: 4 },
+      { code: "75056", name: "Paris", cameras: 30 },
+    ],
+    [
+      inv("n1", ["75104", "Paris 4e Arrondissement"], PARIS, [2.35, 48.85]),
+      inv("n2", ["75118", "Paris 18e Arrondissement"], PARIS, [2.34, 48.89]),
+      inv("n3", ["25056", "Besançon"], ["25056", "Besançon"]),
+    ],
+  );
+  assert.deepEqual(
+    got.map((p) => [p.code, p.name, p.cameras, p.items.map((c) => c.id)]),
+    [
+      ["75056", "Paris", 30, ["n1", "n2"]],
+      ["25056", "Besançon", 4, ["n3"]],
+    ],
+  );
+});
+
+test("the towns: most cameras first, then by name", () => {
+  const got = places(
+    [
+      { code: "69123", name: "Lyon", cameras: 2 },
+      { code: "27229", name: "Évreux", cameras: 5 },
+      { code: "13055", name: "Marseille", cameras: 5 },
+      { code: "21231", name: "Dijon", cameras: 5 },
+    ],
+    [],
+  );
+  assert.deepEqual(
+    got.map((p) => p.name),
+    ["Dijon", "Évreux", "Marseille", "Lyon"],
+  );
+});
+
+test("a camera of a town the figures do not name yet adds it; one without a commune, nothing", () => {
+  const lost = { ...inv("n9", PARIS, PARIS), commune: null };
+  const got = places([], [inv("n1", ["75104", "Paris 4e"], PARIS), lost]);
+  assert.deepEqual(
+    got.map((p) => [p.code, p.cameras]),
+    [["75056", 1]],
+  );
+});
+
+// Two arrondissements of Paris side by side, a commune to their east: the first two share arc 0,
+// the second and the commune arc 3.
+const FILE: Outlines = {
+  scale: 10,
+  arcs: [
+    [10, 0, 0, 10],
+    [10, 10, -10, 0, 0, -10, 10, 0],
+    [10, 0, 10, 0],
+    [20, 0, 0, 10],
+    [20, 10, -10, 0],
+    [20, 0, 10, 0, 0, 10, -10, 0],
+  ],
+  communes: {
+    "75101": ["Paris 1er Arrondissement", 5, 5, [[0, 1]]],
+    "75102": ["Paris 2e Arrondissement", 15, 5, [[2, 3, 4, ~0]]],
+    "93001": ["Aubervilliers", 25, 5, [[5, ~3]]],
+  },
+};
+
+test("a town drawn from its arrondissements: one edge around, thin lines between them", () => {
+  const d = drawn(FILE, "75056");
+  assert.ok(d);
+  assert.deepEqual(d.bounds, [0, 0, 2, 1]);
+  const of = (kind: string) => d.lines.features.filter((f) => f.properties?.kind === kind);
+  // Between the two arrondissements: arc 0 alone; the commune's own side is a border.
+  assert.equal(of("in").length, 1);
+  assert.equal(of("edge").length, 4);
+  assert.equal(of("border").length, 1);
+  assert.deepEqual(
+    d.areas.features.map((f) => f.properties?.own),
+    [true, true, false],
+  );
+  assert.deepEqual(
+    d.labels.map((l) => [l.text, l.own]),
+    [
+      ["1er", true],
+      ["2e", true],
+      ["Aubervilliers", false],
+    ],
+  );
+});
+
+test("a commune alone: its own edge, no line inside; one the file does not hold: nothing", () => {
+  const d = drawn(FILE, "93001");
+  assert.ok(d);
+  assert.equal(d.lines.features.filter((f) => f.properties?.kind === "in").length, 0);
+  assert.equal(d.lines.features.filter((f) => f.properties?.kind === "edge").length, 2);
+  assert.equal(drawn(FILE, "99999"), null);
+});
+
+test("an enclave is a hole in its commune's ground, an exclave a ground of its own", () => {
+  const square = (x: number, y: number, side: number) => [x, y, side, 0, 0, side, -side, 0, 0, -side];
+  const d = drawn(
+    {
+      scale: 1,
+      arcs: [square(0, 0, 10), square(4, 4, 2), square(20, 0, 3)],
+      communes: { "01001": ["Une", 1, 1, [[0], [1], [2]]] },
+    },
+    "01001",
+  );
+  const g = d?.areas.features[0].geometry as GeoJSON.MultiPolygon;
+  assert.deepEqual(
+    g.coordinates.map((p) => p.map((r) => r[0])),
+    [
+      [
+        [0, 0],
+        [4, 4],
+      ],
+      [[20, 0]],
+    ],
+  );
+});
+
+test("a name on the ground: an arrondissement by its number", () => {
+  assert.equal(groundName("69382", "Lyon 2e Arrondissement"), "2e");
+  assert.equal(groundName("25056", "Besançon"), "Besançon");
+});
+
+test("a name is written where its commune holds it", () => {
+  const d = drawn(FILE, "75056");
+  const l = d?.labels[0];
+  assert.ok(l);
+  assert.equal(fits(l, 40, 0), false);
+  assert.equal(fits(l, 40, 14), true);
 });
 
 test("the plane's side: the board's column gives 580, the phone's block 348", () => {
@@ -74,275 +177,131 @@ test("the plane's side: the board's column gives 580, the phone's block 348", ()
   assert.ok(sideFor(1128, 1040) > 580);
 });
 
-test("no outline: the frame has the bounds' proportions", () => {
-  const d = framePath([2.2, 48.8, 2.4, 48.81]);
-  const nums = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-  assert.equal(nums.length, 8);
-  const w = Math.abs(nums[2] - nums[0]);
-  const h = Math.abs(nums[5] - nums[1]);
-  assert.ok(w > h * 5);
+test("the whole town: its longer side takes 87 % of the plane, whatever its shape", () => {
+  for (const b of [
+    [2.2, 48.8, 2.4, 48.9],
+    [2.2, 48.8, 2.21, 48.9],
+  ] as const) {
+    const z = wholeZoom([...b], 580);
+    const [x0, y0] = world([b[0], b[3]]);
+    const [x1, y1] = world([b[2], b[1]]);
+    const px = Math.max(x1 - x0, y1 - y0) * 512 * 2 ** z;
+    assert.ok(Math.abs(px - 0.87 * 580) < 0.01, String(px));
+  }
 });
 
-// Two communes side by side (1° squares near the equator, three points on their shared border),
-// a third far away: lacarte_jeu/outlines.py's file, scale 10.
-const FILE: Outlines = {
-  scale: 10,
-  arcs: [
-    // the shared border, going north, with a bend
-    [10, 0, 1, 5, -1, 5],
-    // the west one's own side: from its top right corner around to its bottom right one
-    [10, 10, -10, 0, 0, -10, 10, 0],
-    // the east one's own side: from the bottom left corner around to its top left one
-    [10, 0, 10, 0, 0, 10, -10, 0],
-    [500, 0, 10, 0, 0, 10, -10, -10],
-  ],
-  communes: {
-    "01001": ["Ouest", 5, 5, [[0, 1]]],
-    "01002": ["Est", 15, 5, [[2, ~0]]],
-    "01003": ["Loin", 505, 5, [[3]]],
-  },
-};
+test("lon, lat to the world's square and back", () => {
+  const [lng, lat] = lngLat(world([2.35, 48.85]));
+  assert.ok(Math.abs(lng - 2.35) < 1e-9 && Math.abs(lat - 48.85) < 1e-9);
+});
 
-test("a commune's outline is rebuilt from the arcs it shares, its neighbours around it", () => {
-  const w = drawn(FILE, "01001");
-  assert.ok(w);
+test("the view stays over the town: in its middle when it is whole, up to its edges closer", () => {
+  const b: [number, number, number, number] = [2, 48, 3, 49];
+  const [mx, my] = world([2, 49]).map((v, i) => (v + world([3, 48])[i]) / 2);
+  const far = held([2.9, 48.9], 9, 10, 20, b);
+  assert.equal(far.zoom, 10);
+  assert.ok(Math.abs(world(far.center)[0] - mx) < 1e-9 && Math.abs(world(far.center)[1] - my) < 1e-9);
+  const near = held([5, 48.5], 18, 10, 20, b);
+  assert.ok(near.center[0] > 2.98 && near.center[0] <= 3);
+  assert.deepEqual(held([2.4, 48.6], 18, 10, 20, b), { center: [2.4, 48.6], zoom: 18 });
+  assert.equal(held([2.4, 48.6], 25, 10, 20, b).zoom, 20);
+});
+
+const pin = (id: string, lon: number, letter: string | null = null): Pin => ({
+  id,
+  kind: "fixed",
+  name: null,
+  letter,
+  at: world([lon, 48.85]),
+});
+
+test("pins too close to be told apart are one; closer to the ground, they part", () => {
+  const pins = [pin("a", 2.35), pin("b", 2.3501), pin("c", 2.37)];
   assert.deepEqual(
-    w.bounds.map((x) => Math.round(x * 100) / 100),
-    [0, 0, 1.1, 1],
+    gather(pins, 95, 11).map((s) => s.pins.map((p) => p.id)),
+    [["a", "b", "c"]],
   );
-  // Six points (the closing one dropped), one closed path.
-  assert.match(w.outline, /^M[\d.,-]+(L[\d.,-]+){4}Z$/);
   assert.deepEqual(
-    w.next.map((g) => g.text),
-    ["Est"],
+    gather(pins, 95, 14).map((s) => s.pins.map((p) => p.id).sort()),
+    [["a", "b"], ["c"]],
   );
-  // The shared border is the same points on both sides.
-  const pts = (d: string) => d.slice(1, -1).split("L");
-  const e = pts(w.around);
-  assert.equal(w.borders, w.around);
-  assert.equal(pts(w.outline).filter((p) => e.includes(p)).length, 3);
-  assert.equal(drawn(FILE, "99999"), null);
+  assert.equal(gather(pins, 95, 20).length, 3);
 });
 
-test("a name on the ground: an arrondissement by its number, a long one smaller or none", () => {
-  assert.equal(groundName("69382", "Lyon 2e Arrondissement"), "2e");
-  assert.equal(groundName("25056", "Besançon"), "Besançon");
-  const long = structuredClone(FILE);
-  long.communes["01001"][0] = "Saint-Remy-en-Bouzemont-Isson";
-  long.communes["01002"][0] = "Saint-Remy-en-Bouzemont-Isson";
-  const got = names(drawn(long, "01001") as NonNullable<ReturnType<typeof drawn>>, [], 580);
-  assert.ok(got.own && got.own.size < 6);
-  assert.deepEqual(got.next, []);
-});
-
-test("the ground ends in front of the eye, its box's corners too, whatever stands around", () => {
-  // Past it, Chromium paints the buttons under the plan beneath the ground (seen from a box of
-  // 215 on: 215 × √2 = 304).
-  assert.ok(REACH * Math.SQRT2 < EYE_REACH * 0.8, `${REACH} ${EYE_REACH}`);
-  const wide = structuredClone(FILE);
-  // The west commune among one of forty times its size.
-  wide.arcs[2] = [10, 0, 400, -200, 0, 410, -400, -200];
-  const d = drawn(wide, "01001");
-  const all = [...(`${d?.around}${d?.borders}`.matchAll(/(-?[\d.]+),(-?[\d.]+)/g) ?? [])];
-  assert.ok(all.length > 8);
-  for (const [, x, y] of all)
-    assert.ok(Math.hypot(Number(x) - 50, Number(y) - 50) <= REACH + 0.01, `${x},${y}`);
-});
-
-test("a shape cut at the ground's end keeps what is inside; no line along the cut", () => {
-  const square: [number, number][] = [
-    [50, 50],
-    [900, 50],
-    [900, 60],
-    [50, 60],
-  ];
-  const cut = clipRing(square);
-  assert.ok(cut.every(([x, y]) => Math.hypot(x - 50, y - 50) <= REACH));
-  assert.ok(Math.max(...cut.map((p) => p[0])) > 50 + REACH * 0.99);
-  const lines = clipLines(square);
-  // Three sides are left (the far one is gone): never two points of the cut in a row.
-  const end = ([x, y]: [number, number]) => Math.hypot(x - 50, y - 50) > REACH * 0.99;
-  for (const l of lines) for (let i = 1; i < l.length; i++) assert.ok(!(end(l[i]) && end(l[i - 1])));
-  assert.equal(lines.flat().filter(end).length, 2);
-  // All inside: as it is; all outside: nothing.
-  const near = square.map(([x, y]): [number, number] => [x > 100 ? 90 : x, y]);
-  assert.equal(clipRing(near), near);
-  assert.deepEqual(clipRing(square.map(([x, y]) => [x + 900, y])), []);
-  assert.deepEqual(clipLines(square.map(([x, y]) => [x + 900, y])), []);
-});
-
-const PIN_AT = (x: number, y: number): Standing => ({
-  x,
-  y,
-  left: 19,
-  right: 28,
-  low: 26,
-  top: 73,
-});
-
-test("names: inside their commune, none on another, as far as can be from the pins", () => {
-  const box = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
-    [x0, y0],
-    [x1, y0],
-    [x1, y1],
-    [x0, y1],
-  ];
-  const at = (text: string, r: [number, number][], x: number, y: number): Ground => ({
-    text,
-    at: [x, y],
-    rings: [r],
-  });
-  const place = (own: Ground, next: Ground[], standing: Standing[] = []) =>
-    names({ bounds: BOX, outline: "", around: "", borders: "", own, next }, standing, 580);
-  const own = at("Besançon", box(10, 10, 90, 90), 50, 50);
-  // Alone: at its own point, at its size.
-  const alone = place(own, []).own;
-  assert.deepEqual([alone?.x, alone?.y, alone?.size], [50, 50, 6.06]);
-  // A pin on it: beside, where the pin never comes over it.
-  const pin = PIN_AT(50, 50);
-  const aside = place(own, [], [pin]).own;
-  assert.ok(aside);
-  for (let a = 0; a < 360; a += 5)
-    assert.ok(!covers(pin, aside.box, (a * Math.PI) / 180, 580), `${a}`);
-  // A pin at every corner: the name still in its commune, off their feet.
-  const corners = [PIN_AT(20, 20), PIN_AT(80, 20), PIN_AT(80, 80), PIN_AT(20, 80)];
-  const among = place(own, [], corners).own;
-  assert.ok(among && holds(own.rings, among.box));
-  // Neighbours: one too narrow for its name has none, even where its box is wide enough.
-  const slope = at(
-    "Montfaucon",
+test("a group stands at one of its cameras, and takes no pin for being near one it took", () => {
+  // A row of pins, each 40 px from the next: the middle one takes its two neighbours only.
+  const px = (n: number) => world([2.35, 48.85])[0] + n / (512 * 2 ** 11);
+  const row = [0, 40, 80, 120, 160, 200].map((x, i) => ({
+    ...pin(`n${i}`, 2.35),
+    at: [px(x), 0.34] as [number, number],
+  }));
+  const all = gather(row, 50, 11);
+  assert.deepEqual(
+    all.map((s) => s.pins.map((p) => p.id)),
     [
-      [100, 10],
-      [122, 10],
-      [100, 26],
-    ],
-    106,
-    14,
-  );
-  const roomy = at("Thise", box(92, 40, 120, 60), 106, 50);
-  assert.deepEqual(
-    place(own, [slope, roomy]).next.map((l) => l.text),
-    ["Thise"],
-  );
-  // Two names never meet, whatever the communes.
-  const twice = place(own, [roomy, at("Chalèze", box(92, 40, 120, 60), 106, 50)]).next;
-  assert.equal(twice.length, 2);
-  assert.ok(twice[0].box[3] <= twice[1].box[1] || twice[1].box[3] <= twice[0].box[1]);
-  assert.ok(holds(roomy.rings, [100, 45, 110, 55]));
-  assert.ok(!holds(roomy.rings, [85, 45, 100, 55]));
-  assert.ok(!holds(roomy.rings, [200, 45, 210, 55]));
-});
-
-test("a pin hides the ground behind it on the screen, and only that, as the plan turns", () => {
-  const side = 580;
-  const pin = PIN_AT(50, 50);
-  // North is up at 0°: what the pin hides is behind it, north; turned half round, south.
-  const north: [number, number, number, number] = [47, 32, 53, 36];
-  const south: [number, number, number, number] = [47, 64, 53, 68];
-  assert.ok(covers(pin, north, 0, side) && !covers(pin, south, 0, side));
-  assert.ok(covers(pin, south, Math.PI, side) && !covers(pin, north, Math.PI, side));
-  assert.ok(!covers(pin, north, Math.PI / 2, side));
-  // Its stem hides what is just behind its foot, not beside it.
-  assert.ok(covers(pin, [48, 44, 52, 48], 0, side));
-  assert.ok(!covers(pin, [53, 44, 60, 48], 0, side));
-  // Out of its reach, never.
-  const r = sweep(pin, side);
-  for (let a = 0; a < 2 * Math.PI; a += 0.1)
-    assert.ok(!covers(pin, [50 + r * 1.3, 48, 60 + r * 1.3, 52], a, side));
-  // The middle does not move; what is nearer is larger.
-  assert.deepEqual(seen(50, 50, 1, side), [0, 0, 1]);
-  assert.ok(seen(50, 90, 0, side)[2] > 1 && seen(50, 10, 0, side)[2] < 1);
-});
-
-test("a name shows whole or not: cut by the plan's edge or under a button, it does not", () => {
-  const [side, frame] = [580, [-200, -250, 200, 200] as const];
-  const name = [30, 47, 70, 53] as const;
-  assert.ok(whole(name, 0, side, frame, []));
-  // Turned, it still holds; further on the ground, the edge cuts it.
-  assert.ok(whole(name, Math.PI / 2, side, frame, []));
-  assert.ok(!whole([70, 47, 110, 53], 0, side, frame, []));
-  assert.ok(whole([70, 47, 110, 53], Math.PI, side, [-400, -250, 200, 200], []));
-  // A button over a corner of it is enough; beside it, none.
-  assert.ok(!whole(name, 0, side, frame, [[100, 5, 180, 40]]));
-  assert.ok(whole(name, 0, side, frame, [[100, 60, 180, 100]]));
-});
-
-test("communes, most cameras first; each with its cameras of the list", () => {
-  const list = [inv("a", "2"), inv("b", "1"), inv("c", "2"), inv("d", null), inv("e", "1")];
-  const got = places(
-    [
-      { code: "1", name: "Un", cameras: 2 },
-      { code: "2", name: "Deux", cameras: 5 },
-    ],
-    list,
-  );
-  assert.deepEqual(
-    got.map((p) => [p.code, p.items.map((i) => i.id)]),
-    [
-      ["2", ["a", "c"]],
-      ["1", ["b", "e"]],
+      ["n1", "n0", "n2"],
+      ["n4", "n3", "n5"],
     ],
   );
-  // A commune only the page names is added, at the count the page shows.
-  const more = places([], [inv("a", "9"), inv("b", "9")]);
-  assert.deepEqual([more[0].code, more[0].cameras], ["9", 2]);
-  assert.deepEqual(places([], []), []);
+  for (const s of all) assert.deepEqual(s.at, s.pins[0].at);
 });
 
-test("a pin where its camera stands; none for a camera without a position", () => {
-  const at = (p: [number, number] | null) =>
-    cameraPins(places([], [inv("a", "1", p), inv("b", "1")])[0], BOX);
-  const pins = at([2.3, 48.85]);
-  assert.equal(pins.length, 1);
-  assert.deepEqual([pins[0].id, pins[0].x, pins[0].y], ["a", 50, 50]);
-  // Kept inside the plane.
-  assert.equal(at([9, 9])[0].x, 98);
+test("two cameras at the same spot stay one, however close one looks", () => {
+  assert.equal(gather([pin("a", 2.35), pin("b", 2.35)], 95, 20).length, 1);
 });
 
-test("what is to do nearby keeps its letters, only inside the commune drawn", () => {
+test("a camera without a position has no pin; what is to do, only over the town", () => {
+  const [p] = places(
+    [],
+    [inv("n1", ["75104", "Paris 4e"], PARIS, [2.35, 48.85]), inv("n2", ["75104", "Paris 4e"], PARIS)],
+  );
+  assert.deepEqual(
+    cameraPins(p).map((x) => x.id),
+    ["n1"],
+  );
   const rows = [
-    { id: "x", kind: "dome", lngLat: [2.25, 48.85] as [number, number], letter: "A" },
-    { id: "y", kind: "fixed", lngLat: [3, 49] as [number, number], letter: "B" },
+    { id: "n5", kind: "dome", lngLat: [2.3, 48.85] as [number, number], letter: "A" },
+    { id: "n6", kind: "dome", lngLat: [5, 48.85] as [number, number], letter: "B" },
   ];
-  const pins = todoPins(rows, BOX);
   assert.deepEqual(
-    pins.map((p) => p.letter),
-    ["A"],
+    todoPins(rows, [2.2, 48.8, 2.4, 48.9]).map((x) => [x.id, x.letter]),
+    [["n5", "A"]],
   );
 });
 
-test("pins closer than a pin's side at the worst of the turn are one; the others stand", () => {
-  const pin = (id: string, x: number, y: number): Pin => ({
-    id,
-    kind: "fixed",
-    name: null,
-    created: false,
-    letter: null,
-    x,
-    y,
-  });
-  const got = gather([pin("a", 50, 50), pin("b", 51, 50), pin("c", 52, 50), pin("d", 80, 50)], 10);
-  assert.deepEqual(
-    got.map((g) => g.pins.map((p) => p.id).sort()),
-    [["a", "b", "c"], ["d"]],
-  );
-  assert.ok(Math.abs(got[0].x - 51) < 0.1);
-  // Two stands never closer than the gap, whatever the pins.
-  const many = Array.from({ length: 60 }, (_, i) => pin(`p${i}`, (i * 37) % 100, (i * 61) % 100));
-  const gap = apart(44, 348);
-  const stands = gather(many, gap);
-  assert.equal(stands.reduce((n, g) => n + g.pins.length, 0), 60);
-  for (const a of stands)
-    for (const b of stands)
-      if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= gap, "too close");
-  // On the phone's smaller plane, a pin needs more of it.
-  assert.ok(apart(44, 348) > apart(38, 580));
-  // The tilt squashes the depth: that far apart, one behind the other shows whole.
-  assert.ok((apart(38, 580) / 100) * 580 * Math.cos((58 * Math.PI) / 180) * 0.87 >= 38 - 1e-6);
+test("the ground as the eye has it: nearer is lower and larger; behind the eye, nothing", () => {
+  const near = seen(0, 100, 0, 1500);
+  const far = seen(0, -100, 0, 1500);
+  assert.ok(near && far);
+  assert.ok(near[1] > 0 && far[1] < 0 && near[2] > 1 && far[2] < 1);
+  // A quarter of a turn takes the east to the front.
+  const east = seen(100, 0, Math.PI / 2, 1500);
+  assert.ok(east && Math.abs(east[0]) < 1e-9 && east[1] > 0);
+  assert.equal(seen(0, 5000, 0, 1500), null);
 });
 
 test("bounds drawn around points, never thinner than a few hundred metres", () => {
   assert.equal(boundsAround([]), null);
-  const b = boundsAround([[2.3, 48.85]]) as Bounds;
-  assert.ok(b[2] - b[0] >= 0.006 && b[3] - b[1] >= 0.004);
+  const b = boundsAround([[2.35, 48.85]]);
+  assert.ok(b && b[2] - b[0] >= 0.006 && b[3] - b[1] >= 0.004);
+});
+
+test("a wheel begun over the page scrolls it to its end, over the plan too", () => {
+  const w = new Wheel();
+  w.outside(0);
+  assert.equal(w.turn(100, 1, true), "page");
+  assert.equal(w.turn(200, 1, true), "page");
+  // At rest, then turned again over the plan: the plan's.
+  assert.equal(w.turn(900, 1, true), "map");
+});
+
+test("nothing left to zoom: the page scrolls; a zoom come to its end keeps its wheel", () => {
+  const w = new Wheel();
+  assert.equal(w.turn(0, 1, false), "page");
+  assert.equal(w.turn(1000, -1, true), "map");
+  assert.equal(w.turn(1100, -1, false), "map");
+  assert.equal(w.turn(1200, -1, false), "map");
+  assert.equal(w.turn(2000, -1, false), "page");
+  // The other way at once: a turn of its own.
+  assert.equal(w.turn(2050, 1, true), "map");
 });

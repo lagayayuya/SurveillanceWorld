@@ -250,7 +250,7 @@ def test_an_osm_camera_without_change_is_the_build_s(client, cams):
     assert not any(ln["changed"] for ln in body["lines"].values())
     assert body["surveyed"]["of"] == 6 and 1 <= body["surveyed"]["n"] <= 6
     assert body["history"][-1]["what"] == "osm" and len(body["history"]) == 1
-    assert body["participants"] == {"signed": [], "anonymous": 0, "osm": True}
+    assert body["participants"] == {"signed": [], "profiles": [], "anonymous": 0, "osm": True}
     assert {"rarity", "points", "pending_points"} <= body.keys()  # game.camera_extras
     with psycopg.connect(api.settings.dsn) as conn:
         assert state.effective(conn, cam.camera_id)["geometry"] is False
@@ -456,7 +456,8 @@ def test_the_history_names_only_who_signs(client, cams, build_id, pg_dsn):
     send(client, cam, build_id, "tilt", who="carla", answer="slight")
     body = ok(client.get("/api/camera/history", params={"camera": cam.camera_id}))
     assert [h.get("by") for h in body["history"][:3]] == [None, None, "ana"]
-    assert body["participants"] == {"signed": ["ana"], "anonymous": 2, "osm": True}
+    assert body["participants"] == {"signed": ["ana"], "profiles": [],
+                                    "anonymous": 2, "osm": True}  # fmt: skip
     # Never a name that did not sign, a uuid, nor a time of day.
     text = str(body["history"])
     assert "bob" not in text and "carla" not in text and "uuid" not in text

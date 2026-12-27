@@ -573,7 +573,8 @@ class AreaView extends View<Props, State> {
           isText: b.k === "text",
           isLabel: b.k === "label",
           isPrior: b.k === "prior",
-          isAnon: b.k === "who" && !b.pseudo,
+          isAnon: b.k === "who" && !b.signed,
+          isWho: b.k === "who" && b.signed && !b.pseudo,
           isLink: b.k === "cam" || (b.k === "who" && !!b.pseudo),
           href:
             b.k === "cam"

@@ -1,18 +1,9 @@
-/* The account page's commune « in 3D » (board G-Compte, the middle column: .mp > .v3 .sw3
-   .rot): the board's used rules, colours as tokens, every selector under the page's root. The
-   plane is a square in 3D (tilted 58°, turning) whose side --p planview.ts takes from the
-   column's (plan.ts sideFor: 580 px on the board); the pins stand up on it and turn back
-   against its turn (--a, registered below so that it is animated, on the scene), always at
-   their own size. The phone's rules (.tel9 X) in the site's phone query, written
-   .go .go-compte X: the block is 420 px high, in the page's flow, between the lists. */
-/* biome-ignore-all lint/complexity/noImportantStyles: the boards' own !important, kept */
+/* The account page's town « in 3D » (boards G-Compte and G-Compte-zoom, the middle column: .mp >
+   .v3 .sw3 .zo9 .rot): the board's used rules, colours as tokens, every selector under the page's
+   root. The ground is a map (planmap.ts), the pins elements over it that it moves (.pin, its foot
+   at its place). The phone's rules (.tel9 X) in the site's phone query, written .go .go-compte X:
+   the block is 420 px high, in the page's flow, between the lists. */
 /* biome-ignore-all lint/style/noDescendingSpecificity: the boards' cascade order, kept */
-
-@property --a {
-  syntax: "<angle>";
-  inherits: true;
-  initial-value: 0deg;
-}
 
 :where(.go) .go-compte .mp > .plan {
   display: contents;
@@ -22,104 +13,31 @@
   inset: 0;
   overflow: hidden;
   background: var(--bg);
+  /* the pins, one in front of the other, all under the controls */
+  isolation: isolate;
 }
-:where(.go) .go-compte .mp .scn {
-  --a: 36deg;
-  --p: 580px;
-  position: absolute;
-  left: 50%;
-  top: 54%;
-  width: 0;
-  height: 0;
-  perspective: calc(var(--p) * 2.586);
-  animation: go-compte-turn 90s linear -9s infinite;
-}
-@keyframes go-compte-turn {
-  0% {
-    --a: 0deg;
-  }
-  100% {
-    --a: 360deg;
-  }
-}
-:where(.go) .go-compte .mp .scn.still {
-  animation-play-state: paused;
-}
-:where(.go) .go-compte .mp .v3:focus-within .scn {
-  animation-play-state: paused;
-}
-/* What answers a pointer, only where there is one: a finger's tap leaves the hover behind. */
-@media (hover: hover) {
-  :where(.go) .go-compte:has(.hv:hover) .mp .scn,
-  :where(.go) .go-compte .mp .v3:hover .scn {
-    animation-play-state: paused;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :where(.go) .go-compte .mp .scn {
-    animation: none;
-  }
-}
-/* The plane is flat, tilted and turned by --a; each pin carries the same turn and then the
-   opposite one itself (one transform list, no nested 3D context: WebKit flattens a pin that
-   is a child of a preserve-3d plane, which stands it down on the plane). */
-:where(.go) .go-compte .mp .pl {
-  position: absolute;
-  left: calc(var(--p) / -2);
-  top: calc(var(--p) / -2);
-  width: var(--p);
-  height: var(--p);
-  transform: rotateX(58deg) rotateZ(var(--a));
-}
-:where(.go) .go-compte .mp .pl svg {
+:where(.go) .go-compte .mp :is(.ph9, .pm9, .pc9) {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
 }
-:where(.go) .go-compte .mp .nb .cur {
-  fill: var(--map-ramp-2);
-  fill-rule: evenodd;
-  stroke: var(--cam);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+/* A finger scrolls the page over the plan, two move and zoom it: said before the first touch. */
+:where(.go) .go-compte .mp .pc9 .maplibregl-canvas-container {
+  touch-action: pan-x pan-y;
 }
-/* The communes around, their names on the ground (the board's #07130c / #eef5ef ground and
-   #1d6b39 / #8cc4a0 lines: the map's own first steps). */
-:where(.go) .go-compte .mp .nb .ar {
-  fill: var(--map-ramp-1);
-  fill-opacity: 0.45;
-  fill-rule: evenodd;
+/* The page scrolls under the finger: nothing to explain over the town. */
+:where(.go) .go-compte .mp .pc9 .maplibregl-cooperative-gesture-screen {
+  display: none;
 }
-:where(.go) .go-compte .mp .nb .bo {
-  fill: none;
-  stroke: var(--map-ramp-3);
-  stroke-width: 1;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
+:where(.go) .go-compte .mp .pc9 canvas:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -4px;
 }
-/* The names lie on the ground, spans and not SVG text: Chromium takes an SVG text's extent in
-   its font's own px for the drawing's units, so that the plane seemed five times as wide, ran
-   behind the eye and was painted over the buttons under it (plan.ts, REACH). */
-:where(.go) .go-compte .mp .pl > span {
+:where(.go) .go-compte .mp .cr9 {
   position: absolute;
-  left: calc(var(--x) * 1%);
-  top: calc(var(--y) * 1%);
-  transform: translate(-50%, -50%);
-  font: 400 calc(var(--p) * var(--s) / 100) / 1 var(--font-display);
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  color: var(--map-ramp-3);
-  transition: color 0.2s;
-}
-:where(.go) .go-compte .mp .pl > span.c {
-  color: var(--map-ramp-5);
-}
-/* Under a pin that passes over it, or cut by the edge or a button (planview.ts). */
-:where(.go) .go-compte .mp .pl > span.off {
-  color: transparent;
+  right: 4px;
+  bottom: 0;
+  font: 400 10px / 16px var(--font-text);
+  color: var(--text-2);
 }
 :where(.go) .go-compte .mp .pin {
   position: absolute;
@@ -127,9 +45,10 @@
   top: 0;
   width: 0;
   height: 0;
-  transform: rotateX(58deg) rotateZ(var(--a))
-    translate3d(calc((var(--x) - 50) * var(--p) / 100), calc((var(--y) - 50) * var(--p) / 100), 1px)
-    rotateZ(calc(-1 * var(--a))) rotateX(-58deg);
+  will-change: transform;
+}
+:where(.go) .go-compte .mp .pin[hidden] {
+  display: none;
 }
 :where(.go) .go-compte .mp .pb {
   position: absolute;
@@ -236,7 +155,7 @@
   background: var(--line-3);
 }
 @media (prefers-reduced-motion: reduce) {
-  :where(.go) .go-compte .mp :is(.icb, .pl > span) {
+  :where(.go) .go-compte .mp .icb {
     transition: none;
   }
 }
@@ -276,13 +195,14 @@
 }
 :where(.go) .go-compte .mp .sw3 .nm3 {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   min-width: 210px;
+  min-height: 48px;
   padding: 6px 18px;
-  border-left: 1px solid var(--action);
-  border-right: 1px solid var(--action);
+  border: solid var(--action);
+  border-width: 0 1px;
 }
 :where(.go) .go-compte .mp .sw3 .nm3 b {
   font: 400 26px / 1 var(--font-display);
@@ -291,23 +211,43 @@
   text-transform: uppercase;
   color: var(--text);
 }
-:where(.go) .go-compte .mp .sw3 .nm3 small {
-  margin-top: 3px;
-  font: 400 15px / 1 var(--font-display);
-  color: var(--text-2);
+:where(.go) .go-compte .mp .sw3 .nm3 .ar9 {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--action);
 }
-:where(.go) .go-compte .mp .sw3 .nm3 span {
+@media (hover: hover) {
+  :where(.go) .go-compte .mp .sw3 button.nm3:hover :is(b, .ar9) {
+    color: var(--on-action);
+  }
+}
+:where(.go) .go-compte .mp .zo9 {
+  position: absolute;
+  right: 16px;
+  top: 18px;
+  z-index: 3;
   display: flex;
-  gap: 5px;
-  margin-top: 5px;
+  flex-direction: column;
+  gap: 6px;
 }
-:where(.go) .go-compte .mp .sw3 .nm3 i {
-  width: 18px;
-  height: 4px;
-  background: var(--line-3);
+:where(.go) .go-compte .mp .zo9 button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--action);
+  background: var(--field);
+  color: var(--action);
+  font: 400 26px / 1 var(--font-display);
 }
-:where(.go) .go-compte .mp .sw3 .nm3 i.on {
-  background: var(--action);
+:where(.go) .go-compte .mp .zo9 button[aria-disabled="true"] {
+  border-color: var(--line-3);
+  color: var(--text-2);
+  cursor: default;
+}
+@media (hover: hover) {
+  :where(.go) .go-compte .mp .zo9 button[aria-disabled="false"]:hover {
+    background: var(--action);
+    color: var(--on-action);
+  }
 }
 :where(.go) .go-compte .mp .rot {
   display: flex;
@@ -401,6 +341,42 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* The towns, under the switcher's name. */
+:where(.go) .go-compte .mp .gl li[role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 12px;
+  font: 400 18px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--action);
+  cursor: pointer;
+}
+:where(.go) .go-compte .mp .gl li[role="option"] b {
+  font-weight: 400;
+}
+:where(.go) .go-compte .mp .gl li[role="option"] span {
+  color: var(--text-2);
+}
+:where(.go) .go-compte .mp .gl li[aria-selected="true"] {
+  background: var(--action-tint-on);
+  box-shadow: inset 3px 0 0 var(--action);
+}
+:where(.go) .go-compte .mp .gl li[role="option"]:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  :where(.go) .go-compte .mp .gl li[role="option"]:hover {
+    background: var(--action);
+  }
+  :where(.go) .go-compte .mp .gl li[role="option"]:hover :is(b, span) {
+    color: var(--on-action);
+  }
+}
 :where(.go) .go-compte .mp .rot button {
   display: inline-flex;
   align-items: center;
@@ -444,6 +420,9 @@
   .go .go-compte .mp .sw3 .nm3 {
     flex: 1 1 0;
     min-width: 0;
+  }
+  .go .go-compte .mp .zo9 {
+    top: 78px;
   }
   .go .go-compte .mp .mb {
     bottom: 12px;

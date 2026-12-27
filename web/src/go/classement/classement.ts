@@ -95,7 +95,8 @@ class Classement extends View<Props, State> {
       out: out(r) ? t("go.classement.unlisted", { rank: nth(r.rank) }) : null,
       pseudonym: r.pseudonym,
       self: r.me,
-      href: r.me ? null : ctx.href({ profil: r.pseudonym }),
+      other: !r.me,
+      href: ctx.href({ profil: r.pseudonym }),
       open: ((e) => {
         e.preventDefault();
         void ctx.go({ profil: r.pseudonym });

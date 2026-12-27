@@ -11,6 +11,11 @@ export type Notice = {
   why: Why | null;
 };
 
+/** A line that goes away by itself: it says what the page shows already (one is signed in, the
+ * account is made). What did not go through stays, and what changes for later. */
+export const leaves = (n: Notice): boolean =>
+  !n.warn && n.key !== "account.osm.outcome.write_on" && n.key !== "go.reglages.deleted";
+
 /** The outcomes that did not go through. */
 const WARN: Outcome[] = [
   "link_taken",
@@ -21,6 +26,9 @@ const WARN: Outcome[] = [
   "write_other",
   "signups_closed",
 ];
+
+/** What went through on OpenStreetMap, and holds only in a session. */
+const THROUGH: Outcome[] = ["signed", "linked", "write_on"];
 
 /** The line an outcome says: signed out, a failed sign-in says the sign-in's words; a first
  * sign-in while sign-ups are closed says that no account was made. */
@@ -59,7 +67,15 @@ export function landingOf(
   if (back.outcome === "signup")
     return signed ? { to: "account", notice: null } : { to: "pseudonym" };
   if (toCamera && signed) return { to: "nothing" };
-  const notice = noticeOf(back.outcome, signed, back.why);
+  // Through on OpenStreetMap and no session: the browser refused the cookie, or nobody answers.
+  const lost = !signed && THROUGH.includes(back.outcome);
+  const notice: Notice = lost
+    ? {
+        key: session === "visitor" ? "account.osm.not_kept" : "account.osm.signin_failed",
+        warn: true,
+        why: null,
+      }
+    : noticeOf(back.outcome, signed, back.why);
   return signed ? { to: "account", notice } : { to: "signin", notice, password: false };
 }
 

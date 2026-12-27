@@ -17,7 +17,7 @@ import "../badges/medal.css";
 import { pressAdd } from "../addbutton.ts";
 import { FAMILIES, type Medal, medal, roman } from "../badges/medal.ts";
 import { takeNotice } from "../connexion/land.ts";
-import type { Notice } from "../connexion/landing.ts";
+import { leaves, type Notice } from "../connexion/landing.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
@@ -51,7 +51,7 @@ import {
   WHICH,
   type Which,
 } from "./model.ts";
-import { mountPlan } from "./planview.ts";
+import { mountPlan, type PlanKept } from "./planview.ts";
 import { mountReglages } from "./reglages.ts";
 
 // --- the words ------------------------------------------------------------------------------
@@ -146,7 +146,8 @@ export function inventoryVals(
 export function summaryVals(o: {
   /** null: not in the leaderboard. */
   rank: { month: number | null; period: string } | null;
-  points: number;
+  /** null: said elsewhere (the account's, in the tier's line). */
+  points: number | null;
   cameras: number;
   places: number;
   placesWord: string;
@@ -162,7 +163,7 @@ export function summaryVals(o: {
   };
   const rank = o.rank?.month ?? null;
   const cells = [
-    figure(o.points, "go.compte.points"),
+    ...(o.points === null ? [] : [figure(o.points, "go.compte.points")]),
     figure(o.cameras, "go.compte.cameras", "g"),
     figure(o.places, o.placesWord),
   ];
@@ -173,10 +174,13 @@ export function summaryVals(o: {
       sup: rank === null ? null : t(rank === 1 ? "go.compte.first" : "go.compte.nth"),
       word: t("go.compte.month", { month: month(o.rank.period, "short") }),
     });
-  return { cls: o.rank ? "" : " n3", cells };
+  return { cls: cells.length === 4 ? "" : ` n${cells.length}`, cells };
 }
 
 // --- the view -------------------------------------------------------------------------------
+
+/** How long a line that goes away by itself is shown. */
+const NOTICE_MS = 7000;
 
 type Dialog = { kind: "droits" } | { kind: "reglages" } | { kind: "badge"; family: string } | null;
 type State = {
@@ -185,6 +189,10 @@ type State = {
   waiting: boolean;
   dialog: Dialog;
   notice: Notice | null;
+  /** The same line in the region a screen reader follows, filled once the page stands. */
+  said: string;
+  /** It is on its way out. */
+  leaving: boolean;
   phone: boolean;
   /** The inventory's filter, and its page while another filter's is asked. */
   which: Which;
@@ -198,8 +206,8 @@ type State = {
 /** What the page shows, given back to it by Back (kept.ts). */
 type Shown = Pick<State, "d" | "which" | "near"> & {
   nearAt: [number, number] | null;
-  /** The commune of the plan. */
-  plan: number;
+  /** The plan's town, and where in it. */
+  plan: PlanKept | null;
 };
 type Props = { ctx: Ctx; back: Shown | null };
 
@@ -232,6 +240,8 @@ class Compte extends View<Props, State> {
       waiting: true,
       dialog: null,
       notice: takeNotice(),
+      said: "",
+      leaving: false,
       phone: matchMedia(PHONE_QUERY).matches,
       which: back?.which ?? "all",
       invBusy: false,
@@ -398,11 +408,13 @@ class Compte extends View<Props, State> {
       retry: () => void this.load(),
       d: d ? this.figures(d) : null,
       dlgOpen: Boolean(dlg) && !s.phone,
+      said: s.said,
       notice: s.notice
         ? {
             text: t(s.notice.key, s.notice.params),
-            role: s.notice.warn ? "alert" : "status",
-            cls: s.notice.warn ? " warn" : "",
+            // Not a second « status »: the region above says it.
+            role: s.notice.warn ? "alert" : null,
+            cls: `${s.notice.warn ? " warn" : ""}${s.leaving ? " bye9" : ""}`,
           }
         : null,
       hrefClassement: ctx.href({ classement: "" }),
@@ -442,7 +454,8 @@ class Compte extends View<Props, State> {
     const tier = d.tier;
     const bar = tierBar(d.points.total, d.points.pending, tier);
     const next = tier.next;
-    const nextRight = next ? rightName(next.rights[0] ?? "") : "";
+    // The next right, or at the top all of them.
+    const nextRight = next ? rightName(next.rights[0] ?? "") : t("go.compte.top");
     const pending = d.points.pending ? t("go.compte.pending", { n: n(d.points.pending) }) : "";
     return {
       since: d.since ? t("go.compte.since", { month: month(d.since, "long") }) : t("go.compte.tag"),
@@ -450,9 +463,7 @@ class Compte extends View<Props, State> {
       pt: bigName(d.pseudonym),
       sum: summaryVals({
         rank: d.rank.listed ? d.rank : null,
-        // The total, as the tier below and the figures beside it: this month's, unnamed, read as
-        // another account's; the rank alone is a month's, and says which.
-        points: d.points.total,
+        points: null,
         cameras: d.cameras,
         // Paris is one commune, as on her profile and in the leaderboard, not its arrondissements.
         places: d.towns.length,
@@ -462,12 +473,13 @@ class Compte extends View<Props, State> {
       tier: {
         name: tierName(tier.tier),
         points: n(d.points.total),
+        unit: t("go.compte.points", { n: d.points.total }),
         pending,
         done: bar.done,
         wait: bar.wait,
-        at: next ? t("go.compte.next_at", { points: String(next.points) }) : t("go.compte.top"),
+        at: next ? t("go.compte.next_at", { points: n(next.points) }) : "",
         nextRight,
-        nextLink: next ? t("go.compte.next_link", { right: nextRight }) : "",
+        nextLink: t("go.compte.next_link", { right: nextRight }),
       },
       badgesCount: t("go.compte.badges_count", { n: d.badges.earned, of: d.badges.of }),
       badges: FAMILIES.map((f) => {
@@ -610,8 +622,24 @@ class Compte extends View<Props, State> {
     } satisfies Record<string, unknown> & { medals: Medal[] };
   }
 
+  private timers: number[] = [];
+
+  /** The line one landed with: read by a screen reader once its region stands (a region made with
+   * its words is not), and gone by itself when the page says as much (landing.ts leaves). */
+  componentDidMount(): void {
+    const { notice } = this.state;
+    if (!notice || notice.warn) return;
+    const at = (ms: number, s: Partial<State>) =>
+      this.timers.push(window.setTimeout(() => this.setState(s), ms));
+    at(400, { said: t(notice.key, notice.params) });
+    if (!leaves(notice)) return;
+    at(NOTICE_MS, { leaving: true });
+    at(NOTICE_MS + 300, { notice: null, said: "", leaving: false });
+  }
+
   componentWillUnmount(): void {
     this.live = false;
+    this.timers.forEach(clearTimeout);
   }
 }
 
@@ -695,12 +723,12 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       settings = { box, unmount: () => r.unmount() };
     }
   };
-  // The commune « in 3D »: mounted after the lists are drawn (a frame and a task later), fed
+  // The town « in 3D »: mounted after the lists are drawn (a frame and a task later), fed
   // by each render of the page.
   let plan: ReturnType<typeof mountPlan> | null = null;
   const kept: Keeper<Shown> = keeper(host, "compte", faceOf(params));
-  // The plan's commune, known before it is mounted and once it is gone.
-  let commune = kept.back?.plan ?? 0;
+  // The plan's place, known before it is mounted and once it is gone.
+  let place = kept.back?.plan ?? null;
   let planWait = false;
   let alive = true;
   let ready = false;
@@ -708,7 +736,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     const st = m.view.state;
     if (!plan || !st.d) return;
     plan.feed({
-      communes: st.d.communes,
+      towns: st.d.towns,
       cameras: st.d.inventory?.cameras ?? [],
       near: st.near.rows,
     });
@@ -717,7 +745,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     if (!ready) return;
     const box = root.querySelector<HTMLElement>("[data-go='compte.plan']");
     if (plan && plan.box !== box) {
-      commune = plan.view.state.idx;
+      place = plan.kept();
       plan.unmount();
       plan = null;
     }
@@ -740,7 +768,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
             fillShapes(root);
             kept.again();
           };
-          plan = mountPlan(now, ctx, of, drawn, commune);
+          plan = mountPlan(now, ctx, of, drawn, place);
           planFeed();
         }, 0),
       );
@@ -831,7 +859,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       settings?.unmount();
       alive = false;
       const { d, which, near } = view.state;
-      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan?.view.state.idx ?? commune });
+      kept.leave({ d, which, near, nearAt: view.nearAt, plan: plan ? plan.kept() : place });
       plan?.unmount();
       plan = null;
       m.unmount();

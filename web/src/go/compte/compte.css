@@ -159,6 +159,11 @@
   background: var(--sunken);
   font-size: 13px;
 }
+/* Said long enough, it goes (compte.ts NOTICE_MS): faded, then its place given back. */
+:where(.go) .go-compte .nt.bye9 {
+  opacity: 0;
+  transition: opacity 300ms;
+}
 :where(.go) .go-compte .nt.warn::before {
   content: "! ";
 }
@@ -201,6 +206,9 @@
 :where(.go) .go-compte .s9.n3 {
   grid-template-columns: repeat(3, 1fr);
 }
+:where(.go) .go-compte .s9.n2 {
+  grid-template-columns: repeat(2, 1fr);
+}
 :where(.go) .go-compte .s9 > div {
   display: grid;
   grid-template-rows: 38px auto;
@@ -209,6 +217,7 @@
   padding: 10px 4px 9px 12px;
   border-left: 1px solid var(--line);
   min-width: 0;
+  container-type: inline-size;
 }
 :where(.go) .go-compte .s9 > div:first-child {
   border-left: 0;
@@ -218,15 +227,17 @@
   font: 400 40px / 38px var(--font-display);
   color: var(--text);
 }
-/* Five signs and more (« 2 210 », numbers.ts figureClass): smaller, in the figure's own cell. */
+/* Five signs and more (« 2 210 », numbers.ts figureClass): smaller where they would leave their
+   cell, however many cells there are (a sign is half an em wide, a rank's ending a quarter; up
+   to « 128 400e »). */
 :where(.go) .go-compte .s9 dd.w5 {
-  font-size: 27px;
+  font-size: min(40px, 40cqi);
 }
 :where(.go) .go-compte .s9 dd.w6 {
-  font-size: 22px;
+  font-size: min(40px, 33cqi);
 }
 :where(.go) .go-compte .s9 dd.w7 {
-  font-size: 19px;
+  font-size: min(40px, 26.6cqi);
 }
 :where(.go) .go-compte .s9 dd sup {
   font-size: 0.5em;
@@ -263,7 +274,7 @@
 :where(.go) .go-compte .lv9 .h {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   font: 400 15px / 1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -271,7 +282,8 @@
 :where(.go) .go-compte .lv9 .h b {
   font-weight: 400;
   color: var(--cam);
-  font-size: 20px;
+  font-size: 26px;
+  white-space: nowrap;
 }
 :where(.go) .go-compte .lv9 .h small {
   font-size: 15px;
@@ -298,12 +310,19 @@
   );
 }
 :where(.go) .go-compte .lv9 .n {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
   font-size: 12px;
   color: var(--text-2);
 }
 :where(.go) .go-compte .lv9 .n b {
   font-weight: 400;
   color: var(--action);
+}
+:where(.go) .go-compte .lv9 .n em {
+  font-style: normal;
 }
 
 /* --- the badges --- */
@@ -823,6 +842,7 @@
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
+  :where(.go) .go-compte .nt.bye9,
   :where(.go) .go-compte .tf3 a {
     transition: none;
   }
@@ -965,9 +985,6 @@
   .go .go-compte .s9 dt {
     font-size: 13px;
     letter-spacing: 0;
-  }
-  .go .go-compte .s9 dd.w5 {
-    font-size: 22px;
   }
   .go .go-compte .bgd b {
     font-size: 13px;

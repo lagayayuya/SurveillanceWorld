@@ -87,13 +87,16 @@ export const day = (iso: string | null): string => {
 export { int as n } from "../numbers.ts";
 
 /** The tier's bar: the share of the way from this tier to the next one done, and the
- * pending points' share after it (hatched), both in % of the way; the top tier full. */
+ * pending points' share after it (hatched), both in % of the way; at the top tier, of them all. */
 export function tierBar(
   total: number,
   pending: number,
   tier: Tier,
 ): { done: number; wait: number } {
-  if (!tier.next) return { done: 100, wait: 0 };
+  if (!tier.next) {
+    const counted = pending > 0 ? Math.round((100 * total) / (total + pending)) : 100;
+    return { done: counted, wait: 100 - counted };
+  }
   const span = Math.max(1, tier.next.points - tier.points);
   const done = Math.min(100, Math.max(0, ((total - tier.points) / span) * 100));
   const wait = Math.min(100 - done, Math.max(0, (pending / span) * 100));

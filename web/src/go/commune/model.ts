@@ -260,13 +260,21 @@ export type HistoryEntry = {
   withdrawn?: boolean;
   prior_withdrawn?: boolean;
   on_site?: boolean;
+  /** The signer's profile is public (nothing said of a private one). */
+  profile?: boolean;
 };
 
 /** A piece of a history line: words, a pseudonym, « anonyme », a camera's name (a link), a label
  * in capitals, a struck-out former value. */
 export type Bit =
   | { k: "text"; text: string }
-  | { k: "who"; text: string; pseudo: string | null }
+  | {
+      k: "who";
+      text: string;
+      /** The public profile it leads to; null: none, or nothing is said of it. */
+      pseudo: string | null;
+      signed: boolean;
+    }
   | { k: "cam"; text: string; camera: string }
   | { k: "label"; text: string }
   | { k: "prior"; text: string };
@@ -302,7 +310,7 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
       : { k: "text", text: t("go.commune.history.a_camera") };
   if (e.what === "osm")
     return [
-      { k: "who", text: t("go.commune.history.osm"), pseudo: null },
+      { k: "who", text: t("go.commune.history.osm"), pseudo: null, signed: false },
       {
         k: "text",
         // The number as it is: the sentence chooses its singular from it.
@@ -311,8 +319,8 @@ export function historyBits(e: HistoryEntry, t: T): Bit[] {
     ];
   const nobody = e.by_team ? "go.fiche.history.team" : "go.commune.history.anonymous";
   const who: Bit = e.by
-    ? { k: "who", text: e.by, pseudo: e.by }
-    : { k: "who", text: t(nobody), pseudo: null };
+    ? { k: "who", text: e.by, pseudo: e.profile ? e.by : null, signed: true }
+    : { k: "who", text: t(nobody), pseudo: null, signed: false };
   const dot: Bit = { k: "text", text: " · " };
   const many = (e.count ?? 1) > 1;
   // « a annulé un changement de … »: a whole sentence per case, the name's link in its place —

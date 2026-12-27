@@ -104,6 +104,9 @@ ACCOUNT_COLUMNS = (
 # Not a placeholder (migration 015): a password or an OpenStreetMap user. A placeholder is a
 # name the contributions held before accounts, which nobody has claimed yet.
 CLAIMED = "(a.password_hash IS NOT NULL OR a.osm_id IS NOT NULL)"
+# Who has a public profile: a public account (migration 028, off for every account before it),
+# neither a test account nor disabled nor a placeholder.
+PUBLIC = f"a.public AND NOT a.test AND NOT a.disabled AND {CLAIMED}"
 
 
 def new_token() -> str:

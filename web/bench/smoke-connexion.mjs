@@ -262,7 +262,7 @@ try {
   // osm.py): the window's key sends `then=/?compte=connexion`, a camera's sheet `?cam=`.
   // Signed in, each lands on the account with its line, the link's refusals among them.
   for (const [outcome, line] of [
-    ["signed", "Vous êtes entré avec OpenStreetMap."],
+    ["signed", "Connexion réussie avec OpenStreetMap."],
     ["linked", "Votre compte est relié à OpenStreetMap."],
     [
       "link_taken",
@@ -284,6 +284,28 @@ try {
       `?compte=connexion&osm=${outcome}, signed in: the account, its line said, the parameters gone`,
       (await current(page)) === "compte" && said && !/osm=|connexion/.test(await search(page)),
       `${await current(page)} ${await search(page)} said=${said}`,
+    );
+    // Said to a screen reader once, in a region there before its words; good news goes away by
+    // itself, a refusal stays (P6).
+    const region = await page
+      .waitForFunction(
+        (l) => document.querySelector("[data-go='compte.said']")?.textContent === l,
+        line,
+        {
+          timeout: 3000,
+        },
+      )
+      .then(() => true)
+      .catch(() => false);
+    const alert = await page.locator(`${hook("compte.notice")}[role=alert]`).count();
+    const good = outcome === "signed" || outcome === "linked";
+    await page.waitForTimeout(good ? 7600 : 9000);
+    const stays = await page.locator(hook("compte.notice")).count();
+    const empty = (await text(page, hook("compte.said"))) === "";
+    check(
+      `${outcome}: ${good ? "read as a status, then gone by itself" : "read as an alert, and stays"}`,
+      good ? region && !alert && !stays && empty : !region && alert === 1 && stays === 1,
+      `region=${region} alert=${alert} stays=${stays}`,
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
@@ -339,6 +361,21 @@ try {
       "?osm=signed&cam=: that camera, signed in, not the account",
       (await current(page)) === "camera" && (await search(page)).includes(`cam=${CAM}`),
       `${await current(page)} ${await search(page)}`,
+    );
+    await context.close();
+  }
+  {
+    // The browser refused the cookie: through on OpenStreetMap, no session (R9).
+    const { context, page } = await visit("?osm=signed");
+    await page.waitForSelector(hook("connexion.notice"));
+    const n = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='connexion.notice']");
+      return [e?.getAttribute("role"), e?.textContent];
+    });
+    check(
+      "?osm=signed without a session: not « Connexion réussie », the browser did not keep it",
+      n[0] === "alert" && /pas gardé la connexion/.test(n[1] ?? "") && !/réussie/.test(n[1]),
+      JSON.stringify(n),
     );
     await context.close();
   }

@@ -7,6 +7,7 @@ privacy first."""
 
 import dataclasses
 import json
+import random
 import uuid
 import zlib
 from datetime import date, timedelta
@@ -761,6 +762,110 @@ def test_a_private_profile_is_the_same_404_as_an_unknown_one(client, domes, buil
     assert town["cameras"] == 1 and town["name"] in (*UNITS.values(), "Paris")
     assert set(p["inventory"]["cameras"][0]) == {"camera", "name", "kind", "rarity", "commune",
                                                  "surveyed", "created"}  # fmt: skip
+
+
+def every_public_answer(client, cam, code, names_):
+    """What anyone reads where a pseudonym may be written, by route."""
+    asked = [("/api/camera", {"camera": cam}), ("/api/camera/history", {"camera": cam}),
+             ("/api/history", {"camera": cam}), ("/api/area/history", {"insee": code}),
+             ("/api/classement", {"period": "all"}), ("/api/classement", {}),
+             *(("/api/profile", {"pseudonym": p}) for p in names_)]  # fmt: skip
+    return {(path, params.get("pseudonym")): client.get(path, params=params)
+            for path, params in asked}  # fmt: skip
+
+
+def signatures(body):
+    """(pseudonym, whether the answer says its profile is public) of every signed line."""
+    return [(e["by"], e.get("profile", False)) for e in body["history"] if e.get("by")]
+
+
+def test_a_history_says_whose_profile_is_public(client, domes, build_id, pg_dsn):
+    """The page writes a public pseudonym as a link: the answers say which, and of a private
+    one nothing but the signature she chose."""
+    cam, code = domes[0].camera_id, gametables.for_build(build_id).camera_commune
+    send(client, domes[0], build_id, "height", answer="first")
+    ok(client.post("/api/me/settings", json={"history_pseudonym": True}, headers=headers()))
+    for public in (False, True, False):
+        ok(client.post("/api/me/settings", json={"public": public}, headers=headers()))
+        got = every_public_answer(client, cam, code[cam], ["ana"])
+        for path in ("/api/camera", "/api/camera/history", "/api/area/history"):
+            body = ok(got[(path, None)])
+            assert signatures(body) == [("ana", public)], path
+            assert ("profile" in body["history"][0]) == public, path  # not even a « false »
+        parts = ok(got[("/api/camera/history", None)])["participants"]
+        assert parts["signed"] == ["ana"] and parts["profiles"] == (["ana"] if public else [])
+    # Public without signing: no history names her, so none says she has a profile.
+    ok(client.post("/api/me/settings", json={"public": True, "history_pseudonym": False},
+                   headers=headers()))  # fmt: skip
+    for (path, _), r in every_public_answer(client, cam, code[cam], []).items():
+        assert "ana" not in r.text and "profile" not in json.dumps(r.json().get("history")), path
+
+
+def test_at_random_no_public_answer_betrays_a_private_or_deleted_account(client, domes, build_id,
+                                                                         pg_dsn):  # fmt: skip
+    """Accounts made public, private, signing or not, listed or not, deleted and made again, in
+    any order: after each step every public answer names an account only as it chose, a link
+    only to a public one, and a private one's profile answers exactly as nobody's."""
+    rnd = random.Random(20261226)
+    cam = domes[0].camera_id
+    code = gametables.for_build(build_id).camera_commune[cam]
+    people = {f"hasard-{i}": None for i in range(4)}
+    kinds = [("height", {"answer": "first"}), ("height", {"answer": "upper"}),
+             ("direction", {"direction": 90}), ("direction", {"direction": 200})]  # fmt: skip
+    flags = ("public", "history_pseudonym", "leaderboard")
+
+    def sign_up(name, i):
+        sessions._tokens.pop((pg_dsn, name), None)
+        kind, fields = kinds[i]
+        uid, r = send(client, domes[0], build_id, kind, who=name, **fields)
+        ok(r)
+        age(pg_dsn, uid, 8)
+        people[name] = dict.fromkeys(flags, False)
+
+    for i, name in enumerate(people):
+        sign_up(name, i)
+    seen = set()
+    for step in range(60):
+        name = rnd.choice(list(people))
+        has = people[name]
+        if has is None:
+            sign_up(name, list(people).index(name))
+        elif rnd.random() < 0.15:
+            with psycopg.connect(pg_dsn, autocommit=True) as conn:  # as « supprimer mon compte »
+                conn.execute("DELETE FROM accounts WHERE pseudonym = %s", (name,))
+            people[name] = None
+        else:
+            key, value = rnd.choice(flags), rnd.random() < 0.6
+            if key == "public" and value and not has["public"]:
+                has["leaderboard"] = False  # made public, out of the leaderboard until it says
+            has[key] = value
+            ok(client.post("/api/me/settings", json={key: value}, headers=headers(name)))
+        got = every_public_answer(client, cam, code, [*people, "personne-ici"])
+        nobody = got[("/api/profile", "personne-ici")]
+        for who, on in people.items():
+            on = on or dict.fromkeys(flags, False)
+            r = got[("/api/profile", who)]
+            if on["public"]:
+                assert ok(r)["pseudonym"] == who, step
+            else:
+                same = [(x.status_code, x.content, sorted(x.headers)) for x in (r, nobody)]
+                assert same[0] == same[1], (step, who)
+            for path in ("/api/camera", "/api/camera/history", "/api/area/history"):
+                signed = {s for s in signatures(ok(got[(path, None)])) if s[0] == who}
+                want = {(who, on["public"])} if on["history_pseudonym"] else set()
+                assert signed == want, (step, path, who)
+            for path in ("/api/camera", "/api/camera/history"):
+                parts = ok(got[(path, None)])["participants"]
+                assert (who in parts["signed"], who in parts["profiles"]) == (
+                    on["history_pseudonym"], on["history_pseudonym"] and on["public"]
+                ), (step, path, who)  # fmt: skip
+            listed = [x["pseudonym"] for x in ok(client.get(
+                "/api/classement", params={"period": "all"}))["rows"]]  # fmt: skip
+            assert (who in listed) == (on["public"] and on["leaderboard"]), (step, who)
+            seen.add(tuple(on.values()))
+            if not (on["history_pseudonym"] or on["public"]):
+                assert all(who not in x.text for x in got.values()), (step, who)
+    assert len(seen) >= 6  # the walk met most of the choices together
 
 
 def test_the_leaderboard_shows_public_accounts_that_chose_it(client, domes, build_id, pg_dsn):

@@ -16,7 +16,7 @@ import { shield } from "../blason.ts";
 import { fillShapes, inventoryVals, invFailed, summaryVals } from "../compte/compte.ts";
 import { keeper } from "../compte/kept.ts";
 import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
-import { mountPlan } from "../compte/planview.ts";
+import { mountPlan, type PlanKept } from "../compte/planview.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
 import { mountMissing } from "../pages/missing.ts";
@@ -51,7 +51,7 @@ type State = {
   /** One's own profile, private. */
   own: boolean;
 };
-type Shown = Pick<State, "d" | "which" | "arms"> & { plan: number };
+type Shown = Pick<State, "d" | "which" | "arms"> & { plan: PlanKept | null };
 type Props = { ctx: Ctx; pseudonym: string; back: Shown | null; onGone: () => void };
 
 class Profil extends View<Props, State> {
@@ -230,11 +230,11 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     m.unmount();
     missing = mountMissing(host, ctx, "profil");
   };
-  // The same plan as the account's (the board's middle column), without a place on it: her
-  // communes and how many cameras each, as the profile says them.
+  // The same plan as the account's (the board's middle column), without a place on it: the
+  // towns and how many cameras each, as the profile says them.
   let plan: ReturnType<typeof mountPlan> | null = null;
   const kept = keeper<Shown>(host, `profil ${pseudonym}`);
-  let commune = kept.back?.plan ?? 0;
+  let place = kept.back?.plan ?? null;
   const drawn = (root: Element) => {
     fillShapes(root);
     kept.again();
@@ -243,7 +243,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   let ready = false;
   const feed = () => {
     const d = ready ? m.view.state.d : null;
-    if (d) plan?.feed({ communes: d.communes, cameras: NO_CAMERA, near: NO_ROW });
+    if (d) plan?.feed({ towns: d.towns, cameras: NO_CAMERA, near: NO_ROW });
   };
   const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
     parts: PARTS,
@@ -252,13 +252,13 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
       if (!box) return; // the first render, before the figures
       if (plan && plan.box !== box) {
-        // A phone turned: the plan's other place, the same commune.
-        commune = plan.view.state.idx;
+        // A phone turned: the plan's other place, the same town.
+        place = plan.kept();
         plan.unmount();
         plan = null;
       }
       const of = { words: "go.profil.plan", own: false } as const;
-      plan ??= mountPlan(box, ctx, of, drawn, commune);
+      plan ??= mountPlan(box, ctx, of, drawn, place);
       feed();
     },
   });
@@ -283,7 +283,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     unmount() {
       phone.removeEventListener("change", resized);
       const { d, which, arms } = m.view.state;
-      kept.leave({ d, which, arms, plan: plan?.view.state.idx ?? commune });
+      kept.leave({ d, which, arms, plan: plan ? plan.kept() : place });
       plan?.unmount();
       (missing ?? m).unmount();
     },

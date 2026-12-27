@@ -330,8 +330,12 @@
   font-style: normal;
   color: var(--text-2);
 }
-:where(.go) .go-fiche .who9 {
+/* A public pseudonym leads to its profile: the action's colour and a line, told from the text by
+   more than its colour (WCAG 1.4.1). A private one is text. */
+:where(.go) .go-fiche a.who9 {
   color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 :where(.go) .go-fiche .hl {
   list-style: none;
@@ -792,6 +796,25 @@
   .go-fiche-legend details.i > summary,
   .go-fiche details.i > summary {
     position: relative;
+  }
+  /* The history's links, a word in a line: the line 44 px high, touched all over. */
+  .go .go-fiche .hl li {
+    padding: 13px 0;
+  }
+  .go .go-fiche a.who9 {
+    position: relative;
+  }
+  .go .go-fiche a.who9::after {
+    content: "";
+    position: absolute;
+    inset: -13px -7px;
+  }
+  .go .go-fiche .hp a.who9 {
+    display: inline-flex;
+    align-items: center;
+  }
+  .go .go-fiche .hp a.who9::after {
+    inset: 0 -7px;
   }
   /* Half open, the sheet has 180 to 270 px between its top and its foot: the board's centred
      head takes them all. The gauge stands beside the name then, the address under them; pulled

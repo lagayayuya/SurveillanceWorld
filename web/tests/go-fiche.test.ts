@@ -137,11 +137,30 @@ test("the fixed row: modified on the newest day, origin OSM or the adder", () =>
   assert.equal(modifiedOn([{ what: "osm", month: "2021-06" }]), "2021-06");
   assert.equal(dayText("2026-03-04"), "4 mars 2026");
   assert.equal(dayText("2021-06"), "juin 2021");
-  assert.deepEqual(originOf({ osm: true, history }), { osm: true, by: null });
+  assert.deepEqual(originOf({ osm: true, history }), { osm: true, by: null, profile: false });
   assert.deepEqual(originOf({ osm: false, history: [{ what: "added", by: "rev" }] }), {
     osm: false,
     by: "rev",
+    profile: false,
   });
+});
+
+test("a pseudonym is a link where the API says its profile is public, text elsewhere", () => {
+  const e = (profile?: boolean): HistoryEntry => ({
+    what: "seen",
+    day: "2026-03-04",
+    by: "ivo",
+    ...(profile && { profile }),
+  });
+  assert.equal(historyLine(e(true), t, null).who.profile, true);
+  assert.equal(historyLine(e(), t, null).who.profile, false);
+  const add = (profile?: boolean) => [{ ...e(profile), what: "added" }];
+  assert.equal(originOf({ osm: false, history: add(true) }).profile, true);
+  assert.equal(originOf({ osm: false, history: add() }).profile, false);
+  const named = (profile?: boolean) =>
+    renamedBy([{ ...e(profile), what: "named", prior: "Avant", value: "Après" }], null);
+  assert.equal(named(true)?.profile, true);
+  assert.equal(named()?.profile, false);
 });
 
 test("the history's lines (G-Fiche-histo)", () => {
@@ -246,7 +265,7 @@ test("renamed by someone else (G-Noms c)", () => {
   const history = [
     { what: "named", line: "name", prior: "Ancien Nom", value: "Nouveau", by: "ana", on_site: true },
   ];
-  assert.deepEqual(renamedBy(history, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
+  assert.deepEqual(renamedBy(history, "ivo"), { prior: "Ancien Nom", by: "ana", profile: false, onSite: true });
   assert.equal(renamedBy(history, "ana"), null);
   assert.equal(renamedBy([], null), null);
   // The same name written again, the second refused by the team: hers is the one in force.
@@ -254,13 +273,14 @@ test("renamed by someone else (G-Noms c)", () => {
     { what: "named", line: "name", value: null, withdrawn: true, prior: "Nouveau", by: "bob" },
     ...history,
   ];
-  assert.deepEqual(renamedBy(twice, "ivo"), { prior: "Ancien Nom", by: "ana", onSite: true });
+  assert.deepEqual(renamedBy(twice, "ivo"), { prior: "Ancien Nom", by: "ana", profile: false, onSite: true });
   assert.equal(renamedBy(twice.slice(0, 1), "ivo"), null);
   // The name it has already, written again by someone else: nothing renamed.
   const same = { what: "named", line: "name", prior: "Nouveau", value: "Nouveau", by: "bob" };
   assert.deepEqual(renamedBy([same, ...history], "ivo"), {
     prior: "Ancien Nom",
     by: "ana",
+    profile: false,
     onSite: true,
   });
   assert.equal(renamedBy([same], "ivo"), null);
