@@ -32,8 +32,12 @@ export type Act = {
   id: string;
   word: string;
   small?: string;
-  cls?: "pri" | "q" | "";
+  /** `end`: on the far right of the others. */
+  cls?: "pri" | "q" | "q end" | "";
   ask?: string;
+  /** A grave gesture: the server asks the password for it, each time (`proved`). The window says
+   * what it does (`what`) and takes the place of `ask`. */
+  grave?: { title: string; what: string; verb: string };
   path?: string;
   body?: unknown;
   // biome-ignore lint/suspicious/noExplicitAny: each route's own answer
@@ -170,6 +174,35 @@ const one = (key: string, v: CameraView, say: string, more: Partial<Scene> = {})
   pins: [pin(v, { look: "sel" })],
   ...more,
 });
+
+/** Over this, « tout annuler » is a grave gesture: lacarte.api.suivi.PROVED_OVER, which decides. */
+export const PROVED_OVER = 10;
+/** What an undoing of `n` changes asks: the window over PROVED_OVER, else its question in place. */
+const sweeping = (n: number, title: string, what: string): Pick<Act, "ask" | "grave"> =>
+  n > PROVED_OVER
+    ? { grave: { title, what, verb: t("go.suivi.act.undo_all", { n: int(n) }) } }
+    : { ask: what };
+
+/** « supprimer la caméra », whatever the line is about: on the right of the other gestures, and
+ * without a question, for one click puts it back. */
+const deletion = (cameras: string[], cls: Act["cls"] = "q end"): Act => ({
+  id: "delete-camera",
+  word: t(cameras.length > 1 ? "go.suivi.act.delete_both" : "go.suivi.act.delete_camera"),
+  cls,
+  path: "suivi/delete",
+  body: { cameras },
+  done: t("go.suivi.done.deleted", { n: cameras.length }),
+});
+/** « remettre la caméra »: the deletion's own line, reversed. */
+const putBack = (seqs: number[]): Act => ({
+  id: "put-back",
+  word: t("go.suivi.act.put_back"),
+  cls: "pri",
+  path: "suivi/reverse",
+  body: { seqs },
+  done: t("go.suivi.done.returned", { n: 1 }),
+});
+const onMap = (v: CameraView | null | undefined): v is CameraView => !!v && !v.removed && !v.hidden;
 
 // --- « à trancher » ------------------------------------------------------------------------------
 
@@ -324,7 +357,11 @@ function duplicate(it: OpenItem, s: DuplicateSheet, c: Context): Sheet {
         : []),
       ...unseen(scene, a, b),
     ],
-    acts: [...dismiss(it, t("go.suivi.act.distinct")), ...keeps],
+    acts: [
+      ...dismiss(it, t("go.suivi.act.distinct")),
+      ...keeps,
+      deletion(s.sides.map((v) => v.camera)),
+    ],
   };
 }
 
@@ -385,12 +422,11 @@ function removal(it: OpenItem, s: RemovalSheet, c: Context): Sheet {
     acts: [
       {
         id: "remove",
-        word: t("go.suivi.act.remove"),
+        word: t("go.suivi.act.delete_camera"),
         cls: "pri",
-        ask: `${t("go.suivi.confirm.remove", { name: v?.name ?? t("go.suivi.camera") })} ${t("go.suivi.confirm.back")}`,
         path: "suivi/removal",
         body: { camera: it.camera, decision: "remove" },
-        done: t("go.suivi.done.remove"),
+        done: t("go.suivi.done.deleted", { n: 1 }),
       },
       {
         id: "keep",
@@ -510,6 +546,7 @@ function disagreement(it: OpenItem, s: DisagreementSheet, c: Context): Sheet {
         };
       }),
       ...dismiss(it, t("go.suivi.act.dismiss")),
+      deletion([it.camera ?? ""]),
     ],
   };
 }
@@ -575,7 +612,11 @@ function burst(it: OpenItem, s: BurstSheet, c: Context): Sheet {
           ? t("go.suivi.act.sweep_but", { n: s.confirmed })
           : t("go.suivi.act.sweep"),
         cls: "pri",
-        ask: `${t("go.suivi.confirm.sweep", { n: left, of: W.ofWord(who) })} ${back}`,
+        ...sweeping(
+          left,
+          s.confirmed ? t("go.suivi.act.sweep_but", { n: s.confirmed }) : t("go.suivi.act.sweep"),
+          `${t("go.suivi.confirm.sweep", { n: left, of: W.ofWord(who) })} ${back}`,
+        ),
         path: "suivi/sweep",
         body: {
           account: it.account?.id,
@@ -589,7 +630,7 @@ function burst(it: OpenItem, s: BurstSheet, c: Context): Sheet {
         ? [
             {
               id: "limit",
-              word: t("go.suivi.act.limit_ten", { who }),
+              word: t("go.suivi.act.limit_to", { who, n: 10 }),
               ask: t("go.suivi.confirm.limit", { who, n: 10 }),
               path: "suivi/limit",
               body: { account: it.account.id, per_day: 10 },
@@ -666,6 +707,7 @@ function held(it: OpenItem, s: NameSheet, c: Context): Sheet {
         body: { uuid: it.uuid, decision: "keep" },
         done: t("go.suivi.done.publish"),
       },
+      deletion([it.camera ?? ""]),
     ],
   };
 }
@@ -773,7 +815,12 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
   const lines = s.infos.filter((i) => i.what !== "added");
   const alone = add || s.infos.length === 1;
   const acts: Act[] = [];
-  const n = s.undo.uuids.length;
+  const there = !s.gone && !s.deleted && onMap(s.now ?? s.after);
+  // Off the map by the team's « supprimer »: nothing else is offered before it is back.
+  if (s.deleted) acts.push(putBack([s.deleted.seq]));
+  // An add's own gesture is « supprimer la caméra », first of all.
+  if (add && there) acts.push(deletion([s.camera], ""));
+  const n = s.deleted || (add && there) ? 0 : s.undo.uuids.length;
   if (n && (alone || n > 1))
     acts.push({
       id: "undo",
@@ -782,12 +829,16 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
         : s.infos.length === 1
           ? t("go.suivi.act.undo_one")
           : t("go.suivi.act.undo_all", { n }),
-      ask: `${W.effectWords(s.undo.effect)} ${t("go.suivi.confirm.here")}`,
+      ...sweeping(
+        n,
+        t("go.suivi.act.undo_all", { n: int(n) }),
+        `${W.effectWords(s.undo.effect)} ${t("go.suivi.confirm.here")}`,
+      ),
       path: "suivi/undo",
       body: { uuids: s.undo.uuids },
       done: (r: W.Did) => W.doneWords(r, s.undo.effect),
     });
-  const m = s.restore.uuids.length;
+  const m = s.deleted ? 0 : s.restore.uuids.length;
   if (m && (alone || m > 1) && !s.restore.locked) {
     const takes = Object.keys(s.restore.effect.on).includes("removal");
     acts.push({
@@ -802,7 +853,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
     });
   }
   const named = s.infos.find((i) => i.what === "added" && i.erasable);
-  if (named)
+  if (named && !s.deleted)
     acts.push({
       id: "refuse-name",
       word: t("go.suivi.act.refuse_name"),
@@ -818,6 +869,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       cls: "q",
       href: accountHref(s.account.id),
     });
+  if (!add && there) acts.push(deletion([s.camera]));
   const notes: Sheet["notes"] = [];
   const rows = add ? addRows(s) : lines.map((i) => infoRow(i, s, alone));
   if (add) {
@@ -849,6 +901,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       text: W.dots(...s.unchanged.map((k) => W.lineSays(k, view.lines[k]))),
     });
   const state = [
+    s.deleted ? t("go.suivi.state.deleted") : "",
     s.gone && !(add && allOff(s)) ? t("go.suivi.state.gone") : "",
     s.since && !s.gone ? t("go.suivi.state.changed_since") : "",
     s.restore.own ? t("go.suivi.state.own", { n: s.restore.own }) : "",
@@ -872,7 +925,12 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
       W.placeRich(s.label),
     ),
     // A camera gone since has no sheet on the map: its place.
-    href: s.gone ? pointsHref(view ? [view] : []) : view ? cameraHref(view.camera, view.at) : "/",
+    href:
+      s.gone || s.deleted
+        ? pointsHref(view ? [view] : [])
+        : view
+          ? cameraHref(view.camera, view.at)
+          : "/",
     scene,
     table: rows.length
       ? {
@@ -971,8 +1029,55 @@ function changeScene(s: ChangeSheet, view: CameraView): Scene {
   };
 }
 
+/** « caméra supprimée », standing: what it bore and where it came from, and « remettre ». */
+function deletedSheet(s: GestureSheet, v: CameraView, c: Context): Sheet {
+  const name = v.name ?? t("go.suivi.camera");
+  const by = s.arrived?.by;
+  return {
+    ...base(s.key),
+    title: name,
+    sub: W.dots(
+      t("go.suivi.deleted_by", { who: W.actorWord(s), day: W.dayWord(s.day, c.today) }),
+      s.label && W.placeRich(s.label),
+    ),
+    href: pointsHref([v]),
+    scene: {
+      key: s.key,
+      say: t("go.suivi.map.gone", { name }),
+      fields: [{ bands: v.bands ?? null, look: 0 }],
+      pins: [pin(v, { look: "gone", label: t("go.suivi.map.dropped", { name }) })],
+    },
+    notes: [
+      {
+        b: t("go.suivi.bore"),
+        text: W.dots(
+          ...W.bears(v),
+          s.named_by && t("go.suivi.named_by", { who: W.whoWord(s.named_by.account) }),
+        ),
+      },
+      ...(s.arrived
+        ? [
+            {
+              b: t("go.suivi.arrived"),
+              text: s.arrived.osm
+                ? t("go.suivi.arrived.osm")
+                : by
+                  ? W.dots(W.saidWord(by), W.dayWord(by.day, c.today))
+                  : t("go.suivi.anonymous"),
+            },
+          ]
+        : []),
+      ...(s.undoable
+        ? []
+        : [{ b: t("go.suivi.act.reverse"), text: t("go.suivi.state.not_undoable") }]),
+    ],
+    acts: s.undoable ? [putBack(s.seqs)] : [],
+  };
+}
+
 export function gestureSheet(s: GestureSheet, c: Context): Sheet {
   const v = s.view;
+  if (v && W.deletes(s) && !s.reversed) return deletedSheet(s, v, c);
   const kept = v?.name ?? t("go.suivi.camera");
   const undo = [
     s.effect?.n
@@ -1039,8 +1144,11 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
             body: { seqs: s.seqs },
             done: (r: W.Did) => W.doneWords(r, s.effect),
           },
+          ...(s.camera && onMap(v) ? [deletion([s.camera])] : []),
         ]
-      : [],
+      : s.camera && onMap(v)
+        ? [deletion([s.camera])]
+        : [],
   };
 }
 
@@ -1114,7 +1222,11 @@ export function accountSheet(a: Account, points: Scene["dots"] | null, mine: boo
             {
               id: "sweep_all",
               word: t("go.suivi.act.sweep_all"),
-              ask: `${t("go.suivi.confirm.sweep_all", { n: a.published, of: W.ofWord(a.pseudonym) })} ${t("go.suivi.confirm.back")}`,
+              grave: {
+                title: t("go.suivi.act.sweep_all"),
+                what: `${t("go.suivi.confirm.sweep_all", { n: a.published, of: W.ofWord(a.pseudonym) })} ${t("go.suivi.confirm.back")}`,
+                verb: t("go.suivi.act.undo_all", { n: int(a.published) }),
+              },
               path: "suivi/sweep",
               body: { account: a.id, keep_confirmed: false, seen: a.seen },
               done: (r: W.Did) => W.doneWords(r),
@@ -1127,8 +1239,12 @@ export function accountSheet(a: Account, points: Scene["dots"] | null, mine: boo
             {
               id: "delete",
               word: t("go.suivi.act.delete"),
-              cls: "q" as const,
-              ask: t("go.suivi.confirm.delete", { who: a.pseudonym, n: a.changes }),
+              cls: "q end" as const,
+              grave: {
+                title: t("go.suivi.act.delete_of", { of: W.ofWord(a.pseudonym) }),
+                what: t("go.suivi.confirm.delete", { n: a.changes }),
+                verb: t("go.suivi.act.delete_it"),
+              },
               path: "account/delete",
               body: { id: a.id, pseudonym: a.pseudonym },
               done: t("go.suivi.done.delete", { who: a.pseudonym }),

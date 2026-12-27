@@ -10,7 +10,7 @@
 // holds is built in sheets.ts; this module holds the state, reads and runs.
 import { has, t } from "../../i18n";
 import { ApiError, call } from "../../participate/api";
-import { Cancelled, withReauth } from "../../review/auth";
+import { Cancelled, proofOf, withReauth } from "../../review/auth";
 import { canUseKeys, Held, KeyError, type KeyOptions, makeKey } from "../../review/passkey";
 import { mode } from "../../theme";
 import { LOGO, nameParts } from "../brand.ts";
@@ -743,14 +743,19 @@ class Suivi extends View<SuiviProps, S> {
     let error: unknown = null;
     try {
       const answer = await withReauth(
-        () =>
+        (proof) =>
           call<{ gesture?: string }>(
             "POST",
             `/api/review/${a.path}`,
             a.body,
             AbortSignal.timeout(PATIENCE),
+            proofOf(proof),
           ),
-        [a.word, of].filter(Boolean).join(" · "),
+        a.grave ?? {
+          title: [a.word, of].filter(Boolean).join(" · "),
+          what: a.ask,
+          verb: a.word,
+        },
       );
       const back = answer?.gesture
         ? { word: t("go.suivi.to_undo"), href: lineHref(answer.gesture) }
@@ -1157,7 +1162,7 @@ class Suivi extends View<SuiviProps, S> {
       },
       ask: s.armed ? [this.question()] : [],
       acts: acts.length ? acts.map(pressed) : null,
-      actsCls: s.tab === "watch" && d && acts.length === 3 && d.table ? "c3" : "",
+      actsCls: s.tab === "watch" && d?.table && acts.length === 4 ? "c3" : "",
       ...this.panelVals(),
     };
   }
@@ -1262,9 +1267,16 @@ class Suivi extends View<SuiviProps, S> {
         ...base,
         kind: e.camera ? (e.label?.kind ?? "unknown") : "",
         n: e.camera ? "" : int(Math.max(1, e.cameras || e.n)),
-        title: W.teamTitle(e),
-        infos: [],
-        sub: W.dots(W.teamWords(e), e.label && W.raised(W.communeWord(e.label.commune) ?? "")),
+        ...(W.deletes(e) && e.name
+          ? {
+              title: e.name,
+              infos: [{ sign: "−", says: "", cls: "", word: W.teamTitle(e) }],
+            }
+          : { title: W.teamTitle(e), infos: [] }),
+        sub: W.dots(
+          W.deletes(e) ? W.actorWord(e) : W.teamWords(e),
+          e.label && W.raised(W.communeWord(e.label.commune) ?? ""),
+        ),
       };
     const add = e.what === "add";
     return {
@@ -1417,11 +1429,15 @@ class Suivi extends View<SuiviProps, S> {
               this.press({
                 id: `role:${id}`,
                 word: t("go.suivi.act.role"),
-                ask: [
-                  t(`go.suivi.confirm.role.${id}`, { who }),
-                  // « réglages » alone shows the keys: they go with the administrator's role.
-                  ...(a.role === "admin" ? [t("go.suivi.confirm.role_keys")] : []),
-                ].join(" "),
+                grave: {
+                  title: t("go.suivi.act.role_of", { of: W.ofWord(who) }),
+                  what: [
+                    t(`go.suivi.confirm.role.${id}`, { who }),
+                    // « réglages » alone shows the keys: they go with the administrator's role.
+                    ...(a.role === "admin" ? [t("go.suivi.confirm.role_keys")] : []),
+                  ].join(" "),
+                  verb: t("go.suivi.act.role"),
+                },
                 path: "account/role",
                 body: { id: a.id, role: id },
                 sets: { role: id },
@@ -1454,7 +1470,17 @@ class Suivi extends View<SuiviProps, S> {
           this.press({
             id: "limit",
             word: t("go.suivi.act.limit_save"),
-            ...(n === null ? {} : { ask: t("go.suivi.confirm.limit", { who, n }) }),
+            ...(n === null
+              ? {}
+              : n
+                ? { ask: t("go.suivi.confirm.limit", { who, n }) }
+                : {
+                    grave: {
+                      title: t("go.suivi.act.limit_to", { who, n }),
+                      what: t("go.suivi.confirm.limit", { who, n }),
+                      verb: t("go.suivi.act.limit_save"),
+                    },
+                  }),
             path: "suivi/limit",
             body: { account: a.id, per_day: n },
             sets: { daily_limit: n },
@@ -1468,7 +1494,11 @@ class Suivi extends View<SuiviProps, S> {
           this.press({
             id: "block",
             word: t(`go.suivi.act.${a.disabled ? "unblock" : "block"}`),
-            ...(a.disabled ? {} : { ask: t("go.suivi.confirm.block", { who }) }),
+            grave: {
+              title: `${t(`go.suivi.act.${a.disabled ? "unblock" : "block"}`)} ${who}`,
+              what: t(`go.suivi.confirm.${a.disabled ? "unblock" : "block"}`, { who }),
+              verb: t(`go.suivi.act.${a.disabled ? "unblock" : "block"}`),
+            },
             path: "account/state",
             body: { id: a.id, disabled: !a.disabled },
             sets: { disabled: !a.disabled },
@@ -1495,7 +1525,7 @@ class Suivi extends View<SuiviProps, S> {
             { key, value },
             AbortSignal.timeout(PATIENCE),
           ),
-        W.settingWord(key, value) ?? "",
+        { title: W.settingWord(key, value) ?? "" },
       );
       this.setState({ settings });
       this.say(W.settingWord(key, value) ?? "", false, null, true);
@@ -1586,7 +1616,7 @@ class Suivi extends View<SuiviProps, S> {
         if (!key) {
           const asked = await withReauth(
             () => call<{ key: KeyOptions }>("POST", "/api/review/keys/options", {}, patience()),
-            word,
+            { title: word },
           );
           key = asked.key;
           this.newKey.set(key);
@@ -1595,7 +1625,7 @@ class Suivi extends View<SuiviProps, S> {
         this.newKey.set(null);
         return withReauth(
           () => call<A.Keys>("POST", "/api/review/keys", { name, credential }, patience()),
-          word,
+          { title: word },
         );
       },
       (k) => k.keys.some((x) => !before.has(x.id)),
@@ -1612,7 +1642,7 @@ class Suivi extends View<SuiviProps, S> {
         withReauth(
           () =>
             call<A.Keys>("POST", "/api/review/keys/remove", { id }, AbortSignal.timeout(PATIENCE)),
-          word,
+          { title: word },
         ),
       (k) => !k.keys.some((x) => x.id === id),
       (k) => t(k.keys.length ? "go.suivi.key.removed" : "go.suivi.key.removed_last"),

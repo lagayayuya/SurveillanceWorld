@@ -33,8 +33,9 @@ export type Pin = {
   /** Read aloud: the camera's name, its letter before it. */
   label: string;
   letter?: string;
-  /** sel: in its four corners; far: another camera, or where this one stood. */
-  look?: "sel" | "far";
+  /** sel: in its four corners; far: another camera, or where this one stood; gone: in its
+   * corners, grey, deleted. */
+  look?: "sel" | "far" | "gone";
 };
 export type Scene = {
   key: string;
@@ -415,7 +416,7 @@ export class SheetMap {
         out.push(path("ov9 ld", `M${o.x} ${o.y}L${here.x} ${here.y}`), put(el("i", "pt"), o));
         taken.push({ at: o, w: 5, h: 5 });
       }
-      const pin = put(el("span", `cm ${p.look ?? ""}`), here);
+      const pin = put(el("span", `cm ${p.look === "gone" ? "sel gone" : (p.look ?? "")}`), here);
       pin.setAttribute("role", "img");
       pin.setAttribute("aria-label", p.label);
       pin.append(stickerSvg(p.kind as Kind, { size: p.look === "far" ? 40 : 52, framed: true }));

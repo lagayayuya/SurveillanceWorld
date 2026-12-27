@@ -371,6 +371,12 @@ dialog.su-dlg :focus-visible {
 .su .cm.far {
   opacity: 0.75;
 }
+.su .cm.gone {
+  filter: grayscale(1);
+}
+.su .cm.gone svg {
+  opacity: 0.35;
+}
 .su .ld {
   position: absolute;
   width: 1px;
@@ -613,6 +619,13 @@ dialog.su-dlg .acs {
   display: grid;
   grid-template-columns: 224px 1fr 1fr;
   gap: 12px;
+}
+.su .acs .end {
+  margin-left: auto;
+}
+.su .acs.c3 .end {
+  grid-column: 1 / -1;
+  margin-top: 4px;
 }
 .su .b9,
 dialog.su-dlg .b9 {
@@ -1247,9 +1260,9 @@ dialog.su-dlg .fm9 [hidden] {
   display: none;
 }
 dialog.su-dlg {
-  width: min(440px, calc(100vw - 32px));
+  width: min(460px, calc(100vw - 32px));
   height: fit-content;
-  padding: 22px 24px 20px;
+  padding: 20px 24px 24px;
   border: 1px solid var(--field-edge);
   background: var(--bg);
   color: var(--text);
@@ -1261,15 +1274,35 @@ dialog.su-dlg::backdrop {
 dialog.su-dlg::after {
   content: none;
 }
+dialog.su-dlg header {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
 dialog.su-dlg h2 {
-  margin: 0;
-  font: 400 26px / 1 var(--font-display);
-  letter-spacing: 0.06em;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font: 400 26px / 1.1 var(--font-display);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+dialog.su-dlg .xx {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
 }
 dialog.su-dlg p {
   margin: 0;
-  color: var(--text-2);
+  color: var(--text);
+}
+dialog.su-dlg .acs .b9 {
+  flex: 1 1 0;
 }
 dialog.su-dlg .acs {
   margin-top: 4px;
@@ -1436,6 +1469,10 @@ dialog.su-dlg .acs {
     order: 3;
     justify-content: center;
     padding: 0;
+  }
+  .su .acs.c3 .end {
+    order: 4;
+    margin-top: 0;
   }
   .su .b9.q,
   dialog.su-dlg .b9.q {

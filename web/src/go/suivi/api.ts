@@ -37,6 +37,8 @@ export type CameraView = {
   osm_month: string | null;
   added: boolean;
   removed: boolean;
+  /** Deleted by the team (« supprimer la caméra »). */
+  hidden: boolean;
   bands?: Bands;
   no_field?: "indoor" | "removed" | null;
 };
@@ -195,6 +197,8 @@ export type ChangeSheet = Change & {
   /** Someone changed it since: undoing this line is no such change. */
   since: boolean;
   gone: boolean;
+  /** Off the map by « supprimer la caméra »: the gesture that « remettre » reverses. */
+  deleted: { gesture: string; seq: number } | null;
   unchanged: Line[];
   nearest?: (CameraView & { m: number }) | null;
   said_distinct?: string[];
@@ -203,6 +207,9 @@ export type ChangeSheet = Change & {
 };
 export type GestureSheet = Gesture & {
   view: CameraView | null;
+  /** Of a deletion: how its camera came on the map, and who named it. */
+  arrived?: { osm: boolean; by: Said | null } | null;
+  named_by?: Said | null;
   dropped?: CameraView | null;
   /** A merge undone: what the camera kept gives back, and the name it bears again. */
   leaves?: { lines: Line[]; renamed: string | null };

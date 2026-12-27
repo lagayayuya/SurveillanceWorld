@@ -279,6 +279,8 @@ export type Did = {
   undone?: number | string[];
   restored?: number | string[];
   waiting?: number | string[];
+  /** Cameras put back on the map. */
+  cameras?: number;
   still_removed?: { cameras: number; requests: number };
 };
 const count = (v: number | string[] | undefined) => (Array.isArray(v) ? v.length : (v ?? 0));
@@ -291,7 +293,7 @@ export function doneWords(d: Did, effect?: Effect): string {
   const added = Math.min(effect?.on.add ?? 0, count(d.restored));
   const said = [
     back ? say("returned", back) : say("undone", count(d.undone)),
-    say("returned", added),
+    say("returned", added + (d.cameras ?? 0)),
     say("restored", count(d.restored) - added),
     say("waiting", count(d.waiting)),
     d.still_removed?.cameras
@@ -352,6 +354,8 @@ const TITLES: Record<string, string> = {
   merge: "merge",
   name: "name",
   removal: "removal",
+  hide: "hide",
+  unhide: "unhide",
   dismiss: "dismiss",
   reverse: "reverse",
   limit: "account",
@@ -366,7 +370,13 @@ const TITLES: Record<string, string> = {
   threshold: "setting",
 };
 export const teamTitle = (e: Gesture): string =>
-  t(`go.suivi.team.title.${TITLES[e.action] ?? "other"}`);
+  t(`go.suivi.team.title.${deletes(e) ? "hide" : (TITLES[e.action] ?? "other")}`);
+/** A gesture that took its camera off the map: « supprimer », asked for by someone or not. */
+export const deletes = (e: Gesture): boolean =>
+  e.action === "hide" || (e.action === "removal" && e.detail?.decision === "remove");
+/** Who made it: « vous », or her pseudonym. */
+export const actorWord = (e: Gesture): string =>
+  e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
 
 /** A switch or a threshold as « réglages » names it, and its value: « rafale : 25 ». Null for a
  * setting this page does not show. */
@@ -408,8 +418,7 @@ export function teamWords(e: Gesture): string {
     if (named === null) action = "setting_other";
     else params.setting = named;
   }
-  const who = e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
-  return `${who} ${t(`go.suivi.team.${action}`, params)}`;
+  return `${actorWord(e)} ${t(`go.suivi.team.${action}`, params)}`;
 }
 
 /** « 26 déc. 2026 »: the whole day, for what is kept as a date. */

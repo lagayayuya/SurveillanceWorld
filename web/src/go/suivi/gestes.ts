@@ -51,6 +51,7 @@ const SAME: Record<
 > = {
   "suivi/merge": (b, e) => e.camera === b.keep,
   "suivi/removal": (b, e) => e.camera === b.camera,
+  "suivi/delete": (b, e) => (b.cameras as string[]).includes(e.camera ?? ""),
   "suivi/settle": (b, e) => e.camera === b.camera,
   "suivi/sweep": (b, e) => e.account === b.account,
   "suivi/limit": (b, e) => e.account === b.account,
@@ -64,7 +65,8 @@ export function gestureLine(a: Act, entries: Entry[]): string | null {
   const same = SAME[a.path ?? ""];
   if (!same) return null;
   const body = (a.body ?? {}) as Record<string, unknown>;
-  const action = a.path?.split("/")[1];
+  const route = a.path?.split("/")[1];
+  const action = route === "delete" ? "hide" : route; // the journal's word (migration 020)
   const found = entries.find(
     (e) => e.type === "team" && e.you && !e.reversed && e.action === action && same(body, e),
   );
