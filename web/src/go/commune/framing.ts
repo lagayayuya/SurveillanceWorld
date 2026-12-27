@@ -1,5 +1,6 @@
-// An open area's framing: whole in the free part of the map, in its middle, as close as its size
-// allows, moved a little off the legend and the buttons when they would hide its edge. Once per
+// An open area's framing: whole in the free part of the map, in its middle, over seven tenths of it so
+// that its neighbours show all around, moved a little off the legend and the buttons when they would
+// hide its edge. From a neighbour the map glides there, its zoom going one way only. Once per
 // opening, and again when the window changes size (a phone turned) as long as nobody has moved the
 // map. aside.ts, bench/smoke-pose.mjs.
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
@@ -10,8 +11,8 @@ import { aside, type Box, risen } from "./aside.ts";
 type Bounds = [number, number, number, number];
 /** The smallest communes stop short of the cameras' level. */
 const FRAME_MAX = DETAIL_MIN - 0.5;
-/** A little air around, in zoom levels (7 % of the area's size), for its outline's width. */
-const FRAME_AIR = 0.1;
+/** The part of the free width, and of its height, that an area takes at most, its outline included. */
+const FRAME_FILL = 0.69;
 /** What stands over the map beside the panel and may hide an area's edge; not the box unfolded on
  * demand, which hides what it likes. */
 export const OVER =
@@ -22,11 +23,8 @@ const mercator = (lat: number): number =>
 
 /** Where the map goes for `bounds` whole in what `padding` leaves; null in no room at all. */
 function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
-  const fits = map.cameraForBounds(bounds, { padding })?.zoom;
-  if (fits === undefined) return null;
-  const zoom = Math.min(fits - FRAME_AIR, FRAME_MAX);
   const [w, s, e, n] = bounds;
-  const world = 512 * 2 ** zoom;
+  const [wide, high] = [(e - w) / 360, mercator(s) - mercator(n)];
   const origin = map.getContainer().getBoundingClientRect();
   // The free part itself, the padding's own air taken off (12 px under the bar and over the credit).
   const free: Box = {
@@ -35,6 +33,11 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
     right: origin.width - padding.right + padding.left,
     bottom: origin.height - padding.bottom + 12,
   };
+  const [W, H] = [free.right - free.left, free.bottom - free.top];
+  if (W <= 0 || H <= 0) return null;
+  const fits = Math.log2((FRAME_FILL * Math.min(W / wide, H / high)) / 512);
+  const zoom = Math.min(fits, FRAME_MAX);
+  const world = 512 * 2 ** zoom;
   const obstacles = [...document.querySelectorAll(OVER)]
     .map((el) => el.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0)
@@ -45,10 +48,10 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
       bottom: r.bottom - origin.top,
     }))
     .map((o) => risen(o, free.bottom));
-  const by = aside(((e - w) / 360) * world, (mercator(s) - mercator(n)) * world, free, obstacles);
-  // The middle set by an offset at that very zoom: cameraForBounds' own centre holds the
-  // padding's offset at the zoom before a limit, and a capped area stood off by the panel's
-  // width (2026-12-22; main.ts knows the same trap).
+  const by = aside(wide * world, high * world, free, obstacles);
+  // The middle set by an offset at that very zoom: MapLibre's cameraForBounds holds the padding's
+  // offset at the zoom before a limit, and a capped area stood off by the panel's width
+  // (2026-12-22; main.ts knows the same trap).
   return {
     center: [(w + e) / 2, (s + n) / 2] as [number, number],
     zoom: zoom + Math.log2(by.scale),
@@ -57,6 +60,24 @@ function target(map: MlMap, bounds: Bounds, padding: Required<PaddingOptions>) {
       (padding.top - padding.bottom) / 2 + by.dy,
     ] as [number, number],
   };
+}
+
+/** How far a glide goes, in views of the wider of its two ends: beyond, the map rises and flies. */
+const GLIDE_MAX = 1.5;
+const GLIDE_MS = [450, 1300] as const;
+/** The glide's length in ms from the map's present place to `to`: longer for what is further or of
+ * another size; null: too far. */
+function glide(map: MlMap, to: NonNullable<ReturnType<typeof target>>): number | null {
+  const [now, zoom] = [map.getCenter(), map.getZoom()];
+  const world = 512 * 2 ** Math.min(zoom, to.zoom);
+  const { clientWidth, clientHeight } = map.getContainer();
+  const views =
+    (world *
+      Math.hypot((to.center[0] - now.lng) / 360, mercator(to.center[1]) - mercator(now.lat))) /
+    Math.hypot(clientWidth, clientHeight);
+  if (views > GLIDE_MAX) return null;
+  const [least, most] = GLIDE_MS;
+  return Math.min(most, least + 500 * views + 130 * Math.abs(to.zoom - zoom));
 }
 
 /** A wheel's last turns, a trackpad's run after the click that opened the area: held off the map
@@ -95,7 +116,12 @@ export function framing(
     // or, on a slow network, once the areas' frames are read. It flew from Paris, 3.7 s, reading
     // the tiles of all it crossed (2026-12-23).
     else if (straight || firstLoading()) map.easeTo({ ...to, duration: 0 }, { framing: true });
-    else map.flyTo(to, { framing: true });
+    else {
+      // MapLibre's flyTo rises and comes down again, even to the commune beside.
+      const duration = glide(map, to);
+      if (duration === null) map.flyTo(to, { framing: true });
+      else map.easeTo({ ...to, duration }, { framing: true });
+    }
   };
   const wheel = (e: WheelEvent) => {
     const now = performance.now();

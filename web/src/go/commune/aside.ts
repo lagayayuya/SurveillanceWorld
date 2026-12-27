@@ -3,9 +3,9 @@
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 /** What an area gives up to come out from under the legend or a button: a move of 3.5 % of the free
- * part (4 % is seen as off the middle), a size down to 75.5 % of it. */
+ * part (4 % is seen as off the middle), a size down to 60 % of it (framing.ts gives it 69). */
 const SHIFT_MAX = 0.035;
-const FILL_MIN = 0.755;
+const FILL_MIN = 0.6;
 /** The part of the area hidden weighs ten times the size lost: the legend, half the map wide, is
  * worth stepping back for; the last pixels of a corner are not. */
 const HIDDEN_WEIGHT = 10;
@@ -16,7 +16,7 @@ const WIDE = 0.4;
 const RISE_MAX = 0.12;
 /** And where that leaves its south behind still (a laptop's window 660 px high, a long name on two
  * lines of the legend), smaller: whole and further off reads better than cut. */
-const FILL_LOW = 0.62;
+const FILL_LOW = 0.5;
 /** The ground left between such an area and the bar. */
 const HEADROOM = 16;
 /** Room between the area's edge and what it avoids. */
@@ -78,10 +78,9 @@ export function aside(
   };
   search(steps, FILL_MIN);
   const wide = obstacles.filter((o) => o.right - o.left > WIDE * W);
-  // A pixel or two of its line's width aside.
   const behind = () => {
     const placed = at(best.scale, best.dx, best.dy);
-    return wide.some((o) => overlap(placed, { ...o, top: o.top + 2 }) > 0);
+    return wide.some((o) => overlap(placed, o) > 0);
   };
   const ups: number[] = [];
   for (let up = SHIFT_MAX + 0.005; up <= RISE_MAX; up += 0.005) ups.push(-up);
