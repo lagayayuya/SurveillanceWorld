@@ -55,6 +55,7 @@ import {
   type HistoryEntry,
   historyBits,
   int,
+  isDep,
   kindTiles,
   lit,
   liveRows,
@@ -804,13 +805,14 @@ class LegendView extends View<LegendProps, { n: number }> {
     const breaks = ctx.meta.area_classes ?? [];
     const tile = v.state.tile;
     const note = (a: AreaTile | null) =>
-      areaNote(a, breaks, t, false, v.countOf(a ? String(a.c) : null));
+      areaNote(a, t, isDep(a) ? "both" : "share", false, v.countOf(a ? String(a.c) : null));
     const over = v.streets ? null : note(hovered());
     return {
       history,
       areas: !history,
       streets: v.streets,
       communes: !v.streets,
+      inside: !v.streets && !v.props.dep,
       levels: streetLevels(),
       classes: classLabels(breaks, t),
       chosen: !v.props.dep,
@@ -820,6 +822,7 @@ class LegendView extends View<LegendProps, { n: number }> {
       name: v.name(),
       range: note(tile)?.range ?? blank(!v.state.tileLate),
       t: {
+        street: t("go.commune.legend.street"),
         added: t("go.commune.legend.added"),
         changed: t("go.commune.legend.changed"),
         info: t("go.commune.legend.info_label"),

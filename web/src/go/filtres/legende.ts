@@ -1,7 +1,8 @@
 // The bare map's legend (the shell's legend box, while no screen draws its own): « rues
 // filmées », the six fixed classes of the communes' and départements' colours (G-Commune's
-// box without a chosen commune); from the streets' zoom, the streets' colours by what a camera
-// can do there (« identifie », « reconnaît », « détecte », the map's own colours). Under a
+// box without a chosen commune); from the streets' zoom, what is filmed and the commune aimed at
+// (G-Loin); from the cameras' level, the streets' colours by what a camera can do there
+// (« identifie », « reconnaît », « détecte », the map's own colours). Under a
 // filter those colours are gone: what is drawn instead (a dot per camera kept, the streets they
 // film in one colour, or « zoomez » when none can be said), over an open commune too. A skin of
 // the filters (filters.ts): drawn again at each render, the zoom deciding. A screen that takes
@@ -11,12 +12,12 @@ import type { Map as MlMap } from "maplibre-gl";
 import { type FilterView, filtersOf, type Skin } from "../../filters.ts";
 import { communesDrawn } from "../../handover.ts";
 import { t } from "../../i18n.ts";
-import { AREA_FADE } from "../../layers.ts";
+import { AREA_FADE, DETAIL_MIN } from "../../layers.ts";
 import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
 import { hovered, onHover } from "../commune/hover.ts";
 import { communesOnly } from "../commune/mapside.ts";
-import { type AreaTile, areaNote, classLabels } from "../commune/model.ts";
+import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
@@ -51,6 +52,8 @@ export function forgetOpened(): void {
 type Kept = { dots: boolean; streets: boolean; closer: boolean };
 type State = {
   streets: boolean;
+  /** From the cameras' level: the streets by what a camera can do there. */
+  detail: boolean;
   deps: boolean;
   mode: string;
   kept: Kept | null;
@@ -68,18 +71,22 @@ export function keptLegend(v: FilterView | null, areasDrawn: boolean): Kept | nu
 
 class LegendView extends View<Props, State> {
   renderVals() {
-    const { streets, kept } = this.state;
+    const { streets, detail, kept } = this.state;
     const { publicOnly } = this.state;
     const note = (tile: AreaTile | null) => {
       const now = tile && opened ? opened.countOf(String(tile.c), publicOnly) : null;
-      return areaNote(tile, this.props.breaks, t, publicOnly, now);
+      const say = isDep(tile) ? "both" : streets ? "cameras" : "share";
+      return areaNote(tile, t, say, publicOnly, now);
     };
     const over = note(hovered());
     const open = note(opened?.tile ?? null);
     return {
       areas: !streets && !kept,
-      streets: streets && !kept,
+      streets: streets && !detail && !kept,
+      detail: detail && !kept,
       kept,
+      keptNote: !!kept && (kept.closer || !!over),
+      keptCls: over || !kept?.closer ? "off" : "",
       dot: `background: ${palette().kept}`,
       hint: t(
         `${this.state.deps ? "go.legende.hint_dep" : `go.departement.legend_hint_${opened?.arrondissements ? "arrondissements" : "communes"}`}${isTouch() ? "_touch" : ""}`,
@@ -94,6 +101,7 @@ class LegendView extends View<Props, State> {
         camera: t("go.filtres.legend.camera"),
         street: t("go.filtres.legend.street"),
         closer: t("go.filtres.legend.closer"),
+        inside: t("go.commune.legend.street"),
         infoLabel: t("go.commune.legend.info_label"),
         info: t(this.state.deps ? "go.legende.info_dep" : "go.commune.legend.info"),
       },
@@ -140,6 +148,7 @@ export class MapLegend implements Skin {
     const own = this.drawn?.root ?? null;
     if (body.childElementCount && (!own || body.firstElementChild !== own)) return;
     const streets = !communesDrawn();
+    const detail = streets && (this.view?.zoom ?? 0) >= DETAIL_MIN;
     const kept = keptLegend(this.view, !streets);
     // The départements' colours are the ones drawn; an open one shows its communes at any zoom.
     const deps = this.below && !communesOnly();
@@ -154,7 +163,7 @@ export class MapLegend implements Skin {
     }
     const mode = document.documentElement.dataset.mode ?? "";
     const publicOnly = this.view?.publicOnly ?? false;
-    this.drawn?.m.view.setState({ streets, deps, mode, kept, publicOnly });
+    this.drawn?.m.view.setState({ streets, detail, deps, mode, kept, publicOnly });
   }
 }
 

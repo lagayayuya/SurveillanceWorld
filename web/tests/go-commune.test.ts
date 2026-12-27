@@ -11,7 +11,6 @@ import {
   areaRows,
   boundsOf,
   classLabels as classLabelsT,
-  classRange as classRangeT,
   foldTiles,
   gaugeOn,
   type HistoryEntry,
@@ -39,7 +38,6 @@ const t = (key: string, params: Record<string, string | number> = {}) => {
   return render(FR[key], params);
 };
 const classLabels = (b: number[]) => classLabelsT(b, t);
-const classRange = (k: number, b: number[]) => classRangeT(k, b, t);
 const historyBits = (e: HistoryEntry) => historyBitsT(e, t);
 
 const BREAKS = [5, 15, 30, 50];
@@ -170,13 +168,17 @@ test("the map's class and its words", () => {
   assert.deepEqual(areaFields(true), { count: "n_pub", share: "hi_pub" });
   assert.deepEqual([areaClass(mixed, BREAKS), areaClass(mixed, BREAKS, true)], [3, 2]);
   assert.equal(areaClass(bare, BREAKS, true), 0);
-  assert.equal(areaNote(mixed, BREAKS, t)?.range, "entre 15 et 30 %");
-  assert.equal(areaNote(mixed, BREAKS, t, true)?.range, "entre 5 et 15 %");
-  assert.equal(areaNote(bare, BREAKS, t, true)?.range, "aucune caméra publique relevée");
-  assert.equal(classRange(3, BREAKS), "entre 15 et 30 %");
-  assert.equal(classRange(1, BREAKS), "moins de 5 %");
-  assert.equal(classRange(5, BREAKS), "50 % et plus");
-  assert.equal(classRange(0, BREAKS), "aucune caméra relevée");
+  assert.equal(areaNote(mixed, t, "share")?.range, "22 %");
+  assert.equal(areaNote(mixed, t, "share", true)?.range, "9 %");
+  assert.equal(areaNote(bare, t, "share", true)?.range, "aucune caméra publique relevée");
+  // The boards' lines: a commune among the colours, among the streets, a département.
+  assert.equal(areaNote({ nm: "Ville", n: 124, hi: 20.9 }, t, "cameras")?.range, "124 caméras");
+  assert.equal(areaNote({ nm: "Ville", n: 1, hi: 0.04 }, t, "cameras")?.range, "1 caméra");
+  assert.equal(areaNote({ nm: "Ville", n: 1, hi: 0.04 }, t, "share")?.range, "0,1 %");
+  assert.equal(
+    areaNote({ nm: "Ain", n: 376, hi: 0.86 }, t, "both")?.range,
+    "376 caméras · 0,8 % des rues",
+  );
   assert.deepEqual(
     classLabels(BREAKS).map((c) => c.label),
     ["< 5 %", "5–15", "15–30", "30–50", "50 %+", "0"],
@@ -195,13 +197,14 @@ test("the build's figures against the cameras counted now: held, none left, all 
   assert.equal(standing(3, null), "built");
   const village = { nm: "Village", n: 0, hi: 0, n_pub: 0, hi_pub: 0 };
   const one = { nm: "Village", n: 1, hi: 22, n_pub: 0, hi_pub: 0 };
-  assert.equal(areaNote(village, BREAKS, t, false, 5)?.range, "pas encore calculé");
-  assert.equal(areaNote(village, BREAKS, t, false, null)?.range, "aucune caméra relevée");
-  assert.equal(areaNote(one, BREAKS, t, false, 0)?.range, "aucune caméra relevée");
-  assert.equal(areaNote(one, BREAKS, t, false, 3)?.range, "entre 15 et 30 %");
+  assert.equal(areaNote(village, t, "share", false, 5)?.range, "pas encore calculé");
+  assert.equal(areaNote(village, t, "share", false, null)?.range, "aucune caméra relevée");
+  assert.equal(areaNote(one, t, "cameras", false, 0)?.range, "aucune caméra relevée");
+  assert.equal(areaNote(one, t, "share", false, 3)?.range, "22 %");
+  assert.equal(areaNote(village, t, "cameras", false, 5)?.range, "5 caméras");
   // « publiques »: the public ones against the public ones.
-  assert.equal(areaNote(one, BREAKS, t, true, 2)?.range, "pas encore calculé");
-  assert.equal(areaNote(one, BREAKS, t, true, 0)?.range, "aucune caméra publique relevée");
+  assert.equal(areaNote(one, t, "share", true, 2)?.range, "pas encore calculé");
+  assert.equal(areaNote(one, t, "share", true, 0)?.range, "aucune caméra publique relevée");
 });
 
 test("the owners as the API counts them now, whatever the tile says", () => {

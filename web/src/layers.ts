@@ -33,10 +33,10 @@ const go = () => ui() === "go";
 // from z11, pipeline tiles.LOW_ZOOMS): over the first half zoom their tiles come, unseen; the
 // second is where the communes' colours give way to them, once they are there (handover.ts).
 export const CITY_FADE: [number, number] = [11, 11.5];
-/** The communes' layers stop here, well past CITY_FADE: a flight goes on while their colours leave,
- * and a layer's own limit cuts them from one frame to the next. Their tiles are kept as far anyway
- * (COUNT_MAX). */
-export const HELD_MAX = 15;
+/** The communes' layers stop here, well past CITY_FADE, and past the street level up to which an open
+ * territory keeps them (handover.ts): a flight goes on while their colours leave, and a layer's own
+ * limit cuts them from one frame to the next. Their tiles are kept as far anyway (COUNT_MAX). */
+export const HELD_MAX = 15.5;
 /** How long each of the two steps from the colours to the streets takes (handover.ts), in ms: a
  * dense city's class is the darkest in light, the brightest in dark, over the whole screen; at 200 it
  * was a flash, at 350 still one on a phone in dark. */
@@ -235,10 +235,13 @@ export const portionColour = (): ExpressionSpecification => filteredPortionColou
 /** Portions are whole wherever they are drawn; while filters are active, those they do not
  * keep are hidden (FILTERED_OUT; bits at z12-14, marks from z15). Past z15 a merged
  * portion keeps its bits: it has no id, hence no mark, and was hidden while the z14 tiles
- * loaded (the streets vanished around z14 on an iPhone while zooming, when z14 had marks). */
+ * loaded (the streets vanished around z14 on an iPhone while zooming, when z14 had marks).
+ * `bare`: the areas have no colour (a filter they do not know), nothing hides the streets below
+ * their own zoom: they start there. */
 export function portionOpacity(
   lowKept: ExpressionSpecification | null = null,
   marked = false,
+  bare = false,
 ): ExpressionSpecification {
   const low = lowKept ? ["case", lowKept, 1, FILTERED_OUT] : 1;
   const high = ["case", MERGED, low, marked ? ["case", KEPT, 1, FILTERED_OUT] : 1];
@@ -246,6 +249,7 @@ export function portionOpacity(
     "interpolate",
     ["linear"],
     ["zoom"],
+    ...(bare ? [CITY_FADE[1] - 0.01, 0, CITY_FADE[1], low] : []),
     FILTERED_FROM - 0.01,
     low,
     FILTERED_FROM,
@@ -456,9 +460,6 @@ function farLayer(breaks: number[], mode: Mode): LayerSpecification {
   } as LayerSpecification;
 }
 
-/** The buildings' own opacity (basemapLayer), for communesOpacity. */
-let buildings: ExpressionSpecification | number = 1;
-
 /** Whole; a tint under the streets that come; gone (handover.ts). */
 export type Stage = "whole" | "tint" | "gone";
 
@@ -466,19 +467,16 @@ export type Stage = "whole" | "tint" | "gone";
 export const STAGE_PART: Record<Stage, number> = { whole: 1, tint: 0.18, gone: 0 };
 
 /** What the communes' layers show at each stage: the fills fade, their borders stay until the
- * streets are there. The buildings, drawn above them, wait for the last one: patches on a colour.
- * `part`: a step on the way (handover.ts, reduced motion). */
+ * streets are there. `part`: a step on the way (handover.ts, reduced motion). */
 export function communesOpacity(
   stage: Stage,
   part = STAGE_PART[stage],
 ): [string, "fill-opacity" | "line-opacity", ExpressionSpecification | number][] {
   return [
-    ["buildings", "fill-opacity", stage === "gone" ? buildings : 0],
     ["communes-none", "fill-opacity", areaOpacity(false, part * (go() ? 1 : 0.6))],
     ["communes", "fill-opacity", areaOpacity(false, part * areaAlpha())],
     [FAR_LAYER, "fill-opacity", stage === "whole" ? areaOpacity(false, part * areaAlpha()) : 0],
     ["communes-line", "line-opacity", areaOpacity(false, stage === "gone" ? 0 : 1)],
-    [VEIL_LAYER, "fill-opacity", part],
     ["around-line", "line-opacity", stage === "gone" ? 0 : 1],
   ];
 }
@@ -572,11 +570,10 @@ export const NEAR_SCALE = 4;
 export const NEAR_LAYERS = ["near-none", "near", "near-line", "near-hover"];
 /** The areas' borders (filters.ts apply: another line under a filter). */
 export const AREA_BORDERS = ["deps-line", "communes-line", "near-line", "communes-early"];
-/** Its neighbours under the page's ground, whole: their names and their borders stay (« around-line »),
- * their colours go, as on the board. Seen through a veil, four classes in five read as another
- * (2026-12-22). From « admin-deps »: MapLibre reads no tile of the communes again for it. */
-export const VEIL_LAYER = "around";
-export const AROUND_LAYERS = [VEIL_LAYER, "around-line", "around-hover"];
+/** The départements around it, whole: their borders, and what a hover and a click aim at there
+ * (hover.ts areaAt), unseen. From « admin-deps »: MapLibre reads no tile of the communes again. */
+export const AROUND_LAYER = "around";
+export const AROUND_LAYERS = [AROUND_LAYER, "around-line", "around-hover"];
 
 const AT_ONCE = { duration: 0, delay: 0 };
 const nearBase = () => ({
@@ -636,14 +633,9 @@ function aroundLayers(): LayerSpecification[] {
   return [
     {
       ...around,
-      id: VEIL_LAYER,
+      id: AROUND_LAYER,
       type: "fill",
-      filter: ["==", ["get", "c"], ""],
-      paint: {
-        "fill-color": palette().areaSelectedEdge,
-        "fill-opacity": 1,
-        "fill-antialias": false,
-      },
+      paint: { "fill-opacity": 0 },
     },
     {
       ...around,
@@ -746,6 +738,14 @@ function reachTags(): LayerSpecification {
   };
 }
 
+/** The lowest layer of the areas' colours. */
+const AREAS_FIRST = "deps-none";
+/** The first name of a place on the map, over the areas' colours: what is drawn over those and under
+ * the names goes before it. */
+export const firstPlace = (order: { id: string; type?: string }[]): string | undefined =>
+  order.slice(order.findIndex((l) => l.id === "communes-line")).find((l) => l.type === "symbol")
+    ?.id;
+
 /** Our layers drawn above the basemap's labels: the pictograms, their click target and
  * the reach labels. Every surface and line goes under the labels. */
 export const ABOVE_LABELS = new Set([
@@ -823,16 +823,15 @@ export function focusMarkerLayers(): LayerSpecification[] {
 }
 
 /** The basemap's buildings, drawn above the punk fields (DECISIONS 2026-10-08, « The more
- * vivid… »: one sees them inside a field), just under the streets. */
+ * vivid… »: one sees them inside a field), just under the streets, both under the areas' colours. */
 const ABOVE_FIELDS = new Set(["buildings"]);
 
-/** A basemap layer as the punk map draws it: the buildings, lifted above the communes too,
- * appear only once the communes' colours are gone (CITY_FADE), at the flavour's own opacity (they
- * stood as pale specks on the opaque communes). Every other layer as it is. */
+/** A basemap layer as the punk map draws it: the buildings come in with the streets (CITY_FADE), up
+ * to the flavour's own opacity. Every other layer as it is. */
 function basemapLayer(l: LayerSpecification): LayerSpecification {
   if (!ABOVE_FIELDS.has(l.id) || l.type !== "fill") return l;
   const opacity = l.paint?.["fill-opacity"] ?? 1;
-  buildings = [
+  const buildings = [
     "interpolate",
     ["linear"],
     ["zoom"],
@@ -940,15 +939,49 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
     } as LayerSpecification;
   });
   return [
-    ...basemap.map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l))),
+    ...basemap
+      .flatMap(placeNames)
+      .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l))),
     ...waterOver(basemap),
     ...copies,
   ];
 }
 
-/** The whole style's layers: basemap surfaces and lines, ours, basemap labels, then our
- * symbols; punk: the water over every camera's fields, under the focused camera's zone
- * (punkFields), then the buildings and the basemap's roads (drawnBasemap) between our
+/** The basemap's names drawn over the areas' colours: the towns, the regions, the waters. The others
+ * (roads, shops, quarters) belong to the streets: the colours hide them with those. */
+const PLACE_LABELS = /^(places_\w+$|earth_|water_label_)/;
+
+/** The basemap's names of places in two: over the colours, what a click there opens, the towns and
+ * villages (« kind_detail »), the arrondissements of Paris, Lyon and Marseille; with the streets, the
+ * hamlets, the named corners and the quarters of a commune. */
+const KIND: ExpressionSpecification = ["get", "kind"];
+const OWN_NAMES: Record<string, [kinds: string[], own: ExpressionSpecification]> = {
+  places_locality: [
+    ["locality"],
+    ["in", ["get", "kind_detail"], ["literal", ["city", "town", "village"]]],
+  ],
+  places_subplace: [
+    ["neighbourhood", "macrohood"],
+    ["in", "rrondissement", ["to-string", ["coalesce", ["get", "name"], ""]]],
+  ],
+};
+/** The half drawn with the streets: `<id>-within`. */
+const WITHIN = "-within";
+function placeNames(l: LayerSpecification): LayerSpecification[] {
+  const names = OWN_NAMES[l.id];
+  if (!names || l.type !== "symbol") return [l];
+  const [kinds, own] = names;
+  const of: ExpressionSpecification = ["in", KIND, ["literal", kinds]];
+  return [
+    { ...l, id: `${l.id}${WITHIN}`, filter: ["all", of, ["!", own]] },
+    { ...l, filter: ["all", of, own] },
+  ] as LayerSpecification[];
+}
+
+/** The whole style's layers: basemap surfaces and lines, the streets and what is filmed there with
+ * their names, the areas' colours over them (a commune beside the open one hides its own), the
+ * names of places, then our symbols; punk: the water over every camera's fields, under the focused
+ * camera's zone (punkFields), then the buildings and the basemap's roads (drawnBasemap) between our
  * fields (fill and outline: each level's outline lies under its own fill, there is no place
  * between them) and our streets. */
 export function stacked(
@@ -967,11 +1000,19 @@ export function stacked(
   // draws each level's outline above its fill).
   const zone = water.length ? below.findIndex((l) => l.id.startsWith(`${FOCUS_ZONE}-`)) : -1;
   if (zone >= 0) below = [...below.slice(0, zone), ...water, ...below.slice(zone)];
-  const at = lifted.length ? below.findIndex((l) => l.id === "streets") : -1;
+  const index = (id: string) => {
+    const i = below.findIndex((l) => l.id === id);
+    return i < 0 ? below.length : i;
+  };
+  const [streets, areas] = [index("streets"), index(AREAS_FIRST)];
   return [
     ...ground,
-    ...(at < 0 ? below : [...below.slice(0, at), ...lifted, ...below.slice(at)]),
-    ...labels,
+    ...below.slice(0, streets),
+    ...lifted,
+    ...below.slice(streets, areas),
+    ...labels.filter((l) => !PLACE_LABELS.test(l.id)),
+    ...below.slice(areas),
+    ...labels.filter((l) => PLACE_LABELS.test(l.id)),
     ...ours.filter((l) => ABOVE_LABELS.has(l.id)),
   ];
 }
@@ -982,7 +1023,11 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
   const p = palette();
   return [
     // Punk: 20a's dot screen is the basemap earth's own fill (basemap.ts PAPER_EARTH).
-    // --- city ------------------------------------------------------------------------
+    // --- streets -----------------------------------------------------------------------
+    ...punkFields(mode),
+    ...streetLayers(mode),
+    ...focusStreets(mode),
+    // --- areas, over the streets --------------------------------------------------------
     ...areaLayers("departements", breaks.departements, mode),
     ...nearLayers(breaks.communes, mode),
     farLayer(breaks.communes, mode),
@@ -1025,10 +1070,6 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
       paint: { "fill-opacity": 0 },
     },
     ...aroundLayers(),
-    // --- streets -----------------------------------------------------------------------
-    ...punkFields(mode),
-    ...streetLayers(mode),
-    ...focusStreets(mode),
     ...hoverLayers(),
     ...selectedLayers(),
     ...(go() ? [] : [reachTags()]),
@@ -1137,23 +1178,15 @@ function streetLayers(mode: Mode): LayerSpecification[] {
       },
     },
     {
-      // Draws nothing: has the streets' tiles come before they are shown.
-      id: "streets-ahead",
-      type: "line",
-      source: "streets",
-      "source-layer": "portions",
-      minzoom: CITY_FADE[0],
-      maxzoom: CITY_FADE[1],
-      filter: ["==", ["get", "lv"], -1],
-    },
-    {
       // What is filmed, per hypothesis, in the colour of the highest level reached: the
-      // filmed intervals of the axes at z12-14, the portions from z15.
+      // filmed intervals of the axes at z12-14, the portions from z15. Below CITY_FADE[1] the
+      // communes' colours hide them: their tiles come meanwhile, and the open commune, whose colour
+      // is off (handover.ts), shows them, however large it is (go/commune/mapside.ts).
       id: "portions",
       type: "line",
       source: "streets",
       "source-layer": "portions",
-      minzoom: CITY_FADE[1],
+      minzoom: AREA_FADE[1],
       filter: portionFilter(mode.est),
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {

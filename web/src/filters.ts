@@ -21,6 +21,7 @@ import type {
   Map as MlMap,
 } from "maplibre-gl";
 import { AdvancedFilters, type FilterMeta } from "./advanced";
+import { setAreaFilter } from "./areafilter";
 import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
 import { FilmedStreets, piecesOf } from "./go/filmedstreets";
@@ -442,8 +443,8 @@ export class FilterPanel {
     // A filter the areas do not know: no colour and no hatching, still there to be opened.
     const known = this.areasKnow;
     for (const [id, kind] of areas) {
-      m.setFilter(id, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
-      m.setFilter(`${id}-none`, known ? areasEmpty(ck) : ["<", ["get", ck], 0]);
+      setAreaFilter(m, id, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
+      setAreaFilter(m, `${id}-none`, known ? areasEmpty(ck) : ["<", ["get", ck], 0]);
       m.setPaintProperty(
         id,
         "fill-color",
@@ -454,7 +455,7 @@ export class FilterPanel {
     // dots were lost among them.
     const border = known ? palette().areaBorder : palette().areaPlain;
     for (const id of AREA_BORDERS) m.setPaintProperty(id, "line-color", border);
-    m.setFilter(FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
+    setAreaFilter(m, FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
     m.setPaintProperty(
       FAR_LAYER,
       "fill-color",
@@ -468,7 +469,7 @@ export class FilterPanel {
     const marked = this.streets.ready;
     const lowKept = this.lowKept();
     const filtered = marked || lowKept !== null;
-    const portions = filtered ? portionOpacity(lowKept, marked) : null;
+    const portions = filtered || !known ? portionOpacity(lowKept, marked, !known) : null;
     // The rest of the map is dimmed only where the focused field is drawn.
     for (const [id, prop, value] of opacities(this.focus?.id ?? null, portions)) {
       m.setPaintProperty(id, prop, value);

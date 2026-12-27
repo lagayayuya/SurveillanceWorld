@@ -28,7 +28,8 @@ import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { risen } from "./go/commune/aside.ts";
 import { OVER } from "./go/commune/framing.ts";
-import { areaAt, hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
+import { Ground } from "./go/commune/ground";
+import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
 import { areaFrame } from "./go/commune/mapside";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import type { CameraMap } from "./go/fiche/hooks";
@@ -59,6 +60,7 @@ import {
   drawnBasemap,
   FOCUS_MARKER_RADIUS,
   FOCUS_MARKER_RING,
+  firstPlace,
   focusMarkerLayers,
   focusMarkerSource,
   PROPOSAL_HIT,
@@ -255,7 +257,7 @@ map.once("load", endFirstLoad);
 map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}));
 map.once("style.load", () => {
   const { layers } = map.getStyle();
-  meltEdge(map, layers.find((l) => l.type === "symbol")?.id, groundOf(layers));
+  meltEdge(map, firstPlace(layers), groundOf(layers));
   const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
   sea.install(map, basemapUrl, waterOf(layers), layers.find((l) => l.type !== "background")?.id);
 });
@@ -1142,11 +1144,16 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
     openCamera(f, how);
     return;
   }
-  // Communes and départements answer a tap below the street level.
-  const area = areaAt(map, point);
-  if (area) openArea(area.code, how);
-  else closeSheet(`empty ${how}`);
+  // Communes and départements answer below the cameras' level.
+  if (!ground.press(point, how === "tap")) closeSheet(`empty ${how}`);
 };
+/** The commune or the département under a click or a tap, no camera there (go/commune/ground.ts). */
+const ground = new Ground(map, {
+  open: (code) => openArea(code, "ground"),
+  bare: () => router.route === null,
+  host: shell.root,
+});
+router.onChange(() => ground.leave());
 const canvasBox = map.getCanvasContainer();
 const downs = new Map<number, { x: number; y: number; t: number }>();
 let pinch = false;

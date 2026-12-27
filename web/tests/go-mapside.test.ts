@@ -16,7 +16,9 @@ test("just past z8.5: colours and borders held as long as the communes' own tile
     getSource: () => ({}),
     getZoom: () => 8.51,
     isSourceLoaded: () => loaded,
+    getFilter: () => null,
     setFilter: () => {},
+    getLayoutProperty: () => "none",
     setLayoutProperty: () => {},
     setPaintProperty: (id: string, name: string, v: unknown) => {
       if (/opacity$/.test(name)) paint[id] = v;
@@ -35,6 +37,9 @@ test("just past z8.5: colours and borders held as long as the communes' own tile
   loaded = true;
   assert.deepEqual(drawn(), [0, 0, 0]);
   off();
+  // The next one opened: held again until its own tiles are in.
+  loaded = false;
+  outline(map as never, ["01"], true, [4.7, 45.6, 6.2, 46.5])();
   assert.deepEqual(
     ["near-none", "near", "near-line"].map((id) => paint[id]),
     [1, 1, 1],

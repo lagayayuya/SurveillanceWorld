@@ -11,7 +11,7 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 
 | Zoom | Drawn |
 |---|---|
-| any, a département open | its neighbours without their colours (`around`, the page's ground whole over them, and their borders back above it, `around-line`), the names kept; its own communes from their z8 tiles as soon as it opens, under the colours of the zoom (`near`, source `admin-near`, whose tiles are said to be smaller the lower the zoom, so that z8's are the ones asked for, and only those that touch the département): a phone shows most départements at z6.5 to 7.5, and on the way from the whole country its inside is never empty; colours and borders are held past z8.5 until the map's own tiles have come |
+| any, a département open | its own communes from their z8 tiles as soon as it opens, under the colours of the zoom (`near`, source `admin-near`, whose tiles are said to be smaller the lower the zoom, so that z8's are the ones asked for, and only those that touch the département; the filter keeps its own, `areafilter.ts`): a phone shows most départements at z6.5 to 7.5, and on the way from the whole country its inside is never empty; colours and borders are held past z8.5 until the map's own tiles have come. Around it the other départements keep the colours of the zoom, with their borders (`around-line`) |
 | below 7 | the basemap's sides melt into the page's ground (`mapedge.ts`): its file stops a little way around the country |
 | from 7 | beside the country inside those bounds (Corsica's sea, the Channel), the file has no tile: the water of the z6 tile over each one the loader finds missing, enlarged, under everything (`map-sea`, `mapedge.ts`), asked for only there, and as soon as the view goes past those bounds (south of Bonifacio), where MapLibre asks for no tile at all; the basemap's sides melt as at z6 |
 | up to 7.5 | the départements, coloured by Y (the high end of « between X % and Y % » of the streets within reach of a camera), in fixed classes (rules/admin.yaml), hatched where there is no camera |
@@ -19,7 +19,8 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | 8 – 8.5 | the départements fade into the communes (or municipal arrondissements), same classes |
 | 8.5 – 11 | the communes; the legend switches to them from z8, and at any zoom while a département is open, whose communes are what is drawn; they stay loaded, invisible, up to z15 (`COUNT_MAX`) for the area under the map's centre |
 | 11 – 11.5 | the communes, whole; the streets' tiles come, unseen (`streets.pmtiles` from z11) |
-| 11.5 | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % under them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend and an open commune's text change as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
+| up to 15, a territory open | the communes' colours stay (`handover.ts` holdColours), over the streets and their names, under the names of the towns; the open commune has none, in its place its streets and what is filmed there up to its border, from z8.5 (below z11, from the streets' z11 tiles, those that touch it: `mapside.ts` ownTiles). From one commune to the next the first takes its colour back as the second loses its own. Closed, the colours leave as at z11.5, the map at rest |
+| 11.5, none open | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % over them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend changes as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
 
@@ -85,14 +86,21 @@ MapLibre's expressions at build).
   `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
   draws its own): « rues filmées », the six fixed classes of the communes' and départements'
-  colours; from the streets' zoom, the streets' colours by what a camera can do there
-  (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a commune, a
-  département) empties it; this one draws again once that screen is gone. Its last line names the
-  commune or the département under the mouse with its class (« Bron · entre 15 et 30 % »), which
-  the map outlines, it and nothing else (`go/commune/hover.ts`, a mouse only, by feature state: no
-  tile is read again). What is named, outlined, and opened by a click or a tap is one reading of the
-  map (`areaAt`): the colour drawn there; around an open département, whose communes answer inside it,
-  a whole département, never one of its communes (they are in the tiles, under the page's ground). The box keeps
+  colours; from the streets' zoom « rue dans un champ »; from z15, the streets' colours by what a
+  camera can do there (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a
+  commune, a département) empties it; this one draws again once that screen is gone. Its last line
+  names the commune or the département aimed at, as the map draws it: « Bron · 20 % » among the
+  colours, « Bron · 314 caméras » among the streets, « Rhône · 5 069 caméras · 8 % des rues »
+  (`model.ts` areaNote). The map outlines it, it and nothing else (`go/commune/hover.ts`, by feature
+  state: no tile is read again). What is named, outlined, and opened by a click or a tap is one
+  reading of the map (`areaAt`), at every zoom below the cameras' (z15), whatever is drawn there: the
+  commune, or the département where those are drawn; around an open département, whose communes answer
+  inside it, a whole département, never one of its communes. A camera goes before the ground.
+- A press on the ground opens after 0.3 s (`go/commune/ground.ts`): a double one zooms the map, a
+  finger that comes back down starts a gesture, neither opens anything. On a phone with no screen
+  open, the first tap outlines the area and names it in a bar over the buttons, « décines-charpieu ·
+  124 caméras · ouvrir → »; the bar or a second tap opens it. With a panel open one tap opens the
+  neighbour. The box keeps
   its height, a long name cut before its class. Over an open area (« publiques » alone) it names
   that one, whole. The line that says how to open a place speaks of
   a click or of a touch (`isTouch`).

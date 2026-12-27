@@ -2,7 +2,7 @@
 // hold no camera. Every camera of the build is placed (cameratable.ts), so that what is drawn is
 // what is counted, at every zoom up to the pictograms', which take over at DETAIL_MIN.
 import type { GeoJSONSource, LayerSpecification, Map as MlMap } from "maplibre-gl";
-import { DETAIL_MIN } from "../../layers.ts";
+import { DETAIL_MIN, firstPlace } from "../../layers.ts";
 import { palette } from "../../theme.ts";
 import { dotRadius, HANDFUL } from "./model.ts";
 
@@ -13,9 +13,7 @@ export const KEPT = "kept-cameras";
 function above(map: MlMap, count: number): string | undefined {
   const order = map.getLayersOrder();
   if (count <= HANDFUL && order.includes("focus-marker-edge")) return "focus-marker-edge";
-  return order
-    .slice(order.indexOf("portions") + 1)
-    .find((id) => map.getLayer(id)?.type === "symbol");
+  return firstPlace(order.map((id) => ({ id, type: map.getLayer(id)?.type })));
 }
 
 function layer(): LayerSpecification {

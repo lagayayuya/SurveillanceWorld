@@ -133,10 +133,13 @@ Chromium wide; the API mocked; axe-core).
 Boards G-Commune, C-Histo, G-Departement (wide, rolled, phone; dark and light). One view,
 `go/commune/commune.ts` on the routes `commune` (`?insee=`) and `departement` (`?dep=`), both
 with `onglet=historique`, in the shell's panel (the sheet on a phone); a tap on an area of the
-map opens its route (main.ts `openArea`), the view outlines it (`mapside.ts`), frames it (`framing.ts`: whole, in the middle of the free
-part, as close as its size allows, a tall one up to 3.5 % aside and down to three quarters of the
-height so that its south comes out from behind the legend, up to 12 % higher in a low window (720 px)
-where that is not enough, then smaller, down to 62 %, where it would still be cut; once, a wheel still turning held off; again when the window changes size or
+map opens its route (main.ts `openArea`), the view outlines it (`mapside.ts`), a commune open like a
+window on its streets among its neighbours' colours, a département on its communes (map.md 1.3),
+frames it (`framing.ts`: whole, in the middle of the free part, seven tenths of its width or of its
+height at most, so that the neighbours are there to be clicked; a tall one up to 3.5 % aside and down
+to 60 % so that its south comes out from behind the legend, up to 12 % higher in a low window (720 px)
+where that is not enough, then smaller, down to 50 %, where it would still be cut; from a neighbour
+the map glides there, its zoom going one way only, and flies only from further than a view and a half; once, a wheel still turning held off; again when the window changes size or
 the legend grows (a filter's is written late), until somebody moves the map; a page opened on it by its link goes
 straight there, without the flight, behind « Chargement » or, on a slow network, once the areas' frames are read) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
@@ -167,8 +170,9 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   (« anonyme » otherwise), the day (an OpenStreetMap import by month); the legend becomes
   « derniers changements » and the map marks the cameras changed (a filled dot for one
   added, whatever was answered about it since: `model.ts marks`). GET /api/area/history.
-- The legend while a panel is open: the map's « rues filmées » classes, the area's class in
-  words; a département's adds « un clic sur une commune ouvre son panneau ».
+- The legend while a panel is open: the map's « rues filmées » classes, a commune's « rue dans un
+  champ », then the area aimed at, else the open commune and its share, or how to open one of the
+  département's.
 - The breadcrumb (`go/crumbs.ts`, the camera's sheet too, on every screen): carte › département ›
   commune › an arrondissement by its number; Paris once. The outline waits for the map's layers
   when the panel is there first.
@@ -204,7 +208,10 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | One count for the header, the tab and the figures | the header, the gauge, the tab, the lists, « qui filme ? » and « pour 1 000 hab. » the API's live count; the ranks, the share of streets and the operators the build's | they are computed at the build and may lag one behind: never said when the build had no camera there (« non classée », « à calculer ») |
 | Figures at 26 px | « à calculer » and « non classée » side by side at 18 px | two figures in words are wider than a phone |
 | « non lu » for any missing figure (the rules, 7) | « … », « inconnu », or one sentence and « réessayer » | read by whom, and is it coming? The same two words said a wait, a failure and a figure that does not exist |
-| G-Departement draws the département alone on the page's ground | the same ground, whole, over its neighbours' colours; their borders and the names stay, and each still opens on a click | the ground alone would hide where it is, and they lead to their own panels |
+| G-Commune-tel: the open commune over nearly the whole strip of map | seven tenths of it at most, as on a wide screen | its neighbours are to be touched (DECISIONS 2026-12-27) |
+| G-Commune, G-Departement, G-Loin: « caméra sans rue » in the legend, a dot per camera that films no street | neither | not drawn yet |
+| G-Loin-tel: the bar 16 px from the sides, « · 124 » | 12 px, as the shell's buttons under it; « · 124 caméras » | one edge; a number alone says nothing to who hears it |
+| G-Departement: around the département, its neighbours' communes in their colours at every zoom | below z8.5 the whole départements' colours | theirs is the map's figure at that zoom |
 | Example coats of arms | the place's initial in an empty shield when the build has none for the code | data that does not fit; board G-Icones |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |

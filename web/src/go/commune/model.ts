@@ -156,14 +156,6 @@ export function standing(
   return then === 0 ? "new" : "built";
 }
 
-/** « entre 15 et 30 % », « moins de 5 % », « 50 % et plus », « aucune caméra relevée ». */
-export function classRange(k: number, breaks: readonly number[], t: T): string {
-  if (k <= 0) return t("go.commune.legend.none");
-  if (k === 1) return t("go.commune.legend.below", { v: breaks[0] });
-  if (k > breaks.length) return t("go.commune.legend.above", { v: breaks[breaks.length - 1] });
-  return t("go.commune.legend.between", { lo: breaks[k - 2], hi: breaks[k - 1] });
-}
-
 /** The legend's classes: « < 5 % », « 5–15 », …, « 50 %+ », then « 0 ». */
 export function classLabels(breaks: readonly number[], t: T): { cls: string; label: string }[] {
   const out = [{ cls: "sw q1", label: t("go.commune.legend.q_first", { v: breaks[0] }) }];
@@ -432,25 +424,45 @@ export function areaRows<C extends { parent?: string | null }>(file: {
     : { list: towns, arrondissements: false };
 }
 
-/** « Bron · entre 15 et 30 % » : an area's name and the class of its colour (the legend's line);
- * null without an area. `publicOnly`: the colours are the public cameras' alone. `now`: the
- * count, of those cameras, read since (null: unknown): it wins over a class of the build's. */
+/** A département's tile, not a commune's. */
+export const isDep = (p: AreaTile | null): boolean => !!p && String(p.c).length <= 3;
+
+/** What the legend says of an area, as the map draws it: the share its colour stands for; its cameras
+ * where the streets have taken over from the colours; both of a département. */
+export type Said = "share" | "cameras" | "both";
+
+/** « Bron · 20 % », « Bron · 314 caméras », « Rhône · 5 069 caméras · 8 % des rues »: the legend's line
+ * (the boards'); null without an area. `publicOnly`: the colours are the public cameras' alone.
+ * `now`: the count, of those cameras, read since (null: unknown): it wins over the build's. */
 export function areaNote(
   tile: AreaTile | null,
-  breaks: readonly number[],
   t: T,
+  say: Said,
   publicOnly = false,
   now: number | null = null,
 ): { name: string; range: string } | null {
   if (!tile) return null;
-  const is = standing(now, num(tile, areaFields(publicOnly).count));
+  const { count, share } = areaFields(publicOnly);
+  const is = standing(now, num(tile, count));
+  const n = now ?? num(tile, count);
+  const v = shareText(num(tile, share));
   const range =
-    is === "new"
-      ? t("go.commune.legend.later")
-      : is === "none"
-        ? t(publicOnly ? "go.commune.legend.none_public" : "go.commune.legend.none")
-        : classRange(areaClass(tile, breaks, publicOnly), breaks, t);
+    is === "none"
+      ? t(publicOnly ? "go.commune.legend.none_public" : "go.commune.legend.none")
+      : say === "cameras"
+        ? t("go.commune.legend.cameras", { n })
+        : is === "new"
+          ? t("go.commune.legend.later")
+          : say === "both"
+            ? `${t("go.commune.legend.cameras", { n })} · ${t("go.commune.legend.of_streets", { v })}`
+            : t("go.commune.legend.share", { v });
   return { name: shortPlace(String(tile.nm ?? "")), range };
+}
+
+/** A share in %, rounded down as the panel's (streetShare); under 1 %, a tenth: « 0,8 ». */
+function shareText(v: number): string {
+  if (v >= 1 || v <= 0) return String(Math.max(0, Math.floor(v + 1e-9)));
+  return Math.max(0.1, Math.floor(v * 10 + 1e-9) / 10).toLocaleString("fr-FR");
 }
 
 /** The rows with the counts the API reads now (`units`, its answer's), a city's its arrondissements'

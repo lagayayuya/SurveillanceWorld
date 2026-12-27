@@ -1,15 +1,16 @@
-// The commune or the département under the mouse, below the streets' level: outlined on the map
-// (layers.ts hoverLayers) and named in the legend with its class, before a click opens it. Nothing
-// on a screen without a mouse: the first tap opens. What is named, what is outlined and what a click
-// or a tap opens are read by one function (`areaAt`).
+// The commune or the département under the mouse, below the cameras' level: outlined on the map
+// (layers.ts hoverLayers) and named in the legend, before a click opens it, whether the map draws the
+// areas' colours there or the streets. On a phone a first tap does the same (ground.ts). What is named, what is
+// outlined and what a click or a tap opens are read by one function (`areaAt`).
 import type { MapGeoJSONFeature, Map as MlMap } from "maplibre-gl";
-import { communesDrawn } from "../../handover.ts";
-import { AREA_OVER, VEIL_LAYER } from "../../layers.ts";
-import { openDep } from "./mapside.ts";
+import { AREA_OVER, AROUND_LAYER, DETAIL_MIN } from "../../layers.ts";
+import { isOpen, openDep } from "./mapside.ts";
 import { type AreaTile, depOf } from "./model.ts";
 
-/** The colours that answer, whichever the map draws at its zoom. */
-const COLOURS = ["communes", "communes-none", "near", "near-none", "deps", "deps-none"];
+/** What answers for a commune: a layer that no filter nor open territory changes, then, below the
+ * communes' own zoom, an open département's. */
+const COMMUNES = ["communes-count", "near", "near-none"];
+const DEPS = ["deps", "deps-none"];
 
 /** An area and the tiles that draw it (its outline's state is set there). */
 export type Aimed = { code: string; tile: AreaTile; source: string; sourceLayer?: string };
@@ -21,38 +22,35 @@ const aimed = (f: MapGeoJSONFeature): Aimed => ({
   sourceLayer: f.sourceLayer,
 });
 
-/** The area at `point`, null where there is none or once the streets have taken over. No
- * département open: the colour drawn there. One open: inside it, its communes; outside, a whole
- * département, never one of its communes. Those are in the tiles too, hidden under the page's ground
- * (`around`), and answered in its place (2026-12-26). */
+/** The area at `point`, null where there is none and from the cameras' level on. No département
+ * open: the commune there, or the département where those are drawn. One open: inside it, its
+ * communes; outside, a whole département, never one of its communes. */
 export function areaAt(map: MlMap, point: { x: number; y: number }): Aimed | null {
-  if (!communesDrawn()) return null;
-  const open = openDep();
-  const at = (layers: string[]) =>
-    map.queryRenderedFeatures([point.x, point.y], {
+  if (map.getZoom() >= DETAIL_MIN) return null;
+  const at = (layers: string[]) => {
+    const [f] = map.queryRenderedFeatures([point.x, point.y], {
       layers: layers.filter((l) => map.getLayer(l)),
     });
-  if (open === null) {
-    const [f] = at(COLOURS);
     return f ? aimed(f) : null;
-  }
-  const [f] = at([VEIL_LAYER, ...COLOURS]);
-  if (!f) return null;
-  const found = aimed(f);
-  if (f.layer.id === VEIL_LAYER) return found;
-  // Its own colour, its communes' tiles not there yet: nothing to aim at.
-  if (found.code === open) return null;
-  const dep = depOf(found.code);
-  if (dep === open) return found;
-  // A neighbour's commune a hair outside the veil, whose limits are simpler: its département.
-  const [whole] = map.querySourceFeatures("admin-deps", {
+  };
+  const dep = openDep();
+  const commune = at(COMMUNES);
+  if (dep === null) return commune ?? at(DEPS);
+  if (commune && depOf(commune.code) === dep) return commune;
+  const whole = at([AROUND_LAYER]);
+  if (whole && whole.code !== dep) return whole;
+  // A neighbour's commune a hair inside the département's own limits, which are simpler: its
+  // département. No commune: its tiles are not there yet, nothing to aim at.
+  if (!commune) return null;
+  const code = depOf(commune.code);
+  const [found] = map.querySourceFeatures("admin-deps", {
     sourceLayer: "departements",
-    filter: ["==", ["get", "c"], dep],
+    filter: ["==", ["get", "c"], code],
   });
-  return whole
+  return found
     ? {
-        code: dep,
-        tile: whole.properties as AreaTile,
+        code,
+        tile: found.properties as AreaTile,
         source: "admin-deps",
         sourceLayer: "departements",
       }
@@ -71,18 +69,25 @@ export function onHover(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
+const state = ({ source, sourceLayer, code: id }: Aimed) => ({ source, sourceLayer, id });
+/** The area aimed at, outlined and told; null: none. A phone's first tap shows it so (ground.ts). */
+export function aim(map: MlMap, next: Aimed | null): void {
+  // The same area from other tiles (the communes' own, come since) is outlined on those.
+  if (next?.code === at?.code && next?.source === at?.source) return;
+  if (at) map.removeFeatureState(state(at), AREA_OVER);
+  at = next;
+  if (at) map.setFeatureState(state(at), { [AREA_OVER]: true });
+  for (const l of listeners) l();
+}
+
 export function watchHover(map: MlMap): void {
   if (!window.matchMedia("(hover: hover)").matches) return;
-  const state = ({ source, sourceLayer, code: id }: Aimed) => ({ source, sourceLayer, id });
-  const set = (next: Aimed | null) => {
-    // The same area from other tiles (the communes' own, come since) is outlined on those.
-    if (next?.code === at?.code && next?.source === at?.source) return;
-    if (at) map.removeFeatureState(state(at), AREA_OVER);
-    at = next;
-    if (at) map.setFeatureState(state(at), { [AREA_OVER]: true });
-    for (const l of listeners) l();
-  };
-  map.on("mousemove", (e) => set(map.isMoving() ? null : areaAt(map, e.point)));
+  const set = (next: Aimed | null) => aim(map, next);
+  map.on("mousemove", (e) => {
+    const next = map.isMoving() ? null : areaAt(map, e.point);
+    // The open commune itself: outlined and named already.
+    set(next && isOpen(next.code) ? null : next);
+  });
   map.on("mouseout", () => set(null));
   map.on("movestart", () => set(null));
 }
