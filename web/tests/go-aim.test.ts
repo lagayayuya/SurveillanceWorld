@@ -88,3 +88,32 @@ test("a commune open: its neighbours answer, and it is known as the open one", (
   next();
   assert.equal(isOpen("75117"), false);
 });
+
+test("from one commune to the next the map is not drawn with none open in between", async () => {
+  const set: string[] = [];
+  let seen: string | null = null;
+  const map = {
+    ...mapOf([]),
+    getLayer: () => ({}),
+    getFilter: () => ["all"],
+    setFilter: (id: string, f: unknown) => {
+      if (id === "communes-selected") set.push(JSON.stringify(f));
+    },
+    getLayoutProperty: (id: string) => (id === "communes-selected" ? (seen ?? "none") : "none"),
+    setLayoutProperty: (id: string, _p: string, v: string) => {
+      if (id === "communes-selected") seen = v;
+      if (id === "communes-selected") set.push(v);
+    },
+    setPaintProperty: () => {},
+    getSource: () => undefined,
+    on: () => {},
+    off: () => {},
+  } as never;
+  const close = outline(map, ["75118"], false, null);
+  close();
+  const next = outline(map, ["75117"], false, null);
+  await new Promise((ok) => setTimeout(ok, 120));
+  assert.ok(!set.includes("none"), set.join(" "));
+  next();
+  assert.equal(isOpen("75117"), false);
+});

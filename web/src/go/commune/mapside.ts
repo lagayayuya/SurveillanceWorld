@@ -170,6 +170,10 @@ function watch(map: MlMap): void {
   map.on("render", () => hold(map));
 }
 
+/** How long a territory that closes waits for the next one, in ms: its panel's code is there, its
+ * frame read. */
+const NEXT_MS = 60;
+
 /** The territory open on the map, outlined, until the function given back is called or another one
  * opens: from one to the next everything changes at once, the first one's colour with the second
  * one's. The map draws its layers with its first frame, which a page opened in a hidden tab waits
@@ -192,9 +196,13 @@ export function outline(
   else map.on("styledata", late);
   return () => {
     map.off("styledata", late);
+    // The next one, opened from this one, is a few ms behind: the colours began to leave, and the
+    // legend said the streets.
     if (open !== mine) return;
     open = null;
-    show(map);
+    setTimeout(() => {
+      if (!open) show(map);
+    }, NEXT_MS);
   };
 }
 
