@@ -31,6 +31,7 @@ export const CI = {
       p11: own(11),
       p12: own(12),
       p14: own(14),
+      p15: own(15),
       team: "rev",
       reviewer: "rvw",
     };
@@ -68,6 +69,7 @@ export const CI = {
   p13: { ...STROLL, from: { ...STROLL.from, box: [1.6, 48.6, 2.1, 49.05] } },
   // p14: a camera answered twice, and a spot with none for the one added twice.
   p14: { change: cam("n9622344410", 48.89776, 2.23997), spot: [2.2421, 48.9003] },
+  p15: { change: cam("n2001231961", 48.89653, 2.23917) },
 };
 
 /** The test site on the whole of France (--site): Paris 9e, its readers to the west and its
@@ -91,6 +93,7 @@ const WRITERS = {
       after: cam("n8998627694", 48.88194, 2.34667),
     },
     p14: { change: cam("n13932131994", 48.8749, 2.34443), spot: [3.1302, 46.1168] },
+    p15: { change: cam("n8998627697", 48.87835, 2.34495) },
   },
   tel: {
     accounts: ["bob", "dan", "fay", "hal", "ivo", "lea"],
@@ -109,6 +112,7 @@ const WRITERS = {
       after: cam("n8998254236", 48.88236, 2.34962),
     },
     p14: { change: cam("n12657485431", 48.87649, 2.34418), spot: [3.3547, 46.1397] },
+    p15: { change: cam("n8986014320", 48.87735, 2.34935) },
   },
 };
 
@@ -123,8 +127,8 @@ export function france(format) {
     // The département that is its own city is named once in the breadcrumb.
     oneName: "Paris",
     wide: { zoom: 5.5, at: [2.5, 46.8] },
-    // (p14 reads no total: it may share p08's account)
-    accounts: () => ({ p5, p6, p7, p8, p11, p12, p14: p8, team: "rev", reviewer: "rvw" }),
+    // (p14 reads no total: it may share p08's account; p15 reads one no other moves, p11's)
+    accounts: () => ({ p5, p6, p7, p8, p11, p12, p14: p8, p15: p11, team: "rev", reviewer: "rvw" }),
     // The bare address: a first visit sees France.
     p1: { at: [2.33, 48.876], link: "" },
     p3: {

@@ -121,9 +121,9 @@ export default async function (j) {
   await team.press(asked);
   await team.see("[data-arm='remove']");
   await team.shot("a-trancher");
+  // One click: it is undone in one click.
   await team.press("[data-arm='remove']");
-  await confirm(team);
-  j.ok(await team.shows(go("suivi.say")), "the team is told it is done");
+  j.ok(await team.reads(go("suivi.say"), /caméra supprimée/), "the team is told it is done");
   await team.gone(asked);
   await team.healthy("after the removal");
   const after404 = await j.person({ role: "other" });

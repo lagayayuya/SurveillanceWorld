@@ -276,6 +276,19 @@ async function keys() {
     await see(entry, '[data-arm="yes:signups_open"][aria-pressed="true"]');
   });
 
+  await scene("a gesture proved each time: the key again, one press, and the file", async () => {
+    // (the ten minutes just given do not hold for it)
+    await press(entry, '[data-arm="export:statistics:CSV"]');
+    await see(entry, `${go("suivi.reauth")}[open]`);
+    const text = await words(entry, go("suivi.reauth"));
+    if (!/clé/.test(text)) return text;
+    const [file] = await Promise.all([
+      entry.waitForEvent("download"),
+      press(entry, `${go("suivi.reauth")} [type=submit]`),
+    ]);
+    if (!/statistics/.test(file.suggestedFilename())) return file.suggestedFilename();
+  });
+
   const third = await device();
   await scene(
     "two tabs wait for the key; each answers; a device that says no may say yes",

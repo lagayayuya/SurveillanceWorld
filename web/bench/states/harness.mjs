@@ -373,7 +373,7 @@ export function decided(uuid, decision) {
  * lot U) back to off. */
 export function resetContributions() {
   psql(
-    "TRUNCATE contributions CASCADE;" +
+    "TRUNCATE contributions CASCADE; DELETE FROM hidden_cameras;" +
       " UPDATE accounts SET test = false, leaderboard = false, history_pseudonym = false;",
   );
 }

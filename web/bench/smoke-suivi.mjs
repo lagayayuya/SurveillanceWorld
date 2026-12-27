@@ -10,13 +10,16 @@
 //     phone the sheet covers the list, « ← à trancher » and Back return to the same row;
 //   - every gesture that takes something away says what it will do and waits; each is undone
 //     from « changements »: a removal, a name, a merge, an account's day;
+//   - « supprimer la caméra » asks nothing, « remettre la caméra » gives it back whole; the
+//     password's window opens for each grave gesture, says it, and keeps it when it is wrong;
+//     the four files are taken away, as many lines as the map has cameras;
 //   - what comes while a question is open is left alone, and said; a line someone else decided,
 //     a session that ended, the API down: said, nothing lost;
 //   - a reviewer sees two tabs, an administrator four; a setting asks the password.
 // Elements are found by their hooks only (data-go, data-row, data-arm, data-setting). Captures
 // in build/shots/suivi (never committed).
 //   node bench/smoke-suivi.mjs [--out DIR] [--axe PATH] [--gestes]   (--gestes: not the states)
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
@@ -231,6 +234,15 @@ const confirm = async (page) => {
   await page.click(hook("suivi.confirm.yes"));
   return asked;
 };
+/** The password given in its window for the gesture it names: its title and what it does. */
+const prove = async (page) => {
+  await page.waitForSelector(`${hook("suivi.reauth")}[open]`);
+  const says = `${await text(page, "#review-reauth-title")} | ${await text(page, "#review-reauth-what")}`;
+  await page.fill("#review-reauth-password", BENCH_PASSWORD);
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(hook("suivi.reauth"), { state: "hidden" });
+  return says;
+};
 const q = encodeURIComponent;
 const watch = async (who = "rev") => (await h.api(who, "GET", "/api/review/suivi/watch")).items;
 const itemOf = async (type) => (await watch()).find((i) => i.type === type);
@@ -240,7 +252,7 @@ async function openGesture(page, action) {
   const { key } = p.entries.find((e) => e.action === action && !e.reversed);
   await page.goto(`${h.APP}revue?vue=changements&quoi=team`);
   await page.click(rowOf(key));
-  await page.waitForSelector(arm("reverse"));
+  await page.waitForSelector('[data-arm="reverse"], [data-arm="put-back"]');
 }
 /** The line of `who` on `camera`, wherever « changements » has it. */
 async function lineOf(who, camera) {
@@ -607,40 +619,37 @@ try {
     );
   }
 
-  // --- « retirer » a camera, and it comes back --------------------------------------------
+  // --- a removal asked for, granted, and it comes back ------------------------------------
   {
     const it = await itemOf("removal");
     await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
     await page.waitForSelector(rowOf(it.key));
     await page.waitForSelector(arm("remove"));
     await page.click(arm("remove"));
-    done("suppression: nothing done before « confirmer »", await onMap(CAM.n1.id));
-    const asked = await confirm(page);
     const gone = await away(page, rowOf(it.key));
     const f = await focus(page);
     done(
-      "suppression: the camera leaves, the row too, the next one opens",
+      "suppression: done at once, the camera leaves, the row too, the next one opens",
       gone &&
         !(await onMap(CAM.n1.id)) &&
-        /quittera la carte/.test(asked) &&
-        f === "suivi.sheet.h2",
-      `${asked} ; focus ${f}`,
+        f === "suivi.sheet.h2" &&
+        (await page.$(hook("suivi.confirm"))) === null,
+      `focus ${f}`,
     );
     done(
       "suppression: said, with the way to undo it",
-      /retirée de la carte.*pour le défaire/.test(await saidWhat(page)),
+      /caméra supprimée.*pour le défaire/.test(await saidWhat(page)),
       await saidWhat(page),
     );
     await page.waitForTimeout(9500);
     await page.click(hook("suivi.to-undo"));
-    await page.waitForSelector(arm("reverse"));
+    await page.waitForSelector(arm("put-back"));
     done(
       "the way back is still there 9 s later: the gesture's own line, opened",
       /ligne=t\d+/.test(page.url()) && (await focus(page)) === "suivi.sheet.h2",
       `${page.url()} ${await focus(page)}`,
     );
-    await page.click(arm("reverse"));
-    await confirm(page);
+    await page.click(arm("put-back"));
     const why = await says(page, /revenue sur la carte/);
     done(
       "suppression: undone from its line, back on the map and to decide",
@@ -760,24 +769,28 @@ try {
     await back();
 
     // By the keyboard: into the sheet and back; a key held confirms nothing.
+    const name = await itemOf("name");
     await page.goto(`${h.APP}revue`);
-    await page.waitForSelector(rowOf(it.key));
-    await page.focus(rowOf(it.key));
+    await page.waitForSelector(rowOf(name.key));
+    await page.focus(rowOf(name.key));
     await page.keyboard.press("Enter");
-    await page.waitForSelector(arm("remove"));
+    await page.waitForSelector(arm("refuse"));
     const into = await focus(page);
     await page.keyboard.press("Escape");
     done(
       "keyboard: Enter goes into the sheet, Escape back to its row",
-      into === "suivi.sheet.h2" && (await focus(page)) === it.key,
+      into === "suivi.sheet.h2" && (await focus(page)) === name.key,
       `${into} ${await focus(page)}`,
     );
-    await page.focus(arm("remove"));
+    await page.focus(arm("refuse"));
     for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
     await page.waitForTimeout(300);
     const waits = (await page.$(hook("suivi.confirm"))) !== null;
     await page.keyboard.up("Enter");
-    done("keyboard: Enter held asks, and confirms nothing", waits && (await onMap(it.camera)));
+    done(
+      "keyboard: Enter held asks, and confirms nothing",
+      waits && (await itemOf("name")) !== undefined,
+    );
     await page.keyboard.press("Escape");
   }
 
@@ -834,7 +847,7 @@ try {
     );
     done(
       "doublon: said, and still said once the next row is open",
-      /gardée, l’autre retirée/.test(await saidWhat(page)),
+      /gardée, l’autre supprimée/.test(await saidWhat(page)),
       await saidWhat(page),
     );
     await openGesture(page, "merge");
@@ -845,6 +858,73 @@ try {
       "doublon: undone from « changements », both back",
       (await left()) === 2,
       await saidWhat(page),
+    );
+  }
+
+  // --- « supprimer la caméra », then « remettre »: from any sheet, both of a duplicate -------
+  {
+    const it = await lineOf("cara", CAM.m1.id);
+    const sheetOf = (camera) => h.api("bob", "GET", `/api/camera?camera=${camera}`);
+    const before = JSON.stringify(await sheetOf(CAM.m1.id));
+    await page.goto(`${h.APP}revue?vue=changements&ligne=${q(it.key)}`);
+    await page.click(arm("delete-camera"));
+    await says(page, /caméra supprimée/);
+    done(
+      "supprimer la caméra: one click, no question, off the map; its line offers to put it back",
+      !(await onMap(CAM.m1.id)) &&
+        (await page.$(hook("suivi.confirm"))) === null &&
+        (await there(page, arm("put-back"))) &&
+        (await page.$('[data-arm="undo"], [data-arm="delete-camera"]')) === null,
+      await saidWhat(page),
+    );
+    const other = (await page.$$eval(".rw", (r) => r.map((x) => x.dataset.row))).find(
+      (k) => k !== it.key,
+    );
+    await page.click(rowOf(other));
+    await drawn(page, other);
+    done(
+      "« pour le défaire » leaves with its row",
+      (await saidWhat(page)) === "" && (await page.$(hook("suivi.to-undo"))) === null,
+      await saidWhat(page),
+    );
+    await openGesture(page, "hide");
+    const sheet = await text(page, hook("suivi.sheet"));
+    done(
+      "a deleted camera: its name, by whom, what it bore, where it came from",
+      /supprimée par vous, aujourd’hui/.test(sheet) &&
+        /ce qu’elle portait/.test(sheet) &&
+        /OpenStreetMap, où elle reste/.test(sheet),
+      sheet.slice(0, 200),
+    );
+    const v = await axe(page);
+    done("a deleted camera: axe", v.length === 0, v.slice(0, 4).join("; "));
+    await page.screenshot({ path: join(OUT, "supprimee-wide-clair.png") });
+    await page.click(arm("put-back"));
+    await says(page, /revenue sur la carte/);
+    done(
+      "remettre la caméra: as it was, to the letter",
+      JSON.stringify(await sheetOf(CAM.m1.id)) === before,
+    );
+    const pair = await itemOf("duplicate");
+    const both = pair.key.replace("duplicate:", "").split("|");
+    await page.goto(`${h.APP}revue?ligne=${q(pair.key)}`);
+    await page.click(arm("delete-camera"));
+    await away(page, rowOf(pair.key));
+    done(
+      "doublon: « supprimer les deux », both off",
+      (await saidWhat(page)).startsWith("2 caméras supprimées") &&
+        !(await onMap(both[0])) &&
+        !(await onMap(both[1])),
+      await saidWhat(page),
+    );
+    for (let i = 0; i < 2; i++) {
+      await openGesture(page, "hide");
+      await page.click(arm("put-back"));
+      await says(page, /revenue sur la carte/);
+    }
+    done(
+      "doublon: both put back, to decide again",
+      (await onMap(both[0])) && (await onMap(both[1])) && !!(await itemOf("duplicate")),
     );
   }
 
@@ -963,29 +1043,34 @@ try {
     );
     await page.fill(hook("suivi.limit.value"), "5");
     await page.click(arm("limit"));
-    const limiting = await confirm(page);
+    await confirm(page);
     const why = await says(page, /5 par jour/);
-    const ana = async () =>
-      (await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana")).accounts.find(
-        (a) => a.pseudonym === "ana",
-      );
+    const ana = async () => {
+      const got = await h.api("rev", "GET", "/api/review/suivi/accounts?q=ana");
+      return [...got.active.accounts, ...got.others.accounts].find((a) => a.pseudonym === "ana");
+    };
     done("comptes: limited to 5 a day", why === "" && (await ana()).daily_limit === 5, why);
     await page.click(arm("sweep_all"));
-    const asks = await confirm(page);
-    const guarded = await there(page, `${hook("suivi.reauth")}[open]`);
-    const asker = await text(page, "#review-reauth-what");
-    done(
-      "comptes: the password is asked for a gesture it names, and whose",
-      /annuler tous ses changements · ana/.test(asker),
-      asker,
-    );
-    await page.fill(`${hook("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
+    await page.waitForSelector(`${hook("suivi.reauth")}[open]`);
+    await page.fill("#review-reauth-password", "not the password");
     await page.keyboard.press("Enter");
+    await until(
+      page,
+      () => /faux/.test(document.querySelector("#review-reauth [role=alert]")?.textContent),
+      null,
+    );
+    const kept = await text(page, "#review-reauth-title");
+    done(
+      "comptes: a wrong password is said in the window, which keeps the gesture",
+      /annuler tous ses changements/.test(kept) && (await ana()).published > 0,
+      kept,
+    );
+    const asks = await prove(page);
     const did = await says(page, /annulé/);
     const swept = await ana();
     done(
       "comptes: « annuler tous ses changements » says how many, asks the password, and does",
-      /^Les? \d* ?changements? d’ana/.test(asks) && guarded && swept.published === 0,
+      /\| Les? \d* ?changements? d’ana/.test(asks) && swept.published === 0,
       `${asks} ; ${swept.published} left ; ${did}`,
     );
     // Another account opened before the answer: nothing of the first is written on it.
@@ -1020,13 +1105,18 @@ try {
     });
     await page.click(arm("role"));
     await page.click(arm("role:reviewer"));
-    await confirm(page);
+    const role = await prove(page);
+    done(
+      "comptes: a role asks the password, though it was just given: whose, and what it opens",
+      /changer le rôle d’ana \| ana aura accès/.test(role),
+      role,
+    );
     await says(page, /relecteur/);
     await page.click(arm("role"));
     await page.click(arm("role:contributor"));
-    const backAsked = await there(page, hook("suivi.confirm.yes"), 1500);
+    const backAsked = await there(page, `${hook("suivi.reauth")}[open]`, 1500);
     if (backAsked) {
-      await confirm(page);
+      await prove(page);
       await says(page, /contributeur/);
     }
     done(
@@ -1038,6 +1128,7 @@ try {
     await openGesture(page, "sweep");
     await page.click(arm("reverse"));
     await confirm(page);
+    await prove(page);
     await says(page, /rétabli/);
     const again = (await ana()).published;
     done(
@@ -1054,6 +1145,26 @@ try {
       first = false;
       return r.fulfill({ status: 403, json: { error: "reauth" } });
     });
+    // The files: a password each time, a French CSV, as many lines as the map has cameras.
+    const files = {};
+    for (const f of ["cameras:CSV", "cameras:GeoJSON", "contributions:CSV", "statistics:CSV"]) {
+      await page.click(arm(`export:${f}`));
+      const [got] = await Promise.all([page.waitForEvent("download"), prove(page)]);
+      files[f] = { name: got.suggestedFilename(), text: readFileSync(await got.path(), "utf8") };
+      await says(page, /téléchargé/);
+    }
+    const { exports } = await h.api("rev", "GET", "/api/review/suivi/settings");
+    const lines = (f) => files[f].text.trim().split("\r\n").length - 1;
+    done(
+      "réglages: four files, each after the password, their lines the map's",
+      lines("cameras:CSV") === exports.cameras &&
+        JSON.parse(files["cameras:GeoJSON"].text).features.length === exports.cameras &&
+        lines("contributions:CSV") === exports.contributions &&
+        lines("statistics:CSV") > 0,
+      Object.values(files)
+        .map((f) => f.name)
+        .join(),
+    );
     await page.click(arm("no:signups_open"));
     const closing = await confirm(page);
     const dialog = `${hook("suivi.reauth")}[open]`;
@@ -1163,12 +1274,13 @@ try {
     });
     done("at 320 px: the password dialog keeps its margins", Math.min(...room) >= 16, room.join());
     const drawnBox = await p.page.$eval(hook("suivi.reauth"), (d) => {
-      const [yes, no] = [...d.querySelectorAll("button")].map((b) => getComputedStyle(b));
+      const yes = getComputedStyle(d.querySelector("[type=submit]"));
+      const no = getComputedStyle(d.querySelector(".xx"));
       const last = d.querySelector(".acs").getBoundingClientRect().bottom;
       return {
         under: Math.round(d.getBoundingClientRect().bottom - last),
         filled: yes.backgroundColor === getComputedStyle(d.querySelector("input")).borderColor,
-        family: [yes, no].every((b) => b.textTransform === "uppercase"),
+        family: yes.textTransform === "uppercase" && no.width === "44px" && no.height === "44px",
       };
     });
     done(
