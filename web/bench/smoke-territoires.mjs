@@ -860,7 +860,7 @@ try {
       const who = await page.evaluate(() =>
         [...document.querySelectorAll("[data-go='area.history'] li .w > :first-child")].map(
           (e) =>
-            `${e.textContent} ${e.hash === undefined ? "—" : new URL(e.href).searchParams.get("profil")}`,
+            `${e.textContent} ${e.hash === undefined ? (getComputedStyle(e).color === getComputedStyle(e.parentElement).color ? "—" : "coloured") : new URL(e.href).searchParams.get("profil")}`,
         ),
       );
       check(

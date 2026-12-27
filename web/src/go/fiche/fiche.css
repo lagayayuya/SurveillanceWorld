@@ -330,12 +330,10 @@
   font-style: normal;
   color: var(--text-2);
 }
-:where(.go) .go-fiche .who9 {
-  color: var(--action);
-}
-/* A public pseudonym leads to its profile: underlined, told from a private one by more than the
-   colour they share (WCAG 1.4.1). */
+/* A public pseudonym leads to its profile: the action's colour and a line, told from the text by
+   more than its colour (WCAG 1.4.1). A private one is text. */
 :where(.go) .go-fiche a.who9 {
+  color: var(--action);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
