@@ -164,13 +164,13 @@ def test_the_accounts_count_a_merge_once_and_their_map_says_it(go, pair):  # noq
                                 headers=headers("rev")))  # fmt: skip
 
     def account(who):
-        [row] = [r for r in read("accounts")["accounts"] if r["pseudonym"] == who]
+        [row] = [r for r in read("accounts")["active"]["accounts"] if r["pseudonym"] == who]
         return row["changes"], row["undone"], row["on_site"]
 
     before = account("lea"), account("joe")
     merge(go, a, b)
     assert (account("lea"), account("joe")) == before
-    joe = next(r["id"] for r in read("accounts")["accounts"] if r["pseudonym"] == "joe")
+    joe = next(r["id"] for r in read("accounts")["active"]["accounts"] if r["pseudonym"] == "joe")
     drawn = {f["properties"]["camera"]: f["properties"]["changes"]
              for f in read("map", account=joe)["features"]}  # fmt: skip
     assert [(c["kind"], c.get("merged", False)) for c in drawn[a]] == [("direction", False)]

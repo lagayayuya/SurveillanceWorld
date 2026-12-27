@@ -975,15 +975,18 @@ def test_every_account_is_listed_page_after_page(client, cams, pg_dsn, monkeypat
             at = {"offset": at["offset"] + 2, "others": at["others"] + 2}
         with psycopg.connect(pg_dsn) as conn:
             every = {p for (p,) in conn.execute("SELECT pseudonym FROM accounts")}
+            tests = [p for (p,) in conn.execute("SELECT pseudonym FROM accounts WHERE test")]
         assert sorted(a["pseudonym"] for a in seen) == sorted(every)
-        assert [a["pseudonym"] for a in seen if a["test"]] == ["tess"]
+        assert "tess" in tests
+        assert sorted(a["pseudonym"] for a in seen if a["test"]) == sorted(tests)
         assert [a["pseudonym"] for a in seen if a["active"]] == ["ana", "bob", "cara"]
     finally:
         with psycopg.connect(pg_dsn, autocommit=True) as conn:
             conn.execute("UPDATE accounts SET test = false WHERE pseudonym = 'tess'")
 
 
-def test_accounts_list_and_detail(client, cams, pg_dsn):
+def test_accounts_list_and_detail(client, cams, pg_dsn, monkeypatch):
+    monkeypatch.setattr(suivi, "ACCOUNTS_PAGE", 1000)  # the other test files' accounts too
     threshold(pg_dsn, "burst_per_day", 1)
     zig = acc("zigzag", TODAY - timedelta(days=40))
     nox = acc("nox", TODAY)

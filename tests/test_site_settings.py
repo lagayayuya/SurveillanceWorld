@@ -241,6 +241,8 @@ def test_every_other_route_still_answers_closed(client, closed, method, path):
     for who in ("ana", "rev"):
         r = client.request(method, path, json=body, headers=sessions.headers(who))
         assert not is_closed(r), (who, r.text)
+        if who == "rev" and r.status_code == 403 and "for" in r.json():  # a grave gesture
+            r = sessions.proved(client, method, path, who)
         if who == "rev":
             assert r.status_code not in (401, 403), (r.status_code, r.text)
         if (method, path) == ("DELETE", "/api/session"):

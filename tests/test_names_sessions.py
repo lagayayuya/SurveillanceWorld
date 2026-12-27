@@ -233,8 +233,9 @@ class Session:
 
     def sweep(self, a, _):
         who = WRITERS[a % len(WRITERS)]
-        [row] = [x for x in ok(self.go.c.get("/api/review/suivi/accounts", params={"q": who},
-                                             headers=headers("rev")))["accounts"]
+        got = ok(self.go.c.get("/api/review/suivi/accounts", params={"q": who},
+                               headers=headers("rev")))  # fmt: skip
+        [row] = [x for x in got["active"]["accounts"] + got["others"]["accounts"]
                  if x["pseudonym"] == who]  # fmt: skip
         r = self.team("sweep", {"account": row["id"], "day": TODAY, "seen": row.get("seen")})
         assert ok(r)["undone"] == row["published"]
@@ -243,8 +244,9 @@ class Session:
     def leave(self, a, _):
         """A writer's account deleted: what she wrote stays, nobody's. She signs up again."""
         who = WRITERS[a % len(WRITERS)]
-        r = self.post("/api/review/account/delete",
-                      {"id": sessions.account_id(who), "pseudonym": who}, "rev")  # fmt: skip
+        api.limits.hits.clear()
+        r = sessions.proved(self.go.c, "POST", "/api/review/account/delete",
+                            json={"id": sessions.account_id(who), "pseudonym": who})  # fmt: skip
         sessions.forget()
         sessions.account_id(who)
         for cam in self.cams:
