@@ -672,6 +672,21 @@ try {
     );
     await context.close();
   }
+  if (device === "phone") {
+    // Boards 2.1 and 2.12 on a phone: what is not surveyed is a pale stroke in light.
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`);
+    await page.waitForSelector(hook("fiche.gauge-small"), { timeout: 20000 });
+    const off = await page
+      .locator(`${hook("fiche.gauge-small")} path:not(.on)`)
+      .first()
+      .evaluate((e) => getComputedStyle(e).stroke);
+    check(
+      "the phone's gauge in light: an empty stroke is the board's lilac",
+      off === "rgb(201, 194, 207)",
+      off,
+    );
+    await context.close();
+  }
   {
     // Points a day will count: how long they wait at most.
     const pending = {

@@ -898,7 +898,11 @@
     height: 58px;
   }
   .go .go-fiche .seg6.sm path {
+    stroke: var(--line-3);
     stroke-width: 7;
+  }
+  .go .go-fiche .seg6.sm path:is(.on, .pd) {
+    stroke: var(--cam);
   }
   .go .go-fiche .seg6.sm path.pd {
     stroke-opacity: 0.6;
