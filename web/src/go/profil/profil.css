@@ -135,3 +135,8 @@
 :where(.go) .go-profil .dc.r .inv .nm9 {
   font-size: 15px;
 }
+@media (max-width: 374px) {
+  :where(.go) .go-profil .dc.r .inv .nm9 {
+    font-size: 12px;
+  }
+}

@@ -66,12 +66,11 @@ const HOOKS = {
   sheetCamera: "[data-go='modifier.map-camera']",
   sheetTarget: "[data-go='modifier.target']",
   // « ＋ Ajouter » (go/ajouter): its place is a map line as « Modifier »'s, the lines are the
-  // sheet's own, the name's dialog asks before the send.
+  // sheet's own; the name shown is the one that goes.
   addButton: "#fab-add:not([hidden]):not([aria-disabled='true'])",
   addLine: (info) => `[data-go='ajouter.line'][data-line='${info}'] [data-go='ajouter.edit']`,
   shapeDome: "[data-go='modifier.choice'][data-field='shape'][data-answer='dome']",
   addSend: "[data-go='ajouter.send']:not([aria-disabled='true'])",
-  nameKeep: "[data-go='noms.keep']",
 };
 /** On the screen, in CSS px: a pin or a crosshair this far from its point is a bug. */
 const TOL_PX = 2;
@@ -304,8 +303,6 @@ async function addJourney(page, k, frame, onEditor) {
   await page.waitForSelector(HOOKS.mapLine("direction"), { state: "detached", timeout: 20000 });
   await page.waitForTimeout(500);
   await k.tap(HOOKS.addSend);
-  await page.waitForSelector(HOOKS.nameKeep, { timeout: 20000 });
-  await k.tap(HOOKS.nameKeep);
   await waitSent(page, bodies, ["add", "direction"]);
   checkSent(label, bodies, "add", pos, aim);
   // The real API took the add (every answer 2xx: a refused one would still have left), and the

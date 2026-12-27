@@ -35,8 +35,10 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
 - **Head.** The six-segment gauge (surveyed and offered lines lit, the editor's lines dashed),
   the sticker, « n / 6 relevés », the name (the API's, else the tile's drawn name), the
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
-  `tables.json` before it answers), the tabs fiche / historique. On a phone the half-open sheet
-  puts the gauge, smaller, beside the name; pulled up, the board's centred head. Lowered, the
+  `tables.json` before it answers), the tabs fiche / historique. The name and its
+  pencil are one button with no frame, 44 px high to the finger, its last word holding the pencil
+  (`model.ts nameParts`; a word too long for the line is written smaller, never cut). On a phone the
+  gauge is small, at the left of the name. Lowered, the
   sheet's top says the camera's name. The phone turned, the open camera, on the screen before, is
   brought back between the bar and the sheet (`modifier/inview.ts`).
 - **Renamed (G-Noms c).** When the latest name was given by someone else: the old name struck,
@@ -221,7 +223,6 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Fiche-rare: the plate reader's tilt « non relevée +35 » | « offerte », no points | the question rules: a plate reader's tilt is never asked (rules/game.yaml `offered`) |
 | History: « Surveillance Go · nom tiré au sort : … » | not drawn | the API's history has no draw entry (a drawn name has no contribution) |
 | History: « 5 m, supposée » after an arrow | « supposée » before the arrow only | an answer is a survey: only what it replaced can have been a guess |
-| Phone: the centred gauge, 150 px high | half open, the gauge smaller and beside the name (smaller still, and the name at 20 px, under 375 px wide: the longest names with their pencil, « peu courante » and its « x1,25 »); pulled up, the board's | the board is drawn at its full length; in half a screen (180 to 270 px of content) its head left nothing else in view |
 | Fixed row: three equal columns | the day and the origin as wide as they are, the address what is left, 15 px when long or in a narrow panel | real streets' names took three to seven lines, a word cut in two; the day stays on the board's one line |
 | Phone lying down: no board | the foot and the gauge smaller, no foot while a line is answered on the map; the camera taken up smaller | 180 to 195 px of sheet, some 90 of map |
 | « publique » | « publique · Ville de … » when the operator is named | data: a name given has to be seen |

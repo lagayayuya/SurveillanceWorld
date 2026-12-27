@@ -565,10 +565,8 @@ async function aimOnMap(page, from, east = 11, north = 11) {
   return Number.isInteger(deg) ? deg : null;
 }
 
-/** The name's dialog after « envoyer »: the draw kept, the new camera's sheet open. */
-async function keepName(page, { sheet = true } = {}) {
-  await page.waitForSelector(hook("noms.dialog"), { timeout: 10000 });
-  await tap(page, page.locator(hook("noms.keep")));
+/** After « envoyer » (the name shown is the one that goes): the new camera's sheet open. */
+async function newSheet(page, { sheet = true } = {}) {
   await page.waitForFunction(
     () => new URLSearchParams(location.search).get("cam")?.startsWith("c"),
     null,
@@ -809,6 +807,30 @@ try {
     }
     return absent ? n === 0 : n > 0;
   };
+  /** Another name, by its pencil: written, or drawn again until it differs (« garder »). */
+  const nameIt = async (written = null) => {
+    await tap(page6, page6.locator(hook("ajouter.rename")));
+    await page6.waitForSelector(hook("noms.input"), { timeout: 10000 });
+    if (written) await page6.fill(hook("noms.input"), written);
+    else await tap(page6, page6.locator(hook("noms.another")));
+    await tap(page6, page6.locator(hook("noms.keep")));
+    await page6.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 10000 });
+  };
+  /** The name shown as « envoyer » is pressed is the one stored (the add's row, null for the one
+   * drawn), the one the API gives to anybody and the one the new camera's sheet shows. */
+  const nameStored = async (how, shown, add, stored) => {
+    const theirs = (await (await asUser("bob", `/api/camera?camera=${add.camera}`)).json()).name;
+    const sheet = await said(page6, "fiche.name");
+    check(
+      `add: the name ${how}: shown at « envoyer », stored, answered and on its sheet the same`,
+      shown !== "" &&
+        (add.payload.name ?? null) === stored &&
+        add.payload.name_draw === undefined &&
+        theirs === shown &&
+        sheet === shown,
+      JSON.stringify({ shown, row: add.payload.name ?? null, theirs, sheet }),
+    );
+  };
   let full;
   {
     // 3a. A complete add: a dome, aimed, at the first floor, public. Nothing leaves before
@@ -844,11 +866,13 @@ try {
       inScreen.every(Boolean),
       JSON.stringify(inScreen),
     );
+    const drawn = await said(page6, "ajouter.name");
     await tap(page6, page6.locator(hook("ajouter.send")));
-    await keepName(page6);
+    await newSheet(page6);
     await waitFor("the add and its answers", async () => (await adds()).length === 1);
     full = (await adds())[0];
     await waitFor("its four answers", async () => (await onAdd(full)).length === 4);
+    await nameStored("drawn, its shape said before the send", drawn, full, null);
     const answers = await onAdd(full);
     const dir = answers.find((a) => a.kind === "direction");
     check(
@@ -894,10 +918,31 @@ try {
     // nothing), stored free.
     await startAdd(page6, ADD.alone);
     await placeValidated(page6);
+    await nameIt("Essai Mirador");
+    const written = await said(page6, "ajouter.name");
+    const viewNow = () =>
+      page6.evaluate(() => {
+        const m = window.__map;
+        return { at: m.getCenter().toArray(), z: m.getZoom() };
+      });
+    const viewSent = await viewNow();
     await tap(page6, page6.locator(hook("ajouter.send")));
-    await keepName(page6);
+    await newSheet(page6);
+    // The camera on the map, its sheet open, its points played: 55 m of field, more than is seen.
+    await page6.waitForSelector(hook("fiche.sent"), { state: "attached", timeout: 15000 });
+    await page6.waitForFunction(() => document.body.classList.contains("focus"), null, {
+      timeout: 15000,
+    });
+    await page6.waitForTimeout(1500);
+    const viewAfter = await viewNow();
+    check(
+      "add: once sent, the view stays as the camera was put, close by",
+      metres(viewAfter.at, viewSent.at) < 0.2 && Math.abs(viewAfter.z - viewSent.z) < 0.01,
+      JSON.stringify({ viewSent, viewAfter }),
+    );
     await waitFor("the add with no answer", async () => (await adds()).length === 2);
     alone = (await adds()).find((c) => c.uuid !== full.uuid);
+    await nameStored("written", written, alone, "Essai Mirador");
     await page6.waitForTimeout(800);
     check(
       "add: every line left alone, stored free with no answer",
@@ -960,10 +1005,15 @@ try {
     // 3c'. « non, une autre → » sends, the camera kept in `near`.
     await startAdd(page6, ADD.near);
     await placeValidated(page6);
+    const firstDrawn = await said(page6, "ajouter.name");
+    await nameIt();
+    const other = await said(page6, "ajouter.name");
+    check("add: « un autre » shows another name", other !== firstDrawn, `${firstDrawn} ${other}`);
     await tap(page6, page6.locator(hook("ajouter.send")));
-    await keepName(page6);
+    await newSheet(page6);
     await waitFor("the add beside a camera", async () => (await adds()).length === 3);
     beside = (await adds()).find((c) => ![full.uuid, alone.uuid].includes(c.uuid));
+    await nameStored("« un autre », kept", other, beside, other);
     check(
       "add: « non, une autre » sends, the camera kept in near",
       beside.payload.near.includes(ADD.nearCamera),
@@ -981,6 +1031,7 @@ try {
     await startAdd(page6, ADD.offline, { online: false, reuse: true });
     const offlineAt = await centreOf(page6);
     await placeValidated(page6);
+    await nameIt("Essai Hors Ligne");
     // A tube: its height, then its tilt; the direction left on « je ne sais pas » on the map.
     await answerAdd(page6, "shape", "shape", "bullet");
     await page6.keyboard.press("Escape");
@@ -991,8 +1042,9 @@ try {
     await answerAdd(page6, "height", "mount", "first");
     await answerAdd(page6, "tilt", "tilt", "slight");
     await page6.keyboard.press("Escape");
+    const offlineName = await said(page6, "ajouter.name");
     await tap(page6, page6.locator(hook("ajouter.send")));
-    await keepName(page6, { sheet: false });
+    await newSheet(page6, { sheet: false });
     const waiting = await page6
       .waitForFunction(
         () => /[1-9]\d* en attente/.test(document.getElementById("queue-count")?.textContent ?? ""),
@@ -1018,6 +1070,12 @@ try {
     const queuedAdd = (await adds()).find((c) => metres([c.lon, c.lat], offlineAt) < 0.5);
     await waitFor("its answers", async () => (await onAdd(queuedAdd)).length === 3, 60000);
     const queuedAnswers = await onAdd(queuedAdd);
+    await nameStored(
+      "written, the shape changed after, sent once the network is back",
+      offlineName,
+      queuedAdd,
+      "Essai Hors Ligne",
+    );
     check(
       "add: offline, sent on reconnect, the add first and its answers on it (shape, height, tilt carrying the height)",
       queuedAnswers.find((a) => a.kind === "shape")?.answer === "bullet" &&
@@ -1047,8 +1105,21 @@ try {
       return counts;
     };
     const countsSeen = await multiAdd([ADD.full[0], ADD.full[1] + 0.0004], "3");
+    // Drawn, then its shape said and changed: the name is the last shape's.
+    const asMulti = await said(page6, "ajouter.name");
+    await answerAdd(page6, "shape", "shape", "dome");
+    const asDome = await said(page6, "ajouter.name");
+    await tap(page6, page6.locator(choice("shape", "multidome")));
+    await tap(page6, page6.locator(choice("count", "3")));
+    await page6.keyboard.press("Escape");
+    const again = await said(page6, "ajouter.name");
+    check(
+      "add: a drawn name follows the shape, and comes back with it",
+      asMulti !== asDome && again === asMulti,
+      `${asMulti} / ${asDome} / ${again}`,
+    );
     await tap(page6, page6.locator(hook("ajouter.send")));
-    await keepName(page6);
+    await newSheet(page6);
     await waitFor("the multi-dome with 3 domes", async () =>
       posted.some((b) => b.kind === "shape" && b.answer === "multidome" && b.dome_count === 3),
     );
@@ -1060,6 +1131,7 @@ try {
       (await onAdd(multi3)).some((a) => a.kind === "shape"),
     );
     const shape3 = (await onAdd(multi3)).find((a) => a.kind === "shape");
+    await nameStored("drawn, the shape changed after", again, multi3, null);
     check(
       "add: « Multi-boules », « Nombre de boules » from « je ne sais pas » then 2 to 6; sent with dome_count 3",
       countsSeen.join(",") === "unknown,2,3,4,5,6" &&
@@ -1070,7 +1142,7 @@ try {
     const bodies = posted.length;
     await multiAdd([ADD.full[0] + 0.0006, ADD.full[1] + 0.0004], "unknown");
     await tap(page6, page6.locator(hook("ajouter.send")));
-    await keepName(page6);
+    await newSheet(page6);
     await waitFor("the multi-dome with no count sent", async () =>
       posted
         .slice(bodies)

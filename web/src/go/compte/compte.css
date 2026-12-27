@@ -703,9 +703,14 @@
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 10px 8px;
 }
+:where(.go) .go-compte .inv .nm9 {
+  /* A name of one word, 24 letters: broken only where it does not fit a line by itself. */
+  overflow-wrap: anywhere;
+}
 :where(.go) .go-compte .dc.r .inv .nm9 {
-  font-size: 13px;
-  /* « pointilleuse », « contemplative »: twelve and thirteen letters in 76 px. */
+  /* « contemplative », « imperturbable »: thirteen letters in 76 px, clear of the next tile's. */
+  margin-inline: -2px;
+  font-size: 12px;
   letter-spacing: 0;
 }
 :where(.go) .go-compte .cd[aria-busy="true"] .inv {

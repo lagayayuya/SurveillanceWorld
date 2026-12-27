@@ -27,6 +27,31 @@ export const ARC6: readonly string[] = [
   "M254.7 85.5A118 118 0 0 1 267.9 134.9",
 ];
 
+/** The same six on a phone, whose gauge is small, beside the name (viewBox 112 × 64). */
+export const ARC6_SMALL: readonly string[] = [
+  "M6 56.1A50 50 0 0 1 11.8 34.7",
+  "M13.7 31.4A50 50 0 0 1 29.4 15.7",
+  "M32.7 13.8A50 50 0 0 1 54.1 8",
+  "M57.9 8A50 50 0 0 1 79.3 13.8",
+  "M82.6 15.7A50 50 0 0 1 98.3 31.4",
+  "M100.2 34.7A50 50 0 0 1 106 56.1",
+];
+
+/** A name as the sheet's head writes it: its last word holds its pencil (never alone on a line),
+ * and the size it takes is its longest word's (24 letters at most, rules/names.yaml), which no
+ * line cuts. */
+export function nameParts(name: string): {
+  name: string;
+  first: string;
+  last: string;
+  nameCls: string;
+} {
+  const cut = name.lastIndexOf(" ") + 1;
+  const longest = Math.max(...name.split(/[ -]/).map((w) => [...w].length));
+  const size = longest > 17 ? " l3" : longest > 13 ? " l2" : longest > 10 ? " l1" : "";
+  return { name, first: name.slice(0, cut), last: name.slice(cut), nameCls: `gname${size}` };
+}
+
 export type LineStatus = "surveyed" | "assumed" | "empty" | "offered";
 export type ApiLine = {
   value: unknown;

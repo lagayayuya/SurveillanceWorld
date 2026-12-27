@@ -94,6 +94,60 @@
   margin-left: 6px;
 }
 
+/* G-Fiche .nm27: the name and its pencil are one button, with no frame; what a finger can touch
+   goes 10 px over it and under it. */
+:where(.go) .go-fiche .gname:has(.nm27) {
+  display: block;
+}
+:where(.go) .go-fiche .nm27 {
+  display: inline;
+  position: relative;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+:where(.go) .go-fiche .nm27::after {
+  content: "";
+  position: absolute;
+  inset: -10px -12px;
+}
+:where(.go) .go-fiche .nw9 {
+  white-space: nowrap;
+}
+:where(.go) .go-fiche .nm27 svg {
+  display: inline-block;
+  width: 0.52em;
+  height: 0.52em;
+  margin-left: 0.36em;
+  vertical-align: 0.06em;
+  fill: none;
+  stroke: var(--action);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+:where(.go) .go-fiche .nm27:hover {
+  text-decoration: underline 2px var(--action);
+  text-underline-offset: 6px;
+}
+:where(.go) .go-fiche .nm27:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 4px;
+}
+/* A word longer than the panel at the board's size: smaller, never cut (model.ts nameParts). */
+:where(.go) .go-fiche .gname.l3 {
+  font-size: 30px;
+}
+/* A phone's small gauge is not a wide screen's. */
+:where(.go) .go-fiche .seg6.sm {
+  display: none;
+}
+
 /* G-Noms c: renamed by someone else — the old name struck, who and how. */
 :where(.go) .go-fiche .rn9 {
   display: flex;
@@ -113,7 +167,37 @@
   text-decoration-thickness: 1px;
 }
 
-/* G-Ajoutee: « en attente de confirmation (i) · modifier · annuler ». */
+/* G-Ajoutee .wt9: « +60 en attente, 7 jours au plus » and « annuler », with no frame. */
+:where(.go) .go-fiche .wt9 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: 4px 24px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+:where(.go) .go-fiche .wt9 b {
+  margin-right: 7px;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  vertical-align: -1px;
+}
+:where(.go) .go-fiche .wt9 a {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+:where(.go) .go-fiche .wt9 a .tel {
+  display: none;
+}
+:where(.go) .go-fiche .wt9 ~ .gbody .g3 {
+  margin-top: 0;
+}
+
+/* A send kept on the device or refused, a name held: said in a frame, with what to do. */
 :where(.go) .go-fiche .gpd {
   display: flex;
   align-items: center;
@@ -338,6 +422,8 @@
   text-underline-offset: 3px;
 }
 :where(.go) .go-fiche .hl {
+  /* A name of one word, 24 letters: broken only where it does not fit a line by itself. */
+  overflow-wrap: anywhere;
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
@@ -765,16 +851,93 @@
 
 /* --- a phone: the sheet holds the panel, 16 px margins, the name at 26 px --------------- */
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-  .go .go-fiche .gtop,
-  .go .go-fiche .grr,
   .go .go-fiche .gpd,
-  .go .go-fiche .rn9 {
+  .go .go-fiche .wt9 {
     margin-left: 16px;
     margin-right: 16px;
   }
-  .go .go-fiche .gname {
+  .go .go-fiche .wt9 a .wide {
+    display: none;
+  }
+  .go .go-fiche .wt9 a .tel {
+    display: inline;
+  }
+  /* G-Fiche-tel .hd9: the gauge small, at the left of the name and of its rarity. */
+  .go .go-fiche .hd9 {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 0 14px;
+    align-items: center;
+    margin: 6px 16px 0;
+  }
+  .go .go-fiche .hd9 .gtop {
+    height: 76px;
+    margin: 0;
+  }
+  .go .go-fiche .gtop svg.seg6 {
+    display: none;
+  }
+  .go .go-fiche .gtop svg.seg6.sm {
+    display: block;
+    left: 0;
+    top: 0;
+    transform: none;
+    width: 100px;
+    height: 58px;
+  }
+  .go .go-fiche .seg6.sm path {
+    stroke-width: 7;
+  }
+  .go .go-fiche .seg6.sm path.pd {
+    stroke-opacity: 0.6;
+    stroke-dasharray: 4 3;
+  }
+  .go .go-fiche .hd9 .gs {
+    top: 9px;
+  }
+  .go .go-fiche .hd9 .gs > * {
+    width: 48px;
+    height: 48px;
+  }
+  .go .go-fiche .hd9 .gnum {
+    left: -6px;
+    right: -6px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .go .go-fiche .hd9 .gname {
+    display: block;
+    margin: 0;
     font-size: 26px;
-    margin: 8px 16px 0;
+    line-height: 1.05;
+    text-align: left;
+  }
+  .go .go-fiche .hd9 .nm27 {
+    text-align: left;
+  }
+  .go .go-fiche .hd9 .nm27 svg {
+    width: 18px;
+    height: 18px;
+    margin-left: 9px;
+    vertical-align: 0;
+  }
+  .go .go-fiche .hd9 .gname.l1 {
+    font-size: clamp(20px, 7vw - 2px, 26px);
+  }
+  .go .go-fiche .hd9 .gname.l2 {
+    font-size: clamp(16px, 5.6vw - 2px, 22px);
+  }
+  .go .go-fiche .hd9 .gname.l3 {
+    font-size: clamp(11px, 4.2vw - 2.4px, 16px);
+  }
+  .go .go-fiche .hd9 .grr {
+    justify-content: flex-start;
+    margin: 6px 0 0;
+  }
+  .go .go-fiche .hd9 .rn9 {
+    align-items: flex-start;
+    margin: 0 0 4px;
+    text-align: left;
   }
   .go .go-fiche .gtab {
     margin: 12px 16px 0;
@@ -816,48 +979,6 @@
   .go .go-fiche .hp a.who9::after {
     inset: 0 -7px;
   }
-  /* Half open, the sheet has 180 to 270 px between its top and its foot: the board's centred
-     head takes them all. The gauge stands beside the name then, the address under them; pulled
-     up, the head is the board's. */
-  body[data-sheet="half"] .go .go-fiche {
-    display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
-    align-content: start;
-  }
-  body[data-sheet="half"] .go .go-fiche > * {
-    grid-column: 1 / -1;
-  }
-  body[data-sheet="half"] .go .go-fiche > .gtop {
-    grid-area: 1 / 1 / span 2;
-    height: 74px;
-    margin-right: 0;
-  }
-  body[data-sheet="half"] .go .go-fiche > .gname {
-    grid-area: 1 / 2;
-    justify-content: flex-start;
-    align-self: end;
-    margin: 0 16px 0 12px;
-    font-size: 24px;
-    text-align: left;
-  }
-  body[data-sheet="half"] .go .go-fiche > .grr {
-    grid-area: 2 / 2;
-    justify-content: flex-start;
-    margin: 4px 16px 0 12px;
-  }
-  body[data-sheet="half"] .go .go-fiche .gtop svg.seg6 {
-    width: 116px;
-    height: 57px;
-  }
-  body[data-sheet="half"] .go .go-fiche .gtop .gs {
-    top: 13px;
-    transform: translateX(-50%) scale(0.4);
-    transform-origin: top;
-  }
-  body[data-sheet="half"] .go .go-fiche .gnum {
-    font-size: 12px;
-    white-space: nowrap;
-  }
   body[data-sheet="half"] .go .go-fiche .gtab {
     margin-top: 8px;
   }
@@ -887,29 +1008,21 @@
   }
 }
 
-/* Narrower than most phones, half open: the longest names, with the pencil that changes them, and
-   « peu courante » with its « x1,25 », on the row beside a smaller gauge. */
+/* The narrowest phones: « peu courante » and its « x1,25 » on one row beside the gauge. */
 @media (max-width: 374px) {
-  body[data-sheet="half"] .go .go-fiche {
-    grid-template-columns: 112px minmax(0, 1fr);
+  .go .go-fiche .hd9 .grr {
+    gap: 6px;
   }
-  body[data-sheet="half"] .go .go-fiche .gtop svg.seg6 {
-    width: 96px;
-    height: 47px;
+}
+
+@media (max-width: 340px) {
+  .go .go-fiche .hd9 .grr {
+    gap: 5px;
+    font-size: 13px;
+    letter-spacing: 0;
   }
-  body[data-sheet="half"] .go .go-fiche .gtop .gs {
-    top: 11px;
-    transform: translateX(-50%) scale(0.33);
-  }
-  body[data-sheet="half"] .go .go-fiche > .gname {
-    /* 16 px at the right as the rest, 8 on the narrowest. */
-    margin: 0 clamp(0px, 100vw - 312px, 16px) 0 8px;
-    gap: 4px;
-    font-size: 20px;
-  }
-  body[data-sheet="half"] .go .go-fiche > .grr {
-    margin: 4px clamp(0px, 100vw - 312px, 16px) 0 8px;
-    gap: 8px;
+  .go .go-fiche .hd9 .grr .m {
+    font-size: 17px;
   }
 }
 
@@ -938,20 +1051,26 @@
     display: none;
   }
   /* The gauge, its count and the name's two lines over the foot. */
-  body[data-sheet="half"] .go .go-fiche > .gtop {
-    height: 46px;
+  .go .go-fiche .hd9 {
+    align-items: start;
     margin-top: 0;
   }
-  body[data-sheet="half"] .go .go-fiche .gtop svg.seg6 {
-    top: 0;
-    width: 68px;
+  .go .go-fiche .hd9 .gtop {
+    height: 46px;
+  }
+  .go .go-fiche .gtop svg.seg6.sm {
+    left: 21px;
+    width: 58px;
     height: 33px;
   }
-  body[data-sheet="half"] .go .go-fiche .gtop .gs {
-    top: 6px;
-    transform: translateX(-50%) scale(0.25);
+  .go .go-fiche .hd9 .gs {
+    top: 5px;
   }
-  body[data-sheet="half"] .go .go-fiche > .grr {
+  .go .go-fiche .hd9 .gs > * {
+    width: 27px;
+    height: 27px;
+  }
+  .go .go-fiche .hd9 .grr {
     min-height: 20px;
     margin-top: 2px;
   }

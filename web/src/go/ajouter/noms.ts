@@ -1,15 +1,14 @@
-// A camera's name (board « Noms », parts a and b): at the creation the name drawn (« garder »,
-// « ↻ un autre », « écrire le mien → »), and after a published change « renommer » (the name
-// struck, a field, its counter, the rules' sentence). One dialog over the page: focus trapped
-// and given back, Escape closes. A hand-written name is checked here as the API checks it
-// (go/game/names.ts checkName); what the API says of it comes back through `submit` and is
-// said in the dialog. Test hooks: data-go="noms.*".
+// A camera's name, the one window that writes it (board « Noms »): from the pencil of a new camera
+// and of one on the map. The name displayed is in the field, selected: typed over, emptied
+// (« effacer »), or drawn again (« ↻ un autre »); « garder » keeps what the field says. A name is
+// checked here as the API checks it (go/game/names.ts checkName); what the API says of it comes
+// back through `submit` and is said in the dialog. One dialog over the page: focus trapped and
+// given back, Escape closes. Test hooks: data-go="noms.*".
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { checkName, normalised } from "../game/names.ts";
 import { RULES } from "../game/rules.ts";
-import { stickerSvg } from "../stickers.ts";
 import template from "./noms.html?raw";
 import { whyName } from "./refus.ts";
 import "./noms.css";
@@ -18,63 +17,45 @@ import "./noms.css";
 export const kindOf = (k: unknown): Kind =>
   (KINDS as readonly string[]).includes(String(k)) ? (String(k) as Kind) : "unknown";
 
-/** What the dialog hands back: the n-th draw kept, or a name written. */
-export type NameChoice = { draw: number } | { text: string };
-
 export type NamesOptions = {
-  mode: "draw" | "rename";
-  kind: Kind;
-  /** The street the camera stands in, under the drawn name (its commune once known: `update`). */
-  where(): string;
-  /** The name drawn the n-th time (draw), and the n it starts at. */
-  drawn?: (n: number) => string;
-  start?: number;
-  /** The name now, struck above the field (rename). */
-  prior?: string;
+  /** The name displayed: what the field starts with. */
+  name: string;
+  /** The n-th name drawn for this camera (« ↻ un autre »). */
+  drawn(n: number): string;
   /** `null`: done, the dialog goes; else what the API said, in words, kept open. */
-  submit(choice: NameChoice): Promise<string | null>;
+  submit(name: string): Promise<string | null>;
   /** The dialog is gone (kept or not). */
   closed(): void;
 };
 
-type State = {
-  view: "draw" | "write";
-  n: number;
-  text: string;
-  said: string;
-  busy: boolean;
-};
+type State = { text: string; n: number; said: string; busy: boolean };
 
 class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
   constructor(props: { o: NamesOptions; dlg: Dialog }) {
     super(props);
-    this.state = {
-      view: props.o.mode === "rename" ? "write" : "draw",
-      n: props.o.start ?? 0,
-      text: "",
-      said: "",
-      busy: false,
-    };
+    this.state = { text: props.o.name, n: 0, said: "", busy: false };
   }
 
-  /** The written name's check: the rule it does not follow is said as it is typed. */
-  checked() {
-    return checkName(this.state.text);
+  /** The next one drawn, never the one already in the field. */
+  private another(): void {
+    const { o } = this.props;
+    let n = this.state.n + 1;
+    if (o.drawn(n) === normalised(this.state.text)) n += 1;
+    this.setState({ n, text: o.drawn(n), said: "" });
   }
 
-  async send(choice: NameChoice): Promise<void> {
+  async send(name: string): Promise<void> {
     if (this.state.busy) return;
     this.setState({ busy: true, said: "" });
-    const said = await this.props.o.submit(choice);
+    const said = await this.props.o.submit(name);
     if (said === null) this.props.dlg.close();
     else this.setState({ busy: false, said });
   }
 
   renderVals() {
-    const { o, dlg } = this.props;
+    const { dlg } = this.props;
     const s = this.state;
-    const rename = o.mode === "rename";
-    const check = this.checked();
+    const check = checkName(s.text);
     const len = [...normalised(s.text)].length;
     const stop = (f: () => void) => (e: Event) => {
       e.preventDefault();
@@ -82,15 +63,9 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
     };
     const submit = () => {
       if (!check.ok || s.busy) return;
-      void this.send({ text: check.name });
+      void this.send(check.name);
     };
     return {
-      onDraw: s.view === "draw",
-      onWrite: s.view === "write",
-      kind: o.kind,
-      name: o.drawn?.(s.n) ?? "",
-      where: o.where(),
-      prior: rename ? (o.prior ?? "") : "",
       text: s.text,
       count: t("go.ajouter.name.count", { n: len, max: RULES.names.max_signs }),
       // Too short while it is being typed is no fault yet.
@@ -106,10 +81,12 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       off: !check.ok || s.busy,
       busy: s.busy,
       said: s.said,
-      keep: stop(() => void this.send({ draw: s.n })),
-      another: stop(() => this.setState({ n: s.n + 1, said: "" })),
-      write: stop(() => this.setState({ view: "write", said: "" })),
-      close: stop(() => (rename ? dlg.close() : this.setState({ view: "draw", said: "" }))),
+      another: stop(() => this.another()),
+      clear: stop(() => {
+        this.setState({ text: "", said: "" });
+        dlg.toField();
+      }),
+      close: stop(() => dlg.close()),
       input: (e: { value: string }) => this.setState({ text: e.value, said: "" }),
       enter: (e: { key: string; preventDefault(): void }) => {
         if (e.key !== "Enter") return;
@@ -118,16 +95,14 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       },
       submit: stop(submit),
       t: {
-        drawLabel: t("go.ajouter.name.draw_label"),
-        keep: t("go.ajouter.name.keep"),
-        another: t("go.ajouter.name.another"),
-        write: t("go.ajouter.name.write"),
-        writeLabel: t(rename ? "go.ajouter.name.rename_label" : "go.ajouter.name.field"),
-        title: rename ? t("go.ajouter.name.rename_title") : "",
+        title: t("go.ajouter.name.rename_title"),
+        dialog: t("go.ajouter.name.rename_label"),
         close: t("go.ajouter.name.close"),
         label: t("go.ajouter.name.field"),
+        clear: t("go.ajouter.name.clear"),
         rule: t("go.ajouter.name.rule", { min: RULES.names.min_signs, max: RULES.names.max_signs }),
-        submit: t(rename ? "go.ajouter.name.rename" : "go.ajouter.name.keep"),
+        keep: t("go.ajouter.name.keep"),
+        another: t("go.ajouter.name.another"),
       },
     };
   }
@@ -147,34 +122,19 @@ export class Dialog {
     this.host.dataset.go = "noms";
     // Inside the shell's root: the kit's buttons (.bk) are scoped there.
     (document.getElementById("go") ?? document.body).append(this.host);
-    this.view = mount(this.host, NamesView, { o, dlg: this as Dialog }, template, {
-      afterRender: (root) => this.rendered(root),
-    });
+    this.view = mount(this.host, NamesView, { o, dlg: this as Dialog }, template);
     // On the window, as the editors' own: before the shell's, which closes the panel.
     window.addEventListener("keydown", this.key, true);
+    this.toField();
+    this.field()?.select();
   }
 
-  update(): void {
-    if (!this.gone) this.view.update();
+  private field(): HTMLInputElement | null {
+    return this.host.querySelector<HTMLInputElement>("[data-go='noms.input']");
   }
 
-  private focused = "";
-
-  /** The stickers drawn, and the focus on the view's first control once it changes. */
-  private rendered(root: Element): void {
-    for (const slot of root.querySelectorAll<HTMLElement>("[data-sticker]")) {
-      const kind = slot.dataset.sticker ?? "";
-      if (!kind || slot.dataset.drawn === kind) continue;
-      slot.replaceChildren(stickerSvg(kind as Kind, { size: Number(slot.dataset.size) || 104 }));
-      slot.dataset.drawn = kind;
-    }
-    const v = root.querySelector<HTMLElement>("[data-go='noms.dialog']")?.dataset.view ?? "";
-    if (v === this.focused) return;
-    this.focused = v;
-    const first =
-      root.querySelector<HTMLElement>("[data-go='noms.input']") ??
-      root.querySelector<HTMLElement>("[data-go='noms.keep']");
-    first?.focus();
+  toField(): void {
+    this.field()?.focus();
   }
 
   /** Tab stays inside the dialog; Escape closes it. */

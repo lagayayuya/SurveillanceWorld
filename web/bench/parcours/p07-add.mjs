@@ -49,20 +49,16 @@ export async function add(me, what, written = null) {
   await me.press(`${go("ajouter.line")}[data-line='shape'] ${go("ajouter.edit")}`);
   await me.press(`${go("modifier.choice")}[data-field='shape'][data-answer='bullet']`);
   await me.healthy(`${what}: what is seen`);
-  j.step(`${what}: send and name it`);
-  await me.press(go("ajouter.send"));
-  await me.see(go("noms.dialog"));
-  await me.healthy(`${what}: the name`);
-  let name = written;
+  j.step(`${what}: name it and send`);
   if (written) {
-    await me.press(go("noms.write"));
+    await me.press(go("ajouter.rename"));
+    await me.see(go("noms.dialog"));
+    await me.healthy(`${what}: the name`);
     await me.type(go("noms.input"), written);
-    await me.press(go("noms.submit"));
-  } else {
-    await me.see(go("noms.name"));
-    name = await me.text(go("noms.name"));
     await me.press(go("noms.keep"));
   }
+  const name = written ?? (await me.text(go("ajouter.name")));
+  await me.press(go("ajouter.send"));
   j.need(await me.lit(go("fiche.sent-total"), 30_000), `${what}: said, with its points`);
   const points = number(await me.text(go("fiche.sent-total")));
   j.ok(

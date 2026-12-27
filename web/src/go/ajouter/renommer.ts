@@ -1,6 +1,6 @@
 // « renommer » from the camera's sheet (G-Noms b): the name's pencil, shown by the sheet only when
-// the API's rights allow a rename (go/fiche/fiche.ts setNameEditor), opens the dialog (noms.ts:
-// the name struck, a field, its counter, the rules' sentence). The send is a `name` contribution
+// the API's rights allow a rename (go/fiche/fiche.ts setNameEditor), opens the names' window
+// (noms.ts). The send is a `name` contribution
 // posted at once, not queued: the API's verdict (the rules' check, the rights, a name held for the
 // team's look) has to come back to the dialog. The sheet reads the camera again once it is taken.
 import { t } from "../../i18n.ts";
@@ -8,7 +8,8 @@ import { ApiError, isNetworkError } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
 import { today } from "../../participate/queue.ts";
 import { type FicheSheet, setNameEditor } from "../fiche/fiche.ts";
-import { kindOf, type NameChoice, openNames } from "./noms.ts";
+import { cameraName } from "../game/names.ts";
+import { openNames } from "./noms.ts";
 import { whyNameCode } from "./refus.ts";
 
 /** The words for what the API answered: the rule a name it refuses does not follow,
@@ -35,19 +36,17 @@ export function taken(answer: { status?: string } | null): string | null {
 function rename(sheet: FicheSheet): void {
   const ctx = sheet.ctx;
   openNames({
-    mode: "rename",
-    kind: kindOf(sheet.kind()),
-    where: () => sheet.street() ?? t("go.fiche.no_street"),
-    prior: sheet.name(),
-    submit: async (choice: NameChoice) => {
+    name: sheet.name(),
+    drawn: (n) => cameraName(sheet.id, sheet.kind(), n).text,
+    submit: async (name) => {
       // The name it has already: nothing to send.
-      if (!("text" in choice) || choice.text === sheet.name()) return null;
+      if (name === sheet.name()) return null;
       try {
         const answer = await ctx.call<{ status?: string } | null>("POST", "/api/contributions", {
           uuid: crypto.randomUUID(),
           kind: "name",
           camera: sheet.id,
-          answer: choice.text,
+          answer: name,
           build_id: ctx.meta.build_id,
           day: today(),
           on_site: await onSite(sheet.at() ?? [0, 0], ctx.meta.participation),

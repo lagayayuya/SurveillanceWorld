@@ -37,8 +37,9 @@ export type KeptAdd = Kept & {
   /** The add's own, never sent yet: its camera's id, so its drawn names, come from it. */
   uuid: string;
   at: [number, number];
-  draw: number;
+  /** The name chosen; none, the one drawn (`draw`: the n-th, of an add sent before 2026-12-27). */
   name?: string;
+  draw?: number;
   /** « déjà sur la carte ? » not answered yet: the cameras it asks about, a reload included. */
   near?: Near[];
 };

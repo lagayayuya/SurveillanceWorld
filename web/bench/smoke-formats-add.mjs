@@ -466,10 +466,12 @@ async function oneAdd(page, touch, variant, label) {
   }
   await page.waitForTimeout(300);
   await look("before « envoyer »");
-  await tap(page, touch, "[data-go='ajouter.send']:not([aria-disabled='true'])");
+  await tap(page, touch, "[data-go='ajouter.rename']");
   await page.waitForSelector("[data-go='noms.keep']", { timeout: 20000 });
   await look("the name's dialog");
   await tap(page, touch, "[data-go='noms.keep']");
+  await page.waitForSelector("[data-go='noms.dialog']", { state: "detached", timeout: 5000 });
+  await tap(page, touch, "[data-go='ajouter.send']:not([aria-disabled='true'])");
   await page.waitForSelector("[data-go='fiche.sent']", { state: "attached", timeout: 30000 });
   const sent = Date.now();
   if (variant === "escape-mid" || variant === "tap-mid") {

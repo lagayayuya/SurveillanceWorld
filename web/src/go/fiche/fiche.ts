@@ -47,6 +47,7 @@ import type { CameraMap } from "./hooks.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   ARC6,
+  ARC6_SMALL,
   askedOf,
   type CameraAnswer,
   dayText,
@@ -63,6 +64,7 @@ import {
   lineText,
   metres,
   modifiedOn,
+  nameParts,
   originOf,
   publicPoints,
   rarityLook,
@@ -774,8 +776,10 @@ class FicheView extends View<Props, State> {
       d,
       cls: i < n ? "on" : i < n + pendingN ? "pd" : "",
     }));
+    const small = ARC6_SMALL.map((d, i) => ({ d, cls: arc[i].cls }));
     const rows = facts ? this.rows(facts, waits) : [];
     const editing = s.editing !== null;
+    const canRename = nameEditor !== null && s.answer?.rights?.rename?.allowed === true;
     // What only the API knows, before its answer: « … », and « non lu » when it gives none.
     const unread = t(s.answer || s.failed ? "go.fiche.unread" : "go.fiche.reading");
     const history = s.answer?.history ?? [];
@@ -829,6 +833,7 @@ class FicheView extends View<Props, State> {
       shown: facts !== null,
       gone: s.gone && (s.sure || s.gone !== "unknown") ? t(`go.fiche.${GONE[s.gone]}`) : "",
       arc,
+      small,
       gaugeLabel: pendingN
         ? t("go.fiche.gauge_pending", { n, m: pendingN })
         : t("go.fiche.gauge", { n }),
@@ -836,9 +841,11 @@ class FicheView extends View<Props, State> {
       stickerSize: gaugeSticker(kind),
       // « 4 / 6 relevés » while a line is being answered (G-Modifier): the dashed ones count.
       n: n + pendingN,
-      name,
-      // « renommer »: the name's pencil, only when the API's rights allow it (rights.rename).
-      canRename: nameEditor !== null && s.answer?.rights?.rename?.allowed === true,
+      ...nameParts(name),
+      // « renommer »: the name and its pencil, one button, only when the API's rights allow it
+      // (rights.rename).
+      canRename,
+      noRename: !canRename,
       rename: (e: Event) => {
         e.preventDefault();
         const sheet = open;

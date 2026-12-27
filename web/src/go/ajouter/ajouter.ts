@@ -23,10 +23,12 @@ import { type Mounted as Dc, elsewhere, mount as mountDc, View } from "../dc.ts"
 import { collectSent, endSent, keepDrawn, keyboardInSheet, letGo } from "../fiche/aftersend.ts";
 import {
   ARC6,
+  ARC6_SMALL,
   depOf,
   factsFromTile,
   ICONS,
   lineText,
+  nameParts,
   rarityLook,
   unknownRarity,
   unsurveyed,
@@ -55,7 +57,7 @@ import "../modifier/ligne.css";
 import "./ajouter.css";
 import template from "./ajouter.html?raw";
 import { inStrip } from "./clear.ts";
-import { type Dialog, kindOf, type NameChoice, openNames } from "./noms.ts";
+import { type Dialog, kindOf, openNames } from "./noms.ts";
 import footTemplate from "./pied.html?raw";
 import { whyAddRefused } from "./refus.ts";
 
@@ -258,6 +260,8 @@ class FootView extends View<{ add: Add }, object> {
         e.preventDefault();
         a.putBack();
       },
+      // The sea says it with its way back to the place.
+      said: a.offLand ? "" : a.said,
       count: t("go.ajouter.foot.count", { n: count }),
       points: typeof points === "number" ? t("go.ajouter.foot.points", { n: points }) : "",
       later: points === "later" ? t("go.modifier.foot.later") : "",
@@ -270,7 +274,7 @@ class FootView extends View<{ add: Add }, object> {
       },
       send: (e: Event) => {
         e.preventDefault();
-        a.ask();
+        a.send();
       },
       t: {
         abandon: t("go.ajouter.foot.abandon"),
@@ -307,9 +311,11 @@ export class Add {
   private operatorsAsked = false;
   private failed: "offline" | "error" | null = null;
   private dialog: Dialog | null = null;
-  /** The name: the n-th draw, or one written. */
-  private nameN = 0;
-  private custom: string | null = null;
+  /** The name she has chosen, written or kept from the window: it no longer changes. None: the one
+   * drawn, whose creature is the shape's. */
+  private chosen: string | null = null;
+  /** What the last « envoyer » met, on the foot until the next. */
+  said = "";
   private alive = true;
   /** The add taken up again (kept.ts). */
   private back: KeptAdd | null = null;
@@ -345,8 +351,10 @@ export class Add {
     );
     if (this.back) {
       this.draft.take(this.back);
-      this.nameN = this.back.draw;
-      this.custom = this.back.name ?? null;
+      // (`draw`: an add sent before names were chosen in their window, taken up again.)
+      const { name, draw } = this.back;
+      this.chosen =
+        name ?? (draw ? cameraName(this.draft.cam.id, this.draft.kindNow(), draw).text : null);
       this.step = this.back.near ? "near" : "infos";
     }
   }
@@ -363,8 +371,7 @@ export class Add {
       ...this.draft.kept(),
       uuid: this.draft.adding ?? "",
       at: this.draft.cam.lngLat,
-      draw: this.nameN,
-      ...(this.custom === null ? {} : { name: this.custom }),
+      ...(this.chosen === null ? {} : { name: this.chosen }),
       ...(this.step === "near" ? { near: this.near } : {}),
     });
   }
@@ -477,7 +484,7 @@ export class Add {
 
   nameNow(): string {
     const d = this.draft;
-    return this.custom ?? cameraName(d.cam.id, d.kindNow(), this.nameN).text;
+    return this.chosen ?? cameraName(d.cam.id, d.kindNow()).text;
   }
 
   /** The view drawn: what the step needs in it (the map mode's slot, the stickers). */
@@ -503,7 +510,6 @@ export class Add {
   private refresh(): void {
     this.view?.update();
     this.line?.update();
-    this.dialog?.update();
     this.stand(!this.mode);
     this.keep();
     const foot = this.ctx.host.foot;
@@ -972,6 +978,7 @@ export class Add {
     const pending = d.pending().length;
     const worth = this.worth();
     const arc = ARC6.map((p, i) => ({ d: p, cls: i < pending ? "pd" : "" }));
+    const small = ARC6_SMALL.map((p, i) => ({ d: p, cls: arc[i].cls }));
     const rar = worth
       ? rarityLook(worth.step ?? "common", t)
       : unknownRarity(t(this.known === "later" ? "go.ajouter.rarity_later" : "go.fiche.reading"));
@@ -1040,11 +1047,12 @@ export class Add {
       stickerSize: gaugeSticker(kindOf(d.kindNow())),
       gaugeLabel: t(pending ? "go.fiche.gauge_pending" : "go.fiche.gauge", { n: 0, m: pending }),
       arc,
+      small,
       n: pending,
-      name: this.nameNow(),
+      ...nameParts(this.nameNow()),
       rename: (e: Event) => {
         e.preventDefault();
-        this.askName(false);
+        this.askName();
       },
       rar,
       rows,
@@ -1206,55 +1214,43 @@ export class Add {
 
   // --- the name and the send --------------------------------------------------------------
 
-  /** « envoyer »: what the screen shows — the line open on the map validated first, nothing asked
-   * when it does not take its answer —, then the name (the draw; « garder » sends). */
-  ask(): void {
+  /** « envoyer »: what the screen shows, its name as it is displayed. The line open on the map is
+   * validated first: nothing leaves when it does not take its answer. */
+  send(): void {
     if (this.dialog || this.busy) return;
-    this.keepShown(() => this.askName(true));
+    this.keepShown(() => void this.leave());
   }
 
-  /** The name's dialog: from « envoyer » it sends once kept; from the pencil it only keeps. */
-  private askName(send: boolean): void {
+  /** The name's window (its pencil): what « garder » says is the name, whatever the shape becomes. */
+  private askName(): void {
     if (this.dialog || this.busy) return;
     const d = this.draft;
     this.dialog = openNames({
-      mode: "draw",
-      kind: kindOf(d.kindNow()),
-      where: () => this.where(),
-      start: this.nameN,
+      name: this.nameNow(),
       drawn: (n) => cameraName(d.cam.id, d.kindNow(), n).text,
-      submit: async (choice) => {
-        this.choose(choice);
-        return send ? this.send(choice) : null;
+      submit: async (name) => {
+        this.chosen = name;
+        this.said = "";
+        return null;
       },
       closed: () => {
         this.dialog = null;
         if (!this.alive) return;
         this.refresh();
         // What opened it (WebKit gives a tapped link no focus to go back to).
-        const by = send ? this.footBox : this.root;
-        by.querySelector<HTMLElement>(
-          "[data-go='ajouter.send'], [data-go='ajouter.rename']",
-        )?.focus();
+        this.root.querySelector<HTMLElement>("[data-go='ajouter.rename']")?.focus();
       },
     });
   }
 
-  private choose(choice: NameChoice): void {
-    if ("text" in choice) this.custom = choice.text;
-    else {
-      this.custom = null;
-      this.nameN = choice.draw;
-    }
-  }
-
   /** The add and its answers queued in one transaction, the name with the add; then the
    * camera's sheet, which plays the points (collectSent). */
-  private async send(choice: NameChoice): Promise<string | null> {
+  private async leave(): Promise<void> {
     const queue = this.queue();
-    if (!queue) return t("go.ajouter.send.closed");
-    this.busy = true;
+    this.said = queue ? "" : t("go.ajouter.send.closed");
+    this.busy = queue !== null;
     this.refresh();
+    if (!queue) return;
     const ctx = this.ctx;
     const d = this.draft;
     const items = d.items({
@@ -1266,8 +1262,8 @@ export class Add {
     const town = this.there()?.commune?.name;
     const place = [this.street(this.at()), town && shortPlace(town)].filter(Boolean).join(", ");
     if (place) add.place = place;
-    if ("text" in choice) add.body.name = choice.text;
-    else if (choice.draw > 0) add.body.name_draw = choice.draw;
+    // The one drawn is the API's own, from the camera and its shape: nothing to say.
+    if (this.chosen !== null) add.body.name = this.chosen;
     // Answered, refused, or long in coming (the sheet then says what waits).
     const added = new Promise<void>((done) => {
       const end = () => {
@@ -1283,7 +1279,7 @@ export class Add {
       });
       window.setTimeout(end, ADDED_WAIT_MS);
     });
-    // Refused while the dialog is there, the dialog says it: not the map's counter too.
+    // Refused while the add is there, its foot says it: not the map's counter too.
     const hush = queue.onRefusal((camera) => camera === d.cam.id);
     await queue.addAll(items);
     collectSent(
@@ -1296,26 +1292,26 @@ export class Add {
     await added;
     hush();
     // The API refused it (the queue drops what a 4xx says no to): the draft is there for another
-    // try, and the name's own rule is said by the name.
+    // try, its name's own rule said.
     const refused = queue.refusal(d.cam.id);
-    // Its screen gone while it left, nobody hears the dialog: the refusal is kept, and said on
+    // Its screen gone while it left, nobody reads the foot: the refusal is kept, and said on
     // the map's counter.
     if (refused && this.alive) {
       queue.forgetRefusal(d.cam.id);
       this.busy = false;
+      this.said = whyAddRefused(refused.code);
       this.refresh();
-      return whyAddRefused(refused.code);
+      return;
     }
     this.busy = false;
     this.drop();
-    if (refused) return null;
+    if (refused) return;
     if (this.alive) this.handOver(queue);
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
     if (this.alive) {
       await ctx.go({ cam: d.cam.id }, { replace: true });
       keyboardInSheet();
     }
-    return null;
   }
 
   /** The camera as she has drawn it stays on the map while its sheet opens and its send leaves, until

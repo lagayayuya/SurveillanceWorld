@@ -138,14 +138,16 @@ the answers about the camera it creates naming it by its id.
   over the one held, each opening its sheet, « non, une autre → » going on; asked again when the place is put
   elsewhere from its line, but for the cameras she has already said hers is not, and « annuler »
   then gives the place back as it was; then the infos (the keyboard on the shape's pencil): the gauge, the name, the rarity and the six lines answered in place
-  as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». « envoyer »
-  asks the name first (the draw: « garder », « ↻ un autre », « écrire le mien → »), then queues the
-  add and its answers in one transaction and opens the new camera's sheet once the API answers
+  as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». The
+  name shown is the one that goes, with no window at « envoyer »: drawn and never touched, it
+  follows the shape (the API draws the same, nothing is sent of it); kept or written from its
+  pencil's window, it no longer changes (`chosen`, the add's `name`). « envoyer » queues the add and
+  its answers in one transaction and opens the new camera's sheet once the API answers
   (`aftersend.ts`); the camera stays drawn as she has put it until the map has it (`keepDrawn`), and
   the sheet reads the API once, when all of it has left (`fiche.ts unread`; the queue's `taken` says
   what left before the sheet was there to hear it: a page loaded again as the network comes back). Signed out, or a build without the questions: the screen closes at once; no queue
-  (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: why, in
-  the name's window (`refus.ts`: the rule its name does not follow, a place out of the region or
+  (contributions closed): « Les contributions sont fermées pour l'instant. »; the add refused: why, over
+  the foot, nothing lost (`refus.ts`: the rule its name does not follow, a place out of the region or
   in no commune).
   Once put on its place the add is kept for the tab's life (`modifier/kept.ts keepAdd`, one, hers
   only): the page loaded again, Back, a camera of « déjà sur la carte ? » looked at, « + ajouter »
@@ -175,8 +177,10 @@ the answers about the camera it creates naming it by its id.
   close as it was put. A phone: its sheet goes down while the points are played (9 s), the map
   whole; it comes up again by itself unless the screen has been touched.
 - **The names** (`go/ajouter/noms.ts`, `renommer.ts`; boards G-Noms; hooks `data-go="noms.*"`): one
-  dialog (focus trapped and given back, Escape closes it and nothing under it) for the draw at an add and for « renommer »
-  from the sheet's name (shown when the API's rights allow it). A written name is checked as the API
+  dialog (focus trapped and given back, Escape closes it and nothing under it) for a new camera's
+  name and for « renommer » from the sheet's name (when the API's rights allow it): the name shown
+  in the field, selected, « effacer », « garder », « ↻ un autre », the rule's sentence, the count.
+  3 to 24 signs (`rules/names.yaml`). A written name is checked as the API
   checks it (`go/game/names.ts checkName`), the rule in the way said under the field as it is typed
   (`refus.ts`), and that a name that looks like a person's waits for the team; a rename is posted at once, not queued, so that the
   verdict comes back to the dialog: held for the team's look, refused, rights, offline, failed.
@@ -715,7 +719,7 @@ a time of day, nor an author who does not sign.
 | « ajouter » : a place refused, said on the foot (no board) | a line over the foot of the lines, the whole width, with « replacer la caméra » | the refusal can come once she is past the place, and the foot is what is always seen; a toast would go before being read |
 | « vos contributions » : a refused add (no board) | a row of the window, its reason under it, « reprendre » and « effacer » as the window's other buttons | a refused add is kept on the device until she says what becomes of it |
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
-| « ajouter », the name's window on a phone held sideways | the sticker hidden, the margins reduced | otherwise « garder », « ↻ un autre » and « écrire le mien » leave the screen (the formats bench, five landscape formats) |
+| « ajouter », the name's window on a phone held sideways | the margins reduced | otherwise « garder » and « ↻ un autre » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
 | « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 

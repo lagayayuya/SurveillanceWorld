@@ -15,13 +15,18 @@
 </section>
 </sc-if>
 <sc-if value="{{onInfos}}">
+<div class="hd9">
 <div class="gtop">
 <svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="ajouter.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
+<svg class="seg6 sm" viewBox="0 0 112 64" role="img" aria-label="{{gaugeLabel}}" data-go="ajouter.gauge-small"><sc-for list="{{small}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
 <span class="gs" data-dc-keep="" data-sticker="{{kind}}" data-size="{{stickerSize}}"></span>
 <p class="gnum" data-go="ajouter.count"><b>{{n}}</b> {{t.of6}}</p>
 </div>
-<h2 class="gname" data-go="ajouter.name">{{name}}<a class="gnp" href="#" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="ajouter.rename"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z"></path></svg></a></h2>
+<div class="hn9">
+<h2 class="{{nameCls}}" data-go="ajouter.name"><button type="button" class="nm27" aria-label="{{t.renameAria}}" onclick="{{rename}}" data-go="ajouter.rename">{{first}}<span class="nw9">{{last}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.6L16.2 4.2a1.8 1.8 0 0 1 2.6 0l1 1a1.8 1.8 0 0 1 0 2.6L8.6 19z"></path><path d="M14 6.5l3.5 3.5"></path></svg></span></button></h2>
 <p class="grr" aria-label="{{rar.label}}" data-go="ajouter.rarity"><span class="rr" aria-hidden="true"><sc-for list="{{rar.diamonds}}" as="d"><i class="{{d.cls}}"></i></sc-for></span><span class="{{rar.wordCls}}">{{rar.word}}</span><span class="m">{{rar.mult}}</span></p>
+</div>
+</div>
 <div class="gbody">
 <ul class="gl2" data-go="ajouter.lines"><sc-for list="{{rows}}" as="r"><li class="{{r.liCls}}" data-go="ajouter.line" data-line="{{r.info}}"><a href="{{r.href}}" aria-label="{{r.label}}" aria-expanded="{{r.expanded}}" onclick="{{r.edit}}" onkeydown="{{r.key9}}" class="{{r.cls}}" data-go="ajouter.edit"><svg class="{{r.iconCls}}" viewBox="0 0 40 40" aria-hidden="true"><sc-for list="{{r.icon}}" as="e"><sc-if value="{{e.path}}"><path class="{{e.cls}}" d="{{e.path}}"></path></sc-if><sc-if value="{{e.r}}"><circle class="{{e.cls}}" cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}"></circle></sc-if><sc-if value="{{e.text}}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="middle">{{e.text}}</text></sc-if></sc-for></svg><span class="k">{{r.key}}</span><span class="{{r.vCls}}">{{r.value}}<sc-if value="{{r.small}}"><small>{{r.small}}</small></sc-if></span><span class="{{r.ptCls}}" data-go="ajouter.points">{{r.points}}</span><sc-if value="{{r.pencil}}"><span class="pc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.9-3.6 7.4-7.4 2.7 2.7-7.4 7.4z" stroke-linejoin="round"></path><path d="M9.4 3.9l2.7 2.7"></path></svg></span></sc-if></a><div class="go-fiche-slot" data-dc-keep="" data-go="ajouter.slot-line" data-slot="{{r.info}}"></div></li></sc-for></ul>
 </div>

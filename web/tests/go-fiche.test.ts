@@ -16,6 +16,7 @@ import {
   lineText,
   modifiedOn,
   multiplier,
+  nameParts,
   originOf,
   publicPoints,
   rarityLook,
@@ -353,4 +354,15 @@ test("OpenStreetMap changed it in the last 180 days: « toujours là ? » is not
   assert.equal(on("2026-06-30"), false); // 180 days before
   assert.equal(on("2014-01-01"), false);
   assert.equal(on(undefined), false); // an added one has no day of OpenStreetMap's
+});
+
+test("a name's last word holds its pencil, its longest word gives its size", () => {
+  const at = (name: string) => {
+    const { first, last, nameCls } = nameParts(name);
+    return [first, last, nameCls];
+  };
+  assert.deepEqual(at("Méduse Patiente"), ["Méduse ", "Patiente", "gname"]);
+  assert.deepEqual(at("Hydre"), ["", "Hydre", "gname"]);
+  assert.deepEqual(at("Concierge Imperturbable"), ["Concierge ", "Imperturbable", "gname l1"]);
+  assert.deepEqual(at("Abcdefghijklmnopqrstuvwx"), ["", "Abcdefghijklmnopqrstuvwx", "gname l3"]);
 });
