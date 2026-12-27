@@ -1,6 +1,6 @@
 // 13. A stroll from one département to the next: one open, a tap beside it opens its neighbour
-// whole; a commune of that one, a camera there; closed, the map stays under her hand and gives back
-// what it still shows; Back goes through it all again, each screen at its place.
+// whole; a commune of that one, a camera there; one ✕ closes it all, the map under her hand where it
+// was; Back goes through it all again, each screen at its place.
 import { go } from "./toolbox.mjs";
 
 export const fault = {
@@ -96,10 +96,7 @@ export default async function (j) {
   await me.shot("voisin");
 
   j.step("tap a commune of it");
-  // The extract's département is so small that its streets are drawn: out to its communes' colours.
   await me.atRest();
-  for (let i = 0; i < 4 && (await me.zoom()) > 11; i++)
-    await me.zoomStep(await me.freeMiddle(), -1.2);
   await me.tapMap(commune.at);
   j.need(
     await me.address("insee", commune.insee, 20_000),
@@ -120,8 +117,19 @@ export default async function (j) {
   await camera();
   j.step("✕ on the camera");
   const near = await close(me);
-  j.ok(await on(me, "commune"), "✕: the commune's panel is back, the map still shows it");
+  j.ok(await on(me, null), "✕: everything is closed, not only the camera", me.page.url());
   await still(me, near, "✕ has not moved the map");
+  await me.healthy("on the bare map, over the camera");
+  await me.back(
+    "from the bare map",
+    (code) => new URLSearchParams(location.search).get("insee") === code,
+    commune.insee,
+  );
+  await me.atRest();
+  const place = await me.page.evaluate(() => {
+    const m = window.__map;
+    return { c: m.getCenter().toArray(), z: m.getZoom() };
+  });
   await me.healthy("back on the commune");
 
   j.step("the camera again, then the map taken elsewhere");
@@ -138,7 +146,7 @@ export default async function (j) {
   const back = (what, name, value) =>
     me.back(what, ([k, v]) => new URLSearchParams(location.search).get(k) === v, [name, value]);
   await back("from the bare map to the commune", "insee", commune.insee);
-  await still(me, near, "Back gives the commune's place too", 12);
+  await still(me, place, "Back gives the commune's place too", 12);
   await me.healthy("on the commune again");
   await back("to the neighbour", "dep", out.code);
   j.ok(await me.reads(go("area.name"), new RegExp(out.name)), "its panel is named again");

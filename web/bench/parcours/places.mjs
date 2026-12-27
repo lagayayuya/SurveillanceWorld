@@ -1,5 +1,5 @@
 // Where each journey plays and as whom. Every journey has its own account, cameras and corner of
-// the map, so that they can all run at once: the readers (1 to 4) keep to cameras no writer
+// the map, so that they can all run at once: the readers (1 to 4, 13, 15) keep to cameras no writer
 // touches, the writers add their cameras where there is none, and nobody reads a total that
 // another journey moves.
 
@@ -66,6 +66,7 @@ export const CI = {
   },
   // p13: Paris, which the extract has not, is a frame made up beside Hauts-de-Seine.
   p13: { ...STROLL, from: { ...STROLL.from, box: [1.6, 48.6, 2.1, 49.05] } },
+  p15: { at: [2.2457, 48.9012], first: { insee: "92026", name: "Courbevoie" } },
   // p14: a camera answered twice, and a spot with none for the one added twice.
   p14: { change: cam("n9622344410", 48.89776, 2.23997), spot: [2.2421, 48.9003] },
 };
@@ -134,6 +135,8 @@ export function france(format) {
     },
     p4: { at: [2.33, 48.876], zoom: { ordi: 17, tel: 16 } },
     p13: STROLL,
+    // p15: among the streets of an arrondissement, away from its cameras.
+    p15: { at: [2.335, 48.8765], first: { insee: "75109", name: "Paris 9e" } },
     ...writers,
   };
 }
