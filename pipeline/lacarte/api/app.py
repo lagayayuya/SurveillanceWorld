@@ -592,8 +592,10 @@ def get_camera(conn, camera_id: str) -> live.Camera:
     """A camera of the served build, or an added camera no build has applied yet: as its
     effective state draws it (lacarte.api.state: moved and answered by its published
     changes; an added camera once its add is published), 410 removed once the team removed
-    it; a hidden one as the build has it."""
+    or deleted it."""
     st = state.effective(conn, camera_id)
+    if st is None and state.is_deleted(conn, camera_id):
+        fail(410, "removed")
     if st is not None:
         if st["removed"]:
             fail(410, "removed")

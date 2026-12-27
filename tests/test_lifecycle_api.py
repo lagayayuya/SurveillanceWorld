@@ -479,11 +479,13 @@ def test_a_hidden_camera_is_never_shown(client, cams, build_id, pg_dsn):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (cam.camera_id,))
     try:
-        assert sheet(client, cam.camera_id).status_code == 404
+        assert sheet(client, cam.camera_id).status_code == 410  # said gone, as one removed
         hist = ok(client.get("/api/camera/history", params={"camera": cam.camera_id}))
         assert hist["history"] == []
         feats = ok(client.get("/api/live", params={"bbox": bbox_around(*lonlat(cam))}))
-        assert cam.camera_id not in [f["properties"]["c"] for f in feats["features"]]
+        # The tiles draw it until the next build: only that it is gone, nothing of it.
+        [p] = [f["properties"] for f in feats["features"] if f["properties"]["c"] == cam.camera_id]
+        assert p["removed"] and not p["name"] and "bands" not in p
     finally:
         with psycopg.connect(pg_dsn, autocommit=True) as conn:
             conn.execute("DELETE FROM hidden_cameras WHERE camera_id = %s", (cam.camera_id,))

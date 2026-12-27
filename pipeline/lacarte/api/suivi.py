@@ -53,7 +53,7 @@ from fastapi import Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, lifecycle, live, merging, moves, places, state, written
+from lacarte.api import game, lifecycle, live, merging, moves, places, state, views, written
 from lacarte.api import score as scoring
 from lacarte.api.moves import REMOVAL, WHAT
 from lacarte.regions import CAMERA_ID
@@ -88,7 +88,7 @@ LINE_KINDS = {**{v: k for k, v in state.LINE_OF.items()}, "name": "name"}
 PER_CONTRIBUTION = ("decide", "undo", "on_site", "publish", "refuse", "revert", "restore")
 PARTS_MAX = 60  # the gestures of one journal line listed one by one, the latest
 REVERSIBLE = ("publish", "refuse", "revert", "restore", "sweep", "settle", "merge", "name",
-              "limit", "dismiss", "removal")  # fmt: skip
+              "limit", "dismiss", "removal", "hide")  # fmt: skip
 
 CHANGE = (
     "c.kind NOT IN ('agree', 'disagree')"
@@ -272,20 +272,21 @@ def burst_detail(conn, account_id: str, day: date, api: ModuleType) -> dict:
 
 def removals(conn) -> list[dict]:
     """« Suppression »: per camera, its deletion signals to decide on (« toujours là ? non »
-    and the explicit requests), how many people asked, on site or from afar."""
+    and the explicit requests), how many people asked, on site or from afar. Not of one the
+    team deleted: they wait for it to be put back."""
     out = []
-    for cam, people, on_site, remote, explicit, n, first, last, is_hidden in conn.execute(
+    for cam, people, on_site, remote, explicit, n, first, last in conn.execute(
         f"SELECT c.camera_id, count(DISTINCT {AUTHOR_KEY}),"
         f" count(DISTINCT {AUTHOR_KEY}) FILTER (WHERE c.on_site IS TRUE),"
         f" count(DISTINCT {AUTHOR_KEY}) FILTER (WHERE c.on_site IS NOT TRUE),"
         " count(*) FILTER (WHERE c.payload->>'request' = 'remove'), count(*),"
-        f" min({SEEN}), max({SEEN}),"
-        " c.camera_id IN (SELECT camera_id FROM hidden_cameras)"
-        f" FROM contributions c WHERE {lifecycle.OPEN} AND {REMOVAL} GROUP BY 1"
+        f" min({SEEN}), max({SEEN})"
+        f" FROM contributions c WHERE {lifecycle.OPEN} AND {REMOVAL}"
+        " AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras) GROUP BY 1"
     ).fetchall():  # fmt: skip
         out.append(item("removal", last, camera=cam, facts={
             "people": people, "on_site": on_site, "remote": remote, "requests": explicit,
-            "signals": n, "first_day": first.isoformat()}, hidden=is_hidden))  # fmt: skip
+            "signals": n, "first_day": first.isoformat()}))  # fmt: skip
     return out
 
 
@@ -772,10 +773,28 @@ def whole_sweep(action: str, detail: dict) -> bool:
     return action == "sweep" and detail.get("day") is None
 
 
+def deletes(action: str, detail: dict) -> bool:
+    """A gesture that takes its camera off the map: « supprimer », asked for by someone or not."""
+    return action == "hide" or (action == "removal" and detail.get("decision") == "remove")
+
+
+def deleted(conn, cameras) -> dict[str, tuple[int, bool]]:
+    """Of these cameras, those off the map by the hidden list (018): the journal's last word on
+    it, and whether « remettre la caméra » answers it — the team page's « supprimer », not an
+    administrator's « Retraits » (someone asked: hers to show again)."""
+    return {cam: (seq, ours) for cam, seq, ours in conn.execute(
+        "SELECT DISTINCT ON (l.target) l.target, l.seq, l.action = 'hide'"
+        " AND coalesce((l.detail->>'suivi')::boolean, false) FROM admin_log l"
+        " JOIN hidden_cameras h ON h.camera_id = l.target"
+        " WHERE l.action IN ('hide', 'unhide') AND l.target = ANY(%s)"
+        " ORDER BY l.target, l.seq DESC", (sorted({c for c in cameras if c}),))}  # fmt: skip
+
+
 def standing(conn, lines: list[tuple]) -> set[int]:
-    """The limits and dismissals still as these lines left them: reversing the others would
-    change nothing."""
-    out = set()
+    """The limits, dismissals and deletions still as these lines left them: reversing the
+    others would change nothing."""
+    out = {seq for seq, ours in deleted(conn, [ln[7] for ln in lines if ln[4] == "hide"]).values()
+           if ours}  # fmt: skip
     limits = {ln[5] for ln in lines if ln[4] == "limit" and ln[5]}
     now = dict(conn.execute("SELECT id::text, daily_limit FROM accounts WHERE id = ANY(%s::uuid[])",
                             (sorted(limits),)).fetchall())  # fmt: skip
@@ -834,6 +853,12 @@ def describe_team(conn, api: ModuleType, who, entries: list[dict]) -> None:
         ([ln[8]["uuid"] for ln in lines if ln[4] == "name" and (ln[8] or {}).get("uuid")],)
     ).fetchall())  # fmt: skip
 
+    # A deletion's line bears its camera's name.
+    gone = {ln[7] if ln[4] == "hide" else ln[8]["camera"]
+            for ln in lines if deletes(ln[4], ln[8] or {})}  # fmt: skip
+    bore = {c: st and st["name"]["value"]
+            for c, st in views.states(conn, {c: {"camera": c} for c in gone if c}).items()}  # fmt: skip
+
     def about(ls: list[tuple]) -> dict:
         """What these lines of one action are about, and what reversing them would do."""
         action, detail, target = ls[0][4], ls[0][8] or {}, ls[0][7]
@@ -869,6 +894,8 @@ def describe_team(conn, api: ModuleType, who, entries: list[dict]) -> None:
             e["parts_left"] = max(0, len(parts) - PARTS_MAX)
         if action == "name":
             e["name"] = written.get((detail or {}).get("uuid"))
+        elif deletes(action, detail or {}):
+            e["name"] = bore.get(e["camera"])
         e.update({"actor": actor or None, "you": actor_id == who.id, "action": action,
                   "to": (detail or {}).get("to"),
                   "detail": team_detail(action, detail or {}, target)})  # fmt: skip
@@ -916,6 +943,8 @@ def reversible(action: str, detail: dict) -> bool:
             and not detail.get("gone")
             and not (detail.get("decision") == "keep" and detail.get("from") == "pending")
         )
+    if action == "hide":  # an administrator's own (« Retraits ») is taken back there
+        return detail.get("suivi") is True
     return True
 
 
@@ -1077,6 +1106,10 @@ class MergeIn(BaseModel):
     seen: str | None = Field(default=None, max_length=80)  # mark_of() both, as shown
 
 
+class DeleteIn(BaseModel):
+    cameras: list[str] = Field(min_length=1, max_length=2)  # two: a duplicate's
+
+
 class NameIn(BaseModel):
     uuid: str = Field(max_length=36)
     decision: Literal["refuse", "keep"]
@@ -1145,7 +1178,8 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     not_reversible for a gesture the journal does not reverse (a decision of the old queue
     but on a deletion request, settled_lines) or reversed already, 409
     nothing when nothing of it is left to put back: the journal says « défait » of what
-    was. {reversed, undone, restored, waiting, limits, dismissals, still_removed}."""
+    was. {reversed, undone, restored, waiting, limits, dismissals, cameras (put back on the
+    map), still_removed}."""
     lines = conn.execute(
         "SELECT seq, action, target_account::text, target, detail FROM admin_log"
         " WHERE seq = ANY(%s) ORDER BY seq", (sorted(set(seqs)),)).fetchall()  # fmt: skip
@@ -1163,6 +1197,7 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
     may_restore(conn, api, request, who, [u for step, uuids in steps
                                           if step in ("restore", "put_back")
                                           for u in uuids if u not in whole])  # fmt: skip
+    back = put_back(conn, [(q, t) for q, a, _, t, _ in lines if a == "hide"])
     done = moves.do(conn, who.id, steps)
     limits = dismissals = 0
     for _, action, account, _, detail in lines:
@@ -1175,14 +1210,49 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int]) -> di
             limits += conn.execute("UPDATE accounts SET daily_limit = %s WHERE id = %s"
                                    " AND daily_limit IS NOT DISTINCT FROM %s",
                                    (d.get("from"), account, d.get("to"))).rowcount  # fmt: skip
-    if not (done.effect["n"] or limits or dismissals):
+    if not (done.effect["n"] or limits or dismissals or back):
         api.fail(409, "nothing")
     out = {k: n for k, n in (("undone", len(done.undone)), ("restored", len(done.restored)),
                              ("waiting", done.to_decide), ("limits", limits),
-                             ("dismissals", dismissals)) if n}  # fmt: skip
+                             ("dismissals", dismissals), ("cameras", back)) if n}  # fmt: skip
     api.journal(conn, who, "reverse", detail={"of": sorted(set(seqs)), **out})
     return {"reversed": sorted(set(seqs)), **out,
             "still_removed": still_removed(conn, done.undone)}  # fmt: skip
+
+
+def delete(conn, api: ModuleType, who, cameras: list[str]) -> list[int]:
+    """« Supprimer la caméra », whatever it comes from: on the hidden list (018), off the map
+    at once and left out of the next build; nothing said of it is touched, so that putting it
+    back gives back everything. 404 unknown_camera, 409 off_map (removed, or deleted
+    already). One line of the journal each: its number."""
+    lifecycle.lock(conn, cameras)
+    states = state.effective_many(conn, cameras)
+    if any(states.get(c) is None or states[c]["removed"] for c in cameras):
+        there = [c for c in cameras if known(conn, c)]
+        api.fail(*((409, "off_map") if len(there) == len(cameras) else (404, "unknown_camera")))
+    for c in cameras:
+        conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (c,))
+    return [api.journal(conn, who, "hide", target=c, detail={"known": True, "suivi": True})
+            for c in cameras]  # fmt: skip
+
+
+def known(conn, camera: str) -> bool:
+    return conn.execute(
+        "SELECT EXISTS (SELECT FROM cameras WHERE camera_id = %(c)s)"
+        " OR EXISTS (SELECT FROM contributions WHERE camera_id = %(c)s AND kind = 'add')",
+        {"c": camera}).fetchone()[0]  # fmt: skip
+
+
+def put_back(conn, lines: list[tuple[int, str]]) -> int:
+    """« Remettre la caméra », for the deletions (number, camera) still standing: how many.
+    Its field is computed again: it may have changed meanwhile."""
+    lifecycle.lock(conn, [c for _, c in lines])
+    now = deleted(conn, [c for _, c in lines])
+    back = [c for seq, c in lines if now.get(c) == (seq, True)]
+    conn.execute("DELETE FROM hidden_cameras WHERE camera_id = ANY(%s)", (back,))
+    for c in back:
+        state.store_field(conn, c)
+    return len(back)
 
 
 def undismiss(conn, alert: str, subject: str, day: str) -> int:
@@ -1443,6 +1513,16 @@ def install(api: ModuleType) -> None:
         done, refused, carried = did["undone"], did["refused"], did["carried"]
         return {"kept": keep, "dropped": drop, "undone": len(done), "refused": len(refused),
                 "taken": [c["line"] for c in carried], "gesture": f"t{line}"}  # fmt: skip
+
+    @r.post("/api/review/suivi/delete")
+    def suivi_delete(body: DeleteIn, who: Staff):
+        """« Supprimer la caméra » (both of a duplicate): delete(). No password: « remettre la
+        caméra » (POST suivi/reverse) undoes it in one click."""
+        cams = sorted({camera_id(c) for c in body.cameras})
+        api.review_rate(who)
+        with api.pool.connection() as conn, conn.transaction():
+            lines = delete(conn, api, who, cams)
+        return {"cameras": cams, "gestures": [f"t{n}" for n in lines], "gesture": f"t{lines[0]}"}
 
     @r.post("/api/review/suivi/name")
     def suivi_name(body: NameIn, who: Staff):
