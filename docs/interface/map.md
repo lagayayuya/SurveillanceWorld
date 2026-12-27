@@ -100,7 +100,7 @@ MapLibre's expressions at build).
   finger that comes back down starts a gesture, neither opens anything. On a phone with no screen
   open, the first tap outlines the area and names it in a bar over the buttons, « décines-charpieu ·
   124 caméras · ouvrir → », a long name on two lines; the bar or a second tap opens it. With a panel open one tap opens the
-  neighbour. The box keeps
+  neighbour (journey 15, `web/bench/parcours/p15-next-door.mjs`). The box keeps
   its height, a long name cut before its class. Over an open area (« publiques » alone) it names
   that one, whole. The line that says how to open a place speaks of
   a click or of a touch (`isTouch`).
