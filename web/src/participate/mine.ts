@@ -16,8 +16,25 @@ import { ApiError, mine } from "./api";
 import { twoStep } from "./decide";
 import "./mine.css";
 import type { OnSiteRules } from "./onsite";
-import type { Queue } from "./queue";
+import type { Item, Queue } from "./queue";
 import { answerWords, stateWords } from "./words.ts";
+
+/** « tube · rue X, Puteaux · 27 déc. 2026 · ajout refusé »: the add's shape, its place (its
+ * coordinates when neither street nor commune was read) and its day. */
+function refusedLine(items: Item[], kinds: Record<string, string>): string {
+  const add = items.find((i) => i.body.kind === "add") ?? items[0];
+  const shape = items.find((i) => i.body.kind === "shape");
+  const { day, lat, lon } = add?.body ?? {};
+  const coord = (v: number) => v.toFixed(4).replace(".", ",");
+  return [
+    t(`go.fiche.kind.${kinds[String(shape?.body.answer)] ?? "unknown"}`),
+    add?.place ?? (lat === undefined || lon === undefined ? "" : `${coord(lat)}, ${coord(lon)}`),
+    day ? dayText(day) : "",
+    t("part.mine.refused"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** The window open: told each time the queue changes (a send left, one more waits). */
 export type MineView = { changed(): void };
@@ -31,6 +48,8 @@ export function openMine(
   kinds: Record<string, string>,
   /** « reprendre » a refused add. */
   takeUp: (camera: string) => void,
+  /** She has an add under way: « reprendre » would take its place. */
+  underWay: () => boolean,
 ): MineView {
   document.getElementById("mine")?.remove();
   // Surveillance Go's dialog (the names' one, go/ajouter/noms.css): a veil over the map, a box
@@ -170,23 +189,34 @@ export function openMine(
       ...adds.map(([camera, r]) => {
         const li = document.createElement("li");
         li.dataset.refused = camera;
-        const day = r.items[0]?.body.day;
-        line(li, `${day ? `${dayText(day)} · ` : ""}${t("part.mine.refused")}`);
+        line(li, refusedLine(r.items, kinds));
         const why = document.createElement("span");
         why.className = "mine-why";
         why.textContent = whyAddRefused(r.code);
         li.append(why);
         // Not over an add under way: it would take its place.
         if (!document.getElementById("go")?.dataset.adding) {
-          const resume = document.createElement("button");
-          resume.type = "button";
-          resume.className = "mine-withdraw";
-          resume.dataset.go = "mine.resume";
-          resume.textContent = t("part.mine.resume");
-          resume.addEventListener("click", () => {
+          const go = () => {
             dismiss();
             takeUp(camera);
-          });
+          };
+          // One left under way elsewhere is not replaced without a word.
+          let resume: HTMLButtonElement;
+          if (underWay())
+            resume = twoStep(
+              "part.mine.resume",
+              "part.mine.resume_confirm",
+              "mine-withdraw",
+              async () => go(),
+            );
+          else {
+            resume = document.createElement("button");
+            resume.type = "button";
+            resume.className = "mine-withdraw";
+            resume.textContent = t("part.mine.resume");
+            resume.addEventListener("click", go);
+          }
+          resume.dataset.go = "mine.resume";
           li.append(resume);
         }
         const erase = twoStep(

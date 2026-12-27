@@ -26,7 +26,7 @@ import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { asks } from "../modifier/draft.ts";
-import { takeUpAdd } from "../modifier/takeup.ts";
+import { addUnderWay, takeUpAdd } from "../modifier/takeup.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb } from "../shell.ts";
@@ -175,6 +175,8 @@ type State = {
   at: [number, number] | null;
   answer: CameraAnswer | null;
   gone: "removed" | "unknown" | "undone" | null;
+  /** « reprendre » asked once, an add being under way: the next one replaces it. */
+  replacing: boolean;
   /** « unknown » is not said before the map and the device's queue have been read too. */
   sure: boolean;
   tab: Tab;
@@ -212,7 +214,10 @@ const REFUSED = new Set([
 /** A refused send that only answered « toujours là ? »: the foot's to say. */
 const onlyStill = (items: Item[]): boolean => items.every((i) => i.body.kind === "verify");
 const whyRefused = (code: string): string =>
-  t(`go.fiche.refused.${REFUSED.has(code) ? code : "other"}`);
+  // The camera no longer answers to its id: gone, as one the team removed.
+  t(
+    `go.fiche.refused.${code === "unknown_camera" ? "removed" : REFUSED.has(code) ? code : "other"}`,
+  );
 /** The after-send waits this long for the map to know the street (ms). */
 const STREET_MS = 1500;
 /** Twice the same place, but for the rounding of its two sources (the tiles, the API). */
@@ -234,6 +239,7 @@ class FicheView extends View<Props, State> {
       at: null,
       answer: null,
       gone: null,
+      replacing: false,
       sure: false,
       tab: props.tab,
       street: null,
@@ -546,7 +552,12 @@ class FicheView extends View<Props, State> {
         title: whyAddRefused(add.code),
         why: "",
         actions: [
-          act("go.fiche.refused.resume", "refused-resume", () => this.resumeAdd(queue, add)),
+          act(
+            // An add under way is not replaced by one click.
+            this.state.replacing ? "part.mine.resume_confirm" : "go.fiche.refused.resume",
+            "refused-resume",
+            () => this.resumeAdd(queue, add),
+          ),
           act("go.fiche.pending.undo", "refused-close", () => {
             queue.forgetRefusal(id);
             this.lost();
@@ -554,23 +565,32 @@ class FicheView extends View<Props, State> {
         ],
       };
     }
-    if (queue && refused && !onlyStill(refused.items)) {
+    // On a camera gone, nothing is left to take up, and the foot that says a refused « toujours
+    // là ? » is not drawn: the box says it.
+    const gone =
+      this.state.gone !== null || ["removed", "unknown_camera"].includes(refused?.code ?? "");
+    const undrawn = this.state.gone !== null && !this.facts();
+    if (queue && refused && (undrawn || !onlyStill(refused.items))) {
       return {
         hook: "fiche.refused",
         role: "alert",
         title: t("go.fiche.refused.title", { why: whyRefused(refused.code) }),
         why: "",
         actions: [
-          act("go.fiche.refused.resume", "refused-resume", () => {
-            this.withEditor((editor, sheet) => {
-              queue.forgetRefusal(id);
-              editor.resume(
-                sheet,
-                refused.items.map((i) => i.body),
-              );
-              return true;
-            });
-          }),
+          ...(gone
+            ? []
+            : [
+                act("go.fiche.refused.resume", "refused-resume", () => {
+                  this.withEditor((editor, sheet) => {
+                    queue.forgetRefusal(id);
+                    editor.resume(
+                      sheet,
+                      refused.items.map((i) => i.body),
+                    );
+                    return true;
+                  });
+                }),
+              ]),
           act("go.fiche.refused.close", "refused-close", () => queue.forgetRefusal(id)),
         ],
       };
@@ -683,7 +703,12 @@ class FicheView extends View<Props, State> {
   private resumeAdd(queue: Queue, { items }: Refusal): void {
     const { ctx, id } = this.props;
     const me = ctx.session();
-    if (me.state !== "signed" || !takeUpAdd(me.me.pseudonym, items)) return;
+    if (me.state !== "signed") return;
+    if (!this.state.replacing && addUnderWay(me.me.pseudonym)) {
+      this.setState({ replacing: true });
+      return;
+    }
+    if (!takeUpAdd(me.me.pseudonym, items)) return;
     queue.forgetRefusal(id);
     void ctx.go({ ajouter: "" }, { replace: true });
   }
@@ -767,7 +792,9 @@ class FicheView extends View<Props, State> {
         cls: h.undone ? "un9" : "",
       };
     });
-    const box = facts ? this.box() : null;
+    // A camera gone and drawn by nothing still says what was refused about it.
+    const box = facts || s.gone ? this.box() : null;
+    const lost = !facts && box?.hook === "fiche.refused" ? box : null;
     const held = facts ? this.heldBox() : null;
     const noBox = { none: true, hook: null, role: null, title: "", why: "", actions: [] };
     return {
@@ -813,7 +840,8 @@ class FicheView extends View<Props, State> {
       pickMain: () => this.pick("main"),
       pickHistory: () => this.pick("history"),
       historyCount: s.answer ? t("go.fiche.tab_count", { n: history.length }) : "",
-      box: box ? { ...box, none: false } : noBox,
+      box: facts && box ? { ...box, none: false } : noBox,
+      lost,
       held: held ? { hook: "fiche.held", ...held, none: false } : noBox,
       fig: {
         address,

@@ -1,5 +1,6 @@
 <div class="go-fiche" data-go="fiche">
 <sc-if value="{{gone}}"><p class="gone9" role="status" data-go="fiche.gone">{{gone}}</p></sc-if>
+<sc-if value="{{lost}}"><div class="gpd" role="{{lost.role}}" data-go="{{lost.hook}}"><span class="gpw">{{lost.title}}<sc-if value="{{lost.why}}"><details class="i"><summary aria-label="{{t.whyLabel}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{lost.why}}</div></details></sc-if></span><span class="gpa"><sc-for list="{{lost.actions}}" as="a"><a href="#" onclick="{{a.run}}" data-go="{{a.hook}}">{{a.label}}</a></sc-for></span></div></sc-if>
 <sc-if value="{{shown}}">
 <div class="gtop">
 <svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="fiche.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>

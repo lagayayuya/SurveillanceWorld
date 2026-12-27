@@ -13,7 +13,7 @@
 // worth what the ones before it leave the camera with, and the screens have announced it so.
 import { debugEvent } from "../debug";
 import { ApiError, call, isNetworkError, onReachable, takeBack } from "./api";
-import { type Refusal, Refusals } from "./refusals";
+import { KEY as REFUSALS, type Refusal, Refusals } from "./refusals";
 
 export type Contribution = {
   kind:
@@ -98,6 +98,9 @@ export type Item = {
   tries: number;
   n?: number;
   owner?: string;
+  /** An add's street and commune as its screen read them, to name it if it is refused; never
+   * sent. */
+  place?: string;
 };
 
 const DB = "participation";
@@ -130,6 +133,16 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
     t.onerror = () => reject(t.error);
   });
 }
+
+/** A try counted on an item still there: one forgotten while it was being sent stays gone. */
+const retried = (item: Item) =>
+  tx("readwrite", (s) => {
+    const held = s.getKey(item.uuid);
+    held.onsuccess = () => {
+      if (held.result !== undefined) s.put({ ...item, tries: item.tries + 1 });
+    };
+    return held;
+  });
 
 export class Queue {
   /** Items waiting, as last read (for the counter and the pending layer). */
@@ -188,8 +201,13 @@ export class Queue {
         void this.flush("reachable");
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && this.items.length && !this.needsLogin)
-        void this.flush("visible");
+      if (document.visibilityState !== "visible") return;
+      this.changed();
+      if (this.items.length && !this.needsLogin) void this.flush("visible");
+    });
+    // Another tab read, erased or received a refusal: what says them here says it again.
+    window.addEventListener("storage", (e) => {
+      if (e.key === REFUSALS || e.key === null) this.changed();
     });
     void this.flush("startup");
   }
@@ -225,9 +243,25 @@ export class Queue {
   }
 
   forgetRefusal(camera: string): void {
-    if (!this.refusals.delete(camera)) return;
+    this.refusals.delete(camera);
+    this.changed();
+  }
+
+  private changed(): void {
     this.onChange(this);
     for (const w of this.watchers) w();
+  }
+
+  /** Her account is deleted: what this device held under it goes with it (never sent: another
+   * account may take the same name). */
+  static async forgetAccount(owner: string): Promise<void> {
+    new Refusals().forget(owner);
+    try {
+      const all = await tx("readonly", (s) => s.getAll() as IDBRequest<Item[]>);
+      for (const i of all) if (i.owner === owner) await tx("readwrite", (s) => s.delete(i.uuid));
+    } catch (e) {
+      debugEvent(`queue unreadable (${e instanceof Error ? e.name : "?"})`);
+    }
   }
 
   /** The latest refusal not opened yet: its camera. */
@@ -275,7 +309,7 @@ export class Queue {
 
   /** Several contributions in one IndexedDB transaction (an add and its answers, phase
    * "Retours terrain": they leave together, in this order, or none is stored). */
-  async addAll(items: { uuid: string; body: Contribution }[]): Promise<void> {
+  async addAll(items: { uuid: string; body: Contribution; place?: string }[]): Promise<void> {
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const t = db.transaction(STORE, "readwrite");
@@ -283,8 +317,15 @@ export class Queue {
       const held = store.getAll() as IDBRequest<Item[]>;
       held.onsuccess = () => {
         let n = Math.max(0, ...held.result.map((i) => i.n ?? 0));
-        for (const { uuid, body } of items)
-          store.put({ uuid, body, tries: 0, n: ++n, ...this.mark() } satisfies Item);
+        for (const { uuid, body, place } of items)
+          store.put({
+            uuid,
+            body,
+            tries: 0,
+            n: ++n,
+            ...(place ? { place } : {}),
+            ...this.mark(),
+          } satisfies Item);
       };
       t.oncomplete = () => {
         db.close();
@@ -494,7 +535,7 @@ export class Queue {
         // Our own origin refused (a deploy's mistake, not the contribution's): kept, as when
         // the server is busy, never dropped.
         if (e instanceof ApiError && e.status === 403 && e.code === "origin") {
-          await tx("readwrite", (s) => s.put({ ...item, tries: item.tries + 1 }));
+          await retried(item);
           debugEvent(`queue keeps ${this.items.length} (403 origin)`);
           break;
         }
@@ -527,7 +568,7 @@ export class Queue {
             this.sayRefused(gone, e.code);
           continue;
         }
-        await tx("readwrite", (s) => s.put({ ...item, tries: item.tries + 1 }));
+        await retried(item);
         if (e instanceof ApiError && (e.code === "brake" || e.code === "daily_limit"))
           this.limitDay = today();
         debugEvent(`queue keeps ${this.items.length} (${isNetworkError(e) ? "offline" : e})`);

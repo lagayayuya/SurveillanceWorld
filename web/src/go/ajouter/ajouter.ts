@@ -1239,7 +1239,10 @@ export class Add {
       day: today(),
       on_site: await onSite(d.origin(), ctx.meta.participation),
     });
-    const add = items[0];
+    const add = items[0] as (typeof items)[number] & { place?: string };
+    const town = this.there()?.commune?.name;
+    const place = [this.street(this.at()), town && shortPlace(town)].filter(Boolean).join(", ");
+    if (place) add.place = place;
     if ("text" in choice) add.body.name = choice.text;
     else if (choice.draw > 0) add.body.name_draw = choice.draw;
     // Answered, refused, or long in coming (the sheet then says what waits).

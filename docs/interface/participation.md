@@ -18,9 +18,14 @@ open, else by the map's counter (« envoi refusé : voir »), which opens it and
 something has said it. A refusal is kept on the device (`refusals.ts`), the app closed and opened
 again included, and nothing of it is sent again by itself; a refused add is kept until she takes
 it up again or erases it: the counter then says « n ajout refusé » and opens « vos
-contributions » (`mine.ts`), which lists each with its reason, « reprendre » (the map on its
-place, « + ajouter » as it was) and « effacer » (in two steps). A piece of a send takes the whole send with it; an add leaves first, the answers
-about the camera it creates naming it by its id.
+contributions » (`mine.ts`), which lists each with its shape, its street and commune (else its
+coordinates), its day and its reason, « reprendre » (the map on its place, « + ajouter » as it
+was; asked twice when another add is under way, which it replaces) and « effacer » (in two
+steps). On a camera that has gone, the sheet says the refusal with « fermer » alone. The kept
+list is read again before every write, and the other tabs of the browser say what one erased or
+received. Deleting one's account takes away what the browser holds under it: the refusals, what
+waited to leave, the drafts. A piece of a send takes the whole send with it; an add leaves first,
+the answers about the camera it creates naming it by its id.
 
 - **« toujours là ? »**, in the camera sheet's foot (sheets.md): « oui » and « non » (a removal
   request), « annuler ». The foot and the lines' pencils show once the camera's place is known

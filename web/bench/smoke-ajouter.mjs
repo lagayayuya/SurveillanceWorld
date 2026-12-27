@@ -15,6 +15,7 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, firefox, webkit } from "playwright";
+import { DASH } from "./compte-mock.mjs";
 import { preview, requireTiles, served, WEB } from "./dist.mjs";
 import { launchOptions, outWithTextDoubled, pageErrors } from "./ui.mjs";
 
@@ -586,6 +587,183 @@ try {
       "« effacer », confirmed: gone, the counter with it",
       (await page.locator("#mine [data-refused]").count()) === 0 && (await counter()) === null,
       `${await page.locator("#mine [data-refused]").count()} ${await counter()}`,
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+
+  // --- what is kept of a refusal: two tabs, a camera gone, an add under way, her account ----------
+  {
+    const day = new Date().toISOString().slice(0, 10);
+    const refusedAdd = (n, place) => {
+      const uuid = `5eed500${n}-0000-4000-8000-00000000000${n}`;
+      const body = { kind: "add", camera: "", day, lon: 2.24, lat: 48.898 };
+      const shape = { kind: "shape", camera: `c5eed500${n}000`, day, answer: "bullet" };
+      const items = [
+        { uuid, body, owner: "ivo", ...(place ? { place } : {}) },
+        { uuid: `${uuid}-s`, body: shape, owner: "ivo" },
+      ];
+      return [`c5eed500${n}000`, { code: "outside_communes", items, seen: true }];
+    };
+    const { context, page, errors } = await visit(`${APP}?kept=1`);
+    const load = async (p) => {
+      await p.reload();
+      await p.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+      await settle(p, 1500);
+    };
+    const seed = async (list) => {
+      await page.evaluate((l) => localStorage.setItem("go-refusals", JSON.stringify(l)), list);
+      await load(page);
+    };
+    const keptOnes = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("go-refusals") ?? "[]").map(([c]) => c));
+    const counter = (p = page) =>
+      p.evaluate(() => {
+        const e = document.getElementById("queue-count");
+        return e && !e.hidden ? e.textContent.replace(/\s+/g, " ") : null;
+      });
+
+    await seed([refusedAdd(1, "rue Exemple, Puteaux"), refusedAdd(2)]);
+    await tap(page, "#queue-count");
+    await page.waitForSelector("#mine [data-refused]", { timeout: 10000 });
+    const listed = (await page.locator("#mine [data-refused]").allTextContents())
+      .join(" / ")
+      .replace(/\s+/g, " ");
+    check(
+      "each refused add says its shape, its place and its day, or its coordinates",
+      /tube · rue Exemple, Puteaux · \d/.test(listed) && /tube · 48,8980, 2,2400 · \d/.test(listed),
+      listed,
+    );
+
+    const other = await context.newPage();
+    await other.route("**/api/**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ME) }),
+    );
+    await other.goto(`${APP}?kept=other`);
+    await other.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+    await settle(other, 1500);
+    const before = await counter(other);
+    await tap(page, hook("mine.erase"));
+    await tap(page, hook("mine.erase"));
+    await settle(other, 800);
+    check(
+      "erased in one tab: the other says it, without a reload",
+      before === "2 ajouts refusés" && (await counter(other)) === "1 ajout refusé",
+      `${before} -> ${await counter(other)}`,
+    );
+    await other.close();
+
+    // An add under way: « reprendre » asks before it takes its place.
+    await seed([refusedAdd(3, "rue Exemple, Puteaux")]);
+    await startAdd(page, FREE);
+    await tap(page, hook("modifier.map-ok"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+    await tap(page, `${hook("shell.close")}:visible, ${hook("shell.close-sheet")}:visible`);
+    await settle(page, 800);
+    const under = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("go-add"))?.uuid);
+    const first = await under();
+    await tap(page, "#queue-count");
+    await tap(page, hook("mine.resume"));
+    await settle(page, 600);
+    const asked = (await page.locator(hook("mine.resume")).count())
+      ? await text(page, hook("mine.resume"))
+      : "";
+    check(
+      "« reprendre » over an add under way asks first",
+      Boolean(first) && (await under()) === first && /remplacer l.ajout en cours/.test(asked),
+      `${asked} ${first}`,
+    );
+    if (asked) await tap(page, hook("mine.resume"));
+    await page.waitForSelector(hook("ajouter.lines"), { timeout: 15000 }).catch(() => {});
+    await settle(page, 800);
+    check(
+      "confirmed: the refused add takes its place",
+      (await under())?.startsWith("5eed5003") === true,
+      String(await under()),
+    );
+
+    // Her account deleted: nothing of hers stays in this browser.
+    await seed([refusedAdd(4)]);
+    const settings = { pseudonym: "ivo", public: true, history_pseudonym: true, leaderboard: true };
+    await page.route("**/api/me/settings", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(settings) }),
+    );
+    await page.route("**/api/me/dashboard**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(DASH) }),
+    );
+    await page.route("**/api/me/delete", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: "null" }),
+    );
+    await page.route("**/api/contributions", (r) => r.abort("internetdisconnected"));
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const req = indexedDB.open("participation", 1);
+          req.onsuccess = () => {
+            const t = req.result.transaction("outbox", "readwrite");
+            for (const [uuid, owner] of [
+              ["5eed6000-0000-4000-8000-000000000001", "ivo"],
+              ["5eed6000-0000-4000-8000-000000000002", "ana"],
+            ])
+              t.objectStore("outbox").put({
+                uuid,
+                owner,
+                tries: 0,
+                body: { kind: "verify", camera: "n1", day: "2026-12-27", answer: "yes" },
+              });
+            t.oncomplete = () => done();
+          };
+        }),
+    );
+    await page.goto(`${APP}?compte=reglages`);
+    await page.waitForSelector(hook("reglages.delete"), { timeout: 30000 }).catch(() => {});
+    await tap(page, hook("reglages.delete"));
+    await page.locator(hook("reglages.delete-input")).fill("ivo");
+    await tap(page, hook("reglages.delete-confirm"));
+    await page
+      .waitForSelector(hook("reglages.delete-input"), { state: "detached" })
+      .catch(() => {});
+    await settle(page, 1500);
+    const left = await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const req = indexedDB.open("participation", 1);
+          req.onsuccess = () => {
+            const all = req.result.transaction("outbox").objectStore("outbox").getAll();
+            all.onsuccess = () => done(all.result.map((i) => i.owner).join());
+          };
+        }),
+    );
+    check(
+      "her account deleted: her refusals, what waited and her add under way go with it",
+      (await keptOnes()).length === 0 && left === "ana" && !(await under()),
+      `${await keptOnes()} ${left} ${await under()}`,
+    );
+
+    // A camera gone: the refusal reads and goes as the others do.
+    await page.route("**/api/camera**", (r) =>
+      r.fulfill({ status: 410, contentType: "application/json", body: '{"error":"removed"}' }),
+    );
+    const body = { kind: "shape", camera: "n5", day, answer: "bullet" };
+    const items = [{ uuid: "5eed7000-0000-4000-8000-000000000001", owner: "ivo", body }];
+    await seed([["n5", { code: "removed", items }]]);
+    await tap(page, "#queue-count");
+    await page.waitForSelector(hook("fiche.refused"), { timeout: 10000 }).catch(() => {});
+    await settle(page, 600);
+    const said = (await page.locator(hook("fiche.refused")).count())
+      ? await text(page, hook("fiche.refused"))
+      : "";
+    check(
+      "a camera gone: the refused send is said, with its reason and no « reprendre »",
+      /n.est plus sur la carte/.test(said) && !/reprendre/.test(said),
+      said,
+    );
+    if (said) await tap(page, hook("fiche.refused-close"));
+    await settle(page, 600);
+    check(
+      "and « fermer » erases it",
+      (await keptOnes()).length === 0 && (await counter()) === null,
+      `${await keptOnes()} ${await counter()}`,
     );
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();

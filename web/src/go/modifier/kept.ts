@@ -80,6 +80,12 @@ export function leftAdd(who: string): KeptAdd | null {
   return add && (shown === undefined || shown === add.uuid) ? add : null;
 }
 
+/** Her account is deleted: no draft of hers stays. */
+export function forgetKept(who: string): void {
+  write(read().filter((e) => e.who !== who));
+  if (keptAdd(who)) keepAdd(who, null);
+}
+
 /** The draft kept for `camera`, hers only (a shared device). */
 export function kept(camera: string, who: string): Kept | null {
   return read().find((e) => e.camera === camera && e.who === who) ?? null;

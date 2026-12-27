@@ -2,7 +2,10 @@
 // « + ajouter » takes up, its answers there.
 import type { Item } from "../../participate/queue.ts";
 import { changesOf } from "./draft.ts";
-import { keepAdd } from "./kept.ts";
+import { keepAdd, keptAdd } from "./kept.ts";
+
+/** An add is under way: « reprendre » asks before it takes its place. */
+export const addUnderWay = (who: string): boolean => keptAdd(who) !== null;
 
 /** Keep `items` as the add `who` has under way. Its place; null when they hold no add. */
 export function takeUpAdd(who: string, items: Item[]): [number, number] | null {

@@ -6,7 +6,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { loadSession, type Me, onSession, pseudonym } from "../account/session";
 import { debugEvent } from "../debug";
 import { refreshLive } from "../go/livelayers";
-import { takeUpAdd } from "../go/modifier/takeup.ts";
+import { addUnderWay, takeUpAdd } from "../go/modifier/takeup.ts";
 import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
 import { ApiError, takeBack } from "./api";
@@ -81,6 +81,7 @@ export class Participation {
         this.meta.participation,
         this.shapeKinds,
         (camera) => this.takeUp(camera),
+        () => Boolean(this.me && addUnderWay(pseudonym(this.me))),
       );
     });
     // In the shell's column of buttons (#fabs, beside « ＋ Ajouter »): drawn as its buttons are
