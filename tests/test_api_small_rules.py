@@ -28,6 +28,7 @@ from test_game_api import (  # noqa: F401
 )
 
 from lacarte.api import gametables, live
+from lacarte_jeu import rules
 
 LAND = "75101"
 
@@ -192,6 +193,29 @@ def test_the_communes_things_to_do_ask_nobody_for_points_on_her_own_camera(
 
     # Hers is one thing to do fewer for her alone.
     assert todo(None) == todo("bob") == todo("ana") + 1
+
+
+def test_the_rule_says_both_what_is_announced_and_what_is_paid_on_her_own_camera(
+    client, domes, build_id, pg_dsn, monkeypatch
+):
+    """rules/game.yaml points.own_add changed: the sheet, the things to do and the points paid
+    follow it together."""
+    monkeypatch.setitem(rules.game()["points"]["own_add"], "value", 3)
+    body = {"kind": "add", "uuid": str(uuid.uuid4()), "build_id": build_id, "day": TODAY,
+            "on_site": True, **lonlat(domes[0], 20)}  # fmt: skip
+    ok(client.post("/api/contributions", json=body, headers=headers()))
+    added = "c" + body["uuid"].replace("-", "")[:12]
+    with psycopg.connect(pg_dsn) as conn:
+        cam = live.camera(conn, domes[0].camera_id)
+    cam = type(cam)(**{**cam.__dict__, "camera_id": added})
+    assert sheet(client, added, "ana")["points"]["still_there"] == 3
+    for kind, answer in (("operator", "public"), ("shape", "dome"), ("height", "first")):
+        ok(send(client, cam, build_id, kind, answer=answer, on_site=False)[1])
+    unit = sheet(client, added)["commune"]["code"]
+    r = client.get("/api/area/cameras", params={"insee": unit}, headers=headers("ana"))
+    assert {t["camera"]: t["points"] for t in ok(r)["todo"]["rows"]}.get(added, 3) == 3
+    mine, r = send(client, cam, build_id, "verify", answer="present")
+    assert ok(r)["game"]["points"] == 3 and r.json()["game"]["lines"] == {"still_there": 3}
 
 
 # --- a text the team refuses ----------------------------------------------------------------

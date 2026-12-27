@@ -192,7 +192,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         (ids,))}  # fmt: skip
     last = dict(conn.execute(LAST_CHANGE_SQL, (ids, list(CHANGE_KINDS))).fetchall())
     seen = {r[0] for r in conn.execute(ON_SITE_SQL, (ids, list(ACCEPTED)))}
-    # « Toujours là ? » is not asked of her on a camera she added: it pays her nothing.
+    # The cameras she added: their « toujours là ? » pays her rules/game.yaml points.own_add.
     hers = {r[0] for r in conn.execute(
         "SELECT camera_id FROM contributions WHERE kind = 'add' AND camera_id = ANY(%s)"
         " AND author_id = %s", (ids, reader))} if reader else set()  # fmt: skip
@@ -210,9 +210,14 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
             "street": build.get(cam, (None, None))[1],
             "position": lonlat(st["lines"]["position"]["value"]),
         }  # fmt: skip
-        task = todo_task(st, cam in seen or cam in hers)
+        task = todo_task(st, cam in seen)
         if task is not None:
-            todo.append((step, {**base, "task": task, "points": task_points(st, task, step)}))
+            # On a camera she added, « toujours là ? » pays what the rule says: nothing, not asked.
+            own = task == "still_there" and cam in hers
+            pays = (game.own_still_there(step or game.COMMON) if own
+                    else task_points(st, task, step))  # fmt: skip
+            if pays or not own:
+                todo.append((step, {**base, "task": task, "points": pays}))
         if kind is not None and st["kind"] != kind:
             continue
         day = last.get(cam)
