@@ -5,7 +5,7 @@
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { floating } from "../../participate/overlay.ts";
 import { lessMotion } from "./lifted.ts";
-import { FRAME, stepIn } from "./room.ts";
+import { FRAME, stepIn, toMiddle } from "./room.ts";
 
 type OnMap = { map: MlMap; freePadding(): Required<PaddingOptions> };
 /** Where the camera is drawn, and the place it leaves when a draft or a send moves it. */
@@ -38,6 +38,25 @@ export function bringIn({ map, freePadding }: OnMap, now: () => Seen | null, soo
   if (soon) requestAnimationFrame(look);
   else if (map.isMoving() || !map.loaded()) map.once("idle", look);
   else look();
+}
+
+/** The same of a camera nothing else is drawn for: seen whole, the map does not move by a pixel; under
+ * the sheet, the bar or a button, one glide puts it in the middle of the strip left free. */
+export function intoMiddle({ map, freePadding }: OnMap, at: [number, number]): void {
+  const { clientWidth, clientHeight } = map.getContainer();
+  const pad = freePadding();
+  const p = map.project(at);
+  const [x, y] = toMiddle(
+    p,
+    {
+      left: pad.left,
+      right: clientWidth - pad.right,
+      top: pad.top,
+      bottom: clientHeight - pad.bottom,
+    },
+    floating(map),
+  );
+  if (Math.hypot(x, y) > 0.5) map.panBy([x, y], { duration: lessMotion() ? 0 : 300 });
 }
 
 /** The phone turned (or a window resized): the camera, on the screen before, is brought back into

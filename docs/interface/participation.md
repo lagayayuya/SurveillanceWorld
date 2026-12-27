@@ -120,7 +120,9 @@ the answers about the camera it creates naming it by its id.
   from one question to the next, as she has put it once she has pulled it; full on a screen too low
   for a question and the camera (deviations below). « Nouvelle caméra »: « Posez la caméra là où elle se trouve. » (the
   same object as a move's, « ? » until a shape is chosen, no grey shape nor dashed line: it comes
-  from nowhere); if cameras are near (the tiles' and the living layer's, within 15 m,
+  from nowhere). It is put at the middle of what is seen of the map, which does not move; too far
+  (below zoom 17) one glide of 300 ms brings that point nearer. A sheet that grows over it brings
+  it back to the middle, once (`carte.ts` `putFrom`, `glide`); if cameras are near (the tiles' and the living layer's, within 15 m,
   `rules/participation.yaml` add.near_m; what counts as a double stays 5 m), « déjà sur la
   carte ? » lists them, each with its distance, the nearest first (on a phone three rows and a
   half at most, one and a peek on a short screen, then they scroll), and frames them on the map;

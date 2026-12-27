@@ -39,7 +39,7 @@ import { LIVE_CAMERAS } from "../livelayers.ts";
 import { compassWord, type MapLine, MapMode } from "../modifier/carte.ts";
 import { Draft, type Moved, type Part } from "../modifier/draft.ts";
 import { SAME_M } from "../modifier/field.ts";
-import { bringIn, keepSeen } from "../modifier/inview.ts";
+import { intoMiddle, keepSeen } from "../modifier/inview.ts";
 import { type KeptAdd, keepAdd, keptAdd, leaveAdd, leftAdd } from "../modifier/kept.ts";
 import { lessMotion } from "../modifier/lifted.ts";
 import lineTemplate from "../modifier/ligne.html?raw";
@@ -62,6 +62,8 @@ import { whyAddRefused } from "./refus.ts";
 /** « déjà sur la carte ? » shows the cameras this close, metres (rules/participation.yaml
  * add.near_m; wider than what counts as a double, the build's 5 m). */
 export const NEAR_M = 15;
+/** Close enough to put a camera (rules/participation.yaml add.min_zoom). */
+const PUT_FROM = 17;
 const SVG = "http://www.w3.org/2000/svg";
 /** The add's answer awaited before the camera's sheet opens (ms): the sheet asks the API. */
 const ADDED_WAIT_MS = 3000;
@@ -410,6 +412,7 @@ export class Add {
     window.addEventListener("keydown", this.onKey, true);
     window.addEventListener("online", this.onOnline);
     window.addEventListener("resize", this.onSize);
+    this.lowered.observe(document.body, { attributes: true, attributeFilter: ["data-sheet"] });
     this.unseen = keepSeen(this.ctx, () =>
       this.step === "infos" && !this.mode ? { to: this.at() } : null,
     );
@@ -551,7 +554,12 @@ export class Add {
   private mapHost(done: () => void) {
     const ctx = this.ctx;
     return {
-      stays: this.step === "place" && ctx.arrival === "closed",
+      ...(this.step === "place"
+        ? {
+            putFrom: ctx.meta.participation.add?.min_zoom ?? PUT_FROM,
+            stays: ctx.arrival === "closed",
+          }
+        : {}),
       map: ctx.map,
       draft: this.draft,
       est: () => ctx.estimate(),
@@ -717,21 +725,37 @@ export class Add {
     this.frame();
     this.refresh();
     if (!isPhone()) return;
-    // On a phone, the camera in the middle of the strip its sheet leaves to the map: the window it
-    // was put with left it lower. Where the sheet takes the whole screen, as she will lower it.
+    // On a phone, its sheet as high as the lines need it, then the camera in what it leaves to the
+    // map: the window it was put with left it lower.
     this.ctx.host.sheet("half");
-    if (!stays) this.centre();
     this.fit(true, stays);
-    if (!stays && !this.filled) this.centre();
   }
 
-  private centre(): void {
-    const { map } = this.ctx;
-    const pad = this.ctx.freePadding();
-    const { clientWidth: w, clientHeight: h } = map.getContainer();
-    const p = map.project(this.at());
-    map.panBy([p.x - w / 2, p.y - (pad.top + h - pad.bottom) / 2], { duration: 0 });
+  /** The camera under the sheet: brought to the middle of the strip, in one movement, at the next
+   * frame (the sheet may be given its height twice in this one). A line on the map keeps its own. */
+  private middling = false;
+  private middle(): void {
+    if (this.middling) return;
+    this.middling = true;
+    requestAnimationFrame(() => {
+      this.middling = false;
+      if (this.alive && !this.mode && this.step === "infos" && !this.whole)
+        intoMiddle(this.ctx, this.at());
+    });
   }
+
+  /** The sheet over the whole map: nothing to bring the camera to. */
+  private get whole(): boolean {
+    return document.body.dataset.sheet === "full";
+  }
+
+  /** Put down from there by her hand: what it covered is seen again. */
+  private wasWhole = false;
+  private lowered = new MutationObserver(() => {
+    const was = this.wasWhole;
+    this.wasWhole = this.whole;
+    if (isPhone() && was && !this.whole) this.middle();
+  });
 
   /** The whole screen given to the lines (not by her hand: a screen too low for a question and the
    * camera). */
@@ -775,9 +799,8 @@ export class Add {
       lying && !map ? visibleHeight() : Math.min(room, map ? around + open : this.least);
     host.sheet(pulled ? "full" : "half", least);
     if (pulled || stays) return;
-    // Higher over the camera: brought back into the strip (a line on the map keeps its own).
-    if (!this.mode && this.ctx.freePadding().bottom > pad.bottom)
-      bringIn(this.ctx, () => (this.alive && !this.mode ? { to: this.at() } : null), true);
+    // Only where it has grown: a map she has taken elsewhere stays there.
+    if (set || this.ctx.freePadding().bottom > pad.bottom) this.middle();
   }
 
   /** The open line's block, its answers' own questions (the domes, the operators' names) with it:
@@ -1324,6 +1347,7 @@ export class Add {
     window.removeEventListener("online", this.onOnline);
     window.removeEventListener("resize", this.onSize);
     this.unseen?.();
+    this.lowered.disconnect();
     this.grown.disconnect();
     this.sizes?.disconnect();
     this.dialog?.close();

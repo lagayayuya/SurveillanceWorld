@@ -32,7 +32,7 @@ const FREE = [48.8981364, 2.2403746];
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const PHONE = { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } };
 const WIDE = { viewport: { width: 1440, height: 900 } };
-const device = engine === "chromium" ? "wide" : "phone";
+let device = engine === "chromium" ? "wide" : "phone";
 // Firefox has no touch emulation (Playwright: « isMobile is not supported in Firefox »): the
 // phone's size and pixel ratio, clicks for taps.
 const TOUCH = engine !== "firefox";
@@ -97,13 +97,17 @@ const PLACE = {
 };
 let BUILD = "";
 /** A page on the app, the API mocked; `added`: what the sheet of an added camera answers. */
-async function visit(url, { extra = {}, contribution = null, place = PLACE, sea = false } = {}) {
+async function visit(
+  url,
+  { extra = {}, contribution = null, place = PLACE, sea = false, viewport = null } = {},
+) {
   const context = await browser.newContext({
     ...(device === "phone"
       ? TOUCH
         ? PHONE
         : { viewport: PHONE.viewport, deviceScaleFactor: PHONE.deviceScaleFactor }
       : WIDE),
+    ...(viewport ? { viewport } : {}),
     locale: "fr-FR",
     colorScheme: "dark",
   });
@@ -205,17 +209,47 @@ const addEnded = (page) =>
   page.evaluate(() => !document.querySelector("#go")?.hasAttribute("data-adding"));
 
 /** « + ajouter » on the map at a place: the button ready, tapped, the place step open. */
+const stands = new Map();
 async function startAdd(page, at) {
   await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
-  await page.evaluate(([lat, lng]) => window.__map.jumpTo({ center: [lng, lat], zoom: 19 }), at);
-  await page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])", {
-    timeout: 30000,
-  });
-  await settle(page, 600);
-  await tap(page, "#fab-add");
-  await page.waitForSelector(hook("ajouter.place"), { timeout: 15000 });
-  await page.waitForSelector(`${hook("modifier.line")}[data-line='position']`, { timeout: 10000 });
-  await settle(page, 600);
+  const size = JSON.stringify(page.viewportSize());
+  const open = async () => {
+    // The place at the point of the screen where the new camera comes (the map does not move for it).
+    await page.evaluate(
+      ([lat, lng, from]) => {
+        const m = window.__map;
+        m.jumpTo({ center: [lng, lat], zoom: 19 });
+        if (!from) return;
+        const p = m.project([lng, lat]);
+        m.panBy([p.x - from[0], p.y - from[1]], { duration: 0 });
+      },
+      [...at, stands.get(size)],
+    );
+    await page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])", {
+      timeout: 30000,
+    });
+    await settle(page, 600);
+    await tap(page, "#fab-add");
+    await page.waitForSelector(hook("ajouter.place"), { timeout: 15000 });
+    await page.waitForSelector(`${hook("modifier.line")}[data-line='position']`, {
+      timeout: 10000,
+    });
+    await settle(page, 600);
+  };
+  await open();
+  if (stands.has(size)) return;
+  // The first at this size: where that point is, then again from there.
+  const g = await ground(page);
+  stands.set(
+    size,
+    await page.evaluate((at) => {
+      const p = window.__map.project(at);
+      return [p.x, p.y];
+    }, g),
+  );
+  await tap(page, hook("modifier.map-back"));
+  await page.waitForSelector(hook("ajouter.place"), { state: "detached", timeout: 10000 });
+  await open();
 }
 
 /** G-Ajouter .pop9: to put the camera and to compare it, a window and not the panel. A phone's at
@@ -296,6 +330,81 @@ async function aim(page, dx, dy) {
   }
   await settle(page, 600);
 }
+
+/** Every frame from now on: where a point fixed on the ground (the middle of the map as it is now) is
+ * drawn, and the zoom. */
+const watchView = (page) =>
+  page.evaluate(() => {
+    const m = window.__map;
+    window.__seen?.stop();
+    const c = m.getContainer();
+    const at = m.unproject([c.clientWidth / 2, c.clientHeight / 2]);
+    const seen = { frames: [], on: true };
+    const look = () => {
+      const p = m.project(at);
+      seen.frames.push([p.x - c.clientWidth / 2, p.y - c.clientHeight / 2, m.getZoom()]);
+    };
+    const each = () => {
+      if (!seen.on) return;
+      look();
+      requestAnimationFrame(each);
+    };
+    m.on("render", look);
+    seen.stop = () => {
+      seen.on = false;
+      m.off("render", look);
+    };
+    window.__seen = seen;
+    each();
+  });
+/** What was seen since: the farthest the point went (px), its zooms, whether it ever went back on
+ * its way, how many movements. */
+const viewSeen = (page) =>
+  page.evaluate(() => {
+    const { frames, stop } = window.__seen;
+    stop();
+    const off = frames.map(([x, y]) => Math.hypot(x, y));
+    const zooms = frames.map((f) => f[2]);
+    const steps = (v) => v.slice(1).map((x, i) => x - v[i]);
+    // A movement: frames that differ, after at least three alike.
+    let still = 3;
+    let moves = 0;
+    for (let i = 1; i < frames.length; i++) {
+      const moved = frames[i].some((x, k) => Math.abs(x - frames[i - 1][k]) > 0.001);
+      if (moved && still >= 3) moves += 1;
+      still = moved ? 0 : still + 1;
+    }
+    const back = (v) => steps(v).some((d) => d > 0.05) && steps(v).some((d) => d < -0.05);
+    return {
+      far: Math.max(...off),
+      back: [0, 1, 2].some((k) => back(frames.map((f) => f[k]))),
+      zoom: [zooms[0], zooms[zooms.length - 1]].map((z) => +z.toFixed(2)),
+      moves,
+      frames: frames.length,
+    };
+  });
+/** Where the camera's point on the ground stands, and the middle of the strip of map left to it:
+ * between the bar and what lies on the bottom, or beside the window. */
+const heldAt = (page) =>
+  page.evaluate(() => {
+    const box = (h) => document.querySelector(`[data-go='${h}']`)?.getBoundingClientRect();
+    const tip = box("modifier.pin-tip");
+    const lift = box("modifier.lift");
+    const panel = box("shell.panel");
+    const credit = box("shell.attribution");
+    const across = panel.width > innerWidth / 2;
+    const bottom = across
+      ? Math.min(panel.top, credit.top > 0 ? credit.top : innerHeight)
+      : innerHeight;
+    const right = across ? innerWidth : panel.left;
+    const top = box("shell.bar").bottom;
+    const r = lift ? { top: lift.top, bottom: tip.bottom } : tip;
+    return {
+      x: tip.left + tip.width / 2 - right / 2,
+      y: (r.top + r.bottom) / 2 - (top + bottom) / 2,
+      seen: r.top >= top && r.bottom <= bottom && tip.left >= 0 && tip.right <= right,
+    };
+  });
 
 async function axe(page, what) {
   await page.addScriptTag({ path: AXE });
@@ -380,6 +489,112 @@ await served(APP);
 BUILD = (await (await fetch(`${APP}data/jeu/tables.json`)).json()).build_id;
 browser = await { chromium, webkit, firefox }[engine].launch(launchOptions(engine));
 try {
+  // --- « + ajouter » does not shake the map (the author's report A1 of 2026-12-27) --------------
+  // Frame by frame: close enough, not a pixel; too far, one glide around the place. Then the sheet
+  // that changes height leaves the view where it is, but for one glide where it covers the camera.
+  if (TOUCH) {
+    const own = device;
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [1440, 900],
+    ]) {
+      device = width < 600 ? "phone" : "wide";
+      const size = `${width} px`;
+      const { context, page, errors } = await visit(`${APP}?still=${width}`, {
+        viewport: { width, height },
+      });
+      for (const zoom of [19, 17.2, 15.6]) {
+        await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+        await page.evaluate(
+          ([lat, lng, z]) => window.__map.jumpTo({ center: [lng, lat], zoom: z }),
+          [...FREE, zoom],
+        );
+        await page.waitForSelector("#fab-add:not([hidden]):not([aria-disabled='true'])");
+        await settle(page, 700);
+        await watchView(page);
+        await tap(page, "#fab-add");
+        await page.waitForSelector(hook("modifier.pin-tip"), { state: "attached", timeout: 15000 });
+        await settle(page, 1300);
+        const v = await viewSeen(page);
+        const h = await heldAt(page);
+        const say = JSON.stringify({ ...v, ...h });
+        if (zoom >= 17)
+          check(
+            `${size}, zoom ${zoom}: « + ajouter » does not move the map by a pixel`,
+            v.far < 0.05 && v.zoom[0] === v.zoom[1],
+            say,
+          );
+        else
+          check(
+            `${size}, zoom ${zoom}: « + ajouter » brings the map closer in one glide, never back`,
+            v.moves === 1 && !v.back && v.zoom[1] === 19,
+            say,
+          );
+        check(
+          `${size}, zoom ${zoom}: the new camera stands in the middle of the map left free`,
+          // (A wide screen's free part leaves 30 px beside the window.)
+          h.seen && Math.abs(h.x) < 16 && Math.abs(h.y) < 14,
+          say,
+        );
+        if (zoom === 17.2) {
+          // Its place put: the lines' sheet comes, then the shapes, then the owner's.
+          const at = await ground(page);
+          await watchView(page);
+          await tap(page, hook("modifier.map-ok"));
+          await page.waitForSelector(line("shape"), { timeout: 15000 });
+          await settle(page, 1300);
+          const up = await viewSeen(page);
+          const stood = await heldAt(page);
+          const moved = up.far >= 0.05;
+          check(
+            `${size}: the lines' sheet: the map still, or one glide that puts the camera in the middle`,
+            up.moves <= 1 &&
+              !up.back &&
+              // The narrowest: the lines take the whole screen until she puts them down.
+              (stood.seen || width < 360) &&
+              (!moved || (Math.abs(stood.x) < 2 && Math.abs(stood.y) < 14)),
+            JSON.stringify({ ...up, ...stood }),
+          );
+          for (const info of ["shape", "owner"]) {
+            await watchView(page);
+            await tap(page, pencil(info));
+            await page.waitForSelector(hook("modifier.choice"), { timeout: 5000 });
+            await settle(page, 1000);
+            const s = await viewSeen(page);
+            const h2 = await heldAt(page);
+            check(
+              `${size}: « ${info} » unfolded: the map still, or one glide`,
+              s.moves <= 1 && !s.back && (width < 360 || h2.seen),
+              JSON.stringify({ ...s, ...h2 }),
+            );
+          }
+          if (width < 360) {
+            await tap(page, hook("shell.grab"));
+            await settle(page, 600);
+            const h3 = await heldAt(page);
+            check(
+              `${size}: the lines put down, the camera is in the middle of the strip`,
+              h3.seen && Math.abs(h3.x) < 2 && Math.abs(h3.y) < 14,
+              JSON.stringify(h3),
+            );
+          }
+          check(
+            `${size}: the camera has stayed on its place`,
+            apart(at, await ground(page)) < 0.3,
+            String(apart(at, await ground(page))),
+          );
+          await tap(page, hook("ajouter.abandon"));
+        } else await tap(page, hook("modifier.map-back"));
+        await page.waitForFunction(() => !document.querySelector("#go")?.dataset.adding);
+        await settle(page, 400);
+      }
+      check(`${size}: no page error`, errors.length === 0, errors.slice(0, 2).join("; "));
+      await context.close();
+    }
+    device = own;
+  }
+
   // --- « déjà sur la carte ? » on a phone: what it lists is seen ------------------------------
   // The cameras listed and the point, whole, between the bar and the window: on a tall phone, on
   // one with Safari's bars, on the smallest. Where four cameras stand (boulevard de la Mission
@@ -820,6 +1035,8 @@ try {
     const big = await outWithTextDoubled(page, ".go-ajouter-foot");
     check("the text alone doubled: the add's foot stays on screen", !big.length, big.join());
     if (device === "phone") {
+      // Its one glide ended.
+      await settle(page, 500);
       const y = await page.evaluate((sel) => {
         const r = document.querySelector(sel).getBoundingClientRect();
         return Math.round(r.top + r.height / 2);
