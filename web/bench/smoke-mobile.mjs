@@ -1594,7 +1594,7 @@ try {
     st = await sheetState();
     check(
       "then a camera: the camera's sheet replaces the panel, no area outlined",
-      cam2 !== null && st.open && !st.panel && st.focus && st.selected.includes("[]"),
+      cam2 !== null && st.open && !st.panel && st.focus && st.selected === "hidden",
       JSON.stringify(st),
     );
     await placeStreet(10);

@@ -603,6 +603,8 @@ async function closedInPlace() {
     // The filters cover the commune: closed, it is there again; closed again, nothing is.
     await page.evaluate(() => void window.__go.open({ filtres: "" }));
     await on("filtres");
+    // Drawn: before, there is nothing yet to close.
+    await page.waitForSelector(hook("filters.kind"));
     const under = await place();
     await close();
     const [back, slid] = [await place(), await px(under)];
