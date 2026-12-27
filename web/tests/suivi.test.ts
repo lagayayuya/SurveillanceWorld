@@ -23,9 +23,9 @@ import { render } from "../src/messages.ts";
 register("./index-flag-hooks.mjs", import.meta.url);
 const W = await import("../src/go/suivi/words.ts");
 const { levelOf, shown } = await import("../src/go/suivi/field.ts");
-const { errorWord, gestureLine, made, unanswered } = await import("../src/go/suivi/gestes.ts");
+const { errorWord, gestureLine, made, resting, unanswered } = await import("../src/go/suivi/gestes.ts");
 const refused = (status: number, code: string) => Object.assign(new Error(code), { status, code });
-const { itemSheet, changeSheet, accountSheet, gestureSheet } = await import(
+const { itemSheet, changeSheet, accountSheet, gestureSheet, limitAsks } = await import(
   "../src/go/suivi/sheets.ts"
 );
 
@@ -326,6 +326,17 @@ test("a deleted camera: what it bore, where it came from, and one gesture, « re
   ]);
   assert.deepEqual(s.scene?.pins.map((p) => [p.look, p.label]), [["gone", "Méduse, supprimée"]]);
   assert.deepEqual(s.scene?.fields.map((f) => f.look), [0]);
+  const did = (r: object) => (s.acts[0].done as (r: object) => string)(r);
+  assert.equal(did({ cameras: 1 }), "caméra revenue sur la carte");
+  assert.equal(did({ next_data: 1 }), "la caméra reviendra avec les prochaines données");
+  assert.equal(did({ add_undone: 1 }), `la caméra n’est pas revenue${NB}: son ajout avait été annulé`);
+  assert.equal(
+    did({ cameras: 1, add_undone: 1 }),
+    `caméra revenue sur la carte ; la caméra n’est pas revenue${NB}: son ajout avait été annulé`,
+  );
+  // a request granted, the same words
+  const asked = gestureSheet({ ...DELETED, action: "removal", detail: { decision: "remove" }, effect: X({ off: { removal: 1 } }) } as never, C);
+  assert.equal((asked.acts[0].done as (r: object) => string)({ undone: 1 }), "caméra revenue sur la carte");
   // put back since: the plain sheet of a gesture, and the camera may be deleted again
   const back = gestureSheet({ ...DELETED, undoable: false, reversed: true } as never, C);
   assert.deepEqual(back.acts.map((a) => a.id), ["delete-camera"]);
@@ -338,6 +349,56 @@ test("a deleted camera: what it bore, where it came from, and one gesture, « re
     C,
   );
   assert.deepEqual(two.table?.rows.map((r) => r.act), [null, null], "nor line by line");
+});
+
+test("limiting to nothing, and lifting it, ask the password; any other cap a word, or nothing", () => {
+  const asks = (was: number | null, n: number | null) =>
+    limitAsks({ pseudonym: "nox", daily_limit: was } as never, n);
+  assert.deepEqual(asks(null, null), {});
+  assert.deepEqual(asks(5, null), {});
+  assert.deepEqual(Object.keys(asks(null, 3)), ["ask"]);
+  for (const [was, n] of [[null, 0], [5, 0], [0, 3], [0, null]] as const)
+    assert.deepEqual(Object.keys(asks(was, n)), ["grave"], `${was} -> ${n}`);
+  assert.deepEqual(asks(0, null).grave, {
+    title: "débloquer nox", what: "nox pourra de nouveau contribuer.", verb: "débloquer",
+  });
+});
+
+test("a deleted camera a build left out since: what its line kept, and when it would come back", () => {
+  const left = {
+    ...DELETED, view: null, arrived: undefined, named_by: undefined, next_data: true,
+    bore: { name: "Méduse", kind: "dome", owner: "public" },
+  };
+  const s = gestureSheet(left as never, C);
+  assert.equal(s.title, "Méduse");
+  assert.equal(flat(s.sub), `supprimée par vous, aujourd’hui · rue de Brest, Lyon${NB}2e`);
+  assert.deepEqual(s.notes.map((n) => [n.b, flat(n.text)]), [
+    ["ce qu’elle portait", "demi-boule · publique"],
+    ["remettre la caméra", "la caméra reviendra avec les prochaines données"],
+  ]);
+  assert.deepEqual(s.acts.map((a) => a.id), ["put-back"]);
+  assert.equal(s.scene, null);
+  // a name refused since, an owner nobody knows
+  const bare = { ...left, bore: { name: null, kind: "dome", owner: null } };
+  const b = gestureSheet(bare as never, C);
+  assert.deepEqual([b.title, flat(b.notes[0].text)], ["caméra", "demi-boule"]);
+  // put back: it waits for them
+  const back = gestureSheet({ ...left, undoable: false, reversed: true } as never, C);
+  assert.deepEqual(back.notes.at(-1), { b: "depuis", text: "la caméra reviendra avec les prochaines données" });
+  assert.deepEqual(back.acts, []);
+});
+
+test("after a gesture, its row's buttons and the next one's rest: a double press acts once", () => {
+  const rest = { key: "b", until: 1700 };
+  assert.equal(resting(rest, "b", 1000), true);
+  assert.equal(resting(rest, "b", 1699), true);
+  assert.equal(resting(rest, "b", 1700), false);
+  assert.equal(resting(rest, "c", 1000), false, "another row, chosen since");
+  assert.equal(resting(null, "b", 1000), false);
+  // the second click of a double one, however late
+  assert.equal(resting(null, "b", 9000, 2), true);
+  assert.equal(resting(null, "b", 9000, 1), false);
+  assert.equal(resting(null, "b", 9000, 0), false, "the keyboard's");
 });
 
 test("a removal: who says it left, who saw it, then what it bears; one filled button", () => {

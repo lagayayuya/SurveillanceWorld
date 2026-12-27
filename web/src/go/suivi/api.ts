@@ -182,6 +182,10 @@ export type Gesture = {
   account: string | null;
   to: unknown;
   name?: string | null;
+  /** Of a deletion whose camera a build left out since: what its line kept of it, and whether it
+   * would come back with the next data (not an add undone). */
+  bore?: { name: string | null; kind: string; owner: string | null };
+  next_data?: boolean;
   detail: Record<string, unknown>;
   seqs: number[];
   undoable: boolean;

@@ -1136,6 +1136,21 @@ dialog.su-dlg .b9.q {
   text-decoration: none;
   cursor: default;
 }
+/* « en cours… » over the word, whose room it keeps: the buttons beside it do not move. */
+.su .acs .b9[aria-disabled="true"]:has(small) {
+  position: relative;
+  color: transparent;
+}
+.su .acs .b9[aria-disabled="true"] small {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+.su .b9.q[aria-disabled="true"] {
+  border-color: transparent;
+}
 .su .say9.err::before {
   content: "! ";
   font: 400 20px / 1 var(--font-display);
@@ -1384,15 +1399,19 @@ dialog.su-dlg .acs {
     height: 48px;
     padding: 0 16px;
   }
+  /* Two rows, all of them in sight. */
   .su .tb9 {
-    height: 52px;
-    padding: 0 16px;
-    gap: 22px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 4px 16px;
+    gap: 0 22px;
   }
   .su .tb9 button {
     flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .su .tb9 button.on::after {
+    bottom: 4px;
   }
   .su .dh {
     display: grid;
@@ -1527,9 +1546,6 @@ dialog.su-dlg .acs {
   .su .br9 img {
     height: 34px;
   }
-  .su .tb9::-webkit-scrollbar {
-    display: none;
-  }
   .su .dh h2 {
     font-size: 26px;
   }
@@ -1617,6 +1633,12 @@ dialog.su-dlg .acs {
 }
 /* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
 @media (max-width: 359px) {
+  .su .tb9 {
+    column-gap: 12px;
+  }
+  .su .tb9 button {
+    font-size: 17px;
+  }
   .su .xp li {
     flex-wrap: wrap;
     gap: 8px 20px;

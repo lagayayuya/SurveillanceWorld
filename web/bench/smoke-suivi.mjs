@@ -13,6 +13,8 @@
 //   - « supprimer la caméra » asks nothing, « remettre la caméra » gives it back whole; the
 //     password's window opens for each grave gesture, says it, and keeps it when it is wrong;
 //     the four files are taken away, as many lines as the map has cameras;
+//   - a double press, the mouse's or a finger's, never acts on the row that opens in the place of
+//     the first; an export stops no other gesture; a file leaves the server by packets;
 //   - what comes while a question is open is left alone, and said; a line someone else decided,
 //     a session that ended, the API down: said, nothing lost;
 //   - a reviewer sees two tabs, an administrator four; a setting asks the password.
@@ -21,11 +23,12 @@
 //   node bench/smoke-suivi.mjs [--out DIR] [--axe PATH] [--gestes]   (--gestes: not the states)
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { connect } from "node:net";
 import { join, resolve } from "node:path";
 
 process.env.STATES_VALIDATION = "live";
 const { chromium, webkit } = await import("playwright");
-const { BENCH_PASSWORD } = await import("./session.mjs");
+const { BENCH_PASSWORD, COOKIE } = await import("./session.mjs");
 const h = await import("./states/harness.mjs");
 const { ADD, CAM } = await import("./states/seed.mjs");
 const { launchOptions } = await import("./ui.mjs");
@@ -221,6 +224,8 @@ const says = async (page, re) => {
     },
     [hook("suivi.say"), re.source],
   );
+  // What a gesture shows rests (src/go/suivi/gestes.ts REST): the next press is a person's.
+  await page.waitForTimeout(900);
   return ok ? "" : `« ${await saidWhat(page)} »`;
 };
 const focus = (page) =>
@@ -262,6 +267,41 @@ async function lineOf(who, camera) {
     if (e) return e;
   }
   return null;
+}
+/** The pieces the API sends a file in: the chunks of its answer, read at the socket. */
+async function pieces(file) {
+  const path = `/api/review/suivi/export?file=${file}`;
+  const cookie = `${COOKIE}=${await h.login("rev")}`;
+  const origin = h.APP.slice(0, -1);
+  const r = await fetch(`http://127.0.0.1:${h.API_PORT}/api/review/reauth`, {
+    method: "POST",
+    headers: { cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ password: BENCH_PASSWORD, for: `export:${file}` }),
+  });
+  const { proof } = await r.json();
+  const raw = await new Promise((ok, no) => {
+    const got = [];
+    const s = connect(h.API_PORT, "127.0.0.1", () =>
+      s.write(
+        `GET ${path} HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: ${cookie}\r\nX-Proof: ${proof}\r\nConnection: close\r\n\r\n`,
+      ),
+    );
+    s.on("data", (d) => got.push(d))
+      .on("end", () => ok(Buffer.concat(got)))
+      .on("error", no);
+  });
+  let at = raw.indexOf("\r\n\r\n") + 4;
+  let [n, bytes, lines] = [0, 0, 0];
+  for (;;) {
+    const end = raw.indexOf("\r\n", at);
+    const size = Number.parseInt(raw.toString("latin1", at, end), 16);
+    if (!size) return { n, bytes, lines };
+    const chunk = raw.subarray(end + 2, end + 2 + size);
+    n++;
+    bytes += size;
+    lines += chunk.filter((b) => b === 10).length;
+    at = end + 2 + size + 2;
+  }
 }
 const onMap = (camera) =>
   h.api("ana", "GET", `/api/camera?camera=${camera}`).then(
@@ -1165,6 +1205,67 @@ try {
         .map((f) => f.name)
         .join(),
     );
+    const sent = [];
+    for (const f of ["cameras.csv", "cameras.geojson", "contributions.csv", "statistics.csv"])
+      sent.push({ f, ...(await pieces(f)) });
+    done(
+      "réglages: a file leaves by packets of 64 kB, not line by line",
+      sent.every((x) => x.lines > 1 && x.n <= Math.ceil(x.bytes / 65536)),
+      sent.map((x) => `${x.f} ${x.lines} lines, ${x.n} pieces`).join("; "),
+    );
+    // A slow file: another gesture is made meanwhile, another file waits for it.
+    const EXPORT = "**/api/review/suivi/export*";
+    let free;
+    const slow = new Promise((ok) => {
+      free = ok;
+    });
+    await page.route(EXPORT, async (r) => {
+      if (r.request().headers()["x-proof"]) await slow;
+      await r.continue().catch(() => {});
+    });
+    await page.click(arm("export:cameras:CSV"));
+    await prove(page);
+    await page.click(arm("export:statistics:CSV"));
+    const wait = await says(page, /un geste à la fois.*caméras/);
+    await page.click(hook("suivi.tab.accounts"));
+    await page.waitForSelector(".rw");
+    const still = await saidWhat(page);
+    await row("ana").first().click();
+    await page.click(arm("access"));
+    await page.fill(hook("suivi.limit.value"), "9");
+    await page.click(arm("limit"));
+    await confirm(page);
+    const other = await says(page, /ana.*9 par jour/);
+    const [late] = await Promise.all([page.waitForEvent("download"), free()]);
+    done(
+      "an export on its way stops no other gesture, only another file",
+      wait === "" &&
+        /en cours…$/.test(still) &&
+        other === "" &&
+        (await ana()).daily_limit === 9 &&
+        /cameras/.test(late.suggestedFilename()) &&
+        /9 par jour/.test(await saidWhat(page)),
+      `${wait} | ${still} | ${other} | ${await saidWhat(page)}`,
+    );
+    await page.unroute(EXPORT);
+    // To 0 and from 0: as blocking and unblocking.
+    for (const [cap, title] of [
+      ["0", /limiter ana à 0 par jour/],
+      ["", /débloquer ana \| ana pourra de nouveau contribuer/],
+    ]) {
+      await page.click(arm("access"));
+      await page.fill(hook("suivi.limit.value"), cap);
+      await page.click(arm("limit"));
+      const asked = await prove(page);
+      await says(page, cap ? /0 par jour/ : /sans limite/);
+      done(
+        `comptes: a limit ${cap ? "set to" : "lifted from"} 0 asks the password`,
+        title.test(asked) && (await ana()).daily_limit === (cap ? 0 : null),
+        asked,
+      );
+    }
+    await page.click(hook("suivi.tab.settings"));
+    await page.waitForSelector("[data-setting]");
     await page.click(arm("no:signups_open"));
     const closing = await confirm(page);
     const dialog = `${hook("suivi.reauth")}[open]`;
@@ -1254,6 +1355,20 @@ try {
         .filter(([, px]) => px < 44),
     );
     done("phone: every control at least 44 px high", small.length === 0, JSON.stringify(small));
+    // Every tab in sight, on two rows at most.
+    for (const width of [390, 320]) {
+      await p.page.setViewportSize({ width, height: 700 });
+      const bar = await p.page.$$eval('[data-go^="suivi.tab."]', (b) =>
+        b
+          .map((e) => e.getBoundingClientRect())
+          .map((r) => [r.left, r.right, r.top].map(Math.round)),
+      );
+      done(
+        `phone, ${width} px: every tab in sight, on two rows`,
+        bar.every(([l, r]) => l >= 0 && r <= width) && new Set(bar.map((x) => x[2])).size === 2,
+        JSON.stringify(bar),
+      );
+    }
     // The password dialog keeps its margins on the narrowest screen.
     await p.page.goto(`${h.APP}revue?vue=reglages`);
     await p.page.setViewportSize({ width: 320, height: 568 });
@@ -1288,6 +1403,126 @@ try {
       drawnBox.under <= 40 && drawnBox.filled && drawnBox.family,
       JSON.stringify(drawnBox),
     );
+    await p.context.close();
+  }
+
+  // --- a double press: the first one acts, the next row's button under it does not ---------
+  h.resetContributions();
+  {
+    const rows = {
+      op: "Un",
+      n1: "Deux",
+      dir: "Trois",
+      rj: "Quatre",
+      m1: "Cinq",
+      ht: "Six",
+      e1: "Sept",
+    };
+    // (a rename takes the points, and a change of hers on the camera)
+    h.givePoints("ana", 400);
+    for (const [k, n] of Object.entries(rows)) {
+      await send("ana", { kind: "height", camera: CAM[k].id, answer: "first" });
+      await send("ana", { kind: "name", camera: CAM[k].id, answer: `Jean ${n}` });
+    }
+    const off = () =>
+      Number(/\n\s*(\d+)\n/.exec(String(h.sql("SELECT count(*) FROM hidden_cameras")))[1]);
+    const DELETE = arm("delete-camera");
+    for (const [device, gaps] of [
+      ["wide", [80, 400]],
+      ["phone", [150, 400]],
+    ]) {
+      const p = await open(browsers, device, "sombre", "rev");
+      for (const [i, gap] of gaps.entries()) {
+        const before = off();
+        await p.page.goto(`${h.APP}revue?ligne=${q((await itemOf("name")).key)}`);
+        await p.page.waitForSelector(DELETE);
+        await p.page.locator(DELETE).scrollIntoViewIfNeeded();
+        const b = await p.page.locator(DELETE).boundingBox();
+        const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+        // The mouse's as two single clicks, then as a double one's second (its count is 2).
+        const press = (n) =>
+          device === "phone"
+            ? p.page.touchscreen.tap(x, y)
+            : p.page.mouse.click(x, y, { clickCount: i % 2 ? 1 : n });
+        await press(1);
+        await p.page.waitForTimeout(gap);
+        await press(2);
+        await says(p.page, /caméra supprimée/);
+        await p.page.waitForTimeout(1500);
+        const f = await focus(p.page);
+        done(
+          `${device}: two presses ${gap} ms apart delete one camera, the focus on the next row`,
+          off() === before + 1 && f === "suivi.sheet.h2",
+          `${off() - before} deleted, focus ${f}`,
+        );
+      }
+      // Pressed as soon as the next row stands there: nothing; a moment after: it answers.
+      if (device === "wide") {
+        const before = off();
+        const face = () => p.page.$eval(DELETE, (e) => getComputedStyle(e).color + e.outerHTML);
+        // In the page itself: the press falls in the very frame the next row stands there.
+        const [look, wait] = await p.page.evaluate(
+          (del) =>
+            new Promise((ok) => {
+              const row = () => document.querySelector(".rw.on")?.dataset.row;
+              const was = row();
+              document.querySelector(del).click();
+              const look = () => {
+                const b = document.querySelector(del);
+                if (!b || row() === was) return requestAnimationFrame(look);
+                const face = getComputedStyle(b).color + b.outerHTML;
+                const t = performance.now();
+                b.click();
+                setTimeout(() => ok([face, performance.now() - t]), 500);
+              };
+              look();
+            }),
+          DELETE,
+        );
+        const early = off() - before;
+        await p.page.waitForTimeout(Math.max(0, 900 - wait));
+        const same = look === (await face());
+        await p.page.click(DELETE);
+        await says(p.page, /caméra supprimée/);
+        await p.page.waitForTimeout(500);
+        done(
+          "the next row's buttons rest a moment, unseen, then answer",
+          early === 1 && same && off() === before + 2,
+          `${early} then ${off() - before}, same look ${same}`,
+        );
+      }
+      await p.context.close();
+    }
+  }
+
+  // --- a camera the build left out since it was deleted ------------------------------------
+  h.resetContributions();
+  {
+    const cam = CAM.op.id;
+    const p = await open(browsers, "phone", "clair", "rev");
+    const name = (await h.api("bob", "GET", `/api/camera?camera=${cam}`)).name;
+    const { gesture } = await h.api("rev", "POST", "/api/review/suivi/delete", { cameras: [cam] });
+    h.sql(
+      `CREATE TABLE left_out AS SELECT * FROM cameras WHERE camera_id = '${cam}';` +
+        ` DELETE FROM cameras WHERE camera_id = '${cam}';` +
+        " UPDATE hidden_cameras SET applied_build = 'next'",
+    );
+    try {
+      await p.page.goto(`${h.APP}revue?vue=changements&ligne=${gesture}`);
+      await p.page.waitForSelector(arm("put-back"));
+      const sheet = await text(p.page, hook("suivi.sheet"));
+      await p.page.screenshot({ path: join(OUT, "supprimee-hors-donnees-phone-clair.png") });
+      const v = await axe(p.page);
+      await p.page.tap(arm("put-back"));
+      const told = await says(p.page, /reviendra avec les prochaines données/);
+      done(
+        "a deleted camera a build left out: its name still, and it says when it comes back",
+        sheet.includes(name) && /ce qu’elle portait/.test(sheet) && told === "" && v.length === 0,
+        `${told} ${v.join("; ")} ${sheet.slice(0, 160)}`,
+      );
+    } finally {
+      h.sql("INSERT INTO cameras SELECT * FROM left_out; DROP TABLE left_out");
+    }
     await p.context.close();
   }
   h.resetContributions();

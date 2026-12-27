@@ -474,8 +474,14 @@ password alone, as before.
   lists, the search, the filters, the territories and the counts leave out at once, and the next
   build too; no contribution, name, survey, point or merge is touched. A second deletion, or a way
   back already taken, is said (409), never done twice.
+- Put back, the answer counts what became of it: `cameras` on the map again; `next_data`, a build
+  left it out since (`hidden_cameras.applied_build`) and it returns with the next one; `add_undone`,
+  its add was undone meanwhile and there is nothing to put back. The page says each. Once out of the
+  data, the line and its sheet read what the journal kept when it was deleted (`detail.bore`: kind,
+  owner's class, street, commune, the drawn name; a written name by its row's number, silent once
+  refused). An administrator's « Retraits » keeps nothing.
 - Points: what was counted stays; what still waited waits while the camera is off the map
-  (`score.py`) and counts once it is back. The camera leaves its author's list; a contribution of
+  (`score.py`) and counts once it is back; the last of the 7 days is counted. The camera leaves its author's list; a contribution of
   hers on it that waits says « contestée : attend l'équipe ».
 - `GET /api/camera` answers 410 `removed`: the sheet of a link says « Cette caméra n'est plus sur la
   carte. » A send arriving after is refused the same way and kept on the phone.
@@ -486,15 +492,17 @@ password alone, as before.
 
 | Gesture | Password |
 |---|---|
-| an account deleted, all its changes undone, its role, blocked or not, a limit of 0, its access cut, its password reset, a file | each time |
+| an account deleted, all its changes undone, its role, blocked or not, a limit set to 0 or lifted from it (or either line undone), its access cut, its password reset, a file | each time |
 | « tout annuler » a burst or a camera's changes, over 10 lines | each time |
 | the site's settings, access keys | once for 10 minutes |
 | a camera deleted or put back, a change undone, a question decided, a merge, a name | never: undone from « changements » |
 
   Undoing « annuler tous ses changements » from « changements » keeps an administrator's 10 minutes.
 - The files (`exports.py`, `GET suivi/export?file=`): `cameras.csv`, `cameras.geojson`,
-  `contributions.csv`, `statistics.csv`, streamed. Column names are English identifiers, the
-  values the API's; days only. Tests: `tests/test_suivi_delete.py`, `test_suivi_password.py` (a test per
+  `contributions.csv`, `statistics.csv`, sent by packets of 64 kB (line by line, WebKit took
+  minutes). Column names are English identifiers, the values the API's; days only; `direction_deg` a
+  text (« 0;180 »). A name the team refused on a camera is in none, whatever row says it;
+  `contributions.csv` has no line of a camera off the map (deleted, taken off, confirmed gone). Tests: `tests/test_suivi_delete.py`, `test_suivi_password.py` (a test per
   line of the table), `test_suivi_export.py`.
 
 ### Suivi: the page (2026-12-26, boards V-Suivi-*; 2026-12-27, boards 4.1 to 4.5)
@@ -511,7 +519,7 @@ line chosen beside it; on a phone (under 900 px) one or the other.
 - The bar: the brand (to the map), « équipe », « sortir ». The tabs with their counts (a
   reviewer's « à trancher » and « changements », an administrator's « comptes » and
   « réglages » too; « registre » fifth in a build with the index), then the figures of
-  `GET summary`. A reviewer who asks for « comptes » or « réglages » is told they are an
+  `GET summary`. On a phone the tabs wrap on two rows, a fifth with them. A reviewer who asks for « comptes » or « réglages » is told they are an
   administrator's. The address holds the tab (`vue`), the line (`ligne`, `compte`) and the
   filters (`quoi`, `ou`, `qui`); the old `vue=a-regarder` and `vue=journal` still open.
 - « à trancher » (`GET watch`): one row per question (rafale, suppression, désaccord, doublon,
@@ -529,7 +537,7 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   (`GET account`, `GET map?account=`): the cameras on the map, the figures, « ses
   changements », the profile when it is public, then the gestures. One's own and the protected
   accounts have none that would lock their owner out. Typed again, only the last search counts.
-- réglages: « exporter », « vos clés d'accès » and « dernières entrées » (above) on the right, under
+- réglages: « exporter » (one file at a time, which stops no other gesture), « vos clés d'accès » and « dernières entrées » (above) on the right, under
   the rest on a phone; then (`GET`/`POST settings`) the three switches as oui/non, the thresholds in fields;
   a value out of its bounds is refused with them.
 - The sheet: its title and place, « 3 / 77 » and ‹ ›, the map, a table « avant / après » (or A
@@ -562,6 +570,9 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   la ligne »). Done without its answer, it still says « pour le défaire », the gesture's line
   found among the team's (`gestes.ts gestureLine`). An answer is written only on the account or the line it was sent for; the
   password's window names the gesture and whose it is. No code of the server is ever shown.
+- What opens in the place of a gesture (the next row, or its own line as it is now) rests 700 ms:
+  its buttons do nothing, unseen, the focus kept; nor does the second click of a double one, ever
+  (`gestes.ts` `resting`): a double press acts on one line.
 - By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
   key held down presses once: it confirms nothing.
 - « supprimer la caméra » stands at the right of every sheet's gestures (« supprimer les deux » on a
@@ -784,4 +795,6 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | 4.1: a burst's window | also « Cela se défait dans « changements » » | WCAG 3.3.4: said where it is undone |
 | « avec ma clé d'accès » beside the password | alone, for an account that has a key; absent otherwise | DECISIONS 2026-12-26: a key takes the password's place, the password alone is then refused |
 | 4.2: a deleted camera's own line | its other lines offer « remettre la caméra » too, and nothing else | the brief: from any sheet; nothing is undone on a camera off the map |
-| Accounts: « ce qu'il a fait », « arrivé aujourd'hui » | « ses gestes », « là depuis aujourd'hui » | the site does not guess anyone's gender |
+| Accounts: « ce qu'il a fait », « arrivé aujourd'hui » | « ses gestes », « depuis aujourd'hui » (« depuis hier ») | the site does not guess anyone's gender |
+| 4.2: a deleted camera, its map | none once a build left it out; « la caméra reviendra avec les prochaines données » | data: nothing of it is served any more |
+| tabs of 20 px on a phone | 17 px under 360 px | WCAG 1.4.10: two rows still, none out of sight |

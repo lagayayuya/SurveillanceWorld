@@ -230,6 +230,10 @@ export function bears(v: CameraView): string[] {
     .concat(t("go.suivi.surveyed", v.surveyed));
 }
 
+/** The same of a camera a build left out since its deletion: what its line kept. */
+export const bore = (b: { kind: string; owner: string | null }): string[] =>
+  [sayValue("shape", b.kind), sayValue("owner", b.owner)].filter((x) => !x.none).map((x) => x.text);
+
 // --- « changements » ---------------------------------------------------------------------------
 
 /** What an information did, by its sign, never a colour alone: « + », « ≠ », « ✓ ». */
@@ -302,6 +306,9 @@ export type Did = {
   waiting?: number | string[];
   /** Cameras put back on the map. */
   cameras?: number;
+  /** Those that are not there yet (a build left them out), and those no longer are (add undone). */
+  next_data?: number;
+  add_undone?: number;
   still_removed?: { cameras: number; requests: number };
 };
 const count = (v: number | string[] | undefined) => (Array.isArray(v) ? v.length : (v ?? 0));
@@ -315,6 +322,8 @@ export function doneWords(d: Did, effect?: Effect): string {
   const said = [
     back ? say("returned", back) : say("undone", count(d.undone)),
     say("returned", added + (d.cameras ?? 0)),
+    say("next_data", d.next_data ?? 0),
+    say("add_undone", d.add_undone ?? 0),
     say("restored", count(d.restored) - added),
     say("waiting", count(d.waiting)),
     d.still_removed?.cameras

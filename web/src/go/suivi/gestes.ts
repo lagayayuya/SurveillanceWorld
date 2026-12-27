@@ -6,6 +6,16 @@ import { has, t } from "../../i18n";
 import type { Account, Entry } from "./api.ts";
 import type { Act, Sheet } from "./sheets.ts";
 
+/** After a gesture, the buttons of the row it leaves on screen (its own, or the next one, opened by
+ * itself in its place) do nothing this long, ms: a press that was a double one, a finger's or the
+ * mouse's, falls on what has just taken the place of what it meant. */
+export const REST = 700;
+export type Rest = { key: string | null; until: number } | null;
+/** Whether a press does nothing: too soon after the gesture (`now`, performance.now()), or the
+ * second click of a double one (`clicks`, the event's count; the keyboard's is 0). */
+export const resting = (rest: Rest, key: string | null, now: number, clicks = 0): boolean =>
+  clicks > 1 || (!!rest && rest.key === key && now < rest.until);
+
 /** The API's refusal (participate/api.ts ApiError), by its shape: this module asks no server. */
 const refusal = (e: unknown): { status: number; code: string } | null =>
   e instanceof Error && "status" in e && "code" in e ? (e as never) : null;

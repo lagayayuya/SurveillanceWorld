@@ -194,14 +194,16 @@ const deletion = (cameras: string[], cls: Act["cls"] = "q end"): Act => ({
   done: t("go.suivi.done.deleted", { n: cameras.length }),
 });
 /** « remettre la caméra »: the deletion's own line, reversed. */
-const putBack = (seqs: number[]): Act => ({
+const putBack = (seqs: number[], effect?: GestureSheet["effect"]): Act => ({
   id: "put-back",
   word: t("go.suivi.act.put_back"),
   cls: "pri",
   path: "suivi/reverse",
   body: { seqs },
-  done: t("go.suivi.done.returned", { n: 1 }),
+  done: (r: W.Did) => W.doneWords(r, effect),
 });
+/** Its camera is out of the data since: when it would be on the map again. */
+const nextData = (b: string) => ({ b, text: t("go.suivi.done.next_data", { n: 1 }) });
 const onMap = (v: CameraView | null | undefined): v is CameraView => !!v && !v.removed && !v.hidden;
 
 // --- « à trancher » ------------------------------------------------------------------------------
@@ -1029,9 +1031,10 @@ function changeScene(s: ChangeSheet, view: CameraView): Scene {
   };
 }
 
-/** « caméra supprimée », standing: what it bore and where it came from, and « remettre ». */
-function deletedSheet(s: GestureSheet, v: CameraView, c: Context): Sheet {
-  const name = v.name ?? t("go.suivi.camera");
+/** « caméra supprimée », standing: what it bore and where it came from, and « remettre ». A
+ * camera out of the data since (`bore`) has no map any more: what its line kept. */
+function deletedSheet(s: GestureSheet, v: CameraView | null, c: Context): Sheet {
+  const name = (v ?? s.bore)?.name ?? t("go.suivi.camera");
   const by = s.arrived?.by;
   return {
     ...base(s.key),
@@ -1040,8 +1043,8 @@ function deletedSheet(s: GestureSheet, v: CameraView, c: Context): Sheet {
       t("go.suivi.deleted_by", { who: W.actorWord(s), day: W.dayWord(s.day, c.today) }),
       s.label && W.placeRich(s.label),
     ),
-    href: pointsHref([v]),
-    scene: {
+    href: pointsHref(v ? [v] : []),
+    scene: v && {
       key: s.key,
       say: t("go.suivi.map.gone", { name }),
       fields: [{ bands: v.bands ?? null, look: 0 }],
@@ -1051,7 +1054,7 @@ function deletedSheet(s: GestureSheet, v: CameraView, c: Context): Sheet {
       {
         b: t("go.suivi.bore"),
         text: W.dots(
-          ...W.bears(v),
+          ...(v ? W.bears(v) : s.bore ? W.bore(s.bore) : []),
           s.named_by && t("go.suivi.named_by", { who: W.whoWord(s.named_by.account) }),
         ),
       },
@@ -1068,16 +1071,18 @@ function deletedSheet(s: GestureSheet, v: CameraView, c: Context): Sheet {
           ]
         : []),
       ...(s.undoable
-        ? []
+        ? s.next_data
+          ? [nextData(t("go.suivi.act.put_back"))]
+          : []
         : [{ b: t("go.suivi.act.reverse"), text: t("go.suivi.state.not_undoable") }]),
     ],
-    acts: s.undoable ? [putBack(s.seqs)] : [],
+    acts: s.undoable ? [putBack(s.seqs, s.effect)] : [],
   };
 }
 
 export function gestureSheet(s: GestureSheet, c: Context): Sheet {
   const v = s.view;
-  if (v && W.deletes(s) && !s.reversed) return deletedSheet(s, v, c);
+  if ((v || s.bore) && W.deletes(s) && !s.reversed) return deletedSheet(s, v, c);
   const kept = v?.name ?? t("go.suivi.camera");
   const undo = [
     s.effect?.n
@@ -1129,6 +1134,7 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
         ? [{ b: t("go.suivi.dropped"), text: W.dots(s.dropped.name, ...W.bears(s.dropped)) }]
         : []),
       ...(s.reversed ? [{ b: t("go.suivi.since"), text: t("go.suivi.state.reversed") }] : []),
+      ...(s.reversed && s.next_data ? [nextData(t("go.suivi.since"))] : []),
       ...(!s.undoable && !s.reversed
         ? [{ b: t("go.suivi.act.reverse"), text: t("go.suivi.state.not_undoable") }]
         : []),
@@ -1153,6 +1159,28 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
 }
 
 // --- « comptes » ---------------------------------------------------------------------------------
+
+/** What limiting an account to `n` a day (null: no limit) asks first. To 0 it blocks it, from 0
+ * it opens it again: the password, as for « bloquer » and « débloquer ». */
+export function limitAsks(a: Account, n: number | null): Pick<Act, "ask" | "grave"> {
+  const who = a.pseudonym;
+  const zero = n === 0 || a.daily_limit === 0;
+  if (n === null && !zero) return {};
+  const open = t("go.suivi.act.unblock");
+  if (n === null)
+    return {
+      grave: { title: `${open} ${who}`, what: t("go.suivi.confirm.reopen", { who }), verb: open },
+    };
+  const what = t("go.suivi.confirm.limit", { who, n });
+  if (!zero) return { ask: what };
+  return {
+    grave: {
+      title: t("go.suivi.act.limit_to", { who, n }),
+      what,
+      verb: t("go.suivi.act.limit_save"),
+    },
+  };
+}
 
 /** An account's sheet: at once from its row, its points once they came. `mine`: her own. */
 export function accountSheet(a: Account, points: Scene["dots"] | null, mine: boolean): Sheet {
