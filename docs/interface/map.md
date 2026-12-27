@@ -96,11 +96,15 @@ MapLibre's expressions at build).
   reading of the map (`areaAt`), at every zoom below the cameras' (z15), whatever is drawn there: the
   commune, or the département where those are drawn; around an open département, whose communes answer
   inside it, a whole département, never one of its communes. A camera goes before the ground.
-- A press on the ground opens after 0.3 s (`go/commune/ground.ts`): a double one zooms the map, a
-  finger that comes back down starts a gesture, neither opens anything. On a phone with no screen
+  From one territory to the next the last line is blank.
+- A press on the ground outlines and names what it aims at in the next frame and opens it within
+  250 ms (`go/commune/ground.ts`): a double one zooms the map, a finger that comes back down starts a
+  gesture, neither opens anything. A second press over 10 px away (30 px for a finger, MapLibre's own
+  measure of a double tap) opens what it aims at; one at the same place up to 0.5 s after the first,
+  the panel open already, does nothing: no zoom, the glide goes on. On a phone with no screen
   open, the first tap outlines the area and names it in a bar over the buttons, « décines-charpieu ·
-  124 caméras · ouvrir → », a long name on two lines; the bar or a second tap opens it. With a panel open one tap opens the
-  neighbour (journey 15, `web/bench/parcours/p15-next-door.mjs`). The box keeps
+  124 » and « ouvrir → », the number alone, on one line at 390 px, a longer name on two; the bar or a second
+  tap opens it. With a panel open one tap opens the neighbour (journey 15, `web/bench/parcours/p15-next-door.mjs`). The box keeps
   its height, a long name cut before its class. Over an open area (« publiques » alone) it names
   that one, whole. The line that says how to open a place speaks of
   a click or of a touch (`isTouch`).

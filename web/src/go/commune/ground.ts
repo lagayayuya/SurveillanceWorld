@@ -1,19 +1,33 @@
 // A click or a tap on the map's ground, no camera under it: it opens the commune or the département it
-// aims at (hover.ts areaAt). Not at once: the second press of a double one zooms the map, and a finger
-// that comes back down starts a gesture; neither opens anything. On a phone with no screen open, where
-// nothing shows what is aimed at before the press, the first tap outlines it and names it in a bar over
-// the buttons (G-Loin-tel, « ouvrir → »); the bar, or a second tap there, opens it.
+// aims at (hover.ts areaAt). That area is outlined and named at once; its panel opens a moment later:
+// the second press of a double one zooms the map, and a finger that comes back down starts a gesture;
+// neither opens anything. A slower second press, the panel open already, does nothing at all. On a
+// phone with no screen open, where nothing shows what is aimed at before the press, the first tap
+// outlines it and names it in a bar over the buttons (G-Loin-tel, « ouvrir → »); the bar, or a second
+// tap there, opens it.
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { AREA_FADE, DETAIL_MIN } from "../../layers.ts";
 import { isPhone } from "../../layout.ts";
 import { type Aimed, aim, areaAt } from "./hover.ts";
 import { isOpen } from "./mapside.ts";
-import { type AreaTile, areaNote, isDep } from "./model.ts";
+import { type AreaTile, areaCount, int, isDep } from "./model.ts";
 import "./ground.css";
 
-/** A second press this soon, in ms, makes one double press. */
-const DOUBLE = 300;
+/** How long an area waits for a second press before it opens, in ms: open 250 ms after the press at
+ * the latest, the 60 a tap has waited already (main.ts TAP_SELECT_DELAY_MS) counted. */
+const WAIT = 220;
+const TAP_WAIT = 160;
+/** A second press this soon, in ms, and this near, in px, makes one double press; a finger comes down
+ * less exactly, and MapLibre zooms on two taps that far apart. */
+const DOUBLE = 500;
+const NEAR = 10;
+const TAP_NEAR = 30;
+/** Some systems call two clicks a double one after longer still: none zooms the map this long after an
+ * area has opened under the first. */
+const LATE = 800;
+
+const SECOND = ["mousedown", "touchstart", "dblclick"];
 
 export type GroundEnv = {
   open(code: string): void;
@@ -25,15 +39,19 @@ export type GroundEnv = {
 
 export class Ground {
   private timer = 0;
-  private last = Number.NEGATIVE_INFINITY;
+  private last = { at: Number.NEGATIVE_INFINITY, x: 0, y: 0 };
+  /** Outlined by a finger's press, which no mouse moves off it. */
+  private touched = false;
   /** The area a first tap has shown. */
   private shown: Aimed | null = null;
   private bar: HTMLElement | null = null;
 
-  constructor(
-    private map: MlMap,
-    private env: GroundEnv,
-  ) {
+  private map: MlMap;
+  private env: GroundEnv;
+
+  constructor(map: MlMap, env: GroundEnv) {
+    this.map = map;
+    this.env = env;
     map.on("dblclick", () => this.cancel());
     map.on("movestart", (e) => {
       if (e.originalEvent) this.cancel();
@@ -47,33 +65,74 @@ export class Ground {
   private cancel(): void {
     window.clearTimeout(this.timer);
     this.timer = 0;
+    if (this.touched && !this.shown) aim(this.map, null);
+    this.touched = false;
   }
 
   /** Pressed at `point`, by a finger or not; false: nothing there to open. */
   press(point: { x: number; y: number }, touch: boolean): boolean {
     const now = performance.now();
-    const twice = now - this.last < DOUBLE;
-    this.last = now;
+    const { last } = this;
+    const twice =
+      now - last.at < DOUBLE &&
+      Math.hypot(point.x - last.x, point.y - last.y) <= (touch ? TAP_NEAR : NEAR);
+    this.last = { at: now, ...point };
     this.cancel();
-    if (twice) return true;
+    if (twice) {
+      this.clear();
+      return true;
+    }
     const area = areaAt(this.map, point);
     if (!area) {
       this.clear();
       return false;
     }
     if (isOpen(area.code)) return true;
-    const first = touch && isPhone() && this.env.bare() && this.shown?.code !== area.code;
-    this.timer = window.setTimeout(() => {
-      this.timer = 0;
-      if (first) this.show(area);
-      else this.open(area.code);
-    }, DOUBLE);
+    if (touch && isPhone() && this.env.bare() && this.shown?.code !== area.code) {
+      this.show(area);
+      return true;
+    }
+    aim(this.map, area);
+    this.touched = touch;
+    this.timer = window.setTimeout(
+      () => {
+        this.timer = 0;
+        this.open(area.code);
+      },
+      touch ? TAP_WAIT : WAIT,
+    );
     return true;
   }
 
   private open(code: string): void {
     this.clear();
+    this.hold();
     this.env.open(code);
+  }
+
+  /** The second press of a slow double one, the map gliding to what the first has opened: MapLibre
+   * stopped there at the button's down, then zoomed. It does not hear of it. */
+  private hold(): void {
+    const box = this.map.getContainer();
+    const { last } = this;
+    const opened = performance.now();
+    const stop = (e: Event) => {
+      const now = performance.now();
+      const finger = (e as TouchEvent).touches?.[0];
+      const { clientX, clientY } = finger ?? (e as MouseEvent);
+      const { left, top } = box.getBoundingClientRect();
+      const near =
+        Math.hypot(clientX - left - last.x, clientY - top - last.y) <= (finger ? TAP_NEAR : NEAR);
+      if (
+        near &&
+        now - (e.type === "dblclick" ? opened : last.at) < (e.type === "dblclick" ? LATE : DOUBLE)
+      )
+        e.stopPropagation();
+    };
+    for (const type of SECOND) box.addEventListener(type, stop, true);
+    window.setTimeout(() => {
+      for (const type of SECOND) box.removeEventListener(type, stop, true);
+    }, LATE);
   }
 
   private aimsStill(area: Aimed): boolean {
@@ -105,27 +164,30 @@ export class Ground {
   }
 }
 
-/** « DÉCINES-CHARPIEU · 124 · ouvrir → » (the board's .t9n). */
+/** « DÉCINES-CHARPIEU · 124   ouvrir → » (the board's .t9n): the number alone, on the name's line. */
 function bar(tile: AreaTile, open: () => void): HTMLElement {
-  const note = areaNote(tile, t, "cameras");
+  const { name: called, count } = areaCount(tile);
   const el = document.createElement("div");
   el.className = "t9n";
   el.dataset.go = "map.aimed";
   el.dataset.goObstacle = "";
   const name = document.createElement("b");
   name.id = "go-aimed";
-  name.textContent = note?.name ?? "";
+  name.textContent = called;
   const range = document.createElement("span");
-  range.textContent = `· ${note?.range ?? ""}`;
+  range.textContent = `· ${int(count)}`;
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.go = "map.aimed-open";
   button.textContent = t("go.commune.legend.open");
   button.setAttribute("aria-describedby", name.id);
   button.addEventListener("click", open);
-  // A long name goes on to a second line rather than be cut.
+  // Read alone, « 124 » says nothing: its unit is there for who hears it.
+  range.setAttribute("role", "img");
+  range.setAttribute("aria-label", t("go.commune.legend.cameras", { n: count }));
+  // A long name goes on to a second line rather than be cut, its last word there with the number.
   const words = document.createElement("p");
-  words.append(name, " ", range);
+  words.append(name, "\u00a0", range);
   el.append(words, button);
   return el;
 }

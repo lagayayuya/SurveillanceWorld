@@ -22,5 +22,8 @@ export async function load(url, context, next) {
       source: `export default ${readFileSync(new URL(url), "utf8")};`,
       shortCircuit: true,
     };
+  // A module's styles are the page's business.
+  if (url.startsWith("file:") && url.endsWith(".css"))
+    return { format: "module", source: "", shortCircuit: true };
   return next(url, context);
 }
