@@ -70,6 +70,8 @@ type State = {
   choosing: boolean;
   /** The gathered pin whose cameras are listed: its first camera's id. */
   list: string | null;
+  /** A pin has the keyboard's focus: the plan waits. */
+  keyed: boolean;
   /** The town was changed here: said aloud. */
   changed: boolean;
   look: Look | null;
@@ -112,6 +114,7 @@ class Plan extends View<Props, State> {
       geo: {},
       choosing: false,
       list: null,
+      keyed: false,
       changed: false,
       look: null,
     };
@@ -142,6 +145,20 @@ class Plan extends View<Props, State> {
   turns(): boolean {
     const s = this.state;
     return s.rot && s.tab && s.seen && !s.reduced && s.list === null && !s.choosing;
+  }
+
+  /** What the turn's button says: not only that it is set, but that nothing holds it. */
+  pressed(): boolean {
+    const s = this.state;
+    return s.rot && !s.reduced && !s.keyed && s.list === null && !s.choosing;
+  }
+  /** What the button said as a finger or the mouse came down: coming down is enough to close a list
+   * or to take the focus from a pin, and the press means what one saw. */
+  saw: boolean | null = null;
+  /** Said still, it turns, and what held it is closed; said turning, it stops. */
+  private toggle(e: MouseEvent): void {
+    const on = !(e.detail ? (this.saw ?? this.pressed()) : this.pressed());
+    this.setState(on ? { rot: true, list: null, choosing: false } : { rot: false });
   }
 
   /** The map (planmap.ts), once made. */
@@ -235,7 +252,7 @@ class Plan extends View<Props, State> {
       has: true,
       none: null,
       t: words,
-      label: word(this.turns() ? "label" : "label_still", { name: place.name }),
+      label: word(this.turns() && !s.keyed ? "label" : "label_still", { name: place.name }),
       name: place.name,
       said: s.changed ? t("go.compte.plan.said", nth) : "",
       alone,
@@ -288,9 +305,9 @@ class Plan extends View<Props, State> {
       map: this.toMap(place),
       add,
       rot: {
-        pressed: String(s.rot && !s.reduced),
+        pressed: String(this.pressed()),
         disabled: s.reduced,
-        toggle: () => this.setState({ rot: !this.state.rot }),
+        toggle: (e: MouseEvent) => this.toggle(e),
       },
     };
   }
@@ -469,6 +486,7 @@ export function mountPlan(
       closest: () => (v.state.phone ? CLOSEST.phone : CLOSEST.wide),
       label: t("go.compte.plan.ground"),
       taken: () => v.setState({ rot: false }),
+      keyed: (keyed) => v.setState({ keyed }),
       settled: (look) => v.setState({ look }),
       regather: stand,
     });
@@ -525,6 +543,7 @@ export function mountPlan(
   // The towns' list closes on a press beside it.
   const beside = (e: PointerEvent) => {
     const el = e.target as Element | null;
+    v.saw = v.pressed();
     if (v.state.choosing && !el?.closest?.(".tw9, .nm3")) v.setState({ choosing: false });
   };
   window.addEventListener("pointerdown", beside, true);

@@ -108,7 +108,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
     61 KB the median département and 129 KB the largest), asked once the lists are drawn; without it
     the frame of the town's bounds.
   - Closer, down to the street: the streets and their names, the houses' numbers, each camera at its
-    place with its field, « © OpenStreetMap ». « + » and « − » (« + » goes to the camera nearest the
+    place with its field, over the buildings and under the names, « © OpenStreetMap ». « + » and « − » (« + » goes to the camera nearest the
     middle), the wheel, two fingers, the keyboard on the ground (arrows, `+`, `-`), up to 17.5
     on a phone and 18.5 on a wide screen: closer, the street often had no name in sight (19 cameras of
     24 on a phone at 19.5: the ground's tiles end at zoom 15). A turn of the wheel belongs to what it began over (`plan.ts` Wheel): begun over the page it scrolls it, even when the
@@ -117,7 +117,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   - The account's cameras are links to their sheets, « <nom>, votre caméra », and what is to do nearby
     is lettered as the list (a row and its pin answer each other under the pointer). Pins that would
     cover one another at a moment of the turn are one, with their number: a button that lists them;
-    they part as one zooms. On a phone they may overlap, as long as a good part of the one behind
+    they part and gather once a gesture has ended and the fingers have left, so that a finger on one
+    keeps what it holds. On a phone they may overlap, as long as a good part of the one behind
     stays in sight all the turn, 18 px of its 44 at least behind a single one (`planview.ts`
     SEEN_PHONE). A group stands at one of its cameras and takes those near it, not those near them
     (`plan.ts` gather). A name on the ground is shown whole, or not while a pin, a profile's sign, a
@@ -125,8 +126,11 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   - It turns by itself, also under the mouse; « tourne seule » (`aria-pressed`) stops it, as does moving
     or zooming it oneself, from the gesture's first sign (two fingers down, the wheel, a key), before
     the map knows it for one: each image of the turn is a jump, which would undo it. Still while a list
-    is open, a hand is on the ground, a pin is pressed or holds the focus, the plan is off screen or the
-    page hidden, and always with less motion asked. A press opens the pin it began on.
+    is open, a hand is on the ground, a pin is pressed or has the keyboard's focus (not the focus a
+    list closed by a finger or the mouse gives back), the plan is off screen or the page hidden, and
+    always with less motion asked. The button and the ground's sentence say what it does: held by a
+    list or by the keyboard's focus, « tourne seule » is not pressed, and one press closes the list
+    and sets it turning. A press opens the pin it began on.
   - « ‹ » and « › » go from one town to the next, the most cameras first, then by name; the name between
     them opens their list (arrows, Home, End, Enter, Escape). « ouvrir sur la carte → » opens the
     town's panel while the whole town shows, else the map at the same place. None: « Vos communes

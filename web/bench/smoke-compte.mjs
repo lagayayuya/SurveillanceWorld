@@ -482,9 +482,13 @@ async function toPlan(page) {
 }
 /** Two fingers opened on the plan in `ms`, as a hand does: moves apart in time, real touches in
  * Chromium, made ones in WebKit (Playwright has none there). */
-async function pinch(page, ms) {
+async function pinch(page, ms, pin) {
   const box = await page.locator(hook("compte.plan-view")).boundingBox();
-  const [x, y] = [box.x + box.width / 2 - 20, box.y + box.height / 2 + 20];
+  const on = pin && (await pin.boundingBox());
+  // The left finger on the pin's middle, or both on the ground.
+  const [x, y] = on
+    ? [on.x + on.width / 2 + 15, on.y + on.height / 2]
+    : [box.x + box.width / 2 - 20, box.y + box.height / 2 + 20];
   const steps = Math.max(4, Math.round(ms / 30));
   if (engine === "chromium") {
     const cdp = await page.context().newCDPSession(page);
@@ -509,11 +513,16 @@ async function pinch(page, ms) {
   } else
     await page.evaluate(
       async ({ x, y, steps, ms }) => {
-        const target = window.__plan.map.getCanvasContainer();
+        const ground = window.__plan.map.getCanvasContainer();
+        // A finger stays with what it came down on, even gone from the page.
+        const under = [-1, 1].map((side) => {
+          const e = document.elementFromPoint(x + side * 15, y);
+          return e && ground.contains(e) ? e : ground;
+        });
         const send = (type, d) => {
           const all = [-1, 1].map((side, identifier) => ({
             identifier,
-            target,
+            target: under[identifier],
             clientX: x + side * (15 + d),
             clientY: y,
           }));
@@ -526,7 +535,7 @@ async function pinch(page, ms) {
             changedTouches: all,
           }))
             Object.defineProperty(e, k, { value });
-          target.dispatchEvent(e);
+          under[0].dispatchEvent(e);
         };
         send("touchstart", 0);
         for (let i = 1; i <= steps; i++) {
@@ -1533,18 +1542,68 @@ try {
       check("on a phone, the plan scrolled off screen: still", (await turned()) === 0);
       await toPlan(page);
     }
-    // Still while a pin has the focus, or is held (R7).
+    // Still while a pin has the keyboard's focus, or is held (R7); the button says so (N3).
     const pin = page.locator(hook("compte.plan-pin")).first();
-    await pin.evaluate((e) => e.focus({ preventScroll: true }));
+    await page.keyboard.press("Shift");
+    await pin.evaluate((e) => e.focus({ preventScroll: true, focusVisible: true }));
     await settle(page, 200);
+    const keyed = await pin.evaluate((e) => e.matches(":focus-visible"));
     const focused = await turned();
+    const said = await view();
     await pin.evaluate((e) => e.blur());
     await settle(page, 200);
     const left = await turned();
+    const back = await view();
     check(
-      "a pin in focus: still; the focus gone, it turns",
-      focused === 0 && left > 0.5,
-      `${focused} ${left}`,
+      "a pin in the keyboard's focus: still, and the button says so; the focus gone, it turns",
+      keyed &&
+        focused === 0 &&
+        said.pressed === "false" &&
+        !/qui tourne seule/.test(said.label) &&
+        left > 0.5 &&
+        back.pressed === "true",
+      JSON.stringify([keyed, focused, said, left, back]),
+    );
+    // A list closed by a finger or the mouse: the focus is back on its pin, and it turns again.
+    const group = page.locator(hook("compte.plan-group")).first();
+    const opened = async () => {
+      const b = await group.boundingBox();
+      const at = [b.x + b.width / 2, b.y + b.height / 2];
+      await (device === "phone" ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+      await page.waitForSelector(hook("compte.plan-list"));
+      await settle(page, 200);
+    };
+    await opened();
+    const reading = [await turned(), (await view()).pressed];
+    await press(page.locator(hook("compte.plan-list-close")));
+    await settle(page, 700);
+    const closed = [
+      await page.evaluate(() => document.activeElement?.dataset.go),
+      await turned(),
+      (await view()).pressed,
+    ];
+    check(
+      "a gathered pin's list closed by a finger or the mouse: the focus back on it, and it turns again",
+      reading[0] === 0 &&
+        reading[1] === "false" &&
+        closed[0] === "compte.plan-group" &&
+        closed[1] > 0.5 &&
+        closed[2] === "true",
+      JSON.stringify([reading, closed]),
+    );
+    // Held by the list, the button says still: one press closes the list and it turns.
+    await opened();
+    await page.locator(hook("compte.plan-rot")).evaluate((e) => e.click());
+    await settle(page, 700);
+    const once = [
+      await page.locator(hook("compte.plan-list")).count(),
+      await turned(),
+      (await view()).pressed,
+    ];
+    check(
+      "« tourne seule » while a list holds it: one press, the list closed, it turns",
+      once[0] === 0 && once[1] > 0.5 && once[2] === "true",
+      JSON.stringify(once),
     );
     const hold = (type) =>
       pin.evaluate(
@@ -1641,6 +1700,69 @@ try {
         far(b, dragged),
         dragged.turns,
       ]),
+    );
+    check("no page error", errors.length === 0, errors.join(" | "));
+    await context.close();
+  }
+  {
+    // A finger on a pin zooms as far as beside it, slowly too: the pins part once the fingers have
+    // left, else the one under the finger would go and its gesture with it (N2).
+    const cameras = [
+      [2.336, 48.863],
+      [2.341, 48.863],
+      [2.395, 48.835],
+    ].map((at, i) => ({
+      ...DASH.inventory.cameras[0],
+      camera: `n${i + 1}`,
+      commune: { code: "75103", name: "Paris", town: "75056", town_name: "Paris" },
+      at,
+    }));
+    const { context, page, errors } = await visit("?compte", {
+      touch: true,
+      outlines: false,
+      over: {
+        cameras: 3,
+        communes: [],
+        towns: [{ code: "75056", name: "Paris", cameras: 3 }],
+        inventory: { ...DASH.inventory, cameras },
+      },
+    });
+    await toPlan(page);
+    const group = page.locator(hook("compte.plan-group")).first();
+    await page.evaluate(() => {
+      const { map, pins } = window.__plan;
+      const first = [...pins.children];
+      window.__kept = { first: first.length, zooms: 0, same: true, from: map.getZoom() };
+      const seen = map.on("zoom", () => {
+        const now = [...pins.children];
+        window.__kept.zooms++;
+        window.__kept.same &&= now.length === first.length && now.every((e, i) => e === first[i]);
+      });
+      map.once("zoomend", () => seen.unsubscribe());
+    });
+    await pinch(page, 1500, group);
+    const held = await page.evaluate(() => {
+      const { map, gathered, pins } = window.__plan;
+      const { from, ...kept } = window.__kept;
+      return {
+        ...kept,
+        by: map.getZoom() - from,
+        parted: gathered === map.getZoom() && pins.children.length,
+      };
+    });
+    await leaveFor(page, `${APP}?compte`);
+    await toPlan(page);
+    const from = (await planMap(page)).zoom;
+    await pinch(page, 1500);
+    const beside = (await planMap(page)).zoom - from;
+    check(
+      "two fingers opened, one on a pin: as far as beside it, the pins the same until its end",
+      held.first === 2 &&
+        held.zooms > 5 &&
+        held.same &&
+        held.by > beside - 0.15 &&
+        held.parted === 3,
+      JSON.stringify([held, beside]),
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
@@ -1795,6 +1917,99 @@ try {
         there.off < 2 &&
         there.credit === "© OpenStreetMap",
       JSON.stringify(there),
+    );
+    // The field over the buildings, opaque this close (N1): of the pixels it changes with them
+    // hidden, those it still changes with them shown. A block is laid all over the place, among the
+    // buildings: a camera on a roof, whose field no wall stops, is not in the bench's tiles.
+    const share = () =>
+      page.evaluate(async () => {
+        const { map } = window.__plan;
+        const drawn = () => {
+          const next = new Promise((done) => map.once("render", done));
+          map.triggerRepaint();
+          return next;
+        };
+        const ready = async () => {
+          await drawn();
+          for (let i = 0; i < 100 && !(map.loaded() && map.areTilesLoaded()); i++)
+            await new Promise((done) => setTimeout(done, 50));
+        };
+        await ready();
+        const real = map.getStyle().layers;
+        const last = real.findLastIndex((l) => l.id.startsWith("buildings"));
+        const [x, y] = map.getCenter().toArray();
+        const ring = [-1, 1, 1, -1, -1].map((dx, i) => [
+          x + dx * 0.01,
+          y + (i < 2 || i > 3 ? -0.01 : 0.01),
+        ]);
+        map.addSource("block", {
+          type: "geojson",
+          data: { type: "Polygon", coordinates: [ring] },
+        });
+        map.addLayer(
+          { id: "buildings-block", type: "fill", source: "block", paint: real[last].paint },
+          real[last + 1].id,
+        );
+        await ready();
+        const { layers } = map.getStyle();
+        const order = layers.map((l) => l.id);
+        const field = layers.filter((l) => /^field/.test(l.id));
+        const built = layers.filter((l) => l.id.startsWith("buildings"));
+        for (const l of layers)
+          if (l.type === "symbol") map.setLayoutProperty(l.id, "visibility", "none");
+        for (const l of [...field, ...built])
+          map.setPaintProperty(l.id, `${l.type}-opacity-transition`, { duration: 0, delay: 0 });
+        const show = (all, on) => {
+          for (const l of all) {
+            const of = `${l.type}-opacity`;
+            map.setPaintProperty(l.id, of, on ? (l.paint[of] ?? 1) : 0);
+          }
+        };
+        const shot = async (f, b) => {
+          show(field, f);
+          show(built, b);
+          await ready();
+          const read = new Promise((done) =>
+            map.once("render", () => {
+              const gl = map.getCanvas().getContext("webgl2");
+              const { width, height } = map.getCanvas();
+              const px = new Uint8Array(width * height * 4);
+              gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+              done(px);
+            }),
+          );
+          map.triggerRepaint();
+          return read;
+        };
+        const alone = [await shot(true, false), await shot(false, false)];
+        const among = [await shot(true, true), await shot(false, true)];
+        const differ = ([a, b], i) =>
+          [0, 1, 2].reduce((sum, k) => sum + Math.abs(a[i + k] - b[i + k]), 0) > 6;
+        let [all, seen] = [0, 0];
+        for (let i = 0; i < alone[0].length; i += 4)
+          if (differ(alone, i)) {
+            all++;
+            if (differ(among, i)) seen++;
+          }
+        map.setStyle(window.__plan.style());
+        return {
+          all,
+          seen: all ? seen / all : 0,
+          names: order.indexOf("field-live-line") < order.findIndex((i) => /^roads_labels/.test(i)),
+        };
+      });
+    const fields = [];
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme });
+      await settle(page, 400);
+      fields.push({ colorScheme, ...(await share()) });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await settle(page, 600);
+    check(
+      "at the street, the field shows over the buildings, 99 % of it or more, light and dark, under the names",
+      fields.every((f) => f.all > 500 && f.seen >= 0.99 && f.names),
+      JSON.stringify(fields),
     );
     await axe(page, "the plan at the street", "[data-go='compte.page'] .mp");
     // The hand moves it; what it took is not opened.

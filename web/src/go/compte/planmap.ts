@@ -53,9 +53,11 @@ export type PlanMapOptions = {
   label: string;
   /** She moved or zoomed the plan herself. */
   taken(): void;
+  /** Set turning, it stands still while a pin has the keyboard's focus. */
+  keyed(on: boolean): void;
   /** Where it looks has settled. */
   settled(at: Look): void;
-  /** The zoom goes past a step at which the pins gather otherwise. */
+  /** The zoom has changed, no finger is left on the plan: the pins may gather otherwise. */
   regather(zoom: number): void;
 };
 
@@ -83,8 +85,6 @@ const SPACING = 0.06;
 /** A street's name, px where the eye is nearest (the board's 11 on its larger drawing). */
 const STREET_NAME = 14;
 const RATIO = 2;
-/** The pins gather again each time the zoom has gone this far. */
-const GATHER = 0.25;
 /** The turn waits this long once a hand has left the plan, ms: a second tap may follow. */
 const AFTER_HAND = 400;
 /** The room kept around what a name stands clear of, px: what the turn brings nearer before the
@@ -172,6 +172,9 @@ export class PlanMap {
   /** The pointers down on the plan, and when the last one left. */
   private hands = new Set<number>();
   private left = Number.NEGATIVE_INFINITY;
+  private inFocus = false;
+  /** The fingers on the screen since one came down on the plan. */
+  private fingers = 0;
   private resizer: ResizeObserver;
   private ruler = document.createElement("canvas").getContext("2d");
   private o: PlanMapOptions;
@@ -191,6 +194,8 @@ export class PlanMap {
       this.box.addEventListener("keydown", this.keyed, true);
       for (const e of ["pointerup", "pointercancel"] as const)
         window.addEventListener(e, this.released, true);
+      for (const e of ["touchend", "touchcancel"] as const)
+        window.addEventListener(e, this.lifted, true);
       window.addEventListener("wheel", this.elsewhere, { capture: true, passive: true });
     }
     this.box.addEventListener("dragstart", (e) => e.preventDefault());
@@ -231,18 +236,31 @@ export class PlanMap {
     this.o.taken();
   }
   private touched = (e: TouchEvent): void => {
+    this.fingers = e.touches.length;
     if (e.touches.length > 1) this.take();
+  };
+  private lifted = (e: TouchEvent): void => {
+    if (this.fingers === 0) return;
+    this.fingers = e.touches.length;
+    // Still moving by its own weight, it says its end itself.
+    if (this.map?.isMoving() === false) this.parted();
   };
   private keyed = (e: KeyboardEvent): void => {
     if (MOVES.has(e.key) && e.target === this.map?.getCanvas()) this.take();
   };
-  /** The turn waits: a hand is on the plan or has just left it, a pin has the focus, or the map
-   * still moves by a gesture or a press on « + ». */
+  /** The turn waits: a hand is on the plan or has just left it, a pin has the keyboard's focus (not
+   * the one a list closed by a finger or a mouse gives back), or the map still moves by a gesture or
+   * a press on « + ». */
   private waits(now: number): boolean {
+    const inFocus = this.pins.querySelector(":focus-visible") !== null;
+    if (inFocus !== this.inFocus) {
+      this.inFocus = inFocus;
+      this.o.keyed(inFocus);
+    }
     return (
       this.hands.size > 0 ||
       now - this.left < AFTER_HAND ||
-      this.pins.contains(document.activeElement) ||
+      inFocus ||
       this.map?.isMoving() === true
     );
   }
@@ -388,12 +406,9 @@ export class PlanMap {
       map.on("zoomstart", (e) => {
         if ((e as { originalEvent?: unknown }).originalEvent) this.take();
       }),
-      map.on("zoom", () => {
-        if (Math.abs(map.getZoom() - this.gathered) >= GATHER) this.regather();
-      }),
       map.on("moveend", () => {
         if (this.turning) return;
-        if (map.getZoom() !== this.gathered) this.regather();
+        this.parted();
         this.live?.moved();
         this.o.settled(this.look());
       }),
@@ -516,6 +531,11 @@ export class PlanMap {
     };
   }
 
+  /** The pins gather and part at a gesture's end, once no finger is left on the plan: a finger down
+   * on a pin that goes is followed no more, and its gesture stops there. */
+  private parted(): void {
+    if (this.fingers === 0 && this.map && this.map.getZoom() !== this.gathered) this.regather();
+  }
   private regather(): void {
     const map = this.map;
     if (!map) return;
@@ -706,13 +726,14 @@ export class PlanMap {
           },
         },
         ...ground,
+        // The fields over the buildings, as on the map: seen this close, the buildings are opaque.
+        ...buildings,
         ...(this.o.own
           ? [
               ...field("field", { source: "detail", "source-layer": "bands" }, this.shown(true)),
               ...field("field-live", { source: "live" }, this.shown(false)),
             ]
           : []),
-        ...buildings,
         line("border", three, 1),
         line("in", cam, 1, 0.45),
         line("edge", cam, 2),
@@ -859,6 +880,8 @@ export class PlanMap {
     window.removeEventListener("wheel", this.elsewhere, true);
     for (const e of ["pointerup", "pointercancel"] as const)
       window.removeEventListener(e, this.released, true);
+    for (const e of ["touchend", "touchcancel"] as const)
+      window.removeEventListener(e, this.lifted, true);
     const map = this.map;
     this.map = null;
     for (const h of this.heard) h.unsubscribe();
