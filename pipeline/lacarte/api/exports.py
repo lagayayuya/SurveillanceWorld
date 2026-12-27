@@ -9,7 +9,8 @@ order within a day; a name the team holds or refused, or an operator that reads 
 between the cells, a decimal comma, UTF-8 with its mark. The map's data is under the ODbL:
 the cameras' files carry their licence.
 
-Written as they are read, CHUNK rows at a time: a file is never whole in memory."""
+Read CHUNK rows at a time and sent by packets of PACKET bytes: a file is never whole in memory,
+nor sent line by line (a browser puts the pieces together one by one, WebKit in minutes)."""
 
 import json
 from collections.abc import Callable, Iterable, Iterator
@@ -20,10 +21,11 @@ from typing import Annotated, Literal
 from fastapi import Depends, Request
 from fastapi.responses import StreamingResponse
 
-from lacarte.api import live, places, state, stats
+from lacarte.api import live, places, state, stats, written
 from lacarte_jeu import names
 
 CHUNK = 1000
+PACKET = 64 * 1024
 LICENCE = "ODbL 1.0, © OpenStreetMap contributors"
 File = Literal["cameras.csv", "cameras.geojson", "contributions.csv", "statistics.csv"]
 
@@ -55,16 +57,32 @@ def sheet(columns: Iterable[str], rows: Iterable[Iterable]) -> Iterator[str]:
         yield ";".join(map(cell, row)) + "\r\n"
 
 
+def packets(lines: Iterable[str]) -> Iterator[bytes]:
+    """The same text, PACKET bytes at least at a time (the last one: what is left)."""
+    held = bytearray()
+    for line in lines:
+        held += line.encode()
+        if len(held) >= PACKET:
+            yield bytes(held)
+            held.clear()
+    if held:
+        yield bytes(held)
+
+
 # --- the cameras ---------------------------------------------------------------------------
 
-# What the map draws: the build's cameras and the published adds, but the deleted (018) and the
-# ones confirmed gone (state.fold).
-ON_MAP = """
+# Not on the map: a camera of the hidden list (018: deleted by the team, or taken off at someone's
+# request), one confirmed gone (state.fold), in force or taken in by a build since.
+THERE = f"""
+NOT EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = {{of}}.camera_id)
+AND NOT EXISTS (SELECT FROM contributions g WHERE g.camera_id = {{of}}.camera_id
+                AND g.kind = 'verify' AND g.answer = 'not_found' AND g.status IN {written.STANDING})
+"""
+# What the map draws: the build's cameras and the published adds.
+ON_MAP = f"""
 FROM (SELECT camera_id FROM cameras
       UNION SELECT camera_id FROM contributions WHERE kind = 'add' AND status = 'published') m
-WHERE NOT EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = m.camera_id)
-  AND NOT EXISTS (SELECT FROM contributions g WHERE g.camera_id = m.camera_id
-                  AND g.kind = 'verify' AND g.answer = 'not_found' AND g.status = 'published')
+WHERE {THERE.format(of="m")}
 """
 COLUMNS = ("camera_id", "name", "lon", "lat", "kind", "kind_status", "owner", "owner_status",
            "operator", "height_m", "height_status", "direction_deg", "direction_status",
@@ -88,7 +106,7 @@ def camera(st: dict, place) -> dict:
         "owner": ln["owner"]["value"] or "unknown", "owner_status": ln["owner"]["status"],
         "operator": operator(ln["owner"].get("name")),
         "height_m": ln["height"]["value"], "height_status": ln["height"]["status"],
-        "direction_deg": dirs[0] if len(dirs) == 1 else " ".join(map(str, dirs)) or None,
+        "direction_deg": ";".join(map(str, dirs)) or None,  # as OSM writes it
         "direction_status": ln["direction"]["status"],
         "tilt_deg": ln["tilt"]["value"], "tilt_status": ln["tilt"]["status"],
         "surveyed": st["surveyed"], "street": place and place.street,
@@ -134,10 +152,11 @@ def cameras_geojson(conn) -> Iterator[str]:
 
 # --- the contributions ---------------------------------------------------------------------
 
-# Neither the test accounts' nor what its author took back.
-SENT = """
+# Neither the test accounts' nor what its author took back, nor anything of a camera that is no
+# more on the map: whoever asked for it to go would find its place here.
+SENT = f"""
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
-WHERE NOT coalesce(a.test, false) AND c.status <> 'withdrawn'
+WHERE NOT coalesce(a.test, false) AND c.status <> 'withdrawn' AND {THERE.format(of="c")}
 """
 
 
@@ -147,22 +166,26 @@ def count_contributions(conn) -> int:
 
 def contributions_csv(conn) -> Iterator[str]:
     """One line each, by day then camera: never in the order they came. A written name only
-    while it is in force."""
+    while it is in force, and not refused on that camera whatever row says it."""
     columns = ("day", "camera_id", "kind", "answer", "direction_deg", "operator", "lon", "lat",
                "on_site", "status")  # fmt: skip
 
     def rows() -> Iterator[tuple]:
         with conn.cursor(name="export_contributions") as cur:
-            cur.itersize = CHUNK
             cur.execute(
                 "SELECT c.day, c.camera_id, c.kind, CASE WHEN c.kind <> 'name'"
                 " OR c.status = 'published' THEN c.answer END, c.direction_deg, c.operator_name,"
                 f" ST_X(c.geom), ST_Y(c.geom), c.on_site, c.status {SENT}"
                 " ORDER BY c.day, c.camera_id, c.kind, c.answer, c.status")  # fmt: skip
-            for day, cam, kind, answer, deg, op, x, y, on_site, status in cur:
-                lon, lat = live.to_lonlat(x, y) if x is not None else (None, None)
-                yield (day.isoformat(), cam, kind, answer, deg, operator(op),
-                       lon and round(lon, 6), lat and round(lat, 6), on_site, status)  # fmt: skip
+            while found := cur.fetchmany(CHUNK):
+                said = written.of_many(conn, [r[1] for r in found if r[2] == "name"])
+                for day, cam, kind, answer, deg, op, x, y, on_site, status in found:
+                    if kind == "name" and answer and said[cam].refused(answer):
+                        answer = None
+                    lon, lat = live.to_lonlat(x, y) if x is not None else (None, None)
+                    yield (day.isoformat(), cam, kind, answer, deg, operator(op),
+                           lon and round(lon, 6), lat and round(lat, 6), on_site,
+                           status)  # fmt: skip
 
     return sheet(columns, rows())
 
@@ -207,11 +230,11 @@ def install(api: ModuleType) -> None:
     """The export's route on the API's app (lacarte.api.app calls this at its end)."""
     Admin = Annotated[object, Depends(api.admin)]  # noqa: N806 — a type
 
-    def stream(write: Callable) -> Iterator[str]:
+    def stream(write: Callable) -> Iterator[bytes]:
         """The file, read at one moment."""
         with api.pool.connection() as conn, conn.transaction():
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            yield from write(conn)
+            yield from packets(write(conn))
 
     @api.app.get("/api/review/suivi/export")
     def suivi_export(file: File, request: Request, who: Admin):

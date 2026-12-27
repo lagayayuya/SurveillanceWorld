@@ -8,11 +8,20 @@ import json
 import re
 
 import psycopg
+import pytest
 import sessions
+from fastapi.testclient import TestClient
 from sessions import headers
 from test_suivi import TODAY, acc, around, build_id, cams, client, fresh, ok, post, seed
 
 from lacarte.api import exports
+
+
+@pytest.fixture(autouse=True)
+def nothing_hidden(pg_dsn):
+    yield
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("DELETE FROM hidden_cameras")
 
 
 def taken(client, file: str, who="rev"):
@@ -56,6 +65,96 @@ def test_a_page_boundary_loses_no_camera(client, cams, monkeypatch):
     monkeypatch.setattr(exports, "CHUNK", 3)
     assert [r["camera_id"] for r in lines(client, "cameras.csv")] == whole
     assert len(set(whole)) == len(whole) > 3
+
+
+class Counted:
+    """The app, and how many pieces each answer left in: what a browser has to put together
+    (WebKit took minutes over a France sent line by line)."""
+
+    def __init__(self, app):
+        self.app, self.pieces = app, []
+
+    async def __call__(self, scope, receive, send):
+        async def counting(message):
+            if message["type"] == "http.response.body" and message.get("body"):
+                self.pieces.append(len(message["body"]))
+            await send(message)
+
+        await self.app(scope, receive, counting)
+
+
+def test_a_file_leaves_by_packets_never_line_by_line(client, cams, pg_dsn, monkeypatch):
+    for c in cams[:4]:
+        seed(pg_dsn, "shape", c, who="ana", answer="dome")
+    files = ("cameras.csv", "cameras.geojson", "contributions.csv", "statistics.csv")
+    counted = Counted(client.app)
+    for file in files:
+        counted.pieces.clear()
+        r = taken(TestClient(counted), file)
+        assert r.status_code == 200 and len(r.text.splitlines()) > 4, file
+        # (the refusal that asks for the proof is the first piece)
+        assert len(counted.pieces) == 2, file
+    # A longer one: a packet each time it is full, nothing lost nor twice.
+    whole = {f: taken(client, f).content for f in files}
+    monkeypatch.setattr(exports, "PACKET", 200)
+    for file in files:
+        counted.pieces.clear()
+        assert taken(TestClient(counted), file).content == whole[file]
+        sent = counted.pieces[1:]
+        assert len(sent) > 1 and all(n >= 200 for n in sent[:-1]), file
+
+
+def test_a_direction_reads_the_same_in_both_files(client, cams, pg_dsn):
+    """As OpenStreetMap writes it, a text whatever their number: one type for the column."""
+    seed(pg_dsn, "direction", cams[0], who="ana", deg=90)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        had = conn.execute("SELECT directions FROM cameras WHERE camera_id = %s",
+                           (cams[1].camera_id,)).fetchone()[0]  # fmt: skip
+        conn.execute("UPDATE cameras SET directions = '{0,180}', kind = 'fixed'"
+                     " WHERE camera_id = %s", (cams[1].camera_id,))  # fmt: skip
+    try:
+        table = {r["camera_id"]: r["direction_deg"] for r in lines(client, "cameras.csv")}
+        geo = {f["properties"]["camera_id"]: f["properties"]["direction_deg"]
+               for f in json.loads(taken(client, "cameras.geojson").text)["features"]}  # fmt: skip
+    finally:
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            conn.execute("UPDATE cameras SET directions = %s WHERE camera_id = %s",
+                         (had, cams[1].camera_id))  # fmt: skip
+    assert (geo[cams[0].camera_id], geo[cams[1].camera_id]) == ("90", "0;180")
+    assert {k: v or "" for k, v in geo.items()} == table
+    assert {type(v) for v in geo.values()} <= {str, type(None)}
+
+
+def test_a_name_refused_is_in_neither_file(client, cams, build_id, pg_dsn):
+    """The team refuses a text on a camera, whatever row says it (lacarte.api.written)."""
+    us = [seed(pg_dsn, "name", cams[0], who=w, answer=n)
+          for w, n in (("ana", "Vilain Machin"), ("bob", "Vilain  machin"),
+                       ("carla", "VILAIN MACHIN"))]  # fmt: skip
+    seed(pg_dsn, "name", cams[1], who="ana", answer="Vilain Machin")  # another camera's: kept
+    ok(post(client, "name", {"uuid": us[-1], "decision": "refuse"}))
+    of = {c.camera_id: [] for c in cams}
+    for file in ("cameras.csv", "contributions.csv"):
+        for line in taken(client, file).text.split("\r\n"):
+            if "machin" in line.lower():
+                of[next(c for c in of if c in line)].append(file)
+    assert of[cams[0].camera_id] == [] and len(of[cams[1].camera_id]) == 2
+    assert len([r for r in lines(client, "contributions.csv")
+                if r["camera_id"] == cams[0].camera_id]) == 3  # fmt: skip
+
+
+def test_no_contribution_of_a_camera_deleted_or_taken_off(client, cams, pg_dsn):
+    """Deleted by the team, hidden at someone's request, confirmed gone: none of its lines,
+    its place with them."""
+    for c in cams[:4]:
+        seed(pg_dsn, "shape", c, who="ana", answer="dome")
+    ok(post(client, "delete", {"cameras": [cams[0].camera_id]}))
+    ok(client.post("/api/review/hidden", json={"camera": cams[1].camera_id, "hide": True},
+                   headers=headers("rev")))  # fmt: skip
+    seed(pg_dsn, "verify", cams[2], who="bob", answer="not_found",
+         payload={"request": "remove"})  # fmt: skip
+    got = lines(client, "contributions.csv")
+    assert {r["camera_id"] for r in got} == {cams[3].camera_id}
+    assert count(client)["contributions"] == len(got) == 1
 
 
 def test_the_contributions_say_nothing_of_anyone(client, cams, pg_dsn):
