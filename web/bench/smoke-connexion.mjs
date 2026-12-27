@@ -365,6 +365,21 @@ try {
     await context.close();
   }
   {
+    // The browser refused the cookie: through on OpenStreetMap, no session (R9).
+    const { context, page } = await visit("?osm=signed");
+    await page.waitForSelector(hook("connexion.notice"));
+    const n = await page.evaluate(() => {
+      const e = document.querySelector("[data-go='connexion.notice']");
+      return [e?.getAttribute("role"), e?.textContent];
+    });
+    check(
+      "?osm=signed without a session: not « Connexion réussie », the browser did not keep it",
+      n[0] === "alert" && /pas gardé la connexion/.test(n[1] ?? "") && !/réussie/.test(n[1]),
+      JSON.stringify(n),
+    );
+    await context.close();
+  }
+  {
     const { context, page } = await visit("?osm=denied");
     await page.waitForSelector(hook("connexion.notice"));
     const n = await page.evaluate(() => {

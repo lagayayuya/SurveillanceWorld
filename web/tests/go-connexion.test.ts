@@ -45,6 +45,18 @@ test("signed in: the account and its line; signed out: the window and its line",
   });
 });
 
+test("through on OpenStreetMap without a session: never « Connexion réussie »", () => {
+  const said = (session: "unknown" | "visitor") =>
+    ["signed", "linked", "write_on"].map((o) => {
+      const l = landingOf(back(o), session, false);
+      return l.to === "signin" && [l.notice?.key, l.notice?.warn];
+    });
+  const kept = ["account.osm.not_kept", true];
+  const failed = ["account.osm.signin_failed", true];
+  assert.deepEqual(said("visitor"), [kept, kept, kept]);
+  assert.deepEqual(said("unknown"), [failed, failed, failed]);
+});
+
 test("the password form: the window signed out, the account signed in", () => {
   assert.deepEqual(landingOf(back(null, true), "visitor", false), {
     to: "signin",

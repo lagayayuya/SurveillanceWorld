@@ -905,6 +905,7 @@
   "account.osm_lead": "Pas encore de compte OSM\u00a0? Vous le créerez en chemin.",
   "account.osm_lead_closed": "Les inscriptions sont fermées pour l'instant : seuls les comptes qui existent déjà peuvent entrer.",
   "account.osm.signin_failed": "La connexion n'a pas abouti. Réessayez.",
+  "account.osm.not_kept": "Ce navigateur n'a pas gardé la connexion\u00a0: autorisez les cookies de ce site, puis réessayez.",
   "account.osm.why": "raison : {code}",
   "account.login_to_participate": "Connectez-vous pour participer",
   "account.osm.outcome.signed": "Connexion réussie avec OpenStreetMap.",

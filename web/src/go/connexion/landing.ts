@@ -27,6 +27,9 @@ const WARN: Outcome[] = [
   "signups_closed",
 ];
 
+/** What went through on OpenStreetMap, and holds only in a session. */
+const THROUGH: Outcome[] = ["signed", "linked", "write_on"];
+
 /** The line an outcome says: signed out, a failed sign-in says the sign-in's words; a first
  * sign-in while sign-ups are closed says that no account was made. */
 export function noticeOf(outcome: Outcome, signed: boolean, why: Why | null): Notice {
@@ -64,7 +67,15 @@ export function landingOf(
   if (back.outcome === "signup")
     return signed ? { to: "account", notice: null } : { to: "pseudonym" };
   if (toCamera && signed) return { to: "nothing" };
-  const notice = noticeOf(back.outcome, signed, back.why);
+  // Through on OpenStreetMap and no session: the browser refused the cookie, or nobody answers.
+  const lost = !signed && THROUGH.includes(back.outcome);
+  const notice: Notice = lost
+    ? {
+        key: session === "visitor" ? "account.osm.not_kept" : "account.osm.signin_failed",
+        warn: true,
+        why: null,
+      }
+    : noticeOf(back.outcome, signed, back.why);
   return signed ? { to: "account", notice } : { to: "signin", notice, password: false };
 }
 
