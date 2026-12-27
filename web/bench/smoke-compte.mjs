@@ -432,7 +432,7 @@ async function visit(path, opts = {}) {
         cameras: 6,
         towns: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
         communes: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
-        inventory: dashOf("all").inventory,
+        inventory: api.profileInventory ?? dashOf("all").inventory,
       });
     }
     return json(r, 404, { error: "not_here" });
@@ -1703,6 +1703,74 @@ try {
     );
     check("no page error", errors.length === 0, errors.join(" | "));
     await context.close();
+  }
+  for (const width of [320, 390, 1440]) {
+    // The longest names there are, in the tiles of one's cameras and of a profile's: no word cut,
+    // none over its neighbour, each to be read.
+    const names = [
+      "Concierge Imperturbable",
+      "Imperturbablement Vigile",
+      "Abcdefghijklmnopqrstuvwx",
+      "Contemplations Obliques",
+      "Hydre",
+    ];
+    const cameras = names.map((name, i) => ({
+      ...DASH.inventory.cameras[0],
+      camera: `n${i + 1}`,
+      name,
+    }));
+    const inventory = { ...DASH.inventory, cameras };
+    const touch = width < 600;
+    for (const [what, url] of [
+      ["compte", "?compte"],
+      ["profil", "?profil=ana"],
+    ]) {
+      const { context, page } = await visit(url, {
+        touch,
+        view: { width, height: touch ? 700 : 900 },
+        over: { inventory },
+        profileInventory: inventory,
+      });
+      await page.waitForSelector(hook(`${what}.camera`), { timeout: 20000 });
+      await page.waitForTimeout(400);
+      const read = await page.evaluate(
+        (s) => {
+          const wrong = [];
+          const spans = [...document.querySelectorAll(`${s} .nm9`)];
+          const boxes = spans.map((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return r.getBoundingClientRect();
+          });
+          spans.forEach((e, i) => {
+            for (const w of e.textContent.matchAll(/\S+/g)) {
+              const r = document.createRange();
+              r.setStart(e.firstChild, w.index);
+              r.setEnd(e.firstChild, w.index + w[0].length);
+              const tops = [...r.getClientRects()].filter((q) => q.width).map((q) => q.top);
+              if (Math.max(...tops) - Math.min(...tops) > 4) wrong.push(`${w[0]} cut`);
+            }
+            const size = Number.parseFloat(getComputedStyle(e).fontSize);
+            if (size < 10) wrong.push(`${e.textContent} ${size} px`);
+            boxes.forEach((b, j) => {
+              const a = boxes[i];
+              if (j > i && Math.abs(a.top - b.top) < 4 && a.right > b.left && b.right > a.left)
+                wrong.push(`${e.textContent} over the next`);
+            });
+            if (boxes[i].right > innerWidth || boxes[i].left < 0)
+              wrong.push(`${e.textContent} out`);
+          });
+          return { n: spans.length, wrong };
+        },
+        hook(`${what}.camera`),
+      );
+      check(
+        `${what} at ${width} px: names of 24 signs, no word cut, 10 px at least`,
+        read.n === names.length && read.wrong.length === 0,
+        JSON.stringify(read),
+      );
+      await context.close();
+    }
   }
   {
     // A finger on a pin zooms as far as beside it, slowly too: the pins part once the fingers have
