@@ -14,6 +14,7 @@ import { sheetOpened } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
+import { noNet } from "../../offline/net.ts";
 import { ApiError, onTakenBack, takeBack, takeBackAsked } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Item, type Queue, today } from "../../participate/queue.ts";
@@ -389,7 +390,7 @@ class FicheView extends View<Props, State> {
     if (!q || !items.length) return "";
     if (q.needsLogin) return "login";
     if (q.limited) return "limit";
-    return !navigator.onLine || items.some((i) => i.tries > 0) ? "offline" : "";
+    return noNet() || items.some((i) => i.tries > 0) ? "offline" : "";
   }
 
   facts(): Facts | null {
