@@ -7,7 +7,7 @@
 // map's container through participate/overlay.ts. Test hooks: data-go="ajouter.*".
 import type { Map as MlMap } from "maplibre-gl";
 import { shortPlace } from "../../arrondissements.ts";
-import { hitOnce } from "../../hit.ts";
+import { opensItself } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
 import { focusedField } from "../../keyboard.ts";
@@ -1286,7 +1286,6 @@ export class Add {
     // Refused while the add is there, its foot says it: not the map's counter too.
     const hush = queue.onRefusal((camera) => camera === d.cam.id);
     await queue.addAll(items);
-    hitOnce("sent");
     collectSent(
       queue,
       items.map((i) => i.uuid),
@@ -1314,6 +1313,7 @@ export class Add {
     if (this.alive) this.handOver(queue);
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
     if (this.alive) {
+      opensItself(d.cam.id);
       await ctx.go({ cam: d.cam.id }, { replace: true });
       keyboardInSheet();
     }

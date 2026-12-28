@@ -5,7 +5,9 @@
 // API down or absent: the screens then behave as before accounts, and what is sent waits in
 // the queue, which says when it needs a login). The session itself is an HttpOnly cookie
 // the page never sees; nothing about the account on the device (the previous version's
-// « Depuis votre visite », a month and two counts, is removed at sign-out: profile/context.ts).
+// « Depuis votre visite », a month and two counts, is removed at sign-out: profile/context.ts)
+// but, for the team, the mark that its visits are not counted (hit.ts keepUncounted).
+import { keepUncounted, keptUncounted } from "../hit";
 import { ApiError, call } from "../participate/api";
 
 /** GET /api/me. `author` and `reviewer` are the fields the code read before accounts;
@@ -62,6 +64,7 @@ export function onSession(listener: (s: Session) => void): () => void {
 
 function set(s: Session): void {
   current = s;
+  if (s.state !== "unknown") keepUncounted(s.state === "signed" ? s.me : null);
   for (const listener of [...listeners]) listener(s);
 }
 
@@ -69,9 +72,11 @@ function set(s: Session): void {
  * or the one known. */
 export const settled = (): Promise<Session> => asking ?? Promise.resolve(current);
 
-/** Whether the visit is one the counters leave out (hit.ts), once who is signed in is known. */
+/** Whether the visit is one the counters leave out (hit.ts), once who is signed in is known;
+ * the API unreachable, as the device was last marked. */
 export const uncounted = async (): Promise<boolean> => {
   const s = await settled();
+  if (s.state === "unknown") return keptUncounted();
   return s.state === "signed" && s.me.uncounted === true;
 };
 

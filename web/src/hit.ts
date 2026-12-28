@@ -1,18 +1,20 @@
 // The site's counters (migrations 021 and 036): POST /api/hit, one anonymous event at a time.
 // `map` once per load of the map page once it is shown, with what loaded it (`phone` or
 // `computer`, the layout's own test) and one word for where it comes from; `welcome` each
-// time the welcome panel shows; a camera's sheet, a département's panel, « + ajouter », an
-// add sent: once per page load each. The server adds one to each counter named and keeps
-// nothing else; the page sends nothing more (no cookie: `credentials: "omit"`, nothing
-// written on the device). A browser driven by a script (navigator.webdriver: the benches, a
-// crawler that says so) sends nothing, nor does the team or a test account (skipHitsIf).
+// time the welcome panel shows; a camera's sheet, a département's panel, « + ajouter »:
+// once per page load each. The server adds one to each counter named and keeps nothing
+// else; the page sends nothing more (no cookie: `credentials: "omit"`). A browser driven by
+// a script (navigator.webdriver: the benches, a crawler that says so) sends nothing, nor
+// does the team or a test account (skipHitsIf). Whether that is so is the API's to say, and
+// a visit may be shorter than its answer: a device the team has signed in on keeps a mark
+// (keepUncounted) and waits for the answer; every other sends at once, and keeps nothing.
 // Fire and forget: `keepalive`, no answer awaited, every error swallowed — a count lost is
 // better than a page held up.
 // Written without the page (no DOM at module scope, the environment passed in), so that
 // web/tests/hit.test.ts runs it in Node.
 import { PHONE_QUERY } from "./layout.ts";
 
-export type HitEvent = "map" | "welcome" | "sheet" | "add" | "sent" | "dep";
+export type HitEvent = "map" | "welcome" | "sheet" | "add" | "dep";
 
 // Where a visit comes from: rules/stats.yaml's two lists (tests/test_stats.py checks that
 // they agree). A host of SOURCES (its subdomains with it) is said by its name, one of
@@ -100,12 +102,41 @@ function browserEnv(): HitEnv {
   };
 }
 
-let skip: (() => Promise<boolean>) | null = null;
+/** The mark a device of the team keeps while its session is open: nothing of whom. */
+const MARK = "lacarte.uncounted";
 
-/** Nothing is sent when `ask` answers true (the team's and test accounts' visits); asked at
- * each hit. An `ask` that fails counts the visit. */
-export function skipHitsIf(ask: (() => Promise<boolean>) | null): void {
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function keptUncounted(store?: Store): boolean {
+  try {
+    return (store ?? localStorage).getItem(MARK) === "1";
+  } catch {
+    return false; // storage refused: no session is kept on it either
+  }
+}
+
+/** What the API last said (account/session.ts): who is signed in, or a visitor (null). */
+export function keepUncounted(signed: { uncounted?: boolean } | null, store?: Store): void {
+  try {
+    const s = store ?? localStorage;
+    if (signed?.uncounted) s.setItem(MARK, "1");
+    else s.removeItem(MARK);
+  } catch {
+    // As above.
+  }
+}
+
+let skip: (() => Promise<boolean>) | null = null;
+let marked: () => boolean = keptUncounted;
+
+/** On a device that keeps the mark, each hit asks first: nothing is sent when `ask` answers
+ * true (the team's and test accounts' visits); an `ask` that fails counts the visit. */
+export function skipHitsIf(
+  ask: (() => Promise<boolean>) | null,
+  device: () => boolean = keptUncounted,
+): void {
   skip = ask;
+  marked = device;
 }
 
 /** POST /api/hit {event}, now; nothing under webdriver; never throws. */
@@ -130,7 +161,7 @@ export function hit(event: HitEvent, env?: HitEnv, dep?: string): void {
         credentials: "omit",
       }).catch(() => {});
     };
-    if (!skip) post();
+    if (!skip || !marked()) post();
     else
       skip()
         .then((s) => !s && post(), post)
@@ -143,11 +174,24 @@ export function hit(event: HitEvent, env?: HitEnv, dep?: string): void {
 const said = new Set<string>();
 
 /** A hit the first time only of this page load (kept in memory, nothing on the device). */
-export function hitOnce(event: "sheet" | "add" | "sent" | "dep", dep?: string, env?: HitEnv): void {
+export function hitOnce(event: "sheet" | "add" | "dep", dep?: string, env?: HitEnv): void {
   const key = dep ? `${event}:${dep}` : event;
   if (said.has(key)) return;
   said.add(key);
   hit(event, env, dep);
+}
+
+let itself: string | null = null;
+
+/** The page is about to open camera `id`'s sheet by itself (after an add is sent). */
+export function opensItself(id: string): void {
+  itself = id;
+}
+
+/** A camera's sheet shows: opened, unless the page opened it itself. */
+export function sheetOpened(id: string, env?: HitEnv): void {
+  if (id === itself) itself = null;
+  else hitOnce("sheet", undefined, env);
 }
 
 /** A hit, once, when the page is shown (the map's once per load, the welcome's once per

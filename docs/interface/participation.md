@@ -193,10 +193,12 @@ the answers about the camera it creates naming it by its id.
 - **The site's counters** (`web/src/hit.ts`, « Statistics » below): `POST /api/hit`, one event at
   a time: `map` once the map page is shown (with `phone` or `computer`, and one word for where the
   visit comes from), `welcome` when the welcome shows; `sheet` (a camera's sheet), `dep` (a
-  département's panel, never a commune's), `add` (« + ajouter » pressed) and `sent` (« envoyer »
-  of an add), each once per page load. Nothing under `navigator.webdriver`, nothing for the team or
-  a test account signed in (`GET /api/me` says `uncounted`), no cookie, nothing stored on the
-  device, fire and forget.
+  département's panel, never a commune's) and `add` (« + ajouter » pressed), each once per page
+  load; the sheet the page opens itself after an add is sent is not one. Nothing under
+  `navigator.webdriver`, nothing for the team or a test account signed in (`GET /api/me` says
+  `uncounted`), no cookie, fire and forget. A device the team signed in on keeps a mark
+  (`lacarte.uncounted`) and waits for that answer, sending nothing if the page closes first; every
+  other device sends at once and keeps nothing, so a visit shorter than the answer counts.
 - **/revue** is the team's page, the suivi (« Suivi: the page » below), by its own entry (POST
   /api/review/session).
 
