@@ -20,13 +20,13 @@ import type {
   TeamEntry,
 } from "./api.ts";
 
-export type Tab = "watch" | "changes" | "accounts" | "settings" | "registre";
+export type Tab = "watch" | "changes" | "accounts" | "stats" | "settings" | "registre";
 
 /** The tabs a role opens: a reviewer « à trancher » and « changements », an administrator the
  * four; the register's reports in a build with the index only. */
 export function tabsFor(role: Role, index: boolean): Tab[] {
   const tabs: Tab[] = ["watch", "changes"];
-  if (role === "admin") tabs.push("accounts", "settings");
+  if (role === "admin") tabs.push("accounts", "stats", "settings");
   return index ? [...tabs, "registre"] : tabs;
 }
 

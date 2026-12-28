@@ -34,6 +34,8 @@ import {
 import parts from "./parts.html?raw";
 import type { Act, Sheet } from "./sheets.ts";
 import * as Sheets from "./sheets.ts";
+import statsPart from "./stats.html?raw";
+import { PERIODS, type Period, type Screen, statsVals, type Tip } from "./stats.ts";
 import * as W from "./words.ts";
 
 export type SuiviProps = {
@@ -72,6 +74,13 @@ type S = {
   areas: A.Areas | null;
   accounts: ({ q: string } & A.Accounts) | null;
   settings: A.Settings | null;
+  /** « statistiques »: the figures read (of `period`, or of the one left while it is read),
+   * the period chosen, the table in place of the charts, the bar pointed at, their width. */
+  stats: Screen | null;
+  period: Period;
+  table: boolean;
+  tip: Tip;
+  width: number;
   /** Her access keys and last entries; null: an API before them. `name`: the one being added. */
   keys: A.Keys | null;
   name: string | null;
@@ -105,6 +114,7 @@ const VUE: Record<W.Tab, string> = {
   watch: "a-trancher",
   changes: "changements",
   accounts: "comptes",
+  stats: "statistiques",
   settings: "reglages",
   registre: "registre",
 };
@@ -199,6 +209,11 @@ class Suivi extends View<SuiviProps, S> {
       areas: null,
       accounts: null,
       settings: null,
+      stats: null,
+      period: "30d",
+      table: false,
+      tip: null,
+      width: 858,
       keys: null,
       name: null,
       sel: null,
@@ -229,6 +244,7 @@ class Suivi extends View<SuiviProps, S> {
 
   componentDidMount(): void {
     window.addEventListener("popstate", this.onPop);
+    window.addEventListener("resize", this.onResize);
     document.addEventListener("keydown", this.onKey);
     document.addEventListener("click", this.onLink);
     document.addEventListener("mousedown", this.onDown);
@@ -237,6 +253,7 @@ class Suivi extends View<SuiviProps, S> {
   }
   componentWillUnmount(): void {
     window.removeEventListener("popstate", this.onPop);
+    window.removeEventListener("resize", this.onResize);
     document.removeEventListener("keydown", this.onKey);
     document.removeEventListener("click", this.onLink);
     document.removeEventListener("mousedown", this.onDown);
@@ -245,10 +262,10 @@ class Suivi extends View<SuiviProps, S> {
     window.clearTimeout(this.restTimer);
   }
 
-  /** « comptes » or « réglages » asked by a reviewer: said, and taken off the address. */
+  /** « comptes », « statistiques » or « réglages » asked by a reviewer: said, and taken off the address. */
   reserved(): void {
     const vue = new URLSearchParams(window.location.search).get("vue");
-    const what = (["accounts", "settings"] as const).find((k) => VUE[k] === vue);
+    const what = (["accounts", "stats", "settings"] as const).find((k) => VUE[k] === vue);
     if (!what || this.admin) return;
     history.replaceState(null, "", window.location.pathname);
     this.say(t("go.suivi.reserved", { what: t(`go.suivi.tab.${what}`) }), true);
@@ -294,6 +311,7 @@ class Suivi extends View<SuiviProps, S> {
     if (tab === "watch") return { items: null };
     if (tab === "changes") return { parts: null, looked: [] };
     if (tab === "accounts") return { accounts: null };
+    if (tab === "stats") return { stats: null, tip: null };
     return tab === "settings" ? { settings: null, keys: null, name: null } : {};
   }
 
@@ -332,6 +350,10 @@ class Suivi extends View<SuiviProps, S> {
   }
 
   async readTab(tab: W.Tab): Promise<Partial<S>> {
+    if (tab === "stats") {
+      const path = `/api/review/stats?period=${this.state.period}`;
+      return { stats: await call<Screen>("GET", path, undefined, patience()) };
+    }
     if (tab === "watch") return { items: (await get<{ items: A.Item[] }>("watch")).items };
     if (tab === "changes") {
       if (!this.state.areas)
@@ -1039,6 +1061,7 @@ class Suivi extends View<SuiviProps, S> {
     const root = this.root;
     if (!root) return;
     drawStickers(root);
+    this.fit();
     // A list left to its reader keeps the choice she made; the address may make another.
     for (const [id, value] of Object.entries(this.state.filters)) {
       const f = root.querySelector<HTMLSelectElement>(`[data-go="suivi.filter.${id}"]`);
@@ -1136,11 +1159,84 @@ class Suivi extends View<SuiviProps, S> {
       w: s.tab === "watch" && s.items ? this.watchVals(s.items) : null,
       h: s.tab === "changes" ? this.changesVals() : null,
       c: s.tab === "accounts" ? this.accountsVals() : null,
+      sx: s.tab === "stats" ? [this.statsTab()] : null,
       r: s.tab === "settings" ? this.settingsVals() : null,
       registre: s.tab === "registre",
       ...this.sheetVals(),
     };
   }
+  // --- statistics ------------------------------------------------------------------------------
+
+  /** Another period: the figures left stay until the new ones come. */
+  pick(period: Period): void {
+    if (period === this.state.period) return;
+    this.setState({ period, tip: null, failed: "" });
+    void this.read();
+  }
+  /** The bar under the pointer. */
+  point = (e: DcEvent): void => {
+    const el = e.currentTarget as HTMLElement;
+    const n = this.state.stats?.points.length;
+    const { left, width } = el.getBoundingClientRect();
+    if (!n || !width) return;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - left) / width) * n)));
+    this.pointAt(el, i);
+  };
+  pointAt(el: HTMLElement, i: number): void {
+    const chart = el.dataset.chart as "map" | "changes";
+    const { tip } = this.state;
+    if (tip?.chart !== chart || tip.i !== i) this.setState({ tip: { chart, i } });
+  }
+  unpoint = (): void => this.setState({ tip: null });
+  /** The arrows go from bar to bar, Escape puts the bubble away. */
+  stepBar = (e: DcEvent): void => {
+    const n = this.state.stats?.points.length;
+    const step = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[e.key];
+    if (e.key === "Escape" && this.state.tip) {
+      e.stopPropagation();
+      this.unpoint();
+      return;
+    }
+    if (!n || step === undefined) return;
+    e.preventDefault();
+    const from = this.state.tip?.i ?? (step > 0 ? -1 : n);
+    this.pointAt(e.currentTarget as HTMLElement, Math.max(0, Math.min(n - 1, from + step)));
+  };
+  statsTab(): Vals {
+    const s = this.state;
+    const view = { tip: s.tip, table: s.table, width: s.width, phone: oneColumn() };
+    const v = s.stats && statsVals(s.stats, view);
+    const why = s.failed;
+    return {
+      periodLabel: t("go.suivi.stats.period"),
+      periods: PERIODS.map((id) => ({
+        id,
+        word: t(`go.suivi.stats.period.${id}`),
+        cls: id === s.period ? "on" : "",
+        pressed: id === s.period,
+        pick: () => this.pick(id),
+      })),
+      note: t("go.suivi.stats.note"),
+      state: why
+        ? [this.why(t(v ? "go.suivi.read_stale" : "go.suivi.read_failed", { why }))]
+        : v
+          ? []
+          : [{ text: t("go.suivi.loading") }],
+      busy: !why && s.stats?.period !== s.period,
+      v,
+      point: this.point,
+      unpoint: this.unpoint,
+      step: this.stepBar,
+      toggle: () => this.setState({ table: !s.table, tip: null }),
+    };
+  }
+  /** The charts drawn at the width their column has. */
+  onResize = (): void => this.fit();
+  fit(): void {
+    const width = this.root?.querySelector<HTMLElement>(".ch9")?.clientWidth;
+    if (width) this.setState({ width });
+  }
+
   wayVals({ run, ...way }: NonNullable<S["way"]>) {
     const press = (e: DcEvent) =>
       this.wayIdle((e.nativeEvent as MouseEvent).detail) ? undefined : run?.();
@@ -1154,6 +1250,7 @@ class Suivi extends View<SuiviProps, S> {
       changes: s.parts,
       accounts: s.accounts,
       settings: s.settings,
+      stats: s.stats,
       registre: true,
     }[s.tab];
   }
@@ -1982,7 +2079,7 @@ function drawStickers(root: Element): void {
 }
 
 const TEMPLATE = parse(frame);
-const PARTS = parseParts(parts);
+const PARTS = { ...parseParts(parts), ...parseParts(statsPart) };
 
 /** The suivi into `root` (the page's app element). */
 export function mountSuivi(root: HTMLElement, props: SuiviProps): Mounted<Suivi> {
