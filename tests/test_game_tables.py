@@ -292,8 +292,28 @@ def test_the_cameras_positions_by_their_compact_number(tmp_path):
         dy = (y / p["scale"] - at.y[i]) * 111_320
         assert math.hypot(dx, dy) < 3.4  # half a step each way, metres
 
+    assert p["shared"] == [] and p["id"] == []  # each on a place of its own
+
     table = filter_table(cams)
     table["k"][0] = (table["k"][0] + 1) % len(KINDS)
     (build / "tiles" / "cameras.json").write_text(json.dumps(table))
     with pytest.raises(ValueError, match="differ at 0"):
         positions.write_positions(build, "ci-test-1", tmp_path / "jeu")
+
+
+def test_the_cameras_a_place_alone_cannot_tell_have_their_ids():
+    """The living layer knows a camera by its id and its place, the filters by its number: where
+    a place names two cameras (the same once rounded, or a rounding apart), the file says which."""
+    step = 1 / positions.SCALE
+    at = [
+        (2.0, 49.0),
+        (2.0 + step / 5, 49.0),  # rounded to the first one's place
+        (2.0 + 3 * step, 49.0),  # alone
+        (2.0 + 5.5 * step, 49.0),  # half way: read as 5 or as 6…
+        (2.0 + 6 * step, 49.0),  # …where this one is
+        (2.0, 49.0),  # no camera: names nothing
+        (2.0 + 3 * step, 49.0),  # no camera, on the lone one's place
+    ]
+    cameras = [True, True, True, True, True, False, False]
+    assert positions.shared(at, cameras) == [0, 1, 3, 4]
+    assert positions.id_steps(["n10", "n25", "w3", "n20"]) == [10, 15, "w3", -5]

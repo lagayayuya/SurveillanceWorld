@@ -3,7 +3,7 @@
 // too) and where it stands (/data/jeu/places/positions.json, lacarte_jeu.positions). Below the
 // street level the tiles hold no camera: from these two files the filters count the cameras in
 // view and the map draws each one a filter keeps, exactly, at every zoom (2026-12-22: the counts
-// were the communes', which know one filter, « publiques »). About 430 KB compressed, asked for
+// were the communes', which know one filter, « publiques »). About 460 KB compressed, asked for
 // when a filter or the filters' panel needs them. Pure apart from the reads
 // (tests/cameratable.test.ts).
 import { positions } from "./go/data.ts";
@@ -26,7 +26,20 @@ export type PositionsFile = {
   /** The numbers of no camera (on no map), and of the cameras verified gone. */
   skip: number[];
   gone: number[];
+  /** The numbers (each less the one before) and the ids (idsOf) of the cameras whose place is
+   * another's too; files made before 2026-12-28 have none. */
+  shared?: number[];
+  id?: (number | string)[];
 };
+/** Camera ids as lacarte_jeu.positions.id_steps writes them. */
+export function idsOf(steps: readonly (number | string)[]): string[] {
+  let id = 0;
+  return steps.map((s) => {
+    if (typeof s === "string") return s;
+    id += s;
+    return `n${id}`;
+  });
+}
 /** A camera as the filters see it (the same keys as on camera features; `n` its compact
  * number, the table's index; `gm` set when it is verified gone). */
 export type CameraProps = {
@@ -88,6 +101,10 @@ export function inside(outline: readonly [number, number][]): (x: number, y: num
     });
 }
 
+/** A place this near the middle of two steps is looked for on both (lacarte_jeu.positions EDGE,
+ * twice as far: what is found here always has its id there). */
+const EDGE = 0.01;
+
 /** The build's cameras, placed. */
 export class Cameras {
   readonly size: number;
@@ -99,8 +116,13 @@ export class Cameras {
   private state: Uint8Array;
 
   readonly table: CameraTable;
+  private at: PositionsFile;
+  /** The cameras by place, and the ids of those that share one: made when first asked for. */
+  private places: Map<string, number[]> | null = null;
+  private ids = new Map<number, string>();
   constructor(table: CameraTable, at: PositionsFile) {
     this.table = table;
+    this.at = at;
     const size = table.o.length;
     if (at.x.length !== size || at.y.length !== size)
       throw new Error(`positions: ${at.x.length} for ${size} cameras`);
@@ -128,6 +150,37 @@ export class Cameras {
     const p = propsOf(this.table, n);
     if (this.state[n] === 1) p.gm = "1";
     return p;
+  }
+
+  /** The number of the camera `id` that the build puts at `at` (its true place, a rounding aside);
+   * null: none there, or several and not known which (a file without their ids). */
+  numberOf(id: string, at: readonly [number, number]): number | null {
+    const { scale } = this.at;
+    if (!this.places) {
+      this.places = new Map();
+      for (let n = 0; n < this.size; n++) {
+        if (this.state[n] === 2) continue;
+        const key = `${Math.round(this.lng[n] * scale)} ${Math.round(this.lat[n] * scale)}`;
+        const there = this.places.get(key);
+        if (there) there.push(n);
+        else this.places.set(key, [n]);
+      }
+      const names = idsOf(this.at.id ?? []);
+      let n = 0;
+      (this.at.shared ?? []).forEach((step, i) => {
+        n += step;
+        this.ids.set(n, names[i]);
+      });
+    }
+    const near = (v: number) =>
+      new Set([Math.round(v * scale - EDGE), Math.round(v * scale + EDGE)]);
+    const found: number[] = [];
+    for (const x of near(at[0]))
+      for (const y of near(at[1])) found.push(...(this.places.get(`${x} ${y}`) ?? []));
+    // One that shares its place is known by its id alone.
+    const named = found.find((n) => this.ids.get(n) === id);
+    if (named !== undefined) return named;
+    return found.length === 1 && !this.ids.has(found[0]) ? found[0] : null;
   }
 
   isGone(n: number): boolean {

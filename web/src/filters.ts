@@ -25,7 +25,7 @@ import { setAreaFilter } from "./areafilter";
 import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
 import { type Field, FilmedStreets, LIVE_STREETS, piecesOf } from "./go/filmedstreets";
-import { drawKept, paintKept } from "./go/filtres/points";
+import { drawKept, keptAt, leftOf, paintKept } from "./go/filtres/points";
 import { franceUnder } from "./go/france";
 import { numericId } from "./go/live";
 import {
@@ -35,6 +35,8 @@ import {
   isLive,
   LIVE_CAMERAS,
   liveFields,
+  liveSince,
+  onLiveSince,
 } from "./go/livelayers";
 import { type Dot, streetlessUnder } from "./go/streetless";
 import { t } from "./i18n";
@@ -224,7 +226,7 @@ export class FilterPanel {
    * tiles' and the living layer's), and their places. */
   private mine: Set<string> | null = null;
   private mineIds: number[] = [];
-  private mineAt: [number, number][] = [];
+  private mineAt: { id: string; at: [number, number] }[] = [];
   /** Every camera of the build, placed: read when a filter or a count below the street level
    * needs it; null: not yet, "failed": it did not come. */
   private cameras: Cameras | null | "failed" = null;
@@ -245,6 +247,11 @@ export class FilterPanel {
     this.adv.fromParams(readParam("f"), readParam("op"));
     const listed = (name: string) => (readParam(name) ?? "").split(",");
     this.keep(listed("qui"), listed("forme"));
+    // A camera deleted, restored, added or moved since the build: its dot and the numbers.
+    onLiveSince(() => {
+      this.applyKept();
+      this.render();
+    });
     map.on("idle", () => this.render());
     map.on("zoomend", () => this.render());
   }
@@ -305,7 +312,7 @@ export class FilterPanel {
   setMine(mine: readonly MyCamera[] | null): void {
     this.mine = mine ? new Set(mine.map((c) => c.id)) : null;
     this.mineIds = (mine ?? []).flatMap((c) => numericId(c.id) ?? []);
-    this.mineAt = (mine ?? []).flatMap((c) => (c.at ? [c.at] : []));
+    this.mineAt = (mine ?? []).flatMap((c) => (c.at ? [{ id: c.id, at: c.at }] : []));
     this.changed();
   }
   /** A state's key pressed (`on`: its cameras shown) or released (hidden). */
@@ -571,17 +578,15 @@ export class FilterPanel {
           [...this.hiddenStates],
           this.adv.active.has("identifies_far") ? this.est : 0,
           this.mineAt,
+          liveSince(),
         ]);
     if (key !== this.keptKey) {
       this.keptKey = key;
       const opIds = new Set(this.adv.operatorIds());
-      const at: [number, number][] = [];
-      if (key && this.mine) at.push(...this.mineAt);
-      else if (key && cams)
-        for (let n = 0; n < cams.size; n++) {
-          const p = cams.props(n);
-          if (p && this.keeps(p, opIds)) at.push([cams.lng[n], cams.lat[n]]);
-        }
+      const gone = new Set(liveSince().left.flatMap((c) => (c.removed ? [c.id] : [])));
+      let at: [number, number][] = [];
+      if (key && this.mine) at = this.mineAt.flatMap((c) => (gone.has(c.id) ? [] : [c.at]));
+      else if (key && cams) at = keptAt(cams, (p) => this.keeps(p, opIds), liveSince());
       drawKept(this.map, key ? at : null, this.areasKnow ? CITY_FADE[1] : 0);
     } else paintKept(this.map);
   }
@@ -818,10 +823,15 @@ export class FilterPanel {
       this.read();
       if (this.cameras === "failed") return "failed";
       if (!this.cameras) return "wait";
-      for (const n of this.cameras.in(this.outline())) {
-        const p = this.cameras.props(n);
+      // As their dots (keptAt).
+      const outline = this.outline();
+      const left = leftOf(this.cameras, liveSince());
+      for (const n of this.cameras.in(outline)) {
+        const p = left.has(n) ? null : this.cameras.props(n);
         if (p) add(p);
       }
+      const inView = inside(outline);
+      for (const c of liveSince().here) if (inView(...mercator(...c.at))) add(c.props);
       return c;
     }
     // The tiles', and the living layer's in place of those it redraws.

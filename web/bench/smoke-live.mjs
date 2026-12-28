@@ -494,9 +494,66 @@ try {
     await link.context.close();
   }
 
+  // --- under a filter, from afar: a dot for each camera kept, from the build's own table ------------
+  // (every shape but one, so that all of them are kept). Where each is now, and where it was.
+  const FAR = { ...AREA, zoom: 13 };
+  const SPOTS = {
+    removed: CAM.n1.at,
+    from: CAM.m1.at,
+    moved: MOVED_TO,
+    added: ADD.a1.at,
+  };
+  const keptAre = (page, want) =>
+    page
+      .waitForFunction(
+        ([spots, want]) => {
+          const at =
+            window.__map.getSource("kept-cameras")?.serialize().data.geometry.coordinates ?? [];
+          const on = ([lat, lon]) =>
+            at.some(([x, y]) => Math.abs(x - lon) < 3e-5 && Math.abs(y - lat) < 3e-5);
+          window.__kept = Object.keys(spots).filter((k) => on(spots[k]));
+          return at.length > 0 && window.__kept.join() === want.join();
+        },
+        [SPOTS, want],
+        { timeout: 20000, polling: 200 },
+      )
+      .then(() => true)
+      .catch(() => false);
+  const filtered = [];
+  for (const [engine, format] of [
+    ["chromium", "wide"],
+    ["webkit", "phone"],
+  ]) {
+    const p = await open(
+      browsers[engine],
+      engine,
+      format,
+      FAR,
+      "?forme=dome,multidome,fixed,ptz,panorama,alpr,unknown",
+    );
+    filtered.push(p);
+    const ok = await keptAre(p.page, ["moved", "added"]);
+    const kept = await p.page.evaluate(() => window.__kept?.join(" "));
+    done(
+      `${p.name}: under a filter from afar, the removed camera has no dot, the moved and the added ones where they are`,
+      ok,
+      kept,
+    );
+  }
+
   // --- undone: back to the tiles' --------------------------------------------------------------
   await undo();
   await new Promise((r) => setTimeout(r, TTL_MS));
+  for (const { page, name, context } of filtered) {
+    await page.evaluate((v) => window.__map.jumpTo(v), { ...FAR, zoom: 13.2 });
+    const ok = await keptAre(page, ["removed", "from"]);
+    done(
+      `${name}: undone, under a filter their dots come back without a reload`,
+      ok,
+      await page.evaluate(() => window.__kept?.join(" ")),
+    );
+    await context.close();
+  }
   for (const { page, name } of pages) {
     const { ok, ms } = await pan(
       page,

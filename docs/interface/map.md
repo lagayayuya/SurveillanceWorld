@@ -21,7 +21,7 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | up to 15, a territory open | the communes' colours stay (`handover.ts` holdColours), over the streets and their names, under the names of places (below); the open commune has none, in its place its streets and what is filmed there up to its border, from z8.5 (below z11, from the streets' z11 tiles, those that touch it: `mapside.ts` ownTiles; they stay in memory further out, `streets-kept`). Paris, Lyon and Marseille open whole are a window like another, each arrondissement in it in a thin line, answering as a neighbour does. From one commune to the next the first takes its colour back as the second loses its own. Closed, the colours leave as at z11.5, the map at rest |
 | 11.5, none open | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % over them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend changes as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
-| 11.5 – 15 | a dot of 10 px for each camera that colours no street in the estimate chosen (« caméra sans rue », `go/streetless.ts`): with the streets, every camera of a commune is seen from its first zoom. Above everything, names too; a click opens its sheet before the ground's; in the open commune alone while one is open, none while a département is (its streets are not drawn). From `places/streetless.json` (42 KB, `lacarte_jeu/streetless.py`: 4,242 cameras of 76,987, 2,655 under « Prudent »; in 132 communes of 4,770 no camera colours a street), read from z11. Under a filter the kept cameras' dots take their place. A camera removed or moved since the build has none |
+| 11.5 – 15 | a dot of 10 px for each camera that colours no street in the estimate chosen (« caméra sans rue », `go/streetless.ts`): with the streets, every camera of a commune is seen from its first zoom. Above everything, names too; a click opens its sheet before the ground's; in the open commune alone while one is open, none while a département is (its streets are not drawn). From `places/streetless.json` (42 KB, `lacarte_jeu/streetless.py`: 4,242 cameras of 76,987, 2,655 under « Prudent »; in 132 communes of 4,770 no camera colours a street), read from z11. Under a filter the kept cameras' dots take their place. A camera removed or moved since the build has none there |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
 
 At every zoom: the estimate, « Standard » (the map opens on it) or « Prudent » (`?est=prudent`),
@@ -56,7 +56,9 @@ MapLibre's expressions at build).
   Opened over a commune or a département, they keep its outline (`behind.ts`).
 - What a filter shows, at every zoom. From z15 the tiles' cameras and the streets they film,
   exactly. Below, where the tiles hold no camera: each camera kept is a dot
-  (`go/filtres/points.ts`) and the areas lose their colours, which count every camera, and their
+  (`go/filtres/points.ts`), where it is now — none for one deleted or removed since the build, one
+  for those added or moved since, as the living layer says wherever the map has been from z11.5 —
+  and the areas lose their colours, which count every camera, and their
   borders the cameras' green (`--map-area-plain`);
   « publiques » alone recolours them from their precomputed public shares instead, its dots
   from the streets' zoom. A filmed street stays when its filter bits answer exactly (one
@@ -72,7 +74,9 @@ MapLibre's expressions at build).
   and the living layer; below, from two files read when the panel opens or a filter is on
   (`cameratable.ts`): `tiles/cameras.json` (who films, shape, flags, operator) and
   `/data/jeu/places/positions.json` (where each stands, 1/20,000 of a degree; `lacarte_jeu.positions`),
-  430 KB compressed for France. A number that is not known is not written: « … » while the files
+  460 KB compressed for France, less the cameras removed since, with those added or moved. The
+  living layer names a camera by its id, these files by its number: found by its place, and by its
+  id where two cameras share one (12,172 of France's 76,987, whose ids the file holds). A number that is not known is not written: « … » while the files
   come, « le compte n'est pas arrivé · réessayer », « zoomez pour compter vos caméras » (the
   account's cameras are dots where their contributions placed them; no table counts them).
 - An active filter shows with the panel closed: « filtres · n » in the bar, its number on the

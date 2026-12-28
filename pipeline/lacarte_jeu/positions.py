@@ -5,8 +5,13 @@ cameras a filter keeps in any view, exactly.
 
 `x` and `y`: longitude and latitude in 1/SCALE of a degree (1.4 m on average from the true point,
 less than a pixel up to z15), each the difference from the camera before; `skip`: the numbers of
-the objects that are no camera (a guard), on no map; `gone`: the cameras verified gone. France:
-about 310 KB compressed."""
+the objects that are no camera (a guard), on no map; `gone`: the cameras verified gone.
+
+`shared` and `id`: the cameras whose place, so rounded, is another's too, by number and by id (each
+less the one before, id_steps). What the site says of a camera since the build (deleted, moved:
+GET /api/live) names it by its id and its true place; the page has its number from the place, and
+from these ids where the place names several. France: 12,172 of 76,987, about 345 KB compressed
+with them."""
 
 from __future__ import annotations
 
@@ -16,6 +21,9 @@ from typing import Any
 
 VERSION = 1
 SCALE = 20_000
+# A place this near the middle of two steps may be rounded either way by its reader, whose
+# degrees have 7 decimals (cameratable.ts numberOf looks half as far).
+EDGE = 0.02
 FILE = "positions.json"
 
 
@@ -34,6 +42,8 @@ def positions(build_dir: Path, build_id: str) -> dict[str, Any]:
         [OP_CODE[c] for c in cams.operator_class],
     )
     at = cams.to_crs("EPSG:4326").geometry
+    doubles = shared(list(zip(at.x, at.y, strict=True)), list(cams.is_camera.astype(bool)))
+    ids = list(cams.camera_id)
     return {
         "version": VERSION,
         "build_id": build_id,
@@ -42,7 +52,33 @@ def positions(build_dir: Path, build_id: str) -> dict[str, Any]:
         "y": steps([round(v * SCALE) for v in at.y]),
         "skip": [int(n) for n in cams.n[~cams.is_camera.astype(bool)]],
         "gone": [int(n) for n in cams.n[apply.gone(cams) & cams.is_camera.astype(bool)]],
+        "shared": steps(doubles),
+        "id": id_steps([ids[n] for n in doubles]),
     }
+
+
+def shared(at: list[tuple[float, float]], cameras: list[bool]) -> list[int]:
+    """The ranks of the cameras that stand on another's place, or may be read there."""
+    on: dict[tuple[int, int], list[int]] = {}
+    for i, (x, y) in enumerate(at):
+        if cameras[i]:
+            for px in {round(x * SCALE - EDGE), round(x * SCALE + EDGE)}:
+                for py in {round(y * SCALE - EDGE), round(y * SCALE + EDGE)}:
+                    on.setdefault((px, py), []).append(i)
+    return sorted({i for some in on.values() if len(some) > 1 for i in some})
+
+
+def id_steps(ids: list[str]) -> list[int | str]:
+    """Camera ids: an OSM node's number less the node's before (« n123 »), the others whole."""
+    out: list[int | str] = []
+    before = 0
+    for c in ids:
+        if c[0] == "n" and c[1:].isdigit():
+            out.append(int(c[1:]) - before)
+            before = int(c[1:])
+        else:
+            out.append(c)
+    return out
 
 
 def steps(values: list[int]) -> list[int]:

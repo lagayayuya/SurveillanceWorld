@@ -33,8 +33,11 @@ import {
   LiveClient,
   type LiveFeature,
   type LiveState,
+  liveProps,
   maskedIds,
   numericId,
+  type SinceBuild,
+  sinceBuild,
   stateOf,
   withMask,
 } from "./live";
@@ -270,20 +273,20 @@ export class LiveLayers implements LiveApi {
     const { cameras, bands } = drawn(state, this.tiles);
     (this.map.getSource(LIVE_CAMERAS) as GeoJSONSource | undefined)?.setData(cameras);
     (this.map.getSource(LIVE_BANDS) as GeoJSONSource | undefined)?.setData(bands);
-    const elsewhere = [...state.values()].filter((f) => f.p.removed || f.p.moved);
-    const now = [...state.values()].filter((f) => !f.p.removed && (f.p.added || f.p.moved));
+    since = sinceBuild(state);
     streetlessSince(
       this.map,
-      new Set(elsewhere.map((f) => f.p.c)),
-      now.map((f) => ({
-        id: f.p.c,
+      new Set(since.left.map((c) => c.id)),
+      since.here.map((c) => ({
+        id: c.id,
         n: -1,
-        at: f.at,
+        at: c.at,
         area: null,
         prudent: false,
-        live: liveProps(f),
+        live: c.props,
       })),
     );
+    for (const l of told) l();
     const ids = maskedIds(state);
     if (ids.join() !== this.ids.join()) {
       this.ids = ids;
@@ -396,13 +399,12 @@ export class LiveLayers implements LiveApi {
   }
 }
 
-/** What the filters test of a camera of the living layer. */
-const liveProps = (f: LiveFeature): CameraProps & { id: string } => ({
-  o: f.p.o ?? "unk",
-  k: f.p.k || "unknown",
-  fl: 0,
-  id: f.p.c,
-});
+let since: SinceBuild = { left: [], here: [] };
+const told = new Set<() => void>();
+/** The cameras no longer as the build's files have them, those the living layer was told of. */
+export const liveSince = (): SinceBuild => since;
+/** Told each time they change. */
+export const onLiveSince = (l: () => void): void => void told.add(l);
 
 let current: LiveLayers | null = null;
 /** The cameras of the living layer with a field, seen or not. */

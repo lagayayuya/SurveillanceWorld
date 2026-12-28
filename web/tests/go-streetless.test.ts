@@ -8,6 +8,9 @@ import type { StreetlessFile } from "../src/go/streetless.ts";
 
 register("./index-flag-hooks.mjs", import.meta.url);
 const { dotsOf, dotsShown } = await import("../src/go/streetless.ts");
+const { keptAt } = await import("../src/go/filtres/points.ts");
+const { Cameras } = await import("../src/cameratable.ts");
+const { sinceBuild } = await import("../src/go/live.ts");
 
 const FILE: StreetlessFile = {
   build_id: "b",
@@ -42,4 +45,36 @@ test("a dot follows the estimate, the open commune, the filters, and leaves with
   assert.deepEqual(ids(all, none, ["27067"]), ["c0123456789ab", "n20"]);
   assert.deepEqual(ids(all, new Set(["n40", "n20"]), []), ["n30", "c0123456789ab"]);
   assert.deepEqual(ids({ est: 1, keeps: (d) => d.n === 3 }, none, []), ["n40"]);
+});
+
+// Under a filter, from afar: three domes and a tube of the build, two of the domes on one place.
+const CAMS = new Cameras(
+  { ops: ["pub", "pri"], kinds: ["dome", "tube"], o: [0, 1, 0, 0], k: [0, 0, 0, 1], fl: [0, 0, 0, 0], op: [-1, -1, -1, -1] },
+  { build_id: "b", scale: 20_000, x: [40_000, 0, 20, 20], y: [980_000, 0, 0, 0], skip: [], gone: [], shared: [0, 1], id: [10, 15] },
+);
+const domes = (p: { k: string }) => p.k === "dome";
+const live = (c: string, at: [number, number], p: object) =>
+  [c, { at, p: { c, k: "dome", added: false, moved: false, reshaped: false, removed: false, name: null, ...p } }] as const;
+
+test("a camera deleted since the build has no dot under a filter either, and has it back once restored", () => {
+  assert.deepEqual(keptAt(CAMS, domes, sinceBuild(new Map())), [[2, 49], [2, 49], [2.001, 49]]);
+  // Deleted by the team, taken away on a request or confirmed gone: one word, « removed ».
+  const gone = sinceBuild(new Map([live("n25", [2, 49], { removed: true }), live("n77", [2.001, 49], { removed: true })]));
+  assert.deepEqual(gone.left.map((c) => c.id), ["n25", "n77"]);
+  assert.deepEqual(keptAt(CAMS, domes, gone), [[2, 49]]);
+  // The private one of the two on that place went: « publiques » keeps the other.
+  assert.deepEqual(keptAt(CAMS, (p: { o: string }) => p.o === "pub", gone), [[2, 49], [2.002, 49]]);
+  // Moved, then taken away: the build has it where it was.
+  const later = sinceBuild(new Map([live("n77", [2.5, 49], { moved: true, removed: true, from: [2.001, 49] })]));
+  assert.deepEqual(keptAt(CAMS, domes, later), [[2, 49], [2, 49]]);
+});
+
+test("moved or added since the build, a camera a filter keeps is a dot where it is now", () => {
+  const since = sinceBuild(new Map([
+    live("n77", [2.5, 49], { moved: true, from: [2.001, 49], o: "pub" }),
+    live("c0123456789ab", [2.6, 49], { added: true }),
+    live("c0123456789ac", [2.7, 49], { added: true, k: "tube" }),
+    live("n10", [2, 49], { reshaped: true }),
+  ]));
+  assert.deepEqual(keptAt(CAMS, domes, since), [[2, 49], [2, 49], [2.5, 49], [2.6, 49]]);
 });

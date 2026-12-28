@@ -11,6 +11,8 @@
 //
 // Pure apart from LiveClient's `call` and timers (tests/live.test.ts): no MapLibre here.
 
+import type { CameraProps } from "../cameratable.ts";
+
 /** What GET /api/live says of a camera (spec « Real JSON shapes »). */
 export type LiveProps = {
   /** The camera's id, as the tiles' `id` (`n…`/`w…`/`r…` OSM, `c` + 12 hex digits added). */
@@ -192,6 +194,32 @@ export function maskedIds(state: ReadonlyMap<string, LiveFeature>): number[] {
   }
   return out.sort((a, b) => a - b);
 }
+
+/** What the build's files (cameratable.ts, streetless.json) say that is no longer so: `left`, the
+ * cameras not where they have them, with the place they have; `here`, those added or moved since,
+ * where they are and what the filters test of them. */
+export type SinceBuild = {
+  left: { id: string; at: [number, number]; removed: boolean }[];
+  here: { id: string; at: [number, number]; props: CameraProps & { id: string } }[];
+};
+export function sinceBuild(state: ReadonlyMap<string, LiveFeature>): SinceBuild {
+  const all = [...state.values()];
+  return {
+    left: all
+      .filter((f) => f.p.removed || f.p.moved)
+      .map((f) => ({ id: f.p.c, at: f.p.from ?? f.at, removed: f.p.removed })),
+    here: all
+      .filter((f) => !f.p.removed && (f.p.added || f.p.moved))
+      .map((f) => ({ id: f.p.c, at: f.at, props: liveProps(f) })),
+  };
+}
+/** What the filters test of a camera of the living layer. */
+export const liveProps = (f: LiveFeature): CameraProps & { id: string } => ({
+  o: f.p.o ?? "unk",
+  k: f.p.k || "unknown",
+  fl: 0,
+  id: f.p.c,
+});
 
 type Filter = unknown[] | boolean | null | undefined;
 /** `filter` with the masked ids left out (`key`: `["id"]` for cameras, `["get", "i"]` for

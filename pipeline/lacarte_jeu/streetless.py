@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from lacarte_jeu.positions import SCALE, steps
+from lacarte_jeu.positions import SCALE, id_steps, steps
 
 VERSION = 1
 FILE = "streetless.json"
@@ -67,14 +67,6 @@ def streetless(
     none = cams[~cams.camera_id.isin(first)].to_crs("EPSG:4326")
     none = none.assign(n=[compact[c] for c in none.camera_id], some=none.camera_id.isin(last))
     none = none.sort_values(["some", "n"])
-    ids: list[int | str] = []
-    before = 0
-    for c in none.camera_id:
-        if c[0] == "n" and c[1:].isdigit():
-            ids.append(int(c[1:]) - before)
-            before = int(c[1:])
-        else:
-            ids.append(c)
     commune = {c: code for code, some in communes.items() for c in some}
     areas = sorted({commune[c] for c in none.camera_id if c in commune})
     rank_of = {code: i for i, code in enumerate(areas)}
@@ -84,7 +76,7 @@ def streetless(
         "scale": SCALE,
         "always": int((~none.some).sum()),
         "n": steps([int(n) for n in none.n]),
-        "id": ids,
+        "id": id_steps(list(none.camera_id)),
         "x": steps([round(v * SCALE) for v in none.geometry.x]),
         "y": steps([round(v * SCALE) for v in none.geometry.y]),
         "areas": areas,

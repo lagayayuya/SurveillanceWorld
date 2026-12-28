@@ -11,7 +11,7 @@
 // the build has none here; one added or moved since has its own where it is now, the build knowing
 // no street of it (the living layer, livelayers.ts).
 import type { GeoJSONSource, LayerSpecification, Map as MlMap } from "maplibre-gl";
-import type { CameraProps } from "../cameratable.ts";
+import { type CameraProps, idsOf } from "../cameratable.ts";
 import { CITY_FADE, DETAIL_MIN } from "../layers.ts";
 import { isTouch } from "../layout.ts";
 import { areaCodeAt } from "../participate/place.ts";
@@ -46,14 +46,13 @@ export type Dot = {
 };
 
 export function dotsOf(f: StreetlessFile): Dot[] {
-  let [n, id, x, y] = [0, 0, 0, 0];
-  return f.id.map((code, i) => {
+  let [n, x, y] = [0, 0, 0];
+  return idsOf(f.id).map((id, i) => {
     n += f.n[i];
     x += f.x[i];
     y += f.y[i];
-    if (typeof code === "number") id += code;
     return {
-      id: typeof code === "number" ? `n${id}` : code,
+      id,
       n,
       at: [x / f.scale, y / f.scale],
       area: f.areas[f.a[i]] ?? null,
@@ -177,7 +176,7 @@ function draw(map: MlMap): void {
       type: "FeatureCollection",
       features: here.map((d) => ({
         type: "Feature",
-        properties: { id: d.id, live: !!d.live },
+        properties: { id: d.id },
         geometry: { type: "Point", coordinates: d.at },
       })),
     });
@@ -185,8 +184,8 @@ function draw(map: MlMap): void {
   const p = palette();
   map.setPaintProperty(STREETLESS, "circle-color", p.level[2]);
   map.setPaintProperty(STREETLESS, "circle-stroke-color", p.halo);
-  // Under a filter the build's kept cameras have a dot already, and those since have not.
-  map.setFilter(STREETLESS, asked.keeps ? ["get", "live"] : null);
+  // Under a filter every camera kept has a dot already.
+  map.setFilter(STREETLESS, asked.keeps ? ["literal", false] : null);
   say(map);
 }
 
