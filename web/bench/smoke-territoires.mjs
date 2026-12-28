@@ -1064,6 +1064,135 @@ async function groundOpens() {
   );
 }
 
+/** The cameras that colour no street: from z11.5 to z15 a dot each (go/streetless.ts), those of the
+ * build's file in the estimate chosen, less the ones the living layer takes away or moves, plus
+ * where it has them now; clicked before the ground, over the colours and the names. */
+async function camerasAlone() {
+  const file = await (await fetch(`${APP}data/jeu/places/streetless.json`)).json();
+  const wrong = [];
+  let [id, x, y] = [0, 0, 0];
+  const all = file.id.map((code, i) => {
+    if (typeof code === "number") id += code;
+    x += file.x[i];
+    y += file.y[i];
+    const at = [x / file.scale, y / file.scale];
+    return { id: typeof code === "number" ? `n${id}` : code, at, always: i < file.always };
+  });
+  const [gone, moved] = [all[0], all[1]];
+  const to = [moved.at[0], moved.at[1] + 0.0015];
+  const live = (c, at, p) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: at },
+    properties: { c, k: "dome", added: false, moved: false, reshaped: false, removed: false, ...p },
+  });
+  const added = "c0123456789ab";
+  const answer = {
+    type: "FeatureCollection",
+    features: [
+      live(gone.id, gone.at, { removed: true }),
+      live(moved.id, to, { moved: true, from: moved.at }),
+      live(added, [AT[0] - 0.004, AT[1] + 0.003], { added: true }),
+    ],
+  };
+  let points = 0;
+  const { context, page, errors } = await visit(
+    `?mode=sombre#13.6/${AT[1]}/${AT[0]}`,
+    "sombre",
+    (p) =>
+      p.route("**/api/live?*", (r) => {
+        if (/points=1/.test(r.request().url())) points++;
+        return r.fulfill({ contentType: "application/json", body: JSON.stringify(answer) });
+      }),
+  );
+  await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+  const drawn = () =>
+    page.evaluate(() => {
+      const m = window.__map;
+      if (!m.getLayer("streetless")) return [];
+      const seen = m.queryRenderedFeatures({ layers: ["streetless"] });
+      return [...new Set(seen.map((f) => f.properties.id))].sort();
+    });
+  const says = async (what, ids) => {
+    const want = [...ids].sort().join();
+    const ok = await page
+      .waitForFunction(
+        (w) => {
+          const m = window.__map;
+          const seen =
+            m.getLayer("streetless") && m.queryRenderedFeatures({ layers: ["streetless"] });
+          return [...new Set((seen || []).map((f) => f.properties.id))].sort().join() === w;
+        },
+        want,
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!ok) wrong.push(`${what}: ${(await drawn()).length} dots, not ${ids.length}`);
+  };
+  const jump = (zoom) => page.evaluate((z) => window.__map.jumpTo({ zoom: z }), zoom);
+  const without = (l) => l.filter((d) => d !== gone && d !== moved).map((d) => d.id);
+  const own = [moved.id, added];
+  const standard = [...without(all), ...own];
+  await says("Standard", standard);
+  await jump(12);
+  await says("z12", standard);
+  await jump(14.8);
+  await jump(13.6);
+  if (device === "wide") {
+    const legend = (await page.locator(hook("map.legend-alone")).innerText()).trim();
+    if (legend !== "caméra sans rue") wrong.push(`the legend says « ${legend} »`);
+    await page
+      .locator("#estimate")
+      .getByText(/prudent/i)
+      .click();
+    await says("Prudent", [...without(all.filter((d) => d.always)), ...own]);
+    await page
+      .locator("#estimate")
+      .getByText(/standard/i)
+      .click();
+    await says("Standard again", standard);
+  }
+  // Nothing over them: neither a colour nor a name.
+  const above = await page.evaluate(() => {
+    const m = window.__map;
+    const order = m.getLayersOrder();
+    return order
+      .slice(order.indexOf("streetless") + 1)
+      .filter((id) => ["fill", "symbol", "line"].includes(m.getLayer(id).type))
+      .filter((id) => m.getLayoutProperty(id, "visibility") !== "none");
+  });
+  if (above.length) wrong.push(`over them: ${above.join(", ")}`);
+  // The one farthest from the others: its sheet, not the ground's.
+  const far = (d) =>
+    Math.min(
+      ...all.filter((o) => o !== d).map((o) => Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1])),
+    );
+  const alone = all.slice(2).sort((a, b) => far(b) - far(a))[0];
+  const p = await page.evaluate((ll) => {
+    const m = window.__map;
+    const box = m.getCanvas().getBoundingClientRect();
+    const q = m.project(ll);
+    return { x: box.left + q.x, y: box.top + q.y };
+  }, alone.at);
+  if (device === "phone") await page.touchscreen.tap(p.x, p.y);
+  else await page.mouse.click(p.x, p.y);
+  const opens = await page
+    .waitForFunction((c) => new URLSearchParams(location.search).get("cam") === c, alone.id, {
+      timeout: 5000,
+    })
+    .then(() => true)
+    .catch(() => false);
+  if (!opens) wrong.push(`a click on ${alone.id}: ${await page.evaluate(() => location.search)}`);
+  if (!points) wrong.push("the living layer's places not asked for from afar");
+  if (errors.length) wrong.push(errors.join(" | "));
+  await context.close();
+  check(
+    "sombre: a camera that colours no street is a dot from z11.5 to z15, in the estimate chosen, over everything; one removed has none, one moved or added its own; a click opens it",
+    wrong.length === 0,
+    wrong.join("; ") || `${all.length} in the file, ${file.always} in both`,
+  );
+}
+
 /** The address says what the map shows, and Back, Forward and the page loaded again give it back
  * (go/router.ts): stopped while it moves, left in flight, loaded again; a link frames its area. */
 async function addressTrue() {
@@ -1875,6 +2004,7 @@ try {
       await cities();
       await outAndBack();
       await groundOpens();
+      await camerasAlone();
       await addressTrue();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom

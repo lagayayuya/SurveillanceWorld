@@ -422,7 +422,33 @@ try {
       return m.queryRenderedFeatures({ layers }).length;
     });
     done(`${name}: the old pending marks draw nothing (published on receipt)`, old === 0, `${old}`);
+    // The streets it films, worked out on the page; from afar, a dot where each is now.
+    const since = () =>
+      page.evaluate(
+        (added) => {
+          const m = window.__map;
+          const q = (id) => (m.getLayer(id) ? m.queryRenderedFeatures({ layers: [id] }) : []);
+          return {
+            streets: q("live-streets").length,
+            dots: [...new Set(q("streetless").map((f) => f.properties.id))].filter((id) =>
+              added.includes(id),
+            ),
+          };
+        },
+        [ADDED, CAM.m1.id, CAM.n1.id],
+      );
+    const near16 = await since();
+    done(`${name}: the streets they film are coloured`, near16.streets > 0, `${near16.streets}`);
     await page.screenshot({ path: join(OUT, `${name.replace(" ", "-")}.png`) });
+    await pan(page, { ...AREA, zoom: 13 }, () => window.__map.areTilesLoaded());
+    await page.waitForTimeout(700);
+    const far = await since();
+    done(
+      `${name}: from afar the added and the moved cameras are dots, the removed one is not`,
+      far.dots.sort().join() === [ADDED, CAM.m1.id].sort().join(),
+      far.dots.join(" "),
+    );
+    await pan(page, AREA, () => window.__map.areTilesLoaded());
     done(
       `${name}: a tap on the moved camera opens it`,
       await tap(page, format, CAM.m1.id, mlonlat),
@@ -474,6 +500,18 @@ try {
       [CAM.m1.id, CAM.op.id, CAM.n1.id],
     );
     done(`${name}: undone, the tiles' cameras again and nothing live`, ok, `${ms} ms`);
+    const left = await page
+      .waitForFunction(
+        () => {
+          const m = window.__map;
+          return !m.getLayer("live-streets") || !m.querySourceFeatures("live-streets").length;
+        },
+        null,
+        { timeout: 5000 },
+      )
+      .then(() => 0)
+      .catch(() => 1);
+    done(`${name}: undone, no street of theirs is left`, left === 0);
     const r = await snapshot(page);
     done(
       `${name}: the moved camera back at its tiles' place`,

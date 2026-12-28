@@ -89,6 +89,7 @@ export const STREETLESS_HIT = "streetless-hit";
 /** Drawn from here, asked for a little before. */
 const FROM = CITY_FADE[1];
 const ASK_FROM = FROM - 0.5;
+const AGAIN_MS = 5000;
 /** Board 2.25: a dot of 10 px, its edge of 2 px half over it. */
 const RADIUS = 4;
 const EDGE = 2;
@@ -197,13 +198,18 @@ function say(map: MlMap): void {
   for (const l of told) l();
 }
 
-/** The file, once the map comes to where it serves; asked again by a later move if it failed. */
+/** The file, once the map comes to where it serves; asked again by a later move if it failed, not
+ * before a while: every frame of a zoom without a network would. */
 function want(map: MlMap): void {
   if (dots || asking || !styled || map.getZoom() < ASK_FROM || map.getZoom() >= DETAIL_MIN) return;
   asking = true;
   void streetless().then((f) => {
-    asking = false;
-    if (!f) return;
+    if (!f) {
+      window.setTimeout(() => {
+        asking = false;
+      }, AGAIN_MS);
+      return;
+    }
     dots = dotsOf(f);
     add(map);
     draw(map);
