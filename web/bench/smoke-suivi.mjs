@@ -483,6 +483,9 @@ try {
   {
     const t = await tabs(page);
     done("administrator: five tabs", t === "watch,changes,accounts,stats,settings", t);
+    // The counters leave the team's visits out: its device says so from her page on.
+    const mark = await page.evaluate(() => localStorage.getItem("lacarte.uncounted"));
+    done("the team's device is marked at its page", mark === "1", `${mark}`);
     const r = await open(browsers, "wide", "clair", "rvw", "?vue=comptes");
     const own = await tabs(r.page);
     done("reviewer: two tabs", own === "watch,changes", own);

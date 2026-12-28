@@ -13,6 +13,7 @@ import { Protocol } from "pmtiles";
 import { loadSession, logout, pseudonym } from "../account/session";
 import { errorWord } from "../go/suivi/gestes";
 import { mountSuivi } from "../go/suivi/suivi";
+import { keepUncounted } from "../hit";
 import "../go/suivi/suivi.css";
 import { LOGO, nameParts } from "../go/brand";
 import { t } from "../i18n";
@@ -286,6 +287,8 @@ async function load(): Promise<void> {
     void signInView();
     return;
   }
+  // The team's device from now on: the site's counters leave the map's visits from it out.
+  keepUncounted({ uncounted: true });
   // Several requests may learn at once that the session ended: one sign-in.
   let out = false;
   const leave = (ended = false) => {
