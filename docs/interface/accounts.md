@@ -63,11 +63,13 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   drawn from the answer, one the API did not keep said under its own row; a private account's
   « au classement » is « non » and cannot be chosen: « Le classement ne montre que les comptes
   publics. »; made public it stays « non » until she says otherwise, whatever was chosen before; under
-  « compte », public or private: « votre profil montrera où sont vos caméras », said first and
-  read with its buttons; the sign-up window's « public » says it too, and either choice of
-  « public » is sent as made under that sentence, `places_said`. An account public since before
-  it reads « votre profil ne montre pas où sont vos caméras : repassez en privé puis en public
-  pour les montrer »), « thème » sombre / clair / auto (kept on the device, theme.ts),
+  « compte », said first and read with its buttons: public, « votre profil montre où sont vos
+  caméras »; private, what « public » would do, « en public, votre profil montrerait où sont vos
+  caméras »; the sign-up window's « public » says it too, and either choice of « public » is sent
+  as made under that sentence, `places_said`. An account public since before it reads « votre
+  profil ne montre pas où sont vos caméras », with « les montrer » under it (44 px): the places
+  are shown without going private, so the account keeps its place in the leaderboard,
+  `show_places`), « thème » sombre / clair / auto (kept on the device, theme.ts),
   OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier » with the
   password asked again), « publier sur OSM » (below), « mot de passe » (« changer »: the
   current one and a new one of 12 characters at least, POST /api/me/password, the other
@@ -125,7 +127,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
     they part and gather once a gesture has ended and the fingers have left, so that a finger on one
     keeps what it holds. On a phone they may overlap, as long as a good part of the one behind
     stays in sight all the turn, 18 px of its 44 at least behind a single one (`planview.ts`
-    SEEN_PHONE). A group stands at one of its cameras and takes those near it, not those near them
+    SEEN_PHONE). A pin takes a finger by its frame alone; on a phone, one drawn under 44 px has a
+    ring of 44 px under all the pins, so that it never takes a neighbour's. A group stands at one of its cameras and takes those near it, not those near them
     (`plan.ts` gather). A name on the ground is shown whole, or not while a pin, a profile's sign, a
     button or the plan's edge would cut it.
   - It turns by itself, also under the mouse; « tourne seule » (`aria-pressed`) stops it, as does moving
@@ -200,7 +203,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   button.
 - One's place is kept (`go/compte/kept.ts`: the account, a profile, the leaderboard, a commune's or
   a département's panel): Back from a camera, a profile or the leaderboard finds the page as it was left — what it showed at once
-  (asked again quietly), each column's scroll, the focus on the link used (the pin, for a camera
+  (asked again quietly; a profile excepted, below), each column's scroll, the focus on the link used (the pin, for a camera
   chosen in a grouped pin's list, once the plan is drawn), the plan's town and the place looked at in it, the filter, the leaderboard's pages; a dialog closed too. In the page's memory only, under a
   mark on the history's step (its scroll noted again only once it is put back), forgotten when the account changes; opened anew, a page starts anew.
 - The API failing on GET /api/me (not a 401) is not a session gone: the page says « Votre compte
@@ -242,9 +245,15 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   On the plan, when her account chose « public » under the sentence: her cameras where they stand
   (a pin each, « sa caméra », that leads to the camera; a group's list; the zoom down to the
   street; « ouvrir sur la carte → »), no « + ajouter » nor anything to do, the pins those of the
-  list's page (the newest 100, the filter's). Else (public since before it): a sign saying how
-  many of her cameras each town has, never where; it turns, and does not zoom. The four figures on two
-  rows of two, all at 40 px (up to « 128 400 » on a 320 px phone). A camera taken off, hidden or
+  list's page (the newest 100, the filter's). A town pinned in part says so under the plan's
+  switcher, « 3 sur 41 caméras »; one with no camera among those listed has its sign, « 41
+  caméras ». The account's plan says both the same way. Else (public since before it): a sign
+  saying how many of her cameras each town has, never where; it turns, and does not zoom. The four
+  figures on two rows of two, all at 40 px (up to « 128 400 » on a 320 px phone); out of the
+  leaderboard, three: the first across, the two others under it. Its owner may make it private at
+  any time, so nothing of it is kept: the tab left, it is taken off the screen and asked again on
+  its return; Back shows « chargement » until the answer, then the same town, zoom, filter and
+  scroll; the network lost, « réessayer ». A camera taken off, hidden or
   whose only change was undone is on neither; made private, the next answer is the 404 (the answer
   is kept by no cache, `no-store`). A private, unknown or closed
   account is one 404: « introuvable », « Ce profil est privé, ou n'existe pas. », « la carte → »;
