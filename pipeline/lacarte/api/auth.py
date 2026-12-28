@@ -118,14 +118,15 @@ def digest(token: str) -> bytes:
 
 
 def open_session(conn, account_id: str, today: date) -> str:
-    """A new session for the account (the expired ones of every account purged first);
-    returns the cookie's token."""
-    conn.execute("DELETE FROM sessions WHERE expires_on <= %s", (today,))
+    """A new session for the account, then the expired ones of every account purged; returns the
+    cookie's token. In that order: the new one locks the account before any of its sessions, as a
+    deletion does."""
     token = new_token()
     conn.execute(
         "INSERT INTO sessions (token_sha256, account_id, expires_on) VALUES (%s, %s, %s)",
         (digest(token), account_id, today + timedelta(days=SESSION_DAYS)),
     )
+    conn.execute("DELETE FROM sessions WHERE expires_on <= %s", (today,))
     return token
 
 

@@ -372,3 +372,80 @@ def test_a_cameras_lock_is_asked_for_through_one_door():
         if (n := len(re.findall(r"advisory_xact_lock\(hashtext\((?!')", p.read_text())))
     }
     assert found == {"lifecycle.py": 1}
+
+
+# --- what else is done to the account, or by it, at that moment ----------------------------------
+
+
+@pytest.mark.parametrize("door", [by_an_administrator, by_the_command])
+@pytest.mark.parametrize("held", [(auth, "new_token"), (api.stats, "hit_day")],
+                         ids=["before", "after"])  # fmt: skip
+def test_she_signs_in_as_her_account_goes(go, partie, held, door, refused, monkeypatch):  # noqa: F811
+    """An expired session of hers left, which the sign-in clears: whichever is first, no 500.
+    (Her own deletion never meets it: one password of a pseudonym is checked at a time.)"""
+    headers(GONE), headers("rev")  # opened now: opening one clears the expired ones
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO sessions (token_sha256, account_id, expires_on)"
+                     " VALUES (sha256('old'), %s, current_date - 1)", (partie,))  # fmt: skip
+    with Held(monkeypatch, *held, lambda: go.c.post(
+        "/api/session", json={"pseudonym": GONE, "password": PASSWORD},
+        headers={"Origin": sessions.ORIGIN})) as [signs]:  # fmt: skip
+        goes = Sent(lambda: door(go, partie, monkeypatch))
+        met(go, goes, refused)
+    assert goes.said() == (204, None)
+    assert signs.said() in ((204, None), (401, {"error": "credentials"}))
+    assert gone(go, partie)
+
+
+@pytest.fixture
+def administrator(go, partie):  # noqa: F811
+    """Her account an administrator's, with an access key: its id."""
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET role = 'admin' WHERE id = %s", (partie,))
+        conn.execute("DELETE FROM team_entries")
+        conn.execute("INSERT INTO account_keys (account_id, credential_id, public_key, sign_count,"
+                     " name, added_on) VALUES (%s, 'k', 'k', 0, 'k', current_date)"
+                     " ON CONFLICT DO NOTHING", (partie,))  # fmt: skip
+    api._refusals.clear()
+    return partie
+
+
+def a_key_withdrawn(go):  # noqa: F811
+    [(key,)] = rows(go, "SELECT id::text FROM account_keys")
+    return lambda: go.c.post("/api/review/keys/remove", json={"id": key}, headers=headers(GONE))
+
+
+def an_entry_refused(go):  # noqa: F811
+    """The last of a row of them, which the journal says; one of the same day is counted."""
+    api._refusals[sessions.account_id(GONE)] = api.REFUSALS_LOGGED - 2
+    send = lambda: go.c.post("/api/review/session", json={  # noqa: E731
+        "pseudonym": GONE, "password": "wrong"}, headers={"Origin": sessions.ORIGIN})  # fmt: skip
+    assert send().status_code == 401
+    auth.throttle.clear()
+    return send
+
+
+@pytest.mark.parametrize("door", [by_an_administrator, by_the_command])
+@pytest.mark.parametrize("gesture", [a_key_withdrawn, an_entry_refused])
+def test_an_administrators_account_goes_as_its_access_changes(
+    go, administrator, gesture, door, refused, monkeypatch  # noqa: F811
+):  # fmt: skip
+    """Its own rows were locked before the account, the deletion locks the account first."""
+    with Held(monkeypatch, api, "journal", gesture(go)) as [access]:
+        goes = Sent(lambda: door(go, administrator, monkeypatch))
+        met(go, goes, refused)
+    assert goes.said() == (204, None)
+    assert access.said()[0] == (200 if gesture is a_key_withdrawn else 401)
+    assert gone(go, administrator)
+
+
+def test_the_command_meets_an_access_cut(go, partie, refused, monkeypatch):  # noqa: F811
+    """« Couper l'accès » locks the account, then its sessions: so does the command."""
+    headers(GONE)
+    with Held(monkeypatch, api, "cut_sessions", lambda: sessions.proved(
+        go.c, "POST", "/api/review/account/cut", json={"id": partie})) as [cut]:  # fmt: skip
+        goes = Sent(lambda: by_the_command(go, partie, monkeypatch))
+        met(go, goes, refused)
+    assert cut.said()[0] == 200
+    assert goes.said() == (204, None)
+    assert gone(go, partie)

@@ -199,6 +199,8 @@ def delete(conn, pseudonym: str) -> None:
     def attempt(_left: float) -> tuple[int, str, int]:
         with conn.transaction():
             lifecycle.account_goes(conn)
+            # The account before its sessions, as « couper l'accès » and the site's deletions do.
+            conn.execute("SELECT FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
             sessions = revoke(conn, account_id)
             write = drop_write(conn, account_id)  # the cascade would take it silently
             on = 0

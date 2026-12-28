@@ -504,6 +504,8 @@ def install(api: ModuleType) -> None:
         """A key removed, after a fresh proof; the last one gone, the password alone enters
         again. The other sessions end. Answers as GET; 404 unknown_key."""
         with api.pool.connection() as conn, conn.transaction():
+            # The account first, as a deletion does (it then takes the keys).
+            conn.execute("SELECT FROM accounts WHERE id = %s FOR UPDATE", (who.id,))
             if not conn.execute("DELETE FROM account_keys WHERE id = %s AND account_id = %s",
                                 (api.v4(body.id), who.id)).rowcount:  # fmt: skip
                 api.fail(404, "unknown_key")

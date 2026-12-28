@@ -2211,8 +2211,11 @@ def sign_in(pseudonym: str, password: str) -> str | None:
         account_id, stored, role = auth.login_account(conn, pseudonym)
     if not auth.verify(stored, password) or role in auth.PRIVILEGED:
         return None
-    with pool.connection() as conn, conn.transaction():
-        return open_session(conn, account_id)
+    try:
+        with pool.connection() as conn, conn.transaction():
+            return open_session(conn, account_id)
+    except pg_errors.ForeignKeyViolation:  # deleted since its password was read
+        return None
 
 
 @app.post("/api/session")
@@ -3089,14 +3092,17 @@ def privileged_refused(account_id: str, *, entry: str | None = None) -> None:
     if n != REFUSALS_LOGGED and entry is None:
         return
     with pool.connection() as conn, conn.transaction():
+        # The account first, as a deletion does (it then takes the entries).
+        account = conn.execute("SELECT pseudonym FROM accounts WHERE id = %s FOR UPDATE",
+                               (account_id,)).fetchone()  # fmt: skip
+        if account is None:
+            return
         if entry is not None:
             if entry == "key":
                 team_keys.followed(conn, account_id)
             team_keys.entered(conn, account_id, entry, False)
         if n == REFUSALS_LOGGED:
-            name = conn.execute("SELECT pseudonym FROM accounts WHERE id = %s",
-                                (account_id,)).fetchone()[0]  # fmt: skip
-            journal(conn, None, "signin_refused", account=account_id, name=name)
+            journal(conn, None, "signin_refused", account=account_id, name=account[0])
 
 
 def privileged_accepted(account_id: str) -> None:
