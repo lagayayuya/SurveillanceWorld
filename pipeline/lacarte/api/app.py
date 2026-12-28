@@ -1416,7 +1416,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     camera_id = participation.added_id(uid) if body.kind == "add" else body.camera
     with pool.connection() as conn, conn.transaction():
         # One camera at a time: its contributions' statuses are recomputed together.
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (camera_id,))
+        lifecycle.lock(conn, [camera_id])
         old = conn.execute(
             "SELECT author_id::text, body_sha256, status FROM contributions WHERE uuid = %s",
             (uid,),
@@ -1717,7 +1717,7 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
         lim = participation.rules()["limits"]["writes_per_minute"]
         if not limits.allow(who.id, "withdraw", lim):
             fail(429, "rate")
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (camera_id,))
+        lifecycle.lock(conn, [camera_id])
         done = [r[0] for r in conn.execute(
             "UPDATE contributions SET status = 'withdrawn', decided_by_id = %s, decided_on = %s"
             " WHERE (uuid = %s OR (%s AND target = %s AND author_id = %s))"
@@ -1742,7 +1742,7 @@ def withdraw_batch(conn, uid: str, batch: str, who: str) -> dict:  # who: the ac
         fail(409, "not_pending")
     if not limits.allow(who, "withdraw", participation.rules()["limits"]["writes_per_minute"]):
         fail(429, "rate")
-    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (rows[0][1],))
+    lifecycle.lock(conn, [rows[0][1]])
     done = [r[0] for r in conn.execute(
         "UPDATE contributions SET status = 'withdrawn', decided_by_id = %s, decided_on = %s"
         " WHERE batch = %s AND status = 'pending' RETURNING uuid::text",
@@ -4006,8 +4006,9 @@ def review_account_reset(body: AccountIn, request: Request,
 
 def remove_account(conn, account_id: str) -> None:
     """An account deleted (« Supprimer mon compte », or an administrator's), in the caller's
-    transaction, which holds ADMINS_LOCK: never the last administrator (409 last_admin,
-    checked in the transaction that deletes, so two deletions cannot pass it together).
+    transaction, which holds the accounts' lock (lifecycle.account_goes), then ADMINS_LOCK: never
+    the last administrator (409 last_admin, checked in the transaction that deletes, so two
+    deletions cannot pass it together).
     Its write token goes with it and is revoked at OSM once committed (best effort), its
     marks are dropped; the account and its sessions go, its contributions stay without
     author (migration 014: ON DELETE SET NULL), and the journal keeps its pseudonym."""
@@ -4026,6 +4027,7 @@ def remove_self(account_id: str) -> None:
     """« Supprimer mon compte »: the last administrator cannot (409 last_admin), as from
     « Comptes »."""
     with pool.connection() as conn:
+        lifecycle.account_goes(conn)
         conn.execute(ADMINS_LOCK)
         remove_account(conn, account_id)
 
@@ -4038,6 +4040,7 @@ def review_account_delete(body: DeleteAccountIn, request: Request,
     its contributions), not one's own, never the last administrator. 204."""
     proved(request, who, f"delete:{v4(body.id)}")
     with pool.connection() as conn:
+        lifecycle.account_goes(conn)
         t = target(conn, body, who)
         if body.pseudonym != t["pseudonym"]:
             fail(400, "confirmation")

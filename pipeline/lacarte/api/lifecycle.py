@@ -101,7 +101,30 @@ def brake(conn, account_id: str) -> None:
             refuse(429, reason)
 
 
+# Two numbers, as no other lock of ours: a camera's, one number, is never this one.
+ACCOUNTS_STAY = "SELECT pg_advisory_xact_lock_shared(0, hashtext('lacarte.accounts'))"
+ACCOUNT_GOES = "SELECT pg_advisory_xact_lock(0, hashtext('lacarte.accounts'))"
+
+
+def accounts_stay(conn) -> None:
+    """No account is deleted until this transaction ends. Asked for before anything else is
+    locked, by whatever changes contributions (lock()) or writes about an account it has read: a
+    deletion locks the account, then every row that names it, whichever cameras they are on, and
+    a gesture its cameras, some of those rows, then the account its journal's line names. Each
+    waiting for the other, one of them was refused (a deadlock: 500)."""
+    conn.execute(ACCOUNTS_STAY)
+
+
+def account_goes(conn) -> None:
+    """The deletion's side, asked for first too: the gestures under way end before it, the next
+    ones wait and find the account gone. One lock, not each camera's: someone may have sent
+    something on more cameras than the database has locks to give."""
+    conn.execute(ACCOUNT_GOES)
+
+
 def lock(conn, cameras) -> None:
+    """These cameras, for the transaction: the one door to their locks, the accounts' first."""
+    accounts_stay(conn)
     conn.execute("SELECT pg_advisory_xact_lock(hashtext(c)) FROM unnest(%s::text[]) c",
                  (sorted(set(cameras)),))  # fmt: skip
 
