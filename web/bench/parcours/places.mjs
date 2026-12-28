@@ -32,6 +32,7 @@ export const CI = {
       p12: own(12),
       p14: own(14),
       p16: own(16),
+      p17: own(17),
       team: "rev",
       reviewer: "rvw",
     };
@@ -71,6 +72,14 @@ export const CI = {
   // p14: a camera answered twice, and a spot with none for the one added twice.
   p14: { change: cam("n9622344410", 48.89776, 2.23997), spot: [2.2421, 48.9003] },
   p16: { change: cam("n2001231961", 48.89653, 2.23917) },
+  p17: {
+    city: { insee: "92026", name: "Courbevoie" },
+    spots: [
+      [2.2424, 48.8995],
+      [2.2432, 48.8998],
+      [2.2428, 48.899],
+    ],
+  },
 };
 
 /** The test site on the whole of France (--site): Paris 9e, its readers to the west and its
@@ -95,6 +104,13 @@ const WRITERS = {
     },
     p14: { change: cam("n13932131994", 48.8749, 2.34443), spot: [3.1302, 46.1168] },
     p16: { change: cam("n8998627697", 48.87835, 2.34495) },
+    p17: {
+      spots: [
+        [0.5962, 49.0893],
+        [0.5974, 49.0895],
+        [0.5986, 49.0897],
+      ],
+    },
   },
   tel: {
     accounts: ["bob", "dan", "fay", "hal", "ivo", "lea"],
@@ -114,6 +130,13 @@ const WRITERS = {
     },
     p14: { change: cam("n12657485431", 48.87649, 2.34418), spot: [3.3547, 46.1397] },
     p16: { change: cam("n8986014320", 48.87735, 2.34935) },
+    p17: {
+      spots: [
+        [0.5962, 49.0872],
+        [0.5974, 49.087],
+        [0.5986, 49.0868],
+      ],
+    },
   },
 };
 
@@ -128,8 +151,12 @@ export function france(format) {
     // The département that is its own city is named once in the breadcrumb.
     oneName: "Paris",
     wide: { zoom: 5.5, at: [2.5, 46.8] },
-    // (p14 reads no total: it may share p08's account; p16 reads one no other moves, p11's)
-    accounts: () => ({ p5, p6, p7, p8, p11, p12, p14: p8, p16: p11, team: "rev", reviewer: "rvw" }),
+    // (p14 and p17 read no total: they may share p08's account; p16 reads one no other moves, p11's)
+    accounts: () => ({
+      ...{ p5, p6, p7, p8, p11, p12, p14: p8, p16: p11, p17: p8 },
+      team: "rev",
+      reviewer: "rvw",
+    }),
     // The bare address: a first visit sees France.
     p1: { at: [2.33, 48.876], link: "" },
     p3: {
@@ -142,5 +169,6 @@ export function france(format) {
     // p15: among the streets of an arrondissement, away from its cameras.
     p15: { at: [2.335, 48.8765], first: { insee: "75109", name: "Paris 9e" } },
     ...writers,
+    p17: { ...writers.p17, city: { insee: "27056", name: "Bernay" } },
   };
 }
