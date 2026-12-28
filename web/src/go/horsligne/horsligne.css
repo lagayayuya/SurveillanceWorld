@@ -1,0 +1,82 @@
+/* The « hors ligne » page (board G-Horsligne-tel), under its root `.go-horsligne`, colours as tokens;
+   the board's scanlines are the shell's. Its one block for now: « mode léger ». */
+
+:where(.go) .go-horsligne {
+  max-width: 600px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding-bottom: 40px;
+  color: var(--text);
+  font: 400 13px / 1.5 var(--font-text);
+}
+:where(.go) .go-horsligne .hd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 4px;
+}
+:where(.go) .go-horsligne h1 {
+  flex: 1;
+  margin: 0;
+  font: 400 26px / 1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+:where(.go) .go-horsligne h1:focus {
+  outline: none;
+}
+:where(.go) .go-horsligne .xx {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font: inherit;
+}
+:where(.go) .go-horsligne section {
+  padding: 0 16px;
+}
+/* A setting (the board's .sw, the kit's name for a legend's swatch). */
+:where(.go) .go-horsligne .sl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 64px;
+  margin-top: 14px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .go-horsligne .sl > div:first-child {
+  flex: 1 1 150px;
+}
+:where(.go) .go-horsligne .sl b {
+  display: block;
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.go) .go-horsligne .sl small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne .oui {
+  display: inline-flex;
+  border: 1px solid var(--action);
+}
+:where(.go) .go-horsligne .oui button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  background: var(--field);
+  border: 0;
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:where(.go) .go-horsligne .oui .on {
+  background: var(--action);
+  color: var(--on-action);
+}

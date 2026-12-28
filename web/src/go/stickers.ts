@@ -623,21 +623,23 @@ function dots(
 }
 
 /** A level's pattern: its ground (opaque: the boards' --cam at 0.10, 0.28, 0.55 over the
- * ground, --map-field-1…3) and its dots. */
-export function goFieldPattern(ratio: number, g: GoInks, lv: 1 | 2 | 3): ImageData {
+ * ground, --map-field-1…3) and its dots; `flat` (the light map), its ground alone: the outlines,
+ * dotted, dashed and solid, tell the levels apart (layers.ts FIELD_DASH). */
+export function goFieldPattern(ratio: number, g: GoInks, lv: 1 | 2 | 3, flat = false): ImageData {
   const [el, c] = canvas(tileOf(lv) * ratio, tileOf(lv) * ratio);
   c.fillStyle = g.marks.fields[lv - 1];
   c.fillRect(0, 0, el.width, el.height);
-  dots(c, ratio, GO_FIELD_DOTS[lv], lv === 3 ? g.zoneInk : g.cam);
+  if (!flat) dots(c, ratio, GO_FIELD_DOTS[lv], lv === 3 ? g.zoneInk : g.cam);
   return pixels(el);
 }
 
 /** The other fields while a camera is open: the boards' `dim` pattern, dots of
  * --map-field-dim-line on the ground, as sparse as détecte's. */
-export function goDimFieldPattern(ratio: number, g: GoInks): ImageData {
+export function goDimFieldPattern(ratio: number, g: GoInks, flat = false): ImageData {
   const [el, c] = canvas(SPARSE_TILE * ratio, SPARSE_TILE * ratio);
   c.fillStyle = g.bg;
   c.fillRect(0, 0, el.width, el.height);
+  if (flat) return pixels(el);
   dots(
     c,
     ratio,
@@ -654,11 +656,12 @@ export function goDimFieldPattern(ratio: number, g: GoInks): ImageData {
 
 /** « 0 »: the boards' hatching (`hatch0`: its ground, a 1.6 px line at 45°), opaque, on an
  * 8 px tile (their 7). */
-export function goHatch(ratio: number, g: GoInks): ImageData {
+export function goHatch(ratio: number, g: GoInks, flat = false): ImageData {
   const s = GO_FIELD_TILE * ratio;
   const [el, c] = canvas(s, s);
   c.fillStyle = g.hatchGround;
   c.fillRect(0, 0, s, s);
+  if (flat) return pixels(el);
   c.strokeStyle = g.hatchLine;
   c.lineWidth = 1.6 * ratio;
   c.beginPath();
@@ -712,6 +715,8 @@ export type GoWiring = {
   inks: () => GoInks;
   name: (kind: Kind, state: "full" | "dim" | "gone", big?: boolean) => string;
   ghost: (kind: Kind) => string;
+  /** The light map (lite.ts): no pattern. */
+  flat?: boolean;
   markNames: Record<"maybeGone" | "tape" | "pending" | "fieldDim" | "hatchNone", string> & {
     fields: [string, string, string];
   };
@@ -775,9 +780,9 @@ export function addGoImages(map: MlMap, w: GoWiring): void {
   // The patterns at 4 device pixels a CSS pixel: an 8 px tile is 32 px, a power of two.
   const FIELD_RATIO = 4;
   for (const lv of [1, 2, 3] as const)
-    image(n.fields[lv - 1], goFieldPattern(FIELD_RATIO, g, lv), FIELD_RATIO);
-  image(n.fieldDim, goDimFieldPattern(FIELD_RATIO, g), FIELD_RATIO);
-  image(n.hatchNone, goHatch(FIELD_RATIO, g), FIELD_RATIO);
+    image(n.fields[lv - 1], goFieldPattern(FIELD_RATIO, g, lv, w.flat), FIELD_RATIO);
+  image(n.fieldDim, goDimFieldPattern(FIELD_RATIO, g, w.flat), FIELD_RATIO);
+  image(n.hatchNone, goHatch(FIELD_RATIO, g, w.flat), FIELD_RATIO);
   // The same for « admin-near », which draws its patterns larger (layers.ts NEAR_SCALE).
-  image(HATCH_NEAR, goHatch(FIELD_RATIO, g), FIELD_RATIO * 4);
+  image(HATCH_NEAR, goHatch(FIELD_RATIO, g, w.flat), FIELD_RATIO * 4);
 }

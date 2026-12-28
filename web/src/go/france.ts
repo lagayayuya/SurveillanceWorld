@@ -18,6 +18,7 @@ import {
   PLACE_NAMES,
   paled,
 } from "../layers.ts";
+import { lite } from "../lite.ts";
 import { onOpen, openUnits } from "./commune/mapside.ts";
 import { border, type FranceFile, france, francePublic } from "./data.ts";
 import { holds, outside, type Polygons, placeAt, shapesOf, type Topology } from "./topology.ts";
@@ -124,7 +125,9 @@ async function ask<T>(name: string, read: () => Promise<T | null>, use: (x: T) =
 function want(map: MlMap, still = false): Promise<void> | undefined {
   const zoom = map.getZoom();
   const near =
-    zoom >= ASK_BORDER ? !inland(map.getBounds().toArray().flat()) : still && zoom < BASEMAP_MIN;
+    zoom >= ASK_BORDER
+      ? !inland(map.getBounds().toArray().flat())
+      : still && !lite() && zoom < BASEMAP_MIN;
   if (near && !country)
     void ask("border", border, (file) => {
       country = shapesOf(file).get("land") ?? [];
@@ -141,7 +144,7 @@ function want(map: MlMap, still = false): Promise<void> | undefined {
       });
       look(map);
     });
-  if (zoom >= ASK_BELOW) return;
+  if (zoom >= (lite() ? AREA_FADE[1] : ASK_BELOW)) return;
   if (!drawn)
     return ask("france", france, (file) => {
       drawn = { file, pub: false };

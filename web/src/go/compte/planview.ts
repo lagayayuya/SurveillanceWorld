@@ -9,6 +9,7 @@
 // places).
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
+import { still } from "../../motion";
 import { hashOf } from "../../url";
 import { areaFrame, areasOf } from "../commune/frames.ts";
 import { outlines } from "../data.ts";
@@ -109,7 +110,7 @@ class Plan extends View<Props, State> {
       rot: true,
       tab: !document.hidden,
       seen: false,
-      reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+      reduced: still(),
       phone: matchMedia(PHONE_QUERY).matches,
       geo: {},
       choosing: false,
@@ -527,7 +528,7 @@ export function mountPlan(
   const visible = () => v.setState({ tab: !document.hidden });
   document.addEventListener("visibilitychange", visible);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const less = () => v.setState({ reduced: reduced.matches });
+  const less = () => v.setState({ reduced: still() });
   reduced.addEventListener("change", less);
   const phone = matchMedia(PHONE_QUERY);
   const sized = () => v.setState({ phone: phone.matches });

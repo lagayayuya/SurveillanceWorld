@@ -249,6 +249,29 @@ camera are known; the line of the keys leaves with the rows. The bar's search bu
 while the dialog is open, the veil starts under the bar. Benches `smoke-territoires.mjs`; tests
 `tests/go-recherche.test.ts`, `tests/test_api_areas.py`.
 
+### 1.9 The light map (« mode léger »)
+
+The « hors ligne » page (`?horsligne`, `go/horsligne/`, board G-Horsligne-tel: « ⋯ » on a phone, the
+credit's line on a wide screen) holds one block for now, « mode léger »: auto, oui, non, kept on the
+device (`lacarte.leger`), never sent. `lite.ts` says whether it is on (`html[data-lite]`) and tells
+who draws or fetches. On, the map is the same with:
+
+- one point drawn per point of the screen (`pixelRatio` 1);
+- the basemap's tiles up to z14, enlarged past it: `shallow()` tells MapLibre of an archive that
+  stops there; the smallest streets' names may miss, a square or an alley;
+- no buildings, no patterns nor stickers' shadows: a field's three levels are three plain grounds,
+  told apart without colour by their outlines (identifie solid, reconnaît dashed, détecte dotted)
+  and by standing one inside the other;
+- its names in the device's own letters, no font fetched;
+- no movement but the hand's (`motion.ts`: what the page asks of the map is done at once), no
+  animation in the page, nothing read ahead (`prefetch.ts`, `go/france.ts`).
+
+Chosen, it changes the map open behind at once, both ways, under its last frame (`modeswap.ts`):
+the place, the sheet, the filters and an add under way stay. « auto » is on where the browser says
+that data is to be saved, or that the network is slow (`navigator.connection`: 3g or less), and
+stays on until the page is loaded again; Safari and Firefox say neither: « auto » is then the whole
+map, and the page claims nothing else. Bench `smoke-leger.mjs`; tests `tests/lite.test.ts`.
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### The search (lot C)
@@ -262,6 +285,13 @@ while the dialog is open, the veil starts under the bar. Benches `smoke-territoi
 | « lieux »: squares and addresses (« Place Bellecour ») | the streets of the build that hold a camera, by name | no third-party geocoder (CLAUDE.md); a street without a camera is in no file of the site |
 | A camera found by its street (« rue de Lyon ») | by its name only; its street said in its line | the API indexes names; streets are « lieux » |
 | Phone (.tel9): the map's credit hidden under the dialog | kept at the bottom, under the dim | the ODbL attribution stays readable while the map shows (CLAUDE.md, publishable data) |
+
+### « hors ligne » and the light map
+
+| Mockup | Code | Reason |
+|---|---|---|
+| Reached from a phone's « ⋯ » (G-Horsligne-tel); no wide board | on a wide screen « hors ligne » after « pages légales → », behind the credit's « i » where the line does not fit | the page has to be reached there too, and the bar's icons are the boards' |
+| The switch's row `.sw` | `.sl` | `.sw` is the legend's swatch in the kit |
 
 ### The filters (C-Filtres)
 

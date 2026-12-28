@@ -3,6 +3,7 @@
 // tiles, read again first: for half a second the light mode's communes and parks stood on the dark
 // ground. The map as it was stays over it, whole, until the new one is ready, then gives way.
 import type { Map as MlMap } from "maplibre-gl";
+import { still } from "./motion.ts";
 
 /** Held this long at most: a map that never rests (a tile that does not come). */
 const HOLD_MAX = 1500;
@@ -41,8 +42,7 @@ export function swapUnder(map: MlMap, change: () => void): void {
     frame.animate({ opacity: [1, 0] }, { duration: ms, fill: "forwards" }).onfinish = () =>
       frame.remove();
   };
-  const fade = () =>
-    drop(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FADE_MS);
+  const fade = () => drop(still() ? 0 : FADE_MS);
   const now = () => drop(0);
   const timer = window.setTimeout(fade, HOLD_MAX);
   const self = { drop: now };

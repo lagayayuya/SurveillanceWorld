@@ -1,0 +1,9 @@
+<div class="go-horsligne" data-go="horsligne">
+<div class="hd">
+<h1 tabindex="-1" data-go="horsligne.title">{{t.title}}</h1>
+<button type="button" class="xx" aria-label="{{t.close}}" onclick="{{close}}" data-go="horsligne.close">✕</button>
+</div>
+<section>
+<div class="sl"><div><b>{{t.lite}}</b><small id="go-horsligne-lite">{{t.liteText}}</small></div><div class="oui" role="group" aria-label="{{t.liteLabel}}" aria-describedby="go-horsligne-lite"><sc-for list="{{lite}}" as="c"><button type="button" class="{{c.cls}}" aria-pressed="{{c.on}}" onclick="{{c.pick}}" data-go="horsligne.lite">{{c.text}}</button></sc-for></div></div>
+</section>
+</div>

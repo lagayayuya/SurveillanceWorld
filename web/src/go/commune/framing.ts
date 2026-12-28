@@ -6,6 +6,7 @@
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { BORDERS, parts } from "../../labelroom.ts";
 import { DETAIL_MIN } from "../../layers.ts";
+import { still as atOnce } from "../../motion.ts";
 import { aside, type Box, risen } from "./aside.ts";
 
 type Bounds = [number, number, number, number];
@@ -109,9 +110,8 @@ export function framing(
     aimed = to;
     since = last = performance.now();
     flying = true;
-    // Under reduced motion MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      map.easeTo(to, { framing: true });
+    // Under reduced motion (and in the light map) MapLibre's flyTo jumps, and drops the offset; easeTo keeps it.
+    if (atOnce()) map.easeTo(to, { framing: true });
     // A page opened on the area by its link: the map goes straight there, behind « Chargement »
     // or, on a slow network, once the areas' frames are read. It flew from Paris, 3.7 s, reading
     // the tiles of all it crossed (2026-12-23).

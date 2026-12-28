@@ -60,6 +60,7 @@ import { type Box, keepLabelsClear } from "./labelroom";
 import {
   areaFillOpacities,
   BASEMAP_MIN,
+  BUILDINGS,
   CAMERA_HIT_RADIUS,
   COMMUNES_PROBE,
   DEFAULT_LEVEL,
@@ -83,10 +84,12 @@ import {
   surveillanceLayers,
 } from "./layers";
 import { isPhone } from "./layout";
+import { dressLite, initLite, lite, onLite, shallow } from "./lite";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
 import { swapUnder } from "./modeswap";
+import { calm } from "./motion";
 import { inward, middle, nudge } from "./nudge";
 import { Participation } from "./participate";
 import { call } from "./participate/api";
@@ -170,12 +173,14 @@ const readDirectories = async (url: string, z: number, x: number, y: number) => 
 };
 const sea = seaAround(loadTile);
 const prefetch = prefetching(sea.loader, readDirectories);
-const watch = tileWatch(prefetch.loader);
+const watch = tileWatch(shallow(prefetch.loader));
 addProtocol("pmtiles", watch.loader);
 
 /** A camera's tile properties, as the map's features give them. */
 type CameraProps = Record<string, string | number | undefined>;
 
+// « mode léger » before the map, which is made in it (lite.ts).
+initLite();
 // The theme first: Surveillance Go's (html[data-ui="go"], its tokens and kit), the stickers drawn
 // from them once they are in, before the map's style is built (icons.ts reads the ui). The
 // register (a build with the index) keeps its punk skin inside the page (go/legacy/scope.ts).
@@ -220,6 +225,8 @@ const startBasemap = basemap();
 // The position lives in the hash (#zoom/lat/lng, MapLibre's form), written by us so that
 // it can be held while the user's own position is shown (locate.ts).
 const start = readHash();
+const glyphs = `${base}/basemap/fonts/{fontstack}/{range}.pbf`;
+const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
 const map = new MlMap({
   container: "map",
   center: start?.center ?? [2.347, 48.859],
@@ -228,15 +235,16 @@ const map = new MlMap({
   // A finger moves a little during a tap: 3 px (the default) turned taps into drags.
   clickTolerance: 10,
   maxZoom: 21,
+  ...(lite() ? { pixelRatio: 1 } : {}),
   attributionControl: false,
   style: {
     version: 8,
-    glyphs: `${base}/basemap/fonts/{fontstack}/{range}.pbf`,
+    ...(lite() ? {} : { glyphs }),
     sprite: sprite(startBasemap.sprite),
     sources: {
       protomaps: {
         type: "vector",
-        url: `pmtiles://${base}/basemap/basemap.pmtiles`,
+        url: basemapUrl,
         attribution: `<a href="https://protomaps.com">${tp("attribution.basemap")}</a>`,
       },
       ...sources(base),
@@ -272,7 +280,6 @@ map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}
 map.once("style.load", () => {
   const { layers } = map.getStyle();
   meltEdge(map, firstPlace(layers), groundOf(layers), BASEMAP_MIN);
-  const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
   sea.install(map, basemapUrl, waterOf(layers), layers.find((l) => l.type !== "background")?.id);
 });
 // The living layer (go/livelayers.ts): what contributions published since the build changed,
@@ -387,6 +394,20 @@ function restyle(): void {
   panel.render();
 }
 followMode(() => restyle());
+calm(map);
+/** « mode léger » turned on or off with the map open (lite.ts): under its last frame, in place. */
+let dressed = lite();
+const relight = () => {
+  if (dressed === lite() || !map.getLayer(BUILDINGS)) return;
+  dressed = lite();
+  swapUnder(map, () => {
+    dressLite(map, { glyphs, source: "protomaps", url: basemapUrl });
+    addImages(map);
+    map.setLayoutProperty(BUILDINGS, "visibility", dressed ? "none" : "visible");
+  });
+};
+map.once("style.load", relight);
+onLite(relight);
 // The punk fonts after the first display (theme/fonts.ts).
 map.once("idle", themeFonts);
 

@@ -251,6 +251,11 @@ steps() {
   for engine in webkit chromium; do
     step "pose-$engine" "$B" node bench/smoke-pose.mjs --browser "$engine"
   done
+  # « mode léger », changed both ways over an open sheet and an add under way, kept, « auto »;
+  # the API simulated.
+  for engine in webkit chromium; do
+    step "leger-$engine" "$B" node bench/smoke-leger.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

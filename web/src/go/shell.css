@@ -568,6 +568,20 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   display: none !important;
 }
 
+/* « mode léger » (lite.ts): nothing moves by itself, once the first load's own screen is gone. */
+:root[data-lite]:not([data-loading]) *,
+:root[data-lite]:not([data-loading]) *::before,
+:root[data-lite]:not([data-loading]) *::after {
+  animation: none !important;
+  transition: none !important;
+}
+:root[data-lite] .go-sent .rg {
+  display: none;
+}
+/* « 0 »: no pattern on the light map, nor in its legend. */
+:root[data-lite] .go-shell .sw.q0 {
+  background: var(--sunken);
+}
 @media (prefers-reduced-motion: reduce) {
   .go-shell .go-panel {
     transition: none !important;
