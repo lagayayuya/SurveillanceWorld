@@ -59,6 +59,8 @@ export type PlaceCommune = Figures & {
   parent?: string | null;
   /** An arrondissement's rank among its city's, by cameras per inhabitant. */
   city?: { rank: number | null; of: number | null };
+  /** What it weighs kept on a device, in kB (lacarte_jeu.kept; absent: it cannot be). */
+  kept_kb?: number;
 };
 export type PlaceSource = {
   data: string;
@@ -114,6 +116,8 @@ export type GoDataOptions = {
   base?: string;
   /** Whether the image at an address loads (by default, asked of the browser). */
   loads?: (url: string) => Promise<boolean>;
+  /** The picture at an address as the device keeps it (offline/), if it does. */
+  kept?: (url: string) => Promise<string | null>;
 };
 
 export type GoData = {
@@ -188,8 +192,8 @@ const has = (x: unknown, shape: Shape): boolean =>
  * of the file's age, as most count it). 2: with the ids of the cameras that share a place. */
 const POSITIONS_FORM = 2;
 /** A département's own, likewise. 2: with the frames (2026-12-28), without which a copy kept from
- * before has the whole country's list read. */
-const PLACE_FORM = 2;
+ * before has the whole country's list read. 3: with the weights (`kept_kb`). */
+const PLACE_FORM = 3;
 
 export function goData(opts: GoDataOptions = {}): GoData {
   const base = opts.base ?? "";
@@ -263,6 +267,8 @@ export function goData(opts: GoDataOptions = {}): GoData {
   const loads = opts.loads ?? imageLoads;
   const images = new Map<string, Promise<boolean>>();
   const image = async (url: string): Promise<string | null> => {
+    const here = await opts.kept?.(url);
+    if (here) return here;
     let p = images.get(url);
     if (!p) {
       p = loads(url);

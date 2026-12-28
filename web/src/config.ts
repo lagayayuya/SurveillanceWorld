@@ -75,5 +75,11 @@ export function loadConfig(): Promise<SiteConfig> {
   return asked;
 }
 
+/** Without network: what the site said the day a commune was kept (offline/). */
+export function configFrom(data: unknown): SiteConfig {
+  current = parseConfig(data);
+  return current;
+}
+
 /** The site as known so far (the defaults until loadConfig has answered). */
 export const siteConfig = (): SiteConfig => current;

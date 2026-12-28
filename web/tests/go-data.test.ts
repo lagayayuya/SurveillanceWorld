@@ -47,7 +47,7 @@ test("each file is asked once, with the build's id, and kept", async () => {
   await d.place("92");
   assert.deepEqual(s.asked, [
     `/data/jeu/tables.json?v=${BUILD}`,
-    `/data/jeu/places/92.json?v=${BUILD}&f=2`,
+    `/data/jeu/places/92.json?v=${BUILD}&f=3`,
   ]);
 });
 
@@ -59,7 +59,7 @@ test("without a getter, the build id is tiles/meta.json's, asked once", async ()
   assert.deepEqual(s.asked, [
     "/tiles/meta.json",
     `/data/jeu/tables.json?v=${BUILD}`,
-    `/data/jeu/places/92.json?v=${BUILD}&f=2`,
+    `/data/jeu/places/92.json?v=${BUILD}&f=3`,
   ]);
 });
 
@@ -81,7 +81,7 @@ test("a missing file, a failed fetch or a page that is not JSON is null, never a
     fetch: s.fetch,
   });
   assert.deepEqual(await thrown.place("92"), PLACES);
-  assert.equal(s.asked.at(-1), "/data/jeu/places/92.json?f=2");
+  assert.equal(s.asked.at(-1), "/data/jeu/places/92.json?f=3");
 });
 
 test("a read that failed is asked again by the next screen", async () => {

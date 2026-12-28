@@ -1,0 +1,352 @@
+// The site without network, on the page's side: what is kept on this device is read here, before the
+// network where it is the same build of the map, alone without it. The program that opens the page
+// itself is sw/sw.js (program.ts); keeping and removing are keep.ts; the screens go/horsligne/.
+//
+// Who keeps nothing pays nothing: no cache is opened without the mark keep.ts leaves.
+import type { AddProtocolAction } from "maplibre-gl";
+import { Compression, PMTiles } from "pmtiles";
+import { configFrom, type SiteConfig } from "../config.ts";
+import { liteWithout, spares } from "../lite.ts";
+import { ARCHIVES, type Archive, inside, ZOOMS } from "./cover.ts";
+import { hinted } from "./hint.ts";
+import { kept, onKept, readShelf, refresh } from "./keep.ts";
+import { offline, onNet, PROBE_MS, probe, suspect } from "./net.ts";
+import { type Kept, LIVING, Pack, type Plan, pathOf, SHEETS, SITE, type Unpack } from "./pack.ts";
+import { takeOver } from "./program.ts";
+
+export {
+  keep,
+  keepsWith,
+  kept,
+  onKept,
+  remove,
+  type Shelf,
+  stopKeeping,
+  type Wanted,
+} from "./keep.ts";
+export { offline, onNet, retryNet, watchNet } from "./net.ts";
+export { canInstall } from "./program.ts";
+
+type Loader = AddProtocolAction;
+let packs: Pack[] = [];
+let build: string | null = null;
+/** The archives' own way (some browsers lack DecompressionStream). */
+const reader = new PMTiles("/");
+const unpack: Unpack = (data) => reader.decompress(data, Compression.Gzip);
+
+const refit = () => {
+  const had = new Map(packs.map((p) => [p.kept.cache, p]));
+  packs = kept().kept.map((k) => had.get(k.cache) ?? new Pack(k, unpack));
+  relight();
+};
+const relight = () => liteWithout(offline() && packs.length > 0);
+
+/** What this device keeps, read before the map is made. */
+export async function startKept(): Promise<void> {
+  onKept(refit);
+  onNet(relight);
+  if (!hinted()) return;
+  await readShelf();
+}
+
+/** The packs to read from now: all without network, those of the build online with it. */
+const serving = (): Pack[] =>
+  offline() ? packs : packs.filter((p) => p.kept.plan.build === build);
+
+/** The map's own description (tiles/meta.json): the server's; the last kept one where it does not
+ * answer. Null: neither. */
+export async function readMeta<T extends { build_id?: string }>(url: string): Promise<T | null> {
+  const fromDevice = async (): Promise<T | null> => {
+    for (const p of [...packs].reverse()) {
+      const meta = await p.read<T>(url);
+      if (meta) return meta;
+    }
+    return null;
+  };
+  const asked = (async () => {
+    const r = await fetch(url);
+    return r.ok ? ((await r.json()) as T) : null;
+  })();
+  asked.catch(() => {}); // Heard below, or no longer waited for.
+  let meta: T | null | undefined;
+  if (offline()) meta = await fromDevice();
+  if (!meta && packs.length) {
+    const mute = new Promise<undefined>((done) => setTimeout(done, PROBE_MS));
+    meta = await Promise.race([asked.catch(() => undefined), mute]);
+    if (meta === undefined) {
+      // Known at once by the banner, the light map and the tiles.
+      await probe();
+      meta = await fromDevice();
+    }
+  }
+  meta ??= await asked.catch(() => null);
+  build = meta?.build_id ?? null;
+  return meta;
+}
+
+const TILE = /^pmtiles:\/\/(.+?([^/]+)\.pmtiles)(?:\/(\d+)\/(\d+)\/(\d+))?$/;
+const isKept = (name: string): name is Archive => (ARCHIVES as string[]).includes(name);
+/** The archives the map was told of from the device: their zooms are those kept. */
+const described = new Set<string>();
+
+/** The map's tiles: what is kept first, then the network, and nothing asked of it when it is gone. */
+export function keptFirst(load: Loader): Loader {
+  return async (params, abort) => {
+    const m = TILE.exec(params.url);
+    if (!m) return load(params, abort);
+    const [, url, name, z, x, y] = m;
+    const read = async () => {
+      if (!isKept(name)) return null;
+      for (const p of serving()) {
+        const data = await p.tile(name, Number(z), Number(x), Number(y)).catch(() => null);
+        if (data) return { data };
+      }
+      return null;
+    };
+    if (z === undefined) {
+      const json = offline() && isKept(name) ? packs[0]?.kept.plan.archives[name].json : undefined;
+      if (json) {
+        described.add(params.url);
+        return { data: { ...json, tiles: [`pmtiles://${url}/{z}/{x}/{y}`] } } as never;
+      }
+    } else {
+      const here = await read();
+      if (here) return here as never;
+    }
+    if (offline()) throw new TypeError("hors ligne");
+    try {
+      return await load(params, abort);
+    } catch (e) {
+      if (!abort.signal.aborted) suspect();
+      throw e;
+    }
+  };
+}
+/** Those the map must be told again, the network back. */
+export function redescribe(): string[] {
+  const all = [...described];
+  described.clear();
+  return all;
+}
+
+/** A small file of the site (go/data.ts): the kept copy of the build online, or any without
+ * network. */
+async function keptFile(url: string): Promise<Response | null> {
+  const path = pathOf(url.replace(globalThis.location.origin, ""));
+  for (const p of serving()) {
+    const file = await p.file(path).catch(() => null);
+    if (file) return file;
+  }
+  return null;
+}
+export const keptFetch: typeof fetch = async (input, init) => {
+  const file = await keptFile(String(input instanceof Request ? input.url : input));
+  if (file) return file;
+  if (offline()) throw new TypeError("hors ligne");
+  try {
+    return await fetch(input, init);
+  } catch (e) {
+    if (e instanceof TypeError) suspect();
+    throw e;
+  }
+};
+
+/** A picture of the site, from the device where it is kept. */
+const pictures = new Map<string, Promise<string | null>>();
+export function keptPicture(url: string): Promise<string | null> {
+  if (!packs.length) return Promise.resolve(null);
+  let read = pictures.get(url);
+  if (!read) {
+    read = keptFile(url).then(async (f) => (f ? URL.createObjectURL(await f.blob()) : null));
+    pictures.set(url, read);
+    // Not kept, or not yet: looked for again the next time.
+    void read.then((u) => u ?? pictures.delete(url));
+  }
+  return read;
+}
+
+// --- the API's answers, without network ---------------------------------------------------------
+
+type Row = {
+  camera: string;
+  name: string;
+  kind: string;
+  surveyed: { n: number };
+  rarity: { step: string } | null;
+};
+type Sheets = {
+  list: { rows: Row[]; [key: string]: unknown };
+  cameras: Record<string, unknown>;
+};
+const sheets = new WeakMap<Pack, Promise<Sheets | null>>();
+const sheetsOf = (p: Pack): Promise<Sheets | null> => {
+  let read = sheets.get(p);
+  if (!read) {
+    read = p.read<Sheets>(SHEETS).catch(() => null);
+    sheets.set(p, read);
+  }
+  return read;
+};
+const STEPS = ["common", "uncommon", "rare", "very_rare", "unique"];
+const PAGE = 8;
+
+/** What the API would say of a kept commune to anyone, as it said it the day it was kept; undefined
+ * for any other request (participate/api.ts: it fails, as it would without a network). */
+export async function keptAnswer(path: string): Promise<unknown> {
+  const { pathname, searchParams: q } = new URL(path, "http://x");
+  if (pathname === "/api/camera") {
+    const id = q.get("camera") ?? "";
+    for (const p of packs) {
+      const sheet = (await sheetsOf(p))?.cameras[id];
+      if (sheet) return { ...(sheet as object), kept: p.kept.done.day };
+    }
+  }
+  if (pathname === "/api/area/cameras") {
+    const p = packs.find((k) => k.kept.plan.insee === q.get("insee"));
+    const list = p && (await sheetsOf(p))?.list;
+    if (list) return listed(list, q.get("kind"), q.get("sort") ?? "recent", Number(q.get("page")));
+  }
+  if (pathname === "/api/search" && packs.length) return found(q.get("q") ?? "");
+  if (pathname === "/api/config") return (await packs.at(-1)?.read(SITE)) ?? undefined;
+  if (pathname === "/api/live") {
+    const [w, s, e, n] = (q.get("bbox") ?? "").split(",").map(Number);
+    const features: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    for (const p of packs)
+      for (const f of (await p.read<GeoJSON.FeatureCollection<GeoJSON.Point>>(LIVING))?.features ??
+        []) {
+        const [lng, lat] = f.geometry.coordinates;
+        if (inside([w, s, e, n], lng, lat)) features.push(f);
+      }
+    if (packs.length) return { type: "FeatureCollection", features };
+  }
+  return undefined;
+}
+
+const folded = (text: string): string =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+/** The search among what is kept: the communes, and their cameras by name. */
+async function found(q: string): Promise<unknown> {
+  const typed = folded(q);
+  const says = (name: string) => typed.length > 1 && ` ${folded(name)}`.includes(` ${typed}`);
+  const communes = packs
+    .filter((p) => says(p.kept.plan.name))
+    .map(({ kept: { plan } }) => ({
+      insee: plan.insee,
+      name: plan.name,
+      dep: plan.dep,
+      dep_name: null,
+      population: null,
+      cameras: null,
+    }));
+  const cameras: unknown[] = [];
+  for (const p of packs)
+    for (const r of (await sheetsOf(p))?.list.rows ?? [])
+      if (says(r.name)) cameras.push({ ...r, commune: p.kept.plan.name });
+  const group = (rows: unknown[]) => ({ total: rows.length, rows: rows.slice(0, 20) });
+  return {
+    q,
+    departements: group([]),
+    communes: group(communes),
+    cameras: group(cameras),
+    places: group([]),
+  };
+}
+
+export function listed(
+  list: Sheets["list"],
+  kind: string | null,
+  sort: string,
+  page: number,
+): unknown {
+  const rows = kind ? list.rows.filter((r) => r.kind === kind) : [...list.rows];
+  if (sort === "rare") {
+    const rank = (r: Row) => STEPS.indexOf(r.rarity?.step ?? "");
+    rows.sort((a, b) => rank(b) - rank(a));
+  } else if (sort === "empty") rows.sort((a, b) => a.surveyed.n - b.surveyed.n);
+  return {
+    ...list,
+    kind,
+    sort,
+    page,
+    per_page: PAGE,
+    matched: rows.length,
+    rows: rows.slice(page * PAGE, (page + 1) * PAGE),
+  };
+}
+
+/** The kept commune a place is in, and the one that « nothing is kept here » points to. */
+export const keptAt = (lng: number, lat: number): Kept | null =>
+  packs.find((p) => inside(p.kept.plan.frame, lng, lat))?.kept ?? null;
+export function keptNear(lng: number, lat: number): Kept | null {
+  const away = ({ kept: { plan } }: Pack) =>
+    Math.hypot(
+      (plan.frame[0] + plan.frame[2]) / 2 - lng,
+      (plan.frame[1] + plan.frame[3]) / 2 - lat,
+    );
+  return [...packs].sort((a, b) => away(a) - away(b))[0]?.kept ?? null;
+}
+
+/** The first zoom the map kept can be drawn at, and the one it opens at. */
+const [KEPT_ZOOM] = ZOOMS.basemap;
+const OPEN_ZOOM = 13;
+
+type View = { zoom: number; center: [number, number] };
+/** Where the map opens without network when its address says nothing: the last commune kept. */
+export function startView(): View | null {
+  const plan = offline() ? packs.at(-1)?.kept.plan : undefined;
+  if (!plan) return null;
+  const [w, s, e, n] = plan.frame;
+  return { zoom: OPEN_ZOOM, center: [(w + e) / 2, (s + n) / 2] };
+}
+
+/** Without network, the commune to go to from a view the device keeps nothing of; null: it keeps
+ * this one, or keeps nothing at all. */
+export function elsewhere({ zoom, center: [lng, lat] }: View): Plan | null {
+  if (!offline()) return null;
+  if (zoom >= KEPT_ZOOM && keptAt(lng, lat)) return null;
+  return keptNear(lng, lat)?.plan ?? null;
+}
+/** Whether the view lacks something worth saying, some tile `missing` or not: what is beyond a kept
+ * commune's edge, or finer than what is kept of it, is not. */
+export function bare(view: View, missing: boolean): boolean {
+  if (!packs.length) return missing;
+  return (missing || described.size > 0) && elsewhere(view) !== null;
+}
+
+/** The site's settings as they were the day the commune was kept; null: ask the site. */
+export async function siteWithout(): Promise<SiteConfig | null> {
+  const said = offline() ? await keptAnswer("/api/config") : undefined;
+  return said === undefined ? null : configFrom(said);
+}
+/** For participate/api.ts. */
+export const api = { offline, kept: keptAnswer, probe, suspect };
+
+// --- the page's life ----------------------------------------------------------------------------
+
+/** Once the map is up: the program's new version, and what is kept made whole or new again, at the
+ * first network that is neither slow nor to be spared. */
+export function tendKept(): void {
+  let asked = false;
+  const tend = () => {
+    if (asked || offline() || !hinted()) return;
+    asked = true;
+    void takeOver();
+    void refresh(!spares()).finally(() => {
+      asked = false;
+    });
+  };
+  // After the map's own files: nobody waits for it.
+  setTimeout(tend, 3000);
+  onNet((off) => {
+    if (!off) setTimeout(tend, 3000);
+  });
+  document.addEventListener("visibilitychange", () => {
+    // Another tab may have kept or removed one.
+    if (document.visibilityState === "visible" && hinted()) void readShelf();
+  });
+}
