@@ -1412,11 +1412,11 @@ def test_the_deploy_s_dumps_are_kept_14_days_at_most():
     assert "-name 'contributions-*.dump' -mtime +13 -delete" in nightly
     # Each night too: without a next deploy, a deploy's dumps would stay. By their owner, and
     # without a shell (systemd passes the pattern to find as it is).
-    unit = written(dry_bootstrap().stdout, "/etc/systemd/system/preview-backup.service")
+    out = dry_bootstrap("--deploy-path", "/x/site").stdout
     assert (
-        "ExecStartPost=-+/usr/sbin/runuser -u preview -- /usr/bin/find /srv/preview/api/backups"
+        "ExecStartPost=-+/usr/sbin/runuser -u preview -- /usr/bin/find /x/site/api/backups"
         " -maxdepth 1 -name contributions-*.dump -mtime +13 -delete\n"
-    ) in unit
+    ) in written(out, "/etc/systemd/system/preview-backup.service")
 
 
 def test_a_dump_naming_tables_not_there_yet_does_not_fail(pg_dsn, pg_loaded, tmp_path):
