@@ -10,6 +10,7 @@ import {
   AREA_SELECTED_LAYERS,
   AROUND_LAYERS,
   CITY_FADE,
+  CITY_UNITS,
   DEPS_TILES_MAX,
   DETAIL_MIN,
   NEAR_LAYERS,
@@ -71,8 +72,16 @@ let open: Open | null = null;
 /** The open département's code: its communes are the areas drawn, at every zoom (layers.ts nearLayers). */
 export const openDep = (): string | null => (open?.dep ? (open.units[0] ?? null) : null);
 export const communesOnly = (): boolean => openDep() !== null;
-/** Is it the open commune's own code? */
-export const isOpen = (code: string): boolean => !!open && !open.dep && open.units.includes(code);
+/** Is it the open commune's own code? A city open whole is its arrondissements, each of them named and
+ * opened by a click as a commune beside is (2026-12-27: none answered). */
+export const isOpen = (code: string): boolean =>
+  !!open && !open.dep && open.units.length === 1 && open.units[0] === code;
+/** The open commune's codes, a city's arrondissements'; none: no commune open. */
+export const openUnits = (): readonly string[] => (open && !open.dep ? open.units : NONE);
+const NONE: readonly string[] = [];
+const told = new Set<() => void>();
+/** Told each time what is open changes on the map. */
+export const onOpen = (l: () => void): void => void told.add(l);
 
 type Tiled = {
   tileSize?: number;
@@ -104,7 +113,8 @@ function ownTiles(map: MlMap): void {
     readAt(map, streets, CITY_FADE[0], open.bounds);
   else {
     streets.tileSize = 512;
-    streets.hasTile = undefined;
+    // The source's own is under it (its bounds): not written over by none.
+    delete streets.hasTile;
   }
 }
 
@@ -139,8 +149,16 @@ function show(map: MlMap): void {
   if (!ready(map)) return;
   const dep = openDep();
   ownTiles(map);
-  for (const id of AREA_SELECTED_LAYERS) {
-    const codes = open && id.startsWith("deps") === open.dep ? open.units : [];
+  // A city's arrondissements in thin lines, its outer edge names.ts's; else the area's outline.
+  const kind = !open
+    ? null
+    : open.dep
+      ? "deps-selected"
+      : open.units.length > 1
+        ? CITY_UNITS
+        : "communes-selected";
+  for (const id of [CITY_UNITS, ...AREA_SELECTED_LAYERS]) {
+    const codes = open && kind && id.startsWith(kind) ? open.units : [];
     const filter = ["in", ["get", "c"], ["literal", codes]] as FilterSpecification;
     // (Nothing of its kind open: hidden is enough.)
     if (codes.length && JSON.stringify(map.getFilter(id)) !== JSON.stringify(filter))
@@ -153,6 +171,7 @@ function show(map: MlMap): void {
   }
   for (const id of [...NEAR_LAYERS, ...AROUND_LAYERS]) seen(map, id, dep !== null);
   holdColours(map, open && (open.dep ? [] : open.units));
+  for (const l of told) l();
 }
 
 function seen(map: MlMap, id: string, on: boolean): void {
@@ -173,6 +192,22 @@ function watch(map: MlMap): void {
 /** How long a territory that closes waits for the next one, in ms: its panel's code is there, its
  * frame read. */
 const NEXT_MS = 60;
+/** And how long the legend waits for it, saying nothing: its panel may come later than that. */
+const SILENT_MS = 2000;
+let waiting = 0;
+/** One has closed and the address has another already, on its way. */
+export const betweenTwo = (): boolean => waiting > 0;
+function wait(on: boolean): void {
+  clearTimeout(waiting);
+  waiting = 0;
+  if (!on) return;
+  waiting = Number(
+    setTimeout(() => {
+      waiting = 0;
+      for (const l of told) l();
+    }, SILENT_MS),
+  );
+}
 
 /** The territory open on the map, outlined, until the function given back is called or another one
  * opens: from one to the next everything changes at once, the first one's colour with the second
@@ -186,6 +221,7 @@ export function outline(
 ): () => void {
   const mine: Open = { units, dep, bounds };
   open = mine;
+  wait(false);
   watch(map);
   const late = () => {
     if (!ready(map)) return;
@@ -200,6 +236,7 @@ export function outline(
     // legend said the streets.
     if (open !== mine) return;
     open = null;
+    wait(/[?&](insee|dep)=/.test(globalThis.location?.search ?? ""));
     setTimeout(() => {
       if (!open) show(map);
     }, NEXT_MS);

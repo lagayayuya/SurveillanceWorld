@@ -459,6 +459,12 @@ export function areaNote(
   return { name: shortPlace(String(tile.nm ?? "")), range };
 }
 
+/** An area's name and its cameras' number, as the build has them (the phone's bar, ground.ts). */
+export const areaCount = (tile: AreaTile): { name: string; count: number } => ({
+  name: shortPlace(String(tile.nm ?? "")),
+  count: num(tile, areaFields(false).count),
+});
+
 /** A share in %, rounded down as the panel's (streetShare); under 1 %, a tenth: « 0,8 ». */
 function shareText(v: number): string {
   if (v >= 1 || v <= 0) return String(Math.max(0, Math.floor(v + 1e-9)));

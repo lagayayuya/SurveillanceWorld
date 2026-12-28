@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 register("./index-flag-hooks.mjs", import.meta.url);
 const { areaAt } = await import("../src/go/commune/hover.ts");
-const { isOpen, outline } = await import("../src/go/commune/mapside.ts");
+const { betweenTwo, isOpen, openUnits, outline } = await import("../src/go/commune/mapside.ts");
 
 type Hit = { layer: string; c: string; source: string };
 /** The map of a point where the tiles hold `hits`, the topmost first. */
@@ -89,6 +89,58 @@ test("a commune open: its neighbours answer, and it is known as the open one", (
   assert.equal(isOpen("75117"), false);
 });
 
+test("a city open whole: each arrondissement answers, and what is around it too", () => {
+  const cities = {
+    Paris: ["75101", "75111", "75120"],
+    Lyon: ["69381", "69383", "69389"],
+    Marseille: ["13201", "13208", "13216"],
+  };
+  for (const [city, units] of Object.entries(cities)) {
+    const lines: Record<string, string> = {};
+    const map = {
+      ...(mapOf([]) as object),
+      setLayoutProperty: (id: string, _: string, v: string) => {
+        lines[id] = v;
+      },
+      getLayoutProperty: (id: string) => lines[id] ?? "none",
+    } as never;
+    const close = outline(map, units, false, null);
+    try {
+      for (const c of [...units, "93066"])
+        for (const zoom of [10.4, 13, 14.9]) {
+          assert.equal(areaAt(mapOf([commune(c)], zoom), P)?.code, c);
+          assert.equal(isOpen(c), false, `${city}: ${c} opens by a click`);
+        }
+      assert.deepEqual([...openUnits()], units, "its streets shown, all of them");
+      assert.equal(lines["communes-units"], "visible", "its arrondissements in thin lines");
+      assert.notEqual(lines["communes-selected"], "visible", "not each outlined as open");
+    } finally {
+      close();
+    }
+  }
+});
+
+test("the streets' own bounds are given back once a commune closes", () => {
+  class Source {
+    tileSize = 512;
+    hasTile() {
+      return false;
+    }
+  }
+  const streets = new Source();
+  const map = {
+    ...(mapOf([]) as object),
+    getSource: (id: string) => (id === "streets" ? streets : {}),
+  } as never;
+  const close = outline(map, ["75118"], false, [2.32, 48.88, 2.37, 48.9]);
+  assert.ok(Object.hasOwn(streets, "hasTile"));
+  const next = outline(map, ["75117"], false, null);
+  assert.ok(!Object.hasOwn(streets, "hasTile"));
+  assert.equal(streets.hasTile(), false, "the source's own answers");
+  close();
+  next();
+});
+
 test("from one commune to the next the map is not drawn with none open in between", async () => {
   const set: string[] = [];
   let seen: string | null = null;
@@ -110,10 +162,15 @@ test("from one commune to the next the map is not drawn with none open in betwee
     off: () => {},
   } as never;
   const close = outline(map, ["75118"], false, null);
+  Object.assign(globalThis, { location: { search: "?insee=75117" } });
   close();
+  assert.equal(betweenTwo(), true, "the legend waits for the next one");
   const next = outline(map, ["75117"], false, null);
+  assert.equal(betweenTwo(), false);
   await new Promise((ok) => setTimeout(ok, 120));
   assert.ok(!set.includes("none"), set.join(" "));
+  Object.assign(globalThis, { location: { search: "" } });
   next();
+  assert.equal(betweenTwo(), false, "closed for good: it says how to open one at once");
   assert.equal(isOpen("75117"), false);
 });

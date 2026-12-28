@@ -689,7 +689,7 @@ async function townToTown() {
   await page.waitForTimeout(500);
   const wrong = [];
   const been = [from];
-  let coloured = 0;
+  let [coloured, named, inner] = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const next = await neighbour(page, been);
     if (!next) {
@@ -719,12 +719,32 @@ async function townToTown() {
       window.__zooms = [m.getZoom()];
       m.on("render", () => window.__zooms.push(m.getZoom()));
     });
+    // What the legend says from one to the next, at every frame.
+    await page.evaluate(() => {
+      window.__said = new Set();
+      const look = () => {
+        for (const e of document.querySelectorAll("[data-go='map.legend-note'] .nt > span"))
+          if (!e.classList.contains("off")) window.__said.add(e.textContent);
+        window.__look = requestAnimationFrame(look);
+      };
+      look();
+    });
     await pressAt(page, next);
     await page
       .waitForFunction((c) => location.search.includes(`insee=${c}`), next.c, { timeout: 5000 })
       .catch(() => wrong.push(`${next.nm}: not opened`));
     await page.waitForTimeout(400);
     await atRest(page);
+    const said = await page.evaluate(() => {
+      cancelAnimationFrame(window.__look);
+      return [...window.__said].filter((s) => /pour l’ouvrir/.test(s));
+    });
+    if (said.length) wrong.push(`${next.nm}: meanwhile the legend says « ${said} »`);
+    await page.waitForTimeout(300);
+    const names = await namesAround(page, [next.c]);
+    wrong.push(...names.wrong.map((w) => `on ${next.nm}: ${w}`));
+    named += names.ours;
+    inner += names.inside;
     const { back, fills } = await page.evaluate(([w, s, e, n]) => {
       const zs = window.__zooms;
       const way = Math.sign(zs.at(-1) - zs[0]);
@@ -748,10 +768,193 @@ async function townToTown() {
     if (fills > 0.705) wrong.push(`${next.nm}: ${Math.round(fills * 100)} % of the free map`);
     been.push(next.c);
   }
+  // Closed: the basemap's names again, none of ours left.
+  await page.locator(hook("shell.close")).click();
+  await page.waitForFunction(() => window.__go.current() === null);
+  await atRest(page);
+  // MapLibre places the names again once those that go have faded.
+  await page.waitForTimeout(1000);
+  const left = await page.evaluate(() => {
+    const m = window.__map;
+    const ids = m.getStyle().layers.map((l) => l.id);
+    return [
+      m.queryRenderedFeatures({ layers: ids.filter((id) => /^(inside-|names-beside)/.test(id)) })
+        .length,
+      m.getPaintProperty("places_locality", "text-opacity"),
+    ].join();
+  });
+  if (left !== "0,1") wrong.push(`closed: ${left}`);
   check(
     "clair: from town to town: each neighbour in its colour, open at one press, framed at 70 % at most, no zoom out and back",
-    wrong.length === 0 && coloured > 0,
-    wrong.join("; ") || been.join(" → "),
+    wrong.length === 0 && coloured > 0 && named > 0 && inner > 0,
+    wrong.join("; ") || `${been.join(" → ")}, ${named} names beside, ${inner} inside`,
+  );
+  await context.close();
+}
+/** What the open commune's surroundings say, the map at rest: the areas over a twentieth of the free
+ * map without a name of theirs, a name twice, one under a box; the basemap's own still drawn; and
+ * the names inside whose place is not. */
+const namesAround = (page, open) =>
+  page.evaluate((open) => {
+    const m = window.__map;
+    const box = (id) => document.querySelector(`[data-go='${id}']`).getBoundingClientRect();
+    const panel = box("shell.panel");
+    const sheet = panel.width > innerWidth * 0.8;
+    const [right, bottom] = sheet
+      ? [innerWidth, panel.top]
+      : [panel.left, box("shell.attribution").top];
+    const top = box("shell.bar").bottom;
+    const over = [...document.querySelectorAll("[data-go-obstacle]")]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width);
+    const hidden = (x, y) =>
+      over.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom);
+    const at = (x, y) =>
+      m.queryRenderedFeatures([x, y], { layers: ["communes-count"] })[0]?.properties.c;
+    const seen = {};
+    let all = 0;
+    for (let x = 12; x < right; x += 24)
+      for (let y = top + 12; y < bottom; y += 24) {
+        all++;
+        const c = hidden(x, y) ? null : at(x, y);
+        if (c && !open.includes(c)) seen[c] = (seen[c] ?? 0) + 1;
+      }
+    const drawn = (ids) =>
+      m.queryRenderedFeatures({ layers: ids.filter((id) => m.getLayer(id)) }).map((f) => ({
+        ...f.properties,
+        at: m.project(f.geometry.coordinates),
+      }));
+    const ours = drawn(["names-beside"]);
+    const base = ["places_locality", "places_subplace"].flatMap((id) => [id, `${id}-within`]);
+    const wrong = [];
+    for (const [c, n] of Object.entries(seen))
+      if (n / all > 0.05 && !ours.some((o) => o.c === c)) wrong.push(`${c} has no name`);
+    if (new Set(ours.map((o) => o.c)).size !== ours.length) wrong.push("a name twice");
+    for (const o of ours) {
+      if (open.length === 1 && o.c === open[0]) wrong.push(`${o.t}: the open one, as a neighbour`);
+      if (hidden(o.at.x, o.at.y) || o.at.x > right || o.at.y > bottom)
+        wrong.push(`${o.t} under a box`);
+    }
+    if (base.some((id) => m.getPaintProperty(id, "text-opacity") !== 0))
+      wrong.push("the basemap's names too");
+    const inside = drawn(base.map((id) => `inside-${id}`));
+    for (const f of inside) {
+      const c = at(f.at.x, f.at.y);
+      if (c && !open.includes(c)) wrong.push(`${f.name}, inside, stands in ${c}`);
+    }
+    return { wrong, ours: ours.length, inside: inside.length };
+  }, open);
+
+/** A city the map draws by its arrondissements, open whole: each of those outlined, named and opened by
+ * a press, at the framing and closer; one edge around them all. The extract has none of the three:
+ * its communes take each one's rule in turn (src/arrondissements.ts). */
+async function cities() {
+  const rules = {
+    75056: "^751\\d\\d$",
+    69123: "^6938\\d$",
+    13055: "^132(0[1-9]|1[0-6])$",
+  };
+  const units = ["92026", "92035", "92050", "92062"];
+  const wrong = [];
+  for (const [city, rule] of Object.entries(rules))
+    for (const closer of [0, 1.6]) {
+      const what = `${city} +${closer}`;
+      let told = 0;
+      const { context, page } = await visit(`?insee=${city}&mode=clair`, "clair", (p) =>
+        p.route("**/assets/*.js", async (route) => {
+          const r = await route.fetch();
+          const body = await r.text();
+          if (body.includes(rule)) told++;
+          await route.fulfill({ response: r, body: body.replaceAll(rule, "^920\\d\\d$") });
+        }),
+      );
+      await page.waitForSelector(hook("area.name"), { timeout: 30000 });
+      await atRest(page);
+      if (!told) wrong.push(`${what}: its rule is not in the code`);
+      if (closer) {
+        await page.evaluate((z) => {
+          const m = window.__map;
+          m.jumpTo({ zoom: m.getZoom() + z });
+        }, closer);
+        await atRest(page);
+      }
+      await page.waitForTimeout(500);
+      const { drawn, edge } = await page.evaluate(() => {
+        const m = window.__map;
+        const codes = (ids) =>
+          m.queryRenderedFeatures({ layers: ids }).map((f) => f.properties.c ?? "edge");
+        return {
+          drawn: codes(["communes", "communes-none"]),
+          edge: codes(["city-selected"]).length,
+        };
+      });
+      if (units.some((c) => drawn.includes(c))) wrong.push(`${what}: a colour over its streets`);
+      if (!closer && !edge) wrong.push(`${what}: no edge around it`);
+      wrong.push(...(await namesAround(page, units)).wrong.map((w) => `${what}: ${w}`));
+      const next = await neighbour(page, ["92026"]);
+      if (!next) {
+        wrong.push(`${what}: no arrondissement in view`);
+        await context.close();
+        continue;
+      }
+      if (device === "wide") {
+        await page.mouse.move(next.x + 4, next.y);
+        await page.mouse.move(next.x, next.y);
+        const said = await page
+          .waitForSelector(hook("area.legend-over"), { timeout: 5000 })
+          .then((e) => e.innerText())
+          .catch(() => "");
+        if (!said.toLowerCase().includes(next.nm.toLowerCase()))
+          wrong.push(`${what}: ${next.nm} named « ${said} »`);
+        if ((await overs(page)).join() !== next.c) wrong.push(`${what}: ${next.nm} not outlined`);
+      }
+      await pressAt(page, next);
+      await page
+        .waitForFunction((c) => location.search.includes(`insee=${c}`), next.c, { timeout: 5000 })
+        .catch(() => wrong.push(`${what}: ${next.nm} does not open`));
+      await context.close();
+    }
+  check(
+    "clair: Paris, Lyon, Marseille open whole: every arrondissement named, outlined and opened by a press",
+    wrong.length === 0,
+    wrong.join("; "),
+  );
+}
+
+/** Out below the communes' own zoom and back: the open commune's streets never leave the memory; no
+ * commune open, not one of them is asked for so far out. */
+async function outAndBack() {
+  const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair");
+  const asked = [];
+  page.on("request", (r) => {
+    if (/streets\.pmtiles/.test(r.url())) asked.push(r.headers().range ?? "");
+  });
+  await page.waitForSelector(hook("area.name"), { timeout: 30000 });
+  await atRest(page);
+  const at = (zoom) =>
+    page
+      .evaluate((z) => window.__map.easeTo({ zoom: z, duration: 200 }), zoom)
+      .then(() => page.waitForTimeout(400))
+      .then(() => atRest(page))
+      .then(() =>
+        page.evaluate(
+          () => window.__map.querySourceFeatures("streets", { sourceLayer: "portions" }).length,
+        ),
+      );
+  await at(9.5);
+  const far = await at(7.6);
+  asked.length = 0;
+  const back = await at(9.5);
+  const again = asked.length;
+  await page.locator(hook("shell.close")).click();
+  await page.waitForFunction(() => window.__go.current() === null);
+  await at(7.6);
+  asked.length = 0;
+  const bare = await at(9.5);
+  check(
+    "clair: an open commune's streets stay through a zoom out; none are read out there with none open",
+    far > 0 && back > 0 && again === 0 && bare === 0 && asked.length === 0,
+    `${far} at z7.6, ${back} back at z9.5, ${again} asked again; none open: ${bare}, ${asked.length} asked`,
   );
   await context.close();
 }
@@ -804,12 +1007,43 @@ async function groundOpens() {
         .then((e) => e.innerText())
         .catch(() => "");
       const [outlined, there] = [await overs(page), await search()];
-      if (!bar.toLowerCase().includes(at.nm.toLowerCase()) || !/ouvrir/.test(bar))
-        wrong.push(`z${zoom}: the bar says « ${bar} »`);
+      const text = bar.toLowerCase().replace(/\s+/g, " ");
+      if (!new RegExp(`^${at.nm.toLowerCase()} · ${at.n} ?ouvrir →$`).test(text))
+        wrong.push(`z${zoom}: the bar says « ${text} »`);
+      // The board's longest: one line on a phone's width; nothing under the button on the narrowest.
+      if (zoom === 13.5)
+        for (const [width, lines] of [
+          [390, 1],
+          [320, 2],
+        ]) {
+          await page.setViewportSize({ width, height: 844 });
+          const r = await page.evaluate(() => {
+            const bar = document.querySelector("[data-go='map.aimed']");
+            const [name, was] = [bar.querySelector("b"), bar.querySelector("b").textContent];
+            name.textContent = "Décines-Charpieu";
+            const [words, button] = ["p", "button"].map((s) => bar.querySelector(s));
+            const range = document.createRange();
+            range.selectNodeContents(words);
+            const rects = [...range.getClientRects()];
+            const out = {
+              high: words.clientHeight,
+              gap: button.getBoundingClientRect().left - Math.max(...rects.map((q) => q.right)),
+              over: bar.scrollWidth - bar.clientWidth,
+            };
+            name.textContent = was;
+            return out;
+          });
+          if (r.high > 8 + 22 * lines + 2 || r.gap < 0 || r.over > 0)
+            wrong.push(`${width} px: ${JSON.stringify(r)}`);
+        }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await atRest(page);
       if (outlined.join() !== at.c) wrong.push(`z${zoom}: ${outlined} outlined`);
       if (/insee/.test(there)) wrong.push(`z${zoom}: the first tap opens`);
       if (zoom === 13.5)
         await axe(page, "clair: the bar of the commune aimed at", hook("map.aimed"));
+      // The bar comes at once now: a second tap, and not the second half of a double one.
+      if (zoom === 12.5) await page.waitForTimeout(600);
       if (zoom === 12.5) await page.touchscreen.tap(at.x, at.y);
       else await page.locator(hook("map.aimed-open")).tap();
     }
@@ -1638,6 +1872,8 @@ try {
       if (device === "wide") await sweptOver();
       await closedInPlace();
       await townToTown();
+      await cities();
+      await outAndBack();
       await groundOpens();
       await addressTrue();
     }

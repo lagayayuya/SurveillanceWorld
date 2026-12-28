@@ -84,6 +84,16 @@ export type Mode = { publicOnly: boolean; est: number };
 export const areaKey = (m: Mode) => areaFields(m.publicOnly).share;
 export const areaCountKey = (m: Mode) => areaFields(m.publicOnly).count;
 
+/** The basemap's names inside the open commune; its neighbours'; a city's outer edge. */
+export const NAMES_INSIDE = "names-inside";
+export const NAMES_BESIDE = "names-beside";
+export const CITY_EDGE = "city-edge";
+/** Its arrondissements, in thin lines. */
+export const CITY_UNITS = "communes-units";
+const NOTHING: SourceSpecification = {
+  type: "geojson",
+  data: { type: "FeatureCollection", features: [] },
+};
 export function sources(base: string): Record<string, SourceSpecification> {
   const src = (file: string): SourceSpecification => ({
     type: "vector",
@@ -125,7 +135,11 @@ export function sources(base: string): Record<string, SourceSpecification> {
     admin7: src("admin7"),
     streets: src("streets"),
     detail: src("detail"),
-    "focus-points": { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+    "focus-points": NOTHING,
+    // The names while a commune is open, and a city's outer edge (go/commune/names.ts).
+    [NAMES_INSIDE]: NOTHING,
+    [NAMES_BESIDE]: NOTHING,
+    [CITY_EDGE]: NOTHING,
   };
 }
 
@@ -686,25 +700,30 @@ function selectedLayers(): LayerSpecification[] {
   const [selected, edge] = go()
     ? [GO_SELECTED, 2 * GO_SELECTED]
     : [AREA_SELECTED, AREA_SELECTED + 2];
+  const ends = { "line-join": "round", ...(go() ? { "line-cap": "round" } : {}) };
   const line = (id: string, colour: string, width: number) => ({
     id,
     type: "line",
-    ...(id.startsWith("deps")
-      ? { source: "admin-deps", "source-layer": "departements" }
-      : { source: "admin", "source-layer": "communes" }),
-    filter: ["==", ["get", "c"], ""],
-    layout: {
-      visibility: "none",
-      "line-join": "round",
-      ...(go() ? { "line-cap": "round" } : {}),
-    },
+    // A city drawn by its arrondissements: its outer edge alone, none while none is open.
+    ...(id.startsWith("city")
+      ? { source: CITY_EDGE, layout: ends }
+      : {
+          ...(id.startsWith("deps")
+            ? { source: "admin-deps", "source-layer": "departements" }
+            : { source: "admin", "source-layer": "communes" }),
+          filter: ["==", ["get", "c"], ""],
+          layout: { visibility: "none", ...ends },
+        }),
     paint: { "line-color": colour, "line-width": width },
   });
   const p = palette();
-  return ["communes", "deps"].flatMap((id) => [
-    line(`${id}-selected-edge`, p.areaSelectedEdge, edge),
-    line(`${id}-selected`, p.areaSelected, selected),
-  ]) as LayerSpecification[];
+  return [
+    line(CITY_UNITS, p.areaSelected, 1),
+    ...["communes", "city", "deps"].flatMap((id) => [
+      line(`${id}-selected-edge`, p.areaSelectedEdge, edge),
+      line(`${id}-selected`, p.areaSelected, selected),
+    ]),
+  ] as LayerSpecification[];
 }
 
 /** The focus: the open camera's reaches written on its outlines. */
@@ -942,6 +961,7 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
     ...basemap
       .flatMap(placeNames)
       .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l))),
+    ...basemap.flatMap(placeNames).flatMap(insideNames),
     ...waterOver(basemap),
     ...copies,
   ];
@@ -949,7 +969,7 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
 
 /** The basemap's names drawn over the areas' colours: the towns, the regions, the waters. The others
  * (roads, shops, quarters) belong to the streets: the colours hide them with those. */
-const PLACE_LABELS = /^(places_\w+$|earth_|water_label_)/;
+const PLACE_LABELS = /^(places_\w+$|earth_|water_label_|inside-)/;
 
 /** The basemap's names of places in two: over the colours, what a click there opens, the towns and
  * villages (« kind_detail »), the arrondissements of Paris, Lyon and Marseille; with the streets, the
@@ -984,6 +1004,38 @@ function placeNames(l: LayerSpecification): LayerSpecification[] {
     { ...l, filter: ["all", of, own], paint: { ...l.paint, ...onColours() } },
   ] as LayerSpecification[];
 }
+
+/** The names of places the open commune's own take over from (go/commune/names.ts). */
+export const BASE_NAMES = Object.keys(OWN_NAMES).flatMap((id) => [`${id}${WITHIN}`, id]);
+/** The same names again, those inside the open commune alone, over its neighbours' colours: whole
+ * where they cross its edge. */
+function insideNames(l: LayerSpecification): LayerSpecification[] {
+  if (!BASE_NAMES.includes(l.id) || l.type !== "symbol") return [];
+  const { "source-layer": _, ...own } = l;
+  return [
+    { ...own, id: `inside-${l.id}`, source: NAMES_INSIDE, paint: { ...l.paint, ...onColours() } },
+  ] as LayerSpecification[];
+}
+/** The names of what stands around it, each where its part in view has room, cut into its lines
+ * already (go/commune/areashapes.ts). */
+export const BESIDE_SIZE = 14;
+export const BESIDE_LINE = 1.15;
+const besideNames = (): LayerSpecification =>
+  ({
+    id: NAMES_BESIDE,
+    type: "symbol",
+    source: NAMES_BESIDE,
+    layout: {
+      "text-field": ["get", "t"],
+      "text-font": ["Noto Sans Medium"],
+      "text-size": BESIDE_SIZE,
+      "text-line-height": BESIDE_LINE,
+      "text-max-width": 100,
+      "text-padding": 1,
+      "symbol-sort-key": ["get", "i"],
+    },
+    paint: onColours(),
+  }) as LayerSpecification;
 
 /** The whole style's layers: basemap surfaces and lines, the streets and what is filmed there with
  * their names, the areas' colours over them (a commune beside the open one hides its own), the
@@ -1020,6 +1072,7 @@ export function stacked(
     ...labels.filter((l) => !PLACE_LABELS.test(l.id)),
     ...below.slice(areas),
     ...labels.filter((l) => PLACE_LABELS.test(l.id)),
+    besideNames(),
     ...ours.filter((l) => ABOVE_LABELS.has(l.id)),
   ];
 }
@@ -1170,6 +1223,18 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
 function streetLayers(mode: Mode): LayerSpecification[] {
   const p = palette();
   return [
+    {
+      // Unseen: the open commune's streets stay in memory below the communes' own zoom, or go on
+      // coming (go/commune/mapside.ts ownTiles): dropped there, a zoom back in found the commune
+      // empty for 4 s on a slow network (2026-12-27). None open, the source has nothing so far out.
+      id: "streets-kept",
+      type: "line",
+      source: "streets",
+      "source-layer": "portions",
+      maxzoom: AREA_FADE[1],
+      filter: ["==", ["get", "b"], -1],
+      paint: { "line-opacity": 0 },
+    },
     {
       // Every segment, grey, under what is filmed: axes from z14, sidewalks, crossings and
       // paths beside a road from z16 (tiles._edge_features).

@@ -19,7 +19,7 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | 8 – 8.5 | the départements fade into the communes (or municipal arrondissements), same classes |
 | 8.5 – 11 | the communes; the legend switches to them from z8, and at any zoom while a département is open, whose communes are what is drawn; they stay loaded, invisible, up to z15 (`COUNT_MAX`) for the area under the map's centre |
 | 11 – 11.5 | the communes, whole; the streets' tiles come, unseen (`streets.pmtiles` from z11) |
-| up to 15, a territory open | the communes' colours stay (`handover.ts` holdColours), over the streets and their names, under the names of the towns and of the arrondissements (the map's ink on a 2 px halo: the basemap's grey was one of the greens); the open commune has none, in its place its streets and what is filmed there up to its border, from z8.5 (below z11, from the streets' z11 tiles, those that touch it: `mapside.ts` ownTiles). From one commune to the next the first takes its colour back as the second loses its own. Closed, the colours leave as at z11.5, the map at rest |
+| up to 15, a territory open | the communes' colours stay (`handover.ts` holdColours), over the streets and their names, under the names of places (below); the open commune has none, in its place its streets and what is filmed there up to its border, from z8.5 (below z11, from the streets' z11 tiles, those that touch it: `mapside.ts` ownTiles; they stay in memory further out, `streets-kept`). Paris, Lyon and Marseille open whole are a window like another, each arrondissement in it in a thin line, answering as a neighbour does. From one commune to the next the first takes its colour back as the second loses its own. Closed, the colours leave as at z11.5, the map at rest |
 | 11.5, none open | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % over them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend changes as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
@@ -96,11 +96,15 @@ MapLibre's expressions at build).
   reading of the map (`areaAt`), at every zoom below the cameras' (z15), whatever is drawn there: the
   commune, or the département where those are drawn; around an open département, whose communes answer
   inside it, a whole département, never one of its communes. A camera goes before the ground.
-- A press on the ground opens after 0.3 s (`go/commune/ground.ts`): a double one zooms the map, a
-  finger that comes back down starts a gesture, neither opens anything. On a phone with no screen
+  From one territory to the next the last line is blank.
+- A press on the ground outlines and names what it aims at in the next frame and opens it within
+  250 ms (`go/commune/ground.ts`): a double one zooms the map, a finger that comes back down starts a
+  gesture, neither opens anything. A second press over 10 px away (30 px for a finger, MapLibre's own
+  measure of a double tap) opens what it aims at; one at the same place up to 0.5 s after the first,
+  the panel open already, does nothing: no zoom, the glide goes on. On a phone with no screen
   open, the first tap outlines the area and names it in a bar over the buttons, « décines-charpieu ·
-  124 caméras · ouvrir → », a long name on two lines; the bar or a second tap opens it. With a panel open one tap opens the
-  neighbour (journey 15, `web/bench/parcours/p15-next-door.mjs`). The box keeps
+  124 » and « ouvrir → », the number alone, on one line at 390 px, a longer name on two; the bar or a second
+  tap opens it. With a panel open one tap opens the neighbour (journey 15, `web/bench/parcours/p15-next-door.mjs`). The box keeps
   its height, a long name cut before its class. Over an open area (« publiques » alone) it names
   that one, whole. The line that says how to open a place speaks of
   a click or of a touch (`isTouch`).
@@ -162,6 +166,15 @@ images and basemap read it when they are built, punk's map unchanged.
 - In a view, `stickerSvg(kind, { size, variant })` gives a camera's sticker as inline SVG in
   the map's tokens. The map lies flat, north up: no button nor gesture tilts or
   turns it (`go/flat.ts`), but in the register's drone view.
+- The names of the towns and of the arrondissements are over the areas' colours, in the map's ink on a
+  2 px halo (the basemap's grey was one of the greens). While a commune is open, from z8 to z15, they
+  are ours (`go/commune/names.ts`; the basemap's four layers unseen, so that none is there twice).
+  Around it, worked out when the map comes to rest: each commune by the name of its tile, once, in 14 px,
+  in the part of it in view, clear of the panel, the legend and the buttons (`areashapes.ts`
+  placeNames): where it was, else at the town itself, else in the widest of it; an area over
+  4 % of the free map has one even where it crosses its edge, a smaller one only where it fits or at
+  its town. Inside, the basemap's names whose point is in the
+  commune, whole over the colours.
 - Since the shell (shared.md 1.4) the page is go's: the open camera shows its three tags at
   once (`filters.ts` labelFilter); « + » and « − » are the shell's `.mctl` (MapLibre's
   zoom buttons and attribution control gone; the credit is the shell's `.attr`); the map's
@@ -253,7 +266,7 @@ while the dialog is open, the veil starts under the bar. Benches `smoke-territoi
 
 | Mockup | Code | Reason |
 |---|---|---|
-| The map lettered in JetBrains Mono (street names 12 px, communes 12 px, départements 20 px in `--map-zone-ink`) | the basemap's Noto Sans, its sizes | the map's glyphs are signed-distance PBFs fetched from Protomaps into `web/public/basemap/fonts` (`web/scripts/fetch-assets.sh`, not versioned; the benches link the main checkout's): JetBrains Mono's would be built from the versioned woff2 (feasible offline, MapLibre's TinySDF settings) but must then be versioned and copied there by every checkout, and that woff2 is cut to Latin-1, « œ » and punctuation: names beyond it (the neighbours' Ł, ň, ș…) would lose letters, a static glyph folder giving no fallback stack. A follow-up lot, with the owner's word on the cut |
+| The map lettered in JetBrains Mono (street names 12 px, communes 12 px, départements 20 px in `--map-zone-ink`) | the basemap's Noto Sans, its sizes; around an open commune one size, 14 px | the map's glyphs are signed-distance PBFs fetched from Protomaps into `web/public/basemap/fonts` (`web/scripts/fetch-assets.sh`, not versioned; the benches link the main checkout's): JetBrains Mono's would be built from the versioned woff2 (feasible offline, MapLibre's TinySDF settings) but must then be versioned and copied there by every checkout, and that woff2 is cut to Latin-1, « œ » and punctuation: names beyond it (the neighbours' Ł, ň, ș…) would lose letters, a static glyph folder giving no fallback stack. A follow-up lot, with the owner's word on the cut |
 | The fields' grounds see through (`--cam` at 0.10, 0.28, 0.55), the plan under them | the same colours made opaque over the page's ground; the buildings and roads drawn again above the fields | DECISIONS 2026-10-08, « One palette… » (each point shows its highest level, never a sum of cameras); the buildings lifted as punk's (2026-10-08) |
 | The dots of a 10, 7 and 5 px tile | détecte and the other fields a dot every 8 px (16 px tile), reconnaît two in 8 px, identifie one every 4 px | a style pattern's tile is a power of two (MapLibre: seamless patterns) |
 | The fields' outlines: 3.5 px around the open camera's three levels, 3 px around the others | the open camera's as drawn; the others' 3 px seen (a 6 px line, its inner half under their fill), dashes of 9 every 6 px, half-dots every 12 | the union's edge only, never each camera's outline inside a field (DECISIONS 2026-10-08) |

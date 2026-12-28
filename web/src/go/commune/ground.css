@@ -19,6 +19,8 @@
 .go-shell.go > .t9n p {
   min-width: 0;
   margin: 0;
+  padding: 4px 0;
+  color: inherit;
   line-height: 20px;
 }
 .go-shell.go > .t9n b {

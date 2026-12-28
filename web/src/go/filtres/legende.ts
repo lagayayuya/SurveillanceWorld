@@ -16,7 +16,7 @@ import { AREA_FADE, DETAIL_MIN } from "../../layers.ts";
 import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
 import { hovered, onHover } from "../commune/hover.ts";
-import { communesOnly } from "../commune/mapside.ts";
+import { betweenTwo, communesOnly, onOpen } from "../commune/mapside.ts";
 import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import "./legende.css";
@@ -91,7 +91,7 @@ class LegendView extends View<Props, State> {
       hint: t(
         `${this.state.deps ? "go.legende.hint_dep" : `go.departement.legend_hint_${opened?.arrondissements ? "arrondissements" : "communes"}`}${isTouch() ? "_touch" : ""}`,
       ),
-      hintCls: over || open ? "off" : "",
+      hintCls: over || open || betweenTwo() ? "off" : "",
       open,
       openCls: over ? "off" : "",
       over,
@@ -122,7 +122,8 @@ export class MapLegend implements Skin {
     private show: (title: string) => void,
     private breaks: readonly number[],
   ) {
-    onHover(() => this.drawn?.m.update());
+    onHover(() => this.update());
+    onOpen(() => this.update());
     bare = this;
   }
 
@@ -130,9 +131,10 @@ export class MapLegend implements Skin {
     return this.drawn?.root ?? null;
   }
 
-  /** Said again: the open area's tile came, or another area opened. */
+  /** Said again: the open area's tile came, another area opened or is aimed at. Not once a screen has
+   * taken the box: this one's words would be written over that one's. */
   update(): void {
-    this.drawn?.m.update();
+    if (this.drawn?.root?.isConnected) this.drawn.m.update();
   }
 
   render(v: FilterView): void {
