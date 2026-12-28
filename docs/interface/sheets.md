@@ -98,7 +98,10 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   While it waits (`asked`, `request: true`) the box's place says « suppression demandée, en attente
   de l’équipe · annuler », and the foot still asks « toujours là ? »: wrong is not gone. In the
   history « a demandé sa suppression », « suppression refusée ». Not drawn while the lines are
-  modified, nor for an add still on the device.
+  modified, nor for an add still on the device. What each press opens stands where the finger is:
+  it does nothing for half a second (`press.ts` REST), nor to the rest of a double click or a key
+  held down. Over the day's cap (429 `removals`), refused in one sentence, « trop de suppressions
+  demandées aujourd’hui, réessayez demain ».
 - **A name held.** A box under the line of what waits, to its author alone:
   « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
 - **What waits, and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws one line

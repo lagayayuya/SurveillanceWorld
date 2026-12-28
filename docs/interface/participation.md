@@ -221,8 +221,10 @@ aussi sur OpenStreetMap ».
   `payload.request: "remove"`); an opinion stays `pending`. New: `kind: "name"` (after a
   published change of one's own on the camera) and an add's `name`. The tier's rights answer 403 `tier_rename`, `tier_move_other`
   (not one's own add), `tier_request_removal`, and `rename_needs_change`; the brake 429
-  `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50) or
-  `daily_limit` (the team's, per account). `prior` keeps what a change replaced.
+  `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50),
+  `daily_limit` (the team's, per account) or `removals` (deletion requests of both kinds, any
+  account, taken back or not: `rules/game.yaml` removal_requests, 20 a day; refused and said, not
+  kept by the phone). `prior` keeps what a change replaced.
 - Undone, never deleted: `POST /api/contributions/undo` and `/restore` {uuid: a
   contribution or a send}, its author, any time (« Rétablir » only what she undid, the
   last word on it hers). The
@@ -367,9 +369,11 @@ figures.
     detail: changes by kind, on-site share, communes and streets with counts, how many
     another account already confirmed (a published « toujours là ? oui » or the same answer
     on or after its day; a move within 3 m, a direction within the confirmation's degrees),
-    `published`;
-  - `removal` (« suppression »): per camera, its deletion signals to decide on: people, on
-    site, from afar, explicit requests;
+    `published`. An account of any age with more deletion requests waiting than
+    `removal_requests.alert_over` is one too (`only: "removal"`: told and swept for them alone);
+  - `removal` (« suppression »): per camera, its deletion signals to decide on: people; on
+    site or from afar, those who no longer saw it; `requests`, those who say it is wrong or a
+    duplicate, whom nobody asked where they stood (« 1 personne, fausse ou en double »);
   - `disagreement` (« désaccord »): a camera's line (or name) published at least
     `disagreement_changes` times with two values at least in the last 7 days: its values in
     order, the accounts, the first day, its rows;
@@ -388,8 +392,9 @@ figures.
 - Gestures (POST, each one transaction and journalled with the actor and the day):
   `removal` {camera, decision: remove | keep} and `undo` / `restore` {uuids} (the
   lifecycle's); `sweep` {account, day, keep_confirmed} (« tout annuler, sauf les n
-  confirmées »: undone `account_sweep`; without a day, every change of the account:
-  administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
+  confirmées »: undone `account_sweep`, and its deletion requests that wait refused, one line of
+  the journal, `refused`, which `reverse` gives back whole; `only: "removal"`, those alone;
+  without a day, every change of the account: administrator); `settle` {camera, line, keep} (« trancher »: the line's other values of
   the 7 days undone; `keep: "base"`: all of them, OpenStreetMap's stays); `merge` (below);
   `name` {uuid, decision: refuse | keep}
   (the text of that row on its camera, all its lines: those waiting kept — restored, the
@@ -585,19 +590,34 @@ password alone, as before.
 | At the next build | Left out from the first stage; `applied_build` set. One of OpenStreetMap's then answers 404, as an unknown one; an added one stays 410 | The same, and it stays 2 even if OpenStreetMap loses it too: the list is by id | The extract has it no more. Its replayed contributions (`validated`, `applied`, `superseded`) settle as `conflict`, `osm_deleted`; the published ones stay, on a camera no map has | The camera stays as published here, refused or reverted: a build reads OpenStreetMap, not what became of a sending |
 | The way back | « remettre la caméra », one click | The same, after a question that says someone asked for it (409 `asked` without its answer) | It is mapped again there, or added here | Decided there; here, another send |
 
+- One rule (`lacarte.api.hidden`): a camera off the map, whichever way it went (« supprimer », a
+  request granted, « introuvable » or « fausse ou en double », « Retraits », a merge), may be said
+  « à la demande de quelqu'un ». The list then holds it, and those merged into it, as `asked`
+  (`ask`), and one door leads out (`put_back`), which refuses without the question's answer (409
+  `asked`). Whatever is done to its contributions meanwhile (« annuler » in « changements » or by
+  their author, « rétablir », a merge undone, an account's changes given back), it stays off.
+  Tests: `tests/test_asked_back.py`, every way off by every way back.
+- When in doubt, `asked`: it is the column's default, and what migration 038 reads of every camera
+  listed before it but those whose last line is a deletion of the team page, not undone since. A
+  mistake that way costs a question; the other would show a camera someone asked to take off.
+- Nothing tells the reason to who asked for the deletion, nor to anybody: once the camera is
+  listed, for either reason, « annuler » answers as for any request already decided (409); a
+  request taken back or refused is told in the history without a name; an export has, of a line
+  about a camera taken off, its day and its gesture alone, never which camera nor why.
 - One gesture deletes, with the reason `wrong`, and asks nothing; what says it is done offers the
   other (`POST suivi/why` {cameras, why}), which the sheet offers too, both ways, for as long as the
-  camera is off the map. The change is journalled (`why`: from, to) but is no line of its own in
+  camera is off the map, whichever way it went (`may_say`); not on a merge's line, whose place on
+  the map has a camera still. « Retraits » from « changements »: anyone of the team says why, an
+  administrator puts back, after the password (`admin`). The change is journalled (`why`: from, to) but is no line of its own in
   « changements »: the deletion's line says the reason that stands, or the last one it had once the
   camera is back.
 - `/api/review/hidden` and `python -m lacarte.api.hidden add` are for what someone asked: they write
-  `asked`, over a `wrong` too. Migration 038 reads every camera listed before it so, but those the
-  team page deleted.
+  `asked`, over a `wrong` too.
 - The journal goes after 12 months and the list stays: the reason is read in the list. The line that
   puts the camera back is gone by then: `/api/review/hidden` {hide: false}, or `hidden remove`.
 - « toujours là ? non » granted by the team is none of the four: the camera is gone from the street,
   its story says so to everyone. Granted on « fausse ou en double », it is the team's case 1 said by
-  a contributor, and undone from its line.
+  a contributor, and undone from its line. Either may be said case 2 afterwards.
 - What the code sees of case 4, and what must exist before anything leaves: `DECISIONS.md`,
   2026-12-28. Tests: `tests/test_four_cases.py`, one per case.
 
@@ -900,6 +920,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | the lines seen, under the new ones | a line opened stays where it is, dimmed, until the list is read again | it would leave from under the finger |
 | no line of the team's in « changements » | a line, and its sheet: whose gesture, what it touched, « annuler » | the brief: every gesture is undone from there; no board |
 | no sheet for a move, nor for « toujours là » | in the same grammar: both places and fields, « position ≠ » ; one field, « présence ✓ » | no board for them |
+| a burst of adds alone (« 41 ajouts ») | « 12 suppressions demandées », « 12 demandes de suppression de bob seront écartées. » | the mission of 2026-12-28: every account may ask, so many requests are a burst too |
 | no reason for a deletion drawn | « raison » among the sheet's notes, a quiet button that changes it, a second word beside « pour le défaire → » | the mission of 2026-12-28 (four cases, never confused); the page's own pieces |
 | no confirmation drawn | the sentence, « confirmer » and « laisser » in the buttons' place | DECISIONS 2026-12-27 (what takes something away says so first; « supprimer la caméra » does not wait) |
 | no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
