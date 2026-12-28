@@ -24,6 +24,7 @@ import type {
 } from "maplibre-gl";
 import { onSession } from "../account/session";
 import { loadConfig } from "../config";
+import { CITY_FADE } from "../layers";
 import { call } from "../participate/api";
 import {
   drawn,
@@ -36,6 +37,7 @@ import {
   stateOf,
   withMask,
 } from "./live";
+import { streetlessWithout } from "./streetless";
 
 export const LIVE_CAMERAS = "live-cameras";
 export const LIVE_BANDS = "live-bands";
@@ -92,6 +94,8 @@ export class LiveLayers implements LiveApi {
     this.client = new LiveClient({
       call,
       minZoom,
+      // Below it, where each stands, from the zoom of the cameras without a street.
+      pointsFrom: CITY_FADE[1],
       settled: () => map.triggerRepaint(),
       view: () => {
         // Not map.loaded(): a style just changed (the filters set at "load") reads unloaded.
@@ -265,6 +269,8 @@ export class LiveLayers implements LiveApi {
     const { cameras, bands } = drawn(state, this.tiles);
     (this.map.getSource(LIVE_CAMERAS) as GeoJSONSource | undefined)?.setData(cameras);
     (this.map.getSource(LIVE_BANDS) as GeoJSONSource | undefined)?.setData(bands);
+    const elsewhere = [...state.values()].filter((f) => f.p.removed || f.p.moved);
+    streetlessWithout(this.map, new Set(elsewhere.map((f) => f.p.c)));
     const ids = maskedIds(state);
     if (ids.join() !== this.ids.join()) {
       this.ids = ids;

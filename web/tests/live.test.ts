@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  area,
   type Box,
   CELL_TTL_MS,
   type Call,
@@ -17,12 +18,14 @@ import {
   type LiveFeature,
   LiveClient,
   type LiveProps,
+  MAX_DEG2,
   maskedIds,
   merge,
   numericId,
   readAnswer,
   requestBoxes,
   stateOf,
+  unionBox,
   withMask,
 } from "../src/go/live.ts";
 
@@ -77,7 +80,12 @@ test("cells: a box's z14 tiles, each cell's box holding its own corner", () => {
   // A street-level view in one request; a box over the API's bound, one per cell.
   assert.equal(requestBoxes(cells).length, 1);
   const wide = cellsOf([1.5, 48.5, 2.5, 49.2]);
-  assert.equal(requestBoxes(wide).length, wide.length);
+  // Over the bound: its halves, as few as it takes, and together the whole of it.
+  const boxes = requestBoxes(wide);
+  assert.ok(boxes.length <= 8 && boxes.length < wide.length);
+  assert.ok(boxes.every((b) => area(b) <= MAX_DEG2));
+  const all = unionBox(wide);
+  assert.ok(Math.abs(boxes.reduce((n, b) => n + area(b), 0) - area(all)) < 1e-9);
   assert.deepEqual(requestBoxes([]), []);
 });
 
@@ -292,4 +300,45 @@ test("a newer request supersedes the one under way; an undo takes the camera off
   await c.refresh(); // both undone
   assert.equal(c.state.size, 0);
   c.stop();
+});
+
+test("from afar the places alone are asked for, and no field already known is lost to them", async () => {
+  const at: [number, number] = [2.24, 48.897];
+  const bands = { type: "FeatureCollection", features: [band(at, 1, 1, 30)] };
+  const point = (over: object) => ({
+    type: "Feature",
+    geometry: { type: "Point", coordinates: at },
+    properties: { ...live("c000000000001", at, { added: true }).p, ...over },
+  });
+  let zoom = 16;
+  const { call, asked } = api([
+    () => ({ features: [point({ bands })] }),
+    () => ({ features: [point({})] }),
+    () => ({ features: [point({ k: "dome" })] }),
+    () => ({ features: [point({ k: "dome", bands })] }),
+  ]);
+  const c = new LiveClient({
+    call,
+    view: () => ({ ...VIEW, zoom }),
+    minZoom: 13,
+    pointsFrom: 11.5,
+    debounce: 1,
+  });
+  const has = () => !!c.state.get("c000000000001")?.p.bands;
+  await c.refresh();
+  assert.ok(!asked[0].includes("points"));
+  zoom = 12;
+  await c.refresh();
+  assert.match(asked[1], /&points=1$/);
+  assert.ok(has(), "the same camera keeps its field");
+  await c.refresh();
+  assert.ok(!has(), "of another kind, its field is no longer that one");
+  // Closer, the places known are not the fields known: asked again.
+  zoom = 14;
+  c.moved();
+  await until(() => asked.length > 3 && !c.busy());
+  assert.ok(has());
+  zoom = 11;
+  await c.refresh();
+  assert.equal(asked.length, 4);
 });

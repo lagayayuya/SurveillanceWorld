@@ -6765,5 +6765,6 @@
   "go.legende.title_france": "couleur d’une commune",
   "go.legende.beyond": "outre-mer et pays voisins : pas encore",
   "go.legende.hint_france": "cliquez sur un département pour l’ouvrir",
-  "go.legende.hint_france_touch": "touchez un département pour l’ouvrir"
+  "go.legende.hint_france_touch": "touchez un département pour l’ouvrir",
+  "go.legende.alone": "caméra sans rue"
 }

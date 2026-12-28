@@ -142,6 +142,19 @@ def test_a_change_is_published_on_receipt_and_a_deletion_waits(client, cams, bui
     assert ok(r4)["status"] == "published" and db_row(pg_dsn, u4)[4] is None
 
 
+def test_from_afar_the_living_layer_gives_places_alone(client, cams, build_id):
+    """`points=1` (the map where a camera is a dot): the same cameras, without their fields."""
+    at = lonlat(cams[1])
+    _, cam = add(client, build_id, (at[0] + 0.0004, at[1]))
+    bbox = bbox_around(*at)
+    near = ok(client.get("/api/live", params={"bbox": bbox}))["features"]
+    far = ok(client.get("/api/live", params={"bbox": bbox, "points": 1}))["features"]
+    assert any("bands" in f["properties"] for f in near)
+    for f in near:
+        f["properties"].pop("bands", None)
+    assert far == near and cam in {f["properties"]["c"] for f in far}
+
+
 def test_the_same_send_again_is_a_no_op_and_another_body_a_conflict(client, cams, build_id, pg_dsn):
     cam = cams[0]
     uid, r = send(client, cam, build_id, "direction", direction=40)

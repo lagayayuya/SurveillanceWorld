@@ -111,12 +111,26 @@ export const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1]);
 const inside = (b: Box, [lon, lat]: [number, number]) =>
   lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3];
 
-/** The requests for `keys`: one box holding them all, or one per cell when that box is over
- * the API's bound (a wide view at the lowest zoom served). */
+/** The requests for `keys`: one box holding them all, or its halves, as many times as the API's
+ * bound asks (a wide screen at the lowest zoom served: one per cell were hundreds). */
 export function requestBoxes(keys: string[], z = CELL_Z): Box[] {
-  if (!keys.length) return [];
-  const all = unionBox(keys, z);
-  return area(all) <= MAX_DEG2 ? [all] : keys.map((k) => cellBox(k, z));
+  return keys.length ? halves(unionBox(keys, z)) : [];
+}
+function halves(b: Box): Box[] {
+  if (area(b) <= MAX_DEG2) return [b];
+  const [w, s, e, n] = b;
+  const [x, y] = [(w + e) / 2, (s + n) / 2];
+  const two: Box[] =
+    e - w > n - s
+      ? [
+          [w, s, x, n],
+          [x, s, e, n],
+        ]
+      : [
+          [w, s, e, y],
+          [w, y, e, n],
+        ];
+  return two.flatMap(halves);
 }
 
 // --- the state -----------------------------------------------------------------------------
@@ -138,8 +152,16 @@ export function merge(
     if (inside(box, f.at) || (f.p.from && inside(box, f.p.from))) continue;
     out.set(c, f);
   }
-  for (const f of answer) out.set(f.p.c, f);
+  for (const f of answer) out.set(f.p.c, keepBands(state.get(f.p.c), f));
   return out;
+}
+
+/** An answer of places alone (`points=1`) says no field: the one known for the same camera at the
+ * same place, of the same kind, is kept. */
+function keepBands(was: LiveFeature | undefined, f: LiveFeature): LiveFeature {
+  if (f.p.bands || f.p.removed || !was?.p.bands) return f;
+  const same = was.p.k === f.p.k && was.at[0] === f.at[0] && was.at[1] === f.at[1];
+  return same ? { at: f.at, p: { ...f.p, bands: was.p.bands } } : f;
 }
 
 /** An answer's features, read defensively (a point and an id, else skipped). */
@@ -344,6 +366,9 @@ export type ClientOptions = {
   view: () => View | null;
   /** The lowest zoom the API serves the living layer at (the proposals' zoom). */
   minZoom: number;
+  /** From this zoom to `minZoom`, where they stand alone is asked for, without their fields
+   * (`points=1`): none when not given. */
+  pointsFrom?: number;
   now?: () => number;
   /** Told when a fetch ends, whatever its answer (the map draws again: a link waiting for it
    * tries again at the next idle). */
@@ -359,6 +384,8 @@ export class LiveClient {
   /** A camera ever listed in this page: the API publishes on receipt (live mode). */
   seen = false;
   private fresh = new Map<string, number>();
+  /** The cells answered without the fields. */
+  private freshPoints = new Map<string, number>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private abort: AbortController | null = null;
   private running: Promise<void> | null = null;
@@ -393,6 +420,7 @@ export class LiveClient {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.fresh.clear();
+    this.freshPoints.clear();
     return this.load(true);
   }
 
@@ -411,12 +439,14 @@ export class LiveClient {
 
   private load(all: boolean): Promise<void> {
     const view = this.o.view();
-    if (!view || view.zoom < this.o.minZoom) return this.running ?? Promise.resolve();
+    const least = this.o.pointsFrom ?? this.o.minZoom;
+    if (!view || view.zoom < least) return this.running ?? Promise.resolve();
+    const points = view.zoom < this.o.minZoom;
     const t = this.now();
     const ttl = this.o.ttl ?? CELL_TTL_MS;
-    const cells = cellsOf(view.box).filter(
-      (k) => all || !(t - (this.fresh.get(k) ?? -Infinity) < ttl),
-    );
+    const answered = points ? [this.fresh, this.freshPoints] : [this.fresh];
+    const known = (k: string) => answered.some((m) => t - (m.get(k) ?? -Infinity) < ttl);
+    const cells = cellsOf(view.box).filter((k) => all || !known(k));
     if (!cells.length) return this.running ?? Promise.resolve();
     // A newer request supersedes the one under way: its cells are asked again in this one.
     this.abort?.abort();
@@ -428,7 +458,12 @@ export class LiveClient {
         const boxes = requestBoxes(cells);
         const answers = await Promise.all(
           boxes.map((b) =>
-            this.o.call<unknown>("GET", `/api/live?bbox=${fixed(b)}`, undefined, abort.signal),
+            this.o.call<unknown>(
+              "GET",
+              `/api/live?bbox=${fixed(b)}${points ? "&points=1" : ""}`,
+              undefined,
+              abort.signal,
+            ),
           ),
         );
         if (abort.signal.aborted) return;
@@ -437,7 +472,7 @@ export class LiveClient {
           state = merge(state, b, readAnswer(answers[i]));
         });
         const at = this.now();
-        for (const k of cells) this.fresh.set(k, at);
+        for (const k of cells) (points ? this.freshPoints : this.fresh).set(k, at);
         if (state.size) this.seen = true;
         const changed = !sameState(this.state, state);
         this.state = state;

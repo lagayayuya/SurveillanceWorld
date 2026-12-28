@@ -29,6 +29,7 @@ import { drawKept, paintKept } from "./go/filtres/points";
 import { franceUnder } from "./go/france";
 import { numericId } from "./go/live";
 import { cameraBands, cameraNumber, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
+import { type Dot, streetlessUnder } from "./go/streetless";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
 import {
@@ -449,6 +450,7 @@ export class FilterPanel {
     for (const id of AREA_BORDERS) m.setPaintProperty(id, "line-color", border);
     franceUnder(m, { publicOnly: mode.publicOnly && known, coloured: known });
     this.applyKept();
+    this.applyStreetless();
     // Filmed portions follow every filter, "public only" included: from their filter bits at
     // z12-14, from the exact marks from z15 once cameras.json is in (streetfilter.ts).
     const opIds = new Set(this.adv.operatorIds());
@@ -574,6 +576,20 @@ export class FilterPanel {
         }
       drawKept(this.map, key ? at : null, this.areasKnow ? CITY_FADE[1] : 0);
     } else paintKept(this.map);
+  }
+
+  /** The cameras that colour no street, those the filters keep (go/streetless.ts). */
+  private applyStreetless(): void {
+    const cams = this.cameras === "failed" ? null : this.cameras;
+    const opIds = new Set(this.adv.operatorIds());
+    // The account's alone: known by their ids, with no table.
+    const mineOnly = this.mine && this.activeCount === 1;
+    const keeps = (d: Dot): boolean => {
+      if (mineOnly) return this.mine?.has(d.id) ?? false;
+      const p = cams?.props(d.n);
+      return !!p && this.keeps(Object.assign(p, { id: d.id }), opIds);
+    };
+    streetlessUnder(this.map, { est: this.est, keeps: this.activeCount ? keeps : null });
   }
 
   /** passes(), and the camera is drawn: one verified gone only with its own row. */

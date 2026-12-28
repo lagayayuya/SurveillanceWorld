@@ -21,6 +21,7 @@ import { betweenTwo, communesOnly, onOpen } from "../commune/mapside.ts";
 import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
 import { isBeyond, onBeyond } from "../france.ts";
+import { onStreetless, streetlessSaid } from "../streetless.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
 
@@ -88,6 +89,7 @@ class LegendView extends View<Props, State> {
       streets: streets && !detail && !kept,
       detail: detail && !kept,
       beyond: isBeyond(),
+      alone: streetlessSaid(),
       kept,
       keptNote: !!kept && (kept.closer || !!over),
       keptCls: over || !kept?.closer ? "off" : "",
@@ -106,6 +108,7 @@ class LegendView extends View<Props, State> {
         street: t("go.filtres.legend.street"),
         closer: t("go.filtres.legend.closer"),
         beyond: t("go.legende.beyond"),
+        alone: t("go.legende.alone"),
         inside: t("go.commune.legend.street"),
         infoLabel: t("go.commune.legend.info_label"),
         info: t("go.commune.legend.info"),
@@ -130,6 +133,7 @@ export class MapLegend implements Skin {
     onHover(() => this.update());
     onOpen(() => this.update());
     onBeyond(() => this.update());
+    onStreetless(() => this.update());
     bare = this;
   }
 

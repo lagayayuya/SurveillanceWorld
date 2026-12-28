@@ -21,6 +21,7 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 | up to 15, a territory open | the communes' colours stay (`handover.ts` holdColours), over the streets and their names, under the names of places (below); the open commune has none, in its place its streets and what is filmed there up to its border, from z8.5 (below z11, from the streets' z11 tiles, those that touch it: `mapside.ts` ownTiles; they stay in memory further out, `streets-kept`). Paris, Lyon and Marseille open whole are a window like another, each arrondissement in it in a thin line, answering as a neighbour does. From one commune to the next the first takes its colour back as the second loses its own. Closed, the colours leave as at z11.5, the map at rest |
 | 11.5, none open | the colours give way to the streets (`handover.ts`): in 0.7 s to a tint of 18 % over them, without waiting for them, then in 0.7 s to nothing once every street tile of the view is there; the legend changes as the first fade starts. Back out, the tint comes back from z12.1, the colours whole in 0.25 s at z11.5. A zoom out uncovers what stands around the view: the same communes from their z8 tiles (`communes-far`, `fararound.ts`), one or two for a region, asked for when the map rests between z11.5 and z13 or as a zoom out starts. A jump of more than two levels has no fade. Under reduced motion, three steps instead of a fade. No view at rest has half its colours: the fades start from a moment, not from the zoom |
 | from 11.5 | only what is filmed, in the colour of the highest level reached (identifie, reconnaît, détecte): the filmed intervals of the axes, then from z15 the portions with their cameras; every street's axis in grey from z14 (« Non filmé »); sidewalks, crossings and paths beside a road from z16 |
+| 11.5 – 15 | a dot of 10 px for each camera that colours no street in the estimate chosen (« caméra sans rue », `go/streetless.ts`): with the streets, every camera of a commune is seen from its first zoom. Above everything, names too; a click opens its sheet before the ground's; in the open commune alone while one is open, none while a département is (its streets are not drawn). From `places/streetless.json` (42 KB, `lacarte_jeu/streetless.py`: 4,242 cameras of 76,987, 2,655 under « Prudent »; in 132 communes of 4,770 no camera colours a street), read from z11. Under a filter the kept cameras' dots take their place. A camera removed or moved since the build has none |
 | from 15 (fade to 15.5) | the cameras' pictograms and their fields: the IEC 62676-4 levels, each an opaque pattern of its own drawn détecte, reconnaît, identifie, so that each point shows the highest level reached, never a sum; the levels differ by the halftone's density and the outline (dotted, dashed, solid), each outline under its own fill so that only the union's edge shows; no trace of an unknown direction (a full circle drawn like every other); the basemap's buildings above the fields, the filmed streets above them |
 
 At every zoom: the estimate, « Standard » (the map opens on it) or « Prudent » (`?est=prudent`),
@@ -85,7 +86,7 @@ MapLibre's expressions at build).
   `tests/advanced.test.ts`, `tests/cameratable.test.ts`, `tests/test_game_tables.py`.
 - The bare map's legend (`go/filtres/legende.ts`, in the shell's legend frame while no screen
   draws its own): « rues filmées », the six fixed classes of the communes' colours, « couleur
-  d'une commune » below z8; from the streets' zoom « rue dans un champ »; from z15, the streets' colours by what a
+  d'une commune » below z8; from the streets' zoom « rue dans un champ » and « caméra sans rue »; from z15, the streets' colours by what a
   camera can do there (« identifie », « reconnaît », « détecte »). A screen that takes the frame (a
   commune, a département) empties it; this one draws again once that screen is gone. Its last line
   names the commune or the département aimed at, as the map draws it: « Bron · 20 % » among the
@@ -198,6 +199,9 @@ before the next build of the tiles, and an undo takes it off again.
   layers' filters, composed with their own (`["id"]`, the bands' `i`): a moved camera leaves
   its old place, a removed one is simply gone. A tap and a link open a live camera as any
   (`?cam=`); its reach tags and framing read its live field (`focus.ts`).
+- From z11.5, where a camera is a dot, the places alone are asked for (`&points=1`, no field), so
+  that a camera removed or moved has no dot at its old place; nothing below, so nothing at the
+  opening.
 - When it refreshes: on a settled view (`moveend`, 200 ms debounce, a superseded request
   aborted), each z14 cell answered kept fresh for 30 s (a pan back asks nothing); at once after
   a send, an undo or a « Rétablir » of this page (`ctx.live.refresh()`), and when the tab

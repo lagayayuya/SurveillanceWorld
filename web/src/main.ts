@@ -46,6 +46,7 @@ import { mountMissing } from "./go/pages/missing";
 import type { Params } from "./go/router";
 import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from "./go/router";
 import { Shell } from "./go/shell";
+import { STREETLESS_HIT, watchStreetless } from "./go/streetless";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
 import { hitWhenShown } from "./hit";
@@ -256,6 +257,7 @@ handTurns(map, false);
 // Opened on the whole country: once that is drawn (go/france.ts).
 configureGoData({ buildId: async () => meta.build_id ?? null });
 const far = watchFrance(map);
+watchStreetless(map);
 map.once("load", () => void far.then(endFirstLoad));
 // The search's code beside the map at rest: what is typed as soon as its button is pressed is
 // typed in its field (the first letters were lost while it came).
@@ -1182,6 +1184,14 @@ const selectAt = (point: { x: number; y: number }, how: string) => {
   }
   if (f) {
     openCamera(f, how);
+    return;
+  }
+  // A camera that colours no street, a dot below the cameras' level (go/streetless.ts).
+  const dot =
+    map.getLayer(STREETLESS_HIT) &&
+    nearest(map.queryRenderedFeatures([point.x, point.y], { layers: [STREETLESS_HIT] }));
+  if (dot) {
+    void openById(String(dot.properties.id), how);
     return;
   }
   // Communes and départements answer below the cameras' level.

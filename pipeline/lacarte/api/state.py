@@ -456,17 +456,21 @@ def is_deleted(conn, camera_id: str) -> bool:
         {"c": camera_id}).fetchone()[0]  # fmt: skip
 
 
-def live_features(conn, bbox: tuple[float, float, float, float], limit: int) -> list[dict]:
+def live_features(
+    conn, bbox: tuple[float, float, float, float], limit: int, points: bool = False
+) -> list[dict]:
     """The cameras in `bbox` whose drawn appearance differs from the tiles': added (kind,
     position, name), moved (the new position, `from` the tiles'), reshaped (their pictogram
     or field), removed (deleted by the team too, of which nothing else is said); with who films
-    (`o`, the tiles' code) and the stored field (`bands`) when it is drawn. The client masks the
+    (`o`, the tiles' code) and the stored field (`bands`) when it is drawn, unless `points` asks
+    for the places alone (the map from afar, where no field is drawn). The client masks the
     tiles' feature by id and draws this one."""
     w, s, e, n = bbox
     ids = [r[0] for r in conn.execute(LIVE_SQL.format(env=ENVELOPE),
                                       (w, s, e, n, w, s, e, n, limit))]  # fmt: skip
     states = effective_many(conn, ids)
-    bands = stored_bands(conn, [c for c, st in states.items() if st["geometry"]])
+    bands = {} if points else stored_bands(
+        conn, [c for c, st in states.items() if st["geometry"]])  # fmt: skip
     tiles = {r[0]: (r[1], r[2]) for r in conn.execute(
         "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras WHERE camera_id = ANY(%s)",
         (sorted(states),))}  # fmt: skip
@@ -747,13 +751,14 @@ def install(api: ModuleType) -> None:
         return JSONResponse({"camera": camera, **body}, headers={"Cache-Control": "no-store"})
 
     @r.get("/api/live")
-    def living_layer(bbox: Annotated[str, Query(max_length=100)]):
+    def living_layer(bbox: Annotated[str, Query(max_length=100)], points: bool = False):
         """The living layer in a view (the map from the proposals' zoom): a FeatureCollection
-        of the cameras whose drawn appearance differs from the tiles'."""
+        of the cameras whose drawn appearance differs from the tiles'; `points`: without their
+        fields (from the zoom where a camera is a dot)."""
         box = bbox_of(bbox, api.BBOX_MAX_DEG2)
         if box is None:
             api.fail(422, "bbox")
         with api.pool.connection() as conn:
-            features = live_features(conn, box, api.BBOX_MAX_FEATURES)
+            features = live_features(conn, box, api.BBOX_MAX_FEATURES, points)
         return JSONResponse({"type": "FeatureCollection", "features": features},
                             headers={"Cache-Control": "no-store"})  # fmt: skip

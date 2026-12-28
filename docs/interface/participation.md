@@ -250,7 +250,7 @@ aussi sur OpenStreetMap ».
   camera is not computed again.
 - Read by everyone, signed in or not, `no-store`: `GET /api/camera?camera=` (the state, the
   stored field when it differs from the tiles', the game's extras, the history; 404 unknown
-  or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=`
+  or hidden, 410 removed), `GET /api/camera/history?camera=`, `GET /api/live?bbox=` (`&points=1`: without the fields)
   (bounded as /api/proposals: the added, moved, reshaped and removed cameras of a view,
   with who films in the tiles' code and their field). The history: each published, undone or accepted change with what it
   replaced, each undo and « Rétablir » (by the team or by its author), each refused

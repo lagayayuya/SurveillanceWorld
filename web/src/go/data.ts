@@ -1,7 +1,7 @@
 // Surveillance Go's static files, served beside the map: the game tables
 // (/data/jeu/tables.json), a département's panels (/data/jeu/places/<dép>.json) and its communes'
 // outlines (/data/jeu/places/<dép>-outlines.json), where each camera stands
-// (/data/jeu/places/positions.json), made by `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
+// (/data/jeu/places/positions.json), those that colour no street (streetless.json), made by `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
 // d/<code>.png), made offline by `lacarte-blasons build` and possibly absent. Each file is asked
 // once per page, with the served build's id (?v=), and kept; a missing or unreadable file is null
 // (« non lu » for the views), never an error. A read that failed (no network, a server's error) is
@@ -12,6 +12,7 @@ import { parentCommune } from "../arrondissements.ts";
 import type { PositionsFile } from "../cameratable.ts";
 import type { Outlines } from "./compte/outlines.ts";
 import type { Tables } from "./game/rarity.ts";
+import type { StreetlessFile } from "./streetless.ts";
 import type { Topology } from "./topology.ts";
 
 /** <build>/jeu/tables.json (lacarte_jeu.tables), whole. */
@@ -121,6 +122,8 @@ export type GoData = {
   france(): Promise<FranceFile | null>;
   francePublic(): Promise<Topology | null>;
   border(): Promise<Topology | null>;
+  /** The cameras that colour no street (go/streetless.ts). */
+  streetless(): Promise<StreetlessFile | null>;
   /** The coat of arms' image address for a commune (5 characters; an arrondissement is its
    * city's) or a département, or null when it has none (or the index cannot be read). */
   blason(code: string): Promise<string | null>;
@@ -225,6 +228,7 @@ export function goData(opts: GoDataOptions = {}): GoData {
     france: () => read<FranceFile>("jeu/places/france.json"),
     francePublic: () => read<Topology>("jeu/places/france-public.json"),
     border: () => read<Topology>("jeu/places/border.json"),
+    streetless: () => read<StreetlessFile>("jeu/places/streetless.json"),
     blason: async (code) => {
       const i = await blasons();
       if (!i) return null;
@@ -254,5 +258,6 @@ export const positions = (): Promise<PositionsFile | null> => reader().positions
 export const france = (): Promise<FranceFile | null> => reader().france();
 export const francePublic = (): Promise<Topology | null> => reader().francePublic();
 export const border = (): Promise<Topology | null> => reader().border();
+export const streetless = (): Promise<StreetlessFile | null> => reader().streetless();
 export const blason = (code: string): Promise<string | null> => reader().blason(code);
 export const credits = (): Promise<BlasonCredits | null> => reader().credits();

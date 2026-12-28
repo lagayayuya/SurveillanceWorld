@@ -46,6 +46,13 @@
   height: 5px;
   background: var(--map-level-3);
 }
+/* A camera that colours no street (go/streetless.ts). */
+:where(.go) .go-area-legend .wp {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--map-level-3);
+}
 /* A camera a filter keeps, as the map's dot (go/filtres/points.ts). */
 :where(.go) .go-area-legend .dt9 {
   width: 8px;

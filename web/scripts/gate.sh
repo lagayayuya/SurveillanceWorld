@@ -60,8 +60,9 @@ for f in "fonts/Noto Sans Regular" sprites/grayscale.json; do
   [ -e "$WEB/public/basemap/$f" ] ||
     missing "no basemap fonts and sprites in web/public/basemap: web/scripts/fetch-assets.sh <region> once"
 done
-[ ! -f "$ROOT/data/build/ci/jeu/tables.json" ] || [ -f "$ROOT/data/build/ci/jeu/places/france.json" ] ||
-  missing "no country to draw from afar: uv run lacarte-jeu tables --region ci"
+[ ! -f "$ROOT/data/build/ci/jeu/tables.json" ] || { [ -f "$ROOT/data/build/ci/jeu/places/france.json" ] &&
+  [ -f "$ROOT/data/build/ci/jeu/places/streetless.json" ]; } ||
+  missing "no country nor cameras without a street to draw from afar: uv run lacarte-jeu tables --region ci"
 [ -d "$WEB/node_modules" ] || missing "no web/node_modules: npm --prefix web ci"
 
 mkdir -p "$LOGS"
