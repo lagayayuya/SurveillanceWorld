@@ -188,6 +188,13 @@
 :root[data-ui="go"] .go-carte-over .wt9 .mk7 {
   position: static;
 }
+/* It leaves with the network (board G-Sansreseau-tel .pn.w). */
+:root[data-ui="go"] .go-carte-over .wt9.nw9::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px dashed var(--text);
+}
 :root[data-ui="go"] .go-carte-over .wt9:focus-visible {
   outline: 2px solid var(--action);
   outline-offset: -2px;

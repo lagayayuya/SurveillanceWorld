@@ -3,10 +3,12 @@
 // down on its new place, « pas envoyée » by it, its grey shape and the dashed way left where it
 // stands. A press opens its sheet. While the sheet is open the draft's own drawing does it, its
 // field with it (standing.ts, carte.ts: `drawsIt`). A camera added that has not left either: no
-// map holds it, this drawing is all there is of it, its sheet open or not.
+// map holds it, this drawing is all there is of it, its sheet open or not. Without network
+// (offline/), a dashed frame around it and « partira avec le réseau » (board G-Sansreseau-tel).
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { DETAIL_MIN } from "../../layers.ts";
+import { offline, onNet } from "../../offline/net.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
 import { addedId, type Item, type Queue } from "../../participate/queue.ts";
 import { numericId } from "../live.ts";
@@ -39,6 +41,7 @@ class Waiting {
   private spot = el("div", "ps9");
   private trail: Trail | null;
   private unsent: Unsent;
+  private mark: HTMLElement;
 
   constructor(
     private map: MlMap,
@@ -61,6 +64,7 @@ class Waiting {
     sticker.append(sk);
     mark.append(sticker);
     mark.addEventListener("click", open);
+    this.mark = mark;
     this.spot.append(mark);
     this.over.append(this.spot);
     this.unsent = new Unsent(map, this.over, from ?? at);
@@ -71,6 +75,7 @@ class Waiting {
   place(): void {
     this.over.hidden = this.map.getZoom() < DETAIL_MIN;
     if (this.over.hidden) return;
+    this.mark.classList.toggle("nw9", offline());
     placeOnMap(this.map, this.spot, this.at);
     this.trail?.draw(this.at);
     this.unsent.draw(this.at);
@@ -114,7 +119,8 @@ export function keepWaiting(
       if (!(adds || body.kind === "move") || !camera || lon === undefined || lat === undefined)
         continue;
       // An add on its way is on the map in a moment.
-      if (held.has(camera) || (adds && !(tries || queue.needsLogin || queue.limited))) continue;
+      if (held.has(camera) || (adds && !(tries || queue.needsLogin || queue.limited || offline())))
+        continue;
       now.add(camera);
       const id = numericId(camera);
       // Out of view, or its tiles not in yet: as it was drawn, if it was.
@@ -142,5 +148,9 @@ export function keepWaiting(
   map.on("move", place);
   // A turned phone: a map resized while it still glides says « resize » alone.
   map.on("resize", place);
+  onNet(() => {
+    draw();
+    place();
+  });
   draw();
 }

@@ -109,6 +109,7 @@ const STORE = "outbox";
 // once), so the queue also tries again on this timer, when the page shows again, and when
 // another API call has just succeeded.
 const RETRY_MS = 15_000;
+const SEND_MS = 30_000;
 // The day's limit reached (429 `brake`, `daily_limit`): nothing leaves before tomorrow.
 const LIMITED_MS = 10 * 60_000;
 
@@ -516,6 +517,9 @@ export class Queue {
             ...item.body,
             uuid: item.uuid,
           },
+          // Given up on a mute network, else every other send would wait behind it for minutes; sent
+          // again under the same uuid, it counts once whatever became of the first.
+          AbortSignal.timeout?.(SEND_MS),
         );
         this.limitDay = null;
         const camera = cameraOf(item);
@@ -600,7 +604,7 @@ export function addedId(uuid: string): string {
 }
 
 /** The camera a contribution is about: an add's own. */
-const cameraOf = (i: Item | undefined): string | undefined =>
+export const cameraOf = (i: Item | undefined): string | undefined =>
   i?.body.kind === "add" ? addedId(i.uuid) : i?.body.camera;
 
 /** An added camera's id (no OSM element): never n, w or r. */

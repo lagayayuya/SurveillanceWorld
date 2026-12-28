@@ -47,6 +47,9 @@ export type ShellData = {
   filtersOpen: boolean;
   /** The filters' choices pressed (« filtres · 2 »; 0: none). */
   filtersCount?: number;
+  /** Without network (offline/): the bar under the bar, what waits to leave, and the commune kept to
+   * go to when the view is of none (null: there is nothing to say of it). */
+  offline?: { waiting: number; elsewhere: string | null } | null;
 };
 
 /** A screen's parameters, as the router's `go` and `href` take them. */
@@ -60,6 +63,7 @@ const LEADS: Record<string, Lead> = {
   "shell.legal-more": { page: "mentions-legales" },
   "shell.offline": { horsligne: "" },
   "shell.offline-more": { horsligne: "" },
+  "shell.waiting": { horsligne: "" },
 };
 
 /** A host given to a screen: where it draws, and what it may ask of the frame around it. */
@@ -136,6 +140,20 @@ class ShellView extends View<Props, State> {
     }
   }
 
+  private lostWords(elsewhere: string | null) {
+    if (elsewhere)
+      return {
+        lost: t("go.shell.map_unkept"),
+        lostWhy: "",
+        reload: t("go.shell.map_kept", { name: elsewhere }),
+      };
+    return {
+      lost: t(this.state.again === "still" ? "go.shell.map_lost_still" : "go.shell.map_lost"),
+      lostWhy: t("go.shell.map_lost_why"),
+      reload: this.state.again === "asking" ? "…" : t("go.shell.map_reload"),
+    };
+  }
+
   renderVals() {
     const a = this.props.actions;
     const d = this.props.data();
@@ -154,9 +172,7 @@ class ShellView extends View<Props, State> {
           ? t("go.shell.filters_n", { n: d.filtersCount })
           : t("go.shell.filters"),
         about: t("go.shell.about"),
-        lost: t(this.state.again === "still" ? "go.shell.map_lost_still" : "go.shell.map_lost"),
-        lostWhy: t("go.shell.map_lost_why"),
-        reload: this.state.again === "asking" ? "…" : t("go.shell.map_reload"),
+        ...this.lostWords(d.offline?.elsewhere ?? null),
         account: t("go.shell.account"),
         menu: d.filtersCount
           ? t("go.shell.menu_filtered", { n: d.filtersCount })
@@ -228,10 +244,17 @@ class ShellView extends View<Props, State> {
       asking: String(this.state.again === "asking"),
       reload: () => {
         if (this.state.again === "asking") return;
+        if (d.offline?.elsewhere) {
+          a.reload();
+          return;
+        }
         this.asked = performance.now();
         this.setState({ again: "asking" });
         a.reload();
       },
+      online: !d.offline,
+      away: !!d.offline,
+      waiting: d.offline?.waiting ? t("go.shell.waiting", { n: d.offline.waiting }) : null,
       credit: d.credit,
       homeHref: a.href(LEADS["shell.home"]),
       legalHref: a.href(LEADS["shell.legal"]),
@@ -397,7 +420,8 @@ export class Shell {
 
   /** The bar's bottom edge on the screen (what a panel or the map's framing stays under). */
   barBottom(): number {
-    return this.part("shell.bar").getBoundingClientRect().bottom;
+    const bottom = (hook: string) => this.part(hook).getBoundingClientRect().bottom;
+    return Math.max(bottom("shell.bar"), bottom("shell.offline-bar"));
   }
 
   /** Draw the bar and the frame again (main.ts: the estimate, the filters' state). */

@@ -4,11 +4,13 @@
 // signed in (200), a visitor (401: no session, or an expired one), unknown (offline, the
 // API down or absent: the screens then behave as before accounts, and what is sent waits in
 // the queue, which says when it needs a login). The session itself is an HttpOnly cookie
-// the page never sees; nothing about the account on the device (the previous version's
+// the page never sees; nothing about the account on the device but its pseudonym while a commune is
+// kept there (below), gone with the session (the previous version's
 // « Depuis votre visite », a month and two counts, is removed at sign-out: profile/context.ts)
 // but, for the team, the mark that its visits are not counted (hit.ts keepUncounted).
 import { keepUncounted, keptUncounted } from "../hit";
-import { ApiError, call } from "../participate/api";
+import { hinted } from "../offline/hint.ts";
+import { ApiError, call, isNetworkError } from "../participate/api";
 
 /** GET /api/me. `author` and `reviewer` are the fields the code read before accounts;
  * `pseudonym`, `role`, `since` and `leaderboard` come with them (an older API has none). */
@@ -62,9 +64,44 @@ export function onSession(listener: (s: Session) => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function set(s: Session): void {
+/** Where a commune is kept (offline/), the pseudonym signed in stays with it, for the visits without
+ * network: what is added then is that account's. Nothing else of it; gone with the session, the
+ * account, or the last commune kept. */
+const NAME = "lacarte.compte";
+export function rememberAccount(): void {
+  try {
+    if (current.state === "signed" && hinted()) localStorage.setItem(NAME, pseudonym(current.me));
+    else if (current.state !== "unknown" || !hinted()) localStorage.removeItem(NAME);
+  } catch {
+    // Blocked storage: nothing is kept either.
+  }
+}
+/** Without an answer: the account last signed in here, as far as the device knows it. */
+function remembered(): Session {
+  try {
+    const name = hinted() ? localStorage.getItem(NAME) : null;
+    if (name)
+      return {
+        state: "signed",
+        me: {
+          author: name,
+          pseudonym: name,
+          reviewer: false,
+          since: "",
+          leaderboard: false,
+          validation: "live",
+        },
+      };
+  } catch {
+    // As above.
+  }
+  return { state: "unknown" };
+}
+
+function set(s: Session, said = true): void {
   current = s;
-  if (s.state !== "unknown") keepUncounted(s.state === "signed" ? s.me : null);
+  if (said && s.state !== "unknown") keepUncounted(s.state === "signed" ? s.me : null);
+  if (said) rememberAccount();
   for (const listener of [...listeners]) listener(s);
 }
 
@@ -88,11 +125,15 @@ export function loadSession(): Promise<Session> {
         m && typeof m === "object" && typeof (m.pseudonym ?? m.author) === "string"
           ? { state: "signed", me: m }
           : { state: "unknown" },
-      (e): Session =>
-        e instanceof ApiError && e.status === 401 ? { state: "visitor" } : { state: "unknown" },
+      (e): Session => {
+        if (e instanceof ApiError && e.status === 401) return { state: "visitor" };
+        // The network gone mid-visit changes nothing of who is known to be signed in.
+        if (isNetworkError(e)) return current.state === "signed" ? current : remembered();
+        return { state: "unknown" };
+      },
     )
     .then((s) => {
-      set(s);
+      set(s, s.state !== "signed" || s.me.since !== "");
       return s;
     })
     .finally(() => {

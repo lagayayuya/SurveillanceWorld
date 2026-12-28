@@ -11,6 +11,7 @@ import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
 import { still } from "../../motion.ts";
+import { offline } from "../../offline/net.ts";
 import { metresBetween } from "../../participate/onsite.ts";
 import { placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
@@ -130,11 +131,12 @@ export class Unsent {
     over: HTMLElement,
     private from: [number, number],
   ) {
-    this.tag.textContent = t("go.fiche.waiting.kept");
     over.append(this.tag);
   }
 
   draw(at: [number, number]): void {
+    const words = t(offline() ? "go.fiche.waiting.network" : "go.fiche.waiting.kept");
+    if (this.tag.textContent !== words) this.tag.textContent = words;
     const p = this.map.project(at);
     const o = this.map.project(this.from);
     const over = o.y - p.y > Math.abs(o.x - p.x);
