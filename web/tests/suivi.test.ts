@@ -394,11 +394,13 @@ test("why a camera is off the map: said, changed both ways, and asked before one
     item("removal", { view: camera("c1", "X"), gone: [], saw: [], osm: null, named_by: null }), C).acts;
   assert.deepEqual(remove.offers?.body, { cameras: ["c1"], why: "asked" });
   // two cameras told apart again, when someone asked for one: the question first
-  const merge = { ...DELETED, action: "merge", detail: { kept: "c1", dropped: "c2" }, effect: X({ off: { removal: 1 } }) };
+  const merge = { ...DELETED, action: "merge", detail: { kept: "c1", dropped: "c2" }, effect: X({ on: { add: 1, change: 2 } }) };
   const apart = (why?: string) =>
     gestureSheet({ ...merge, why } as never, C).acts.find((a) => a.path === "suivi/reverse");
   assert.deepEqual(apart("asked")?.body, { seqs: [30], asked: true });
-  assert.match(apart("asked")?.ask ?? "", /^Quelqu’un a demandé/);
+  const [back, rest] = ["Une caméra retirée à la demande de quelqu’un reviendra sur la carte.", "2 modifications seront publiées de nouveau."];
+  assert.equal(apart("asked")?.ask, `${back} ${rest}`); // said once
+  assert.equal(gestureSheet({ ...merge, why: "asked", effect: X({ on: { add: 1 } }) } as never, C).acts[0].ask, back);
   assert.deepEqual(apart()?.body, { seqs: [30] });
   // the team's words of it, and of what a contributor asked for as wrong: not « disparue »
   const say = (over: object) => W.teamWords({ ...DELETED, ...over } as never);

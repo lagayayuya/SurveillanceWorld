@@ -6791,6 +6791,7 @@
   "go.suivi.act.why.asked": "plutôt à la demande de quelqu’un",
   "go.suivi.done.why": "raison : {why}",
   "go.suivi.confirm.put_back_asked": "Quelqu’un a demandé que cette caméra soit retirée. Elle reviendra sur la carte.",
+  "go.suivi.confirm.merge_asked": "Une caméra retirée à la demande de quelqu’un reviendra sur la carte.",
   "go.suivi.error.asked": "quelqu’un a demandé que cette caméra soit retirée : appuyez encore pour confirmer",
   "go.suivi.error.on_map": "cette caméra est de nouveau sur la carte",
   "go.suivi.team.hide_why": "{aux} supprimé une caméra, {why}",

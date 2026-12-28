@@ -1136,12 +1136,16 @@ export function gestureSheet(s: GestureSheet, c: Context): Sheet {
   const v = s.view;
   if ((v || s.bore) && W.deletes(s) && !s.reversed) return deletedSheet(s, v, c);
   const kept = v?.name ?? t("go.suivi.camera");
-  // A merge undone would show again a camera someone asked to take off: read first.
+  // A merge undone would show again a camera someone asked to take off: read first, and said in
+  // the place of « une caméra ajoutée reviendra ».
   const asked = s.why === "asked";
+  const { effect } = s;
+  const others =
+    asked && effect?.on.add ? { ...effect, on: { ...effect.on, add: effect.on.add - 1 } } : effect;
   const undo = [
-    asked ? t("go.suivi.confirm.put_back_asked") : "",
-    s.effect?.n
-      ? W.effectWords(s.effect)
+    asked ? t("go.suivi.confirm.merge_asked") : "",
+    others?.n
+      ? W.effectWords(others)
       : t(`go.suivi.confirm.reverse.${s.action === "limit" ? "limit" : "alert"}`),
     s.leaves?.lines.length
       ? t("go.suivi.confirm.gives_back", {
