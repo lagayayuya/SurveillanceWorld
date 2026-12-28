@@ -1967,6 +1967,40 @@ try {
       JSON.stringify(gone),
     );
     delete api.profileInventory;
+    // A gathered pin has the keyboard and is not there at the return: its cameras stand apart
+    // (the list still holds them), or the profile says no place any more (a sign, no pin).
+    const all = dashOf("all").inventory;
+    const stacked = {
+      ...all,
+      cameras: all.cameras.map((c, i) => (i === 1 ? { ...c, at: all.cameras[0].at } : c)),
+    };
+    // The first camera put well away from the others: its pin stands alone.
+    const apart = {
+      ...all,
+      cameras: all.cameras.map((c, i) =>
+        i === 0 ? { ...c, at: [c.at[0] + 0.004, c.at[1] + 0.003] } : c,
+      ),
+    };
+    for (const [why, then] of [
+      ["its cameras apart", () => (api.profileInventory = apart)],
+      ["the places no longer said", () => (api.profileOver = { places: false })],
+    ]) {
+      api.profileInventory = stacked;
+      await away(page, true);
+      await away(page, false);
+      await page.waitForSelector(hook("compte.plan-group"), { timeout: 20000 });
+      await settle(page, 900);
+      const group = await leftAndBack(page.locator(hook("compte.plan-group")).first(), then);
+      await settle(page, 1200);
+      group[1] = await focused();
+      check(
+        `a profile's tab come back to, the gathered pin left gone (${why}): the keyboard is on the list's head`,
+        group[0].startsWith("compte.plan-group ") && group[1].startsWith("profil.cameras-title"),
+        JSON.stringify(group),
+      );
+      delete api.profileOver;
+    }
+    delete api.profileInventory;
     await away(page, true);
     await away(page, false);
     await page.waitForSelector(hook("profil.camera"), { timeout: 20000 });
