@@ -32,8 +32,11 @@ import { holds, outside, type Polygons, placeAt, shapesOf, type Topology } from 
 
 /** Read from here down: a zoom out has it before it is needed. */
 const ASK_BELOW = 12;
+/** Where the map stands is meant: not so before it first moves or rests, on its way to an area's link
+ * (main.ts), which may well be closer. */
+let placed = false;
 /** The light map reads it once it serves. */
-const askBelow = (): number => (lite() ? AREA_FADE[1] : ASK_BELOW);
+const askBelow = (): number => (lite() || !placed ? AREA_FADE[1] : ASK_BELOW);
 /** The border from here up, just before the basemap shows beyond it; below, once at rest. */
 const ASK_BORDER = BASEMAP_MIN - 0.5;
 
@@ -315,7 +318,10 @@ export function watchFrance(map: MlMap): Promise<void> {
   // Said with the legend's first words, which would grow under it at the map's first rest.
   seen = opens;
   const first = want(map);
-  map.on("move", () => void want(map));
+  map.on("move", () => {
+    placed = true;
+    void want(map);
+  });
   let far = opens;
   map.on("zoom", () => {
     if (far === map.getZoom() < AREA_FADE[0]) return;
@@ -324,6 +330,7 @@ export function watchFrance(map: MlMap): Promise<void> {
   });
   map.on("render", () => hold(map));
   map.on("idle", () => {
+    placed = true;
     void want(map, true);
     look(map);
   });
