@@ -5418,6 +5418,7 @@
   "go.suivi.error.invalid": "le serveur n’a pas compris cette demande : rechargez la page, puis recommencez",
   "go.suivi.error.admin": "réservé aux administrateur·rices",
   "go.suivi.error.rate": "trop de gestes d’affilée : réessayez dans un moment",
+  "go.suivi.error.export_busy": "le serveur est trop occupé pour préparer ce fichier : réessayez dans un moment",
   "go.suivi.error.not_a_change": "cette valeur n’est plus publiée",
   "go.suivi.error.not_an_add": "ce n’est pas un ajout",
   "go.suivi.error.unknown_camera": "cette caméra n’est plus sur la carte",

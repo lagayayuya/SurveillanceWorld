@@ -143,8 +143,8 @@ def test_a_name_refused_is_in_neither_file(client, cams, build_id, pg_dsn):
 
 
 def test_no_contribution_of_a_camera_deleted_or_taken_off(client, cams, pg_dsn):
-    """Deleted by the team, hidden at someone's request, confirmed gone: none of its lines,
-    its place with them."""
+    """Deleted by the team, hidden at someone's request: none of its lines, its place with them.
+    One confirmed gone has nothing to hide: its story stays, what says it is gone too."""
     for c in cams[:4]:
         seed(pg_dsn, "shape", c, who="ana", answer="dome")
     ok(post(client, "delete", {"cameras": [cams[0].camera_id]}))
@@ -153,8 +153,10 @@ def test_no_contribution_of_a_camera_deleted_or_taken_off(client, cams, pg_dsn):
     seed(pg_dsn, "verify", cams[2], who="bob", answer="not_found",
          payload={"request": "remove"})  # fmt: skip
     got = lines(client, "contributions.csv")
-    assert {r["camera_id"] for r in got} == {cams[3].camera_id}
-    assert count(client)["contributions"] == len(got) == 1
+    assert sorted((r["camera_id"], r["kind"], r["answer"]) for r in got) == sorted([
+        (cams[2].camera_id, "shape", "dome"), (cams[2].camera_id, "verify", "not_found"),
+        (cams[3].camera_id, "shape", "dome")])  # fmt: skip
+    assert count(client)["contributions"] == len(got)
 
 
 def test_the_contributions_say_nothing_of_anyone(client, cams, pg_dsn):

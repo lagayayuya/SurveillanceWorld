@@ -10,22 +10,35 @@ between the cells, a decimal comma, UTF-8 with its mark. The map's data is under
 the cameras' files carry their licence.
 
 Read CHUNK rows at a time and sent by packets of PACKET bytes: a file is never whole in memory,
-nor sent line by line (a browser puts the pieces together one by one, WebKit in minutes)."""
+nor sent line by line (a browser puts the pieces together one by one, WebKit in minutes). It is
+written whole to a file without a name first, one export at a time, then sent with no connection
+held: the pool has four for the whole site, and a browser may stop reading for ever."""
 
 import json
-from collections.abc import Callable, Iterable, Iterator
+import tempfile
+import threading
+import time
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from datetime import date
 from types import ModuleType
-from typing import Annotated, Literal
+from typing import IO, Annotated, Literal
 
+import anyio
 from fastapi import Depends, Request
 from fastapi.responses import StreamingResponse
+from psycopg.errors import QueryCanceled
 
 from lacarte.api import live, places, state, stats, written
 from lacarte_jeu import names
 
 CHUNK = 1000
 PACKET = 64 * 1024
+WAIT_S = 10.0  # for the export being written, before saying so (409 export_busy)
+STATEMENT_S = 30.0  # the longest statement of one
+WRITE_S = 120.0  # one written, all in all (France: 4 to 15 s)
+SEND_S = 300.0  # one sent: what the page waits for it (suivi.ts EXPORT_PATIENCE)
+# On the disk, the service's own (PrivateTmp): on Debian 13 /tmp is memory, the service's.
+FOLDER = "/var/tmp"
 LICENCE = "ODbL 1.0, © OpenStreetMap contributors"
 File = Literal["cameras.csv", "cameras.geojson", "contributions.csv", "statistics.csv"]
 
@@ -71,18 +84,16 @@ def packets(lines: Iterable[str]) -> Iterator[bytes]:
 
 # --- the cameras ---------------------------------------------------------------------------
 
-# Not on the map: a camera of the hidden list (018: deleted by the team, or taken off at someone's
-# request), one confirmed gone (state.fold), in force or taken in by a build since.
-THERE = f"""
-NOT EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = {{of}}.camera_id)
-AND NOT EXISTS (SELECT FROM contributions g WHERE g.camera_id = {{of}}.camera_id
-                AND g.kind = 'verify' AND g.answer = 'not_found' AND g.status IN {written.STANDING})
-"""
-# What the map draws: the build's cameras and the published adds.
+# The hidden list (018): deleted by the team, or taken off at someone's request.
+SHOWN = "NOT EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = {of}.camera_id)"
+# What the map draws: the build's cameras and the published adds, but the hidden ones and those
+# confirmed gone (state.fold), in force or taken in by a build since.
 ON_MAP = f"""
 FROM (SELECT camera_id FROM cameras
       UNION SELECT camera_id FROM contributions WHERE kind = 'add' AND status = 'published') m
-WHERE {THERE.format(of="m")}
+WHERE {SHOWN.format(of="m")}
+AND NOT EXISTS (SELECT FROM contributions g WHERE g.camera_id = m.camera_id
+                AND g.kind = 'verify' AND g.answer = 'not_found' AND g.status IN {written.STANDING})
 """
 COLUMNS = ("camera_id", "name", "lon", "lat", "kind", "kind_status", "owner", "owner_status",
            "operator", "height_m", "height_status", "direction_deg", "direction_status",
@@ -152,11 +163,11 @@ def cameras_geojson(conn) -> Iterator[str]:
 
 # --- the contributions ---------------------------------------------------------------------
 
-# Neither the test accounts' nor what its author took back, nor anything of a camera that is no
-# more on the map: whoever asked for it to go would find its place here.
+# Neither the test accounts' nor what its author took back, nor anything of a hidden camera:
+# whoever asked for it to go would find its place here. One confirmed gone has nothing to hide.
 SENT = f"""
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
-WHERE NOT coalesce(a.test, false) AND c.status <> 'withdrawn' AND {THERE.format(of="c")}
+WHERE NOT coalesce(a.test, false) AND c.status <> 'withdrawn' AND {SHOWN.format(of="c")}
 """
 
 
@@ -223,6 +234,68 @@ def statistics(conn, today: date, decidable: str) -> list[tuple]:
     return days + months
 
 
+# --- written, then sent --------------------------------------------------------------------
+
+
+class Sent(StreamingResponse):
+    """A file already written, sent as fast as its browser reads and SEND_S at most, then closed
+    (it has no name: nothing is left of it) whatever happened. Its length is said: cut short,
+    no browser takes it for the whole file."""
+
+    def __init__(self, file: IO[bytes], **more) -> None:
+        self.file = file
+        length = file.tell()
+        file.seek(0)
+        super().__init__(self.pieces(), **more)
+        self.headers["Content-Length"] = str(length)
+
+    async def pieces(self) -> AsyncIterator[bytes]:
+        while piece := self.file.read(PACKET):
+            yield piece
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            with anyio.fail_after(SEND_S):
+                await super().__call__(scope, receive, send)
+        finally:
+            self.file.close()
+
+
+class Busy(Exception):
+    """Another file is being written, or this one takes too long."""
+
+
+_writing = threading.Lock()
+
+
+def write_whole(api: ModuleType, lines: Callable, journal: Callable) -> IO[bytes]:
+    """The file, read at one moment and `journal`ed, in a temporary file: the connection is
+    back in the pool when this returns."""
+    if not _writing.acquire(timeout=WAIT_S):
+        raise Busy
+    file = None
+    try:
+        end = time.monotonic() + WRITE_S
+        file = tempfile.TemporaryFile(dir=FOLDER)  # noqa: SIM115 — closed once sent
+        with api.pool.connection() as conn, conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            conn.execute(f"SET LOCAL statement_timeout = {round(STATEMENT_S * 1000)}")
+            for piece in packets(lines(conn)):
+                if time.monotonic() > end:
+                    raise Busy
+                file.write(piece)
+            journal(conn)
+        return file
+    except BaseException as e:
+        if file:
+            file.close()
+        if isinstance(e, QueryCanceled):
+            raise Busy from None
+        raise
+    finally:
+        _writing.release()
+
+
 # --- the routes ----------------------------------------------------------------------------
 
 
@@ -230,16 +303,10 @@ def install(api: ModuleType) -> None:
     """The export's route on the API's app (lacarte.api.app calls this at its end)."""
     Admin = Annotated[object, Depends(api.admin)]  # noqa: N806 — a type
 
-    def stream(write: Callable) -> Iterator[bytes]:
-        """The file, read at one moment."""
-        with api.pool.connection() as conn, conn.transaction():
-            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            yield from packets(write(conn))
-
     @api.app.get("/api/review/suivi/export")
     def suivi_export(file: File, request: Request, who: Admin):
         """One of the four files, after the password for it (403 reauth); journalled, with its
-        number of lines."""
+        number of lines. 409 export_busy: another is being written, or it takes too long."""
         api.proved(request, who, f"export:{file}")
         api.review_rate(who)
         columns = ("period", "date", *stats.COUNTERS, "contributions", "decisions", "signups")
@@ -250,11 +317,17 @@ def install(api: ModuleType) -> None:
             "statistics.csv": (lambda conn: sheet(
                 columns, statistics(conn, stats.paris_day(), api.DECIDABLE)), "text/csv"),
         }[file]  # fmt: skip
-        with api.pool.connection() as conn, conn.transaction():
+
+        def journal(conn) -> None:
             rows = (count_cameras(conn) if file.startswith("cameras")
                     else count_contributions(conn) if file.startswith("contributions")
                     else len(statistics(conn, stats.paris_day(), api.DECIDABLE)))  # fmt: skip
             api.journal(conn, who, "export_csv", detail={"rows": rows, "file": file})
-        return StreamingResponse(stream(write), media_type=f"{media}; charset=utf-8", headers={
+
+        try:
+            whole = write_whole(api, write, journal)
+        except Busy:
+            api.fail(409, "export_busy")
+        return Sent(whole, media_type=f"{media}; charset=utf-8", headers={
             "Content-Disposition": f'attachment; filename="{file}"',
             "Cache-Control": "no-store"})  # fmt: skip

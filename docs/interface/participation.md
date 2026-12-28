@@ -500,10 +500,14 @@ password alone, as before.
   Undoing « annuler tous ses changements » from « changements » keeps an administrator's 10 minutes.
 - The files (`exports.py`, `GET suivi/export?file=`): `cameras.csv`, `cameras.geojson`,
   `contributions.csv`, `statistics.csv`, sent by packets of 64 kB (line by line, WebKit took
-  minutes). Column names are English identifiers, the values the API's; days only; `direction_deg` a
+  minutes). Each is written whole first, to a temporary file without a name, one export at a time
+  for the whole site and 2 minutes at most, its connection given back before it is sent (5 minutes
+  at most): a browser that reads no more holds nothing. Another one asked meanwhile waits 10 s, then
+  409 `export_busy`. Column names are English identifiers, the values the API's; days only; `direction_deg` a
   text (« 0;180 »). A name the team refused on a camera is in none, whatever row says it;
-  `contributions.csv` has no line of a camera off the map (deleted, taken off, confirmed gone). Tests: `tests/test_suivi_delete.py`, `test_suivi_password.py` (a test per
-  line of the table), `test_suivi_export.py`.
+  `contributions.csv` has no line of a camera deleted or taken off at
+  someone's request; one confirmed gone keeps its own. Tests: `tests/test_suivi_delete.py`, `test_suivi_password.py` (a test per
+  line of the table), `test_suivi_export.py`, `test_export_held.py`.
 
 ### Suivi: the page (2026-12-26, boards V-Suivi-*; 2026-12-27, boards 4.1 to 4.5)
 
