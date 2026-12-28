@@ -1402,6 +1402,7 @@ dialog.su-dlg .acs {
 }
 .su .kp9 span {
   display: block;
+  margin-top: 4px;
   font: 400 15px / 1.1 var(--font-display);
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1437,6 +1438,10 @@ dialog.su-dlg .acs {
   font-size: 12px;
   color: var(--text-2);
 }
+/* A chart with nothing to draw keeps the next one's title at its distance. */
+.su .nt7 + h3 {
+  margin-top: 18px;
+}
 .su .pl9 {
   position: relative;
   margin-bottom: 26px;
@@ -1464,6 +1469,13 @@ dialog.su-dlg .acs {
 .su .ax {
   font: 400 12px var(--font-text);
   fill: var(--text-2);
+}
+/* The scale's numbers, over the bars: a tall last one passes under them. */
+.su .sc9 {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 .su .tip {
   position: absolute;
