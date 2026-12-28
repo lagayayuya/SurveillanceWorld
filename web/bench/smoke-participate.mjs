@@ -1842,8 +1842,8 @@ try {
     bs.map((b) => b.dataset.go.slice(10)),
   );
   check(
-    `review: /revue is the suivi, an administrator's four tabs${INDEX ? " and the register's" : ""}`,
-    tabsShown.join() === `watch,changes,accounts,settings${INDEX ? ",registre" : ""}`,
+    `review: /revue is the suivi, an administrator's five tabs${INDEX ? " and the register's" : ""}`,
+    tabsShown.join() === `watch,changes,accounts,stats,settings${INDEX ? ",registre" : ""}`,
     tabsShown.join(),
   );
   const proof = { "X-Proof": await proofOf("export:contributions") };

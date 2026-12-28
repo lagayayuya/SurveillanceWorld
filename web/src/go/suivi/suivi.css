@@ -107,7 +107,15 @@ dialog.su-dlg :focus-visible {
   padding: 8px 0;
   color: var(--action);
 }
+/* The tabs and the figures on one line, the figures at its end; where the two do not fit, the
+   figures take a line of their own under the tabs: never over them. */
+.su .hd9 {
+  display: flex;
+  flex-wrap: wrap;
+}
 .su .tb9 {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   height: 52px;
   padding: 0 24px;
@@ -146,12 +154,13 @@ dialog.su-dlg :focus-visible {
   letter-spacing: 0;
 }
 .su .st9 {
-  position: absolute;
-  right: 24px;
-  top: 40px;
+  flex: 1000 1 auto;
   margin: 0;
+  padding: 0 24px 0 0;
   height: 52px;
   display: flex;
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--line);
   align-items: center;
   gap: 7px;
   font-size: 12px;
@@ -1333,12 +1342,12 @@ dialog.su-dlg .acs {
 /* Between a phone and a wide screen the figures go under the tabs' line. */
 @media (max-width: 1279px) {
   .su .st9 {
-    position: static;
+    flex-basis: 100%;
+    justify-content: flex-start;
     height: auto;
     min-height: 36px;
     padding: 6px 24px;
     flex-wrap: wrap;
-    border-bottom: 1px solid var(--line);
   }
 }
 @media (max-width: 1099px) {
