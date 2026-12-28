@@ -872,6 +872,14 @@ def test_deploy_prepares_a_build_s_tables_once(tmp_path, prepared, again):
     assert (export.parent / "db.ready").read_text() == "b1\n"
 
 
+def test_deploy_asks_whether_the_build_may_be_sent_before_the_site_is_built():
+    """deploy/fresh.py with the tiles' build id: a deletion since stops only another build."""
+    text = (ROOT / "deploy" / "deploy.sh").read_text()
+    check = text.index('uv run python deploy/fresh.py --region "$REGION" --build "$BUILD_ID"')
+    assert text.index('BUILD_ID="$(') < check < text.index("npm --prefix web run build")
+    assert "contrib check-fresh" not in text
+
+
 def test_deploy_checks_the_basemap_id_before_anything_is_built():
     """The served basemap made by the current code (`lacarte basemap check`, its own id since
     2026-10-23), checked before the tables are exported, the site built or anything sent."""
