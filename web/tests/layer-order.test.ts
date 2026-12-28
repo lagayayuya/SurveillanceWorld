@@ -52,35 +52,61 @@ test("below the communes' zoom, the country alone: no layer of the basemap, none
 });
 
 test("a name at the border is drawn whole: clear where it stands in France, pale beyond", async () => {
-  const { createExpression, latest } = await import("@maplibre/maplibre-gl-style-spec");
-  const { knowCountry, PLACE_NAMES } = await import("../src/layers.ts");
+  const { featureFilter, validateStyleMin } = await import("@maplibre/maplibre-gl-style-spec");
+  const { BASE_NAMES, knowCountry } = await import("../src/layers.ts");
+  const PLACE_NAMES = /^(places_|earth_|water_label_)/;
   const light = () =>
     drawnBasemap(basemapLayers("protomaps", namedFlavor("light"), { lang: "fr" }) as never);
   const before = light().filter((l) => PLACE_NAMES.test(l.id));
   assert.ok(before.length >= 8);
-  for (const l of before) assert.equal(typeof l.paint?.["text-color" as never], "string", l.id);
   // A square country, 0° to 10° each way, with a hole of 1° in it (Monaco, Llívia).
   const ring = (w: number, e: number) => [[w, w], [e, w], [e, e], [w, e], [w, w]];
   knowCountry([[ring(0, 10), ring(4, 5)]] as never);
-  const now = light().filter((l) => PLACE_NAMES.test(l.id));
-  for (const [i, l] of now.entries())
-    for (const key of ["text-color"]) {
-      // The border is copied to every worker with each expression that holds it: one a layer.
-      assert.equal(JSON.stringify(l).split('"within"').length, 2, `${l.id}: one copy`);
-      const was = String(before[i].paint?.[key as never]);
-      const made = createExpression(l.paint?.[key as never], (latest.paint_symbol as Record<string, never>)[key]);
-      assert.equal(made.result, "success", `${l.id} ${key}`);
-      const at = (lng: number, lat: number) => {
+  const now = light();
+  type Names = { id: string; filter: unknown[]; paint: Record<string, unknown> };
+  for (const was of before as never as Names[]) {
+    const at = now.findIndex((l) => l.id === was.id);
+    const [beyond, own] = [now[at - 1], now[at]] as never as Names[];
+    assert.equal(beyond.id, `${was.id}_beyond`, "just under it");
+    assert.deepEqual(own.paint, was.paint);
+    assert.deepEqual(beyond.paint, { ...was.paint, "text-color": `${was.paint["text-color"]}40` });
+    for (const [l, inside] of [[own, true], [beyond, false]] as const) {
+      // A paint that holds the border comes back with each tile and stops the zoom (2026-12-28).
+      assert.ok(!JSON.stringify(l.paint).includes("within"), l.id);
+      // One layer that MapLibre refuses has it refuse the other mode's whole style.
+      const style = { version: 8, glyphs: "a/{fontstack}/{range}", sources: { protomaps: { type: "vector" } }, layers: [l] };
+      assert.deepEqual(validateStyleMin(style as never).map((e) => e.message), [], l.id);
+      // What it kept before, and where it stands.
+      const kept = featureFilter(was.filter as never, {} as never).filter;
+      const now = featureFilter(l.filter as never, {} as never).filter;
+      const of = [
+        ...["locality", "neighbourhood", "macrohood", "region", "country", "island"],
+        ...["sea", "ocean", "bay", "strait", "fjord", "lake", "water", "river"],
+      ].flatMap((kind) => ["town", "hamlet"].map((kind_detail) => ({ kind, kind_detail, name: kind_detail === "town" ? "5e Arrondissement" : "A" })));
+      let some = 0;
+      const drawn = (lng: number, lat: number) => {
         const y = 0.5 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI);
         const point = { x: ((lng + 180) / 360) * 8192, y: y * 8192 };
-        const feature = { type: 1, properties: {}, geometry: [[point]] };
-        const value = made.value as { evaluate(...a: unknown[]): unknown };
-        return String(value.evaluate({ zoom: 9 }, feature, {}, { z: 0, x: 0, y: 0 }));
+        const all = of.flatMap((properties) => {
+          const f = { type: 1, properties, geometry: [[point]] };
+          const says = (does: typeof kept) => does({ zoom: 9 } as never, f as never, { z: 0, x: 0, y: 0 } as never);
+          return says(kept) ? [says(now)] : (assert.ok(!says(now)), []);
+        });
+        some += all.length;
+        assert.equal(new Set(all).size <= 1, true, l.id);
+        return all[0] ?? null;
       };
-      assert.equal(at(2, 2), was, `${l.id} ${key}: clear in the country`);
-      assert.equal(at(12, 2), `${was}40`, `${l.id} ${key}: beyond, the quarter the veil leaves`);
-      assert.equal(at(4.5, 4.5), `${was}40`, `${l.id} ${key}: and in a hole`);
+      assert.equal(drawn(2, 2), inside, `${l.id}: in the country`);
+      assert.equal(drawn(12, 2), !inside, `${l.id}: beyond`);
+      assert.equal(drawn(4.5, 4.5), !inside, `${l.id}: and in a hole`);
+      assert.ok(some > 0);
     }
+  }
+  // The open commune's own names take over from both halves.
+  assert.deepEqual(
+    BASE_NAMES.filter((id) => !now.some((l) => l.id === id)),
+    [],
+  );
   knowCountry(null);
 });
 

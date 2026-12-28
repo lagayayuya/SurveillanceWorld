@@ -17,8 +17,9 @@ import { CITY_FADE, DETAIL_MIN } from "../layers.ts";
 import { isTouch } from "../layout.ts";
 import { areaCodeAt } from "../participate/place.ts";
 import { palette } from "../theme.ts";
+import { need } from "../tilewatch.ts";
 import { onOpen, openDep, openUnits } from "./commune/mapside.ts";
-import { streetless } from "./data.ts";
+import { drawnFrom, streetless } from "./data.ts";
 
 /** places/streetless.json (lacarte_jeu.streetless). */
 export type StreetlessFile = {
@@ -91,13 +92,11 @@ export const STREETLESS_HIT = "streetless-hit";
 /** Drawn from here, asked for a little before. */
 const FROM = CITY_FADE[1];
 const ASK_FROM = FROM - 0.5;
-const AGAIN_MS = 5000;
 /** Board 2.25: a dot of 10 px, its edge of 2 px half over it. */
 const RADIUS = 4;
 const EDGE = 2;
 
 let dots: Dot[] | null = null;
-let asking = false;
 /** The style is there to be added to. */
 let styled = false;
 let asked: Asked = { est: 1, keeps: null };
@@ -194,27 +193,32 @@ function draw(map: MlMap): void {
 
 function say(map: MlMap): void {
   const z = map.getZoom();
-  const next = !!dots && !asked.keeps && openDep() === null && z >= FROM && z < DETAIL_MIN;
+  // Without the file, only when one added or moved since the build is drawn.
+  const next =
+    (!!dots || drawn !== "") && !asked.keeps && openDep() === null && z >= FROM && z < DETAIL_MIN;
   if (next === said) return;
   said = next;
   for (const l of told) l();
 }
 
-/** The file, once the map comes to where it serves; asked again by a later move if it failed, not
- * before a while: every frame of a zoom without a network would. */
+/** The file, once the map comes to where it serves; said and asked again while it misses there
+ * (tilewatch.ts). The cameras added or moved since the build do not wait for it. */
 function want(map: MlMap): void {
-  if (dots || asking || !styled || map.getZoom() < ASK_FROM || map.getZoom() >= DETAIL_MIN) return;
-  asking = true;
-  void streetless().then((f) => {
-    if (!f) {
-      window.setTimeout(() => {
-        asking = false;
-      }, AGAIN_MS);
-      return;
-    }
-    dots = dotsOf(f);
+  const from = (z: number) => map.getZoom() >= z && map.getZoom() < DETAIL_MIN;
+  if (dots || !styled || !from(ASK_FROM)) return;
+  if (!map.getSource(STREETLESS)) {
     add(map);
     draw(map);
+  }
+  void need(STREETLESS, {
+    ask: () =>
+      drawnFrom(streetless, (f) => {
+        dots = dotsOf(f);
+        draw(map);
+      }),
+    wanted: () => from(ASK_FROM),
+    // Under a filter its own dots say it (filters.ts); an open département has none.
+    shown: () => from(FROM) && !asked.keeps && openDep() === null,
   });
 }
 

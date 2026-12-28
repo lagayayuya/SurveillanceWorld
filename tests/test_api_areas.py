@@ -24,7 +24,7 @@ from test_api_app import TODAY
 
 from lacarte import participation, regions
 from lacarte.api import app as api
-from lacarte.api import areas, gametables, leaderboard, live
+from lacarte.api import areas, gametables, leaderboard, live, state
 from lacarte_jeu import points, rules
 
 KINDS = rules.game()["rarity"]["kinds"]["values"]
@@ -278,15 +278,20 @@ def films(client, **area):
     pages = range((body["matched"] + 7) // 8)
     ids = [r["camera"] for p in pages for r in cams(client, **area, page=p)["rows"]]
     owners, named = dict.fromkeys(body["owners"], 0), {}
-    lines = 0
+    lines, by_line = 0, dict.fromkeys(state.LINES, 0)
     for s in (sheet(client, i) for i in ids):
+        for k, ln in s["lines"].items():
+            by_line[k] += ln["status"] in state.COUNTED
         owner = s["lines"]["owner"]
         owners[owner["value"] or "unknown"] += 1
         if owner["name"]:
             named[owner["name"]] = named.get(owner["name"], 0) + 1
         lines += s["surveyed"]["n"]
     assert body["owners"] == owners and sum(owners.values()) == body["total"] == len(ids)
-    assert body["surveyed"] == {"n": lines, "of": 6 * len(ids)}
+    # The gauge's six parts, each line as the sheets count it (surveyed or offered), and their
+    # sum the total: no other count.
+    assert body["surveyed"] == {"n": lines, "of": 6 * len(ids), "lines": by_line}
+    assert sum(by_line.values()) == lines
     assert {n: named[n] for n, _ in body["operators"]} == dict(map(tuple, body["operators"]))
     assert len(body["operators"]) == min(5, len(named))
     return body
@@ -312,7 +317,8 @@ def test_who_films_and_the_gauge_are_of_the_cameras_counted(client, build_id, pg
     r = client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers())
     assert r.status_code == 200, r.text
     last = films(client, insee="98002")
-    assert (last["owners"], last["surveyed"]) == (nothing, {"n": 0, "of": 0})
+    assert (last["owners"], last["surveyed"]["n"], last["surveyed"]["of"]) == (nothing, 0, 0)
+    assert set(last["surveyed"]["lines"].values()) == {0}
     ana = sessions.account_id("ana", pg_dsn)
     for gone in client.by["99102"]:
         legacy(pg_dsn, gone, ana, answer="not_found", status="published", published=True)

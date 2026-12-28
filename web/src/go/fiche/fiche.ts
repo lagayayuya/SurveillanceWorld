@@ -26,6 +26,7 @@ import { cameraName } from "../game/names.ts";
 import { communeRarity, ownerClassOfTile } from "../game/rarity.ts";
 import type { Info, Step } from "../game/rules.ts";
 import { RULES } from "../game/rules.ts";
+import { arcs } from "../gauge.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { asks } from "../modifier/draft.ts";
 import { addUnderWay, takeUpAdd } from "../modifier/takeup.ts";
@@ -781,11 +782,12 @@ class FicheView extends View<Props, State> {
           6 - n,
         )
       : 0;
-    const arc = ARC6.map((d, i) => ({
-      d,
-      cls: i < n ? "on" : i < n + pendingN ? "pd" : "",
+    const fills = INFOS.map((_, i) => ({
+      part: i < n + pendingN ? 1 : 0,
+      cls: i < n ? "on" : "pd",
     }));
-    const small = ARC6_SMALL.map((d, i) => ({ d, cls: arc[i].cls }));
+    const arc = arcs(ARC6, fills);
+    const small = arcs(ARC6_SMALL, fills);
     const rows = facts ? this.rows(facts, waits) : [];
     const editing = s.editing !== null;
     const canRename = nameEditor !== null && s.answer?.rights?.rename?.allowed === true;

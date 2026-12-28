@@ -163,7 +163,8 @@ def task_points(st: dict, task: str, step: str | None) -> int:
 
 def who_films(states: dict[str, dict]) -> dict:
     """What the panel says of these cameras together, as each one's sheet says it: how many of
-    each owner class (its « who films » bar) and the lines surveyed (its gauge) — the build's
+    each owner class (its « who films » bar), the lines surveyed, line by line (its gauge's six
+    parts, `n` their sum; a line offered counts, as in a sheet's « n / 6 ») — the build's
     figures said « 0 » beside a count that had five, all added since — and the operators named,
     the most cameras first."""
     owners = dict.fromkeys(state.OP_CODE, 0)
@@ -174,10 +175,12 @@ def who_films(states: dict[str, dict]) -> dict:
         if owner["name"]:
             names[owner["name"]] = names.get(owner["name"], 0) + 1
     top = sorted(names.items(), key=lambda x: (-x[1], x[0]))[:OPERATORS]
+    by_line = {k: sum(st["lines"][k]["status"] in state.COUNTED for st in states.values())
+               for k in state.LINES}  # fmt: skip
     return {
         "owners": owners,
-        "surveyed": {"n": sum(st["surveyed"] for st in states.values()),
-                     "of": len(state.LINES) * len(states)},
+        "surveyed": {"n": sum(by_line.values()), "of": len(state.LINES) * len(states),
+                     "lines": by_line},
         "operators": [list(x) for x in top],
     }  # fmt: skip
 

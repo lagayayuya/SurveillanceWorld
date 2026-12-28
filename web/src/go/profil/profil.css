@@ -62,6 +62,34 @@
   content: none;
 }
 
+/* « son bilan » on two rows of two, every figure at the boards' 40 px: up to « 128 400e » holds in
+   half the narrowest phone, so none is made smaller (compte.css does for four in a row). */
+:where(.go) .go-profil .sg9 dl.s9 {
+  grid-template-columns: repeat(2, 1fr);
+}
+:where(.go) .go-profil .sg9 .s9 > div:nth-child(odd) {
+  border-left: 0;
+}
+:where(.go) .go-profil .sg9 .s9 > div:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-profil .sg9 .s9 dd[class] {
+  font-size: 40px;
+  white-space: nowrap;
+}
+/* Out of the leaderboard, three figures: the first across, the two others under it. */
+:where(.go) .go-profil .sg9 dl.s9.n3 > div:first-child {
+  grid-column: 1 / -1;
+}
+:where(.go) .go-profil .sg9 dl.s9.n3 > div:nth-child(2) {
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-profil .sg9 dl.s9.n3 > div:nth-child(3) {
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+}
+
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-profil .vgd a {
     min-height: 44px;
@@ -85,15 +113,6 @@
   }
   .go .go-profil .sg9 .s9 > div {
     padding: 10px 4px 10px 12px;
-  }
-  .go .go-profil .sg9 .s9 dd {
-    font-size: 26px;
-  }
-  .go .go-profil .sg9 .s9 dd.w6 {
-    font-size: 22px;
-  }
-  .go .go-profil .sg9 .s9 dd.w7 {
-    font-size: 19px;
   }
   .go .go-profil .sg9 .s9 dt {
     font-size: 13px;
@@ -136,5 +155,12 @@
 @media (max-width: 374px) {
   :where(.go) .go-profil .dc.r .inv {
     --nm: 12px;
+  }
+}
+
+/* 320 px: « 128 400e » at 40 px in half the screen. */
+@media (max-width: 359px) {
+  .go .go-profil .sg9 .s9 > div {
+    padding-left: 8px;
   }
 }

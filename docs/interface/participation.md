@@ -723,9 +723,15 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
 - `GET /api/me/dashboard` (signed in): points (total, month, legacy, pending), ranks (this
   month, all time; as if listed when she is not), tier, badges (7 families, counted rows
   only), her cameras (`which=all|created|modified`, paged) and communes, pending rows with
-  their day. `GET /api/profile?pseudonym=`: the same without pending, legacy or
+  their day; each camera with its point, `at` [lon, lat]. `GET /api/profile?pseudonym=`: the same without pending, legacy or
   `which`, only for a public account (404 `unknown_profile` otherwise, the same as an unknown
-  one). `GET /api/classement?period=month|all&area=` (a département, a commune or an
+  one). Its cameras have their points (`at`), with `places`: true, only when the account chose
+  « public » having been told that they show (`accounts.places_public_on`, migration 037).
+  `GET/POST /api/me/settings`: {pseudonym, public, history_pseudonym, leaderboard, places};
+  `places_said` sent with `public`: true says the sentence was beside the choice, and passing to
+  public then keeps the day; `show_places`: true (the button « les montrer ») keeps it for an
+  account already public without one, and does nothing for a private one; the database drops it
+  with « public ». `GET /api/classement?period=month|all&area=` (a département, a commune or an
   arrondissement code): public accounts that chose it, the caller's own row aside. Days only.
 - Game tables: `lacarte-jeu tables` writes `tables.json`, `cameras.json` (each camera's
   unit) and `units.wkb` (outlines, to place an add) in the build's `jeu/`; deploy copies
@@ -755,7 +761,9 @@ a time of day, nor an author who does not sign.
 - `GET /api/area/cameras?insee=|dep=&kind=&sort=recent|rare|empty&page=`: `area`
   {insee, dep, units}, `total` and `counts` by kind (the whole area), `units` {code: its
   cameras} (a city's arrondissements, a département's communes), `owners` {public,
-  private_outdoor, private_indoor, unknown}, `surveyed` {n, of} and `operators` [[name, n]] (five
+  private_outdoor, private_indoor, unknown}, `surveyed` {n, of, lines {position, shape, owner,
+  height, direction, tilt}} (`n` their sum: the cameras that have each, a line offered counted as
+  in a sheet's « n / 6 ») and `operators` [[name, n]] (five
   at most, the names those cameras' sheets give) of those same cameras, `kind`, `sort`,
   `matched` (the rows `kind` keeps), `page` (0-based), `per_page` 8, `rows` {camera, name,
   kind, surveyed {n, of}, street, position [lon, lat], day (the day of the latest published

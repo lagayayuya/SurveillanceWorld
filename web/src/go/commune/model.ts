@@ -5,30 +5,19 @@
 //   colour; the owner classes' counts; the five main operators), folded over the arrondissements
 //   for Paris, Lyon and Marseille;
 // - the game's places file (/data/jeu/places/<dép>.json: population, per 1,000, the rank in the
-//   intercommunality or among the départements, the gauge `surveyed / lines`);
-// - the API (/api/area/cameras, /api/area/history): the cameras as they are today.
+//   intercommunality or among the départements);
+// - the API (/api/area/cameras, /api/area/history): the cameras as they are today, the gauge's
+//   six parts with them.
 
 import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { per1000 } from "../../placedata.ts";
+import { ICONS, type IconPart, INFOS } from "../fiche/model.ts";
 import { personOperator } from "../game/names.ts";
+import type { Info } from "../game/rules.ts";
 import { int } from "../numbers.ts";
 
 /** The catalogue (i18n.ts t), given by the caller: this module reads no file (node's tests). */
 export type T = (key: string, params?: Record<string, string | number>) => string;
-
-/** The gauge's ten segments around the coat of arms (the boards' arc, r = 118). */
-export const ARC: readonly string[] = [
-  "M32.1 136.4A118 118 0 0 1 36.7 107.0",
-  "M38.9 100.1A118 118 0 0 1 52.5 73.6",
-  "M56.7 67.8A118 118 0 0 1 77.8 46.7",
-  "M83.6 42.5A118 118 0 0 1 110.1 28.9",
-  "M117.0 26.7A118 118 0 0 1 146.4 22.1",
-  "M153.6 22.1A118 118 0 0 1 183.0 26.7",
-  "M189.9 28.9A118 118 0 0 1 216.4 42.5",
-  "M222.2 46.7A118 118 0 0 1 243.3 67.8",
-  "M247.5 73.6A118 118 0 0 1 261.1 100.1",
-  "M263.3 107.0A118 118 0 0 1 267.9 136.4",
-];
 
 /** The coat of arms' frame (the action's colour) and its shield, viewBox 0 0 24 30: the
  * frame is the outer path less the shield (evenodd); an absent coat of arms shows the shield
@@ -38,11 +27,50 @@ export const BLASON_OUTER =
 export const BLASON_SHIELD =
   "M23 1L23 20L22 20L22 22L21 22L21 23L20 23L20 24L19 24L19 25L18 25L18 26L16 26L16 27L15 27L15 28L13 28L13 29L11 29L11 28L9 28L9 27L7 27L7 26L6 26L6 25L5 25L5 24L4 24L4 23L3 23L3 22L2 22L2 19L1 19L1 1Z";
 
-/** How many of the ten segments are lit: the surveyed share of the place's lines (six per
- * camera), rounded; none without a line. */
-export function gaugeOn(surveyed: number | null, lines: number | null, n = ARC.length): number {
-  if (!surveyed || !lines || lines <= 0) return 0;
-  return Math.max(0, Math.min(n, Math.round((n * surveyed) / lines)));
+/** The six informations' shares of a place's cameras (a line surveyed or offered, as in a
+ * sheet's « n / 6 »), in the gauge's order, and the share of them all, their sum: from what the
+ * API counts (GET /api/area/cameras `surveyed`). `waiting`: its answer is on its way; `unknown`:
+ * lost, or an API that counts no line by line; `none`: no camera there. */
+export type AreaGauge = {
+  state: "counted" | "waiting" | "unknown" | "none";
+  parts: number[];
+  share: number | null;
+};
+export function areaGauge(
+  cams:
+    | { total: number; surveyed?: { n: number; of: number; lines?: Record<string, number> } }
+    | null
+    | undefined,
+): AreaGauge {
+  const empty = (state: AreaGauge["state"]): AreaGauge => ({
+    state,
+    parts: INFOS.map(() => 0),
+    share: null,
+  });
+  if (cams === undefined) return empty("waiting");
+  if (cams && cams.total === 0) return empty("none");
+  const lines = cams?.surveyed?.lines;
+  if (!cams || !lines) return empty("unknown");
+  const parts = INFOS.map((i) => (lines[i] ?? 0) / cams.total);
+  const sum = INFOS.reduce((a, i) => a + (lines[i] ?? 0), 0);
+  return { state: "counted", parts, share: sum / (INFOS.length * cams.total) };
+}
+
+/** A share in whole percents: what is there is seen (1 % at least), and only all of it is
+ * 100 %. */
+export const shownShare = (share: number): number =>
+  share <= 0 ? 0 : share >= 1 ? 100 : Math.min(99, Math.max(1, Math.round(share * 100)));
+
+/** The six icons of the area's gauge: the sheet's lines' (fiche/model.ts), without what says
+ * « not read » (the « ? »); the direction's is the board's, a bearing drawn. */
+export function areaIcons(): { line: Info; parts: IconPart[] }[] {
+  return INFOS.map((line) => ({
+    line,
+    parts: [
+      ...ICONS[line].filter((p) => p.text === undefined),
+      ...(line === "direction" ? [{ path: "M20 20L31 23L23 31z", cls: "fl" }] : []),
+    ],
+  }));
 }
 
 const decFmt = new Intl.NumberFormat("fr-FR", {
@@ -156,8 +184,13 @@ export function standing(
   return then === 0 ? "new" : "built";
 }
 
-/** The legend's classes: « < 5 % », « 5–15 », …, « 50 %+ », then « 0 ». */
-export function classLabels(breaks: readonly number[], t: T): { cls: string; label: string }[] {
+/** The legend's classes: « < 5 % », « 5–15 », …, « 50 %+ », then « 0 », as the map draws it: hatched,
+ * or from afar (`far`) the country's plain ground, where the hatching's lines would close up. */
+export function classLabels(
+  breaks: readonly number[],
+  t: T,
+  far = false,
+): { cls: string; label: string }[] {
   const out = [{ cls: "sw q1", label: t("go.commune.legend.q_first", { v: breaks[0] }) }];
   for (let i = 1; i < breaks.length; i++)
     out.push({
@@ -168,7 +201,7 @@ export function classLabels(breaks: readonly number[], t: T): { cls: string; lab
     cls: `sw q${breaks.length + 1}`,
     label: t("go.commune.legend.q_last", { v: breaks[breaks.length - 1] }),
   });
-  out.push({ cls: "sw q0", label: t("go.commune.legend.q_zero") });
+  out.push({ cls: far ? "sw q0 far" : "sw q0", label: t("go.commune.legend.q_zero") });
   return out;
 }
 

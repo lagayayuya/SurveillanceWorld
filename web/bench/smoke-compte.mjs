@@ -78,7 +78,13 @@ const COMMUNE_OF = {
   n5: place("92004", "Asnières-sur-Seine"),
   n6: place("92051", "Neuilly-sur-Seine"),
 };
-/** Where they stand (the account's page alone is told): two of Courbevoie's a few metres apart. */
+/** The same six cameras by town, as a profile counts them. */
+const PROFILE_TOWNS = [
+  { code: "92026", name: "Courbevoie", cameras: 3 },
+  { code: "92004", name: "Asnières-sur-Seine", cameras: 2 },
+  { code: "92051", name: "Neuilly-sur-Seine", cameras: 1 },
+];
+/** Where they stand (her own page, and her profile once public): two of Courbevoie's a few metres apart. */
 const AT = {
   n1: [2.262, 48.899],
   n2: [2.2621, 48.8991],
@@ -229,6 +235,11 @@ const dashOf = (which) => ({
     ),
   },
 });
+/** The inventory a profile gave before: no point (an account public since before the sentence). */
+const OLD_INVENTORY = {
+  ...DASH.inventory,
+  cameras: DASH.inventory.cameras.map(({ at, ...c }) => c),
+};
 /** The device's position the near list is computed from (web/bench/locate.mjs's: in the CI
  * extract); no request may carry it. */
 const HERE = { latitude: 48.8977, longitude: 2.2377, accuracy: 20 };
@@ -318,6 +329,7 @@ async function visit(path, opts = {}) {
         public: true,
         history_pseudonym: true,
         leaderboard: true,
+        places: true,
       };
       if (r.request().method() === "POST") {
         const body = r.request().postDataJSON();
@@ -325,7 +337,12 @@ async function visit(path, opts = {}) {
         if (api.settingsFail === 401) api.signed = false;
         if (api.settingsFail) return json(r, api.settingsFail, { error: "session" });
         if (body.pseudonym === "ana") return json(r, 409, { error: "pseudonym_taken" });
-        api.settings = { ...api.settings, ...body };
+        const { places_said, show_places, ...next } = body;
+        const made = next.public === true && !api.settings.public;
+        api.settings = { ...api.settings, ...next };
+        if (made) api.settings.places = places_said === true;
+        if (next.public === false) api.settings.places = false;
+        if (show_places && api.settings.public) api.settings.places = true;
       }
       return json(r, 200, api.settings);
     }
@@ -430,9 +447,12 @@ async function visit(path, opts = {}) {
         rank: { month: 3, all: 11, period: "2026-09" },
         badges: { voyeur: 1, fact_checker: 3 },
         cameras: 6,
-        towns: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
-        communes: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
-        inventory: api.profileInventory ?? dashOf("all").inventory,
+        towns: PROFILE_TOWNS,
+        communes: PROFILE_TOWNS,
+        inventory:
+          api.profileInventory ?? (api.profileOld ? OLD_INVENTORY : dashOf("all").inventory),
+        ...(!api.profileOld && { places: true }),
+        ...api.profileOver,
       });
     }
     return json(r, 404, { error: "not_here" });
@@ -582,8 +602,13 @@ async function sizes(page, what, sel) {
   const bad = await page.evaluate((s) => {
     const out = [];
     for (const e of document.querySelector(s).querySelectorAll("a, button")) {
+      // What a finger reaches: its own box, or, a plan's pin drawn small, its ring under the pins.
       const r = e.getBoundingClientRect();
-      if (r.height && r.height < 44)
+      const ring = e.matches(".icb")
+        ? document.querySelector(`.mp .hit[data-cam='${e.dataset.cam}']`)
+        : null;
+      const reach = ring?.checkVisibility() ? ring.getBoundingClientRect().height : 0;
+      if (r.height && Math.max(r.height, reach) < 44)
         out.push(`${e.dataset.go ?? e.textContent.trim()} ${Math.round(r.height)}`);
     }
     return out;
@@ -1705,6 +1730,371 @@ try {
     await context.close();
   }
   for (const width of [320, 390, 1440]) {
+    // A profile's four figures: two rows of two, all at 40 px, up to 128 400.
+    const touch = width < 600;
+    const { context, page } = await visit("?profil=ana", {
+      touch,
+      view: { width, height: touch ? 700 : 900 },
+      profileOver: {
+        points: { total: 128400, month: 90 },
+        rank: { month: 128400, all: 11, period: "2026-09" },
+        cameras: 128400,
+      },
+    });
+    await page.waitForSelector(hook("profil.summary"), { timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    await settle(page, 300);
+    const cells = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='profil.summary'] dd")].map((dd) => {
+        const cell = dd.parentElement.getBoundingClientRect();
+        const ink = document.createRange();
+        ink.selectNodeContents(dd);
+        const r = ink.getBoundingClientRect();
+        return {
+          size: getComputedStyle(dd).fontSize,
+          x: Math.round(cell.left),
+          y: Math.round(cell.top),
+          holds: r.left >= cell.left - 0.5 && r.right <= cell.right + 0.5,
+          text: dd.textContent.trim(),
+        };
+      }),
+    );
+    check(
+      `${width} px: a profile's four figures on two rows of two, at 40 px, up to 128 400`,
+      cells.length === 4 &&
+        cells.every((c) => c.size === "40px" && c.holds) &&
+        new Set(cells.map((c) => c.x)).size === 2 &&
+        new Set(cells.map((c) => c.y)).size === 2,
+      JSON.stringify(cells),
+    );
+    await context.close();
+  }
+  for (const url of ["?profil=ana", "?compte"]) {
+    // A town whose cameras are not all among the newest listed says what it has.
+    const towns = [
+      { code: "92026", name: "Courbevoie-sur-Seine-et-Bécon", cameras: 41 },
+      { code: "92004", name: "Asnières-sur-Seine", cameras: 2 },
+      { code: "92051", name: "Neuilly-sur-Seine", cameras: 1 },
+    ];
+    const inventory = {
+      ...DASH.inventory,
+      cameras: DASH.inventory.cameras.filter((c) => c.commune.code !== "92004"),
+    };
+    const { context, page, errors } = await visit(url, {
+      ...(url === "?compte"
+        ? { over: { towns, communes: towns, cameras: 44, inventory } }
+        : { profileOver: { towns, communes: towns, cameras: 44 }, profileInventory: inventory }),
+    });
+    await toPlan(page);
+    const read = async () => {
+      await settle(page, 900);
+      return page.evaluate(() => ({
+        town: document.querySelector("[data-go='compte.plan-name']")?.textContent,
+        pins: [...document.querySelectorAll(".mp .pin .icb")].reduce(
+          (n, e) => n + Number(e.dataset.count || 1),
+          0,
+        ),
+        sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent ?? null,
+        of: document.querySelector("[data-go='compte.plan-of']")?.textContent ?? null,
+        // Under the switcher, however many lines the town's name takes.
+        under:
+          document.querySelector("[data-go='compte.plan-of']")?.getBoundingClientRect().top >=
+          document.querySelector("[data-go='compte.plan-switch']").getBoundingClientRect().bottom,
+        said: document.querySelector("[data-go='compte.plan-view']")?.getAttribute("aria-label"),
+      }));
+    };
+    const all = [await read()];
+    for (let i = 0; i < 2; i++) {
+      await press(page.locator(hook("compte.plan-next")));
+      all.push(await read());
+    }
+    const [some, none, whole] = all;
+    check(
+      `${url}: a town pinned in part says « 3 sur 41 caméras », one with no pin among the newest « 2 caméras » as before, one pinned whole nothing`,
+      some.pins === 3 &&
+        some.of === "3 sur 41 caméras" &&
+        some.under &&
+        some.sign === null &&
+        none.town === "Asnières-sur-Seine" &&
+        none.pins === 0 &&
+        none.sign === "2 caméras" &&
+        none.of === null &&
+        /2 caméras, sans repère/.test(none.said) &&
+        whole.pins === 1 &&
+        whole.sign === null &&
+        whole.of === null &&
+        !errors.length,
+      JSON.stringify([all, errors]),
+    );
+    await context.close();
+  }
+  for (const width of [320, 390, 1440]) {
+    // Out of the leaderboard, three figures: no empty square.
+    const touch = width < 600;
+    const { context, page } = await visit("?profil=ana", {
+      touch,
+      view: { width, height: touch ? 700 : 900 },
+      profileOver: { points: { total: 128400, month: 90 }, rank: null, cameras: 128400 },
+    });
+    await page.waitForSelector(hook("profil.summary"), { timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    await settle(page, 300);
+    const got = await page.evaluate(() => {
+      const list = document.querySelector("[data-go='profil.summary'] dl");
+      const rows = {};
+      let holds = true;
+      for (const cell of list.children) {
+        const r = cell.getBoundingClientRect();
+        const y = Math.round(r.top);
+        rows[y] = (rows[y] ?? 0) + r.width;
+        const ink = document.createRange();
+        ink.selectNodeContents(cell.querySelector("dd"));
+        const i = ink.getBoundingClientRect();
+        holds &&= i.left >= r.left - 0.5 && i.right <= r.right + 0.5;
+      }
+      return { n: list.children.length, width: list.clientWidth, rows: Object.values(rows), holds };
+    });
+    check(
+      `${width} px: a profile out of the leaderboard: its three figures fill their rows`,
+      got.n === 3 && got.holds && got.rows.every((w) => Math.abs(w - got.width) < 3),
+      JSON.stringify(got),
+    );
+    await context.close();
+  }
+  {
+    // « privé » elsewhere while the profile is open: asked again when the tab comes back and at
+    // Back, nothing of it on the screen until the answer.
+    const away = (page, hidden) =>
+      page.evaluate((h) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => (h ? "hidden" : "visible"),
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    const places = (page) =>
+      page
+        .locator(
+          ".mp .pin, .mp .hit, [data-go='profil.camera'], [data-go='profil.town'], [data-go='profil.summary']",
+        )
+        .count();
+    const slow = (status, body) => async (r) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await r
+        .fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
+        .catch(() => {});
+    };
+    const { context, page, errors } = await visit("?profil=ana");
+    await toPlan(page);
+    await page.waitForSelector(hook("compte.plan-pin"));
+    let asked = 0;
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/api/profile") asked++;
+    });
+    const scroller = () =>
+      page.evaluate(() => {
+        const e = [
+          ...document.querySelectorAll("[data-go='profil.page'], [data-go='profil.page'] *"),
+        ]
+          .concat(document.querySelector("[data-go='profil.page']").parentElement)
+          .find(
+            (x) =>
+              x.scrollHeight > x.clientHeight + 20 &&
+              /auto|scroll/.test(getComputedStyle(x).overflowY),
+          );
+        return e ? { e: e.dataset.go ?? e.className, top: e.scrollTop } : null;
+      });
+    await page.locator(hook("profil.camera")).last().scrollIntoViewIfNeeded();
+    await settle(page, 300);
+    const read = await scroller();
+    await away(page, true);
+    await settle(page, 300);
+    const hidden = await places(page);
+    await away(page, false);
+    await page.waitForSelector(hook("profil.camera"), { timeout: 20000 });
+    await settle(page, 600);
+    const back = await scroller();
+    check(
+      "a profile's tab left: nothing of it kept on the screen; come back to, asked again, where it was read",
+      hidden === 0 && asked === 1 && back?.top === read?.top,
+      JSON.stringify({ hidden, asked, read, back }),
+    );
+    // Back from a camera, the answer slow, then lost.
+    await press(page.locator(hook("profil.camera")).first());
+    await page.waitForFunction(() => window.__go.current() === "camera");
+    const lost = (r) => r.abort("failed");
+    await page.route("**/api/profile*", lost);
+    await page.goBack();
+    await page.waitForSelector(hook("profil.error"), { timeout: 20000 }).catch(() => {});
+    await settle(page, 600);
+    const said = await page.evaluate(
+      () => document.querySelector("[data-go='profil.error'] p")?.textContent,
+    );
+    const left = await places(page);
+    check(
+      "Back with the network lost: said with the profile's words, no pin nor list",
+      left === 0 && Boolean(said),
+      JSON.stringify({ left, said }),
+    );
+    await page.unroute("**/api/profile*", lost);
+    await press(page.locator(`${hook("profil.error")} button`)).catch(() => {});
+    await page.waitForSelector(hook("profil.camera"), { timeout: 20000 }).catch(() => {});
+    await press(page.locator(hook("profil.camera")).first());
+    await page.waitForFunction(() => window.__go.current() === "camera");
+    const late = slow(404, { error: "unknown_profile" });
+    await page.route("**/api/profile*", late);
+    await page.goBack();
+    await settle(page, 700);
+    const waiting = await places(page);
+    await page.waitForSelector(hook("missing"), { timeout: 20000 }).catch(() => {});
+    check(
+      "Back while the answer is on its way: no pin nor list; private since: « introuvable »",
+      waiting === 0 && (await page.locator(hook("missing")).count()) === 1,
+      String(waiting),
+    );
+    await page.unroute("**/api/profile*", late);
+    check("a profile left and come back to: no page error", !errors.length, errors.join(" | "));
+    await context.close();
+  }
+  if (device === "phone")
+    for (const url of ["?profil=ana", "?compte"]) {
+      // A crowd of pins: each touched where it is seen opens itself, at four zooms and six turns;
+      // a pin alone keeps 44 px under a finger.
+      const cameras = Array.from({ length: 96 }, (_, i) => {
+        const [r, a] = [0.011 * Math.sqrt((i + 0.5) / 96), i * 2.39996];
+        const at = [2.262 + r * 1.5 * Math.cos(a), 48.899 + r * Math.sin(a)];
+        return { ...DASH.inventory.cameras[0], camera: `n${100 + i}`, name: `Loir ${i}`, at };
+      });
+      const towns = [{ code: "92026", name: "Courbevoie", cameras: 96 }];
+      const inventory = { ...DASH.inventory, cameras };
+      const { context, page } = await visit(url, {
+        ...(url === "?compte"
+          ? { over: { towns, communes: towns, cameras: 96, inventory } }
+          : { profileOver: { towns, communes: towns, cameras: 96 }, profileInventory: inventory }),
+      });
+      await toPlan(page);
+      await page.waitForSelector(".mp .pin .icb");
+      // Held still (asked for less motion, it is already).
+      const turn = page.locator(hook("compte.plan-rot"));
+      if (await turn.isEnabled()) await press(turn);
+      const tally = () =>
+        page.evaluate(() => {
+          // The map itself: it clips what stands on it.
+          const box = document.querySelector(".mp .maplibregl-map").getBoundingClientRect();
+          const pins = [...document.querySelectorAll(".mp .pin:not([hidden]) .icb")].map((e) => ({
+            e,
+            r: e.getBoundingClientRect(),
+            z: Number(e.closest(".pin").style.zIndex),
+          }));
+          // A px of room: a hit test rounds the point.
+          const inside = (x, y, r) =>
+            x >= r.left - 1.5 && x <= r.right + 1.5 && y >= r.top - 1.5 && y <= r.bottom + 1.5;
+          const over = [
+            ...document.querySelectorAll(
+              ".mp :is(.sw3, .zo9, .mb :is(a, button), .gl, .cr9, .of9), [data-go='compte.plan-map']",
+            ),
+          ].map((e) => e.getBoundingClientRect());
+          const at = (x, y) =>
+            x < box.left ||
+            x > box.right ||
+            y < box.top ||
+            y > box.bottom ||
+            y < 0 ||
+            y > innerHeight ||
+            over.some((r) => inside(x, y, r))
+              ? undefined
+              : document.elementFromPoint(x, y);
+          const got = { touched: 0, wrong: [], reached: 0, missed: [], small: null };
+          for (const p of pins) {
+            const [cx, cy] = [p.r.x + p.r.width / 2, p.r.y + p.r.height / 2];
+            // Under a neighbour in front: its frame, or what sticks out of it (a group's count).
+            const under = pins.some(
+              (q) =>
+                q !== p &&
+                [q.e, ...q.e.children].some((part) =>
+                  inside(cx, cy, part.getBoundingClientRect()),
+                ) &&
+                (q.z > p.z || (q.z === p.z && p.e.compareDocumentPosition(q.e) & 4)),
+            );
+            const seen = under ? undefined : at(cx, cy);
+            if (seen !== undefined) {
+              got.touched++;
+              if (seen?.closest(".icb") !== p.e) got.wrong.push(p.e.dataset.cam);
+            }
+            const alone = pins.every(
+              (q) =>
+                q === p || Math.hypot(q.r.x + q.r.width / 2 - cx, q.r.y + q.r.height / 2 - cy) > 60,
+            );
+            if (!alone) continue;
+            for (const [dx, dy] of [
+              [-21, 0],
+              [21, 0],
+              [0, -21],
+            ]) {
+              const e = at(cx + dx, cy + dy);
+              if (e === undefined) continue;
+              got.reached++;
+              const hit = e?.closest(".hit")?.dataset.cam === p.e.dataset.cam;
+              if (!(e?.closest(".icb") === p.e || hit))
+                got.missed.push(`${p.e.dataset.cam} ${dx},${dy} ${Math.round(p.r.width)}`);
+            }
+            if (p.r.width < 43 && p.e.localName === "a" && at(cx - 21, cy) !== undefined)
+              got.small ??= { cam: p.e.dataset.cam, x: cx - 21, y: cy };
+          }
+          return got;
+        });
+      const sum = { touched: 0, wrong: [], reached: 0, missed: [] };
+      let small = null;
+      for (let zoom = 0; zoom < 4; zoom++) {
+        if (zoom) await press(page.locator(hook("compte.plan-in")));
+        await settle(page, 700);
+        for (let turn = 0; turn < 6; turn++) {
+          await page.evaluate((b) => window.__plan.map.setBearing(b), turn * 60);
+          await settle(page, 250);
+          const got = await tally();
+          sum.touched += got.touched;
+          sum.reached += got.reached;
+          sum.wrong.push(...got.wrong.map((c) => `z${zoom} t${turn} ${c}`));
+          sum.missed.push(...got.missed.map((c) => `z${zoom} t${turn} ${c}`));
+        }
+      }
+      check(
+        `${url}: a crowd of pins: none touched at its seen middle opens a neighbour`,
+        sum.touched > 100 && sum.wrong.length === 0,
+        `${sum.wrong.length} of ${sum.touched}: ${sum.wrong.slice(0, 6).join(", ")}`,
+      );
+      check(
+        `${url}: a pin alone keeps 44 px under a finger`,
+        sum.reached > 10 && sum.missed.length === 0,
+        `${sum.missed.length} of ${sum.reached}: ${sum.missed.slice(0, 6).join(", ")}`,
+      );
+      // From the closest zoom back out, to a small pin with room beside it.
+      for (let out = 0; out < 4 && !small; out++) {
+        const less = page.locator(hook("compte.plan-out"));
+        if (out && (await less.getAttribute("aria-disabled")) !== "true") await press(less);
+        await settle(page, 700);
+        for (let turn = 0; turn < 12 && !small; turn++) {
+          await page.evaluate((b) => window.__plan.map.setBearing(b), turn * 30);
+          await settle(page, 250);
+          small = (await tally()).small;
+        }
+      }
+      if (small) {
+        await page.touchscreen.tap(small.x, small.y);
+        await page
+          .waitForFunction(() => window.__go.current() === "camera", null, { timeout: 5000 })
+          .catch(() => {});
+      }
+      const opened = await search(page);
+      check(
+        `${url}: a tap beside a small pin opens it`,
+        small !== null && opened.includes(`cam=${small.cam}`),
+        JSON.stringify([small, opened]),
+      );
+      await context.close();
+    }
+  for (const width of [320, 390, 1440]) {
     // The longest names there are, in the tiles of one's cameras and of a profile's: no word cut,
     // none over its neighbour, each to be read.
     const names = [
@@ -2489,29 +2879,95 @@ try {
     check(
       "?profil=: its figures, the badges earned only, its towns with their counts, its cameras",
       p.title === "ana" &&
-        JSON.stringify(p.figures) === JSON.stringify(["3e", "160", "6", "1"]) &&
+        JSON.stringify(p.figures) === JSON.stringify(["3e", "160", "6", "3"]) &&
         p.badges.length === 2 &&
-        JSON.stringify(p.towns) === JSON.stringify(["Courbevoie6 caméras"]) &&
+        JSON.stringify(p.towns) ===
+          JSON.stringify([
+            "Courbevoie3 caméras",
+            "Asnières-sur-Seine2 caméras",
+            "Neuilly-sur-Seine1 caméra",
+          ]) &&
         p.cams === 6,
       JSON.stringify(p),
     );
-    // Its plan (the board's middle column): how many cameras in the commune, never where.
+    // Public since before the sentence: the profile of before, how many and never where.
+    {
+      const old = await visit("?profil=ana", { profileOld: true });
+      await old.page.waitForSelector(hook("profil.cameras"));
+      await toPlan(old.page);
+      await old.page.waitForSelector(hook("compte.plan-sign"), { timeout: 20000 }).catch(() => {});
+      const its = await old.page.evaluate(() => ({
+        sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent,
+        pins: document.querySelectorAll(".mp .icb").length,
+        map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
+        more: document.querySelectorAll("[data-go='compte.add'], .mp .zo9").length,
+        name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
+        said: document.querySelector("[data-go='compte.plan-view']")?.getAttribute("aria-label"),
+        cams: document.querySelectorAll("[data-go='profil.camera']").length,
+      }));
+      check(
+        "a profile public since before the sentence: her commune, a number on a sign, no pin nor zoom, its way to the map, its list",
+        its.sign === "3 caméras" &&
+          its.pins === 0 &&
+          /insee=92026/.test(its.map ?? "") &&
+          its.more === 0 &&
+          its.name === "Courbevoie" &&
+          /place exacte n’est pas montrée/.test(its.said ?? "") &&
+          its.cams === 6,
+        JSON.stringify(its),
+      );
+      check("a profile without places: no page error", !old.errors.length, old.errors.join(" | "));
+      await old.context.close();
+    }
+    // Its plan is the account's: her cameras where they stand, each pin leading to its camera.
     await toPlan(page);
-    const its = await page.evaluate(() => ({
-      sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent,
-      pins: document.querySelectorAll(".mp .icb").length,
-      map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
-      add: document.querySelectorAll("[data-go='compte.add'], .mp .zo9").length,
-      name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
-    }));
+    const its = await page.evaluate(() => {
+      const pins = [...document.querySelectorAll(".mp .pin .icb")];
+      return {
+        pins: pins.map((e) => e.getAttribute("aria-label") ?? e.textContent),
+        counted: pins.reduce((n, e) => n + Number(e.dataset.count || 1), 0),
+        todo: document.querySelectorAll(".mp .pin.t").length,
+        map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
+        add: document.querySelectorAll("[data-go='compte.add']").length,
+        zoom: document.querySelectorAll("[data-go='compte.plan-in'], [data-go='compte.plan-out']")
+          .length,
+        name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
+        said: document.querySelector("[data-go='compte.plan-view']")?.getAttribute("aria-label"),
+      };
+    });
     check(
-      "a profile's plan: her commune, its number of cameras on a sign, no pin nor zoom, its way to the map",
-      its.sign === "6 caméras" &&
-        its.pins === 0 &&
-        /insee=92026/.test(its.map ?? "") &&
+      "a profile's plan: her commune's three cameras on their pins (« sa caméra »), the zoom, its way to the map, nothing to add nor to do",
+      its.counted === 3 &&
+        its.pins.every((l) => !/votre/.test(l)) &&
+        its.pins.some((l) => /sa caméra|2/.test(l)) &&
+        its.todo === 0 &&
         its.add === 0 &&
-        its.name === "Courbevoie",
+        its.zoom === 2 &&
+        /insee=92026/.test(its.map ?? "") &&
+        its.name === "Courbevoie" &&
+        /Courbevoie.*ses caméras/.test(its.said ?? ""),
       JSON.stringify(its),
+    );
+    await press(page.locator(hook("compte.plan-pin")).first());
+    await settle(page, 600);
+    check(
+      "a profile's pin opens its camera's sheet",
+      /[?&]cam=n[123]/.test(await search(page)),
+      await search(page),
+    );
+    await page.goBack();
+    await page.waitForSelector(hook("profil.cameras"));
+    await toPlan(page);
+    for (let i = 0; i < 4; i++) {
+      await press(page.locator(hook("compte.plan-in")));
+      await page.waitForTimeout(500);
+    }
+    await settle(page, 800);
+    const street = await page.evaluate(() => window.__plan.map.getZoom());
+    check(
+      "a profile's plan: « + » goes down to the street",
+      Math.abs(street - (device === "phone" ? 17.5 : 18.5)) < 0.01,
+      String(street),
     );
     // A camera of its list, then Back: where it was read, its lists still answering.
     {
@@ -2546,6 +3002,28 @@ try {
     }
     await axe(page, "a profile", "[data-go='profil.page']");
     await sizes(page, "a profile", "[data-go='profil.page']");
+    // Made private meanwhile: coming back to it, no profile, no pin.
+    {
+      await press(page.locator(hook("profil.camera")).first());
+      await page.waitForFunction(() => window.__go.current() === "camera");
+      const gonePrivate = (r) =>
+        r.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: '{"error":"unknown_profile"}',
+        });
+      await page.route("**/api/profile*", gonePrivate);
+      await page.goBack();
+      await page.waitForSelector(hook("missing"), { timeout: 20000 });
+      await settle(page, 600);
+      const left = await page.locator(".mp .pin, [data-go='profil.camera']").count();
+      check(
+        "a profile made private meanwhile: gone on return, no pin nor camera left",
+        !left,
+        left,
+      );
+      await page.unroute("**/api/profile*", gonePrivate);
+    }
     await leaveFor(page, `${APP}?profil=nobody`);
     await page.waitForSelector(hook("missing"), { timeout: 20000 });
     const gone = await page.evaluate(() => ({
@@ -2599,11 +3077,31 @@ try {
         (await pressed("reglages.history_pseudonym")) === "true,false",
       await pressed("reglages.public"),
     );
+    const WHERE = "votre profil montre où sont vos caméras";
+    const WOULD = "en public, votre profil montrerait où sont vos caméras";
+    const told = () =>
+      page.evaluate(() => {
+        const choice = document.querySelector("[data-go='reglages.public']");
+        const note = document.getElementById(choice.parentElement.getAttribute("aria-describedby"));
+        return {
+          said: note?.textContent,
+          beside: note?.closest("li") === choice.closest("li").nextElementSibling,
+          seen: note?.checkVisibility(),
+        };
+      });
+    const warns = (t, said) => t.said === said && t.beside && t.seen;
+    const before = await told();
     await press(page.locator(hook("reglages.public")).nth(1));
     await page.waitForFunction(
       () =>
         document.querySelector("[data-go='reglages.public']")?.getAttribute("aria-pressed") ===
         "false",
+    );
+    const private_ = await told();
+    check(
+      "beside « compte », read with its buttons: public, « votre profil montre… » ; private, what « public » would do",
+      warns(before, WHERE) && warns(private_, WOULD),
+      JSON.stringify([before, private_]),
     );
     check(
       "« privé » sends public: false alone",
@@ -2626,6 +3124,11 @@ try {
     await press(page.locator(hook("reglages.public")).nth(0));
     await page.waitForFunction(
       () => !document.querySelector("[data-go='reglages.leaderboard']").disabled,
+    );
+    check(
+      "« public » sends it with places_said: its sentence was beside it",
+      api.posted?.at(-1) === '{"public":true,"places_said":true}',
+      String(api.posted),
     );
     await press(page.locator(hook("reglages.leaderboard")).nth(1));
     await page.waitForFunction(
@@ -2662,6 +3165,59 @@ try {
         (await field.inputValue()) === "ana",
       JSON.stringify([taken, await field.inputValue()]),
     );
+    // Public since before the sentence: the settings say what is, with the gesture that shows.
+    {
+      const old = await visit("?compte=reglages", {
+        settings: {
+          pseudonym: "rev",
+          public: true,
+          history_pseudonym: true,
+          leaderboard: true,
+          places: false,
+        },
+      });
+      await old.page.waitForSelector(hook("reglages.public"));
+      const read = () =>
+        old.page.evaluate(() => {
+          const choice = document.querySelector("[data-go='reglages.public']");
+          const note = document.getElementById(
+            choice.parentElement.getAttribute("aria-describedby"),
+          );
+          const show = document.querySelector("[data-go='reglages.show-places']");
+          const ranked = [...document.querySelectorAll("[data-go='reglages.leaderboard']")];
+          return {
+            said: note?.textContent.trim(),
+            seen: note?.checkVisibility(),
+            show: show?.textContent.trim() ?? null,
+            tall: show ? Math.round(show.getBoundingClientRect().height) : null,
+            same: show ? show.closest("li") === note?.closest("li") : null,
+            ranked: ranked.map((k) => k.getAttribute("aria-pressed")).join(","),
+          };
+        });
+      const was = await read();
+      await press(old.page.locator(hook("reglages.show-places")));
+      await old.page
+        .waitForFunction(() => !document.querySelector("[data-go='reglages.show-places']"), null, {
+          timeout: 8000,
+        })
+        .catch(() => {});
+      const after = await read();
+      check(
+        "public from before the sentence: « votre profil ne montre pas où sont vos caméras » and « les montrer » (44 px), which shows without leaving the leaderboard",
+        was.said === "votre profil ne montre pas où sont vos caméras" &&
+          was.seen &&
+          was.show === "les montrer" &&
+          was.tall >= 44 &&
+          was.same &&
+          after.said === WHERE &&
+          after.show === null &&
+          was.ranked === "true,false" &&
+          after.ranked === "true,false" &&
+          old.api.posted?.join() === '{"show_places":true}',
+        JSON.stringify([was, after, old.api.posted]),
+      );
+      await old.context.close();
+    }
     // The key's edges are one line, and a choice answers the pointer (none on a phone).
     const last = page.locator(hook("reglages.theme")).last();
     await last.scrollIntoViewIfNeeded();
@@ -3581,9 +4137,9 @@ try {
   }
   // At every angle of the turn the controls stand over the ground, and a name on it shows whole
   // or not at all: none under a pin, a button or the plan's edge.
-  // A profile's too, under its sign, as wide as its words (R5).
-  for (const url of ["?compte", "?profil=ana"]) {
-    const { context, page, errors } = await visit(url, { outlines: VAST });
+  // A profile's too: with its own pins, and under its sign, as wide as its words (R5).
+  for (const [url, opts] of [["?compte"], ["?profil=ana"], ["?profil=ana", { profileOld: true }]]) {
+    const { context, page, errors } = await visit(url, { outlines: VAST, ...opts });
     await toPlan(page);
     const covered = [];
     const wrong = [];
@@ -3612,7 +4168,7 @@ try {
           names++;
           const { label, width } = p.names.find((n) => n.id === f.id);
           const at = p.map.project(f.geometry.coordinates);
-          // A profile's names stand before their sign's foot (planmap.ts, NAME.own).
+          // Under a sign the names stand before its foot (planmap.ts, NAME.own).
           if (!p.o.own) at.y += 24 * Math.cos((58 * Math.PI) / 180);
           for (const dx of [-0.48, 0, 0.48]) {
             const [x, y] = [box.x + at.x + dx * width * 0.85, box.y + at.y];
@@ -3632,7 +4188,7 @@ try {
       covered.join(", "),
     );
     check(
-      `${url}: the names on the ground: shown, whole, none under a pin, a sign, a button or the edge`,
+      `${url}${opts ? " (without places)" : ""}: the names on the ground: shown, whole, none under a pin, a sign, a button or the edge`,
       named >= (device === "phone" ? 1 : 6) && wrong.length === 0,
       `${named} ${wrong.slice(0, 6).join(", ")}`,
     );

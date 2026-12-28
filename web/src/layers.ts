@@ -560,6 +560,41 @@ function communesLayers(breaks: number[], mode: Mode): LayerSpecification[] {
 // --- the country from afar (go/france.ts) ------------------------------------------------------
 /** The basemap is drawn, and asked for, from here: below it the country alone is (2026-12-27). */
 export const BASEMAP_MIN = AREA_FADE[0];
+/** Without the country's own drawing (its file has not come) the basemap serves below that zoom too,
+ * as it is made, with the départements' outlines (LOST_LAYERS): the zoom each layer comes from. */
+const basemapFrom = new Map<string, number>();
+let lostFrance = false;
+/** What the basemap's layers are drawn from, the country lost or not. */
+export function basemapFor(lost: boolean): [id: string, from: number][] {
+  lostFrance = lost;
+  return [...basemapFrom].flatMap(([id, from]) => {
+    const at = lost ? from : Math.max(from, BASEMAP_MIN);
+    return [
+      [id, at],
+      [id + BEYOND, at],
+    ] as [string, number][];
+  });
+}
+/** The départements where the country's file has not come, from their tiles: their borders, and what
+ * answers there (hover.ts). Hidden otherwise, their tiles not asked for. */
+export const LOST_GROUND = "departements-ground";
+export const LOST_LAYERS = [LOST_GROUND, "departements-line", "departements-hover"];
+const lostBase = () => ({
+  source: "admin-deps",
+  "source-layer": "departements",
+  maxzoom: AREA_FADE[1],
+  layout: { visibility: "none" },
+});
+const lostLayers = (): LayerSpecification[] =>
+  [
+    { ...lostBase(), id: LOST_GROUND, type: "fill", paint: { "fill-opacity": 0 } },
+    {
+      ...lostBase(),
+      id: "departements-line",
+      type: "line",
+      paint: { "line-color": palette().areaBorder, "line-width": AREA_BORDER },
+    },
+  ] as LayerSpecification[];
 /** Its towns' names, in the boards' size, stay until the basemap's own are in. */
 const TOWN_SIZE = 12;
 /** How many of them at zooms 4, 5 and 6 (as many as there is room for); all from 7. */
@@ -651,7 +686,7 @@ const franceTowns = (): LayerSpecification =>
     paint: { ...onColours(), "text-halo-width": 1.5 },
   }) as LayerSpecification;
 /** Under the names, which a line across them would cut in two (« Monaco », « Puigcerdà »): each is
- * whole, clear when it stands in the country, else as pale as the veil would leave it (paled). */
+ * whole, clear when it stands in the country, else as pale as the veil would leave it (atBorder). */
 const abroadVeil = (): LayerSpecification =>
   ({
     id: ABROAD,
@@ -796,6 +831,7 @@ function hoverLayers(): LayerSpecification[] {
     line("communes-hover", communesBase()),
     line("near-hover", nearBase(), HOVER_WIDTH / NEAR_SCALE),
     line("around-hover", aroundBase()),
+    line("departements-hover", lostBase()),
   ] as LayerSpecification[];
 }
 
@@ -1091,8 +1127,11 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
     } as LayerSpecification;
   });
   // Nothing of it below the communes' zoom but its ground (franceLayers).
-  const near = (l: LayerSpecification): LayerSpecification =>
-    l.type === "background" ? l : { ...l, minzoom: Math.max(l.minzoom ?? 0, BASEMAP_MIN) };
+  const near = (l: LayerSpecification): LayerSpecification => {
+    if (l.type === "background") return l;
+    basemapFrom.set(l.id, l.minzoom ?? 0);
+    return lostFrance ? l : { ...l, minzoom: Math.max(l.minzoom ?? 0, BASEMAP_MIN) };
+  };
   return [
     ...basemap
       .filter((l) => (l.maxzoom ?? Number.POSITIVE_INFINITY) > BASEMAP_MIN)
@@ -1100,7 +1139,7 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
       .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l)))
       .flatMap((l) => (l.id === "water" ? paleSea(l, basemap) : [l]))
       .map(near)
-      .map(atBorder),
+      .flatMap(atBorder),
     ...basemap.flatMap(placeNames).flatMap(insideNames),
     ...waterOver(basemap),
     ...copies,
@@ -1133,24 +1172,45 @@ const onColours = () => ({
   "text-halo-width": 2,
 });
 /** The basemap's names of places, the open commune's apart: those the veil's side is asked of. */
-export const PLACE_NAMES = /^(places_|earth_|water_label_)/;
+const PLACE_NAMES = /^(places_|earth_|water_label_)/;
 let country: GeoJSON.MultiPolygon | null = null;
 /** The country, once its border is read (go/france.ts); null: not known, every name clear. */
 export function knowCountry(land: GeoJSON.Position[][][] | null): void {
   country = land && { type: "MultiPolygon", coordinates: land };
 }
-/** `colour`, a name's, where the name stands in the country; beyond, what the veil leaves of it. By
- * colour and not by opacity, which go/commune/names.ts sets on the same names. Not its halo's: that
- * is the veiled ground's own, and every copy of the border goes to each of the map's workers and
- * comes back with each tile (18 of them stopped the zoom for 50 to 80 ms). */
-export function paled(colour: unknown): unknown {
-  if (!country || typeof colour !== "string" || !/^#[0-9a-f]{6}$/i.test(colour)) return colour;
-  const alpha = Math.round((1 - VEIL) * 255).toString(16);
-  return ["case", ["within", country], colour, `${colour}${alpha}`];
+/** The half of a layer of names that stands beyond the border: `<id>_beyond`, under the other. */
+const BEYOND = "_beyond";
+/** The basemap's own filters are of the older kind (["in", "kind", "sea", "bay"]), which no expression
+ * goes with: the same, as one. */
+function asExpression(filter: unknown): unknown {
+  const [op, key, ...values] = filter as [string, unknown, ...unknown[]];
+  if (op === "all") return [op, ...[key, ...values].map(asExpression)];
+  const older = typeof key === "string" && values.every((v) => typeof v !== "object");
+  if (!older || !["in", "=="].includes(op)) return filter;
+  const got = ["get", key];
+  return op === "in" ? [op, got, ["literal", values]] : [op, got, ...values];
 }
-function atBorder(l: LayerSpecification): LayerSpecification {
-  if (!country || l.type !== "symbol" || !PLACE_NAMES.test(l.id)) return l;
-  return { ...l, paint: { ...l.paint, "text-color": paled(l.paint?.["text-color"]) } } as typeof l;
+/** A layer of the basemap's names in two, the border known: those that stand in the country, and
+ * those beyond, in what the veil leaves of their colour. By colour and not by opacity, which
+ * go/commune/names.ts sets on the same names; not their halo's, the veiled ground's own. And by a
+ * filter, never by a colour that asks where the name stands: MapLibre sends a colour's expression,
+ * the whole border in it, back with each tile, which stopped the zoom (2026-12-28). */
+export function atBorder(l: LayerSpecification): LayerSpecification[] {
+  const colour = l.type === "symbol" && l.paint?.["text-color"];
+  if (!country || !PLACE_NAMES.test(l.id) || l.id.endsWith(BEYOND)) return [l];
+  if (l.type !== "symbol" || typeof colour !== "string" || !/^#[0-9a-f]{6}$/i.test(colour))
+    return [l];
+  const alpha = Math.round((1 - VEIL) * 255).toString(16);
+  const all = (where: unknown) => (l.filter ? ["all", asExpression(l.filter), where] : where);
+  return [
+    {
+      ...l,
+      id: l.id + BEYOND,
+      filter: all(["!", ["within", country]]),
+      paint: { ...l.paint, "text-color": `${colour}${alpha}` },
+    },
+    { ...l, filter: all(["within", country]) },
+  ] as LayerSpecification[];
 }
 
 /** The half drawn with the streets: `<id>-within`. */
@@ -1167,11 +1227,12 @@ function placeNames(l: LayerSpecification): LayerSpecification[] {
 }
 
 /** The names of places the open commune's own take over from (go/commune/names.ts). */
-export const BASE_NAMES = Object.keys(OWN_NAMES).flatMap((id) => [`${id}${WITHIN}`, id]);
+const BASE = Object.keys(OWN_NAMES).flatMap((id) => [`${id}${WITHIN}`, id]);
+export const BASE_NAMES = BASE.flatMap((id) => [id, id + BEYOND]);
 /** The same names again, those inside the open commune alone, over its neighbours' colours: whole
  * where they cross its edge. */
 function insideNames(l: LayerSpecification): LayerSpecification[] {
-  if (!BASE_NAMES.includes(l.id) || l.type !== "symbol") return [];
+  if (!BASE.includes(l.id) || l.type !== "symbol") return [];
   const { "source-layer": _, ...own } = l;
   return [
     { ...own, id: `inside-${l.id}`, source: NAMES_INSIDE, paint: { ...l.paint, ...onColours() } },
@@ -1252,6 +1313,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     ...focusStreets(mode),
     // --- areas, over the streets --------------------------------------------------------
     ...franceLayers(breaks.communes, mode),
+    ...lostLayers(),
     ...nearLayers(breaks.communes, mode),
     farLayer(breaks.communes, mode),
     {

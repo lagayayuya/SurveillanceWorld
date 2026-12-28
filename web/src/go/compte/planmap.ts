@@ -41,7 +41,14 @@ import {
 export type Look = { center: Point; zoom: number; bearing: number };
 /** One thing standing on the ground: its element, moved with it, the part of it that stands on the
  * stem (measured: a sign is as wide as its words), and the room it takes from its foot, px. */
-export type Standing = { at: Point; el: HTMLElement; head: HTMLElement; height: number };
+export type Standing = {
+  at: Point;
+  el: HTMLElement;
+  head: HTMLElement;
+  height: number;
+  /** A pin's: how far over its foot the middle of its frame is, for the ring round it. */
+  reach?: number;
+};
 
 export type PlanMapOptions = {
   ctx: Ctx;
@@ -150,6 +157,9 @@ export class PlanMap {
   readonly box = el("div", "pm9");
   private canvas = el("div", "pc9");
   private pins = el("div", "ps9");
+  /** 44 px round a pin drawn smaller, all under all the pins: a finger on a pin is that pin's. */
+  private rings = el("div", "hits");
+  private round = new Map<HTMLElement, HTMLElement>();
   private map: MlMap | null = null;
   /** What it listens to on the map, which outlives it (`spare`). */
   private heard: { unsubscribe(): void }[] = [];
@@ -392,7 +402,7 @@ export class PlanMap {
     map.keyboard.disableRotation();
     map.setMissingStyleImageResolver((id: string) => this.image(id));
     map.jumpTo(this.from(look));
-    map.getCanvasContainer().append(this.pins);
+    map.getCanvasContainer().append(this.rings, this.pins);
     this.heard = [
       map.on("render", () => {
         this.move();
@@ -504,6 +514,21 @@ export class PlanMap {
     const now = new Set<Element>(all.map((s) => s.el));
     for (const e of [...this.pins.children]) if (!now.has(e)) e.remove();
     for (const s of all) if (s.el.parentElement !== this.pins) this.pins.append(s.el);
+    for (const [pin, ring] of this.round)
+      if (!now.has(pin)) {
+        ring.remove();
+        this.round.delete(pin);
+      }
+    for (const { el: pin, head, reach } of all) {
+      if (!reach || this.round.has(pin)) continue;
+      const ring = el("div", "hit");
+      ring.setAttribute("aria-hidden", "true");
+      ring.dataset.go = "compte.plan-hit";
+      ring.dataset.cam = head.dataset.cam;
+      ring.addEventListener("click", () => head.click());
+      this.round.set(pin, ring);
+      this.rings.append(ring);
+    }
     this.measure();
     this.move();
   }
@@ -558,13 +583,21 @@ export class PlanMap {
     if (!this.map) return;
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const [mx, my] = [w / 2, h * (0.5 + DROP / 2)];
-    for (const { at, el, height } of this.standing) {
+    for (const { at, el, height, reach } of this.standing) {
       const p = this.on(at);
       const [x, y] = p ? [mx + p[0], my + p[1]] : [0, 0];
       const out = !p || x < -height || x > w + height || y < 0 || y > h + height;
       if (el.hidden !== out) el.hidden = out;
-      if (!p || out) continue;
+      const ring = this.round.get(el);
+      if (!p || out) {
+        if (ring) ring.hidden = true;
+        continue;
+      }
       const k = Math.min(1.25, Math.max(0.85, p[2]));
+      if (ring && reach) {
+        ring.hidden = k >= 1; // the frame is 44 px already
+        ring.style.transform = `translate(${(x - 22).toFixed(1)}px, ${(y - reach * k - 22).toFixed(1)}px)`;
+      }
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
       const z = String(Math.max(1, Math.round(y)));
       if (el.style.zIndex !== z) el.style.zIndex = z;
@@ -886,6 +919,8 @@ export class PlanMap {
     this.map = null;
     for (const h of this.heard) h.unsubscribe();
     this.pins.remove();
+    this.rings.remove();
+    this.round.clear();
     this.box.remove();
     if (map && spare.has(this.o.own)) map.remove();
     else if (map) {

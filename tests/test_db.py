@@ -45,7 +45,8 @@ def test_migrations_apply_once(pg_dsn):
         "018_hidden_cameras", "019_review_labels", "020_admin", "021_site_counters",
         "022_osm_sync", "023_retention", "024_history_pseudonym", "025_multidome",
         "026_registre_reports", "027_registre_recherche", "028_lifecycle", "029_game",
-        "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters"]  # fmt: skip
+        "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters",
+        "037_places_public"]  # fmt: skip
 
 
 def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, pg_loaded):
@@ -78,7 +79,8 @@ def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, p
         "021_site_counters", "022_osm_sync", "023_retention",
         "024_history_pseudonym", "025_multidome", "026_registre_reports",
         "027_registre_recherche", "028_lifecycle", "029_game",
-        "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters"]  # fmt: skip
+        "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters",
+        "037_places_public"]  # fmt: skip
     assert sql(other, "SELECT status FROM contributions ORDER BY uuid") == [
         ["pending"],
         ["rejected"],
@@ -164,7 +166,8 @@ def test_the_api_role_reads_everything_and_writes_contributions_only(pg_dsn, pg_
     assert updatable == [["accounts", "daily_limit"], ["accounts", "disabled"],
                          ["accounts", "history_pseudonym"], ["accounts", "leaderboard"],
                          ["accounts", "osm_id"], ["accounts", "osm_server"],
-                         ["accounts", "password_hash"], ["accounts", "pseudonym"],
+                         ["accounts", "password_hash"], ["accounts", "places_public_on"],
+                         ["accounts", "pseudonym"],
                          ["accounts", "public"],
                          ["accounts", "role"],
                          ["site_settings", "changed_on"], ["site_settings", "value"]]  # fmt: skip

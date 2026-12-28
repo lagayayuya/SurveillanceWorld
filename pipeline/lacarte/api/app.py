@@ -2392,7 +2392,8 @@ def my_export(who: Annotated[Account, Depends(author)]):
 def export_data(conn, who: Account) -> dict:
     """An account's own data: the account (pseudonym, month created, role, linked to OSM
     and its numeric id there, password or not, in the leaderboard or not, test account or
-    not, publishing or not, where, since which day, its last refusal), its contributions
+    not, public or not and since which day its profile says where its cameras stand,
+    publishing or not, where, since which day, its last refusal), its contributions
     (what each send held, what became of it on OSM, and where it stands as « Mes caméras »
     says it, with each camera's label), its points by month, its sessions
     (how many, until when), a team member's access keys and last entries (migration 032),
@@ -2401,8 +2402,9 @@ def export_data(conn, who: Account) -> dict:
     account it was about (its target, an id, stays), the day and the action
     only where the journal is about her (never who acted). Nothing else about anyone else:
     no reviewer, no other account."""
-    osm_id, osm_on = conn.execute(
-        "SELECT osm_id, osm_server FROM accounts WHERE id = %s", (who.id,)
+    osm_id, osm_on, public, places_on = conn.execute(
+        "SELECT osm_id, osm_server, public, places_public_on::text FROM accounts WHERE id = %s",
+        (who.id,),
     ).fetchone()
     write = conn.execute(
         "SELECT server, osm_uid, to_char(since_month, 'YYYY-MM'), consent_day::text,"
@@ -2442,6 +2444,9 @@ def export_data(conn, who: Account) -> dict:
             # Her pseudonym on the public history of the cameras she surveyed (024).
             "history_pseudonym": who.history_pseudonym,
             "test": who.test,
+            # A public profile, and since which day it says where the cameras stand (037).
+            "public": public,
+            "places_public_on": places_on,
             # Her choice to publish on OSM (migrations 016, 022): on while OSM accepts her
             # token; the day she chose it (her consent), the last refusal's class.
             "publish": {

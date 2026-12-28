@@ -89,9 +89,25 @@ function mapAt(zoom: number, box: number[]) {
         map.data[id] = d;
       },
     }),
-    getLayer: () => ({}),
-    getLayersOrder: () => ["places_locality", "roads_labels_minor", "inside-places_locality"],
-    getPaintProperty: () => "#102030",
+    getLayer: (id: string) =>
+      /^(places|roads|inside)/.test(id) ? map.layers.find((l) => l.id === id) : {},
+    layers: ["places_locality", "roads_labels_minor", "inside-places_locality"].map((id) => ({
+      id,
+      type: "symbol",
+      filter: ["has", id] as unknown,
+      paint: { "text-color": "#102030" },
+    })),
+    getStyle: () => ({ layers: map.layers, sources: {} }),
+    addLayer: (l: (typeof map.layers)[0], before: string) => {
+      map.layers.splice(
+        map.layers.findIndex((x) => x.id === before),
+        0,
+        l,
+      );
+    },
+    setFilter: (id: string, filter: unknown) => {
+      for (const l of map.layers) if (l.id === id) l.filter = filter;
+    },
     getCanvas: () => CANVAS,
     unproject: () => ({ lng: 170, lat: -80 }),
     queryRenderedFeatures: (_: number[]): object[] => [{}],
@@ -102,6 +118,14 @@ function mapAt(zoom: number, box: number[]) {
     on: (e: string, f: () => void) => on.set(e, [...(on.get(e) ?? []), f]),
     once: (e: string, f: () => void) => {
       on.set(e, [...(on.get(e) ?? []), f]);
+    },
+    shown: {} as Record<string, unknown>,
+    from: {} as Record<string, number>,
+    setLayoutProperty: (id: string, _: string, value: unknown) => {
+      map.shown[id] = value;
+    },
+    setLayerZoomRange: (id: string, min: number) => {
+      map.from[id] = min;
     },
     tell: (e: string) => {
       for (const f of on.get(e) ?? []) f();
@@ -167,9 +191,16 @@ test("past the communes' zoom, a neighbour on the screen is told", async () => {
   await watchFrance(map as never);
   await settled();
   assert.ok(map.data.abroad, "its border read there");
-  const pale = Object.keys(map.paint).filter((k) => /text-/.test(k));
-  assert.deepEqual(pale, ["places_locality text-color"]);
-  assert.equal((map.paint[pale[0]] as unknown[])[3], "#10203040", "with it, the names beyond");
+  assert.deepEqual(
+    map.layers.map((l) => [l.id, l.paint["text-color"], JSON.stringify(l.filter).includes("within")]),
+    [
+      ["places_locality_beyond", "#10203040", true],
+      ["places_locality", "#102030", true],
+      ["roads_labels_minor", "#102030", false],
+      ["inside-places_locality", "#102030", false],
+    ],
+    "with it, the names beyond",
+  );
   assert.ok(isBeyond() && told === 1);
   map.queryRenderedFeatures = ([x]) => (x > 600 ? [{}] : []);
   map.tell("idle");
@@ -185,14 +216,14 @@ test("a border read before the map's style is in: the names beyond it wait for t
     `../src/go/france.ts?${"early"}`
   )) as typeof import("../src/go/france.ts");
   const map = mapAt(9, [6.9, 48.3, 8.3, 48.9]);
-  const { getSource, getLayersOrder } = map;
-  Object.assign(map, { getSource: () => undefined, getLayersOrder: () => [] });
+  const { getSource, getStyle } = map;
+  Object.assign(map, { getSource: () => undefined, getStyle: () => ({ layers: [] }) });
   await early.watchFrance(map as never);
   await settled();
-  Object.assign(map, { getSource, getLayersOrder });
+  Object.assign(map, { getSource, getStyle });
   map.tell("style.load");
   assert.ok(map.data.abroad, "the veil");
-  assert.ok(map.paint["places_locality text-color"], "and the names under it");
+  assert.ok(map.getLayer("places_locality_beyond"), "and the names under it");
 });
 
 test("the border is read while the country is seen whole and still, not during the way in", async () => {
@@ -200,12 +231,93 @@ test("the border is read while the country is seen whole and still, not during t
     `../src/go/france.ts?${"still"}`
   )) as typeof import("../src/go/france.ts");
   const map = mapAt(6, [-5, 41, 10, 51]);
-  await Promise.race([again.watchFrance(map as never), settled()]);
+  const opened = again.watchFrance(map as never);
+  assert.ok(again.isBeyond(), "from afar its neighbours are not there: said at once");
+  await Promise.race([opened, settled()]);
   map.tell("move");
   await settled();
   assert.ok(!map.data.abroad, "moving: not yet");
   map.tell("idle");
   await settled();
   assert.ok(map.data.abroad);
-  assert.ok(map.paint["places_locality text-color"]);
+  assert.ok(map.getLayer("places_locality_beyond"));
+});
+
+/** The site opened anew on `map`, `answer` what its files get; the map's clock with it. */
+async function openedOn(name: string, map: ReturnType<typeof mapAt>, answer: (file: string) => string | null) {
+  const { tileWatch } = await import("../src/tilewatch.ts");
+  (globalThis as { addEventListener?: unknown }).addEventListener ??= () => {};
+  configureGoData({
+    buildId: async () => name,
+    fetch: (async (url: string) => {
+      const file = /places\/(.+)\.json/.exec(url)?.[1] ?? url;
+      const body = file === "border" ? JSON.stringify({ ...TOPOLOGY, shapes: { land: ONE } }) : answer(file);
+      return new Response(body ?? "", { status: body === null ? 404 : 200 });
+    }) as never,
+  });
+  const site = (await import(
+    `../src/go/france.ts?${name}`
+  )) as typeof import("../src/go/france.ts");
+  const said: boolean[] = [];
+  const clock = tileWatch((async () => ({})) as never);
+  clock.install(map as never, (lost) => said.push(lost));
+  return { site, clock, said };
+}
+
+test("its file missing, cut or wrong: the basemap and the départements stay, it is said and asked again", async () => {
+  for (const bad of [null, '{"bits": 4, "arcs"', "{}", JSON.stringify({ ...FILE, shapes: { land: null } })]) {
+    const map = mapAt(5.5, [-5, 41, 10, 51]);
+    let there = false;
+    const { site, clock, said } = await openedOn(`lost${String(bad).length}`, map, (f) =>
+      f === "france" ? (there ? JSON.stringify(FILE) : bad) : null,
+    );
+    // « Chargement » ends all the same.
+    await site.watchFrance(map as never);
+    await settled();
+    assert.equal(site.franceColours(), "lost", `${bad}`);
+    assert.equal(map.shown["departements-line"], "visible");
+    clock.retry();
+    await settled();
+    assert.equal(said.at(-1), true, "said");
+    there = true;
+    clock.retry();
+    await settled();
+    assert.equal(said.at(-1), false);
+    assert.equal(site.franceColours(), "there");
+    assert.equal(map.shown["departements-line"], "none");
+    assert.ok(map.data.france);
+  }
+});
+
+test("« publiques » without its file: its colours are on their way, then lost, never « 0 »", async () => {
+  const map = mapAt(6, [-5, 41, 10, 51]);
+  let there = false;
+  const { site, clock, said } = await openedOn("public", map, (f) =>
+    f === "france" ? JSON.stringify(FILE) : f === "france-public" && there ? JSON.stringify(PUBLIC) : null,
+  );
+  let heard = 0;
+  site.onFrance(() => heard++);
+  void site.watchFrance(map as never);
+  assert.equal(site.franceColours(), "coming");
+  await settled();
+  assert.equal(site.franceColours(), "there");
+  site.franceUnder(map as never, { publicOnly: true, coloured: true });
+  assert.equal(site.franceColours(), "coming");
+  await settled();
+  assert.equal(site.franceColours(), "lost");
+  clock.retry();
+  await settled();
+  assert.equal(said.at(-1), true);
+  // The filter taken off: nothing misses.
+  site.franceUnder(map as never, { publicOnly: false, coloured: true });
+  assert.equal(site.franceColours(), "there");
+  map.tell("moveend");
+  assert.equal(said.at(-1), false);
+  site.franceUnder(map as never, { publicOnly: true, coloured: true });
+  there = true;
+  clock.retry();
+  await settled();
+  assert.equal(site.franceColours(), "there");
+  assert.ok(heard >= 5);
+  site.franceUnder(map as never, { publicOnly: false, coloured: true });
 });
