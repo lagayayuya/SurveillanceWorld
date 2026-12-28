@@ -411,10 +411,11 @@ const SINCE = {
     },
   ],
 };
-/** The theme changed, then the light map asked for: the fields are those of a page opened so.
- * MapLibre keeps an edge round a tile's pattern, and reads the build's tiles again at a change of
- * theme, not those of the cameras added since: the colours before stayed in it, a line across the
- * field at each repeat. */
+/** The theme changed and the light map asked for, whichever comes first: the map a page opened so
+ * draws. Two causes made it another: the light map's `glyphs: null` given back to MapLibre, which
+ * refused the whole style and kept the theme before; and the edge it keeps round a tile's pattern:
+ * it reads the build's tiles again at a change of theme, not those of the cameras added since, and
+ * the colours before stayed there, a line across the field at each repeat. */
 async function themed(browser) {
   const from = `#18/${CAM_AT[1]}/${CAM_AT[0]}`;
   const shown = [];
@@ -423,21 +424,31 @@ async function themed(browser) {
     await settle(page, 800);
     await rest(page);
   };
-  for (const [then, afar] of [[[]], [[YES]], [[YES], true], [[YES, NO]]]) {
-    const { context, page } = await visit(browser, from, { since: SINCE });
-    await rest(page);
-    await settle(page, 1500);
-    if (afar) await zoom(page, 15);
+  const theme = async (page) => {
     if (device === "phone") {
       await press(page, hook("shell.menu"));
       await press(page, hook("shell.menu.theme"));
     } else await press(page, hook("shell.mode"));
-    await settle(page, 1200);
+  };
+  for (const [done, afar] of [
+    [[null]],
+    [[null, YES]],
+    [[null, YES], true],
+    [[null, YES, NO]],
+    [[YES, null]],
+    [[YES, null, NO]],
+  ]) {
+    const { context, page } = await visit(browser, from, { since: SINCE });
     await rest(page);
-    for (const choice of then) {
-      await openPage(page);
-      await pick(page, choice);
-      await closePage(page);
+    await settle(page, 1500);
+    if (afar) await zoom(page, 15);
+    for (const choice of done) {
+      if (choice === null) await theme(page);
+      else {
+        await openPage(page);
+        await pick(page, choice);
+        await closePage(page);
+      }
       await settle(page, 1200);
       await rest(page);
     }
@@ -465,6 +476,8 @@ async function themed(browser) {
     ["another theme, then « oui »", shown[1], light],
     ["another theme, then « oui », both from afar", shown[2], light],
     ["another theme, « oui », then « non »", shown[3], whole],
+    ["« oui », then another theme", shown[4], light],
+    ["« oui », another theme, then « non »", shown[5], whole],
   ]) {
     const off = a.map((one, i) => apart(one, b[i]));
     check(

@@ -372,6 +372,9 @@ function restyle(): void {
   // The communes have the mode's own opacity, where a theme sets one per mode.
   const fills: Record<string, unknown> = areaFillOpacities();
   const style = map.getStyle();
+  // The light map's letters are the device's (lite.ts dressLite): MapLibre gives them back as
+  // `glyphs: null`, then refuses the whole style for it.
+  if (!style.glyphs) delete style.glyphs;
   style.sprite = sprite(next.sprite);
   style.layers = style.layers.map((l) => {
     const base = fresh.get(l.id);
