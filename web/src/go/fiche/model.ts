@@ -67,6 +67,8 @@ export type HistoryEntry = {
   /** Her profile is public: her name is a link to it. Nothing said of a private one. */
   profile?: boolean;
   by_team?: boolean;
+  /** Of a removal: « fausse ou en double » was asked of the team, the camera not said gone. */
+  request?: boolean;
   of?: string;
   status?: string;
   /** « osm »: the month is a later edit's, not the addition's (the API knows no other). */
@@ -91,7 +93,15 @@ export type PendingBox = {
 };
 /** What the reader asked of the team on this camera and that it has not decided yet: that the
  * camera be taken off (« toujours là ? », non), a name held before it shows. Said to her alone. */
-export type Asked = { what: "removal" | "name"; uuid: string; day: string; name?: string };
+export type Asked = {
+  what: "removal" | "name";
+  uuid: string;
+  day: string;
+  name?: string;
+  /** Of a removal: « demander la suppression », fausse ou en double (else « toujours là ? », non).
+   * Absent from an older API. */
+  request?: boolean;
+};
 /** GET /api/camera?camera= (pipeline/lacarte/api/state.py camera_answer, game.py extras). */
 export type CameraAnswer = {
   camera: string;
@@ -122,6 +132,15 @@ export type CameraAnswer = {
 /** Her requests of one kind that wait for the team, the newest first. */
 export const askedOf = (a: Pick<CameraAnswer, "asked"> | null, what: Asked["what"]): Asked[] =>
   (a?.asked ?? []).filter((r) => r.what === what);
+/** Her removals of one sort that wait: « fausse ou en double » (`request`), or said gone. */
+export const removalsOf = (a: Pick<CameraAnswer, "asked"> | null, request: boolean): Asked[] =>
+  askedOf(a, "removal").filter((r) => (r.request ?? false) === request);
+
+/** « elle me concerne »: a message to the site's contact address (`to`), its subject and the
+ * camera's link already there. Written on the reader's own device: the site keeps nothing. */
+export const deletionMail = (to: string, link: string, t: T): string =>
+  `mailto:${to}?subject=${encodeURIComponent(t("go.fiche.delete.subject"))}` +
+  `&body=${encodeURIComponent(t("go.fiche.delete.body", { link }).replaceAll("\n", "\r\n"))}`;
 
 /** Whether its reader has added this camera, still unconfirmed, or answered one of its lines `today`
  * (« YYYY-MM-DD »): the points of her last answer count so many days after it. */
@@ -416,6 +435,8 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
       ? { text: by, signed: true, profile: e.profile === true, site: false }
       : unsigned("anonymous");
   const undone = e.status === "undone";
+  // « fausse ou en double », asked of the team: not a camera said gone.
+  const asked = e.request ? "_asked" : "";
   if (e.what === "osm")
     return {
       day: e.month ? dayText(e.month) : t("go.fiche.unread"),
@@ -442,13 +463,19 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
         undone,
       };
     case "removed":
-      return { day, who: who(e.by), ...empty, plain: t("go.fiche.history.removed"), undone };
+      return {
+        day,
+        who: who(e.by),
+        ...empty,
+        plain: t(`go.fiche.history.removed${asked}`),
+        undone,
+      };
     case "kept":
       return {
         day,
         who: unsigned("team"),
         ...empty,
-        plain: t("go.fiche.history.kept"),
+        plain: t(`go.fiche.history.kept${asked}`),
         undone: false,
       };
     case "added": {
@@ -476,7 +503,7 @@ export function historyLine(e: HistoryEntry, t: T, origin: string | null): Histo
     case "restored": {
       // What it undoes: its line, or, of what is on none, the words themselves.
       const whole = SAID_WHOLE.includes(e.of ?? "");
-      const of = whole ? `_${e.of}` : MASCULINE.includes(line) ? "_masculine" : "";
+      const of = whole ? `_${e.of}${asked}` : MASCULINE.includes(line) ? "_masculine" : "";
       const gone = e.what === "undone" && e.of === "named" && e.withdrawn;
       return {
         day,

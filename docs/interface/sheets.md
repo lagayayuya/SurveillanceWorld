@@ -87,6 +87,18 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   camera is read again, « l’équipe a déjà décidé : elle reste sur la carte · fermer », or gone.
   Nor to anybody for 180 days after a change; « vous la voyez aussi ? » while someone else's points
   wait (participation.md).
+- **« demander la suppression ».** A link alone under the lines, of a camera added here as of one of
+  OpenStreetMap's; its dashed box holds two choices (`fiche.ts deletionVals`). « elle me concerne »
+  (hers, or filming her home; for everyone, no account): a message already addressed to the site's
+  contact address, its subject and the camera's link written (`model.ts deletionMail`), then one
+  line for whoever has no mail app, the address selectable and « copier ». The site sends and keeps
+  nothing of it; the team takes the camera off by hand. « fausse ou en double »: the request
+  `kind: "remove"`, through the queue as « toujours là ? » (kept offline, the sign-in first for a
+  visitor), without where she stands; offered as `rights.request_removal` says, no threshold here.
+  While it waits (`asked`, `request: true`) the box's place says « suppression demandée, en attente
+  de l’équipe · annuler », and the foot still asks « toujours là ? »: wrong is not gone. In the
+  history « a demandé sa suppression », « suppression refusée ». Not drawn while the lines are
+  modified, nor for an add still on the device.
 - **A name held.** A box under the line of what waits, to its author alone:
   « nom « … », en attente de l’équipe (i) · annuler », also right after the renaming.
 - **What waits, and after-send (G-Ajoutee, 2.12).** `pending_points` from the API draws one line
@@ -253,6 +265,7 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | « non » of « toujours là ? » | posts at once, « annuler » beside « disparition signalée, en attente de l’équipe », still there when the sheet is opened again | the board draws no confirmation; the undo makes a slip harmless |
 | One line, « +60 en attente » | a box for a name held | the board draws no name waiting for the team; without it the author saw her name nowhere |
 | No (i) | a held name's (i): its box under the whole box, as wide | from the (i) it left the phone's screen |
+| No way to ask for a deletion | « demander la suppression », a link under the lines, then the sheet's own dashed box (`.gpd`) and line (`.wt9`) | the mission of 2026-12-28; no board. No new component: what waits and what is refused are already said so |
 | Surveillance Go: a « Partager » button (the old sheet had one) | none | G-Fiche draws none; the page's address stays the camera's link |
 
 ### The register's block on the sheets (board 12, « Combien en manque-t-il ? »)

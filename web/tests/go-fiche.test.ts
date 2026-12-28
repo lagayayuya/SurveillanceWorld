@@ -7,6 +7,7 @@ import { test } from "node:test";
 import {
   type CameraAnswer,
   dayText,
+  deletionMail,
   factsFromApi,
   factsFromTile,
   freshEdit,
@@ -21,6 +22,7 @@ import {
   publicPoints,
   rarityLook,
   reachTexts,
+  removalsOf,
   renamedBy,
   surveyedOf,
   tiltClass,
@@ -39,6 +41,26 @@ const t = (key: string, params: Record<string, string | number> = {}) => {
   assert.ok(key in FR, `fr.json has no ${key}`);
   return render(FR[key], params);
 };
+
+test("« elle me concerne »: a message already addressed, its subject and the camera's link in it", () => {
+  const link = "https://example.org/?cam=n12&a=b";
+  const mail = new URL(deletionMail("contact@example.org", link, t));
+  assert.equal(mail.pathname, "contact@example.org");
+  assert.equal(mail.searchParams.get("subject"), "Demande de suppression d’une caméra");
+  assert.ok(mail.searchParams.get("body")?.includes(`\r\n${link}\r\n`));
+  assert.ok(!mail.href.includes("+"), "a space reads as a space in every mail app");
+});
+
+test("her removals that wait: said gone, or asked for as wrong, never one for the other", () => {
+  const asked = [
+    { what: "removal" as const, uuid: "a", day: "2026-12-28" },
+    { what: "removal" as const, uuid: "b", day: "2026-12-28", request: true },
+    { what: "name" as const, uuid: "c", day: "2026-12-28" },
+  ];
+  assert.deepEqual(removalsOf({ asked }, true).map((r) => r.uuid), ["b"]);
+  assert.deepEqual(removalsOf({ asked }, false).map((r) => r.uuid), ["a"]);
+  assert.deepEqual(removalsOf(null, true), []);
+});
 
 test("the tiles' lines: surveyed, assumed, empty, offered", () => {
   // A dome, its kind and owner known, height assumed by the build, no direction.
@@ -231,6 +253,13 @@ test("the history's lines (G-Fiche-histo)", () => {
   assert.equal(back("seen", null), "|«\u00a0toujours là\u00a0» annulé");
   assert.equal(back("removed", null, "restored"), "|«\u00a0disparue\u00a0» rétabli");
   assert.equal(back("added", "position"), "|ajout annulé");
+  // « fausse ou en double », asked of the team, is never told as a camera said gone.
+  const request = (what: string, of?: string) =>
+    historyLine({ what, of, line: null, day: "2026-03-04", by: "ivo", request: true }, t, null).plain;
+  assert.equal(request("removed"), "a demandé sa suppression");
+  assert.equal(request("kept"), "suppression refusée");
+  assert.equal(request("undone", "removed"), "demande de suppression annulée");
+  assert.equal(request("restored", "removed"), "demande de suppression rétablie");
   // A written name undone: the entry stays, without the text nor a « non relevé » in its place.
   const gone = (e: Partial<HistoryEntry>) => {
     const h = historyLine({ what: "named", day: "2026-03-04", by: "ivo", ...e }, t, null);

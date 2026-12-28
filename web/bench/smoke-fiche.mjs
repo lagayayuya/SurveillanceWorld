@@ -136,10 +136,16 @@ async function visit(
         });
       reads.push(Date.now());
       await hold;
+      // A deletion asked for waits, until it is withdrawn: the API says so to its author.
+      const asks = posts.filter((p) => p.body.kind === "remove");
+      const taken = posts.filter((p) => p.path.endsWith("/withdraw")).map((p) => p.body.uuid);
+      const asked = asks
+        .filter((p) => !taken.includes(p.body.uuid))
+        .map((p) => ({ what: "removal", request: true, uuid: p.body.uuid, day: p.body.day }));
       return r.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify(camera),
+        body: JSON.stringify(reply ? camera : { ...camera, asked: [...camera.asked, ...asked] }),
       });
     }
     if (u.pathname === "/api/me" && signed)
@@ -158,7 +164,10 @@ async function visit(
         });
       // As the server: what was published is undone, what waits for the team (a deletion asked
       // for) is withdrawn; the other route refuses it (409).
-      const waits = posts.some((p) => p.body.uuid === body.uuid && p.body.answer === "not_found");
+      const waits = posts.some(
+        (p) =>
+          p.body.uuid === body.uuid && (p.body.answer === "not_found" || p.body.kind === "remove"),
+      );
       const route = u.pathname.split("/").pop();
       if (stuck && (route === "withdraw" || route === "undo"))
         return r.fulfill({ status: 503, contentType: "application/json", body: "{}" });
@@ -483,6 +492,231 @@ try {
         sent === '[["withdraw","u-gone"]]' && (await page.isVisible(hook("fiche.still-yes"))),
         sent,
       );
+    await context.close();
+  }
+  {
+    // « demander la suppression »: its two choices. « elle me concerne » is a message of hers, of
+    // which nothing is sent here; « fausse ou en double » is asked of the team, and taken back.
+    const { context, page, posts, errors } = await visit(`${APP}?cam=${CAM}${AT}`);
+    await page.waitForSelector(hook("fiche.delete"), { timeout: 20000 });
+    await page.waitForSelector(hook("fiche.still-yes"), { timeout: 20000 });
+    await settle(page, 800);
+    // The foot, drawn late, rises under a finger already down on the link: the click it gets is
+    // the link's, never « non ».
+    await page.evaluate(() => {
+      const at = (name) => document.querySelector(`[data-go='${name}']`);
+      const how = { bubbles: true, cancelable: true, isPrimary: true, clientX: 9, clientY: 9 };
+      at("fiche.delete").dispatchEvent(new PointerEvent("pointerdown", how));
+      at("fiche.still-no").dispatchEvent(new MouseEvent("click", { ...how, detail: 1 }));
+    });
+    await page.waitForSelector(hook("fiche.delete-box"), { timeout: 5000 });
+    await settle(page, 600);
+    check(
+      "a press begun on « demander la suppression » is never the foot's « non »",
+      !posts.length,
+      JSON.stringify(posts),
+    );
+    await tap(page, hook("fiche.delete-close"));
+    await settle(page, 200);
+    // Followed, a mail app would open: the link is only read.
+    await page.evaluate(() =>
+      addEventListener("click", (e) => {
+        const a = e.target.closest?.("a[href^='mailto:']");
+        if (!a) return;
+        e.preventDefault();
+        window.__mail = a.href;
+      }),
+    );
+    const focus = () => page.evaluate(() => document.activeElement?.dataset.go ?? "");
+    const words = () =>
+      page.$$eval(`${hook("fiche.delete-box")} .gpa a`, (l) => l.map((a) => a.textContent));
+    const small = () =>
+      page.$$eval(".go-fiche .dl9 a", (l) =>
+        l.map((a) => Math.round(a.getBoundingClientRect().height)).filter((h) => h < 44),
+      );
+    const fits = () =>
+      page.evaluate(() => {
+        const e = document.querySelector(".go-fiche .dl9");
+        const r = e.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1;
+      });
+    const quiet = {
+      link: await page.textContent(hook("fiche.delete")),
+      small: await small(),
+      under: await page.evaluate(
+        () =>
+          document.querySelector("[data-go='fiche.delete']").getBoundingClientRect().top >=
+          document.querySelector("[data-go='fiche.lines']").getBoundingClientRect().bottom,
+      ),
+    };
+    await page.focus(hook("fiche.delete"));
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(hook("fiche.delete-box"), { timeout: 5000 });
+    const open = { words: await words(), focus: await focus(), fits: await fits() };
+    // The narrowest phone: every choice in reach.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await settle(page, 300);
+    open.narrow = await fits();
+    await page.setViewportSize((device === "phone" ? PHONE : WIDE).viewport);
+    await settle(page, 300);
+    const thin = device === "phone" ? [...quiet.small, ...(await small())] : [];
+    check(
+      "« demander la suppression », under the lines: by the keyboard too, its two choices",
+      quiet.link === "demander la suppression" &&
+        quiet.under &&
+        open.words.join() === "elle me concerne,fausse ou en double,fermer" &&
+        open.focus === "fiche.delete-mine" &&
+        open.fits &&
+        open.narrow &&
+        !thin.length,
+      JSON.stringify([quiet, open, thin]),
+    );
+    await axe(page);
+    await tap(page, hook("fiche.delete-mine"));
+    await page.waitForSelector(`${hook("fiche.delete-mail")} b:not(:empty)`, { timeout: 5000 });
+    const mail = decodeURIComponent((await page.evaluate(() => window.__mail)) ?? "");
+    const said = await page.textContent(hook("fiche.delete-mail"));
+    const at = [await focus(), await fits()];
+    check(
+      "« elle me concerne »: a message with its subject and the camera's link, the address to read, nothing sent",
+      /^mailto:[^?]*\?subject=Demande de suppression d’une caméra&body=/.test(mail) &&
+        mail.includes(`?cam=${CAM}#18/48.89`) &&
+        /^si rien ne s’ouvre, écrivez à \S/.test(said ?? "") &&
+        !posts.length &&
+        at.join() === "fiche.delete-mail,true",
+      JSON.stringify([mail, said, posts, at]),
+    );
+    await axe(page);
+    await tap(page, hook("fiche.delete-close"));
+    await settle(page, 200);
+    check(
+      "« fermer »: the link again, the focus on it",
+      (await focus()) === "fiche.delete" && !(await page.isVisible(hook("fiche.delete-box"))),
+      await focus(),
+    );
+    await tap(page, hook("fiche.delete"));
+    await tap(page, hook("fiche.delete-wrong"));
+    await page.waitForSelector(hook("fiche.delete-undo"), { timeout: 10000 });
+    await settle(page, 800);
+    const [one] = posts;
+    const asked = await page.textContent(hook("fiche.delete-said"));
+    check(
+      "« fausse ou en double »: asked of the team, said to wait, « toujours là ? » still put",
+      posts.length === 1 &&
+        one.path === "/api/contributions" &&
+        one.body.kind === "remove" &&
+        one.body.camera === CAM &&
+        one.body.on_site === null &&
+        one.body.answer === undefined &&
+        asked === "suppression demandée, en attente de l’équipe" &&
+        (await page.isVisible(hook("fiche.still-yes"))),
+      `${asked} ${JSON.stringify(posts)}`,
+    );
+    await axe(page);
+    await tap(page, hook("fiche.delete-undo"));
+    await page.waitForSelector(hook("fiche.delete"), { timeout: 5000 });
+    check(
+      "« annuler »: the request withdrawn, the link again",
+      posts.length === 2 &&
+        posts[1].path === "/api/contributions/withdraw" &&
+        posts[1].body.uuid === one.body.uuid,
+      JSON.stringify(posts),
+    );
+    check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
+    await context.close();
+  }
+  {
+    // Come back to while the team has not decided: the request is said where it was made, never as
+    // a camera said gone; decided meanwhile, « annuler » says so.
+    const request = { what: "removal", request: true, uuid: "u-wrong", day: "2026-12-21" };
+    const { context, page } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      camera: answer({ asked: [request] }),
+    });
+    await page.waitForSelector(hook("fiche.delete-undo"), { timeout: 20000 });
+    await page.waitForSelector(hook("fiche.still-yes"), { timeout: 20000 });
+    await settle(page, 800);
+    const here = await page.textContent(hook("fiche.delete-said"));
+    const foot = await page.isVisible(hook("fiche.still-yes"));
+    await page.route("**/api/contributions/withdraw", (r) =>
+      r.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: '{"error":"not_pending"}',
+      }),
+    );
+    await page.route("**/api/camera?**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(answer({ asked: [] })),
+      }),
+    );
+    await tap(page, hook("fiche.delete-undo"));
+    await page.waitForSelector(hook("fiche.delete-close"), { timeout: 5000 });
+    const late = await page.textContent(hook("fiche.delete-said"));
+    await tap(page, hook("fiche.delete-close"));
+    await settle(page, 200);
+    check(
+      "a request come back to: said, « toujours là ? » still put; decided since, said so",
+      /suppression demandée/.test(here ?? "") &&
+        foot &&
+        /l’équipe a déjà décidé/.test(late ?? "") &&
+        (await page.isVisible(hook("fiche.delete"))),
+      `${here} ${foot} ${late}`,
+    );
+    await context.close();
+  }
+  for (const [name, options, rights] of [
+    ["signed out", { signed: false }, null],
+    ["not allowed", {}, { request_removal: { allowed: false, missing: 300 } }],
+    ["no network", { reply: () => "offline" }, null],
+    ["refused", { reply: () => ({ status: 410, error: "removed" }) }, null],
+  ]) {
+    // Whom it is offered to, and what becomes of it when it cannot leave.
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      ...options,
+      camera: answer({ rights }),
+    });
+    await page.waitForSelector(hook("fiche.delete"), { timeout: 20000 });
+    // The foot takes its room under the lines: tapped before, the link would have moved.
+    await page.waitForSelector(hook("fiche.still-yes"), { timeout: 20000 });
+    await settle(page, 800);
+    await tap(page, hook("fiche.delete"));
+    await page.waitForSelector(hook("fiche.delete-mine"), { timeout: 5000 });
+    const wrong = await page.isVisible(hook("fiche.delete-wrong"));
+    if (name === "not allowed") {
+      check("a right the API withholds: « elle me concerne » alone", !wrong);
+      await context.close();
+      continue;
+    }
+    await tap(page, hook("fiche.delete-wrong"));
+    await settle(page, 1200);
+    if (name === "signed out") {
+      const url = await page.evaluate(() => location.search);
+      check(
+        "signed out, « fausse ou en double »: the sign-in first, nothing sent",
+        url.includes("compte=connexion") && !posts.length,
+        url,
+      );
+    } else if (name === "refused") {
+      const said = await page.textContent(hook("fiche.refused")).catch(() => "");
+      check(
+        "« fausse ou en double » refused: said why, nothing to take up again",
+        /n’est plus sur la carte/.test(said) && !/reprendre/.test(said),
+        said,
+      );
+    } else {
+      const said = await page.textContent(hook("fiche.delete-said"));
+      await tap(page, hook("fiche.delete-undo"));
+      await settle(page, 600);
+      check(
+        "no network: the request is kept on the device, said so, taken out by « annuler »",
+        /envoi au retour du réseau/.test(said ?? "") &&
+          (await page.isVisible(hook("fiche.delete"))) &&
+          !posts.some((p) => p.path.endsWith("withdraw")),
+        `${said} ${JSON.stringify(posts.map((p) => p.path))}`,
+      );
+    }
     await context.close();
   }
   {

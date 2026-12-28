@@ -225,6 +225,25 @@
   vertical-align: middle;
 }
 
+/* « demander la suppression »: under the lines, in the body, which has its own margins. */
+:where(.go) .go-fiche .gbody .dl9 {
+  margin: 12px 0 0;
+  scroll-margin-bottom: 12px;
+}
+:where(.go) .go-fiche .gpd.dl9 {
+  flex-wrap: wrap;
+}
+:where(.go) .go-fiche .gpd.dl9 .gpa {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+:where(.go) .go-fiche .gpd.dl9 b {
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* --- the body: the fixed row, the six lines ---------------------------------------------- */
 :where(.go) .go-fiche .gbody {
   flex: 1 1 0%;
@@ -854,6 +873,10 @@
   .go .go-fiche .wt9 {
     margin-left: 16px;
     margin-right: 16px;
+  }
+  .go .go-fiche .gbody .dl9 {
+    margin-left: 0;
+    margin-right: 0;
   }
   .go .go-fiche .wt9 a .wide {
     display: none;

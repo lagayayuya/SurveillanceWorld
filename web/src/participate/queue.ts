@@ -18,6 +18,8 @@ import { KEY as REFUSALS, type Refusal, Refusals } from "./refusals";
 export type Contribution = {
   kind:
     | "verify"
+    // « fausse ou en double »: the team is asked to take the camera off
+    | "remove"
     | "move"
     | "agree"
     | "disagree"
@@ -564,7 +566,7 @@ export class Queue {
             closed.add(i.uuid);
             await tx("readwrite", (s) => s.delete(i.uuid));
           }
-          if (["add", "verify", "agree", "disagree"].includes(item.body.kind))
+          if (["add", "verify", "remove", "agree", "disagree"].includes(item.body.kind))
             this.sayRefused(gone, e.code);
           continue;
         }
