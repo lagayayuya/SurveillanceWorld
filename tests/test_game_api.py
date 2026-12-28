@@ -733,7 +733,7 @@ def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, p
     assert c["camera"] == domes[0].camera_id and c["kind"] == "dome" and c["rarity"] == "common"
     assert c["surveyed"]["of"] == 6 and c["created"] is False
     assert c["commune"]["code"] in UNITS and "street" not in c and "day" not in c
-    # Her own page alone carries the camera's point (the commune's plan); a profile's does not.
+    # The camera's point (the commune's plan), on a public profile too.
     # In degrees, where its sheet puts it (not the projection's metres: a plan drawn anywhere).
     assert c["at"] == sheet(client, domes[0].camera_id)["lines"]["position"]["value"]
     assert -180 <= c["at"][0] <= 180 and 40 < c["at"][1] < 52
