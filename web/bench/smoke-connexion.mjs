@@ -483,9 +483,8 @@ try {
       .locator(`label:has(${hook("connexion.public")}) span`)
       .evaluate((e) => e.textContent.trim());
     check(
-      "under « public », before it is chosen: the list, each camera at its place, and the plan",
-      said ===
-        "votre profil montrera vos badges\u00a0; chaque caméra s'y ouvrira à son endroit, et un plan les situera",
+      "under « public », before it is chosen: the badges, the cameras and where they are",
+      said === "votre profil montre vos badges, vos caméras et où elles sont",
       said,
     );
     await page.locator(hook("connexion.public")).check();

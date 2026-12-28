@@ -5632,7 +5632,7 @@
   "go.connexion.private": "privé",
   "go.connexion.private_sub": "vos points comptent, votre nom n’apparaît nulle part",
   "go.connexion.public": "public",
-  "go.connexion.public_sub": "votre profil montrera vos badges ; chaque caméra s'y ouvrira à son endroit, et un plan les situera",
+  "go.connexion.public_sub": "votre profil montre vos badges, vos caméras et où elles sont",
   "go.connexion.go": "c’est parti",
   "go.connexion.later": "modifiable à tout moment, dans vos réglages",
   "go.compte.label": "Mon compte",

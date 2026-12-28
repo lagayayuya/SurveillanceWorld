@@ -271,6 +271,6 @@ test("the profile's sentences: each camera opens at its place, the plan places o
   assert.equal(plain("go.reglages.public_where"), "chaque caméra de votre profil s'ouvre à son endroit, et le plan les situe");
   assert.equal(plain("go.reglages.public_unshown"), "chaque caméra de votre profil s'ouvre à son endroit ; le plan n'en dit que le nombre");
   assert.equal(plain("go.reglages.public_would"), "en public, chaque caméra de votre profil s'ouvrirait à son endroit, et le plan les situerait");
-  assert.equal(plain("go.connexion.public_sub"), "votre profil montrera vos badges ; chaque caméra s'y ouvrira à son endroit, et un plan les situera");
+  assert.equal(plain("go.connexion.public_sub"), "votre profil montre vos badges, vos caméras et où elles sont");
   assert.equal(plain("go.reglages.show_places"), "les montrer sur le plan");
 });
