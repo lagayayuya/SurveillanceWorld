@@ -4126,6 +4126,8 @@ def review_hide(body: HiddenIn, request: Request, who: Annotated[Account, Depend
     if not body.hide:
         reauthed(request, who)
     with pool.connection() as conn, conn.transaction():
+        # Before anything is written: « défaire » of the same line locks it first too.
+        lifecycle.lock(conn, [camera, *offlist.merged_into(conn, [camera])])
         known = hidden_labels(conn, [camera])[camera] is not None
         if body.hide:
             asked = offlist.ask(conn, [camera])

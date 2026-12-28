@@ -514,6 +514,35 @@ def test_deletion_requests_are_an_alert_at_any_age_swept_and_put_back(client, ca
     assert set(statuses(pg_dsn, asks).values()) == {"pending"}
 
 
+def test_the_alert_counts_the_requests_that_wait_whichever_day(client, cams, pg_dsn):
+    """A few a day for weeks: one alert, on the latest one's day, and one gesture for them all."""
+    over = suivi.asks_over()
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        old = sessions.account_id("bob", conn=conn)
+        every = [Spot(*r) for r in conn.execute(
+            "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras ORDER BY 1 LIMIT %s",
+            (over + 2,))]  # fmt: skip
+    days = [TODAY - timedelta(days=2 * n + 1) for n in range(over + 1)]
+    asks = [seed(pg_dsn, "verify", c, who="bob", answer="not_found", status="pending", day=d)
+            for c, d in zip(every, days, strict=False)]  # fmt: skip
+    good = seed(pg_dsn, "shape", cams[0], who="bob", answer="dome", day=days[0])
+    [b] = items(client, "burst")
+    assert (b["account"]["id"], b["only"], b["day"]) == (old, "removal", days[0].isoformat())
+    assert b["facts"]["changes"] == b["detail"]["asked"] == over + 1
+    it = ok(client.get("/api/review/suivi/item", params={"key": b["key"]}, headers=headers("rvw")))
+    assert it["sheet"]["cameras"] == over + 1
+    # Seen and left: not again until one more is asked.
+    ok(post(client, "dismiss", b["dismiss"]))
+    assert items(client, "burst") == []
+    asks.append(seed(pg_dsn, "verify", every[-1], who="bob", answer="not_found", status="pending"))
+    [b] = items(client, "burst")
+    r = ok(post(client, "sweep", {"account": old, "day": b["day"], "only": "removal",
+                                  "keep_confirmed": True, "seen": b["seen"]}))  # fmt: skip
+    assert (r["undone"], r["refused"], r["arrived"]) == (0, over + 2, 0)
+    assert set(statuses(pg_dsn, asks).values()) == {"rejected"}
+    assert statuses(pg_dsn, [good]) == {good: "published"}
+
+
 def test_all_of_an_account_s_changes_undone_takes_its_requests_too(client, cams, pg_dsn):
     mine = seed(pg_dsn, "shape", cams[0], who="bob", answer="dome")
     asks = [seed(pg_dsn, "verify", c, who="bob", answer="not_found", status="pending", day=d)

@@ -85,7 +85,10 @@ def brake(conn, account_id: str, removal: bool = False) -> None:
     over it, 429 `brake` or `daily_limit`. Counted: today's received rows but opinions. An
     account from before 028 (created_on NULL) is old. A deletion request (`removal`: « toujours
     là ? non » or the explicit one), of any account, over rules/game.yaml `removal_requests`:
-    429 `removals`; counted: the day's requests, taken back or not."""
+    429 `removals`; counted: the day's requests, taken back or not, those of one account one
+    after the other (its row locked: sent together, each would not see the others)."""
+    if removal:
+        conn.execute("SELECT FROM accounts WHERE id = %s FOR NO KEY UPDATE", (account_id,))
     if removal and conn.execute(
         "SELECT count(*) FROM contributions WHERE author_id = %s AND received_on = current_date"
         " AND kind = 'verify' AND answer = 'not_found'", (account_id,)
@@ -114,12 +117,12 @@ def lock(conn, cameras) -> None:
                  (sorted(set(cameras)),))  # fmt: skip
 
 
-def lock_family(conn, uuids) -> None:
+def lock_family(conn, uuids, cameras=()) -> None:
     """The cameras of these rows and of the copies a merge made of them (lacarte.api.merging),
-    all at once: one more locked after the others would break the common order (two gestures,
-    each waiting for the other's). A merge meanwhile may have made one more: they are let go
-    of (the savepoint undone) and asked for again."""
-    held: set[str] = set()
+    and these `cameras`, all at once: one more locked after the others would break the common
+    order (two gestures, each waiting for the other's). A merge meanwhile may have made one
+    more: they are let go of (the savepoint undone) and asked for again."""
+    held = set(cameras)
     while True:
         with conn.transaction() as savepoint:
             lock(conn, held)

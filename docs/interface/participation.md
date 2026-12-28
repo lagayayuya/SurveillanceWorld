@@ -223,7 +223,7 @@ aussi sur OpenStreetMap ».
   (not one's own add), `tier_request_removal`, and `rename_needs_change`; the brake 429
   `brake` (an account under 7 days old, `site_thresholds.brake_per_day`, 50),
   `daily_limit` (the team's, per account) or `removals` (deletion requests of both kinds, any
-  account, taken back or not: `rules/game.yaml` removal_requests, 20 a day; refused and said, not
+  account, taken back or not: `rules/game.yaml` removal_requests, 20 a day, sent together or not; refused and said, not
   kept by the phone). `prior` keeps what a change replaced.
 - Undone, never deleted: `POST /api/contributions/undo` and `/restore` {uuid: a
   contribution or a send}, its author, any time (« Rétablir » only what she undid, the
@@ -370,7 +370,7 @@ figures.
     another account already confirmed (a published « toujours là ? oui » or the same answer
     on or after its day; a move within 3 m, a direction within the confirmation's degrees),
     `published`. An account of any age with more deletion requests waiting than
-    `removal_requests.alert_over` is one too (`only: "removal"`: told and swept for them alone);
+    `removal_requests.alert_over`, whichever days it asked, is one too (`only: "removal"`: told and swept for them alone);
   - `removal` (« suppression »): per camera, its deletion signals to decide on: people; on
     site or from afar, those who no longer saw it; `requests`, those who say it is wrong or a
     duplicate, whom nobody asked where they stood (« 1 personne, fausse ou en double »);

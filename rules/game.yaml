@@ -122,9 +122,9 @@ removal_requests:
     the team decides on each: without a cap, one account could fill « à trancher » in an evening
     (70 in a row went through). `per_day`: a long walk finds a few cameras gone, never twenty; the
     cap holds what is received in a day, taken back since or not, over the brake of a young account
-    and the limit the team sets. `alert_over`: above it, one day's requests still waiting are one
-    alert (« rafale »), whatever the age of the account, set aside in one gesture; half the cap,
-    or no account could ever reach it.
+    and the limit the team sets. `alert_over`: above it, an account's requests still waiting,
+    whichever days they were asked, are one alert (« rafale »), whatever the age of the account,
+    set aside in one gesture; half the cap: ten a day for a week raised none when it read one day.
 
 # A tier is reached at `points` counted points (pending ones excluded) and keeps its
 # rights; each tier adds its own to the previous ones'.

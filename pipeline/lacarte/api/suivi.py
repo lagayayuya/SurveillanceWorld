@@ -249,34 +249,34 @@ ASKS = f"({lifecycle.OPEN} AND {REMOVAL})"
 def bursts(conn, th: dict, gone: dict, today: date, api: ModuleType) -> list[dict]:
     """« Rafale »: per account, its latest day of the last YOUNG_DAYS, not dismissed, with more
     than burst_per_day changes still published or pending when the account is young (`only`
-    None), or, whatever its age, more than rules/game.yaml `removal_requests.alert_over`
-    deletion requests waiting (`only` removal: that day's requests alone, its other changes are
-    none of this)."""
+    None); else, whatever its age, more than rules/game.yaml `removal_requests.alert_over`
+    deletion requests waiting, whichever days they were asked (`only` removal: those requests
+    alone, on the latest one's day; its other changes are none of this)."""
     rows = conn.execute(
         f"SELECT {ACCOUNT_COLS}, {SEEN} AS d, count(*), count(*) FILTER (WHERE c.kind = 'add'),"
-        f" count(*) FILTER (WHERE c.on_site IS TRUE), count(*) FILTER (WHERE {ASKS}),"
-        f" count(*) FILTER (WHERE {ASKS} AND c.on_site IS TRUE),"
-        f" coalesce(a.created_on > %(oldest)s AND {SEEN} < a.created_on + {YOUNG_DAYS}, false)"
-        "  AND count(*) > %(n)s AS young"
+        " count(*) FILTER (WHERE c.on_site IS TRUE), NULL"
         " FROM contributions c JOIN accounts a ON a.id = c.author_id"
         f" WHERE {SEEN} >= %(start)s AND {CHANGE} AND (c.status IN ('published', 'pending')"
         f" OR {ASKS})"
-        f" GROUP BY a.id, d HAVING count(*) FILTER (WHERE {ASKS}) > %(asks)s"
-        f" OR (a.created_on > %(oldest)s AND {SEEN} < a.created_on + {YOUNG_DAYS}"
-        "  AND count(*) > %(n)s) ORDER BY d DESC",
+        f" AND a.created_on > %(oldest)s AND {SEEN} < a.created_on + {YOUNG_DAYS}"
+        " GROUP BY a.id, d HAVING count(*) > %(n)s ORDER BY d DESC",
         {"oldest": today - timedelta(days=2 * YOUNG_DAYS), "n": th["burst_per_day"],
-         "asks": asks_over(),
          "start": today - timedelta(days=YOUNG_DAYS - 1)}).fetchall()  # fmt: skip
+    rows += conn.execute(
+        f"SELECT {ACCOUNT_COLS}, max({SEEN}) AS d, count(*), 0,"
+        " count(*) FILTER (WHERE c.on_site IS TRUE), 'removal'"
+        " FROM contributions c JOIN accounts a ON a.id = c.author_id"
+        f" WHERE {ASKS} GROUP BY a.id HAVING count(*) > %s ORDER BY d DESC",
+        (asks_over(),)).fetchall()  # fmt: skip
     out, met, at = [], set(), mark(conn)
-    for *acc, day, n, adds, on_site, asks, asks_on_site, young in rows:
+    for *acc, day, n, adds, on_site, only in rows:
         if acc[0] in met or hidden(gone, "burst", acc[0], day):
             continue
         met.add(acc[0])
-        detail = burst_detail(conn, acc[0], day, api, only=not young)
-        facts = ({"changes": n, "adds": adds, "on_site": on_site} if young
-                 else {"changes": asks, "adds": 0, "on_site": asks_on_site})  # fmt: skip
+        detail = burst_detail(conn, acc[0], day, api, only=bool(only))
+        facts = {"changes": n, "adds": adds, "on_site": on_site}
         out.append(item("burst", day, account=account_of(acc), key=f"burst:{acc[0]}",
-                        facts=facts, only=None if young else "removal",
+                        facts=facts, only=only,
                         detail=detail, seen=seen(at, detail["published"], detail["asked"]),
                         dismiss=dismiss_key("burst", acc[0], day)))  # fmt: skip
     return out
@@ -285,12 +285,13 @@ def bursts(conn, th: dict, gone: dict, today: date, api: ModuleType) -> list[dic
 def burst_detail(conn, account_id: str, day: date, api: ModuleType, only: bool = False) -> dict:
     """The burst's detail: its changes by kind, the share on site, its communes and streets
     (counts, most first), how many another account already confirmed; `asked`, the deletion
-    requests waiting among them (`only` those)."""
+    requests waiting among them (`only` those, whichever day)."""
     rows = conn.execute(
         f"SELECT c.uuid::text, c.camera_id, {WHAT}, c.on_site IS TRUE, c.status, {ASKS}"
-        f" FROM contributions c WHERE c.author_id = %s AND {SEEN} = %s AND {CHANGE}"
-        + (f" AND {ASKS}" if only else f" AND (c.status IN ('published', 'pending') OR {ASKS})"),
-        (account_id, day)).fetchall()  # fmt: skip
+        " FROM contributions c WHERE c.author_id = %(who)s"
+        + (f" AND {ASKS}" if only else f" AND {SEEN} = %(day)s AND {CHANGE}"
+           f" AND (c.status IN ('published', 'pending') OR {ASKS})"),
+        {"who": account_id, "day": day}).fetchall()  # fmt: skip
     names = api.labels(conn, sorted({r[1] for r in rows}))
     streets = Counter(names[r[1]]["street"] for r in rows)
     communes = Counter(names[r[1]]["commune"] for r in rows)
@@ -1387,7 +1388,8 @@ def reverse(conn, api: ModuleType, request: Request, who, seqs: list[int],
                                           if step in ("restore", "put_back")
                                           for u in uuids if u not in whole])  # fmt: skip
     off = {q: cam for q, a, _, t, d in lines if (cam := taken_off(a, d or {}, t))}
-    lifecycle.lock(conn, off.values())
+    # What is taken off the list and what the rows change, together: never one, then the other.
+    lifecycle.lock_family(conn, {u for _, us in steps for u in us if u}, off.values())
     held = [cam for cam, o in deleted(conn, off.values()).items() if off.get(o.seq) == cam]
     try:
         shown = offlist.put_back(conn, held, asked)
@@ -1693,7 +1695,8 @@ def install(api: ModuleType) -> None:
         annuler tous ses changements »
         (every day: an administrator after the password again): the account's published
         changes undone (why account_sweep), « sauf les n confirmées » with keep_confirmed, and
-        its deletion requests still waiting refused (`only` removal: those alone). One `sweep`
+        its deletion requests still waiting refused (`only` removal: those alone,
+        whichever day). One `sweep`
         line, which « défaire » reverses whole; {undone, refused, kept, arrived}: `arrived`,
         those made or put back since the page counted them (`seen`), left alone."""
         if body.day is None:
@@ -1706,16 +1709,18 @@ def install(api: ModuleType) -> None:
                 f" AND c.status = 'published' AND {CHANGE} AND %s"
                 + (f" AND {SEEN} = %s" if body.day else ""),
                 (aid, body.only is None, *([body.day] if body.day else [])))]  # fmt: skip
+            day = body.day if body.only is None else None  # the alert's requests: every day's
             asks = {r[0]: r for r in conn.execute(
                 "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
-                f" WHERE c.author_id = %s AND {ASKS}" + (f" AND {SEEN} = %s" if body.day else ""),
-                (aid, *([body.day] if body.day else [])))}  # fmt: skip
+                f" WHERE c.author_id = %s AND {ASKS}" + (f" AND {SEEN} = %s" if day else ""),
+                (aid, *([day] if day else [])))}  # fmt: skip
             shown = as_seen(conn, api, uuids, body.seen)
             # A page of before showed none of them: they are left to decide on.
             asked = as_seen(conn, api, list(asks), body.seen, 1) if body.seen.count(".") > 2 else []
             kept = sorted(confirmed(conn, shown)) if body.keep_confirmed else []
             if body.day is not None:
                 many(api, request, who, set(shown) - set(kept) | set(asked))
+            lifecycle.lock_family(conn, [*shown, *asked])
             done = undo_rows(conn, who, sorted(set(shown) - set(kept)), "account_sweep")
             refused = lifecycle.decide_pending(conn, who.id, [asks[u] for u in asked], "rejected")
             line = api.journal(conn, who, "sweep", account=aid, name=pseudonym, detail={
