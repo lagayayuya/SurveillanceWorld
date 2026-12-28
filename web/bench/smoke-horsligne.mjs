@@ -666,7 +666,15 @@ const NOTICE = hook("shell.map-lost");
       () => !localStorage.getItem("lacarte.gardees") && !localStorage.getItem("lacarte.compte"),
     ),
   );
-  await page.locator(`${hook("horsligne.search")}`).fill("courbev");
+  api.down.add("/api/search");
+  await page.locator(hook("horsligne.search")).fill("courb");
+  check(
+    "a search that fails says so",
+    await reads(page, hook("horsligne.said"), /la recherche ne répond pas/),
+    await text(page, hook("horsligne.said")),
+  );
+  api.down.delete("/api/search");
+  await page.locator(hook("horsligne.search")).fill("courbev");
   check(
     "a commune searched, its weight beside it",
     await reads(page, hook("horsligne.found"), /Courbevoie[\d,]+ Mo/),

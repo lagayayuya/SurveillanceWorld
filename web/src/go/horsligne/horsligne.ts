@@ -54,7 +54,8 @@ type State = {
   shelf: Shelf;
   offline: boolean;
   q: string;
-  found: Wanted[] | null;
+  /** « failed »: the search did not answer. */
+  found: Wanted[] | "failed" | null;
   /** Coats of arms read, by commune. */
   arms: Record<string, string | null>;
   waiting: Waiting[];
@@ -168,10 +169,10 @@ class HorsLigne extends View<Props, State> {
     const ask = ++this.asked;
     if (q.trim().length < 2) return;
     this.timer = window.setTimeout(async () => {
-      const found = await this.find(q.trim()).catch(() => null);
+      const found = await this.find(q.trim()).catch(() => "failed" as const);
       if (ask !== this.asked) return;
       this.setState({ found });
-      for (const { insee } of found ?? []) void this.arm(insee);
+      if (found !== "failed") for (const { insee } of found) void this.arm(insee);
     }, WAIT_MS);
   }
 
@@ -200,7 +201,9 @@ class HorsLigne extends View<Props, State> {
   }
 
   renderVals() {
-    const { shelf, q, found, waiting, offline } = this.state;
+    const { shelf, q, waiting, offline } = this.state;
+    const silent = this.state.found === "failed";
+    const found = this.state.found === "failed" ? null : this.state.found;
     const { job, failed } = shelf;
     const own = new Set(shelf.kept.map((k) => k.plan.insee));
     const bytes = shelf.kept.reduce((n, k) => n + k.done.bytes, 0);
@@ -225,6 +228,7 @@ class HorsLigne extends View<Props, State> {
       });
     const searching = canInstall() && !offline;
     const none = searching && found && !found.length ? t("go.horsligne.none") : "";
+    const mute = searching && silent ? t("go.search.failed") : "";
     return {
       t: {
         title: t("go.horsligne.title"),
@@ -258,7 +262,7 @@ class HorsLigne extends View<Props, State> {
           label: t("go.horsligne.keep_label", { name: w.name }),
           act: () => void keep(w),
         })),
-      said: failed ? `${failed.name} : ${t(`go.horsligne.failed.${failed.why}`)}` : none,
+      said: failed ? `${failed.name} : ${t(`go.horsligne.failed.${failed.why}`)}` : none || mute,
       waits: waiting.length ? String(waiting.length) : "",
       waiting,
       // The counter's window, which the bar takes the place of without network.

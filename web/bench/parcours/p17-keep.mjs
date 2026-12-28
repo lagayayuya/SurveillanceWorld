@@ -219,20 +219,26 @@ export default async function (j) {
 
     j.step("signed out");
     const mine = j.place.accounts(j.format).p17;
+    // The test site's names are three letters, which any word may hold: there, as an answer of the
+    // API would hold them, a whole value.
+    const inKept = j.place.region === "ci" ? mine : JSON.stringify(mine);
     const traces = () =>
-      me.page.evaluate(async (name) => {
-        const found = [];
-        for (const [k, v] of Object.entries(localStorage)) if (v.includes(name)) found.push(k);
-        for (const cache of await caches.keys())
-          for (const q of await (await caches.open(cache)).keys()) {
-            const r = await (await caches.open(cache)).match(q);
-            const body = r.headers.has("x-serre")
-              ? r.body.pipeThrough(new DecompressionStream("gzip"))
-              : r.body;
-            if ((await new Response(body).text()).includes(name)) found.push(q.url);
-          }
-        return found.join();
-      }, mine);
+      me.page.evaluate(
+        async ([name, kept]) => {
+          const found = [];
+          for (const [k, v] of Object.entries(localStorage)) if (v.includes(name)) found.push(k);
+          for (const cache of await caches.keys())
+            for (const q of await (await caches.open(cache)).keys()) {
+              const r = await (await caches.open(cache)).match(q);
+              const body = r.headers.has("x-serre")
+                ? r.body.pipeThrough(new DecompressionStream("gzip"))
+                : r.body;
+              if ((await new Response(body).text()).includes(kept)) found.push(q.url);
+            }
+          return found.join();
+        },
+        [mine, inKept],
+      );
     await me.open("?compte=reglages");
     await me.see(go("reglages.signout"));
     j.ok(
