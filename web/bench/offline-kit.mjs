@@ -8,10 +8,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import http from "node:http";
@@ -72,6 +74,54 @@ export function buildCopy(dist, to, mark) {
   return to;
 }
 
+/** Another build of the map in the site `dist` (a buildCopy): the same tiles under the id `id`. */
+export function rebuildMap(dist, id) {
+  const folder = join(dist, "tiles");
+  const was = realpathSync(folder);
+  unlinkSync(folder);
+  mkdirSync(folder);
+  for (const name of readdirSync(was)) symlinkSync(join(was, name), join(folder, name));
+  const meta = join(folder, "meta.json");
+  const body = { ...JSON.parse(readFileSync(meta, "utf8")), build_id: id };
+  unlinkSync(meta);
+  writeFileSync(meta, JSON.stringify(body));
+  return dist;
+}
+
+const line = (value) => ({ value, status: "surveyed", changed: false });
+const PLACE = { code: "92026", name: "Courbevoie", town: "92026", town_name: "Courbevoie" };
+/** A camera's sheet, as the API gives it to anyone. */
+export const sheet = (id, at, name = "Méduse Essai") => ({
+  camera: id,
+  kind: "dome",
+  name,
+  lines: {
+    position: line(at),
+    shape: line("dome"),
+    owner: { ...line("public"), name: null },
+    height: { value: 4, status: "assumed", changed: false },
+    direction: { value: null, status: "empty", changed: false },
+    tilt: { value: null, status: "empty", changed: false },
+  },
+  surveyed: { n: 3, of: 6 },
+  added: false,
+  moved: false,
+  reshaped: false,
+  removed: false,
+  osm: true,
+  bands: null,
+  rarity: { step: "common", multiplier_pct: 100 },
+  commune: PLACE,
+  points: { position: 9, shape: 9, owner: 9, height: 35, direction: 35, tilt: 35, still_there: 9 },
+  paid: [],
+  asked: [],
+  still: null,
+  rights: null,
+  pending_points: null,
+  history: [{ what: "osm", month: "2021-06", edited: false }],
+  participants: { signed: [], profiles: [], anonymous: 0, osm: true },
+});
+
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -92,6 +142,7 @@ const FRESH =
  *   stop         the folder of the stopping version (deploy/offline.sh's), or null;
  *   cut()/back() the server gone (its connections closed, its port shut), then back;
  *   mute         ms before anything is answered (0: at once);
+ *   slow         ms before a stretch of an archive is (0: at once);
  *   broken       path -> how: a status, « cut » (half the file), « portal » (another page);
  *   api          (request, response, url) => true when it answered /api/*;
  *   asked        every request received: { path, query, method, range, cookie }. */
@@ -100,6 +151,7 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     root,
     stop: null,
     mute: 0,
+    slow: 0,
     broken: {},
     api,
     asked: [],
@@ -146,6 +198,7 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     });
     if (csp) r.setHeader("Content-Security-Policy", csp);
     if (s.mute) await new Promise((done) => setTimeout(done, s.mute));
+    if (s.slow && q.headers.range) await new Promise((done) => setTimeout(done, s.slow));
     if (r.destroyed) return;
     const how = s.broken[path];
     if (typeof how === "number") return r.writeHead(how).end();
@@ -192,4 +245,75 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     });
   await s.back();
   return s;
+}
+
+/** Between a browser and a site already served at `to`: every request passed on, and what a network
+ * does to them. The same port from one cut to the next: the address is the browser's own.
+ *   cut()/back()  the network gone (its connections closed, its port shut), then back;
+ *   lose          the next answers to a POST of /api/contributions lost, the request received;
+ *   hold          as many answers kept until `hold` is 0 (the tab closed meanwhile);
+ *   sent          the uuid of each contribution the site received, and what it answered. */
+export async function front(to) {
+  const target = new URL(to);
+  const f = { url: "", lose: 0, hold: 0, sent: [] };
+  const pass = (q, r) => {
+    const headers = { ...q.headers, host: target.host };
+    if (headers.origin) headers.origin = target.origin;
+    if (headers.referer) headers.referer = headers.referer.replace(f.url, target.origin);
+    const body = [];
+    q.on("data", (d) => body.push(d));
+    q.on("end", () => {
+      const send = q.method === "POST" && q.url === "/api/contributions";
+      const options = { host: target.hostname, port: target.port, path: q.url, method: q.method };
+      const up = http.request({ ...options, headers }, async (a) => {
+        if (send) {
+          const { uuid } = JSON.parse(Buffer.concat(body));
+          f.sent.push({ uuid, status: a.statusCode });
+          if (f.lose > 0) {
+            f.lose--;
+            a.resume();
+            return r.destroy();
+          }
+          if (f.hold > 0) {
+            f.hold--;
+            a.resume();
+            return; // Never answered: its connection goes with the tab, or with the network.
+          }
+        }
+        r.writeHead(a.statusCode, a.headers);
+        a.pipe(r);
+      });
+      up.on("error", (e) => {
+        if (send) f.sent.push({ status: String(e) });
+        r.destroy();
+      });
+      up.end(Buffer.concat(body));
+    });
+  };
+  let server = null;
+  let port = 0;
+  const sockets = new Set();
+  f.back = () =>
+    new Promise((up, no) => {
+      server = http.createServer(pass);
+      server.on("connection", (k) => {
+        sockets.add(k);
+        k.on("close", () => sockets.delete(k));
+      });
+      server.on("error", no);
+      server.listen(port, "127.0.0.1", () => {
+        port = server.address().port;
+        f.url = `http://127.0.0.1:${port}`;
+        up();
+      });
+    });
+  f.cut = () =>
+    new Promise((down) => {
+      if (!server) return down();
+      server.close(() => down());
+      server = null;
+      for (const k of sockets) k.destroy();
+    });
+  await f.back();
+  return f;
 }

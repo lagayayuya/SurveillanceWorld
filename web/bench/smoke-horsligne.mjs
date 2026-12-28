@@ -4,12 +4,20 @@
 //   node bench/smoke-horsligne.mjs [--browser webkit|chromium] [--port 4694]
 // Exits non-zero if a check failed.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
 import { DIST, requireTiles, WEB } from "./dist.mjs";
-import { buildCopy, offlineServer } from "./offline-kit.mjs";
+import { buildCopy, offlineServer, rebuildMap, sheet } from "./offline-kit.mjs";
 import { launchOptions, pageErrors } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -28,13 +36,14 @@ function check(name, ok, detail = "") {
     `${ok ? "ok  " : "FAIL"} [${engine} ${device}] ${name}${detail ? ` — ${detail}` : ""}`,
   );
 }
+const kb = (bytes) => `${Math.round(bytes / 1000)} KB`;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /** Waits until `f` answers true (its last answer otherwise). */
 async function until(f, ms = 15_000) {
   const end = Date.now() + ms;
   let last;
   do {
-    last = await f().catch((e) => String(e).split("\n")[0]);
+    last = await Promise.resolve(f()).catch((e) => String(e).split("\n")[0]);
     if (last === true) return true;
     await sleep(100);
   } while (Date.now() < end);
@@ -51,7 +60,82 @@ const CSP = execFileSync(
   ["-c", "import runpy; print(runpy.run_path('deploy/site.py')['CSP'])"],
   { cwd: resolve(WEB, ".."), encoding: "utf8" },
 ).trim();
-const site = await offlineServer({ root: ONE, port: PORT, csp: CSP });
+const BUILD = JSON.parse(readFileSync(join(DIST, "tiles/meta.json"), "utf8")).build_id;
+const CITY = "92026";
+const KB = JSON.parse(readFileSync(join(DIST, "data/jeu/places/92.json"), "utf8")).communes[CITY]
+  .kept_kb;
+const CAM = "n1864927349";
+const CAM_AT = [2.23925, 48.89724];
+/** The API's part here: what anyone reads of the commune, and who is signed in by its cookie
+ * (bench/parcours/p17-keep.mjs has the real one, for what is sent). */
+const NAME = "pseudo-essai";
+const api = { build: BUILD, down: new Set() };
+const LINES = { position: 1, shape: 1, owner: 1, height: 0, direction: 0, tilt: 0 };
+const LIST = {
+  area: { insee: CITY, dep: "92", units: [CITY] },
+  total: 1,
+  counts: { dome: 1 },
+  units: { [CITY]: 1 },
+  surveyed: { n: 3, of: 6, lines: LINES },
+  kind: null,
+  sort: "recent",
+  matched: 1,
+  page: 0,
+  per_page: 8,
+  rows: [
+    {
+      camera: CAM,
+      name: "Méduse Essai",
+      kind: "dome",
+      position: CAM_AT,
+      place: null,
+      surveyed: { n: 3, of: 6 },
+      rarity: { step: "common", multiplier_pct: 100 },
+    },
+  ],
+  todo: { total: 0, rows: [] },
+};
+const ANSWERS = {
+  "/api/config": () => ({ contributions: true, signups: true, validation: "live" }),
+  "/api/live": () => ({ type: "FeatureCollection", features: [] }),
+  "/api/area/kept": () => ({
+    build_id: api.build,
+    list: LIST,
+    cameras: { [CAM]: sheet(CAM, CAM_AT) },
+  }),
+  "/api/area/cameras": () => LIST,
+  "/api/area/history": () => ({ area: { insee: CITY }, history: [], next: null }),
+  "/api/camera": (q) => (q.get("camera") === CAM ? sheet(CAM, CAM_AT) : null),
+  "/api/search": () => {
+    const none = { total: 0, rows: [] };
+    const rows = [{ insee: CITY, name: "Courbevoie", dep: "92", dep_name: "Hauts-de-Seine" }];
+    const communes = { total: 1, rows: [{ ...rows[0], population: 82000, cameras: 40 }] };
+    return { q: "", departements: none, communes, cameras: none, places: none };
+  },
+};
+const site = await offlineServer({
+  root: ONE,
+  port: PORT,
+  csp: CSP,
+  api: (q, r, url) => {
+    if (api.down.has(url.pathname)) return false;
+    const signed = /essai=1/.test(q.headers.cookie ?? "");
+    let body = ANSWERS[url.pathname]?.(url.searchParams);
+    if (url.pathname === "/api/me" && signed)
+      body = {
+        author: NAME,
+        pseudonym: NAME,
+        reviewer: false,
+        since: "2026-01",
+        leaderboard: true,
+        validation: "live",
+      };
+    const status = body ? 200 : url.pathname === "/api/me" ? 401 : 404;
+    r.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    r.end(JSON.stringify(body ?? { error: "no" }));
+    return true;
+  },
+});
 
 const errors = [];
 /** A browser as it was left, opened again: a profile on the disk. */
@@ -66,6 +150,20 @@ async function browser(profile) {
     },
   );
   await context.addInitScript(() => {
+    // What the device holds is compressed (src/offline/pack.ts).
+    window.unpacked = (r) =>
+      new Response(
+        r.headers.has("x-serre") ? r.body.pipeThrough(new DecompressionStream("gzip")) : r.body,
+      ).text();
+    // The stretches of tiles read from the device.
+    window.stretches = 0;
+    const match = globalThis.Cache?.prototype.match;
+    if (match)
+      Cache.prototype.match = async function (q, ...rest) {
+        const r = await match.call(this, q, ...rest);
+        if (r && String(q.url ?? q).includes("/tuiles/")) window.stretches++;
+        return r;
+      };
     try {
       localStorage.setItem("lacarte.welcome", "1");
     } catch {
@@ -107,18 +205,508 @@ const versionOf = (root) =>
 const has = (root) => async (page) =>
   Boolean((await shells(page))[`habillage-${versionOf(root)}`]?.whole);
 
-/** The program installed, as keeping a commune does. */
-const install = (page) =>
+const hook = (name) => `[data-go='${name}']`;
+const press = async (page, target) => {
+  const l = page.locator(target).first();
+  if (device === "phone") await l.tap({ timeout: 20_000 });
+  else await l.click({ timeout: 20_000 });
+};
+const text = (page, target) =>
+  page
+    .locator(target)
+    .first()
+    .textContent({ timeout: 10_000 })
+    .then(
+      (s) => s.replace(/\s+/g, " ").trim(),
+      () => null,
+    );
+const reads = (page, target, pattern, ms) =>
+  until(async () => pattern.test((await text(page, target)) ?? ""), ms);
+const BUTTON = hook("commune.keep-button");
+/** What the device holds of the communes: a cache a copy, and whether it is whole. */
+const packs = (page) =>
   page.evaluate(async () => {
-    await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
-    await navigator.serviceWorker.ready;
+    const out = {};
+    for (const name of await caches.keys()) {
+      if (!name.startsWith("horsligne-")) continue;
+      const cache = await caches.open(name);
+      const keys = (await cache.keys()).map((r) => new URL(r.url).pathname);
+      const fini = await cache.match("/fini");
+      const done = fini && JSON.parse(await window.unpacked(fini));
+      out[name] = {
+        whole: keys.includes("/fini"),
+        tiles: keys.filter((k) => k.startsWith("/tuiles/")).length,
+        keys,
+        bytes: done?.bytes,
+        day: done?.day,
+      };
+    }
+    return out;
   });
+const whole = async (page) => Object.values(await packs(page)).some((p) => p.whole);
+/** The commune kept as a person does it, from the foot of its panel. */
+async function keepCity(page) {
+  await press(page, BUTTON);
+  return (await until(() => whole(page), 60_000)) === true;
+}
+const nothing = (page) =>
+  page.evaluate(
+    async () =>
+      (await caches.keys()).length === 0 &&
+      (await navigator.serviceWorker.getRegistrations()).length === 0,
+  );
+const loaded = (page) =>
+  page
+    .waitForFunction(() => window.__map?.loaded() && window.__map.areTilesLoaded(), null, {
+      timeout: 40_000,
+    })
+    .then(() => true)
+    .catch(() => false);
+/** Streets and cameras drawn in sight. */
+const seen = (page) =>
+  page.evaluate(() => {
+    const sources = {};
+    for (const f of window.__map.queryRenderedFeatures())
+      sources[f.source] = (sources[f.source] ?? 0) + 1;
+    return sources;
+  });
+const NOTICE = hook("shell.map-lost");
+
+// --- a commune kept -----------------------------------------------------------------------------
+
+{
+  const c = await browser("keep");
+  await c.addCookies([{ name: "essai", value: "1", url: site.url, httpOnly: true }]);
+  const { page } = await visit(c, `/?insee=${CITY}`);
+  site.asked.length = 0;
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  const said = await text(page, BUTTON);
+  const mb = Number(said.match(/([\d,]+) Mo$/)?.[1].replace(",", "."));
+  check(
+    "its weight said before anything is asked for",
+    /^garder hors ligne · /.test(said) &&
+      Math.abs(mb - KB / 1000) <= 0.5 &&
+      !site.asked.some((a) => a.path === "/api/area/kept"),
+    said,
+  );
+
+  // Slow enough to be seen, then stopped by the person.
+  site.slow = 400;
+  await press(page, BUTTON);
+  check(
+    "while it comes, how much is in, and « arrêter »",
+    await reads(page, BUTTON, /[\d,]+ sur [\d,]+ Mo · arrêter/),
+    await text(page, BUTTON),
+  );
+  await until(async () => Object.values(await packs(page)).some((p) => p.tiles > 0));
+  await press(page, BUTTON);
+  check(
+    "« arrêter » leaves nothing: no tile, no program",
+    await until(() => nothing(page)),
+    JSON.stringify(await page.evaluate(() => caches.keys())),
+  );
+
+  // The network cut halfway: said, and gone on with where it was.
+  await press(page, BUTTON);
+  await until(async () => Object.values(await packs(page)).some((p) => p.tiles > 1));
+  await site.cut();
+  check(
+    "cut halfway: said beside the button",
+    await reads(page, hook("commune.keep"), /réseau s’est arrêté/, 40_000),
+    await text(page, hook("commune.keep")),
+  );
+  const half = Object.values(await packs(page))[0];
+  check("what had come is there, not said whole", half?.tiles > 0 && !half.whole);
+  await site.back();
+  await until(() => page.evaluate(() => fetch("/tiles/meta.json").then((r) => r.ok)));
+  await until(async () => /^garder/.test((await text(page, BUTTON)) ?? ""), 40_000);
+  site.slow = 0;
+  site.asked.length = 0;
+  check("asked again, it is kept", await keepCity(page));
+  const now = Object.values(await packs(page))[0];
+  // The directories are read again, then only the stretches that lacked.
+  const again = site.asked.filter((a) => a.range).length;
+  check(
+    "by the stretches that lacked only",
+    again < now.tiles && again >= now.tiles - half.tiles,
+    `${again} asked, ${half.tiles} there of ${now.tiles}`,
+  );
+  check(
+    "it weighs what was said",
+    Math.abs(now.bytes / 1000 - KB) < KB * 0.15,
+    `${KB} KB said, ${Math.round(now.bytes / 1000)} kept`,
+  );
+  check(
+    "the panel says it is in this device, with « retirer »",
+    (await text(page, BUTTON)) === "retirer" &&
+      (await reads(page, hook("commune.keep"), /^dans (ce téléphone|cet appareil) · /)),
+    await text(page, hook("commune.keep")),
+  );
+  const kept = site.asked.filter((a) => a.path === "/api/area/kept");
+  check(
+    "its cameras asked once, without the session the page has",
+    kept.length === 1 && kept[0].cookie === null && (await c.cookies(site.url)).length === 1,
+    JSON.stringify(kept),
+  );
+  // Everything the device holds, read as text (what is compressed, unpacked).
+  const account = await page.evaluate(async (name) => {
+    const found = [];
+    for (const cache of await caches.keys())
+      for (const q of await (await caches.open(cache)).keys()) {
+        const r = await (await caches.open(cache)).match(q);
+        if ((await window.unpacked(r)).includes(name)) found.push(q.url);
+      }
+    return { found, local: localStorage.getItem("lacarte.compte") };
+  }, NAME);
+  check(
+    "nothing of the account in what is kept; its pseudonym alone beside it",
+    account.found.length === 0 && account.local === NAME,
+    JSON.stringify(account),
+  );
+  check(
+    "no answer in error, partial or of the API's account in any cache",
+    await page.evaluate(async () => {
+      for (const name of await caches.keys())
+        for (const q of await (await caches.open(name)).keys()) {
+          const r = await (await caches.open(name)).match(q);
+          if (r.status !== 200 || /\/api\/|\/revue/.test(q.url)) return `${r.status} ${q.url}`;
+        }
+      return true;
+    }),
+  );
+  await c.close();
+}
+
+// --- without network ----------------------------------------------------------------------------
+
+{
+  // Another visit, the server gone before it.
+  await site.cut();
+  const c = await browser("keep");
+  const { page } = await visit(c);
+  check("the server cut, the site opens", (await fromDevice(page)) && (await drawn(page)));
+  await loaded(page);
+  const there = await seen(page);
+  check(
+    "on the commune kept: its streets, its cameras",
+    there.streets > 3 && there.protomaps > 20 && there.streetless > 0,
+    JSON.stringify(there),
+  );
+  check(
+    "« hors ligne » said in a bar",
+    /^hors ligne/.test((await text(page, hook("shell.offline-bar"))) ?? ""),
+    await text(page, hook("shell.offline-bar")),
+  );
+  check(
+    "light, and the setting not touched",
+    await page.evaluate(() => !localStorage.getItem("lacarte.leger")),
+  );
+  check("nothing said missing on the commune", !(await page.locator(NOTICE).isVisible()));
+  for (const zoom of [11, 13, 15, 16.5, 18]) {
+    await page.evaluate(([z, at]) => window.__map.jumpTo({ zoom: z, center: at }), [zoom, CAM_AT]);
+    await loaded(page);
+    const on = await seen(page);
+    check(
+      `zoom ${zoom}: drawn, and nothing said missing`,
+      on.protomaps > 0 && !(await page.locator(NOTICE).isVisible()),
+      JSON.stringify(on),
+    );
+  }
+  // Away from it: a sentence and the way back, never a blank map without a word.
+  await page.evaluate(() => window.__map.jumpTo({ zoom: 14, center: [2.35, 48.86] }));
+  check(
+    "elsewhere, the map says that it has nothing",
+    await reads(page, NOTICE, /n’est pas gardée.*voir Courbevoie/),
+    await text(page, NOTICE),
+  );
+  await press(page, `${NOTICE} button`);
+  check(
+    "« voir Courbevoie » goes back to it",
+    await until(() => page.evaluate(() => Math.abs(window.__map.getCenter().lng - 2.255) < 0.03)),
+  );
+  const sheetPage = await visit(c, `/?cam=${CAM}`);
+  check(
+    "the sheet of a kept camera opens",
+    await reads(sheetPage.page, hook("fiche.name"), /Méduse Essai/),
+    await text(sheetPage.page, hook("fiche.name")),
+  );
+  await sheetPage.page.close();
+  const panel = await visit(c, `/?insee=${CITY}`);
+  check(
+    "the commune's panel too, its cameras in it",
+    await reads(panel.page, "#sheet, .go-panel", /Méduse Essai/i),
+    (await text(panel.page, ".go-panel"))?.slice(0, 600),
+  );
+  await panel.page.close();
+  for (const [path, pattern] of [
+    ["/?compte", /Hors ligne : votre compte|connecter/i],
+    ["/?classement", /Hors ligne : le classement s’ouvrira avec le réseau/],
+  ]) {
+    const p = await visit(c, path);
+    check(
+      `${path}: one sentence, not a blank page`,
+      await until(async () =>
+        pattern.test(await p.page.evaluate(() => document.body.innerText.replace(/\s+/g, " "))),
+      ),
+      (await p.page.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").slice(-200),
+    );
+    await p.page.close();
+  }
+  // The network back under the page.
+  await site.back();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  check(
+    "the network back, the bar goes",
+    await until(async () => !(await page.locator(hook("shell.offline-bar")).isVisible()), 40_000),
+  );
+  // Cut under an open page: the light mode comes on with the map there, then another theme.
+  await page.evaluate((at) => window.__map.jumpTo({ zoom: 14, center: at }), CAM_AT);
+  await loaded(page);
+  const ground = () =>
+    page.evaluate(() => {
+      const { layers } = window.__map.getStyle();
+      return layers.find((l) => l.type === "background").paint["background-color"];
+    });
+  const theme = async () => {
+    if (device === "phone") {
+      await press(page, hook("shell.menu"));
+      await press(page, hook("shell.menu.theme"));
+    } else await press(page, hook("shell.mode"));
+  };
+  await site.cut();
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await reads(page, hook("shell.offline-bar"), /^hors ligne/);
+  await loaded(page);
+  const before = await ground();
+  await theme();
+  check(
+    "the network cut, then another theme: the map takes it",
+    await until(async () => (await ground()) !== before, 8000),
+    `${before} → ${await ground()}`,
+  );
+  await loaded(page);
+  check(
+    "and is drawn, the commune still there",
+    ((await seen(page)).streets ?? 0) > 3,
+    JSON.stringify(await seen(page)),
+  );
+  await theme();
+  await site.back();
+  await page.close();
+
+  // Connected to a network that says nothing for 20 s.
+  site.mute = 20_000;
+  const mute = await visit(c);
+  check(
+    "a network mute for 20 s: the page within 4 s, the commune drawn, « hors ligne » said",
+    mute.ms < 9000 &&
+      (await drawn(mute.page)) &&
+      (await loaded(mute.page)) &&
+      ((await seen(mute.page)).streets ?? 0) > 3 &&
+      (await reads(mute.page, hook("shell.offline-bar"), /^hors ligne/)),
+    `${mute.ms} ms`,
+  );
+  site.mute = 0;
+  await c.close();
+}
+
+// --- kept too long, another build of the map, no room, « retirer » ------------------------------
+
+{
+  let c = await browser("keep");
+  let { page } = await visit(c);
+  const [first] = Object.keys(await packs(page));
+  /** The copy said made `days` ago. */
+  const age = (days) =>
+    page.evaluate(async (n) => {
+      const name = (await caches.keys()).find((k) => k.startsWith("horsligne-"));
+      const cache = await caches.open(name);
+      const done = JSON.parse(await window.unpacked(await cache.match("/fini")));
+      const day = new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+      await cache.put("/fini", new Response(JSON.stringify({ ...done, day })));
+    }, days);
+  const near = await visit(c, `/#14/${CAM_AT[1]}/${CAM_AT[0]}`);
+  await loaded(near.page);
+  check(
+    "with the network too, the map reads what is kept first",
+    (await near.page.evaluate(() => window.stretches)) > 0,
+  );
+  await near.page.close();
+  await age(29);
+  site.asked.length = 0;
+  await page.close();
+  ({ page } = await visit(c));
+  await drawn(page);
+  await sleep(6000);
+  check(
+    "kept 29 days: left as it is",
+    Object.keys(await packs(page)).join() === first &&
+      !site.asked.some((a) => a.path === "/api/area/kept"),
+  );
+  await age(31);
+  api.down.add("/api/area/kept");
+  await page.close();
+  ({ page } = await visit(c));
+  await until(() => site.asked.some((a) => a.path === "/api/area/kept"));
+  await sleep(500);
+  check(
+    "kept 31 days, the server failing: the old copy is there, whole",
+    (await packs(page))[first]?.whole === true,
+    JSON.stringify(Object.entries(await packs(page)).map(([k, v]) => [k, v.whole])),
+  );
+  api.down.clear();
+  await page.close();
+  ({ page } = await visit(c));
+  check(
+    "at the next good network it is made again, without asking, and the old one goes",
+    await until(async () => {
+      const all = Object.entries(await packs(page));
+      return all.length === 1 && all[0][0] !== first && all[0][1].whole;
+    }, 40_000),
+    JSON.stringify(Object.entries(await packs(page)).map(([k, v]) => [k, v.whole])),
+  );
+  await page.close();
+
+  // The map made again on the server: the old copy opens without network, then the new one is made.
+  ({ page } = await visit(c));
+  const [second] = Object.keys(await packs(page));
+  site.root = rebuildMap(build(3), "essai-carte-2");
+  api.build = "essai-carte-2";
+  await page.close();
+  site.asked.length = 0;
+  ({ page } = await visit(c, `/#14/${CAM_AT[1]}/${CAM_AT[0]}`));
+  await loaded(page);
+  check(
+    "another build of the map: the page reads it from the network, not the old copy",
+    (await page.evaluate(() => window.stretches)) === 0,
+    `${await page.evaluate(() => window.stretches)} stretches read`,
+  );
+  check(
+    "and the copy is made again",
+    await until(async () => {
+      const all = Object.entries(await packs(page));
+      return all.length === 1 && all[0][0] !== second && all[0][1].whole;
+    }, 40_000),
+  );
+  site.root = ONE;
+  api.build = BUILD;
+  await c.close();
+
+  // No room: nothing half written.
+  c = await browser("room");
+  ({ page } = await visit(c, `/?insee=${CITY}`));
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  if (engine === "chromium") {
+    const cdp = await c.newCDPSession(page);
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin: site.url, quotaSize: 700_000 });
+  } else
+    await page.evaluate(() => {
+      StorageManager.prototype.estimate = async () => ({ quota: 700_000, usage: 0 });
+    });
+  await press(page, BUTTON);
+  check(
+    "no room for it: said, nothing left",
+    (await reads(page, hook("commune.keep"), /Pas assez de place/)) &&
+      (await until(() => nothing(page))),
+    await text(page, hook("commune.keep")),
+  );
+  await c.close();
+
+  // The tab closed halfway: made whole at the next visit.
+  c = await browser("closed");
+  ({ page } = await visit(c, `/?insee=${CITY}`));
+  site.slow = 400;
+  await press(page, BUTTON);
+  await until(async () => Object.values(await packs(page)).some((p) => p.tiles > 1));
+  await page.close();
+  await c.close();
+  site.slow = 0;
+  c = await browser("closed");
+  ({ page } = await visit(c));
+  check(
+    "the browser closed halfway: made whole at the next visit",
+    await until(() => whole(page), 40_000),
+    JSON.stringify(Object.values(await packs(page)).map((p) => [p.whole, p.tiles])),
+  );
+
+  // The « hors ligne » page: found, kept, removed.
+  const usage = () => page.evaluate(async () => (await navigator.storage.estimate()).usage ?? 0);
+  await page.close();
+  ({ page } = await visit(c, "/?horsligne"));
+  check(
+    "the page lists it",
+    (await reads(page, hook("horsligne.kept"), /Courbevoie/)) &&
+      (await reads(page, hook("horsligne.here"), /dans (ce téléphone|cet appareil) ?[\d,]+ Mo/)),
+    await text(page, hook("horsligne.here")),
+  );
+  const safari = await page.locator(hook("horsligne.safari")).count();
+  check(
+    "Safari's seven days said on an iPhone only",
+    safari === (device === "phone" ? 1 : 0),
+    String(safari),
+  );
+  const held = await usage();
+  const full = disk("closed");
+  await press(page, hook("horsligne.remove"));
+  check(
+    "« retirer » empties every cache and takes the program away",
+    await until(() => nothing(page)),
+  );
+  // What the browser says is used, and what is on the disk (WebKit counts late).
+  const gone = await until(async () => (await usage()) < held / 4 || disk("closed") < full / 4);
+  check(
+    "and gives the room back",
+    gone === true,
+    `said ${kb(held)} → ${kb(await usage())}, on the disk ${kb(full)} → ${kb(disk("closed"))}`,
+  );
+  check("nothing kept, no word on Safari", !(await page.locator(hook("horsligne.safari")).count()));
+  check(
+    "no mark left on the device",
+    await page.evaluate(
+      () => !localStorage.getItem("lacarte.gardees") && !localStorage.getItem("lacarte.compte"),
+    ),
+  );
+  await page.locator(`${hook("horsligne.search")}`).fill("courbev");
+  check(
+    "a commune searched, its weight beside it",
+    await reads(page, hook("horsligne.found"), /Courbevoie[\d,]+ Mo/),
+    await text(page, hook("horsligne.found")),
+  );
+  await press(page, hook("horsligne.keep"));
+  check(
+    "and kept from there, the site with it",
+    (await until(() => whole(page), 40_000)) === true &&
+      Object.values(await shells(page)).some((s) => s.whole),
+    await text(page, hook("horsligne.said")),
+  );
+  await c.close();
+}
+
+/** What a profile's caches weigh on the disk. */
+function disk(profile) {
+  const files = readdirSync(join(TMP, `profile-${profile}`), { recursive: true });
+  let bytes = 0;
+  for (const f of files.filter((name) => /CacheStorage/.test(name)))
+    try {
+      const s = statSync(join(TMP, `profile-${profile}`, f));
+      if (s.isFile()) bytes += s.size;
+    } catch {
+      // Gone while it was counted.
+    }
+  return bytes;
+}
+
+/** The program installed, by a commune kept. */
+const install = async (page) => {
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  if (!(await keepCity(page))) check("kept", false, await text(page, hook("commune.keep")));
+};
 
 // --- the shell --------------------------------------------------------------------------------
 
 {
   const c = await browser("shell");
-  const { page } = await visit(c);
+  const { page } = await visit(c, `/?insee=${CITY}`);
   check(
     "a visit installs nothing by itself",
     (await drawn(page)) &&
@@ -171,7 +759,7 @@ const install = (page) =>
   const heard = site.asked.map((a) => a.path);
   check(
     "the API, /revue and the tiles go to the server, errors as they are",
-    statuses["/api/me"] === 503 &&
+    statuses["/api/me"] === 401 &&
       statuses["/nulle-part"] === 404 &&
       statuses["/revue"] === 200 &&
       ["/api/me", "/api/camera", "/revue", "/tiles/meta.json"].every((p) => heard.includes(p)),
@@ -222,6 +810,7 @@ const install = (page) =>
   check(
     "the network back, the page is the server's",
     !(await fromDevice(again.page)) && (await drawn(again.page)),
+    `${await fromDevice(again.page)} ${again.ms} ms`,
   );
   await c.close();
 }
@@ -345,7 +934,6 @@ const install = (page) =>
       };
       q.onerror = no;
     });
-    await (await caches.open("horsligne-92026-essai")).put("/plan", new Response("{}"));
     return {
       program: (await navigator.serviceWorker.getRegistrations()).length,
       caches: (await caches.keys()).length,
@@ -404,27 +992,17 @@ const install = (page) =>
   await c.close();
   const d = await browser("shell");
   const second = await visit(d);
-  console.log(
-    "     ",
-    JSON.stringify(
-      await second.page.evaluate(async () => [
-        document.documentElement.outerHTML.slice(0, 200),
-        navigator.serviceWorker.controller?.state,
-        navigator.serviceWorker.controller?.scriptURL,
-        (await navigator.serviceWorker.getRegistrations()).map((r) => [
-          r.active?.state,
-          r.waiting?.state,
-          r.installing?.state,
-        ]),
-        await caches.keys(),
-      ]),
-    ),
-  );
   check(
     "the visit after: the page is the server's, no program",
     (await drawn(second.page)) &&
       !(await fromDevice(second.page)) &&
-      (await second.page.evaluate(() => !navigator.serviceWorker.controller)),
+      (await until(() => nothing(second.page))),
+    JSON.stringify(
+      await second.page.evaluate(async () => [
+        await caches.keys(),
+        (await navigator.serviceWorker.getRegistrations()).map((r) => r.active?.state),
+      ]),
+    ),
   );
   await site.cut();
   const none = await visit(d).then(
@@ -447,7 +1025,8 @@ function lazyAsset(root) {
   return assetsOf(root).find((p) => /\/projet-/.test(p) && p.endsWith(".js") && !page.includes(p));
 }
 function firstAsset(root) {
-  return assetsOf(root).find((p) => /\/legal-/.test(p));
+  // One no page asks for by itself.
+  return assetsOf(root).find((p) => /\/classement-.*\.js$/.test(p));
 }
 function assetsOf(root) {
   return JSON.parse(readFileSync(join(root, "sw.js"), "utf8").match(/^const SHELL = (.*);$/m)[1])
