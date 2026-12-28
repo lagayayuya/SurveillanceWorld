@@ -143,8 +143,9 @@ géocodage (`pipeline/lacarte_registre/lieux.py`).
 - La recherche du registre n'est donc pas limitée par lecteur (rien ne les distingue), mais
   pour tous à la fois : deux recherches en même temps, quelques autres attendent un instant,
   au-delà « 503 » ; ses réponses sont gardées une minute en mémoire, par leur question seule.
-- Des compteurs agrégés seulement (cartes chargées, connexions), par heure puis par jour,
-  sans identifiant ni rien d'écrit sur l'appareil.
+- Des totaux seulement (cartes, fiches et départements ouverts, téléphone ou ordinateur,
+  provenance dans une liste courte, ajouts, connexions), par heure, puis par jour, puis par
+  mois : sans identifiant ni rien d'écrit sur l'appareil, et jamais croisés entre eux.
 - « Me localiser » : la position reste sur l'appareil, elle n'est ni envoyée ni gardée.
 - Les contributions ne gardent que le jour (jamais l'heure) et, sur la carte, le mois.
 
