@@ -87,6 +87,12 @@ min_openings: 10
 # counted. The screen and the privacy page say « à la dizaine ».
 split_step: 10
 
+# The phone's share is a percentage of two figures said to the step: under this many openings
+# it can be far off (14 and 15 are « 10 » and « 20 »: 33 %, not 48 %), so none is said, for
+# the period as for the month before. No exact share leaves the API: with the total it would
+# give a small figure back.
+share_min_openings: 100
+
 # A request without a User-Agent: not counted. Every browser sends one; only a tool
 # leaves it out.
 count_without_user_agent: false

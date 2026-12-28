@@ -640,7 +640,8 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   visites » and « les plus ouverts » (24 h: « aujourd’hui » under each). Under 10 openings a list
   says « moins de 10 ouvertures »; a line under 10, « moins de 10 »; the others are to the nearest
   ten, « arrondi à la dizaine » said once under the lists (the share and the bars are worked out
-  from the rounded figures). Over 24 h with fewer than 10 openings, « à partir de 10 ouvertures »
+  from the rounded figures). « au téléphone » is a share from 100 openings on the period, the
+  month before's too (`share_min_openings`); under, « — », « à partir de 100 ouvertures ». Over 24 h with fewer than 10 openings, « à partir de 10 ouvertures »
   in place of the chart and of its table. Another period asked, the
   figures shown are dimmed, « chargement… » in the note's place; a failure leaves the error alone. A pointer, a finger or ← → on a chart says one bar; « en tableau » puts the same
   numbers in a table, the latest first. A number not counted is « — » and the screen says since
@@ -905,7 +906,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | « dernières entrées »: « MacBook », « il y a 4 jours » | the key's name as given, « mot de passe » without a key; « il y a 4 j. » | the device is never read nor kept; the page's own way of saying a day |
 | « ajouter une clé »: the button alone | under it, the name and what the first key changes, in the box of « limiter »; the entry's second step and the key's dialog in the entry's and the password's | no board draws them; the first key changes the entry, said before it is made |
 | « l'e-mail du matin », the search, the theme | not on the page | the boards of 2026-12-26 have none; the switch stays in the API |
-| the figures at the end of the tabs' row | on a row of their own under 1280 px | the tabs and their counts come first |
+| the figures at the end of the tabs' row | on a row of their own under 1280 px, and wherever the tabs leave them no room | the tabs and their counts come first: five of them, six with « registre » |
 | a pseudonym or a camera's name, a link in a sentence, told by its colour alone | underlined | WCAG 1.4.1 (axe `link-in-text-block`: under 3:1 with the words around) |
 | fields of 40 px, letters of 13 px on a phone | 44 px and 16 px | WCAG 2.5.8; an iPhone zooms the page on a smaller field |
 | a sheet's name on one line | wrapped, 32 letters in a word included; on a phone a camera's name too long for its column under its letter | WCAG 1.4.10: nothing cut |
@@ -923,6 +924,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | statistiques: every number there | « — », « pas encore compté », « compté depuis le 27 déc. », « non compté » | data: a number from before its counting is not 0 |
 | statistiques: « les plus ouverts », four names | only from 10 openings over the period, said under its title | a département opened a few times may be one person's |
 | statistiques: the steps, the sources, the device | « moins de 10 ouvertures » in place of a list, « moins de 10 » for a line, « — » for the share, no bar | a small total may be one person's |
+| statistiques: « au téléphone » | « — » under 100 openings on the period, « à partir de 100 ouvertures » | 14 and 15, to the ten, read 33 % instead of 48 % |
 | statistiques, 24 h under 10 openings: bars | none, nor their table: « à partir de 10 ouvertures »; the day's total stays | one opening drawn at its hour would date the change said beside it |
 | statistiques: figures as counted | every split to the nearest ten, « arrondi à la dizaine » under the lists | a difference of two exact figures would give a small one |
 | statistiques: « envoyé » | « ajouts reçus », read from the contributions | data: what was received, right offline and when refused |

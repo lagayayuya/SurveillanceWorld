@@ -94,10 +94,13 @@ def test_the_account_its_contributions_points_and_sessions(client, people, pg_ds
         "pseudonym": "exa", "since": account["since"], "role": "contributor",
         "password": True, "osm": {"linked": True, "id": 98765, "server": "live"},
         "leaderboard": True, "history_pseudonym": False, "test": False,
+        # The day it was opened (migration 028; None before it) and the team's limit.
+        "created_on": date.today().isoformat(), "daily_limit": None,
         # A public profile, and since when it says where the cameras stand (migration 037).
         "public": True, "places_public_on": date.today().isoformat(),
         "publish": {"on": True, "server": "dev", "osm_id": 555, "since": "2026-10",
-                    "consent_day": date.today().isoformat(), "last_error": None},
+                    "consent_day": date.today().isoformat(), "last_error": None,
+                    "failures": 0, "sent_day": None, "sent_n": 0},
     }  # fmt: skip
     by = {c["uuid"]: c for c in data["contributions"]}
     assert set(by) == {mine, waiting}
@@ -123,6 +126,64 @@ def test_the_account_its_contributions_points_and_sessions(client, people, pg_ds
     for other in ("exb", "exr", theirs, exb, exr):
         assert other not in text, other
     assert "decided_by" not in text and "token" not in text and "password_hash" not in text
+
+
+# « exporter » says « tout ce que le site garde de votre compte » (legal.privacy.rights.1): every
+# column of its two rows is in the file, or here with why not.
+EXPORTED = {
+    "accounts": {
+        "pseudonym": "pseudonym", "role": "role", "created_month": "since",
+        "created_on": "created_on", "daily_limit": "daily_limit", "leaderboard": "leaderboard",
+        "test": "test", "osm_id": "osm.id", "osm_server": "osm.server",
+        "history_pseudonym": "history_pseudonym", "public": "public",
+        "places_public_on": "places_public_on",
+    },
+    "osm_write": {
+        "server": "publish.server", "osm_uid": "publish.osm_id", "since_month": "publish.since",
+        "consent_day": "publish.consent_day", "failures": "publish.failures",
+        "last_error": "publish.last_error", "sent_day": "publish.sent_day",
+        "sent_n": "publish.sent_n",
+    },
+}  # fmt: skip
+NOT_EXPORTED = {
+    "accounts": {
+        "id": "the key the site joins its rows by",
+        "password_hash": "a secret: only whether there is one (password)",
+        "disabled": "a disabled account cannot sign in, so never exports",
+    },
+    "osm_write": {
+        "account_id": "the key the site joins its rows by",
+        "token": "a secret: only whether it holds one (publish.on)",
+    },
+}
+
+
+def test_every_column_of_the_account_is_exported_or_named_with_why(client, people, pg_dsn):
+    aid = people["exa"]
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET created_on = '2026-10-12', daily_limit = 7"
+                     " WHERE id = %s", (aid,))  # fmt: skip
+        conn.execute("INSERT INTO osm_write VALUES (%s, 'dev', 556, '\\x00', '2026-10-01')", (aid,))
+        conn.execute("UPDATE osm_write SET failures = 2, sent_day = '2026-10-13', sent_n = 3"
+                     " WHERE account_id = %s", (aid,))  # fmt: skip
+        columns = {
+            table: {r[0] for r in conn.execute(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_schema = 'public' AND table_name = %s", (table,))}
+            for table in EXPORTED
+        }  # fmt: skip
+    for table, have in columns.items():
+        assert have == set(EXPORTED[table]) | set(NOT_EXPORTED[table]), table
+    account = export(client, "exa").json()["account"]
+    for table, paths in EXPORTED.items():
+        for column, path in paths.items():
+            at = account
+            for key in path.split("."):
+                assert key in at, f"{table}.{column}: no {path} in the export"
+                at = at[key]
+    assert (account["created_on"], account["daily_limit"]) == ("2026-10-12", 7)
+    p = account["publish"]
+    assert (p["failures"], p["sent_day"], p["sent_n"]) == (2, "2026-10-13", 3)
 
 
 def test_an_account_without_anything_exports_empty_lists(client, people):
