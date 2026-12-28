@@ -1,13 +1,13 @@
 // « mode léger » (src/lite.ts, the page go/horsligne/) and the browser without WebGL 2
 // (src/blindmap.ts, go/nomap.ts), on the built site, the API mocked. The light map: chosen on the
 // « hors ligne » page, it changes the map open behind at once and gives it back at once (the points
-// drawn, the buildings, the fields' patterns, the names' letters, the basemap's last zoom) without
-// moving it, nor losing the sheet open, nor the add under way, nor the light map itself at a change of
-// theme; kept for the next visit, which asks for no font, no basemap tile past z14; « auto » follows
-// what the browser says of the network, and claims nothing where it says nothing (WebKit). Without
-// WebGL 2: the shell says that the map cannot be drawn, once; the search, a camera's, a commune's and
-// a département's sheets open; « me localiser » then « ＋ ajouter » posts an add at that very point.
-// axe-core WCAG 2.2 A/AA on both screens; no page error. WebKit on a phone, Chromium wide.
+// drawn, the buildings, the fields' patterns, the names' letters; every road stays) without moving
+// it, nor losing the sheet open, nor the add under way, nor the light map itself at a change of theme;
+// kept for the next visit, which asks for no font; « auto » follows what the browser says of the
+// network, and claims nothing where it says nothing (WebKit). Without WebGL 2: the shell says that
+// the map cannot be drawn, once, « me localiser » refused under it; the search, a camera's, a
+// commune's and a département's sheets open; « me localiser » then « ＋ ajouter » posts an add at that
+// very point. axe-core WCAG 2.2 A/AA on both screens; no page error. WebKit on a phone, Chromium wide.
 //   node bench/smoke-leger.mjs [--browser webkit|chromium] [--port 4684]
 // WebGL 2 is cut by Chromium's own switch (--disable-3d-apis); WebKit has none: there the canvas
 // refuses the context, as Safari's does. Exits non-zero if a check failed.
@@ -205,19 +205,29 @@ const drawn = (page) =>
           .map((s) => JSON.parse(s)),
       ),
     ].filter((id) => m.hasImage(id));
+    /** Every corner of the roads drawn in view. */
+    const roads = (map) => {
+      const at = new Set();
+      for (const f of map.queryRenderedFeatures()) {
+        if (f.sourceLayer !== "roads" || f.layer.type !== "line") continue;
+        const g = f.geometry;
+        for (const l of g.type === "LineString" ? [g.coordinates] : g.coordinates)
+          for (const q of l) at.add(q.map((v) => v.toFixed(5)).join());
+      }
+      return at.size;
+    };
     return {
       points: +(canvas.width / canvas.clientWidth).toFixed(2),
       buildings: m.getLayoutProperty("buildings", "visibility") !== "none",
       patterns: fills.filter((id) => flat(id) === false).length,
       grounds: fills.length,
       letters: Boolean(m.getGlyphs()),
-      basemap: m.getSource("protomaps").maxzoom,
+      roads: roads(m),
       place: [m.getZoom().toFixed(3), c.lng.toFixed(6), c.lat.toFixed(6)].join(" "),
     };
   });
-const isLight = (d) =>
-  d.points === 1 && !d.buildings && !d.patterns && !d.letters && d.basemap === 14;
-const isWhole = (d) => d.points > 1 && d.buildings && d.patterns > 0 && d.letters && d.basemap > 14;
+const isLight = (d) => d.points === 1 && !d.buildings && !d.patterns && !d.letters;
+const isWhole = (d) => d.points > 1 && d.buildings && d.patterns > 0 && d.letters;
 
 /** The « hors ligne » page as a person reaches it. */
 async function openPage(page) {
@@ -270,6 +280,11 @@ async function light(browser) {
   await rest(page);
   const lit = await drawn(page);
   check("« oui »: the map behind is light at once", isLight(lit), JSON.stringify(lit));
+  check(
+    "« oui »: every road is still there",
+    lit.roads === before.roads && lit.roads > 0,
+    `${before.roads} → ${lit.roads}`,
+  );
   check("« oui »: it has not moved", lit.place === before.place, `${before.place} → ${lit.place}`);
   check("« oui » pressed", (await pressed()).join() === "oui", (await pressed()).join());
   await closePage(page);
@@ -320,12 +335,33 @@ async function kept(browser) {
   };
   const whole = await asks("non");
   const lite = await asks("oui");
+  check(
+    "a visit in « oui »: every road of the whole map",
+    lite.d.roads === whole.d.roads && whole.d.roads > 0,
+    `${whole.d.roads} → ${lite.d.roads}`,
+  );
   check("a visit in « oui »: light from its first frame", isLight(lite.d), JSON.stringify(lite.d));
   check(
     "it asks for no font of the map",
     lite.fonts === 0 && whole.fonts > 0,
     `${whole.fonts} → ${lite.fonts}`,
   );
+}
+
+/** An area's link asks for that area alone: neither the list of all of them, nor, framed closer than
+ * z12, the country from afar. */
+async function linked(browser) {
+  const { context, page, asked } = await visit(browser, "?insee=92026");
+  await rest(page);
+  await settle(page, 1500);
+  const zoom = await page.evaluate(() => window.__map.getZoom());
+  const files = ["/areas.json", "/france.json"].filter((f) => asked.some((u) => u.includes(f)));
+  check(
+    "a commune's link: neither areas.json nor, past z12, france.json",
+    files.every((f) => f === "/france.json" && zoom < 12),
+    `z${zoom.toFixed(2)}: ${files.join() || "neither"}`,
+  );
+  await context.close();
 }
 
 /** « auto »: what the browser says, and nothing where it says nothing. */
@@ -412,6 +448,55 @@ const cut = () => {
     return /webgl/.test(kind) ? null : get.call(this, kind, ...more);
   };
 };
+/** « me localiser » refused: its message under the other, which stays whole with its button. */
+async function refused(browser) {
+  for (const height of device === "phone" ? [844, 568] : [900]) {
+    const { context, page } = await visit(browser, "", {
+      before: engine === "webkit" ? cut : null,
+      context: { permissions: [], ...(height === 568 ? { viewport: { width: 320, height } } : {}) },
+    });
+    // The device's own refusal: a headless WebKit asks nobody and answers nothing.
+    await page.evaluate(() => {
+      navigator.geolocation.watchPosition = (_, no) => {
+        setTimeout(() => no({ code: 1, message: "", PERMISSION_DENIED: 1 }), 50);
+        return 1;
+      };
+    });
+    await page.locator(hook("shell.no-map")).waitFor({ timeout: 15000 });
+    await press(page, "#fab-locate");
+    await page.locator(hook("shell.locate-refused")).waitFor({ timeout: 15000 });
+    await settle(page, 300);
+    const seen = await page.evaluate(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const [first, second] = [
+        box("[data-go='shell.no-map'] > .feed"),
+        box("[data-go='shell.locate-refused']"),
+      ];
+      const b = document.querySelector("[data-go='shell.no-map-search']");
+      const r = b.getBoundingClientRect();
+      const locate = box("#fab-locate");
+      return {
+        apart: Math.round(second.top - first.bottom),
+        search: b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)),
+        corners: [...document.querySelectorAll("[data-go='shell.no-map'] > .feed > .vf")].every(
+          (c) => {
+            const [k, frame] = [c.getBoundingClientRect(), box("[data-go='shell.no-map']")];
+            return k.left >= frame.left && k.right <= frame.right && k.top >= frame.top;
+          },
+        ),
+        wide: document.documentElement.scrollWidth <= innerWidth,
+        clear: Math.round(locate.top - box("[data-go='shell.no-map']").bottom),
+      };
+    });
+    check(
+      `refused, ${height} px high: both messages read, « chercher » under the finger`,
+      seen.apart >= 8 && seen.search && seen.wide && seen.corners && seen.clear >= 0,
+      JSON.stringify(seen),
+    );
+    await shot(page, `nomap-refused-${height}`);
+    await context.close();
+  }
+}
 async function noMap(browser) {
   const { context, page, errors, posts } = await visit(browser, "", {
     before: engine === "webkit" ? cut : null,
@@ -431,6 +516,7 @@ async function noMap(browser) {
   check("nothing to zoom", (await page.locator(`${hook("shell.controls")}:visible`).count()) === 0);
   await axe(page, "no map");
   await shot(page, "nomap");
+  await refused(browser);
   // The search, from its own button on a phone.
   await press(page, device === "phone" ? hook("shell.no-map-search") : hook("shell.search"));
   await page.waitForFunction(() => window.__go.current() === "recherche");
@@ -480,7 +566,7 @@ async function noMap(browser) {
   await context.close();
 }
 
-const steps = [light, kept, auto, adding, noMap];
+const steps = [light, kept, linked, auto, adding, noMap];
 const only = arg("--only", null);
 for (const step of steps.filter((s) => !only || only.split(",").includes(s.name))) {
   const options =

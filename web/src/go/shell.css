@@ -374,6 +374,18 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 .go-shell[data-route] .mlost.nomap > .feed > :is(.here, .bk) {
   display: none;
 }
+/* What « me localiser » was refused stands under it (locate.ts), both read whole on a small screen. */
+.go-shell .mlost.nomap {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 16px;
+  max-height: calc(100dvh - var(--go-bar-h) - 116px);
+  overflow-y: auto;
+  /* The frames' corners stand out of them: not cut by the scroll. */
+  margin: -4px;
+  padding: 4px;
+}
 .go-shell .mlost.nomap .feed {
   flex-direction: column;
   align-items: flex-start;

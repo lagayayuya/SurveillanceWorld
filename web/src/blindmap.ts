@@ -32,22 +32,16 @@ export function idleContext(canvas: { width: number; height: number }): WebGL2Re
   }) as unknown as WebGL2RenderingContext;
 }
 
-/** MapLibre's own, as this file reaches it (6.11.2: ui/map.ts). */
-type Inside = {
-  _canvas: HTMLCanvasElement;
-  _setupPainter(): void;
-  painter: { render(): void };
-};
-
-class BlindMap extends MlMap {}
-Object.defineProperty(BlindMap.prototype, "_setupPainter", {
-  value(this: Inside) {
+/** `_setupPainter` is MapLibre's own (6.11.2: ui/map.ts), not part of what it promises: renamed, the
+ * types and tests/blindmap.test.ts say so before a page stays on « Chargement ». */
+class BlindMap extends MlMap {
+  override _setupPainter(): void {
     const canvas = this._canvas;
     canvas.getContext = (() => idleContext(canvas)) as unknown as typeof canvas.getContext;
-    (MlMap.prototype as unknown as Inside)._setupPainter.call(this);
+    super._setupPainter();
     this.painter.render = () => {};
-  },
-});
+  }
+}
 
 /** The page's map. `options` is read again for a map that draws nothing: it is then the light one. */
 export function makeMap(options: () => MapOptions): MlMap {

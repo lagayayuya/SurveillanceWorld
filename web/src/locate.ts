@@ -245,7 +245,9 @@ export class Locate {
   private explain(): void {
     this.refusal?.remove();
     const box = document.createElement("div");
-    box.className = "mlost";
+    // Under what a browser without a map says (go/nomap.ts), in its place else.
+    const noMap = document.querySelector("[data-go='shell.no-map']");
+    if (!noMap) box.className = "mlost";
     box.setAttribute("role", "alert");
     box.dataset.go = "shell.locate-refused";
     box.dataset.goObstacle = "";
@@ -269,7 +271,7 @@ export class Locate {
     });
     feed.append(why, close);
     box.append(feed);
-    document.querySelector("[data-go='shell.notes']")?.append(box);
+    (noMap ?? document.querySelector("[data-go='shell.notes']"))?.append(box);
     this.refusal = box;
   }
 
