@@ -1377,6 +1377,10 @@ dialog.su-dlg .acs {
   font-size: 12px;
   color: var(--text-2);
 }
+.su .sx9[aria-busy="true"] :is(.kp9, .gg9) {
+  opacity: 0.35;
+  pointer-events: none;
+}
 .su .sg7 button {
   min-width: 0;
   padding: 0 14px;
@@ -1873,8 +1877,8 @@ dialog.su-dlg .acs {
 .su .mc9 {
   transition: opacity 80ms linear;
 }
-/* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
-@media (max-width: 359px) {
+/* Narrower than the boards' phone: the five tabs still take two rows. */
+@media (max-width: 389px) {
   .su .tb9 {
     column-gap: 12px;
   }
@@ -1886,6 +1890,20 @@ dialog.su-dlg .acs {
     padding: 1px 4px 0;
     font-size: 13px;
   }
+}
+/* « statistiques » as a table: its four columns on the screen. */
+@media (max-width: 374px) {
+  .su .tb7 th,
+  .su .tb7 td {
+    padding-left: 8px;
+  }
+  .su .tb7 thead th {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+}
+/* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
+@media (max-width: 359px) {
   .su .xp li {
     flex-wrap: wrap;
     gap: 8px 20px;

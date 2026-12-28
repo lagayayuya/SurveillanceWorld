@@ -345,7 +345,10 @@ class Suivi extends View<SuiviProps, S> {
       if (ask === this.reads) this.setState({ ...got, failed: "" });
     } catch (e) {
       if (ended(e)) return this.props.signedOut(true);
-      if (ask === this.reads) this.setState({ failed: errorWord(e) });
+      if (ask !== this.reads) return;
+      // Another period's figures are never left under the one asked: the error instead.
+      const other = tab === "stats" && this.state.stats?.period !== this.state.period;
+      this.setState({ failed: errorWord(e), ...(other ? { stats: null, tip: null } : {}) });
     }
   }
 
@@ -1212,6 +1215,8 @@ class Suivi extends View<SuiviProps, S> {
     const view = { tip: s.tip, table: s.table, width: s.width, phone: oneColumn() };
     const v = s.stats && statsVals(s.stats, view);
     const why = s.failed;
+    // Another period asked: the figures shown are the last one's, dimmed until it comes.
+    const busy = !why && s.stats?.period !== s.period;
     return {
       periodLabel: t("go.suivi.stats.period"),
       periods: PERIODS.map((id) => ({
@@ -1221,13 +1226,13 @@ class Suivi extends View<SuiviProps, S> {
         pressed: id === s.period,
         pick: () => this.pick(id),
       })),
-      note: t("go.suivi.stats.note"),
+      note: t(busy && v ? "go.suivi.loading" : "go.suivi.stats.note"),
       state: why
         ? [this.why(t(v ? "go.suivi.read_stale" : "go.suivi.read_failed", { why }))]
         : v
           ? []
           : [{ text: t("go.suivi.loading") }],
-      busy: !why && s.stats?.period !== s.period,
+      busy,
       v,
       point: this.point,
       unpoint: this.unpoint,

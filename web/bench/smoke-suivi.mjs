@@ -69,8 +69,8 @@ const UUID = {
 };
 /** The camera an add made. */
 const added = (uuid) => `c${uuid.replaceAll("-", "").slice(0, 12)}`;
-// « statistiques »: what rules and migration 036 count, over 13 months — days, then the last
-// week by the hour, as the retention leaves them.
+// « statistiques »: what rules and migration 036 count, over 13 months — by the day, but the
+// last week of the map's and the welcome's by the hour, as the retention leaves them.
 const COUNTED = [
   "map",
   "welcome",
@@ -78,7 +78,6 @@ const COUNTED = [
   "computer",
   "sheet",
   "add",
-  "sent",
   "from:direct",
   "from:search",
   "from:mastodon.social",
@@ -88,19 +87,26 @@ const COUNTED = [
   "dep:13",
   "dep:27",
 ];
-const NAMES = `unnest(ARRAY[${COUNTED.map((c) => `'${c}'`).join()}]) WITH ORDINALITY u(c, i)`;
+const names = (list) =>
+  `unnest(ARRAY[${list.map((c) => `'${c}'`).join()}]) WITH ORDINALITY u(c, i)`;
+const HOURLY = ["map", "welcome"];
 const NOW_HOUR = "date_trunc('hour', now(), 'UTC')";
+const PARIS_TODAY = "(now() AT TIME ZONE 'Europe/Paris')::date";
 const NO_COUNTS = "TRUNCATE site_counters_hour, site_counters, site_counters_month;";
 const seedCounters = () =>
   h.sql(
     `${NO_COUNTS} INSERT INTO site_counters SELECT d::date, c,` +
       ` 1 + (extract(doy FROM d)::int * (i + 3)) % 17` +
-      ` FROM generate_series(current_date - 400, current_date - 8, interval '1 day') d, ${NAMES};` +
+      ` FROM generate_series(current_date - 400, current_date - 8, interval '1 day') d,` +
+      ` ${names(COUNTED)};` +
       ` INSERT INTO site_counters_hour SELECT t, c, 1 + (extract(hour FROM t)::int + i) % 3` +
       ` FROM generate_series(${NOW_HOUR} - interval '7 days', ${NOW_HOUR}, interval '1 hour') t,` +
-      ` ${NAMES};`,
+      ` ${names(HOURLY)};` +
+      // The others by the day up to today: no hour of theirs.
+      ` INSERT INTO site_counters SELECT d::date, c, 1 + (extract(doy FROM d)::int * (i + 3)) % 17` +
+      ` FROM generate_series(current_date - 7, ${PARIS_TODAY}, interval '1 day') d,` +
+      ` ${names(COUNTED.filter((c) => !HOURLY.includes(c)))} ON CONFLICT DO NOTHING;`,
   );
-const PARIS_TODAY = "(now() AT TIME ZONE 'Europe/Paris')::date";
 /** The map's openings since `from` (SQL), recounted in the database. */
 function recount(period) {
   const days = `(SELECT day AS d, n FROM site_counters WHERE counter = 'map' UNION ALL
@@ -114,6 +120,19 @@ function recount(period) {
     ? `SELECT 'R=' || coalesce(sum(n), 0) FROM ${days} WHERE ${from}`
     : `SELECT 'R=' || coalesce(sum(n), 0) FROM site_counters_hour` +
       ` WHERE counter = 'map' AND at > ${NOW_HOUR} - interval '24 hours'`;
+  return Number(String(h.sql(query)).match(/R=(\d+)/)[1]);
+}
+/** The openings split over `period` (« carte ouverte »): the loads whose device was counted,
+ * by the day; over 24 h, today's. */
+function opened(period) {
+  const from = {
+    "24h": `day = ${PARIS_TODAY}`,
+    "7d": `day > ${PARIS_TODAY} - 7`,
+    "30d": `day > ${PARIS_TODAY} - 30`,
+    "13m": `day >= date_trunc('month', ${PARIS_TODAY}) - interval '12 months'`,
+  }[period];
+  const query = `SELECT 'R=' || coalesce(sum(n), 0) FROM site_counters
+    WHERE counter IN ('phone', 'computer') AND ${from}`;
   return Number(String(h.sql(query)).match(/R=(\d+)/)[1]);
 }
 const digits = (s) => Number(s.replace(/\D/g, ""));
@@ -1710,6 +1729,12 @@ try {
         shown === counted,
         `${shown} for ${counted}`,
       );
+      const step = digits(await text(page, ".su .sl9 section:first-child li:first-child b"));
+      done(
+        `${device} statistics ${period}: « carte ouverte » is the database's`,
+        step === opened(period),
+        `${step} for ${opened(period)}`,
+      );
       const why = [await overflow(page), ...(await axe(page)).slice(0, 3)].filter(Boolean);
       done(
         `${device} statistics ${period}: no sideways scroll, axe`,
@@ -1774,6 +1799,81 @@ try {
     await page.screenshot({ path: join(OUT, `stats-tableau-${device}.png`) });
     await page.click(hook("suivi.stats.table"));
 
+    // Another period asked: the figures shown are never read under its button.
+    const opacity = () =>
+      page.$$eval(".su .kp9, .su .gg9", (all) =>
+        all.map((e) => Number(getComputedStyle(e).opacity)),
+      );
+    const late = "**/api/review/stats?period=7d";
+    let release = () => {};
+    await page.route(late, async (r) => {
+      await new Promise((go) => {
+        release = go;
+      });
+      await r.continue();
+    });
+    await page.click(hook("suivi.period.7d"));
+    await page.waitForTimeout(300);
+    const [dim, note] = [await opacity(), await text(page, ".su .sh9 p")];
+    done(
+      `${device} statistics, a period asked: the figures dimmed, « chargement… »`,
+      dim.length === 2 && dim.every((o) => o < 0.6) && note.includes("chargement"),
+      `${dim.join()} ${note}`,
+    );
+    await page.screenshot({ path: join(OUT, `stats-chargement-${device}.png`) });
+    release();
+    await settled();
+    const back = await opacity();
+    done(
+      `${device} statistics, its figures come`,
+      back.every((o) => o === 1),
+      back.join(),
+    );
+    await page.unroute(late);
+    const broken = "**/api/review/stats?period=24h";
+    await page.route(broken, (r) => r.fulfill({ status: 500, body: "" }));
+    await page.click(hook("suivi.period.24h"));
+    const failed = await until(
+      page,
+      (q) => /réessayer/i.test(document.querySelector(q)?.textContent ?? ""),
+      hook("suivi.stats"),
+    );
+    const [kept, pressed] = [
+      await page.$$eval(hook("suivi.stats.kpis"), (all) => all.length),
+      await page.getAttribute(hook("suivi.period.24h"), "aria-pressed"),
+    ];
+    done(
+      `${device} statistics, a period failed: the error instead of the other's figures`,
+      failed && kept === 0 && pressed === "true",
+      `${failed} ${kept} ${pressed}`,
+    );
+    await page.screenshot({ path: join(OUT, `stats-panne-${device}.png`) });
+    await page.unroute(broken);
+    await page.goto(`${h.APP}revue?vue=statistiques`);
+    await page.waitForSelector(hook("suivi.stats.kpis"));
+
+    // The tabs keep two rows and the table stays on the screen, down to 320 px.
+    if (device === "phone") {
+      const size = page.viewportSize();
+      for (const width of [320, 344, 360, 390]) {
+        await page.setViewportSize({ width, height: size.height });
+        const rows = await page.$$eval(
+          ".su .tb9 button",
+          (all) => new Set(all.map((b) => b.offsetTop)).size,
+        );
+        done(`${width} px: the tabs take two rows`, rows === 2, `${rows}`);
+        await page.click(hook("suivi.stats.table"));
+        const out = await page.$$eval(
+          ".su .tb7 th, .su .tb7 td",
+          (all) => Math.max(...all.map((c) => c.getBoundingClientRect().right)) - innerWidth,
+        );
+        done(`${width} px: the table stays on the screen`, out <= 0, `${out} px out`);
+        await page.screenshot({ path: join(OUT, `stats-tableau-${width}.png`) });
+        await page.click(hook("suivi.stats.table"));
+      }
+      await page.setViewportSize(size);
+    }
+
     // Nothing counted yet, then one hour: never 0 for what was not counted.
     for (const [name, insert, figure, said] of [
       ["vide", "", "—", /pas encore compté/],
@@ -1782,6 +1882,15 @@ try {
         ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 7)`,
         "7",
         /compté depuis le/,
+      ],
+      // One visit: nothing of it is read off the screen.
+      [
+        "une-visite",
+        ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 1);` +
+          ` INSERT INTO site_counters SELECT ${PARIS_TODAY}, c, 1 FROM` +
+          ` unnest(ARRAY['phone','sheet','add','from:mastodon.social','dep:48']) c`,
+        "1",
+        /moins de 10\s+ouvertures(?![\s\S]*(Lozère|mastodon))/,
       ],
     ]) {
       h.sql(`${NO_COUNTS}${insert}`);
