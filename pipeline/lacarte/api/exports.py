@@ -210,14 +210,14 @@ def contributions_csv(conn) -> Iterator[str]:
 def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list[tuple]]:
     """The columns, then the days and the months of « statistiques », oldest first. A day
     says its openings, its changes and its sign-ins; what splits the openings (device,
-    source, step, département) is by the month only, hidden as the screen hides it
-    (stats.split_figures): « <10 » under the floor (rules/stats.yaml min_openings), and for
-    a whole month under it; « withheld » for a figure another would be given back by. A
+    source, step, département) is by the month only, said as the screen says it
+    (stats.said): « <10 » under the floor (rules/stats.yaml min_openings) and for a whole
+    month under it, else to the nearest ten. The adds received are a total, as counted. A
     counter is blank before its counting began, never 0."""
     conf = stats.rules()
     floor = conf["min_openings"]
     under = f"<{floor}"
-    window = stats.months_back(today, stats.PERIODS["13m"])
+    window = stats.months_back(today, conf["blocks"]["months"]["months"])
     first = window[0]
     daily = stats.every_day(conn, first, today)
     kept = stats.folded_months(conn, first)
@@ -228,12 +228,12 @@ def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list
         ("computer", "computer"),
         ("sheet_opened", "sheet"),
         ("add_pressed", "add"),
-        ("add_received", "received"),  # read in the contributions (stats.received_by_day)
+        ("add_received", None),  # read in the contributions (stats.adds_received)
     ]
     new += [(f"from_{s}", f"from:{s}") for s in ("direct", "search", *conf["sources"], "other")]
     received, decided = stats.activity(conn, first, today, decidable)
     signups = {r["month"]: r["signups"] for r in stats.months(
-        conn, today, {"months": len(window)})["rows"]}  # fmt: skip
+        conn, today, conf["blocks"]["months"])["rows"]}  # fmt: skip
 
     by_month: dict[date, dict[str, int]] = {m: dict(kept.get(m, {})) for m in window}
     for d, counts in daily.items():
@@ -250,21 +250,29 @@ def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list
     # A day before the first figure says nothing.
     known = [d for d, (a, r, c) in of.items() if any(a) or r or c]
 
-    blocks = stats.split_figures(conn, today, since[stats.ADDED_GROUP], floor)
+    added = since[stats.ADDED_GROUP]
     # A département has its column once a month names it.
-    deps = sorted({c for m in window for counts, _ in [blocks.get(m, ({}, set()))]
-                   if stats.opened(counts) >= floor
+    deps = sorted({c for counts in by_month.values()
+                   if counts.get("phone", 0) + counts.get("computer", 0) >= floor
                    for c, n in counts.items() if c.startswith("dep:") and n >= floor})  # fmt: skip
     split = [*new, *((f"dep_{c[4:]}", c) for c in deps)]
 
     def parts(m: date) -> list:
-        if m not in blocks:
+        if added is None or m < added.replace(day=1):
             return [None] * len(split)
-        counts, held = blocks[m]
-        if stats.opened(counts) < floor:
-            return [under] * len(split)
-        return [under if (n := counts.get(c, 0)) < floor else
-                "withheld" if c in held else n for _, c in split]  # fmt: skip
+        counts = by_month[m]
+        last = date.fromordinal(stats.months_back(date.fromordinal(m.toordinal() + 31), 1)[0]
+                                .toordinal() - 1)  # fmt: skip
+        received_ = stats.adds_received(conn, max(m, added), last)
+        few = counts.get("phone", 0) + counts.get("computer", 0) < floor
+
+        def cell(counter: str | None):
+            if counter is None:
+                return received_
+            n = under if few else stats.said(counts.get(counter, 0), conf)
+            return under if n == "few" else n
+
+        return [cell(c) for _, c in split]
 
     days = [("day", d.isoformat(), *a, r, c, None, *[None] * len(split))
             for d, (a, r, c) in of.items() if known and d >= known[0]]  # fmt: skip

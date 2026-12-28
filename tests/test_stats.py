@@ -932,8 +932,9 @@ def seed(dsn) -> dict[tuple[date, str], int]:
 
 
 def part(n: int) -> int | str:
-    """A split's figure as the screen is told it: under the floor, no number."""
-    return n if n >= stats.rules()["min_openings"] else "few"
+    """A split's figure as the screen is told it: under ten, no number; else the nearest ten
+    (a half upwards)."""
+    return "few" if n < 10 else (n + 5) // 10 * 10
 
 
 def add_of(dsn, author, day, *, status="pending") -> str:
@@ -988,7 +989,8 @@ def test_the_days_and_their_totals_are_the_seed_s(client, world, pg_dsn, monkeyp
     assert [x["source"] for x in s["sources"]][-1] == "other"
     floor = stats.rules()["min_openings"]
     named = {c[4:]: span(told, c, window[0], today) for c in NAMES if c.startswith("dep:")}
-    want = sorted(((k, v) for k, v in named.items() if v >= floor), key=lambda t: (-t[1], t[0]))
+    want = sorted(((k, part(v)) for k, v in named.items() if v >= floor),
+                  key=lambda t: (-t[1], t[0]))  # fmt: skip
     assert [(x["code"], x["n"]) for x in s["departements"]] == want[:4]
     assert s["min_openings"] == floor
 
@@ -1009,7 +1011,7 @@ def test_the_13_months_are_the_seed_s(client, world, pg_dsn, monkeypatch):
         for m in months]  # fmt: skip
     today = date(2026, 10, 16)
     assert s["totals"]["map"] == span(told, "map", FIRST_DAY, today)
-    assert s["parts"]["sheet"] == span(told, "sheet", FIRST_DAY, today)
+    assert s["parts"]["sheet"] == part(span(told, "sheet", FIRST_DAY, today))
     assert s["before"] == {"map": None, "signups": None} and s["month_before"] is None
 
 
@@ -1037,11 +1039,8 @@ def test_the_last_24_hours(client, world, pg_dsn, monkeypatch):
     assert s["totals"]["map"] == sum(want(last))
     assert s["before"]["map"] == sum(want(last - timedelta(hours=24)))
     today = date(2026, 10, 16)
-    for name in ("sheet", "add"):
+    for name in ("phone", "computer", "sheet", "add"):
         assert s["parts"][name] == part(span(told, name, today, today)), name
-    # The phones are under ten today: the computers' figure goes with them.
-    assert span(told, "phone", today, today) < 10 <= span(told, "computer", today, today)
-    assert (s["parts"]["phone"], s["parts"]["computer"]) == ("few", "withheld")
     assert {x["source"]: x["n"] for x in s["sources"]} == {
         c[5:]: part(span(told, c, today, today)) for c in NAMES
         if c.startswith("from:") and span(told, c, today, today)}  # fmt: skip
@@ -1103,9 +1102,7 @@ def test_a_counter_says_nothing_before_it_began(client, world, pg_dsn, monkeypat
     assert (values["2026-10-09"], values["2026-10-10"], values["2026-10-11"]) == (None, 5, 0)
     assert s["before"]["map"] is None  # the 30 days before were not counted
     assert s["totals"]["map"] == 6
-    # No computer counted: the phone's figure is not said beside it (the second review).
-    parts = s["parts"]
-    assert (parts["phone"], parts["computer"], parts["add"]) == ("withheld", "few", "few")
+    assert (s["parts"]["phone"], s["parts"]["computer"], s["parts"]["add"]) == (10, "few", "few")
     assert s["month_before"] is None
     s = screen(client, "13m")
     assert [p["map"] for p in s["points"]] == [None] * 12 + [6]
@@ -1134,7 +1131,7 @@ def test_under_ten_openings_nothing_is_split(client, world, pg_dsn, monkeypatch)
     assert s["few"] is False and s["parts"]["computer"] == "few" and s["parts"]["sheet"] == "few"
     assert s["sources"] == [{"source": "search", "n": 20}, {"source": "direct", "n": "few"},
                             {"source": "mastodon.social", "n": "few"},
-                            {"source": "other", "n": 25}]  # fmt: skip
+                            {"source": "other", "n": 30}]  # fmt: skip
 
 
 def test_the_adds_received_are_the_contributions_own(client, world, pg_dsn, monkeypatch):
@@ -1177,15 +1174,9 @@ def test_a_camera_the_team_deleted_since_was_still_received(client, world, pg_ds
 
 def test_the_month_before_s_devices_once_it_was_counted_whole(client, world, pg_dsn, monkeypatch):
     put_days(pg_dsn, ("2026-09-01", "phone", 16), ("2026-09-30", "computer", 14),
-             ("2026-10-02", "phone", 11), ("2026-10-02", "computer", 10))  # fmt: skip
+             ("2026-10-02", "phone", 1))  # fmt: skip
     freeze(monkeypatch, 2026, 10, 16, 12, 34)
-    assert screen(client)["month_before"] == {"month": "2026-09", "phone": 16, "computer": 14}
-    # October with one opening: the 13 months' total less September would give it, so
-    # September's devices are not said either (the second review).
-    with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("DELETE FROM site_counters WHERE day = '2026-10-02'")
-    put_days(pg_dsn, ("2026-10-02", "phone", 1))
-    assert screen(client)["month_before"] is None
+    assert screen(client)["month_before"] == {"month": "2026-09", "phone": 20, "computer": 10}
 
 
 @pytest.fixture
@@ -1269,48 +1260,42 @@ def test_the_export_holds_the_new_counters_and_no_rare_departement(client, world
     months = {r["date"]: r for r in got if r["period"] == "month"}
     october = months["2026-10"]
     first, last = date(2026, 10, 1), date(2026, 10, 16)
-    # GitHub is then October's one small source: the smallest shown beside it is withheld,
-    # or it would be the openings less the others (the second review).
-    assert october["from_direct"] == "withheld"
     for column, counter in (("map", "map"), ("phone", "phone"), ("sheet_opened", "sheet"),
-                            ("add_pressed", "add"), ("from_search", "from:search"),
+                            ("add_pressed", "add"), ("from_direct", "from:direct"),
                             ("from_other", "from:other"), ("dep_75", "dep:75")):  # fmt: skip
-        assert october[column] == span(told, counter, first, last), column
+        counted = span(told, counter, first, last)
+        assert october[column] == (counted if column == "map" else part(counted)), column
     assert october["from_github.com"] == "<10" and october["from_mastodon.social"] == "<10"
-    assert october["add_received"] == "<10" and "add_sent" not in columns
+    assert october["add_received"] == 0 and "add_sent" not in columns  # a total
     assert "dep_2A" not in columns and "dep_75" in columns
     floor = stats.rules()["min_openings"]
-    split = [c for c in columns if c == "phone" or c == "computer" or c.startswith(
-        ("sheet_", "add_", "from_", "dep_"))]  # fmt: skip
+    split = [c for c in columns if c in ("phone", "computer", "sheet_opened", "add_pressed")
+             or c.startswith(("from_", "dep_"))]  # fmt: skip
     for r in got:
         for name in split:
             value = r[name]
             if r["period"] == "day":
                 assert value is None, (r, name)  # by the month only
             else:
-                assert value in (None, "<10", "withheld") or value >= floor, (r, name)
+                assert value in (None, "<10") or value >= floor, (r, name)
 
 
-def test_a_month_with_one_side_under_the_floor_says_neither_device(client, world, pg_dsn,
-                                                                   monkeypatch):  # fmt: skip
-    """The other side and the month's openings would give it."""
-    put_days(pg_dsn, ("2026-10-02", "phone", 40), ("2026-10-02", "computer", 4),
-             ("2026-10-02", "map", 44), ("2026-09-02", "phone", 4), ("2026-09-02", "sheet", 3),
+def test_a_month_under_the_floor_splits_nothing_and_keeps_its_totals(client, world, pg_dsn,
+                                                                     monkeypatch):  # fmt: skip
+    put_days(pg_dsn, ("2026-10-02", "phone", 44), ("2026-10-02", "computer", 4),
+             ("2026-10-02", "map", 48), ("2026-09-02", "phone", 4), ("2026-09-02", "sheet", 3),
              ("2026-09-02", "map", 4))  # fmt: skip
+    add_of(pg_dsn, world["st1"], date(2026, 9, 2))
     freeze(monkeypatch, 2026, 10, 16, 12, 34)
-    with psycopg.connect(pg_dsn) as conn:
-        columns, rows = exports.statistics(conn, date(2026, 10, 16), api.DECIDABLE)
-        conn.rollback()
-    months = {r[1]: dict(zip(columns, r, strict=True)) for r in rows if r[0] == "month"}
-    assert (months["2026-10"]["phone"], months["2026-10"]["computer"]) == ("withheld", "<10")
-    # A month under ten openings: nothing of it is split.
+    months = exported(pg_dsn)
+    assert (months["2026-10"]["phone"], months["2026-10"]["computer"]) == (40, "<10")
     september = months["2026-09"]
     assert {september[c] for c in ("phone", "computer", "sheet_opened", "add_pressed",
-                                   "from_direct", "add_received")} == {"<10"}  # fmt: skip
+                                   "from_direct")} == {"<10"}  # fmt: skip
+    assert (september["map"], september["add_received"]) == (4, 1)
 
 
-# --- the second review (2026-12-28): no hour under the floor, and nothing given back by
-# subtraction -------------------------------------------------------------------------------
+# --- the second review (2026-12-28): no hour under the floor, every split to the ten ----------
 
 
 def test_under_ten_openings_no_hour_is_said(client, world, pg_dsn, monkeypatch):
@@ -1329,159 +1314,56 @@ def test_under_ten_openings_no_hour_is_said(client, world, pg_dsn, monkeypatch):
     assert len(get_stats(client)["hours"]["rows"]) == 24
 
 
-def test_a_line_left_alone_under_the_floor_takes_its_neighbour_with_it(client, world, pg_dsn,
-                                                                       monkeypatch):  # fmt: skip
-    """100 openings, 60 typed, 35 searched: « reddit moins de 10 » would be 5 (N2). The next
-    smallest line is withheld with it, and the other device with the small one."""
-    freeze(monkeypatch, 2026, 10, 16, 12, 34)
-    put_days(pg_dsn, *[("2026-10-16", c, n) for c, n in (
-        ("map", 100), ("phone", 3), ("computer", 97), ("from:direct", 60),
-        ("from:search", 35), ("from:reddit.com", 5))])  # fmt: skip
-    for period in ("24h", "7d", "30d", "13m"):
-        s = screen(client, period)
-        assert (s["parts"]["opened"], s["parts"]["phone"], s["parts"]["computer"]) == (
-            100, "few", "withheld"), period  # fmt: skip
-        assert s["sources"] == [{"source": "direct", "n": 60},
-                                {"source": "reddit.com", "n": "few"},
-                                {"source": "search", "n": "withheld"}], period  # fmt: skip
-
-
-LINES = ("phone", "computer", "sheet", "add", "from:direct", "from:search", "from:reddit.com",
-         "from:github.com", "from:other", "dep:48", "dep:75")  # fmt: skip
-SOURCE_LINES = tuple(c for c in LINES if c.startswith("from:"))
-COLUMN = {"phone": "phone", "computer": "computer", "sheet": "sheet_opened",
-          "add": "add_pressed", "dep:48": "dep_48", "dep:75": "dep_75",
-          **{c: "from_" + c[5:] for c in SOURCE_LINES}}  # fmt: skip
-
-
-def given_back(equations: list[tuple[dict, int]], hidden: set) -> list:
-    """The hidden figures the shown ones give back, by any addition and subtraction of them:
-    those a row of the reduced system holds alone (Gauss-Jordan, exact)."""
-    from fractions import Fraction
-
-    pivots: dict = {}
-    for terms, total in equations:
-        row = {k: Fraction(v) for k, v in terms.items() if v}
-        value = Fraction(total)
-        for k, (other, v) in pivots.items():
-            if k in row:
-                f = row.pop(k)
-                for j, c in other.items():
-                    row[j] = row.get(j, 0) - f * c
-                    if not row[j]:
-                        del row[j]
-                value -= f * v
-        if not row:
-            assert value == 0, "the shown figures disagree"
-            continue
-        k = next(iter(row))
-        f = row.pop(k)
-        row = {j: c / f for j, c in row.items()}
-        value /= f
-        for j, (other, v) in pivots.items():
-            if k in other:
-                g = other.pop(k)
-                for i, c in row.items():
-                    other[i] = other.get(i, 0) - g * c
-                    if not other[i]:
-                        del other[i]
-                pivots[j] = (other, v - g * value)
-        pivots[k] = (row, value)
-    return [(k, int(v)) for k, (row, v) in pivots.items() if not row and k in hidden]
-
-
-# Days that fall apart from one another in the four periods, on 16 October: today; the last
-# 7 days; earlier in October; September inside the last 30 days, and before them; summer.
-SEGMENTS = (date(2026, 10, 16), date(2026, 10, 12), date(2026, 10, 3), date(2026, 9, 25),
-            date(2026, 9, 8), date(2026, 8, 12), date(2026, 7, 12))  # fmt: skip
-STARTS = {"24h": date(2026, 10, 16), "7d": date(2026, 10, 10), "30d": date(2026, 9, 17),
-          "13m": date(2025, 10, 1)}  # fmt: skip
-
-
-def drawn(seed_: int) -> dict[date, dict[str, int]]:
-    """A few days of counts, many of them small or empty: a source may be the only small
-    one, a period may hold almost nothing more than the one before."""
-    import random
-
-    r = random.Random(seed_)
-    days_ = r.sample(SEGMENTS, r.randrange(1, len(SEGMENTS) + 1))
-    busy = r.random() < 0.7
-    out = {}
-    for d in sorted(days_):
-        sizes = [0, 1, 4, 9, 10, 11, 14, 40, 90] if busy else [0, 0, 1, 2, 3, 9, 12]
-        got = {c: r.choice(sizes) for c in LINES}
-        # As the page counts them: one device and one source a load.
-        loads = max(got["phone"] + got["computer"], sum(got[c] for c in SOURCE_LINES))
-        got["from:direct"] += loads - sum(got[c] for c in SOURCE_LINES)
-        got["computer"] += loads - got["phone"] - got["computer"]
-        got["map"] = loads
-        out[d] = got
-    return out
-
-
-def shown_by(view: dict) -> dict:
-    """{line: the number said, or None} of one period's screen."""
-    listed = {"from:" + x["source"]: x["n"] for x in view["sources"]}
-    named = {"dep:" + x["code"]: x["n"] for x in view["departements"]}
-    out = {}
-    for c in LINES:
-        if view["few"]:
-            n = None
-        elif c.startswith("from:"):
-            n = listed.get(c, 0)  # a source not listed has none
-        elif c.startswith("dep:"):
-            n = named.get(c)
-        else:
-            n = view["parts"][c]
-        out[c] = n if isinstance(n, int) else None
-    return out
-
-
-@pytest.mark.parametrize("seed_", range(60))
-def test_nothing_hidden_is_given_back_by_subtraction(client, world, pg_dsn, monkeypatch, seed_):
-    """The four periods, their totals, the month before and the export's months, with the
-    openings of each day the charts draw: no figure under the floor comes out of any sum or
-    difference of the shown ones, nor any figure a block hides."""
-    freeze(monkeypatch, 2026, 10, 16, 12, 34)
-    truth = drawn(seed_)
-    put_days(pg_dsn, *[(d, c, n) for d, got in truth.items() for c, n in got.items() if n])
-    with psycopg.connect(pg_dsn) as conn:
-        views = {p: stats.screen(conn, p, stats.rules(), api.DECIDABLE) for p in STARTS}
+def exported(dsn) -> dict[str, dict]:
+    """The export's months: {"2026-10": {column: cell}}."""
+    with psycopg.connect(dsn) as conn:
         columns, rows = exports.statistics(conn, date(2026, 10, 16), api.DECIDABLE)
         conn.rollback()
-    file = {r[1]: dict(zip(columns, r, strict=True)) for r in rows if r[0] == "month"}
-    equations, hidden = [], {}
+    return {r[1]: dict(zip(columns, r, strict=True)) for r in rows if r[0] == "month"}
 
-    def said(block: str, line: str, days_: list[date], value) -> None:
-        """A block's figure, over the days it covers."""
-        key, true = (block, line), sum(truth[d][line] for d in days_)
-        equations.append(({key: 1, **{(d, line): -1 for d in days_}}, 0))
-        if value is None:
-            hidden[key] = true
-        else:
-            assert value == true, key
-            equations.append(({key: 1}, true))
 
-    for period, first in STARTS.items():
-        for c, value in shown_by(views[period]).items():
-            said(period, c, [d for d in truth if d >= first], value)
-        if views[period]["month_before"]:
-            for c in ("phone", "computer"):
-                said("before", c, [d for d in truth if d.month == 9],
-                     views[period]["month_before"][c])  # fmt: skip
-    for month in {stats.month_of(d) for d in truth}:
-        days_ = [d for d in truth if stats.month_of(d) == month]
-        for c in LINES:
-            value = file[month].get(COLUMN[c])
-            said(month, c, days_, value if isinstance(value, int) else None)
-    # A day's openings are on the charts: one device and one source for each.
-    for d, got in truth.items():
-        equations.append(({(d, "phone"): 1, (d, "computer"): 1}, got["map"]))
-        equations.append(({(d, c): 1 for c in SOURCE_LINES}, got["map"]))
-        if not got["map"]:
-            equations += [({(d, c): 1}, 0) for c in LINES]
-    # Given back: a hidden figure, or a day's own under the floor. That there were none
-    # tells nothing.
-    small = {(d, c) for d, got in truth.items() for c in LINES if 0 < got[c] < 10}
-    found = given_back(equations, small | {k for k, v in hidden.items() if v})
-    assert found == [], (truth, views)
+@pytest.mark.parametrize(("n", "said"), [(9, "few"), (10, 10), (14, 10), (15, 20)])
+def test_a_split_figure_is_said_to_the_nearest_ten(client, world, pg_dsn, monkeypatch, n, said):
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    put_days(pg_dsn, *[("2026-10-16", c, v) for c, v in (
+        ("map", 40), ("phone", n), ("computer", 40 - n), ("sheet", n), ("add", n),
+        ("from:search", n), ("dep:48", n))])  # fmt: skip
+    for period in ("24h", "7d", "30d", "13m"):
+        s = screen(client, period)
+        assert [s["parts"][p] for p in ("phone", "sheet", "add")] == [said] * 3, period
+        assert s["sources"] == [{"source": "search", "n": said}], period
+        deps = [] if said == "few" else [{"code": "48", "n": said}]
+        assert s["departements"] == deps, period
+    october = exported(pg_dsn)["2026-10"]
+    in_file = "<10" if said == "few" else said
+    cells = [october[c] for c in ("phone", "sheet_opened", "add_pressed", "from_search")]
+    assert cells == [in_file] * 4
+    assert october.get("dep_48", "<10") == in_file
+
+
+def test_no_split_figure_but_a_ten_leaves_the_api_or_the_file(client, world, pg_dsn,
+                                                              monkeypatch):  # fmt: skip
+    """The guarantee as it is: what splits the openings (device, source, sheet, « + ajouter »,
+    département) is a ten or « under ten », in every answer and every cell. The totals
+    (openings, changes, accounts, adds received) stay as counted."""
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    seed(pg_dsn)
+    for _ in range(3):
+        add_of(pg_dsn, world["st1"], date(2026, 10, 16))
+
+    def ten(value) -> bool:
+        return value in ("few", "<10", None) or (value % 10 == 0 and value >= 10)
+
+    for period in ("24h", "7d", "30d", "13m"):
+        s = screen(client, period)
+        said = [s["parts"][p] for p in ("phone", "computer", "sheet", "add")]
+        said += [x["n"] for x in (*s["sources"], *s["departements"])]
+        said += [(s["month_before"] or {}).get(d) for d in ("phone", "computer")]
+        assert said and all(map(ten, said)), (period, said)
+        assert s["parts"]["received"] == 3, period
+    months_ = exported(pg_dsn)
+    for month, row in months_.items():
+        split = {c: v for c, v in row.items() if c.startswith(("from_", "dep_"))
+                 or c in ("phone", "computer", "sheet_opened", "add_pressed")}  # fmt: skip
+        assert all(map(ten, split.values())), (month, split)
+    assert months_["2026-10"]["add_received"] == 3

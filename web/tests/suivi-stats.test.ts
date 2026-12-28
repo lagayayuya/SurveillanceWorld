@@ -246,33 +246,29 @@ test("under ten openings no hour is drawn, as a chart or a table: the block says
   }
 });
 
-test("a line withheld beside a small one says so, with no bar and no figure of its own", () => {
-  const s = screen({
-    parts: {
-      opened: 100, phone: "few", computer: "withheld", sheet: 30, add: 12, received: "withheld",
-    },
-    sources: [
-      { source: "direct", n: 60 },
-      { source: "reddit.com", n: "few" },
-      { source: "search", n: "withheld" },
-    ],
-    month_before: null,
-  });
-  const v = statsVals(s, UI);
-  assert.equal(v.kpis[3].n, "—");
-  assert.equal(v.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
-  const [funnel, sources] = v.lists;
-  assert.deepEqual([funnel.rows[3].n, funnel.rows[3].cls, funnel.rows[3].width], [
-    "non détaillé", "few", "width:0%",
-  ]);
+test("the splits are said to be rounded, once, and no bar passes its row", () => {
+  // 15 openings, 15 sheets: the total stays, the line is said to the ten.
+  const parts = { opened: 15, phone: 10, computer: 10, sheet: 20, add: "few", received: 1 } as const;
+  const v = statsVals(screen({ parts, month_before: null }), UI);
+  assert.equal(v.rounded, "arrondi à la dizaine");
+  assert.equal(text(v).split("arrondi").length, 2);
+  assert.equal(v.kpis[3].n.replaceAll(NB, " "), "50 %");
+  const [funnel] = v.lists;
   assert.deepEqual(
-    sources.rows.map((r) => r.n.replaceAll(NB, " ")),
-    ["60", "moins de 10", "non détaillé"],
+    funnel.rows.map((r) => [r.n.replaceAll(NB, " "), r.width]),
+    [
+      ["15", "width:100%"],
+      ["20", "width:100%"],
+      ["moins de 10", "width:0%"],
+      ["1", "width:7%"],
+    ],
   );
-  // Both devices withheld, neither small in this period.
-  const both = screen({ parts: { ...s.parts, phone: "withheld" }, month_before: null });
-  const card = statsVals(both, UI).kpis[3];
-  assert.deepEqual([card.n, card.sub], ["—", "non détaillé"]);
+  // Nothing split, nothing rounded to speak of.
+  const few = { opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few" } as const;
+  assert.equal(statsVals(screen({ few: true, parts: few, sources: [], departements: [] }), UI).rounded, "");
+  const unsaid = { opened: null, phone: null, computer: null, sheet: null, add: null, received: null };
+  const before = screen({ since: { map: null, added: null, signups: null }, parts: unsaid, sources: [], departements: [] });
+  assert.equal(statsVals(before, UI).rounded, "");
 });
 
 test("the table holds the charts' numbers, the latest first", () => {

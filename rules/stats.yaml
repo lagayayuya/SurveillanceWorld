@@ -81,6 +81,12 @@ search_engines:
 # it. [TO ADJUST]
 min_openings: 10
 
+# Every figure of a split (device, source, département, sheet, « + ajouter ») is said to the
+# nearest this many, a half upwards, by the API and in the export: two figures subtracted
+# give no small one back. The totals (openings, changes, accounts, adds received) stay as
+# counted. The screen and the privacy page say « à la dizaine ».
+split_step: 10
+
 # A request without a User-Agent: not counted. Every browser sends one; only a tool
 # leaves it out.
 count_without_user_agent: false

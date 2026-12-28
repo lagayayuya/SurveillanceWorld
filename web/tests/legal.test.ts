@@ -167,9 +167,9 @@ test("the site's counters said in every state (lot 4): what, where, nothing writ
       "un nombre peut venir d'une seule personne",
       "des ouvertures, pas des personnes",
       "sauf sur celui de l'équipe",
-      // The second review: what else is withheld, from when the team is left out, and when
+      // The second review: how a detail is said, from when the team is left out, and when
       // its mark goes.
-      "les nombres qui permettraient d'en retrouver un par soustraction",
+      "y est arrondi à la dizaine",
       "la page ouverte avant elle peut encore entrer dans les nombres",
       "Elle part à la déconnexion",
     ])

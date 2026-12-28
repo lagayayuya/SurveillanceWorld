@@ -10,9 +10,8 @@ export type Period = "24h" | "7d" | "30d" | "13m";
 export const PERIODS: Period[] = ["24h", "7d", "30d", "13m"];
 export type Counted = number | null;
 export type Point = { at: string; map: Counted; changes: Counted; signups: Counted };
-/** A figure of a split: under the floor, no number; "withheld", one that another figure
- * would be given back by. */
-export type Part = number | "few" | "withheld" | null;
+/** A figure of a split, as the API says it: to the nearest ten, "few" under the floor. */
+export type Part = number | "few" | null;
 export type Screen = {
   period: Period;
   /** Paris days. */
@@ -29,7 +28,7 @@ export type Screen = {
   parts: Record<"opened" | "phone" | "computer" | "sheet" | "add" | "received", Part>;
   before: { map: Counted; signups: Counted };
   month_before: { month: string; phone: number; computer: number } | null;
-  sources: { source: string; n: number | "few" | "withheld" }[];
+  sources: { source: string; n: number | "few" }[];
   departements: { code: string; n: number }[];
   min_openings: number;
 };
@@ -124,7 +123,6 @@ function phoneSub(s: Screen): string {
   if (s.few) return word("few_openings", { n });
   if (phone === "few") return word("few_phone", { n });
   if (computer === "few") return word("few_computer", { n });
-  if (phone === "withheld" || computer === "withheld") return word("withheld");
   if (s.period === "24h" && phone !== null) return word("today");
   const b = s.month_before;
   if (!b) return sinceIn(s, s.since.added);
@@ -283,14 +281,8 @@ function list(title: string, rows: Row[], base: number, none: string, { floor, n
     none: rows.length ? "" : none,
     rows: rows.map((r) => ({
       name: r.name,
-      // Words, not a figure: they take the bar's place.
-      cls: typeof r.n === "string" ? "few" : "",
-      n:
-        r.n === "few"
-          ? word("few", { n: floor })
-          : r.n === "withheld"
-            ? word("withheld")
-            : figure(r.n),
+      cls: r.n === "few" ? "few" : "",
+      n: r.n === "few" ? word("few", { n: floor }) : figure(r.n),
       width: `width:${percent(r.n, base)}%`,
     })),
   };
@@ -349,5 +341,7 @@ export function statsVals(s: Screen, ui: Ui) {
     table: table ? tableVals(s) : null,
     toggle: s.hours_few ? "" : word(table ? "as_chart" : "as_table"),
     lists: lists(s),
+    // Once, under the lists: what splits the openings is not said as counted.
+    rounded: s.since.added !== null && !s.few ? word("rounded") : "",
   };
 }

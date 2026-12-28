@@ -16,7 +16,6 @@ from __future__ import annotations
 import logging
 import re
 from datetime import UTC, date, datetime, timedelta
-from fractions import Fraction
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -453,10 +452,9 @@ def hidden(conn) -> dict:
 # One period at a time: its points (hours, days or months), its totals, the period before
 # it, and the splits beside the charts. A number from before its counter was counted is
 # None, never 0: `since` says from which day. Only the openings have an hour, so over 24 h
-# the splits are today's (Paris). Nothing is split over fewer than `min_openings` openings,
-# nor are the hours said, and a line under that many is "few", never its number
-# (rules/stats.yaml). Where a sum or a difference of the figures shown would give a hidden
-# one back, others are "withheld" with it (withheld()).
+# the splits are today's (Paris). Under `min_openings` openings nothing is split and no hour
+# is said; every figure of a split is "few" under that many, else to the nearest
+# `split_step`, never as counted (rules/stats.yaml). Totals stay as counted.
 
 PERIODS = {"24h": 24, "7d": 7, "30d": 30, "13m": 13}
 MAP, ADDED_GROUP = "map", "added"  # the two starts of counting: 021's, 036's
@@ -516,201 +514,64 @@ def total(values: list[int | None]) -> int | None:
     return sum(known) if known else None
 
 
-def received_by_day(conn, first: date, last: date) -> dict[date, int]:
-    """The new cameras the API received each day from `first` to `last`, read in the
-    contributions themselves: nothing of them is counted apart. The team's and test
-    accounts' are left out, as their visits are, and those cancelled since (withdrawn,
-    refused, undone)."""
-    return dict(conn.execute(
-        f"SELECT coalesce(c.received_on, c.day) AS d, count(*) {FROM} WHERE c.kind = 'add'"
-        " AND c.merged_from IS NULL AND c.status NOT IN ('withdrawn', 'rejected', 'undone')"
-        f" AND {OUTSIDE_TEAM} AND coalesce(c.received_on, c.day) BETWEEN %s AND %s GROUP BY d",
-        (first, last)).fetchall())  # fmt: skip
+def adds_received(conn, first: date, last: date) -> int:
+    """The new cameras the API received from `first` to `last`, read in the contributions
+    themselves: nothing of them is counted apart. The team's and test accounts' are left
+    out, as their visits are, and those cancelled since (withdrawn, refused, undone)."""
+    (n,) = conn.execute(
+        f"SELECT count(*) {FROM} WHERE c.kind = 'add' AND c.merged_from IS NULL"
+        " AND c.status NOT IN ('withdrawn', 'rejected', 'undone')"
+        f" AND {OUTSIDE_TEAM} AND coalesce(c.received_on, c.day) BETWEEN %s AND %s",
+        (first, last)).fetchone()  # fmt: skip
+    return n
 
 
-# --- what is hidden beside the small figures -------------------------------------------------
-#
-# Every block that splits the openings (24 h, 7 days, 30 days, 13 months, each month of the
-# export) says sums of the same days, and a load has one device and one source, so a day's
-# lines of each add up to its openings, which the charts draw. So, split by split: a block
-# with one line hidden hides its next smallest too; then, while the figures said, put
-# together, give back a hidden one or a few days' own under the floor, one more is withheld
-# among those it comes from (a short period before a month, a month before the 13).
+def said(n: int, conf: dict) -> int | str:
+    """A split's figure as it is told: "few" under the floor, else to the nearest step, a
+    half upwards."""
+    step = conf["split_step"]
+    return "few" if n < conf["min_openings"] else (n + step // 2) // step * step
 
 
-def add(row: dict, other: dict, f: Fraction) -> None:
-    """row += f * other, the zeros left out."""
-    for k, c in other.items():
-        row[k] = row.get(k, 0) + f * c
-        if not row[k]:
-            del row[k]
-
-
-def eliminated(sums: list[tuple[dict, tuple | None]]) -> dict:
-    """Gauss-Jordan, exact, of sums of unknowns, each with the figure said that states it
-    (None: known to anyone): {pivot: (its row, {figure: its share of the row})}."""
-    pivots: dict = {}
-    for terms, figure in sums:
-        row = {k: Fraction(c) for k, c in terms.items()}
-        made = {figure: Fraction(1)} if figure else {}
-        for k in [k for k in row if k in pivots]:
-            f = row[k]
-            add(made, pivots[k][1], -f)
-            add(row, pivots[k][0], -f)
-        if not row:
-            continue
-        k = next(iter(row))
-        f = row[k]
-        row = {j: c / f for j, c in row.items()}
-        made = {j: c / f for j, c in made.items()}
-        for other, by in pivots.values():
-            if k in other:
-                g = other[k]
-                add(by, made, -g)
-                add(other, row, -g)
-        pivots[k] = (row, made)
-    return pivots
-
-
-def given_by(pivots: dict, target: dict) -> set:
-    """The figures said from which the sum `target` comes; empty when it does not, or comes
-    from what anyone knows."""
-    rest = {k: Fraction(c) for k, c in target.items()}
-    made: dict = {}
-    for k in [k for k in rest if k in pivots]:
-        f = rest[k]
-        add(made, pivots[k][1], f)
-        add(rest, pivots[k][0], -f)
-    return set() if rest else set(made)
-
-
-def opened(counts: dict[str, int]) -> int:
-    return counts.get("phone", 0) + counts.get("computer", 0)
-
-
-def hidden_in(family: tuple, days_: list, views: list, floor: int) -> set[tuple]:
-    """The (view, line) no block says, of one split's lines (`family`). `days_` is [(the
-    views a few days are in, their counts)]; `views` in the order they are withheld in."""
-    inside = {v: [i for i, (names, _) in enumerate(days_) if v in names] for v in views}
-    value = {(v, line): sum(days_[i][1].get(line, 0) for i in inside[v])
-             for v in views for line in family}  # fmt: skip
-    total = {v: sum(opened(days_[i][1]) for i in inside[v]) for v in views}
-    split, source = len(family) > 1, family[0].startswith("from:")
-    hidden = {(v, line) for (v, line), n in value.items() if n < floor or total[v] < floor}
-    if split:
-        for v in views:
-            there = [(v, line) for line in family if value[v, line] or not source]
-            shown = [k for k in there if k not in hidden]
-            if len(there) - len(shown) == 1 and shown:
-                hidden.add(min(shown, key=lambda k: (value[k], k[1])))
-
-    def of(v, line) -> dict:
-        return {(i, line): 1 for i in inside[v]}
-
-    # Known to anyone: a few days' openings (and that without any there is nothing), and,
-    # of a period's screen, that a source it does not list has none.
-    known = []
-    for i, (_, counts) in enumerate(days_):
-        if split:
-            known.append(({(i, line): 1 for line in family}, None))
-        if not opened(counts) and family[0] != "received":
-            known += [({(i, line): 1}, None) for line in family]
-    if source:
-        known += [(of(v, line), None) for v in views for line in family
-                  if isinstance(v, str) and total[v] >= floor and not value[v, line]]  # fmt: skip
-    few = [{(i, line): 1} for i, (_, counts) in enumerate(days_) for line in family
-           if 0 < counts.get(line, 0) < floor]  # fmt: skip
-    while True:
-        pivots = eliminated(known + [(of(*k), k) for k in value if k not in hidden])
-        for target in (*few, *[of(*k) for k in sorted(hidden, key=repr) if value[k]]):
-            used = given_by(pivots, target)
-            if used:
-                hidden.add(min(used, key=lambda k: (views.index(k[0]), value[k], k[1])))
-                break
-        else:
-            return hidden
-
-
-def split_figures(conn, today: date, added: date | None, floor: int) -> dict:
-    """{view: (its counts, the lines withheld)} of every block that splits the openings:
-    "24h", "7d", "30d", "13m" and each month (its first day) since `added`, when migration
-    036's counting began; {} before."""
-    if added is None or added > today:
-        return {}
-    window = months_back(today, PERIODS["13m"])
-    first = max(window[0], added)
-    days_ = every_day(conn, first, today)
-    for month, counts in folded_months(conn, window[0]).items():
-        if month >= added.replace(day=1):
-            at = days_.setdefault(month, {})
-            for counter, n in counts.items():
-                at[counter] = at.get(counter, 0) + n
-    for d, n in received_by_day(conn, first, today).items():
-        days_.setdefault(d, {})["received"] = n
-    months_ = [m for m in window if m >= added.replace(day=1)]
-    recent = {p: date.fromordinal(today.toordinal() - n + 1)
-              for p, n in (("7d", 7), ("30d", 30), ("24h", 1))}  # fmt: skip
-    views = [*recent, *months_, "13m"]
-    # The days no figure tells apart are one.
-    alike: dict[tuple, dict[str, int]] = {}
-    for d, counts in days_.items():
-        names = ("13m", d.replace(day=1), *(p for p, start in recent.items() if d >= start))
-        at = alike.setdefault(names, {})
-        for counter, n in counts.items():
-            at[counter] = at.get(counter, 0) + n
-    parts = list(alike.items())
-    lines = {line for _, counts in parts for line in counts}
-    families = [
-        ("phone", "computer"),
-        tuple(sorted(c for c in lines if c.startswith("from:"))),
-        *[(c,) for c in ("sheet", "add", "received")],
-        *[(c,) for c in sorted(lines) if c.startswith("dep:")],
-    ]
-    out: dict = {v: ({}, set()) for v in views}
-    for names, counts in parts:
-        for v in names:
-            if v in out:
-                for counter, n in counts.items():
-                    out[v][0][counter] = out[v][0].get(counter, 0) + n
-    for family in filter(None, families):
-        for v, line in hidden_in(family, parts, views, floor):
-            out[v][1].add(line)
-    return out
-
-
-def splits(counts: dict[str, int] | None, kept_back: set, floor: int) -> dict:
-    """What is split, of the period's `counts` (None: not counted yet; the adds `received`
-    with them): nothing under `floor` openings (`few`), no line under it ("few"), none of
-    `kept_back` ("withheld"), a département named from the floor."""
+def splits(counts: dict[str, int] | None, received: int, conf: dict) -> dict:
+    """What is split, of the period's `counts` (None: not counted yet): nothing under
+    `min_openings` openings (`few`), else each line as said(), a département named from the
+    floor. The openings split and the adds `received` are totals: as counted."""
+    floor = conf["min_openings"]
     none = {"few": False, "sources": [], "departements": []}
     if counts is None:
         return {**none, "parts": dict.fromkeys(SPLIT)}
-    if opened(counts) < floor:
+    opened = counts.get("phone", 0) + counts.get("computer", 0)
+    if opened < floor:
         return {**none, "few": True, "parts": dict.fromkeys(SPLIT, "few")}
-
-    def said(line: str, n: int):
-        return "few" if n < floor else "withheld" if line in kept_back else n
-
-    def shown(line: str, n: int) -> bool:
-        return n >= floor and line not in kept_back
-
-    sources = [(k, v) for k, v in counts.items() if k.startswith("from:") and v]
-    # « autres sites » last; the hidden lines after the others, by name: no order says a size.
-    sources.sort(key=lambda t: (t[0] == "from:other", not shown(*t),
-                                -t[1] if shown(*t) else 0, t[0]))  # fmt: skip
+    lines = {name: said(counts.get(name, 0), conf) for name in ADDED}
+    sources = [(c.removeprefix("from:"), said(v, conf)) for c, v in counts.items()
+               if c.startswith("from:") and v]  # fmt: skip
+    # « autres sites » last, the small lines after the others; lines said alike by name, so
+    # that no order says which is the larger.
+    sources.sort(key=lambda t: (t[0] == "other", t[1] == "few",
+                                0 if t[1] == "few" else -t[1], t[0]))  # fmt: skip
     deps = sorted(
-        ((k, v) for k, v in counts.items() if k.startswith("dep:") and shown(k, v)),
+        ((c.removeprefix("dep:"), said(v, conf)) for c, v in counts.items()
+         if c.startswith("dep:") and v >= floor),
         key=lambda t: (-t[1], t[0]),
-    )
+    )  # fmt: skip
     return {
         "few": False,
-        "parts": {
-            "opened": opened(counts),
-            **{name: said(name, counts.get(name, 0)) for name in SPLIT[1:]},
-        },
-        "sources": [{"source": k.removeprefix("from:"), "n": said(k, v)} for k, v in sources],
-        "departements": [{"code": k.removeprefix("dep:"), "n": v} for k, v in deps[:4]],
+        "parts": {**lines, "opened": opened, "received": received},
+        "sources": [{"source": k, "n": v} for k, v in sources],
+        "departements": [{"code": k, "n": v} for k, v in deps[:4]],
     }
+
+
+def period_counts(conn, first: date, last: date) -> dict[str, int]:
+    """Each counter's sum from `first` (the start of a day, or of a folded month) to
+    `last`."""
+    sums: dict[str, int] = {}
+    for row in (*every_day(conn, first, last).values(), *folded_months(conn, first).values()):
+        for counter, n in row.items():
+            sums[counter] = sums.get(counter, 0) + n
+    return sums
 
 
 def signups_by_day(conn, first: date, last: date) -> tuple[dict[date, int], date | None]:
@@ -762,7 +623,7 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
     if period == "24h":
         maps, before, ats = hour_points(conn, now, since[MAP])
         keys = [at.isoformat() for at in ats]
-        start = ats[0].date()
+        start, split_from = ats[0].date(), today
         received, _ = activity(conn, today, today, decidable)
         changes = [None] * len(keys)
         changes_total = received.get(today, 0)
@@ -773,7 +634,7 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         counted_before = before[0] is not None
     elif period == "13m":
         months_ = months_back(today, n)
-        start = months_[0]
+        start = split_from = months_[0]
         kept = folded_months(conn, start)
         by_month = {m: kept.get(m, {}).get("map", 0) for m in months_}
         for d, counts in every_day(conn, start, today).items():
@@ -790,7 +651,7 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         before, signups_before, counted_before = [], None, False
     else:
         window = days_back(today, n)
-        start = window[0]
+        start = split_from = window[0]
         previous = days_back(date.fromordinal(start.toordinal() - 1), n)
         got = every_day(conn, previous[0], today)
         maps, before = loads(window, got), loads(previous, got)
@@ -807,22 +668,28 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         counted_before = map_from is not None and map_from <= previous[0]
 
     floor = conf["min_openings"]
-    blocks = split_figures(conn, today, added_from, floor)
-    split = splits(*blocks.get(period, (None, set())), floor=floor)
+    counted = added_from is not None and added_from <= today
+    split = splits(
+        period_counts(conn, split_from, today) if counted else None,
+        adds_received(conn, max(split_from, added_from), today) if counted else 0,
+        conf,
+    )
     points = [{"at": k, "map": m, "changes": c, "signups": s}
               for k, m, c, s in zip(keys, maps, changes, signups, strict=True)]  # fmt: skip
     # An hour drawn beside « 1 changement » would date it: none under the floor.
     hours_few = period == "24h" and total(maps) is not None and total(maps) < floor
     last_month = months_back(today, 2)[0]
     devices = None
-    # The month before as a whole, or not at all, and as the months say it.
-    if period != "13m" and last_month in blocks:
-        seen, held = blocks[last_month]
-        if opened(seen) >= floor and all(
-            seen.get(c, 0) >= floor and c not in held for c in ("phone", "computer")
-        ):
-            devices = {"month": month_of(last_month), "phone": seen["phone"],
-                       "computer": seen["computer"]}  # fmt: skip
+    # The month before as a whole, or not at all, and neither side under the floor.
+    if period != "13m" and added_from and added_from <= last_month:
+        after = months_back(today, 1)[0]
+        got = every_day(conn, last_month, date.fromordinal(after.toordinal() - 1))
+        kept = folded_months(conn, last_month).get(last_month, {})
+        seen = {c: kept.get(c, 0) + sum(d.get(c, 0) for d in got.values())
+                for c in ("phone", "computer")}  # fmt: skip
+        if min(seen.values()) >= floor:
+            devices = {"month": month_of(last_month)}
+            devices |= {device: said(n, conf) for device, n in seen.items()}
     return {
         "period": period,
         "today": today.isoformat(),
