@@ -77,6 +77,18 @@
   font-size: 40px;
   white-space: nowrap;
 }
+/* Out of the leaderboard, three figures: the first across, the two others under it. */
+:where(.go) .go-profil .sg9 dl.s9.n3 > div:first-child {
+  grid-column: 1 / -1;
+}
+:where(.go) .go-profil .sg9 dl.s9.n3 > div:nth-child(2) {
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+:where(.go) .go-profil .sg9 dl.s9.n3 > div:nth-child(3) {
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+}
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .go .go-profil .vgd a {
