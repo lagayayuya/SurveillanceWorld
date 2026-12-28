@@ -677,6 +677,7 @@ try {
   for (const [width, height] of [
     [320, 568],
     [390, 844],
+    [768, 1024],
     [1440, 900],
   ]) {
     const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
@@ -699,6 +700,11 @@ try {
       const mail = await page.evaluate(() => !!window.__mail);
       if (!open || mail || posts.length) got.push([how, open, mail, posts.length]);
       if (!open) return;
+      // A finger's room on a tablet too.
+      const low = await page.$$eval(".go-fiche .dl9 a", (l) =>
+        l.map((a) => Math.round(a.getBoundingClientRect().height)).filter((h) => h < 44),
+      );
+      if (device === "phone" && low.length) got.push([how, "low", ...low]);
       await tap(page, hook("fiche.delete-close"));
       await settle(page, 700);
     };
