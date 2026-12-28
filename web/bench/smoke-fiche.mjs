@@ -672,8 +672,8 @@ try {
     );
     await context.close();
   }
-  // The choices open under the finger that asked for them: the second press of a double one, or a
-  // key held down, answers none of them.
+  // The choices open under the finger that asked for them: the second press of a double one, those
+  // that follow, or a key held down, answer none of them.
   for (const [width, height] of [
     [320, 568],
     [390, 844],
@@ -708,17 +708,24 @@ try {
       await tap(page, hook("fiche.delete-close"));
       await settle(page, 700);
     };
-    for (const pause of [80, 250]) {
+    for (const [pause, times] of [
+      [80, 2],
+      [250, 2],
+      [250, 3],
+      [250, 4],
+    ]) {
       const link = page.locator(hook("fiche.delete"));
       await link.scrollIntoViewIfNeeded();
       const box = await link.boundingBox();
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       const press = () =>
         device === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+      for (let n = 1; n < times; n++) {
+        await press();
+        await settle(page, pause);
+      }
       await press();
-      await settle(page, pause);
-      await press();
-      await still(pause);
+      await still(`${times} at ${pause} ms`);
     }
     await page.focus(hook("fiche.delete"));
     for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
@@ -730,7 +737,7 @@ try {
     await tap(page, hook("fiche.delete-wrong"));
     await page.waitForSelector(hook("fiche.delete-undo"), { timeout: 10000 }).catch(() => {});
     check(
-      `${width} px: a double press at 80 and 250 ms, a key held, open the choices and answer none`,
+      `${width} px: two presses at 80 ms, two, three and four at 250 ms, a key held, open the choices and answer none`,
       !got.length && posts.length === 1 && posts[0].body.kind === "remove",
       JSON.stringify([got, posts.length]),
     );

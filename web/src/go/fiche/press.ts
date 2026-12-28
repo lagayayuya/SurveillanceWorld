@@ -9,28 +9,34 @@ const CONTROL = "a[href], button, summary";
 /** A press longer or wider than this is something else (a scroll, a second thought). */
 const PRESS_MS = 1500;
 const PRESS_PX = 10;
-/** What has just opened does nothing this long, ms. */
+/** What has just opened does nothing this long, ms, from its opening and from each press since:
+ * three or four in a row, slower than a double one, answer nothing either. */
 export const REST = 500;
 
 /** Give the clicks in `root` to what was pressed; the returned function stops it. `opened`: when
- * the block a control is in took its place (performance.now()), null for one always there: nothing
- * pressed within REST of it, nor the rest of a double click, nor a key still down. */
+ * the block pressed took its place (performance.now()), null for one always there: nothing
+ * pressed while it rests, nor the rest of a double click, nor a key still down. */
 export function keepPresses(
   root: HTMLElement,
-  opened: (control: HTMLElement) => number | null = () => null,
+  opened: (at: HTMLElement) => number | null = () => null,
 ): () => void {
   let pressed: { el: HTMLElement; x: number; y: number; at: number; early: boolean } | null = null;
-  const early = (el: HTMLElement | null, at: number, clicks = 0): boolean => {
-    const since = el && opened(el);
-    return since != null && (clicks > 1 || at - since < REST);
+  // The block that rests, by when it opened, and the last press that fell on it meanwhile.
+  let rest = { since: -1, from: -1 };
+  const early = (e: MouseEvent, clicks = 0): boolean => {
+    const since = opened(e.target as HTMLElement);
+    if (since == null) return false;
+    if (rest.since !== since) rest = { since, from: since };
+    if (clicks < 2 && e.timeStamp - rest.from >= REST) return false;
+    rest.from = e.timeStamp;
+    return true;
   };
   const control = (e: Event) => (e.target as Element | null)?.closest<HTMLElement>(CONTROL) ?? null;
   const down = (e: PointerEvent) => {
     const el = control(e);
+    const soon = early(e);
     pressed =
-      el && e.isPrimary
-        ? { el, x: e.clientX, y: e.clientY, at: e.timeStamp, early: early(el, e.timeStamp) }
-        : null;
+      el && e.isPrimary ? { el, x: e.clientX, y: e.clientY, at: e.timeStamp, early: soon } : null;
   };
   // A key held down repeats its press: once is enough, wherever the focus went meanwhile.
   const held = (e: KeyboardEvent) => {
@@ -40,7 +46,7 @@ export function keepPresses(
     const was = pressed;
     pressed = null;
     const el = control(e);
-    if ((el && was?.el === el && was.early) || early(el, e.timeStamp, e.detail)) {
+    if (early(e, e.detail) || (el && was?.el === el && was.early)) {
       e.preventDefault();
       e.stopPropagation();
       return;

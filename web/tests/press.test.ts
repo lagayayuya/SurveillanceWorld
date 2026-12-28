@@ -36,12 +36,37 @@ test("a control just opened rests: the second tap, a click held over, the keyboa
   say("pointerdown", 1400);
   assert.equal(say("click", 1000 + REST + 200, { detail: 1 }), true);
   // the second click of a slow double one
-  say("pointerdown", 1700);
-  assert.equal(say("click", 1700, { detail: 2 }), true);
-  assert.equal(say("click", 1200, { detail: 0 }), true, "Enter");
-  say("pointerdown", 1000 + REST + 1);
-  assert.equal(say("click", 1000 + REST + 40, { detail: 1 }), false, "a press of its own");
-  assert.equal(say("click", 1000 + REST + 40, { detail: 0 }), false);
+  say("pointerdown", 3000);
+  assert.equal(say("click", 3000, { detail: 2 }), true);
+  say("pointerdown", 3000 + REST);
+  assert.equal(say("click", 3000 + REST + 40, { detail: 1 }), false, "a press of its own");
+  assert.equal(say("click", 3000 + REST + 40, { detail: 0 }), false);
+});
+
+test("each press during the rest begins it again: three, four, six in a row answer nothing", () => {
+  // A finger's taps say 1 each, a mouse's clicks count up, Enter says 0.
+  for (const detail of [() => 1, (n: number) => n, () => 0]) {
+    const { say } = page(() => 1000);
+    let at = 1000;
+    for (let n = 2; n <= 7; n++) {
+      at += 250;
+      if (detail(n)) say("pointerdown", at);
+      assert.equal(say("click", at, { detail: detail(n) }), true, `press ${n}`);
+    }
+    at += REST;
+    if (detail(1)) say("pointerdown", at);
+    assert.equal(say("click", at, { detail: detail(1) }), false, "then one of its own");
+  }
+});
+
+test("another question put in the block has a rest of its own", () => {
+  let since = 1000;
+  const { say } = page(() => since);
+  say("pointerdown", 1400);
+  assert.equal(say("click", 1400, { detail: 1 }), true);
+  since = 5000;
+  say("pointerdown", 5250);
+  assert.equal(say("click", 5250, { detail: 1 }), true);
 });
 
 test("a control always there answers at once; a key held down presses once", () => {
