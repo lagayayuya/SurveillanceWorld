@@ -490,8 +490,8 @@ try {
     const pub = api.sent.find((s) => s.path === "/api/me/settings");
     check("« c'est parti »: the account made with that pseudonym", Boolean(made));
     check(
-      "public chosen: POST /api/me/settings {public: true}",
-      pub?.body?.public === true,
+      "public chosen: POST /api/me/settings {public: true}, its sentence said (places_said)",
+      pub?.body?.public === true && pub.body.places_said === true,
       JSON.stringify(pub),
     );
     check(

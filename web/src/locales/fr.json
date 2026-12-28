@@ -6258,9 +6258,10 @@
   "go.fiche.refused.other": "le site ne l’a pas accepté",
   "go.fiche.refused.resume": "reprendre",
   "go.fiche.refused.close": "fermer",
-  "go.profil.plan.label": "Vue 3D de {name}, qui tourne seule : ses caméras. La liste dit la même chose.",
-  "go.profil.plan.label_still": "Vue 3D de {name} : ses caméras. La liste dit la même chose.",
+  "go.profil.plan.label": "Vue 3D de {name}, qui tourne seule : combien de ses caméras s’y trouvent. Leur place exacte n’est pas montrée.",
+  "go.profil.plan.label_still": "Vue 3D de {name} : combien de ses caméras s’y trouvent. Leur place exacte n’est pas montrée.",
   "go.profil.plan.none": "Ses communes s’afficheront ici dès sa première caméra.",
+  "go.profil.plan.sign": "{n, plural, one {caméra} other {caméras}}",
   "go.compte.plan.several": "{n} caméras ici",
   "go.compte.plan.map": "ouvrir sur la carte →",
   "go.classement.unlisted": "hors classement : vous seriez {rank}",
@@ -6768,6 +6769,10 @@
   "go.commune.gauge_parts": "{share} des informations relevées : {parts}",
   "go.commune.surveyed": "des infos relevées",
   "go.commune.surveyed_unknown": "part des infos relevées inconnue",
-  "go.profil.plan.cam": "{name}, sa caméra",
-  "go.reglages.public_where": "votre profil montrera où sont vos caméras"
+  "go.profil.places.label": "Vue 3D de {name}, qui tourne seule : ses caméras. La liste dit la même chose.",
+  "go.profil.places.label_still": "Vue 3D de {name} : ses caméras. La liste dit la même chose.",
+  "go.profil.places.none": "Ses communes s’afficheront ici dès sa première caméra.",
+  "go.profil.places.cam": "{name}, sa caméra",
+  "go.reglages.public_where": "votre profil montrera où sont vos caméras",
+  "go.reglages.public_unshown": "votre profil ne montre pas où sont vos caméras : repassez en privé puis en public pour les montrer"
 }

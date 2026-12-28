@@ -63,8 +63,11 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   drawn from the answer, one the API did not keep said under its own row; a private account's
   « au classement » is « non » and cannot be chosen: « Le classement ne montre que les comptes
   publics. »; made public it stays « non » until she says otherwise, whatever was chosen before; under
-  « compte », whatever is chosen: « votre profil montrera où sont vos caméras », said first and
-  read with its buttons; the sign-up window's « public » says it too), « thème » sombre / clair / auto (kept on the device, theme.ts),
+  « compte », public or private: « votre profil montrera où sont vos caméras », said first and
+  read with its buttons; the sign-up window's « public » says it too, and either choice of
+  « public » is sent as made under that sentence, `places_said`. An account public since before
+  it reads « votre profil ne montre pas où sont vos caméras : repassez en privé puis en public
+  pour les montrer »), « thème » sombre / clair / auto (kept on the device, theme.ts),
   OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier » with the
   password asked again), « publier sur OSM » (below), « mot de passe » (« changer »: the
   current one and a new one of 12 characters at least, POST /api/me/password, the other
@@ -235,10 +238,12 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   « profil public · depuis <mois> », the pseudonym drawn big, its rank this month, its points in all,
   cameras, towns; « ses badges » (earned only); « ses villes » (each town's coat of arms,
   go/data.ts `blason`, in its frame, the town's initial in the empty shield until its image arrives, or without one; its count; a link to its
-  commune); her towns on the account's plan, her cameras where they stand (a pin each, « sa
-  caméra », that leads to the camera; a group's list; the zoom down to the street; « ouvrir sur la
-  carte → »), no « + ajouter » nor anything to do, the pins those of the list's page (the newest
-  100, the filter's); « ses caméras » (the account's inventory and filter). The four figures on two
+  commune); her towns on the account's plan; « ses caméras » (the account's inventory and filter).
+  On the plan, when her account chose « public » under the sentence: her cameras where they stand
+  (a pin each, « sa caméra », that leads to the camera; a group's list; the zoom down to the
+  street; « ouvrir sur la carte → »), no « + ajouter » nor anything to do, the pins those of the
+  list's page (the newest 100, the filter's). Else (public since before it): a sign saying how
+  many of her cameras each town has, never where; it turns, and does not zoom. The four figures on two
   rows of two, all at 40 px (up to « 128 400 » on a 320 px phone). A camera taken off, hidden or
   whose only change was undone is on neither; made private, the next answer is the 404 (the answer
   is kept by no cache, `no-store`). A private, unknown or closed
@@ -346,6 +351,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | G-Classement: one's own name in the text's colour | in the links' colour | it leads to one's own profile, as others see it |
 | G-Classement: the area a link with « ▾ » | a native select under the same box, 16 px on a phone | WCAG 4.1.2; an iPhone zooms on a smaller field |
 | G-Classement: « les N suivants → » leaves for a page | the next ten rows under the others | no address for a leaderboard's page (the router's parameters) |
+| G-Profil: the cameras' numbered pins on the 3D town | for an account public since before « public » said it shows where: the plan without them nor its zoom, a sign with their number in the commune | its owner was not told (DECISIONS 2026-12-28; `/api/profile` carries no point) |
 | G-Profil: a town's link named « <ville> : N caméras » | « <ville> N caméras » (the shown words, « caméras » hidden) | WCAG 2.5.3 (axe label-content-name-mismatch) |
 | G-Profil on a phone: no « ses villes » | kept, after « ses badges » | the wide board has it; the same page |
 | G-Badges: a sheet of reference, no way out | ✕ at the title's right | the table opens from the account and comes back to it |

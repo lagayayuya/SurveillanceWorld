@@ -40,6 +40,9 @@ export type Settings = {
   public: boolean;
   history_pseudonym: boolean;
   leaderboard: boolean;
+  /** A public profile says where the cameras stand: chosen having been told. An older API says
+   * nothing of it. */
+  places?: boolean;
 };
 type Flag = "public" | "history_pseudonym" | "leaderboard";
 
@@ -230,7 +233,12 @@ class Reglages extends View<Props, State> {
     if (this.state.busy || this.state.s?.[flag] === on) return;
     this.setState({ busy: flag, failed: null });
     try {
-      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", { [flag]: on });
+      // « public » chosen under its sentence (renderVals' note): the profile may say where.
+      const said = flag === "public" && on && { places_said: true };
+      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", {
+        [flag]: on,
+        ...said,
+      });
       if (this.live) this.setState({ s, busy: null });
     } catch (e) {
       if (this.live && !this.expired(e)) this.setState({ busy: null, failed: flag });
@@ -491,7 +499,12 @@ class Reglages extends View<Props, State> {
     const value = (f: Flag) => (f === "leaderboard" && off ? false : s.s?.[f]);
     // What the choice shows is said beside it, before it is made.
     const notes: Partial<Record<Flag, string>> = {
-      public: t("go.reglages.public_where"),
+      // Public from before the sentence: what its profile does, and how to show the places.
+      public: t(
+        s.s?.public && s.s.places === false
+          ? "go.reglages.public_unshown"
+          : "go.reglages.public_where",
+      ),
       ...(off && { leaderboard: t("go.reglages.board_private") }),
     };
     const flag = (

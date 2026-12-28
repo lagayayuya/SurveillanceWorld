@@ -316,7 +316,8 @@ class Connexion extends View<Props, State> {
       endPseudonym();
       if (pub)
         await this.props.ctx
-          .call("POST", "/api/me/settings", { public: true })
+          // Chosen under its sentence (go.connexion.public_sub): the profile may say where.
+          .call("POST", "/api/me/settings", { public: true, places_said: true })
           .catch(() => undefined);
       forgetSync();
       await loadSession();

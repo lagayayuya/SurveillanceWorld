@@ -672,8 +672,12 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   month, all time; as if listed when she is not), tier, badges (7 families, counted rows
   only), her cameras (`which=all|created|modified`, paged) and communes, pending rows with
   their day; each camera with its point, `at` [lon, lat]. `GET /api/profile?pseudonym=`: the same without pending, legacy or
-  `which` (its cameras with their points too, which the choice « public » says first), only for a public account (404 `unknown_profile` otherwise, the same as an unknown
-  one). `GET /api/classement?period=month|all&area=` (a département, a commune or an
+  `which`, only for a public account (404 `unknown_profile` otherwise, the same as an unknown
+  one). Its cameras have their points (`at`), with `places`: true, only when the account chose
+  « public » having been told that they show (`accounts.places_public_on`, migration 037).
+  `GET/POST /api/me/settings`: {pseudonym, public, history_pseudonym, leaderboard, places};
+  `places_said` sent with `public`: true says the sentence was beside the choice, and passing to
+  public then keeps the day; the database drops it with « public ». `GET /api/classement?period=month|all&area=` (a département, a commune or an
   arrondissement code): public accounts that chose it, the caller's own row aside. Days only.
 - Game tables: `lacarte-jeu tables` writes `tables.json`, `cameras.json` (each camera's
   unit) and `units.wkb` (outlines, to place an add) in the build's `jeu/`; deploy copies

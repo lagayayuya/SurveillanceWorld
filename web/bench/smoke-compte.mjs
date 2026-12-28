@@ -235,6 +235,11 @@ const dashOf = (which) => ({
     ),
   },
 });
+/** The inventory a profile gave before: no point (an account public since before the sentence). */
+const OLD_INVENTORY = {
+  ...DASH.inventory,
+  cameras: DASH.inventory.cameras.map(({ at, ...c }) => c),
+};
 /** The device's position the near list is computed from (web/bench/locate.mjs's: in the CI
  * extract); no request may carry it. */
 const HERE = { latitude: 48.8977, longitude: 2.2377, accuracy: 20 };
@@ -324,6 +329,7 @@ async function visit(path, opts = {}) {
         public: true,
         history_pseudonym: true,
         leaderboard: true,
+        places: true,
       };
       if (r.request().method() === "POST") {
         const body = r.request().postDataJSON();
@@ -331,7 +337,11 @@ async function visit(path, opts = {}) {
         if (api.settingsFail === 401) api.signed = false;
         if (api.settingsFail) return json(r, api.settingsFail, { error: "session" });
         if (body.pseudonym === "ana") return json(r, 409, { error: "pseudonym_taken" });
-        api.settings = { ...api.settings, ...body };
+        const { places_said, ...next } = body;
+        const made = next.public === true && !api.settings.public;
+        api.settings = { ...api.settings, ...next };
+        if (made) api.settings.places = places_said === true;
+        if (next.public === false) api.settings.places = false;
       }
       return json(r, 200, api.settings);
     }
@@ -438,7 +448,9 @@ async function visit(path, opts = {}) {
         cameras: 6,
         towns: PROFILE_TOWNS,
         communes: PROFILE_TOWNS,
-        inventory: api.profileInventory ?? dashOf("all").inventory,
+        inventory:
+          api.profileInventory ?? (api.profileOld ? OLD_INVENTORY : dashOf("all").inventory),
+        ...(!api.profileOld && { places: true }),
         ...api.profileOver,
       });
     }
@@ -2553,6 +2565,35 @@ try {
         p.cams === 6,
       JSON.stringify(p),
     );
+    // Public since before the sentence: the profile of before, how many and never where.
+    {
+      const old = await visit("?profil=ana", { profileOld: true });
+      await old.page.waitForSelector(hook("profil.cameras"));
+      await toPlan(old.page);
+      await old.page.waitForSelector(hook("compte.plan-sign"), { timeout: 20000 }).catch(() => {});
+      const its = await old.page.evaluate(() => ({
+        sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent,
+        pins: document.querySelectorAll(".mp .icb").length,
+        map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
+        more: document.querySelectorAll("[data-go='compte.add'], .mp .zo9").length,
+        name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
+        said: document.querySelector("[data-go='compte.plan-view']")?.getAttribute("aria-label"),
+        cams: document.querySelectorAll("[data-go='profil.camera']").length,
+      }));
+      check(
+        "a profile public since before the sentence: her commune, a number on a sign, no pin nor zoom, its way to the map, its list",
+        its.sign === "3 caméras" &&
+          its.pins === 0 &&
+          /insee=92026/.test(its.map ?? "") &&
+          its.more === 0 &&
+          its.name === "Courbevoie" &&
+          /place exacte n’est pas montrée/.test(its.said ?? "") &&
+          its.cams === 6,
+        JSON.stringify(its),
+      );
+      check("a profile without places: no page error", !old.errors.length, old.errors.join(" | "));
+      await old.context.close();
+    }
     // Its plan is the account's: her cameras where they stand, each pin leading to its camera.
     await toPlan(page);
     const its = await page.evaluate(() => {
@@ -2711,6 +2752,7 @@ try {
         (await pressed("reglages.history_pseudonym")) === "true,false",
       await pressed("reglages.public"),
     );
+    const WHERE = "votre profil montrera où sont vos caméras";
     const told = () =>
       page.evaluate(() => {
         const choice = document.querySelector("[data-go='reglages.public']");
@@ -2721,8 +2763,7 @@ try {
           seen: note?.checkVisibility(),
         };
       });
-    const warns = (t) =>
-      t.said === "votre profil montrera où sont vos caméras" && t.beside && t.seen;
+    const warns = (t) => t.said === WHERE && t.beside && t.seen;
     const before = await told();
     await press(page.locator(hook("reglages.public")).nth(1));
     await page.waitForFunction(
@@ -2757,6 +2798,11 @@ try {
     await press(page.locator(hook("reglages.public")).nth(0));
     await page.waitForFunction(
       () => !document.querySelector("[data-go='reglages.leaderboard']").disabled,
+    );
+    check(
+      "« public » sends it with places_said: its sentence was beside it",
+      api.posted?.at(-1) === '{"public":true,"places_said":true}',
+      String(api.posted),
     );
     await press(page.locator(hook("reglages.leaderboard")).nth(1));
     await page.waitForFunction(
@@ -2793,6 +2839,59 @@ try {
         (await field.inputValue()) === "ana",
       JSON.stringify([taken, await field.inputValue()]),
     );
+    // Public since before the sentence: the settings say what is, and how to show them.
+    {
+      const old = await visit("?compte=reglages", {
+        settings: {
+          pseudonym: "rev",
+          public: true,
+          history_pseudonym: true,
+          leaderboard: true,
+          places: false,
+        },
+      });
+      await old.page.waitForSelector(hook("reglages.public"));
+      const read = () =>
+        old.page.evaluate(() => {
+          const choice = document.querySelector("[data-go='reglages.public']");
+          const note = document.getElementById(
+            choice.parentElement.getAttribute("aria-describedby"),
+          );
+          return {
+            said: note?.textContent.replace(/\u00a0/g, " "),
+            beside: note?.closest("li") === choice.closest("li").nextElementSibling,
+            seen: note?.checkVisibility(),
+          };
+        });
+      const key = (i) => press(old.page.locator(hook("reglages.public")).nth(i));
+      const pressed_ = (i) =>
+        old.page.waitForFunction(
+          (n) =>
+            document
+              .querySelectorAll("[data-go='reglages.public']")
+              [n].getAttribute("aria-pressed") === "true",
+          i,
+        );
+      const was = await read();
+      await key(1);
+      await pressed_(1);
+      const private_ = await read();
+      await key(0);
+      await pressed_(0);
+      const again = await read();
+      check(
+        "public from before the sentence: « votre profil ne montre pas où sont vos caméras : repassez en privé puis en public pour les montrer », then the usual one",
+        was.said ===
+          "votre profil ne montre pas où sont vos caméras : repassez en privé puis en public pour les montrer" &&
+          was.beside &&
+          was.seen &&
+          private_.said === WHERE &&
+          again.said === WHERE &&
+          old.api.posted?.at(-1) === '{"public":true,"places_said":true}',
+        JSON.stringify([was, private_, again, old.api.posted]),
+      );
+      await old.context.close();
+    }
     // The key's edges are one line, and a choice answers the pointer (none on a phone).
     const last = page.locator(hook("reglages.theme")).last();
     await last.scrollIntoViewIfNeeded();
@@ -3712,9 +3811,9 @@ try {
   }
   // At every angle of the turn the controls stand over the ground, and a name on it shows whole
   // or not at all: none under a pin, a button or the plan's edge.
-  // A profile's too, with its own pins.
-  for (const url of ["?compte", "?profil=ana"]) {
-    const { context, page, errors } = await visit(url, { outlines: VAST });
+  // A profile's too: with its own pins, and under its sign, as wide as its words (R5).
+  for (const [url, opts] of [["?compte"], ["?profil=ana"], ["?profil=ana", { profileOld: true }]]) {
+    const { context, page, errors } = await visit(url, { outlines: VAST, ...opts });
     await toPlan(page);
     const covered = [];
     const wrong = [];
@@ -3732,7 +3831,7 @@ try {
           const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
           return !e?.closest(".mb, .sw3, .zo9");
         }).length;
-        const pins = [...document.querySelectorAll(".mp .pin .icb")].map((e) =>
+        const pins = [...document.querySelectorAll(".mp .pin :is(.icb, .sg)")].map((e) =>
           e.getBoundingClientRect(),
         );
         const inside = (x, y, r) => x > r.left && x < r.right && y > r.top && y < r.bottom;
@@ -3743,6 +3842,8 @@ try {
           names++;
           const { label, width } = p.names.find((n) => n.id === f.id);
           const at = p.map.project(f.geometry.coordinates);
+          // Under a sign the names stand before its foot (planmap.ts, NAME.own).
+          if (!p.o.own) at.y += 24 * Math.cos((58 * Math.PI) / 180);
           for (const dx of [-0.48, 0, 0.48]) {
             const [x, y] = [box.x + at.x + dx * width * 0.85, box.y + at.y];
             if (!inside(x, y, box) || [...fixed, ...pins].some((r) => inside(x, y, r)))
@@ -3761,7 +3862,7 @@ try {
       covered.join(", "),
     );
     check(
-      `${url}: the names on the ground: shown, whole, none under a pin, a button or the edge`,
+      `${url}${opts ? " (without places)" : ""}: the names on the ground: shown, whole, none under a pin, a sign, a button or the edge`,
       named >= (device === "phone" ? 1 : 6) && wrong.length === 0,
       `${named} ${wrong.slice(0, 6).join(", ")}`,
     );

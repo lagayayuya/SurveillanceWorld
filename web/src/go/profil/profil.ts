@@ -1,8 +1,10 @@
 // A public profile (board G-Profil) at ?profil=<pseudonym>, in the shell's page host: since
 // when, this month's rank and points, the cameras, the towns; the badges earned; the towns with
 // their coats of arms (go/data.ts blason) and counts, each a link to its commune; the cameras
-// (the account page's inventory and filter), and where they stand on the account page's plan. GET /api/profile answers 404 for a private, an
-// unknown or a closed account alike: one « introuvable » state. Anyone may open it.
+// (the account page's inventory and filter), and on the account page's plan: where they stand when
+// the account chose « public » having been told so, else how many in each town. GET /api/profile
+// answers 404 for a private, an unknown or a closed account alike: one « introuvable » state.
+// Anyone may open it.
 import { pseudonym, settled } from "../../account/session";
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
@@ -44,6 +46,9 @@ export type Profile = {
   towns: Place[];
   communes: Place[];
   inventory?: Inventory;
+  /** Its cameras say where they stand (`inventory.cameras[].at`): its account chose « public »
+   * having been told. Else the plan says how many, never where. */
+  places?: true;
 };
 
 type State = {
@@ -249,10 +254,12 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   };
   // Come back to, its first render has its figures already, before `m` is there.
   let ready = false;
+  // Whose places the plan mounted shows.
+  let placed = false;
   const feed = () => {
     const d = ready ? m.view.state.d : null;
     if (!d) return;
-    const cameras = d.inventory?.cameras ?? NO_CAMERA;
+    const cameras = (placed && d.inventory?.cameras) || NO_CAMERA;
     plan?.feed({ towns: d.towns, cameras, near: NO_ROW });
   };
   const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
@@ -261,14 +268,18 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       fillShapes(root);
       const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
       if (!box) return; // the first render, before the figures
-      if (plan && plan.box !== box) {
-        // A phone turned: the plan's other place, the same town.
+      // Come back to, the first render comes before `m` is there.
+      const own = (ready ? m.view.state.d : kept.back?.d)?.places === true;
+      if (plan && (plan.box !== box || placed !== own)) {
+        // A phone turned: the plan's other place, the same town. Or its account has chosen
+        // since: the other plan.
         place = plan.kept();
         plan.unmount();
         plan = null;
       }
-      const of = { words: "go.profil.plan" } as const;
-      plan ??= mountPlan(box, ctx, of, drawn, place);
+      placed = own;
+      const words = own ? "go.profil.places" : "go.profil.plan";
+      plan ??= mountPlan(box, ctx, { words, own }, drawn, place);
       feed();
     },
   });
