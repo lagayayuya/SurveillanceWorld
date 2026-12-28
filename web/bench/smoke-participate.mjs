@@ -1029,19 +1029,32 @@ try {
     await idle(page6);
     // With adds made since the build in view, their streets are worked out on the page: once
     // drawn, the map is at rest. (A paint set again at each rest draws it again, without end.)
-    await page6.waitForTimeout(1500);
-    const redrawn = await page6.evaluate(async () => {
-      let n = 0;
-      const on = () => n++;
-      window.__map.on("render", on);
-      await new Promise((done) => setTimeout(done, 1500));
-      window.__map.off("render", on);
-      return n;
-    });
+    // Waited for: on a busy machine the last of the settling comes late, a map that draws for good
+    // never leaves these 1.5 s.
+    const atRest = await page6.evaluate(
+      () =>
+        new Promise((done) => {
+          const start = performance.now();
+          let [last, frames] = [start, 0];
+          const drew = () => {
+            last = performance.now();
+            frames++;
+          };
+          window.__map.on("render", drew);
+          const look = setInterval(() => {
+            const now = performance.now();
+            const quiet = now - last >= 1500;
+            if (!quiet && now - start < 20000) return;
+            clearInterval(look);
+            window.__map.off("render", drew);
+            done({ quiet, frames, s: Math.round((now - start) / 100) / 10 });
+          }, 50);
+        }),
+    );
     check(
       "add: the map at rest draws nothing more, the adds' streets on it",
-      redrawn < 5,
-      `${redrawn}`,
+      atRest.quiet,
+      JSON.stringify(atRest),
     );
     offline = true;
     await context.setOffline(true);
