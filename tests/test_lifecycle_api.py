@@ -16,6 +16,7 @@ from test_api_app import TODAY, move, verify
 from lacarte import direction, participation
 from lacarte.api import app as api
 from lacarte.api import game, live, state
+from lacarte_jeu import rules
 
 near_wall = test_api_app.near_wall  # a fixture: an outdoor camera and a point by a facade
 
@@ -267,6 +268,29 @@ def test_a_deletion_request_is_braked_as_any_other_send(client, cams, build_id, 
                      " WHERE pseudonym = 'bob'")  # fmt: skip
     _, r = send(client, cams[2], build_id, "remove", who="bob")
     assert (r.status_code, r.json()) == (429, {"error": "daily_limit"})
+
+
+def test_every_account_asks_for_so_many_deletions_a_day(client, cams, build_id, pg_dsn,
+                                                        monkeypatch):  # fmt: skip
+    """Whatever its age, « non » and « fausse ou en double » together, taken back or not; and
+    nothing else it sends is held by it."""
+    ours = rules.game()
+    held = {**ours, "removal_requests": {**ours["removal_requests"], "per_day": 2}}
+    monkeypatch.setattr(rules, "game", lambda: held)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET created_on = NULL WHERE pseudonym = 'ana'")
+    uid, r = send(client, cams[0], build_id, "remove")
+    assert ok(r)["status"] == "pending"
+    ok(client.post("/api/contributions/withdraw", json={"uuid": uid}, headers=headers()))
+    assert ok(send(client, cams[1], build_id, "verify", answer="not_found")[1])
+    for kind, more in (("remove", {}), ("verify", {"answer": "not_found"})):
+        _, r = send(client, cams[2], build_id, kind, **more)
+        assert (r.status_code, r.json()) == (429, {"error": "removals"})
+    assert ok(send(client, cams[2], build_id, "verify", answer="present")[1])
+    assert ok(send(client, cams[2], build_id, "shape", answer="dome")[1])
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:  # the day after
+        conn.execute("UPDATE contributions SET received_on = received_on - 1")
+    assert ok(send(client, cams[2], build_id, "remove")[1])["status"] == "pending"
 
 
 def test_what_she_asked_is_hers_to_read_and_take_back(client, cams, build_id, pg_dsn):

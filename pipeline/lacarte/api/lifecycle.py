@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from lacarte import participation
 from lacarte.api import game, merging, state, written
+from lacarte_jeu import rules as jeu
 
 # The team's thresholds (site_thresholds, migration 028) and what a key without its row
 # counts as.
@@ -78,11 +79,18 @@ def gate(conn, account_id: str, asked: str, camera_id: str) -> None:
         refuse(403, "tier_request_removal")
 
 
-def brake(conn, account_id: str) -> None:
+def brake(conn, account_id: str, removal: bool = False) -> None:
     """« Frein »: an account younger than YOUNG_DAYS days sends at most brake_per_day
     contributions a day (site_thresholds), an account the team limited its own daily_limit;
     over it, 429 `brake` or `daily_limit`. Counted: today's received rows but opinions. An
-    account from before 028 (created_on NULL) is old."""
+    account from before 028 (created_on NULL) is old. A deletion request (`removal`: « toujours
+    là ? non » or the explicit one), of any account, over rules/game.yaml `removal_requests`:
+    429 `removals`; counted: the day's requests, taken back or not."""
+    if removal and conn.execute(
+        "SELECT count(*) FROM contributions WHERE author_id = %s AND received_on = current_date"
+        " AND kind = 'verify' AND answer = 'not_found'", (account_id,)
+    ).fetchone()[0] >= jeu.game()["removal_requests"]["per_day"]:  # fmt: skip
+        refuse(429, "removals")
     created, cap = conn.execute(
         "SELECT created_on, daily_limit FROM accounts WHERE id = %s", (account_id,)
     ).fetchone()
@@ -150,6 +158,12 @@ OWN_WORD = (
     " contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1),"
     " c.undone_why = 'author')"
 )
+# A deletion request granted, its camera on the hidden list since: the team's alone, for either
+# reason (migration 038), so that what its author is answered tells neither.
+DECIDED = (
+    "(c.kind = 'verify' AND c.answer = 'not_found' AND c.status = 'published'"
+    " AND c.camera_id IN (SELECT camera_id FROM hidden_cameras))"
+)
 # The last word on it a merge's: nobody took back what it says.
 MERGED = (
     "c.status = 'undone' AND (SELECT e.action = 'undo' AND e.why = 'merge' FROM"
@@ -196,8 +210,9 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     for the team (a held name, a request put back) its author may take back too: it is
     undone already, her event takes it out of « à trancher ». So with what a merge took to
     another camera, or left behind: hers to take back by the number she sent, there and for
-    good (the merge undone does not publish it again)."""
-    own = " AND c.author_id = %s" if why == "author" else ""
+    good (the merge undone does not publish it again). Not a granted request whose camera the
+    hidden list holds (DECIDED)."""
+    own = f" AND c.author_id = %s AND NOT {DECIDED}" if why == "author" else ""
     asked = sorted(uuids)
     if own:
         lock_family(conn, asked)

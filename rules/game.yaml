@@ -111,6 +111,21 @@ asked_again:
     aussi ? »: the same answer, which confirms them. An answer given is worth what it was, asked or
     not. What was undone does not count as seen.
 
+# Deletion requests, « fausse ou en double » and « toujours là ? non » together
+# (lacarte.api.lifecycle.brake, lacarte.api.suivi.bursts).
+removal_requests:
+  id: rule:game@1:removal_requests
+  per_day: 20
+  alert_over: 10
+  rationale: >-
+    Every account may ask for a deletion since 2026-12-28, whatever its points and its age, and
+    the team decides on each: without a cap, one account could fill « à trancher » in an evening
+    (70 in a row went through). `per_day`: a long walk finds a few cameras gone, never twenty; the
+    cap holds what is received in a day, taken back since or not, over the brake of a young account
+    and the limit the team sets. `alert_over`: above it, one day's requests still waiting are one
+    alert (« rafale »), whatever the age of the account, set aside in one gesture; half the cap,
+    or no account could ever reach it.
+
 # A tier is reached at `points` counted points (pending ones excluded) and keeps its
 # rights; each tier adds its own to the previous ones'.
 tiers:
