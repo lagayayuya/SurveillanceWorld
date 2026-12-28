@@ -227,7 +227,9 @@ before the next build of the tiles, and an undo takes it off again.
 - Its streets: every live camera in view with a field has the streets it films worked out on the
   page (`go/filmedstreets.ts`), from z15, as soon as its change reaches the map: the parts of the
   tiles' segments inside its field, level by level, drawn under the build's own; the open one's
-  as any open camera's. The streets' tiles are cut around the build's cameras: where they have no
+  as any open camera's. They are read again when the map rests on tiles of another level (from z16
+  they have the sidewalks), which MapLibre may bring back from memory without a word. The streets'
+  tiles are cut around the build's cameras: where they have no
   segment near a field (a first camera in a village), the basemap's roads there take their place.
   From z11.5 to z15 a camera added or moved is a dot (« caméra sans rue »). An undo takes it all
   off.

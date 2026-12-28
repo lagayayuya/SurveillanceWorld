@@ -71,8 +71,10 @@ export class FilmedStreets {
   private leans = false;
   private seen = new Set<string>();
   private read: Box | null = null;
-  /** The part of `read` in view when its tiles were last read with the map at rest. */
+  /** The part of `read` in view when its tiles were last read with the map at rest, and their level:
+   * from one to the next the streets are cut elsewhere, and the sidewalks come (tiles.py). */
   private part: Box | null = null;
+  private level = 0;
   private fields: Field[] = [];
   private drawn = "";
   private late = 0;
@@ -174,14 +176,23 @@ export class FilmedStreets {
     if (r && within(box, r)) return;
     this.read = [box[0] - AROUND[0], box[1] - AROUND[1], box[2] + AROUND[0], box[3] + AROUND[1]];
     this.part = null;
-    this.seen.clear();
-    this.segments = [];
-    this.roads = [];
-    this.gather(this.read);
+    this.gather(this.read, true);
   }
 
-  /** The segments around `read` the tiles in view have, added to those already read. */
-  private gather(read: Box): void {
+  /** The level of the streets' tiles the map draws at rest (MapLibre: the zoom's whole part, their
+   * last level past it). */
+  private tileLevel(): number {
+    const last = (this.map.getSource("streets") as { maxzoom?: number } | undefined)?.maxzoom;
+    return Math.min(Math.floor(this.map.getZoom()), last ?? Number.POSITIVE_INFINITY);
+  }
+
+  /** The segments around `read` the tiles in view have, added to those already read, or `anew`. */
+  private gather(read: Box, anew: boolean): void {
+    if (anew) {
+      this.seen.clear();
+      this.segments = [];
+      this.roads = [];
+    }
     this.take(read, "streets", "edges", this.segments, (p) => (p?.c ? { c: String(p.c) } : {}));
     this.take(read, "protomaps", "roads", this.roads, roadClass);
   }
@@ -217,7 +228,8 @@ export class FilmedStreets {
 
   /** The map at rest: MapLibre gives the tiles in view alone, and one it kept comes back without a
    * word. What the last reading at rest did not have in view (a draft taken up from afar, a field
-   * wider than the screen) is read now. */
+   * wider than the screen) is read now; the tiles of another level, or those read on the way with
+   * the level left still among them, take the place of what was read. */
   private rest = (): void => {
     const { read } = this;
     if (!read || !this.fields.length) return;
@@ -229,9 +241,12 @@ export class FilmedStreets {
       Math.min(read[3], b.getNorth()),
     ];
     if (part[0] >= part[2] || part[1] >= part[3]) return;
-    if (this.part && within(part, this.part) && !this.waits) return;
+    const level = this.tileLevel();
+    const same = this.part && level === this.level;
+    if (same && within(part, this.part as Box) && !this.waits) return;
     this.part = part;
-    this.gather(read);
+    this.level = level;
+    this.gather(read, !same);
     this.drawAll(this.fields);
   };
 
