@@ -1895,6 +1895,15 @@ try {
         "1",
         /moins de 10\s+ouvertures(?![\s\S]*(Lozère|mastodon))/,
       ],
+      // Lines under ten beside ones that are not.
+      [
+        "petites-lignes",
+        ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 40);` +
+          ` INSERT INTO site_counters SELECT ${PARIS_TODAY}, c, n FROM (VALUES ('phone', 34),` +
+          ` ('computer', 6), ('from:direct', 31), ('from:mastodon.social', 4)) v(c, n)`,
+        "40",
+        /moins de 10/,
+      ],
     ]) {
       h.sql(`${NO_COUNTS}${insert}`);
       await page.goto(`${h.APP}revue?vue=statistiques`);
@@ -1905,6 +1914,10 @@ try {
         (await kpi()) === figure && said.test(all),
         `${await kpi()} ${all.slice(0, 120)}`,
       );
+      const tall = await page.$$eval(".su .hb b", (all) =>
+        all.filter((b) => b.offsetHeight > 30).map((b) => b.textContent),
+      );
+      done(`${device} statistics, ${name}: each figure on one line`, !tall.length, tall.join());
       const w = await axe(page);
       done(`${device} statistics, ${name}: axe`, w.length === 0, w.slice(0, 3).join("; "));
       await page.screenshot({ path: join(OUT, `stats-${name}-${device}.png`) });

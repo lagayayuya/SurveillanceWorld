@@ -220,6 +220,8 @@ test("a line under ten says so, with no bar; a device under ten gives no share",
     ],
   );
   assert.equal(deps.none.replaceAll(NB, " "), "aucun département ouvert 10 fois");
+  // No bar for such a line: its words take the bar's place (the column holds figures).
+  assert.deepEqual(funnel.rows.map((r) => r.cls), ["", "", "few", "few"]);
   const phone = statsVals(screen({ parts: { ...s.parts, phone: "few", computer: 37 } }), UI);
   assert.equal(phone.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
 });

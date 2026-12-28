@@ -1559,6 +1559,14 @@ dialog.su-dlg .acs {
   text-align: right;
   font: 400 20px / 1 var(--font-display);
 }
+/* « moins de 10 » has no bar: its words take the bar's place, on one line. */
+.su .hb .few .br {
+  display: none;
+}
+.su .hb .few b {
+  grid-column: 2 / -1;
+  color: var(--text-2);
+}
 
 /* --- one column: the boards' phone -------------------------------------------------------------- */
 @media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {

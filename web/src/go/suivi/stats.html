@@ -9,6 +9,6 @@
 <sc-if value="{{x.v.table}}"><table class="tb7" data-go="suivi.stats.rows"><caption class="sv-sr">{{x.v.table.caption}}</caption><thead><tr><sc-for list="{{x.v.table.head}}" as="h"><th scope="col">{{h}}</th></sc-for></tr></thead><tbody><sc-for list="{{x.v.table.rows}}" as="r"><tr><th scope="row">{{r.when}}</th><sc-for list="{{r.cells}}" as="c"><td>{{c.n}}<sc-if value="{{c.unsaid}}"><span class="sv-sr"> {{c.unsaid}}</span></sc-if></td></sc-for></tr></sc-for></tbody></table></sc-if>
 <button type="button" class="lk9" data-go="suivi.stats.table" onclick="{{x.toggle}}">{{x.v.toggle}}</button>
 </div>
-<div class="sl9"><sc-for list="{{x.v.lists}}" as="l"><section><h3>{{l.title}}</h3><sc-if value="{{l.note}}"><p class="nt7">{{l.note}}</p></sc-if><sc-if value="{{l.none}}"><p class="nt7">{{l.none}}</p></sc-if><ul class="hb"><sc-for list="{{l.rows}}" as="r"><li><span class="k">{{r.name}}</span><span class="br" aria-hidden="true"><i style="{{r.width}}"></i></span><b>{{r.n}}</b></li></sc-for></ul></section></sc-for></div></div>
+<div class="sl9"><sc-for list="{{x.v.lists}}" as="l"><section><h3>{{l.title}}</h3><sc-if value="{{l.note}}"><p class="nt7">{{l.note}}</p></sc-if><sc-if value="{{l.none}}"><p class="nt7">{{l.none}}</p></sc-if><ul class="hb"><sc-for list="{{l.rows}}" as="r"><li class="{{r.cls}}"><span class="k">{{r.name}}</span><span class="br" aria-hidden="true"><i style="{{r.width}}"></i></span><b>{{r.n}}</b></li></sc-for></ul></section></sc-for></div></div>
 </sc-if>
 </div></dc-part>

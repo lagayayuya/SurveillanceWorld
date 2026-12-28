@@ -275,6 +275,7 @@ function list(title: string, rows: Row[], base: number, none: string, { floor, n
     none: rows.length ? "" : none,
     rows: rows.map((r) => ({
       name: r.name,
+      cls: r.n === "few" ? "few" : "",
       n: r.n === "few" ? word("few", { n: floor }) : figure(r.n),
       width: `width:${percent(r.n, base)}%`,
     })),
