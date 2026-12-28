@@ -132,28 +132,6 @@
   display: block;
   line-height: 0;
 }
-/* A public profile's sign: how many cameras, never where (a frame that is not to be clicked). */
-:where(.go) .go-compte .mp .pin.sgn .pb {
-  left: -100px;
-  width: 200px;
-}
-:where(.go) .go-compte .mp .sg {
-  padding: 6px 12px;
-  border: 1px solid var(--line-3);
-  background: var(--bg);
-  color: var(--text);
-  font: 400 20px / 1 var(--font-display);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-:where(.go) .go-compte .mp .sg b {
-  font-weight: 400;
-  color: var(--cam);
-}
-:where(.go) .go-compte .mp .pin.sgn .stm {
-  background: var(--line-3);
-}
 @media (prefers-reduced-motion: reduce) {
   :where(.go) .go-compte .mp .icb {
     transition: none;

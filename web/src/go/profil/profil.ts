@@ -1,7 +1,7 @@
 // A public profile (board G-Profil) at ?profil=<pseudonym>, in the shell's page host: since
 // when, this month's rank and points, the cameras, the towns; the badges earned; the towns with
 // their coats of arms (go/data.ts blason) and counts, each a link to its commune; the cameras
-// (the account page's inventory and filter). GET /api/profile answers 404 for a private, an
+// (the account page's inventory and filter), and where they stand on the account page's plan. GET /api/profile answers 404 for a private, an
 // unknown or a closed account alike: one « introuvable » state. Anyone may open it.
 import { pseudonym, settled } from "../../account/session";
 import { t } from "../../i18n";
@@ -15,7 +15,15 @@ import "../compte/compte.css";
 import { shield } from "../blason.ts";
 import { fillShapes, inventoryVals, invFailed, summaryVals } from "../compte/compte.ts";
 import { keeper } from "../compte/kept.ts";
-import { bigName, INV_LIMIT, type Inventory, month, n, type Which } from "../compte/model.ts";
+import {
+  bigName,
+  INV_LIMIT,
+  type InvCamera,
+  type Inventory,
+  month,
+  n,
+  type Which,
+} from "../compte/model.ts";
 import { mountPlan, type PlanKept } from "../compte/planview.ts";
 import { blason } from "../data.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
@@ -213,7 +221,7 @@ class Profil extends View<Props, State> {
   }
 }
 
-const NO_CAMERA: never[] = [];
+const NO_CAMERA: InvCamera[] = [];
 const NO_ROW: never[] = [];
 
 const PARTS = parseParts(`${medalParts}\n${template}`);
@@ -230,8 +238,8 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     m.unmount();
     missing = mountMissing(host, ctx, "profil");
   };
-  // The same plan as the account's (the board's middle column), without a place on it: the
-  // towns and how many cameras each, as the profile says them.
+  // The same plan as the account's (the board's middle column): her towns, her cameras as the
+  // list below gives them; nothing to do around them.
   let plan: ReturnType<typeof mountPlan> | null = null;
   const kept = keeper<Shown>(host, `profil ${pseudonym}`);
   let place = kept.back?.plan ?? null;
@@ -243,7 +251,9 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   let ready = false;
   const feed = () => {
     const d = ready ? m.view.state.d : null;
-    if (d) plan?.feed({ towns: d.towns, cameras: NO_CAMERA, near: NO_ROW });
+    if (!d) return;
+    const cameras = d.inventory?.cameras ?? NO_CAMERA;
+    plan?.feed({ towns: d.towns, cameras, near: NO_ROW });
   };
   const m = mountView(host, Profil, { ctx, pseudonym, back: kept.back, onGone }, template, {
     parts: PARTS,
@@ -257,7 +267,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
         plan.unmount();
         plan = null;
       }
-      const of = { words: "go.profil.plan", own: false } as const;
+      const of = { words: "go.profil.plan" } as const;
       plan ??= mountPlan(box, ctx, of, drawn, place);
       feed();
     },

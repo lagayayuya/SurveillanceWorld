@@ -795,7 +795,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
               void m.view.add();
             },
           };
-          const of = { words: "go.compte.plan", own: true, add } as const;
+          const of = { words: "go.compte.plan", add } as const;
           const drawn = (root: Element) => {
             fillShapes(root);
             kept.again();

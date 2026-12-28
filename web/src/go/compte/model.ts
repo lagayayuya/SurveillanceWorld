@@ -33,7 +33,8 @@ export type InvCamera = {
   commune: { code: string; name: string; town: string; town_name: string } | null;
   surveyed: { n: number; of: number };
   created: boolean;
-  /** The camera's point [lon, lat]: on the account's own page only (the commune's plan). */
+  /** The camera's point [lon, lat] (the commune's plan): the account's own page and a public
+   * profile's, which the choice says first. An API from before gives none to a profile. */
   at?: [number, number];
 };
 export type Which = "all" | "created" | "modified";

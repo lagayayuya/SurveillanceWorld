@@ -4,9 +4,9 @@
 // carte → », which opens the map at the place looked at. planmap.ts draws, this file feeds it: the
 // page gives it its lists (feed()), the outlines are a file of the département's (go/data.ts),
 // asked once the plan is on screen; without it, the town's bounds as a frame.
-// A public profile has the same plan (go/profil/profil.ts), without a camera on it nor any zoom: a
-// sign with their number stands in the town (DECISIONS 2026-12-21: a profile lists towns, not
-// places).
+// A public profile has the same plan (go/profil/profil.ts), with « sa caméra » on each pin and no
+// « + ajouter » nor anything to do: the choice « profil public » says first that it shows where
+// (go/compte/reglages.ts, DECISIONS 2026-12-28).
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
 import { hashOf } from "../../url";
@@ -26,7 +26,6 @@ import {
   boundsAround,
   cameraPins,
   gather,
-  middle,
   type Pin,
   type Place,
   places,
@@ -43,12 +42,9 @@ export type Feed = {
   near: Todo[];
 };
 
-/** Whose plan it is: « vos caméras » or « ses caméras », its cameras standing on it or their
- * number alone, « + ajouter une caméra » or not. */
+/** Whose plan it is: « vos caméras » or « ses caméras », « + ajouter une caméra » or not. */
 export type PlanOf = {
   words: "go.compte.plan" | "go.profil.plan";
-  /** The cameras' places are the reader's own: their pins, and the zoom down to them. */
-  own: boolean;
   add?: { href: string; open: (e: { preventDefault(): void }) => void };
 };
 
@@ -88,8 +84,6 @@ const SEEN_PHONE = 18;
 /** What rises over a pin's foot (plan.css): its stem, the count past its corner. */
 const STEM = 26;
 const COUNT = 9;
-/** A public profile's sign's height. */
-const SIGN = 34;
 /** What stands over the ground without moving with it. */
 const OVER = ".sw3, .zo9, .mb :is(a, button), .gl";
 /** The plan is made when it comes this near the screen. */
@@ -290,14 +284,12 @@ class Plan extends View<Props, State> {
             })),
           }
         : null,
-      zoom: of.own
-        ? {
-            closest: String(s.look !== null && this.map?.closest(s.look) === true),
-            whole: String(!near),
-            in: () => this.map?.zoomBy(STEP),
-            out: () => this.map?.zoomBy(-STEP),
-          }
-        : null,
+      zoom: {
+        closest: String(s.look !== null && this.map?.closest(s.look) === true),
+        whole: String(!near),
+        in: () => this.map?.zoomBy(STEP),
+        out: () => this.map?.zoomBy(-STEP),
+      },
       // The tiles are OpenStreetMap's: said where they are shown (ODbL).
       credit: near,
       prev: () => this.pick(at - 1),
@@ -377,7 +369,7 @@ export function mountPlan(
       ? t("go.compte.plan.several", { n: pins.length })
       : todo
         ? v.pinName(first)
-        : t("go.compte.plan.cam", { name: v.pinName(first) });
+        : t(`${of.words}.cam`, { name: v.pinName(first) });
     box.setAttribute("aria-label", label);
     box.title = label;
     box.dataset.cam = first.id;
@@ -413,15 +405,8 @@ export function mountPlan(
     return make("div", `pin ${todo ? "t" : "c"}`, make("div", "pb", box, make("span", "stm")));
   };
 
-  const signOf = (place: Place): HTMLElement => {
-    const sign = make("span", "sg", make("b", "", int(place.cameras)));
-    sign.append(` ${t("go.profil.plan.sign", { n: place.cameras })}`);
-    sign.dataset.go = "compte.plan-sign";
-    return make("div", "pin sgn", make("div", "pb", sign, make("span", "stm")));
-  };
-
-  /** What stands on the stem: the pin's frame, the sign. */
-  const headOf = (el: HTMLElement) => el.querySelector(".icb, .sg") as HTMLElement;
+  /** What stands on the stem: the pin's frame. */
+  const headOf = (el: HTMLElement) => el.querySelector(".icb") as HTMLElement;
 
   /** Everything that stands, at the zoom shown. */
   const stand = (zoom: number): void => {
@@ -436,13 +421,6 @@ export function mountPlan(
       elements.set(id, { key, el: e });
       return e;
     };
-    if (!of.own) {
-      const own = town.labels.filter((l) => l.own);
-      const at = own.length === 1 ? own[0].at : middle(town.bounds);
-      const el = put("sign", `${place.code} ${place.cameras}`, () => signOf(place));
-      v.map.stand([{ at, el, head: headOf(el), height: STEM + SIGN }]);
-      return;
-    }
     const pin = v.state.phone ? PIN_PHONE : PIN;
     const pins = [...cameraPins(place), ...todoPins(v.state.feed?.near ?? [], town.bounds)];
     v.stands = gather(pins, apart(v.state.phone ? SEEN_PHONE : PIN), zoom);
@@ -482,7 +460,6 @@ export function mountPlan(
     }
     v.map ??= new PlanMap({
       ctx,
-      own: of.own,
       closest: () => (v.state.phone ? CLOSEST.phone : CLOSEST.wide),
       label: t("go.compte.plan.ground"),
       taken: () => v.setState({ rot: false }),
