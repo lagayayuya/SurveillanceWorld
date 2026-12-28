@@ -169,6 +169,7 @@ class Suivi extends View<SuiviProps, S> {
   opens = 0;
   searchTimer = 0;
   sayTimer = 0;
+  restTimer = 0;
   /** Sheets read, by key; the next row's in advance. */
   cache = new Map<string, { at: number; got: Promise<unknown> }>();
   /** The list's scroll, kept while a phone shows a sheet. */
@@ -178,6 +179,10 @@ class Suivi extends View<SuiviProps, S> {
   seen: string | null = null;
   /** The row whose buttons rest after a gesture (gestes.ts). */
   rest: Rest = null;
+  /** The way back beside what is said (SAY): it opens under the finger too. */
+  wayRest: Rest = null;
+  /** Until when a press beside the buttons is taken for the second of a double one. */
+  calm = 0;
   /** The sheet last shown from its top. */
   top: string | undefined;
 
@@ -237,6 +242,7 @@ class Suivi extends View<SuiviProps, S> {
     document.removeEventListener("mousedown", this.onDown);
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.sayTimer);
+    window.clearTimeout(this.restTimer);
   }
 
   /** « comptes » or « réglages » asked by a reviewer: said, and taken off the address. */
@@ -699,8 +705,11 @@ class Suivi extends View<SuiviProps, S> {
     const a = e.target instanceof Element ? e.target.closest("a") : null;
     if (!a || !this.root?.contains(a)) return;
     const url = new URL(a.href);
-    if (url.origin !== location.origin || url.pathname !== "/revue") return;
+    const soon = a.closest(SAY) ? this.wayIdle(e.detail) : this.idle(e.detail);
+    const still = soon && a.closest(`${SAY}, [data-go="suivi.sheet"]`);
+    if (!still && (url.origin !== location.origin || url.pathname !== "/revue")) return;
     e.preventDefault();
+    if (still) return;
     history.pushState(null, "", `${location.pathname}${url.search}`);
     this.follow(H2);
   };
@@ -718,6 +727,7 @@ class Suivi extends View<SuiviProps, S> {
     // Emptied first: the same words said twice are said again.
     this.setState({ said: "", way: null, stays });
     queueMicrotask(() => this.setState({ said: text, sayErr: error, way }));
+    if (way) this.wayRest = { key: SAY, until: performance.now() + REST };
     if (!error && !stays)
       this.sayTimer = window.setTimeout(() => this.setState({ said: "", way: null }), 9000);
   }
@@ -741,14 +751,32 @@ class Suivi extends View<SuiviProps, S> {
   idle(clicks?: number): boolean {
     return resting(this.rest, this.state.sel, performance.now(), clicks);
   }
-  /** Nor does it take the focus from the title of what has just opened, or is opening: a button
-   * gone from under the mouse leaves the bare sheet there. */
+  /** « pour le défaire », « relire la ligne »: as long as the row that opened with it. */
+  wayIdle(clicks?: number): boolean {
+    return this.idle(clicks) || resting(this.wayRest, SAY, performance.now());
+  }
+  /** Nor does it take the focus from what has just opened, or is opening, wherever it falls: on
+   * what rests, or on the bare page a button gone, or a longer sheet, leaves there. */
   onDown = (e: MouseEvent): void => {
     const at = e.target instanceof Element ? e.target : null;
-    const button = at?.closest(".su [data-arm]");
-    if (button ? this.idle(e.detail) : at?.closest('[data-go="suivi.sheet"]') && this.idle())
-      e.preventDefault();
+    if (!at || at.closest("dialog")) return;
+    const still = at.closest(".su [data-arm]")
+      ? this.idle(e.detail)
+      : at.closest(".su .to9")
+        ? this.wayIdle(e.detail)
+        : !at.closest("a, button, input, select, textarea, label") &&
+          (this.idle() || performance.now() < this.calm);
+    if (still) e.preventDefault();
   };
+  /** What a press of hers opens is to be kept from its second one. */
+  pressed(): void {
+    this.calm = performance.now() + REST;
+  }
+  /** Whether the focus is on nothing she sees: the page itself, or a button hidden or gone. */
+  adrift(): boolean {
+    const at = document.activeElement;
+    return !at || at === document.body || !at.checkVisibility({ visibilityProperty: true });
+  }
   /** A row shown by a gesture, not by her: its buttons rest until she can have seen them. */
   async rested(key: string | null, show: () => Promise<void>): Promise<void> {
     const mine: Rest = { key, until: Number.POSITIVE_INFINITY };
@@ -757,16 +785,23 @@ class Suivi extends View<SuiviProps, S> {
       await show();
     } finally {
       if (this.rest === mine) this.rest = { key, until: performance.now() + REST };
+      // Whatever happened meanwhile, the focus ends on the title of what opened.
+      window.clearTimeout(this.restTimer);
+      this.restTimer = window.setTimeout(() => {
+        if (key === this.state.sel && !document.querySelector("dialog[open]")) this.refocus(H2);
+      }, REST);
     }
   }
 
   arm(id: string, say: string, run: () => void): void {
+    this.pressed();
     this.focusNext = '[data-go="suivi.confirm.yes"]';
     this.setState({ armed: { id, say, run }, ...this.hush() });
   }
   disarm = (): void => {
     const id = this.state.armed?.id;
     if (!id) return;
+    this.pressed();
     this.focusNext = `[data-arm="${CSS.escape(id)}"]`;
     this.setState({ armed: null });
   };
@@ -779,6 +814,7 @@ class Suivi extends View<SuiviProps, S> {
   }
   press(a: Act, e?: DcEvent): void {
     if (this.still(e)) return;
+    this.pressed();
     if (a.panel) {
       this.focusNext =
         a.panel === "limit" ? '[data-go="suivi.limit.value"]' : "[data-arm^='role:']";
@@ -796,6 +832,7 @@ class Suivi extends View<SuiviProps, S> {
    * the line is read before anything is said of it. */
   async run(a: Act): Promise<void> {
     if (this.waiting()) return;
+    this.pressed();
     const { tab, sel } = this.state;
     const at = sel ? this.keys().indexOf(sel) : -1;
     const what = `«\u00a0${a.word}\u00a0»`;
@@ -967,14 +1004,13 @@ class Suivi extends View<SuiviProps, S> {
     const first = this.keys()[0];
     if (oneColumn()) {
       history.replaceState(null, "", address({ ...this.state, sel: null }));
+      this.focusNext = SAY; // the list again: no sheet has a title
       this.setState(this.closed());
-      this.refocus(SAY);
-    } else if (first)
-      await this.rested(first, () => this.choose(first, { focus: SAY, keep: true }));
+    } else if (first) await this.rested(first, () => this.choose(first, { focus: H2, keep: true }));
   }
   /** The button pressed may have gone, or changed its word: the focus stays by it. */
   refocus(want: string): void {
-    if (document.activeElement && document.activeElement !== document.body) return;
+    if (!this.adrift()) return;
     this.focusNext = want.startsWith("[") ? want : H2;
     this.componentDidUpdate();
   }
@@ -1089,7 +1125,7 @@ class Suivi extends View<SuiviProps, S> {
       ],
       said: s.said,
       sayCls: s.said ? (s.sayErr ? "on err" : "on") : "",
-      way: s.said ? s.way : null,
+      way: s.said && s.way ? this.wayVals(s.way) : null,
       live: s.live,
       two,
       open: s.open ? "open" : "",
@@ -1104,6 +1140,11 @@ class Suivi extends View<SuiviProps, S> {
       registre: s.tab === "registre",
       ...this.sheetVals(),
     };
+  }
+  wayVals({ run, ...way }: NonNullable<S["way"]>) {
+    const press = (e: DcEvent) =>
+      this.wayIdle((e.nativeEvent as MouseEvent).detail) ? undefined : run?.();
+    return { ...way, run: run && press };
   }
   /** The open tab's list came. */
   arrived(): boolean {
@@ -1465,6 +1506,7 @@ class Suivi extends View<SuiviProps, S> {
   }
 
   closePanel = (): void => {
+    this.pressed();
     this.focusNext = `[data-arm="${this.state.panel === "limit" ? "access" : "role"}"]`;
     this.setState({ panel: null, limit: null });
   };

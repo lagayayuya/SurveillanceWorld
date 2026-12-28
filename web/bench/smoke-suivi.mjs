@@ -14,7 +14,8 @@
 //     password's window opens for each grave gesture, says it, and keeps it when it is wrong;
 //     the four files are taken away, as many lines as the map has cameras;
 //   - a double press, the mouse's or a finger's, never acts on the row that opens in the place of
-//     the first; an export stops no other gesture; a file leaves the server by packets;
+//     the first, nor on the way back just opened under it, and leaves the focus on what opened;
+//     an export stops no other gesture; a file leaves the server whole, its length said;
 //   - what comes while a question is open is left alone, and said; a line someone else decided,
 //     a session that ended, the API down: said, nothing lost;
 //   - a reviewer sees two tabs, an administrator four; a setting asks the password.
@@ -268,8 +269,9 @@ async function lineOf(who, camera) {
   }
   return null;
 }
-/** The pieces the API sends a file in: the chunks of its answer, read at the socket. */
-async function pieces(file) {
+/** What the API answers for a file, read at the socket: the length it announces (it is written
+ * whole before it leaves: tests/test_export_held.py), what came, in how many lines. */
+async function answered(file) {
   const path = `/api/review/suivi/export?file=${file}`;
   const cookie = `${COOKIE}=${await h.login("rev")}`;
   const origin = h.APP.slice(0, -1);
@@ -290,18 +292,10 @@ async function pieces(file) {
       .on("end", () => ok(Buffer.concat(got)))
       .on("error", no);
   });
-  let at = raw.indexOf("\r\n\r\n") + 4;
-  let [n, bytes, lines] = [0, 0, 0];
-  for (;;) {
-    const end = raw.indexOf("\r\n", at);
-    const size = Number.parseInt(raw.toString("latin1", at, end), 16);
-    if (!size) return { n, bytes, lines };
-    const chunk = raw.subarray(end + 2, end + 2 + size);
-    n++;
-    bytes += size;
-    lines += chunk.filter((b) => b === 10).length;
-    at = end + 2 + size + 2;
-  }
+  const at = raw.indexOf("\r\n\r\n") + 4;
+  const body = raw.subarray(at);
+  const said = Number(/content-length: (\d+)/i.exec(raw.toString("latin1", 0, at))?.[1]);
+  return { said, bytes: body.length, lines: body.filter((b) => b === 10).length };
 }
 const onMap = (camera) =>
   h.api("ana", "GET", `/api/camera?camera=${camera}`).then(
@@ -1207,11 +1201,11 @@ try {
     );
     const sent = [];
     for (const f of ["cameras.csv", "cameras.geojson", "contributions.csv", "statistics.csv"])
-      sent.push({ f, ...(await pieces(f)) });
+      sent.push({ f, ...(await answered(f)) });
     done(
-      "réglages: a file leaves by packets of 64 kB, not line by line",
-      sent.every((x) => x.lines > 1 && x.n <= Math.ceil(x.bytes / 65536)),
-      sent.map((x) => `${x.f} ${x.lines} lines, ${x.n} pieces`).join("; "),
+      "réglages: a file is written whole before it leaves, its length announced",
+      sent.every((x) => x.lines > 1 && x.said === x.bytes),
+      sent.map((x) => `${x.f} ${x.lines} lines, ${x.bytes} of ${x.said}`).join("; "),
     );
     // A slow file: another gesture is made meanwhile, another file waits for it.
     const EXPORT = "**/api/review/suivi/export*";
@@ -1497,6 +1491,102 @@ try {
       }
       await p.context.close();
     }
+  }
+
+  // --- where the focus ends, wherever a second press falls -----------------------------------
+  h.resetContributions();
+  h.givePoints("ana", 400);
+  for (const [k, n] of [
+    ["op", "Un"],
+    ["n1", "Deux"],
+    ["dir", "Trois"],
+    ["rj", "Quatre"],
+    ["m1", "Cinq"],
+    ["ht", "Six"],
+  ]) {
+    await send("ana", { kind: "height", camera: CAM[k].id, answer: "first" });
+    await send("ana", { kind: "name", camera: CAM[k].id, answer: `Jean ${n}` });
+  }
+  h.sql(
+    "INSERT INTO accounts (pseudonym, password_hash, role, created_month)" +
+      " VALUES ('partante', 'none', 'contributor', date_trunc('month', current_date))",
+  );
+  for (const device of ["wide", "phone"]) {
+    const { page, context } = await open(browsers, device, "clair", "rev");
+    const press = (x, y) =>
+      device === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+    const middle = async (sel) => {
+      const b = await page.locator(sel).first().boundingBox();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    const named = async () => {
+      await page.goto(`${h.APP}revue?ligne=${q((await itemOf("name")).key)}`);
+      await page.waitForSelector(arm("delete-camera"));
+      await page.locator(arm("delete-camera")).scrollIntoViewIfNeeded();
+    };
+    // On the page itself, beside every button: the row that opened is shorter than the last.
+    const seen = [];
+    for (const gap of [40, 250, 450]) {
+      await named();
+      await press(...(await middle(arm("delete-camera"))));
+      await page.waitForTimeout(gap);
+      const [x, y] = await page.evaluate(() => {
+        for (let y = innerHeight - 8; y > 0; y -= 6)
+          for (let x = 6; x < innerWidth; x += 24)
+            if (!document.elementFromPoint(x, y)?.closest("a, button, input, select, canvas"))
+              return [x, y];
+        return [2, 2];
+      });
+      await press(x, y);
+      await says(page, /caméra supprimée/);
+      seen.push(await focus(page));
+    }
+    done(
+      `${device}: a second press beside the buttons leaves the focus on the next row's title`,
+      seen.every((f) => f === "suivi.sheet.h2"),
+      seen.join(", "),
+    );
+    // On what a question opened: beside « confirmer ».
+    await named();
+    await press(...(await middle(arm("refuse"))));
+    await page.waitForSelector(hook("suivi.confirm.yes"));
+    await press(...(await middle(`${hook("suivi.confirm")} p`)));
+    await page.waitForTimeout(200);
+    const asked = await focus(page);
+    done(
+      `${device}: a second press beside « confirmer » leaves the focus on it`,
+      asked === "suivi.confirm.yes",
+      asked,
+    );
+    // On « pour le défaire », in the very moment it opens: nothing; a moment after, it leads.
+    await named();
+    await page.click(arm("delete-camera"));
+    await page.waitForSelector(hook("suivi.to-undo"));
+    await press(...(await middle(hook("suivi.to-undo"))));
+    await page.waitForTimeout(1200);
+    const [stays, at] = [!/vue=changements/.test(page.url()), await focus(page)];
+    if (stays) await press(...(await middle(hook("suivi.to-undo"))));
+    const led = await page.waitForURL(/vue=changements/, { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+    done(
+      `${device}: « pour le défaire » rests a moment as it opens, then leads to the line`,
+      stays && at === "suivi.sheet.h2" && led,
+      `stays ${stays}, focus ${at}, then led ${led}`,
+    );
+    if (device === "phone") {
+      await page.goto(`${h.APP}revue?vue=comptes`);
+      await page.fill(hook("suivi.accounts.search"), "partante");
+      await page.waitForFunction(() => document.querySelectorAll(".rw").length === 1);
+      await page.tap(".rw");
+      await page.tap(arm("delete"));
+      await prove(page);
+      await says(page, /supprimé/);
+      const f = await focus(page);
+      done("phone: an account deleted, the focus on what says so", f === "suivi.say", f);
+    }
+    await context.close();
   }
 
   // --- a camera the build left out since it was deleted ------------------------------------

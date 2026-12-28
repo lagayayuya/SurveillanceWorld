@@ -575,8 +575,12 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   found among the team's (`gestes.ts gestureLine`). An answer is written only on the account or the line it was sent for; the
   password's window names the gesture and whose it is. No code of the server is ever shown.
 - What opens in the place of a gesture (the next row, or its own line as it is now) rests 700 ms:
-  its buttons do nothing, unseen, the focus kept; nor does the second click of a double one, ever
-  (`gestes.ts` `resting`): a double press acts on one line.
+  its buttons and links do nothing, unseen; nor does the second click of a double one, ever
+  (`gestes.ts` `resting`): a double press acts on one line. « pour le défaire » rests as long when
+  it appears.
+- After a gesture the focus is on the title of the line that opened, or on what is said when none
+  did (nothing left to decide, an account deleted on a phone). A second press takes it nowhere,
+  wherever it falls; after a question opened, it stays on « confirmer ».
 - By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
   key held down presses once: it confirms nothing.
 - « supprimer la caméra » stands at the right of every sheet's gestures (« supprimer les deux » on a
