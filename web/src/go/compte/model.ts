@@ -87,6 +87,11 @@ export const day = (iso: string | null): string => {
 };
 export { int as n } from "../numbers.ts";
 
+/** What the next tier opens, in words (a key of fr.json): its first right, or its own name when it
+ * has none of its own (the last one). */
+export const nextKey = (next: { tier: string; rights: string[] }): string =>
+  next.rights.length ? `go.rights.${next.rights[0]}` : `go.tiers.${next.tier}`;
+
 /** The tier's bar: the share of the way from this tier to the next one done, and the
  * pending points' share after it (hatched), both in % of the way; at the top tier, of them all. */
 export function tierBar(

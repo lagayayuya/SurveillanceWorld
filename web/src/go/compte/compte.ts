@@ -48,6 +48,7 @@ import {
   type Inventory,
   month,
   n,
+  nextKey,
   type Pending,
   tierBar,
   WHICH,
@@ -487,7 +488,7 @@ class Compte extends View<Props, State> {
     const bar = tierBar(d.points.total, d.points.pending, tier);
     const next = tier.next;
     // The next right, or at the top all of them.
-    const nextRight = next ? rightName(next.rights[0] ?? "") : t("go.compte.top");
+    const nextRight = next ? t(nextKey(next)) : t("go.compte.top");
     const pending = d.points.pending ? t("go.compte.pending", { n: n(d.points.pending) }) : "";
     return {
       since: d.since ? t("go.compte.since", { month: month(d.since, "long") }) : t("go.compte.tag"),

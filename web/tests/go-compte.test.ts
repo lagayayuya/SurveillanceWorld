@@ -14,7 +14,8 @@ import {
   nearby,
   todoNear,
 } from "../src/go/compte/lists.ts";
-import { bigName, day, type InvCamera, month, n, type Tier, tierBar } from "../src/go/compte/model.ts";
+import { RULES } from "../src/go/game/rules.ts";
+import { bigName, day, type InvCamera, month, n, nextKey, type Tier, tierBar } from "../src/go/compte/model.ts";
 
 test("a rarity step lights one bar per step reached, none when unknown", () => {
   assert.deepEqual(rarityBars("common"), ["on", "", "", "", ""]);
@@ -101,6 +102,14 @@ test("figures with the French thousands' space", () => {
 
 const tier = (next: Tier["next"]): Tier => ({ tier: "repereur", points: 100, rights: [], next });
 const next = { tier: "arpenteur", points: 300, rights: [], missing: 100 };
+
+test("the next tier: the right it opens, or its own name when it opens none", () => {
+  const vigie = RULES.tiers.find((x) => x.tier === "vigie");
+  assert.deepEqual(vigie?.rights, [], "asking for a deletion is everyone's");
+  assert.ok(RULES.tiers[0].rights.includes("request_deletion"));
+  assert.equal(nextKey({ tier: "vigie", rights: [] }), "go.tiers.vigie");
+  assert.equal(nextKey({ tier: "arpenteur", rights: ["move_others"] }), "go.rights.move_others");
+});
 
 test("the tier's bar: the share done, the pending share after it, kept within the way", () => {
   assert.deepEqual(tierBar(200, 0, tier(next)), { done: 50, wait: 0 });
