@@ -145,3 +145,10 @@
     --nm: 12px;
   }
 }
+
+/* 320 px: « 128 400e » at 40 px in half the screen. */
+@media (max-width: 359px) {
+  .go .go-profil .sg9 .s9 > div {
+    padding-left: 8px;
+  }
+}

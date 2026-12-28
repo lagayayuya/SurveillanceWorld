@@ -589,8 +589,14 @@ async function sizes(page, what, sel) {
   const bad = await page.evaluate((s) => {
     const out = [];
     for (const e of document.querySelector(s).querySelectorAll("a, button")) {
+      // What a finger reaches: a link's own box, or the wider one drawn over it (::after).
       const r = e.getBoundingClientRect();
-      if (r.height && r.height < 44)
+      const over = getComputedStyle(e, "::after");
+      const grow =
+        over.position === "absolute"
+          ? Math.max(0, -parseFloat(over.top)) + Math.max(0, -parseFloat(over.bottom))
+          : 0;
+      if (r.height && r.height + grow < 44)
         out.push(`${e.dataset.go ?? e.textContent.trim()} ${Math.round(r.height)}`);
     }
     return out;

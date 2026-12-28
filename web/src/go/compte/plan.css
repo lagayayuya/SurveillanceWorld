@@ -425,4 +425,11 @@
     width: 44px;
     height: 44px;
   }
+  /* Far on the tilted ground a pin is drawn smaller (planmap.ts, 0.85 at least): what a finger
+     reaches stays 44 px. */
+  .go .go-compte .mp .icb::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
 }
