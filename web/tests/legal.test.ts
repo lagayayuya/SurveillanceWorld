@@ -167,6 +167,11 @@ test("the site's counters said in every state (lot 4): what, where, nothing writ
       "un nombre peut venir d'une seule personne",
       "des ouvertures, pas des personnes",
       "sauf sur celui de l'équipe",
+      // The second review: what else is withheld, from when the team is left out, and when
+      // its mark goes.
+      "les nombres qui permettraient d'en retrouver un par soustraction",
+      "la page ouverte avant elle peut encore entrer dans les nombres",
+      "Elle part à la déconnexion",
     ])
       assert.ok(all.includes(words), words);
     assert.doesNotMatch(all, /mesure pas l'audience|temps mis à répondre|durée du geste/);

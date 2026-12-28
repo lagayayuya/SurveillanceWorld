@@ -10,8 +10,9 @@ export type Period = "24h" | "7d" | "30d" | "13m";
 export const PERIODS: Period[] = ["24h", "7d", "30d", "13m"];
 export type Counted = number | null;
 export type Point = { at: string; map: Counted; changes: Counted; signups: Counted };
-/** A figure of a split: under the floor, no number. */
-export type Part = number | "few" | null;
+/** A figure of a split: under the floor, no number; "withheld", one that another figure
+ * would be given back by. */
+export type Part = number | "few" | "withheld" | null;
 export type Screen = {
   period: Period;
   /** Paris days. */
@@ -19,6 +20,8 @@ export type Screen = {
   start: string;
   since: { map: string | null; added: string | null; signups: string | null };
   points: Point[];
+  /** Over 24 h: under the floor, no hour is said. */
+  hours_few: boolean;
   totals: { map: Counted; changes: number; signups: Counted };
   /** The period has fewer openings than the floor: nothing of it is split. */
   few: boolean;
@@ -26,7 +29,7 @@ export type Screen = {
   parts: Record<"opened" | "phone" | "computer" | "sheet" | "add" | "received", Part>;
   before: { map: Counted; signups: Counted };
   month_before: { month: string; phone: number; computer: number } | null;
-  sources: { source: string; n: number | "few" }[];
+  sources: { source: string; n: number | "few" | "withheld" }[];
   departements: { code: string; n: number }[];
   min_openings: number;
 };
@@ -121,6 +124,7 @@ function phoneSub(s: Screen): string {
   if (s.few) return word("few_openings", { n });
   if (phone === "few") return word("few_phone", { n });
   if (computer === "few") return word("few_computer", { n });
+  if (phone === "withheld" || computer === "withheld") return word("withheld");
   if (s.period === "24h" && phone !== null) return word("today");
   const b = s.month_before;
   if (!b) return sinceIn(s, s.since.added);
@@ -224,6 +228,10 @@ const unit = (p: Period) => (p === "24h" ? "hour" : p === "13m" ? "month" : "day
 
 function chartVals(s: Screen, ui: Ui, chart: Chart) {
   const title = word(`${chart}_title`);
+  if (s.hours_few) {
+    const none = word("floor", { n: s.min_openings });
+    return { chart, title, since: "", none, svg: null, tip: null };
+  }
   const counted = chart === "changes" || s.points.some((p) => p.map !== null);
   const by = unit(s.period);
   const month = by === "month";
@@ -275,8 +283,14 @@ function list(title: string, rows: Row[], base: number, none: string, { floor, n
     none: rows.length ? "" : none,
     rows: rows.map((r) => ({
       name: r.name,
-      cls: r.n === "few" ? "few" : "",
-      n: r.n === "few" ? word("few", { n: floor }) : figure(r.n),
+      // Words, not a figure: they take the bar's place.
+      cls: typeof r.n === "string" ? "few" : "",
+      n:
+        r.n === "few"
+          ? word("few", { n: floor })
+          : r.n === "withheld"
+            ? word("withheld")
+            : figure(r.n),
       width: `width:${percent(r.n, base)}%`,
     })),
   };
@@ -327,11 +341,13 @@ function lists(s: Screen) {
 
 export function statsVals(s: Screen, ui: Ui) {
   const charts: Chart[] = s.period === "24h" ? ["map"] : ["map", "changes"];
+  // No hour said: the block says why, and there is no table of them to turn to.
+  const table = ui.table && !s.hours_few;
   return {
     kpis: kpis(s),
-    charts: ui.table ? [] : charts.map((c) => chartVals(s, ui, c)),
-    table: ui.table ? tableVals(s) : null,
-    toggle: word(ui.table ? "as_chart" : "as_table"),
+    charts: table ? [] : charts.map((c) => chartVals(s, ui, c)),
+    table: table ? tableVals(s) : null,
+    toggle: s.hours_few ? "" : word(table ? "as_chart" : "as_table"),
     lists: lists(s),
   };
 }

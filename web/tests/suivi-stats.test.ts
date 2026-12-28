@@ -32,6 +32,7 @@ function screen(over: Partial<Screen> = {}): Screen {
     start: at[0],
     since: { map: "2026-10-17", added: "2026-10-30", signups: null },
     points,
+    hours_few: false,
     totals: { map: 4366, changes: 230, signups: 12 },
     few: false,
     parts: { opened: 4366, phone: 2969, computer: 1397, sheet: 1730, add: 214, received: 96 },
@@ -224,6 +225,54 @@ test("a line under ten says so, with no bar; a device under ten gives no share",
   assert.deepEqual(funnel.rows.map((r) => r.cls), ["", "", "few", "few"]);
   const phone = statsVals(screen({ parts: { ...s.parts, phone: "few", computer: 37 } }), UI);
   assert.equal(phone.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
+});
+
+test("under ten openings no hour is drawn, as a chart or a table: the block says why", () => {
+  const s = screen({
+    period: "24h",
+    points: [],
+    hours_few: true,
+    start: "2026-12-27",
+    totals: { map: 1, changes: 1, signups: 0 },
+  });
+  for (const table of [false, true]) {
+    const v = statsVals(s, { ...UI, table });
+    assert.deepEqual(
+      v.charts.map((c) => [c.chart, c.none.replaceAll(NB, " "), c.svg, c.since]),
+      [["map", "à partir de 10 ouvertures", null, ""]],
+    );
+    assert.deepEqual([v.table, v.toggle], [null, ""]);
+    assert.equal(v.kpis[0].n, "1");
+  }
+});
+
+test("a line withheld beside a small one says so, with no bar and no figure of its own", () => {
+  const s = screen({
+    parts: {
+      opened: 100, phone: "few", computer: "withheld", sheet: 30, add: 12, received: "withheld",
+    },
+    sources: [
+      { source: "direct", n: 60 },
+      { source: "reddit.com", n: "few" },
+      { source: "search", n: "withheld" },
+    ],
+    month_before: null,
+  });
+  const v = statsVals(s, UI);
+  assert.equal(v.kpis[3].n, "—");
+  assert.equal(v.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
+  const [funnel, sources] = v.lists;
+  assert.deepEqual([funnel.rows[3].n, funnel.rows[3].cls, funnel.rows[3].width], [
+    "non détaillé", "few", "width:0%",
+  ]);
+  assert.deepEqual(
+    sources.rows.map((r) => r.n.replaceAll(NB, " ")),
+    ["60", "moins de 10", "non détaillé"],
+  );
+  // Both devices withheld, neither small in this period.
+  const both = screen({ parts: { ...s.parts, phone: "withheld" }, month_before: null });
+  const card = statsVals(both, UI).kpis[3];
+  assert.deepEqual([card.n, card.sub], ["—", "non détaillé"]);
 });
 
 test("the table holds the charts' numbers, the latest first", () => {

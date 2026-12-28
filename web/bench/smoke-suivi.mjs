@@ -1895,14 +1895,14 @@ try {
         "1",
         /moins de 10\s+ouvertures(?![\s\S]*(Lozère|mastodon))/,
       ],
-      // Lines under ten beside ones that are not.
+      // Lines under ten beside ones that are not: the next one is withheld with them.
       [
         "petites-lignes",
         ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 40);` +
           ` INSERT INTO site_counters SELECT ${PARIS_TODAY}, c, n FROM (VALUES ('phone', 34),` +
           ` ('computer', 6), ('from:direct', 31), ('from:mastodon.social', 4)) v(c, n)`,
         "40",
-        /moins de 10/,
+        /(?=[\s\S]*moins de 10)(?=[\s\S]*non détaillé)/,
       ],
     ]) {
       h.sql(`${NO_COUNTS}${insert}`);
@@ -1921,6 +1921,23 @@ try {
       const w = await axe(page);
       done(`${device} statistics, ${name}: axe`, w.length === 0, w.slice(0, 3).join("; "));
       await page.screenshot({ path: join(OUT, `stats-${name}-${device}.png`) });
+      if (name !== "une-visite") continue;
+      // Under ten openings no hour is drawn, nor listed.
+      await page.click(hook("suivi.period.24h"));
+      await settled();
+      const day = await text(page, hook("suivi.stats"));
+      const [bars, turn] = [
+        await page.$$eval(".su .pl9 rect", (all) => all.length),
+        await page.$(hook("suivi.stats.table")),
+      ];
+      done(
+        `${device} statistics, one visit over 24 h: no hour drawn, the day's total`,
+        /à partir de 10\s+ouvertures/.test(day) && bars === 0 && !turn && (await kpi()) === "1",
+        `${bars} bars, ${await kpi()} ${day.slice(0, 160)}`,
+      );
+      await page.screenshot({ path: join(OUT, `stats-${name}-24h-${device}.png`) });
+      await page.click(hook("suivi.period.30d"));
+      await settled();
     }
     await context.close();
   }
