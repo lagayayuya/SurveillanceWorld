@@ -7,7 +7,9 @@ A validated contribution the build does not hold: refused, the map would lose it
 deleted, or put back, since the build read their list (user decision, 2026-12-28): sent when
 it is the build online already, whose map does not change, the API masking each of them as it
 does now (lacarte.api.state) until a build leaves them out; refused for another build, which
-would show them again. The database: --dsn, else DB_DSN on DEPLOY_TARGET.
+would show them again. An export made again without a build is not seen here (the files are the
+database's): deploy.sh stops it before, the build's id worked out again no longer being the
+tiles'. The database: --dsn, else DB_DSN on DEPLOY_TARGET.
 """
 
 from __future__ import annotations
