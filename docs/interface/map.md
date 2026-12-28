@@ -285,6 +285,10 @@ that data is to be saved, or that the network is slow (`navigator.connection`: 3
 stays on until the page is loaded again; Safari and Firefox say neither: « auto » is then the whole
 map, and the page claims nothing else. Bench `smoke-leger.mjs`; tests `tests/lite.test.ts`.
 
+At rest a map draws nothing, light or whole: what listens to `idle` sets a colour, a filter or data
+only where they change, since MapLibre draws a frame for the same value set again, comes to rest again
+after it, and never stops. Bench `smoke-rest.mjs`, which counts the frames of each everyday state.
+
 ### 1.10 A browser without WebGL 2
 
 MapLibre throws where the canvas gives no WebGL 2 context. The page's map is then made again with a

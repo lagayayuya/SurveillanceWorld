@@ -184,10 +184,17 @@ function draw(map: MlMap): void {
     });
   }
   const p = palette();
-  map.setPaintProperty(STREETLESS, "circle-color", p.level[2]);
-  map.setPaintProperty(STREETLESS, "circle-stroke-color", p.halo);
+  // Set only when they change: called at rest, the same ones again would draw the map for good.
+  for (const [prop, colour] of [
+    ["circle-color", p.level[2]],
+    ["circle-stroke-color", p.halo],
+  ] as const)
+    if (map.getPaintProperty(STREETLESS, prop) !== colour)
+      map.setPaintProperty(STREETLESS, prop, colour);
   // Under a filter every camera kept has a dot already.
-  map.setFilter(STREETLESS, asked.keeps ? ["literal", false] : null);
+  const none = asked.keeps !== null;
+  if (Boolean(map.getFilter(STREETLESS)) !== none)
+    map.setFilter(STREETLESS, none ? ["literal", false] : null);
   say(map);
 }
 

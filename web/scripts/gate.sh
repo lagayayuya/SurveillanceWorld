@@ -256,6 +256,11 @@ steps() {
   for engine in webkit chromium; do
     step "leger-$engine" "$B" node bench/smoke-leger.mjs --browser "$engine"
   done
+  # The map at rest draws nothing: a commune by its link, a click or the search, a département, a
+  # sheet, a filter, a camera added, moved or taken away since the build; whole and light.
+  for engine in webkit chromium; do
+    step "rest-$engine" "$B" node bench/smoke-rest.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"
