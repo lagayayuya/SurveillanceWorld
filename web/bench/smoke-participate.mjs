@@ -35,6 +35,7 @@ import { chromium, devices, webkit } from "playwright";
 import { DIST, INDEX, preview, requireTiles, WEB } from "./dist.mjs";
 import { forward } from "./forward.mjs";
 import { BENCH_PASSWORD, COOKIE, entryOf, reauthOf, sessionOf } from "./session.mjs";
+import { showStderr } from "./stderr.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
 const args = process.argv.slice(2);
@@ -74,7 +75,7 @@ function check(name, ok, detail = "") {
 function run(cmd, argv, opts = {}) {
   const p = spawn(cmd, argv, { stdio: ["ignore", "pipe", "pipe"], ...opts });
   children.push(p);
-  p.stderr.on("data", (d) => process.env.SMOKE_VERBOSE && process.stderr.write(d));
+  showStderr(p, process.env.SMOKE_VERBOSE);
   return p;
 }
 
