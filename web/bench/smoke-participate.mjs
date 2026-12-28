@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, devices, webkit } from "playwright";
 import { DIST, INDEX, preview, requireTiles, WEB } from "./dist.mjs";
+import { forward } from "./forward.mjs";
 import { BENCH_PASSWORD, COOKIE, entryOf, reauthOf, sessionOf } from "./session.mjs";
 import { benchBrowser, launchOptions } from "./ui.mjs";
 
@@ -208,18 +209,7 @@ async function startNodeProxy() {
       let path = req.url;
       if (url.pathname.startsWith("/api/")) port = API_PORT;
       else if (url.pathname === "/revue" || url.pathname === "/revue.html") path = "/revue.html";
-      const up = http.request(
-        { host: "127.0.0.1", port, path, method: req.method, headers },
-        (r) => {
-          res.writeHead(r.statusCode, r.headers);
-          r.pipe(res);
-        },
-      );
-      up.on("error", () => {
-        res.writeHead(502);
-        res.end();
-      });
-      req.pipe(up);
+      forward(req, res, { port, path, headers });
     })
     .listen(APP_PORT);
 }

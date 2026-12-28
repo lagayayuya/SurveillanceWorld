@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { devices } from "playwright";
 import { DIST, preview, WEB } from "../dist.mjs";
+import { forward as passOn } from "../forward.mjs";
 import { COOKIE, forgetSessions, sessionCookie, sessionOf } from "../session.mjs";
 
 export const ROOT = resolve(WEB, "..");
@@ -248,15 +249,7 @@ async function forward(req, res) {
   if (!page) port = API_PORT;
   else if (url.pathname === "/revue" || url.pathname === "/revue.html")
     path = `/revue.html${url.search}`;
-  const r = http.request({ host: "127.0.0.1", port, path, method: req.method, headers }, (u) => {
-    res.writeHead(u.statusCode, u.headers);
-    u.pipe(res);
-  });
-  r.on("error", () => {
-    res.writeHead(502);
-    res.end();
-  });
-  req.pipe(r);
+  passOn(req, res, { port, path, headers });
 }
 
 const groupAlive = (child) => {
