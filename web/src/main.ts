@@ -539,6 +539,9 @@ const shell = new Shell(
       if (place) map.fitBounds(place.frame, { padding: clear(), duration: 0 });
       else void offline.retryNet().then(() => watch.retry());
     },
+    // The page's code is on the device where a commune is kept; elsewhere, no network brings it.
+    waiting: () =>
+      offline.kept().kept.length ? void router.go({ horsligne: "" }) : participation?.openMine(),
     estimate: (i) => {
       panel.setEstimate(i);
       shell.update();

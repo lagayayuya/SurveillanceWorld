@@ -342,7 +342,7 @@ Bernay »; never a blank map without a word. The sheets, the commune's panel and
 from what is kept; the account, the ranking and a profile say one sentence.
 
 **Said.** The bar under the top bar, « hors ligne », « 2 en attente → »: cameras, not pieces, and the
-way to the page. The site is without network when the browser says so, when the page came from the
+way to the page; where nothing is kept, no network brings its code: « vos contributions » at once. The site is without network when the browser says so, when the page came from the
 device, or when the server stays silent twice for 4 s (`offline/net.ts`); an error of the server is
 an answer. It is asked again after 3, 5, 10, 20 then every 30 s, and at once when the browser says
 that the network is back or the page is looked at.

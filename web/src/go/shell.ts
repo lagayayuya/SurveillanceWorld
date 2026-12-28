@@ -34,6 +34,8 @@ export type ShellActions = {
   zoomOut(): void;
   /** « réessayer » over a map whose tiles do not come. */
   reload(): void;
+  /** What waits to leave, from the « hors ligne » bar. */
+  waiting(): void;
   estimate(i: number): void;
 };
 
@@ -262,6 +264,10 @@ class ShellView extends View<Props, State> {
       offline: (e: { preventDefault(): void }) => {
         e.preventDefault();
         a.go(LEADS["shell.offline"]);
+      },
+      waits: (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        a.waiting();
       },
       legal: (e: { preventDefault(): void }) => {
         e.preventDefault();
