@@ -1173,10 +1173,26 @@ def test_a_camera_the_team_deleted_since_was_still_received(client, world, pg_ds
 
 
 def test_the_month_before_s_devices_once_it_was_counted_whole(client, world, pg_dsn, monkeypatch):
-    put_days(pg_dsn, ("2026-09-01", "phone", 16), ("2026-09-30", "computer", 14),
+    put_days(pg_dsn, ("2026-09-01", "phone", 66), ("2026-09-30", "computer", 44),
              ("2026-10-02", "phone", 1))  # fmt: skip
     freeze(monkeypatch, 2026, 10, 16, 12, 34)
-    assert screen(client)["month_before"] == {"month": "2026-09", "phone": 20, "computer": 10}
+    assert screen(client)["month_before"] == {"month": "2026-09", "phone": 70, "computer": 40}
+
+
+# A percentage of two figures said to the ten is far off under a hundred (14 and 15 are « 10 »
+# and « 20 »: 33 %, not 48 %): no share is said there, and the API sends no exact one.
+def test_the_phone_s_share_is_said_from_a_hundred_openings(client, world, pg_dsn, monkeypatch):
+    # 99 in September, all before the 30 days; 99 on the 30 days.
+    put_days(pg_dsn, ("2026-09-01", "phone", 49), ("2026-09-10", "computer", 50),
+             ("2026-10-02", "phone", 50), ("2026-10-02", "computer", 49))  # fmt: skip
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    s = screen(client)
+    assert (s["phone_share"], s["month_before"], s["share_min_openings"]) == (False, None, 100)
+    put_days(pg_dsn, ("2026-09-02", "phone", 1), ("2026-10-03", "computer", 1))
+    s = screen(client)
+    assert s["phone_share"] is True
+    assert s["month_before"] == {"month": "2026-09", "phone": 50, "computer": 50}
+    assert not any("pct" in k or k == "share" for k in s["parts"])
 
 
 @pytest.fixture

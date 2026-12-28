@@ -270,20 +270,39 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   let restore: "back" | "tab" | null = kept.back ? "back" : null;
   // What had the keyboard when the tab was left.
   let left: ReturnType<typeof kept.hold> = null;
+  const head = (hook: string) => host.querySelector<HTMLElement>(`[data-go='${hook}']`);
+  const toHead = () => (head("profil.cameras-title") ?? head("profil.title"))?.focus();
+  // A pin waited for at the tab's return, and the wait for the others to stand.
+  let pinned = false;
+  let lost = 0;
+  /** Pins stand and the one waited for is not among them (its cameras apart now, or no place
+   * said any more, a sign alone): the list's head. A moment first: the map gathers them again
+   * as it takes its view. */
+  const missed = (root: Element) => {
+    if (!pinned || !root.querySelector(".pin")) return;
+    clearTimeout(lost);
+    lost = window.setTimeout(() => {
+      pinned = false;
+      if (kept.giveUp()) toHead();
+    }, 600);
+  };
   const giveBack = () => {
     if (!left) return;
     const { hook, cam } = left;
     const gone = cam !== null && !m.view.state.d?.inventory?.cameras.some((c) => c.camera === cam);
     // The plan's pins are drawn later: waited for.
     const later = hook.startsWith("compte.plan") && !gone;
-    if (kept.refocus(later) || later) return;
+    pinned = false;
+    if (kept.refocus(later)) return;
     // No longer there: the list's head.
-    const head = (hook: string) => host.querySelector<HTMLElement>(`[data-go='${hook}']`);
-    (head("profil.cameras-title") ?? head("profil.title"))?.focus();
+    if (!later) return toHead();
+    pinned = true;
+    if (plan) missed(plan.box);
   };
   const drawn = (root: Element) => {
     fillShapes(root);
     kept.again();
+    missed(root);
   };
   // Whose places the plan mounted shows.
   let placed = false;
@@ -328,6 +347,8 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
       if (!m.view.state.d) void m.view.load();
       return;
     }
+    pinned = false;
+    clearTimeout(lost);
     if (m.view.state.d) {
       restore = "tab";
       left = kept.hold();
@@ -351,6 +372,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     unmount() {
       phone.removeEventListener("change", resized);
       document.removeEventListener("visibilitychange", seen);
+      clearTimeout(lost);
       kept.leave({ which: m.view.state.which, plan: plan ? plan.kept() : place });
       plan?.unmount();
       (missing ?? m).unmount();

@@ -1893,6 +1893,51 @@ try {
       await page.setViewportSize(size);
     }
 
+    // Five tabs (six with the register's) and the header's figures: none covers another,
+    // from the narrowest phone to a wide screen, every tab there to be pressed. With the
+    // figures of a busy site, the longest they get.
+    if (device === "wide") {
+      const size = page.viewportSize();
+      const busy = async (route) => {
+        const answer = await route.fetch();
+        const sum = await answer.json();
+        sum.changes = { n: 1250, undone_pct: 12 };
+        sum.on_site = { n: 725, pct: 58 };
+        sum.accounts = { ...sum.accounts, total: 12840, active: 1204 };
+        await route.fulfill({ response: answer, json: sum });
+      };
+      await page.route("**/api/review/suivi/summary*", busy);
+      await page.goto(`${h.APP}revue?vue=statistiques`);
+      await page.waitForSelector(hook("suivi.figures"));
+      const covered = [];
+      for (const width of [320, 390, 899, 900, 1100, 1279, 1280, 1366, 1440, 1600, 1920]) {
+        await page.setViewportSize({ width, height: size.height });
+        const hit = await page.$$eval(".su .tb9 button", (all) =>
+          all
+            .filter((b) => {
+              const r = b.getBoundingClientRect();
+              return [0.1, 0.5, 0.9].some((x) => {
+                const on = document.elementFromPoint(r.left + x * r.width, r.top + r.height / 2);
+                return !b.contains(on);
+              });
+            })
+            .map((b) => b.textContent),
+        );
+        if (hit.length) covered.push(`${width}: ${hit.join(", ")}`);
+        if (width === 1280)
+          await page.screenshot({ path: join(OUT, "entete-1280.png"), animations: "disabled" });
+      }
+      done(
+        "320 to 1920 px: no tab covered by the header's figures",
+        !covered.length,
+        covered.join(" | "),
+      );
+      await page.setViewportSize(size);
+      await page.unroute("**/api/review/suivi/summary*");
+      await page.goto(`${h.APP}revue?vue=statistiques`);
+      await page.waitForSelector(hook("suivi.stats.kpis"));
+    }
+
     // Nothing counted yet, then one hour: never 0 for what was not counted.
     for (const [name, insert, figure, said] of [
       ["vide", "", "—", /pas encore compté/],

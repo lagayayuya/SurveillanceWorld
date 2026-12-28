@@ -37,7 +37,9 @@ function screen(over: Partial<Screen> = {}): Screen {
     few: false,
     parts: { opened: 4366, phone: 2969, computer: 1397, sheet: 1730, add: 214, received: 96 },
     before: { map: 3164, signups: 8 },
-    month_before: { month: "2026-11", phone: 61, computer: 39 },
+    month_before: { month: "2026-11", phone: 610, computer: 390 },
+    phone_share: true,
+    share_min_openings: 100,
     sources: [
       { source: "direct", n: 2460 },
       { source: "mastodon.social", n: 812 },
@@ -249,10 +251,12 @@ test("under ten openings no hour is drawn, as a chart or a table: the block says
 test("the splits are said to be rounded, once, and no bar passes its row", () => {
   // 15 openings, 15 sheets: the total stays, the line is said to the ten.
   const parts = { opened: 15, phone: 10, computer: 10, sheet: 20, add: "few", received: 1 } as const;
-  const v = statsVals(screen({ parts, month_before: null }), UI);
+  const v = statsVals(screen({ parts, month_before: null, phone_share: false }), UI);
   assert.equal(v.rounded, "arrondi à la dizaine");
   assert.equal(text(v).split("arrondi").length, 2);
-  assert.equal(v.kpis[3].n.replaceAll(NB, " "), "50 %");
+  // Under a hundred openings no share: two figures to the ten make none worth saying.
+  assert.equal(v.kpis[3].n, "—");
+  assert.equal(v.kpis[3].sub.replaceAll(NB, " "), "à partir de 100 ouvertures");
   const [funnel] = v.lists;
   assert.deepEqual(
     funnel.rows.map((r) => [r.n.replaceAll(NB, " "), r.width]),

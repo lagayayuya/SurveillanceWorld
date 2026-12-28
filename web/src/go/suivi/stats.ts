@@ -28,6 +28,9 @@ export type Screen = {
   parts: Record<"opened" | "phone" | "computer" | "sheet" | "add" | "received", Part>;
   before: { map: Counted; signups: Counted };
   month_before: { month: string; phone: number; computer: number } | null;
+  /** Enough openings on the period for the phone's share to be worth saying. */
+  phone_share: boolean;
+  share_min_openings: number;
   sources: { source: string; n: number | "few" }[];
   departements: { code: string; n: number }[];
   min_openings: number;
@@ -123,6 +126,7 @@ function phoneSub(s: Screen): string {
   if (s.few) return word("few_openings", { n });
   if (phone === "few") return word("few_phone", { n });
   if (computer === "few") return word("few_computer", { n });
+  if (!s.phone_share) return word("floor", { n: s.share_min_openings });
   if (s.period === "24h" && phone !== null) return word("today");
   const b = s.month_before;
   if (!b) return sinceIn(s, s.since.added);
@@ -137,7 +141,11 @@ function kpis(s: Screen) {
     { n: figure(s.totals.map), word: word("openings_card"), sub: mapSub(s) },
     { n: figure(s.totals.changes), word: word("changes_card"), sub: changesSub(s) },
     { n: figure(s.totals.signups), word: word("signups_card"), sub: signupsSub(s) },
-    { n: both ? share(phone, computer) : "—", word: word("phone_card"), sub: phoneSub(s) },
+    {
+      n: both && s.phone_share ? share(phone, computer) : "—",
+      word: word("phone_card"),
+      sub: phoneSub(s),
+    },
   ];
 }
 
