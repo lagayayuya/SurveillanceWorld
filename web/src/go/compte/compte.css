@@ -703,15 +703,22 @@
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 10px 8px;
 }
-:where(.go) .go-compte .inv .nm9 {
-  /* A name of one word, 24 letters: broken only where it does not fit a line by itself. */
-  overflow-wrap: anywhere;
+:where(.go) .go-compte .inv li {
+  container-type: inline-size;
 }
 :where(.go) .go-compte .dc.r .inv .nm9 {
-  /* « contemplative », « imperturbable »: thirteen letters in 76 px, clear of the next tile's. */
+  /* The size at which the longest word (`--long`, compte.ts) stays whole in its tile, 2 px over it
+     on each side, clear of the next one's: a letter is 0.5 em. */
   margin-inline: -2px;
-  font-size: 12px;
+  font-size: clamp(10px, (100cqi + 3px) / (var(--long, 1) * 0.5), var(--nm, 12px));
   letter-spacing: 0;
+}
+/* A word longer than a tile (compte.ts TILE_WORD): its camera over two, its sticker as large. */
+:where(.go) .go-compte .inv .w2 {
+  grid-column: span 2;
+}
+:where(.go) .go-compte .inv .w2 .ib9 {
+  width: calc(50% - 4px);
 }
 :where(.go) .go-compte .cd[aria-busy="true"] .inv {
   opacity: 0.5;

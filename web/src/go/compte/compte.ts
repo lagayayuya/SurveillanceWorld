@@ -20,7 +20,7 @@ import { FAMILIES, type Medal, medal, roman } from "../badges/medal.ts";
 import { takeNotice } from "../connexion/land.ts";
 import { leaves, type Notice } from "../connexion/landing.ts";
 import { mount as mountView, parseParts, View } from "../dc.ts";
-import { freshEdit } from "../fiche/model.ts";
+import { freshEdit, longestWord } from "../fiche/model.ts";
 import { RULES } from "../game/rules.ts";
 import type { LegacyCtx } from "../legacy/hooks.ts";
 import { figureClass } from "../numbers.ts";
@@ -85,6 +85,10 @@ export function waitLine(p: Pending): string {
   return from ? `${from} · ${what}` : what;
 }
 
+/** The longest word a tile holds at 10 px, the smallest its name is written; longer (a name written
+ * by hand, never drawn), its camera takes two tiles. */
+const TILE_WORD = 15;
+
 /** « mes caméras » / « ses caméras » (G-Compte, G-Profil): the filter (toutes / créées /
  * modifiées, the API's counts) and the page of the one chosen, each camera's sticker, « + »
  * when created, its rarity bars, a link to its sheet. */
@@ -108,11 +112,14 @@ export function inventoryVals(
   const counts = inv?.counts ?? { all: cameras, created: 0, modified: 0 };
   const items = (inv?.cameras ?? []).map((c) => {
     const name = c.name ?? t("go.compte.unnamed");
+    const long = longestWord(name);
     const rarity = c.rarity ? t(`go.compte.rarity.${c.rarity}`) : "";
     const how = t(c.created ? "go.compte.inv.was_created" : "go.compte.inv.was_modified");
     return {
       kind: c.kind,
       name,
+      nameStyle: `--long:${long}`,
+      cls: long > TILE_WORD ? "w2" : "",
       created: c.created,
       bars: rarityBars(c.rarity),
       label: [name, how, rarity].filter(Boolean).join(", "),

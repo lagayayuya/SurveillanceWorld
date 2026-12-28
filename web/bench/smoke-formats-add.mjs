@@ -85,6 +85,13 @@ const PLAN = custom
     }[engine];
 
 const checks = [];
+/** Where the last button pressed was, before and after: said beside a failure (a press without
+ * effect has been seen once, its cause unknown). */
+let lastPress = null;
+const BOX = ([e]) => {
+  const r = e?.getBoundingClientRect();
+  return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null;
+};
 function check(name, ok, detail = "") {
   checks.push({ name, ok, detail });
   console.log(`${ok ? "ok  " : "FAIL"} [${engine}] ${name}${detail ? ` — ${detail}` : ""}`);
@@ -356,8 +363,10 @@ async function tap(page, touch, target) {
   }
   if (!b) throw new Error(`no box for ${target}`);
   const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  lastPress = { on: String(target), before: await loc.evaluateAll(BOX) };
   if (touch && engine !== "firefox") await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
+  lastPress.after = await loc.evaluateAll(BOX).catch(() => null);
 }
 
 const MAP_LINE = (info) => `[data-go='modifier.line'][data-line='${info}']`;
@@ -568,7 +577,11 @@ try {
           if (r.notes.length) console.log(`note [${engine}] ${what}: ${r.notes.join(" | ")}`);
         } catch (e) {
           failed++;
-          check(`${what}: the add went through`, false, String(e).split("\n")[0]);
+          check(
+            `${what}: the add went through`,
+            false,
+            `${String(e).split("\n")[0]} — last press ${JSON.stringify(lastPress)}`,
+          );
           if (OUT && open)
             await open.page.screenshot({ path: `${OUT}/${label}-error.png` }).catch(() => {});
           await open?.context.close().catch(() => {});

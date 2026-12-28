@@ -5,7 +5,7 @@
 // the name, the send, the after-send. One screen of the shell's panel (on a phone its sheet),
 // `?ajouter`; the steps are this module's. Everything drawn at a point of the map lives in the
 // map's container through participate/overlay.ts. Test hooks: data-go="ajouter.*".
-import type { Map as MlMap } from "maplibre-gl";
+import type { LngLat, Map as MlMap } from "maplibre-gl";
 import { shortPlace } from "../../arrondissements.ts";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
@@ -33,6 +33,7 @@ import {
   unknownRarity,
   unsurveyed,
 } from "../fiche/model.ts";
+import { keepPresses } from "../fiche/press.ts";
 import { streetBy } from "../fiche/street.ts";
 import { cameraName } from "../game/names.ts";
 import { type Info, RULES } from "../game/rules.ts";
@@ -304,6 +305,7 @@ export class Add {
   private view: Dc<AddView> | null = null;
   private foot: Dc<FootView> | null = null;
   private footBox = document.createElement("div");
+  private unpress: (() => void)[] = [];
   private line: Dc<LineView> | null = null;
   private inView: (() => void) | null = null;
   private open: Info | null = null;
@@ -414,6 +416,7 @@ export class Add {
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
     });
+    this.unpress = [this.root, this.footBox].map(keepPresses);
     this.ctx.host.label(t("go.ajouter.panel_label"));
     this.crumbs();
     window.addEventListener("keydown", this.onKey, true);
@@ -821,7 +824,33 @@ export class Add {
   private onSize = (): void => {
     this.least = 0;
     this.fit();
+    this.underKeyboard();
   };
+
+  private size = [window.innerWidth, window.innerHeight];
+  /** The page's height and the map's centre before a keyboard took part of the page (some Android
+   * browsers; elsewhere it covers it and nothing is resized). */
+  private uncovered: { height: number; center: LngLat } | null = null;
+
+  /** Such a keyboard out: the camera in the strip that remains; gone: the map as it was, unless
+   * she has moved it since. */
+  private underKeyboard(): void {
+    const { map } = this.ctx;
+    const [width, height] = this.size;
+    this.size = [window.innerWidth, window.innerHeight];
+    const was = this.uncovered;
+    if (!isPhone() || window.innerWidth !== width) this.uncovered = null;
+    else if (was && window.innerHeight >= was.height) {
+      this.uncovered = null;
+      map.jumpTo({ center: was.center });
+    } else if (!was && window.innerHeight < height && focusedField()) {
+      this.uncovered = { height, center: map.getCenter() };
+      map.once("dragstart", () => {
+        this.uncovered = null;
+      });
+      map.once("resize", () => this.middle());
+    }
+  }
 
   /** Stops the watch on a turned phone (inview.ts). */
   private unseen: (() => void) | null = null;
@@ -1344,6 +1373,7 @@ export class Add {
     window.removeEventListener("resize", this.onSize);
     this.unseen?.();
     this.lowered.disconnect();
+    for (const off of this.unpress) off();
     this.grown.disconnect();
     this.sizes?.disconnect();
     this.dialog?.close();

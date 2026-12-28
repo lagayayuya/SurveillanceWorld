@@ -6,8 +6,8 @@ wait (`pending.days` at most), it is put again, to the other accounts alone, as 
 aussi ? »: the same gesture confirms them. Who added the camera is not asked.
 
 What it says of a camera is public already (its history's days, anonymous or not) and never whose
-change waits: the same for a private account's and a public one's. An account deleted, its points
-wait for nobody and nothing is asked. `asked` is one
+change waits: the same for a private account's, a public one's and one deleted since, whose points
+would have waited as long (else a deleted account could be told from a private one). `asked` is one
 reader's answer (GET /api/camera `still`), `recent` the cameras whose question is not put, for the
 lists of what there is to do."""
 
@@ -29,10 +29,12 @@ WHERE (%(cams)s::text[] IS NULL OR c.camera_id = ANY(%(cams)s))
   AND c.status NOT IN ('undone', 'rejected') AND coalesce(c.published_on, c.day) > %(since)s
 {TOLD}"""
 EDITED_SQL = "SELECT camera_id FROM cameras WHERE camera_id = ANY(%s) AND osm_timestamp::date > %s"
-# Points that another account's confirmation would count: an add's, a change's.
+# Points that another account's confirmation would count, their author deleted or not: an add's, a
+# change's.
 WAITING_SQL = scoring.ROWS_SQL.format(
     f="AND c.camera_id = %(cam)s AND c.kind <> 'verify' AND c.status = 'published'"
-    " AND c.published_on > %(since)s AND c.author_id::text IS DISTINCT FROM %(who)s"
+    " AND c.published_on > %(since)s"
+    " AND (c.author_id IS NULL OR c.author_id::text IS DISTINCT FROM %(who)s)"
     " AND NOT EXISTS (SELECT FROM accounts a WHERE a.id = c.author_id AND a.test)"
 )
 

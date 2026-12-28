@@ -131,12 +131,10 @@
 :where(.go) .go-profil .dc.r .inv {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 10px;
-}
-:where(.go) .go-profil .dc.r .inv .nm9 {
-  font-size: 15px;
+  --nm: 15px;
 }
 @media (max-width: 374px) {
-  :where(.go) .go-profil .dc.r .inv .nm9 {
-    font-size: 12px;
+  :where(.go) .go-profil .dc.r .inv {
+    --nm: 12px;
   }
 }

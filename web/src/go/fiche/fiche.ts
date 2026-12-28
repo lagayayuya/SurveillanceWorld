@@ -192,6 +192,8 @@ type State = {
   undoing: boolean;
   /** « annuler » a name held came after the team's decision, or did not go through. */
   held: "late" | "stuck" | null;
+  /** Those whose « annuler » did not go through. */
+  kept: string[];
   /** « Modifier » under way: the kind its draft makes the camera, the rarity it leaves it. */
   editing: { kind: string; step: Step | null } | null;
   /** The basemap has been read around the camera: no street then means none is near. */
@@ -255,6 +257,7 @@ class FicheView extends View<Props, State> {
       looks: {},
       undoing: false,
       held: null,
+      kept: [],
       editing: null,
       looked: false,
       failed: false,
@@ -642,6 +645,7 @@ class FicheView extends View<Props, State> {
         : t("go.fiche.pending.waits"),
       undoLabel: t(add ? "go.fiche.pending.undo_add" : "go.fiche.pending.undo"),
       undoWord: t("go.fiche.pending.undo"),
+      failed: mine.some((u) => this.state.kept.includes(u)) ? t("go.fiche.still.undo_failed") : "",
       undo:
         pending.undo && mine.length
           ? (e: Event) => {
@@ -654,9 +658,11 @@ class FicheView extends View<Props, State> {
 
   /** « annuler »: what has left undone, what has not taken out of the queue with it. */
   private async takeBack(uuids: string[]): Promise<void> {
+    if (this.state.undoing) return;
+    this.setState({ kept: [] });
     const queue = this.props.cmap.queue();
     if (queue) await this.takeOut(queue);
-    await this.undo(uuids);
+    if (!(await this.undo(uuids))) this.setState({ kept: uuids });
   }
 
   /** The box of a name of hers the team has to look at before it shows (rules/names.yaml), read
@@ -881,7 +887,14 @@ class FicheView extends View<Props, State> {
       box: facts && box ? { ...box, none: false } : noBox,
       lost,
       waits: waiting !== null,
-      waiting: waiting ?? { points: "", words: "", undoLabel: "", undoWord: "", undo: null },
+      waiting: waiting ?? {
+        points: "",
+        words: "",
+        undoLabel: "",
+        undoWord: "",
+        failed: "",
+        undo: null,
+      },
       held: held ? { hook: "fiche.held", ...held, none: false } : noBox,
       fig: {
         address,

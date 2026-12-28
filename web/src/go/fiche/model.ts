@@ -37,19 +37,25 @@ export const ARC6_SMALL: readonly string[] = [
   "M100.2 34.7A50 50 0 0 1 106 56.1",
 ];
 
+/** A name's words as its lines may part them: a line may end at a hyphen. */
+const wordsOf = (name: string): string[] => name.match(/[^ -]*-|[^ -]+/g) ?? [name];
+
+/** The letters of a name's longest word. */
+export const longestWord = (name: string): number =>
+  Math.max(...wordsOf(name).map((w) => [...w].length));
+
 /** A name as the sheet's head writes it: its last word holds its pencil (never alone on a line),
- * and the size it takes is its longest word's (24 letters at most, rules/names.yaml), which no
- * line cuts. */
+ * and its longest word (24 letters at most, rules/names.yaml), which no line cuts, gives its size
+ * (`long`, its letters: fiche.css .gname). */
 export function nameParts(name: string): {
   name: string;
   first: string;
   last: string;
-  nameCls: string;
+  nameStyle: string;
 } {
-  const cut = name.lastIndexOf(" ") + 1;
-  const longest = Math.max(...name.split(/[ -]/).map((w) => [...w].length));
-  const size = longest > 17 ? " l3" : longest > 13 ? " l2" : longest > 10 ? " l1" : "";
-  return { name, first: name.slice(0, cut), last: name.slice(cut), nameCls: `gname${size}` };
+  const cut = name.length - (wordsOf(name).at(-1)?.length ?? 0);
+  const nameStyle = `--long:${longestWord(name)}`;
+  return { name, first: name.slice(0, cut), last: name.slice(cut), nameStyle };
 }
 
 export type LineStatus = "surveyed" | "assumed" | "empty" | "offered";

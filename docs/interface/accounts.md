@@ -303,6 +303,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | « badges · 3 sur 7 » alone | « tous les niveaux → » at its right | the badges' table (G-Badges) has no other way in |
 | « mes droits »: « Méduse Sage · 14 sept. · attend… » | what changed before the day (« forme · 14 sept. ») | data: one camera has several pending rows a day, alike without it |
 | « mes caméras »: four columns, the names' letters spaced | as many columns of 76 px as hold (three under 375 px), the letters not spaced | data: « Pointilleuse », « Observatrice » touched each other |
+| « mes caméras », « ses caméras »: names in one size, a tile each | a long word written smaller, down to 10 px; one of more than 15 letters, its camera over two tiles, its sticker as large as the others | data: a name written by hand may be one word of 24 letters, cut in the middle |
 | No waiting nor failure state | « Chargement de votre compte »; unreachable: « Votre compte ne s'ouvre pas pour l'instant… » and « réessayer » | the page's own states |
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
 | Each column fixed at the board's 900 px (overflow hidden) | each column scrolls | real lists are longer than the board's |

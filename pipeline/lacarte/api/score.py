@@ -41,7 +41,8 @@ def pending_days() -> int:
 
 
 # A row that earns, with its confirmation's day and whether a contest froze it. {f}: more
-# conditions on c (an author).
+# conditions on c (an author, or there being one: a deleted account's row earns nobody anything,
+# and lacarte.api.asked alone reads it, anyone's confirmation then being someone else's).
 ROWS_SQL = """
 SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
        c.published_on, c.points, c.payload->'game',
@@ -49,12 +50,12 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
         (SELECT min(o.published_on) FROM contributions o
          WHERE o.camera_id = c.camera_id AND o.kind = 'verify' AND o.status = 'published'
            AND o.published_on >= c.published_on AND o.answer = 'present'
-           AND o.author_id IS DISTINCT FROM c.author_id),
+           AND (o.author_id IS DISTINCT FROM c.author_id OR c.author_id IS NULL)),
         (SELECT min(o.published_on) FROM contributions o
          WHERE c.kind IN ('shape', 'operator', 'height', 'tilt', 'direction')
            AND o.camera_id = c.camera_id AND o.kind = c.kind AND o.status = 'published'
            AND o.published_on >= c.published_on
-           AND o.author_id IS DISTINCT FROM c.author_id
+           AND (o.author_id IS DISTINCT FROM c.author_id OR c.author_id IS NULL)
            AND o.answer IS NOT DISTINCT FROM c.answer
            AND o.direction_deg IS NOT DISTINCT FROM c.direction_deg),
         -- What a merge brought (lacarte.api.merging): counted already, it stays so.
@@ -75,7 +76,7 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
           AND o.received_on <= coalesce(c.published_on + %(days)s, current_date)),
        coalesce(c.published_seq, 0)
 FROM contributions c
-WHERE c.points > 0 AND c.author_id IS NOT NULL AND c.status IN ('published', 'pending') {f}
+WHERE c.points > 0 AND c.status IN ('published', 'pending') {f}
 """
 
 
@@ -117,7 +118,9 @@ def judged(row: tuple, today: date) -> Earned:
 
 
 def new_rows(conn, today: date, account: str | None = None) -> list[Earned]:
-    f, args = ("AND c.author_id = %(who)s", {"who": account}) if account else ("", {})
+    f, args = "AND c.author_id IS NOT NULL", {}
+    if account:
+        f, args = "AND c.author_id = %(who)s", {"who": account}
     rows = conn.execute(ROWS_SQL.format(f=f), {"days": pending_days(), **args}).fetchall()
     return once(sorted(((judged(r, today), r[-1]) for r in rows),
                        key=lambda p: (not p[0].counted, p[1])))  # fmt: skip
@@ -141,7 +144,8 @@ def once(items: list[tuple[Earned, int]]) -> list[Earned]:
 
 def counted_on(conn, uuids: list[str], today: date | None = None) -> dict[str, date]:
     """uuid -> the day its points counted, for those of these changes whose points do."""
-    rows = conn.execute(ROWS_SQL.format(f="AND c.uuid = ANY(%(uuids)s::uuid[])"),
+    rows = conn.execute(ROWS_SQL.format(f="AND c.author_id IS NOT NULL"
+                                        " AND c.uuid = ANY(%(uuids)s::uuid[])"),
                         {"days": pending_days(), "uuids": uuids}).fetchall()  # fmt: skip
     judges = [judged(r, today or date.today()) for r in rows]
     return {e.uuid: e.day for e in judges if e.counted}

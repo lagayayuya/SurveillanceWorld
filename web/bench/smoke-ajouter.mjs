@@ -1130,6 +1130,30 @@ try {
         (await page.evaluate(() => document.activeElement?.dataset.go)) === "noms.input" &&
         (await page.getAttribute(hook("noms.keep"), "aria-disabled")) === "true",
     );
+    // The same with a name being typed, the caret in the field: emptied, typed again, drawn again.
+    const typing = [];
+    await page.keyboard.type("Bonjour");
+    typing.push(await field());
+    await tap(page, hook("noms.clear"));
+    await settle(page, 200);
+    typing.push(await field(), await text(page, hook("noms.count")));
+    await page.keyboard.type("ab");
+    typing.push(await field());
+    await page.focus(hook("noms.input"));
+    await tap(page, hook("noms.another"));
+    await settle(page, 200);
+    const drawn = await field();
+    await page.focus(hook("noms.input"));
+    await page.keyboard.press("End");
+    await page.keyboard.type("x");
+    check(
+      "typed, « effacer »: the field empty; typed again: that alone; « ↻ un autre »: the name drawn, whole",
+      typing.join("|") === "Bonjour||0 / 24|ab" &&
+        /^\S.{4,}$/.test(drawn) &&
+        !/^ab|Bonjour/.test(drawn) &&
+        (await field()) === `${drawn}x`,
+      `${typing.join("|")} / ${drawn} / ${await field()}`,
+    );
     // A name written: refused as the API refuses it, kept out.
     await page.fill(hook("noms.input"), "x1");
     await settle(page, 200);
@@ -2079,6 +2103,32 @@ try {
     await tap(page, pencil("shape"));
     await tap(page, choice("shape", "bullet"));
     await page.keyboard.press("Escape");
+    // A keyboard that takes its height from the page while one types the operator's name.
+    await tap(page, pencil("owner"));
+    await tap(page, choice("operator", "public"));
+    await settle(page, 1200);
+    const typing = [await look()];
+    await tap(page, hook("modifier.operator"));
+    await settle(page, 600);
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: 500 });
+    await settle(page, 1200);
+    typing.push(await look());
+    await page.setViewportSize(size);
+    await settle(page, 900);
+    await page.evaluate(() => document.activeElement.blur());
+    await settle(page, 1200);
+    typing.push(await look());
+    const [bare, out, back] = typing;
+    check(
+      "a keyboard that shortens the page: the camera in the strip left; gone: the sheet and the camera where they were",
+      inStrip(out) &&
+        Math.abs(back.camera.top - bare.camera.top) < 2 &&
+        Math.abs(back.body.top - bare.body.top) < 2,
+      typing.map(say).join(" / "),
+    );
+    await page.keyboard.press("Escape");
+    await settle(page, 400);
     // A line opened on the map and given up, the sheet pulled up, a question opened, the sheet put
     // down: as high as the question needs, not as the map's line did.
     await page.setViewportSize({ width: 360, height: 740 });
@@ -2619,52 +2669,117 @@ try {
     check("no page error", errors.length === 0, errors.slice(0, 2).join("; "));
     await context.close();
   }
-  // --- the name at its longest, 24 signs, on the narrowest phone -----------------------------------
-  if (device === "phone") {
-    const { context, page } = await visit(`${APP}?load=4b`, {
-      viewport: { width: 320, height: 568 },
-    });
+  // --- the name at its longest, 24 signs, from the narrowest phone to a computer -------------------
+  {
+    // One word of so many letters (the pencil with it), two with a hyphen, the longest name drawn.
+    const all = [3, 10, 11, 13, 14, 15, 16, 17, 18, 20, 22, 24];
+    const some = [13, 17, 24];
+    const sizes = [
+      ...(device === "phone"
+        ? [
+            [320, 568, all],
+            [390, 844, some],
+          ]
+        : [[1440, 900, some]]),
+      [600, 900, some],
+      [768, 1024, all],
+      [820, 1180, some],
+      [1024, 768, some],
+    ];
+    for (const [width, height, lengths] of sizes) {
+      const { context, page } = await visit(`${APP}?load=4b`, { viewport: { width, height } });
+      await startAdd(page, FREE);
+      await tap(page, hook("modifier.map-ok"));
+      await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
+      const wrong = [];
+      const words = lengths.map((n) => "Wmbertmouwamentquelleamou".slice(0, n));
+      for (const name of ["Concierge Imperturbable", "Grandissime-Observatrice", ...words]) {
+        await tap(page, hook("ajouter.rename"));
+        await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
+        await page.fill(hook("noms.input"), name);
+        await settle(page, 100);
+        const out = await page.evaluate(() =>
+          [...document.querySelectorAll("[data-go='noms.dialog'], [data-go='noms.dialog'] *")]
+            .filter((e) => {
+              const r = e.getBoundingClientRect();
+              return r.width > 1 && (r.right > innerWidth || r.left < 0);
+            })
+            .map((e) => e.dataset.go ?? e.className),
+        );
+        if (out.length) wrong.push(`the window over « ${name} »: ${out.join()}`);
+        await tap(page, hook("noms.keep"));
+        await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
+        const head = await page.evaluate(() => {
+          const e = document.querySelector("[data-go='ajouter.name']");
+          const cut = [];
+          const rights = [];
+          const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode())
+            for (const w of n.data.matchAll(/[^\s-]+-?/g)) {
+              const range = document.createRange();
+              range.setStart(n, w.index);
+              range.setEnd(n, w.index + w[0].length);
+              const rects = [...range.getClientRects()].filter((r) => r.width);
+              const tops = rects.map((r) => r.top);
+              if (Math.max(...tops) - Math.min(...tops) > 4) cut.push(w[0]);
+              rights.push(...rects.map((r) => r.right));
+            }
+          rights.push(e.querySelector("svg").getBoundingClientRect().right);
+          const rarity = document.querySelector("[data-go='ajouter.rarity']").lastElementChild;
+          rights.push(rarity.getBoundingClientRect().right);
+          const sheet = e.closest("[data-go='shell.panel']").getBoundingClientRect();
+          return { cut, over: Math.round(Math.max(...rights) - sheet.right) };
+        });
+        // 16 px of margin, less the half one a letter's own space takes.
+        if (head.cut.length || head.over > -15) wrong.push(`« ${name} » ${JSON.stringify(head)}`);
+      }
+      check(
+        `${width} px: a name's longest word whole on the sheet, its pencil in the margins`,
+        wrong.length === 0,
+        wrong.join(" ; "),
+      );
+      await context.close();
+    }
+  }
+  // --- a finger down on the add's sheet while it moves: the press goes to what was pressed ---------
+  {
+    const { context, page } = await visit(`${APP}?load=4c`);
     await startAdd(page, FREE);
     await tap(page, hook("modifier.map-ok"));
     await page.waitForSelector(hook("ajouter.lines"), { timeout: 10000 });
-    for (const name of ["Concierge Imperturbable", "Abcdefghijklmnopqrstuvwx"]) {
-      await tap(page, hook("ajouter.rename"));
-      await page.waitForSelector(hook("noms.dialog"), { timeout: 5000 });
-      await page.fill(hook("noms.input"), name);
-      await settle(page, 200);
-      const out = await page.evaluate(() =>
-        [...document.querySelectorAll("[data-go='noms.dialog'], [data-go='noms.dialog'] *")]
-          .filter((e) => {
-            const r = e.getBoundingClientRect();
-            return r.width > 1 && (r.right > innerWidth || r.left < 0);
-          })
-          .map((e) => e.dataset.go ?? e.className),
-      );
-      check(`320 px: the window whole over « ${name} »`, out.length === 0, out.join());
-      await tap(page, hook("noms.keep"));
-      await page.waitForSelector(hook("noms.dialog"), { state: "detached", timeout: 5000 });
-      const head = await page.evaluate(() => {
-        const e = document.querySelector("[data-go='ajouter.name']");
-        const cut = [];
-        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-        for (let n = walk.nextNode(); n; n = walk.nextNode())
-          for (const w of n.data.matchAll(/\S+/g)) {
-            const range = document.createRange();
-            range.setStart(n, w.index);
-            range.setEnd(n, w.index + w[0].length);
-            const tops = [...range.getClientRects()].filter((r) => r.width).map((r) => r.top);
-            if (Math.max(...tops) - Math.min(...tops) > 4) cut.push(w[0]);
-          }
-        const pencil = e.querySelector("svg").getBoundingClientRect().right;
-        const rarity = document.querySelector("[data-go='ajouter.rarity']").lastElementChild;
-        return { cut, right: Math.max(pencil, rarity.getBoundingClientRect().right) };
-      });
-      check(
-        `320 px: « ${name} » on the sheet, no word cut, its pencil in the margins`,
-        head.cut.length === 0 && head.right <= 304.5,
-        JSON.stringify(head),
-      );
+    await settle(page, 600);
+    const opened = [];
+    for (const way of ["body", "foot"]) {
+      const target = way === "body" ? hook("ajouter.rename") : hook("ajouter.abandon");
+      const b = await page.locator(target).first().boundingBox();
+      await page.mouse.move(b.x + 14, b.y + 5);
+      await page.mouse.down();
+      await page.evaluate((s) => {
+        window.__clicks = 0;
+        const e = document.querySelector(s);
+        e.addEventListener("click", () => window.__clicks++);
+        const wedge = document.createElement("div");
+        wedge.id = "wedge";
+        const box = e.closest("[data-go='shell.panel-body']");
+        wedge.style.height = box ? "60px" : "0";
+        (box ?? e.parentElement).prepend(wedge);
+        // The foot stands at the bottom: a line said over it pushes it by a few pixels.
+        if (!box) e.style.transform = "translateY(14px)";
+      }, target);
+      await settle(page, 80);
+      await page.mouse.up();
+      await settle(page, 300);
+      opened.push(await page.evaluate(() => window.__clicks));
+      await page.evaluate(() => document.getElementById("wedge")?.remove());
+      if (way === "body" && (await page.locator(hook("noms.close")).count()))
+        await tap(page, hook("noms.close"));
+      await settle(page, 300);
     }
+    check(
+      "pressed while the sheet moves under it: the name's button and the foot's get the press, once",
+      opened.join() === "1,1",
+      opened.join(),
+    );
     await context.close();
   }
   // --- a written name the API still refuses on the add: said on the foot, nothing opens ----------

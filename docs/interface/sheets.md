@@ -22,7 +22,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   (« mes caméras », a link without a place) takes the map to it, at the API's position. An add
   taken back: « Ajout annulé », no line, no foot, its field gone. What is not known yet is « … »,
   and keeps its room: the lines do not move when the town, the street or the date come. A press on
-  a pencil goes to the line pressed even when something moved it meanwhile (`press.ts`); one made before
+  a pencil goes to the line pressed even when something moved it meanwhile (`press.ts`, on the add's
+  sheet too); one made before
   the editor's code is there (a slow network) is done as it comes (`withEditor`).
 - **What the device still holds** (the participation's queue, followed while the sheet is open).
   An answer not sent yet shows on its line, « envoi… » then « pas envoyée », without points
@@ -37,7 +38,7 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   rarity (five diamonds, its word, its multiplier: the API's step, else the commune's from
   `tables.json` before it answers), the tabs fiche / historique. The name and its
   pencil are one button with no frame, 44 px high to the finger, its last word holding the pencil
-  (`model.ts nameParts`; a word too long for the line is written smaller, never cut). On a phone the
+  (`model.ts nameParts`; a word too long for the sheet's width is written as small as it takes, never cut). On a phone the
   gauge is small, at the left of the name. Lowered, the
   sheet's top says the camera's name. The phone turned, the open camera, on the screen before, is
   brought back between the bar and the sheet (`modifier/inview.ts`).
@@ -92,7 +93,8 @@ focus, the field and its reach tags, the framing) stays main.ts's, lent through
   with no frame, « +60 en attente, 7 jours au plus » and « annuler » (« annuler l’ajout » for an
   add; undo of its uuids, a later correction of the same line among
   them, and of its pieces still on the device, but for the « toujours là ? » the foot thanks for, which has its own
-  « annuler »; then the living layer refreshed). A send taken back, from here or from « Vos
+  « annuler »; then the living layer refreshed). One that does not go through: « pas annulé (hors
+  ligne ?), réessayez » under the line, which stays with its button. A send taken back, from here or from « Vos
   contributions », is said nowhere any more: the foot asks again, the map's box goes
   (`api.ts onTakenBack`). A refused send is kept in the tab until it is read or taken up again
   (`participate/refusals.ts`). After an editor's send, `go/fiche/aftersend.ts` plays on the map at the
