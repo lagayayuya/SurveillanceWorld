@@ -767,12 +767,11 @@ export class FilterPanel {
     this.since ??= new FilmedStreets(m, LIVE_STREETS);
     this.since.drawAll(fields);
     // In focus as the build's others are (focusedPortionColour).
-    if (m.getLayer(LIVE_STREETS))
-      m.setPaintProperty(
-        LIVE_STREETS,
-        "line-color",
-        this.focus ? palette().level[0] : levelColour(),
-      );
+    if (!m.getLayer(LIVE_STREETS)) return;
+    const colour = this.focus ? palette().level[0] : levelColour();
+    // Only when it changes: called at rest, the same colour set again would draw the map for good.
+    if (JSON.stringify(m.getPaintProperty(LIVE_STREETS, "line-color")) !== JSON.stringify(colour))
+      m.setPaintProperty(LIVE_STREETS, "line-color", colour);
   }
 
   /** Colour breaks of one kind of area: on the high end of its "between X % and Y %",
