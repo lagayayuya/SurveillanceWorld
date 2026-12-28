@@ -40,7 +40,7 @@ import {
 /** Where the plan looks from: kept for Back. */
 export type Look = { center: Point; zoom: number; bearing: number };
 /** One thing standing on the ground: its element, moved with it, the part of it that stands on the
- * stem (measured: a pin and its count, measured), and the room it takes from its foot, px. */
+ * stem (measured, a pin with its count), and the room it takes from its foot, px. */
 export type Standing = { at: Point; el: HTMLElement; head: HTMLElement; height: number };
 
 export type PlanMapOptions = {
