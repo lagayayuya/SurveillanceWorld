@@ -760,8 +760,41 @@ def test_a_private_profile_is_the_same_404_as_an_unknown_one(client, domes, buil
     assert p["rank"] is None  # public, but not in the leaderboard
     town = p["towns"][0]
     assert town["cameras"] == 1 and town["name"] in (*UNITS.values(), "Paris")
-    assert set(p["inventory"]["cameras"][0]) == {"camera", "name", "kind", "rarity", "commune",
-                                                 "surveyed", "created"}  # fmt: skip
+    # A public profile shows where its cameras are (« votre profil montrera où sont vos
+    # caméras »), where their sheets put them, and nothing else of them nor of the account.
+    [shown] = p["inventory"]["cameras"]
+    assert set(shown) == {"camera", "name", "kind", "rarity", "commune", "surveyed", "created",
+                          "at"}  # fmt: skip
+    assert shown["at"] == sheet(client, shown["camera"])["lines"]["position"]["value"]
+    assert set(p) == {"pseudonym", "since", "points", "rank", "badges", "cameras", "towns",
+                      "communes", "inventory"}  # fmt: skip
+    # Private again: the positions leave at once, with the whole profile, as nobody's.
+    ok(client.post("/api/me/settings", json={"public": False}, headers=headers()))
+    again = client.get("/api/profile", params={"pseudonym": "ana"})
+    assert (again.status_code, again.content, sorted(again.headers)) == (
+        unknown.status_code, unknown.content, sorted(unknown.headers))  # fmt: skip
+    assert again.headers.get("cache-control") != "public"
+
+
+def test_a_profile_shows_no_camera_taken_off_nor_undone(client, domes, build_id, pg_dsn):
+    """A position is shown of the cameras that stand: not of one found gone, hidden by the team,
+    or whose only change was undone."""
+    for i, cam in enumerate(domes[:3]):
+        uid, r = send(client, cam, build_id, "height", answer="first")
+        ok(r)
+        age(pg_dsn, uid, 8)
+        if i == 2:
+            ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
+    ok(client.post("/api/me/settings", json={"public": True}, headers=headers()))
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (domes[0].camera_id,))
+    try:
+        p = ok(client.get("/api/profile", params={"pseudonym": "ana"}))
+        assert [c["camera"] for c in p["inventory"]["cameras"]] == [domes[1].camera_id]
+        assert p["cameras"] == 1
+    finally:
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            conn.execute("DELETE FROM hidden_cameras")
 
 
 def every_public_answer(client, cam, code, names_):
