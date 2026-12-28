@@ -504,33 +504,42 @@ def config():
 
 
 class HitIn(BaseModel):
-    event: Literal[stats.PAGE_COUNTERS]
+    event: Literal[stats.PAGE_EVENTS]
+    device: Literal["phone", "computer"] | None = None  # with `map`
+    source: str | None = Field(None, max_length=40)  # with `map`: one word, or a listed site
+    dep: str | None = Field(None, max_length=3)  # with `dep`
 
 
 @app.post("/api/hit", status_code=204)
 def site_hit(body: HitIn, request: Request) -> Response:
-    """The site's counters (migration 021, lot 4): the page says the map was loaded once
-    visible (`map`) or the welcome shown (`welcome`); `signin` is the API's own
-    (open_session), refused here. Anonymous (no session read), never closed, behind the
-    Origin and JSON guard as every write. One more on the current hour, unless the
-    User-Agent names a robot (rules/stats.yaml bots: read here, never kept nor logged) or
-    the hour's counter reached hourly_cap. Always 204: the page learns nothing and waits
-    for nothing."""
+    """The site's counters (migrations 021 and 036): the page says the map was loaded once
+    visible (`map`, with what loaded it and where from), the welcome shown (`welcome`), a
+    camera's sheet or a département's panel opened (`sheet`, `dep`), « + ajouter » pressed
+    or an add sent (`add`, `sent`); `signin` is the API's own (open_session), refused here.
+    Anonymous (no session read), never closed, behind the Origin and JSON guard as every
+    write. One more on the current hour for each counter, unless the User-Agent names a
+    robot (rules/stats.yaml bots: read here, never kept nor logged) or the hour's counter
+    reached hourly_cap. Always 204, soon: the page learns nothing and waits for nothing."""
     conf = stats.rules()
     if not stats.is_bot(request.headers.get("user-agent"), conf):
-        with pool.connection() as conn:
-            stats.hit(conn, body.event, conf["hourly_cap"])
+        counters = stats.page_counters(body.event, body.device, body.source, body.dep, conf)
+        if counters:
+            stats.count(pool, counters, conf["hourly_cap"])
     return Response(status_code=204)
 
 
 def open_session(conn, account_id: str) -> str:
     """A session opened (auth.open_session) and counted (`signin`, migration 021: the hour,
-    a number, nothing of whom), in the caller's transaction: a sign-in that fails after
+    a number, nothing of whom; the team's and test accounts' are not), in the caller's
+    transaction: a sign-in that fails after
     this rolls both back. Every place the API opens a session goes through here, once the
     password, the OpenStreetMap return or the privileged entry has succeeded; the tests'
     sessions (tests/sessions.py) and the accounts CLI call auth.open_session directly."""
     token = auth.open_session(conn, account_id, date.today())
-    stats.hit(conn, "signin", stats.rules()["hourly_cap"])
+    (counted,) = conn.execute("SELECT role = 'contributor' AND NOT test FROM accounts"
+                              " WHERE id = %s", (account_id,)).fetchone()  # fmt: skip
+    if counted:
+        stats.hit(conn, "signin", stats.rules()["hourly_cap"])
     return token
 
 
@@ -2022,6 +2031,8 @@ def me(request: Request, who: Annotated[Account, Depends(author)]):
         "pseudonym": who.pseudonym,
         "reviewer": is_privileged(request, who),
         "role": who.role,
+        # The team's and test accounts' visits are not counted: the page says nothing then.
+        **({"uncounted": True} if who.role != "contributor" or who.test else {}),
         "since": who.created_month.strftime("%Y-%m"),
         "leaderboard": who.leaderboard,
         # Her pseudonym on the public history of the cameras she surveyed (migration 024).
@@ -3508,11 +3519,15 @@ def export_csv(request: Request, who: Annotated[Account, Depends(admin)]):
 
 
 @app.get("/api/review/stats", dependencies=[Depends(admin)])
-def review_stats():
-    """« Statistiques » (administrators): one block per question — hours, days, weeks,
-    months (the site's use), queue, contributors, osm, hidden — each with `enough`, its
-    measures and the thresholds they are held to (`need`, rules/stats.yaml), test accounts
-    left out (lacarte.api.stats)."""
+def review_stats(period: Literal[tuple(stats.PERIODS)] | None = None):
+    """« Statistiques » (administrators), test accounts left out (lacarte.api.stats). With
+    `period`, the suivi's screen (board 4.4): its points, totals and lists. Without, one
+    block per question — hours, days, weeks, months (the site's use), queue, contributors,
+    osm, hidden — each with `enough`, its measures and the thresholds they are held to
+    (`need`, rules/stats.yaml)."""
+    if period:
+        with pool.connection() as conn:
+            return stats.screen(conn, period, stats.rules(), DECIDABLE)
     server = publish_server()
     with pool.connection() as conn:
         return stats.review_stats(conn, DECIDABLE, server.name if server else None)

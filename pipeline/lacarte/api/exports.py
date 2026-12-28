@@ -207,34 +207,67 @@ def contributions_csv(conn) -> Iterator[str]:
 # --- the statistics ------------------------------------------------------------------------
 
 
-def statistics(conn, today: date, decidable: str) -> list[tuple]:
-    """The days then the months of « statistiques », oldest first: the counters, the sends
-    received and decided, and by month the sign-ups (the only date an account keeps)."""
-    window = stats.months_back(today, stats.rules()["blocks"]["months"]["months"])
+def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list[tuple]]:
+    """The columns, then the days and the months of « statistiques », oldest first: the
+    counters, the sends received and decided, by month the sign-ups (the only date every
+    account keeps) and the départements opened often enough to be named
+    (rules/stats.yaml). A counter is blank before its counting began, never 0."""
+    conf = stats.rules()
+    window = stats.months_back(today, conf["blocks"]["months"]["months"])
     first = window[0]
-    counts = stats.counter_days(conn, first, today)
+    daily = stats.every_day(conn, first, today)
+    kept = stats.folded_months(conn, first)
+    since = {g: day for g, (day, _) in stats.counting_since(conn).items()}
+    old = [(c, c, stats.MAP) for c in stats.COUNTERS]
+    new = [
+        ("phone", "phone"),
+        ("computer", "computer"),
+        ("sheet_opened", "sheet"),
+        ("add_pressed", "add"),
+        ("add_sent", "sent"),
+    ]
+    new += [(f"from_{s}", f"from:{s}") for s in ("direct", "search", *conf["sources"], "other")]
+    new = [(name, counter, stats.ADDED_GROUP) for name, counter in new]
     received, decided = stats.activity(conn, first, today, decidable)
-    kept: dict[date, dict[str, int]] = {}
-    for month, counter, n in conn.execute(
-            "SELECT month, counter, n FROM site_counters_month WHERE month >= %s"
-            " AND counter = ANY(%s)", (first, list(stats.COUNTERS))):  # fmt: skip
-        kept.setdefault(month, stats.zero())[counter] = int(n)
     signups = {r["month"]: r["signups"] for r in stats.months(
-        conn, today, stats.rules()["blocks"]["months"])["rows"]}  # fmt: skip
-    of = {d: (*counts.get(d, stats.zero()).values(), received.get(d, 0), decided.get(d, 0))
+        conn, today, conf["blocks"]["months"])["rows"]}  # fmt: skip
+
+    by_month: dict[date, dict[str, int]] = {m: dict(kept.get(m, {})) for m in window}
+    for d, counts in daily.items():
+        for counter, n in counts.items():
+            month = by_month[d.replace(day=1)]
+            month[counter] = month.get(counter, 0) + n
+
+    def day_figures(d: date, which: list) -> list:
+        counts = daily.get(d, {})
+        return [None if since[g] is None or d < since[g] else counts.get(c, 0)
+                for _, c, g in which]  # fmt: skip
+
+    of = {d: (day_figures(d, old), received.get(d, 0), decided.get(d, 0), day_figures(d, new))
           for d in stats.days_back(today, today.toordinal() - first.toordinal() + 1)}  # fmt: skip
     # A day before the first figure says nothing.
-    known = [d for d, v in of.items() if any(v)]
-    days = [("day", d.isoformat(), *v, None) for d, v in of.items() if known and d >= known[0]]
+    known = [d for d, (a, r, c, b) in of.items() if any(a) or r or c or any(b)]
+    days = [("day", d.isoformat(), *a, r, c, None, *b)
+            for d, (a, r, c, b) in of.items() if known and d >= known[0]]  # fmt: skip
+
+    def month_figures(m: date, which: list) -> list:
+        return [None if since[g] is None or m < since[g].replace(day=1) else by_month[m].get(c, 0)
+                for _, c, g in which]  # fmt: skip
+
+    floor = conf["departement_min_openings"]
+    deps = sorted({c for counts in by_month.values() for c, n in counts.items()
+                   if c.startswith("dep:") and n >= floor})  # fmt: skip
     months = []
     for m in window:
         inside = [v for d, v in of.items() if (d.year, d.month) == (m.year, m.month)]
-        folded = (*kept.get(m, stats.zero()).values(), 0, 0)
-        months.append(("month", stats.month_of(m),
-                       *(sum(c) + f for c, f in zip(zip(*inside, strict=True), folded,
-                                                    strict=True)),
-                       signups[stats.month_of(m)]))  # fmt: skip
-    return days + months
+        months.append(("month", stats.month_of(m), *month_figures(m, old),
+                       sum(v[1] for v in inside), sum(v[2] for v in inside),
+                       signups[stats.month_of(m)], *month_figures(m, new),
+                       *(n if (n := by_month[m].get(c, 0)) >= floor else None
+                         for c in deps)))  # fmt: skip
+    columns = ("period", "date", *(n for n, _, _ in old), "contributions", "decisions",
+               "signups", *(n for n, _, _ in new), *(f"dep_{c[4:]}" for c in deps))  # fmt: skip
+    return columns, [(*row, *[None] * len(deps)) for row in days] + months
 
 
 # --- written, then sent --------------------------------------------------------------------
@@ -315,19 +348,18 @@ def install(api: ModuleType) -> None:
         number of lines. 409 export_busy: another is being written, or it takes too long."""
         api.proved(request, who, f"export:{file}")
         api.review_rate(who)
-        columns = ("period", "date", *stats.COUNTERS, "contributions", "decisions", "signups")
         write, media = {
             "cameras.csv": (cameras_csv, "text/csv"),
             "cameras.geojson": (cameras_geojson, "application/geo+json"),
             "contributions.csv": (contributions_csv, "text/csv"),
             "statistics.csv": (lambda conn: sheet(
-                columns, statistics(conn, stats.paris_day(), api.DECIDABLE)), "text/csv"),
+                *statistics(conn, stats.paris_day(), api.DECIDABLE)), "text/csv"),
         }[file]  # fmt: skip
 
         def journal(conn) -> None:
             rows = (count_cameras(conn) if file.startswith("cameras")
                     else count_contributions(conn) if file.startswith("contributions")
-                    else len(statistics(conn, stats.paris_day(), api.DECIDABLE)))  # fmt: skip
+                    else len(statistics(conn, stats.paris_day(), api.DECIDABLE)[1]))  # fmt: skip
             api.journal(conn, who, "export_csv", detail={"rows": rows, "file": file})
 
         try:

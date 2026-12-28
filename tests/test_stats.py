@@ -4,7 +4,8 @@ nothing; a session opened adds a `signin`, a refused sign-in nothing. Fictitious
 the throwaway database."""
 
 import logging
-from datetime import UTC, date, datetime
+import time
+from datetime import UTC, date, datetime, timedelta
 
 import psycopg
 import pytest
@@ -244,7 +245,9 @@ def signins(dsn) -> dict[tuple[str, str], int]:
                                            ("/api/review/session", "sc-rev")])  # fmt: skip
 def test_a_session_opened_counts_one_signin_a_refusal_none(client, pg_dsn, cheap, path, who):
     """A wrong password, a privileged account at the ordinary entry, a contributor at the
-    privileged one: refused, nothing counted. The right one: one, on the hour."""
+    privileged one: refused, nothing counted. The right one: one, on the hour, for a
+    contributor; none for the team, whose visits stay out (2026-12-28: it counted, when
+    only the sessions' number was asked, not how much the site is used)."""
     client.cookies.clear()
     other = {"sc-pass": "sc-rev", "sc-rev": "sc-pass"}[who]
     for name, password in ((who, "not the password"), (other, PASSWORD)):
@@ -254,7 +257,7 @@ def test_a_session_opened_counts_one_signin_a_refusal_none(client, pg_dsn, cheap
     r = client.post(path, json={"pseudonym": who, "password": PASSWORD}, headers=JSON)
     assert r.status_code == 204, r.text
     client.cookies.clear()
-    assert signins(pg_dsn) == {(NOON, "signin"): 1}
+    assert signins(pg_dsn) == ({(NOON, "signin"): 1} if who == "sc-pass" else {})
     assert counts(pg_dsn) == {}  # the page's counters untouched
 
 
@@ -660,8 +663,355 @@ def test_a_counter_added_by_a_later_version_is_left_alone(client, world, pg_dsn,
         conn.execute("INSERT INTO site_counters VALUES ('2026-10-01', 'later', 4)")
         conn.execute("INSERT INTO site_counters_month VALUES ('2025-10-01', 'later', 5)")
         got = stats.review_stats(conn, api.DECIDABLE, None)
-        rows = exports.statistics(conn, DAY, api.DECIDABLE)
+        columns, rows = exports.statistics(conn, DAY, api.DECIDABLE)
         conn.rollback()
     assert got["days"]["n"] == 1 and set(got["days"]["rows"][-1]) == set(got["days"]["rows"][0])
     assert "later" not in str(got)
-    assert {len(r) for r in rows} == {8}
+    assert "later" not in str(columns) and {len(r) for r in rows} == {len(columns)}
+
+
+# --- migration 036 (2026-12-28): the events of the page, the screen of the suivi ------------
+# Each event adds one to each of its counters, never crossed; GET /api/review/stats?period=
+# against the seed it was given, Paris days with both clock changes; a number from before its
+# counting is None, never 0; a département named only from the floor.
+
+
+def say(client, ua=FIREFOX, **body):
+    return client.post("/api/hit", json=body, headers={**JSON, "User-Agent": ua})
+
+
+def every(dsn) -> dict[str, int]:
+    with psycopg.connect(dsn) as conn:
+        return dict(conn.execute("SELECT counter, sum(n)::int FROM site_counters_hour"
+                                 " GROUP BY 1").fetchall())  # fmt: skip
+
+
+def screen(client, period="30d") -> dict:
+    r = client.get(f"/api/review/stats?period={period}", headers=sessions.headers("rev"))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# --- what the page says ----------------------------------------------------------------------
+
+
+def test_a_map_load_counts_itself_what_loaded_it_and_where_from(client, pg_dsn):
+    for device, source in (("phone", "direct"), ("phone", "mastodon.social"),
+                           ("computer", "search"), ("computer", "other")):  # fmt: skip
+        assert say(client, event="map", device=device, source=source).status_code == 204
+    say(client, event="map", device="computer")  # from the site itself: no source
+    assert every(pg_dsn) == {"map": 5, "phone": 2, "computer": 3, "from:direct": 1,
+                             "from:mastodon.social": 1, "from:search": 1,
+                             "from:other": 1}  # fmt: skip
+
+
+def test_a_site_outside_the_list_is_others_and_its_name_is_nowhere(client, pg_dsn, caplog):
+    with caplog.at_level(logging.DEBUG):
+        r = say(client, event="map", source="forum.example")
+    assert r.status_code == 204 and every(pg_dsn) == {"map": 1, "from:other": 1}
+    assert "forum.example" not in caplog.text
+
+
+def test_a_sheet_an_add_a_send_and_a_departement(client, pg_dsn):
+    for event in ("sheet", "sheet", "add", "sent"):
+        say(client, event=event, device="phone", source="direct", dep="75")
+    for dep in ("2A", "75", "974", "99", "2C", "00", "20", "", "'; -"):
+        assert say(client, event="dep", dep=dep).status_code in (204, 422), dep
+    say(client, event="dep")
+    assert every(pg_dsn) == {"sheet": 2, "add": 1, "sent": 1, "dep:2A": 1, "dep:75": 1,
+                             "dep:974": 1}  # fmt: skip
+
+
+@pytest.mark.parametrize("body", [{"event": "signin"}, {"event": "phone"},
+                                  {"event": "from:direct"}, {"event": "dep:75"},
+                                  {"event": "map", "device": "tablet"},
+                                  {"event": "map", "source": "x" * 41},
+                                  {"event": "dep", "dep": "27229"}])  # fmt: skip
+def test_only_the_events_of_the_page(client, pg_dsn, body):
+    assert client.post("/api/hit", json=body, headers=JSON).status_code == 422
+    assert every(pg_dsn) == {}
+
+
+def test_a_robot_adds_to_no_counter_and_the_cap_is_each_counter_s(client, pg_dsn, monkeypatch):
+    say(client, ua="curl/8.7.1", event="map", device="phone", source="direct")
+    assert every(pg_dsn) == {}
+    conf = {**stats.rules(), "hourly_cap": 2}
+    monkeypatch.setattr(stats, "rules", lambda: conf)
+    for _ in range(3):
+        say(client, event="map", device="phone")
+    say(client, event="map", device="computer")
+    assert every(pg_dsn) == {"map": 2, "phone": 2, "computer": 1}
+
+
+@pytest.mark.parametrize("busy", ["a row held", "no connection left"])
+def test_a_busy_database_is_answered_soon_and_the_count_let_go(client, pg_dsn, caplog, busy):
+    with psycopg.connect(pg_dsn) as other:
+        held = []
+        if busy == "a row held":
+            other.execute(stats.HIT_SQL, (stats.this_hour(), "map", 100))  # not committed
+        else:
+            held = [api.pool.getconn() for _ in range(4)]
+        try:
+            began = time.monotonic()
+            r = say(client, event="map", device="phone")
+            took = time.monotonic() - began
+        finally:
+            for conn in held:
+                api.pool.putconn(conn)
+            other.rollback()
+    assert r.status_code == 204 and took < 3 * stats.HIT_WAIT_S + 1, took
+    assert every(pg_dsn) == {}  # all of one event, or nothing
+    assert "a count was not kept" in caplog.text
+
+
+def test_the_team_and_test_accounts_are_told_not_to_be_counted(client, pg_dsn, world):
+    def me(name):
+        r = client.get("/api/me", headers=sessions.headers(name))
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert "uncounted" not in me("ana")
+    assert me("rev")["uncounted"] is True
+    assert me("rvw")["uncounted"] is True
+    assert me("stt")["uncounted"] is True
+
+
+def test_a_test_account_s_session_is_not_a_signin(client, pg_dsn, world):
+    with psycopg.connect(pg_dsn) as conn:
+        api.open_session(conn, world["stt"])
+        conn.commit()
+    assert every(pg_dsn) == {}
+    with psycopg.connect(pg_dsn) as conn:
+        api.open_session(conn, world["st1"])
+        conn.commit()
+    assert every(pg_dsn) == {"signin": 1}
+
+
+# --- the screen against its seed ------------------------------------------------------------
+
+NOW = datetime(2026, 10, 16, 12, 34, tzinfo=UTC)
+FIRST_DAY = date(2025, 10, 1)  # 13 months: 2025-10 to 2026-10
+HOURS_FROM = datetime(2026, 10, 9, 0, 0, tzinfo=UTC)
+NAMES = ("map", "welcome", "phone", "computer", "sheet", "add", "sent", "from:direct",
+         "from:search", "from:github.com", "from:other", "dep:75", "dep:69", "dep:13",
+         "dep:27", "dep:2A")  # fmt: skip
+
+
+def paris(at: datetime) -> date:
+    return at.astimezone(stats.PARIS).date()
+
+
+def seed(dsn) -> dict[tuple[date, str], int]:
+    """13 months: days up to the 8th, hours since the 9th. Returns {(Paris day, counter): n}
+    as inserted, what every figure is checked against. `dep:2A` stays under the floor."""
+    told: dict[tuple[date, str], int] = {}
+    days, hours = [], []
+    d = FIRST_DAY
+    while d < paris(HOURS_FROM):
+        for i, name in enumerate(NAMES):
+            n = (d.toordinal() * (i + 3)) % 17 if name != "dep:2A" else int(d.day == 1)
+            if name == "dep:27":
+                n = int(d.day <= 2)
+            if n:
+                days.append((d, name, n))
+                told[d, name] = told.get((d, name), 0) + n
+        d += timedelta(days=1)
+    at = HOURS_FROM
+    while at <= NOW:
+        for i, name in enumerate(NAMES):
+            n = int((at.hour + i) % 5 == 0) * (1 + i % 3)
+            if n and name != "dep:2A":
+                hours.append((at, name, n))
+                told[paris(at), name] = told.get((paris(at), name), 0) + n
+        at += timedelta(hours=1)
+    with psycopg.connect(dsn) as conn:
+        cur = conn.cursor()
+        cur.executemany("INSERT INTO site_counters VALUES (%s, %s, %s)", days)
+        cur.executemany("INSERT INTO site_counters_hour VALUES (%s, %s, %s)", hours)
+    return told
+
+
+def span(told, name, first: date, last: date) -> int:
+    return sum(n for (d, c), n in told.items() if c == name and first <= d <= last)
+
+
+@pytest.mark.parametrize(("period", "n"), [("7d", 7), ("30d", 30)])
+def test_the_days_and_their_totals_are_the_seed_s(client, world, pg_dsn, monkeypatch, period, n):
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    told = seed(pg_dsn)
+    s = screen(client, period)
+    today = date(2026, 10, 16)
+    window = [today - timedelta(days=i) for i in range(n - 1, -1, -1)]
+    assert (s["period"], s["start"], s["today"]) == (period, window[0].isoformat(), "2026-10-16")
+    assert [(p["at"], p["map"]) for p in s["points"]] == [
+        (d.isoformat(), span(told, "map", d, d)) for d in window]  # fmt: skip
+    for name in ("map", "phone", "computer", "sheet", "add", "sent"):
+        assert s["totals"][name] == span(told, name, window[0], today), name
+    before = window[0] - timedelta(days=1)
+    assert s["before"]["map"] == span(told, "map", before - timedelta(days=n - 1), before)
+    sources = {x["source"]: x["n"] for x in s["sources"]}
+    assert sources == {c[5:]: span(told, c, window[0], today) for c in NAMES
+                       if c.startswith("from:")}  # fmt: skip
+    assert [x["source"] for x in s["sources"]][-1] == "other"
+    floor = stats.rules()["departement_min_openings"]
+    named = {c[4:]: span(told, c, window[0], today) for c in NAMES if c.startswith("dep:")}
+    want = sorted(((k, v) for k, v in named.items() if v >= floor), key=lambda t: (-t[1], t[0]))
+    assert [(x["code"], x["n"]) for x in s["departements"]] == want[:4]
+    assert s["min_openings"] == floor
+
+
+def test_the_13_months_are_the_seed_s(client, world, pg_dsn, monkeypatch):
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    told = seed(pg_dsn)
+    # The oldest month folded, as the retention leaves it.
+    with psycopg.connect(pg_dsn) as conn:
+        conn.execute("INSERT INTO site_counters_month SELECT date '2025-10-01', counter, sum(n)"
+                     " FROM site_counters WHERE day < '2025-11-01' GROUP BY counter")  # fmt: skip
+        conn.execute("DELETE FROM site_counters WHERE day < '2025-11-01'")
+    s = screen(client, "13m")
+    months = [f"2025-{m:02d}" for m in range(10, 13)] + [f"2026-{m:02d}" for m in range(1, 11)]
+    assert [p["at"] for p in s["points"]] == months
+    assert [p["map"] for p in s["points"]] == [
+        sum(n for (d, c), n in told.items() if c == "map" and stats.month_of(d) == m)
+        for m in months]  # fmt: skip
+    assert s["totals"]["map"] == span(told, "map", FIRST_DAY, date(2026, 10, 16))
+    assert s["totals"]["sent"] == span(told, "sent", FIRST_DAY, date(2026, 10, 16))
+    assert s["before"] == {"map": None, "signups": None} and s["month_before"] is None
+
+
+def test_the_last_24_hours(client, world, pg_dsn, monkeypatch):
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    seed(pg_dsn)
+    s = screen(client, "24h")
+
+    def want(last: datetime, name="map") -> list[int]:
+        with psycopg.connect(pg_dsn) as conn:
+            got = dict(conn.execute("SELECT at, n FROM site_counters_hour WHERE counter = %s",
+                                    (name,)).fetchall())  # fmt: skip
+        return [got.get(last - timedelta(hours=i), 0) for i in range(23, -1, -1)]
+
+    last = NOW.replace(minute=0)
+    assert [p["map"] for p in s["points"]] == want(last)
+    assert s["points"][-1]["at"] == "2026-10-16T14:00:00+02:00"
+    assert s["totals"]["map"] == sum(want(last))
+    assert s["totals"]["add"] == sum(want(last, "add"))
+    assert s["before"]["map"] == sum(want(last - timedelta(hours=24)))
+    # Changes and accounts have no hour: the day's total, no hourly figure.
+    assert {p["changes"] for p in s["points"]} == {None} == {p["signups"] for p in s["points"]}
+    assert s["totals"]["changes"] == 0
+
+
+def test_the_night_summer_time_ends_paris_s_two_is_twice(client, world, pg_dsn, monkeypatch):
+    """25 October 2026: 00:00 and 01:00 UTC are both 02:00 in Paris; the 25th lasts 25 h."""
+    put_hours(pg_dsn, ("2026-10-24 22:00+00", "map", 1), ("2026-10-25 00:00+00", "map", 2),
+              ("2026-10-25 01:00+00", "map", 4), ("2026-10-25 22:00+00", "map", 8),
+              ("2026-10-25 23:00+00", "map", 16))  # fmt: skip
+    freeze(monkeypatch, 2026, 10, 25, 12, 0)
+    two = [(p["at"], p["map"]) for p in screen(client, "24h")["points"] if "T02:" in p["at"]]
+    assert two == [("2026-10-25T02:00:00+02:00", 2), ("2026-10-25T02:00:00+01:00", 4)]
+    freeze(monkeypatch, 2026, 10, 26, 12, 0)
+    days = {p["at"]: p["map"] for p in screen(client, "7d")["points"]}
+    assert (days["2026-10-25"], days["2026-10-26"]) == (1 + 2 + 4 + 8, 16)
+
+
+def test_the_night_summer_time_starts_the_day_lasts_23_hours(client, world, pg_dsn, monkeypatch):
+    """29 March 2026: 23:00 UTC on the 28th is midnight in Paris, 22:00 UTC on the 29th too."""
+    put_hours(pg_dsn, ("2026-03-28 22:00+00", "map", 1), ("2026-03-28 23:00+00", "map", 2),
+              ("2026-03-29 01:00+00", "map", 4), ("2026-03-29 21:00+00", "map", 8),
+              ("2026-03-29 22:00+00", "map", 16))  # fmt: skip
+    freeze(monkeypatch, 2026, 3, 30, 12, 0)
+    days = {p["at"]: p["map"] for p in screen(client, "7d")["points"]}
+    assert (days["2026-03-28"], days["2026-03-29"], days["2026-03-30"]) == (1, 2 + 4 + 8, 16)
+
+
+def test_before_the_first_count_nothing_is_zero(client, world):
+    for period, n in stats.PERIODS.items():
+        s = screen(client, period)
+        assert len(s["points"]) == n
+        assert {p["map"] for p in s["points"]} == {None}, period
+        assert s["since"] == {"map": None, "added": None, "signups": None}
+        assert [s["totals"][k] for k in ("map", *stats.ADDED)] == [None] * 6, period
+        assert s["before"]["map"] is None and s["month_before"] is None
+        assert s["sources"] == s["departements"] == []
+
+
+def test_a_counter_says_nothing_before_it_began(client, world, pg_dsn, monkeypatch):
+    """The map counted since the 10th, migration 036's since the 14th at 09:00 UTC."""
+    put_hours(pg_dsn, ("2026-10-10 10:00+00", "map", 5), ("2026-10-14 09:00+00", "phone", 2),
+              ("2026-10-15 13:00+00", "map", 1))  # fmt: skip
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    s = screen(client, "30d")
+    assert s["since"] == {"map": "2026-10-10", "added": "2026-10-14", "signups": None}
+    values = {p["at"]: p["map"] for p in s["points"]}
+    assert (values["2026-10-09"], values["2026-10-10"], values["2026-10-11"]) == (None, 5, 0)
+    assert s["before"]["map"] is None  # the 30 days before were not counted
+    assert (s["totals"]["map"], s["totals"]["phone"], s["totals"]["sent"]) == (6, 2, 0)
+    assert s["month_before"] is None
+    s = screen(client, "13m")
+    assert [p["map"] for p in s["points"]] == [None] * 12 + [6]
+
+
+def test_the_month_before_s_devices_once_it_was_counted_whole(client, world, pg_dsn, monkeypatch):
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        for day, name, n in (("2026-09-01", "phone", 6), ("2026-09-30", "computer", 4),
+                             ("2026-10-02", "phone", 1)):  # fmt: skip
+            conn.execute("INSERT INTO site_counters VALUES (%s, %s, %s)", (day, name, n))
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    assert screen(client)["month_before"] == {"month": "2026-09", "phone": 6, "computer": 4}
+
+
+def test_accounts_older_than_their_date_say_since_when(client, world, pg_dsn, monkeypatch):
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET created_month = '2026-01-01', created_on = NULL")
+        for name, day in (("st1", "2026-10-12"), ("st2", "2026-10-15")):
+            conn.execute("UPDATE accounts SET password_hash = 'x', created_on = %s,"
+                         " created_month = '2026-10-01' WHERE pseudonym = %s",
+                         (day, name))  # fmt: skip
+        conn.execute("UPDATE accounts SET password_hash = 'x', created_month = '2026-10-01'"
+                     " WHERE pseudonym = 'st3'")  # fmt: skip
+    s = screen(client, "30d")
+    assert s["since"]["signups"] == "2026-10-12" and s["totals"]["signups"] == 2
+    values = {p["at"]: p["signups"] for p in s["points"]}
+    assert (values["2026-10-11"], values["2026-10-12"], values["2026-10-13"]) == (None, 1, 0)
+    assert s["before"]["signups"] is None
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET created_on = '2026-01-01' WHERE created_on IS NULL")
+        conn.execute("UPDATE accounts SET created_on = '2026-10-01' WHERE pseudonym = 'st3'")
+    s = screen(client, "30d")
+    assert s["since"]["signups"] is None and s["totals"]["signups"] == 3
+    assert s["before"]["signups"] == 0
+
+
+def test_the_screen_is_an_administrator_s_and_its_periods_are_four(client):
+    assert client.get("/api/review/stats?period=30d").status_code == 401
+    r = client.get("/api/review/stats?period=30d", headers=sessions.headers("rvw"))
+    assert r.status_code == 403
+    r = client.get("/api/review/stats?period=1y", headers=sessions.headers("rev"))
+    assert r.status_code == 422
+
+
+def test_the_export_holds_the_new_counters_and_no_rare_departement(client, world, pg_dsn,
+                                                                   monkeypatch):  # fmt: skip
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    told = seed(pg_dsn)
+    with psycopg.connect(pg_dsn) as conn:
+        columns, rows = exports.statistics(conn, date(2026, 10, 16), api.DECIDABLE)
+        conn.rollback()
+    got = [dict(zip(columns, r, strict=True)) for r in rows]
+    months = {r["date"]: r for r in got if r["period"] == "month"}
+    october = months["2026-10"]
+    for column, counter in (("map", "map"), ("phone", "phone"), ("sheet_opened", "sheet"),
+                            ("add_pressed", "add"), ("add_sent", "sent"),
+                            ("from_direct", "from:direct"), ("from_github.com", "from:github.com"),
+                            ("from_other", "from:other"), ("dep_75", "dep:75")):  # fmt: skip
+        assert october[column] == span(told, counter, date(2026, 10, 1), date(2026, 10, 16))
+    assert october["from_mastodon.social"] == 0
+    assert "dep_2A" not in columns and "dep_75" in columns
+    floor = stats.rules()["departement_min_openings"]
+    for r in got:
+        for name, value in r.items():
+            if name.startswith("dep_"):
+                assert value is None or (r["period"] == "month" and value >= floor), (r, name)
+    days = [r for r in got if r["period"] == "day"]
+    assert sum(r["add_sent"] for r in days) == span(told, "sent", FIRST_DAY, date(2026, 10, 16))
