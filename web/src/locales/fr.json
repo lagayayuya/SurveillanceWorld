@@ -6263,6 +6263,8 @@
   "go.profil.plan.none": "Ses communes s’afficheront ici dès sa première caméra.",
   "go.profil.plan.sign": "{n, plural, one {caméra} other {caméras}}",
   "go.compte.plan.several": "{n} caméras ici",
+  "go.compte.plan.of": "{n} sur {m} caméras",
+  "go.compte.plan.bare": "Vue 3D de {name} : {m, plural, one {# caméra} other {# caméras}}, sans repère.",
   "go.compte.plan.map": "ouvrir sur la carte →",
   "go.classement.unlisted": "hors classement : vous seriez {rank}",
   "go.profil.error": "Ce profil ne s’ouvre pas pour l’instant : réessayez dans un moment.",

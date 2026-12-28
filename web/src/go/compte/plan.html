@@ -10,6 +10,7 @@
 <button type="button" aria-label="{{t.next}}" disabled="{{alone}}" onclick="{{next}}" data-go="compte.plan-next">›</button>
 </div>
 <p class="sr" aria-live="polite" data-go="compte.plan-said">{{said}}</p>
+<sc-if value="{{of}}"><p class="of9" data-go="compte.plan-of">{{of}}</p></sc-if>
 <sc-if value="{{towns}}"><div class="gl tw9"><ul role="listbox" aria-label="{{t.group}}" onkeydown="{{keys}}" data-go="compte.plan-towns"><sc-for list="{{towns}}" as="r"><li role="option" tabindex="-1" aria-selected="{{r.on}}" onclick="{{r.pick}}" data-go="compte.plan-town"><b>{{r.name}}</b><span>{{r.count}}</span></li></sc-for></ul></div></sc-if>
 <sc-if value="{{list}}"><div class="gl" role="group" aria-label="{{list.title}}" data-go="compte.plan-list"><div class="gh"><h3 tabindex="-1">{{list.title}}</h3><button type="button" class="x" aria-label="{{t.close}}" onclick="{{list.close}}" data-go="compte.plan-list-close" data-from="compte.plan-group" data-cam="{{list.id}}">✕</button></div>
 <ul><sc-for list="{{list.rows}}" as="r"><li><a href="{{r.href}}" onclick="{{r.open}}" data-go="compte.plan-list-row" data-from="compte.plan-group" data-cam="{{list.id}}"><span class="gs" data-kind="{{r.kind}}" data-size="26" data-framed="" data-dc-keep=""></span><span>{{r.name}}</span></a></li></sc-for></ul></div></sc-if>
