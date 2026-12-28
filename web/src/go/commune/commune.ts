@@ -16,7 +16,7 @@ import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
 import { leaveOutline } from "../filtres/behind.ts";
-import { forgetOpened, legendUnderFilters, streetLevels } from "../filtres/legende.ts";
+import { forgetOpened, legendUnderFilters, overSaid, streetLevels } from "../filtres/legende.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb, Lead } from "../shell.ts";
@@ -28,7 +28,7 @@ import { coloursOf, isBeyond, onBeyond, onFrance } from "../france.ts";
 import { onStreetless, streetlessSaid } from "../streetless.ts";
 import template from "./commune.html?raw";
 import { firstLoading, framing } from "./framing.ts";
-import { hovered, onHover } from "./hover.ts";
+import { onCamera, onHover } from "./hover.ts";
 import legendTemplate from "./legend.html?raw";
 import {
   type AreaIndex,
@@ -808,8 +808,8 @@ class LegendView extends View<LegendProps, { n: number }> {
     const tile = v.state.tile;
     const note = (a: AreaTile | null) =>
       areaNote(a, t, isDep(a) ? "both" : "share", false, v.countOf(a ? String(a.c) : null));
-    const over = v.streets ? null : note(hovered());
-    const { colours } = coloursOf(ctx.map);
+    const over = v.streets && !onCamera() ? null : overSaid(note);
+    const { far, colours } = coloursOf(ctx.map);
     return {
       history,
       areas: !history,
@@ -820,7 +820,7 @@ class LegendView extends View<LegendProps, { n: number }> {
       beyond: isBeyond(),
       alone: streetlessSaid(),
       levels: streetLevels(),
-      classes: classLabels(breaks, t),
+      classes: classLabels(breaks, t, far),
       chosen: !v.props.dep,
       ownCls: over ? "off" : "",
       over,

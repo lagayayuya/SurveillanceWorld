@@ -29,6 +29,10 @@
   font-size: 12px;
   color: var(--text-soft);
 }
+/* « 0 » from afar, as the map draws it there (layers.ts france-land). */
+:where(.go) .go-area-legend .sw.q0.far {
+  background: var(--map-france-land);
+}
 /* What the map does not have yet (board 2.26). */
 :where(.go) .go-area-legend .win.out {
   color: var(--text-2);

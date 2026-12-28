@@ -27,8 +27,10 @@
   --map-area-selected: var(--action);
   --map-area-selected-edge: var(--bg);
   /* the country from afar (below the communes' zoom): its ground, a commune without a camera
-     (the hatching's, plain: its lines would close up there), and its coast and land border */
-  --map-france-land: #efebe4;
+     (the hatching's, plain: its lines would close up there), and its coast and land border.
+     A shade under the board's #efebe4, one eye's step from it, no more: « < 5 % » was lost on it
+     (1.03 to 1, small communes; 1.09 now) */
+  --map-france-land: #e9e5dd;
   --map-france-edge: var(--text-2);
   /* « 0 »: the hatching's lines (.hl0) on its ground (.hb0) */
   --map-hatch-none: var(--line);
@@ -201,7 +203,8 @@
 }
 
 :root[data-ui="go"][data-mode="dark"] {
-  --map-france-land: #0b0a0e;
+  /* the board's #0b0a0e, one apart from --surface: the change of mode maps the colours one for one */
+  --map-france-land: #0b0a0f;
   --map-field-1: #0b1e12;
   --map-field-2: #154b26;
   --map-field-3: #248f46;

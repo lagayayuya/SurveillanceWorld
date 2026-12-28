@@ -16,7 +16,7 @@ import { t } from "../../i18n.ts";
 import { AREA_FADE, DETAIL_MIN } from "../../layers.ts";
 import { isTouch } from "../../layout.ts";
 import { palette } from "../../theme.ts";
-import { hovered, onHover } from "../commune/hover.ts";
+import { hovered, onCamera, onHover } from "../commune/hover.ts";
 import { betweenTwo, communesOnly, onOpen } from "../commune/mapside.ts";
 import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
@@ -36,6 +36,17 @@ export function streetLevels(): { colour: string; label: string }[] {
     { colour: level[1], label: t("go.filtres.legend.recognise") },
     { colour: level[0], label: t("go.filtres.legend.detect") },
   ];
+}
+
+/** What the mouse is on, by what its click opens: a camera without a street, else an area, named by
+ * `note`. */
+export function overSaid(note: (a: AreaTile | null) => { name: string; range: string } | null): {
+  name: string;
+  after: string;
+} | null {
+  if (onCamera()) return { name: t("go.legende.alone"), after: "" };
+  const said = note(hovered());
+  return said && { name: said.name, after: ` · ${said.range}` };
 }
 
 /** The area whose panel is open under a filter: a commune's own class stays said (its tile), a
@@ -82,8 +93,8 @@ class LegendView extends View<Props, State> {
       const say = isDep(tile) ? "both" : streets ? "cameras" : "share";
       return areaNote(tile, t, say, publicOnly, now);
     };
-    const over = note(hovered());
-    const { colours } = coloursOf(this.props.map);
+    const over = overSaid(note);
+    const { far, colours } = coloursOf(this.props.map);
     const open = note(opened?.tile ?? null);
     return {
       areas: !streets && !kept,
@@ -105,7 +116,7 @@ class LegendView extends View<Props, State> {
       open,
       openCls: over ? "off" : "",
       over,
-      classes: classLabels(this.props.breaks, t),
+      classes: classLabels(this.props.breaks, t, far),
       levels: streetLevels(),
       t: {
         camera: t("go.filtres.legend.camera"),

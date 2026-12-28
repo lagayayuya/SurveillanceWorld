@@ -1203,6 +1203,17 @@ async function camerasAlone() {
     return { x, y, under };
   }, alone.at);
   if (p.under !== "map") wrong.push(`over ${alone.id}: ${p.under}`);
+  // The mouse on it says what its click opens: the camera, no commune named nor outlined.
+  if (device === "wide") {
+    await page.mouse.move(p.x + 40, p.y + 40);
+    await page.mouse.move(p.x, p.y, { steps: 3 });
+    const over = await page
+      .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    if (!/^caméra sans rue$/i.test(over.trim())) wrong.push(`the mouse on it: « ${over} »`);
+    if ((await overs(page)).length) wrong.push(`outlined under it: ${await overs(page)}`);
+  }
   if (device === "phone") await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
   const opens = await page
@@ -1332,6 +1343,72 @@ async function filesLost() {
     "clair: a file of the map missing, cut or wrong: what was there stays, it is said, asked again, « réessayer » brings it",
     wrong.length === 0,
     wrong.join("; ") || `${cases.length} cases`,
+  );
+}
+
+/** From afar, what the board of the country says: « 0 » in the legend as the map draws it, hatched
+ * from z8; on a phone the département a tap aims at with « n caméras », the longest name whole on two
+ * lines, three at 320 px. */
+async function countrySaid() {
+  const wrong = [];
+  const { context, page } = await visit(`#6.4/${AT[1]}/${AT[0]}`, "clair", async (p) =>
+    p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1")),
+  );
+  await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+  await atRest(page);
+  const zero = () =>
+    page.evaluate(() => {
+      const css = getComputedStyle(document.querySelector(".go-area-legend .q0"));
+      const probe = document.createElement("i");
+      probe.style.color = window.__map.getPaintProperty("france-land", "fill-color");
+      document.body.append(probe);
+      const land = getComputedStyle(probe).color;
+      probe.remove();
+      return css.backgroundImage !== "none" ? "hatched" : css.backgroundColor === land;
+    });
+  if ((await zero()) !== true) wrong.push(`z6.4: « 0 » is ${await zero()}`);
+  if (device === "phone") {
+    const at = await page.evaluate((ll) => {
+      const p = window.__map.project(ll);
+      return { x: p.x, y: p.y + window.__map.getCanvas().getBoundingClientRect().top };
+    }, AT);
+    await page.touchscreen.tap(at.x, at.y);
+    const bar = await page
+      .waitForSelector(hook("map.aimed"), { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    if (!/^hauts-de-seine · [\d\s]+ caméras? ?ouvrir →$/i.test(bar.replace(/\s+/g, " ")))
+      wrong.push(`the bar says « ${bar} »`);
+    for (const [width, lines] of [
+      [390, 2],
+      [320, 3],
+    ]) {
+      await page.setViewportSize({ width, height: 844 });
+      const r = await page.evaluate(() => {
+        const bar = document.querySelector("[data-go='map.aimed']");
+        const range = document.createRange();
+        // The longest there is.
+        bar.querySelector("b").textContent = "Alpes-de-Haute-Provence";
+        range.selectNodeContents(bar.querySelector("p"));
+        const right = Math.max(...[...range.getClientRects()].map((q) => q.right));
+        return {
+          high: bar.querySelector("p").clientHeight,
+          gap: bar.querySelector("button").getBoundingClientRect().left - right,
+          over: bar.scrollWidth - bar.clientWidth,
+        };
+      });
+      if (r.high > 8 + 22 * lines + 2 || r.gap < 0 || r.over > 0)
+        wrong.push(`${width} px: ${JSON.stringify(r)}`);
+    }
+  }
+  await page.evaluate(() => window.__map.jumpTo({ zoom: 9 }));
+  await atRest(page);
+  if ((await zero()) !== "hatched") wrong.push("z9: « 0 » is not hatched");
+  await context.close();
+  check(
+    "clair: from afar « 0 » is said as it is drawn, plain; hatched closer; a phone's bar says « n caméras »",
+    wrong.length === 0,
+    wrong.join("; "),
   );
 }
 
@@ -2148,6 +2225,7 @@ try {
       await groundOpens();
       await camerasAlone();
       await filesLost();
+      await countrySaid();
       await addressTrue();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom

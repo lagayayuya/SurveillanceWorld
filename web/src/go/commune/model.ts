@@ -156,8 +156,13 @@ export function standing(
   return then === 0 ? "new" : "built";
 }
 
-/** The legend's classes: « < 5 % », « 5–15 », …, « 50 %+ », then « 0 ». */
-export function classLabels(breaks: readonly number[], t: T): { cls: string; label: string }[] {
+/** The legend's classes: « < 5 % », « 5–15 », …, « 50 %+ », then « 0 », as the map draws it: hatched,
+ * or from afar (`far`) the country's plain ground, where the hatching's lines would close up. */
+export function classLabels(
+  breaks: readonly number[],
+  t: T,
+  far = false,
+): { cls: string; label: string }[] {
   const out = [{ cls: "sw q1", label: t("go.commune.legend.q_first", { v: breaks[0] }) }];
   for (let i = 1; i < breaks.length; i++)
     out.push({
@@ -168,7 +173,7 @@ export function classLabels(breaks: readonly number[], t: T): { cls: string; lab
     cls: `sw q${breaks.length + 1}`,
     label: t("go.commune.legend.q_last", { v: breaks[breaks.length - 1] }),
   });
-  out.push({ cls: "sw q0", label: t("go.commune.legend.q_zero") });
+  out.push({ cls: far ? "sw q0 far" : "sw q0", label: t("go.commune.legend.q_zero") });
   return out;
 }
 

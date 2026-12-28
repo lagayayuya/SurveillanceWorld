@@ -4,6 +4,7 @@
 // outlined and what a click or a tap opens are read by one function (`areaAt`).
 import type { MapGeoJSONFeature, Map as MlMap } from "maplibre-gl";
 import { AREA_OVER, AROUND_LAYER, DETAIL_MIN, LOST_GROUND } from "../../layers.ts";
+import { STREETLESS_HIT } from "../streetless.ts";
 import { isOpen, openDep } from "./mapside.ts";
 import { type AreaTile, depOf } from "./model.ts";
 
@@ -62,6 +63,10 @@ const listeners = new Set<() => void>();
 
 /** The area under the mouse, its tile's properties; null when none. */
 export const hovered = (): AreaTile | null => at?.tile ?? null;
+let camera = false;
+/** The mouse is on a camera without a street (go/streetless.ts), which its click opens: no area is
+ * then aimed at. */
+export const onCamera = (): boolean => camera;
 
 /** Told at each change of area, until the function given back is called. */
 export function onHover(l: () => void): () => void {
@@ -71,9 +76,10 @@ export function onHover(l: () => void): () => void {
 
 const state = ({ source, sourceLayer, code: id }: Aimed) => ({ source, sourceLayer, id });
 /** The area aimed at, outlined and told; null: none. A phone's first tap shows it so (ground.ts). */
-export function aim(map: MlMap, next: Aimed | null): void {
+export function aim(map: MlMap, next: Aimed | null, over = false): void {
   // The same area from other tiles (the communes' own, come since) is outlined on those.
-  if (next?.code === at?.code && next?.source === at?.source) return;
+  if (next?.code === at?.code && next?.source === at?.source && over === camera) return;
+  camera = over;
   if (at) map.removeFeatureState(state(at), AREA_OVER);
   at = next;
   if (at) map.setFeatureState(state(at), { [AREA_OVER]: true });
@@ -84,6 +90,11 @@ export function watchHover(map: MlMap): void {
   if (!window.matchMedia("(hover: hover)").matches) return;
   let still: { x: number; y: number } | null = null;
   const look = () => {
+    if (still && map.getLayer(STREETLESS_HIT)) {
+      const { x, y } = still;
+      if (map.queryRenderedFeatures([x, y], { layers: [STREETLESS_HIT] }).length)
+        return aim(map, null, true);
+    }
     const next = still && areaAt(map, still);
     // The open commune itself: outlined and named already.
     aim(map, next && isOpen(next.code) ? null : next);
