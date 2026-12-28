@@ -232,7 +232,8 @@ const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
 const options = (): MapOptions => ({
   container: "map",
   center: start?.center ?? [2.347, 48.859],
-  zoom: start?.zoom ?? 13,
+  // On its way to an area it is no street of Paris that is meant: none is read.
+  zoom: start?.zoom ?? (linked ? 10 : 13),
   minZoom: 5,
   // A finger moves a little during a tap: 3 px (the default) turned taps into drags.
   clickTolerance: 10,
