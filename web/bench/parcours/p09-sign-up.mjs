@@ -120,14 +120,21 @@ export default async function (j) {
     "with her camera",
     await other.text(go("profil.cameras")),
   );
+  // Where the camera stands is given, as « public » says first: on its plan, a pin.
+  await other.see(go("compte.plan-pin"));
+  const { body } = await other.api(`api/profile?pseudonym=${pseudonym}`);
+  const at = body.inventory.cameras[0]?.at ?? [];
+  j.ok(
+    camera.at.every((n, i) => Math.abs(n - at[i]) < 1e-4),
+    "the profile says where her camera stands",
+    JSON.stringify(at),
+  );
   // Without the numbers of its drawings (the plan's outlines), which are no coordinates.
   const markup = await other.page.locator(go("profil.page")).innerHTML();
   const whole = `${shown} ${markup.replace(/ (d|points|viewBox|transform)="[^"]*"/g, "")}`;
-  const { body } = await other.api(`api/profile?pseudonym=${pseudonym}`);
   const given = JSON.stringify(body);
   const leaks = [
     ["her OpenStreetMap name", /Osmnom/i],
-    ["her camera's place", new RegExp(`\\b(${camera.at.map((n) => n.toFixed(3)).join("|")})`)],
     ["points that wait", /pending|en attente/i],
     ["the day of her add", new RegExp(new Date().toISOString().slice(0, 10))],
   ].filter(([, pattern]) => pattern.test(whole) || pattern.test(given));

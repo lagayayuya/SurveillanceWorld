@@ -8,6 +8,7 @@
 <sc-if value="{{choose}}"><button type="button" class="nm3" aria-haspopup="listbox" aria-expanded="{{choose.open}}" aria-label="{{choose.label}}" onclick="{{choose.toggle}}" data-go="compte.plan-choose"><b data-go="compte.plan-name">{{name}}</b><span class="ar9" aria-hidden="true">▾</span></button></sc-if>
 <sc-if value="{{alone}}"><div class="nm3"><b data-go="compte.plan-name">{{name}}</b></div></sc-if>
 <button type="button" aria-label="{{t.next}}" disabled="{{alone}}" onclick="{{next}}" data-go="compte.plan-next">›</button>
+<sc-if value="{{of}}"><p class="of9" data-go="compte.plan-of">{{of}}</p></sc-if>
 </div>
 <p class="sr" aria-live="polite" data-go="compte.plan-said">{{said}}</p>
 <sc-if value="{{towns}}"><div class="gl tw9"><ul role="listbox" aria-label="{{t.group}}" onkeydown="{{keys}}" data-go="compte.plan-towns"><sc-for list="{{towns}}" as="r"><li role="option" tabindex="-1" aria-selected="{{r.on}}" onclick="{{r.pick}}" data-go="compte.plan-town"><b>{{r.name}}</b><span>{{r.count}}</span></li></sc-for></ul></div></sc-if>

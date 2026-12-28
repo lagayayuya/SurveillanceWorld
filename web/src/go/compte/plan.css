@@ -98,6 +98,16 @@
     background: var(--action-tint-on);
   }
 }
+/* A pin takes a finger by its frame alone, so that nothing unseen of it stands before another. */
+:where(.go) .go-compte .mp :is(.pin, .pb, .stm) {
+  pointer-events: none;
+}
+:where(.go) .go-compte .mp .icb {
+  pointer-events: auto;
+}
+:where(.go) .go-compte .mp .hit {
+  display: none;
+}
 /* The corner's sign: a letter (to do), a count (several cameras too close to stand apart). */
 :where(.go) .go-compte .mp .icb b {
   position: absolute;
@@ -161,6 +171,22 @@
 }
 
 /* --- the switcher, a group's cameras, the buttons under the plan --- */
+/* « 3 sur 41 caméras », under the switcher however tall its name makes it: the pins are not all
+   of them. */
+:where(.go) .go-compte .mp .of9 {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--line-3);
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px / 1.4 var(--font-text);
+  white-space: nowrap;
+  z-index: 2;
+}
 :where(.go) .go-compte .mp .sw3 {
   position: absolute;
   left: 50%;
@@ -446,5 +472,17 @@
   .go .go-compte .mp .icb {
     width: 44px;
     height: 44px;
+  }
+  /* Far on the tilted ground a pin is drawn smaller (planmap.ts, 0.85 at least): a ring under
+     the pins keeps 44 px under a finger. */
+  .go .go-compte .mp .hit:not([hidden]) {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 44px;
+    height: 44px;
+    pointer-events: auto;
+    cursor: pointer;
   }
 }

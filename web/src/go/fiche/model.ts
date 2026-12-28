@@ -11,31 +11,13 @@ import { knownFromTile, lineStates, sheetPoints } from "../game/points.ts";
 import { multiplierPct } from "../game/rarity.ts";
 import { type Info, RULES, type Step } from "../game/rules.ts";
 
+export { ARC6, ARC6_SMALL } from "../gauge.ts";
+
 /** The catalogue (i18n.ts t), given by the caller: this module reads no file (node's tests). */
 export type T = (key: string, params?: Record<string, string | number>) => string;
 
 /** The six lines, in the board's order (rules/game.yaml `infos`). */
 export const INFOS = RULES.infos as readonly Info[];
-
-/** The gauge's six segments around the sticker (the board's arc, r = 118). */
-export const ARC6: readonly string[] = [
-  "M32.1 134.9A118 118 0 0 1 45.3 85.5",
-  "M50.5 76.6A118 118 0 0 1 86.6 40.5",
-  "M95.5 35.3A118 118 0 0 1 144.9 22.1",
-  "M155.1 22.1A118 118 0 0 1 204.5 35.3",
-  "M213.4 40.5A118 118 0 0 1 249.5 76.6",
-  "M254.7 85.5A118 118 0 0 1 267.9 134.9",
-];
-
-/** The same six on a phone, whose gauge is small, beside the name (viewBox 112 × 64). */
-export const ARC6_SMALL: readonly string[] = [
-  "M6 56.1A50 50 0 0 1 11.8 34.7",
-  "M13.7 31.4A50 50 0 0 1 29.4 15.7",
-  "M32.7 13.8A50 50 0 0 1 54.1 8",
-  "M57.9 8A50 50 0 0 1 79.3 13.8",
-  "M82.6 15.7A50 50 0 0 1 98.3 31.4",
-  "M100.2 34.7A50 50 0 0 1 106 56.1",
-];
 
 /** A name's words as its lines may part them: a line may end at a hyphen. */
 const wordsOf = (name: string): string[] => name.match(/[^ -]*-|[^ -]+/g) ?? [name];

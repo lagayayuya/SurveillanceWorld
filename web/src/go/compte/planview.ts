@@ -4,9 +4,9 @@
 // carte → », which opens the map at the place looked at. planmap.ts draws, this file feeds it: the
 // page gives it its lists (feed()), the outlines are a file of the département's (go/data.ts),
 // asked once the plan is on screen; without it, the town's bounds as a frame.
-// A public profile has the same plan (go/profil/profil.ts), without a camera on it nor any zoom: a
-// sign with their number stands in the town (DECISIONS 2026-12-21: a profile lists towns, not
-// places).
+// A public profile has the same plan (go/profil/profil.ts), with nothing to add nor to do: « sa
+// caméra » on each pin when its account chose « public » having been told it shows where (DECISIONS
+// 2026-12-28); of another, no camera on it nor any zoom, a sign with their number in the town.
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
 import { hashOf } from "../../url";
@@ -33,7 +33,7 @@ import {
   type Stand,
   todoPins,
 } from "./plan.ts";
-import { CLOSEST, type Look, PlanMap, STEP } from "./planmap.ts";
+import { CLOSEST, type Look, PlanMap, STEP, type Standing } from "./planmap.ts";
 
 /** What the page gives the plan: the dashboard's towns, the inventory as listed, the rows of
  * « à faire tout près ». */
@@ -46,8 +46,8 @@ export type Feed = {
 /** Whose plan it is: « vos caméras » or « ses caméras », its cameras standing on it or their
  * number alone, « + ajouter une caméra » or not. */
 export type PlanOf = {
-  words: "go.compte.plan" | "go.profil.plan";
-  /** The cameras' places are the reader's own: their pins, and the zoom down to them. */
+  words: "go.compte.plan" | "go.profil.places" | "go.profil.plan";
+  /** The cameras' places are shown: their pins, and the zoom down to them. */
   own: boolean;
   add?: { href: string; open: (e: { preventDefault(): void }) => void };
 };
@@ -91,7 +91,7 @@ const COUNT = 9;
 /** A public profile's sign's height. */
 const SIGN = 34;
 /** What stands over the ground without moving with it. */
-const OVER = ".sw3, .zo9, .mb :is(a, button), .gl";
+const OVER = ".sw3, .zo9, .mb :is(a, button), .gl, .of9";
 /** The plan is made when it comes this near the screen. */
 const NEAR = "300px";
 /** The middle of France: a town nobody knows the place of. */
@@ -246,13 +246,22 @@ class Plan extends View<Props, State> {
     const at = Math.min(s.idx, all.length - 1);
     const nth = { name: place.name, n: at + 1, of: all.length };
     const listed = s.list ? this.stands.find((x) => x.pins[0].id === s.list) : null;
+    // The pins are the listed cameras' (the newest): a town pinned in part, or not at all, says it.
+    const pinned = of.own ? cameraPins(place).length : place.cameras;
+    const short = pinned < place.cameras;
+    const counts = { name: place.name, n: pinned, m: place.cameras };
     const alone = all.length < 2;
     const near = s.look !== null && this.map?.zoomed(s.look) === true;
     return {
       has: true,
       none: null,
       t: words,
-      label: word(this.turns() && !s.keyed ? "label" : "label_still", { name: place.name }),
+      // No pin at all: the view does not promise « ses caméras »; in part, the chip says it.
+      label:
+        short && !pinned
+          ? t("go.compte.plan.bare", counts)
+          : word(this.turns() && !s.keyed ? "label" : "label_still", { name: place.name }),
+      of: short && pinned ? t("go.compte.plan.of", counts) : null,
       name: place.name,
       said: s.changed ? t("go.compte.plan.said", nth) : "",
       alone,
@@ -377,7 +386,7 @@ export function mountPlan(
       ? t("go.compte.plan.several", { n: pins.length })
       : todo
         ? v.pinName(first)
-        : t("go.compte.plan.cam", { name: v.pinName(first) });
+        : t(`${of.words}.cam`, { name: v.pinName(first) });
     box.setAttribute("aria-label", label);
     box.title = label;
     box.dataset.cam = first.id;
@@ -423,6 +432,13 @@ export function mountPlan(
   /** What stands on the stem: the pin's frame, the sign. */
   const headOf = (el: HTMLElement) => el.querySelector(".icb, .sg") as HTMLElement;
 
+  /** A town's sign: how many cameras it has, at its name, else in its middle. */
+  const signAt = (town: Drawn, el: HTMLElement) => {
+    const own = town.labels.filter((l) => l.own);
+    const at = own.length === 1 ? own[0].at : middle(town.bounds);
+    return { at, el, head: headOf(el), height: STEM + SIGN };
+  };
+
   /** Everything that stands, at the zoom shown. */
   const stand = (zoom: number): void => {
     const place = v.here();
@@ -436,24 +452,28 @@ export function mountPlan(
       elements.set(id, { key, el: e });
       return e;
     };
+    const sign = () =>
+      signAt(
+        town,
+        put("sign", `${place.code} ${place.cameras}`, () => signOf(place)),
+      );
     if (!of.own) {
-      const own = town.labels.filter((l) => l.own);
-      const at = own.length === 1 ? own[0].at : middle(town.bounds);
-      const el = put("sign", `${place.code} ${place.cameras}`, () => signOf(place));
-      v.map.stand([{ at, el, head: headOf(el), height: STEM + SIGN }]);
+      v.map.stand([sign()]);
       return;
     }
     const pin = v.state.phone ? PIN_PHONE : PIN;
     const pins = [...cameraPins(place), ...todoPins(v.state.feed?.near ?? [], town.bounds)];
     v.stands = gather(pins, apart(v.state.phone ? SEEN_PHONE : PIN), zoom);
     v.map.own(place.items.map((c) => c.id));
-    v.map.stand(
-      v.stands.map((s) => {
-        const el = put(s.pins[0].id, JSON.stringify(s.pins), () => pinOf(s));
-        const height = STEM + pin + (s.pins.length > 1 || s.pins[0].letter ? COUNT : 0);
-        return { at: s.at, el, head: headOf(el), height };
-      }),
-    );
+    const standing: Standing[] = v.stands.map((s) => {
+      const el = put(s.pins[0].id, JSON.stringify(s.pins), () => pinOf(s));
+      const height = STEM + pin + (s.pins.length > 1 || s.pins[0].letter ? COUNT : 0);
+      return { at: s.at, el, head: headOf(el), height, reach: STEM + pin / 2 };
+    });
+    // None of its cameras among those listed: the sign, on the whole town.
+    if (place.cameras && !cameraPins(place).length && !v.map.zoomed(v.map.look()))
+      standing.push(sign());
+    v.map.stand(standing);
     // Its group came apart: its list goes.
     const { list } = v.state;
     if (list && !v.stands.some((s) => s.pins[0].id === list && s.pins.length > 1))

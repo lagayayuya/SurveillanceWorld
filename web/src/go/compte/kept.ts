@@ -56,6 +56,9 @@ export type Keeper<T> = {
   face(face: string, draw: () => void): void;
   /** The scroll of the screen left, once what it showed is drawn again. */
   scroll(): void;
+  /** What it shows goes away for a while: the scroll that follows is not the reader's, none is
+   * noted until scroll() puts it back. */
+  hold(): void;
   /** The focus on the control last used on this face (a tap gives none in Safari, so the
    * focused element does not tell); false when there is none. `wait`: it may be drawn later
    * (the plan's pins are): `again()` looks for it, until a key or a finger does something. */
@@ -144,6 +147,9 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
       });
     },
     scroll: put,
+    hold() {
+      settled = false;
+    },
     refocus(wait = false) {
       const done = find();
       if (!done && wait && kept.used.has(shown)) {

@@ -144,6 +144,21 @@ test("the settings and buttons the pages name are the interface's; where a pseud
   assert.match(plain("legal.privacy.recipients.1"), /dans le classement et sur votre profil public/);
 });
 
+test("« Confidentialité » says what a public profile shows of the cameras, and what is kept of the choice", () => {
+  const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
+  const shown = plain("legal.privacy.recipients.1");
+  for (const words of [
+    "Le profil public, visible de tous",
+    "les caméras que vous avez ajoutées ou modifiées",
+    "où elles sont",
+    "même si vous ne signez pas vos caméras",
+    `« ${FR["go.reglages.public"]} »`,
+  ])
+    assert.ok(shown.includes(words), words);
+  assert.match(plain("legal.privacy.account.2"), /profil public ou non/);
+  assert.match(plain("legal.privacy.account.2"), /le jour où vous l'avez accepté/);
+});
+
 // 2026-12-28: « Rien n'est lu ni écrit » became « Rien n'est écrit »: the page now reads its
 // layout and the address it comes from, to send one word of each.
 test("the site's counters said in every state (lot 4): what, where, nothing written on the device, 13 months; no answering time", () => {

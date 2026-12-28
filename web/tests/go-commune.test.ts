@@ -7,12 +7,13 @@ import { test } from "node:test";
 import {
   areaClass,
   areaFields,
+  areaGauge,
+  areaIcons,
   areaNote,
   areaRows,
   boundsOf,
   classLabels as classLabelsT,
   foldTiles,
-  gaugeOn,
   type HistoryEntry,
   historyBits as historyBitsT,
   int,
@@ -20,6 +21,7 @@ import {
   lit,
   liveRows,
   marks,
+  shownShare,
   owners,
   readOps,
   shortDay,
@@ -28,6 +30,7 @@ import {
   streetShare,
   unitsOf,
 } from "../src/go/commune/model.ts";
+import { ARC6_AREA, arcs } from "../src/go/gauge.ts";
 import { render } from "../src/messages.ts";
 
 const FR = JSON.parse(
@@ -42,13 +45,103 @@ const historyBits = (e: HistoryEntry) => historyBitsT(e, t);
 
 const BREAKS = [5, 15, 30, 50];
 
-test("the gauge lights the surveyed share of the lines, rounded, none without a line", () => {
-  assert.equal(gaugeOn(0, 60), 0);
-  assert.equal(gaugeOn(24, 60), 4);
-  assert.equal(gaugeOn(60, 60), 10);
-  assert.equal(gaugeOn(5, 0), 0);
-  assert.equal(gaugeOn(null, 60), 0);
-  assert.equal(gaugeOn(70, 60), 10);
+const LINES = { position: 4, shape: 3, owner: 2, height: 1, direction: 0, tilt: 0 };
+
+test("the gauge's six parts are each information's share of the cameras, their sum the total", () => {
+  const four = areaGauge({ total: 4, surveyed: { n: 10, of: 24, lines: LINES } });
+  assert.deepEqual(four.parts, [1, 0.75, 0.5, 0.25, 0, 0]);
+  assert.equal(four.state, "counted");
+  assert.equal(four.share, 10 / 24);
+  // The share is the six parts' sum, nothing counted elsewhere.
+  assert.equal(four.share, four.parts.reduce((a, p) => a + p, 0) / 6);
+});
+
+test("a place with no camera, an answer on its way, lost, and one without the parts", () => {
+  const none = areaGauge({ total: 0, surveyed: { n: 0, of: 0, lines: LINES } });
+  assert.deepEqual([none.state, none.share], ["none", null]);
+  assert.deepEqual(none.parts, [0, 0, 0, 0, 0, 0]);
+  assert.equal(areaGauge(undefined).state, "waiting");
+  assert.equal(areaGauge(null).state, "unknown");
+  // An API from before answers no line by line: said unknown, never drawn as empty lines.
+  assert.equal(areaGauge({ total: 4, surveyed: { n: 10, of: 24 } }).state, "unknown");
+  assert.equal(areaGauge({ total: 4 }).state, "unknown");
+  for (const g of [areaGauge(undefined), areaGauge(null)])
+    assert.deepEqual([g.parts, g.share], [[0, 0, 0, 0, 0, 0], null]);
+});
+
+test("a share is written in whole percents: 1 % is seen, 100 % only when all of it is there", () => {
+  assert.equal(shownShare(0), 0);
+  assert.equal(shownShare(1 / 5000), 1);
+  assert.equal(shownShare(0.5), 50);
+  assert.equal(shownShare(4999 / 5000), 99);
+  assert.equal(shownShare(1), 100);
+});
+
+/** The point a « …x y » path ends at, and where it starts. */
+const ends = (d: string): [number, number, number, number] => {
+  const n = d.match(/-?[\d.]+/g)?.map(Number) as number[];
+  return [n[0], n[1], n[n.length - 2], n[n.length - 1]];
+};
+const chord = (d: string) => {
+  const [x0, y0, x1, y1] = ends(d);
+  return Math.hypot(x1 - x0, y1 - y0);
+};
+
+test("a segment is its arc, filled to its part: empty, full, or a piece of the same circle", () => {
+  const [track] = ARC6_AREA;
+  const one = (part: number) =>
+    arcs(
+      [track],
+      [{ part, cls: "on", line: "position" }],
+    );
+  assert.deepEqual(one(0), [{ d: track, cls: "", line: "position" }]);
+  assert.deepEqual(one(1), [{ d: track, cls: "on", line: "position" }]);
+  const half = one(0.5);
+  assert.deepEqual(
+    half.map((a) => a.cls),
+    ["", "on"],
+  );
+  assert.equal(half[0].d, track);
+  // The same start and circle, ending half way round: on the circle of the track's ends.
+  const [x0, y0, x1, y1] = ends(half[1].d);
+  assert.deepEqual([x0, y0], ends(track).slice(0, 2));
+  // The board's circle: centre (150, 140), radius 112.
+  assert.ok(Math.abs(Math.hypot(x1 - 150, y1 - 140) - 112) < 0.3);
+  assert.ok(Math.abs(chord(half[1].d) - chord(track) / 2) < 0.5);
+  // 1 % is seen (3 px at least), 99 % is not full (3 px at least short of it).
+  assert.ok(chord(one(0.01)[1].d) > 2.9);
+  assert.ok(chord(one(0.999)[1].d) < chord(track) - 2.9);
+});
+
+test("the small shares are told apart, 96 from 98, and the middle stays to scale", () => {
+  const [track] = ARC6_AREA;
+  const length = (part: number) => {
+    const piece = arcs([track], [{ part, cls: "on" }]);
+    return part >= 1 ? chord(piece[0].d) : chord(piece[1].d);
+  };
+  const full = length(1);
+  const at = (percent: number) => length(percent / 100);
+  // Never shorter for more.
+  for (let p = 2; p < 100; p++) assert.ok(at(p) > at(p - 1), `${p} % ${at(p)}`);
+  // 1 % to 5 %: a px a percent over what is seen.
+  assert.ok(at(1) > 2.9, `${at(1)}`);
+  for (const p of [2, 3, 4, 5]) assert.ok(at(p) - at(p - 1) > 0.9, `${p} %`);
+  assert.ok(at(98) - at(96) > 0.5 && full - at(99) > 2.9, `${at(96)} ${at(98)} ${at(99)}`);
+  // From 20 % to 85 %, the share itself.
+  for (let p = 20; p <= 85; p++) assert.ok(Math.abs(at(p) - (p / 100) * full) < 0.6, `${p} %`);
+  // One camera in fourteen is seen, not drawn as far more.
+  assert.ok(length(1 / 14) / full < 0.16);
+  // Under 1 %, the least seen.
+  assert.ok(Math.abs(length(0.004) - at(1)) < 0.02);
+});
+
+test("the six icons of the gauge are the sheet's lines', without what says « not read »", () => {
+  const icons = areaIcons();
+  assert.deepEqual(
+    icons.map((i) => i.line),
+    ["position", "shape", "owner", "height", "direction", "tilt"],
+  );
+  for (const i of icons) assert.ok(i.parts.length > 0 && i.parts.every((p) => !p.text));
 });
 
 test("the rows carry the API's counts, a city its arrondissements' sum, and the figure that follows", () => {

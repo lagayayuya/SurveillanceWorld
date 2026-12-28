@@ -7,6 +7,7 @@ checkout)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import socket
@@ -31,6 +32,9 @@ from lacarte import db, regions
 from lacarte.api import auth
 
 PROD = "906af45"
+# The API before migration 037 (the day « public » was chosen having been told what it shows):
+# the settings write `accounts.public` alone.
+BEFORE_037 = "568c2956"
 ORIGIN = "http://localhost:4173"
 
 
@@ -43,10 +47,10 @@ def has_commit(rev: str) -> bool:
 pytestmark = pytest.mark.skipif(not has_commit(PROD), reason=f"commit {PROD} not in this clone")
 
 
-def old_tree(dest: Path) -> Path:
-    """The API's code, rules and regions as of PROD."""
+def old_tree(dest: Path, rev: str = PROD) -> Path:
+    """The API's code, rules and regions as of `rev`."""
     archive = dest / "old.tar"
-    subprocess.run(["git", "-C", str(regions.ROOT), "archive", "-o", str(archive), PROD,
+    subprocess.run(["git", "-C", str(regions.ROOT), "archive", "-o", str(archive), rev,
                     "pipeline", "rules", "regions.yaml"], check=True)  # fmt: skip
     with tarfile.open(archive) as t:
         t.extractall(dest / "old", filter="data")
@@ -274,6 +278,13 @@ def old_api(pg_dsn, pg_loaded, tmp_path_factory):
                    frozenset({"rev"}))  # fmt: skip
     seeded = seed(dsn)
     tree = old_tree(tmp_path_factory.mktemp("rehearsal"))
+    with served(tree, dsn) as base:
+        yield base, {**seeded, "dsn": dsn}
+
+
+@contextlib.contextmanager
+def served(tree: Path, dsn: str):
+    """The API of `tree` as a subprocess on `dsn`, as the API's role; its base address."""
     port = free_port()
     api_dsn = make_conninfo(dsn, options="-c role=preview_api")
     with psycopg.connect(api_dsn) as conn:
@@ -297,7 +308,7 @@ def old_api(pg_dsn, pg_loaded, tmp_path_factory):
                 break
             except OSError:
                 time.sleep(0.05)
-        yield base, {**seeded, "dsn": dsn}
+        yield base
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -645,3 +656,23 @@ def test_the_owner_s_deploy_settles_and_exports_as_before(old_api, tmp_path, mon
     settled = exported()
     owner_sql(dsn, "DELETE FROM contributions WHERE uuid = ANY(%s::uuid[])", (sorted(new),))
     assert exported() == settled
+
+
+@pytest.mark.skipif(not has_commit(BEFORE_037), reason=f"commit {BEFORE_037} not in this clone")
+def test_the_api_before_037_makes_public_without_saying_where(old_api, tmp_path):
+    """Rolled back to: its « public » sets no day, and its « private » drops the one there was,
+    so that once the newer API is back no place shows of a choice made on the older page."""
+    _, seeded = old_api
+    dsn = seeded["dsn"]
+    bench_accounts(dsn, ["pia"], set(), frozenset())
+    # As the newer API leaves an account told and public.
+    owner_sql(dsn, "UPDATE accounts SET public = true, places_public_on = current_date"
+                   " WHERE pseudonym = 'pia' RETURNING id")  # fmt: skip
+    kept = "SELECT public, places_public_on FROM accounts WHERE pseudonym = 'pia'"
+    assert owner_sql(dsn, kept) == [(True, date.today())]
+    with served(old_tree(tmp_path, BEFORE_037), dsn) as base:
+        pia = signed_in(base, "pia")
+        for public in (False, True):
+            status, text, _ = call(base, "/api/me/settings", headers=pia, body={"public": public})
+            assert status == 200, text
+            assert owner_sql(dsn, kept) == [(public, None)]
