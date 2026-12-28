@@ -168,7 +168,7 @@ test("past the communes' zoom, a neighbour on the screen is told", async () => {
   await settled();
   assert.ok(map.data.abroad, "its border read there");
   const pale = Object.keys(map.paint).filter((k) => /text-/.test(k));
-  assert.deepEqual(pale, ["places_locality text-color", "places_locality text-halo-color"]);
+  assert.deepEqual(pale, ["places_locality text-color"]);
   assert.equal((map.paint[pale[0]] as unknown[])[3], "#10203040", "with it, the names beyond");
   assert.ok(isBeyond() && told === 1);
   map.queryRenderedFeatures = ([x]) => (x > 600 ? [{}] : []);
@@ -193,4 +193,19 @@ test("a border read before the map's style is in: the names beyond it wait for t
   map.tell("style.load");
   assert.ok(map.data.abroad, "the veil");
   assert.ok(map.paint["places_locality text-color"], "and the names under it");
+});
+
+test("the border is read while the country is seen whole and still, not during the way in", async () => {
+  const again = (await import(
+    `../src/go/france.ts?${"still"}`
+  )) as typeof import("../src/go/france.ts");
+  const map = mapAt(6, [-5, 41, 10, 51]);
+  await Promise.race([again.watchFrance(map as never), settled()]);
+  map.tell("move");
+  await settled();
+  assert.ok(!map.data.abroad, "moving: not yet");
+  map.tell("idle");
+  await settled();
+  assert.ok(map.data.abroad);
+  assert.ok(map.paint["places_locality text-color"]);
 });

@@ -1135,19 +1135,18 @@ let country: GeoJSON.MultiPolygon | null = null;
 export function knowCountry(land: GeoJSON.Position[][][] | null): void {
   country = land && { type: "MultiPolygon", coordinates: land };
 }
-/** `colour`, a name's or its halo's, where the name stands in the country; beyond, what the veil
- * leaves of it. By colour and not by opacity, which go/commune/names.ts sets on the same names. */
+/** `colour`, a name's, where the name stands in the country; beyond, what the veil leaves of it. By
+ * colour and not by opacity, which go/commune/names.ts sets on the same names. Not its halo's: that
+ * is the veiled ground's own, and every copy of the border goes to each of the map's workers and
+ * comes back with each tile (18 of them stopped the zoom for 50 to 80 ms). */
 export function paled(colour: unknown): unknown {
   if (!country || typeof colour !== "string" || !/^#[0-9a-f]{6}$/i.test(colour)) return colour;
   const alpha = Math.round((1 - VEIL) * 255).toString(16);
   return ["case", ["within", country], colour, `${colour}${alpha}`];
 }
-export const NAME_COLOURS = ["text-color", "text-halo-color"] as const;
 function atBorder(l: LayerSpecification): LayerSpecification {
   if (!country || l.type !== "symbol" || !PLACE_NAMES.test(l.id)) return l;
-  const paint = { ...l.paint } as Record<string, unknown>;
-  for (const key of NAME_COLOURS) paint[key] = paled(paint[key]);
-  return { ...l, paint } as LayerSpecification;
+  return { ...l, paint: { ...l.paint, "text-color": paled(l.paint?.["text-color"]) } } as typeof l;
 }
 
 /** The half drawn with the streets: `<id>-within`. */

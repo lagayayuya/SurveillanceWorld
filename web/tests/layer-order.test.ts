@@ -64,7 +64,9 @@ test("a name at the border is drawn whole: clear where it stands in France, pale
   knowCountry([[ring(0, 10), ring(4, 5)]] as never);
   const now = light().filter((l) => PLACE_NAMES.test(l.id));
   for (const [i, l] of now.entries())
-    for (const key of ["text-color", "text-halo-color"]) {
+    for (const key of ["text-color"]) {
+      // The border is copied to every worker with each expression that holds it: one a layer.
+      assert.equal(JSON.stringify(l).split('"within"').length, 2, `${l.id}: one copy`);
       const was = String(before[i].paint?.[key as never]);
       const made = createExpression(l.paint?.[key as never], (latest.paint_symbol as Record<string, never>)[key]);
       assert.equal(made.result, "success", `${l.id} ${key}`);

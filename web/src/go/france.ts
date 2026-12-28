@@ -3,7 +3,7 @@
 // come from one small file (jeu/places/france.json, lacarte_jeu.france), read when the map goes
 // there; the basemap is neither drawn nor asked for (layers.ts BASEMAP_MIN). Past that zoom the
 // communes' own tiles take over, and what is not France is veiled (jeu/places/border.json, read
-// only where a border may be in view).
+// at rest on the country, or where a border may be in view).
 import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import {
   ABROAD,
@@ -15,7 +15,6 @@ import {
   FRANCE_GROUND,
   franceOpacity,
   knowCountry,
-  NAME_COLOURS,
   PLACE_NAMES,
   paled,
 } from "../layers.ts";
@@ -25,7 +24,7 @@ import { holds, outside, type Polygons, placeAt, shapesOf, type Topology } from 
 
 /** Read from here down: a zoom out has it before it is needed. */
 const ASK_BELOW = 12;
-/** The border from here up, just before the basemap shows beyond it. */
+/** The border from here up, just before the basemap shows beyond it; below, once at rest. */
 const ASK_BORDER = BASEMAP_MIN - 0.5;
 /** A read that failed is tried again after this long, in ms. */
 const AGAIN_MS = 5000;
@@ -120,9 +119,13 @@ async function ask<T>(name: string, read: () => Promise<T | null>, use: (x: T) =
   setTimeout(() => busy.delete(name), x ? 0 : AGAIN_MS);
 }
 
-function want(map: MlMap): Promise<void> | undefined {
+/** `still`: the map at rest. The country seen whole, its border is read then, before it serves:
+ * painting the names with it takes the map's workers a moment, which stopped the way in. */
+function want(map: MlMap, still = false): Promise<void> | undefined {
   const zoom = map.getZoom();
-  if (zoom >= ASK_BORDER && !country && !inland(map.getBounds().toArray().flat()))
+  const near =
+    zoom >= ASK_BORDER ? !inland(map.getBounds().toArray().flat()) : still && zoom < BASEMAP_MIN;
+  if (near && !country)
     void ask("border", border, (file) => {
       country = shapesOf(file).get("land") ?? [];
       knowCountry(country);
@@ -130,8 +133,11 @@ function want(map: MlMap): Promise<void> | undefined {
       put(map, ABROAD, collection([feature(outside(country), {})]), () => {
         for (const id of map.getLayersOrder())
           if (PLACE_NAMES.test(id))
-            for (const key of NAME_COLOURS)
-              map.setPaintProperty(id, key, paled(map.getPaintProperty(id, key)) as never);
+            map.setPaintProperty(
+              id,
+              "text-color",
+              paled(map.getPaintProperty(id, "text-color")) as never,
+            );
       });
       look(map);
     });
@@ -210,7 +216,10 @@ export function watchFrance(map: MlMap): Promise<void> {
   const first = want(map);
   map.on("move", () => void want(map));
   map.on("render", () => hold(map));
-  map.on("idle", () => look(map));
+  map.on("idle", () => {
+    void want(map, true);
+    look(map);
+  });
   onOpen(() => hold(map));
   if (!opens || !first) return Promise.resolve();
   return first.then(() => new Promise((done) => (drawn ? map.once("idle", () => done()) : done())));
