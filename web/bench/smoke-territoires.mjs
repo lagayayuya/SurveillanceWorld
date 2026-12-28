@@ -1138,17 +1138,18 @@ async function camerasAlone() {
   await says("z12", standard);
   await jump(14.8);
   await jump(13.6);
+  await says("back at z13.6", standard);
   if (device === "wide") {
     const legend = (await page.locator(hook("map.legend-alone")).innerText()).trim();
     if (legend !== "caméra sans rue") wrong.push(`the legend says « ${legend} »`);
     await page
-      .locator("#estimate")
-      .getByText(/prudent/i)
+      .locator(hook("shell.estimate"))
+      .filter({ hasText: /prudent/i })
       .click();
     await says("Prudent", [...without(all.filter((d) => d.always)), ...own]);
     await page
-      .locator("#estimate")
-      .getByText(/standard/i)
+      .locator(hook("shell.estimate"))
+      .filter({ hasText: /standard/i })
       .click();
     await says("Standard again", standard);
   }
@@ -1156,10 +1157,13 @@ async function camerasAlone() {
   const above = await page.evaluate(() => {
     const m = window.__map;
     const order = m.getLayersOrder();
-    return order
-      .slice(order.indexOf("streetless") + 1)
-      .filter((id) => ["fill", "symbol", "line"].includes(m.getLayer(id).type))
-      .filter((id) => m.getLayoutProperty(id, "visibility") !== "none");
+    return (
+      order
+        .slice(order.indexOf("streetless") + 1)
+        // (The camera in focus, the proposals and the pictograms are not in the way.)
+        .filter((id) => !/^(focus|label-room|proposal|camera)/.test(id))
+        .filter((id) => m.getLayoutProperty(id, "visibility") !== "none")
+    );
   });
   if (above.length) wrong.push(`over them: ${above.join(", ")}`);
   // The one farthest from the others: its sheet, not the ground's.

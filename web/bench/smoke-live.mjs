@@ -437,8 +437,18 @@ try {
         },
         [ADDED, CAM.m1.id, CAM.n1.id],
       );
-    const near16 = await since();
-    done(`${name}: the streets they film are coloured`, near16.streets > 0, `${near16.streets}`);
+    // Drawn after the cameras (a source of their own, worked out once the tiles are in).
+    const asked = Date.now();
+    let near16 = await since();
+    while (!near16.streets && Date.now() - asked < 3000) {
+      await page.waitForTimeout(50);
+      near16 = await since();
+    }
+    done(
+      `${name}: the streets they film are coloured, within 3 s of the cameras`,
+      near16.streets > 0,
+      `${near16.streets}, ${Date.now() - asked} ms after them`,
+    );
     await page.screenshot({ path: join(OUT, `${name.replace(" ", "-")}.png`) });
     await pan(page, { ...AREA, zoom: 13 }, () => window.__map.areTilesLoaded());
     await page.waitForTimeout(700);
