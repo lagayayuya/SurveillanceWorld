@@ -45,6 +45,27 @@ def test_a_deletion_stops_another_build_not_the_one_online(exported, pg_dsn):
         fresh.verdict(ci, "ci-20990101T000000Z-00000000", pg_dsn)
 
 
+def test_it_says_how_many_someone_asked_to_take_off_are_still_in_the_data(exported, pg_dsn):
+    """Masked, but in the tiles until a build leaves them out: said, never a reason to stop. A
+    database not at 038 yet (a deploy asks before it migrates) keeps no reason: nothing said."""
+    conn, ci, online = exported
+    there = [c for (c,) in conn.execute("SELECT camera_id FROM cameras ORDER BY 1 LIMIT 3")]
+    try:
+        hide(conn, there[0])  # the team's own: said with the others only
+        assert "to rebuild" not in fresh.verdict(ci, online, pg_dsn)
+        for cam in (*there[1:], CAM):  # CAM is in no data
+            hide(conn, cam)
+            conn.execute("UPDATE hidden_cameras SET why = 'asked' WHERE camera_id = %s", (cam,))
+        said = fresh.verdict(ci, online, pg_dsn)
+        assert "4 camera(s) deleted" in said
+        assert "2 taken off at someone's request still in the served data: to rebuild" in said
+        conn.execute("ALTER TABLE hidden_cameras RENAME COLUMN why TO later")
+        assert "4 camera(s) deleted" in fresh.verdict(ci, online, pg_dsn)
+        conn.execute("ALTER TABLE hidden_cameras RENAME COLUMN later TO why")
+    finally:
+        conn.execute("DELETE FROM hidden_cameras WHERE camera_id = ANY(%s)", (there,))
+
+
 def test_a_camera_put_back_goes_the_same_way(exported, pg_dsn):
     conn, ci, online = exported
     hide(conn, CAM)
