@@ -101,8 +101,12 @@ let seen = false;
 const told = new Set<() => void>();
 const busy = new Set<string>();
 
-function put(map: MlMap, source: string, data: GeoJSON.FeatureCollection): void {
-  const set = () => (map.getSource(source) as GeoJSONSource).setData(data);
+/** `also`: done with it. A file the browser kept may be read before the map's style is in. */
+function put(map: MlMap, source: string, data: GeoJSON.FeatureCollection, also?: () => void): void {
+  const set = () => {
+    (map.getSource(source) as GeoJSONSource).setData(data);
+    also?.();
+  };
   if (map.getSource(source)) set();
   else map.once("style.load", set);
 }
@@ -121,13 +125,14 @@ function want(map: MlMap): Promise<void> | undefined {
   if (zoom >= ASK_BORDER && !country && !inland(map.getBounds().toArray().flat()))
     void ask("border", border, (file) => {
       country = shapesOf(file).get("land") ?? [];
-      put(map, ABROAD, collection([feature(outside(country), {})]));
-      // With the veil, the names beyond it (a change of mode has them from layers.ts).
       knowCountry(country);
-      for (const id of map.getLayersOrder())
-        if (PLACE_NAMES.test(id))
-          for (const key of NAME_COLOURS)
-            map.setPaintProperty(id, key, paled(map.getPaintProperty(id, key)) as never);
+      // With the veil, the names beyond it (a change of mode has them from layers.ts).
+      put(map, ABROAD, collection([feature(outside(country), {})]), () => {
+        for (const id of map.getLayersOrder())
+          if (PLACE_NAMES.test(id))
+            for (const key of NAME_COLOURS)
+              map.setPaintProperty(id, key, paled(map.getPaintProperty(id, key)) as never);
+      });
       look(map);
     });
   if (zoom >= ASK_BELOW) return;

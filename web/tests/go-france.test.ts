@@ -178,3 +178,19 @@ test("past the communes' zoom, a neighbour on the screen is told", async () => {
   map.tell("idle");
   assert.ok(isBeyond(), "the whole country: its neighbours are not drawn");
 });
+
+test("a border read before the map's style is in: the names beyond it wait for that style", async () => {
+  // Another opening of the site, its border kept by the browser.
+  const early = (await import(
+    `../src/go/france.ts?${"early"}`
+  )) as typeof import("../src/go/france.ts");
+  const map = mapAt(9, [6.9, 48.3, 8.3, 48.9]);
+  const { getSource, getLayersOrder } = map;
+  Object.assign(map, { getSource: () => undefined, getLayersOrder: () => [] });
+  await early.watchFrance(map as never);
+  await settled();
+  Object.assign(map, { getSource, getLayersOrder });
+  map.tell("style.load");
+  assert.ok(map.data.abroad, "the veil");
+  assert.ok(map.paint["places_locality text-color"], "and the names under it");
+});
