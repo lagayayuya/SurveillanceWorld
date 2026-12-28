@@ -628,7 +628,8 @@ def history(conn, camera_id: str) -> dict:
     signs, else null, « anonyme »; `profile` with it: signature), one per undo and per
     « rétablir » (`undone`, `restored`: by the team or by its author, never a deletion of the
     entry it undoes), one per deletion the team refused (`kept`; `request` on what was asked for
-    as wrong or a duplicate, and not said gone); the build's OSM fact closes it
+    as wrong or a duplicate, and not said gone; who asked is named only while it stands); the
+    build's OSM fact closes it
     (`osm`, the month of the element's last OSM edit). And the participants: signed pseudonyms,
     those of them whose profile is public (`profiles`), how many anonymous, whether OSM is one. A
     written name undone keeps its entry without its text (`withdrawn`, `prior_withdrawn`: Names).
@@ -662,6 +663,10 @@ def history(conn, camera_id: str) -> dict:
         elif kind == "name":
             said = texts.value(answer)
         before = texts.prior(prior_) if kind == "name" else {"prior": (prior_ or {}).get("value")}
+        # A deletion asked for and given up is told without a name, as a refused one: the camera
+        # may have come back after someone asked to take it off (lacarte.api.hidden).
+        if what == "removed" and status == "undone":
+            who = None
         by = signature(who, public)
         what_of[uid] = (what, ln, said | worded, by)
         if who:

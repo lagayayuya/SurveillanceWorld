@@ -11,6 +11,8 @@ Locally: `lacarte hidden …` (the same commands). The database: --dsn, else DB_
 camera's (c and 12 hex), as the map's sheet links it. The table (migrations 018, 038) keeps the
 id, the day it was added and why, nothing else, of who asked above all: added here, someone
 asked for it (`asked`), whatever the team had said (`wrong`: its own « supprimer la caméra »).
+The rule of a camera someone asked to take off is here, for every path of the API (ask(),
+put_back()).
 `lacarte contrib export` writes the list for the build, which leaves those cameras out from its
 first stage: the camera goes at the next build and deploy. The API serves the list to
 administrators only (GET /api/review/hidden), and leaves those cameras out of the proposals it
@@ -27,11 +29,63 @@ import psycopg
 
 from lacarte.regions import CAMERA_ID
 
-# At someone's request, over a deletion of the team's too: a row when that changes something.
+# --- the rule --------------------------------------------------------------------------------
+#
+# A camera off the map, whatever took it off (« supprimer », a request granted, a merge, its add
+# undone), may be said taken off at someone's request: ask() puts it on this list, `asked`. The
+# list holds it off by itself: nothing done to what was said of the camera — a request taken
+# back, a change undone or published again, an account swept, a merge undone — brings it back.
+# One door does, put_back(), and it opens for an `asked` camera only once the question was
+# answered (`read`), else Asked. No other code takes a camera off the list
+# (tests/test_asked_back.py).
+
 ASKED_SQL = (
     "INSERT INTO hidden_cameras (camera_id, why) VALUES (%s, 'asked')"
     " ON CONFLICT (camera_id) DO UPDATE SET why = 'asked' WHERE hidden_cameras.why <> 'asked'"
 )
+# A line of the journal that no « défaire » reversed.
+STANDS = (
+    "NOT EXISTS (SELECT FROM admin_log r WHERE r.action = 'reverse'"
+    " AND r.detail->'of' @> to_jsonb({line}.seq))"
+)
+
+
+class Asked(Exception):
+    """One of these cameras was taken off at someone's request: the question comes first."""
+
+
+def merged_into(conn, cameras) -> list[str]:
+    """The cameras merges made these of (lacarte.api.merging), from one to the next, and that are
+    not on the map: the same camera, that the merge undone would show again."""
+    return [c for (c,) in conn.execute(
+        "WITH RECURSIVE same (camera) AS (SELECT unnest(%s::text[]) UNION"
+        " SELECT l.detail->>'dropped' FROM same s JOIN admin_log l ON l.action = 'merge'"
+        f" AND l.detail->>'kept' = s.camera AND {STANDS.format(line='l')})"
+        " SELECT s.camera FROM same s WHERE s.camera <> ALL(%s) AND NOT EXISTS (SELECT"
+        " FROM contributions c WHERE c.camera_id = s.camera AND c.kind = 'add'"
+        " AND c.status = 'published') ORDER BY 1",
+        (list(cameras), list(cameras)))]  # fmt: skip
+
+
+def ask(conn, cameras) -> list[str]:
+    """These cameras, and those merged into them, taken off at someone's request: those the list
+    did not say so of. The caller knows they are off the map, or takes them off by this."""
+    return [c for c in sorted({*cameras, *merged_into(conn, cameras)})
+            if conn.execute(ASKED_SQL, (c,)).rowcount]  # fmt: skip
+
+
+def put_back(conn, cameras, read: bool) -> list[str]:
+    """These cameras off the list. Asked, and nothing done, when someone asked to take one of
+    them off and that was not `read`."""
+    now = dict(conn.execute("SELECT camera_id, why FROM hidden_cameras WHERE camera_id = ANY(%s)",
+                            (list(cameras),)).fetchall())  # fmt: skip
+    if not read and "asked" in now.values():
+        raise Asked
+    conn.execute("DELETE FROM hidden_cameras WHERE camera_id = ANY(%s)", (list(now),))
+    return sorted(now)
+
+
+# --- the command -----------------------------------------------------------------------------
 
 
 def connect(dsn: str):
@@ -58,16 +112,14 @@ def where(conn, camera_id: str) -> str:
 
 def add(conn, camera_id: str) -> None:
     camera_id = checked(camera_id)
-    done = conn.execute(ASKED_SQL, (camera_id,)).rowcount
-    state = "hidden" if done else "already hidden"
+    state = "hidden" if camera_id in ask(conn, [camera_id]) else "already hidden"
     print(f"{camera_id} {state} ({where(conn, camera_id)}); gone from the map at the next"
           " build and deploy")  # fmt: skip
 
 
 def remove(conn, camera_id: str) -> None:
     camera_id = checked(camera_id)
-    done = conn.execute("DELETE FROM hidden_cameras WHERE camera_id = %s", (camera_id,)).rowcount
-    if not done:
+    if not put_back(conn, [camera_id], read=True):
         raise SystemExit(f"{camera_id} is not hidden")
     print(f"{camera_id} no longer hidden; back on the map at the next build and deploy")
 

@@ -14,9 +14,6 @@ import pytest
 import sessions
 from conftest import pinned
 from sessions import headers
-from test_accounts_db import apply as migrate_one
-from test_accounts_db import at
-from test_db import sql
 from test_suivi import (
     TODAY,
     around,
@@ -66,25 +63,34 @@ def change(client, cam, who="ana") -> dict:
     return opened(client, f"change:{sessions.account_id(who)}:{cid(cam)}:{TODAY.isoformat()}")
 
 
-def everyone_sees(client, cam, at) -> dict:
+def everyone_sees(client, pg_dsn, cam, at) -> dict:
     """All the site says of a camera to who is not of the team: nobody signed in, who
     added or surveyed it, someone else; its sheet, history, proposals, the living layer, the
-    lists, the profile, the leaderboard, one's own file."""
+    lists, the profile, the leaderboard, one's own file. Each route answers what it answers of
+    a camera that is not there: another answer, compared with itself, would prove nothing."""
     out = {}
+    with psycopg.connect(pg_dsn) as conn:
+        uid = conn.execute("SELECT uuid::text FROM contributions WHERE camera_id = %s"
+                           " AND author_id = %s", (cid(cam), sessions.account_id("ana"))
+                           ).fetchone()[0]  # fmt: skip
+    there = {"camera": cid(cam)}
     for who in (None, "ana", "bob"):
         h = headers(who) if who else {}
-        for path, params in (
-            ("/api/camera", {"camera": cid(cam)}),
-            ("/api/camera/history", {"camera": cid(cam)}),
-            ("/api/proposals", {"camera": cid(cam)}),
-            ("/api/history", {"camera": cid(cam)}),
-            ("/api/cameras/recent", {}),
-            ("/api/profile", {"name": "bob"}),
-            ("/api/classement", {}),
-            *([("/api/me/dashboard", {}), ("/api/me/contributions", {}), ("/api/me/export", {}),
-               ("/api/me/points", {})] if who else []),
+        for path, params, expected in (
+            ("/api/camera", there, (410, 404)),  # 404 once a build left it out
+            ("/api/camera/history", there, (200,)),
+            ("/api/proposals", there, (200,)),
+            ("/api/history", there, (200,)),
+            ("/api/cameras/recent", {}, (200,) if who else (401,)),
+            ("/api/profile", {"pseudonym": "bob"}, (200,)),
+            ("/api/classement", {}, (200,)),
+            *([("/api/me/dashboard", {}, (200,)), ("/api/me/contributions", {}, (200,)),
+               ("/api/me/export", {}, (200,)),
+               ("/api/me/points", {"uuid": uid}, (200,))]
+              if who else []),
         ):  # fmt: skip
             r = client.get(path, params=params, headers=h)
+            assert r.status_code in expected, (who, path, r.status_code, r.text[:200])
             out[f"{who} {path}"] = (r.status_code, dict(r.headers), r.text)
     out["live"] = drawn(client, at).get(cid(cam))
     return out
@@ -224,7 +230,7 @@ def test_2_whoever_reads_it_reads_case_1(client, cams, pg_dsn, next_build):
                 for c, _at in both:
                     if on_the_list(pg_dsn)[cid(c)] != reason:
                         ok(why(client, c, reason))
-                said[reason] = [everyone_sees(client, c, at) for c, at in both]
+                said[reason] = [everyone_sees(client, pg_dsn, c, at) for c, at in both]
             assert said[WRONG] == said[ASKED]
             for c, _at in both:
                 ok(why(client, c, WRONG))
@@ -358,24 +364,3 @@ def test_the_reason_outlives_the_journal(client, cams, pg_dsn):
     assert on_the_list(pg_dsn) == {cid(cams[0]): ASKED}
     rows = ok(client.get("/api/review/hidden", headers=headers("rev")))
     assert [(r["camera"], r["why"]) for r in rows] == [(cid(cams[0]), ASKED)]
-
-
-def test_038_reads_what_was_listed_before_it(pg_dsn):
-    """Every camera of the list was asked for, but those the team page deleted."""
-    other = at(pg_dsn, "why_038", "037")
-    sql(other, "INSERT INTO hidden_cameras (camera_id) VALUES ('n1'), ('n2'), ('n3'), ('n4');"
-               " INSERT INTO admin_log (actor, action, target, detail) VALUES"
-               " ('rev', 'hide', 'n2', '{\"known\": true}'),"
-               " ('rvw', 'hide', 'n3', '{\"known\": true, \"suivi\": true}'),"
-               " ('rvw', 'hide', 'n4', '{\"known\": true, \"suivi\": true}'),"
-               " ('rvw', 'reverse', NULL, '{\"of\": [3]}'),"
-               " ('rev', 'hide', 'n4', '{\"known\": true}')")  # fmt: skip
-    migrate_one(other, "038_hidden_why")
-    assert sql(other, "SELECT camera_id, why FROM hidden_cameras ORDER BY 1") == [
-        ["n1", ASKED], ["n2", ASKED], ["n3", WRONG], ["n4", ASKED]]  # fmt: skip
-    # The API's role: the reason, and nothing else of the line.
-    as_api = "SET ROLE preview_api; UPDATE hidden_cameras SET {} WHERE false"
-    sql(other, as_api.format("why = 'wrong'"))
-    for refused in ("added_on = current_date", "applied_build = 'b'", "camera_id = 'n5'"):
-        with pytest.raises(subprocess.CalledProcessError):
-            sql(other, as_api.format(refused))

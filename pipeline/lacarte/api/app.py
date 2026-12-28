@@ -75,6 +75,7 @@ from lacarte.api import (
     leaderboard,
     lifecycle,
     live,
+    moves,
     osm,
     places,
     publish,
@@ -88,8 +89,8 @@ from lacarte.api import (
     tranche,
     written,
 )
+from lacarte.api import hidden as offlist
 from lacarte.api.auth import Account
-from lacarte.api.hidden import ASKED_SQL
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu.names import reserved
 
@@ -1399,7 +1400,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     when it will leave for OSM in her name once accepted, or `osm: "kept"` with
     `osm_reason` when a rule keeps it on Surveillance World (osm_outlook). Published at
     once (lifecycle, migration 028) but a deletion signal (pending), behind the tier's
-    rights (403 tier_*) and the brake (429 brake, daily_limit), with what it replaces
+    rights (403 tier_*) and the brake (429 brake, daily_limit, removals), with what it replaces
     (`prior`) and its worth (`points`); a published change of the field stores the living
     layer's (state.store_field)."""
     uid = v4(body.uuid)
@@ -1547,7 +1548,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                     payload[legacy] = getattr(body, legacy)
         held_name = None
         lifecycle.gate(conn, who.id, body.kind, camera_id)
-        lifecycle.brake(conn, who.id)
+        lifecycle.brake(conn, who.id, state.removal(kind, answer))
         status = lifecycle.receipt(kind, answer)
         # A name that may be a person's waits for the team when its « noms » switch is
         # on (migration 029), and one the team refused on this camera whatever the switch
@@ -2390,6 +2391,10 @@ def my_export(who: Annotated[Account, Depends(author)]):
         return export_response(export_data(conn, who), EXPORT_FILE)
 
 
+# The journal's lines about a camera taken off the map, or put back.
+OFF_MAP = ("hide", "unhide", "why", "removal")
+
+
 def export_data(conn, who: Account) -> dict:
     """An account's own data: the account (pseudonym, month and day created, its daily limit,
     role, linked to OSM
@@ -2401,7 +2406,8 @@ def export_data(conn, who: Account) -> dict:
     (how many, until when), a team member's access keys and last entries (migration 032),
     and since lot 2 its lines of the journal: where the person
     acted (a reviewer's or an administrator's own gestures), whole but the pseudonym of the
-    account it was about (its target, an id, stays), the day and the action
+    account it was about (its target, an id, stays) and, of a camera taken off the map, which one
+    and why (OFF_MAP: hers to read in the team, not to keep), the day and the action
     only where the journal is about her (never who acted). Nothing else about anyone else:
     no reviewer, no other account."""
     osm_id, osm_on, public, places_on, created_on, daily_limit = conn.execute(
@@ -2427,8 +2433,9 @@ def export_data(conn, who: Account) -> dict:
     ).fetchall()
     # Her own gestures without the pseudonym of whom they were about (another account's).
     keys = ("seq", "day", "actor", "action", "target", "detail")
-    lines = [dict(zip(keys, r[:6], strict=True)) if r[6] else {"day": r[1], "action": r[3]}
-             for r in journal_rows]  # fmt: skip
+    lines = [{"day": r[1], "action": r[3]} if not r[6]
+             else dict(zip(keys[:4], r[:4], strict=True)) if r[3] in OFF_MAP
+             else dict(zip(keys, r[:6], strict=True)) for r in journal_rows]  # fmt: skip
     # Where each contribution stands, the word « Mes caméras » shows (collection_state), from
     # its publications on the servers that section counts.
     servers = counted_servers()
@@ -4121,12 +4128,16 @@ def review_hide(body: HiddenIn, request: Request, who: Annotated[Account, Depend
     with pool.connection() as conn, conn.transaction():
         known = hidden_labels(conn, [camera])[camera] is not None
         if body.hide:
-            changed = conn.execute(ASKED_SQL, (camera,)).rowcount == 1
-        else:
-            changed = conn.execute("DELETE FROM hidden_cameras WHERE camera_id = %s",
-                                   (camera,)).rowcount == 1  # fmt: skip
+            asked = offlist.ask(conn, [camera])
+            for merged in asked:
+                if merged != camera:
+                    journal(conn, who, "why", target=merged, detail={"to": "asked"})
+            changed = camera in asked
+        else:  # the password was the question
+            changed = bool(offlist.put_back(conn, [camera], read=True))
             if not changed:
                 fail(404, "not_hidden")
+            moves.do(conn, who.id, [suivi.requests_back(conn, [camera])])
         if changed:
             journal(conn, who, "hide" if body.hide else "unhide", target=camera,
                     detail={"known": known, **({"why": "asked"} if body.hide else {})})  # fmt: skip

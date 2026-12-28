@@ -504,9 +504,12 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
     e["now"] = None if now == then["after"] else views.view(conn, now)
     e["since"] = now != then["left"]
     e["gone"] = now is None
-    seq, ours, why = suivi.deleted(conn, [cam]).get(cam, (None, False, None))
-    # Off the map by « supprimer la caméra »: the gesture « remettre la caméra » reverses, and why.
-    e["deleted"] = {"gesture": f"t{seq}", "seq": seq, "why": why} if ours else None
+    off = suivi.deleted(conn, [cam]).get(cam)
+    # Off the map by the hidden list: the gesture « remettre la caméra » reverses, and why;
+    # `admin`: hers alone, the password for it. Not a merge's, which its own line undoes.
+    e["deleted"] = None if off is None or off.action == "merge" else {
+        "gesture": f"t{off.seq}", "seq": off.seq, "why": off.why,
+        **({"admin": True} if off.older else {})}  # fmt: skip
     touched = {i["line"] for i in e["infos"]}
     lines = (e["after"] or e["before"] or {}).get("lines", {})
     e["unchanged"] = [k for k in state.LINES if k not in touched and k in lines]

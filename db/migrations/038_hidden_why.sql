@@ -1,18 +1,23 @@
--- Why a camera is on the hidden list (018, 020): `wrong`, the team deleted it, false or a
--- duplicate; `asked`, taken off at someone's request. Read by the team alone, never served
+-- Why a camera is on the hidden list (018, 020): `asked`, taken off at someone's request;
+-- `wrong`, the team deleted it, false or a duplicate. Read by the team alone, never served
 -- to anyone else, and nothing of who asked is kept, neither here nor in the journal. The
 -- reason stands here because the journal is erased after 12 months (023) and the list is not.
+-- In doubt, `asked`: such a camera comes back only once a question was answered; the opposite
+-- error would put back in one click what someone had asked to take off. The code always
+-- writes the reason; the default is for whatever does not know it (an API of before).
 ALTER TABLE hidden_cameras
-    ADD COLUMN why text NOT NULL DEFAULT 'wrong'
+    ADD COLUMN why text NOT NULL DEFAULT 'asked'
         CONSTRAINT hidden_cameras_why CHECK (why IN ('wrong', 'asked'));
 
--- The list was made for the cameras someone asked to take off: by hand on the server, or by
--- an administrator (/api/review/hidden). Only « supprimer la caméra » (since 2026-12-27) says
--- `suivi` in its journal line: every other camera of the list was asked for.
-UPDATE hidden_cameras h SET why = 'asked'
-WHERE NOT coalesce((SELECT (l.detail->>'suivi')::boolean FROM admin_log l
-                    WHERE l.action = 'hide' AND l.target = h.camera_id
-                    ORDER BY l.seq DESC LIMIT 1), false);
+-- `wrong`: only « supprimer la caméra » of the team page (since 2026-12-27), which alone says
+-- `suivi` in its journal line — the last word there on this camera, and not undone since.
+UPDATE hidden_cameras h SET why = 'wrong'
+FROM admin_log l
+WHERE l.seq = (SELECT max(n.seq) FROM admin_log n
+               WHERE n.action IN ('hide', 'unhide') AND n.target = h.camera_id)
+  AND l.action = 'hide' AND l.detail->>'suivi' = 'true'
+  AND NOT EXISTS (SELECT FROM admin_log r
+                  WHERE r.action = 'reverse' AND r.detail->'of' @> to_jsonb(l.seq));
 
 -- The journal gains « the reason changed ».
 ALTER TABLE admin_log DROP CONSTRAINT admin_log_action;
