@@ -1503,6 +1503,7 @@ dialog.su-dlg .acs {
 .su .tip small {
   display: block;
   color: var(--text-2);
+  font-size: 12px;
 }
 .su .tb7 {
   width: 100%;
