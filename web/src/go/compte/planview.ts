@@ -9,8 +9,9 @@
 // 2026-12-28); of another, no camera on it nor any zoom, a sign with their number in the town.
 import { t } from "../../i18n";
 import { PHONE_QUERY } from "../../layout";
+import { still } from "../../motion";
 import { hashOf } from "../../url";
-import { areaIndex, boundsOf } from "../commune/mapside.ts";
+import { areaFrame, areasOf } from "../commune/frames.ts";
 import { outlines } from "../data.ts";
 import { elsewhere, mount as mountView, View } from "../dc.ts";
 import { int } from "../numbers.ts";
@@ -109,7 +110,7 @@ class Plan extends View<Props, State> {
       rot: true,
       tab: !document.hidden,
       seen: false,
-      reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+      reduced: still(),
       phone: matchMedia(PHONE_QUERY).matches,
       geo: {},
       choosing: false,
@@ -533,21 +534,21 @@ export function mountPlan(
     v.map.turn(v.turns());
   }
 
-  /** The town's ground from its département's file; without it, a frame of its bounds (the index
-   * of areas, else around the cameras). */
+  /** The town's ground from its département's file; without it, a frame of its bounds (the
+   * map's frames, else around the cameras). */
   const ground = async (p: Place): Promise<Drawn> => {
     const file = await outlines(depOf(p.code));
     const shape = file && drawn(file, p.code);
     if (shape) return shape;
-    const index = (await areaIndex()) as Parameters<typeof boundsOf>[0];
+    await areasOf(depOf(p.code));
     const pts = p.items.flatMap((c) => (c.at ? [c.at] : []));
-    return framed((boundsOf(index, p.code) as Bounds | null) ?? boundsAround(pts) ?? NOWHERE);
+    return framed(areaFrame(p.code) ?? boundsAround(pts) ?? NOWHERE);
   };
 
   const visible = () => v.setState({ tab: !document.hidden });
   document.addEventListener("visibilitychange", visible);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const less = () => v.setState({ reduced: reduced.matches });
+  const less = () => v.setState({ reduced: still() });
   reduced.addEventListener("change", less);
   const phone = matchMedia(PHONE_QUERY);
   const sized = () => v.setState({ phone: phone.matches });

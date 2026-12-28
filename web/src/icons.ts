@@ -6,6 +6,7 @@
 import type { ExpressionSpecification, Map as MlMap } from "maplibre-gl";
 import { PAPER_EARTH } from "./basemap";
 import type { GoInks } from "./go/stickers";
+import { lite } from "./lite";
 import type { ThemeInks } from "./stickers";
 import { mode, normalHex, palette, token, ui } from "./theme";
 
@@ -190,8 +191,11 @@ function goInks(s: Stickers): GoInks {
   const style = getComputedStyle(document.documentElement);
   const v = (name: string) => normalHex(token(style, name));
   const p = palette();
+  const sticker = themeInks(s);
+  // The light map's stickers have no shadow: it is their edge's colour.
+  if (lite()) sticker.shadow = sticker.outline;
   return {
-    sticker: themeInks(s),
+    sticker,
     marks: markInks(),
     bg: p.halo,
     cam: p.field,
@@ -442,6 +446,7 @@ export function addImages(map: MlMap): void {
       name: stickerName,
       ghost: (kind) => `cam-${kind}`,
       markNames: { ...MARKS, hatchNone: "hatch-none" },
+      flat: lite(),
     });
     if (stickerMap !== map) {
       map.setMissingStyleImageResolver((id) => {

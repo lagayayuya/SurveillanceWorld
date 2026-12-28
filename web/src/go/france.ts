@@ -24,6 +24,7 @@ import {
   knowCountry,
   LOST_LAYERS,
 } from "../layers.ts";
+import { lite } from "../lite.ts";
 import { need } from "../tilewatch.ts";
 import { onOpen, openDep, openUnits } from "./commune/mapside.ts";
 import { border, drawnFrom, type FranceFile, france, francePublic } from "./data.ts";
@@ -31,6 +32,11 @@ import { holds, outside, type Polygons, placeAt, shapesOf, type Topology } from 
 
 /** Read from here down: a zoom out has it before it is needed. */
 const ASK_BELOW = 12;
+/** Where the map stands is meant: not so before it first moves or rests, on its way to an area's link
+ * (main.ts), which may well be closer. */
+let placed = false;
+/** The light map reads it once it serves. */
+const askBelow = (): number => (lite() || !placed ? AREA_FADE[1] : ASK_BELOW);
 /** The border from here up, just before the basemap shows beyond it; below, once at rest. */
 const ASK_BORDER = BASEMAP_MIN - 0.5;
 
@@ -189,7 +195,9 @@ function plain(map: MlMap, on: boolean): void {
 function want(map: MlMap, still = false): Promise<void> | undefined {
   const zoom = map.getZoom();
   const near =
-    zoom >= ASK_BORDER ? !inland(map.getBounds().toArray().flat()) : still && zoom < BASEMAP_MIN;
+    zoom >= ASK_BORDER
+      ? !inland(map.getBounds().toArray().flat())
+      : still && !lite() && zoom < BASEMAP_MIN;
   const below = (z: number) => () => map.getZoom() < z;
   if (near && !country)
     void ask(
@@ -218,7 +226,7 @@ function want(map: MlMap, still = false): Promise<void> | undefined {
       // What it would hide is there: nothing misses.
       () => false,
     );
-  if (zoom >= ASK_BELOW) return;
+  if (zoom >= askBelow()) return;
   if (!drawn)
     return ask(
       map,
@@ -231,7 +239,7 @@ function want(map: MlMap, still = false): Promise<void> | undefined {
         put(map, FRANCE_CLASSES, classes);
         void want(map);
       },
-      below(ASK_BELOW),
+      () => map.getZoom() < askBelow(),
       below(AREA_FADE[1]),
     );
   if (asked.publicOnly && !drawn.pub)
@@ -245,7 +253,7 @@ function want(map: MlMap, still = false): Promise<void> | undefined {
         drawn.pub = true;
         put(map, FRANCE_CLASSES, classes);
       },
-      () => asked.publicOnly && map.getZoom() < ASK_BELOW,
+      () => asked.publicOnly && map.getZoom() < askBelow(),
       () => asked.publicOnly && map.getZoom() < AREA_FADE[1],
     );
 }
@@ -310,7 +318,10 @@ export function watchFrance(map: MlMap): Promise<void> {
   // Said with the legend's first words, which would grow under it at the map's first rest.
   seen = opens;
   const first = want(map);
-  map.on("move", () => void want(map));
+  map.on("move", () => {
+    placed = true;
+    void want(map);
+  });
   let far = opens;
   map.on("zoom", () => {
     if (far === map.getZoom() < AREA_FADE[0]) return;
@@ -319,6 +330,7 @@ export function watchFrance(map: MlMap): Promise<void> {
   });
   map.on("render", () => hold(map));
   map.on("idle", () => {
+    placed = true;
     void want(map, true);
     look(map);
   });

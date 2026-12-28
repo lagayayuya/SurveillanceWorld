@@ -31,20 +31,17 @@ import "./commune.css";
 import { coloursOf, isBeyond, onBeyond, onFrance } from "../france.ts";
 import { onStreetless, streetlessSaid } from "../streetless.ts";
 import template from "./commune.html?raw";
+import { areasOf } from "./frames.ts";
 import { firstLoading, framing } from "./framing.ts";
 import { onCamera, onHover } from "./hover.ts";
 import legendTemplate from "./legend.html?raw";
 import {
-  type AreaIndex,
   addInside,
-  areaIndex,
-  boundsOf,
   clearMarks,
   drawnName,
   outline,
   showMarks,
   tileOf,
-  unitsOf,
   whenTile,
 } from "./mapside.ts";
 import {
@@ -55,6 +52,7 @@ import {
   areaRows,
   BLASON_OUTER,
   BLASON_SHIELD,
+  boundsOf,
   classLabels,
   dec1,
   depOf,
@@ -77,6 +75,7 @@ import {
   shownShare,
   standing,
   streetShare,
+  unitsOf,
 } from "./model.ts";
 
 // --- the API's answers (docs/interface/participation.md, « Areas ») --------------------------
@@ -1005,20 +1004,27 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(() => {
     gone = true;
   });
+  const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
+  offs.push(() => window.clearTimeout(late));
   const opened = firstLoading();
-  const index: Promise<AreaIndex> = areaIndex();
-  void index.then((idx) => {
-    if (gone) return;
+  const from = ctx.map.getCenter();
+  let onMap = false;
+  // Read late (« réessayer », the network back), the area is outlined, and framed unless the map
+  // was taken elsewhere meanwhile.
+  const toMap = async (again = false) => {
+    const idx = await areasOf(depCode);
+    if (gone || missing || onMap || !idx) return;
+    onMap = true;
     const units = unitsOf(idx, code);
     framed = boundsOf(idx, code);
     const off = outline(ctx.map, units, dep, framed);
     offs.push(() => leaveOutline(off));
     if (framed) {
-      const still = ctx.arrival !== "opened";
+      const still =
+        ctx.arrival !== "opened" ||
+        (again && (ctx.map.isMoving() || !!ctx.map.getCenter().distanceTo(from)));
       offs.push(framing(ctx.map, framed, ctx.freePadding, opened, still));
     }
-    const late = window.setTimeout(() => view.setState({ tileLate: true }), TILE_WAIT);
-    offs.push(() => window.clearTimeout(late));
     offs.push(
       whenTile(
         ctx.map,
@@ -1032,19 +1038,35 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
         },
       ),
     );
-  });
+  };
   crumbs(view.name(), null, depCode);
   let missing: Mounted | null = null;
-  const file = place(depCode);
-  // Its name and figures as soon as its places file is read: the map's index weighs far more.
   const named = (places: PlacesFile | null) => {
     if (gone || missing) return;
     view.setState({ places });
     crumbs(view.name(), places?.departement?.name ?? null, depCode);
     view.legend();
   };
-  void file.then(named);
-  view.readPlaces = () => void place(depCode).then(named);
+  const read = (again: boolean) => {
+    const file = place(depCode);
+    void file.then(named);
+    void toMap(again);
+    void Promise.all([file, areasOf(depCode)]).then(([places, idx]) => {
+      if (gone || missing) return;
+      // Neither the map nor the places file has the code: « introuvable », and overseas, which has
+      // no places file, says so. Neither one read (offline) says nothing: the panel stays.
+      const known = dep ? places?.departement : places?.communes[code];
+      if ((places || idx) && !known && !unitsOf(idx ?? {}, code).length) {
+        // Nothing of the area's stays, its legend neither: « 99999 · … » stood on the map.
+        for (const off of offs.splice(0)) off();
+        m.unmount();
+        ctx.host.crumbs([{ label: t("go.commune.crumb_map"), to: {} }]);
+        missing = mountMissing(host, ctx, /^9[78]/.test(code) ? "overseas" : "commune");
+      }
+    });
+  };
+  read(false);
+  view.readPlaces = () => read(true);
   // The network or the tab back: what did not come is asked again.
   const back = () => {
     if (!gone && !missing && !document.hidden && view.failed()) view.retry();
@@ -1054,20 +1076,6 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   offs.push(() => {
     window.removeEventListener("online", back);
     document.removeEventListener("visibilitychange", back);
-  });
-  void Promise.all([file, index]).then(([places, idx]) => {
-    if (gone) return;
-    // Neither the map's index nor the places file has the code: « introuvable », and overseas, which
-    // has no places file, says so. Neither one read (offline) says nothing: the panel stays.
-    const known = dep ? places?.departement : places?.communes[code];
-    const read = places !== null || Object.keys(idx).length > 0;
-    if (read && !known && !unitsOf(idx, code).length) {
-      // Nothing of the area's stays, its legend neither: « 99999 · … » stood on the map.
-      for (const off of offs.splice(0)) off();
-      m.unmount();
-      ctx.host.crumbs([{ label: t("go.commune.crumb_map"), to: {} }]);
-      missing = mountMissing(host, ctx, /^9[78]/.test(code) ? "overseas" : "commune");
-    }
   });
   void blason(code).then((src) => view.setState({ blason: src }));
   // A département's too: its count and its communes' are the API's, as each commune's own panel

@@ -10,6 +10,7 @@
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
+import { still } from "../../motion.ts";
 import { metresBetween } from "../../participate/onsite.ts";
 import { placeOnMap } from "../../participate/overlay.ts";
 import { stickerSvg } from "../stickers.ts";
@@ -46,8 +47,7 @@ export const kindOf = (kind: string): Kind =>
 
 const corners = (): HTMLElement[] => ["tl", "tr", "bl", "br"].map((c) => el("i", `c ${c}`));
 
-export const lessMotion = (): boolean =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const lessMotion = still;
 
 /** The last thing pressed was a key: the focus given by the code shows its ring only then (WebKit
  * gives `:focus-visible` to a focus given after a tap too). */

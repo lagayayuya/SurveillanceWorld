@@ -159,7 +159,10 @@ to 60 % so that its south comes out from behind the legend, up to 12 % higher in
 where that is not enough, then smaller, down to 50 %, where it would still be cut; from a neighbour
 the map glides there, its zoom going one way only, and flies only from further than a view and a half; once, a wheel still turning held off; again when the window changes size or
 the legend grows (a filter's is written late), until somebody moves the map; a page opened on it by its link goes
-straight there, without the flight, behind « Chargement » or, on a slow network, once the areas' frames are read) and
+straight there, without the flight, behind « Chargement » or, on a slow network, once the areas' frames are read;
+the frames come with its département's places file, `frames.ts`, asked for with the map's first files, the map waiting for it at z10, where no street is read; the whole
+country's list, `tiles/areas.json`, 0.86 MB, only if that file has none; a read that failed is asked again with
+« réessayer » or the network back, and frames nothing if the map was moved meanwhile) and
 reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.ts foldTiles`).
 
 - The head: the gauge of the six informations, a sheet's (`go/gauge.ts`, `gauge.css`): six arcs

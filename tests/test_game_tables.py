@@ -72,6 +72,10 @@ def make_build(root, a_counts=(3, 0, 1, 0, 0, 0, 0, 1)):
            **{f"n_kind_{k}": 0 for k in KINDS}, "geometry": A.union(B)}  # fmt: skip
     g = gpd.GeoDataFrame([*areas, dep], crs="EPSG:2154").to_crs("EPSG:4326")
     g.to_parquet(root / "areas.parquet")
+    frames = {"69": ["Rhône", "69", [4.8, 45.7, 4.9, 45.8]],
+              "69381": ["Lyon 1er Arrondissement", "69", [4.8, 45.7, 4.85, 45.8]],
+              "69266": ["Villeurbanne", "69", [4.85, 45.7, 4.9, 45.8]]}  # fmt: skip
+    (root / "tiles" / "areas.json").write_text(json.dumps(frames))
     return root
 
 
@@ -124,9 +128,14 @@ def test_the_panels_figures(tmp_path):
     assert p["build_id"] == "ci-test-1"
     assert p["departement"] == {"code": "69", "name": "Rhône", "cameras": 9, "surveyed": 22,
                                 "lines": 54, "population": 653_000, "per_1000": 0.0,
-                                "rank": 1, "of": 1}  # fmt: skip
+                                "rank": 1, "of": 1, "frame": [4.8, 45.7, 4.9, 45.8]}  # fmt: skip
     c = p["communes"]
     assert set(c) == {"69123", "69381", "69266", "69003", "69004"}
+    # Where the map frames each (tiles/areas.json, 0.9 MB for the country); a city is its
+    # arrondissements' together, a commune the map does not draw has none.
+    assert c["69381"]["frame"] == [4.8, 45.7, 4.85, 45.8]
+    assert c["69266"]["frame"] == [4.85, 45.7, 4.9, 45.8]
+    assert not any("frame" in c[k] for k in ("69123", "69003", "69004"))
     # Lyon holds its arrondissement's figures; the arrondissement points to it.
     metro = {"code": "E1", "name": "Métropole de Lyon", "kind": "metropole"}
     assert c["69123"] == {"name": "Lyon", "cameras": 5, "surveyed": 16, "lines": 30,

@@ -262,6 +262,48 @@ camera are known; the line of the keys leaves with the rows. The bar's search bu
 while the dialog is open, the veil starts under the bar. Benches `smoke-territoires.mjs`; tests
 `tests/go-recherche.test.ts`, `tests/test_api_areas.py`.
 
+### 1.9 The light map (« mode léger »)
+
+The « hors ligne » page (`?horsligne`, `go/horsligne/`, board G-Horsligne-tel: « ⋯ » on a phone, the
+credit's line on a wide screen) holds one block for now, « mode léger »: auto, oui, non, kept on the
+device (`lacarte.leger`), never sent. `lite.ts` says whether it is on (`html[data-lite]`) and tells
+who draws or fetches. On, the map is the same with:
+
+- one point drawn per point of the screen (`pixelRatio` 1);
+- every road of the whole map, from the same tiles: those of z14, enlarged, had half of the service
+  roads and missed some streets, for some 50 KB less in a street's view;
+- no buildings, no patterns nor stickers' shadows: a field's three levels are three plain grounds,
+  told apart without colour by their outlines (identifie solid, reconnaît dashed, détecte dotted)
+  and by standing one inside the other;
+- its names in the device's own letters, no font fetched;
+- no movement but the hand's (`motion.ts`: what the page asks of the map is done at once), no
+  animation in the page, nothing read ahead (`prefetch.ts`, `go/france.ts`).
+
+Chosen, it changes the map open behind at once, both ways, under its last frame (`modeswap.ts`):
+the place, the sheet, the filters and an add under way stay. « auto » is on where the browser says
+that data is to be saved, or that the network is slow (`navigator.connection`: 3g or less), and
+stays on until the page is loaded again; Safari and Firefox say neither: « auto » is then the whole
+map, and the page claims nothing else. Bench `smoke-leger.mjs`; tests `tests/lite.test.ts`.
+
+At rest a map draws nothing, light or whole: what listens to `idle` sets a colour, a filter or data
+only where they change, since MapLibre draws a frame for the same value set again, comes to rest again
+after it, and never stops. Bench `smoke-rest.mjs`, which counts the frames of each everyday state.
+
+### 1.10 A browser without WebGL 2
+
+MapLibre throws where the canvas gives no WebGL 2 context. The page's map is then made again with a
+context that does nothing and frames that paint nothing (`blindmap.ts`): its place, its moves and its
+tiles are the real map's, so the search, the sheets (camera, commune, département) and the add go
+on without a case of their own. The light map's rules hold, whatever is chosen. The shell says it in
+`.mlost`'s frame (`go/nomap.ts`, `shell.no-map`): the map cannot be drawn, what works, how to add,
+« chercher », and from the street level where the map stands, in words (« Ici : rue de Rosny,
+Montreuil »). The add takes the map's very middle, the point « me localiser » or a street found
+gives, and its window says the same words. What serves a drawn map alone is gone (+, −, the
+legend, « zoomez pour ajouter »); no finger moves the map unseen. The account's plan stays empty,
+its lists beside say the same. A browser that can draw pays nothing: the second map is asked for only
+after the first one's refusal. « me localiser » refused, its message stands under that one. Bench
+`smoke-leger.mjs` (`noMap`).
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### The search (lot C)
@@ -275,6 +317,14 @@ while the dialog is open, the veil starts under the bar. Benches `smoke-territoi
 | « lieux »: squares and addresses (« Place Bellecour ») | the streets of the build that hold a camera, by name | no third-party geocoder (CLAUDE.md); a street without a camera is in no file of the site |
 | A camera found by its street (« rue de Lyon ») | by its name only; its street said in its line | the API indexes names; streets are « lieux » |
 | Phone (.tel9): the map's credit hidden under the dialog | kept at the bottom, under the dim | the ODbL attribution stays readable while the map shows (CLAUDE.md, publishable data) |
+
+### « hors ligne » and the light map
+
+| Mockup | Code | Reason |
+|---|---|---|
+| Reached from a phone's « ⋯ » (G-Horsligne-tel); no wide board | on a wide screen « hors ligne » after « pages légales → », behind the credit's « i » where the line does not fit | the page has to be reached there too, and the bar's icons are the boards' |
+| The switch's row `.sw` | `.sl` | `.sw` is the legend's swatch in the kit |
+| No board for a browser that cannot draw the map | the message in `.mlost`'s frame, « chercher » under it, the place in words | an empty screen said nothing, and nothing worked |
 
 ### The filters (C-Filtres)
 

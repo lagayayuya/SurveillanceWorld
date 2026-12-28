@@ -37,6 +37,9 @@ type Figures = {
   lines: number | null;
   population: number | null;
   per_1000: number | null;
+  /** Where the map frames it: west, south, east, north; none for a place it does not draw, nor in
+   * a file made before 2026-12-28. */
+  frame?: [number, number, number, number];
 };
 export type PlaceDepartement = Figures & {
   code: string;
@@ -184,6 +187,9 @@ const has = (x: unknown, shape: Shape): boolean =>
  * gives these files no time to live, so that a browser may take its copy for good a while (a tenth
  * of the file's age, as most count it). 2: with the ids of the cameras that share a place. */
 const POSITIONS_FORM = 2;
+/** A département's own, likewise. 2: with the frames (2026-12-28), without which a copy kept from
+ * before has the whole country's list read. */
+const PLACE_FORM = 2;
 
 export function goData(opts: GoDataOptions = {}): GoData {
   const base = opts.base ?? "";
@@ -269,7 +275,8 @@ export function goData(opts: GoDataOptions = {}): GoData {
 
   return {
     tables: () => read<GoTables>("jeu/tables.json", SHAPES.tables),
-    place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`, SHAPES.place),
+    place: (dep) =>
+      read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`, SHAPES.place, PLACE_FORM),
     outlines: (dep) =>
       read<Outlines>(`jeu/places/${encodeURIComponent(dep)}-outlines.json`, SHAPES.outlines),
     positions: () =>

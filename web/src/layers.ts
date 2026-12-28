@@ -22,6 +22,7 @@ import type {
 import { areaFields } from "./go/commune/model.ts";
 import { locale, t } from "./i18n";
 import { GO_TAG_PREFIX, MARKS, pictoImage, TAG_PREFIX } from "./icons";
+import { lite } from "./lite";
 import { SEA_FADE } from "./mapedge";
 import { PUNK_PORTION_WIDTH, streetWidth } from "./streetwidth";
 import { palette, themeAreaOpacity, ui, waterOverFields } from "./theme";
@@ -989,12 +990,15 @@ export function focusMarkerLayers(): LayerSpecification[] {
 
 /** The basemap's buildings, drawn above the punk fields (DECISIONS 2026-10-08, « The more
  * vivid… »: one sees them inside a field), just under the streets, both under the areas' colours. */
-const ABOVE_FIELDS = new Set(["buildings"]);
+export const BUILDINGS = "buildings";
+const ABOVE_FIELDS = new Set([BUILDINGS]);
 
 /** A basemap layer as the punk map draws it: the buildings come in with the streets (CITY_FADE), up
  * to the flavour's own opacity. Every other layer as it is. */
 function basemapLayer(l: LayerSpecification): LayerSpecification {
   if (!ABOVE_FIELDS.has(l.id) || l.type !== "fill") return l;
+  // None in the light map.
+  if (lite()) return { ...l, layout: { ...l.layout, visibility: "none" } };
   const opacity = l.paint?.["fill-opacity"] ?? 1;
   const buildings = [
     "interpolate",

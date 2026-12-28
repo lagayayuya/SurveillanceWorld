@@ -285,14 +285,22 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 .go-shell .attr details.i > div p + p {
   margin-top: 6px;
 }
-.go-shell .attr .at-legal2 {
+.go-shell .attr :is(.at-legal2, .at-off2) {
   display: none;
 }
-@container (max-width: 990px) {
+@container (max-width: 1100px) {
   .go-shell .attr .at-src {
     display: none;
   }
   .go-shell .attr details.i {
+    display: block;
+  }
+}
+@container (max-width: 760px) {
+  .go-shell .attr .attr-off {
+    display: none;
+  }
+  .go-shell .attr .at-off2 {
     display: block;
   }
 }
@@ -347,6 +355,46 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   margin: 0;
   font: 400 15px / 1.5 var(--font-text);
   color: var(--text);
+}
+
+/* No map at all (nomap.ts): the ground stays empty, nothing of it under the finger or the keyboard,
+   and what only serves a drawn map is gone. */
+:root[data-nomap] #map .maplibregl-canvas-container {
+  pointer-events: none;
+}
+:root[data-nomap] #map .maplibregl-canvas {
+  visibility: hidden;
+}
+:root[data-nomap] .go-shell :is(.legb, .mctl) {
+  display: none !important;
+}
+/* Too far for a place to be meant: nothing to zoom, the message says how to come closer. */
+:root[data-nomap] #go.go-shell .madd > #fab-add[aria-disabled="true"],
+.go-shell[data-adding] .mlost.nomap,
+.go-shell[data-route] .mlost.nomap > .feed > :is(.here, .bk) {
+  display: none;
+}
+/* What « me localiser » was refused stands under it (locate.ts), both read whole on a small screen. */
+.go-shell .mlost.nomap {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 16px;
+  max-height: calc(100dvh - var(--go-bar-h) - 116px);
+  overflow-y: auto;
+  /* The frames' corners stand out of them: not cut by the scroll. */
+  margin: -4px;
+  padding: 4px;
+}
+.go-shell .mlost.nomap .feed {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.go-shell .mlost.nomap p {
+  flex: none;
+}
+.go-shell .mlost.nomap .here {
+  color: var(--text-2);
 }
 
 /* No room for the box (shell.ts legendRoom): the « légende » button, which unfolds it. */
@@ -568,6 +616,20 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   display: none !important;
 }
 
+/* « mode léger » (lite.ts): nothing moves by itself, once the first load's own screen is gone. */
+:root[data-lite]:not([data-loading]) *,
+:root[data-lite]:not([data-loading]) *::before,
+:root[data-lite]:not([data-loading]) *::after {
+  animation: none !important;
+  transition: none !important;
+}
+:root[data-lite] .go-sent .rg {
+  display: none;
+}
+/* « 0 »: no pattern on the light map, nor in its legend. */
+:root[data-lite] .go-shell .sw.q0 {
+  background: var(--sunken);
+}
 @media (prefers-reduced-motion: reduce) {
   .go-shell .go-panel {
     transition: none !important;
@@ -648,7 +710,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   .go-shell.go .attr details.i > summary::after {
     inset: -23px -14px -5px;
   }
-  .go-shell.go .attr .at-legal2 a {
+  .go-shell.go .attr :is(.at-legal2, .at-off2) a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

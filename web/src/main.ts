@@ -4,7 +4,8 @@ import {
   type LayerSpecification,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
-  Map as MlMap,
+  type MapOptions,
+  type Map as MlMap,
   type PaddingOptions,
   setWorkerUrl,
 } from "maplibre-gl";
@@ -16,6 +17,8 @@ import { findTile, Protocol, zxyToTileId } from "pmtiles";
 import { forgetSync } from "./account/osm";
 import { loadSession, onSession, session, uncounted } from "./account/session";
 import type { AreaProps } from "./area";
+import { parentCommune } from "./arrondissements";
+import { makeMap } from "./blindmap";
 import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
@@ -27,10 +30,11 @@ import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus"
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { risen } from "./go/commune/aside.ts";
+import { areaFrame, areasOf } from "./go/commune/frames";
 import { OVER } from "./go/commune/framing.ts";
 import { Ground } from "./go/commune/ground";
 import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
-import { areaFrame } from "./go/commune/mapside";
+import { depOf } from "./go/commune/model";
 import { paintNames, watchNames } from "./go/commune/names";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import { configureGoData } from "./go/data";
@@ -58,6 +62,7 @@ import { type Box, keepLabelsClear } from "./labelroom";
 import {
   areaFillOpacities,
   BASEMAP_MIN,
+  BUILDINGS,
   CAMERA_HIT_RADIUS,
   COMMUNES_PROBE,
   DEFAULT_LEVEL,
@@ -81,10 +86,12 @@ import {
   surveillanceLayers,
 } from "./layers";
 import { isPhone } from "./layout";
+import { blind, dressLite, initLite, lite, onLite } from "./lite";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
 import { swapUnder } from "./modeswap";
+import { calm } from "./motion";
 import { inward, middle, nudge } from "./nudge";
 import { Participation } from "./participate";
 import { call } from "./participate/api";
@@ -174,6 +181,8 @@ addProtocol("pmtiles", watch.loader);
 /** A camera's tile properties, as the map's features give them. */
 type CameraProps = Record<string, string | number | undefined>;
 
+// « mode léger » before the map, which is made in it (lite.ts).
+initLite();
 // The theme first: Surveillance Go's (html[data-ui="go"], its tokens and kit), the stickers drawn
 // from them once they are in, before the map's style is built (icons.ts reads the ui). The
 // register (a build with the index) keeps its punk skin inside the page (go/legacy/scope.ts).
@@ -204,6 +213,11 @@ if (!metaRead) {
   throw new Error("tiles/meta.json could not be read");
 }
 const meta: Meta = metaRead;
+configureGoData({ buildId: async () => meta.build_id ?? null });
+// A link to an area: its frame asked for with the map's own files, so that the map goes
+// straight there: it read the tiles of Paris first.
+const linked = readParam("insee") ?? readParam("dep");
+if (linked) void areasOf(depOf(parentCommune(linked)));
 await stickers;
 const site = (await siteAsked) ?? DEFAULT_CONFIG;
 const legalKit = await legalModule;
@@ -213,23 +227,27 @@ const startBasemap = basemap();
 // The position lives in the hash (#zoom/lat/lng, MapLibre's form), written by us so that
 // it can be held while the user's own position is shown (locate.ts).
 const start = readHash();
-const map = new MlMap({
+const glyphs = `${base}/basemap/fonts/{fontstack}/{range}.pbf`;
+const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
+const options = (): MapOptions => ({
   container: "map",
   center: start?.center ?? [2.347, 48.859],
-  zoom: start?.zoom ?? 13,
+  // On its way to an area it is no street of Paris that is meant: none is read.
+  zoom: start?.zoom ?? (linked ? 10 : 13),
   minZoom: 5,
   // A finger moves a little during a tap: 3 px (the default) turned taps into drags.
   clickTolerance: 10,
   maxZoom: 21,
+  ...(lite() ? { pixelRatio: 1 } : {}),
   attributionControl: false,
   style: {
     version: 8,
-    glyphs: `${base}/basemap/fonts/{fontstack}/{range}.pbf`,
+    ...(lite() ? {} : { glyphs }),
     sprite: sprite(startBasemap.sprite),
     sources: {
       protomaps: {
         type: "vector",
-        url: `pmtiles://${base}/basemap/basemap.pmtiles`,
+        url: basemapUrl,
         attribution: `<a href="https://protomaps.com">${tp("attribution.basemap")}</a>`,
       },
       ...sources(base),
@@ -252,11 +270,11 @@ const map = new MlMap({
     ),
   },
 });
+const map = makeMap(options);
 handTurns(map, false);
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 // Opened on the whole country: once that is drawn (go/france.ts).
-configureGoData({ buildId: async () => meta.build_id ?? null });
 const far = watchFrance(map);
 watchStreetless(map);
 map.once("load", () => void far.then(endFirstLoad));
@@ -266,7 +284,6 @@ map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}
 map.once("style.load", () => {
   const { layers } = map.getStyle();
   meltEdge(map, firstPlace(layers), groundOf(layers), BASEMAP_MIN);
-  const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
   sea.install(map, basemapUrl, waterOf(layers), layers.find((l) => l.type !== "background")?.id);
 });
 // The living layer (go/livelayers.ts): what contributions published since the build changed,
@@ -381,6 +398,20 @@ function restyle(): void {
   panel.render();
 }
 followMode(() => restyle());
+calm(map);
+/** « mode léger » turned on or off with the map open (lite.ts): under its last frame, in place. */
+let dressed = lite();
+const relight = () => {
+  if (dressed === lite() || !map.getLayer(BUILDINGS)) return;
+  dressed = lite();
+  swapUnder(map, () => {
+    dressLite(map, glyphs);
+    addImages(map);
+    map.setLayoutProperty(BUILDINGS, "visibility", dressed ? "none" : "visible");
+  });
+};
+map.once("style.load", relight);
+onLite(relight);
 // The punk fonts after the first display (theme/fonts.ts).
 map.once("idle", themeFonts);
 
@@ -489,6 +520,10 @@ const shell = new Shell(
   }),
 );
 watch.install(map, (lost) => shell.lost(lost));
+if (blind())
+  void import("./go/nomap.ts").then((m) =>
+    m.sayNoMap(map, shell.part("shell.notes"), () => void router.go({ q: "" })),
+  );
 watchHandover(map, () => watch.lacks("streets"));
 keepAround(map);
 shell.onDismiss = () => void router.close();
@@ -731,6 +766,8 @@ map.on("idle", () => {
 });
 /** The part of the map the panels leave free (on a phone: above the open sheet). */
 const freePadding = (): Required<PaddingOptions> => {
+  // Nothing to keep clear: what is meant is the map's middle (go/nomap.ts).
+  if (blind()) return { top: 0, bottom: 0, left: 0, right: 0 };
   // Under the shell's top bar.
   const top = shell.barBottom() + 12;
   // On a phone the credit rides on the sheet, or at the bottom: nothing framed goes under it.

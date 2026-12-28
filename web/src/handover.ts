@@ -23,6 +23,7 @@ import {
   STAGE_PART,
   type Stage,
 } from "./layers.ts";
+import { still } from "./motion.ts";
 
 /** Back out: the tint is there from this far before the colours, which then take this long, in ms. */
 const BACK_BEFORE = 0.6;
@@ -68,7 +69,6 @@ export function paintHandover(map: MlMap, ms = 0, part = STAGE_PART[stage]): voi
   }
 }
 
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const loading = () => "loading" in document.documentElement.dataset;
 
 /** `lacking`: some of the streets' tiles failed (tilewatch.ts): an empty map is not an answer. */

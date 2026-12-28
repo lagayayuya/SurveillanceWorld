@@ -58,6 +58,8 @@ const LEADS: Record<string, Lead> = {
   "shell.home": {},
   "shell.legal": { page: "mentions-legales" },
   "shell.legal-more": { page: "mentions-legales" },
+  "shell.offline": { horsligne: "" },
+  "shell.offline-more": { horsligne: "" },
 };
 
 /** A host given to a screen: where it draws, and what it may ask of the frame around it. */
@@ -165,6 +167,7 @@ class ShellView extends View<Props, State> {
         zoomIn: t("go.shell.zoom_in"),
         zoomOut: t("go.shell.zoom_out"),
         legal: t("go.shell.legal"),
+        offline: t("go.shell.menu.offline"),
         legend: t("go.shell.legend"),
         credit: t("go.shell.credit_label"),
         hypothesis: t("go.shell.hypothesis"),
@@ -194,6 +197,11 @@ class ShellView extends View<Props, State> {
           pick: closeMenu(a.account),
         },
         { text: t("go.shell.menu.about"), hook: "shell.menu.about", pick: closeMenu(a.about) },
+        {
+          text: t("go.shell.menu.offline"),
+          hook: "shell.menu.offline",
+          pick: closeMenu(() => a.go(LEADS["shell.offline"])),
+        },
         {
           text: t("go.shell.menu.theme"),
           label: t(dark ? "go.shell.to_light" : "go.shell.to_dark"),
@@ -227,6 +235,11 @@ class ShellView extends View<Props, State> {
       credit: d.credit,
       homeHref: a.href(LEADS["shell.home"]),
       legalHref: a.href(LEADS["shell.legal"]),
+      offlineHref: a.href(LEADS["shell.offline"]),
+      offline: (e: { preventDefault(): void }) => {
+        e.preventDefault();
+        a.go(LEADS["shell.offline"]);
+      },
       legal: (e: { preventDefault(): void }) => {
         e.preventDefault();
         a.legal();

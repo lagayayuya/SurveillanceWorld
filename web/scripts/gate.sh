@@ -251,6 +251,16 @@ steps() {
   for engine in webkit chromium; do
     step "pose-$engine" "$B" node bench/smoke-pose.mjs --browser "$engine"
   done
+  # « mode léger », changed both ways over an open sheet and an add under way, kept, « auto »; then
+  # a browser without WebGL 2: the search, the sheets and an add by the position, the API simulated.
+  for engine in webkit chromium; do
+    step "leger-$engine" "$B" node bench/smoke-leger.mjs --browser "$engine"
+  done
+  # The map at rest draws nothing: a commune by its link, a click or the search, a département, a
+  # sheet, a filter, a camera added, moved or taken away since the build; whole and light.
+  for engine in webkit chromium; do
+    step "rest-$engine" "$B" node bench/smoke-rest.mjs --browser "$engine"
+  done
   # « Chargement » (board 2c) over punk's first load, and the return from OpenStreetMap.
   for engine in webkit chromium; do
     step "loading-$engine" "$B" node bench/smoke-loading.mjs --browser "$engine"

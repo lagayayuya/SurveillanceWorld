@@ -979,11 +979,11 @@ try {
   // late (a slow network), read once the map is shown.
   for (const [what, late] of [
     ["behind « Chargement »", "**/basemap.pmtiles"],
-    ["once the areas' frames are read, late", "**/tiles/areas.json"],
+    ["once the areas' frames are read, late", `**/data/jeu/places/${DEP}.json*`],
   ]) {
     const before = async (page) => {
       await page.route(late, async (r) => {
-        if (late.endsWith("areas.json"))
+        if (late.includes("places"))
           await page.waitForFunction(() => !("loading" in document.documentElement.dataset));
         await new Promise((ok) => setTimeout(ok, 400));
         await r.continue().catch(() => {});

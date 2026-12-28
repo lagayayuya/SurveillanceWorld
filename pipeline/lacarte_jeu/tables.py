@@ -331,12 +331,15 @@ def compute_places(
 ) -> dict[str, dict]:
     """Per département of the build: its communes' figures and its own (see the module's
     PLACES_SOURCE; `arrondissements`: arrondissements_source's file); every missing value
-    None, never 0."""
+    None, never 0. With where the map frames each area it draws (`frame`: west, south, east,
+    north, tiles/areas.json's), so that opening one does not read the whole country's."""
     import datetime as dt
 
     import pyarrow.parquet as pq
 
     src = json.loads(source.read_text())
+    index = build_dir / "tiles" / "areas.json"
+    frames = json.loads(index.read_text()) if index.exists() else {}
     areas = pq.read_table(
         build_dir / "areas.parquet", columns=["level", "code", "name", "dep", "parent"]
     ).to_pylist()
@@ -407,6 +410,8 @@ def compute_places(
                 "rank": r[0] if r and r[1] > 1 else None,
                 "of": r[1] if r and r[1] > 1 else None,
             }
+        if code in frames:
+            out["frame"] = frames[code][2]
         return out
 
     by_dep: dict[str, dict[str, Any]] = {d: {} for d in deps}
@@ -461,6 +466,7 @@ def compute_places(
                 "per_1000": per_1000(t["cameras"], t["population"]),
                 "rank": r[0] if r else None,
                 "of": r[1] if r else None,
+                **({"frame": frames[d][2]} if d in frames else {}),
             },
             "communes": dict(sorted(communes.items())),
             "sources": sources,

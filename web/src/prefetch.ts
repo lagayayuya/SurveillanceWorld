@@ -6,8 +6,8 @@
 // moves, and kept in memory until MapLibre asks for them (then handed over at once, and
 // forgotten: MapLibre's own tile cache keeps them).
 // The image does not change; the cost is data: one ring per stop (web/bench/latency.mjs
-// measures both). Nothing is fetched when the browser asks to save data or the connection
-// is a 2G one. A tile MapLibre has already asked for is never fetched again.
+// measures both). Nothing is fetched in the light map (lite.ts), nor, that map refused, when the
+// browser asks to save data or the connection is slow. A tile MapLibre has already asked for is never fetched again.
 // Every tile MapLibre takes is also kept in memory (SERVED_BYTES at most, the least recently
 // asked dropped first) and given again when MapLibre asks for it again: it loads a tile once
 // more for each zoom past its archive's own (the basemap and the cameras stop at z15, the
@@ -23,6 +23,7 @@
 // levels are read while the map rests: one trip less before the first tile.
 import type { AddProtocolAction, Map as MlMap } from "maplibre-gl";
 import { type Frame, heading, recent, type View } from "./heading.ts";
+import { lite, spares } from "./lite.ts";
 
 type Result = Awaited<ReturnType<AddProtocolAction>>;
 type Loader = AddProtocolAction;
@@ -246,11 +247,7 @@ export function prefetching(load: Loader, directories: Directories = async () =>
     round = null;
   }
 
-  const sparing = (): boolean => {
-    const net = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } })
-      .connection;
-    return Boolean(net?.saveData) || /2g/.test(net?.effectiveType ?? "");
-  };
+  const sparing = (): boolean => lite() || spares();
 
   /** One prefetch, kept until MapLibre asks for it. */
   const prefetchOne = (url: string): Prefetch => {

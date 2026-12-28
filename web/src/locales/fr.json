@@ -5414,8 +5414,8 @@
   "go.shell.filters": "filtres",
   "go.shell.about": "À propos de {app}",
   "go.shell.account": "Mon compte",
-  "go.shell.menu": "Menu : chercher, filtres, mon compte, le projet, thème",
-  "go.shell.menu_filtered": "{n, plural, one {Menu : # filtre actif, chercher, mon compte, le projet, thème} other {Menu : # filtres actifs, chercher, mon compte, le projet, thème}}",
+  "go.shell.menu": "Menu : chercher, filtres, mon compte, le projet, hors ligne, thème",
+  "go.shell.menu_filtered": "{n, plural, one {Menu : # filtre actif, chercher, mon compte, le projet, hors ligne, thème} other {Menu : # filtres actifs, chercher, mon compte, le projet, hors ligne, thème}}",
   "go.shell.menu_label": "Menu",
   "go.shell.menu.search": "chercher",
   "go.shell.menu.filters": "filtres",
@@ -6872,5 +6872,15 @@
   "go.reglages.public_would": "en public, chaque caméra de votre profil s'ouvrirait à son endroit, et le plan les situerait",
   "go.reglages.show_places": "les montrer sur le plan",
   "go.reglages.public_unshown": "chaque caméra de votre profil s'ouvre à son endroit ; le plan n'en dit que le nombre",
-  "go.suivi.stats.rounded": "arrondi à la dizaine"
+  "go.suivi.stats.rounded": "arrondi à la dizaine",
+  "go.shell.menu.offline": "hors ligne",
+  "go.horsligne.title": "hors ligne",
+  "go.horsligne.lite": "mode léger",
+  "go.horsligne.lite_text": "moins de données, dessin plus simple",
+  "go.horsligne.lite_label": "Mode léger",
+  "go.horsligne.lite.auto": "auto",
+  "go.horsligne.lite.oui": "oui",
+  "go.horsligne.lite.non": "non",
+  "go.nomap.why": "La carte ne peut pas s’afficher : ce navigateur ne sait pas la dessiner. La recherche et les fiches fonctionnent. Pour ajouter une caméra, localisez-vous ou cherchez sa rue.",
+  "go.nomap.here": "Ici : {where}"
 }

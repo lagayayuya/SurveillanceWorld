@@ -767,12 +767,11 @@ export class FilterPanel {
     if (!this.since && !fields.length) return;
     this.since ??= new FilmedStreets(m, LIVE_STREETS);
     this.since.drawAll(fields);
-    // In focus as the build's others are (focusedPortionColour). Set only when it changes: this
-    // runs at each rest of the map, and a paint set again draws it again, without end.
+    // In focus as the build's others are (focusedPortionColour).
     if (!m.getLayer(LIVE_STREETS)) return;
     const colour = this.focus ? palette().level[0] : levelColour();
-    const had = m.getPaintProperty(LIVE_STREETS, "line-color");
-    if (JSON.stringify(had) !== JSON.stringify(colour))
+    // Only when it changes: called at rest, the same colour set again would draw the map for good.
+    if (JSON.stringify(m.getPaintProperty(LIVE_STREETS, "line-color")) !== JSON.stringify(colour))
       m.setPaintProperty(LIVE_STREETS, "line-color", colour);
   }
 
