@@ -26,7 +26,9 @@ ZOOMS = {"basemap": (10, 14), "streets": (11, 15), "detail": (15, 15), "admin": 
 # Lyon and Paris; more where they are few).
 SHEET_BYTES = 80
 # The files every commune's copy holds, beside its département's.
-FILES = ("tables.json", "places/border.json")
+FILES = ("tables.json", "places/border.json", "places/streetless.json")
+# Its coat of arms (less than 500 bytes) and the list of those there are.
+BLASON_BYTES = 8_300
 
 Frame = tuple[float, float, float, float]
 Tiles = dict[tuple[int, int, int], tuple[int, int]]
@@ -107,7 +109,9 @@ def weigh(places: dict[str, dict], held: dict[str, Tiles], jeu: Path) -> int:
     """Writes `kept_kb` into each commune the map draws; how many got one."""
     import json
 
-    shared = packed((jeu / name).read_bytes() for name in FILES if (jeu / name).exists())
+    shared = BLASON_BYTES + packed(
+        (jeu / name).read_bytes() for name in FILES if (jeu / name).exists()
+    )
     n = 0
     for place in places.values():
         own = packed([json.dumps(place, ensure_ascii=False, separators=(",", ":")).encode()])
