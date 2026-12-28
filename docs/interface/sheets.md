@@ -153,7 +153,9 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 - The head: the gauge of the six informations, a sheet's (`go/gauge.ts`, `gauge.css`): six arcs
   in the order of the sheet's lines, each with its icon and filled to the share of the area's
   cameras that have it (surveyed or offered, the API's `surveyed.lines`; 1 % is seen, only all of
-  them fill it), said in one sentence to a screen reader; under it « N % des infos relevées », the
+  them fill it; up to 5 % from either end each percent is a px longer in the icon's arc, so that
+  small shares are told apart, and between, the rest in proportion, half being half: the ends are
+  not to scale, for a 52 px arc would draw 1 to 5 % alike), said in one sentence to a screen reader; under it « N % des infos relevées », the
   share of all the lines, then the name, then « N caméras répertoriées ». No camera: the arcs empty
   and no share; the answer on its way, « … »; lost, or an API without the lines, the arcs empty,
   no share, the sentence says it is unknown.

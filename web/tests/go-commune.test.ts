@@ -113,6 +113,26 @@ test("a segment is its arc, filled to its part: empty, full, or a piece of the s
   assert.ok(chord(one(0.999)[1].d) < chord(track) - 2.9);
 });
 
+test("the small shares are told apart, and the near full ones: one px a percent over what is seen", () => {
+  const [track] = ARC6_AREA;
+  const length = (part: number) => {
+    const piece = arcs([track], [{ part, cls: "on" }]);
+    return part >= 1 ? chord(piece[0].d) : chord(piece[1].d);
+  };
+  const full = length(1);
+  const at = Array.from({ length: 99 }, (_, i) => length((i + 1) / 100));
+  // Never shorter for more.
+  at.forEach((l, i) => assert.ok(i === 0 || l > at[i - 1], `${i + 1} % ${l}`));
+  for (const i of [1, 2, 3, 4]) {
+    assert.ok(at[i] - at[i - 1] > 0.9, `${i + 1} % over ${i} %`);
+    assert.ok(at[98 - i + 1] - at[98 - i] > 0.9, `${100 - i} % over ${99 - i} %`);
+  }
+  assert.ok(at[0] > 2.9 && full - at[98] > 2.9, `${at[0]} ${full - at[98]}`);
+  // Under 1 %, the least seen.
+  assert.ok(Math.abs(length(0.004) - at[0]) < 0.02);
+  assert.ok(Math.abs(at[49] - full / 2) < 0.5);
+});
+
 test("the six icons of the gauge are the sheet's lines', without what says « not read »", () => {
   const icons = areaIcons();
   assert.deepEqual(

@@ -47,8 +47,23 @@ export const ICON6_AREA: readonly (readonly [number, number])[] = [
 export type Fill = { part: number; cls: string; line?: string };
 export type Arc = { d: string; cls: string; line?: string };
 
-/** The least a filled piece measures, px of the viewBox: 1 % is seen, 99 % is not full. */
+/** The least a filled piece measures, px of the viewBox: 1 % is seen, 99 % is not full. Up to
+ * ENDS percent from either end, each percent is a px more, so that the small shares are told
+ * apart; between, the rest of the arc in proportion. Half is half. */
 const LEAST = 3;
+const ENDS = 5;
+
+/** How much of an arc `length` px long a share draws. */
+function drawn(part: number, length: number): number {
+  const percent = part * 100;
+  const near = Math.min(percent, 100 - percent);
+  const end = LEAST + ENDS - 1;
+  const from =
+    near <= ENDS
+      ? LEAST + Math.max(0, near - 1)
+      : end + ((near - ENDS) / (50 - ENDS)) * (length / 2 - end);
+  return percent <= 50 ? from : length - from;
+}
 
 /** The point of an arc at `part` of the way (the boards' paths: « M x y A r r 0 0 1 x y », the
  * short way round, clockwise on the screen). */
@@ -61,8 +76,7 @@ function cut(d: string, part: number): string {
   const [cx, cy] = [(x0 + x1) / 2 - (h * dy) / chord, (y0 + y1) / 2 + (h * dx) / chord];
   const from = Math.atan2(y0 - cy, x0 - cx);
   const sweep = 2 * Math.asin(chord / (2 * r));
-  const least = Math.min(0.5, LEAST / (r * sweep));
-  const at = from + sweep * Math.min(1 - least, Math.max(least, part));
+  const at = from + drawn(part, r * sweep) / r;
   const n = (v: number) => Number(v.toFixed(2));
   return `M${n(x0)} ${n(y0)}A${r} ${r} 0 0 1 ${n(cx + r * Math.cos(at))} ${n(cy + r * Math.sin(at))}`;
 }
