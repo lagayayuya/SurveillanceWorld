@@ -1,14 +1,14 @@
 // « mode léger » (the « hors ligne » page, go/horsligne/): the same map for fewer bytes and less work.
-// One point drawn per point of the screen, the basemap's tiles up to z14 enlarged past it, no
-// buildings, patterns nor shadows, the map's names in the device's own letters, no movement of the
-// map but the hand's, nothing read ahead. Chosen on the device (auto, oui, non), never the site's
-// business. « auto »: on where the browser says that data is to be saved or that the network is
-// slow (navigator.connection); Safari and Firefox say neither, « auto » is then the whole map.
+// One point drawn per point of the screen, no buildings, patterns nor shadows, the map's names in the
+// device's own letters, no movement of the map but the hand's, nothing read ahead. Chosen on the
+// device (auto, oui, non), never the site's business. « auto »: on where the browser says that data
+// is to be saved or that the network is slow (navigator.connection); Safari and Firefox say neither,
+// « auto » is then the whole map.
 //
 // This file says whether it is on, and what follows at once from it on a map (dressLite). Who draws or
 // fetches asks lite(): layers.ts (buildings), icons.ts (patterns, shadows), prefetch.ts and
 // go/france.ts (reading ahead), motion.ts (movements).
-import type { AddProtocolAction, Map as MlMap, VectorTileSource } from "maplibre-gl";
+import type { Map as MlMap } from "maplibre-gl";
 
 export type LiteChoice = "auto" | "oui" | "non";
 const KEY = "lacarte.leger";
@@ -86,34 +86,11 @@ export function initLite(): void {
   });
 }
 
-/** The basemap's last zoom in the light map: past it, its tiles are enlarged. */
-export const LITE_BASEMAP_MAX = 14;
-const BASEMAP = /\/basemap\.pmtiles$/;
-
-/** Wraps the tiles' loader: the light map is told of a basemap that stops at z14. */
-export const shallow =
-  (load: AddProtocolAction): AddProtocolAction =>
-  async (params, abort) => {
-    const r = await load(params, abort);
-    const tiles = r.data as { maxzoom?: number } | null;
-    if (!on || params.type !== "json" || !BASEMAP.test(params.url) || !tiles?.maxzoom) return r;
-    return { ...r, data: { ...tiles, maxzoom: Math.min(tiles.maxzoom, LITE_BASEMAP_MAX) } };
-  };
-
-type Dress = {
-  /** The style's glyphs, for the whole map. */
-  glyphs: string;
-  /** The basemap's source, and its archive's address. */
-  source: string;
-  url: string;
-};
-
-/** What the light map changes on `map` at once, and gives back: the points drawn, the names'
- * letters, the basemap's last zoom. The map's place, its filters and what is open stay. */
-export function dressLite(map: MlMap, { glyphs, source, url }: Dress): void {
+/** What the light map changes on `map` at once, and gives back: the points drawn, the names' letters
+ * (`glyphs`: the whole map's). The map's place, its filters and what is open stay. The basemap's
+ * tiles are the whole map's: those of z14, enlarged, had no more than half of the service roads. */
+export function dressLite(map: MlMap, glyphs: string): void {
   // Back to the screen's own ratio, followed when it changes (MapLibre reads it without this one).
   map.setPixelRatio((on ? 1 : null) as number);
   map.setGlyphs(on ? null : glyphs);
-  // The archive's description read again, through shallow().
-  (map.getSource(source) as VectorTileSource | undefined)?.setUrl(url);
 }

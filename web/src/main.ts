@@ -86,7 +86,7 @@ import {
   surveillanceLayers,
 } from "./layers";
 import { isPhone } from "./layout";
-import { blind, dressLite, initLite, lite, onLite, shallow } from "./lite";
+import { blind, dressLite, initLite, lite, onLite } from "./lite";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
@@ -175,7 +175,7 @@ const readDirectories = async (url: string, z: number, x: number, y: number) => 
 };
 const sea = seaAround(loadTile);
 const prefetch = prefetching(sea.loader, readDirectories);
-const watch = tileWatch(shallow(prefetch.loader));
+const watch = tileWatch(prefetch.loader);
 addProtocol("pmtiles", watch.loader);
 
 /** A camera's tile properties, as the map's features give them. */
@@ -405,7 +405,7 @@ const relight = () => {
   if (dressed === lite() || !map.getLayer(BUILDINGS)) return;
   dressed = lite();
   swapUnder(map, () => {
-    dressLite(map, { glyphs, source: "protomaps", url: basemapUrl });
+    dressLite(map, glyphs);
     addImages(map);
     map.setLayoutProperty(BUILDINGS, "visibility", dressed ? "none" : "visible");
   });

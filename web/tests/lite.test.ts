@@ -15,7 +15,7 @@ define("localStorage", {
 define("navigator", { connection });
 define("window", new EventTarget());
 
-const { chooseLite, initLite, lite, liteChoice, onLite, shallow, spares } = await import(
+const { chooseLite, initLite, lite, liteChoice, onLite, spares } = await import(
   "../src/lite.ts"
 );
 
@@ -62,20 +62,4 @@ test("another tab's choice is followed, and no storage is no error", () => {
   });
   chooseLite("non");
   assert.deepEqual([liteChoice(), lite()], ["non", false]);
-});
-
-test("the light map is told of a basemap that stops at z14, and of nothing else", async () => {
-  const load = shallow(async () => ({ data: { tiles: ["t"], maxzoom: 15 } }));
-  const ask = async (url: string, type = "json") => {
-    const r = await load({ url, type } as never, new AbortController());
-    return (r.data as { maxzoom: number }).maxzoom;
-  };
-  const basemap = "pmtiles://x/basemap/basemap.pmtiles";
-  assert.equal(await ask(basemap), 15);
-  chooseLite("oui");
-  assert.equal(await ask(basemap), 14);
-  assert.equal(await ask("pmtiles://x/tiles/streets.pmtiles"), 15);
-  assert.equal(await ask(`${basemap}/15/1/1`, "arrayBuffer"), 15);
-  chooseLite("non");
-  assert.equal(await ask(basemap), 15);
 });

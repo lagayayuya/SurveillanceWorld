@@ -270,8 +270,8 @@ device (`lacarte.leger`), never sent. `lite.ts` says whether it is on (`html[dat
 who draws or fetches. On, the map is the same with:
 
 - one point drawn per point of the screen (`pixelRatio` 1);
-- the basemap's tiles up to z14, enlarged past it: `shallow()` tells MapLibre of an archive that
-  stops there; the smallest streets' names may miss, a square or an alley;
+- every road of the whole map, from the same tiles: those of z14, enlarged, had half of the service
+  roads and missed some streets, for some 50 KB less in a street's view;
 - no buildings, no patterns nor stickers' shadows: a field's three levels are three plain grounds,
   told apart without colour by their outlines (identifie solid, reconnaît dashed, détecte dotted)
   and by standing one inside the other;
@@ -301,7 +301,8 @@ Montreuil »). The add takes the map's very middle, the point « me localiser »
 gives, and its window says the same words. What serves a drawn map alone is gone (+, −, the
 legend, « zoomez pour ajouter »); no finger moves the map unseen. The account's plan stays empty,
 its lists beside say the same. A browser that can draw pays nothing: the second map is asked for only
-after the first one's refusal. Bench `smoke-leger.mjs` (`noMap`).
+after the first one's refusal. « me localiser » refused, its message stands under that one. Bench
+`smoke-leger.mjs` (`noMap`).
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 
