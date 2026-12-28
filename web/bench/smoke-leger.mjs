@@ -106,7 +106,11 @@ const FOUND = {
 };
 
 /** A signed-in page. `before`: run in the page before the site's own code, with `given`. */
-async function visit(browser, path, { before = null, given = null, context: options = {} } = {}) {
+async function visit(
+  browser,
+  path,
+  { before = null, given = null, context: options = {}, since = null } = {},
+) {
   const context = await browser.newContext({
     ...(device === "phone" ? PHONE : WIDE),
     locale: "fr-FR",
@@ -131,6 +135,7 @@ async function visit(browser, path, { before = null, given = null, context: opti
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (u.pathname === "/api/me") return json(200, ME);
     if (u.pathname === "/api/search") return json(200, FOUND);
+    if (u.pathname === "/api/live" && since) return json(200, since);
     if (u.pathname === "/api/camera") {
       const id = u.searchParams.get("camera");
       const added = posts.find((p) => p.kind === "add");
@@ -321,84 +326,153 @@ async function light(browser) {
   await context.close();
 }
 
-/** The map's own picture, as it stands. */
-const picture = async (page) => {
-  const url = await page.evaluate(() => {
-    const m = window.__map;
-    const from = m.getCanvas();
-    const to = document.createElement("canvas");
-    [to.width, to.height] = [from.width, from.height];
-    const pen = to.getContext("2d");
-    m.redraw();
-    pen.drawImage(from, 0, 0);
-    const read = new FileReader();
-    read.readAsDataURL(new Blob([pen.getImageData(0, 0, to.width, to.height).data]));
-    return new Promise((done) => {
-      read.onload = () => done(read.result);
+/** The map's picture at z18, moved by each of these shares of a point: a pattern's edge shows at some
+ * places alone. Its layers are not touched, not to have the tiles read again. */
+const SHIFTS = [0, 0.25, 0.5, 0.75];
+async function pictures(page) {
+  const seen = [];
+  for (const by of SHIFTS) {
+    await page.evaluate(
+      ([at, d]) => {
+        const point = 360 / (512 * 2 ** 18);
+        window.__map.jumpTo({
+          zoom: 18,
+          center: [at[0] + d * point, at[1] + d * point * Math.cos((at[1] * Math.PI) / 180)],
+        });
+      },
+      [CAM_AT, by],
+    );
+    await settle(page, 500);
+    await rest(page);
+    const url = await page.evaluate(() => {
+      const m = window.__map;
+      const from = m.getCanvas();
+      const to = document.createElement("canvas");
+      [to.width, to.height] = [from.width, from.height];
+      const pen = to.getContext("2d");
+      m.redraw();
+      pen.drawImage(from, 0, 0);
+      const read = new FileReader();
+      read.readAsDataURL(new Blob([pen.getImageData(0, 0, to.width, to.height).data]));
+      return new Promise((done) => {
+        read.onload = () => done(read.result);
+      });
     });
-  });
-  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
-};
-/** The share of the points clearly of another colour, in %. */
+    seen.push(Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
+  }
+  return seen;
+}
+/** The share of the points of another colour, in %; a name or a sticker half a point aside leaves
+ * some, a few tenths at most. */
 const apart = (a, b) => {
   let n = 0;
   for (let i = 0; i < a.length; i += 4)
-    if ([0, 1, 2].some((k) => Math.abs(a[i + k] - b[i + k]) > 12)) n++;
+    if ([0, 1, 2].reduce((sum, k) => sum + Math.abs(a[i + k] - b[i + k]), 0) > 45) n++;
   return a.length === b.length ? (400 * n) / a.length : 100;
 };
-/** The theme changed, then the light map asked for: the fields already there are those of a page
- * opened so. MapLibre keeps an edge round a tile's pattern: the colours before stayed in it, a line
- * across the fields at each repeat. */
+/** A camera added since the build, its field wider than the screen. */
+const ring = (w, h) =>
+  [
+    [-w, -h],
+    [w, -h],
+    [w, h],
+    [-w, h],
+    [-w, -h],
+  ].map(([x, y]) => [CAM_AT[0] + x, CAM_AT[1] + y]);
+const SINCE = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: CAM_AT },
+      properties: {
+        c: "c0123456789ab",
+        k: "dome",
+        o: "pub",
+        name: null,
+        added: true,
+        moved: false,
+        reshaped: false,
+        removed: false,
+        bands: {
+          type: "FeatureCollection",
+          features: [0, 1].flatMap((b) =>
+            [1, 2, 3].map((lv) => ({
+              type: "Feature",
+              properties: { lv, b, r: 20 },
+              geometry: {
+                type: "Polygon",
+                coordinates: [ring(0.004 / lv ** 2, 0.003 / lv ** 2)],
+              },
+            })),
+          ),
+        },
+      },
+    },
+  ],
+};
+/** The theme changed, then the light map asked for: the fields are those of a page opened so.
+ * MapLibre keeps an edge round a tile's pattern, and reads the build's tiles again at a change of
+ * theme, not those of the cameras added since: the colours before stayed in it, a line across the
+ * field at each repeat. */
 async function themed(browser) {
-  const { context, page } = await visit(browser, AT);
-  await rest(page);
-  await settle(page, 1500);
-  const theme = async () => {
+  const from = `#18/${CAM_AT[1]}/${CAM_AT[0]}`;
+  const shown = [];
+  const zoom = async (page, z) => {
+    await page.evaluate((to) => window.__map.jumpTo({ zoom: to }), z);
+    await settle(page, 800);
+    await rest(page);
+  };
+  for (const [then, afar] of [[[]], [[YES]], [[YES], true], [[YES, NO]]]) {
+    const { context, page } = await visit(browser, from, { since: SINCE });
+    await rest(page);
+    await settle(page, 1500);
+    if (afar) await zoom(page, 15);
     if (device === "phone") {
       await press(page, hook("shell.menu"));
       await press(page, hook("shell.menu.theme"));
     } else await press(page, hook("shell.mode"));
     await settle(page, 1200);
     await rest(page);
-  };
-  const light = async (choice) => {
-    await openPage(page);
-    await pick(page, choice);
-    await closePage(page);
-    await settle(page, 1500);
-    await rest(page);
-  };
-  await theme();
-  const day = await picture(page);
-  await light(YES);
-  const lit = await picture(page);
-  await shot(page, "themed-light");
-  await light(NO);
-  const back = await picture(page);
-  await context.close();
+    for (const choice of then) {
+      await openPage(page);
+      await pick(page, choice);
+      await closePage(page);
+      await settle(page, 1200);
+      await rest(page);
+    }
+    if (afar) await zoom(page, 18);
+    shown.push(await pictures(page));
+    if (afar) await shot(page, "themed-light");
+    await context.close();
+  }
   const opened = async (choice) => {
-    const v = await visit(browser, AT, {
+    const { context, page } = await visit(browser, from, {
       before: (c) => localStorage.setItem("lacarte.leger", c),
       given: choice,
       context: { colorScheme: "light" },
+      since: SINCE,
     });
-    await rest(v.page);
-    await settle(v.page, 1500);
-    const seen = await picture(v.page);
-    await v.context.close();
+    await rest(page);
+    await settle(page, 1500);
+    const seen = await pictures(page);
+    await context.close();
     return seen;
   };
-  const [whole, light1] = [await opened("non"), await opened("oui")];
+  const [whole, light] = [await opened("non"), await opened("oui")];
   for (const [what, a, b] of [
-    ["another theme", day, whole],
-    ["another theme, then « oui »", lit, light1],
-    ["and « non » again", back, whole],
-  ])
+    ["another theme", shown[0], whole],
+    ["another theme, then « oui »", shown[1], light],
+    ["another theme, then « oui », both from afar", shown[2], light],
+    ["another theme, « oui », then « non »", shown[3], whole],
+  ]) {
+    const off = a.map((one, i) => apart(one, b[i]));
     check(
       `${what}: the map a page opened so draws`,
-      apart(a, b) < 0.1,
-      `${apart(a, b).toFixed(2)} %`,
+      Math.max(...off) < 0.6,
+      off.map((v, i) => `${v.toFixed(2)} % at ${SHIFTS[i]}`).join(", "),
     );
+  }
 }
 
 /** Kept on the device: the next visit asks for less. */
