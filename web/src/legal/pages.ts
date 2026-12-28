@@ -50,11 +50,11 @@ export const PAGES: Page[] = [
     key: "legal.privacy",
     sections: [
       section("privacy", "controller", 1, "publisher"),
-      section("privacy", "reading", 3),
+      section("privacy", "reading", 5),
       section("privacy", "device", [null, "open", "open", "closed"]),
       section("privacy", "account", [null, null, null, "publish", null, null, null], "open"),
       section("privacy", "purpose", 2, "open"),
-      section("privacy", "recipients", [null, null, null, "publish", null], "open"),
+      section("privacy", "recipients", [null, null, null, null, null, "publish", null], "open"),
       section("privacy", "duration", 3, "open"),
       // The register's « Signaler une erreur » (lot R1b): no account, kept open or closed; in a
       // build with the index only (the register's form exists only there).

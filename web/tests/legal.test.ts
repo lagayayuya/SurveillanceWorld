@@ -115,7 +115,7 @@ test("the OSM synchronisation (16/10): said only while offered — what leaves, 
     "sous votre nom OSM",
     "au Royaume-Uni, publique et permanente",
     "supprimer votre compte ici ne la retire pas d'OpenStreetMap",
-    "le mois de votre choix",
+    "le jour de votre choix",
     "le numéro de son changeset",
     "vous autorisez Surveillance Go à envoyer en votre nom",
     "Contributor Terms",
@@ -133,7 +133,7 @@ test("the settings and buttons the pages name are the interface's; where a pseud
   const quoted = {
     "legal.privacy.account.3": ["go.reglages.sign", "go.fiche.history.anonymous"],
     "legal.privacy.account.4": ["go.reglages.publish"],
-    "legal.privacy.recipients.4": ["go.reglages.publish"],
+    "legal.privacy.recipients.6": ["go.reglages.publish"],
     "legal.privacy.rights.1": ["go.reglages.export", "go.reglages.delete"],
     "legal.terms.publish.1": ["go.reglages.publish"],
   };
@@ -141,18 +141,19 @@ test("the settings and buttons the pages name are the interface's; where a pseud
     for (const name of names)
       assert.ok(plain(page).includes(`« ${FR[name]} »`), `${page}: ${FR[name]}`);
   assert.match(plain("legal.terms.account.1"), /classement, sur votre profil public ou sur les caméras que vous signez/);
-  assert.match(plain("legal.privacy.recipients.1"), /dans le classement et sur votre profil public/);
+  assert.match(plain("legal.privacy.recipients.2"), /dans le classement et sur votre profil public/);
 });
 
 test("« Confidentialité » says what a public profile shows of the cameras, and what is kept of the choice", () => {
   const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
-  const shown = plain("legal.privacy.recipients.1");
+  const shown = plain("legal.privacy.recipients.2");
   for (const words of [
     "Le profil public, visible de tous",
     "les caméras que vous avez ajoutées ou modifiées",
     // Every public profile: its list opens each at its place. The plan of them is what is agreed to.
     "chacune s'ouvre à sa place",
     "même si vous ne signez pas vos caméras",
+    "Repassé en privé, le profil disparaît",
     "il les place aussi sur un plan",
     `« ${FR["go.reglages.public"]} »`,
     `« ${FR["go.reglages.show_places"]} »`,
@@ -172,12 +173,14 @@ test("the site's counters said in every state (lot 4): what, where, nothing writ
       "combien de fois la carte a été chargée",
       "combien de fois l'accueil s'est affiché",
       "Rien n'est écrit sur votre appareil",
-      "Votre navigateur regarde l'adresse de la page d'où vous arrivez",
-      "ne quitte pas votre appareil",
+      "Votre navigateur lit l'adresse de la page précédente et n'en envoie qu'un mot",
+      // Not « ne quitte pas votre appareil »: the browser itself tells the server the page it
+      // comes from (Referer), which the site neither logs nor keeps.
+      "Le nom d'un site hors de la liste n'est ni envoyé avec ce mot ni gardé",
       "jamais une commune",
-      "aucun identifiant ni aucune adresse",
-      "Les robots qui se déclarent",
-      "gardés 13\u00a0mois, puis fondus en totaux par mois",
+      "sans identifiant ni adresse",
+      "les robots qui se déclarent",
+      "ceux du jour, 13\u00a0mois, puis ajoutés à ceux du mois",
       // The first review of the screen (2026-12-28): what is kept by the day, which
       // département, how often at most, and what the floor does and does not promise.
       "Jour par jour, sans l'heure",
@@ -185,17 +188,18 @@ test("the site's counters said in every state (lot 4): what, where, nothing writ
       "une fois au plus chacun par page chargée",
       "un nombre peut venir d'une seule personne",
       "des ouvertures, pas des personnes",
-      "sauf sur celui de l'équipe",
-      // The second review: how a detail is said, from when the team is left out, and when
-      // its mark goes.
-      "y est arrondi à la dizaine",
-      "la page ouverte avant elle peut encore entrer dans les nombres",
-      "Elle part à la déconnexion",
+      // The second and third reviews: how a detail is said, whose visits are left out and
+      // from when, when the mark goes.
+      "arrondi à la dizaine",
+      "Les visites de l'équipe connectée",
+      "la page ouverte avant la marque peut encore entrer dans les nombres",
+      "effacée à la déconnexion",
+      "Rien n'est écrit sur votre appareil pour ces nombres si vous n'êtes pas de l'équipe",
     ])
       assert.ok(all.includes(words), words);
     assert.doesNotMatch(all, /mesure pas l'audience|temps mis à répondre|durée du geste/);
     assert.doesNotMatch(all, /rien qui relie/);
-    assert.match(all.replaceAll("\u00a0", " "), /en dessous de 10 ouvertures/);
+    assert.match(all.replaceAll("\u00a0", " "), /qu'à partir de 10 ouvertures/);
   }
 });
 
@@ -203,7 +207,7 @@ test("the counters by the hour (the « go » of 17/10): 7 days, then the day 13 
   for (const s of STATES) {
     const all = text(s);
     assert.ok(all.includes("heure par heure"));
-    assert.ok(all.includes("gardés 7\u00a0jours, puis fondus dans ceux du jour"));
+    assert.ok(all.includes("gardés 7\u00a0jours, puis ajoutés à ceux du jour"));
     assert.equal(all.includes("sans rien garder de qui se connecte"), s.open);
     assert.equal(
       all.includes("les contributions reçues\u00a0: qui, quoi, quel jour"),
@@ -235,4 +239,35 @@ test("no address, host or domain of the site in the texts", () => {
 
 test("Armorial de France is spoken of only while its drawings are on the site", () => {
   for (const s of STATES) assert.equal(/Armorial/.test(text(s)), s.armorial);
+});
+
+// 2026-12-28, third review: the page says the day where the base keeps the day
+// (accounts.created_on, osm_write.consent_day); only the public profile says a month.
+test("the day where the day is kept; the month only on the public profile", () => {
+  const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
+  assert.match(plain("legal.privacy.account.2"), /le jour de son ouverture/);
+  assert.match(plain("legal.privacy.account.4"), /le jour de votre choix/);
+  assert.match(plain("legal.privacy.recipients.1"), /relecteurs[^.]*le jour d'ouverture de votre compte/);
+  assert.match(plain("legal.privacy.recipients.1"), /Les administrateurs[^.]*le jour de son ouverture/);
+  assert.match(plain("legal.privacy.recipients.1"), /limite de contributions par jour/);
+  for (const k of ["account.2", "account.4", "recipients.1"])
+    assert.doesNotMatch(plain(`legal.privacy.${k}`), /le mois de/, k);
+  assert.match(plain("legal.privacy.recipients.2"), /le mois d'ouverture du compte/);
+});
+
+// What « Sur votre appareil » lists is what the sources write (theme.ts, accueil/visit.ts,
+// theme/fonts.ts): no setting of an « interface » is written any more.
+test("the settings the page names are those the site writes", () => {
+  const said = FR["legal.privacy.device.1"].replaceAll("\u00a0", " ");
+  assert.ok(said.includes("le mode clair ou sombre, l'accueil déjà vu, et les polices déjà chargées"));
+  assert.doesNotMatch(said, /interface/);
+});
+
+test("the profile's sentences: each camera opens at its place, the plan places or counts them", () => {
+  const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
+  assert.equal(plain("go.reglages.public_where"), "chaque caméra de votre profil s'ouvre à son endroit, et le plan les situe");
+  assert.equal(plain("go.reglages.public_unshown"), "chaque caméra de votre profil s'ouvre à son endroit ; le plan n'en dit que le nombre");
+  assert.equal(plain("go.reglages.public_would"), "en public, chaque caméra de votre profil s'ouvrirait à son endroit, et le plan les situerait");
+  assert.equal(plain("go.connexion.public_sub"), "votre profil montrera vos badges ; chaque caméra s'y ouvrira à son endroit, et un plan les situera");
+  assert.equal(plain("go.reglages.show_places"), "les montrer sur le plan");
 });

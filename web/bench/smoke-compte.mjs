@@ -3127,10 +3127,13 @@ try {
         (await pressed("reglages.history_pseudonym")) === "true,false",
       await pressed("reglages.public"),
     );
-    const WHERE = "votre profil liste vos caméras, chacune à sa place, avec leur plan";
+    // The third review of 2026-12-28: « à sa place, sans leur plan » read badly beside a plan
+    // that says how many stand in each town.
+    const WHERE = "chaque caméra de votre profil s'ouvre à son endroit, et le plan les situe";
     const WOULD =
-      "en public, votre profil listerait vos caméras, chacune à sa place, avec leur plan";
-    const UNSHOWN = "votre profil liste vos caméras, chacune à sa place, sans leur plan";
+      "en public, chaque caméra de votre profil s'ouvrirait à son endroit, et le plan les situerait";
+    const UNSHOWN =
+      "chaque caméra de votre profil s'ouvre à son endroit\u00a0; le plan n'en dit que le nombre";
     const told = () =>
       page.evaluate(() => {
         const choice = document.querySelector("[data-go='reglages.public']");
@@ -3151,7 +3154,7 @@ try {
     );
     const private_ = await told();
     check(
-      "beside « compte », read with its buttons: public, « votre profil liste… avec leur plan » ; private, what « public » would do",
+      "beside « compte », read with its buttons: public, « chaque caméra… et le plan les situe » ; private, what « public » would do",
       warns(before, WHERE) && warns(private_, WOULD),
       JSON.stringify([before, private_]),
     );
@@ -3255,10 +3258,10 @@ try {
         .catch(() => {});
       const after = await read();
       check(
-        "public from before the sentence: « …liste vos caméras… sans leur plan » and « montrer le plan » (44 px), which shows it without leaving the leaderboard",
+        "public from before the sentence: « … le plan n'en dit que le nombre » and « les montrer sur le plan » (44 px), which shows it without leaving the leaderboard",
         was.said === UNSHOWN &&
           was.seen &&
-          was.show === "montrer le plan" &&
+          was.show === "les montrer sur le plan" &&
           was.tall >= 44 &&
           was.same &&
           after.said === WHERE &&
