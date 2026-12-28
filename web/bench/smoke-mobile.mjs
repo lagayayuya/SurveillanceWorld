@@ -1519,6 +1519,8 @@ try {
       (await smallTargets(page)).length === 0,
       (await smallTargets(page)).join(" "),
     );
+    // The bar comes with the first tap: a second one at once would be a double tap, which zooms.
+    await page.waitForTimeout(600);
     if (commune) await page.touchscreen.tap(commune.x, commune.y);
     await page
       .waitForSelector("[data-go='shell.panel'] [data-go='area.name']", { timeout: 15000 })
