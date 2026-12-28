@@ -3,6 +3,7 @@
    panel's foot .go-foot .gft; the legend box .go-fiche-legend; the map's after-send .go-sent).
    The kit's selectors (.g3, .g3.fx3, .gtab button, .rr, .hl li, .bk, .ls…) are not repeated.
    Phone rules at the end, in the site's phone query. */
+@import "../gauge.css";
 
 /* --- the head: gauge, sticker, count, name, rarity, tabs --------------------------------- */
 :where(.go) .go-fiche .gtop {
@@ -15,20 +16,6 @@
   left: 50%;
   top: 2px;
   transform: translateX(-50%);
-}
-:where(.go) .go-fiche .seg6 path {
-  fill: none;
-  stroke: var(--text-3);
-  stroke-width: 6;
-}
-:where(.go) .go-fiche .seg6 path.on {
-  stroke: var(--cam);
-}
-/* The editor's lot: a line being answered (G-Modifier .seg6 path.pd). */
-:where(.go) .go-fiche .seg6 path.pd {
-  stroke: var(--cam);
-  stroke-opacity: 0.5;
-  stroke-dasharray: 3 3;
 }
 :where(.go) .go-fiche .gtop .gs {
   position: absolute;
@@ -896,17 +883,6 @@
     transform: none;
     width: 100px;
     height: 58px;
-  }
-  .go .go-fiche .seg6.sm path {
-    stroke: var(--line-3);
-    stroke-width: 7;
-  }
-  .go .go-fiche .seg6.sm path:is(.on, .pd) {
-    stroke: var(--cam);
-  }
-  .go .go-fiche .seg6.sm path.pd {
-    stroke-opacity: 0.6;
-    stroke-dasharray: 4 3;
   }
   .go .go-fiche .hd9 .gs {
     top: 9px;

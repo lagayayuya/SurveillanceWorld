@@ -1,5 +1,6 @@
 // The commune's and the département's panels (G-Commune, C-Histo, G-Departement), in the shell's
-// panel: the coat of arms inside the gauge, « N caméras répertoriées », three figures, the tabs
+// panel: the coat of arms inside the gauge of the six informations (its share « des infos
+// relevées »), the name, « N caméras répertoriées », three figures, the tabs
 // caméras (communes for a département) / historique; for a commune « à faire ici », « qui
 // filme ? » and its operators, « les caméras » by shape; for a département its communes ranked;
 // the map's legend box « rues filmées » (« derniers changements » on the history tab). The data:
@@ -15,8 +16,10 @@ import { keeper } from "../compte/kept.ts";
 import { placeSteps } from "../crumbs.ts";
 import { blason, type PlaceCommune, type PlacesFile, place } from "../data.ts";
 import { type DcEvent, mount as mountDc, View } from "../dc.ts";
+import { INFOS } from "../fiche/model.ts";
 import { leaveOutline } from "../filtres/behind.ts";
 import { forgetOpened, legendUnderFilters, streetLevels } from "../filtres/legende.ts";
+import { ARC6_AREA, arcs, ICON6_AREA } from "../gauge.ts";
 import { mountMissing } from "../pages/missing.ts";
 import type { Params } from "../router.ts";
 import type { Crumb, Lead } from "../shell.ts";
@@ -42,8 +45,9 @@ import {
   whenTile,
 } from "./mapside.ts";
 import {
-  ARC,
   type AreaTile,
+  areaGauge,
+  areaIcons,
   areaNote,
   areaRows,
   BLASON_OUTER,
@@ -51,7 +55,6 @@ import {
   classLabels,
   dec1,
   depOf,
-  gaugeOn,
   type HistoryEntry,
   historyBits,
   int,
@@ -68,6 +71,7 @@ import {
   type Standing,
   shortDay,
   shortMonth,
+  shownShare,
   standing,
   streetShare,
 } from "./model.ts";
@@ -94,7 +98,7 @@ export type AreaCameras = {
   /** Who films, the lines surveyed and the operators named, of the cameras counted (absent from
    * an older API: the build's are shown). */
   owners?: OwnerCounts;
-  surveyed?: { n: number; of: number };
+  surveyed?: { n: number; of: number; lines?: Record<string, number> };
   operators?: [string, number][];
   kind: string | null;
   sort: string;
@@ -133,6 +137,41 @@ const blasonVals = (
   frame: `${BLASON_OUTER}${BLASON_SHIELD}`,
   shield: BLASON_SHIELD,
 });
+
+/** The head's gauge (../gauge.ts), its caption « 50 % des infos relevées » and its sentence for
+ * a screen reader, which says the six shares (`count`: what says a count not there). */
+function gaugeVals(cams: AreaCameras | null | undefined, count: () => string) {
+  const g = areaGauge(cams);
+  const percent = (share: number) => t("go.commune.share_value", { n: shownShare(share) });
+  const share = g.share === null ? "" : percent(g.share);
+  const words = {
+    counted: t("go.commune.surveyed"),
+    waiting: t("go.commune.surveyed"),
+    unknown: t("go.commune.surveyed_unknown"),
+    none: "",
+  }[g.state];
+  const label = {
+    counted: () =>
+      t("go.commune.gauge_parts", {
+        share,
+        parts: INFOS.map((i, k) => `${t(`go.fiche.line.${i}`)} ${percent(g.parts[k])}`).join(", "),
+      }),
+    waiting: () => t("go.commune.loading"),
+    unknown: () => words,
+    none: () => t("go.commune.gauge", { n: cams ? int(cams.total) : count() }),
+  }[g.state];
+  const fills = g.parts.map((part, k) => ({ part, cls: "on", line: INFOS[k] }));
+  return {
+    arc: arcs(ARC6_AREA, fills),
+    icons: areaIcons().map((icon, k) => ({
+      ...icon,
+      x: ICON6_AREA[k][0],
+      y: ICON6_AREA[k][1],
+    })),
+    gaugeLabel: label(),
+    surveyed: { share: g.state === "waiting" ? "…" : share, words },
+  };
+}
 
 type Props = { ctx: Ctx; code: string; dep: boolean; back: Shown | null };
 type State = {
@@ -257,8 +296,6 @@ class AreaView extends View<Props, State> {
     const count = s.cams ? s.cams.total : (own?.cameras ?? null);
     const noFile = () => blank(s.places === undefined);
     const noCount = () => blank(s.places === undefined || s.cams === undefined);
-    const live = s.cams?.surveyed;
-    const on = live ? gaugeOn(live.n, live.of) : gaugeOn(own?.surveyed ?? null, own?.lines ?? null);
     const is = this.standing();
     // Its only cameras came since the build: the streets they film wait for the next one. None
     // left: no street is filmed, whatever the build counted.
@@ -362,8 +399,7 @@ class AreaView extends View<Props, State> {
       },
       ids,
       tabId: s.tab === "main" ? ids.tab1 : ids.tab2,
-      arc: ARC.map((d, i) => ({ d, cls: i < on ? "on" : "" })),
-      gaugeLabel: t("go.commune.gauge", { n: count === null ? noCount() : int(count) }),
+      ...gaugeVals(s.cams, noCount),
       blason: blasonVals(s.blason, dep ? 57 : 65, dep ? 71 : 82, this.own()?.name ?? s.tile?.nm),
       count: count !== null ? int(count) : waits ? blank(true) : "",
       tabCounted: dep ? s.places !== null : knows,

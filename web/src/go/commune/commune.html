@@ -1,13 +1,14 @@
 <div class="go-area cm2" data-go="{{hook}}">
 <div class="ctop">
-<svg class="seg6" viewBox="0 0 300 148" width="300" height="148" role="img" aria-label="{{gaugeLabel}}" data-go="area.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}"></path></sc-for></svg>
+<svg class="seg6 a6" viewBox="0 0 300 146" width="300" height="146" role="img" aria-label="{{gaugeLabel}}" data-go="area.gauge"><sc-for list="{{arc}}" as="s"><path class="{{s.cls}}" d="{{s.d}}" data-line="{{s.line}}"></path></sc-for><sc-for list="{{icons}}" as="i"><svg class="k6" x="{{i.x}}" y="{{i.y}}" width="22" height="22" viewBox="0 0 40 40" aria-hidden="true"><sc-for list="{{i.parts}}" as="e"><sc-if value="{{e.path}}"><path class="{{e.cls}}" d="{{e.path}}"></path></sc-if><sc-if value="{{e.r}}"><circle class="{{e.cls}}" cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}"></circle></sc-if></sc-for></svg></sc-for></svg>
 <span class="bzc"><span class="bzw">
 <sc-if value="{{blason.src}}"><img class="bzi" alt="" aria-hidden="true" src="{{blason.src}}" width="{{blason.w}}" height="{{blason.h}}"></sc-if>
 <svg class="bzf" viewBox="0 0 24 30" width="{{blason.w}}" height="{{blason.h}}" aria-hidden="true"><sc-if value="{{blason.empty}}"><path class="bze" d="{{blason.shield}}"></path></sc-if><sc-if value="{{blason.letter}}"><text class="bzl" x="12" y="19" text-anchor="middle">{{blason.letter}}</text></sc-if><path class="bzr" fill-rule="evenodd" d="{{blason.frame}}"></path></svg>
 </span></span>
-<div class="ps"><span><b data-go="area.count">{{count}}</b> {{t.listed}}</span></div>
+<p class="ps" data-go="area.surveyed"><sc-if value="{{surveyed.share}}"><b>{{surveyed.share}}</b></sc-if>{{surveyed.words}}</p>
 </div>
 <h2 class="gname" data-go="area.name">{{name}}</h2>
+<p class="sub9" data-go="area.listed"><b data-go="area.count">{{count}}</b> {{t.listed}}</p>
 <div class="g3 fx3 {{figCls}}" data-go="area.figures">
 <div><b>{{fig1.v}}<sc-if value="{{fig1.sup}}"><sup>{{fig1.sup}}</sup></sc-if>{{fig1.rest}}</b><span>{{fig1.words}}</span></div>
 <div><b>{{fig2.v}}<sc-if value="{{fig2.sup}}"><sup>{{fig2.sup}}</sup></sc-if>{{fig2.rest}}</b><span>{{fig2.words}}</span></div>

@@ -1,0 +1,42 @@
+/* The six-segment gauge's strokes (gauge.ts), one for a camera's sheet and for a place's panel:
+   full segments in the cameras' colour, empty ones dark around a sheet's sticker on a wide screen
+   and pale on a phone's small gauge (.sm) and a place's (.a6), as the boards draw them. A place's
+   icons (.k6) are the sheet's lines', thinner. Where the gauge stands is each view's. */
+:where(.go) .seg6 > path {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 6;
+}
+:where(.go) .seg6:is(.sm, .a6) > path {
+  stroke: var(--line-3);
+}
+:where(.go) .seg6.sm > path {
+  stroke-width: 7;
+}
+:where(.go) .seg6 > path:is(.on, .pd) {
+  stroke: var(--cam);
+}
+/* The editor's lot: a line being answered (G-Modifier .seg6 path.pd). */
+:where(.go) .seg6 > path.pd {
+  stroke-opacity: 0.5;
+  stroke-dasharray: 3 3;
+}
+:where(.go) .seg6.sm > path.pd {
+  stroke-opacity: 0.6;
+  stroke-dasharray: 4 3;
+}
+:where(.go) .seg6 .k6 :is(path, circle) {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 3;
+}
+:where(.go) .seg6 .k6 .th {
+  stroke-width: 2.2;
+}
+:where(.go) .seg6 .k6 .da {
+  stroke-dasharray: 4 3;
+}
+:where(.go) .seg6 .k6 .fl {
+  fill: var(--text-2);
+  stroke: none;
+}

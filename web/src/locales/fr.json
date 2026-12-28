@@ -6765,5 +6765,8 @@
   "go.suivi.done.next_data": "{n, plural, one {la caméra reviendra avec les prochaines données} other {# caméras reviendront avec les prochaines données}}",
   "go.suivi.done.add_undone": "{n, plural, one {la caméra n’est pas revenue : son ajout avait été annulé} other {# caméras ne sont pas revenues : leurs ajouts avaient été annulés}}",
   "go.suivi.team.title.hide": "caméra supprimée",
-  "go.suivi.team.title.unhide": "caméra remise"
+  "go.suivi.team.title.unhide": "caméra remise",
+  "go.commune.gauge_parts": "{share} des informations relevées : {parts}",
+  "go.commune.surveyed": "des infos relevées",
+  "go.commune.surveyed_unknown": "part des infos relevées inconnue"
 }

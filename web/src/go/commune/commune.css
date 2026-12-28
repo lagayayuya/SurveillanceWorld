@@ -2,31 +2,26 @@
    own rules, their cascade resolved, colours as tokens, under the view's scope (.go-area; its
    legend box .go-area-legend). The kit's selectors (.g3, .gtab button, .rr, .inv, .bzi, .hl li…)
    are not repeated. Phone rules at the end, in the site's phone query. */
+@import "../gauge.css";
 
-/* --- the head: gauge, coat of arms, count, name, three figures, tabs ---------------------- */
+/* --- the head: gauge, coat of arms, share, name, count, three figures, tabs --------------- */
 :where(.go) .go-area .ctop {
   position: relative;
-  height: 222px;
+  height: 192px;
   margin: 0 24px;
 }
-:where(.go) .go-area .ctop svg.seg6 {
+:where(.go) .go-area .ctop > svg.seg6 {
   position: absolute;
   left: 50%;
-  top: 6px;
+  top: 20px;
+  width: min(300px, 100%);
+  height: auto;
   transform: translateX(-50%);
-}
-:where(.go) .go-area .ctop .seg6 path {
-  fill: none;
-  stroke: var(--text-3);
-  stroke-width: 6;
-}
-:where(.go) .go-area .ctop .seg6 path.on {
-  stroke: var(--cam);
 }
 :where(.go) .go-area .ctop .bzc {
   position: absolute;
   left: 50%;
-  top: 60px;
+  top: 64px;
   transform: translateX(-50%);
 }
 /* The frame gives the box its size, with or without an image under it. */
@@ -50,18 +45,28 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 186px;
+  top: 170px;
   margin: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   font: 400 15px / 1 var(--font-display);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  text-align: center;
   color: var(--text-2);
 }
 :where(.go) .go-area .ctop .ps b {
+  margin-right: 0.5em;
+  font-weight: 400;
+  color: var(--text);
+}
+:where(.go) .go-area .sub9 {
+  margin: 2px 24px 14px;
+  font: 400 15px / 1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--text-2);
+}
+:where(.go) .go-area .sub9 b {
   font-weight: 400;
   color: var(--text);
 }
@@ -70,7 +75,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin: 2px 24px 0;
+  margin: 6px 24px 0;
   font: 400 40px / 1 var(--font-display);
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -545,6 +550,7 @@
   }
   .go .go-area .ctop,
   .go .go-area .gname,
+  .go .go-area .sub9,
   .go .go-area .g3.fx3,
   .go .go-area .gtab {
     margin-left: 16px;
