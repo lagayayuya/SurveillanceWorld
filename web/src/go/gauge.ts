@@ -47,22 +47,30 @@ export const ICON6_AREA: readonly (readonly [number, number])[] = [
 export type Fill = { part: number; cls: string; line?: string };
 export type Arc = { d: string; cls: string; line?: string };
 
-/** The least a filled piece measures, px of the viewBox: 1 % is seen, 99 % is not full. Up to
- * ENDS percent from either end, each percent is a px more, so that the small shares are told
- * apart; between, the rest of the arc in proportion. Half is half. */
+/** The least a filled piece measures, px of the viewBox: 1 % is seen, 99 % is not full. */
 const LEAST = 3;
-const ENDS = 5;
 
-/** How much of an arc `length` px long a share draws. */
+/** How much of an arc `length` px long a share draws: the share itself from 20 % to 85 %. Under,
+ * 1 % to 5 % are a px apart each; over, 96 % is still told from 98 %. To scale, a place's arc of
+ * 52 px would draw each of those alike. */
 function drawn(part: number, length: number): number {
   const percent = part * 100;
-  const near = Math.min(percent, 100 - percent);
-  const end = LEAST + ENDS - 1;
-  const from =
-    near <= ENDS
-      ? LEAST + Math.max(0, near - 1)
-      : end + ((near - ENDS) / (50 - ENDS)) * (length / 2 - end);
-  return percent <= 50 ? from : length - from;
+  const px = length / 100;
+  // [percent, px], straight between them.
+  const marks = [
+    [1, LEAST],
+    [5, LEAST + 4],
+    [20, 20 * px],
+    [85, 85 * px],
+    [99, length - LEAST],
+  ];
+  let [from, at] = marks[0];
+  for (const [to, next] of marks.slice(1)) {
+    if (percent < to)
+      return at + (Math.max(0, percent - from) / (to - from)) * (Math.max(at, next) - at);
+    [from, at] = [to, Math.max(at, next)];
+  }
+  return at;
 }
 
 /** The point of an arc at `part` of the way (the boards' paths: « M x y A r r 0 0 1 x y », the

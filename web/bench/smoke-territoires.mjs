@@ -1310,9 +1310,10 @@ async function areaHead(page, mode) {
       d.parts[0] === 1 &&
       Math.abs(d.parts[1] - 12 / 14) < 0.03 &&
       Math.abs(d.parts[2] - 9 / 14) < 0.03 &&
-      // One camera in fourteen is seen, none is drawn for none.
+      // One camera in fourteen is seen, none is drawn for none. Under 20 % the small shares are
+      // drawn a little long, so that 1 % to 5 % are told apart (go/gauge.ts).
       d.parts[3] > 0.04 &&
-      d.parts[3] < 0.12 &&
+      d.parts[3] < 0.16 &&
       d.parts[4] === 0 &&
       d.parts[5] === 0 &&
       d.colours.length === 2 &&

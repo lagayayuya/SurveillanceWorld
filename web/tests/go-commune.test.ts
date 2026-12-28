@@ -113,24 +113,26 @@ test("a segment is its arc, filled to its part: empty, full, or a piece of the s
   assert.ok(chord(one(0.999)[1].d) < chord(track) - 2.9);
 });
 
-test("the small shares are told apart, and the near full ones: one px a percent over what is seen", () => {
+test("the small shares are told apart, 96 from 98, and the middle stays to scale", () => {
   const [track] = ARC6_AREA;
   const length = (part: number) => {
     const piece = arcs([track], [{ part, cls: "on" }]);
     return part >= 1 ? chord(piece[0].d) : chord(piece[1].d);
   };
   const full = length(1);
-  const at = Array.from({ length: 99 }, (_, i) => length((i + 1) / 100));
+  const at = (percent: number) => length(percent / 100);
   // Never shorter for more.
-  at.forEach((l, i) => assert.ok(i === 0 || l > at[i - 1], `${i + 1} % ${l}`));
-  for (const i of [1, 2, 3, 4]) {
-    assert.ok(at[i] - at[i - 1] > 0.9, `${i + 1} % over ${i} %`);
-    assert.ok(at[98 - i + 1] - at[98 - i] > 0.9, `${100 - i} % over ${99 - i} %`);
-  }
-  assert.ok(at[0] > 2.9 && full - at[98] > 2.9, `${at[0]} ${full - at[98]}`);
+  for (let p = 2; p < 100; p++) assert.ok(at(p) > at(p - 1), `${p} % ${at(p)}`);
+  // 1 % to 5 %: a px a percent over what is seen.
+  assert.ok(at(1) > 2.9, `${at(1)}`);
+  for (const p of [2, 3, 4, 5]) assert.ok(at(p) - at(p - 1) > 0.9, `${p} %`);
+  assert.ok(at(98) - at(96) > 0.5 && full - at(99) > 2.9, `${at(96)} ${at(98)} ${at(99)}`);
+  // From 20 % to 85 %, the share itself.
+  for (let p = 20; p <= 85; p++) assert.ok(Math.abs(at(p) - (p / 100) * full) < 0.6, `${p} %`);
+  // One camera in fourteen is seen, not drawn as far more.
+  assert.ok(length(1 / 14) / full < 0.16);
   // Under 1 %, the least seen.
-  assert.ok(Math.abs(length(0.004) - at[0]) < 0.02);
-  assert.ok(Math.abs(at[49] - full / 2) < 0.5);
+  assert.ok(Math.abs(length(0.004) - at(1)) < 0.02);
 });
 
 test("the six icons of the gauge are the sheet's lines', without what says « not read »", () => {
