@@ -1004,6 +1004,14 @@
     width: min(320px, 100vw - 70px);
   }
 }
+/* Touched on a tablet too. */
+@media (pointer: coarse) {
+  .go .go-fiche .gpd .gpa a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
 /* The narrowest phones: without the icons, which say what the line's name says (after the phone's
    own columns, which would win). */
 @container (max-width: 310px) {

@@ -226,6 +226,7 @@ const REFUSED = new Set([
   "operator_proposed",
   "removed",
   "tier_move_other",
+  "removals",
 ]);
 /** A refused send that only answered « toujours là ? »: the foot's to say. */
 const onlyStill = (items: Item[]): boolean => items.every((i) => i.body.kind === "verify");
@@ -1421,7 +1422,14 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const offs: (() => void)[] = [];
   // The panel whole: the foot, drawn once the camera's place is known, rises under a finger already
   // down on the last thing of the sheet, « annuler » of a deletion, and would take it for « non ».
-  offs.push(keepPresses(host.closest<HTMLElement>("[data-go='shell.panel']") ?? host));
+  // And the deletion's lines, each opening where the last one was pressed, rest a moment.
+  let offers = "";
+  let offered = 0;
+  offs.push(
+    keepPresses(host.closest<HTMLElement>("[data-go='shell.panel']") ?? host, (control) =>
+      control.closest(".dl9") ? offered : null,
+    ),
+  );
   endSentBut(id);
   let gapDrawn = false;
   let drawn: FicheView | null = null;
@@ -1429,6 +1437,9 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const m = mountDc(host, FicheView, { ctx, id, cmap, tab }, template, {
     afterRender: (root: Element) => {
       drawStickers(root);
+      const now = [...root.querySelectorAll<HTMLElement>(".dl9 a")].map((a) => a.dataset.go).join();
+      if (now !== offers) offered = performance.now();
+      offers = now;
       const next =
         drawn?.focusNext && root.querySelector<HTMLElement>(`[data-go='${drawn.focusNext}']`);
       if (drawn && next) {

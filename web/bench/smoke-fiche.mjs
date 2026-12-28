@@ -549,6 +549,7 @@ try {
           document.querySelector("[data-go='fiche.lines']").getBoundingClientRect().bottom,
       ),
     };
+    await settle(page, 600);
     await page.focus(hook("fiche.delete"));
     await page.keyboard.press("Enter");
     await page.waitForSelector(hook("fiche.delete-box"), { timeout: 5000 });
@@ -577,6 +578,7 @@ try {
     const mail = decodeURIComponent((await page.evaluate(() => window.__mail)) ?? "");
     const said = await page.textContent(hook("fiche.delete-mail"));
     const at = [await focus(), await fits()];
+    await settle(page, 600);
     check(
       "« elle me concerne »: a message with its subject and the camera's link, the address to read, nothing sent",
       /^mailto:[^?]*\?subject=Demande de suppression d’une caméra&body=/.test(mail) &&
@@ -594,7 +596,10 @@ try {
       (await focus()) === "fiche.delete" && !(await page.isVisible(hook("fiche.delete-box"))),
       await focus(),
     );
+    // « fermer » opened the link again: it rests too, and so do its choices.
+    await settle(page, 600);
     await tap(page, hook("fiche.delete"));
+    await settle(page, 600);
     await tap(page, hook("fiche.delete-wrong"));
     await page.waitForSelector(hook("fiche.delete-undo"), { timeout: 10000 });
     await settle(page, 800);
@@ -654,6 +659,7 @@ try {
     await tap(page, hook("fiche.delete-undo"));
     await page.waitForSelector(hook("fiche.delete-close"), { timeout: 5000 });
     const late = await page.textContent(hook("fiche.delete-said"));
+    await settle(page, 600);
     await tap(page, hook("fiche.delete-close"));
     await settle(page, 200);
     check(
@@ -666,11 +672,70 @@ try {
     );
     await context.close();
   }
+  // The choices open under the finger that asked for them: the second press of a double one, or a
+  // key held down, answers none of them.
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [1440, 900],
+  ]) {
+    const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
+      size: { width, height },
+    });
+    await page.evaluate(() =>
+      addEventListener("click", (e) => {
+        if (!e.target.closest?.("a[href^='mailto:']") || e.defaultPrevented) return;
+        e.preventDefault();
+        window.__mail = true;
+      }),
+    );
+    await page.waitForSelector(hook("fiche.delete"), { timeout: 20000 });
+    await page.waitForSelector(hook("fiche.still-yes"), { timeout: 20000 });
+    await settle(page, 800);
+    const got = [];
+    const still = async (how) => {
+      await settle(page, 700);
+      const open = await page.isVisible(hook("fiche.delete-mine"));
+      const mail = await page.evaluate(() => !!window.__mail);
+      if (!open || mail || posts.length) got.push([how, open, mail, posts.length]);
+      if (!open) return;
+      await tap(page, hook("fiche.delete-close"));
+      await settle(page, 700);
+    };
+    for (const pause of [80, 250]) {
+      const link = page.locator(hook("fiche.delete"));
+      await link.scrollIntoViewIfNeeded();
+      const box = await link.boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const press = () =>
+        device === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+      await press();
+      await settle(page, pause);
+      await press();
+      await still(pause);
+    }
+    await page.focus(hook("fiche.delete"));
+    for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await still("key held");
+    // And at its own time, the choice answers.
+    await tap(page, hook("fiche.delete"));
+    await settle(page, 700);
+    await tap(page, hook("fiche.delete-wrong"));
+    await page.waitForSelector(hook("fiche.delete-undo"), { timeout: 10000 }).catch(() => {});
+    check(
+      `${width} px: a double press at 80 and 250 ms, a key held, open the choices and answer none`,
+      !got.length && posts.length === 1 && posts[0].body.kind === "remove",
+      JSON.stringify([got, posts.length]),
+    );
+    await context.close();
+  }
   for (const [name, options, rights] of [
     ["signed out", { signed: false }, null],
     ["not allowed", {}, { request_removal: { allowed: false, missing: 300 } }],
     ["no network", { reply: () => "offline" }, null],
     ["refused", { reply: () => ({ status: 410, error: "removed" }) }, null],
+    ["too many today", { reply: () => ({ status: 429, error: "removals" }) }, null],
   ]) {
     // Whom it is offered to, and what becomes of it when it cannot leave.
     const { context, page, posts } = await visit(`${APP}?cam=${CAM}${AT}`, {
@@ -684,6 +749,7 @@ try {
     await tap(page, hook("fiche.delete"));
     await page.waitForSelector(hook("fiche.delete-mine"), { timeout: 5000 });
     const wrong = await page.isVisible(hook("fiche.delete-wrong"));
+    await settle(page, 600);
     if (name === "not allowed") {
       check("a right the API withholds: « elle me concerne » alone", !wrong);
       await context.close();
@@ -691,6 +757,19 @@ try {
     }
     await tap(page, hook("fiche.delete-wrong"));
     await settle(page, 1200);
+    if (name === "too many today") {
+      const said = await page.textContent(hook("fiche.refused")).catch(() => "");
+      check(
+        "more deletions asked for than a day takes: said so in one sentence, not kept to send again",
+        /trop de suppressions demandées aujourd’hui, réessayez demain/.test(said) &&
+          !/demain, dès que/.test(said) &&
+          posts.length === 1 &&
+          (await page.isVisible(hook("fiche.delete"))),
+        `${said} ${posts.length}`,
+      );
+      await context.close();
+      continue;
+    }
     if (name === "signed out") {
       const url = await page.evaluate(() => location.search);
       check(

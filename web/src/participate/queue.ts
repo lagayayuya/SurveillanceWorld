@@ -547,7 +547,9 @@ export class Queue {
           debugEvent(`queue keeps ${this.items.length} until a login (401 ${e.code})`);
           break;
         }
-        if (e instanceof ApiError && !e.transient) {
+        // Too many deletions asked for today: refused and said, never sent again by itself the day
+        // after, nor holding back what waits behind it.
+        if (e instanceof ApiError && (!e.transient || e.code === "removals")) {
           debugEvent(`queue drop ${e.status} ${e.code}`);
           if (batch) {
             // A piece of a « Modifier » send: the whole send goes, never part of it.
