@@ -35,6 +35,9 @@ type Figures = {
   lines: number | null;
   population: number | null;
   per_1000: number | null;
+  /** Where the map frames it: west, south, east, north; none for a place it does not draw, nor in
+   * a file made before 2026-12-28. */
+  frame?: [number, number, number, number];
 };
 export type PlaceDepartement = Figures & {
   code: string;

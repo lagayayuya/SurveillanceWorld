@@ -508,6 +508,82 @@ async function insideAndOut() {
   }
 }
 
+/** An area opens on its département's small file: the whole country's list of areas (tiles/areas.json,
+ * 0.86 MB) is not asked for, by a link, by a click nor by the search. Neither file read, the map
+ * stays where it was; once they answer the area is outlined, and framed unless the map was taken
+ * elsewhere meanwhile. */
+async function ownFrame() {
+  const lit = (page, layer) =>
+    page.evaluate((id) => {
+      const m = window.__map;
+      if (!m.getLayer(id) || m.getLayoutProperty(id, "visibility") !== "visible") return "";
+      return (m.getFilter(id)?.[2]?.[1] ?? []).join();
+    }, layer);
+  const outlined = (page, layer, code) =>
+    page
+      .waitForFunction(
+        ([id, code]) => {
+          const m = window.__map;
+          return (
+            m?.getLayer(id) &&
+            m.getLayoutProperty(id, "visibility") === "visible" &&
+            m.getFilter(id)?.[2]?.[1]?.join() === code
+          );
+        },
+        [layer, code],
+        { timeout: 20000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+  {
+    const lists = [];
+    const watch = (page) =>
+      page.on("request", (r) => /areas\.json/.test(r.url()) && lists.push(r.url()));
+    const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair", watch);
+    const link = await outlined(page, "communes-selected", INSEE);
+    await atRest(page);
+    const zoom = await page.evaluate(() => window.__map.getZoom());
+    await page.evaluate((dep) => window.__go.open({ insee: null, dep }), DEP);
+    const dep = await outlined(page, "deps-selected", DEP);
+    await atRest(page);
+    await page.evaluate(() => window.__go.open({ dep: null, q: "" }));
+    await page.locator(hook("search.input")).fill("courb");
+    await page.waitForTimeout(800);
+    check(
+      "a commune by its link, its département, the search: the whole list of areas never asked for",
+      link && dep && zoom > 11.5 && lists.length === 0,
+      JSON.stringify({ link, dep, zoom, lists }),
+    );
+    await context.close();
+  }
+  for (const taken of [false, true]) {
+    let down = true;
+    const cut = async (page) => {
+      for (const file of ["**/tiles/areas.json", "**/data/jeu/places/**"])
+        await page.route(file, (r) => (down ? r.abort() : r.continue()));
+    };
+    const { context, page } = await visit(`?insee=${INSEE}&mode=clair`, "clair", cut);
+    await page.waitForSelector(hook("area.retry"));
+    await atRest(page);
+    const before = await lit(page, "communes-selected");
+    if (taken) await page.evaluate(() => window.__map.jumpTo({ center: [2.3, 48.93], zoom: 12.4 }));
+    await atRest(page);
+    const from = await page.evaluate(() => window.__map.getCenter().toArray());
+    down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const after = await outlined(page, "communes-selected", INSEE);
+    await atRest(page);
+    const at = await page.evaluate(() => window.__map.getCenter().toArray());
+    const off = Math.hypot(at[0] - from[0], at[1] - from[1]);
+    check(
+      `its files late to come${taken ? ", the map moved meanwhile" : ""}: outlined, ${taken ? "the map left alone" : "framed"}`,
+      before === "" && after && (taken ? off < 1e-6 : off > 0.02 && Math.abs(at[0] - AT[0]) < 0.05),
+      JSON.stringify({ before, after, at }),
+    );
+    await context.close();
+  }
+}
+
 /** Passed over quickly, the communes leave no outline behind them: at each frame the one named is
  * outlined, it alone. */
 async function sweptOver() {
@@ -2020,6 +2096,7 @@ try {
       await footLines();
       await linksOfAnotherHand();
       if (device === "wide") await publicColours();
+      await ownFrame();
       await insideAndOut();
       if (device === "wide") await sweptOver();
       await closedInPlace();

@@ -4,10 +4,11 @@
 import { go } from "./toolbox.mjs";
 
 export const fault = {
-  what: "the areas' names and bounds (tiles/areas.json) not served",
+  what: "the areas' names and bounds not served, neither its département's nor the whole country's",
   async apply(context, role) {
     if (role !== "me") return;
-    await context.route("**/tiles/areas.json", (route) => route.fulfill({ status: 404 }));
+    for (const file of ["**/tiles/areas.json", /\/data\/jeu\/places\/\w\w\.json/])
+      await context.route(file, (route) => route.fulfill({ status: 404 }));
   },
 };
 

@@ -18,9 +18,7 @@ import {
 } from "../../layers.ts";
 import { tileOf as tileAt } from "../../prefetch.ts";
 import { onTheme } from "../../theme.ts";
-import { type AreaIndex, type AreaTile, boundsOf, foldTiles } from "./model.ts";
-
-export { type AreaIndex, boundsOf, unitsOf } from "./model.ts";
+import { type AreaTile, foldTiles } from "./model.ts";
 
 /** « + Ajouter une caméra » of the register's block: the map's own add (« ＋ Ajouter »,
  * participate/index.ts), started at the street level in the middle of the area's bounds (the
@@ -41,29 +39,6 @@ export function addInside(
     map.easeTo({ center: centre, zoom: DETAIL_MIN + 0.5, duration: 600 });
   };
 }
-
-let index: Promise<AreaIndex> | null = null;
-let read: AreaIndex | null = null;
-/** An area's bounds, once the index is read (a panel was open). */
-export const areaFrame = (code: string) => (read ? boundsOf(read, code) : null);
-/** The areas' names and bounds (tiles/areas.json), read once per page; empty when the read
- * failed, and asked again by the next panel (kept, no area was framed nor outlined any more). */
-export const areaIndex = (): Promise<AreaIndex> => {
-  index ??= fetch(`${window.location.origin}/tiles/areas.json`)
-    .then((r) => {
-      if (!r.ok) throw new Error(`${r.status}`);
-      return r.json() as Promise<AreaIndex>;
-    })
-    .then((idx) => {
-      read = idx;
-      return idx;
-    })
-    .catch(() => {
-      index = null;
-      return {};
-    });
-  return index;
-};
 
 type Extent = [number, number, number, number];
 type Open = { units: string[]; dep: boolean; bounds: Extent | null };

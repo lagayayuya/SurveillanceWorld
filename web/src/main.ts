@@ -16,6 +16,7 @@ import { findTile, Protocol, zxyToTileId } from "pmtiles";
 import { forgetSync } from "./account/osm";
 import { loadSession, onSession, session, uncounted } from "./account/session";
 import type { AreaProps } from "./area";
+import { parentCommune } from "./arrondissements";
 import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
@@ -27,10 +28,11 @@ import { cameraReaches, type Focus, fieldBounds, type LabelRoom } from "./focus"
 import { installGestures } from "./gestures";
 import { firstVisit } from "./go/accueil/visit";
 import { risen } from "./go/commune/aside.ts";
+import { areaFrame, areasOf } from "./go/commune/frames";
 import { OVER } from "./go/commune/framing.ts";
 import { Ground } from "./go/commune/ground";
 import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover";
-import { areaFrame } from "./go/commune/mapside";
+import { depOf } from "./go/commune/model";
 import { paintNames, watchNames } from "./go/commune/names";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
 import { configureGoData } from "./go/data";
@@ -204,6 +206,11 @@ if (!metaRead) {
   throw new Error("tiles/meta.json could not be read");
 }
 const meta: Meta = metaRead;
+configureGoData({ buildId: async () => meta.build_id ?? null });
+// A link to an area: its frame asked for with the map's own files, so that the map goes
+// straight there: it read the tiles of Paris first.
+const linked = readParam("insee") ?? readParam("dep");
+if (linked) void areasOf(depOf(parentCommune(linked)));
 await stickers;
 const site = (await siteAsked) ?? DEFAULT_CONFIG;
 const legalKit = await legalModule;
@@ -256,7 +263,6 @@ handTurns(map, false);
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
 // Opened on the whole country: once that is drawn (go/france.ts).
-configureGoData({ buildId: async () => meta.build_id ?? null });
 const far = watchFrance(map);
 watchStreetless(map);
 map.once("load", () => void far.then(endFirstLoad));
