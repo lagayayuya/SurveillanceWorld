@@ -575,6 +575,32 @@ password alone, as before.
   someone's request; one confirmed gone keeps its own. Tests: `tests/test_suivi_delete.py`, `test_suivi_password.py` (a test per
   line of the table), `test_suivi_export.py`, `test_export_held.py`.
 
+### A camera that is not on the map: four cases, never confused (2026-12-28)
+
+| | 1. Deleted by the team, wrong or a duplicate | 2. Taken off at someone's request | 3. Gone from OpenStreetMap | 4. Sent to OpenStreetMap, then refused or reverted there |
+|---|---|---|---|---|
+| Kept in the database | `hidden_cameras`: id, day, `why = 'wrong'`. Every row about it untouched | The same row, `why = 'asked'`. Nothing of who asked: no name, address or message | Nothing on the hidden list. What was said of it keeps its rows | The contribution, and `osm_publications`: `conflict` and its reason for a refusal. A revert made later: nothing, the row stays `published` |
+| The team sees | « changements »: « fausse ou en double »; its sheet too, with « remettre la caméra » | The same line and sheet: « à la demande de quelqu'un » | No line of the team: nobody here took it off | Nothing leaves today (`osm_sync`, `osm_write_live`). The person reads the refusal in her settings |
+| Everybody else sees | « Cette caméra n'est plus sur la carte. » (410 `removed`), an empty history; not in the lists, search, counts, files, profile of who added it | Exactly what 1 shows: same answers, same words, no reason in any of them | « Cette caméra n'est pas sur la carte. » (404 `unknown_camera`): never said to be anybody's deletion | The camera as it is here: what OpenStreetMap refuses is not taken off the map |
+| At the next build | Left out from the first stage; `applied_build` set. One of OpenStreetMap's then answers 404, as an unknown one; an added one stays 410 | The same, and it stays 2 even if OpenStreetMap loses it too: the list is by id | The extract has it no more. Its replayed contributions (`validated`, `applied`, `superseded`) settle as `conflict`, `osm_deleted`; the published ones stay, on a camera no map has | Refused: the camera stays as published here. Reverted: read as any edit of OpenStreetMap: a new version (`osm_version`), or gone (case 3) |
+| The way back | « remettre la caméra », one click | The same, after a question that says someone asked for it (409 `asked` without its answer) | It is mapped again there, or added here | Decided there; here, another send |
+
+- One gesture deletes, with the reason `wrong`, and asks nothing; what says it is done offers the
+  other (`POST suivi/why` {cameras, why}), which the sheet offers too, both ways, for as long as the
+  camera is off the map. The change is journalled (`why`: from, to) but is no line of its own in
+  « changements »: the deletion's line says the reason that stands, or the last one it had once the
+  camera is back.
+- `/api/review/hidden` and `python -m lacarte.api.hidden add` are for what someone asked: they write
+  `asked`, over a `wrong` too. Migration 038 reads every camera listed before it so, but those the
+  team page deleted.
+- The journal goes after 12 months and the list stays: the reason is read in the list. The line that
+  puts the camera back is gone by then: `/api/review/hidden` {hide: false}, or `hidden remove`.
+- « toujours là ? non » granted by the team is none of the four: the camera is gone from the street,
+  its story says so to everyone. Granted on « fausse ou en double », it is the team's case 1 said by
+  a contributor, and undone from its line.
+- What the code sees of case 4, and what must exist before anything leaves: `DECISIONS.md`,
+  2026-12-28. Tests: `tests/test_four_cases.py`, one per case.
+
 ### Suivi: the page (2026-12-26, boards V-Suivi-*; 2026-12-27, boards 4.1 to 4.5)
 
 /revue is the suivi (`web/src/review/main.ts`, `web/src/go/suivi/`): Surveillance Go's

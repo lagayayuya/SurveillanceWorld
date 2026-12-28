@@ -89,6 +89,7 @@ from lacarte.api import (
     written,
 )
 from lacarte.api.auth import Account
+from lacarte.api.hidden import ASKED_SQL
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu.names import reserved
 
@@ -4075,15 +4076,17 @@ def hidden_labels(conn, camera_ids: list[str]) -> dict[str, dict | None]:
 
 @app.get("/api/review/hidden", dependencies=[Depends(admin)])
 def review_hidden():
-    """« Retraits »: the hidden cameras, the latest first — the id, the day it was hidden,
-    the build that left it out (null: still on the served map, until the next build is
-    deployed), and its label while the database knows the camera."""
+    """« Retraits »: the hidden cameras, the latest first — the id, the day it was hidden, why
+    (`wrong`, deleted by the team; `asked`, at someone's request: migration 038), the build
+    that left it out (null: still on the served map, until the next build is deployed), and
+    its label while the database knows the camera."""
     with pool.connection() as conn:
-        rows = conn.execute("SELECT camera_id, added_on::text, applied_build FROM hidden_cameras"
+        rows = conn.execute("SELECT camera_id, added_on::text, applied_build, why"
+                            " FROM hidden_cameras"
                             " ORDER BY added_on DESC, camera_id").fetchall()  # fmt: skip
         names = hidden_labels(conn, [r[0] for r in rows])
-    return [{"camera": c, "added_on": d, "applied_build": b, "label": names[c]}
-            for c, d, b in rows]  # fmt: skip
+    return [{"camera": c, "added_on": d, "applied_build": b, "why": w, "label": names[c]}
+            for c, d, b, w in rows]  # fmt: skip
 
 
 class HiddenIn(BaseModel):
@@ -4093,12 +4096,12 @@ class HiddenIn(BaseModel):
 
 @app.post("/api/review/hidden")
 def review_hide(body: HiddenIn, request: Request, who: Annotated[Account, Depends(admin)]):
-    """Hide a camera (`hide` true): from the next build on, it leaves the map, its field,
-    its streets and the counts (the build's first stage; the proposals at once); only its
-    id and the day are kept. `known`: whether the database knows that id (a typo
-    otherwise). Show it again (`hide` false): after the password again (403 reauth), back
-    at the next build; 404 not_hidden. Journalled (hide, unhide), not when nothing
-    changes. {camera, hidden, known, changed}."""
+    """Hide a camera at someone's request (`hide` true; one the team had deleted is `asked` from
+    then on): it leaves the map at once, and the next build's first stage with its field, its
+    streets and the counts; only its id, the day and the reason are kept. `known`: whether the
+    database knows that id (a typo otherwise). Show it again (`hide` false): after the password
+    again (403 reauth), back at the next build; 404 not_hidden. Journalled (hide, unhide), not
+    when nothing changes. {camera, hidden, known, changed}."""
     camera = body.camera.strip()
     if not CAMERA_ID.fullmatch(camera):
         fail(422, "camera_id")
@@ -4107,8 +4110,7 @@ def review_hide(body: HiddenIn, request: Request, who: Annotated[Account, Depend
     with pool.connection() as conn, conn.transaction():
         known = hidden_labels(conn, [camera])[camera] is not None
         if body.hide:
-            changed = conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)"
-                                   " ON CONFLICT DO NOTHING", (camera,)).rowcount == 1  # fmt: skip
+            changed = conn.execute(ASKED_SQL, (camera,)).rowcount == 1
         else:
             changed = conn.execute("DELETE FROM hidden_cameras WHERE camera_id = %s",
                                    (camera,)).rowcount == 1  # fmt: skip
@@ -4116,7 +4118,7 @@ def review_hide(body: HiddenIn, request: Request, who: Annotated[Account, Depend
                 fail(404, "not_hidden")
         if changed:
             journal(conn, who, "hide" if body.hide else "unhide", target=camera,
-                    detail={"known": known})  # fmt: skip
+                    detail={"known": known, **({"why": "asked"} if body.hide else {})})  # fmt: skip
     return {"camera": camera, "hidden": body.hide, "known": known, "changed": changed}
 
 

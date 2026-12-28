@@ -385,7 +385,8 @@ def test_a_change_of_a_deleted_camera_says_so(client, cams, pg_dsn):
     assert opened(client, e["key"])["deleted"] is None
     done = ok(delete(client, cams[0]))
     got = opened(client, e["key"])
-    assert got["deleted"] == {"gesture": done["gestures"][0], "seq": int(done["gestures"][0][1:])}
+    assert got["deleted"] == {"gesture": done["gestures"][0], "why": "wrong",
+                              "seq": int(done["gestures"][0][1:])}  # fmt: skip
     assert got["after"] and got["gone"] is False
 
 

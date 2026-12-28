@@ -46,7 +46,7 @@ def test_migrations_apply_once(pg_dsn):
         "022_osm_sync", "023_retention", "024_history_pseudonym", "025_multidome",
         "026_registre_reports", "027_registre_recherche", "028_lifecycle", "029_game",
         "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters",
-        "037_places_public"]  # fmt: skip
+        "037_places_public", "038_hidden_why"]  # fmt: skip
 
 
 def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, pg_loaded):
@@ -80,7 +80,7 @@ def test_004_moves_confirmed_rows_back_to_pending_and_names_its_checks(pg_dsn, p
         "024_history_pseudonym", "025_multidome", "026_registre_reports",
         "027_registre_recherche", "028_lifecycle", "029_game",
         "030_suivi", "031_merge_keeps", "032_team_keys", "036_stats_counters",
-        "037_places_public"]  # fmt: skip
+        "037_places_public", "038_hidden_why"]  # fmt: skip
     assert sql(other, "SELECT status FROM contributions ORDER BY uuid") == [
         ["pending"],
         ["rejected"],
@@ -145,6 +145,10 @@ def test_the_api_role_reads_everything_and_writes_contributions_only(pg_dsn, pg_
     for privilege, allowed in (("SELECT", "t"), ("INSERT", "t"), ("DELETE", "t"),
                                ("UPDATE", "f"), ("TRUNCATE", "f")):  # fmt: skip
         assert can("hidden_cameras", privilege) == [[allowed]], privilege
+    # 038: why it is there, and that alone.
+    assert sql(other, "SELECT column_name FROM information_schema.column_privileges"
+                      " WHERE grantee = 'preview_api' AND table_name = 'hidden_cameras'"
+                      " AND privilege_type = 'UPDATE'") == [["why"]]  # fmt: skip
     # 020: the journal is written and read, never changed nor emptied; the settings changed
     # (their value and day), never added nor removed; a role and the disabled flag change;
     # 024: the person's choice to show her pseudonym in the cameras' history.

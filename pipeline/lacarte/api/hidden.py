@@ -8,11 +8,13 @@ tables' owner), from the API release, as the accounts CLI:
 
 Locally: `lacarte hidden …` (the same commands). The database: --dsn, else DB_DSN, else
 `dbname=preview`. A camera's id is an OSM element's (n123, w456, r789) or an added
-camera's (c and 12 hex), as the map's sheet links it. The table (migration 018) keeps the
-id and the day it was added, nothing else. `lacarte contrib export` writes the list for
-the build, which leaves those cameras out from its first stage: the camera goes at the next
-build and deploy. The API serves the list to administrators only (GET /api/review/hidden),
-and leaves those cameras out of the proposals it shows and of « À publier ».
+camera's (c and 12 hex), as the map's sheet links it. The table (migrations 018, 038) keeps the
+id, the day it was added and why, nothing else, of who asked above all: added here, someone
+asked for it (`asked`), whatever the team had said (`wrong`: its own « supprimer la caméra »).
+`lacarte contrib export` writes the list for the build, which leaves those cameras out from its
+first stage: the camera goes at the next build and deploy. The API serves the list to
+administrators only (GET /api/review/hidden), and leaves those cameras out of the proposals it
+shows and of « À publier ».
 """
 
 from __future__ import annotations
@@ -24,6 +26,12 @@ import sys
 import psycopg
 
 from lacarte.regions import CAMERA_ID
+
+# At someone's request, over a deletion of the team's too: a row when that changes something.
+ASKED_SQL = (
+    "INSERT INTO hidden_cameras (camera_id, why) VALUES (%s, 'asked')"
+    " ON CONFLICT (camera_id) DO UPDATE SET why = 'asked' WHERE hidden_cameras.why <> 'asked'"
+)
 
 
 def connect(dsn: str):
@@ -50,8 +58,7 @@ def where(conn, camera_id: str) -> str:
 
 def add(conn, camera_id: str) -> None:
     camera_id = checked(camera_id)
-    done = conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)"
-                        " ON CONFLICT DO NOTHING", (camera_id,)).rowcount  # fmt: skip
+    done = conn.execute(ASKED_SQL, (camera_id,)).rowcount
     state = "hidden" if done else "already hidden"
     print(f"{camera_id} {state} ({where(conn, camera_id)}); gone from the map at the next"
           " build and deploy")  # fmt: skip
@@ -67,10 +74,10 @@ def remove(conn, camera_id: str) -> None:
 
 def listing(conn) -> None:
     rows = conn.execute(
-        "SELECT camera_id, added_on::text FROM hidden_cameras ORDER BY added_on, camera_id"
+        "SELECT camera_id, added_on::text, why FROM hidden_cameras ORDER BY added_on, camera_id"
     ).fetchall()
-    for camera_id, added_on in rows:
-        print(f"{camera_id}  {added_on}")
+    for camera_id, added_on, why in rows:
+        print(f"{camera_id}  {added_on}  {why}")
     print(f"{len(rows)} hidden camera(s)")
 
 
@@ -81,7 +88,7 @@ def parser(prog: str) -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("add", help="hide a camera from the next build on").add_argument("camera_id")
     sub.add_parser("remove", help="show it again from the next build on").add_argument("camera_id")
-    sub.add_parser("list", help="the hidden cameras and the day each was added")
+    sub.add_parser("list", help="the hidden cameras, the day each was added and why")
     return p
 
 

@@ -500,9 +500,9 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
     e["now"] = None if now == then["after"] else views.view(conn, now)
     e["since"] = now != then["left"]
     e["gone"] = now is None
-    seq, ours = suivi.deleted(conn, [cam]).get(cam, (None, False))
-    # Off the map by « supprimer la caméra »: the gesture « remettre la caméra » reverses.
-    e["deleted"] = {"gesture": f"t{seq}", "seq": seq} if ours else None
+    seq, ours, why = suivi.deleted(conn, [cam]).get(cam, (None, False, None))
+    # Off the map by « supprimer la caméra »: the gesture « remettre la caméra » reverses, and why.
+    e["deleted"] = {"gesture": f"t{seq}", "seq": seq, "why": why} if ours else None
     touched = {i["line"] for i in e["infos"]}
     lines = (e["after"] or e["before"] or {}).get("lines", {})
     e["unchanged"] = [k for k in state.LINES if k not in touched and k in lines]

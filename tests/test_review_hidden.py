@@ -70,8 +70,8 @@ def test_hide_list_and_show_again(client, near_wall, pg_dsn):
     assert (hide(client, cam, False).status_code, hide(client, cam, False).json()) == (
         404, {"error": "not_hidden"})  # fmt: skip
     assert [r["camera"] for r in listed(client)] == [UNKNOWN]
-    assert lines(pg_dsn) == [("rev", "hide", cam, {"known": True}),
-                             ("rev", "hide", UNKNOWN, {"known": False}),
+    assert lines(pg_dsn) == [("rev", "hide", cam, {"known": True, "why": "asked"}),
+                             ("rev", "hide", UNKNOWN, {"known": False, "why": "asked"}),
                              ("rev", "unhide", cam, {"known": True})]  # fmt: skip
 
 

@@ -45,7 +45,7 @@ SELECT 'api ' || t || ' UPDATE columns: ' || coalesce((SELECT string_agg(column_
        ORDER BY column_name) FROM information_schema.column_privileges
        WHERE grantee = 'preview_api' AND table_name = t AND privilege_type = 'UPDATE'), '')
 FROM (VALUES ('accounts'), ('contributions'), ('site_settings'), ('site_counters_hour'),
-             ('site_counters')) c(t)
+             ('site_counters'), ('hidden_cameras')) c(t)
 UNION ALL
 SELECT 'api ' || f || ' EXECUTE: ' || has_function_privilege('preview_api', f, 'EXECUTE')
 FROM (VALUES ('lacarte_retention()'), ('lacarte_retention_at(date)')) r(f)
@@ -79,6 +79,9 @@ FROM admin_log
 UNION ALL
 SELECT 'hidden cameras left the map: ' || count(applied_build) || ' of ' || count(*)
 FROM hidden_cameras
+UNION ALL
+SELECT 'hidden cameras by reason: ' || coalesce(string_agg(why || ' ' || n, ', ' ORDER BY why), '-')
+FROM (SELECT why, count(*) n FROM hidden_cameras GROUP BY why) w
 UNION ALL
 SELECT 'site_counters_hour rows: ' || (SELECT count(*) FROM site_counters_hour)
        || ', site_counters rows: ' || (SELECT count(*) FROM site_counters)

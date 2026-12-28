@@ -64,6 +64,9 @@ def in_service(pg_dsn, pg_loaded):
              " SELECT id, 7, 3 FROM accounts LIMIT 1;"
              " INSERT INTO suivi_looked (account_id, line, published)"
              " SELECT account_id, 'n42:2026-12-17', 9 FROM suivi_marks")  # fmt: skip
+    # Since 038, why a camera is off the map.
+    sql(dsn, "INSERT INTO hidden_cameras (camera_id, why) VALUES ('n77', 'wrong'),"
+             " ('n78', 'asked')")  # fmt: skip
     # Since 032, joe's access key, added and used, and his entries.
     sql(dsn, "INSERT INTO account_keys (account_id, credential_id, public_key, sign_count, name,"
              " used_on) SELECT id, '\\x01ff', '\\xa50102', 7, 'téléphone', '2026-12-26' FROM"
@@ -214,6 +217,11 @@ def test_a_dump_restores_into_a_fresh_database_by_its_owner(pg_dsn, in_service, 
     can = "SELECT has_table_privilege('preview_api', '{}', '{}')"
     assert sql(target, can.format("contributions", "INSERT")) == [["t"]]
     assert sql(target, can.format("hidden_cameras", "INSERT")) == [["t"]]  # 020
+    assert sql(
+        target, "SELECT has_column_privilege('preview_api', 'hidden_cameras', 'why', 'UPDATE')"
+    ) == [["t"]]  # 038
+    whys = "SELECT camera_id, why FROM hidden_cameras WHERE camera_id IN ('n77', 'n78') ORDER BY 1"
+    assert sql(target, whys) == [["n77", "wrong"], ["n78", "asked"]]
     assert sql(target, can.format("admin_log", "DELETE")) == [["f"]]
     # The triggers are back on.
     assert sql(target, "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'contributions'::regclass"
@@ -272,8 +280,8 @@ def test_a_dump_at_019_restores_its_reviewers_as_administrators(pg_dsn, pg_loade
     assert sql(target, "SELECT key, value FROM site_settings ORDER BY 1") == [
         ["contributions_open", "t"], ["morning_mail", "f"], ["osm_sync", "t"],
         ["osm_write_live", "f"], ["signups_open", "t"]]  # fmt: skip
-    assert sql(target, "SELECT camera_id, applied_build IS NULL FROM hidden_cameras") == [
-        ["n42", "t"]]  # fmt: skip
+    assert sql(target, "SELECT camera_id, applied_build IS NULL, why FROM hidden_cameras") == [
+        ["n42", "t", "asked"]]  # fmt: skip
     assert sql(target, "INSERT INTO admin_log (actor, action) VALUES ('own', 'cut')"
                        " RETURNING seq")[0] == ["1"]  # fmt: skip
 
