@@ -1098,11 +1098,14 @@ async function camerasAlone() {
   const { context, page, errors } = await visit(
     `?mode=sombre#13.6/${AT[1]}/${AT[0]}`,
     "sombre",
-    (p) =>
-      p.route("**/api/live?*", (r) => {
+    async (p) => {
+      // Not a first visit: the welcome would stand over the legend and the dots.
+      await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+      await p.route("**/api/live?*", (r) => {
         if (/points=1/.test(r.request().url())) points++;
         return r.fulfill({ contentType: "application/json", body: JSON.stringify(answer) });
-      }),
+      });
+    },
   );
   await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
   const drawn = () =>
@@ -1160,26 +1163,42 @@ async function camerasAlone() {
     return (
       order
         .slice(order.indexOf("streetless") + 1)
-        // (The camera in focus, the proposals and the pictograms are not in the way.)
-        .filter((id) => !/^(focus|label-room|proposal|camera)/.test(id))
+        // (The camera in focus, the proposals and the pictograms are not in the way, nor is what
+        // takes the dots' own clicks.)
+        .filter((id) => !/^(focus|label-room|proposal|camera|streetless-hit$)/.test(id))
         .filter((id) => m.getLayoutProperty(id, "visibility") !== "none")
     );
   });
   if (above.length) wrong.push(`over them: ${above.join(", ")}`);
-  // The one farthest from the others: its sheet, not the ground's.
+  // The one farthest from the others, where the map is bare (a phone's buttons cover its foot):
+  // its sheet, not the ground's.
   const far = (d) =>
     Math.min(
       ...all.filter((o) => o !== d).map((o) => Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1])),
     );
-  const alone = all.slice(2).sort((a, b) => far(b) - far(a))[0];
-  const p = await page.evaluate((ll) => {
-    const m = window.__map;
-    const box = m.getCanvas().getBoundingClientRect();
-    const q = m.project(ll);
-    return { x: box.left + q.x, y: box.top + q.y };
-  }, alone.at);
-  if (device === "phone") await page.touchscreen.tap(p.x, p.y);
-  else await page.mouse.click(p.x, p.y);
+  const spots = await page.evaluate(
+    (list) => {
+      const m = window.__map;
+      const box = m.getCanvas().getBoundingClientRect();
+      return list.map((ll) => {
+        const q = m.project(ll);
+        const [x, y] = [box.left + q.x, box.top + q.y];
+        return { x, y, under: document.elementFromPoint(x, y)?.className ?? "off the screen" };
+      });
+    },
+    all.map((d) => d.at),
+  );
+  const bare = all
+    .map((d, i) => ({ ...d, ...spots[i] }))
+    .slice(2)
+    .filter((d) => /maplibregl-canvas/.test(d.under));
+  if (!bare.length) wrong.push("no dot where the map is bare");
+  const p = bare.sort(
+    (a, b) => far(all.find((d) => d.id === b.id)) - far(all.find((d) => d.id === a.id)),
+  )[0];
+  const alone = p ?? all[2];
+  if (p && device === "phone") await page.touchscreen.tap(p.x, p.y);
+  else if (p) await page.mouse.click(p.x, p.y);
   const opens = await page
     .waitForFunction((c) => new URLSearchParams(location.search).get("cam") === c, alone.id, {
       timeout: 5000,
