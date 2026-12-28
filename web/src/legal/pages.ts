@@ -51,7 +51,7 @@ export const PAGES: Page[] = [
     sections: [
       section("privacy", "controller", 1, "publisher"),
       section("privacy", "reading", 5),
-      section("privacy", "device", [null, "open", "open", "closed"]),
+      section("privacy", "device", [null, "open", "open", "closed", null, "open"]),
       section("privacy", "account", [null, null, null, "publish", null, null, null], "open"),
       section("privacy", "purpose", 2, "open"),
       section("privacy", "recipients", [null, null, null, null, null, "publish", null], "open"),
