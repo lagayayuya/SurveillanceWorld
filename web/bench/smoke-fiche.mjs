@@ -797,7 +797,9 @@ try {
     await page.waitForSelector(hook("fiche.gone"), { timeout: 30000 }).catch(() => {});
     check(
       "a removed camera says so",
-      (await page.textContent(hook("fiche.gone")).catch(() => ""))?.includes("disparu"),
+      (await page.textContent(hook("fiche.gone")).catch(() => ""))?.includes(
+        "n’est plus sur la carte",
+      ),
     );
     await context.close();
   }

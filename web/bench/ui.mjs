@@ -52,7 +52,14 @@ export function benchBrowser(browser, asWritten = false) {
 /** The page's errors told to `say`: those nobody caught, and those of a screen whose mounting or
  * leaving threw, which the router keeps for the console (the screen is drawn, and dead). */
 export function pageErrors(page, say) {
-  page.on("pageerror", (e) => say(String(e)));
+  page.on("pageerror", (e) => {
+    // WebKit's words for a fetch of this site cut by leaving or closing the page: no such check
+    // exists from a site to itself (as bench/parcours/toolbox.mjs).
+    const line = String(e);
+    const cut = line.includes("due to access control checks");
+    if (cut && line.includes(new URL(page.url()).host || "\0")) return;
+    say(line);
+  });
   page.on("console", (m) => {
     if (m.type() === "error" && /^(un)?mount /.test(m.text())) say(m.text());
   });

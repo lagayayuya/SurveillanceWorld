@@ -1503,7 +1503,8 @@ try {
     const still = (m) => m.px <= 1 && Math.abs(m.zoom) < 0.001;
     const keptAdd = () => page.evaluate(() => sessionStorage.getItem("go-add"));
 
-    // Not put yet: back to putting it, where the map is now; too far out for it, the bare map.
+    // Not put yet: back to putting it, where the map is now, too far out too (what covered the add
+    // gives it back wherever the map is, docs/interface/shared.md); « annuler » is the bare map.
     await startAdd(page, FREE);
     let moved = await away(17, 0.0004);
     check(
@@ -1513,7 +1514,20 @@ try {
     );
     moved = await away(13, 0);
     check(
-      "too far out to put it: the bare map, unmoved",
+      "the same with the map far out: it does not move, the place is asked there",
+      still(moved) && (await page.locator(hook("ajouter.place")).count()) === 1,
+      JSON.stringify(moved),
+    );
+    const far = await view();
+    await tap(page, hook("modifier.map-back"));
+    await settle(page, 700);
+    const back = await view();
+    moved = {
+      px: +Math.hypot(back.x - far.x, back.y - far.y).toFixed(1),
+      zoom: back.zoom - far.zoom,
+    };
+    check(
+      "« annuler » from there: the bare map, unmoved",
       still(moved) && (await addEnded(page)) && !(await state(page)).q.includes("ajouter"),
       `${JSON.stringify(moved)} ${(await state(page)).q}`,
     );
