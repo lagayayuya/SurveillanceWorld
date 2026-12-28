@@ -10,8 +10,9 @@
 //     phone the sheet covers the list, « ← à trancher » and Back return to the same row;
 //   - every gesture that takes something away says what it will do and waits; each is undone
 //     from « changements »: a removal, a name, a merge, an account's day;
-//   - « supprimer la caméra » asks nothing, « remettre la caméra » gives it back whole; the
-//     password's window opens for each grave gesture, says it, and keeps it when it is wrong;
+//   - « supprimer la caméra » asks nothing, « remettre la caméra » gives it back whole; its reason
+//     is changed in one press, both ways, and one someone asked to take off comes back only once
+//     confirmed; the password's window opens for each grave gesture, says it, and keeps it when it is wrong;
 //     the four files are taken away, as many lines as the map has cameras;
 //   - a double press, the mouse's or a finger's, never acts on the row that opens in the place of
 //     the first, nor on the way back just opened under it, and leaves the focus on what opened;
@@ -1015,6 +1016,61 @@ try {
     done(
       "remettre la caméra: as it was, to the letter",
       JSON.stringify(await sheetOf(CAM.m1.id)) === before,
+    );
+    // Why it went: as wrong at once, someone's request in one more press, on the line that says
+    // it is done; both ways; and one someone asked for never comes back in one press.
+    const OTHER = hook("suivi.other");
+    const kept = () =>
+      /asked|wrong/.exec(
+        String(h.sql(`SELECT why FROM hidden_cameras WHERE camera_id = '${CAM.m1.id}'`)),
+      )?.[0];
+    await page.goto(`${h.APP}revue?vue=changements&ligne=${q(it.key)}`);
+    await page.click(arm("delete-camera"));
+    await says(page, /caméra supprimée/);
+    const offered = [await saidWhat(page), kept()];
+    await page.waitForTimeout(700);
+    await page.click(OTHER);
+    await says(page, /raison\s?: à la demande de quelqu’un/);
+    done(
+      "supprimer la caméra: wrong at once, « à la demande de quelqu’un » in one more press",
+      /à la demande de quelqu’un/.test(offered[0]) &&
+        offered[1] === "wrong" &&
+        kept() === "asked" &&
+        /fausse ou en double/.test(await text(page, OTHER)) &&
+        /à la demande de quelqu’un/.test(await text(page, hook("suivi.sheet"))),
+      `${offered} -> ${kept()} ${await saidWhat(page)}`,
+    );
+    await page.screenshot({ path: join(OUT, "raison-dite-wide-clair.png") });
+    await openGesture(page, "hide");
+    const asked = await text(page, hook("suivi.sheet"));
+    await page.screenshot({ path: join(OUT, "raison-demande-wide-clair.png") });
+    await page.click(arm("put-back"));
+    await page.waitForSelector(hook("suivi.confirm"));
+    const question = await text(page, hook("suivi.confirm"));
+    await page.screenshot({ path: join(OUT, "raison-question-wide-clair.png") });
+    done(
+      "one someone asked to take off: its sheet says so, and « remettre » asks first",
+      /raison/.test(asked) &&
+        /à la demande de quelqu’un/.test(asked) &&
+        /Quelqu’un a demandé/.test(question) &&
+        !(await onMap(CAM.m1.id)),
+      `${asked.slice(0, 160)} | ${question}`,
+    );
+    const w = await axe(page);
+    done("one someone asked to take off: axe", w.length === 0, w.slice(0, 4).join("; "));
+    await page.click(hook("suivi.confirm.no"));
+    await page.waitForTimeout(700);
+    await page.click(arm("why"));
+    await says(page, /raison\s?: fausse ou en double/);
+    const turned = kept();
+    await there(page, arm("put-back"));
+    await page.waitForTimeout(700);
+    await page.click(arm("put-back"));
+    await says(page, /revenue sur la carte/);
+    done(
+      "the reason changed back from the sheet: wrong again, put back in one press",
+      turned === "wrong" && (await onMap(CAM.m1.id)),
+      turned,
     );
     const pair = await itemOf("duplicate");
     const both = pair.key.replace("duplicate:", "").split("|");

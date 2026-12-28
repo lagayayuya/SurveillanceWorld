@@ -340,6 +340,16 @@ def test_the_reason_changes_both_ways_and_says_when_it_cannot(client, cams, pg_d
         401, 403)  # fmt: skip
 
 
+def test_a_request_is_never_told_as_a_camera_said_gone(client, cams, pg_dsn):
+    """« fausse ou en double », asked by a contributor, and « toujours là ? non »: two things, on
+    the team's page as on the public one."""
+    seed(pg_dsn, "verify", cams[0], answer="not_found", payload={"request": "remove"})
+    seed(pg_dsn, "verify", cams[1], answer="not_found")
+    (wrong,), (gone,) = (change(client, c.camera_id)["infos"] for c in cams[:2])
+    assert (wrong["what"], wrong.get("request")) == ("removed", True)
+    assert (gone["what"], "request" in gone) == ("removed", False)
+
+
 def test_the_reason_outlives_the_journal(client, cams, pg_dsn):
     ok(delete(client, cams[0]))
     ok(why(client, cams[0], ASKED))

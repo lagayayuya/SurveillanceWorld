@@ -18,6 +18,7 @@ import type {
   Role,
   Said,
   TeamEntry,
+  Why,
 } from "./api.ts";
 
 export type Tab = "watch" | "changes" | "accounts" | "stats" | "settings" | "registre";
@@ -253,7 +254,7 @@ export function signOf(what: Info["what"]): Sign {
 export function infoWord(i: Info): string {
   if (i.what === "added") return t("go.suivi.info.camera");
   if (i.what === "seen") return t("go.suivi.info.seen");
-  if (i.what === "removed") return t("go.suivi.info.gone");
+  if (i.what === "removed") return i.request ? whyWord("wrong") : t("go.suivi.info.gone");
   return i.what !== "confirm" && i.line === "position" && i.m != null
     ? `${lineWord(i.line)}, ${metres(i.m)}`
     : lineWord(i.line);
@@ -404,6 +405,11 @@ export const teamTitle = (e: Gesture): string =>
 /** A gesture that took its camera off the map: « supprimer », asked for by someone or not. */
 export const deletes = (e: Gesture): boolean =>
   e.action === "hide" || (e.action === "removal" && e.detail?.decision === "remove");
+/** « fausse ou en double », « à la demande de quelqu’un ». */
+export const whyWord = (why: Why): string => t(`go.suivi.why.${why}`);
+/** « caméra supprimée, à la demande de quelqu’un »: a deletion in the list. */
+export const deletedTitle = (e: Gesture): string =>
+  e.why ? t("go.suivi.team.title.hide_why", { why: whyWord(e.why) }) : teamTitle(e);
 /** Who made it: « vous », or her pseudonym. */
 export const actorWord = (e: Gesture): string =>
   e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
@@ -438,7 +444,11 @@ export function teamWords(e: Gesture): string {
     if (to == null) action = "limit_off";
     else params.to = t("go.suivi.per_day", { n: Number(to) });
   } else if (action === "role") params.role = roleWord(String(to));
-  else if (action === "removal") action = d.decision === "remove" ? action : "removal_kept";
+  else if (e.why && deletes(e)) {
+    action = "hide_why";
+    params.why = whyWord(e.why);
+  } else if (action === "removal")
+    action = d.decision === "remove" ? action : e.why ? "removal_kept_wrong" : "removal_kept";
   else if (action === "name" && (d.decision === "refuse" || d.decision === "keep")) {
     action = `name_${d.decision}`;
     params.name = e.name ? t("go.suivi.the_name", { name: e.name }) : t("go.suivi.a_name");

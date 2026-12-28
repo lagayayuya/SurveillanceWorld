@@ -144,6 +144,8 @@ export type Info = {
   status: "published" | "undone" | "waiting" | "accepted";
   undone_by?: string | null;
   on_site: boolean;
+  /** Of what is `removed`: « fausse ou en double », asked; else the camera is said gone. */
+  request?: boolean;
   m?: number;
   name?: string;
   /** An add's written name that may still be refused, the camera staying. */
@@ -167,6 +169,7 @@ export type Change = {
   standing: number;
   infos: Info[];
 };
+export type Why = "wrong" | "asked";
 export type Gesture = {
   type: "team";
   key: string;
@@ -186,6 +189,9 @@ export type Gesture = {
    * would come back with the next data (not an add undone). */
   bore?: { name: string | null; kind: string; owner: string | null };
   next_data?: boolean;
+  /** Of a deletion: `wrong` (or a duplicate), or `asked` by someone; none for a camera said
+   * gone. The team's own: no other page is ever told. */
+  why?: Why | null;
   detail: Record<string, unknown>;
   seqs: number[];
   undoable: boolean;
@@ -202,7 +208,7 @@ export type ChangeSheet = Change & {
   since: boolean;
   gone: boolean;
   /** Off the map by « supprimer la caméra »: the gesture that « remettre » reverses. */
-  deleted: { gesture: string; seq: number } | null;
+  deleted: { gesture: string; seq: number; why?: Why } | null;
   unchanged: Line[];
   nearest?: (CameraView & { m: number }) | null;
   said_distinct?: string[];

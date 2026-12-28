@@ -689,8 +689,12 @@ line chosen beside it; on a phone (under 900 px) one or the other.
 - By the keyboard: Enter on a row goes to the sheet's title, Escape or « ← » back to the row. A
   key held down presses once: it confirms nothing.
 - « supprimer la caméra » stands at the right of every sheet's gestures (« supprimer les deux » on a
-  duplicate) and asks nothing. Then the camera's lines offer « remettre la caméra » alone; its own
-  line, in « changements », says who deleted it, what it bore and where it came from.
+  duplicate) and asks nothing: « fausse ou en double ». What says it is done offers « à la demande
+  de quelqu'un » beside « pour le défaire → », then the other way round; the press changes the
+  reason and leaves the row now open as it is (`suivi.ts offer`). The camera's lines then offer
+  « remettre la caméra » alone; its own line, in « changements », says why, who deleted it, what it
+  bore, where it came from, and a quiet button gives it the other reason (`sheets.ts reason`).
+  Someone's request comes back only once confirmed, after the sentence that says so.
 - A gesture that takes something away, or touches several lines, says what it will do, counted
   by the server (`effect`), in the buttons' place, and waits for « confirmer » (filled, focused);
   « laisser » or Escape give it up, the focus back on its button. It touches what the page
@@ -737,7 +741,9 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   to the month it counted in. Rows from before 029 (`points` NULL) keep the old scale
   (rules/leaderboard.yaml), counted when accepted.
 - Tiers (counted points only, staff too): renaming 100 — after a change of one's own,
-  never a sighting —, moving another's camera 300, a deletion request 1000.
+  never a sighting —, moving another's camera 300. Asking for a deletion is everyone's (2026-12-28);
+  the last tier, 1000, opens nothing of its own: the account page gives its name where the others
+  give their next right, and an empty cell in the list.
 - Names: drawn from the camera's id and its build kind (an add, an unknown kind: its first
   surveyed shape; never renamed by a correction) and the draw an add kept (`name_draw`);
   a written name is checked (422 `name_link`, `name_number`, `name_too_short`,
@@ -894,6 +900,7 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | the lines seen, under the new ones | a line opened stays where it is, dimmed, until the list is read again | it would leave from under the finger |
 | no line of the team's in « changements » | a line, and its sheet: whose gesture, what it touched, « annuler » | the brief: every gesture is undone from there; no board |
 | no sheet for a move, nor for « toujours là » | in the same grammar: both places and fields, « position ≠ » ; one field, « présence ✓ » | no board for them |
+| no reason for a deletion drawn | « raison » among the sheet's notes, a quiet button that changes it, a second word beside « pour le défaire → » | the mission of 2026-12-28 (four cases, never confused); the page's own pieces |
 | no confirmation drawn | the sentence, « confirmer » and « laisser » in the buttons' place | DECISIONS 2026-12-27 (what takes something away says so first; « supprimer la caméra » does not wait) |
 | no line for what a gesture did | a strip at the foot, read aloud, with the way to undo it, until the next gesture | WCAG 4.1.3 (status messages); every gesture is undone from the page |
 | nothing undone drawn | its field a grey outline tagged « annulé », the one in force green | what is full on the map is what the public map shows |

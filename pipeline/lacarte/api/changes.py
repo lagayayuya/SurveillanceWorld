@@ -216,6 +216,7 @@ INFOS_SQL = f"""
 SELECT c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name, ST_X(c.geom),
        ST_Y(c.geom), c.prior, CASE WHEN {lifecycle.WAITS} THEN 'waiting' ELSE c.status END,
        c.undone_why, c.on_site IS TRUE, c.payload->>'name',
+       c.payload->>'request' = 'remove',
        (SELECT s.camera_id FROM contributions s WHERE s.uuid = c.merged_from),
        (SELECT k.camera_id FROM contributions k WHERE k.merged_from = coalesce(c.merged_from,
          c.uuid) AND k.status = 'published' AND k.uuid <> c.uuid LIMIT 1),
@@ -231,11 +232,12 @@ def infos(conn, uuids: list[str]) -> dict[str, dict]:
     """uuid -> what it says: `line` (one of the six, `name`; None for an add, a sighting, a
     deletion), `what` (added, seen, removed, or add / change / confirm), `value`, `before` and
     `before_status`, `m` for a move, its `status` (published, undone, waiting, accepted: the
-    old review's, that no gesture undoes) and `undone_by`, `on_site`; `from` the camera a merge
+    old review's, that no gesture undoes) and `undone_by`, `on_site`; `request` on a deletion asked
+    for (« fausse ou en double »), not a camera said gone; `from` the camera a merge
     took it from, `to` the one it went to."""
     out = {}
-    for (uid, kind, answer, deg, op, x, y, prior, status, why, on_site, given, source, there,
-         into) in conn.execute(INFOS_SQL, (uuids,)):  # fmt: skip
+    for (uid, kind, answer, deg, op, x, y, prior, status, why, on_site, given, request,
+         source, there, into) in conn.execute(INFOS_SQL, (uuids,)):  # fmt: skip
         ln, value = state.change_value(kind, answer, deg, op, x, y)
         if kind == "add":
             ln, value = None, None
@@ -248,6 +250,8 @@ def infos(conn, uuids: list[str]) -> dict[str, dict]:
              "on_site": on_site}  # fmt: skip
         if status in ("undone", "waiting"):
             i["undone_by"] = why
+        if request:
+            i["request"] = True
         if kind == "add" and given:
             i["name"] = given
         if ln == "position" and i["before"]:

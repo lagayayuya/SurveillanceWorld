@@ -19,6 +19,7 @@ import type {
   OpenItem,
   Person,
   RemovalSheet,
+  Why,
 } from "./api.ts";
 import type { Bands, Look, Pin, Scene } from "./carte.ts";
 import { levelOf, recognises, rings, shown } from "./field.ts";
@@ -42,6 +43,8 @@ export type Act = {
   body?: unknown;
   // biome-ignore lint/suspicious/noExplicitAny: each route's own answer
   done?: string | ((answer: any) => string);
+  /** What is said once it is done offers this one beside its way back. */
+  offers?: Act;
   /** Not a gesture: an address of this page, or a panel of the sheet. */
   href?: string;
   panel?: "limit" | "role";
@@ -183,8 +186,19 @@ const sweeping = (n: number, title: string, what: string): Pick<Act, "ask" | "gr
     ? { grave: { title, what, verb: t("go.suivi.act.undo_all", { n: int(n) }) } }
     : { ask: what };
 
+const other = (why: Why): Why => (why === "wrong" ? "asked" : "wrong");
+/** Why these cameras are off the map, changed to `why`: one click, both ways. */
+const reason = (cameras: string[], why: Why, deep = true): Act => ({
+  id: "why",
+  word: W.whyWord(why),
+  path: "suivi/why",
+  body: { cameras, why },
+  done: t("go.suivi.done.why", { why: W.whyWord(why) }),
+  ...(deep ? { offers: reason(cameras, other(why), false) } : {}),
+});
 /** « supprimer la caméra », whatever the line is about: on the right of the other gestures, and
- * without a question, for one click puts it back. */
+ * without a question, for one click puts it back. As wrong or a duplicate: what says it is done
+ * offers « à la demande de quelqu’un ». */
 const deletion = (cameras: string[], cls: Act["cls"] = "q end"): Act => ({
   id: "delete-camera",
   word: t(cameras.length > 1 ? "go.suivi.act.delete_both" : "go.suivi.act.delete_camera"),
@@ -192,14 +206,18 @@ const deletion = (cameras: string[], cls: Act["cls"] = "q end"): Act => ({
   path: "suivi/delete",
   body: { cameras },
   done: t("go.suivi.done.deleted", { n: cameras.length }),
+  offers: reason(cameras, "asked"),
 });
-/** « remettre la caméra »: the deletion's own line, reversed. */
-const putBack = (seqs: number[], effect?: GestureSheet["effect"]): Act => ({
+/** « remettre la caméra »: the deletion's own line, reversed; one someone asked to take off, only
+ * once that was read (the server holds to it: 409 asked). */
+const putBack = (seqs: number[], why?: Why | null, effect?: GestureSheet["effect"]): Act => ({
   id: "put-back",
   word: t("go.suivi.act.put_back"),
   cls: "pri",
   path: "suivi/reverse",
-  body: { seqs },
+  ...(why === "asked"
+    ? { ask: t("go.suivi.confirm.put_back_asked"), body: { seqs, asked: true } }
+    : { body: { seqs } }),
   done: (r: W.Did) => W.doneWords(r, effect),
 });
 /** Its camera is out of the data since: when it would be on the map again. */
@@ -785,7 +803,7 @@ function infoRow(i: Info, s: ChangeSheet, alone: boolean): Row {
   };
 }
 const infoAfter = (i: Info): string =>
-  t(i.what === "removed" ? "go.suivi.info.gone" : "go.suivi.info.seen");
+  i.what === "removed" ? W.infoWord(i) : t("go.suivi.info.seen");
 
 /** An add's lines: what was surveyed, and « toutes » for a camera that looks all round. */
 function addRows(s: ChangeSheet): Row[] {
@@ -819,7 +837,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
   const acts: Act[] = [];
   const there = !s.gone && !s.deleted && onMap(s.now ?? s.after);
   // Off the map by the team's « supprimer »: nothing else is offered before it is back.
-  if (s.deleted) acts.push(putBack([s.deleted.seq]));
+  if (s.deleted) acts.push(putBack([s.deleted.seq], s.deleted.why));
   // An add's own gesture is « supprimer la caméra », first of all.
   if (add && there) acts.push(deletion([s.camera], ""));
   const n = s.deleted || (add && there) ? 0 : s.undo.uuids.length;
@@ -904,6 +922,7 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
     });
   const state = [
     s.deleted ? t("go.suivi.state.deleted") : "",
+    s.deleted?.why ? W.whyWord(s.deleted.why) : "",
     s.gone && !(add && allOff(s)) ? t("go.suivi.state.gone") : "",
     s.since && !s.gone ? t("go.suivi.state.changed_since") : "",
     s.restore.own ? t("go.suivi.state.own", { n: s.restore.own }) : "",
@@ -914,15 +933,17 @@ export function changeSheet(s: ChangeSheet, c: Context): Sheet {
   const scene = view && changeScene(s, view);
   // Gone, the map shows what it was; else the camera as it is today.
   notes.push(...unseen(scene, s.gone ? view : (s.now ?? view)));
+  const asked = s.what === "removal" && s.infos.every((i) => i.request);
   return {
     ...base(s.key),
     title: s.name ?? t("go.suivi.camera"),
     sub: W.dots(
       allOff(s) && offWord(s.infos),
       [
-        `${t(`go.suivi.by.${s.what}`)} `,
+        `${t(`go.suivi.by.${asked ? "asked" : s.what}`)} `,
         personRich(s.account),
-        `, ${W.dayWord(s.day, c.today)}, ${W.siteWord(s.on_site)}`,
+        // Where one stands is not asked for a camera said wrong.
+        `, ${[W.dayWord(s.day, c.today), !asked && W.siteWord(s.on_site)].filter(Boolean).join(", ")}`,
       ],
       W.placeRich(s.label),
     ),
@@ -1053,6 +1074,7 @@ function deletedSheet(s: GestureSheet, v: CameraView | null, c: Context): Sheet 
       pins: [pin(v, { look: "gone", label: t("go.suivi.map.dropped", { name }) })],
     },
     notes: [
+      ...(s.why ? [{ b: t("go.suivi.why"), text: W.whyWord(s.why) }] : []),
       ...(bore.length
         ? [
             {
@@ -1082,7 +1104,20 @@ function deletedSheet(s: GestureSheet, v: CameraView | null, c: Context): Sheet 
           : []
         : [{ b: t("go.suivi.act.reverse"), text: t("go.suivi.state.not_undoable") }]),
     ],
-    acts: s.undoable ? [putBack(s.seqs, s.effect)] : [],
+    acts: s.undoable
+      ? [
+          putBack(s.seqs, s.why, s.effect),
+          ...(s.why && s.camera && s.action === "hide"
+            ? [
+                {
+                  ...reason([s.camera], other(s.why)),
+                  word: t(`go.suivi.act.why.${other(s.why)}`),
+                  cls: "q end" as const,
+                },
+              ]
+            : []),
+        ]
+      : [],
   };
 }
 

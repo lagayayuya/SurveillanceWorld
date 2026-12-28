@@ -63,6 +63,13 @@ type Part = {
 type Filters = { quoi: string; ou: string; qui: string };
 /** What a sheet's request gave: its data, or why not. */
 type Loaded = { key: string; sheet: Sheet | null; why: string; stale: boolean };
+/** `other`: a second press beside it (a deletion's reason, the one not said). */
+type Way = {
+  word: string;
+  href?: string;
+  run?: () => void;
+  other?: { word: string; run: () => void };
+};
 type S = {
   tab: W.Tab;
   summary: A.Summary | null;
@@ -98,7 +105,7 @@ type S = {
   said: string;
   sayErr: boolean;
   /** Beside what is said: where the gesture is undone, or the line read again. */
-  way: { word: string; href?: string; run?: () => void } | null;
+  way: Way | null;
   /** Said of a gesture: it stays until another row, another tab or the next one. */
   stays: boolean;
   live: string;
@@ -886,7 +893,12 @@ class Suivi extends View<SuiviProps, S> {
       const back = answer?.gesture
         ? { word: t("go.suivi.to_undo"), href: linesHref(answer.gestures ?? [answer.gesture]) }
         : this.sameLine(a.path, tab, sel);
-      this.say(typeof a.done === "function" ? a.done(answer) : (a.done ?? ""), false, back, true);
+      const { offers } = a;
+      const way =
+        back && offers
+          ? { ...back, other: { word: offers.word, run: this.offer(offers, back) } }
+          : back;
+      this.say(typeof a.done === "function" ? a.done(answer) : (a.done ?? ""), false, way, true);
     } catch (e) {
       error = e;
     }
@@ -921,6 +933,40 @@ class Suivi extends View<SuiviProps, S> {
     }
   }
 
+  /** What a gesture done offers beside its way back (`back`): another word of the same line, so
+   * the row on screen, which may be the next one by now, stays as it is. Said again with the
+   * other to offer, or, refused or unanswered, the same: pressed twice, it is made once. */
+  offer(a: Act, back: Way): () => void {
+    return () => {
+      if (this.waiting()) return;
+      this.pressed();
+      const what = `«\u00a0${a.word}\u00a0»`;
+      const { tab, sel } = this.state;
+      this.setState({ going: { id: a.id, sel: null, what } });
+      this.focusNext = SAY;
+      this.say(t("go.suivi.going", { what }), false, null, true);
+      const say = (next: Act | undefined, text: string, error: boolean) => {
+        this.setState({ going: null });
+        this.focusNext = SAY;
+        const other = next && { word: next.word, run: this.offer(next, back) };
+        this.say(text, error, { ...back, other }, true);
+      };
+      call("POST", `/api/review/${a.path}`, a.body, patience()).then(
+        () => {
+          this.cache.clear();
+          const next = a.offers && { ...a.offers, offers: { ...a, offers: undefined } };
+          say(next, String(a.done), false);
+          // Its own line, open: it says the reason.
+          if (tab === "changes" && sel && sel === this.state.sel) void this.reread(sel);
+        },
+        (e) => {
+          this.setState({ going: null });
+          if (ended(e)) return this.props.signedOut(true);
+          say(a, errorWord(e), true);
+        },
+      );
+    };
+  }
   /** « annuler » and « rétablir » are undone from their own line. */
   sameLine(path: string | undefined, tab: W.Tab, sel: string | null): S["way"] {
     if (tab !== "changes" || !sel || !/^suivi\/(undo|restore)$/.test(path ?? "")) return null;
@@ -1247,10 +1293,10 @@ class Suivi extends View<SuiviProps, S> {
     if (width) this.setState({ width });
   }
 
-  wayVals({ run, ...way }: NonNullable<S["way"]>) {
-    const press = (e: DcEvent) =>
-      this.wayIdle((e.nativeEvent as MouseEvent).detail) ? undefined : run?.();
-    return { ...way, run: run && press };
+  wayVals({ run, other, ...way }: Way) {
+    const press = (run: () => void) => (e: DcEvent) =>
+      this.wayIdle((e.nativeEvent as MouseEvent).detail) ? undefined : run();
+    return { ...way, run: run && press(run), other: other && { ...other, run: press(other.run) } };
   }
   /** The open tab's list came. */
   arrived(): boolean {
@@ -1474,7 +1520,7 @@ class Suivi extends View<SuiviProps, S> {
         ...(W.deletes(e) && e.name
           ? {
               title: e.name,
-              infos: [{ sign: "−", says: "", cls: "", word: W.teamTitle(e) }],
+              infos: [{ sign: "−", says: "", cls: "", word: W.deletedTitle(e) }],
             }
           : { title: W.teamTitle(e), infos: [] }),
         sub: W.dots(
