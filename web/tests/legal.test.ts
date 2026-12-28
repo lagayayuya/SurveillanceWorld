@@ -159,9 +159,19 @@ test("the site's counters said in every state (lot 4): what, where, nothing writ
       "aucun identifiant ni aucune adresse",
       "Les robots qui se déclarent",
       "gardés 13\u00a0mois, puis fondus en totaux par mois",
+      // The first review of the screen (2026-12-28): what is kept by the day, which
+      // département, how often at most, and what the floor does and does not promise.
+      "Jour par jour, sans l'heure",
+      "où un département a été ouvert, et lequel",
+      "une fois au plus chacun par page chargée",
+      "un nombre peut venir d'une seule personne",
+      "des ouvertures, pas des personnes",
+      "sauf sur celui de l'équipe",
     ])
       assert.ok(all.includes(words), words);
     assert.doesNotMatch(all, /mesure pas l'audience|temps mis à répondre|durée du geste/);
+    assert.doesNotMatch(all, /rien qui relie/);
+    assert.match(all.replaceAll("\u00a0", " "), /en dessous de 10 ouvertures/);
   }
 });
 
