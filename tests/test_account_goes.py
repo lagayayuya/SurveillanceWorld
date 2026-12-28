@@ -1,12 +1,13 @@
-"""An account deleted at the very moment the team acts on what it sent (lifecycle.account_goes): one
-follows the other, whoever came first, and both answer. The two are made to meet: the gesture is
-held at a chosen point of its own, the deletion sent then, and the gesture let go once the
-deletion waits for a lock, or has answered. On the API's own role (production's grants).
-Fictitious accounts."""
+"""An account deleted at the very moment something else is done about it, or beside it
+(lifecycle.account_goes): both answer, one after the other, and nobody else waits for a deletion
+that waits. The two are made to meet: one is held at a chosen point of its own, the other sent
+then, and the first let go once the other waits for it, or has answered. On the API's own role
+(production's grants). Fictitious accounts."""
 
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import psycopg
@@ -14,14 +15,15 @@ import pytest
 import sessions
 from sessions import headers
 from test_names_withdrawn import TODAY, fresh, go, world  # noqa: F401 — fixtures
-from test_suivi import shown_now
+from test_suivi import around, shown_now
 from test_suivi_merge import added, rows
 
-from lacarte.api import accounts, auth, changes, lifecycle, suivi
+from lacarte.api import accounts, auth, changes, lifecycle, live, suivi
 from lacarte.api import app as api
 
 GONE = "partie"  # the account deleted
 PASSWORD = "a-test-password-not-a-secret"
+LONG = 300.0  # a deletion's patience, s, where the test ends the wait itself
 
 
 @pytest.fixture(scope="module")
@@ -35,10 +37,102 @@ def partie(go, password_hash):  # noqa: F811
     sessions.forget()
     aid = sessions.account_id(GONE)
     with psycopg.connect(go.dsn, autocommit=True) as conn:
-        conn.execute("UPDATE accounts SET password_hash = %s WHERE id = %s", (password_hash, aid))
+        conn.execute("UPDATE accounts SET password_hash = %s, role = 'contributor' WHERE id = %s",
+                     (password_hash, aid))  # fmt: skip
         conn.execute("DELETE FROM suivi_looked")
     yield aid
     sessions.forget()
+
+
+@pytest.fixture(autouse=True)
+def refused(monkeypatch):
+    """Set when a deletion was told that gestures are under way."""
+    seen, real = threading.Event(), lifecycle.account_goes
+
+    def tried(conn):
+        try:
+            real(conn)
+        except lifecycle.Busy:
+            seen.set()
+            raise
+
+    monkeypatch.setattr(lifecycle, "account_goes", tried)
+    return seen
+
+
+def patience(monkeypatch, seconds):
+    for module in (lifecycle, accounts):
+        monkeypatch.setattr(module, "GOES_WITHIN_S", seconds)
+
+
+class Sent(threading.Thread):
+    """A request on its way: `answer`, or None as long as it has none (or raised)."""
+
+    def __init__(self, send):
+        super().__init__(daemon=True)
+        self.send, self.answer = send, None
+        self.start()
+
+    def run(self):
+        self.answer = self.send()
+
+    def said(self):
+        self.join(60)
+        assert self.answer is not None, "no answer"
+        return self.answer.status_code, self.answer.json() if self.answer.content else None
+
+
+class Held:
+    """Requests stopped as each enters `module.name` (`calls`: which of its calls), until the
+    block ends."""
+
+    def __init__(self, monkeypatch, module, name, *sends, calls=None):
+        self.free, self.there = threading.Event(), threading.Semaphore(0)
+        calls = calls or range(1, len(sends) + 1)
+        real, made = getattr(module, name), []
+
+        def hold(*args, **kw):
+            made.append(name)
+            if len(made) in calls:
+                self.there.release()
+                self.free.wait(120)
+            return real(*args, **kw)
+
+        monkeypatch.setattr(module, name, hold)
+        self.sent = [Sent(s) for s in sends]
+
+    def __enter__(self):
+        for s in self.sent:
+            assert self.there.acquire(timeout=60), s.answer
+        return self.sent
+
+    def __exit__(self, *_):
+        self.free.set()
+        for s in self.sent:
+            s.join(60)
+
+
+def met(go, other, refused):  # noqa: F811
+    """`other` has been stopped by what is held, one way or another, or has answered."""
+    until = time.monotonic() + 60
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        while other.is_alive() and not refused.is_set() and not conn.execute(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()"
+            " AND wait_event_type = 'Lock')").fetchone()[0]:  # fmt: skip
+            assert time.monotonic() < until
+            time.sleep(0.01)
+
+
+def team(go, path, body, who="rvw"):  # noqa: F811
+    body = shown_now(path, body)
+    return lambda: sessions.proved(go.c, "POST", f"/api/review/suivi/{path}", who, json=body)
+
+
+def an_add(go, who, dx):  # noqa: F811
+    lon, lat = live.to_lonlat(*around(go.cams[0], dx, 40))
+    return lambda: go.c.post("/api/contributions", headers=headers(who), json={
+        "uuid": str(uuid.uuid4()), "build_id": go.build, "day": TODAY, "on_site": True,
+        "kind": "add", "lon": lon, "lat": lat, "placement": "free"})  # fmt: skip
 
 
 # --- the deletion's three doors ---------------------------------------------------------------
@@ -53,10 +147,28 @@ def by_an_administrator(go, aid, _):  # noqa: F811
                            json={"id": aid, "pseudonym": GONE})  # fmt: skip
 
 
+class Done:
+    """The command's end, as an answer."""
+
+    def __init__(self, status_code, content=b""):
+        self.status_code, self.content = status_code, content
+
+
 def by_the_command(go, aid, monkeypatch):  # noqa: F811
     monkeypatch.setattr("builtins.input", lambda _: GONE)
-    with psycopg.connect(go.dsn, autocommit=True) as conn:
-        accounts.delete(conn, GONE)
+    try:
+        with psycopg.connect(go.dsn, autocommit=True) as conn:
+            accounts.delete(conn, GONE)
+    except SystemExit as said:
+        return Done(503, str(said).encode())
+    return Done(204)
+
+
+DOORS = pytest.mark.parametrize("door", [by_herself, by_an_administrator, by_the_command])
+
+
+def gone(go, aid):  # noqa: F811
+    return rows(go, "SELECT count(*) FROM accounts WHERE id = %s", aid) == [(0,)]
 
 
 # --- the team's gestures on what she sent -----------------------------------------------------
@@ -102,57 +214,20 @@ def lines_opened(go, aid):  # noqa: F811
     return ("seen", {"lines": lines}), (changes, "read_key", 4)
 
 
-def meet(go, gesture, held, deletion, monkeypatch):  # noqa: F811
-    """The gesture's answer and the deletion's, met as the module says."""
-    (path, body), (module, name, nth) = gesture, held
-    body = shown_now(path, body)
-    real, calls = getattr(module, name), []
-    there, free = threading.Event(), threading.Event()
-
-    def hold(*args, **kw):
-        calls.append(name)
-        if len(calls) == nth:
-            there.set()
-            free.wait(60)
-        return real(*args, **kw)
-
-    said = {}
-    monkeypatch.setattr(module, name, hold)
-    team = threading.Thread(target=lambda: said.update(team=sessions.proved(
-        go.c, "POST", f"/api/review/suivi/{path}", "rvw", json=body)))  # fmt: skip
-    gone = threading.Thread(target=lambda: said.update(gone=deletion()))
-    team.start()
-    try:
-        assert there.wait(60), said
-        gone.start()
-        with psycopg.connect(go.dsn, autocommit=True) as conn:
-            until = time.monotonic() + 60
-            while gone.is_alive() and not conn.execute(
-                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()"
-                " AND wait_event_type = 'Lock')").fetchone()[0]:  # fmt: skip
-                assert time.monotonic() < until
-                time.sleep(0.01)
-    finally:
-        free.set()
-        for request in (team, gone):
-            if request.ident is not None:
-                request.join(60)
-    return said.get("team"), said
-
-
-@pytest.mark.parametrize("door", [by_herself, by_an_administrator, by_the_command])
+@DOORS
 @pytest.mark.parametrize("gesture", [an_undo, a_merge, a_sweep, a_limit, lines_opened])
-def test_an_account_goes_while_the_team_acts(go, partie, gesture, door, monkeypatch):  # noqa: F811
+def test_an_account_goes_while_the_team_acts(go, partie, gesture, door, refused, monkeypatch):  # noqa: F811
+    patience(monkeypatch, LONG)
     go.watched()  # the reviewer's own mark is written
-    asked, held = gesture(go, partie)
+    (path, body), (module, name, nth) = gesture(go, partie)
     before = rows(go, "SELECT count(*) FROM contributions")
-    team, said = meet(go, asked, held, lambda: door(go, partie, monkeypatch), monkeypatch)
-    assert team is not None and team.status_code == 200, team and team.text
-    assert "gone" in said, "the deletion raised"
-    if door is not by_the_command:
-        assert (said["gone"].status_code, said["gone"].content) == (204, b"")
+    with Held(monkeypatch, module, name, team(go, path, body), calls=[nth]) as [acts]:
+        goes = Sent(lambda: door(go, partie, monkeypatch))
+        met(go, goes, refused)
+    assert acts.said()[0] == 200, acts.answer.text
+    assert goes.said() == (204, None)
     # The account and what is its own are gone; what it sent stays, once each, without author.
-    assert rows(go, "SELECT count(*) FROM accounts WHERE id = %s", partie) == [(0,)]
+    assert gone(go, partie)
     assert rows(go, "SELECT count(*) FROM sessions s LEFT JOIN accounts a ON a.id = s.account_id"
                     " WHERE a.id IS NULL") == [(0,)]  # fmt: skip
     copies = 1 if gesture is a_merge else 0  # what the camera kept took of the other
@@ -173,22 +248,118 @@ def test_an_account_goes_while_the_team_acts(go, partie, gesture, door, monkeypa
 def test_a_gesture_on_an_account_that_goes_waits_and_finds_it_gone(go, partie, monkeypatch):  # noqa: F811
     """The deletion first: the sweep reads the account once it is over. Nothing is undone."""
     go.send(GONE, kind="shape", camera=go.cams[0].camera_id, answer="bullet")
-    path, body = "sweep", {"account": partie, "day": TODAY}
-    body = shown_now(path, body)
-    said, real = [], api.last_admin
-    sweep = threading.Thread(target=lambda: said.append(go.c.post(
-        f"/api/review/suivi/{path}", json=body, headers=headers("rvw"))))  # fmt: skip
+    sweep, real = [], lifecycle.account_goes
+    send = team(go, "sweep", {"account": partie, "day": TODAY})
 
-    def hold(conn, account_id):
-        sweep.start()
-        sweep.join(2)  # it waits
-        return real(conn, account_id)
+    def hold(conn):
+        real(conn)
+        sweep.append(Sent(send))
+        sweep[0].join(2)
+        assert sweep[0].is_alive()  # it waits
 
-    monkeypatch.setattr(api, "last_admin", hold)
+    monkeypatch.setattr(lifecycle, "account_goes", hold)
     assert by_herself(go, partie, None).status_code == 204
-    sweep.join(60)
-    assert [(r.status_code, r.json()) for r in said] == [(404, {"error": "unknown_account"})]
+    assert sweep[0].said() == (404, {"error": "unknown_account"})
     assert rows(go, "SELECT status, author_id FROM contributions") == [("published", None)]
+
+
+# --- a deletion that waits --------------------------------------------------------------------
+
+
+def three_undos(go):  # noqa: F811
+    """Of three people's changes, none of hers: with the pool's four connections, one is left."""
+    who = ("lea", "pixel", "joe")
+    sent = [go.send(w, kind="shape", camera=c.camera_id, answer="bullet")[0]
+            for w, c in zip(who, go.cams, strict=False)]  # fmt: skip
+    return [team(go, "undo", {"uuids": [u]}) for u in sent]
+
+
+@DOORS
+def test_a_deletion_that_waits_stops_nobody(go, partie, door, refused, monkeypatch):  # noqa: F811
+    """Long gestures under way, a deletion that waits for their end: adds and reads made
+    meanwhile are answered while it waits. In the lock's queue, it would stop every gesture after
+    it, then the reads, each gesture that waits keeping a connection; and a gesture that lets no
+    other beside it would do the same."""
+    patience(monkeypatch, LONG)
+    cam = go.cams[3].camera_id
+    with Held(monkeypatch, api, "journal_decisions", *three_undos(go)) as acts:
+        goes = Sent(lambda: door(go, partie, monkeypatch))
+        met(go, goes, refused)
+        beside = [Sent(an_add(go, w, 20 + 9 * i)) for i, w in enumerate(("lea", "pixel", "joe"))]
+        beside += [Sent(lambda: go.c.get("/api/camera", params={"camera": cam})),
+                   Sent(lambda: go.c.get("/api/me", headers=headers("lea")))]  # fmt: skip
+        until = time.monotonic() + 30
+        for s in beside:
+            s.join(max(0, until - time.monotonic()))
+        assert [s.answer and s.answer.status_code for s in beside] == [200] * 5
+        assert goes.is_alive() and all(a.is_alive() for a in acts)
+    assert [a.said()[0] for a in acts] == [200] * 3
+    assert goes.said() == (204, None)
+    assert gone(go, partie)
+
+
+@DOORS
+def test_a_deletion_gives_up_in_the_end_and_says_so(go, partie, door, monkeypatch):  # noqa: F811
+    """The gestures outlast its patience: an answer of its own, nothing of hers touched; asked
+    again once they are over, it goes."""
+    patience(monkeypatch, 0.3)
+    go.send(GONE, kind="shape", camera=go.cams[3].camera_id, answer="bullet")
+    about_her = ("SELECT (SELECT count(*) FROM sessions WHERE account_id = %(a)s), (SELECT count(*)"
+                 " FROM contributions WHERE author_id = %(a)s), (SELECT count(*) FROM admin_log"
+                 " WHERE action = 'delete')")  # fmt: skip
+    with psycopg.connect(go.dsn, autocommit=True) as conn:
+        [undo, *_] = three_undos(go)
+        with Held(monkeypatch, api, "journal_decisions", undo):
+            before = conn.execute(about_her, {"a": partie}).fetchone()
+            answer = door(go, partie, monkeypatch)
+            assert answer.status_code == 503
+            if door is by_the_command:
+                assert b"not deleted" in answer.content and b"again" in answer.content
+            else:
+                assert answer.json() == {"error": "busy"}
+                assert int(answer.headers["retry-after"]) > 0
+                assert "set-cookie" not in answer.headers
+            assert not gone(go, partie)
+            assert conn.execute(about_her, {"a": partie}).fetchone() == before
+    assert door(go, partie, monkeypatch).status_code == 204
+    assert gone(go, partie)
+
+
+@DOORS
+def test_a_deletion_stopped_by_something_else_lets_the_others_by(go, partie, door, monkeypatch):  # noqa: F811
+    """It has the accounts' lock, and one of her rows is held by what does not ask for it (a
+    deploy settling the contributions): it gives up soon, rather than keep every gesture waiting."""
+    monkeypatch.setattr(lifecycle, "GOES_HOLDS_S", 0.3)
+    uid, _ = go.send(GONE, kind="shape", camera=go.cams[0].camera_id, answer="bullet")
+    with psycopg.connect(go.dsn) as conn:
+        conn.execute("UPDATE contributions SET apply_detail = '{}' WHERE uuid = %s", (uid,))
+        goes = Sent(lambda: door(go, partie, monkeypatch))
+        goes.join(30)
+        assert goes.answer is not None and goes.answer.status_code == 503
+        assert Sent(an_add(go, "lea", 20)).said()[0] == 200
+        assert not gone(go, partie)
+    assert door(go, partie, monkeypatch).status_code == 204
+
+
+def test_the_accounts_are_asked_for_before_the_cameras(go):  # noqa: F811
+    """While a deletion has its lock, a gesture that waits for it holds no camera."""
+    cam = go.cams[0].camera_id
+    with psycopg.connect(go.dsn) as deletion, psycopg.connect(go.dsn) as other:
+        lifecycle.account_goes(deletion)
+
+        def gesture():
+            with psycopg.connect(go.dsn) as conn:
+                lifecycle.lock(conn, [cam])
+
+        waits = Sent(gesture)
+        met(go, waits, threading.Event())
+        assert waits.is_alive()
+        assert other.execute("SELECT pg_try_advisory_xact_lock(hashtext(%s))",
+                             (cam,)).fetchone() == (True,)  # fmt: skip
+        other.rollback()
+        deletion.rollback()
+        waits.join(60)
+        assert not waits.is_alive()
 
 
 def test_a_cameras_lock_is_asked_for_through_one_door():

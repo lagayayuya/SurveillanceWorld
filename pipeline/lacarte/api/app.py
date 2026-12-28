@@ -473,7 +473,8 @@ def fail(status: int, error: str):
 @app.exception_handler(HTTPException)
 async def http_error(_request: Request, exc: HTTPException):
     more = {"for": exc.gesture} if isinstance(exc, ProofAsked) else {}
-    return JSONResponse({"error": exc.detail, **more}, status_code=exc.status_code)
+    return JSONResponse({"error": exc.detail, **more}, status_code=exc.status_code,
+                        headers=exc.headers)  # fmt: skip
 
 
 # --- the site ----------------------------------------------------------------------------
@@ -2317,7 +2318,8 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
     contributions would lose what marks them as test; the owner deletes it with the CLI,
     which takes them with it. An account with an access key gives it too, after the
     password: 202 {"key": the options}, then the same again with the key's answer as
-    `credential` (422 challenge, served or key)."""
+    `credential` (422 challenge, served or key). 503 busy: nothing is
+    deleted (going)."""
     if who.test:
         return JSONResponse({"error": "test_account"}, status_code=409)
     if who.password:
@@ -4004,9 +4006,24 @@ def review_account_reset(body: AccountIn, request: Request,
     return JSONResponse({"password": password}, headers={"Cache-Control": "no-store"})
 
 
+def going(delete) -> None:
+    """An account's deletion, `delete(conn)`, once no gesture is under way (lifecycle.account_goes,
+    patiently): 503 busy when they do not end in time, and nothing is done."""
+
+    def attempt(left: float) -> None:
+        with pool.connection(timeout=left) as conn:
+            lifecycle.account_goes(conn)
+            delete(conn)
+
+    try:
+        lifecycle.patiently(attempt, lifecycle.GOES_WITHIN_S)
+    except lifecycle.Busy:
+        raise HTTPException(503, "busy", headers={"Retry-After": "5"}) from None
+
+
 def remove_account(conn, account_id: str) -> None:
     """An account deleted (« Supprimer mon compte », or an administrator's), in the caller's
-    transaction, which holds the accounts' lock (lifecycle.account_goes), then ADMINS_LOCK: never
+    transaction, which holds the accounts' lock (going), then ADMINS_LOCK: never
     the last administrator (409 last_admin, checked in the transaction that deletes, so two
     deletions cannot pass it together).
     Its write token goes with it and is revoked at OSM once committed (best effort), its
@@ -4026,10 +4043,12 @@ def remove_account(conn, account_id: str) -> None:
 def remove_self(account_id: str) -> None:
     """« Supprimer mon compte »: the last administrator cannot (409 last_admin), as from
     « Comptes »."""
-    with pool.connection() as conn:
-        lifecycle.account_goes(conn)
+
+    def delete(conn) -> None:
         conn.execute(ADMINS_LOCK)
         remove_account(conn, account_id)
+
+    going(delete)
 
 
 @app.post("/api/review/account/delete")
@@ -4037,10 +4056,11 @@ def review_account_delete(body: DeleteAccountIn, request: Request,
                           who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """« Supprimer… »: the pseudonym retyped exactly (400 confirmation); as « Supprimer mon
     compte » does; not a test account (409 test_account, as there: the CLI deletes it with
-    its contributions), not one's own, never the last administrator. 204."""
+    its contributions), not one's own, never the last administrator. 204; 503 busy: nothing is
+    deleted (going)."""
     proved(request, who, f"delete:{v4(body.id)}")
-    with pool.connection() as conn:
-        lifecycle.account_goes(conn)
+
+    def delete(conn) -> None:
         t = target(conn, body, who)
         if body.pseudonym != t["pseudonym"]:
             fail(400, "confirmation")
@@ -4051,6 +4071,8 @@ def review_account_delete(body: DeleteAccountIn, request: Request,
         journal(conn, who, "delete", account=t["id"], name=t["pseudonym"],
                 detail={"contributions": n})  # fmt: skip
         remove_account(conn, t["id"])
+
+    going(delete)
     return Response(status_code=204)
 
 
