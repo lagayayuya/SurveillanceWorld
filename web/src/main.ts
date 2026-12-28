@@ -1558,6 +1558,7 @@ const cameraMap: CameraMap = {
     areaCodeAt(map.querySourceFeatures("admin", { sourceLayer: "communes" }), at) ?? null,
   gap: (id, at) => (SITE_INDEX ? cameraGap(id, at) : null),
   queue: () => participation?.queue ?? null,
+  mine: () => participation?.openMine(),
 };
 const legacy: LegacyHooks = {
   camera: cameraMap,

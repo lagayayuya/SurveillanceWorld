@@ -12,6 +12,7 @@
 // creates name it by its id. The rest leaves in the order it was queued (`n`): each piece is
 // worth what the ones before it leave the camera with, and the screens have announced it so.
 import { debugEvent } from "../debug";
+import { noNet } from "../offline/net";
 import { ApiError, call, isNetworkError, onReachable, takeBack } from "./api";
 import { KEY as REFUSALS, type Refusal, Refusals } from "./refusals";
 
@@ -216,6 +217,11 @@ export class Queue {
   /** The account's sends of the day are used up: what waits leaves tomorrow. */
   get limited(): boolean {
     return this.limitDay === today();
+  }
+
+  /** Without network: what waits is waiting for it. */
+  get offline(): boolean {
+    return noNet();
   }
 
   /** What waits on the phone about a camera (its own add included). */

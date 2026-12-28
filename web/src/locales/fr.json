@@ -5805,6 +5805,7 @@
   "go.horsligne.search_hint": "une commune",
   "go.horsligne.none": "aucune commune de ce nom",
   "go.horsligne.waiting": "en attente de réseau",
+  "go.horsligne.mine": "vos contributions →",
   "go.horsligne.safari": "Sur iPhone : partager, puis « sur l’écran d’accueil ». Sinon Safari efface tout après 7 jours sans visite.",
   "go.horsligne.failed.network": "Le réseau s’est arrêté. « garder » reprend où c’en était.",
   "go.horsligne.failed.room": "Pas assez de place dans cet appareil.",

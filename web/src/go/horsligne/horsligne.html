@@ -19,6 +19,7 @@
 <ul>
 <sc-for list="{{waiting}}" as="w"><li class="rw" data-go="horsligne.waiting-row"><span class="im"><span data-dc-keep="" data-sticker="{{w.kind}}" data-size="36"></span></span><div><b>{{w.name}}</b><small>{{w.place}}</small></div><sc-if value="{{w.points}}"><span class="pt">{{w.points}}</span></sc-if></li></sc-for>
 </ul>
+<sc-if value="{{mine}}"><button type="button" class="lk mi" onclick="{{mine}}" data-go="horsligne.mine">{{t.mine}}</button></sc-if>
 </section></sc-if>
 <section>
 <div class="sl"><div><b>{{t.lite}}</b><small id="go-horsligne-lite">{{t.liteText}}</small></div><div class="oui" role="group" aria-label="{{t.liteLabel}}" aria-describedby="go-horsligne-lite"><sc-for list="{{lite}}" as="c"><button type="button" class="{{c.cls}}" aria-pressed="{{c.on}}" onclick="{{c.pick}}" data-go="horsligne.lite">{{c.text}}</button></sc-for></div></div>

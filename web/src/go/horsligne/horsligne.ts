@@ -233,6 +233,7 @@ class HorsLigne extends View<Props, State> {
         search: t("go.horsligne.search"),
         hint: t("go.horsligne.search_hint"),
         waiting: t("go.horsligne.waiting"),
+        mine: t("go.horsligne.mine"),
         lite: t("go.horsligne.lite"),
         liteText: t("go.horsligne.lite_text"),
         liteLabel: t("go.horsligne.lite_label"),
@@ -260,6 +261,8 @@ class HorsLigne extends View<Props, State> {
       said: failed ? `${failed.name} : ${t(`go.horsligne.failed.${failed.why}`)}` : none,
       waits: waiting.length ? String(waiting.length) : "",
       waiting,
+      // The counter's window, which the bar takes the place of without network.
+      mine: this.props.camera?.mine ?? null,
       safari: rows.length && forgets() ? t("go.horsligne.safari") : "",
       lite: CHOICES.map((choice) => ({
         text: t(`go.horsligne.lite.${choice}`),

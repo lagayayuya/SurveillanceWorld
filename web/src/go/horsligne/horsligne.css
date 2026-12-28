@@ -110,6 +110,9 @@
   color: var(--action);
   font: inherit;
 }
+:where(.go) .go-horsligne .mi {
+  padding: 0;
+}
 :where(.go) .go-horsligne .gk {
   display: inline-flex;
   align-items: center;
