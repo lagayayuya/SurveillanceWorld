@@ -20,12 +20,12 @@ import { hovered, onHover } from "../commune/hover.ts";
 import { betweenTwo, communesOnly, onOpen } from "../commune/mapside.ts";
 import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
-import { isBeyond, onBeyond } from "../france.ts";
+import { coloursOf, isBeyond, onBeyond, onFrance } from "../france.ts";
 import { onStreetless, streetlessSaid } from "../streetless.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
 
-type Props = { breaks: readonly number[] };
+type Props = { map: MlMap; breaks: readonly number[] };
 
 /** The streets' colours by what a camera can do there, the strongest first (an open area's
  * legend too, go/commune/). */
@@ -83,9 +83,13 @@ class LegendView extends View<Props, State> {
       return areaNote(tile, t, say, publicOnly, now);
     };
     const over = note(hovered());
+    const { colours } = coloursOf(this.props.map);
     const open = note(opened?.tile ?? null);
     return {
       areas: !streets && !kept,
+      // Without its colours the map says nothing of a commune, « 0 » least of all.
+      coloured: colours === "there",
+      coming: colours === "coming",
       streets: streets && !detail && !kept,
       detail: detail && !kept,
       beyond: isBeyond(),
@@ -109,6 +113,7 @@ class LegendView extends View<Props, State> {
         closer: t("go.filtres.legend.closer"),
         beyond: t("go.legende.beyond"),
         alone: t("go.legende.alone"),
+        coming: t("loading.said.map"),
         inside: t("go.commune.legend.street"),
         infoLabel: t("go.commune.legend.info_label"),
         info: t("go.commune.legend.info"),
@@ -126,6 +131,7 @@ export class MapLegend implements Skin {
 
   /** `body`: the box's body (the shell's); `show`: its title, the box shown. */
   constructor(
+    private map: MlMap,
     private body: () => HTMLElement,
     private show: (title: string) => void,
     private breaks: readonly number[],
@@ -134,6 +140,7 @@ export class MapLegend implements Skin {
     onOpen(() => this.update());
     onBeyond(() => this.update());
     onStreetless(() => this.update());
+    onFrance(() => this.update());
     bare = this;
   }
 
@@ -170,7 +177,7 @@ export class MapLegend implements Skin {
     if (!own?.isConnected) {
       this.drawn?.m.unmount();
       body.replaceChildren();
-      const m = mountDc(body, LegendView, { breaks: this.breaks }, template);
+      const m = mountDc(body, LegendView, { map: this.map, breaks: this.breaks }, template);
       this.drawn = { m, root: body.firstElementChild };
     }
     const mode = document.documentElement.dataset.mode ?? "";

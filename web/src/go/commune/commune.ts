@@ -24,7 +24,7 @@ import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import { fillRegistre } from "./registre.ts";
 import "./commune.css";
-import { isBeyond, onBeyond } from "../france.ts";
+import { coloursOf, isBeyond, onBeyond, onFrance } from "../france.ts";
 import { onStreetless, streetlessSaid } from "../streetless.ts";
 import template from "./commune.html?raw";
 import { firstLoading, framing } from "./framing.ts";
@@ -809,11 +809,13 @@ class LegendView extends View<LegendProps, { n: number }> {
     const note = (a: AreaTile | null) =>
       areaNote(a, t, isDep(a) ? "both" : "share", false, v.countOf(a ? String(a.c) : null));
     const over = v.streets ? null : note(hovered());
+    const { colours } = coloursOf(ctx.map);
     return {
       history,
       areas: !history,
       streets: v.streets,
-      communes: !v.streets,
+      communes: !v.streets && colours === "there",
+      coming: !v.streets && colours === "coming",
       inside: !v.streets && !v.props.dep,
       beyond: isBeyond(),
       alone: streetlessSaid(),
@@ -829,6 +831,7 @@ class LegendView extends View<LegendProps, { n: number }> {
         street: t("go.commune.legend.street"),
         beyond: t("go.legende.beyond"),
         alone: t("go.legende.alone"),
+        coming: t("loading.said.map"),
         added: t("go.commune.legend.added"),
         changed: t("go.commune.legend.changed"),
         info: t("go.commune.legend.info_label"),
@@ -942,6 +945,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   });
   offs.push(onHover(() => legends.get(view)?.m.update()));
   offs.push(onBeyond(() => legends.get(view)?.m.update()));
+  offs.push(onFrance(() => legends.get(view)?.m.update()));
   offs.push(onStreetless(() => legends.get(view)?.m.update()));
   offs.push(ctx.onEstimate(() => view.setState({ est: ctx.estimate() })));
 

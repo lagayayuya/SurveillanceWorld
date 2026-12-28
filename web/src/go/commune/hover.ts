@@ -3,14 +3,14 @@
 // areas' colours there or the streets. On a phone a first tap does the same (ground.ts). What is named, what is
 // outlined and what a click or a tap opens are read by one function (`areaAt`).
 import type { MapGeoJSONFeature, Map as MlMap } from "maplibre-gl";
-import { AREA_OVER, AROUND_LAYER, DETAIL_MIN } from "../../layers.ts";
+import { AREA_OVER, AROUND_LAYER, DETAIL_MIN, LOST_GROUND } from "../../layers.ts";
 import { isOpen, openDep } from "./mapside.ts";
 import { type AreaTile, depOf } from "./model.ts";
 
 /** What answers for a commune: a layer that no filter nor open territory changes, then, below the
  * communes' own zoom, an open département's. */
 const COMMUNES = ["communes-count", "near", "near-none"];
-const DEPS = ["france-land"];
+const DEPS = ["france-land", LOST_GROUND];
 
 /** An area and the tiles that draw it (its outline's state is set there). */
 export type Aimed = { code: string; tile: AreaTile; source: string; sourceLayer?: string };

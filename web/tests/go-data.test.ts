@@ -68,8 +68,6 @@ test("a missing file, a failed fetch or a page that is not JSON is null, never a
   const d = goData({ buildId: () => BUILD, fetch: s.fetch });
   assert.equal(await d.tables(), null);
   assert.equal(await d.place("13"), null);
-  await d.place("13");
-  assert.equal(s.asked.filter((u) => u.includes("places/13")).length, 1);
   const down = goData({
     buildId: () => BUILD,
     fetch: (() => Promise.reject(new TypeError("offline"))) as typeof fetch,
@@ -86,7 +84,7 @@ test("a missing file, a failed fetch or a page that is not JSON is null, never a
   assert.equal(s.asked.at(-1), "/data/jeu/places/92.json");
 });
 
-test("a read that failed is asked again by the next screen; one that is missing is not", async () => {
+test("a read that failed is asked again by the next screen", async () => {
   let down = true;
   const s = server(ALL);
   const flaky = (async (input: string) => {
@@ -115,11 +113,65 @@ test("a coat of arms: a commune's, a département's, an arrondissement's city's,
   assert.equal(s.asked.filter((u) => u.includes("blasons/index.json")).length, 1);
 });
 
+// Until 2026-12-28 a missing or cut file was null for as long as the page lived.
+test("a file missing, cut or without its fields is no answer: asked again, past the browser's copy", async () => {
+  const whole: Record<string, object> = {
+    "tables.json": TABLES,
+    "places/92.json": PLACES,
+    "places/92-outlines.json": { scale: 1, arcs: [], communes: {} },
+    "places/positions.json": { scale: 1, x: [], y: [], skip: [], gone: [] },
+    "places/france.json": { bits: 1, arcs: "", lengths: "", shapes: {}, breaks: [], departements: {}, towns: [] },
+    "places/france-public.json": { bits: 1, arcs: "", lengths: "", shapes: {} },
+    "places/border.json": { bits: 1, arcs: "", lengths: "", shapes: {} },
+    "places/streetless.json": { scale: 1, always: 0, n: [], id: [], x: [], y: [], areas: [], a: [] },
+  };
+  const bad = [
+    () => new Response("", { status: 404 }),
+    () => new Response('{"bits": 20, "arcs": "ab'),
+    () => new Response("{}"),
+    () => new Response("[]"),
+  ];
+  for (const [file, body] of Object.entries(whole))
+    for (const [i, answer] of bad.entries()) {
+      let down = true;
+      const how: (string | undefined)[] = [];
+      const d = goData({
+        buildId: () => BUILD,
+        fetch: (async (_: string, init?: RequestInit) => {
+          how.push(init?.cache);
+          return down ? answer() : new Response(JSON.stringify(body));
+        }) as typeof fetch,
+      });
+      const read = (): Promise<unknown> =>
+        ({
+          "tables.json": d.tables,
+          "places/92.json": () => d.place("92"),
+          "places/92-outlines.json": () => d.outlines("92"),
+          "places/positions.json": d.positions,
+          "places/france.json": d.france,
+          "places/france-public.json": d.francePublic,
+          "places/border.json": d.border,
+          "places/streetless.json": d.streetless,
+        })[file]?.() as Promise<unknown>;
+      assert.equal(await read(), null, `${file} ${i}`);
+      down = false;
+      assert.deepEqual(await read(), body, `${file} ${i}: there now`);
+      await read();
+      assert.deepEqual(how, [undefined, "reload"], `${file} ${i}: then kept`);
+    }
+});
+
+test("where each camera stands is asked for by its form too: an older copy is not taken for it", async () => {
+  const s = server(ALL);
+  await goData({ buildId: () => BUILD, fetch: s.fetch }).positions();
+  assert.deepEqual(s.asked, [`/data/jeu/places/positions.json?v=${BUILD}&f=2`]);
+});
+
 test("without the coats of arms' index, every code is null", async () => {
   const s = server(Object.fromEntries(Object.entries(ALL).filter(([p]) => !p.includes("blasons"))));
   const d = goData({ buildId: () => BUILD, fetch: s.fetch });
-  assert.equal(await d.blason("92026"), null);
-  assert.equal(await d.blason("92"), null);
+  // Two shields drawn together ask once.
+  assert.deepEqual(await Promise.all([d.blason("92026"), d.blason("92")]), [null, null]);
   assert.equal(s.asked.filter((u) => u.includes("blasons/")).length, 1);
 });
 

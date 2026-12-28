@@ -119,7 +119,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »
   button that unfolds it on a phone and beside a panel on a tablet, `data-fold`), the vignette
   `.map-vignette`, and `.mlost` (`shell.map-lost`): some of the map's tiles do not come, asked
-  for again by themselves and with « réessayer » (`tilewatch.ts`). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
+  for again by themselves and with « réessayer » (`tilewatch.ts`; the small files it draws from too, map.md). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
   `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
   rest inert), `modal` (`.o3dim`, its veil starting under the bar, which stays as lit as on the
   boards; focus kept inside and given back, the rest inert); Escape

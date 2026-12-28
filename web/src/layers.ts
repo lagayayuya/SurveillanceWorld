@@ -559,6 +559,41 @@ function communesLayers(breaks: number[], mode: Mode): LayerSpecification[] {
 // --- the country from afar (go/france.ts) ------------------------------------------------------
 /** The basemap is drawn, and asked for, from here: below it the country alone is (2026-12-27). */
 export const BASEMAP_MIN = AREA_FADE[0];
+/** Without the country's own drawing (its file has not come) the basemap serves below that zoom too,
+ * as it is made, with the départements' outlines (LOST_LAYERS): the zoom each layer comes from. */
+const basemapFrom = new Map<string, number>();
+let lostFrance = false;
+/** What the basemap's layers are drawn from, the country lost or not. */
+export function basemapFor(lost: boolean): [id: string, from: number][] {
+  lostFrance = lost;
+  return [...basemapFrom].flatMap(([id, from]) => {
+    const at = lost ? from : Math.max(from, BASEMAP_MIN);
+    return [
+      [id, at],
+      [id + BEYOND, at],
+    ] as [string, number][];
+  });
+}
+/** The départements where the country's file has not come, from their tiles: their borders, and what
+ * answers there (hover.ts). Hidden otherwise, their tiles not asked for. */
+export const LOST_GROUND = "departements-ground";
+export const LOST_LAYERS = [LOST_GROUND, "departements-line", "departements-hover"];
+const lostBase = () => ({
+  source: "admin-deps",
+  "source-layer": "departements",
+  maxzoom: AREA_FADE[1],
+  layout: { visibility: "none" },
+});
+const lostLayers = (): LayerSpecification[] =>
+  [
+    { ...lostBase(), id: LOST_GROUND, type: "fill", paint: { "fill-opacity": 0 } },
+    {
+      ...lostBase(),
+      id: "departements-line",
+      type: "line",
+      paint: { "line-color": palette().areaBorder, "line-width": AREA_BORDER },
+    },
+  ] as LayerSpecification[];
 /** Its towns' names, in the boards' size, stay until the basemap's own are in. */
 const TOWN_SIZE = 12;
 /** How many of them at zooms 4, 5 and 6 (as many as there is room for); all from 7. */
@@ -795,6 +830,7 @@ function hoverLayers(): LayerSpecification[] {
     line("communes-hover", communesBase()),
     line("near-hover", nearBase(), HOVER_WIDTH / NEAR_SCALE),
     line("around-hover", aroundBase()),
+    line("departements-hover", lostBase()),
   ] as LayerSpecification[];
 }
 
@@ -1087,8 +1123,11 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
     } as LayerSpecification;
   });
   // Nothing of it below the communes' zoom but its ground (franceLayers).
-  const near = (l: LayerSpecification): LayerSpecification =>
-    l.type === "background" ? l : { ...l, minzoom: Math.max(l.minzoom ?? 0, BASEMAP_MIN) };
+  const near = (l: LayerSpecification): LayerSpecification => {
+    if (l.type === "background") return l;
+    basemapFrom.set(l.id, l.minzoom ?? 0);
+    return lostFrance ? l : { ...l, minzoom: Math.max(l.minzoom ?? 0, BASEMAP_MIN) };
+  };
   return [
     ...basemap
       .filter((l) => (l.maxzoom ?? Number.POSITIVE_INFINITY) > BASEMAP_MIN)
@@ -1270,6 +1309,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     ...focusStreets(mode),
     // --- areas, over the streets --------------------------------------------------------
     ...franceLayers(breaks.communes, mode),
+    ...lostLayers(),
     ...nearLayers(breaks.communes, mode),
     farLayer(breaks.communes, mode),
     {

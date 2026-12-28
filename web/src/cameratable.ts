@@ -6,7 +6,7 @@
 // were the communes', which know one filter, « publiques »). About 460 KB compressed, asked for
 // when a filter or the filters' panel needs them. Pure apart from the reads
 // (tests/cameratable.test.ts).
-import { positions } from "./go/data.ts";
+import { drawnFrom, positions } from "./go/data.ts";
 
 export type CameraTable = {
   ops: string[];
@@ -64,6 +64,10 @@ export function cameraTable(base = window.location.origin): Promise<CameraTable>
     .then((r) => {
       if (!r.ok) throw new Error(`cameras.json ${r.status}`);
       return r.json() as Promise<CameraTable>;
+    })
+    .then((t) => {
+      if (!Array.isArray(t?.o)) throw new Error("cameras.json: not the file expected");
+      return t;
     })
     .catch((e) => {
       table = null;
@@ -202,7 +206,19 @@ export class Cameras {
 export async function readCameras(): Promise<Cameras | null> {
   try {
     const [t, at] = await Promise.all([cameraTable(), positions()]);
-    return at ? new Cameras(t, at) : null;
+    let cameras: Cameras | null = null;
+    // Two files that do not go together: both again.
+    if (
+      !(await drawnFrom(
+        async () => at,
+        (file) => {
+          cameras = new Cameras(t, file);
+        },
+      )) &&
+      at
+    )
+      table = null;
+    return cameras;
   } catch {
     return null;
   }

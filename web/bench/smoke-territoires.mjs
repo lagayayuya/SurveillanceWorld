@@ -432,7 +432,13 @@ const framedOn = async (page) => {
 const overs = (page) =>
   page.evaluate(() => {
     const m = window.__map;
-    const ids = ["communes-hover", "near-hover", "france-hover", "around-hover"];
+    const ids = [
+      "communes-hover",
+      "near-hover",
+      "france-hover",
+      "around-hover",
+      "departements-hover",
+    ];
     const shown = ids.filter((id) => m.getLayoutProperty(id, "visibility") !== "none");
     return [
       ...new Set(
@@ -1213,6 +1219,119 @@ async function camerasAlone() {
     "sombre: a camera that colours no street is a dot from z11.5 to z15, in the estimate chosen, over everything; one removed has none, one moved or added its own; a click opens it",
     wrong.length === 0,
     wrong.join("; ") || `${all.length} in the file, ${file.always} in both`,
+  );
+}
+
+/** The small files the map draws from (go/data.ts), missing, cut or without their fields: the map keeps
+ * what it had, says that some of it does not come, asks again by itself, and « réessayer » asks at
+ * once. Never a class nor a « 0 » in the legend for what is not drawn, nor « Chargement » for ever. */
+async function filesLost() {
+  const wrong = [];
+  const BAD = {
+    404: (r) => r.fulfill({ status: 404, body: "" }),
+    503: (r) => r.fulfill({ status: 503, body: "" }),
+    cut: (r) => r.abort(),
+    half: (r) => r.fulfill({ contentType: "application/json", body: '{"bits":20,"arcs":"ab' }),
+    empty: (r) => r.fulfill({ contentType: "application/json", body: "{}" }),
+  };
+  const states = (page) =>
+    page.evaluate(() => {
+      const m = window.__map;
+      const one = (q) => document.querySelector(q);
+      const drawn = (ids) => {
+        const layers = ids.filter((id) => m.getLayer(id));
+        return layers.length ? m.queryRenderedFeatures({ layers }).length : 0;
+      };
+      return {
+        said: !!one("[data-go='shell.map-reload']")?.checkVisibility(),
+        classes: document.querySelectorAll(".go-area-legend .sw").length,
+        alone: !!one("[data-go='map.legend-alone']"),
+        loading: /Chargement/.test(document.body.innerText),
+        country: drawn(["france-land"]),
+        coloured: drawn(["france"]),
+        deps: drawn(["departements-line"]),
+        ground: drawn(["earth"]),
+        dots: drawn(["streetless"]),
+        kept: drawn(["kept-cameras"]),
+      };
+    });
+  const until = (page, name, js, ms = 8000) =>
+    page
+      .waitForFunction(js, null, { timeout: ms })
+      .then(() => true)
+      .catch(() => {
+        wrong.push(`${name}: not in ${ms} ms`);
+        return false;
+      });
+  const said = `!!document.querySelector("[data-go='shell.map-reload']")?.checkVisibility()`;
+  const cases = [
+    ...Object.keys(BAD).map((how) => ["france.json", how, `#6.4/${AT[1]}/${AT[0]}`]),
+    ["france-public.json", "cut", `?qui=pub#6.4/${AT[1]}/${AT[0]}`],
+    ["streetless.json", "404", `#13/${AT[1]}/${AT[0]}`],
+    ["positions.json", "cut", `?forme=dome#10/${AT[1]}/${AT[0]}`],
+  ];
+  for (const [file, how, where] of cases) {
+    const name = `${file} ${how}`;
+    let [down, asked] = [true, 0];
+    const { context, page, errors } = await visit(where, "clair", async (p) => {
+      await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+      await p.route(`**/places/${file}*`, (r) => {
+        asked++;
+        return down ? BAD[how](r) : r.continue();
+      });
+    });
+    await until(page, `${name}: said`, said, 30000);
+    await page.waitForTimeout(700);
+    const lost = await states(page);
+    if (lost.loading) wrong.push(`${name}: « Chargement » stays`);
+    if (/^france/.test(file) && lost.classes) wrong.push(`${name}: ${lost.classes} classes said`);
+    if (file === "france.json" && !(lost.deps && lost.ground && !lost.country))
+      wrong.push(`${name}: ${JSON.stringify(lost)}`);
+    if (file === "streetless.json" && (lost.dots || lost.alone)) wrong.push(`${name}: dots`);
+    // The map untouched: asked again by itself.
+    const before = asked;
+    if (how === "503") {
+      down = false;
+      await until(page, `${name}: back by itself`, `!(${said})`, 12000);
+    } else {
+      down = false;
+      await press(page.locator(hook("shell.map-reload")));
+      await until(page, `${name}: « réessayer »`, `!(${said})`, 5000);
+    }
+    if (asked <= before) wrong.push(`${name}: not asked again`);
+    await atRest(page);
+    await page.waitForTimeout(400);
+    const back = await states(page);
+    if (file === "france.json" && (back.deps || back.ground || !back.country))
+      wrong.push(`${name}, back: ${JSON.stringify(back)}`);
+    if (/^france/.test(file) && (back.classes !== 6 || !back.coloured))
+      wrong.push(`${name}, back: ${back.classes} classes, ${back.coloured} drawn`);
+    if (file === "streetless.json" && !back.dots) wrong.push(`${name}, back: no dot`);
+    if (file === "positions.json" && !back.kept) wrong.push(`${name}, back: no dot kept`);
+    if (errors.length) wrong.push(`${name}: ${errors.join(" | ")}`);
+    await context.close();
+  }
+  // Late: « Chargement », no class before the colours.
+  let go = () => {};
+  const held = new Promise((r) => {
+    go = r;
+  });
+  const { context, page } = await visit(`?qui=pub#6.4/${AT[1]}/${AT[0]}`, "clair", async (p) => {
+    await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+    await p.route("**/places/france-public.json*", async (r) => {
+      await held;
+      return r.continue();
+    });
+  });
+  await until(page, "late", `!!document.querySelector("[data-go='map.legend-coming']")`, 30000);
+  if ((await states(page)).classes) wrong.push("late: the classes said before their colours");
+  go();
+  await until(page, "late, come", `document.querySelectorAll(".go-area-legend .sw").length === 6`);
+  await context.close();
+  check(
+    "clair: a file of the map missing, cut or wrong: what was there stays, it is said, asked again, « réessayer » brings it",
+    wrong.length === 0,
+    wrong.join("; ") || `${cases.length} cases`,
   );
 }
 
@@ -2028,6 +2147,7 @@ try {
       await outAndBack();
       await groundOpens();
       await camerasAlone();
+      await filesLost();
       await addressTrue();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom

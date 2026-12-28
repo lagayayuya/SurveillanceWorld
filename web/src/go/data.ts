@@ -1,13 +1,15 @@
 // Surveillance Go's static files, served beside the map: the game tables
 // (/data/jeu/tables.json), a département's panels (/data/jeu/places/<dép>.json) and its communes'
 // outlines (/data/jeu/places/<dép>-outlines.json), where each camera stands
-// (/data/jeu/places/positions.json), those that colour no street (streetless.json), made by `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
+// (/data/jeu/places/positions.json), those that colour no street (streetless.json), made by
+// `lacarte-jeu tables` with the build; the coats of arms (/data/blasons/: index.json, c/<insee>.png,
 // d/<code>.png), made offline by `lacarte-blasons build` and possibly absent. Each file is asked
-// once per page, with the served build's id (?v=), and kept; a missing or unreadable file is null
-// (« non lu » for the views), never an error. A read that failed (no network, a server's error) is
-// null too but not kept: the next screen asks again — kept, one lost request emptied every coat of
-// arms until the page was loaded again (2026-12-22). No side effect on import: the build id is
-// asked on the first read (tiles/meta.json, or the getter given to goData).
+// once per page, with the served build's id (?v=), and kept. One that does not come (no network, a
+// server's error, no such file, cut, or without the fields its readers count on) is null (« non lu »
+// for the views), never an error, and is never kept: whoever needs it next asks again, past the copy
+// the browser may have of it. Kept, one lost request emptied every coat of arms (2026-12-22), and
+// the country seen from afar (2026-12-28), until the page was loaded again. No side effect on
+// import: the build id is asked on the first read (tiles/meta.json, or the getter given to goData).
 import { parentCommune } from "../arrondissements.ts";
 import type { PositionsFile } from "../cameratable.ts";
 import type { Outlines } from "./compte/outlines.ts";
@@ -129,6 +131,8 @@ export type GoData = {
   blason(code: string): Promise<string | null>;
   /** The coats of arms' credits (« Sources et licences »), or null. */
   credits(): Promise<BlasonCredits | null>;
+  /** `file`, as read above, could not be drawn from: no answer either, to be asked again. */
+  forget(file: object): Promise<void>;
 };
 
 /** Whether an image loads; true where there is no `Image` (node's tests). */
@@ -145,18 +149,53 @@ const imageLoads = (url: string): Promise<boolean> =>
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 
+/** What a file's readers count on: without it, it is no answer. */
+type Shape = Record<string, "list" | "object" | "number" | "text">;
+const TOPOLOGY: Shape = { bits: "number", arcs: "text", lengths: "text", shapes: "object" };
+const SHAPES = {
+  tables: { kinds: "list", pairs: "object", communes: "object" },
+  place: { communes: "object" },
+  outlines: { scale: "number", arcs: "list", communes: "object" },
+  positions: { scale: "number", x: "list", y: "list", skip: "list", gone: "list" },
+  france: { ...TOPOLOGY, breaks: "list", departements: "object", towns: "list" },
+  topology: TOPOLOGY,
+  streetless: {
+    scale: "number",
+    n: "list",
+    id: "list",
+    x: "list",
+    y: "list",
+    areas: "list",
+    a: "list",
+  },
+  blasons: { c: "list", d: "list" },
+  credits: { c: "object", d: "object" },
+} satisfies Record<string, Shape>;
+const IS = {
+  list: Array.isArray,
+  object: isObject,
+  number: (x: unknown) => typeof x === "number",
+  text: (x: unknown) => typeof x === "string",
+};
+const has = (x: unknown, shape: Shape): boolean =>
+  isObject(x) && Object.entries(shape).every(([key, kind]) => IS[kind](x[key]));
+
+/** The form of positions.json, in its address: the build's id says nothing of it, and the server
+ * gives these files no time to live, so that a browser may take its copy for good a while (a tenth
+ * of the file's age, as most count it). 2: with the ids of the cameras that share a place. */
+const POSITIONS_FORM = 2;
+
 export function goData(opts: GoDataOptions = {}): GoData {
   const base = opts.base ?? "";
   const get: typeof fetch = opts.fetch ?? ((...a) => fetch(...a));
   const files = new Map<string, Promise<unknown>>();
   let build: Promise<string | null> | null = null;
 
-  /** The JSON of `url`, or null (missing, or a page that is not JSON); throws when the read
-   * failed and may succeed later (no network, a server's error). */
-  const json = async (url: string): Promise<unknown> => {
-    const r = await get(url);
-    if (r.status >= 500 || r.status === 429) throw new Error(`${r.status}`);
-    return r.ok ? r.json().catch(() => null) : null;
+  /** The JSON of `url`; throws when it does not come whole. `again`: not the browser's copy. */
+  const json = async (url: string, again = false): Promise<unknown> => {
+    const r = await (again ? get(url, { cache: "reload" }) : get(url));
+    if (!r.ok) throw new Error(`${r.status}`);
+    return r.json();
   };
 
   const buildId = (): Promise<string | null> => {
@@ -175,21 +214,29 @@ export function goData(opts: GoDataOptions = {}): GoData {
     return build;
   };
 
-  /** The address of `path` under /data/, with the build's id when known. */
-  const address = async (path: string): Promise<string> => {
+  /** The address of `path` under /data/, with the build's id when known, and its `form`. */
+  const address = async (path: string, form?: number): Promise<string> => {
     const id = await buildId();
-    return `${base}/data/${path}${id ? `?v=${encodeURIComponent(id)}` : ""}`;
+    const q = [...(id ? [`v=${encodeURIComponent(id)}`] : []), ...(form ? [`f=${form}`] : [])];
+    return `${base}/data/${path}${q.length ? `?${q.join("&")}` : ""}`;
   };
 
-  /** `path`'s JSON when it is an object, asked once (again after a failure). */
-  const read = <T>(path: string): Promise<T | null> => {
+  /** Those whose last read failed. */
+  const lost = new Set<string>();
+  /** `path`'s JSON, asked once and kept when it has its fields; else null, and asked again. */
+  const read = <T>(path: string, shape: Shape, form?: number): Promise<T | null> => {
     let p = files.get(path);
     if (!p) {
-      p = address(path)
-        .then(json)
-        .then((x) => (isObject(x) ? x : null))
+      p = address(path, form)
+        .then((url) => json(url, lost.has(path)))
+        .then((x) => {
+          if (!has(x, shape)) throw new Error(`${path}: not the file expected`);
+          lost.delete(path);
+          return x;
+        })
         .catch(() => {
           files.delete(path);
+          lost.add(path);
           return null;
         });
       files.set(path, p);
@@ -199,8 +246,8 @@ export function goData(opts: GoDataOptions = {}): GoData {
 
   let sets: { of: BlasonIndex; c: Set<string>; d: Set<string> } | null = null;
   const blasons = async () => {
-    const i = await read<BlasonIndex>("blasons/index.json");
-    if (!i || !Array.isArray(i.c) || !Array.isArray(i.d)) return null;
+    const i = await read<BlasonIndex>("blasons/index.json", SHAPES.blasons);
+    if (!i) return null;
     if (sets?.of !== i) sets = { of: i, c: new Set(i.c), d: new Set(i.d) };
     return sets;
   };
@@ -221,14 +268,16 @@ export function goData(opts: GoDataOptions = {}): GoData {
   };
 
   return {
-    tables: () => read<GoTables>("jeu/tables.json"),
-    place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`),
-    outlines: (dep) => read<Outlines>(`jeu/places/${encodeURIComponent(dep)}-outlines.json`),
-    positions: () => read<PositionsFile>("jeu/places/positions.json"),
-    france: () => read<FranceFile>("jeu/places/france.json"),
-    francePublic: () => read<Topology>("jeu/places/france-public.json"),
-    border: () => read<Topology>("jeu/places/border.json"),
-    streetless: () => read<StreetlessFile>("jeu/places/streetless.json"),
+    tables: () => read<GoTables>("jeu/tables.json", SHAPES.tables),
+    place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`, SHAPES.place),
+    outlines: (dep) =>
+      read<Outlines>(`jeu/places/${encodeURIComponent(dep)}-outlines.json`, SHAPES.outlines),
+    positions: () =>
+      read<PositionsFile>("jeu/places/positions.json", SHAPES.positions, POSITIONS_FORM),
+    france: () => read<FranceFile>("jeu/places/france.json", SHAPES.france),
+    francePublic: () => read<Topology>("jeu/places/france-public.json", SHAPES.topology),
+    border: () => read<Topology>("jeu/places/border.json", SHAPES.topology),
+    streetless: () => read<StreetlessFile>("jeu/places/streetless.json", SHAPES.streetless),
     blason: async (code) => {
       const i = await blasons();
       if (!i) return null;
@@ -237,7 +286,14 @@ export function goData(opts: GoDataOptions = {}): GoData {
       if (!set.has(place)) return null;
       return image(await address(`blasons/${dir}/${encodeURIComponent(place)}.png`));
     },
-    credits: () => read<BlasonCredits>("blasons/attributions.json"),
+    credits: () => read<BlasonCredits>("blasons/attributions.json", SHAPES.credits),
+    forget: async (file) => {
+      for (const [path, p] of [...files])
+        if ((await p) === file) {
+          files.delete(path);
+          lost.add(path);
+        }
+    },
   };
 }
 
@@ -260,4 +316,20 @@ export const francePublic = (): Promise<Topology | null> => reader().francePubli
 export const border = (): Promise<Topology | null> => reader().border();
 export const streetless = (): Promise<StreetlessFile | null> => reader().streetless();
 export const blason = (code: string): Promise<string | null> => reader().blason(code);
+/** What `use` makes of the file `read` gives: false when it did not come. One that `use` throws on is
+ * no answer either: read again the next time. */
+export async function drawnFrom<T extends object>(
+  read: () => Promise<T | null>,
+  use: (file: T) => void,
+): Promise<boolean> {
+  const file = await read();
+  if (!file) return false;
+  try {
+    use(file);
+    return true;
+  } catch {
+    await reader().forget(file);
+    return false;
+  }
+}
 export const credits = (): Promise<BlasonCredits | null> => reader().credits();

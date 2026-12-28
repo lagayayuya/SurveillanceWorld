@@ -2,6 +2,9 @@
 // said over the map with « réessayer » while they still miss (the shell's « map-lost »). Until
 // 2026-12-22 the map stayed white without a word.
 //
+// The small files the map draws from (go/data.ts: the country from afar, the cameras without a street,
+// those a filter keeps) go by the same clock and the same words (`need`).
+//
 // Wraps the loader MapLibre calls (main.ts): a tile dropped because it is no longer needed is not
 // a failure, nor is a tile fetched ahead (prefetch.ts), which nobody waits for.
 import type { AddProtocolAction, Map as MlMap } from "maplibre-gl";
@@ -32,6 +35,33 @@ export function missing(
   return out;
 }
 
+/** A file the map draws from. */
+export type Needed = {
+  /** Read and drawn; false, or a throw: it did not come. */
+  ask(): Promise<boolean>;
+  /** The map is where it serves, or near: asked again only then. */
+  wanted(): boolean;
+  /** What is on the screen lacks it: said only then (by default, where it is wanted). */
+  shown?(): boolean;
+};
+/** Those that did not come, and those being asked. */
+const lacking = new Map<string, Needed>();
+const asking = new Set<string>();
+const clocks = new Set<() => void>();
+
+/** Asks for the file `name`; resolves with its first answer, come or not. One that did not come is
+ * asked again by the clock and « réessayer », never by the map's next movement; `now`: at once all
+ * the same (a « réessayer » of its own). */
+export async function need(name: string, file: Needed, now = false): Promise<void> {
+  if (asking.has(name) || (lacking.has(name) && !now)) return;
+  asking.add(name);
+  const came = await (async () => file.ask())().catch(() => false);
+  asking.delete(name);
+  if (came) lacking.delete(name);
+  else lacking.set(name, file);
+  for (const settle of clocks) settle();
+}
+
 export function tileWatch(load: Loader) {
   const failed = new Set<string>();
   let flying = 0;
@@ -41,25 +71,31 @@ export function tileWatch(load: Loader) {
   let map: MlMap | null = null;
   let tell: (lost: boolean) => void = () => {};
 
+  const files = () => [...lacking].filter(([, f]) => f.wanted());
+
   const settle = () => {
-    if (flying) return;
-    if (!failed.size) {
+    // A file asked for the first time is waited for by nobody here; one asked again is.
+    if (flying || [...asking].some((name) => lacking.has(name))) return;
+    const wanted = files();
+    if (!failed.size && !wanted.length) {
       retried = false;
       clearTimeout(timer);
       timer = undefined;
       tell(false);
       return;
     }
-    if (retried) tell(true);
+    if (retried) tell(failed.size > 0 || wanted.some(([, f]) => (f.shown ?? f.wanted)()));
     if (map) timer ??= setTimeout(retry, retried ? RETRY_MS : FIRST_RETRY_MS);
   };
 
-  /** Everything that misses, asked again: the tiles in view (MapLibre drops the others). */
+  /** Everything that misses, asked again: the files, the tiles in view (MapLibre drops the others). */
   function retry(): void {
     clearTimeout(timer);
     timer = undefined;
-    if (!map || !failed.size) return;
+    const wanted = files();
+    if (!map || (!failed.size && !wanted.length)) return;
     retried = true;
+    for (const [name, file] of wanted) void need(name, file, true);
     const again = missing(failed);
     failed.clear();
     for (const [id, source] of Object.entries(map.getStyle().sources)) {
@@ -100,6 +136,8 @@ export function tileWatch(load: Loader) {
     install(m: MlMap, lost: (on: boolean) => void): void {
       map = m;
       tell = lost;
+      clocks.add(settle);
+      m.on("moveend", settle);
       addEventListener("online", retry);
       settle();
     },

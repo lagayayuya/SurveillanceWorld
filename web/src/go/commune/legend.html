@@ -2,6 +2,7 @@
 <sc-if value="{{areas}}">
 <sc-if value="{{streets}}"><ul class="leg" data-go="area.levels"><sc-for list="{{levels}}" as="l"><li><i class="ls" style="background: {{l.colour}}"></i>{{l.label}}</li></sc-for></ul></sc-if>
 <sc-if value="{{communes}}"><ul class="leg"><sc-for list="{{classes}}" as="c"><li><i class="{{c.cls}}"></i>{{c.label}}</li></sc-for></ul></sc-if>
+<sc-if value="{{coming}}"><p class="win" data-go="area.legend-coming">{{t.coming}}</p></sc-if>
 <sc-if value="{{inside}}"><p class="win" data-go="area.legend-inside"><span><i class="wl"></i>{{t.street}}</span><sc-if value="{{alone}}"><span data-go="area.legend-alone"><i class="wp"></i>{{t.alone}}</span></sc-if></p></sc-if>
 <sc-if value="{{beyond}}"><p class="win out" data-go="area.legend-beyond">{{t.beyond}}</p></sc-if>
 <div class="selp2" data-go="area.legend-note"><span class="nt"><span class="{{ownCls}}"><sc-if value="{{chosen}}"><b>{{name}}</b> · {{range}}</sc-if><sc-if value="{{depHint}}">{{t.depHint}}</sc-if></span><sc-if value="{{over}}"><span class="over" data-go="area.legend-over"><b>{{over.name}}</b><span> · {{over.range}}</span></span></sc-if></span><sc-if value="{{chosen}}"><details class="i up"><summary aria-label="{{t.info}}"><svg class="ig" viewBox="0 0 20 20" width="9" height="9" aria-hidden="true"><circle cx="10" cy="4.2" r="2" fill="currentColor"></circle><rect x="8.4" y="7.8" width="3.2" height="9.6" fill="currentColor"></rect></svg></summary><div>{{t.infoText}}</div></details></sc-if></div>

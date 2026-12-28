@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { FIRST_RETRY_MS, missing, RETRY_MS, tileWatch } from "../src/tilewatch.ts";
+import { FIRST_RETRY_MS, missing, need, RETRY_MS, tileWatch } from "../src/tilewatch.ts";
 
 const A = "pmtiles://https://x/tiles/streets.pmtiles";
 
@@ -32,6 +32,7 @@ test("tiles that fail: asked again by themselves, said only if they fail again, 
     (watch.loader({ url } as never, new AbortController()) as Promise<unknown>).catch(() => null);
   const told: boolean[] = [];
   const map = {
+    on: () => {},
     getStyle: () => ({ sources: { streets: { url: A }, other: {} } }),
     refreshTiles: (_: string, ids: { z: number; x: number; y: number }[]) => {
       for (const { z, x, y } of ids) void ask(`${A}/${z}/${x}/${y}`);
@@ -57,5 +58,69 @@ test("tiles that fail: asked again by themselves, said only if they fail again, 
   mock.timers.tick(RETRY_MS);
   await flush();
   assert.equal(told.at(-1), false);
+  mock.timers.reset();
+});
+
+test("a file the map needs: asked again by the same clock, said and unsaid as the tiles are", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  (globalThis as { addEventListener?: unknown }).addEventListener ??= () => {};
+  const flush = async () => {
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+  const watch = tileWatch((async () => ({ data: new Uint8Array() })) as never);
+  const told: boolean[] = [];
+  const on: Record<string, () => void> = {};
+  const map = {
+    on: (e: string, f: () => void) => {
+      on[e] = f;
+    },
+    getStyle: () => ({ sources: {} }),
+  };
+  watch.install(map as never, (lost) => told.push(lost));
+  let [asked, here, wanted, shown] = [0, false, true, true];
+  const file = {
+    ask: async () => {
+      asked++;
+      // Read, but not what was expected.
+      if (!here && asked % 2) throw new Error("cut");
+      return here;
+    },
+    wanted: () => wanted,
+    shown: () => shown,
+  };
+  await need("a", file);
+  assert.equal(told.includes(true), false, "a hiccup is not said");
+  await need("a", file);
+  assert.equal(asked, 1, "the clock asks, not each movement of the map");
+  mock.timers.tick(FIRST_RETRY_MS);
+  await flush();
+  assert.deepEqual([asked, told.at(-1)], [2, true]);
+  mock.timers.tick(RETRY_MS);
+  await flush();
+  assert.deepEqual([asked, told.at(-1)], [3, true]);
+  // The map somewhere it does not serve: neither said nor asked for, then again.
+  wanted = false;
+  on.moveend();
+  assert.equal(told.at(-1), false);
+  mock.timers.tick(RETRY_MS);
+  await flush();
+  assert.equal(asked, 3);
+  wanted = true;
+  shown = false;
+  on.moveend();
+  mock.timers.tick(FIRST_RETRY_MS);
+  await flush();
+  assert.deepEqual([asked, told.at(-1)], [4, false], "asked for beforehand: nothing said");
+  shown = true;
+  on.moveend();
+  assert.equal(told.at(-1), true);
+  // « réessayer », and it is there.
+  here = true;
+  watch.retry();
+  await flush();
+  assert.deepEqual([asked, told.at(-1)], [5, false]);
+  mock.timers.tick(RETRY_MS);
+  await flush();
+  assert.equal(asked, 5);
   mock.timers.reset();
 });

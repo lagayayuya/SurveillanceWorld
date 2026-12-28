@@ -83,6 +83,7 @@ import {
 import type { ParticipationMeta } from "./participate";
 import { StreetFilter } from "./streetfilter";
 import { palette, ui } from "./theme";
+import { need } from "./tilewatch";
 import { readParam, writeParams } from "./url";
 
 export const OPERATORS = ["pub", "pro", "pri", "unk"] as const;
@@ -230,7 +231,6 @@ export class FilterPanel {
   /** Every camera of the build, placed: read when a filter or a count below the street level
    * needs it; null: not yet, "failed": it did not come. */
   private cameras: Cameras | null | "failed" = null;
-  private reading = false;
 
   constructor(
     private map: MlMap,
@@ -347,6 +347,7 @@ export class FilterPanel {
   retry(): void {
     if (this.cameras === "failed") this.cameras = null;
     this.changed();
+    this.read(true);
   }
   private changed(): void {
     this.apply();
@@ -611,15 +612,25 @@ export class FilterPanel {
     return (p.gm === undefined || this.adv.active.has("gone")) && this.passes(p, opIds);
   }
 
-  /** The build's cameras, asked for once. */
-  private read(): void {
-    if (this.cameras || this.reading) return;
-    this.reading = true;
-    void readCameras().then((c) => {
-      this.reading = false;
-      this.cameras = c ?? "failed";
-      this.changed();
-    });
+  /** The build's cameras, asked for once; said and asked again while they miss (tilewatch.ts).
+   * `now`: at once, all the same. */
+  private read(now = false): void {
+    if (this.cameras && this.cameras !== "failed") return;
+    const file = {
+      ask: async () => {
+        const c = await readCameras();
+        this.cameras = c ?? "failed";
+        this.changed();
+        return c !== null;
+      },
+      wanted: () => true,
+      // The dots of the cameras kept, from afar; « mes caméras » alone needs no table.
+      shown: () =>
+        this.activeCount > (this.mine ? 1 : 0) &&
+        this.map.getZoom() < DETAIL_MIN &&
+        !(this.areasKnow && this.map.getZoom() < CITY_FADE[1]),
+    };
+    void need("cameras", file, now);
   }
 
   /** The chosen level's reach label alone. */

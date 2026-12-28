@@ -505,6 +505,7 @@ router.onChange((m) => {
 // The bare map's legend (go/filtres/legende.ts), a skin of the filters; the bar's « filtres ·
 // n » follows them.
 const mapLegend = new MapLegend(
+  map,
   () => shell.part("shell.legend-body"),
   (title) => shell.legend(title),
   meta.area_classes ?? [],
