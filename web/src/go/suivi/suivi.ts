@@ -198,6 +198,9 @@ class Suivi extends View<SuiviProps, S> {
   rest: Rest = null;
   /** The way back beside what is said (SAY): it opens under the finger too. */
   wayRest: Rest = null;
+  /** A gesture was answered, and what it touched is being read again. */
+  acting = false;
+  quietTimer = 0;
   /** Until when a press beside the buttons is taken for the second of a double one. */
   calm = 0;
   /** The sheet last shown from its top. */
@@ -267,6 +270,7 @@ class Suivi extends View<SuiviProps, S> {
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.sayTimer);
     window.clearTimeout(this.restTimer);
+    window.clearTimeout(this.quietTimer);
   }
 
   /** « comptes », « statistiques » or « réglages » asked by a reviewer: said, and taken off the address. */
@@ -760,6 +764,7 @@ class Suivi extends View<SuiviProps, S> {
     this.setState({ said: "", way: null, stays });
     queueMicrotask(() => this.setState({ said: text, sayErr: error, way }));
     if (way) this.wayRest = { key: SAY, until: performance.now() + REST };
+    this.quiet();
     if (!error && !stays)
       this.sayTimer = window.setTimeout(() => this.setState({ said: "", way: null }), 9000);
   }
@@ -810,14 +815,26 @@ class Suivi extends View<SuiviProps, S> {
     const at = document.activeElement;
     return !at || at === document.body || !at.checkVisibility({ visibilityProperty: true });
   }
+  /** From a gesture's answer until all it shows answers a press again, the page bears `data-rests`: what
+   * presses its buttons for a test waits for that, not for a time (bench/smoke-suivi.mjs). */
+  quiet(): void {
+    const until = Math.max(this.rest?.until ?? 0, this.wayRest?.until ?? 0);
+    const left = this.acting ? Number.POSITIVE_INFINITY : until - performance.now();
+    this.root?.toggleAttribute("data-rests", left > 0);
+    window.clearTimeout(this.quietTimer);
+    if (left > 0 && left < Number.POSITIVE_INFINITY)
+      this.quietTimer = window.setTimeout(() => this.quiet(), left + 1);
+  }
   /** A row shown by a gesture, not by her: its buttons rest until she can have seen them. */
   async rested(key: string | null, show: () => Promise<void>): Promise<void> {
     const mine: Rest = { key, until: Number.POSITIVE_INFINITY };
     this.rest = mine;
+    this.quiet();
     try {
       await show();
     } finally {
       if (this.rest === mine) this.rest = { key, until: performance.now() + REST };
+      this.quiet();
       // Whatever happened meanwhile, the focus ends on the title of what opened.
       window.clearTimeout(this.restTimer);
       this.restTimer = window.setTimeout(() => {
@@ -855,16 +872,24 @@ class Suivi extends View<SuiviProps, S> {
       return;
     }
     if (this.waiting() || this.state.decided === this.state.sel) return;
-    const run = () => void this.run(a);
+    const run = () => void this.act(a);
     if (a.ask) this.arm(a.id, a.ask, run);
     else run();
   }
 
+  async act(a: Act): Promise<void> {
+    if (this.waiting()) return;
+    try {
+      await this.run(a);
+    } finally {
+      this.acting = false;
+      this.quiet();
+    }
+  }
   /** A gesture: the API's call (the password asked again when it answers 403 reauth), said at
    * once to be on its way; what it did said, then what it touched read again. Without an answer
    * the line is read before anything is said of it. */
   async run(a: Act): Promise<void> {
-    if (this.waiting()) return;
     this.pressed();
     const { tab, sel } = this.state;
     const at = sel ? this.keys().indexOf(sel) : -1;
@@ -902,6 +927,8 @@ class Suivi extends View<SuiviProps, S> {
     } catch (e) {
       error = e;
     }
+    this.acting = true;
+    this.quiet();
     this.setState({ going: null, decided: !error && tab === "watch" ? sel : null });
     if (error instanceof Cancelled) return this.say(error.word, false, null, true);
     if (ended(error)) return this.props.signedOut(true);

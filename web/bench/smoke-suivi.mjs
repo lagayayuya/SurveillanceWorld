@@ -296,8 +296,10 @@ const says = async (page, re) => {
     },
     [hook("suivi.say"), re.source],
   );
-  // What a gesture shows rests (src/go/suivi/gestes.ts REST): the next press is a person's.
-  await page.waitForTimeout(900);
+  // What a gesture shows rests (src/go/suivi/suivi.ts quiet): the next press is a person's.
+  await page.waitForFunction(() => !document.querySelector("[data-rests]"), null, {
+    timeout: 20000,
+  });
   return ok ? "" : `« ${await saidWhat(page)} »`;
 };
 const focus = (page) =>
@@ -710,7 +712,7 @@ try {
       /ligne=/.test((await page.getAttribute(hook("suivi.to-undo"), "href")) ?? ""),
     );
     await page.click(arm(`restore-${UUID.shape}`));
-    const why = await says(page, /rétabli/);
+    const why = await says(page, /changement rétabli/);
     done(
       "changements: put back from the same line",
       why === "" && (await status()) === "height published,shape published",
