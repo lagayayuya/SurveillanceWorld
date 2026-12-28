@@ -56,6 +56,8 @@ export type Item = {
   detail: Record<string, unknown> | null;
   dismiss: Dismiss;
   seen?: string;
+  /** Of a burst: an account no longer new, whose deletion requests alone are told and swept. */
+  only?: "removal" | null;
 };
 export type Point = {
   camera: string;
@@ -192,6 +194,10 @@ export type Gesture = {
   /** Of a deletion: `wrong` (or a duplicate), or `asked` by someone; none for a camera said
    * gone. The team's own: no other page is ever told. */
   why?: Why | null;
+  /** Of a deletion: whether its reason may be said, or changed, now. */
+  may_say?: boolean;
+  /** Of a deletion: an administrator's to undo, the password for it. */
+  admin?: boolean;
   detail: Record<string, unknown>;
   seqs: number[];
   undoable: boolean;
@@ -208,7 +214,7 @@ export type ChangeSheet = Change & {
   since: boolean;
   gone: boolean;
   /** Off the map by « supprimer la caméra »: the gesture that « remettre » reverses. */
-  deleted: { gesture: string; seq: number; why?: Why } | null;
+  deleted: { gesture: string; seq: number; why?: Why; admin?: boolean } | null;
   unchanged: Line[];
   nearest?: (CameraView & { m: number }) | null;
   said_distinct?: string[];
@@ -253,6 +259,8 @@ export type Account = {
   daily_limit: number | null;
   changes: number;
   published: number;
+  /** Its deletion requests that wait for the team: swept with its changes. */
+  asked?: number;
   undone: number;
   on_site_pct: number;
   adds: number;

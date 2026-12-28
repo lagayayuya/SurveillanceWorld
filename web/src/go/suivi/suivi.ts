@@ -1469,15 +1469,7 @@ class Suivi extends View<SuiviProps, S> {
         };
         if (it.type === "duplicate")
           return { ...base, title: `${base.title} · ${W.metres(Number(f.m ?? 0))}` };
-        if (it.type === "removal") {
-          const [here, far] = [Number(f.on_site ?? 0), Number(f.remote ?? 0)];
-          const where =
-            here && far ? t("go.suivi.where.both", { a: here, b: far }) : W.siteWord(!!here);
-          return {
-            ...base,
-            sub: W.dots(`${t("go.suivi.people", { n: Number(f.people ?? 0) })}, ${where}`, place),
-          };
-        }
+        if (it.type === "removal") return { ...base, sub: W.dots(W.removalWord(f), place) };
         if (it.type === "disagreement")
           return {
             ...base,
@@ -1493,7 +1485,7 @@ class Suivi extends View<SuiviProps, S> {
           ...base,
           title: t("go.suivi.title.burst", { of: W.ofWord(W.whoWord(it.account)) }),
           sub: W.dots(
-            `${t(`go.suivi.burst.${adds === n ? "add" : "changes"}`, { n })}, ${
+            `${t(`go.suivi.burst.${it.only ?? (adds === n ? "add" : "changes")}`, { n })}, ${
               here ? t("go.suivi.on_site_n", { n: here }) : t("go.suivi.none_on_site")
             }`,
             towns.length === 1

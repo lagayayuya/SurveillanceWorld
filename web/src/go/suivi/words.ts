@@ -117,6 +117,16 @@ export const whoWord = (account: { pseudonym: string } | null | undefined): stri
   account?.pseudonym ?? t("go.suivi.anonymous");
 export const siteWord = (onSite: boolean): string =>
   t(onSite ? "go.suivi.where.on_site" : "go.suivi.where.remote");
+/** Who asks for a deletion, in « à trancher »: how many no longer saw it, from where; or who says
+ * it is wrong or a duplicate, never asked where they stood. */
+export function removalWord(f: Record<string, unknown>): Rich {
+  const [here, far, people] = [f.on_site, f.remote, f.people].map((n) => Number(n ?? 0));
+  const says = (n: number, how: string) => `${t("go.suivi.people", { n })}, ${how}`;
+  const wrong = f.requests ? whyWord("wrong") : "";
+  if (!here && !far) return says(people, wrong || siteWord(false));
+  const where = here && far ? t("go.suivi.where.both", { a: here, b: far }) : siteWord(!!here);
+  return dots(says(here + far, where), wrong);
+}
 export const saidWord = (s: Said): string => `${whoWord(s.account)}, ${siteWord(s.on_site)}`;
 
 /** The role's own word, inclusive (« administrateur·rice »). */
@@ -311,6 +321,8 @@ export type Did = {
   next_data?: number;
   add_undone?: number;
   still_removed?: { cameras: number; requests: number };
+  /** Deletion requests set aside with an account's changes. */
+  refused?: number;
 };
 const count = (v: number | string[] | undefined) => (Array.isArray(v) ? v.length : (v ?? 0));
 export const arrivedWords = (n?: number): string => (n ? t("go.suivi.done.arrived", { n }) : "");
@@ -322,6 +334,7 @@ export function doneWords(d: Did, effect?: Effect): string {
   const added = Math.min(effect?.on.add ?? 0, count(d.restored));
   const said = [
     back ? say("returned", back) : say("undone", count(d.undone)),
+    say("set_aside", d.refused ?? 0),
     say("returned", added + (d.cameras ?? 0)),
     say("next_data", d.next_data ?? 0),
     say("add_undone", d.add_undone ?? 0),
@@ -449,6 +462,7 @@ export function teamWords(e: Gesture): string {
     params.why = whyWord(e.why);
   } else if (action === "removal")
     action = d.decision === "remove" ? action : e.why ? "removal_kept_wrong" : "removal_kept";
+  else if (action === "sweep" && d.refused && !d.undone) action = "sweep_asks";
   else if (action === "name" && (d.decision === "refuse" || d.decision === "keep")) {
     action = `name_${d.decision}`;
     params.name = e.name ? t("go.suivi.the_name", { name: e.name }) : t("go.suivi.a_name");

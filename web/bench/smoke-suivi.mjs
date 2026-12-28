@@ -770,6 +770,46 @@ try {
     );
   }
 
+  // --- granted, then said someone's request: only the question brings it back ---------------
+  {
+    const why = () =>
+      /asked|wrong/.exec(
+        String(h.sql(`SELECT why FROM hidden_cameras WHERE camera_id = '${CAM.n1.id}'`)),
+      )?.[0];
+    const it = await itemOf("removal");
+    await page.goto(`${h.APP}revue?ligne=${q(it.key)}`);
+    await page.click(arm("remove"));
+    await says(page, /caméra supprimée/);
+    await page.waitForTimeout(700);
+    await page.click(hook("suivi.other"));
+    await says(page, /raison\s?: à la demande de quelqu’un/);
+    const listed = why();
+    await openGesture(page, "removal");
+    await page.click(arm("put-back"));
+    await page.waitForSelector(hook("suivi.confirm"));
+    const asks = await text(page, hook("suivi.confirm"));
+    await page.screenshot({ path: join(OUT, "accordee-question-wide-clair.png") });
+    await page.click(hook("suivi.confirm.no"));
+    done(
+      "a request granted, then « à la demande de quelqu’un »: asked before it comes back",
+      listed === "asked" && /Quelqu’un a demandé/.test(asks) && !(await onMap(CAM.n1.id)),
+      `${listed} | ${asks}`,
+    );
+    await page.waitForTimeout(700);
+    await page.click(arm("why"));
+    await says(page, /raison\s?: fausse ou en double/);
+    const turned = why();
+    await there(page, arm("put-back"));
+    await page.waitForTimeout(700);
+    await page.click(arm("put-back"));
+    await says(page, /revenue sur la carte/);
+    done(
+      "the reason changed back from its sheet, put back in one press, to decide again",
+      turned === "wrong" && (await onMap(CAM.n1.id)) && (await itemOf("removal")) !== undefined,
+      `${turned} ${await saidWhat(page)}`,
+    );
+  }
+
   // --- a gesture on its way: slow, lost, never answered, too late --------------------------
   {
     const it = await itemOf("removal");
