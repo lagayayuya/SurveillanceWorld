@@ -509,7 +509,8 @@ password alone, as before.
   the same with `credential` (422 `challenge`, `served`, `key`).
 - A deletion, one's own or an administrator's, waits 10 seconds at most for the gestures under way,
   then answers 503 `busy`, nothing deleted: « suppression impossible pour l'instant… rien n'a été
-  supprimé » in the account, the line read again in the suivi.
+  supprimé » in the account, the line read again in the suivi. Deleted meanwhile from another
+  device: 401 `session`, as what its owner was sending.
 - An administrator's only: another role given (« comptes », or the server's command) forgets the
   account's keys (`keys_forget`) and ends its sessions; the question says it.
 - One's own, an administrator's (« réglages »): `GET /api/review/keys` {available, max, keys: [{id,

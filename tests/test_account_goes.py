@@ -18,7 +18,7 @@ from test_names_withdrawn import TODAY, fresh, go, world  # noqa: F401 — fixtu
 from test_suivi import around, shown_now
 from test_suivi_merge import added, rows
 
-from lacarte.api import accounts, auth, changes, lifecycle, live, suivi
+from lacarte.api import accounts, auth, changes, game, lifecycle, live, suivi
 from lacarte.api import app as api
 
 GONE = "partie"  # the account deleted
@@ -375,6 +375,41 @@ def test_a_cameras_lock_is_asked_for_through_one_door():
 
 
 # --- what else is done to the account, or by it, at that moment ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("step", "first"), [("remove_self", by_herself), ("password_matches", by_an_administrator)]
+)
+def test_deleted_from_two_devices_at_once(go, partie, step, first, monkeypatch):  # noqa: F811
+    """The second, whatever it had checked already, is answered as if it had come later."""
+    with Held(monkeypatch, api, step, lambda: by_herself(go, partie, None)) as [second]:
+        assert first(go, partie, None).status_code == 204
+    assert second.said() == (401, {"error": "session"})
+    assert by_herself(go, partie, None).status_code == 401  # and later indeed
+    assert gone(go, partie)
+
+
+def her_settings(go):  # noqa: F811
+    return lambda: go.c.post("/api/me/settings", json={"pseudonym": "autre"},
+                             headers=headers(GONE))  # fmt: skip
+
+
+def her_add(go):  # noqa: F811
+    return an_add(go, GONE, 20)
+
+
+@pytest.mark.parametrize(
+    ("send", "held"), [(her_add, (lifecycle, "lock")), (her_settings, (game.names, "reserved"))]
+)
+def test_what_she_sends_as_her_account_goes_finds_the_session_ended(
+    go, partie, send, held, monkeypatch  # noqa: F811
+):  # fmt: skip
+    """Not a failing server: the page keeps what it could not send, and asks her to sign in."""
+    headers(GONE)
+    with Held(monkeypatch, *held, send(go)) as [hers]:
+        assert by_the_command(go, partie, monkeypatch).status_code == 204
+    assert hers.said() == (401, {"error": "session"})
+    assert rows(go, "SELECT count(*) FROM contributions") == [(0,)]
 
 
 @pytest.mark.parametrize("door", [by_an_administrator, by_the_command])

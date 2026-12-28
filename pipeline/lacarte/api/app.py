@@ -1418,6 +1418,8 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     with pool.connection() as conn, conn.transaction():
         # One camera at a time: its contributions' statuses are recomputed together.
         lifecycle.lock(conn, [camera_id])
+        if not conn.execute("SELECT FROM accounts WHERE id = %s", (who.id,)).rowcount:
+            fail(401, "session")  # deleted since the session was read
         old = conn.execute(
             "SELECT author_id::text, body_sha256, status FROM contributions WHERE uuid = %s",
             (uid,),
@@ -2321,8 +2323,8 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
     contributions would lose what marks them as test; the owner deletes it with the CLI,
     which takes them with it. An account with an access key gives it too, after the
     password: 202 {"key": the options}, then the same again with the key's answer as
-    `credential` (422 challenge, served or key). 503 busy: nothing is
-    deleted (going)."""
+    `credential` (422 challenge, served or key). 503 busy: nothing is deleted (going). 401
+    session when the account went meanwhile, from another device."""
     if who.test:
         return JSONResponse({"error": "test_account"}, status_code=409)
     if who.password:
@@ -2331,6 +2333,8 @@ async def delete_me(body: DeleteIn, request: Request, who: Annotated[Account, De
         if not await throttled(
             who.pseudonym.lower(), lambda: password_matches(who.id, body.password or "")
         ):
+            if await run_in_threadpool(visitor, request) is None:
+                fail(401, "session")
             return credentials_refused()
     # No password (an OpenStreetMap account): the pseudonym retyped, exactly, confirms it —
     # the session alone (SameSite=Strict, our Origin) is who asks.
@@ -4029,7 +4033,7 @@ def going(delete) -> None:
 
 def remove_account(conn, account_id: str) -> None:
     """An account deleted (« Supprimer mon compte », or an administrator's), in the caller's
-    transaction, which holds the accounts' lock (going), then ADMINS_LOCK: never
+    transaction, which holds the accounts' lock (going), ADMINS_LOCK, then the account's row: never
     the last administrator (409 last_admin, checked in the transaction that deletes, so two
     deletions cannot pass it together).
     Its write token goes with it and is revoked at OSM once committed (best effort), its
@@ -4048,10 +4052,13 @@ def remove_account(conn, account_id: str) -> None:
 
 def remove_self(account_id: str) -> None:
     """« Supprimer mon compte »: the last administrator cannot (409 last_admin), as from
-    « Comptes »."""
+    « Comptes ». 401 session: it went meanwhile, from another device."""
 
     def delete(conn) -> None:
         conn.execute(ADMINS_LOCK)
+        if not conn.execute("SELECT FROM accounts WHERE id = %s FOR UPDATE",
+                            (account_id,)).rowcount:  # fmt: skip
+            fail(401, "session")
         remove_account(conn, account_id)
 
     going(delete)
