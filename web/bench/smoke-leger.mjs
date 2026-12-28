@@ -3,6 +3,7 @@
 // « hors ligne » page, it changes the map open behind at once and gives it back at once (the points
 // drawn, the buildings, the fields' patterns, the names' letters; every road stays) without moving
 // it, nor losing the sheet open, nor the add under way, nor the light map itself at a change of theme;
+// the theme changed before or not, its picture is that of a page opened light;
 // kept for the next visit, which asks for no font; « auto » follows what the browser says of the
 // network, and claims nothing where it says nothing (WebKit). Without WebGL 2: the shell says that
 // the map cannot be drawn, once, « me localiser » refused under it; the search, a camera's, a
@@ -320,6 +321,86 @@ async function light(browser) {
   await context.close();
 }
 
+/** The map's own picture, as it stands. */
+const picture = async (page) => {
+  const url = await page.evaluate(() => {
+    const m = window.__map;
+    const from = m.getCanvas();
+    const to = document.createElement("canvas");
+    [to.width, to.height] = [from.width, from.height];
+    const pen = to.getContext("2d");
+    m.redraw();
+    pen.drawImage(from, 0, 0);
+    const read = new FileReader();
+    read.readAsDataURL(new Blob([pen.getImageData(0, 0, to.width, to.height).data]));
+    return new Promise((done) => {
+      read.onload = () => done(read.result);
+    });
+  });
+  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+};
+/** The share of the points clearly of another colour, in %. */
+const apart = (a, b) => {
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4)
+    if ([0, 1, 2].some((k) => Math.abs(a[i + k] - b[i + k]) > 12)) n++;
+  return a.length === b.length ? (400 * n) / a.length : 100;
+};
+/** The theme changed, then the light map asked for: the fields already there are those of a page
+ * opened so. MapLibre keeps an edge round a tile's pattern: the colours before stayed in it, a line
+ * across the fields at each repeat. */
+async function themed(browser) {
+  const { context, page } = await visit(browser, AT);
+  await rest(page);
+  await settle(page, 1500);
+  const theme = async () => {
+    if (device === "phone") {
+      await press(page, hook("shell.menu"));
+      await press(page, hook("shell.menu.theme"));
+    } else await press(page, hook("shell.mode"));
+    await settle(page, 1200);
+    await rest(page);
+  };
+  const light = async (choice) => {
+    await openPage(page);
+    await pick(page, choice);
+    await closePage(page);
+    await settle(page, 1500);
+    await rest(page);
+  };
+  await theme();
+  const day = await picture(page);
+  await light(YES);
+  const lit = await picture(page);
+  await shot(page, "themed-light");
+  await light(NO);
+  const back = await picture(page);
+  await context.close();
+  const opened = async (choice) => {
+    const v = await visit(browser, AT, {
+      before: (c) => localStorage.setItem("lacarte.leger", c),
+      given: choice,
+      context: { colorScheme: "light" },
+    });
+    await rest(v.page);
+    await settle(v.page, 1500);
+    const seen = await picture(v.page);
+    await v.context.close();
+    return seen;
+  };
+  const [whole, light1] = [await opened("non"), await opened("oui")];
+  for (const [what, a, b] of [
+    ["another theme", day, whole],
+    ["another theme, then « oui »", lit, light1],
+    ["and « non » again", back, whole],
+  ])
+    check(
+      `${what}: the map a page opened so draws`,
+      apart(a, b) < 0.1,
+      `${apart(a, b).toFixed(2)} %`,
+    );
+}
+
 /** Kept on the device: the next visit asks for less. */
 async function kept(browser) {
   const asks = async (choice) => {
@@ -566,7 +647,7 @@ async function noMap(browser) {
   await context.close();
 }
 
-const steps = [light, kept, linked, auto, adding, noMap];
+const steps = [light, themed, kept, linked, auto, adding, noMap];
 const only = arg("--only", null);
 for (const step of steps.filter((s) => !only || only.split(",").includes(s.name))) {
   const options =
