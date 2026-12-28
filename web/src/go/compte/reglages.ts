@@ -489,6 +489,11 @@ class Reglages extends View<Props, State> {
     // leaderboard asks both), so it cannot be made, and the row says why.
     const off = s.s?.public === false;
     const value = (f: Flag) => (f === "leaderboard" && off ? false : s.s?.[f]);
+    // What the choice shows is said beside it, before it is made.
+    const notes: Partial<Record<Flag, string>> = {
+      public: t("go.reglages.public_where"),
+      ...(off && { leaderboard: t("go.reglages.board_private") }),
+    };
     const flag = (
       f: Flag,
       name: string,
@@ -508,7 +513,8 @@ class Reglages extends View<Props, State> {
         pick: () => void this.set(f, on),
         hook: `reglages.${f}`,
       })),
-      note: f === "leaderboard" && off ? t("go.reglages.board_private") : null,
+      note: notes[f] ?? null,
+      noteId: notes[f] ? `go-rg-note-${f}` : null,
       error: s.failed === f ? t("go.reglages.failed") : null,
     });
     const modes: ModeChoice[] = ["sombre", "clair", "auto"];
@@ -590,6 +596,7 @@ class Reglages extends View<Props, State> {
           infoText: null,
           group: t("go.reglages.theme_group"),
           note: null,
+          noteId: null,
           error: null,
           choices: modes.map((m) => ({
             text: t(`go.reglages.mode.${m}`),

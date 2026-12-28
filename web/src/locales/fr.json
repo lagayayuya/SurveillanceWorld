@@ -5631,7 +5631,7 @@
   "go.connexion.private": "privé",
   "go.connexion.private_sub": "vos points comptent, votre nom n’apparaît nulle part",
   "go.connexion.public": "public",
-  "go.connexion.public_sub": "votre profil, vos badges et vos caméras se voient",
+  "go.connexion.public_sub": "votre profil, vos badges et où sont vos caméras se voient",
   "go.connexion.go": "c’est parti",
   "go.connexion.later": "modifiable à tout moment, dans vos réglages",
   "go.compte.label": "Mon compte",
@@ -6768,5 +6768,6 @@
   "go.commune.gauge_parts": "{share} des informations relevées : {parts}",
   "go.commune.surveyed": "des infos relevées",
   "go.commune.surveyed_unknown": "part des infos relevées inconnue",
-  "go.profil.plan.cam": "{name}, sa caméra"
+  "go.profil.plan.cam": "{name}, sa caméra",
+  "go.reglages.public_where": "votre profil montrera où sont vos caméras"
 }
