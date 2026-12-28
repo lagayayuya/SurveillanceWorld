@@ -978,7 +978,20 @@ def test_the_month_before_s_devices_once_it_was_counted_whole(client, world, pg_
     assert screen(client)["month_before"] == {"month": "2026-09", "phone": 6, "computer": 4}
 
 
-def test_accounts_older_than_their_date_say_since_when(client, world, pg_dsn, monkeypatch):
+@pytest.fixture
+def dates(pg_dsn):
+    """Every account's dates, put back after: the database is the whole run's."""
+    with psycopg.connect(pg_dsn) as conn:
+        kept = conn.execute("SELECT created_month, created_on, id FROM accounts").fetchall()
+    yield
+    with psycopg.connect(pg_dsn) as conn:
+        conn.cursor().executemany(
+            "UPDATE accounts SET created_month = %s, created_on = %s WHERE id = %s", kept
+        )
+
+
+def test_accounts_older_than_their_date_say_since_when(client, world, dates, pg_dsn,
+                                                       monkeypatch):  # fmt: skip
     freeze(monkeypatch, 2026, 10, 16, 12, 34)
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE accounts SET created_month = '2026-01-01', created_on = NULL")
@@ -999,6 +1012,27 @@ def test_accounts_older_than_their_date_say_since_when(client, world, pg_dsn, mo
     s = screen(client, "30d")
     assert s["since"]["signups"] is None and s["totals"]["signups"] == 3
     assert s["before"]["signups"] == 0
+
+
+def test_the_retention_changes_no_figure(client, world, pg_dsn, monkeypatch):
+    """Hours into days, days into months (migration 023, as it is): the new counters with the
+    others, and the screen says the same."""
+    freeze(monkeypatch, 2026, 10, 16, 12, 34)
+    seed(pg_dsn)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("INSERT INTO site_counters VALUES ('2025-06-03', 'sent', 2),"
+                     " ('2025-06-09', 'dep:2A', 1)")  # fmt: skip
+        before = [screen(client, p) for p in ("30d", "13m")]
+        conn.execute("SELECT * FROM lacarte_retention_at(date '2026-10-16')")
+        assert conn.execute("SELECT counter, n FROM site_counters_month WHERE month ="
+                            " '2025-06-01' ORDER BY 1"
+                            ).fetchall() == [("dep:2A", 1), ("sent", 2)]  # fmt: skip
+    after = [screen(client, p) for p in ("30d", "13m")]
+    # A month folded no longer says its first counted day: its own first stands for it, older
+    # than any period shown.
+    assert [a.pop("since")["added"] for a in after] == ["2025-06-01"] * 2
+    assert [b.pop("since")["added"] for b in before] == ["2025-06-03"] * 2
+    assert after == before
 
 
 def test_the_screen_is_an_administrator_s_and_its_periods_are_four(client):

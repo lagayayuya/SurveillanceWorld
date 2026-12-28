@@ -1189,6 +1189,12 @@ export const STATES = [
     },
   },
   {
+    // « statistiques » (administrators), nothing counted.
+    id: "suivi-statistiques",
+    who: "rev",
+    run: (k) => suivi(k, "vue=statistiques", "suivi.stats.kpis"),
+  },
+  {
     // The reviewer: « à trancher » and « changements » only.
     id: "suivi-reviewer",
     seed: "full",

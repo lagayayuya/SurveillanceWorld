@@ -190,9 +190,13 @@ the answers about the camera it creates naming it by its id.
   position within the wait, then off). The first position moves the map in at most 400 ms (at once
   when it is out of view), later ones only when they differ noticeably; the position is never
   stored nor sent.
-- **The site's counters** (`web/src/hit.ts`): `POST /api/hit` {"event": "map"} once the map page is
-  shown, {"event": "welcome"} when the welcome shows; nothing under `navigator.webdriver`, no
-  cookie, nothing stored on the device, fire and forget.
+- **The site's counters** (`web/src/hit.ts`, « Statistics » below): `POST /api/hit`, one event at
+  a time: `map` once the map page is shown (with `phone` or `computer`, and one word for where the
+  visit comes from), `welcome` when the welcome shows; `sheet` (a camera's sheet), `dep` (a
+  département's panel, never a commune's), `add` (« + ajouter » pressed) and `sent` (« envoyer »
+  of an add), each once per page load. Nothing under `navigator.webdriver`, nothing for the team or
+  a test account signed in (`GET /api/me` says `uncounted`), no cookie, nothing stored on the
+  device, fire and forget.
 - **/revue** is the team's page, the suivi (« Suivi: the page » below), by its own entry (POST
   /api/review/session).
 
@@ -280,6 +284,31 @@ aussi sur OpenStreetMap ».
   on a published row: « Retirer » on the phone and a send refused or cut on its way then undo
   what had arrived (`participate/api.ts` takeBack: withdrawn while it pends, undone when it
   was published on receipt), so that « rien n'en est gardé » holds.
+
+### Statistics: what is counted (2026-12-28, migrations 021 and 036)
+
+Totals only: an hour, a name, a number (`site_counters_hour`, folded into Paris days after 7 days
+and into months after 13, `lacarte_retention()`). No identifier, no address, no header kept; no row
+holds two counters, so none can be crossed.
+
+- `POST /api/hit` {`event`, `device`?, `source`?, `dep`?}: one more on each counter named, in one
+  statement; 204 always. A robot (rules/stats.yaml `bots`) or a counter at its hour's cap adds
+  nothing. No connection, or a row held, for half a second: the count is let go, the answer goes.
+- `source`: chosen in the browser from `document.referrer`, which is never sent: `direct` (none),
+  `search` (`search_engines`), a site of `sources` by its name, `other` for every other one; none
+  within the site. The API folds an unknown word into `other` and keeps no name. The site sends
+  `Referrer-Policy: no-referrer`, so a reload or a link from one of its own pages reads as
+  « adresse tapée ou lien privé », as does a return from OpenStreetMap's sign-in.
+- `signin`: counted by the API when a session opens, never for the team or a test account.
+- `GET /api/review/stats?period=24h|7d|30d|13m` (administrators): the period's points (hours,
+  Paris days, months), its totals and those of the period before, the month before's devices, the
+  sources, and four départements at most, each with `departement_min_openings` (10) openings at
+  least: fewer could be one person's. `null` is « not counted », with `since` saying from when;
+  never 0. « changements » are the sends received, « comptes créés » by `created_on` (an account
+  from before migration 028 has its month only, so the days before say since when). Without
+  `period`, the blocks of 2026-10-17, unchanged.
+- `statistics.csv` has every counter, blank before it began, and `dep_XX` on the months' rows only,
+  blank under the floor.
 
 ### Suivi: the team page's API (2026-12-17, migration 030)
 
@@ -533,9 +562,10 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   network and a session that ended are said apart. A contributor signed in on the map is told
   she is not of the team. In again, the page is where it was (its address).
 - The bar: the brand (to the map), « équipe », « sortir ». The tabs with their counts (a
-  reviewer's « à trancher » and « changements », an administrator's « comptes » and
-  « réglages » too; « registre » fifth in a build with the index), then the figures of
-  `GET summary`. On a phone the tabs wrap on two rows, a fifth with them. A reviewer who asks for « comptes » or « réglages » is told they are an
+  reviewer's « à trancher » and « changements », an administrator's « comptes », « statistiques »
+  and « réglages » too; « registre » last in a build with the index), then the figures of
+  `GET summary`. On a phone the tabs wrap on two rows. A reviewer who asks for « comptes »,
+  « statistiques » or « réglages » is told they are an
   administrator's. The address holds the tab (`vue`), the line (`ligne`, `compte`) and the
   filters (`quoi`, `ou`, `qui`); the old `vue=a-regarder` and `vue=journal` still open.
 - « à trancher » (`GET watch`): one row per question (rafale, suppression, désaccord, doublon,
@@ -553,6 +583,12 @@ line chosen beside it; on a phone (under 900 px) one or the other.
   (`GET account`, `GET map?account=`): the cameras on the map, the figures, « ses
   changements », the profile when it is public, then the gestures. One's own and the protected
   accounts have none that would lock their owner out. Typed again, only the last search counts.
+- statistiques (board V-Suivi-stats, `stats.ts`, `stats.html`; « Statistics » above): the period
+  (30 days first), four figures, the openings and the changes as bars (24 h: openings by the hour,
+  no hourly changes), then « de la carte à l’ajout », « d’où viennent les visites » and « les plus
+  ouverts ». A pointer, a finger or ← → on a chart says one bar; « en tableau » puts the same
+  numbers in a table, the latest first. A number not counted is « — » and the screen says since
+  when; nothing counted yet, « pas encore compté ».
 - réglages: « exporter » (one file at a time, which stops no other gesture), « vos clés d'accès » and « dernières entrées » (above) on the right, under
   the rest on a phone; then (`GET`/`POST settings`) the three switches as oui/non, the thresholds in fields;
   a value out of its bounds is refused with them.
@@ -784,7 +820,7 @@ a time of day, nor an author who does not sign.
 ### Suivi (boards V-Suivi-*)
 
 Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « changements », « comptes »,
-« réglages »).
+« réglages »), V-Suivi-stats-{sombre,clair,tel-sombre,tel-clair} (« statistiques »).
 
 | Board | Code | Reason |
 |---|---|---|
@@ -818,3 +854,9 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | Accounts: « ce qu'il a fait », « arrivé aujourd'hui » | « ses gestes », « depuis aujourd'hui » (« depuis hier ») | the site does not guess anyone's gender |
 | 4.2: a deleted camera, its map | none once a build left it out; « la caméra reviendra avec les prochaines données » | data: nothing of it is served any more |
 | tabs of 20 px on a phone | 17 px under 360 px | WCAG 1.4.10: two rows still, none out of sight |
+| statistiques: charts of 858 px, 358 on a phone | the width the column has, the boards' heights; under 1100 px the lists go below | data: the boards are two widths; WCAG 1.4.10 |
+| statistiques: « 13 mois », « 7 jours », « 24 h » not drawn | the same charts by month, day and hour; a bar 48 px wide at most; no changes by the hour | data: only the day of a change is kept |
+| statistiques: every number there | « — », « pas encore compté », « compté depuis le 27 déc. », « non compté » | data: a number from before its counting is not 0 |
+| statistiques: « les plus ouverts », four names | only from 10 openings over the period, said under its title | a département opened a few times may be one person's |
+| statistiques: « en tableau » alone | it becomes « en graphique »; the table itself is not drawn | the way back; WCAG 1.1.1 |
+| statistiques: four sources | every source counted, « autres sites » last | data: the list of rules/stats.yaml |
