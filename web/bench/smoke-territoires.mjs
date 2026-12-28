@@ -64,6 +64,12 @@ function cameras(q) {
     total: 14,
     counts: COUNTS,
     units: { [INSEE]: 14 },
+    // One share full, one of one camera in fourteen, two empty: 43 % of the lines.
+    surveyed: {
+      n: 36,
+      of: 84,
+      lines: { position: 14, shape: 12, owner: 9, height: 1, direction: 0, tilt: 0 },
+    },
     kind,
     sort: q.get("sort") || "recent",
     matched,
@@ -1214,6 +1220,120 @@ async function visit(path, mode, before = null) {
 }
 
 const hook = (name) => `[data-go='${name}']`;
+
+const gaugeSaid = (page) =>
+  page.evaluate(() => {
+    const at = (n) => document.querySelector(`[data-go='${n}']`);
+    return {
+      on: at("area.gauge").querySelectorAll("path.on").length,
+      share: at("area.surveyed").innerText.replace(/\s+/g, " ").trim().toLowerCase(),
+      label: at("area.gauge").getAttribute("aria-label"),
+    };
+  });
+
+/** The panel's head (G-Commune): the six informations' gauge, each segment filled to its share
+ * with its icon, « 43 % des infos relevées », the name, the count; said in one sentence. */
+async function areaHead(page, mode) {
+  if (device === "phone") {
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.waitForTimeout(300);
+    const narrow = await page.evaluate(() => {
+      const panel = document.querySelector("[data-go='shell.panel']").getBoundingClientRect();
+      return ["area.gauge", "area.surveyed", "area.listed"].map((n) => {
+        const b = document.querySelector(`[data-go='${n}']`).getBoundingClientRect();
+        return [Math.round(b.left - panel.left), Math.round(panel.right - b.right)];
+      });
+    });
+    check(
+      `${mode}: at 320 px the gauge and its two lines hold in the panel`,
+      narrow.every(([l, r]) => l >= 0 && r >= 0),
+      JSON.stringify(narrow),
+    );
+    await page.setViewportSize(size);
+    await page.waitForTimeout(300);
+  }
+  const d = await page.evaluate(() => {
+    const panel = document.querySelector("[data-go='shell.panel']");
+    const svg = panel.querySelector("[data-go='area.gauge']");
+    const chord = (p) => {
+      const [a, b] = [p.getPointAtLength(0), p.getPointAtLength(p.getTotalLength())];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const segments = {};
+    for (const p of svg.querySelectorAll(":scope > path")) {
+      segments[p.dataset.line] ??= { track: 0, filled: 0, ink: null, bed: null };
+      const s = segments[p.dataset.line];
+      if (p.classList.contains("on")) {
+        s.filled = chord(p);
+        s.ink = getComputedStyle(p).stroke;
+      }
+      if (!s.track) s.track = chord(p);
+      if (!p.classList.contains("on")) s.bed = getComputedStyle(p).stroke;
+    }
+    const box = (name) => panel.querySelector(`[data-go='${name}']`).getBoundingClientRect();
+    const [gauge, share, name, listed] = [
+      "area.gauge",
+      "area.surveyed",
+      "area.name",
+      "area.listed",
+    ].map(box);
+    const said = (name) =>
+      panel.querySelector(`[data-go='${name}']`).innerText.replace(/\s+/g, " ").trim();
+    return {
+      order: Object.keys(segments),
+      parts: Object.values(segments).map((s) => Number((s.filled / s.track).toFixed(2))),
+      colours: [
+        ...new Set(
+          Object.values(segments)
+            .flatMap((s) => [s.bed, s.ink])
+            .filter(Boolean),
+        ),
+      ],
+      icons: [...svg.querySelectorAll(":scope > svg.k6")].filter(
+        (i) => i.getBoundingClientRect().width > 10 && i.querySelector("path, circle"),
+      ).length,
+      role: svg.getAttribute("role"),
+      label: svg.getAttribute("aria-label"),
+      pictures: svg.querySelectorAll("[role='img']").length,
+      share: said("area.surveyed").toLowerCase(),
+      listed: said("area.listed").toLowerCase(),
+      stacked: share.top >= gauge.top && name.top >= share.bottom && listed.top >= name.bottom - 1,
+      inside:
+        gauge.left >= panel.getBoundingClientRect().left - 0.5 &&
+        gauge.right <= panel.getBoundingClientRect().right + 0.5,
+    };
+  });
+  check(
+    `${mode}: the gauge's six segments, in the sheet's order, each filled to its share, its icon over it`,
+    d.order.join() === "position,shape,owner,height,direction,tilt" &&
+      d.parts[0] === 1 &&
+      Math.abs(d.parts[1] - 12 / 14) < 0.03 &&
+      Math.abs(d.parts[2] - 9 / 14) < 0.03 &&
+      // One camera in fourteen is seen, none is drawn for none.
+      d.parts[3] > 0.04 &&
+      d.parts[3] < 0.12 &&
+      d.parts[4] === 0 &&
+      d.parts[5] === 0 &&
+      d.colours.length === 2 &&
+      d.icons === 6 &&
+      d.inside,
+    JSON.stringify(d),
+  );
+  check(
+    `${mode}: under it « 43 % des infos relevées », then the name, then « 14 caméras répertoriées »`,
+    d.share === "43 % des infos relevées" && d.listed === "14 caméras répertoriées" && d.stacked,
+    JSON.stringify(d),
+  );
+  check(
+    `${mode}: said in one sentence, not six pictures`,
+    d.role === "img" &&
+      d.pictures === 0 &&
+      d.label ===
+        "43\u00a0% des informations relevées\u00a0: position 100\u00a0%, forme 86\u00a0%, propriétaire 64\u00a0%, hauteur 7\u00a0%, direction 0\u00a0%, inclinaison 0\u00a0%",
+    JSON.stringify(d.label),
+  );
+}
 const current = (page) => page.evaluate(() => window.__go.current());
 const press = (loc) => (device === "phone" ? loc.tap() : loc.click());
 /** Whether the page asked the API a path matching `re` (5 s at most). */
@@ -1288,6 +1408,7 @@ try {
         d.name === "Courbevoie" && d.figures && d.rows === 8 && d.kinds >= 3,
         JSON.stringify(d),
       );
+      await areaHead(page, mode);
       await press(page.locator(`${hook("commune.operators")} > summary`));
       await axe(page, `${mode}: the commune's panel`, panel);
       await sizes(page, `${mode}: the commune's panel`, panel);
@@ -1990,6 +2111,12 @@ try {
     await failed.waitFor({ timeout: 30000 });
     const text = (await page.locator(hook("shell.panel")).innerText()).toLowerCase();
     await axe(page, `${path}, no answer`, hook("shell.panel"));
+    const lost = await gaugeSaid(page);
+    check(
+      `${path}: no answer: the gauge empty, no share written, its sentence says it is unknown`,
+      lost.on === 0 && lost.share === "" && lost.label === "part des infos relevées inconnue",
+      JSON.stringify(lost),
+    );
     up = true;
     await press(page.locator(hook("area.retry")));
     await failed.waitFor({ state: "detached", timeout: 10000 }).catch(() => null);
@@ -2055,6 +2182,14 @@ try {
       { timeout: 30000 },
     );
     const todo = (await page.locator(hook("commune.todo")).innerText()).toLowerCase();
+    const pending = await gaugeSaid(page);
+    check(
+      "a slow answer: the gauge empty, « … des infos relevées », said « chargement… »",
+      pending.on === 0 &&
+        pending.share === "… des infos relevées" &&
+        pending.label === "chargement…",
+      JSON.stringify(pending),
+    );
     check(
       "a slow answer: « chargement… », not a failure",
       todo.includes("chargement") && (await page.locator(hook("area.failed")).count()) === 0,
@@ -2081,7 +2216,11 @@ try {
             units: { [INSEE]: n },
             rows: body.rows.slice(0, n),
             owners: { public: n && 1, private_outdoor: 0, private_indoor: 0, unknown: n && 4 },
-            surveyed: { n: 3 * n, of: 6 * n },
+            surveyed: {
+              n: 3 * n,
+              of: 6 * n,
+              lines: { position: n, shape: n, owner: n, height: 0, direction: 0, tilt: 0 },
+            },
             operators: n ? [["Ville du Banc", 1]] : [],
           }),
         });
@@ -2135,7 +2274,7 @@ try {
         !/\/ ?36/.test(figures) &&
         (since === "added"
           ? d.who.slice(0, 4).join() === "1,0,0,4" &&
-            d.gauge === 5 &&
+            d.gauge === 3 &&
             d.named.join() === "Ville du Banc1" &&
             !d.links.includes("Ville du Banc")
           : d.who.slice(0, 4).join() === "0,0,0,0" &&

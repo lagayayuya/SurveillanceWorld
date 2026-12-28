@@ -54,7 +54,6 @@
   color: var(--text-2);
 }
 :where(.go) .go-area .ctop .ps b {
-  margin-right: 0.5em;
   font-weight: 400;
   color: var(--text);
 }

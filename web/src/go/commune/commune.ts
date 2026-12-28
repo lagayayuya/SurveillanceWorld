@@ -144,12 +144,9 @@ function gaugeVals(cams: AreaCameras | null | undefined, count: () => string) {
   const g = areaGauge(cams);
   const percent = (share: number) => t("go.commune.share_value", { n: shownShare(share) });
   const share = g.share === null ? "" : percent(g.share);
-  const words = {
-    counted: t("go.commune.surveyed"),
-    waiting: t("go.commune.surveyed"),
-    unknown: t("go.commune.surveyed_unknown"),
-    none: "",
-  }[g.state];
+  // An answer lost is said once, under the tabs, with « réessayer »: here the gauge stays empty,
+  // and its sentence alone says that the share is unknown.
+  const words = g.state === "counted" || g.state === "waiting" ? t("go.commune.surveyed") : "";
   const label = {
     counted: () =>
       t("go.commune.gauge_parts", {
@@ -157,7 +154,7 @@ function gaugeVals(cams: AreaCameras | null | undefined, count: () => string) {
         parts: INFOS.map((i, k) => `${t(`go.fiche.line.${i}`)} ${percent(g.parts[k])}`).join(", "),
       }),
     waiting: () => t("go.commune.loading"),
-    unknown: () => words,
+    unknown: () => t("go.commune.surveyed_unknown"),
     none: () => t("go.commune.gauge", { n: cams ? int(cams.total) : count() }),
   }[g.state];
   const fills = g.parts.map((part, k) => ({ part, cls: "on", line: INFOS[k] }));
