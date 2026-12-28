@@ -2390,7 +2390,8 @@ def my_export(who: Annotated[Account, Depends(author)]):
 
 
 def export_data(conn, who: Account) -> dict:
-    """An account's own data: the account (pseudonym, month created, role, linked to OSM
+    """An account's own data: the account (pseudonym, month and day created, its daily limit,
+    role, linked to OSM
     and its numeric id there, password or not, in the leaderboard or not, test account or
     not, public or not and since which day its profile says where its cameras stand,
     publishing or not, where, since which day, its last refusal), its contributions
@@ -2402,13 +2403,15 @@ def export_data(conn, who: Account) -> dict:
     account it was about (its target, an id, stays), the day and the action
     only where the journal is about her (never who acted). Nothing else about anyone else:
     no reviewer, no other account."""
-    osm_id, osm_on, public, places_on = conn.execute(
-        "SELECT osm_id, osm_server, public, places_public_on::text FROM accounts WHERE id = %s",
+    osm_id, osm_on, public, places_on, created_on, daily_limit = conn.execute(
+        "SELECT osm_id, osm_server, public, places_public_on::text, created_on::text, daily_limit"
+        " FROM accounts WHERE id = %s",
         (who.id,),
     ).fetchone()
     write = conn.execute(
         "SELECT server, osm_uid, to_char(since_month, 'YYYY-MM'), consent_day::text,"
-        " token IS NOT NULL, last_error FROM osm_write WHERE account_id = %s",
+        " token IS NOT NULL, last_error, failures, sent_day::text, sent_n"
+        " FROM osm_write WHERE account_id = %s",
         (who.id,),
     ).fetchone()
     rows = conn.execute(EXPORT_SQL, (who.id,)).fetchall()
@@ -2437,6 +2440,10 @@ def export_data(conn, who: Account) -> dict:
         "account": {
             "pseudonym": who.pseudonym,
             "since": who.created_month.strftime("%Y-%m"),
+            # The day it was opened (028; None for an older account) and the contributions a
+            # day the team has limited it to, None without a limit.
+            "created_on": created_on,
+            "daily_limit": daily_limit,
             "role": who.role,
             "password": who.password,
             "osm": {"linked": osm_id is not None, "id": osm_id, "server": osm_on},
@@ -2456,6 +2463,10 @@ def export_data(conn, who: Account) -> dict:
                 "since": write[2] if write else None,
                 "consent_day": write[3] if write else None,
                 "last_error": write[5] if write else None,
+                # The refused sends in a row, and how many left on the last day of sending.
+                "failures": write[6] if write else None,
+                "sent_day": write[7] if write else None,
+                "sent_n": write[8] if write else None,
             },  # fmt: skip
         },
         "contributions": contributions,
