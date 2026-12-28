@@ -337,16 +337,23 @@ def ago(days: int) -> date:
 
 @pytest.fixture
 def world(pg_dsn, client):
-    """No contribution, no hidden camera, no counter; st1..st6 contributors, stt a test
-    account."""
+    """No contribution, no hidden camera, no counter, no sign-up; st1..st6 contributors, stt
+    a test account. The accounts other files left are dated long ago while the test runs
+    (no sign-up of any period, none undated), then given their dates back."""
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("TRUNCATE contributions, hidden_cameras CASCADE")
         conn.execute("DELETE FROM accounts WHERE pseudonym LIKE 'st_'")
+        dates_ = conn.execute("SELECT created_on, created_month, id FROM accounts").fetchall()
+        conn.execute("UPDATE accounts SET created_on = NULL, created_month = '2000-01-01'")
     ids = {n: sessions.account_id(n, pg_dsn) for n in ("st1", "st2", "st3", "st4", "st5",
                                                          "st6", "stt")}  # fmt: skip
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE accounts SET test = true WHERE pseudonym = 'stt'")
-    return ids
+    yield ids
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.cursor().executemany(
+            "UPDATE accounts SET created_on = %s, created_month = %s WHERE id = %s", dates_
+        )
 
 
 def put(dsn, author, day, *, kind="verify", answer="present", status="pending",
