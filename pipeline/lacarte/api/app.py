@@ -632,7 +632,7 @@ def get_camera(conn, camera_id: str) -> live.Camera:
     changes; an added camera once its add is published), 410 removed once the team removed
     or deleted it."""
     st = state.effective(conn, camera_id)
-    if st is None and state.is_deleted(conn, camera_id):
+    if st is None and offlist.gone(conn, camera_id):
         fail(410, "removed")
     if st is not None:
         if st["removed"]:
@@ -1686,12 +1686,13 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
     An add takes with it the author's own pending answers on it; other accounts' answers
     stay (they leave only with their add). Another author's contribution is unknown here.
     A piece of a « Modifier » send, or the send's own id, withdraws the whole send: its
-    pieces still pending (`withdrawn` lists the others). What waits for the team though it
+    pieces still pending (`withdrawn` lists the others). Not a deletion request whose camera
+    is off the map (lifecycle.settled). What waits for the team though it
     is undone (a name held, a request put back) is taken out of its hands, alone. Never what
     the team has decided (409 not_pending)."""
     uid = v4(body.uuid)
     with pool.connection() as conn, conn.transaction():
-        if lifecycle.waits(conn, who.id, uid):
+        if lifecycle.waits(conn, who.id, uid) and not lifecycle.settled(conn, [uid]):
             if not limits.allow(who.id, "withdraw",
                                 participation.rules()["limits"]["writes_per_minute"]):  # fmt: skip
                 fail(429, "rate")
@@ -1712,7 +1713,7 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
         camera_id, _, status, kind = row
         if status == "withdrawn":
             return {"uuid": uid, "status": status, "withdrawn": []}
-        if status != "pending":
+        if status != "pending" or lifecycle.settled(conn, [uid]):
             fail(409, "not_pending")
         # Its own bucket: having just sent many contributions (an add and its answers) must
         # not stop their author from taking one back (seen in the smoke test: 429).
@@ -1860,9 +1861,9 @@ def proposals(
     (`ans`, add_answers: its sheet lists them). For one camera, a privileged session (a
     reviewer's or an administrator's, opened by /api/review/session) also gets an add in
     conflict (status `conflict`, reason duplicate: an OSM camera mapped beside it since),
-    which no other session sees. Never a hidden camera's
-    (migration 018): the build leaves it out, and so do its proposals. In `live` mode no one
-    votes on a deletion: asked for, it is its author's and the team's alone until granted."""
+    which no other session sees. Never those of a camera
+    taken off the map, whichever way (offlist.told). In `live` mode no one votes on a
+    deletion: asked for, it is its author's and the team's alone."""
     if (bbox is None) == (camera is None):
         fail(422, "bbox_or_camera")
     if bbox is not None:
@@ -1884,6 +1885,8 @@ def proposals(
             PROPOSALS_SQL.format(where=where, bands=bands, conflicts=str(conflicts).lower()),
             (who.id if who else None, *args, BBOX_MAX_FEATURES),
         ).fetchall()
+        told = offlist.told(conn, {r[1] for r in rows})
+        rows = [r for r in rows if r[1] in told]
         # One camera: an add's field is the one its open answers give, not the default
         # camera's stored at receipt; a move of « Modifier » draws its whole send's field.
         # A pending add's answers too, as they make its field: its sheet lists them and
@@ -1980,7 +1983,6 @@ WHERE c.camera_id = %s
   AND NOT (c.kind = 'verify' AND coalesce(c.answer, '') NOT IN ('present', 'not_found'))
   AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible')
   AND NOT coalesce(a.test, false)
-  AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
 ORDER BY c.day DESC, c.decision_seq DESC NULLS LAST, c.uuid
 LIMIT %s
 """
@@ -1999,14 +2001,15 @@ def camera_history(camera: Annotated[str, Query(max_length=32)]):
     site, who (`by`: her pseudonym only when she chose to show it, migration 024; else
     null, « par un contributeur »), and for one published on OpenStreetMap's live server
     the node's history there (`osm`, already public at OSM; never a test server's). Never
-    a test account's contribution (accounts.test), never a hidden camera's (018: an empty
-    list, as for a camera nobody contributed to), never a uuid, a day or a reviewer. The
-    choice is read at each request: `no-store`, so that showing or hiding one's pseudonym
-    takes effect at the next opening of a sheet."""
+    a test account's contribution (accounts.test), nor a camera's that is not on the map
+    (offlist.told: an empty list, as for one nobody contributed to), never a uuid, a day or a
+    reviewer. The choice is read at each request: `no-store`, so that showing or hiding
+    one's pseudonym takes effect at the next opening of a sheet."""
     if not CAMERA_ID.fullmatch(camera):
         fail(422, "camera")
     with pool.connection() as conn:
-        rows = conn.execute(HISTORY_SQL, (camera, HISTORY_MAX)).fetchall()
+        rows = (conn.execute(HISTORY_SQL, (camera, HISTORY_MAX)).fetchall()
+                if offlist.told(conn, [camera]) else [])  # fmt: skip
     entries: list[dict] = []
     for what, month, on_site, by, node in rows:
         entry = {"what": what, "month": month, "on_site": on_site, "by": by,

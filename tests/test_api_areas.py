@@ -591,11 +591,9 @@ def test_history_undone_add_removed_camera_test_account_and_hidden(client, build
     by_cam = {}
     for e in entries:
         by_cam.setdefault(e["camera"]["camera"], []).append(e)
-    assert sorted(e["what"] for e in by_cam[undone]) == ["added", "undone"]
-    assert all(e["camera"]["position"] is None for e in by_cam[undone])
-    gone = by_cam[unit[1]]
-    assert [e["what"] for e in gone] == ["removed"] and gone[0]["camera"]["position"] is None
-    assert unit[2] not in by_cam and unit[3] not in json.dumps(body)
+    # Nothing of a camera that is not on the map, however it left (lacarte.api.hidden.told).
+    assert not {undone, unit[1], unit[2], unit[3]} & set(by_cam)
+    assert not any(c in json.dumps(body) for c in (undone, unit[1], unit[3]))
 
 
 def test_history_pages_never_split_a_day(client, pg_dsn):

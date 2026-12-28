@@ -497,9 +497,7 @@ def test_a_deletion_granted_removes_the_camera_and_refused_keeps_it(client, cams
     r = sheet(client, gone.camera_id)
     assert (r.status_code, r.json()) == (410, {"error": "removed", "camera": gone.camera_id})
     hist = ok(client.get("/api/camera/history", params={"camera": gone.camera_id}))["history"]
-    # « disparue » and « fausse ou en double »: each as it was said.
-    assert [(h["what"], h.get("request")) for h in hist] == [
-        ("removed", True), ("removed", None), ("osm", None)]  # fmt: skip
+    assert hist == []  # as of any camera off the map (tests/test_off_the_map_alike.py)
     feats = ok(client.get("/api/live", params={"bbox": bbox_around(*lonlat(gone))}))["features"]
     (f,) = [f for f in feats if f["properties"]["c"] == gone.camera_id]
     assert f["properties"]["removed"] and "bands" not in f["properties"]

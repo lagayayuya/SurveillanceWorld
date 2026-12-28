@@ -38,6 +38,10 @@ from lacarte.regions import CAMERA_ID
 # One door does, put_back(), and it opens for an `asked` camera only once the question was
 # answered (`read`), else Asked. No other code takes a camera off the list
 # (tests/test_asked_back.py).
+#
+# Outside the team nothing tells one way of leaving from another, or the reason would be read
+# there: told() says of which cameras anything is told at all, for every public reading and every
+# gesture of who added, changed or reported them (tests/test_off_the_map_alike.py).
 
 ASKED_SQL = (
     "INSERT INTO hidden_cameras (camera_id, why) VALUES (%s, 'asked')"
@@ -54,17 +58,76 @@ class Asked(Exception):
     """One of these cameras was taken off at someone's request: the question comes first."""
 
 
+# In SQL, of a camera ({c}): there to be shown, in the served build or by an add that stands; on
+# the map; gone into another by a merge, the last word on its add.
+THERE = (
+    "(EXISTS (SELECT FROM cameras k WHERE k.camera_id = {c}) OR EXISTS (SELECT"
+    " FROM contributions t WHERE t.camera_id = {c} AND t.kind = 'add'"
+    " AND t.status NOT IN ('undone', 'rejected', 'withdrawn')))"
+)
+OFF = (
+    "(EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = {c}) OR EXISTS (SELECT"
+    " FROM contributions g WHERE g.camera_id = {c} AND g.kind = 'verify'"
+    " AND g.answer = 'not_found' AND g.status = 'published'))"
+)
+ON_MAP = f"({THERE} AND NOT {OFF})"
+ABSORBED = (
+    "EXISTS (SELECT FROM contributions t WHERE t.camera_id = {c} AND t.kind = 'add'"
+    " AND t.status = 'undone' AND (SELECT e.why FROM contribution_events e"
+    " WHERE e.uuid = t.uuid ORDER BY e.seq DESC LIMIT 1) = 'merge')"
+)
+# From each camera to the one a merge made it a part of, and on ({first}: from the first).
+KEEPERS = (
+    "WITH RECURSIVE up (camera, last) AS (SELECT c, c FROM unnest(%s::text[]) c UNION"
+    " SELECT up.camera, l.detail->>'kept' FROM up JOIN admin_log l ON l.action = 'merge'"
+    f" AND l.detail->>'dropped' = up.last AND {STANDS.format(line='l')}"
+    f" AND ({{first}} OR {ABSORBED.format(c='up.last')}))"
+)
+KEPT_BY = KEEPERS.format(first="false")
+
+
+def told(conn, cameras) -> set[str]:
+    """Those of these cameras of which anything is told outside the team: on the map, or merged
+    into one that is. Of the others nothing is, however they left; one merged into another is
+    told of as that other is, whatever the list says of it."""
+    return {c for (c,) in conn.execute(
+        f"{KEPT_BY} SELECT camera FROM up GROUP BY 1 HAVING bool_or({ON_MAP.format(c='last')})",
+        (sorted(set(cameras)),))}  # fmt: skip
+
+
+def gone(conn, camera: str) -> bool:
+    """A camera there would be, itself or the one it was merged into, but for having been taken
+    off the map: « supprimée », where one that never was, or whose add was undone, is unknown."""
+    return conn.execute(
+        f"{KEPT_BY} SELECT NOT bool_or({ON_MAP.format(c='last')})"
+        f" AND bool_or({THERE.format(c='last')}) FROM up", ([camera],)).fetchone()[0]  # fmt: skip
+
+
 def merged_into(conn, cameras) -> list[str]:
-    """The cameras merges made these of (lacarte.api.merging), from one to the next, and that are
-    not on the map: the same camera, that the merge undone would show again."""
+    """The cameras merges made one with these (lacarte.api.merging), whichever of them stayed,
+    from one to the next, and that are not on the map: the same camera, that a merge undone or
+    « remettre » would show again."""
     return [c for (c,) in conn.execute(
         "WITH RECURSIVE same (camera) AS (SELECT unnest(%s::text[]) UNION"
-        " SELECT l.detail->>'dropped' FROM same s JOIN admin_log l ON l.action = 'merge'"
-        f" AND l.detail->>'kept' = s.camera AND {STANDS.format(line='l')})"
-        " SELECT s.camera FROM same s WHERE s.camera <> ALL(%s) AND NOT EXISTS (SELECT"
-        " FROM contributions c WHERE c.camera_id = s.camera AND c.kind = 'add'"
-        " AND c.status = 'published') ORDER BY 1",
+        " SELECT CASE s.camera WHEN l.detail->>'kept' THEN l.detail->>'dropped'"
+        " ELSE l.detail->>'kept' END FROM same s JOIN admin_log l ON l.action = 'merge'"
+        " AND s.camera IN (l.detail->>'kept', l.detail->>'dropped')"
+        f" AND {STANDS.format(line='l')})"
+        f" SELECT s.camera FROM same s WHERE s.camera <> ALL(%s)"
+        f" AND NOT {ON_MAP.format(c='s.camera')} ORDER BY 1",
         (list(cameras), list(cameras)))]  # fmt: skip
+
+
+def hold(conn, cameras) -> None:
+    """Of these cameras whose author just published their add again, those merged into one that
+    was taken off the map since: they stay off with it, on the list for the same reason."""
+    conn.execute(
+        f"{KEEPERS.format(first='up.last = up.camera')}"
+        " INSERT INTO hidden_cameras (camera_id, why) SELECT camera,"
+        " CASE WHEN bool_or(EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = last"
+        " AND h.why = 'asked')) THEN 'asked' ELSE 'wrong' END FROM up WHERE last <> camera"
+        f" GROUP BY 1 HAVING NOT bool_or({ON_MAP.format(c='last')})"
+        " ON CONFLICT (camera_id) DO NOTHING", (sorted(set(cameras)),))  # fmt: skip
 
 
 def ask(conn, cameras) -> list[str]:

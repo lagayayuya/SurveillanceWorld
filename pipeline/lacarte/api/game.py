@@ -504,7 +504,8 @@ WHERE c.author_id = %s
        OR (c.points IS NULL AND c.status IN ('validated', 'applied', 'superseded')))
   AND NOT EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id)
   AND NOT EXISTS (SELECT FROM contributions d WHERE d.camera_id = c.camera_id
-                  AND d.status = 'published' AND d.kind = 'verify' AND d.answer = 'not_found')
+                  AND (d.status = 'published' AND d.kind = 'verify' AND d.answer = 'not_found'
+                       OR d.status = 'undone' AND d.kind = 'add'))
 GROUP BY c.camera_id
 ORDER BY 3 DESC, 1
 """
@@ -517,8 +518,8 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
     many of each, and a page of `which` (all, created, modified): name, kind, rarity step,
     commune, n / 6. Never an address nor a day. `with_at` (the plan of the account's page, and
     of the public profile of an account that chose so): each camera's point as the map draws
-    it, `at` [lon, lat]. A camera taken off the map is not listed; an add undone leaves
-    none."""
+    it, `at` [lon, lat]. A camera taken off the map, or whose add is undone, is neither
+    listed nor counted."""
     rows = conn.execute(INVENTORY_SQL, (account_id,)).fetchall()
     created = [c for c, add, _ in rows if add]
     chosen = [c for c, add, _ in rows if which == "all" or add == (which == "created")]
@@ -609,7 +610,8 @@ def pending_rows(conn, tabs, mine: list[scoring.Earned]) -> list[dict]:
     for e in waiting:
         st = states.get(e.camera)
         out.append({
-            "uuid": e.uuid, "camera": e.camera, "name": st["name"]["value"] if st else None,
+            "uuid": e.uuid, "camera": e.camera,
+            "name": st["name"]["value"] if st and not st["removed"] else None,
             "kind": e.kind, "line": LINE_OF.get(e.kind), "lines": (e.game or {}).get("lines", {}),
             "points": e.points,
             "published_on": e.published_on.isoformat() if e.published_on else None,
@@ -695,12 +697,11 @@ def install(api: ModuleType) -> None:
         reads the whole list, so that what is around the reader stays on her device. Ids alone,
         as their public histories say; OpenStreetMap's edits are in the tiles. Signed in
         (the account's page alone reads it)."""
-        from lacarte.api import asked  # it imports this module
+        from lacarte.api import asked, hidden  # the first imports this module
 
         with pool().connection() as conn:
-            cams = asked.changed(conn)
-            hidden = {c for (c,) in conn.execute("SELECT camera_id FROM hidden_cameras")}
-        return JSONResponse({"cameras": sorted(cams - hidden)},
+            cams = hidden.told(conn, asked.changed(conn))
+        return JSONResponse({"cameras": sorted(cams)},
                             headers={"Cache-Control": "no-store"})  # fmt: skip
 
     @r.get("/api/profile")

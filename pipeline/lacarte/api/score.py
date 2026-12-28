@@ -74,10 +74,18 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
         WHERE o.camera_id = c.camera_id AND o.status = 'pending' AND o.kind = 'verify'
           AND o.answer = 'not_found' AND o.author_id IS DISTINCT FROM c.author_id
           AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))
-       -- Deleted by the team meanwhile (018): it waits as long as its camera is off the map.
-       -- Counted the last of these days, it stays, deleted that same day or not.
-       OR EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id
-          AND h.added_on < coalesce(c.published_on + %(days)s, current_date + 1)),
+       -- Deleted by the team meanwhile (018), or by a request it granted: it waits as long as its
+       -- camera is off the map, but for the request itself. Counted the last of these days, it
+       -- stays, deleted that same day or not. A camera whose add is undone was not taken off: the
+       -- list, whatever it says of it, changes nothing.
+       OR (NOT (c.kind = 'verify' AND c.answer IS NOT DISTINCT FROM 'not_found') AND (EXISTS (
+          SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id
+          AND h.added_on < coalesce(c.published_on + %(days)s, current_date + 1)
+          AND NOT EXISTS (SELECT FROM contributions a WHERE a.camera_id = c.camera_id
+                          AND a.kind = 'add' AND a.status = 'undone'))
+        OR EXISTS (SELECT FROM contributions o WHERE o.camera_id = c.camera_id
+          AND o.status = 'published' AND o.kind = 'verify' AND o.answer = 'not_found'
+          AND o.published_on < coalesce(c.published_on + %(days)s, current_date + 1)))),
        coalesce(c.published_seq, 0)
 FROM contributions c
 WHERE c.points > 0 AND c.status IN ('published', 'pending') {f}
@@ -338,7 +346,7 @@ def counters(conn, tabs, account: str, items: list[Earned], where: dict,
     met = {
         states[e.camera]["kind"]
         for e in mine
-        if e.camera in states and (e.kind in ("add", "verify") or e.kind in LINE_KINDS)
+        if standing(e.camera) and (e.kind in ("add", "verify") or e.kind in LINE_KINDS)
     }
     met &= set(shapes)
     return {

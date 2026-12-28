@@ -35,7 +35,7 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
 from lacarte import direction, participation
-from lacarte.api import auth, game, live, written
+from lacarte.api import auth, game, hidden, live, written
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu import names, rules
 
@@ -275,12 +275,12 @@ def effective_many(conn, camera_ids: list[str]) -> dict[str, dict]:
     ids = sorted(set(camera_ids))
     if not ids:
         return {}
-    hidden = {r[0] for r in conn.execute(
+    listed = {r[0] for r in conn.execute(
         "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (ids,))}  # fmt: skip
     changes: dict[str, list[tuple]] = defaultdict(list)
     for cam, *r in conn.execute(CHANGES_SQL, (ids,)):
         changes[cam].append(tuple(r))
-    return made_of(conn, {c: changes.get(c, []) for c in ids if c not in hidden})
+    return made_of(conn, {c: changes.get(c, []) for c in ids if c not in listed})
 
 
 def made_of(conn, changes: dict[str, list[tuple]]) -> dict[str, dict]:
@@ -375,9 +375,9 @@ def store_fields(conn, camera_ids) -> None:
     if not ids:
         return
     states = effective_many(conn, ids)
-    hidden = {c for (c,) in conn.execute(
+    listed = {c for (c,) in conn.execute(
         "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (ids,))}  # fmt: skip
-    off = {c for c in ids if c not in hidden and (c not in states or states[c]["removed"])}
+    off = {c for c in ids if c not in listed and (c not in states or states[c]["removed"])}
     cams = effective_cameras(conn, [st for c, st in sorted(states.items())
                                     if st["geometry"] and c not in off])  # fmt: skip
     conn.execute("DELETE FROM live_fields WHERE camera_id = ANY(%s)",
@@ -427,33 +427,23 @@ LIVE_SQL = """
 SELECT DISTINCT c.camera_id
 FROM contributions c LEFT JOIN cameras k ON k.camera_id = c.camera_id
 WHERE c.status = 'published'
-  AND (c.kind IN ('add', 'move', 'shape', 'direction', 'height', 'tilt')
-       OR (c.kind = 'verify' AND c.answer = 'not_found'))
+  AND c.kind IN ('add', 'move', 'shape', 'direction', 'height', 'tilt')
   AND (c.geom && {env} OR k.geom && {env})
-  AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
+  AND NOT {off}
 ORDER BY 1
 LIMIT %s
 """
 ENVELOPE = "ST_Transform(ST_MakeEnvelope(%s, %s, %s, %s, 4326), 2154)"
 
 
-# The deleted cameras (018) the tiles still draw, until the next build leaves them out.
+# The cameras taken off the map that the tiles still draw, until the next build leaves them out.
 DELETED_SQL = """
 SELECT k.camera_id, ST_X(k.geom), ST_Y(k.geom), k.kind
-FROM hidden_cameras h JOIN cameras k ON k.camera_id = h.camera_id
-WHERE k.geom && {env}
+FROM cameras k
+WHERE k.geom && {env} AND {off}
 ORDER BY 1
 LIMIT %s
 """
-
-
-def is_deleted(conn, camera_id: str) -> bool:
-    """On the hidden list (018), of a camera there is: one of the build, or a published add."""
-    return conn.execute(
-        "SELECT EXISTS (SELECT FROM hidden_cameras WHERE camera_id = %(c)s) AND"
-        " (EXISTS (SELECT FROM cameras WHERE camera_id = %(c)s) OR EXISTS (SELECT FROM"
-        " contributions WHERE camera_id = %(c)s AND kind = 'add' AND status = 'published'))",
-        {"c": camera_id}).fetchone()[0]  # fmt: skip
 
 
 def live_features(
@@ -461,13 +451,14 @@ def live_features(
 ) -> list[dict]:
     """The cameras in `bbox` whose drawn appearance differs from the tiles': added (kind,
     position, name), moved (the new position, `from` the tiles'), reshaped (their pictogram
-    or field), removed (deleted by the team too, of which nothing else is said); with who films
+    or field), removed (whichever way, and nothing else said of it); with who films
     (`o`, the tiles' code) and the stored field (`bands`) when it is drawn, unless `points` asks
     for the places alone (the map from afar, where no field is drawn). The client masks the
     tiles' feature by id and draws this one."""
     w, s, e, n = bbox
-    ids = [r[0] for r in conn.execute(LIVE_SQL.format(env=ENVELOPE),
-                                      (w, s, e, n, w, s, e, n, limit))]  # fmt: skip
+    ids = [r[0] for r in conn.execute(
+        LIVE_SQL.format(env=ENVELOPE, off=hidden.OFF.format(c="c.camera_id")),
+        (w, s, e, n, w, s, e, n, limit))]  # fmt: skip
     states = effective_many(conn, ids)
     bands = {} if points else stored_bands(
         conn, [c for c, st in states.items() if st["geometry"]])  # fmt: skip
@@ -476,23 +467,25 @@ def live_features(
         (sorted(states),))}  # fmt: skip
     out = []
     for cam, st in sorted(states.items()):
-        if not (st["added"] or st["moved"] or st["reshaped"] or st["removed"]):
+        if not (st["added"] or st["moved"] or st["reshaped"]):
             continue
         lon, lat = live.to_lonlat(*st["lines"]["position"]["value"])
         props = {"c": cam, "k": st["kind"], "added": st["added"], "moved": st["moved"],
-                 "reshaped": st["reshaped"], "removed": st["removed"],
+                 "reshaped": st["reshaped"], "removed": False,
                  "name": st["name"]["value"],
                  # Who films, in the tiles' code (`o`): the map's filters place an added or
                  # changed camera as its published answers say, not as unknown.
                  "o": OP_CODE.get(st["lines"]["owner"]["value"] or "unknown", "unk")}  # fmt: skip
         if st["moved"] and cam in tiles:
             props["from"] = list(live.to_lonlat(*tiles[cam]))
-        if not st["removed"] and cam in bands:
+        if cam in bands:
             props["bands"] = bands[cam]
         out.append({"type": "Feature",
                     "geometry": {"type": "Point", "coordinates": [lon, lat]},
                     "properties": props})  # fmt: skip
-    for cam, x, y, kind in conn.execute(DELETED_SQL.format(env=ENVELOPE), (w, s, e, n, limit)):
+    for cam, x, y, kind in conn.execute(
+            DELETED_SQL.format(env=ENVELOPE, off=hidden.OFF.format(c="k.camera_id")),
+            (w, s, e, n, limit)):  # fmt: skip
         out.append({"type": "Feature",
                     "geometry": {"type": "Point", "coordinates": list(live.to_lonlat(x, y))},
                     "properties": {"c": cam, "k": kind, "added": False, "moved": False,
@@ -737,7 +730,7 @@ def install(api: ModuleType) -> None:
         known(camera)
         with api.pool.connection() as conn:
             st = effective(conn, camera)
-            if st is None and not is_deleted(conn, camera):
+            if st is None and not hidden.gone(conn, camera):
                 api.fail(404, "unknown_camera")
             if st is None or st["removed"]:
                 return JSONResponse({"error": "removed", "camera": camera}, status_code=410,
@@ -749,14 +742,12 @@ def install(api: ModuleType) -> None:
 
     @r.get("/api/camera/history")
     def camera_history(camera: Annotated[str, Query(max_length=32)]):
-        """The history alone (also for a removed camera); empty for a hidden one."""
+        """The history alone; empty of a camera that is not on the map (hidden.told)."""
         known(camera)
         with api.pool.connection() as conn:
-            hidden = conn.execute("SELECT EXISTS (SELECT FROM hidden_cameras WHERE"
-                                  " camera_id = %s)", (camera,)).fetchone()[0]  # fmt: skip
-            body = ({"history": [], "participants": {"signed": [], "profiles": [], "anonymous": 0,
-                                     "osm": False}}
-                    if hidden else history(conn, camera))  # fmt: skip
+            body = (history(conn, camera) if hidden.told(conn, [camera]) else
+                    {"history": [], "participants": {"signed": [], "profiles": [], "anonymous": 0,
+                                                     "osm": False}})  # fmt: skip
         return JSONResponse({"camera": camera, **body}, headers={"Cache-Control": "no-store"})
 
     @r.get("/api/live")

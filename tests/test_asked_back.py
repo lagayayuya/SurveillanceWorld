@@ -201,6 +201,25 @@ def test_a_merge_undone_asks_for_the_one_it_dropped(client, cams, pg_dsn):
     assert shown(client, [a, b]) == [a, b] and on_the_list(pg_dsn) == {}
 
 
+def test_said_of_the_one_a_merge_dropped_the_one_it_kept_asks_too(client, cams, pg_dsn):
+    """The same camera, whichever of the two someone names: a chain of merges, its last one
+    deleted, and any of them said."""
+    a, b, c = (seed(pg_dsn, "add", who=w, xy=around(cams[1], 60 + d, 0))[1]
+               for w, d in (("ana", 0), ("bob", 2), ("carla", 4)))  # fmt: skip
+    ok(post(client, "merge", {"keep": b, "drop": c}))
+    ok(post(client, "merge", {"keep": a, "drop": b}))
+    # While the one kept is on the map, it stays there: that one is to be deleted.
+    ok(why(client, c, ASKED))
+    assert on_the_list(pg_dsn) == {b: ASKED, c: ASKED} and shown(client, [a]) == [a]
+    ok(why(client, c, WRONG))
+    line = {"seqs": [int(ok(delete(client, a))["gestures"][0][1:])]}
+    ok(why(client, c, ASKED))
+    assert on_the_list(pg_dsn) == dict.fromkeys((a, b, c), ASKED)
+    assert post(client, "reverse", line).json() == {"error": "asked"}
+    ok(why(client, b, WRONG))
+    assert on_the_list(pg_dsn) == dict.fromkeys((a, b, c), WRONG)
+
+
 def test_said_by_mistake_the_reason_goes_back(client, cams, pg_dsn):
     for cam, payload in ((cams[0], REQUEST), (cams[1], {})):
         asked_for(pg_dsn, cam, payload=payload)
@@ -284,10 +303,11 @@ def test_the_public_history_no_longer_says_who_asked(client, cams, pg_dsn, paylo
 
     try:
         seqs = {"seqs": [int(granted(client, cams[0])["gesture"][1:])]}
-        assert '"ana"' in said()  # she signs, and it stands
-        ok(why(client, cams[0], ASKED))
-        assert ok(client.get("/api/camera/history",
-                             params={"camera": cid(cams[0])}))["history"] == []  # fmt: skip
+        for reason in (None, ASKED, WRONG, ASKED):
+            if reason:
+                ok(why(client, cams[0], reason))
+            assert ok(client.get("/api/camera/history",
+                                 params={"camera": cid(cams[0])}))["history"] == []  # fmt: skip
         ok(post(client, "reverse", {**seqs, "asked": True}))
         assert '"removed"' in said() and '"ana"' not in said()
         assert '"ana"' not in sheet(client, cams[0]).text

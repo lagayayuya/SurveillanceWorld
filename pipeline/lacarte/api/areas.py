@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import Query, Request
 from fastapi.responses import JSONResponse
 
-from lacarte.api import asked, game, gametables, live, state, written
+from lacarte.api import asked, game, gametables, hidden, live, state, written
 from lacarte.api import score as scoring
 from lacarte_jeu import points, rarity
 
@@ -373,10 +373,7 @@ def grouped(entries: list[tuple]) -> list[tuple]:
 
 def history_answer(conn, tabs, area: Area, before: date | None) -> dict:
     where = area_cameras(conn, tabs, area.units, ("published", "undone"))
-    hidden = {r[0] for r in conn.execute(
-        "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)",
-        (list(where),))}  # fmt: skip
-    cams = sorted(set(where) - hidden)
+    cams = sorted(hidden.told(conn, where))
     entries = [e for e in history_entries(conn, cams) if before is None or e[0][0] < before]
     entries = grouped(entries)
     entries.sort(key=lambda e: e[0], reverse=True)

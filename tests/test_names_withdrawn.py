@@ -449,9 +449,13 @@ WITHDRAWN = [undone_by_its_author, undone_by_the_team, renamed_since_then_undone
 def test_an_undone_name_is_written_nowhere_in_public(go, way):
     cam, text = way(go)
     assert_public_nowhere(go, cam, text)
-    # The history keeps the event, without its text; the team still reads it.
+    # The history keeps the event, without its text, but of an add undone, no longer on the map
+    # (tests/test_off_the_map_alike.py); the team still reads it.
     got = ok(go.c.get("/api/camera/history", params={"camera": cam}))["history"]
-    assert any(e.get("withdrawn") or e.get("prior_withdrawn") for e in got), got
+    if way in (an_adds_name_refused, an_add_its_author_undid):
+        assert got == []
+    else:
+        assert any(e.get("withdrawn") or e.get("prior_withdrawn") for e in got), got
     assert any(text in (e.get("value"), e.get("name"), e.get("prior")) for e in go.journal())
 
 

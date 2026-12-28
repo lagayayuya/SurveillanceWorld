@@ -169,8 +169,8 @@ def test_the_proposals_leave_a_hidden_camera_out(client, dsn):
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
             " build_id, author_id, day, geom, payload, body_sha256, osm_tags,"
-            " answer, status) VALUES (%s, 'verify', %s, 'n', %s, 1, %s, %s, current_date,"
-            " ST_SetSRID(ST_MakePoint(%s, %s), 2154), '{}', 'x', '{}', 'not_found',"
+            " answer, status) VALUES (%s, 'move', %s, 'n', %s, 1, %s, %s, current_date,"
+            " ST_SetSRID(ST_MakePoint(%s, %s), 2154), '{}', 'x', '{}', NULL,"
             " 'published')",
             (uid, cam, int(cam[1:]), build, sessions.account_id("ana"), x, y),
         )  # fmt: skip
