@@ -1494,24 +1494,24 @@ try {
   }
 
   // --- where the focus ends, wherever a second press falls -----------------------------------
-  h.resetContributions();
-  h.givePoints("ana", 400);
-  for (const [k, n] of [
-    ["op", "Un"],
-    ["n1", "Deux"],
-    ["dir", "Trois"],
-    ["rj", "Quatre"],
-    ["m1", "Cinq"],
-    ["ht", "Six"],
-  ]) {
-    await send("ana", { kind: "height", camera: CAM[k].id, answer: "first" });
-    await send("ana", { kind: "name", camera: CAM[k].id, answer: `Jean ${n}` });
-  }
   h.sql(
     "INSERT INTO accounts (pseudonym, password_hash, role, created_month)" +
       " VALUES ('partante', 'none', 'contributor', date_trunc('month', current_date))",
   );
   for (const device of ["wide", "phone"]) {
+    h.resetContributions();
+    h.givePoints("ana", 400);
+    for (const [k, n] of [
+      ["op", "Un"],
+      ["n1", "Deux"],
+      ["dir", "Trois"],
+      ["rj", "Quatre"],
+      ["m1", "Cinq"],
+      ["ht", "Six"],
+    ]) {
+      await send("ana", { kind: "height", camera: CAM[k].id, answer: "first" });
+      await send("ana", { kind: "name", camera: CAM[k].id, answer: `Jean ${n}` });
+    }
     const { page, context } = await open(browsers, device, "clair", "rev");
     const press = (x, y) =>
       device === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
