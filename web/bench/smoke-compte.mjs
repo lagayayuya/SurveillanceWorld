@@ -1974,13 +1974,8 @@ try {
       ...all,
       cameras: all.cameras.map((c, i) => (i === 1 ? { ...c, at: all.cameras[0].at } : c)),
     };
-    // The first camera put well away from the others: its pin stands alone.
-    const apart = {
-      ...all,
-      cameras: all.cameras.map((c, i) =>
-        i === 0 ? { ...c, at: [c.at[0] + 0.004, c.at[1] + 0.003] } : c,
-      ),
-    };
+    // The first camera listed alone: its pin stands by itself, at any screen's zoom.
+    const apart = { ...all, cameras: all.cameras.slice(0, 1) };
     for (const [why, then] of [
       ["its cameras apart", () => (api.profileInventory = apart)],
       ["the places no longer said", () => (api.profileOver = { places: false })],
