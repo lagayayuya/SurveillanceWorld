@@ -119,11 +119,14 @@ function ownTiles(map: MlMap): void {
 }
 
 /** The size a tile comes in is the size its patterns and its lines are drawn for: one for all the
- * hatching (layers.ts NEAR_SCALE), the usual one for the streets. */
-function sized(e: { sourceId?: string; tile?: { tileSize: number } }): void {
+ * hatching (layers.ts NEAR_SCALE), the usual one for the streets, times what MapLibre enlarges it
+ * past the source's last zoom: without that, a street was twice too wide at each zoom past 17, once
+ * a commune had been opened (2026-12-28). */
+type Sized = { tileSize: number; tileID: { overscaleFactor(): number } };
+function sized(e: { sourceId?: string; tile?: Sized }): void {
   if (!e.tile) return;
   if (e.sourceId === "admin-near") e.tile.tileSize = 512 / NEAR_SCALE;
-  if (e.sourceId === "streets") e.tile.tileSize = 512;
+  if (e.sourceId === "streets") e.tile.tileSize = 512 * e.tile.tileID.overscaleFactor();
 }
 
 /** Past the communes' own zoom « near » stays until those are in, once: a view moved later has its

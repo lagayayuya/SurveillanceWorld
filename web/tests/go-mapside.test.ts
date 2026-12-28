@@ -45,3 +45,28 @@ test("just past z8.5: colours and borders held as long as the communes' own tile
     [1, 1, 1],
   );
 });
+
+test("a commune opened once: the streets keep their width past their tiles' last zoom", () => {
+  const on: Record<string, (e: unknown) => void> = {};
+  const map = {
+    getLayer: () => undefined,
+    getSource: () => ({}),
+    getZoom: () => 20,
+    on: (e: string, f: (e: unknown) => void) => {
+      on[e] = f;
+    },
+    off: () => {},
+  };
+  outline(map as never, ["75119"], false, [2.36, 48.87, 2.42, 48.91])();
+  // As MapLibre makes them: z17's tile drawn at 17 and at 20, and one read below its zoom.
+  const sizes = [
+    [17, 17, 512],
+    [20, 17, 4096],
+    [12, 12, 128],
+  ].map(([overscaledZ, z, tileSize]) => {
+    const tile = { tileSize, tileID: { overscaleFactor: () => 2 ** (overscaledZ - z) } };
+    on.sourcedataloading({ sourceId: "streets", tile });
+    return tile.tileSize;
+  });
+  assert.deepEqual(sizes, [512, 4096, 512]);
+});

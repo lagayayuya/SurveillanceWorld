@@ -968,6 +968,19 @@ async function outAndBack() {
     far > 0 && back > 0 && again === 0 && bare === 0 && asked.length === 0,
     `${far} at z7.6, ${back} back at z9.5, ${again} asked again; none open: ${bare}, ${asked.length} asked`,
   );
+  // Closer than the tiles go, after a commune was open: MapLibre draws a line for the size it holds a
+  // tile at (2026-12-28: 512 whatever the zoom, a street eight times too wide at z20).
+  await page.evaluate((c) => window.__map.jumpTo({ center: c, zoom: 20.2 }), AT);
+  await atRest(page);
+  const sizes = await page.evaluate(() => {
+    const m = window.__map.style.tileManagers.streets;
+    return m.getVisibleCoordinates().map((c) => [c.overscaleFactor(), m.getTile(c).tileSize]);
+  });
+  check(
+    "clair: a commune opened then closed, the streets are as wide at z20.2 as on a page just opened",
+    sizes.length > 0 && sizes.every(([k, size]) => k > 1 && size === 512 * k),
+    JSON.stringify(sizes),
+  );
   await context.close();
 }
 const pressAt = (page, { x, y }) =>
