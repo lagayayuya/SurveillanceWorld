@@ -1,5 +1,5 @@
 /* The « hors ligne » page (board G-Horsligne-tel), under its root `.go-horsligne`, colours as tokens;
-   the board's scanlines are the shell's. Its one block for now: « mode léger ». */
+   the board's scanlines are the shell's. */
 
 :where(.go) .go-horsligne {
   max-width: 600px;
@@ -36,6 +36,140 @@
 }
 :where(.go) .go-horsligne section {
   padding: 0 16px;
+}
+:where(.go) .go-horsligne h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 22px 0 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .go-horsligne h2 span {
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.go) .go-horsligne .rw {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--line);
+}
+:where(.go) .go-horsligne .im {
+  display: grid;
+  place-items: center;
+  height: 44px;
+}
+:where(.go) .go-horsligne .bzw {
+  display: grid;
+}
+:where(.go) .go-horsligne .bzw > * {
+  grid-area: 1 / 1;
+  display: block;
+}
+:where(.go) .go-horsligne .bzi {
+  image-rendering: pixelated;
+}
+:where(.go) .go-horsligne .bzr {
+  fill: var(--action);
+}
+:where(.go) .go-horsligne .bze {
+  fill: var(--tile);
+}
+:where(.go) .go-horsligne .rw b {
+  display: block;
+  font: 400 20px / 1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+:where(.go) .go-horsligne .rw small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne .pt {
+  font: 400 20px / 1 var(--font-display);
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne .lk {
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  background: none;
+  border: 0;
+  color: var(--action);
+  font: inherit;
+}
+:where(.go) .go-horsligne .gk {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
+  font: 400 17px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:where(.go) .go-horsligne .gk[aria-disabled="true"] {
+  border-color: var(--line);
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne .fd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  margin-top: 12px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 1px solid var(--action);
+}
+:where(.go) .go-horsligne .fd i {
+  color: var(--action);
+  font-style: normal;
+}
+:where(.go) .go-horsligne .fd input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--action);
+  /* Under 16 px, Safari zooms in on a field that takes the focus. */
+  font: 400 16px / 1 var(--font-text);
+  appearance: none;
+}
+:where(.go) .go-horsligne .fd input::-webkit-search-cancel-button {
+  display: none;
+}
+:where(.go) .go-horsligne .fd input:focus-visible {
+  outline: none;
+}
+:where(.go) .go-horsligne .fd:focus-within {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+:where(.go) .go-horsligne .nt {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+:where(.go) .go-horsligne .nt:empty {
+  display: none;
 }
 /* A setting (the board's .sw, the kit's name for a legend's swatch). */
 :where(.go) .go-horsligne .sl {
