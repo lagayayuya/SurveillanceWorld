@@ -4,7 +4,8 @@ import {
   type LayerSpecification,
   type MapGeoJSONFeature,
   type MapLayerMouseEvent,
-  Map as MlMap,
+  type MapOptions,
+  type Map as MlMap,
   type PaddingOptions,
   setWorkerUrl,
 } from "maplibre-gl";
@@ -17,6 +18,7 @@ import { forgetSync } from "./account/osm";
 import { loadSession, onSession, session, uncounted } from "./account/session";
 import type { AreaProps } from "./area";
 import { parentCommune } from "./arrondissements";
+import { makeMap } from "./blindmap";
 import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
 import { DEFAULT_CONFIG, loadConfig } from "./config";
@@ -84,7 +86,7 @@ import {
   surveillanceLayers,
 } from "./layers";
 import { isPhone } from "./layout";
-import { dressLite, initLite, lite, onLite, shallow } from "./lite";
+import { blind, dressLite, initLite, lite, onLite, shallow } from "./lite";
 import { endFirstLoad, failFirstLoad } from "./loading";
 import { EMPTY, Locate } from "./locate";
 import { MAP_EDGE, meltEdge, SEA, seaAround } from "./mapedge";
@@ -227,7 +229,7 @@ const startBasemap = basemap();
 const start = readHash();
 const glyphs = `${base}/basemap/fonts/{fontstack}/{range}.pbf`;
 const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
-const map = new MlMap({
+const options = (): MapOptions => ({
   container: "map",
   center: start?.center ?? [2.347, 48.859],
   zoom: start?.zoom ?? 13,
@@ -267,6 +269,7 @@ const map = new MlMap({
     ),
   },
 });
+const map = makeMap(options);
 handTurns(map, false);
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
@@ -516,6 +519,10 @@ const shell = new Shell(
   }),
 );
 watch.install(map, (lost) => shell.lost(lost));
+if (blind())
+  void import("./go/nomap.ts").then((m) =>
+    m.sayNoMap(map, shell.part("shell.notes"), () => void router.go({ q: "" })),
+  );
 watchHandover(map, () => watch.lacks("streets"));
 keepAround(map);
 shell.onDismiss = () => void router.close();
@@ -757,6 +764,8 @@ map.on("idle", () => {
 });
 /** The part of the map the panels leave free (on a phone: above the open sheet). */
 const freePadding = (): Required<PaddingOptions> => {
+  // Nothing to keep clear: what is meant is the map's middle (go/nomap.ts).
+  if (blind()) return { top: 0, bottom: 0, left: 0, right: 0 };
   // Under the shell's top bar.
   const top = shell.barBottom() + 12;
   // On a phone the credit rides on the sheet, or at the bottom: nothing framed goes under it.

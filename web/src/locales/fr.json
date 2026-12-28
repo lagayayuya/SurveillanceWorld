@@ -5789,6 +5789,8 @@
   "go.horsligne.lite.auto": "auto",
   "go.horsligne.lite.oui": "oui",
   "go.horsligne.lite.non": "non",
+  "go.nomap.why": "La carte ne peut pas s’afficher : ce navigateur ne sait pas la dessiner. La recherche et les fiches fonctionnent. Pour ajouter une caméra, localisez-vous ou cherchez sa rue.",
+  "go.nomap.here": "Ici : {where}",
   "go.pages.home": "accueil",
   "go.pages.commons": "page Commons",
   "go.pages.modified": "image modifiée",

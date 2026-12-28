@@ -272,6 +272,20 @@ that data is to be saved, or that the network is slow (`navigator.connection`: 3
 stays on until the page is loaded again; Safari and Firefox say neither: « auto » is then the whole
 map, and the page claims nothing else. Bench `smoke-leger.mjs`; tests `tests/lite.test.ts`.
 
+### 1.10 A browser without WebGL 2
+
+MapLibre throws where the canvas gives no WebGL 2 context. The page's map is then made again with a
+context that does nothing and frames that paint nothing (`blindmap.ts`): its place, its moves and its
+tiles are the real map's, so the search, the sheets (camera, commune, département) and the add go
+on without a case of their own. The light map's rules hold, whatever is chosen. The shell says it in
+`.mlost`'s frame (`go/nomap.ts`, `shell.no-map`): the map cannot be drawn, what works, how to add,
+« chercher », and from the street level where the map stands, in words (« Ici : rue de Rosny,
+Montreuil »). The add takes the map's very middle, the point « me localiser » or a street found
+gives, and its window says the same words. What serves a drawn map alone is gone (+, −, the
+legend, « zoomez pour ajouter »); no finger moves the map unseen. The account's plan stays empty,
+its lists beside say the same. A browser that can draw pays nothing: the second map is asked for only
+after the first one's refusal. Bench `smoke-leger.mjs` (`noMap`).
+
 ## Deviations from the mockup (« Écarts à la maquette »)
 
 ### The search (lot C)
@@ -292,6 +306,7 @@ map, and the page claims nothing else. Bench `smoke-leger.mjs`; tests `tests/lit
 |---|---|---|
 | Reached from a phone's « ⋯ » (G-Horsligne-tel); no wide board | on a wide screen « hors ligne » after « pages légales → », behind the credit's « i » where the line does not fit | the page has to be reached there too, and the bar's icons are the boards' |
 | The switch's row `.sw` | `.sl` | `.sw` is the legend's swatch in the kit |
+| No board for a browser that cannot draw the map | the message in `.mlost`'s frame, « chercher » under it, the place in words | an empty screen said nothing, and nothing worked |
 
 ### The filters (C-Filtres)
 

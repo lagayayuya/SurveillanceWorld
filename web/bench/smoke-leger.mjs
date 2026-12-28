@@ -1,12 +1,16 @@
-// « mode léger » (src/lite.ts, the page go/horsligne/) on the built site, the API mocked. The light map: chosen on the
+// « mode léger » (src/lite.ts, the page go/horsligne/) and the browser without WebGL 2
+// (src/blindmap.ts, go/nomap.ts), on the built site, the API mocked. The light map: chosen on the
 // « hors ligne » page, it changes the map open behind at once and gives it back at once (the points
 // drawn, the buildings, the fields' patterns, the names' letters, the basemap's last zoom) without
 // moving it, nor losing the sheet open, nor the add under way, nor the light map itself at a change of
 // theme; kept for the next visit, which asks for no font, no basemap tile past z14; « auto » follows
-// what the browser says of the network, and claims nothing where it says nothing (WebKit).
-// axe-core WCAG 2.2 A/AA on its page; no page error. WebKit on a phone, Chromium wide.
+// what the browser says of the network, and claims nothing where it says nothing (WebKit). Without
+// WebGL 2: the shell says that the map cannot be drawn, once; the search, a camera's, a commune's and
+// a département's sheets open; « me localiser » then « ＋ ajouter » posts an add at that very point.
+// axe-core WCAG 2.2 A/AA on both screens; no page error. WebKit on a phone, Chromium wide.
 //   node bench/smoke-leger.mjs [--browser webkit|chromium] [--port 4684]
-// Exits non-zero if a check failed.
+// WebGL 2 is cut by Chromium's own switch (--disable-3d-apis); WebKit has none: there the canvas
+// refuses the context, as Safari's does. Exits non-zero if a check failed.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { chromium, devices, webkit } from "playwright";
@@ -76,6 +80,30 @@ const camera = (id, at) => ({
   history: [{ what: "osm", month: "2021-06" }],
   participants: { signed: [], anonymous: 0, osm: true },
 });
+const FOUND = {
+  departements: { total: 0, rows: [] },
+  communes: {
+    total: 1,
+    rows: [
+      {
+        insee: "92026",
+        name: "Courbevoie",
+        dep: "92",
+        dep_name: "Hauts-de-Seine",
+        population: 82000,
+        cameras: 40,
+      },
+    ],
+  },
+  cameras: { total: 0, rows: [] },
+  places: {
+    total: 1,
+    rows: [
+      { insee: "92026", name: "Rue d’Essai", commune: "Courbevoie", cameras: 2, position: FREE },
+    ],
+  },
+};
+
 /** A signed-in page. `before`: run in the page before the site's own code, with `given`. */
 async function visit(browser, path, { before = null, given = null, context: options = {} } = {}) {
   const context = await browser.newContext({
@@ -101,6 +129,7 @@ async function visit(browser, path, { before = null, given = null, context: opti
     const json = (status, body) =>
       r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (u.pathname === "/api/me") return json(200, ME);
+    if (u.pathname === "/api/search") return json(200, FOUND);
     if (u.pathname === "/api/camera") {
       const id = u.searchParams.get("camera");
       const added = posts.find((p) => p.kind === "add");
@@ -376,10 +405,89 @@ async function adding(browser) {
   await context.close();
 }
 
-const steps = [light, kept, auto, adding];
+// --- no WebGL 2 ----------------------------------------------------------------------------------
+const cut = () => {
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+    return /webgl/.test(kind) ? null : get.call(this, kind, ...more);
+  };
+};
+async function noMap(browser) {
+  const { context, page, errors, posts } = await visit(browser, "", {
+    before: engine === "webkit" ? cut : null,
+    context: {
+      geolocation: { longitude: FREE[0], latitude: FREE[1], accuracy: 8 },
+      permissions: ["geolocation"],
+    },
+  });
+  const none = await page.evaluate(() => document.createElement("canvas").getContext("webgl2"));
+  check("this browser has no WebGL 2", none === null);
+  const said = page.locator(hook("shell.no-map"));
+  await said.waitFor({ timeout: 15000 });
+  check(
+    "it says that the map cannot be drawn",
+    (await said.count()) === 1 && /carte ne peut pas/.test(await said.innerText()),
+  );
+  check("nothing to zoom", (await page.locator(`${hook("shell.controls")}:visible`).count()) === 0);
+  await axe(page, "no map");
+  await shot(page, "nomap");
+  // The search, from its own button on a phone.
+  await press(page, device === "phone" ? hook("shell.no-map-search") : hook("shell.search"));
+  await page.waitForFunction(() => window.__go.current() === "recherche");
+  await page.locator(hook("search.input")).fill("courbevoie");
+  await page.locator(hook("search.row"), { hasText: "Courbevoie" }).first().waitFor();
+  await page.keyboard.press("Enter");
+  const panel = page.locator(hook("shell.panel"));
+  const shows = (what, words) =>
+    panel
+      .getByText(words)
+      .first()
+      .waitFor({ timeout: 20000 })
+      .then(() => check(`${what}'s sheet opens`, true))
+      .catch(() => check(`${what}'s sheet opens`, false));
+  await shows("a commune", /caméras? répertoriées?/i);
+  check(
+    "found by the search",
+    (await page.evaluate(() => location.search)).includes("insee=92026"),
+  );
+  await page.evaluate(() => window.__go.open({ dep: "92" }));
+  await shows("a département", /communes/i);
+  await page.evaluate((cam) => window.__go.open({ cam }), CAM);
+  await shows("a camera", /Méduse Essai/i);
+  await shot(page, "nomap-sheet");
+  await page.evaluate(() => window.__go.open({}));
+  // The add where one stands.
+  await press(page, "#fab-locate");
+  const here = page.locator(`${hook("shell.no-map-here")}:visible`);
+  await here.waitFor({ timeout: 20000 });
+  check("the place in words", /Courbevoie/.test(await here.innerText()), await here.innerText());
+  await press(page, "#fab-add");
+  await page.locator(hook("ajouter.here")).waitFor({ timeout: 15000 });
+  await settle(page, 600);
+  await shot(page, "nomap-add");
+  await press(page, hook("modifier.map-ok"));
+  const near = hook("ajouter.near-other");
+  await page.waitForSelector(`.go-ajouter[data-step='infos'], ${near}`, { timeout: 15000 });
+  if (await page.locator(near).count()) await press(page, near);
+  await press(page, hook("ajouter.send"));
+  await page.waitForFunction(() => window.__go.current() === "camera", null, { timeout: 20000 });
+  const add = posts.find((p) => p.kind === "add");
+  const off = add
+    ? Math.hypot((add.lon - FREE[0]) * 73200, (add.lat - FREE[1]) * 111320)
+    : Number.POSITIVE_INFINITY;
+  check("the add is sent at the very place found", off < 0.5, `${off.toFixed(2)} m`);
+  check("no map: no page error", errors.length === 0, errors.join(" | ").slice(0, 300));
+  await context.close();
+}
+
+const steps = [light, kept, auto, adding, noMap];
 const only = arg("--only", null);
 for (const step of steps.filter((s) => !only || only.split(",").includes(s.name))) {
-  const browser = await kinds[engine].launch(launchOptions(engine));
+  const options =
+    step === noMap && engine === "chromium"
+      ? { args: ["--disable-gpu", "--disable-3d-apis"] }
+      : launchOptions(engine);
+  const browser = await kinds[engine].launch(options);
   try {
     await step(browser);
   } catch (e) {

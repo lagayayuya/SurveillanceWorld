@@ -251,8 +251,8 @@ steps() {
   for engine in webkit chromium; do
     step "pose-$engine" "$B" node bench/smoke-pose.mjs --browser "$engine"
   done
-  # « mode léger », changed both ways over an open sheet and an add under way, kept, « auto »;
-  # the API simulated.
+  # « mode léger », changed both ways over an open sheet and an add under way, kept, « auto »; then
+  # a browser without WebGL 2: the search, the sheets and an add by the position, the API simulated.
   for engine in webkit chromium; do
     step "leger-$engine" "$B" node bench/smoke-leger.mjs --browser "$engine"
   done

@@ -49,13 +49,22 @@ export function onLite(l: (lite: boolean) => void): () => void {
 function settle(): void {
   const choice = liteChoice();
   slow ||= spares();
-  const next = choice === "oui" || (choice === "auto" && slow);
+  const next = drawless || choice === "oui" || (choice === "auto" && slow);
   if (next === on) return;
   on = next;
   mark();
   for (const l of told) l(on);
 }
 const mark = () => globalThis.document?.documentElement.toggleAttribute("data-lite", on);
+
+/** The browser cannot draw the map (blindmap.ts): what it would draw is not asked for, whatever is
+ * chosen. */
+let drawless = false;
+export const blind = (): boolean => drawless;
+export function liteForGood(): void {
+  drawless = true;
+  settle();
+}
 
 export function chooseLite(choice: LiteChoice): void {
   page = choice;

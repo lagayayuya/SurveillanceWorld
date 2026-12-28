@@ -13,6 +13,7 @@ import type { Kind } from "../../icons.ts";
 import { focusedField } from "../../keyboard.ts";
 import { DETAIL_MIN } from "../../layers.ts";
 import { isLandscapePhone, isPhone, visibleHeight } from "../../layout.ts";
+import { blind } from "../../lite.ts";
 import { isNetworkError, type Preview } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { overMap, placeOnMap } from "../../participate/overlay.ts";
@@ -50,6 +51,7 @@ import lineTemplate from "../modifier/ligne.html?raw";
 import { drawStickers, focusLine, keepInView, type LineHost, LineView } from "../modifier/ligne.ts";
 import { Standing } from "../modifier/standing.ts";
 import { type Worth, worthOf } from "../modifier/worth.ts";
+import { followHere } from "../nomap.ts";
 import type { Params } from "../router.ts";
 import type { Crumb } from "../shell.ts";
 import { gaugeSticker, stickerSvg } from "../stickers.ts";
@@ -216,6 +218,7 @@ class AddView extends View<Props, object> {
       onNear: a.step === "near",
       onInfos: a.step === "infos",
       where: a.where(),
+      here: a.here ? t("go.nomap.here", { where: a.here }) : "",
       near: a.near.map((n) => ({
         id: n.id,
         kind: n.kind,
@@ -429,6 +432,12 @@ export class Add {
     );
     // The sheet the send opens: its code here before the network may go.
     void import("../fiche/fiche.ts").catch(() => {});
+    if (blind())
+      this.unhere = followHere(this.ctx.map, (where) => {
+        if (where === this.here) return;
+        this.here = where;
+        this.refresh();
+      });
     if (!this.back) return;
     // Back from a département or a town of the breadcrumb: the map on the place again, as a
     // camera's sheet does.
@@ -542,6 +551,9 @@ export class Add {
   }
 
   // --- the place ------------------------------------------------------------------------
+
+  /** The place in words, where the browser cannot draw the map (../nomap.ts). */
+  here: string | null = null;
 
   private openPlace(slot: HTMLElement): void {
     const before = this.draft.changes.move;
@@ -829,6 +841,7 @@ export class Add {
 
   /** Stops the watch on a turned phone (inview.ts). */
   private unseen: (() => void) | null = null;
+  private unhere: (() => void) | null = null;
 
   openCamera(id: string): void {
     void this.ctx.go({ cam: id });
@@ -1348,6 +1361,7 @@ export class Add {
     window.removeEventListener("online", this.onOnline);
     window.removeEventListener("resize", this.onSize);
     this.unseen?.();
+    this.unhere?.();
     this.lowered.disconnect();
     for (const off of this.unpress) off();
     this.grown.disconnect();

@@ -349,6 +349,34 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   color: var(--text);
 }
 
+/* No map at all (nomap.ts): the ground stays empty, nothing of it under the finger or the keyboard,
+   and what only serves a drawn map is gone. */
+:root[data-nomap] #map .maplibregl-canvas-container {
+  pointer-events: none;
+}
+:root[data-nomap] #map .maplibregl-canvas {
+  visibility: hidden;
+}
+:root[data-nomap] .go-shell :is(.legb, .mctl) {
+  display: none !important;
+}
+/* Too far for a place to be meant: nothing to zoom, the message says how to come closer. */
+:root[data-nomap] #go.go-shell .madd > #fab-add[aria-disabled="true"],
+.go-shell[data-adding] .mlost.nomap,
+.go-shell[data-route] .mlost.nomap > .feed > :is(.here, .bk) {
+  display: none;
+}
+.go-shell .mlost.nomap .feed {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.go-shell .mlost.nomap p {
+  flex: none;
+}
+.go-shell .mlost.nomap .here {
+  color: var(--text-2);
+}
+
 /* No room for the box (shell.ts legendRoom): the « légende » button, which unfolds it. */
 .go-shell .legb .lgf {
   display: none;

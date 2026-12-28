@@ -25,6 +25,7 @@
 import type { Map as MlMap, PaddingOptions } from "maplibre-gl";
 import { t } from "../../i18n.ts";
 import { isLandscapePhone, isPhone } from "../../layout.ts";
+import { blind } from "../../lite.ts";
 import type { Preview } from "../../participate/api.ts";
 import { bearing } from "../../participate/camera.ts";
 import { metresBetween } from "../../participate/onsite.ts";
@@ -183,6 +184,9 @@ export class MapMode {
   private timer = 0;
   private alive = true;
   private saved: PaddingOptions;
+  /** The place meant where no map is drawn (../nomap.ts): the middle it had, not the one its free
+   * part has beside the sheet. */
+  private meant: [number, number] | null;
   private undo: (() => void)[] = [];
   private said = "";
   /** A phone: what is chosen stands at the map's free centre, the map slides under it. */
@@ -206,6 +210,7 @@ export class MapMode {
     map.stop();
     if (this.centred) host.half();
     this.saved = map.getPadding();
+    this.meant = blind() ? this.centre() : null;
     const { adding, cam } = host.draft;
     this.undo.push(drawsIt(cam.id));
     this.undo.push(dimAround(map, adding ? null : numericId(cam.id)));
@@ -670,7 +675,11 @@ export class MapMode {
     const { putFrom, stays } = this.host;
     // A new camera comes to the middle of the map as it is; else the map goes to where it stands.
     const fresh = putFrom !== undefined;
-    const at: [number, number] = fresh ? this.centre() : m ? [m.lon, m.lat] : d.cam.lngLat;
+    const at: [number, number] = fresh
+      ? (this.meant ?? this.centre())
+      : m
+        ? [m.lon, m.lat]
+        : d.cam.lngLat;
     const lift = new Lifted(
       map,
       this.over,
@@ -678,7 +687,7 @@ export class MapMode {
       d.kindNow(),
     );
     this.lift = lift;
-    const near = fresh && (stays || map.getZoom() >= putFrom);
+    const near = fresh && !this.meant && (stays || map.getZoom() >= putFrom);
     const come = () => {
       if (!near) this.glide({ center: at, zoom: Math.max(map.getZoom(), MAP_ZOOM) });
     };
