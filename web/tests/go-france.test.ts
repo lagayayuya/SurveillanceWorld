@@ -90,6 +90,8 @@ function mapAt(zoom: number, box: number[]) {
       },
     }),
     getLayer: () => ({}),
+    getLayersOrder: () => ["places_locality", "roads_labels_minor", "inside-places_locality"],
+    getPaintProperty: () => "#102030",
     getCanvas: () => CANVAS,
     unproject: () => ({ lng: 170, lat: -80 }),
     queryRenderedFeatures: (_: number[]): object[] => [{}],
@@ -165,6 +167,9 @@ test("past the communes' zoom, a neighbour on the screen is told", async () => {
   await watchFrance(map as never);
   await settled();
   assert.ok(map.data.abroad, "its border read there");
+  const pale = Object.keys(map.paint).filter((k) => /text-/.test(k));
+  assert.deepEqual(pale, ["places_locality text-color", "places_locality text-halo-color"]);
+  assert.equal((map.paint[pale[0]] as unknown[])[3], "#10203040", "with it, the names beyond");
   assert.ok(isBeyond() && told === 1);
   map.queryRenderedFeatures = ([x]) => (x > 600 ? [{}] : []);
   map.tell("idle");

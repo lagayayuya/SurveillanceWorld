@@ -14,7 +14,7 @@ Object.assign(globalThis, {
   window: globalThis,
   matchMedia: () => ({ matches: false }),
 });
-const { firstPlace, stacked, surveillanceLayers } = await import("../src/layers.ts");
+const { drawnBasemap, firstPlace, stacked, surveillanceLayers } = await import("../src/layers.ts");
 
 const breaks = { communes: [5, 15, 30, 50] };
 const all = stacked(
@@ -40,12 +40,46 @@ test("below the communes' zoom, the country alone: no layer of the basemap, none
   for (const tiles of ["protomaps", "admin", "admin7", "admin-far"])
     assert.ok(!sources.has(tiles), `${tiles} is not asked for: ${shown.map((l) => l.id)}`);
   assert.ok(sources.has("france") && sources.has("france-classes"));
-  // What is not the country is hidden there, under its colours; its neighbours are veiled closer,
-  // their names with them.
+  // What is not the country is hidden there, under its colours; closer, its neighbours are veiled,
+  // under the names, each of them whole: clear in the country, pale beyond (next test).
   assert.ok(at("france-out") < at("france-land") && at("france-land") < at("france"));
   assert.ok(at("france") < at("communes") && at("france") < at("near"));
   assert.ok(at("france-hover") > at("communes") && at("france-towns") < at("places_locality"));
-  assert.ok(at("abroad") > at("places_country") && at("abroad") < at("cameras"));
+  assert.ok(at("abroad") > at("communes") && at("abroad") > at("france-towns"));
+  for (const id of ["water_label_ocean", "places_locality", "places_country"])
+    assert.ok(at("abroad") < at(id), `${id} over the veil`);
+  assert.ok(at("abroad") < at("cameras"));
+});
+
+test("a name at the border is drawn whole: clear where it stands in France, pale beyond", async () => {
+  const { createExpression, latest } = await import("@maplibre/maplibre-gl-style-spec");
+  const { knowCountry, PLACE_NAMES } = await import("../src/layers.ts");
+  const light = () =>
+    drawnBasemap(basemapLayers("protomaps", namedFlavor("light"), { lang: "fr" }) as never);
+  const before = light().filter((l) => PLACE_NAMES.test(l.id));
+  assert.ok(before.length >= 8);
+  for (const l of before) assert.equal(typeof l.paint?.["text-color" as never], "string", l.id);
+  // A square country, 0° to 10° each way, with a hole of 1° in it (Monaco, Llívia).
+  const ring = (w: number, e: number) => [[w, w], [e, w], [e, e], [w, e], [w, w]];
+  knowCountry([[ring(0, 10), ring(4, 5)]] as never);
+  const now = light().filter((l) => PLACE_NAMES.test(l.id));
+  for (const [i, l] of now.entries())
+    for (const key of ["text-color", "text-halo-color"]) {
+      const was = String(before[i].paint?.[key as never]);
+      const made = createExpression(l.paint?.[key as never], (latest.paint_symbol as Record<string, never>)[key]);
+      assert.equal(made.result, "success", `${l.id} ${key}`);
+      const at = (lng: number, lat: number) => {
+        const y = 0.5 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / (2 * Math.PI);
+        const point = { x: ((lng + 180) / 360) * 8192, y: y * 8192 };
+        const feature = { type: 1, properties: {}, geometry: [[point]] };
+        const value = made.value as { evaluate(...a: unknown[]): unknown };
+        return String(value.evaluate({ zoom: 9 }, feature, {}, { z: 0, x: 0, y: 0 }));
+      };
+      assert.equal(at(2, 2), was, `${l.id} ${key}: clear in the country`);
+      assert.equal(at(12, 2), `${was}40`, `${l.id} ${key}: beyond, the quarter the veil leaves`);
+      assert.equal(at(4.5, 4.5), `${was}40`, `${l.id} ${key}: and in a hole`);
+    }
+  knowCountry(null);
 });
 
 test("the sea has the ground's colour as the basemap comes, then its own: no line at sea", () => {

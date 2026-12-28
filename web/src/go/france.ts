@@ -14,6 +14,10 @@ import {
   FRANCE_CLASSES,
   FRANCE_GROUND,
   franceOpacity,
+  knowCountry,
+  NAME_COLOURS,
+  PLACE_NAMES,
+  paled,
 } from "../layers.ts";
 import { onOpen, openUnits } from "./commune/mapside.ts";
 import { border, type FranceFile, france, francePublic } from "./data.ts";
@@ -118,6 +122,12 @@ function want(map: MlMap): Promise<void> | undefined {
     void ask("border", border, (file) => {
       country = shapesOf(file).get("land") ?? [];
       put(map, ABROAD, collection([feature(outside(country), {})]));
+      // With the veil, the names beyond it (a change of mode has them from layers.ts).
+      knowCountry(country);
+      for (const id of map.getLayersOrder())
+        if (PLACE_NAMES.test(id))
+          for (const key of NAME_COLOURS)
+            map.setPaintProperty(id, key, paled(map.getPaintProperty(id, key)) as never);
       look(map);
     });
   if (zoom >= ASK_BELOW) return;

@@ -649,7 +649,8 @@ const franceTowns = (): LayerSpecification =>
     },
     paint: { ...onColours(), "text-halo-width": 1.5 },
   }) as LayerSpecification;
-/** Over the names there too: one under it would be a neighbour's as clear as ours. */
+/** Under the names, which a line across them would cut in two (« Monaco », « Puigcerdà »): each is
+ * whole, clear when it stands in the country, else as pale as the veil would leave it (paled). */
 const abroadVeil = (): LayerSpecification =>
   ({
     id: ABROAD,
@@ -1094,7 +1095,8 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
       .flatMap(placeNames)
       .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l)))
       .flatMap((l) => (l.id === "water" ? paleSea(l, basemap) : [l]))
-      .map(near),
+      .map(near)
+      .map(atBorder),
     ...basemap.flatMap(placeNames).flatMap(insideNames),
     ...waterOver(basemap),
     ...copies,
@@ -1126,6 +1128,28 @@ const onColours = () => ({
   "text-halo-color": palette().halo,
   "text-halo-width": 2,
 });
+/** The basemap's names of places, the open commune's apart: those the veil's side is asked of. */
+export const PLACE_NAMES = /^(places_|earth_|water_label_)/;
+let country: GeoJSON.MultiPolygon | null = null;
+/** The country, once its border is read (go/france.ts); null: not known, every name clear. */
+export function knowCountry(land: GeoJSON.Position[][][] | null): void {
+  country = land && { type: "MultiPolygon", coordinates: land };
+}
+/** `colour`, a name's or its halo's, where the name stands in the country; beyond, what the veil
+ * leaves of it. By colour and not by opacity, which go/commune/names.ts sets on the same names. */
+export function paled(colour: unknown): unknown {
+  if (!country || typeof colour !== "string" || !/^#[0-9a-f]{6}$/i.test(colour)) return colour;
+  const alpha = Math.round((1 - VEIL) * 255).toString(16);
+  return ["case", ["within", country], colour, `${colour}${alpha}`];
+}
+export const NAME_COLOURS = ["text-color", "text-halo-color"] as const;
+function atBorder(l: LayerSpecification): LayerSpecification {
+  if (!country || l.type !== "symbol" || !PLACE_NAMES.test(l.id)) return l;
+  const paint = { ...l.paint } as Record<string, unknown>;
+  for (const key of NAME_COLOURS) paint[key] = paled(paint[key]);
+  return { ...l, paint } as LayerSpecification;
+}
+
 /** The half drawn with the streets: `<id>-within`. */
 const WITHIN = "-within";
 function placeNames(l: LayerSpecification): LayerSpecification[] {
@@ -1206,8 +1230,8 @@ export function stacked(
     ...labels.filter((l) => !PLACE_LABELS.test(l.id)),
     ...below.slice(areas),
     franceTowns(),
-    ...labels.filter((l) => PLACE_LABELS.test(l.id)),
     abroadVeil(),
+    ...labels.filter((l) => PLACE_LABELS.test(l.id)),
     besideNames(),
     ...ours.filter((l) => ABOVE_LABELS.has(l.id)),
   ];
