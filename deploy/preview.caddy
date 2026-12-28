@@ -123,8 +123,24 @@ ${GATE_ACCOUNTS}
 	header @assets Cache-Control "private, max-age=31536000, immutable"
 	# The pages and the build's small files are asked again each time (a 304 while
 	# unchanged): a deploy shows at once, and a page never names scripts a deploy removed.
-	@fresh path / /index.html /revue /revue.html /revue-prepaint.js /tiles/*.json /carte-prepaint.js /carte-chargement.js /registre /registre/* /data/registre/*
+	# So is the program of the site without network, which a browser keeps: a new one, or the one
+	# that takes it away, is read at the next visit.
+	@fresh path / /index.html /sw.js /sw-off.js /revue /revue.html /revue-prepaint.js /tiles/*.json /carte-prepaint.js /carte-chargement.js /registre /registre/* /data/registre/*
 	header @fresh Cache-Control "no-cache"
+
+	# Its emergency stop (deploy/offline.sh stop): while the stopping version stands in this folder,
+	# outside the releases, it is /sw.js, whatever release is served, a deploy or a rollback since.
+	@stopped {
+		path /sw.js
+		file {
+			root ${STOP_ROOT}
+			try_files /sw.js
+		}
+	}
+	handle @stopped {
+		root * ${STOP_ROOT}
+		file_server
+	}
 
 	file_server
 
