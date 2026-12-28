@@ -15,6 +15,7 @@ written whole to a file without a name first, one export at a time, then sent wi
 held: the pool has four for the whole site, and a browser may stop reading for ever."""
 
 import json
+import logging
 import tempfile
 import threading
 import time
@@ -30,6 +31,8 @@ from psycopg.errors import QueryCanceled
 
 from lacarte.api import live, places, state, stats, written
 from lacarte_jeu import names
+
+log = logging.getLogger("lacarte.api")
 
 CHUNK = 1000
 PACKET = 64 * 1024
@@ -262,7 +265,7 @@ class Sent(StreamingResponse):
 
 
 class Busy(Exception):
-    """Another file is being written, or this one takes too long."""
+    """Another file is being written, this one takes too long, or the disk will not have it."""
 
 
 _writing = threading.Lock()
@@ -290,6 +293,9 @@ def write_whole(api: ModuleType, lines: Callable, journal: Callable) -> IO[bytes
         if file:
             file.close()
         if isinstance(e, QueryCanceled):
+            raise Busy from None
+        if isinstance(e, OSError):  # the folder is full, or not ours: the site itself is well
+            log.error("an export could not be written: %s", e.strerror)
             raise Busy from None
         raise
     finally:

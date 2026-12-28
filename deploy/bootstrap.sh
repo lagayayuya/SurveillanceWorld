@@ -416,8 +416,9 @@ EnvironmentFile=-$DEPLOY_PATH/api/osm.env
 EnvironmentFile=-$DEPLOY_PATH/api/site.env
 Environment=PYTHONPATH=$DEPLOY_PATH/api/current/pipeline
 WorkingDirectory=$DEPLOY_PATH/api/current
-# 127.0.0.1 only, behind Caddy; no proxy headers, no access log, no Server header.
-ExecStart=$DEPLOY_PATH/api/current/.venv/bin/uvicorn lacarte.api.app:app --host 127.0.0.1 --port $API_PORT --workers 1 --no-proxy-headers --no-access-log --no-server-header --log-level warning
+# 127.0.0.1 only, behind Caddy; no proxy headers, no access log, no Server header. A restart
+# waits 5 s for the answers being sent: a browser that stopped reading would hold it 90 s.
+ExecStart=$DEPLOY_PATH/api/current/.venv/bin/uvicorn lacarte.api.app:app --host 127.0.0.1 --port $API_PORT --workers 1 --no-proxy-headers --no-access-log --no-server-header --log-level warning --timeout-graceful-shutdown 5
 MemoryMax=768M
 Restart=on-failure
 RestartSec=2

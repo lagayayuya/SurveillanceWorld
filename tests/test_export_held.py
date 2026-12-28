@@ -230,3 +230,12 @@ def test_never_whole_in_memory(client, cams, written, monkeypatch):
     monkeypatch.setattr(exports, "packets", seen)
     assert asked(client).status_code == 200
     assert len(sizes) > 5 and max(sizes) < 200 + 2000 and len(written) == 1
+
+
+def test_a_disk_that_will_not_have_it_is_said_and_the_next_export_works(client, monkeypatch):
+    """The folder full, or not writable: « réessayez », never « le serveur est en panne »."""
+    with monkeypatch.context() as m:
+        m.setattr(exports, "FOLDER", "/nowhere/at/all")
+        r = asked(client)
+        assert (r.status_code, r.json()) == (409, {"error": "export_busy"})
+    assert asked(client).status_code == 200
