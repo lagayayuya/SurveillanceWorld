@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { FIRST_RETRY_MS, missing, need, RETRY_MS, tileWatch } from "../src/tilewatch.ts";
 
+const page = globalThis as { addEventListener?: unknown; document?: unknown };
+page.addEventListener ??= () => {};
+page.document ??= { addEventListener: () => {} };
 const A = "pmtiles://https://x/tiles/streets.pmtiles";
 
 test("what misses: an archive whole when its description never came, else its tiles", () => {
@@ -17,7 +20,6 @@ test("what misses: an archive whole when its description never came, else its ti
 
 test("tiles that fail: asked again by themselves, said only if they fail again, and unsaid", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
-  (globalThis as { addEventListener?: unknown }).addEventListener ??= () => {};
   const flush = async () => {
     for (let i = 0; i < 8; i++) await Promise.resolve();
   };
@@ -63,7 +65,6 @@ test("tiles that fail: asked again by themselves, said only if they fail again, 
 
 test("a file the map needs: asked again by the same clock, said and unsaid as the tiles are", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
-  (globalThis as { addEventListener?: unknown }).addEventListener ??= () => {};
   const flush = async () => {
     for (let i = 0; i < 12; i++) await Promise.resolve();
   };
@@ -122,5 +123,112 @@ test("a file the map needs: asked again by the same clock, said and unsaid as th
   mock.timers.tick(RETRY_MS);
   await flush();
   assert.equal(asked, 5);
+  mock.timers.reset();
+});
+
+/** A site opened anew, on a clock of its own, one file of it down. */
+async function outage(name: string) {
+  const { need, needsChanged, tileWatch } = (await import(
+    `../src/tilewatch.ts?${name}`
+  )) as typeof import("../src/tilewatch.ts");
+  const heard: Record<string, () => void> = {};
+  Object.assign(globalThis, {
+    addEventListener: (e: string, f: () => void) => {
+      heard[e] = f;
+    },
+    document: {
+      visibilityState: "visible",
+      addEventListener: (e: string, f: () => void) => {
+        heard[e] = f;
+      },
+    },
+  });
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = async () => {
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+  const site = { asked: 0, here: false, wanted: true, said: false };
+  const watch = tileWatch((async () => ({ data: new Uint8Array() })) as never);
+  const map = { on: () => {}, getStyle: () => ({ sources: {} }) };
+  watch.install(map as never, (lost) => {
+    site.said = lost;
+  });
+  const file = {
+    ask: async () => {
+      site.asked++;
+      return site.here;
+    },
+    wanted: () => site.wanted,
+  };
+  /** `s` seconds go by; how many times it was asked for meanwhile. */
+  const pass = async (s: number) => {
+    const before = site.asked;
+    for (let i = 0; i < s * 10; i++) {
+      mock.timers.tick(100);
+      await flush();
+    }
+    return site.asked - before;
+  };
+  await need(name, file);
+  return { site, watch, heard, need, needsChanged, pass, flush };
+}
+
+test("a long outage: asked again less and less often, to once a minute, anew at each sign of life", async () => {
+  const { site, watch, heard, need, pass, flush } = await outage("long");
+  assert.equal(await pass(9.5), 2, "1.2 s, then 8 s");
+  const ten = 3 + (await pass(590));
+  assert.ok(ten <= 15, `${ten} in ten minutes`);
+  assert.equal(await pass(60), 1, "once a minute");
+  const signs = {
+    "the network back": () => heard.online(),
+    "the tab again": () => heard.visibilitychange(),
+    "« réessayer »": () => watch.retry(),
+  };
+  for (const [what, sign] of Object.entries(signs)) {
+    await pass(200);
+    const before = site.asked;
+    sign();
+    await flush();
+    assert.equal(site.asked, before + 1, `${what}: at once`);
+    assert.equal(await pass(9), 1, `${what}: then from the start`);
+  }
+  // The tab left: nothing asked for that.
+  const before = site.asked;
+  (globalThis as unknown as { document: { visibilityState: string } }).document.visibilityState = "hidden";
+  heard.visibilitychange();
+  await flush();
+  assert.equal(site.asked, before);
+  // Another file, wanted for the first time meanwhile, does not wait for that minute.
+  await pass(200);
+  let other = 0;
+  await need("other", { ask: async () => ++other > 1, wanted: () => true });
+  await pass(1.5);
+  assert.equal(other, 2);
+  site.here = true;
+  watch.retry();
+  await flush();
+  assert.equal(site.said, false);
+  mock.timers.reset();
+});
+
+test("no longer needed (its filter taken off): the notice goes, the map untouched, by itself or « réessayer »", async () => {
+  const { site, watch, needsChanged, pass, flush } = await outage("filter");
+  await pass(1.5);
+  assert.ok(site.said);
+  site.wanted = false;
+  needsChanged();
+  assert.ok(!site.said);
+  assert.equal(await pass(100), 0);
+  site.wanted = true;
+  needsChanged();
+  assert.equal(await pass(1.5), 1, "needed again: asked soon");
+  assert.ok(site.said);
+  site.wanted = false;
+  watch.retry();
+  await flush();
+  assert.ok(!site.said, "« réessayer »");
+  site.here = site.wanted = true;
+  watch.retry();
+  await flush();
   mock.timers.reset();
 });

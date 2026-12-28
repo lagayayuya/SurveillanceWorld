@@ -1885,7 +1885,7 @@ try {
         .fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
         .catch(() => {});
     };
-    const { context, page, errors } = await visit("?profil=ana");
+    const { context, page, errors, api } = await visit("?profil=ana");
     await toPlan(page);
     await page.waitForSelector(hook("compte.plan-pin"));
     let asked = 0;
@@ -1920,6 +1920,56 @@ try {
       hidden === 0 && asked === 1 && back?.top === read?.top,
       JSON.stringify({ hidden, asked, read, back }),
     );
+    // The keyboard's place: on the row or the pin left, as for Back; gone, the list's head.
+    const focused = () =>
+      page.evaluate(() => {
+        const e = document.activeElement;
+        return `${e?.dataset.go ?? e?.localName} ${e?.getAttribute("href") ?? e?.dataset.cam ?? ""}`;
+      });
+    const leftAndBack = async (from, between) => {
+      await from.focus();
+      const was = await focused();
+      await away(page, true);
+      await settle(page, 200);
+      between?.();
+      await away(page, false);
+      await page.waitForSelector(hook("profil.camera"), { timeout: 20000 });
+      await page.waitForSelector(hook("compte.plan-pin"), { timeout: 20000 }).catch(() => {});
+      await settle(page, 900);
+      return [was, await focused()];
+    };
+    const row = await leftAndBack(page.locator(hook("profil.camera")).nth(4));
+    check(
+      "a profile's tab come back to: the keyboard is on the row it was left on",
+      row[0].startsWith("profil.camera /?cam=") && row[1] === row[0],
+      JSON.stringify(row),
+    );
+    const pin = await leftAndBack(page.locator(hook("compte.plan-pin")).first());
+    check(
+      "a profile's tab come back to: the keyboard is on the pin it was left on",
+      pin[0].startsWith("compte.plan-pin ") && pin[1] === pin[0],
+      JSON.stringify(pin),
+    );
+    const last = dashOf("all").inventory.cameras.at(-1).camera;
+    const gone = await leftAndBack(
+      page.locator(`${hook("profil.camera")}[href*='${last}']`),
+      () => {
+        const inventory = dashOf("all").inventory;
+        api.profileInventory = {
+          ...inventory,
+          cameras: inventory.cameras.filter((c) => c.camera !== last),
+        };
+      },
+    );
+    check(
+      "a profile's tab come back to, the row left gone: the keyboard is on the list's head",
+      gone[1].startsWith("profil.cameras-title"),
+      JSON.stringify(gone),
+    );
+    delete api.profileInventory;
+    await away(page, true);
+    await away(page, false);
+    await page.waitForSelector(hook("profil.camera"), { timeout: 20000 });
     // Back from a camera, the answer slow, then lost.
     await press(page.locator(hook("profil.camera")).first());
     await page.waitForFunction(() => window.__go.current() === "camera");
@@ -2912,7 +2962,7 @@ try {
           /insee=92026/.test(its.map ?? "") &&
           its.more === 0 &&
           its.name === "Courbevoie" &&
-          /place exacte n’est pas montrée/.test(its.said ?? "") &&
+          /sans repères\. La liste ouvre chacune à sa place/.test(its.said ?? "") &&
           its.cams === 6,
         JSON.stringify(its),
       );
@@ -3077,8 +3127,10 @@ try {
         (await pressed("reglages.history_pseudonym")) === "true,false",
       await pressed("reglages.public"),
     );
-    const WHERE = "votre profil montre où sont vos caméras";
-    const WOULD = "en public, votre profil montrerait où sont vos caméras";
+    const WHERE = "votre profil liste vos caméras, chacune à sa place, avec leur plan";
+    const WOULD =
+      "en public, votre profil listerait vos caméras, chacune à sa place, avec leur plan";
+    const UNSHOWN = "votre profil liste vos caméras, chacune à sa place, sans leur plan";
     const told = () =>
       page.evaluate(() => {
         const choice = document.querySelector("[data-go='reglages.public']");
@@ -3099,7 +3151,7 @@ try {
     );
     const private_ = await told();
     check(
-      "beside « compte », read with its buttons: public, « votre profil montre… » ; private, what « public » would do",
+      "beside « compte », read with its buttons: public, « votre profil liste… avec leur plan » ; private, what « public » would do",
       warns(before, WHERE) && warns(private_, WOULD),
       JSON.stringify([before, private_]),
     );
@@ -3203,10 +3255,10 @@ try {
         .catch(() => {});
       const after = await read();
       check(
-        "public from before the sentence: « votre profil ne montre pas où sont vos caméras » and « les montrer » (44 px), which shows without leaving the leaderboard",
-        was.said === "votre profil ne montre pas où sont vos caméras" &&
+        "public from before the sentence: « …liste vos caméras… sans leur plan » and « montrer le plan » (44 px), which shows it without leaving the leaderboard",
+        was.said === UNSHOWN &&
           was.seen &&
-          was.show === "les montrer" &&
+          was.show === "montrer le plan" &&
           was.tall >= 44 &&
           was.same &&
           after.said === WHERE &&

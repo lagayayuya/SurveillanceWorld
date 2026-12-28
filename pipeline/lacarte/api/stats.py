@@ -214,14 +214,14 @@ def activity(conn, first: date, last: date, decidable: str) -> tuple[dict, dict]
     return received, decided
 
 
-def hours(conn, now: datetime, today: date, keep_days: int) -> dict:
+def hours(conn, now: datetime, today: date, keep_days: int, floor: int) -> dict:
     """The last 24 hours (the current one included) of the counters kept by the hour
     (HOURLY: a `signin` of an hour before 2026-12-28 is not said), each with `ref`: the
     mean of the same Paris hour over the 7 days before, counted over the days whose hour
     was counted (since the first hour counted, not yet folded: today and the `keep_days`
     before are kept); null with none. On the night summer time ends, Paris's 02:00 holds
     two hours (both summed into it); on the night it starts there is no 02:00 (that day is
-    left out)."""
+    left out). Under `floor` openings over the 24 hours, no hour is said: `n` alone."""
     hour = timedelta(hours=1)
     shown = [now - hour * i for i in range(23, -1, -1)]
     since = now - timedelta(days=8, hours=2)
@@ -257,7 +257,10 @@ def hours(conn, now: datetime, today: date, keep_days: int) -> dict:
         ref = ({c: round(sum(d[c] for d in seen) / len(seen), 2) for c in HOURLY}
                if seen else None)  # fmt: skip
         rows.append({"at": local.isoformat(), **by_at.get(at, zero(HOURLY)), "ref": ref})
-    return block({"n": sum(r["map"] for r in rows)}, {}, rows=rows)
+    n = sum(r["map"] for r in rows)
+    if n < floor and any(r[c] for r in rows for c in HOURLY):
+        rows = []
+    return block({"n": n}, {}, rows=rows)
 
 
 def days(conn, today: date, conf: dict, decidable: str) -> dict:
@@ -449,8 +452,9 @@ def hidden(conn) -> dict:
 # One period at a time: its points (hours, days or months), its totals, the period before
 # it, and the splits beside the charts. A number from before its counter was counted is
 # None, never 0: `since` says from which day. Only the openings have an hour, so over 24 h
-# the splits are today's (Paris). Nothing is split over fewer than `min_openings` openings,
-# and a line under that many is "few", never its number (rules/stats.yaml).
+# the splits are today's (Paris). Under `min_openings` openings nothing is split and no hour
+# is said; every figure of a split is "few" under that many, else to the nearest
+# `split_step`, never as counted (rules/stats.yaml). Totals stay as counted.
 
 PERIODS = {"24h": 24, "7d": 7, "30d": 30, "13m": 13}
 MAP, ADDED_GROUP = "map", "added"  # the two starts of counting: 021's, 036's
@@ -522,35 +526,40 @@ def adds_received(conn, first: date, last: date) -> int:
     return n
 
 
-def splits(counts: dict[str, int] | None, received: int, floor: int) -> dict:
-    """What is split, of the period's `counts` (None: not counted yet) and of the adds
-    received: nothing under `floor` openings (`few`), no line under it ("few"), a
-    département named from it."""
+def said(n: int, conf: dict) -> int | str:
+    """A split's figure as it is told: "few" under the floor, else to the nearest step, a
+    half upwards."""
+    step = conf["split_step"]
+    return "few" if n < conf["min_openings"] else (n + step // 2) // step * step
+
+
+def splits(counts: dict[str, int] | None, received: int, conf: dict) -> dict:
+    """What is split, of the period's `counts` (None: not counted yet): nothing under
+    `min_openings` openings (`few`), else each line as said(), a département named from the
+    floor. The openings split and the adds `received` are totals: as counted."""
+    floor = conf["min_openings"]
     none = {"few": False, "sources": [], "departements": []}
     if counts is None:
         return {**none, "parts": dict.fromkeys(SPLIT)}
     opened = counts.get("phone", 0) + counts.get("computer", 0)
     if opened < floor:
         return {**none, "few": True, "parts": dict.fromkeys(SPLIT, "few")}
-    got = {**{c: counts.get(c, 0) for c in ADDED}, "opened": opened, "received": received}
-
-    def said(n: int):
-        return n if n >= floor else "few"
-
-    sources = [(c.removeprefix("from:"), v) for c, v in counts.items()
+    lines = {name: said(counts.get(name, 0), conf) for name in ADDED}
+    sources = [(c.removeprefix("from:"), said(v, conf)) for c, v in counts.items()
                if c.startswith("from:") and v]  # fmt: skip
-    # « autres sites » last; the small lines after the others, by name: no order says a size.
-    sources.sort(key=lambda t: (t[0] == "other", t[1] < floor,
-                                -t[1] if t[1] >= floor else 0, t[0]))  # fmt: skip
+    # « autres sites » last, the small lines after the others; lines said alike by name, so
+    # that no order says which is the larger.
+    sources.sort(key=lambda t: (t[0] == "other", t[1] == "few",
+                                0 if t[1] == "few" else -t[1], t[0]))  # fmt: skip
     deps = sorted(
-        ((c.removeprefix("dep:"), v) for c, v in counts.items()
+        ((c.removeprefix("dep:"), said(v, conf)) for c, v in counts.items()
          if c.startswith("dep:") and v >= floor),
         key=lambda t: (-t[1], t[0]),
     )  # fmt: skip
     return {
         "few": False,
-        "parts": {name: said(got[name]) for name in SPLIT},
-        "sources": [{"source": k, "n": said(v)} for k, v in sources],
+        "parts": {**lines, "opened": opened, "received": received},
+        "sources": [{"source": k, "n": v} for k, v in sources],
         "departements": [{"code": k, "n": v} for k, v in deps[:4]],
     }
 
@@ -663,10 +672,12 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
     split = splits(
         period_counts(conn, split_from, today) if counted else None,
         adds_received(conn, max(split_from, added_from), today) if counted else 0,
-        floor,
+        conf,
     )
     points = [{"at": k, "map": m, "changes": c, "signups": s}
               for k, m, c, s in zip(keys, maps, changes, signups, strict=True)]  # fmt: skip
+    # An hour drawn beside « 1 changement » would date it: none under the floor.
+    hours_few = period == "24h" and total(maps) is not None and total(maps) < floor
     last_month = months_back(today, 2)[0]
     devices = None
     # The month before as a whole, or not at all, and neither side under the floor.
@@ -677,7 +688,8 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         seen = {c: kept.get(c, 0) + sum(d.get(c, 0) for d in got.values())
                 for c in ("phone", "computer")}  # fmt: skip
         if min(seen.values()) >= floor:
-            devices = {"month": month_of(last_month), **seen}
+            devices = {"month": month_of(last_month)}
+            devices |= {device: said(n, conf) for device, n in seen.items()}
     return {
         "period": period,
         "today": today.isoformat(),
@@ -687,7 +699,8 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
             "added": added_from and added_from.isoformat(),
             "signups": signups_since and signups_since.isoformat(),
         },
-        "points": points,
+        "points": [] if hours_few else points,
+        "hours_few": hours_few,
         "totals": {"map": total(maps), "changes": changes_total, "signups": signups_total},
         "before": {
             "map": total(before) if counted_before else None,
@@ -708,7 +721,7 @@ def review_stats(conn, decidable: str, server: str | None) -> dict:
     today = now.astimezone(PARIS).date()
     return {
         "today": today.isoformat(),
-        "hours": hours(conn, now, today, every["hour_retention_days"]),
+        "hours": hours(conn, now, today, every["hour_retention_days"], every["min_openings"]),
         "days": days(conn, today, conf["days"], decidable),
         "weeks": weeks(conn, today, conf["weeks"], decidable),
         "months": months(conn, today, conf["months"]),

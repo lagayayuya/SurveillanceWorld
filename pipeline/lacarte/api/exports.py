@@ -210,9 +210,9 @@ def contributions_csv(conn) -> Iterator[str]:
 def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list[tuple]]:
     """The columns, then the days and the months of « statistiques », oldest first. A day
     says its openings, its changes and its sign-ins; what splits the openings (device,
-    source, step, département) is by the month only, under the screen's floor
-    (rules/stats.yaml min_openings): « <10 » for a month under it, and for a line under it;
-    where one device is under it the other is « withheld », the openings giving it back. A
+    source, step, département) is by the month only, said as the screen says it
+    (stats.said): « <10 » under the floor (rules/stats.yaml min_openings) and for a whole
+    month under it, else to the nearest ten. The adds received are a total, as counted. A
     counter is blank before its counting began, never 0."""
     conf = stats.rules()
     floor = conf["min_openings"]
@@ -260,17 +260,19 @@ def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list
     def parts(m: date) -> list:
         if added is None or m < added.replace(day=1):
             return [None] * len(split)
-        counts = dict(by_month[m])
-        phone, computer = counts.get("phone", 0), counts.get("computer", 0)
-        if phone + computer < floor:
-            return [under] * len(split)
+        counts = by_month[m]
         last = date.fromordinal(stats.months_back(date.fromordinal(m.toordinal() + 31), 1)[0]
                                 .toordinal() - 1)  # fmt: skip
-        counts[None] = stats.adds_received(conn, max(m, added), last)
-        out = [n if (n := counts.get(c, 0)) >= floor else under for _, c in split]
-        if (phone < floor) != (computer < floor):
-            out[0], out[1] = (under, "withheld") if phone < floor else ("withheld", under)
-        return out
+        received_ = stats.adds_received(conn, max(m, added), last)
+        few = counts.get("phone", 0) + counts.get("computer", 0) < floor
+
+        def cell(counter: str | None):
+            if counter is None:
+                return received_
+            n = under if few else stats.said(counts.get(counter, 0), conf)
+            return under if n == "few" else n
+
+        return [cell(c) for _, c in split]
 
     days = [("day", d.isoformat(), *a, r, c, None, *[None] * len(split))
             for d, (a, r, c) in of.items() if known and d >= known[0]]  # fmt: skip

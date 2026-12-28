@@ -142,7 +142,7 @@
   display: block;
   line-height: 0;
 }
-/* A public profile's sign: how many cameras, never where (a frame that is not to be clicked). */
+/* A public profile's sign: how many cameras, no place among them (a frame that is not to be clicked). */
 :where(.go) .go-compte .mp .pin.sgn .pb {
   left: -100px;
   width: 200px;

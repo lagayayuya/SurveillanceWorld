@@ -63,12 +63,14 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   drawn from the answer, one the API did not keep said under its own row; a private account's
   « au classement » is « non » and cannot be chosen: « Le classement ne montre que les comptes
   publics. »; made public it stays « non » until she says otherwise, whatever was chosen before; under
-  « compte », said first and read with its buttons: public, « votre profil montre où sont vos
-  caméras »; private, what « public » would do, « en public, votre profil montrerait où sont vos
-  caméras »; the sign-up window's « public » says it too, and either choice of « public » is sent
-  as made under that sentence, `places_said`. An account public since before it reads « votre
-  profil ne montre pas où sont vos caméras », with « les montrer » under it (44 px): the places
-  are shown without going private, so the account keeps its place in the leaderboard,
+  « compte », said first and read with its buttons. Every public profile lists the cameras, and
+  each opens at its place; what is agreed to is their plan. Public: « votre profil liste vos
+  caméras, chacune à sa place, avec leur plan »; private, what « public » would do, « en public,
+  votre profil listerait vos caméras, chacune à sa place, avec leur plan »; the sign-up window's
+  « public » says it too, and either choice of « public » is sent as made under that sentence,
+  `places_said`. An account public since before it reads « votre profil liste vos caméras,
+  chacune à sa place, sans leur plan », with « montrer le plan » under it (44 px): the plan is
+  added without going private, so the account keeps its place in the leaderboard,
   `show_places`), « thème » sombre / clair / auto (kept on the device, theme.ts),
   OpenStreetMap (« compte lié » and « délier », or « compte non lié » and « relier » with the
   password asked again), « publier sur OSM » (below), « mot de passe » (« changer »: the
@@ -247,13 +249,15 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   street; « ouvrir sur la carte → »), no « + ajouter » nor anything to do, the pins those of the
   list's page (the newest 100, the filter's). A town pinned in part says so under the plan's
   switcher, « 3 sur 41 caméras »; one with no camera among those listed has its sign, « 41
-  caméras ». The account's plan says both the same way. Else (public since before it): a sign
-  saying how many of her cameras each town has, never where; it turns, and does not zoom. The four
+  caméras ». The account's plan says both the same way. Else (public since before it): no pin, a
+  sign saying how many of her cameras each town has; it turns, and does not zoom (the list under it
+  opens each camera at its place, as it always did). The four
   figures on two rows of two, all at 40 px (up to « 128 400 » on a 320 px phone); out of the
   leaderboard, three: the first across, the two others under it. Its owner may make it private at
   any time, so nothing of it is kept: the tab left, it is taken off the screen and asked again on
   its return; Back shows « chargement » until the answer, then the same town, zoom, filter and
-  scroll; the network lost, « réessayer ». A camera taken off, hidden or
+  scroll; the network lost, « réessayer ». The keyboard comes back to the row or the pin it was
+  left on, as for Back; no longer there, to « ses caméras », the list's head. A camera taken off, hidden or
   whose only change was undone is on neither; made private, the next answer is the 404 (the answer
   is kept by no cache, `no-store`). A private, unknown or closed
   account is one 404: « introuvable », « Ce profil est privé, ou n'existe pas. », « la carte → »;
