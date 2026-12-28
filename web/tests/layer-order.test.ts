@@ -48,6 +48,24 @@ test("below the communes' zoom, the country alone: no layer of the basemap, none
   assert.ok(at("abroad") > at("places_country") && at("abroad") < at("cameras"));
 });
 
+test("the sea has the ground's colour as the basemap comes, then its own: no line at sea", () => {
+  const pale = all[at("sea-pale")] as unknown as {
+    minzoom: number;
+    maxzoom: number;
+    filter: unknown;
+    paint: Record<string, unknown>;
+  };
+  // Right above the water: under the land's roads and everything drawn at sea.
+  assert.equal(at("sea-pale"), at("water") + 1);
+  const ground = all.find((l) => l.type === "background")?.paint as Record<string, unknown>;
+  assert.equal(pale.paint["fill-color"], ground["background-color"]);
+  // Whole up to z9, gone at z13; the lakes and the rivers keep their colour throughout.
+  const fade = ["interpolate", ["linear"], ["zoom"], 9, 1, 13, 0];
+  assert.deepEqual(pale.paint["fill-opacity"], fade);
+  assert.deepEqual([pale.minzoom, pale.maxzoom], [8, 13]);
+  assert.match(JSON.stringify(pale.filter), /"kind"\],"ocean"/);
+});
+
 test("a commune's colour hides its streets, whatever is drawn there, and not its name", () => {
   assert.equal(new Set(order).size, order.length, "no layer twice");
   const colours = ["france", "near", "communes-far", "communes", "communes-none", "communes-line"];

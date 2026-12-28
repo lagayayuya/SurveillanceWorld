@@ -22,6 +22,7 @@ import type {
 import { areaFields } from "./go/commune/model.ts";
 import { locale, t } from "./i18n";
 import { GO_TAG_PREFIX, MARKS, pictoImage, TAG_PREFIX } from "./icons";
+import { SEA_FADE } from "./mapedge";
 import { PUNK_PORTION_WIDTH, streetWidth } from "./streetwidth";
 import { palette, themeAreaOpacity, ui, waterOverFields } from "./theme";
 
@@ -1049,6 +1050,25 @@ function waterOver(basemap: LayerSpecification[]): LayerSpecification[] {
   ];
 }
 
+/** The ground's colour over the sea, less and less (mapedge.ts SEA_FADE), right above the water. */
+export const SEA_PALE = "sea-pale";
+function paleSea(water: LayerSpecification, basemap: LayerSpecification[]): LayerSpecification[] {
+  const ground = basemap.find((l) => l.type === "background")?.paint;
+  const colour = (ground as Record<string, unknown> | undefined)?.["background-color"];
+  if (!colour) return [water];
+  const pale = {
+    ...water,
+    id: SEA_PALE,
+    maxzoom: SEA_FADE[1],
+    filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "kind"], "ocean"]],
+    paint: {
+      "fill-color": colour,
+      "fill-opacity": ["interpolate", ["linear"], ["zoom"], SEA_FADE[0], 1, SEA_FADE[1], 0],
+    },
+  };
+  return [water, pale as LayerSpecification];
+}
+
 /** The basemap's layers as the theme draws them, by id (main.ts restyle swaps them so on a
  * change of mode): the buildings faded in with the streets (basemapLayer), each road line
  * split at the street level, its copy drawn above the fields after the buildings, in the
@@ -1073,6 +1093,7 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
       .filter((l) => (l.maxzoom ?? Number.POSITIVE_INFINITY) > BASEMAP_MIN)
       .flatMap(placeNames)
       .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l)))
+      .flatMap((l) => (l.id === "water" ? paleSea(l, basemap) : [l]))
       .map(near),
     ...basemap.flatMap(placeNames).flatMap(insideNames),
     ...waterOver(basemap),

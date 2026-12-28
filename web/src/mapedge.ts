@@ -14,6 +14,10 @@ export const MAP_EDGE = "map-edge";
 const RINGS = 24;
 /** The last zoom with every tile inside the bounds; its sides are the map's at every closer one. */
 const WHOLE = 6;
+/** How much of the sea's own colour there is, by zoom: none as the basemap comes over the country
+ * alone (z8), then more and more. The veil over what is abroad stops at the territorial waters'
+ * limit, and whole the sea said so with a line of its own around Corsica (2026-12-28). */
+export const SEA_FADE = [9, 13] as const;
 /** The water beside the country, layer and source. */
 export const SEA = "map-sea";
 
@@ -141,7 +145,10 @@ export function seaAround(load: AddProtocolAction) {
           // Not one more in its tile: the worker leaves out the layers hidden at the tile's own zoom.
           minzoom: WHOLE,
           filter: ["==", "$type", "Polygon"],
-          paint: { "fill-color": water },
+          paint: {
+            "fill-color": water,
+            "fill-opacity": ["interpolate", ["linear"], ["zoom"], SEA_FADE[0], 0, SEA_FADE[1], 1],
+          },
         },
         under,
       );
