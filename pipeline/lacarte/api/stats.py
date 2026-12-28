@@ -112,6 +112,10 @@ def zero() -> dict[str, int]:
     return dict.fromkeys(COUNTERS, 0)
 
 
+# The readers ask for the counters they know by name: a later migration may add others, and
+# the version before it must still read its own after a rollback.
+
+
 def counter_days(conn, first: date, last: date) -> dict[date, dict[str, int]]:
     """The counters of each Paris day from `first` to `last`: its day row (folded), plus
     its hours not folded yet (migration 023 folds the hours of a day 7 days on): the same
@@ -121,8 +125,9 @@ def counter_days(conn, first: date, last: date) -> dict[date, dict[str, int]]:
     for d, counter, n in conn.execute(
         "SELECT d, counter, sum(n) FROM (SELECT day AS d, counter, n FROM site_counters"
         " UNION ALL SELECT (at AT TIME ZONE 'Europe/Paris')::date, counter, n"
-        " FROM site_counters_hour) t WHERE d BETWEEN %s AND %s GROUP BY 1, 2",
-        (first, last),
+        " FROM site_counters_hour) t WHERE d BETWEEN %s AND %s AND counter = ANY(%s)"
+        " GROUP BY 1, 2",
+        (first, last, list(COUNTERS)),
     ):
         out.setdefault(d, zero())[counter] = int(n)
     return out
@@ -156,8 +161,9 @@ def hours(conn, now: datetime, today: date, keep_days: int) -> dict:
     since = now - timedelta(days=8, hours=2)
     by_at: dict[datetime, dict[str, int]] = {}
     for at, counter, n in conn.execute(
-        "SELECT at, counter, n FROM site_counters_hour WHERE at >= %s AND at <= %s",
-        (since, now),
+        "SELECT at, counter, n FROM site_counters_hour WHERE at >= %s AND at <= %s"
+        " AND counter = ANY(%s)",
+        (since, now, list(COUNTERS)),
     ):
         by_at.setdefault(at.astimezone(UTC), zero())[counter] = n
     first = conn.execute("SELECT min(at) FROM site_counters_hour").fetchone()[0]

@@ -15,7 +15,7 @@ from test_accounts_db import at
 from test_db import sql
 
 from lacarte.api import app as api
-from lacarte.api import stats
+from lacarte.api import exports, stats
 
 JSON = {"Origin": ORIGIN, "Content-Type": "application/json"}
 FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0"
@@ -641,3 +641,27 @@ def test_hidden_cameras_by_month(client, world, pg_dsn):
     h = get_stats(client)["hidden"]
     assert (h["enough"], h["n"]) == (True, 3)
     assert h["monthly"] == [{"month": "2026-09", "n": 1}, {"month": "2026-10", "n": 2}]
+
+
+def test_a_counter_added_by_a_later_version_is_left_alone(client, world, pg_dsn, monkeypatch):
+    """After a rollback the database keeps the rows the later version counted: the screen and
+    the export read their own counters, and only those."""
+    freeze(monkeypatch, 2026, 10, 16, 12, 0)
+    with psycopg.connect(pg_dsn) as conn:
+        for t in ("site_counters_hour", "site_counters", "site_counters_month"):
+            (name,) = conn.execute(
+                "SELECT conname FROM pg_constraint WHERE conrelid = %s::regclass"
+                " AND pg_get_constraintdef(oid) LIKE '%%welcome%%'", (t,)).fetchone()  # fmt: skip
+            conn.execute(f"ALTER TABLE {t} DROP CONSTRAINT {name}")
+        for hour, counter, n in (("2026-10-16 12:00+00", "later", 3),
+                                 ("2026-10-15 12:00+00", "later", 2),
+                                 ("2026-10-16 12:00+00", "map", 1)):  # fmt: skip
+            conn.execute("INSERT INTO site_counters_hour VALUES (%s, %s, %s)", (hour, counter, n))
+        conn.execute("INSERT INTO site_counters VALUES ('2026-10-01', 'later', 4)")
+        conn.execute("INSERT INTO site_counters_month VALUES ('2025-10-01', 'later', 5)")
+        got = stats.review_stats(conn, api.DECIDABLE, None)
+        rows = exports.statistics(conn, DAY, api.DECIDABLE)
+        conn.rollback()
+    assert got["days"]["n"] == 1 and set(got["days"]["rows"][-1]) == set(got["days"]["rows"][0])
+    assert "later" not in str(got)
+    assert {len(r) for r in rows} == {8}

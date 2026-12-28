@@ -216,8 +216,8 @@ def statistics(conn, today: date, decidable: str) -> list[tuple]:
     received, decided = stats.activity(conn, first, today, decidable)
     kept: dict[date, dict[str, int]] = {}
     for month, counter, n in conn.execute(
-            "SELECT month, counter, n FROM site_counters_month WHERE month >= %s",
-            (first,)):  # fmt: skip
+            "SELECT month, counter, n FROM site_counters_month WHERE month >= %s"
+            " AND counter = ANY(%s)", (first, list(stats.COUNTERS))):  # fmt: skip
         kept.setdefault(month, stats.zero())[counter] = int(n)
     signups = {r["month"]: r["signups"] for r in stats.months(
         conn, today, stats.rules()["blocks"]["months"])["rows"]}  # fmt: skip
