@@ -372,18 +372,21 @@ def rights_of(conn, camera_id: str, account_id: str, st: dict, points_now: int) 
 
 def asked_of_team(conn, camera_id: str, account_id: str) -> list[dict]:
     """What the account asked of the team on this camera and that it has not decided yet: the
-    camera's deletion (`removal`) and the names held (`name`, the newest first), whatever they
-    earn. Her own sheet says them, hers to take back (POST /api/contributions/withdraw); no
+    camera's deletion (`removal`; `request` for « fausse ou en double », asked for in so many
+    words, and not « toujours là ? non ») and the names held (`name`, the newest first), whatever
+    they earn. Her own sheet says them, hers to take back (POST /api/contributions/withdraw); no
     other answer does."""
     rows = conn.execute(
-        "SELECT c.uuid::text, c.kind, c.answer, c.day::text FROM contributions c"
+        "SELECT c.uuid::text, c.kind, c.answer, c.day::text,"
+        " coalesce(c.payload->>'request' = 'remove', false) FROM contributions c"
         " WHERE c.camera_id = %s AND c.author_id = %s"
         f" AND ((c.kind = 'verify' AND c.answer = 'not_found' AND {OPEN})"
         f" OR ({HELD_WAITING}))"
         " ORDER BY c.published_seq DESC NULLS LAST, c.day DESC, c.uuid",
         (camera_id, account_id)).fetchall()  # fmt: skip
-    return [{"what": "removal", "uuid": u, "day": d} if k == "verify" else
-            {"what": "name", "uuid": u, "day": d, "name": a} for u, k, a, d in rows]  # fmt: skip
+    return [{"what": "removal", "uuid": u, "day": d, "request": r} if k == "verify" else
+            {"what": "name", "uuid": u, "day": d, "name": a}
+            for u, k, a, d, r in rows]  # fmt: skip
 
 
 def pending_box(conn, items: list[scoring.Earned], camera_id: str,

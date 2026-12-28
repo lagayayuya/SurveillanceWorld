@@ -463,6 +463,18 @@ def test_cest_normal_dismisses_an_alert_until_a_newer_day(client, cams, pg_dsn):
 # --- gestures on an account -------------------------------------------------------------------
 
 
+def test_a_day_of_deletion_requests_is_a_burst_too(client, cams, pg_dsn):
+    """Open to every account since 2026-12-28: many at once from a young one shows."""
+    threshold(pg_dsn, "burst_per_day", 3)
+    nox = acc("nox", TODAY)
+    for cam in cams:
+        seed(pg_dsn, "verify", cam, who="nox", answer="not_found", status="pending",
+             payload={"request": "remove"})  # fmt: skip
+    [b] = items(client, "burst")
+    assert b["account"]["id"] == nox and b["facts"]["changes"] == 4
+    assert all(i["facts"]["requests"] == 1 for i in items(client, "removal"))
+
+
 def test_sweeping_a_burst_keeps_the_confirmed_ones_and_reverses(client, cams, pg_dsn):
     threshold(pg_dsn, "burst_per_day", 3)
     threshold(pg_dsn, "duplicate_m", 1)  # the fixture's cameras out of the way

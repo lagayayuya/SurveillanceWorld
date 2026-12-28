@@ -250,6 +250,40 @@ def test_the_brake_threshold_defaults_to_50_without_its_row(pg_dsn, pg_loaded):
         assert lifecycle.threshold(conn, "brake_per_day") == 50
 
 
+def test_a_deletion_request_is_braked_as_any_other_send(client, cams, build_id, pg_dsn):
+    """Open to every account: a day's number holds them, the team's limit too, taken back or
+    not, and a day of requests is the team's « burst » (tests/test_suivi.py)."""
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE site_thresholds SET value = 2 WHERE key = 'brake_per_day'")
+    uid, r = send(client, cams[0], build_id, "remove")
+    assert ok(r)["status"] == "pending"
+    r = client.post("/api/contributions/withdraw", json={"uuid": uid}, headers=headers())
+    assert r.status_code == 200, r.text
+    assert send(client, cams[1], build_id, "remove")[1].status_code == 200
+    _, r = send(client, cams[2], build_id, "remove")
+    assert (r.status_code, r.json()) == (429, {"error": "brake"})
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET created_on = NULL, daily_limit = 0"
+                     " WHERE pseudonym = 'bob'")  # fmt: skip
+    _, r = send(client, cams[2], build_id, "remove", who="bob")
+    assert (r.status_code, r.json()) == (429, {"error": "daily_limit"})
+
+
+def test_what_she_asked_is_hers_to_read_and_take_back(client, cams, build_id, pg_dsn):
+    """« fausse ou en double » apart from « toujours là ? non », on her own sheet alone."""
+
+    def asked(who):
+        r = client.get("/api/camera", params={"camera": cams[0].camera_id}, headers=headers(who))
+        return [(a["what"], a["request"], a["uuid"]) for a in ok(r).get("asked", [])]
+
+    uid, _ = send(client, cams[0], build_id, "remove")
+    non, _ = verify(client, cams[0], build_id, who="bob", answer="not_found")
+    assert (asked("ana"), asked("bob")) == (
+        [("removal", True, uid)], [("removal", False, non)])  # fmt: skip
+    r = client.post("/api/contributions/withdraw", json={"uuid": uid}, headers=headers())
+    assert r.status_code == 200 and asked("ana") == []
+
+
 # --- the effective state and the living layer ------------------------------------------------
 
 
@@ -439,7 +473,9 @@ def test_a_deletion_granted_removes_the_camera_and_refused_keeps_it(client, cams
     r = sheet(client, gone.camera_id)
     assert (r.status_code, r.json()) == (410, {"error": "removed", "camera": gone.camera_id})
     hist = ok(client.get("/api/camera/history", params={"camera": gone.camera_id}))["history"]
-    assert [h["what"] for h in hist] == ["removed", "removed", "osm"]
+    # « disparue » and « fausse ou en double »: each as it was said.
+    assert [(h["what"], h.get("request")) for h in hist] == [
+        ("removed", True), ("removed", None), ("osm", None)]  # fmt: skip
     feats = ok(client.get("/api/live", params={"bbox": bbox_around(*lonlat(gone))}))["features"]
     (f,) = [f for f in feats if f["properties"]["c"] == gone.camera_id]
     assert f["properties"]["removed"] and "bands" not in f["properties"]
@@ -451,6 +487,15 @@ def test_a_deletion_granted_removes_the_camera_and_refused_keeps_it(client, cams
     assert ok(r)["decided"] == [u3] and db_row(pg_dsn, u3)[0] == "rejected"
     body = ok(sheet(client, kept.camera_id))
     assert not body["removed"] and body["history"][0]["what"] == "kept"
+    assert body["history"][0]["request"] is True
+    with psycopg.connect(pg_dsn) as conn:  # why, for « changements »: none for one said gone
+        whys = [
+            d.get("why")
+            for (d,) in conn.execute(
+                "SELECT detail FROM admin_log WHERE action = 'removal' ORDER BY seq DESC LIMIT 2"
+            )
+        ]
+    assert whys == ["wrong", None]
     r = client.post("/api/review/suivi/removal", json={"camera": kept.camera_id,
                     "decision": "keep"}, headers=headers("rev"))  # fmt: skip
     assert (r.status_code, r.json()) == (409, {"error": "no_request"})

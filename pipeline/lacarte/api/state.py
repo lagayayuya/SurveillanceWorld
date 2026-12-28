@@ -517,7 +517,8 @@ SELECT c.uuid::text, c.kind, c.answer, c.direction_deg, c.operator_name, c.dome_
        c.decision_seq, c.decided_on, c.on_site IS TRUE, {WHO},
        coalesce({auth.PUBLIC}, false),
        coalesce(c.author_id::text, 'gone:' || c.uuid::text), {written.ADD_NAME}, c.payload ? 'name',
-       c.payload ? 'held', ST_X(c.geom), ST_Y(c.geom), c.received_on IS NOT NULL
+       c.payload ? 'held', ST_X(c.geom), ST_Y(c.geom), c.received_on IS NOT NULL,
+       coalesce(c.payload->>'request' = 'remove', false)
 FROM contributions c LEFT JOIN accounts a ON a.id = c.author_id
 WHERE c.camera_id = %s
   AND NOT coalesce(a.test, false)
@@ -626,7 +627,8 @@ def history(conn, camera_id: str) -> dict:
     assumed (`prior_status`), the day, made on site, who: the pseudonym only when its author
     signs, else null, « anonyme »; `profile` with it: signature), one per undo and per
     « rétablir » (`undone`, `restored`: by the team or by its author, never a deletion of the
-    entry it undoes), one per deletion the team refused (`kept`); the build's OSM fact closes it
+    entry it undoes), one per deletion the team refused (`kept`; `request` on what was asked for
+    as wrong or a duplicate, and not said gone); the build's OSM fact closes it
     (`osm`, the month of the element's last OSM edit). And the participants: signed pseudonyms,
     those of them whose profile is public (`profiles`), how many anonymous, whether OSM is one. A
     written name undone keeps its entry without its text (`withdrawn`, `prior_withdrawn`: Names).
@@ -639,12 +641,14 @@ def history(conn, camera_id: str) -> dict:
     signed, profiles, anonymous, held = set(), set(), set(), set()
     for (uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
          decided_on, on_site, who, public, author_key, given, named, was_held, x, y,
-         recent) in rows:  # fmt: skip
+         recent, request) in rows:  # fmt: skip
+        # « fausse ou en double » is not « disparue »: said apart.
+        worded = {"request": True} if request else {}
         if status == "rejected":
             if recent and decided_on is not None:
                 entries.append(((decided_on, 0, dec_seq or 0),
                                 {"what": "kept", "day": decided_on.isoformat(),
-                                 "by_team": True}))  # fmt: skip
+                                 "by_team": True, **worded}))  # fmt: skip
             continue
         if was_held:
             held.add(uid)
@@ -659,7 +663,7 @@ def history(conn, camera_id: str) -> dict:
             said = texts.value(answer)
         before = texts.prior(prior_) if kind == "name" else {"prior": (prior_ or {}).get("value")}
         by = signature(who, public)
-        what_of[uid] = (what, ln, said, by)
+        what_of[uid] = (what, ln, said | worded, by)
         if who:
             signed.add(who)
             if public:
@@ -668,7 +672,7 @@ def history(conn, camera_id: str) -> dict:
             anonymous.add(author_key)
         entries.append(((day, 0, pub_seq or dec_seq or 0), {
             "what": what, "line": ln, **before,
-            "prior_status": (prior_ or {}).get("status"), **said,
+            "prior_status": (prior_ or {}).get("status"), **said, **worded,
             "day": day.isoformat(), "on_site": on_site, **by,
             "status": status if status in ("published", "undone") else "accepted",
         }))  # fmt: skip

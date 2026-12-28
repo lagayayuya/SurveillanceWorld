@@ -465,8 +465,14 @@ def install(api: ModuleType) -> None:
             done = decide_removal(conn, who.id, body.camera, remove)
             if not done:
                 api.fail(409, "no_request")
+            # All asked for as wrong or a duplicate, none said gone: the line says so.
+            wrong = conn.execute(
+                "SELECT bool_and(coalesce(payload->>'request' = 'remove', false))"
+                " FROM contributions WHERE uuid = ANY(%s::uuid[])",
+                (done,)).fetchone()[0]  # fmt: skip
             line = api.journal(conn, who, "removal", detail={
-                "camera": body.camera, "decision": body.decision, "lines": done})  # fmt: skip
+                "camera": body.camera, "decision": body.decision, "lines": done,
+                **({"why": "wrong"} if wrong else {})})  # fmt: skip
         return {"camera": body.camera, "decision": body.decision, "decided": done,
                 "gesture": f"t{line}"}  # fmt: skip
 

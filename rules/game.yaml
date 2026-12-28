@@ -117,11 +117,14 @@ tiers:
   - id: rule:game@1:tiers.passant
     tier: passant
     points: 0
-    rights: [add, correct, confirm]
+    rights: [add, correct, confirm, request_deletion]
     rationale: >-
       Everyone signed in, from the first point: add a camera, correct an information,
       answer « toujours là ? » (board « Compte · droits »: « 0 passant·e : ajouter,
       corriger, confirmer »). Without review, everything appears at once and can be undone.
+      Ask for the deletion of a camera that is wrong or a duplicate too (owner's decision,
+      2026-12-28; from 1000 points before): the only change that is a request, decided by
+      the team, so that nothing goes on one person's word, whatever her points.
   - id: rule:game@1:tiers.repereur
     tier: repereur
     points: 100
@@ -139,10 +142,10 @@ tiers:
   - id: rule:game@1:tiers.vigie
     tier: vigie
     points: 1000
-    rights: [request_deletion]
+    rights: []
     rationale: >-
-      Ask for a camera's deletion (« demander une suppression »), the only change that is
-      a request reviewed by the team: the most trusted accounts only.
+      The last name of the scale, and no right of its own since asking for a deletion is
+      everyone's (2026-12-28): the pages name the tier and promise nothing with it.
 
 rarity:
   kinds:

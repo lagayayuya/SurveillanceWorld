@@ -300,7 +300,7 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
     names = {cam: state.Names(cam, said) for cam, said in texts.items()}
     for (cam, uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
          decided_on, on_site, who, public, _author, _given, _named, was_held, _x, _y,
-         recent) in rows:  # fmt: skip
+         recent, _request) in rows:  # fmt: skip
         if status == "rejected":
             if recent and decided_on is not None:
                 out.append(((decided_on, 0, dec_seq or 0), cam,

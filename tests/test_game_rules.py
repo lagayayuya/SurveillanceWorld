@@ -319,6 +319,8 @@ def test_tiers_and_badges_of_the_boards():
     assert tiers.tier_of(1000)["next"] is None
     assert tiers.has_right(100, "rename_modified") and not tiers.has_right(99, "rename_modified")
     assert tiers.has_right(1000, "add")
+    # Asked of the team from the first point; the last tier brings nothing of its own.
+    assert tiers.has_right(0, "request_deletion") and tiers.tier_of(1000)["rights"] == []
     b = badges.badges({"cameras_added": 41, "cameras_updated": 137, "public_cameras_added": 12,
                        "towns_discovered": 7, "cameras_confirmed": 264,
                        "communes_pioneered": 2, "shapes_met": 6})  # fmt: skip
