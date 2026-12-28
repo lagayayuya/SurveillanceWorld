@@ -8,10 +8,13 @@
 // the open commune alone while one is open (its neighbours keep their colours), nowhere while a
 // département is. Under a filter the dots of the cameras kept (go/filtres/points.ts) take their
 // place; these still answer to a click, those the filter keeps. A camera taken away or moved since
-// the build has none here (the living layer, livelayers.ts).
+// the build has none here; one added or moved since has its own where it is now, the build knowing
+// no street of it (the living layer, livelayers.ts).
 import type { GeoJSONSource, LayerSpecification, Map as MlMap } from "maplibre-gl";
+import type { CameraProps } from "../cameratable.ts";
 import { CITY_FADE, DETAIL_MIN } from "../layers.ts";
 import { isTouch } from "../layout.ts";
+import { areaCodeAt } from "../participate/place.ts";
 import { palette } from "../theme.ts";
 import { onOpen, openDep, openUnits } from "./commune/mapside.ts";
 import { streetless } from "./data.ts";
@@ -38,6 +41,8 @@ export type Dot = {
   area: string | null;
   /** « Prudent » gives it a street. */
   prudent: boolean;
+  /** Not of the build: added or moved since, what the filters test of it. */
+  live?: CameraProps;
 };
 
 export function dotsOf(f: StreetlessFile): Dot[] {
@@ -94,6 +99,7 @@ let asking = false;
 let styled = false;
 let asked: Asked = { est: 1, keeps: null };
 let gone: ReadonlySet<string> = new Set();
+let since: readonly Dot[] = [];
 let drawn = "";
 let said = false;
 const told = new Set<() => void>();
@@ -112,9 +118,11 @@ export function streetlessUnder(map: MlMap, next: Asked): void {
   draw(map);
 }
 
-/** The cameras no longer where the build has them (their ids), from the living layer. */
-export function streetlessWithout(map: MlMap, ids: ReadonlySet<string>): void {
+/** From the living layer: the cameras no longer where the build has them (their ids), and those
+ * added or moved since, where they are. */
+export function streetlessSince(map: MlMap, ids: ReadonlySet<string>, now: readonly Dot[]): void {
   gone = ids;
+  since = now;
   draw(map);
 }
 
@@ -144,17 +152,31 @@ function add(map: MlMap): void {
   });
 }
 
+const NONE: ReadonlySet<string> = new Set();
+/** The commune a camera of the living layer stands in, by the tiles in view. */
+const placed = (map: MlMap, d: Dot): Dot => ({
+  ...d,
+  area: areaCodeAt(map.querySourceFeatures("admin", { sourceLayer: "communes" }), d.at) ?? null,
+});
+
 function draw(map: MlMap): void {
-  if (!dots || !map.getSource(STREETLESS)) return;
-  const here = openDep() === null ? dotsShown(dots, asked, gone, openUnits()) : [];
-  const key = here.map((d) => d.n).join();
+  if (!map.getSource(STREETLESS)) return;
+  const units = openUnits();
+  const here =
+    openDep() === null
+      ? [
+          ...dotsShown(dots ?? [], asked, gone, units),
+          ...dotsShown(units.length ? since.map((d) => placed(map, d)) : since, asked, NONE, units),
+        ]
+      : [];
+  const key = here.map((d) => `${d.id} ${d.live ? d.at : ""}`).join();
   if (key !== drawn) {
     drawn = key;
     (map.getSource(STREETLESS) as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: here.map((d) => ({
         type: "Feature",
-        properties: { id: d.id },
+        properties: { id: d.id, live: !!d.live },
         geometry: { type: "Point", coordinates: d.at },
       })),
     });
@@ -162,7 +184,8 @@ function draw(map: MlMap): void {
   const p = palette();
   map.setPaintProperty(STREETLESS, "circle-color", p.level[2]);
   map.setPaintProperty(STREETLESS, "circle-stroke-color", p.halo);
-  map.setLayoutProperty(STREETLESS, "visibility", asked.keeps ? "none" : "visible");
+  // Under a filter the build's kept cameras have a dot already, and those since have not.
+  map.setFilter(STREETLESS, asked.keeps ? ["get", "live"] : null);
   say(map);
 }
 
@@ -198,4 +221,8 @@ export function watchStreetless(map: MlMap): void {
     say(map);
   });
   onOpen(() => draw(map));
+  // The communes' tiles, come since: whose commune the cameras added stand in.
+  map.on("idle", () => {
+    if (since.length && openUnits().length) draw(map);
+  });
 }

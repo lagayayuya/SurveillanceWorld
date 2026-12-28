@@ -24,11 +24,18 @@ import { AdvancedFilters, type FilterMeta } from "./advanced";
 import { setAreaFilter } from "./areafilter";
 import { type CameraProps, type Cameras, inside, mercator, readCameras } from "./cameratable";
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
-import { FilmedStreets, piecesOf } from "./go/filmedstreets";
+import { type Field, FilmedStreets, LIVE_STREETS, piecesOf } from "./go/filmedstreets";
 import { drawKept, paintKept } from "./go/filtres/points";
 import { franceUnder } from "./go/france";
 import { numericId } from "./go/live";
-import { cameraBands, cameraNumber, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
+import {
+  cameraBands,
+  cameraNumber,
+  cameraPlace,
+  isLive,
+  LIVE_CAMERAS,
+  liveFields,
+} from "./go/livelayers";
 import { type Dot, streetlessUnder } from "./go/streetless";
 import { t } from "./i18n";
 import { KINDS, type Kind, MARKS } from "./icons";
@@ -57,6 +64,7 @@ import {
   focusFieldFilter,
   focusPortionFilter,
   type Level,
+  levelColour,
   MAYBE_GONE,
   type Mode,
   NO_CAMERA,
@@ -586,6 +594,7 @@ export class FilterPanel {
     const mineOnly = this.mine && this.activeCount === 1;
     const keeps = (d: Dot): boolean => {
       if (mineOnly) return this.mine?.has(d.id) ?? false;
+      if (d.live) return this.keeps(d.live, opIds);
       const p = cams?.props(d.n);
       return !!p && this.keeps(Object.assign(p, { id: d.id }), opIds);
     };
@@ -651,6 +660,8 @@ export class FilterPanel {
   private focusStreets = "";
   /** The streets of a camera changed since the build (one, for the camera in focus). */
   private filmed: FilmedStreets | null = null;
+  /** Those of every one of them in view. */
+  private since: FilmedStreets | null = null;
   /** The camera in focus last drawn by the living layer (its feature id). */
   private focusMoved: number | null = null;
   /** Reach label points of the focused camera, and its marker below the street level (a
@@ -684,6 +695,7 @@ export class FilterPanel {
           )
         : [],
     );
+    this.drawSince();
     const n = seen && !live ? seen.n : NO_CAMERA;
     const streets = `${n} ${this.est}`;
     if (streets !== this.focusStreets && this.map.getLayer("focus-streets")) {
@@ -714,6 +726,37 @@ export class FilterPanel {
           ]
         : [],
     });
+  }
+
+  /** The streets of the cameras added or changed since the build, in view, that the filters keep:
+   * the build has none for them. Under its own (go/filmedstreets.ts). */
+  private drawSince(): void {
+    const m = this.map;
+    const b = m.getZoom() >= DETAIL_MIN ? m.getBounds() : null;
+    const opIds = new Set(this.adv.operatorIds());
+    const fields: Field[] = !b
+      ? []
+      : liveFields()
+          .filter((f) => b.contains(f.at) && this.passes(f.props, opIds))
+          .flatMap((f) =>
+            FIELD_LEVELS.map((lv) => ({
+              lv,
+              pieces: piecesOf(
+                f.bands.filter((x) => x.properties?.lv === lv && x.properties.b === this.est),
+              ),
+            })),
+          )
+          .filter((f) => f.pieces.length);
+    if (!this.since && !fields.length) return;
+    this.since ??= new FilmedStreets(m, LIVE_STREETS);
+    this.since.drawAll(fields);
+    // In focus as the build's others are (focusedPortionColour).
+    if (m.getLayer(LIVE_STREETS))
+      m.setPaintProperty(
+        LIVE_STREETS,
+        "line-color",
+        this.focus ? palette().level[0] : levelColour(),
+      );
   }
 
   /** Colour breaks of one kind of area: on the high end of its "between X % and Y %",

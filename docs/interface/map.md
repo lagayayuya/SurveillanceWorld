@@ -207,11 +207,16 @@ before the next build of the tiles, and an undo takes it off again.
   a send, an undo or a « Rétablir » of this page (`ctx.live.refresh()`), and when the tab
   becomes visible again. No polling: another person's change shows at the next pan past those
   30 s. A failure is silent: the tiles' map stays, the next move asks again.
-- What stays the build's until the next build: the streets' « filmed » colouring (a moved or
-  reshaped camera's old streets stay coloured, a removed one's too, an added one's are not), the communes'
-  and départements' counts and colours, the list of cameras. In focus a live camera's own streets
-  are worked out on the page, in the field it has now (`go/filmedstreets.ts`), from the moment its
-  change reaches the map. A deviation of the data, not of the look.
+- Its streets: every live camera in view with a field has the streets it films worked out on the
+  page (`go/filmedstreets.ts`), from z15, as soon as its change reaches the map: the parts of the
+  tiles' segments inside its field, level by level, drawn under the build's own; the open one's
+  as any open camera's. The streets' tiles are cut around the build's cameras: where they have no
+  segment near a field (a first camera in a village), the basemap's roads there take their place.
+  From z11.5 to z15 a camera added or moved is a dot (« caméra sans rue »). An undo takes it all
+  off.
+- What stays the build's until the next build: the streets it coloured itself (a moved or
+  reshaped camera's old streets stay coloured, a removed one's too), the communes' and
+  départements' counts and colours, the list of cameras. A deviation of the data, not of the look.
 - Bench: `web/bench/smoke-live.mjs` (the gate's step « live »), on the API run live.
 
 ### 1.8 The search (C-Recherche, lot C)
@@ -278,5 +283,5 @@ while the dialog is open, the veil starts under the bar. Benches `smoke-territoi
 | The country from afar (2.26): an image of the communes, 1 500 px wide, one per theme | the same drawn from their outlines, one file for both themes | sharp at every size from the whole country to z8, where the image had a third of a phone's pixels, and no heavier (112 KB for the two themes) |
 | Its départements' thin line in light: `#cfc7bf` | `--line` (`#d6d0c8`) | the map's change of mode swaps its colours one for one (`theme.ts` colourMap): dark has one colour for the two |
 | The open camera's streets « dans son champ » bright green, the others' pale green, both 9 px | the same colours, as wide as their road (streetwidth.ts) | the streets' width since rules 3.1 (DECISIONS 2026-10-16) |
-| A camera's filmed streets follow its field | a camera added, moved, reshaped or removed since the build (the living layer, 1.7): its streets as the build coloured them until the next build; in focus, its own are those of its field now | data: the streets' colouring is computed by the build; the open camera's alone are worked out on the page. A deviation of the data, not of the look |
+| A camera's filmed streets follow its field | those of a camera added, moved or reshaped since the build (the living layer, 1.7) are worked out on the page; the ones the build had coloured for it at its old place, or for a camera removed since, stay until the next build | data: the streets' colouring is computed by the build, merged over all the cameras that film a street |
 | Surveillance Go: the three reach levels labelled when a camera is selected (G-Fiche shows all three) | the same; the old map kept one label, chosen on a ticket | the ticket no longer exists; the board shows all three |

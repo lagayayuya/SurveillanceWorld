@@ -23,6 +23,7 @@ import type {
   Map as MlMap,
 } from "maplibre-gl";
 import { onSession } from "../account/session";
+import type { CameraProps } from "../cameratable";
 import { loadConfig } from "../config";
 import { CITY_FADE } from "../layers";
 import { call } from "../participate/api";
@@ -37,7 +38,7 @@ import {
   stateOf,
   withMask,
 } from "./live";
-import { streetlessWithout } from "./streetless";
+import { streetlessSince } from "./streetless";
 
 export const LIVE_CAMERAS = "live-cameras";
 export const LIVE_BANDS = "live-bands";
@@ -270,7 +271,19 @@ export class LiveLayers implements LiveApi {
     (this.map.getSource(LIVE_CAMERAS) as GeoJSONSource | undefined)?.setData(cameras);
     (this.map.getSource(LIVE_BANDS) as GeoJSONSource | undefined)?.setData(bands);
     const elsewhere = [...state.values()].filter((f) => f.p.removed || f.p.moved);
-    streetlessWithout(this.map, new Set(elsewhere.map((f) => f.p.c)));
+    const now = [...state.values()].filter((f) => !f.p.removed && (f.p.added || f.p.moved));
+    streetlessSince(
+      this.map,
+      new Set(elsewhere.map((f) => f.p.c)),
+      now.map((f) => ({
+        id: f.p.c,
+        n: -1,
+        at: f.at,
+        area: null,
+        prudent: false,
+        live: liveProps(f),
+      })),
+    );
     const ids = maskedIds(state);
     if (ids.join() !== this.ids.join()) {
       this.ids = ids;
@@ -383,7 +396,24 @@ export class LiveLayers implements LiveApi {
   }
 }
 
+/** What the filters test of a camera of the living layer. */
+const liveProps = (f: LiveFeature): CameraProps & { id: string } => ({
+  o: f.p.o ?? "unk",
+  k: f.p.k || "unknown",
+  fl: 0,
+  id: f.p.c,
+});
+
 let current: LiveLayers | null = null;
+/** The cameras of the living layer with a field, seen or not. */
+export const liveFields = (): {
+  at: [number, number];
+  props: CameraProps;
+  bands: GeoJSON.Feature[];
+}[] =>
+  [...(current?.client.state.values() ?? [])].flatMap((f) =>
+    f.p.removed || !f.p.bands ? [] : [{ at: f.at, props: liveProps(f), bands: f.p.bands.features }],
+  );
 
 /** The living layer on `map`, made once (main.ts, at start). */
 export function attachLive(map: MlMap, minZoom: number): LiveLayers {
