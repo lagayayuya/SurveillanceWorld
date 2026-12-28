@@ -320,9 +320,11 @@ def test_me_says_the_role_and_the_validation_mode(client):
         "since": date.today().strftime("%Y-%m"), "leaderboard": False,
         "history_pseudonym": False, "validation": "live", "osm": False, "password": True,
         "sync": False, "osm_sending": False,
-        "publish": False}  # fmt: skip
+        "publish": False,
+        # The team's visits stay out of the statistics (2026-12-28).
+        "uncounted": True}  # fmt: skip
     me = client.get("/api/me", headers=headers("ana")).json()
-    assert (me["reviewer"], me["role"]) == (False, "contributor")
+    assert (me["reviewer"], me["role"]) == (False, "contributor") and "uncounted" not in me
 
 
 def test_a_move_stores_the_computed_field(client, near_wall, build_id, pg_dsn):

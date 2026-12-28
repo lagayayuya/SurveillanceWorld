@@ -7,6 +7,7 @@
 import { parentCommune, shortPlace } from "../../arrondissements.ts";
 import { filtersOf } from "../../filters.ts";
 import { communesDrawn, onHandover } from "../../handover.ts";
+import { hitOnce } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { isTouch } from "../../layout.ts";
@@ -892,6 +893,7 @@ const TILE_WAIT = 12_000;
 export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const dep = params.dep !== undefined && params.insee === undefined;
   const code = (dep ? params.dep : params.insee) ?? "";
+  if (dep) hitOnce("dep", code); // a département, never a commune
   // With the index, the register's blocks in their slot, drawn again when the count read changes
   // (the tile in); never asked without it (index-flag.ts: no file asked).
   let shown: AreaView | null = null;

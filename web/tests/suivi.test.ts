@@ -146,9 +146,9 @@ const change = (infos: Info[], more: Partial<ChangeSheet> = {}): ChangeSheet => 
 
 // --- the page --------------------------------------------------------------------------------
 
-test("a reviewer opens « à trancher » and « changements », an administrator the four", () => {
+test("a reviewer opens « à trancher » and « changements », an administrator those and three more", () => {
   assert.deepEqual(W.tabsFor("reviewer", false), ["watch", "changes"]);
-  assert.deepEqual(W.tabsFor("admin", false), ["watch", "changes", "accounts", "settings"]);
+  assert.deepEqual(W.tabsFor("admin", false), ["watch", "changes", "accounts", "stats", "settings"]);
   // the register's reports, one more tab in a build with the index only
   assert.deepEqual(W.tabsFor("reviewer", true), ["watch", "changes", "registre"]);
 });

@@ -48,16 +48,52 @@ bots:
   - "pingdom"
   - "uptimerobot"
 
+# Where a visit comes from (`from:…`, 2026-12-28): the page reads document.referrer and
+# says one word. A host of `sources` (its subdomains with it) by its name; a host of
+# `search_engines` (« google.* »: google.fr, google.com…) as `search`; no referrer (an
+# address typed, a private link) as `direct`; anything else as `other`: the name of an
+# unlisted site never leaves the device. The page carries its own copy of both lists
+# (web/src/hit.ts; tests/test_stats.py checks they agree, and that the privacy page names
+# every source). Lower case. [TO ADJUST]
+sources:
+  - "mastodon.social"
+  - "piaille.fr"
+  - "bsky.app"
+  - "reddit.com"
+  - "facebook.com"
+  - "linkedin.com"
+  - "openstreetmap.org"
+  - "github.com"
+search_engines:
+  - "google.*"
+  - "bing.com"
+  - "duckduckgo.com"
+  - "qwant.com"
+  - "ecosia.org"
+  - "search.brave.com"
+  - "startpage.com"
+  - "lilo.org"
+  - "search.yahoo.com"
+
+# Nothing is split (device, source, département, step) over a period of fewer openings than
+# this, and no line of a split is written under it (« moins de 10 »), on « statistiques » and
+# in its export. It counts openings, not people: one person loading the map ten times passes
+# it. [TO ADJUST]
+min_openings: 10
+
 # A request without a User-Agent: not counted. Every browser sends one; only a tool
 # leaves it out.
 count_without_user_agent: false
 
-# At most this many an hour for each counter (map, welcome, signin); beyond, the hit is
+# At most this many an hour for each counter (map, welcome, signin, and migration 036's);
+# beyond, the hit is
 # answered the same and adds nothing (a session is opened all the same). It bounds what a
 # script could add to an hour (there is no address to tell one client from another, by
 # design), and stays far above what a site of a region's cameras can expect in its busiest
 # hour (a press article, a link on a front page). [TO ADJUST]
 hourly_cap: 10000
+# The same for a day, of the counters kept by the day alone (all but `map` and `welcome`).
+daily_cap: 240000
 
 # How long each thing is kept (lacarte_retention(), migration 023, which writes the same
 # numbers: tests/test_retention.py checks they agree). The API runs it once shortly after

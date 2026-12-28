@@ -50,7 +50,7 @@ export const PAGES: Page[] = [
     key: "legal.privacy",
     sections: [
       section("privacy", "controller", 1, "publisher"),
-      section("privacy", "reading", 2),
+      section("privacy", "reading", 3),
       section("privacy", "device", [null, "open", "open", "closed"]),
       section("privacy", "account", [null, null, null, "publish", null, null, null], "open"),
       section("privacy", "purpose", 2, "open"),

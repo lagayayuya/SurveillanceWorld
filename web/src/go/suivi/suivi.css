@@ -1357,8 +1357,262 @@ dialog.su-dlg .acs {
     width: 72px;
   }
 }
+/* --- « statistiques » (board V-Suivi-stats) ------------------------------------------------------ */
+.su .sx9 {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 24px 24px;
+}
+.su .sh9 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: 44px;
+}
+.su .sh9 p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.su .sx9[aria-busy="true"] :is(.kp9, .gg9) {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.su .sg7 button {
+  min-width: 0;
+  padding: 0 14px;
+}
+.su .kp9 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 16px 0 20px;
+  border-block: 1px solid var(--line);
+}
+.su .kp9 > div {
+  padding: 14px 8px 14px 20px;
+  border-left: 1px solid var(--line);
+}
+.su .kp9 > div:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.su .kp9 b {
+  display: block;
+  font: 400 40px / 1 var(--font-display);
+  letter-spacing: 0.03em;
+}
+.su .kp9 span {
+  display: block;
+  margin-top: 4px;
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.su .kp9 small {
+  display: block;
+  min-height: 1lh;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.su .gg9 {
+  display: grid;
+  grid-template-columns: minmax(0, 858px) minmax(360px, 1fr);
+  gap: 0 56px;
+  align-items: start;
+}
+/* Too narrow for the lists beside: under the charts. */
+@media (max-width: 1099px) {
+  .su .gg9 {
+    display: block;
+  }
+}
+.su .sx9 h3 {
+  margin: 0 0 10px;
+  font: 400 20px / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.su .nt7 {
+  margin: -4px 0 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+/* A chart with nothing to draw keeps the next one's title at its distance. */
+.su .nt7 + h3 {
+  margin-top: 18px;
+}
+.su .pl9 {
+  position: relative;
+  margin-bottom: 26px;
+  touch-action: pan-y;
+}
+.su .pl9 svg {
+  display: block;
+  overflow: visible;
+}
+.su .b1 {
+  fill: var(--cam);
+  fill-opacity: 0.62;
+}
+.su .b1.hi {
+  fill-opacity: 1;
+}
+.su .gd {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.su .bs {
+  stroke: var(--text-2);
+  stroke-width: 1;
+}
+.su .ax {
+  font: 400 12px var(--font-text);
+  fill: var(--text-2);
+}
+/* The scale's numbers, over the bars: a tall last one passes under them. */
+.su .sc9 {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.su .tip {
+  position: absolute;
+  top: 24px;
+  z-index: 2;
+  transform: translateX(14px);
+  padding: 8px 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.su .tip.l {
+  transform: translateX(calc(-100% - 14px));
+}
+.su .tip span {
+  display: block;
+}
+.su .tip b {
+  margin-right: 4px;
+  font: 400 20px / 1 var(--font-display);
+}
+.su .tip small {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.su .tb7 {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.su .tb7 th,
+.su .tb7 td {
+  padding: 6px 0 6px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+}
+.su .tb7 th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.su .tb7 thead th {
+  font: 400 15px / 1.1 var(--font-display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.su .sl9 section {
+  margin-bottom: 0;
+}
+.su .hb {
+  list-style: none;
+  margin: 0 0 22px;
+  padding: 0;
+}
+.su .hb li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 52px;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  border-bottom: 1px solid var(--line);
+}
+/* A long name takes a second line: never an ellipsis over what a row counts. */
+.su .hb .k {
+  overflow-wrap: break-word;
+}
+.su .hb .br {
+  height: 8px;
+}
+.su .hb b {
+  text-align: right;
+  font: 400 20px / 1 var(--font-display);
+}
+/* « moins de 10 » has no bar: its words take the bar's place, on one line. */
+.su .hb .few .br {
+  display: none;
+}
+.su .hb .few b {
+  grid-column: 2 / -1;
+  color: var(--text-2);
+}
+
 /* --- one column: the boards' phone -------------------------------------------------------------- */
 @media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
+  .su .sx9 {
+    padding: 12px 16px 24px;
+  }
+  .su .sh9 {
+    display: block;
+  }
+  .su .sg7 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .su .sg7 button {
+    height: 44px;
+    padding: 0;
+  }
+  .su .sh9 p {
+    margin-top: 10px;
+  }
+  .su .kp9 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .su .kp9 > div {
+    padding: 12px 8px 12px 14px;
+  }
+  .su .kp9 > div:nth-child(2n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .su .kp9 > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .su .gg9 {
+    display: block;
+  }
+  .su .sl9 {
+    margin-top: 20px;
+  }
+  .su .hb li {
+    grid-template-columns: minmax(0, 1fr) 80px 48px;
+    min-height: 40px;
+  }
+  .su .ch9 > .lk9 {
+    min-height: 44px;
+  }
   .su .st9,
   .su .me9 {
     display: none;
@@ -1631,8 +1885,8 @@ dialog.su-dlg .acs {
 .su .mc9 {
   transition: opacity 80ms linear;
 }
-/* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
-@media (max-width: 359px) {
+/* Narrower than the boards' phone: the five tabs still take two rows. */
+@media (max-width: 389px) {
   .su .tb9 {
     column-gap: 12px;
   }
@@ -1644,6 +1898,20 @@ dialog.su-dlg .acs {
     padding: 1px 4px 0;
     font-size: 13px;
   }
+}
+/* « statistiques » as a table: its four columns on the screen. */
+@media (max-width: 374px) {
+  .su .tb7 th,
+  .su .tb7 td {
+    padding-left: 8px;
+  }
+  .su .tb7 thead th {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+}
+/* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
+@media (max-width: 359px) {
   .su .xp li {
     flex-wrap: wrap;
     gap: 8px 20px;

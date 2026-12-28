@@ -7,6 +7,7 @@
 // map's container through participate/overlay.ts. Test hooks: data-go="ajouter.*".
 import type { Map as MlMap } from "maplibre-gl";
 import { shortPlace } from "../../arrondissements.ts";
+import { opensItself } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import type { Kind } from "../../icons.ts";
 import { focusedField } from "../../keyboard.ts";
@@ -1312,6 +1313,7 @@ export class Add {
     if (this.alive) this.handOver(queue);
     // Replacing the add's step: closing the new camera's sheet must not bring the add back.
     if (this.alive) {
+      opensItself(d.cam.id);
       await ctx.go({ cam: d.cam.id }, { replace: true });
       keyboardInSheet();
     }

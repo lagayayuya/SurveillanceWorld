@@ -108,8 +108,8 @@ def test_a_direction_reads_the_same_in_both_files(client, cams, pg_dsn):
     """As OpenStreetMap writes it, a text whatever their number: one type for the column."""
     seed(pg_dsn, "direction", cams[0], who="ana", deg=90)
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        had = conn.execute("SELECT directions FROM cameras WHERE camera_id = %s",
-                           (cams[1].camera_id,)).fetchone()[0]  # fmt: skip
+        had = conn.execute("SELECT directions, kind FROM cameras WHERE camera_id = %s",
+                           (cams[1].camera_id,)).fetchone()  # fmt: skip
         conn.execute("UPDATE cameras SET directions = '{0,180}', kind = 'fixed'"
                      " WHERE camera_id = %s", (cams[1].camera_id,))  # fmt: skip
     try:
@@ -118,8 +118,9 @@ def test_a_direction_reads_the_same_in_both_files(client, cams, pg_dsn):
                for f in json.loads(taken(client, "cameras.geojson").text)["features"]}  # fmt: skip
     finally:
         with psycopg.connect(pg_dsn, autocommit=True) as conn:
-            conn.execute("UPDATE cameras SET directions = %s WHERE camera_id = %s",
-                         (had, cams[1].camera_id))  # fmt: skip
+            # Both put back: the database is the whole run's.
+            conn.execute("UPDATE cameras SET directions = %s, kind = %s WHERE camera_id = %s",
+                         (*had, cams[1].camera_id))  # fmt: skip
     assert (geo[cams[0].camera_id], geo[cams[1].camera_id]) == ("90", "0;180")
     assert {k: v or "" for k, v in geo.items()} == table
     assert {type(v) for v in geo.values()} <= {str, type(None)}
@@ -196,7 +197,7 @@ def test_the_contributions_say_nothing_of_anyone(client, cams, pg_dsn):
 def test_the_statistics_are_the_page_s(client, cams, pg_dsn):
     seed(pg_dsn, "shape", cams[0], who="ana", answer="dome")
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("DELETE FROM site_counters")
+        conn.execute("TRUNCATE site_counters_hour, site_counters, site_counters_month")
         conn.execute("INSERT INTO site_counters VALUES (current_date - 2, 'map', 40)")
     try:
         got = lines(client, "statistics.csv")
@@ -214,7 +215,10 @@ def test_the_statistics_are_the_page_s(client, cams, pg_dsn):
     months = [r for r in got if r["period"] == "month"]
     assert len(months) == len(page["months"]["rows"])
     assert [int(r["signups"]) for r in months] == [r["signups"] for r in page["months"]["rows"]]
-    assert sum(int(r["map"]) for r in months) == sum(int(r["map"]) for r in days.values()) == 40
+    # A month before the counting began is blank, never 0 (2026-12-28).
+    assert [r["map"] for r in months[:-2]] == [""] * (len(months) - 2)
+    assert sum(int(r["map"] or 0) for r in months) == sum(
+        int(r["map"] or 0) for r in days.values()) == 40  # fmt: skip
 
 
 def test_a_cell_is_never_a_formula():

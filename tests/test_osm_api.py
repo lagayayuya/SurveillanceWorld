@@ -92,9 +92,10 @@ def session_of(dsn, aid) -> str:
 
 
 def signins(dsn) -> int:
-    """The `signin` counter over every hour (migration 021): a session opened, counted."""
+    """The `signin` counter over every day (migrations 021 and 036: by the day, never the
+    hour): a session opened, counted."""
     with psycopg.connect(dsn) as conn:
-        return conn.execute("SELECT coalesce(sum(n), 0) FROM site_counters_hour"
+        return conn.execute("SELECT coalesce(sum(n), 0) FROM site_counters"
                             " WHERE counter = 'signin'").fetchone()[0]  # fmt: skip
 
 

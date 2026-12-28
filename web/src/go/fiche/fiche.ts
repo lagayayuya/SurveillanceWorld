@@ -10,6 +10,7 @@
 
 import { shortPlace } from "../../arrondissements.ts";
 import { siteConfig } from "../../config.ts";
+import { sheetOpened } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
@@ -1275,6 +1276,7 @@ function drawStickers(root: Element): void {
 export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const cmap = (ctx as LegacyCtx).legacy.camera;
   const id = params.cam;
+  if (id) sheetOpened(id);
   const offs: (() => void)[] = [];
   offs.push(keepPresses(host));
   endSentBut(id);

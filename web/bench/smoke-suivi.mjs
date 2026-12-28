@@ -18,7 +18,9 @@
 //     an export stops no other gesture; a file leaves the server whole, its length said;
 //   - what comes while a question is open is left alone, and said; a line someone else decided,
 //     a session that ended, the API down: said, nothing lost;
-//   - a reviewer sees two tabs, an administrator four; a setting asks the password.
+//   - a reviewer sees two tabs, an administrator five; a setting asks the password;
+//   - « statistiques », on counters seeded over 13 months: each period's openings recounted in
+//     SQL, the bubble under the pointer and the arrows, the table, nothing counted, one day.
 // Elements are found by their hooks only (data-go, data-row, data-arm, data-setting). Captures
 // in build/shots/suivi (never committed).
 //   node bench/smoke-suivi.mjs [--out DIR] [--axe PATH] [--gestes]   (--gestes: not the states)
@@ -67,6 +69,74 @@ const UUID = {
 };
 /** The camera an add made. */
 const added = (uuid) => `c${uuid.replaceAll("-", "").slice(0, 12)}`;
+// « statistiques »: what rules and migration 036 count, over 13 months — by the day, but the
+// last week of the map's and the welcome's by the hour, as the retention leaves them.
+const COUNTED = [
+  "map",
+  "welcome",
+  "phone",
+  "computer",
+  "sheet",
+  "add",
+  "from:direct",
+  "from:search",
+  "from:mastodon.social",
+  "from:other",
+  "dep:75",
+  "dep:69",
+  "dep:13",
+  "dep:27",
+];
+const names = (list) =>
+  `unnest(ARRAY[${list.map((c) => `'${c}'`).join()}]) WITH ORDINALITY u(c, i)`;
+const HOURLY = ["map", "welcome"];
+const NOW_HOUR = "date_trunc('hour', now(), 'UTC')";
+const PARIS_TODAY = "(now() AT TIME ZONE 'Europe/Paris')::date";
+const NO_COUNTS = "TRUNCATE site_counters_hour, site_counters, site_counters_month;";
+const seedCounters = () =>
+  h.sql(
+    `${NO_COUNTS} INSERT INTO site_counters SELECT d::date, c,` +
+      ` 1 + (extract(doy FROM d)::int * (i + 3)) % 17` +
+      ` FROM generate_series(current_date - 400, current_date - 8, interval '1 day') d,` +
+      ` ${names(COUNTED)};` +
+      ` INSERT INTO site_counters_hour SELECT t, c, 1 + (extract(hour FROM t)::int + i) % 3` +
+      ` FROM generate_series(${NOW_HOUR} - interval '7 days', ${NOW_HOUR}, interval '1 hour') t,` +
+      ` ${names(HOURLY)};` +
+      // The others by the day up to today: no hour of theirs.
+      ` INSERT INTO site_counters SELECT d::date, c, 1 + (extract(doy FROM d)::int * (i + 3)) % 17` +
+      ` FROM generate_series(current_date - 7, ${PARIS_TODAY}, interval '1 day') d,` +
+      ` ${names(COUNTED.filter((c) => !HOURLY.includes(c)))} ON CONFLICT DO NOTHING;`,
+  );
+/** The map's openings since `from` (SQL), recounted in the database. */
+function recount(period) {
+  const days = `(SELECT day AS d, n FROM site_counters WHERE counter = 'map' UNION ALL
+    SELECT (at AT TIME ZONE 'Europe/Paris')::date, n FROM site_counters_hour WHERE counter = 'map') t`;
+  const from = {
+    "7d": `d > ${PARIS_TODAY} - 7`,
+    "30d": `d > ${PARIS_TODAY} - 30`,
+    "13m": `d >= date_trunc('month', ${PARIS_TODAY}) - interval '12 months'`,
+  }[period];
+  const query = from
+    ? `SELECT 'R=' || coalesce(sum(n), 0) FROM ${days} WHERE ${from}`
+    : `SELECT 'R=' || coalesce(sum(n), 0) FROM site_counters_hour` +
+      ` WHERE counter = 'map' AND at > ${NOW_HOUR} - interval '24 hours'`;
+  return Number(String(h.sql(query)).match(/R=(\d+)/)[1]);
+}
+/** The openings split over `period` (« carte ouverte »): the loads whose device was counted,
+ * by the day; over 24 h, today's. */
+function opened(period) {
+  const from = {
+    "24h": `day = ${PARIS_TODAY}`,
+    "7d": `day > ${PARIS_TODAY} - 7`,
+    "30d": `day > ${PARIS_TODAY} - 30`,
+    "13m": `day >= date_trunc('month', ${PARIS_TODAY}) - interval '12 months'`,
+  }[period];
+  const query = `SELECT 'R=' || coalesce(sum(n), 0) FROM site_counters
+    WHERE counter IN ('phone', 'computer') AND ${from}`;
+  return Number(String(h.sql(query)).match(/R=(\d+)/)[1]);
+}
+const digits = (s) => Number(s.replace(/\D/g, ""));
+
 /** Held for the team (rules/names.yaml): a first name and more. */
 const NAME = "Jean Essai";
 
@@ -328,8 +398,17 @@ try {
     ["deplacement", line((await lineOf("cara", CAM.m1.id)).key)],
     ["toujours-la", line((await lineOf("cara", CAM.rj.id)).key)],
     ["comptes", "?vue=comptes"],
+    ["statistiques", "?vue=statistiques"],
     ["reglages", "?vue=reglages"],
   ];
+  seedCounters();
+  /** What says a view is there. */
+  const readyOf = (view) =>
+    view === "reglages"
+      ? "[data-setting]"
+      : view === "statistiques"
+        ? hook("suivi.stats.kpis")
+        : ".rw";
 
   // --- every state, both modes, both sizes ------------------------------------------------
   const looks = args.includes("--gestes") ? [] : ["wide", "phone"];
@@ -341,13 +420,10 @@ try {
         try {
           await page.goto(`${h.APP}revue${query}`);
           const list = view === "liste" || view === "changements" || view === "comptes";
-          const settings = view === "reglages";
+          const whole = view === "reglages" || view === "statistiques";
           // (on a phone the sheet of the address covers the list)
-          await page.waitForSelector(settings ? "[data-setting]" : ".rw", {
-            state: "attached",
-            timeout: 15000,
-          });
-          const map = settings || (list && device === "phone") ? true : await drawn(page);
+          await page.waitForSelector(readyOf(view), { state: "attached", timeout: 15000 });
+          const map = whole || (list && device === "phone") ? true : await drawn(page);
           const dark = await page.evaluate(() => document.documentElement.dataset.mode);
           done(`${name}: drawn`, map && dark === (mode === "sombre" ? "dark" : "light"), dark);
           const wide = await overflow(page);
@@ -381,12 +457,10 @@ try {
     ]) {
       await page.setViewportSize({ width, height });
       for (const [view, query] of VIEWS.filter(([v]) =>
-        ["duplicate", "name", "modification", "comptes", "reglages"].includes(v),
+        ["duplicate", "name", "modification", "comptes", "statistiques", "reglages"].includes(v),
       )) {
         await page.goto(`${h.APP}revue${query}`);
-        await page.waitForSelector(view === "reglages" ? "[data-setting]" : ".rw", {
-          state: "attached",
-        });
+        await page.waitForSelector(readyOf(view), { state: "attached" });
         // Measured in the page's own type, not in the one it waits with.
         await page.evaluate(() => document.fonts.ready.then(() => {}));
         await page.waitForTimeout(300);
@@ -408,7 +482,10 @@ try {
   // --- who sees what, and the keyboard ----------------------------------------------------
   {
     const t = await tabs(page);
-    done("administrator: four tabs", t === "watch,changes,accounts,settings", t);
+    done("administrator: five tabs", t === "watch,changes,accounts,stats,settings", t);
+    // The counters leave the team's visits out: its device says so from her page on.
+    const mark = await page.evaluate(() => localStorage.getItem("lacarte.uncounted"));
+    done("the team's device is marked at its page", mark === "1", `${mark}`);
     const r = await open(browsers, "wide", "clair", "rvw", "?vue=comptes");
     const own = await tabs(r.page);
     done("reviewer: two tabs", own === "watch,changes", own);
@@ -418,7 +495,7 @@ try {
     await page.reload();
     await page.waitForSelector(".rw");
     const seen = [];
-    for (let i = 0; i < 9 && seen.length < 4; i++) {
+    for (let i = 0; i < 10 && seen.length < 5; i++) {
       await page.keyboard.press("Tab");
       const at = await focus(page);
       if (at.startsWith("suivi.tab.")) seen.push(at.slice(10));
@@ -1634,6 +1711,225 @@ try {
     );
     await p.page.screenshot({ path: join(OUT, `rien-${device}.png`) });
     await p.context.close();
+  }
+  // --- « statistiques »: the screen's numbers are the database's ---------------------------
+  for (const device of ["wide", "phone"]) {
+    seedCounters();
+    const { context, page } = await open(browsers, device, "clair", "rev", "?vue=statistiques");
+    const kpi = () => text(page, `${hook("suivi.stats.kpis")} > div:first-child b`);
+    const settled = () =>
+      until(
+        page,
+        (s) => document.querySelector(s)?.getAttribute("aria-busy") === "false",
+        hook("suivi.stats"),
+      );
+    for (const period of ["24h", "7d", "13m", "30d"]) {
+      await page.click(hook(`suivi.period.${period}`));
+      await settled();
+      const [shown, counted] = [digits(await kpi()), recount(period)];
+      done(
+        `${device} statistics ${period}: the openings are the database's`,
+        shown === counted,
+        `${shown} for ${counted}`,
+      );
+      const step = digits(await text(page, ".su .sl9 section:first-child li:first-child b"));
+      done(
+        `${device} statistics ${period}: « carte ouverte » is the database's`,
+        step === opened(period),
+        `${step} for ${opened(period)}`,
+      );
+      const why = [await overflow(page), ...(await axe(page)).slice(0, 3)].filter(Boolean);
+      done(
+        `${device} statistics ${period}: no sideways scroll, axe`,
+        why.length === 0,
+        why.join("; "),
+      );
+      await page.screenshot({ path: join(OUT, `stats-${period}-${device}.png`) });
+    }
+    const ofToday = Number(
+      String(
+        h.sql(`SELECT 'R=' || coalesce(sum(n), 0) FROM site_counters_hour WHERE counter = 'map'
+        AND (at AT TIME ZONE 'Europe/Paris')::date = ${PARIS_TODAY}`),
+      ).match(/R=(\d+)/)[1],
+    );
+    const chart = page.locator(hook("suivi.chart.map"));
+    const box = await chart.boundingBox();
+    const at = { x: box.width - 3, y: box.height / 2 };
+    // A finger presses, a pointer goes over.
+    if (device === "phone") await chart.tap({ position: at });
+    else await chart.hover({ position: at });
+    await page.waitForSelector(hook("suivi.tip"));
+    const bubble = await text(page, hook("suivi.tip"));
+    done(
+      `${device} statistics: the last bar's bubble says today's`,
+      digits(bubble.split("ouverture")[0]) === ofToday,
+      `${bubble} for ${ofToday}`,
+    );
+    const outside = await page.$eval(hook("suivi.tip"), (e) => {
+      const r = e.getBoundingClientRect();
+      return r.left < 0 || r.right > innerWidth;
+    });
+    done(`${device} statistics: the bubble stays on the screen`, !outside, "");
+    await page.screenshot({ path: join(OUT, `stats-bulle-${device}.png`) });
+    await chart.focus();
+    await page.keyboard.press("Home");
+    const first = await text(page, hook("suivi.tip"));
+    await page.keyboard.press("ArrowRight");
+    const second = await text(page, hook("suivi.tip"));
+    await page.keyboard.press("Escape");
+    const gone = await away(page, hook("suivi.tip"), 2000);
+    done(
+      `${device} statistics: the arrows go from bar to bar, Escape closes`,
+      first !== second && gone,
+      `${first} / ${second}`,
+    );
+    await page.click(hook("suivi.stats.table"));
+    const rows = await page.$$eval(`${hook("suivi.stats.rows")} tbody tr`, (all) =>
+      all.map((r) => r.querySelector("td").textContent),
+    );
+    const sum = rows.reduce((n, r) => n + digits(r), 0);
+    done(
+      `${device} statistics: the table holds the 30 days, their sum the figure`,
+      rows.length === 30 && sum === recount("30d") && digits(rows[0]) === ofToday,
+      `${rows.length} rows, ${sum}`,
+    );
+    const v = await axe(page);
+    done(
+      `${device} statistics: the table, axe, no sideways scroll`,
+      v.length === 0 && (await overflow(page)) === "",
+      v.slice(0, 3).join("; "),
+    );
+    await page.screenshot({ path: join(OUT, `stats-tableau-${device}.png`) });
+    await page.click(hook("suivi.stats.table"));
+
+    // Another period asked: the figures shown are never read under its button.
+    const opacity = () =>
+      page.$$eval(".su .kp9, .su .gg9", (all) =>
+        all.map((e) => Number(getComputedStyle(e).opacity)),
+      );
+    const late = "**/api/review/stats?period=7d";
+    let release = () => {};
+    await page.route(late, async (r) => {
+      await new Promise((go) => {
+        release = go;
+      });
+      await r.continue();
+    });
+    await page.click(hook("suivi.period.7d"));
+    await page.waitForTimeout(300);
+    const [dim, note] = [await opacity(), await text(page, ".su .sh9 p")];
+    done(
+      `${device} statistics, a period asked: the figures dimmed, « chargement… »`,
+      dim.length === 2 && dim.every((o) => o < 0.6) && note.includes("chargement"),
+      `${dim.join()} ${note}`,
+    );
+    await page.screenshot({ path: join(OUT, `stats-chargement-${device}.png`) });
+    release();
+    await settled();
+    const back = await opacity();
+    done(
+      `${device} statistics, its figures come`,
+      back.every((o) => o === 1),
+      back.join(),
+    );
+    await page.unroute(late);
+    const broken = "**/api/review/stats?period=24h";
+    await page.route(broken, (r) => r.fulfill({ status: 500, body: "" }));
+    await page.click(hook("suivi.period.24h"));
+    const failed = await until(
+      page,
+      (q) => /réessayer/i.test(document.querySelector(q)?.textContent ?? ""),
+      hook("suivi.stats"),
+    );
+    const [kept, pressed] = [
+      await page.$$eval(hook("suivi.stats.kpis"), (all) => all.length),
+      await page.getAttribute(hook("suivi.period.24h"), "aria-pressed"),
+    ];
+    done(
+      `${device} statistics, a period failed: the error instead of the other's figures`,
+      failed && kept === 0 && pressed === "true",
+      `${failed} ${kept} ${pressed}`,
+    );
+    await page.screenshot({ path: join(OUT, `stats-panne-${device}.png`) });
+    await page.unroute(broken);
+    await page.goto(`${h.APP}revue?vue=statistiques`);
+    await page.waitForSelector(hook("suivi.stats.kpis"));
+
+    // The tabs keep two rows and the table stays on the screen, down to 320 px.
+    if (device === "phone") {
+      const size = page.viewportSize();
+      for (const width of [320, 344, 360, 390]) {
+        await page.setViewportSize({ width, height: size.height });
+        const rows = await page.$$eval(
+          ".su .tb9 button",
+          (all) => new Set(all.map((b) => b.offsetTop)).size,
+        );
+        done(`${width} px: the tabs take two rows`, rows === 2, `${rows}`);
+        await page.click(hook("suivi.stats.table"));
+        const out = await page.$$eval(
+          ".su .tb7 th, .su .tb7 td",
+          (all) => Math.max(...all.map((c) => c.getBoundingClientRect().right)) - innerWidth,
+        );
+        done(`${width} px: the table stays on the screen`, out <= 0, `${out} px out`);
+        await page.screenshot({ path: join(OUT, `stats-tableau-${width}.png`) });
+        await page.click(hook("suivi.stats.table"));
+      }
+      await page.setViewportSize(size);
+    }
+
+    // Nothing counted yet, then one hour: never 0 for what was not counted.
+    for (const [name, insert, figure, said] of [
+      ["vide", "", "—", /pas encore compté/],
+      [
+        "un-jour",
+        ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 7)`,
+        "7",
+        /compté depuis le/,
+      ],
+      // One visit: nothing of it is read off the screen.
+      [
+        "une-visite",
+        ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 1);` +
+          ` INSERT INTO site_counters SELECT ${PARIS_TODAY}, c, 1 FROM` +
+          ` unnest(ARRAY['phone','sheet','add','from:mastodon.social','dep:48']) c`,
+        "1",
+        /moins de 10\s+ouvertures(?![\s\S]*(Lozère|mastodon))/,
+      ],
+      // Lines under ten beside ones that are not.
+      [
+        "petites-lignes",
+        ` INSERT INTO site_counters_hour VALUES (${NOW_HOUR}, 'map', 40);` +
+          ` INSERT INTO site_counters SELECT ${PARIS_TODAY}, c, n FROM (VALUES ('phone', 34),` +
+          ` ('computer', 6), ('from:direct', 31), ('from:mastodon.social', 4)) v(c, n)`,
+        "40",
+        /moins de 10/,
+      ],
+    ]) {
+      h.sql(`${NO_COUNTS}${insert}`);
+      await page.goto(`${h.APP}revue?vue=statistiques`);
+      await page.waitForSelector(hook("suivi.stats.kpis"));
+      const all = await text(page, hook("suivi.stats"));
+      done(
+        `${device} statistics, ${name}: ${figure}, said`,
+        (await kpi()) === figure && said.test(all),
+        `${await kpi()} ${all.slice(0, 120)}`,
+      );
+      const tall = await page.$$eval(".su .hb b", (all) =>
+        all.filter((b) => b.offsetHeight > 30).map((b) => b.textContent),
+      );
+      done(`${device} statistics, ${name}: each figure on one line`, !tall.length, tall.join());
+      const w = await axe(page);
+      done(`${device} statistics, ${name}: axe`, w.length === 0, w.slice(0, 3).join("; "));
+      await page.screenshot({ path: join(OUT, `stats-${name}-${device}.png`) });
+    }
+    await context.close();
+  }
+  h.sql(NO_COUNTS);
+  {
+    const r = await open(browsers, "wide", "clair", "rvw", "?vue=statistiques");
+    const why = await says(r.page, /réservé/);
+    done("reviewer: told « statistiques » is not theirs", why === "", why);
+    await r.context.close();
   }
   done("no page error, no missing message", troubles.length === 0, troubles.slice(0, 4).join("; "));
 } catch (e) {

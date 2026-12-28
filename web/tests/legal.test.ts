@@ -144,19 +144,34 @@ test("the settings and buttons the pages name are the interface's; where a pseud
   assert.match(plain("legal.privacy.recipients.1"), /dans le classement et sur votre profil public/);
 });
 
-test("the site's counters said in every state (lot 4): what, where, nothing on the device, 13 months; no answering time", () => {
+// 2026-12-28: « Rien n'est lu ni écrit » became « Rien n'est écrit »: the page now reads its
+// layout and the address it comes from, to send one word of each.
+test("the site's counters said in every state (lot 4): what, where, nothing written on the device, 13 months; no answering time", () => {
   for (const s of STATES) {
     const all = text(s);
     for (const words of [
       "combien de fois la carte a été chargée",
       "combien de fois l'accueil s'est affiché",
-      "Rien n'est lu ni écrit sur votre appareil",
+      "Rien n'est écrit sur votre appareil",
+      "Votre navigateur regarde l'adresse de la page d'où vous arrivez",
+      "ne quitte pas votre appareil",
+      "jamais une commune",
       "aucun identifiant ni aucune adresse",
       "Les robots qui se déclarent",
       "gardés 13\u00a0mois, puis fondus en totaux par mois",
+      // The first review of the screen (2026-12-28): what is kept by the day, which
+      // département, how often at most, and what the floor does and does not promise.
+      "Jour par jour, sans l'heure",
+      "où un département a été ouvert, et lequel",
+      "une fois au plus chacun par page chargée",
+      "un nombre peut venir d'une seule personne",
+      "des ouvertures, pas des personnes",
+      "sauf sur celui de l'équipe",
     ])
       assert.ok(all.includes(words), words);
     assert.doesNotMatch(all, /mesure pas l'audience|temps mis à répondre|durée du geste/);
+    assert.doesNotMatch(all, /rien qui relie/);
+    assert.match(all.replaceAll("\u00a0", " "), /en dessous de 10 ouvertures/);
   }
 });
 
