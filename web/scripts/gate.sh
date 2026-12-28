@@ -63,6 +63,9 @@ done
 [ ! -f "$ROOT/data/build/ci/jeu/tables.json" ] || { [ -f "$ROOT/data/build/ci/jeu/places/france.json" ] &&
   [ -f "$ROOT/data/build/ci/jeu/places/streetless.json" ]; } ||
   missing "no country nor cameras without a street to draw from afar: uv run lacarte-jeu tables --region ci"
+[ ! -f "$ROOT/data/build/ci/jeu/places/92.json" ] ||
+  grep -q '"kept_kb"' "$ROOT/data/build/ci/jeu/places/92.json" ||
+  missing "no commune weighed, none to keep without network: uv run lacarte-jeu tables --region ci"
 [ -d "$WEB/node_modules" ] || missing "no web/node_modules: npm --prefix web ci"
 
 mkdir -p "$LOGS"
@@ -255,6 +258,12 @@ steps() {
   # a browser without WebGL 2: the search, the sheets and an add by the position, the API simulated.
   for engine in webkit chromium; do
     step "leger-$engine" "$B" node bench/smoke-leger.mjs --browser "$engine"
+  done
+  # Without network: a commune kept, cut, taken up again, opened with the server gone or mute, made
+  # again, removed; a new build at the next visit; the emergency stop, by its own command, in a
+  # browser that had the program (its own ports: 4694, 4695).
+  for engine in webkit chromium; do
+    step "horsligne-$engine" "$B" node bench/smoke-horsligne.mjs --browser "$engine"
   done
   # The map at rest draws nothing: a commune by its link, a click or the search, a département, a
   # sheet, a filter, a camera added, moved or taken away since the build; whole and light.

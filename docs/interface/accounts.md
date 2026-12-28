@@ -279,7 +279,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 ### Sessions and settings (API)
 
 - `GET /api/me` says who is signed in (`account/session.ts`): signed in (200), a visitor (401),
-  unknown (offline, the API down: the screens behave as before accounts, a send waits in the
+  unknown (offline, the API down; without network where a commune is kept, the pseudonym last signed
+  in there, map.md 1.11: the screens behave as before accounts, a send waits in the
   queue). The session is a cookie the page never reads.
 - The password form (`?compte=motdepasse`) and the team's sign-in at `/revue` (POST
   /api/review/session, `review/auth.ts`: a reviewer's or an administrator's password; a session

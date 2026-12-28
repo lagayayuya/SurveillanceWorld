@@ -110,7 +110,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   bar's top with its ball on the name's line, one drawing per bar height, `go/brand.ts`; the
   name, « chercher », « filtres », « ? » which opens the welcome, the register's door when
   the site has the index, the mode, the account; on a phone the logo and « ⋯ », whose menu
-  lists « chercher », « filtres », « mon compte », « le projet », « hors ligne » (map.md 1.9),
+  lists « chercher », « filtres », « mon compte », « le projet », « hors ligne » (map.md 1.11),
   « thème » and « pages légales »), the map's controls `.mctl` (+, −; none on a phone, which pinches), `.madd` (« me localiser », « + ajouter »; one width, but under 360 px, where the first
   would go under the folded legend; under 375 px, while sends wait, the « légende » button stands
   above their counter, not over it), the attribution `.attr` (the build's day,
@@ -119,7 +119,7 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   (its title, the Standard / Prudent switch, its body a slot for the screen; a « légende »
   button that unfolds it on a phone and beside a panel on a tablet, `data-fold`), the vignette
   `.map-vignette`, and `.mlost` (`shell.map-lost`): some of the map's tiles do not come, asked
-  for again by themselves and with « réessayer » (`tilewatch.ts`; the small files it draws from too, map.md). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
+  for again by themselves and with « réessayer » (`tilewatch.ts`; without network, map.md 1.11; the small files it draws from too, map.md). Its hosts: the 500 px panel `aside.pan` (on a phone the sheet,
   `bottomsheet.ts`'s gestures under the bar), `side`, `window`, `page` (under the bar, the
   rest inert), `modal` (`.o3dim`, its veil starting under the bar, which stays as lit as on the
   boards; focus kept inside and given back, the rest inert); Escape
@@ -169,6 +169,34 @@ The theme of the design « Surveillance Go » (2026-12-17), the map page's.
   `on(listener)`. `go/legacy/` holds the seam that mounted the old screens in their punk skin
   (no route uses it any more). Tests: `web/tests/go-router.test.ts`; benches
   `smoke-shell.mjs`, `smoke-zoom.mjs` (every route of the registry on a phone).
+
+### 1.5 Without network
+
+`/sw.js` (`web/sw/sw.js`, filled at build time by `web/scripts/offline-shell.mjs`) opens the site
+when nothing answers. It is a program that **stays installed in people's browsers**, so it does as
+little as it can, without a library:
+
+- **who has it**: a browser that keeps a commune (map.md 1.11), and no other; the last « retirer »
+  takes it away (`offline/program.ts`);
+- **what it holds**: the shell alone (the map's page, its code, styles, fonts, icons), each file
+  checked against its SHA-256 before it is kept, the page last. Never an error, a part, a redirect,
+  a cut answer, a page of another build or of a network that asks to sign in;
+- **what it never touches**: `/api/*`, `/revue*`, `/registre*`, the tiles, the data. Those requests go
+  past it, and so does any request but a plain GET;
+- **a new version at the next visit**: the page is asked of the network first, every time. The kept
+  one answers when the network fails or says nothing for 4 s; the mute request is then let go, or it
+  would hold the next visit's. `sw.js` is served `no-cache` and registered past the browser's cache.
+  A new shell serves once whole; the one before leaves when no page needs it, three at most. A page
+  open during a deploy goes on with its own files.
+
+**Emergency stop**: `deploy/offline.sh stop` puts `web/sw/off.js` at `/sw.js` in one command, without
+a build nor a deploy. At its next visit with network a browser empties the shell and the communes
+it kept and removes the program; what waits to be sent and the settings are not opened. The page
+does the same on its side when it sees that the program is no longer offered. `deploy/offline.sh
+start` gives it back, `status` says which is served; a deploy changes nothing to it.
+
+Benches `smoke-horsligne.mjs` (a server really cut, mute for 20 s, deployed over, stopped, in
+browser profiles kept on the disk); tests `tests/offline-worker.test.ts`, `tests/test_deploy.py`.
 
 ## Deviations from the mockup (« Écarts à la maquette »)
 

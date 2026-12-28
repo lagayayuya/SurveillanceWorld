@@ -157,7 +157,9 @@ the answers about the camera it creates naming it by its id.
   (`leftAdd`), the map unmoved by ✕; « abandonner » or its send drops it.
   An add that waits on the device (offline, the day's limit, a session that has ended) has its sheet
   all the same (`fiche.ts addWaits`: its name, its lines « pas envoyée », why, « annuler »), its
-  sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Refused then,
+  sticker on the map (`waiting.ts`); it leaves by itself, then its points are played. Without
+  network its sticker stands in dashes and its sheet says « partira avec le réseau » (map.md 1.11).
+  Refused then,
   its sheet says why; « reprendre » opens the add where it was. Benches:
   `smoke-ajouter.mjs`, `smoke-formats-add.mjs` (every touch format, sideways too).
 - **The points announced** (`go/modifier/worth.ts`, on `go/game/points.ts sendPoints`): what the
@@ -854,7 +856,7 @@ a time of day, nor an author who does not sign.
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
 | « ajouter », the name's window on a phone held sideways | the margins reduced | otherwise « garder » and « ↻ un autre » leave the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
-| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map | the only place to withdraw a send still waiting on the device (offline, held); no new component |
+| « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map; without network, in the « hors ligne » bar alone (map.md 1.11) | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 
 ### Suivi (boards V-Suivi-*)
 
