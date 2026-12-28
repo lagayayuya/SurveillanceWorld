@@ -186,7 +186,7 @@ def who_films(states: dict[str, dict]) -> dict:
 
 
 def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: int,
-                   reader: str | None = None) -> dict:  # fmt: skip
+                   reader: str | None = None, per_page: int = PER_PAGE) -> dict:  # fmt: skip
     where = area_cameras(conn, tabs, area.units)
     states = {c: st for c, st in state.effective_many(conn, list(where)).items()
               if not st["removed"]}  # fmt: skip
@@ -240,7 +240,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
     todo.sort(key=lambda t: (-t[1]["points"], -step_rank(t[0]), t[1]["camera"]))
     kinds = tabs.tables.get("kinds", [])
     order = [*kinds, *sorted(set(counts) - set(kinds))]  # the tables' order, then any other
-    page_rows = rows[page * PER_PAGE : (page + 1) * PER_PAGE]
+    page_rows = rows[page * per_page : (page + 1) * per_page]
     for r in page_rows:
         del r["_osm"], r["_step"]
     return {
@@ -250,7 +250,7 @@ def cameras_answer(conn, tabs, area: Area, kind: str | None, sort: str, page: in
         "units": {u: units.get(u, 0) for u in area.units},
         **who_films(states),
         "kind": kind, "sort": sort, "matched": len(rows),
-        "page": page, "per_page": PER_PAGE, "rows": page_rows,
+        "page": page, "per_page": per_page, "rows": page_rows,
         "todo": {"total": len(todo), "rows": [t[1] for t in todo[:TODO_ROWS]]},
     }  # fmt: skip
 
