@@ -672,20 +672,16 @@ export class Person {
     });
   }
 
-  /** The camera `id` drawn (waited for): where it is. */
+  /** The camera `id` drawn (waited for): where it is. Seen and placed in one reading: a camera
+   * changed since the build leaves the tiles' layer a moment before the living one draws it. */
   async drawnAt(id, ms = this.patience) {
-    const found = await this.until(
-      (wanted) => {
-        const m = window.__map;
-        const layers = ["cameras", "camera-selected", "cameras~live", "camera-selected~live"];
-        return m
-          .queryRenderedFeatures({ layers: layers.filter((l) => m.getLayer(l)) })
-          .some((f) => f.properties.id === wanted);
-      },
-      id,
-      ms,
-    );
-    return found ? (await this.cameras())[id].at : null;
+    const end = Date.now() + ms;
+    do {
+      const seen = (await this.cameras())[id];
+      if (seen) return seen.at;
+      await this.page.waitForTimeout(100);
+    } while (Date.now() < end);
+    return null;
   }
 
   /** Where the camera `id` is drawn once that holds `ok`: the tiles draw it first, what has
