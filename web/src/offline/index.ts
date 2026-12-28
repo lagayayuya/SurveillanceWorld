@@ -12,7 +12,7 @@ import { hinted } from "./hint.ts";
 import { kept, onKept, readShelf, refresh } from "./keep.ts";
 import { offline, onNet, PROBE_MS, probe, suspect } from "./net.ts";
 import { type Kept, LIVING, Pack, type Plan, pathOf, SHEETS, SITE, type Unpack } from "./pack.ts";
-import { takeOver } from "./program.ts";
+import { canInstall, removeProgram, takeOver } from "./program.ts";
 
 export {
   keep,
@@ -331,6 +331,9 @@ export const api = { offline, kept: keptAnswer, probe, suspect };
 /** Once the map is up: the program's new version, and what is kept made whole or new again, at the
  * first network that is neither slow nor to be spared. */
 export function tendKept(): void {
+  // Nothing kept, and a program all the same: one stopped or taken away as its browser closed
+  // (Safari brings its registration back, empty).
+  if (!hinted() && canInstall() && navigator.serviceWorker.controller) void removeProgram();
   let asked = false;
   const tend = () => {
     if (asked || offline() || !hinted()) return;

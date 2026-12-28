@@ -31,7 +31,8 @@ function draw(slot: HTMLElement, w: Wanted): void {
   const { kept: all, job, failed } = kept();
   const own = all.find((k) => k.plan.insee === w.insee);
   const mine = job?.insee === w.insee;
-  slot.hidden = !own && !mine && (!canInstall() || offline());
+  const why = failed?.insee === w.insee ? failed.why : null;
+  slot.hidden = !own && !mine && !why && (!canInstall() || offline());
   if (slot.hidden) {
     slot.replaceChildren();
     return;
@@ -48,7 +49,7 @@ function draw(slot: HTMLElement, w: Wanted): void {
     button.dataset.go = "commune.keep-button";
     slot.replaceChildren(said, button);
   }
-  const words = failed?.insee === w.insee ? t(`go.horsligne.failed.${failed.why}`) : "";
+  const words = why ? t(`go.horsligne.failed.${why}`) : "";
   const line = own && !mine ? `${here()} · ${size(own.done.bytes)}` : words;
   if (said.textContent !== line) said.textContent = line;
   const state = mine ? "keeping" : own ? "kept" : "none";

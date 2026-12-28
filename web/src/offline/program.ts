@@ -1,6 +1,8 @@
 // The program that opens the site without network (web/sw/sw.js), as the page sees it: put in this
 // browser when a commune is first kept, taken away with the last one (keep.ts), never otherwise. A
 // visitor who keeps nothing has none.
+import { erase } from "./pack.ts";
+
 const PATH = "/sw.js";
 const SHELL = "habillage-";
 
@@ -19,16 +21,40 @@ export async function programOffered(): Promise<boolean | null> {
 export const canInstall = (): boolean =>
   "serviceWorker" in navigator && "caches" in globalThis && globalThis.isSecureContext;
 
-/** Puts it in; it reads the site's shell by itself. False where the browser refuses. */
-export async function installProgram(): Promise<boolean> {
-  if (!canInstall()) return false;
+/** Past this, a shell that is not whole will not be: the network is too slow for it now. */
+const SHELL_MS = 90_000;
+/** Puts it in, and waits for the site's shell, which it reads by itself: until it is whole, what is
+ * kept of a commune does not open. « refused »: by the browser; « cut »: the shell did not come. */
+export async function installProgram(signal?: AbortSignal): Promise<"in" | "refused" | "cut"> {
+  if (!canInstall()) return "refused";
+  let coming: ServiceWorker | null;
+  let there: ServiceWorker | null;
   try {
     // Never from the browser's cache: a new version, or the stopping one, at each visit.
-    await navigator.serviceWorker.register(PATH, { updateViaCache: "none" });
-    return true;
+    const registration = await navigator.serviceWorker.register(PATH, { updateViaCache: "none" });
+    coming = registration.installing;
+    there = registration.active;
   } catch {
-    return false;
+    return (await programOffered()) === null ? "cut" : "refused";
   }
+  if (!(await shellKept()))
+    await new Promise<void>((done) => {
+      signal?.addEventListener("abort", () => done());
+      setTimeout(done, SHELL_MS);
+      if (coming) {
+        const look = () => {
+          if (coming.state !== "installing") done();
+        };
+        coming.addEventListener("statechange", look);
+        look();
+      } else if (there) {
+        // Taken away and wanted again under the same page: it comes back without its shell.
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => done();
+        there.postMessage({ fill: true }, [port2]);
+      } else done();
+    });
+  return (await shellKept()) ? "in" : "cut";
 }
 
 /** A shell is there, whole: the site opens without network. */
@@ -48,7 +74,7 @@ export async function removeProgram(): Promise<void> {
   if (!canInstall()) return;
   const registration = await navigator.serviceWorker.getRegistration(PATH);
   await registration?.unregister();
-  for (const name of await caches.keys()) if (name.startsWith(SHELL)) await caches.delete(name);
+  for (const name of await caches.keys()) if (name.startsWith(SHELL)) await erase(name);
 }
 
 /** This page's own code, as a program's shell names it. */

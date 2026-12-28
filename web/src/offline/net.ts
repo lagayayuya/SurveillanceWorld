@@ -15,6 +15,8 @@ const AGAIN_MS = [3000, 5000, 10_000, 20_000, 30_000];
 let down = false;
 const told = new Set<(offline: boolean) => void>();
 export const offline = (): boolean => down;
+/** For the sentence of a screen whose request failed: the network, or the site. */
+export const noNet = (): boolean => down || navigator.onLine === false;
 /** Told at each change, until the function given back is called. */
 export function onNet(l: (offline: boolean) => void): () => void {
   told.add(l);

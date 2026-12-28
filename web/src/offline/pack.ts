@@ -77,6 +77,16 @@ export const names = async (): Promise<string[]> =>
   (await caches.keys()).filter((name) => name.startsWith(PREFIX));
 export const inseeOf = (name: string): string => name.split("-")[1];
 
+/** Takes a cache out of the device, each thing in it first: Chromium gives the room back of a cache
+ * only once no page holds it any more, of what was in it at once. */
+export async function erase(name: string): Promise<void> {
+  const cache = await caches.open(name);
+  // The mark first: cut short, what is left is not a copy that serves.
+  await cache.delete(DONE);
+  for (const q of await cache.keys()) await cache.delete(q);
+  await caches.delete(name);
+}
+
 export type Shelves = {
   /** Every commune whose copy is whole, the last made. */
   whole: Kept[];

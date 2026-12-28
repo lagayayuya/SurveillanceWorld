@@ -14,6 +14,7 @@ import { hint } from "./hint.ts";
 import { offline } from "./net.ts";
 import {
   cacheOf,
+  erase,
   hasPiece,
   inseeOf,
   type Kept,
@@ -260,7 +261,8 @@ async function fill(cache: Cache, plan: Plan, signal: AbortSignal, read: (n: num
   };
   const maybe = (path: string) =>
     file(path).catch((e) => {
-      if (!(e instanceof Absent)) throw e;
+      // Some servers give a page for a file they have not (« 200 », not JSON).
+      if (!(e instanceof Absent || e instanceof SyntaxError)) throw e;
       return null;
     });
   const small = async () => {
@@ -352,7 +354,8 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
         });
         if ((await buildNow(signal)) !== plan.build) throw new Changed();
         // The program with it, or what is kept would not open.
-        if (!(await installProgram())) throw new Stop("off");
+        const program = await installProgram(signal);
+        if (program !== "in") throw new Stop(program === "cut" ? "network" : "off");
         signal.throwIfAborted();
         // The archives' sizes, read on the way.
         await writePlan(cache, plan);
@@ -360,7 +363,7 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
         break;
       } catch (e) {
         if (!(e instanceof Changed) || turn) throw e;
-        await caches.delete(name);
+        await erase(name);
         half = null;
         // Their headers and directories read again, past the browser's own copy.
         for (const a of ARCHIVES)
@@ -370,7 +373,7 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
       }
     }
     for (const other of await names())
-      if (inseeOf(other) === w.insee && other !== name) await caches.delete(other);
+      if (inseeOf(other) === w.insee && other !== name) await erase(other);
     await readShelf();
     if (asked) void navigator.storage?.persist?.().catch(() => {});
   } catch (e) {
@@ -382,7 +385,7 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
           ? "network"
           : "failed";
     // Without network it is taken up again where it was; otherwise nothing is left of it.
-    if (why !== "network" || signal.aborted) await caches.delete(name);
+    if (why !== "network" || signal.aborted) await erase(name);
     if (asked && !signal.aborted) say({ failed: { insee: w.insee, name: w.name, why } });
   } finally {
     if (stopping === stop) stopping = null;
@@ -410,7 +413,7 @@ export function stopKeeping(): void {
 /** Takes a commune out of this device: its whole cache. */
 export async function remove(insee: string): Promise<void> {
   if (shelf.job?.insee === insee) stopKeeping();
-  for (const name of await names()) if (inseeOf(name) === insee) await caches.delete(name);
+  for (const name of await names()) if (inseeOf(name) === insee) await erase(name);
   await readShelf();
   await tidy();
 }
@@ -451,13 +454,13 @@ export async function refresh(good: boolean): Promise<void> {
   if (offered === null) return;
   if (!offered) {
     // Stopped by the site (deploy/offline.sh): nothing stays, whatever the program could erase.
-    for (const name of await names()) await caches.delete(name);
+    for (const name of await names()) await erase(name);
     await readShelf();
     await tidy();
     return;
   }
   const { whole: all, half, stale } = await shelves();
-  for (const name of stale) await caches.delete(name);
+  for (const name of stale) await erase(name);
   if (all.length && !(await shellKept())) await installProgram();
   if (!all.length && !half.length) return tidy();
   if (!good) return;

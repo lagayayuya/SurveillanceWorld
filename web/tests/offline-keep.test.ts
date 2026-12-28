@@ -25,6 +25,8 @@ class Caches {
         this.wrote.push(k);
         m.set(k, r);
       },
+      keys: async () => [...m.keys()],
+      delete: async (k: string) => m.delete(k),
     };
   }
   async keys() {
@@ -45,6 +47,8 @@ const site = {
   /** Answers in place of the site's. */
   wrong: ((_: string, _n: number) => null) as (url: string, n: number) => Response | null | "cut",
   registered: 0,
+  /** The shell comes whole. */
+  shell: true,
 };
 const basic = (r: Response) => Object.defineProperty(r, "type", { value: "basic" });
 const PLACES = "/data/jeu/places/";
@@ -116,7 +120,8 @@ Object.defineProperty(globalThis, "navigator", {
     serviceWorker: {
       register: async () => {
         site.registered++;
-        await caches_.open(shell);
+        const c = await caches_.open(shell);
+        if (site.shell) await c.put("/index.html", new Response("<html>"));
         return registration;
       },
       getRegistration: async () => (site.registered ? registration : undefined),
@@ -167,6 +172,7 @@ beforeEach(async () => {
     program: "on",
     wrong: () => null,
     registered: 0,
+    shell: true,
   });
   await readShelf();
 });
@@ -197,6 +203,19 @@ test("a commune kept is read back tile by tile as the archives have it", async (
 test("the mark that all is there is written last", async () => {
   await keep(city);
   assert.equal(caches_.wrote.at(-1), "/fini");
+});
+
+test("not said kept before the site itself is there, whole: it would not open", async () => {
+  site.shell = false;
+  await keep(city);
+  assert.equal(kept().kept.length, 0);
+  assert.equal(kept().failed?.why, "network");
+  const [half] = await saved();
+  assert.equal(mark(half), false);
+  site.shell = true;
+  await keep(city);
+  assert.equal(kept().kept.length, 1);
+  assert.deepEqual(await saved(), [half]);
 });
 
 test("the API is asked without the session, for what anyone reads, and nothing of an account", async () => {

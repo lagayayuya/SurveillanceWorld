@@ -37,7 +37,9 @@ function hashed(path) {
 
 self.addEventListener("install", (event) => event.waitUntil(fill()));
 self.addEventListener("activate", (event) => event.waitUntil(settle()));
-self.addEventListener("message", (event) => event.waitUntil(take(event)));
+self.addEventListener("message", (event) =>
+  event.waitUntil(event.data?.fill ? again(event) : take(event)),
+);
 self.addEventListener("fetch", (event) => {
   const q = event.request;
   if (q.method !== "GET" || q.headers.has("range")) return;
@@ -71,6 +73,16 @@ async function fill() {
   if (missing) throw new Error(`${missing} files of the shell are not this build's`);
   if (!(await keep(cache, PAGE, page[1]))) throw new Error("the page is not this build's");
   await trim();
+}
+
+/** The shell asked for by the page (program.ts): taken away with the last commune, then wanted again
+ * while the page was still open, this program comes back without another « install ». */
+async function again(event) {
+  const whole = await fill().then(
+    () => true,
+    () => false,
+  );
+  event.ports[0]?.postMessage(whole);
 }
 
 /** A file read, checked and kept; false when no answer is it. */
@@ -174,10 +186,15 @@ async function keptAsset(path) {
 }
 
 /** The network's answer, or null when it fails or stays mute. A plain page is read whole here: cut
- * midway, it is a failure as well. */
+ * midway, it is a failure as well. `letGo` ends a request nobody waits for any more: a mute network
+ * would keep its connection, and the next visit's request behind it. Asked by its address: not every
+ * browser lets a navigation be given a signal. */
 function answered(q) {
+  const stop = new AbortController();
+  const { url, cache, redirect } = q;
+  const init = { mode: "same-origin", credentials: "same-origin", cache, redirect };
   const whole = async () => {
-    const answer = await fetch(q);
+    const answer = await fetch(url, { ...init, signal: stop.signal });
     if (answer.type !== "basic" || answer.status !== 200) return answer;
     const body = await answer.arrayBuffer();
     const headers = new Headers(answer.headers);
@@ -187,19 +204,21 @@ function answered(q) {
   };
   const asked = whole();
   const mute = new Promise((done) => setTimeout(done, MUTE_MS, null));
-  return { asked, first: Promise.race([asked.catch(() => null), mute]) };
+  return { asked, letGo: () => stop.abort(), first: Promise.race([asked.catch(() => null), mute]) };
 }
 
 /** The map's page: whatever the network says, an error too; the kept one when it says nothing. */
 async function page(q) {
-  const { asked, first } = answered(q);
+  const { asked, letGo, first } = answered(q);
   const answer = await first;
   if (answer) {
     quietUntil = 0;
     return answer;
   }
   quietUntil = Date.now() + QUIET_MS;
-  return (await kept(PAGE)) ?? asked;
+  const own = await kept(PAGE);
+  if (own) letGo();
+  return own ?? asked;
 }
 
 async function asset(q, path) {
@@ -209,6 +228,10 @@ async function asset(q, path) {
 /** The small files the page names without a print: the network's, but the kept page's own with it. */
 async function plain(q, path) {
   if (Date.now() < quietUntil) return (await kept(path)) ?? fetch(q);
-  const { asked, first } = answered(q);
-  return (await first) ?? (await kept(path)) ?? asked;
+  const { asked, letGo, first } = answered(q);
+  const answer = await first;
+  if (answer) return answer;
+  const own = await kept(path);
+  if (own) letGo();
+  return own ?? asked;
 }

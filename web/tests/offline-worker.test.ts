@@ -34,7 +34,8 @@ class Store {
   }
 }
 
-type Net = (path: string, init?: { cache?: string }) => Promise<Response> | Response;
+type Init = { cache?: string; signal?: AbortSignal; mode?: string; redirect?: string };
+type Net = (path: string, init?: Init) => Promise<Response> | Response;
 const answer = (body: string, status = 200) => {
   const r = new Response(body, { status, headers: { "Content-Security-Policy": "strict" } });
   Object.defineProperty(r, "type", { value: "basic" });
@@ -94,13 +95,15 @@ function worker(
     Array,
     Date,
     setTimeout: (f: (v: unknown) => void, ms: number, v: unknown) => setTimeout(f, wait(ms), v),
-    fetch: async (q: string | { url: string }, init?: { cache?: string }) =>
-      net(typeof q === "string" ? q : new URL(q.url).pathname, init),
+    AbortController,
+    fetch: async (q: string | { url: string }, init?: Init) =>
+      net(new URL(typeof q === "string" ? q : q.url, HOST).pathname, init),
   });
-  const send = async (type: string, data?: unknown) => {
+  const send = async (type: string, data?: unknown, ports: unknown[] = []) => {
     let done: Promise<unknown> = Promise.resolve();
     on[type]?.({
       data,
+      ports,
       waitUntil: (p: Promise<unknown>) => {
         done = p;
       },
@@ -244,6 +247,24 @@ test("the page is the network's, whatever it answers; the kept one without it or
   assert.deepEqual(waits, [4000]);
 });
 
+test("a mute network is let go once the kept page answers: it would hold the next visit's request", async () => {
+  const store = new Store();
+  await worker(V1, store, serve(V1)).send("install");
+  const signals: (AbortSignal | undefined)[] = [];
+  const never: Net = (_, init) => {
+    signals.push(init?.signal);
+    return new Promise(() => {});
+  };
+  const mute = worker(V1, store, never, { wait: () => 1 });
+  assert.match(await ((await mute.ask("/", NAV)) as Response).text(), /one/);
+  assert.deepEqual(signals.map((s) => s?.aborted), [true]);
+  // Nothing kept to answer with: still waited for.
+  signals.length = 0;
+  void worker(V1, new Store(), never, { wait: () => 1 }).ask("/", NAV);
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(signals.map((s) => s?.aborted), [false]);
+});
+
 test("a new shell: whole before it serves, the old one's files there while a page uses them", async () => {
   const store = new Store();
   const one = worker(V1, store, serve(V1));
@@ -302,6 +323,19 @@ test("a new program takes over for a page of its build, alone; for no other", as
   two.registration.waiting = null;
   await two.send("message", { entry: "/assets/main-2.js" });
   assert.deepEqual(await store.keys(), ["habillage-v2"]);
+});
+
+test("taken away and wanted again under an open page, the program reads its shell again", async () => {
+  const store = new Store();
+  const w = worker(V1, store, serve(V1));
+  await w.send("install");
+  await store.delete("habillage-v1");
+  const heard: unknown[] = [];
+  const port = { postMessage: (x: unknown) => heard.push(x) };
+  await w.send("message", { fill: true }, [port]);
+  assert.equal(store.all.get("habillage-v1")?.has("/index.html"), true);
+  await worker(V1, new Store(), dead).send("message", { fill: true }, [port]);
+  assert.deepEqual(heard, [true, false]);
 });
 
 test("the stopping version empties the shell and the communes, nothing else, and leaves", async () => {
