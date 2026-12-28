@@ -669,8 +669,11 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
 
     floor = conf["min_openings"]
     counted = added_from is not None and added_from <= today
+    of_period = period_counts(conn, split_from, today) if counted else None
+    # Whether the phone's share is worth saying: asked of the exact counts, told as yes or no.
+    loads_of = sum((of_period or {}).get(c, 0) for c in ("phone", "computer"))
     split = splits(
-        period_counts(conn, split_from, today) if counted else None,
+        of_period,
         adds_received(conn, max(split_from, added_from), today) if counted else 0,
         conf,
     )
@@ -687,7 +690,7 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         kept = folded_months(conn, last_month).get(last_month, {})
         seen = {c: kept.get(c, 0) + sum(d.get(c, 0) for d in got.values())
                 for c in ("phone", "computer")}  # fmt: skip
-        if min(seen.values()) >= floor:
+        if min(seen.values()) >= floor and sum(seen.values()) >= conf["share_min_openings"]:
             devices = {"month": month_of(last_month)}
             devices |= {device: said(n, conf) for device, n in seen.items()}
     return {
@@ -707,6 +710,8 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
             "signups": signups_before,
         },
         "month_before": devices,
+        "phone_share": loads_of >= conf["share_min_openings"],
+        "share_min_openings": conf["share_min_openings"],
         **split,
         "min_openings": floor,
     }
