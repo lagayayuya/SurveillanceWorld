@@ -12,6 +12,7 @@ const CANVAS = {
 register("./index-flag-hooks.mjs", import.meta.url);
 Object.assign(globalThis, {
   document: {
+    addEventListener: () => {},
     documentElement: { dataset: { ui: "go" } },
     elementFromPoint: (x: number) => (x < 600 ? CANVAS : null),
   },
@@ -97,7 +98,7 @@ function mapAt(zoom: number, box: number[]) {
       filter: ["has", id] as unknown,
       paint: { "text-color": "#102030" },
     })),
-    getStyle: () => ({ layers: map.layers, sources: {} }),
+    getStyle: () => ({ layers: [...map.layers], sources: {} }),
     addLayer: (l: (typeof map.layers)[0], before: string) => {
       map.layers.splice(
         map.layers.findIndex((x) => x.id === before),
@@ -196,6 +197,7 @@ test("past the communes' zoom, a neighbour on the screen is told", async () => {
     [
       ["places_locality_beyond", "#10203040", true],
       ["places_locality", "#102030", true],
+      ["places_locality_beyond_great", "#10203040", true],
       ["roads_labels_minor", "#102030", false],
       ["inside-places_locality", "#102030", false],
     ],

@@ -83,7 +83,7 @@ import {
 import type { ParticipationMeta } from "./participate";
 import { StreetFilter } from "./streetfilter";
 import { palette, ui } from "./theme";
-import { need } from "./tilewatch";
+import { need, needsChanged } from "./tilewatch";
 import { readParam, writeParams } from "./url";
 
 export const OPERATORS = ["pub", "pro", "pri", "unk"] as const;
@@ -351,6 +351,7 @@ export class FilterPanel {
   }
   private changed(): void {
     this.apply();
+    needsChanged();
     this.render();
   }
 
@@ -623,9 +624,9 @@ export class FilterPanel {
         this.changed();
         return c !== null;
       },
-      wanted: () => true,
-      // The dots of the cameras kept, from afar; « mes caméras » alone needs no table.
-      shown: () =>
+      // The dots of the cameras kept, from afar; « mes caméras » alone needs no table. The panel's
+      // numbers without a filter have their own « réessayer ».
+      wanted: () =>
         this.activeCount > (this.mine ? 1 : 0) &&
         this.map.getZoom() < DETAIL_MIN &&
         !(this.areasKnow && this.map.getZoom() < CITY_FADE[1]),
