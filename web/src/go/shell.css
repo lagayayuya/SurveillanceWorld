@@ -285,14 +285,22 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
 .go-shell .attr details.i > div p + p {
   margin-top: 6px;
 }
-.go-shell .attr .at-legal2 {
+.go-shell .attr :is(.at-legal2, .at-off2) {
   display: none;
 }
-@container (max-width: 990px) {
+@container (max-width: 1100px) {
   .go-shell .attr .at-src {
     display: none;
   }
   .go-shell .attr details.i {
+    display: block;
+  }
+}
+@container (max-width: 760px) {
+  .go-shell .attr .attr-off {
+    display: none;
+  }
+  .go-shell .attr .at-off2 {
     display: block;
   }
 }
@@ -690,7 +698,7 @@ body:is(.adding, .moving) #go.go-shell :is(.madd, .mctl, .legb, .attr, .mlost) {
   .go-shell.go .attr details.i > summary::after {
     inset: -23px -14px -5px;
   }
-  .go-shell.go .attr .at-legal2 a {
+  .go-shell.go .attr :is(.at-legal2, .at-off2) a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
