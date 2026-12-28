@@ -73,7 +73,11 @@ SELECT c.uuid::text, c.author_id::text, c.camera_id, c.kind, c.answer, c.status,
        OR EXISTS (SELECT FROM contributions o
         WHERE o.camera_id = c.camera_id AND o.status = 'pending' AND o.kind = 'verify'
           AND o.answer = 'not_found' AND o.author_id IS DISTINCT FROM c.author_id
-          AND o.received_on <= coalesce(c.published_on + %(days)s, current_date)),
+          AND o.received_on <= coalesce(c.published_on + %(days)s, current_date))
+       -- Deleted by the team meanwhile (018): it waits as long as its camera is off the map.
+       -- Counted the last of these days, it stays, deleted that same day or not.
+       OR EXISTS (SELECT FROM hidden_cameras h WHERE h.camera_id = c.camera_id
+          AND h.added_on < coalesce(c.published_on + %(days)s, current_date + 1)),
        coalesce(c.published_seq, 0)
 FROM contributions c
 WHERE c.points > 0 AND c.status IN ('published', 'pending') {f}
@@ -184,16 +188,17 @@ def legacy_earned(conn, account: str | None = None) -> list[Earned]:
 
 
 # What everyone's earned items depend on, read in one cheap pass: a new publication, an undo
-# or « rétablir » (an event), a deletion signal received or decided, a decision, an account
-# deleted (its rows without author) change it. Everyone's items are kept for the last one
-# (per process), so the leaderboard, the dashboards and the profiles read them once per
-# change, not once per request.
+# or « rétablir » (an event), a deletion signal received or decided, a decision, a camera
+# deleted by the team or put back, an account deleted (its rows without author) change it.
+# Everyone's items are kept for the last one (per process), so the leaderboard, the dashboards
+# and the profiles read them once per change, not once per request.
 FINGERPRINT_SQL = (
     "SELECT max(published_seq), count(*), count(author_id),"
     " count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'undone'),"
     " count(*) FILTER (WHERE status IN ('validated', 'applied', 'superseded')),"
     " max(decision_seq), sum(published_on - DATE '2000-01-01'),"
-    " sum(received_on - DATE '2000-01-01'), (SELECT max(seq) FROM contribution_events)"
+    " sum(received_on - DATE '2000-01-01'), (SELECT max(seq) FROM contribution_events),"
+    " (SELECT md5(string_agg(camera_id || added_on, ' ' ORDER BY camera_id)) FROM hidden_cameras)"
     " FROM contributions"
 )
 _everyone: list = [None]  # (key, items), replaced whole

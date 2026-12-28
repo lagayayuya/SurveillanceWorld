@@ -471,11 +471,16 @@ def install(api: ModuleType) -> None:
                 "gesture": f"t{line}"}  # fmt: skip
 
     @r.post("/api/review/suivi/undo")
-    def team_undo(body: TeamUndoIn, who: Annotated[object, Depends(api.staff)]):
-        """Published changes undone by the team (`why`: team, account_sweep, alert)."""
+    def team_undo(body: TeamUndoIn, request: Request,
+                  who: Annotated[object, Depends(api.staff)]):  # fmt: skip
+        """Published changes undone by the team (`why`: team, account_sweep, alert); over
+        suivi.PROVED_OVER, the password for it."""
         ids = sorted({api.v4(u) for u in body.uuids})
         api.review_rate(who)
         with api.pool.connection() as conn, conn.transaction():
+            suivi.many(api, request, who, [u for (u,) in conn.execute(
+                "SELECT uuid::text FROM contributions WHERE uuid = ANY(%s::uuid[])"
+                " AND status = 'published'", (ids,))])  # fmt: skip
             done = undo(conn, who.id, ids, body.why)
             if not done:
                 api.fail(409, "not_published")

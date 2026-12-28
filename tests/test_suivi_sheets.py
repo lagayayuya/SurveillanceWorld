@@ -553,7 +553,8 @@ def test_an_account_says_if_its_profile_is_public_to_the_team_alone(client, cams
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE accounts SET public = (pseudonym = 'ana')"
                      " WHERE pseudonym IN ('ana', 'bob')")  # fmt: skip
-    rows = {a["pseudonym"]: a for a in get(client, "accounts", who="rev")["accounts"]}
+    got = get(client, "accounts", who="rev")
+    rows = {a["pseudonym"]: a for a in got["active"]["accounts"] + got["others"]["accounts"]}
     assert (rows["ana"]["public"], rows["bob"]["public"]) == (True, False)
     assert get(client, "account", who="rev", id=rows["bob"]["id"])["public"] is False
     for e in get(client, "changes")["entries"]:

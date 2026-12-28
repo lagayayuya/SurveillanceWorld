@@ -7,6 +7,7 @@ import type { Rich } from "../dc.ts";
 import { tiltClass } from "../fiche/model.ts";
 import { dec, int } from "../numbers.ts";
 import type {
+  Account,
   CameraView,
   Effect,
   Gesture,
@@ -50,6 +51,21 @@ export function dayWord(day: string, today: string, short = false): string {
   if (n === 0) return t(short ? "go.suivi.day.today_short" : "go.suivi.day.today");
   if (n < 3) return t(`go.suivi.day.${n === 1 ? "yesterday" : "before"}`);
   return n < 31 ? t("go.suivi.day.ago", { n }) : monthWord(day);
+}
+
+/** An account made today, yesterday or the day before: « depuis hier ». */
+export const arrivedLately = (a: { created_on?: string | null }, today: string): string =>
+  a.created_on && daysBetween(a.created_on, today) < 3
+    ? t("go.suivi.accounts.arrived", { day: dayWord(a.created_on, today) })
+    : "";
+/** Under an account's count: what waits for the team, else what was undone, or since when it has
+ * done nothing. */
+export function accountSmall(a: Account, today: string): string {
+  if (a.watched) return t("go.suivi.tab.watch");
+  if (a.active !== false || (a.last_day && daysBetween(a.last_day, today) < 30))
+    return t("go.suivi.accounts.undone", { n: a.undone });
+  if (!a.last_day) return t("go.suivi.accounts.never");
+  return t("go.suivi.accounts.quiet", { month: monthWord(a.last_day) });
 }
 
 /** « Lyon 2e » with its « e » raised, as the boards write it. */
@@ -108,8 +124,13 @@ export const roleWord = (role: string): string =>
 
 /** What the team decided of an account's access: « bloqué », « 20 par jour au plus »; « »
  * for one it left alone. */
-export const accessWords = (a: { disabled: boolean; daily_limit: number | null }): string =>
+export const accessWords = (a: {
+  disabled: boolean;
+  daily_limit: number | null;
+  test?: boolean;
+}): string =>
   [
+    a.test ? t("go.suivi.accounts.test") : "",
     a.disabled ? t("go.suivi.accounts.blocked") : "",
     a.daily_limit == null ? "" : t("go.suivi.accounts.limited", { n: a.daily_limit }),
   ]
@@ -209,6 +230,10 @@ export function bears(v: CameraView): string[] {
     .concat(t("go.suivi.surveyed", v.surveyed));
 }
 
+/** The same of a camera a build left out since its deletion: what its line kept. */
+export const bore = (b: { kind: string; owner: string | null }): string[] =>
+  [sayValue("shape", b.kind), sayValue("owner", b.owner)].filter((x) => !x.none).map((x) => x.text);
+
 // --- « changements » ---------------------------------------------------------------------------
 
 /** What an information did, by its sign, never a colour alone: « + », « ≠ », « ✓ ». */
@@ -279,6 +304,11 @@ export type Did = {
   undone?: number | string[];
   restored?: number | string[];
   waiting?: number | string[];
+  /** Cameras put back on the map. */
+  cameras?: number;
+  /** Those that are not there yet (a build left them out), and those no longer are (add undone). */
+  next_data?: number;
+  add_undone?: number;
   still_removed?: { cameras: number; requests: number };
 };
 const count = (v: number | string[] | undefined) => (Array.isArray(v) ? v.length : (v ?? 0));
@@ -291,7 +321,9 @@ export function doneWords(d: Did, effect?: Effect): string {
   const added = Math.min(effect?.on.add ?? 0, count(d.restored));
   const said = [
     back ? say("returned", back) : say("undone", count(d.undone)),
-    say("returned", added),
+    say("returned", added + (d.cameras ?? 0)),
+    say("next_data", d.next_data ?? 0),
+    say("add_undone", d.add_undone ?? 0),
     say("restored", count(d.restored) - added),
     say("waiting", count(d.waiting)),
     d.still_removed?.cameras
@@ -352,6 +384,8 @@ const TITLES: Record<string, string> = {
   merge: "merge",
   name: "name",
   removal: "removal",
+  hide: "hide",
+  unhide: "unhide",
   dismiss: "dismiss",
   reverse: "reverse",
   limit: "account",
@@ -366,7 +400,13 @@ const TITLES: Record<string, string> = {
   threshold: "setting",
 };
 export const teamTitle = (e: Gesture): string =>
-  t(`go.suivi.team.title.${TITLES[e.action] ?? "other"}`);
+  t(`go.suivi.team.title.${deletes(e) ? "hide" : (TITLES[e.action] ?? "other")}`);
+/** A gesture that took its camera off the map: « supprimer », asked for by someone or not. */
+export const deletes = (e: Gesture): boolean =>
+  e.action === "hide" || (e.action === "removal" && e.detail?.decision === "remove");
+/** Who made it: « vous », or her pseudonym. */
+export const actorWord = (e: Gesture): string =>
+  e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
 
 /** A switch or a threshold as « réglages » names it, and its value: « rafale : 25 ». Null for a
  * setting this page does not show. */
@@ -408,8 +448,7 @@ export function teamWords(e: Gesture): string {
     if (named === null) action = "setting_other";
     else params.setting = named;
   }
-  const who = e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
-  return `${who} ${t(`go.suivi.team.${action}`, params)}`;
+  return `${actorWord(e)} ${t(`go.suivi.team.${action}`, params)}`;
 }
 
 /** « 26 déc. 2026 »: the whole day, for what is kept as a date. */

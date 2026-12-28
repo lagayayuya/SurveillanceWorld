@@ -33,6 +33,7 @@ const FILES = {
   13: "p13-stroll",
   14: "p14-merge",
   15: "p15-next-door",
+  16: "p16-delete",
 };
 const AFTER = { 10: 9 };
 /** A journey that hangs does not hang the run. */

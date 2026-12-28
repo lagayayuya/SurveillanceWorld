@@ -294,7 +294,7 @@ def test_a_proposed_name_is_shown_nowhere(client, cam, build_id, pg_dsn, tmp_pat
     contrib.export(dsn=pg_dsn)
     assert NAME not in (tmp_path / "ci.jsonl").read_text()
     # The team's CSV has it.
-    assert NAME in client.get("/api/review/export.csv", headers=headers("rev")).text
+    assert NAME in sessions.proved(client, "GET", "/api/review/export.csv").text
 
 
 def exported_name(pg_dsn, tmp_path, monkeypatch, uid):

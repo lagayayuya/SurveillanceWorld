@@ -23,9 +23,9 @@ import { render } from "../src/messages.ts";
 register("./index-flag-hooks.mjs", import.meta.url);
 const W = await import("../src/go/suivi/words.ts");
 const { levelOf, shown } = await import("../src/go/suivi/field.ts");
-const { errorWord, gestureLine, made, unanswered } = await import("../src/go/suivi/gestes.ts");
+const { errorWord, gestureLine, made, resting, unanswered } = await import("../src/go/suivi/gestes.ts");
 const refused = (status: number, code: string) => Object.assign(new Error(code), { status, code });
-const { itemSheet, changeSheet, accountSheet, gestureSheet } = await import(
+const { itemSheet, changeSheet, accountSheet, gestureSheet, limitAsks } = await import(
   "../src/go/suivi/sheets.ts"
 );
 
@@ -86,6 +86,7 @@ const camera = (id: string, name: string, more: Partial<CameraView> = {}): Camer
   osm_month: null,
   added: true,
   removed: false,
+  hidden: false,
   bands: field(0.0002),
   ...more,
 });
@@ -136,6 +137,7 @@ const change = (infos: Info[], more: Partial<ChangeSheet> = {}): ChangeSheet => 
   now: null,
   since: false,
   gone: false,
+  deleted: null,
   unchanged: [],
   undo: { uuids: infos.map((i) => i.uuid), effect: X({ off: { change: infos.length } }) },
   restore: { uuids: [], effect: X({}, 0), own: 0, locked: false, merged: 0 },
@@ -258,6 +260,7 @@ test("a duplicate: what differs in rows, what is alike in one line, each button 
       ["ce sont deux caméras", ""],
       ["garder A", "+ hauteur de B"],
       ["garder B", ""],
+      ["supprimer les deux", ""],
     ],
   );
   // dots and hatching: the fields are told apart without their colour
@@ -273,13 +276,131 @@ test("against a camera of OpenStreetMap: kept as it is, or with the other's answ
     C,
   );
   assert.deepEqual(
-    s.acts.slice(1).map((a) => [a.word, a.small ?? "", (a.body as { answers: boolean }).answers]),
+    s.acts.slice(1, -1).map((a) => [a.word, a.small ?? "", (a.body as { answers: boolean }).answers]),
     [
       ["garder A", "", false],
       ["garder A", "+ hauteur et direction de B", true],
     ],
   );
   assert.match(s.acts[1].ask ?? "", /ne seront pas reprises/);
+});
+
+test("« supprimer la caméra » on every sheet, on the right, without a question", () => {
+  const sheets = [
+    itemSheet(pair([keeps("c1", "c2", []), keeps("c2", "c1", [])]), C),
+    itemSheet(item("disagreement", { line: "height", opinions: [] }), C),
+    itemSheet(
+      item("name", {
+        view: camera("c1", "X"), why: ["person"], today: { name: "X", drawn: true, said: null },
+        proposed: { name: "Y", said: said(ana) },
+      }),
+      C,
+    ),
+    changeSheet(change([info({})]), C),
+  ];
+  const last = sheets.map((s) => s.acts.at(-1));
+  assert.deepEqual(last.map((a) => [a?.path, a?.cls, a?.ask]), sheets.map(() => ["suivi/delete", "q end", undefined]));
+  assert.deepEqual(last.map((a) => (a?.body as { cameras: string[] }).cameras), [["c1", "c2"], ["c1"], ["c1"], ["c1"]]);
+  // gone already: nothing to delete
+  const gone = changeSheet(change([info({})], { gone: true }), C);
+  assert.ok(!gone.acts.some((a) => a.path === "suivi/delete"));
+});
+
+const DELETED = {
+  type: "team", key: "t30", day: TODAY, new: true, camera: "c1", cameras: 1, label: LABEL, actor: "rev",
+  you: true, action: "hide", name: "Méduse", n: 1, account: null, to: null, detail: { suivi: true },
+  seqs: [30], undoable: true, reversed: false, effect: X({}, 0), view: camera("c1", "Méduse"),
+  arrived: { osm: true, by: null }, named_by: said(ana), points: [], left: 0,
+};
+
+test("a deleted camera: what it bore, where it came from, and one gesture, « remettre la caméra »", () => {
+  const s = gestureSheet(DELETED as never, C);
+  assert.equal(s.title, "Méduse");
+  assert.equal(flat(s.sub), `supprimée par vous, aujourd’hui · rue de Brest, Lyon${NB}2e`);
+  assert.deepEqual(s.notes.map((n) => [n.b, flat(n.text)]), [
+    ["ce qu’elle portait", "demi-boule · 3 / 6 relevés · nommée par ana"],
+    ["arrivée par", "OpenStreetMap, où elle reste"],
+  ]);
+  assert.deepEqual(s.acts.map((a) => [a.word, a.cls, a.path, a.ask]), [
+    ["remettre la caméra", "pri", "suivi/reverse", undefined],
+  ]);
+  assert.deepEqual(s.scene?.pins.map((p) => [p.look, p.label]), [["gone", "Méduse, supprimée"]]);
+  assert.deepEqual(s.scene?.fields.map((f) => f.look), [0]);
+  const did = (r: object) => (s.acts[0].done as (r: object) => string)(r);
+  assert.equal(did({ cameras: 1 }), "caméra revenue sur la carte");
+  assert.equal(did({ next_data: 1 }), "la caméra reviendra avec les prochaines données");
+  assert.equal(did({ add_undone: 1 }), `la caméra n’est pas revenue${NB}: son ajout avait été annulé`);
+  assert.equal(
+    did({ cameras: 1, add_undone: 1 }),
+    `caméra revenue sur la carte ; la caméra n’est pas revenue${NB}: son ajout avait été annulé`,
+  );
+  // a request granted, the same words
+  const asked = gestureSheet({ ...DELETED, action: "removal", detail: { decision: "remove" }, effect: X({ off: { removal: 1 } }) } as never, C);
+  assert.equal((asked.acts[0].done as (r: object) => string)({ undone: 1 }), "caméra revenue sur la carte");
+  // put back since: the plain sheet of a gesture, and the camera may be deleted again
+  const back = gestureSheet({ ...DELETED, undoable: false, reversed: true } as never, C);
+  assert.deepEqual(back.acts.map((a) => a.id), ["delete-camera"]);
+  // its earlier changes offer nothing else than « remettre »
+  const before = changeSheet(change([info({})], { deleted: { gesture: "t30", seq: 30 } }), C);
+  assert.deepEqual(before.acts.map((a) => a.id), ["put-back", "account"]);
+  assert.deepEqual(before.acts[0].body, { seqs: [30] });
+  const two = changeSheet(
+    change([info({ uuid: "u1" }), info({ uuid: "u2" })], { deleted: { gesture: "t30", seq: 30 } }),
+    C,
+  );
+  assert.deepEqual(two.table?.rows.map((r) => r.act), [null, null], "nor line by line");
+});
+
+test("limiting to nothing, and lifting it, ask the password; any other cap a word, or nothing", () => {
+  const asks = (was: number | null, n: number | null) =>
+    limitAsks({ pseudonym: "nox", daily_limit: was } as never, n);
+  assert.deepEqual(asks(null, null), {});
+  assert.deepEqual(asks(5, null), {});
+  assert.deepEqual(Object.keys(asks(null, 3)), ["ask"]);
+  for (const [was, n] of [[null, 0], [5, 0], [0, 3], [0, null]] as const)
+    assert.deepEqual(Object.keys(asks(was, n)), ["grave"], `${was} -> ${n}`);
+  assert.deepEqual(asks(0, null).grave, {
+    title: "débloquer nox", what: "nox pourra de nouveau contribuer.", verb: "débloquer",
+  });
+});
+
+test("a deleted camera a build left out since: what its line kept, and when it would come back", () => {
+  const left = {
+    ...DELETED, view: null, arrived: undefined, named_by: undefined, next_data: true,
+    bore: { name: "Méduse", kind: "dome", owner: "public" },
+  };
+  const s = gestureSheet(left as never, C);
+  assert.equal(s.title, "Méduse");
+  assert.equal(flat(s.sub), `supprimée par vous, aujourd’hui · rue de Brest, Lyon${NB}2e`);
+  assert.deepEqual(s.notes.map((n) => [n.b, flat(n.text)]), [
+    ["ce qu’elle portait", "demi-boule · publique"],
+    ["remettre la caméra", "la caméra reviendra avec les prochaines données"],
+  ]);
+  assert.deepEqual(s.acts.map((a) => a.id), ["put-back"]);
+  assert.equal(s.scene, null);
+  // a name refused since, an owner nobody knows
+  const bare = { ...left, bore: { name: null, kind: "dome", owner: null } };
+  const b = gestureSheet(bare as never, C);
+  assert.deepEqual([b.title, flat(b.notes[0].text)], ["caméra", "demi-boule"]);
+  const blank = { ...left, bore: { name: "Méduse", kind: "unknown", owner: "unknown" } };
+  assert.deepEqual(gestureSheet(blank as never, C).notes.map((n) => n.b), ["remettre la caméra"]);
+  // put back: it waits for them
+  const back = gestureSheet({ ...left, undoable: false, reversed: true } as never, C);
+  assert.deepEqual(back.notes.at(-1), { b: "depuis", text: "la caméra reviendra avec les prochaines données" });
+  assert.deepEqual(back.acts, []);
+});
+
+test("after a gesture, its row's buttons and the next one's rest: a double press acts once", () => {
+  const rest = { key: "b", until: 1700 };
+  assert.equal(resting(rest, "b", 1000), true);
+  assert.equal(resting(rest, "b", 1699), true);
+  assert.equal(resting(rest, "b", 1700), false);
+  assert.equal(resting(rest, "c", 1000), false, "another row, chosen since");
+  assert.equal(resting(null, "b", 1000), false);
+  // the second click of a double one, however late
+  assert.equal(resting(null, "b", 9000, 2), true);
+  assert.equal(resting(null, "b", 9000, 1), false);
+  assert.equal(resting(null, "b", 9000, 0), false, "the keyboard's");
 });
 
 test("a removal: who says it left, who saw it, then what it bears; one filled button", () => {
@@ -297,13 +418,14 @@ test("a removal: who says it left, who saw it, then what it bears; one filled bu
     s.votes.map((x) => `${x.who} ${x.what}`),
     [
       "ana ne l’a plus vue, sur place",
-      "bob demande à la retirer, à distance",
+      "bob demande à la supprimer, à distance",
       "bob l’a vue, sur place",
       "OpenStreetMap relevée",
     ],
   );
   assert.deepEqual(s.acts.map((a) => [a.word, a.cls ?? "", !!a.ask]), [
-    ["retirer de la carte", "pri", true],
+    // Put back in one click: done at once, without a question.
+    ["supprimer la caméra", "pri", false],
     ["garder", "", false],
   ]);
 });
@@ -333,7 +455,9 @@ test("a disagreement: a value said twice keeps one number, one button and one fi
     ["2", "nord · 20°"],
     ["2", "nord · 20°"],
   ]);
-  assert.deepEqual(s.acts.map((a) => a.word), ["garder 1 · est", "garder 2 · nord", "c’est normal"]);
+  assert.deepEqual(s.acts.map((a) => a.word), [
+    "garder 1 · est", "garder 2 · nord", "c’est normal", "supprimer la caméra",
+  ]);
   assert.deepEqual(s.scene?.fields.map((f) => [f.look, f.tag]), [[1, "1"], [2, "2"]]);
 });
 
@@ -372,7 +496,10 @@ test("a burst: how many, where, the streets' bars, and how many the button takes
     ["autres rues", "50%"],
   ]);
   assert.equal(s.acts[0].word, "tout annuler, sauf les 2 confirmées");
-  assert.match(s.acts[0].ask ?? "", /^39 changements de bob/);
+  // over ten, the password: its window says it, no question in place before
+  assert.equal(s.acts[0].ask, undefined);
+  assert.match(s.acts[0].grave?.what ?? "", /^39 changements de bob/);
+  assert.equal(s.acts[0].grave?.verb, "annuler les 39");
   // an account already limited is not offered it twice
   assert.deepEqual(s.acts.map((a) => a.id), ["sweep", "limit", "dismiss"]);
 });
@@ -398,14 +525,16 @@ test("a change: before struck, after, each information undone alone or all at on
     ],
   );
   assert.deepEqual(s.table?.rows.map((r) => r.act?.word), ["annuler", "annuler", "annuler"]);
-  assert.deepEqual(s.acts.map((a) => a.word), ["annuler les 3", "voir le compte d’ana"]);
+  assert.deepEqual(s.acts.map((a) => a.word), [
+    "annuler les 3", "voir le compte d’ana", "supprimer la caméra",
+  ]);
   assert.ok(s.acts[0].ask && s.table?.rows[0].act?.ask);
   // the old field in dashes, the new one in dots, both named
   assert.deepEqual(s.scene?.fields.map((f) => [f.look, f.tag]), [[0, "avant"], [1, "après"]]);
   // the accounts are an administrator's: a reviewer is not led there
   assert.deepEqual(
     changeSheet(change([info({})]), { ...C, admin: false }).acts.map((a) => a.word),
-    ["annuler ce changement"],
+    ["annuler ce changement", "supprimer la caméra"],
   );
 });
 
@@ -429,7 +558,7 @@ test("an add: what was surveyed, the nearest camera, one gesture", () => {
   );
   assert.deepEqual(s.table?.rows.map((r) => [r.sign, r.name]), [["+", "forme"], ["+", "direction"]]);
   assert.equal(flat(s.notes[0].text), `Cyclope, à 12${NB}m · demi-boule`);
-  assert.equal(s.acts[0].word, "annuler l’ajout");
+  assert.deepEqual(s.acts.map((a) => a.word), ["supprimer la caméra", "voir le compte d’ana"]);
   // nothing surveyed: said, not an empty table
   const bare = camera("c1", "X", {
     lines: { position: v([2, 48]), shape: v(null), owner: v(null), height: v(null), direction: v(null), tilt: v(null) },
@@ -575,7 +704,7 @@ test("a merge says the drawn name it changes, and gives it back undone", () => {
   const s = itemSheet(pair([keep, keeps("c2", "c1", [])]), C);
   assert.match(s.acts[1].ask ?? "", /A s’appellera «\u00a0Cyclope Vigilant\u00a0»/);
   // Said once done by the name it bears then, not the one it loses.
-  assert.equal(s.acts[1].done, "Cyclope Vigilant gardée, l’autre retirée");
+  assert.equal(s.acts[1].done, "Cyclope Vigilant gardée, l’autre supprimée");
 });
 
 /** A field wide enough to read, recognising (levels 1 and 2) or only detecting. */
@@ -682,7 +811,7 @@ test("a lost answer's gesture is found back on the team's lines", () => {
 // --- questions and answers -------------------------------------------------------------------
 
 test("a gesture says what it will do before it does it, counted", () => {
-  assert.equal(W.effectWords(X({ on: { removal: 1 } })), "Une caméra sera retirée de la carte.");
+  assert.equal(W.effectWords(X({ on: { removal: 1 } })), "Une caméra sera supprimée.");
   assert.equal(
     W.effectWords(X({ off: { add: 1, change: 4, removal: 1 }, wait: { removal: 1 } }, 6)),
     "Une caméra ajoutée quittera la carte. Une caméra supprimée reviendra sur la carte." +
@@ -768,7 +897,7 @@ test("a merge is undone from its line, and says what comes back", () => {
   const s = gestureSheet(MERGE as never, C);
   assert.equal(s.acts[0].word, "défaire ce geste");
   assert.equal(s.acts[0].ask, "Une caméra ajoutée reviendra sur la carte.");
-  assert.deepEqual(s.scene?.pins.map((p) => p.label), ["Méduse", "Cyclope, retirée"]);
+  assert.deepEqual(s.scene?.pins.map((p) => p.label), ["Méduse", "Cyclope, supprimée"]);
   const back = gestureSheet(
     { ...(MERGE as object), leaves: { lines: ["shape", "height"], renamed: "Fantôme Vigilant" } } as never,
     C,
@@ -786,7 +915,7 @@ test("a decision of the old queue is read: no button, and it is said", () => {
       } as never,
       C,
     );
-    assert.deepEqual(s.acts, []);
+    assert.deepEqual(s.acts.map((a) => a.id), ["delete-camera"]);
     assert.ok(s.notes.some((n) => /ne se défait pas/.test(flat(n.text))), action);
   }
 });
@@ -802,10 +931,10 @@ test("an account: her profile only when it is public, nothing to do on one's own
   const s = accountSheet(a, null, false);
   assert.match(flat(s.sub), /^contributeur·rice depuis oct\. 2026 · 88 points · son profil →$/);
   assert.doesNotMatch(flat(accountSheet({ ...a, public: false }, null, false).sub), /profil/);
-  assert.deepEqual(s.acts.map((x) => [x.id, !!x.ask || !!x.panel]), [
+  assert.deepEqual(s.acts.map((x) => [x.id, !!x.grave || !!x.panel]), [
     ["access", true], ["role", true], ["sweep_all", true], ["delete", true],
   ]);
-  assert.match(s.acts[2].ask ?? "", /^Les 9 changements d’ana/);
+  assert.match(s.acts[2].grave?.what ?? "", /^Les 9 changements d’ana/);
   assert.deepEqual(accountSheet(a, null, true).acts.map((x) => x.id), ["sweep_all"]);
   assert.equal(W.accessWords({ disabled: true, daily_limit: 20 }), "bloqué · 20 par jour au plus");
 });
@@ -867,7 +996,8 @@ test("every sentence of the suivi renders whole: no brace, no plural left", () =
 
 test("one is one: no « 1 comptes actifs », no « les 1 autres »", () => {
   const one = (key: string) => render(FR[key] ?? "", { n: 1 });
-  assert.equal(one("go.suivi.fig.accounts"), "compte actif");
+  assert.equal(render(FR["go.suivi.fig.accounts"], { n: 1, active: 1, shown: "1" }), "compte, 1 actif");
+  assert.equal(one("go.suivi.accounts.more.active"), "l’autre actif →");
   assert.equal(one("go.suivi.more"), "l’autre →");
   assert.equal(one("go.suivi.act.sweep_but"), "tout annuler, sauf la confirmée");
   assert.equal(one("go.suivi.communes_n"), "1 commune");

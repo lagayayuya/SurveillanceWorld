@@ -37,6 +37,8 @@ export type CameraView = {
   osm_month: string | null;
   added: boolean;
   removed: boolean;
+  /** Deleted by the team (« supprimer la caméra »). */
+  hidden: boolean;
   bands?: Bands;
   no_field?: "indoor" | "removed" | null;
 };
@@ -180,6 +182,10 @@ export type Gesture = {
   account: string | null;
   to: unknown;
   name?: string | null;
+  /** Of a deletion whose camera a build left out since: what its line kept of it, and whether it
+   * would come back with the next data (not an add undone). */
+  bore?: { name: string | null; kind: string; owner: string | null };
+  next_data?: boolean;
   detail: Record<string, unknown>;
   seqs: number[];
   undoable: boolean;
@@ -195,6 +201,8 @@ export type ChangeSheet = Change & {
   /** Someone changed it since: undoing this line is no such change. */
   since: boolean;
   gone: boolean;
+  /** Off the map by « supprimer la caméra »: the gesture that « remettre » reverses. */
+  deleted: { gesture: string; seq: number } | null;
   unchanged: Line[];
   nearest?: (CameraView & { m: number }) | null;
   said_distinct?: string[];
@@ -203,6 +211,9 @@ export type ChangeSheet = Change & {
 };
 export type GestureSheet = Gesture & {
   view: CameraView | null;
+  /** Of a deletion: how its camera came on the map, and who named it. */
+  arrived?: { osm: boolean; by: Said | null } | null;
+  named_by?: Said | null;
   dropped?: CameraView | null;
   /** A merge undone: what the camera kept gives back, and the name it bears again. */
   leaves?: { lines: Line[]; renamed: string | null };
@@ -228,6 +239,9 @@ export type Account = {
   role: string;
   since: string | null;
   created_on?: string | null;
+  last_day?: string | null;
+  active?: boolean;
+  test?: boolean;
   disabled: boolean;
   public: boolean;
   daily_limit: number | null;
@@ -239,18 +253,23 @@ export type Account = {
   modifications: number;
   verifications: number;
   removals: number;
-  points: number | null;
+  /** On its sheet alone. */
+  points?: number | null;
   watched: boolean;
   arrived_today: boolean;
   seen?: string;
   self?: boolean;
   protected?: boolean;
 };
-export type Accounts = { accounts: Account[]; total: number; left: number };
+export type AccountsPart = { accounts: Account[]; total: number; left: number };
+/** Every account: active this month, then the others. */
+export type Accounts = { total: number; active: AccountsPart; others: AccountsPart };
 export type Settings = {
   switches: Record<string, boolean>;
   thresholds: Record<string, number>;
   bounds: Record<string, [number, number]>;
+  /** The lines of the files to take away. */
+  exports: { cameras: number; contributions: number };
 };
 /** One's own access keys and last entries: days, never an hour nor an address. */
 export type Key = { id: string; name: string; added: string; used: string | null };
@@ -270,5 +289,5 @@ export type Summary = {
   new: { changes: number; gestures: number };
   changes: { n: number; undone: number; undone_pct: number };
   on_site: { n: number; pct: number };
-  accounts: { active: number };
+  accounts: { total: number; active: number };
 };

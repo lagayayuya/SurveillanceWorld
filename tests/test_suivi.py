@@ -132,8 +132,9 @@ def shown_now(path, body):
 
 
 def post(client, path, body, who="rvw"):
-    return client.post(f"/api/review/suivi/{path}", json=shown_now(path, body),
-                       headers=headers(who))  # fmt: skip
+    """A gesture, its password given when it asks one for itself (test_suivi_password.py)."""
+    return sessions.proved(client, "POST", f"/api/review/suivi/{path}", who,
+                           json=shown_now(path, body))  # fmt: skip
 
 
 def statuses(pg_dsn, uuids):
@@ -576,13 +577,13 @@ def test_roles(client, pg_dsn):
         ("settings", {"key": "burst_per_day", "value": 9}),
     ):
         assert post(client, path, body, who="ana").status_code == 401
-    # A whole account's sweep and the settings: an administrator, after the password again.
+    # A whole account's sweep (its password: test_suivi_password.py) and the settings: an
+    # administrator, after the password again.
     assert post(client, "sweep", {"account": nox}).json() == {"error": "admin"}
     assert post(client, "settings", {"key": "burst_per_day", "value": 9}).status_code == 403
     sessions.token("rev")
     sessions.mark("rev", reauth=False)
     try:
-        assert post(client, "sweep", {"account": nox}, who="rev").json() == {"error": "reauth"}
         assert post(client, "settings", {"key": "burst_per_day", "value": 9},
                     who="rev").json() == {"error": "reauth"}  # fmt: skip
     finally:
@@ -869,8 +870,8 @@ def test_a_gesture_says_when_what_it_showed_is_gone(client, cams, pg_dsn):
 
 
 def test_a_blocked_account_stays_listed_after_the_others(client, cams, pg_dsn):
-    """R40: blocked, it is still in « comptes », at the end, with its state; the header
-    counts the active ones, as before."""
+    """R40: blocked, it is still in « comptes », first of « les autres » (the latest to
+    contribute), with its state; the header counts the active ones, as before."""
     for i, who in enumerate(("ana", "bob", "cara")):
         for cam in cams[: 3 - i]:
             seed(pg_dsn, "shape", cam, who=who, answer="dome")
@@ -878,15 +879,16 @@ def test_a_blocked_account_stays_listed_after_the_others(client, cams, pg_dsn):
     def listed():
         return ok(client.get("/api/review/suivi/accounts", headers=headers("rev")))
 
-    assert [a["pseudonym"] for a in listed()["accounts"]] == ["ana", "bob", "cara"]
-    r = client.post("/api/review/account/state", headers=headers("rev"),
-                    json={"id": acc("ana", TODAY), "disabled": True})  # fmt: skip
+    assert [a["pseudonym"] for a in listed()["active"]["accounts"]] == ["ana", "bob", "cara"]
+    r = sessions.proved(client, "POST", "/api/review/account/state",
+                        json={"id": acc("ana", TODAY), "disabled": True})  # fmt: skip
     assert r.status_code in (200, 204), r.text
     got = listed()
-    assert [(a["pseudonym"], a["disabled"]) for a in got["accounts"]] == [
-        ("bob", False), ("cara", False), ("ana", True)]  # fmt: skip
+    assert [a["pseudonym"] for a in got["active"]["accounts"]] == ["bob", "cara"]
+    first = got["others"]["accounts"][0]
+    assert (first["pseudonym"], first["disabled"]) == ("ana", True)
     h = ok(client.get("/api/review/suivi/summary", headers=headers("rev")))
-    assert got["total"] == 3 and h["accounts"]["active"] == 2
+    assert got["active"]["total"] == h["accounts"]["active"] == 2
 
 
 def test_a_granted_removal_says_what_still_keeps_it_removed(client, cams, pg_dsn):
@@ -953,7 +955,38 @@ def test_the_journal_pages_by_whole_days(client, cams, pg_dsn):
 # --- accounts and settings -----------------------------------------------------------------
 
 
-def test_accounts_list_and_detail(client, cams, pg_dsn):
+def test_every_account_is_listed_page_after_page(client, cams, pg_dsn, monkeypatch):
+    """As many lines as the database, once each, the test accounts marked; an active test
+    account is among « les autres », as it counts in no figure."""
+    monkeypatch.setattr(suivi, "ACCOUNTS_PAGE", 2)
+    for i, who in enumerate(("ana", "bob", "cara", "tess")):
+        for cam in cams[: 4 - i]:
+            seed(pg_dsn, "shape", cam, who=who, answer="dome")
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET test = true WHERE pseudonym = 'tess'")
+    try:
+        seen, at = [], {"offset": 0, "others": 0}
+        while True:
+            got = ok(client.get("/api/review/suivi/accounts", params=at, headers=headers("rev")))
+            page = got["active"]["accounts"] + got["others"]["accounts"]
+            if not page:
+                break
+            seen += page
+            at = {"offset": at["offset"] + 2, "others": at["others"] + 2}
+        with psycopg.connect(pg_dsn) as conn:
+            every = {p for (p,) in conn.execute("SELECT pseudonym FROM accounts")}
+            tests = [p for (p,) in conn.execute("SELECT pseudonym FROM accounts WHERE test")]
+        assert sorted(a["pseudonym"] for a in seen) == sorted(every)
+        assert "tess" in tests
+        assert sorted(a["pseudonym"] for a in seen if a["test"]) == sorted(tests)
+        assert [a["pseudonym"] for a in seen if a["active"]] == ["ana", "bob", "cara"]
+    finally:
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            conn.execute("UPDATE accounts SET test = false WHERE pseudonym = 'tess'")
+
+
+def test_accounts_list_and_detail(client, cams, pg_dsn, monkeypatch):
+    monkeypatch.setattr(suivi, "ACCOUNTS_PAGE", 1000)  # the other test files' accounts too
     threshold(pg_dsn, "burst_per_day", 1)
     zig = acc("zigzag", TODAY - timedelta(days=40))
     nox = acc("nox", TODAY)
@@ -965,8 +998,16 @@ def test_accounts_list_and_detail(client, cams, pg_dsn):
     seed(pg_dsn, "add", who="nox", xy=around(cams[1], 104, 0))
     seed(pg_dsn, "shape", cams[0], who="old", answer="dome", day=TODAY - timedelta(days=40))
     got = ok(client.get("/api/review/suivi/accounts", headers=headers("rev")))
-    rows = {a["pseudonym"]: a for a in got["accounts"]}
-    assert set(rows) == {"zigzag", "nox"} and got["total"] == 2  # « old »: not active
+    rows = {a["pseudonym"]: a for a in got["active"]["accounts"]}
+    assert set(rows) == {"zigzag", "nox"} and got["active"]["total"] == 2
+    # « les autres »: everyone else, as many lines as the database has accounts
+    others = [a["pseudonym"] for a in got["others"]["accounts"]]
+    assert others[0] == "old" and "rev" in others  # the latest to contribute first
+    with psycopg.connect(pg_dsn) as conn:
+        [n] = conn.execute("SELECT count(*) FROM accounts").fetchone()
+    assert got["total"] == n == 2 + len(others)
+    h = ok(client.get("/api/review/suivi/summary", headers=headers("rev")))
+    assert (h["accounts"]["total"], h["accounts"]["active"]) == (n, 2)
     z = rows["zigzag"]
     assert (z["changes"], z["undone"], z["adds"], z["modifications"], z["verifications"]) == (
         6,
@@ -977,20 +1018,20 @@ def test_accounts_list_and_detail(client, cams, pg_dsn):
     )
     assert z["on_site_pct"] == pct(5, 6) and z["since"]
     assert z["published"] == 5  # what « annuler tous ses changements » would undo
-    with psycopg.connect(pg_dsn) as conn:  # the game's score (rows seeded without points:
-        assert z["points"] == game.score(conn, acc("zigzag")) > 0  # the old scale's)
     assert rows["nox"]["arrived_today"] and rows["nox"]["watched"] and not z["watched"]
-    assert got["accounts"][0]["pseudonym"] == "zigzag"  # the most changes first
-    every = ok(client.get("/api/review/suivi/accounts", params={"scope": "all", "q": "OL"},
-                          headers=headers("rev")))  # fmt: skip
-    assert [a["pseudonym"] for a in every["accounts"]] == ["old"]
+    assert got["active"]["accounts"][0]["pseudonym"] == "zigzag"  # the most changes first
+    every = ok(client.get("/api/review/suivi/accounts", params={"q": "OL"}, headers=headers("rev")))
+    assert [a["pseudonym"] for a in every["others"]["accounts"]] == ["old"]
+    assert every["active"]["accounts"] == [] and every["total"] == 1
     d = ok(client.get("/api/review/suivi/account", params={"id": zig}, headers=headers("rev")))
+    with psycopg.connect(pg_dsn) as conn:  # the game's score (rows seeded without points:
+        assert d["points"] == game.score(conn, acc("zigzag")) > 0  # the old scale's)
     assert d["changes"] == 6 and d["self"] is False and d["protected"] is False
     assert client.get("/api/review/suivi/account", params={"id": str(uuid.uuid4())},
                       headers=headers("rev")).status_code == 404  # fmt: skip
     # « Supprimer le compte »: the existing route; its changes stay, without author.
-    r = client.post("/api/review/account/delete", json={"id": nox, "pseudonym": "nox"},
-                    headers=headers("rev"))  # fmt: skip
+    r = sessions.proved(client, "POST", "/api/review/account/delete",
+                        json={"id": nox, "pseudonym": "nox"})  # fmt: skip
     assert r.status_code == 204
     adds = [
         e for e in journal(client, "adds", who="rev")["entries"] if e["day"] == TODAY.isoformat()
@@ -1056,6 +1097,7 @@ def test_the_header_figures(client, cams, pg_dsn):
     assert h["changes"] == {"since": (TODAY - timedelta(days=1)).isoformat(), "n": 4,
                             "undone": 1, "undone_pct": 25}  # fmt: skip
     assert h["on_site"] == {"days": 30, "n": 5, "on_site": 3, "pct": 60}
+    assert h["accounts"].pop("total") > 2  # every account there is
     assert h["accounts"] == {"days": 30, "active": 2, "arrived_today": 1}
     assert h["watch"] == {"n": 1, "requests": 1, "alerts": 0,
                           "by_type": {**dict.fromkeys(suivi.TYPES, 0), "removal": 1}}  # fmt: skip

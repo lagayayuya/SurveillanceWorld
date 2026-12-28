@@ -479,11 +479,13 @@ def test_a_hidden_camera_is_never_shown(client, cams, build_id, pg_dsn):
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (cam.camera_id,))
     try:
-        assert sheet(client, cam.camera_id).status_code == 404
+        assert sheet(client, cam.camera_id).status_code == 410  # said gone, as one removed
         hist = ok(client.get("/api/camera/history", params={"camera": cam.camera_id}))
         assert hist["history"] == []
         feats = ok(client.get("/api/live", params={"bbox": bbox_around(*lonlat(cam))}))
-        assert cam.camera_id not in [f["properties"]["c"] for f in feats["features"]]
+        # The tiles draw it until the next build: only that it is gone, nothing of it.
+        [p] = [f["properties"] for f in feats["features"] if f["properties"]["c"] == cam.camera_id]
+        assert p["removed"] and not p["name"] and "bands" not in p
     finally:
         with psycopg.connect(pg_dsn, autocommit=True) as conn:
             conn.execute("DELETE FROM hidden_cameras WHERE camera_id = %s", (cam.camera_id,))
@@ -620,8 +622,7 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
         *[("/api/review/contributions", {"camera": c}, team) for c in ids],
         *[(p, {}, team) for p in ("/api/review/contributions", "/api/review/log",
                                    "/api/review/accounts", "/api/review/hidden",
-                                   "/api/review/me", "/api/review/stats",
-                                   "/api/review/export.csv")],
+                                   "/api/review/me", "/api/review/stats")],
         ("/api/review/account", {"id": sessions.account_id("ana")}, team),
         *[(p, {"camera": c}, {}) for c in ids for p in ("/api/camera", "/api/camera/history")],
     ]  # fmt: skip
@@ -630,6 +631,7 @@ def test_the_old_read_routes_answer_on_live_rows(client, cams, build_id, near_wa
         r = client.get(path, params=params, headers=hdrs)
         answers[(path, str(params))] = r.status_code
         assert r.status_code < 500, (path, params, r.text)
+    assert sessions.proved(client, "GET", "/api/review/export.csv").status_code == 200
     assert {s for (p, _), s in answers.items() if p.startswith(("/api/me", "/api/review"))} == {
         200}, answers  # fmt: skip
 

@@ -7,6 +7,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** 403 reauth: the one gesture the password is asked for (`for`), if only one. */
+    readonly gesture: string | null = null,
   ) {
     super(`${status} ${code}`);
   }
@@ -28,6 +30,7 @@ export async function call<T>(
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  headers: Record<string, string> = {},
 ): Promise<T> {
   const t0 = performance.now();
   const label = `${method} ${path.split("?")[0]}`;
@@ -35,12 +38,12 @@ export async function call<T>(
     const r = await fetch(path, {
       method,
       signal,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers: body === undefined ? headers : { "Content-Type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     debugEvent(`api ${label} ${r.status} ${Math.round(performance.now() - t0)} ms`);
     const data = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
-    if (!r.ok) throw new ApiError(r.status, String(data?.error ?? r.statusText));
+    if (!r.ok) throw new ApiError(r.status, String(data?.error ?? r.statusText), data?.for);
     for (const listener of reachable) listener();
     return data as T;
   } catch (e) {

@@ -325,6 +325,10 @@ class KeyIn(BaseModel):
     credential: dict
 
 
+class ConfirmIn(KeyIn):
+    gesture: str | None = Field(default=None, alias="for", max_length=200)
+
+
 class NewKeyIn(KeyIn):
     name: str = Field(max_length=200)
 
@@ -406,8 +410,9 @@ def install(api: ModuleType) -> None:
             return {"key": ask(conn, site(), who.id, REAUTH, session_of(request))}
 
     @r.post("/api/review/reauth/key", status_code=204)
-    def reauth_key(body: KeyIn, request: Request, who: Staff) -> Response:
-        """The key in the password's place: the same mark, as long. 422 challenge,
+    def reauth_key(body: ConfirmIn, request: Request, who: Staff) -> Response:
+        """The key in the password's place: the same mark, as long, or the same proof of one
+        gesture (`for`). 422 challenge,
         served or key (401 is a session that ended)."""
         site()
         try:
@@ -419,8 +424,7 @@ def install(api: ModuleType) -> None:
             api.privileged_refused(who.id)
             return JSONResponse({"error": "key"}, status_code=422)
         api.privileged_accepted(who.id)
-        api.mark_reauthed(request, who)
-        return Response(status_code=204)
+        return api.mark_reauthed(request, who, body.gesture)
 
     @r.get("/api/review/keys")
     def keys_list(who: Admin) -> dict:

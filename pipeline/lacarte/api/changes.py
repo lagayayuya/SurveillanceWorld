@@ -500,6 +500,9 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
     e["now"] = None if now == then["after"] else views.view(conn, now)
     e["since"] = now != then["left"]
     e["gone"] = now is None
+    seq, ours = suivi.deleted(conn, [cam]).get(cam, (None, False))
+    # Off the map by « supprimer la caméra »: the gesture « remettre la caméra » reverses.
+    e["deleted"] = {"gesture": f"t{seq}", "seq": seq} if ours else None
     touched = {i["line"] for i in e["infos"]}
     lines = (e["after"] or e["before"] or {}).get("lines", {})
     e["unchanged"] = [k for k in state.LINES if k not in touched and k in lines]
@@ -522,7 +525,9 @@ def sheet(conn, api: ModuleType, who, key: str) -> dict | None:
 
 def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
     """A line of the team, opened by the number of one of its gestures: the line, and where it
-    was. One camera: its `view` as it is today (none once it left the map); for a merge the one
+    was. One camera: its `view` as it is today (none once it left the map, but by a deletion that
+    stands: what it bore, and by whom it `arrived`; left out by a build since, what the line kept
+    of it, `bore`, and whether the `next_data` bring it back); for a merge the one
     `dropped`, as it was. Several: their `points` (MAP_MAX at most, `left` the others)."""
     row = conn.execute(
         "SELECT day FROM admin_log WHERE seq = %s"
@@ -543,7 +548,11 @@ def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
         (sorted(uuids),))}  # fmt: skip
     e |= {"new": new, "view": None, "points": [], "left": 0}
     if len(cameras) == 1:
-        e["view"] = views.view(conn, state.effective(conn, *cameras))
+        st = state.effective(conn, *cameras)
+        if suivi.deletes(e["action"], said[0]) and not e["reversed"]:
+            st = views.states(conn, {"it": {"camera": e["camera"], "without": uuids}})["it"]
+            e["arrived"], e["named_by"] = origin(conn, st)
+        e["view"] = views.view(conn, st)
     if e["view"] is None:
         found = suivi.map_features(conn, sorted(cameras))["features"]
         e["points"] = [{"camera": f["properties"]["camera"], "at": f["geometry"]["coordinates"],
@@ -555,6 +564,21 @@ def gesture_sheet(conn, api: ModuleType, who, seq: int) -> dict | None:
         if e["undoable"]:
             e["leaves"] = leaves(conn, e["camera"], said[0], ls[0][7])
     return e
+
+
+def origin(conn, st: dict | None) -> tuple[dict | None, dict | None]:
+    """How a camera came on the map ({osm, by}: who added it, None once the account is gone)
+    and who gave it its name, None for a drawn one."""
+    if st is None:
+        return None, None
+    from lacarte.api import tranche  # it reads this module
+
+    add = conn.execute("SELECT uuid::text FROM contributions WHERE kind = 'add'"
+                       " AND camera_id = %s", (st["camera"],)).fetchone()  # fmt: skip
+    named = st["name"]["by"]
+    says = tranche.sayers(conn, [add and add[0], named])
+    return ({"osm": bool(st["osm"]), "by": says.get(add[0]) if add else None},
+            says.get(named) if named else None)  # fmt: skip
 
 
 def leaves(conn, camera: str, detail: dict, target: str | None) -> dict:

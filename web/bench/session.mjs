@@ -34,8 +34,9 @@ export async function sessionOf(base, origin, who, headers = {}) {
 }
 
 /** POST /api/review/reauth: `who`'s password again on its privileged session, for an
- * administrator's destructive routes (403 reauth without it; valid 10 minutes). */
-export async function reauthOf(base, origin, who, headers = {}) {
+ * administrator's destructive routes (403 reauth without it; valid 10 minutes). With `gesture`,
+ * the proof (X-Proof) of that grave gesture alone, good once. */
+export async function reauthOf(base, origin, who, headers = {}, gesture = null) {
   const token = await sessionOf(base, origin, who, headers);
   const r = await fetch(new URL("/api/review/reauth", base), {
     method: "POST",
@@ -45,9 +46,10 @@ export async function reauthOf(base, origin, who, headers = {}) {
       cookie: `${COOKIE}=${token}`,
       ...headers,
     },
-    body: JSON.stringify({ password: BENCH_PASSWORD }),
+    body: JSON.stringify({ password: BENCH_PASSWORD, ...(gesture && { for: gesture }) }),
   });
-  if (r.status !== 204) throw new Error(`reauth as ${who}: ${r.status}`);
+  if (r.status !== (gesture ? 200 : 204)) throw new Error(`reauth as ${who}: ${r.status}`);
+  return gesture ? (await r.json()).proof : null;
 }
 
 /** Forget the sessions (a new throwaway database). */

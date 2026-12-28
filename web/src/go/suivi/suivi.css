@@ -234,13 +234,11 @@ dialog.su-dlg :focus-visible {
 .su .tx em.c {
   color: var(--text);
 }
-.su .vu .rw {
-  opacity: 0.62;
+.su .vu .rw:not(.on) :is(b, em, .vv) {
+  color: var(--text-2);
 }
-.su .vu .rw:hover,
-.su .vu .rw.on,
-.su .vu .rw:focus-visible {
-  opacity: 1;
+.su .vu .rw:not(.on) .im9 svg {
+  opacity: 0.55;
 }
 .su .day9 {
   margin: 0;
@@ -370,6 +368,12 @@ dialog.su-dlg :focus-visible {
 }
 .su .cm.far {
   opacity: 0.75;
+}
+.su .cm.gone {
+  filter: grayscale(1);
+}
+.su .cm.gone svg {
+  opacity: 0.35;
 }
 .su .ld {
   position: absolute;
@@ -614,6 +618,13 @@ dialog.su-dlg .acs {
   grid-template-columns: 224px 1fr 1fr;
   gap: 12px;
 }
+.su .acs .end {
+  margin-left: auto;
+}
+.su .acs.c3 .end {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
 .su .b9,
 dialog.su-dlg .b9 {
   display: inline-flex;
@@ -759,6 +770,15 @@ dialog.su-dlg .b9.q {
   grid-template-columns: 1fr 1fr;
   gap: 0 64px;
   padding: 20px 24px;
+}
+.su .xp .xf {
+  display: flex;
+  gap: 8px;
+}
+.su .xp .b9 {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
 }
 .su .re9 h2 {
   margin: 20px 0 6px;
@@ -1116,6 +1136,21 @@ dialog.su-dlg .b9.q {
   text-decoration: none;
   cursor: default;
 }
+/* « en cours… » over the word, whose room it keeps: the buttons beside it do not move. */
+.su .acs .b9[aria-disabled="true"]:has(small) {
+  position: relative;
+  color: transparent;
+}
+.su .acs .b9[aria-disabled="true"] small {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+.su .b9.q[aria-disabled="true"] {
+  border-color: transparent;
+}
 .su .say9.err::before {
   content: "! ";
   font: 400 20px / 1 var(--font-display);
@@ -1247,9 +1282,9 @@ dialog.su-dlg .fm9 [hidden] {
   display: none;
 }
 dialog.su-dlg {
-  width: min(440px, calc(100vw - 32px));
+  width: min(460px, calc(100vw - 32px));
   height: fit-content;
-  padding: 22px 24px 20px;
+  padding: 20px 24px 24px;
   border: 1px solid var(--field-edge);
   background: var(--bg);
   color: var(--text);
@@ -1261,15 +1296,35 @@ dialog.su-dlg::backdrop {
 dialog.su-dlg::after {
   content: none;
 }
+dialog.su-dlg header {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
 dialog.su-dlg h2 {
-  margin: 0;
-  font: 400 26px / 1 var(--font-display);
-  letter-spacing: 0.06em;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font: 400 26px / 1.1 var(--font-display);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+dialog.su-dlg .xx {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--field);
+  border: 1px solid var(--action);
+  color: var(--action);
 }
 dialog.su-dlg p {
   margin: 0;
-  color: var(--text-2);
+  color: var(--text);
+}
+dialog.su-dlg .acs .b9 {
+  flex: 1 1 0;
 }
 dialog.su-dlg .acs {
   margin-top: 4px;
@@ -1344,15 +1399,19 @@ dialog.su-dlg .acs {
     height: 48px;
     padding: 0 16px;
   }
+  /* Two rows, all of them in sight. */
   .su .tb9 {
-    height: 52px;
-    padding: 0 16px;
-    gap: 22px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 4px 16px;
+    gap: 0 22px;
   }
   .su .tb9 button {
     flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .su .tb9 button.on::after {
+    bottom: 4px;
   }
   .su .dh {
     display: grid;
@@ -1437,6 +1496,10 @@ dialog.su-dlg .acs {
     justify-content: center;
     padding: 0;
   }
+  .su .acs.c3 .end {
+    order: 4;
+    margin-top: 0;
+  }
   .su .b9.q,
   dialog.su-dlg .b9.q {
     justify-content: center;
@@ -1482,9 +1545,6 @@ dialog.su-dlg .acs {
   }
   .su .br9 img {
     height: 34px;
-  }
-  .su .tb9::-webkit-scrollbar {
-    display: none;
   }
   .su .dh h2 {
     font-size: 26px;
@@ -1546,6 +1606,9 @@ dialog.su-dlg .acs {
     min-width: 52px;
     height: 44px;
   }
+  .su .xp .b9 {
+    min-height: 44px;
+  }
   .su .re9 input {
     height: 44px;
   }
@@ -1570,6 +1633,21 @@ dialog.su-dlg .acs {
 }
 /* 320 px: a pseudonym, a name of 13 letters in a third of the width. */
 @media (max-width: 359px) {
+  .su .tb9 {
+    column-gap: 12px;
+  }
+  .su .tb9 button {
+    font-size: 17px;
+  }
+  .su .tb9 i {
+    margin-left: 5px;
+    padding: 1px 4px 0;
+    font-size: 13px;
+  }
+  .su .xp li {
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
   /* « inclinaison », the longest, clear of the value beside it. */
   .su .cmp tbody th .ti {
     font-size: 13px;

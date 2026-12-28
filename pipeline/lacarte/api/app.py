@@ -69,6 +69,7 @@ from lacarte.api import (
     auth,
     changes,
     confirm,
+    exports,
     game,
     gametables,
     leaderboard,
@@ -439,11 +440,30 @@ def admin(who: Annotated[Account, Depends(staff)]) -> Account:
 
 
 def reauthed(request: Request, who: Annotated[Account, Depends(admin)]) -> Account:
-    """A destructive or wholesale administrator action: the password given again within
-    review.reauth_minutes (POST /api/review/reauth), else 403 reauth."""
+    """The site's settings and the access keys: the password given again within
+    review.reauth_minutes (POST /api/review/reauth), else 403 reauth. A grave gesture asks it
+    each time instead (proved)."""
     if not auth.reauthed.has(auth.digest(session_token(request) or "")):
         raise HTTPException(403, "reauth")
     return who
+
+
+class ProofAsked(HTTPException):
+    """403 reauth, `for` this gesture."""
+
+    def __init__(self, gesture: str) -> None:
+        super().__init__(403, "reauth")
+        self.gesture = gesture
+
+
+def proved(request: Request, who: Account, gesture: str) -> None:
+    """A grave gesture (DECISIONS 2026-12-27): the password, or the key, given for it and for
+    nothing else, each time. `gesture` names it whole — what, on whom, to what —: without its
+    proof (X-Proof, auth.Proofs), 403 {"error": "reauth", "for": gesture}, that the page sends
+    back with the password (POST /api/review/reauth, `for`)."""
+    token = auth.digest(session_token(request) or "")
+    if not auth.proofs.take(request.headers.get("x-proof", ""), token, who.id, gesture):
+        raise ProofAsked(gesture)
 
 
 def fail(status: int, error: str):
@@ -452,7 +472,8 @@ def fail(status: int, error: str):
 
 @app.exception_handler(HTTPException)
 async def http_error(_request: Request, exc: HTTPException):
-    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+    more = {"for": exc.gesture} if isinstance(exc, ProofAsked) else {}
+    return JSONResponse({"error": exc.detail, **more}, status_code=exc.status_code)
 
 
 # --- the site ----------------------------------------------------------------------------
@@ -597,8 +618,10 @@ def get_camera(conn, camera_id: str) -> live.Camera:
     """A camera of the served build, or an added camera no build has applied yet: as its
     effective state draws it (lacarte.api.state: moved and answered by its published
     changes; an added camera once its add is published), 410 removed once the team removed
-    it; a hidden one as the build has it."""
+    or deleted it."""
     st = state.effective(conn, camera_id)
+    if st is None and state.is_deleted(conn, camera_id):
+        fail(410, "removed")
     if st is not None:
         if st["removed"]:
             fail(410, "removed")
@@ -3058,10 +3081,15 @@ def privileged_opened(token: str, account_id: str) -> None:
     auth.privileged.put(auth.digest(token), account_id, hours * 3600)
 
 
-def mark_reauthed(request: Request, who: Account) -> None:
-    """A fresh proof given (the password, or the key): good for review.reauth_minutes."""
-    token = session_token(request) or ""
-    auth.reauthed.put(auth.digest(token), who.id, review_rules()["reauth_minutes"] * 60)
+def mark_reauthed(request: Request, who: Account, gesture: str | None = None) -> Response:
+    """A fresh proof given (the password, or the key): good for review.reauth_minutes, 204; or
+    for one `gesture` and nothing else, {"proof": what proved() takes}."""
+    token = auth.digest(session_token(request) or "")
+    if gesture is None:
+        auth.reauthed.put(token, who.id, review_rules()["reauth_minutes"] * 60)
+        return Response(status_code=204)
+    return JSONResponse({"proof": auth.proofs.draw(token, who.id, gesture)},
+                        headers={"Cache-Control": "no-store"})  # fmt: skip
 
 
 def journal(conn, who: Account | None, action: str, *, account: str | None = None,
@@ -3156,17 +3184,22 @@ def review_me(request: Request, who: Annotated[Account, Depends(staff)]):
             "reauth": auth.reauthed.has(auth.digest(token))}  # fmt: skip
 
 
+GESTURE_MAX = 200  # what a proof is given for (proved)
+
+
 class ReauthIn(BaseModel):
     password: str = Field(max_length=auth.PASSWORD_MAX)
+    gesture: str | None = Field(default=None, alias="for", max_length=GESTURE_MAX)
 
 
 @app.post("/api/review/reauth")
 async def review_reauth(body: ReauthIn, request: Request,
                         who: Annotated[Account, Depends(staff)]):  # fmt: skip
     """« Confirmez avec votre mot de passe »: the password again (with the sign-in's delay);
-    the session may then take the destructive administrator actions for
-    review.reauth_minutes. 204, or 401 credentials; 403 key for an account that has an access
-    key: it confirms with it (POST /api/review/reauth/key), never with the password alone."""
+    the session may then change the settings and the keys for review.reauth_minutes, 204; or
+    `for` one grave gesture, as its refusal named it: {"proof"}, its X-Proof. 401 credentials;
+    403 key for an account that has an access key: it confirms with it (POST
+    /api/review/reauth/key), never with the password alone."""
 
     def with_key() -> bool:
         with pool.connection() as conn:
@@ -3184,8 +3217,7 @@ async def review_reauth(body: ReauthIn, request: Request,
 
     if not await throttled(who.pseudonym.lower(), check):
         return credentials_refused()
-    mark_reauthed(request, who)
-    return Response(status_code=204)
+    return mark_reauthed(request, who, body.gesture)
 
 
 # --- review ------------------------------------------------------------------------------
@@ -3440,10 +3472,11 @@ CSV_LEFT = ("payload", "apply_detail", "osm_publish", "test")
 
 
 @app.get("/api/review/export.csv")
-def export_csv(who: Annotated[Account, Depends(reauthed)]):
+def export_csv(request: Request, who: Annotated[Account, Depends(admin)]):
     """« Exporter toutes les contributions (CSV) »: every contribution with its author's
     pseudonym, for an administrator after the password again (lot 2: it was any
     reviewer's); journalled."""
+    proved(request, who, "export:contributions")
     with pool.connection() as conn:
         rows = review_rows(conn, withdrawn=True)
         journal(conn, who, "export_csv", detail={"rows": len(rows)})
@@ -3845,13 +3878,15 @@ def cut_sessions(conn, account_id: str) -> int:
 
 
 @app.post("/api/review/account/role")
-def review_account_role(body: RoleIn, who: Annotated[Account, Depends(reauthed)]):
+def review_account_role(body: RoleIn, request: Request,
+                        who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """A role: not one's own, never the last administrator's taken away; a reviewer or an
     administrator needs a password (422 needs_password: the privileged entry asks for
     one); a placeholder has none to change (409 placeholder). Its marks are dropped: a
     promoted account enters /revue by the privileged entry, a demoted one leaves it. An
     administrator no more loses her access keys, which only « réglages » shows, and every
     session with them."""
+    proved(request, who, f"role:{v4(body.id)}:{body.role}")
     with pool.connection() as conn, conn.transaction():
         t = target(conn, body, who)
         if not t["claimed"]:
@@ -3874,9 +3909,11 @@ def review_account_role(body: RoleIn, who: Annotated[Account, Depends(reauthed)]
 
 
 @app.post("/api/review/account/state")
-def review_account_state(body: StateIn, who: Annotated[Account, Depends(reauthed)]):
+def review_account_state(body: StateIn, request: Request,
+                         who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """Disable (no sign-in any more, its sessions cut) or enable an account; not one's
     own, never the last administrator."""
+    proved(request, who, f"state:{v4(body.id)}:{'blocked' if body.disabled else 'open'}")
     with pool.connection() as conn, conn.transaction():
         t = target(conn, body, who)
         if body.disabled:
@@ -3892,9 +3929,11 @@ def review_account_state(body: StateIn, who: Annotated[Account, Depends(reauthed
 
 
 @app.post("/api/review/account/cut")
-def review_account_cut(body: AccountIn, who: Annotated[Account, Depends(reauthed)]):
+def review_account_cut(body: AccountIn, request: Request,
+                       who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """« Couper l'accès »: every session of the account ends (one's own too: a lost
     phone); it may sign in again. {"sessions": n}."""
+    proved(request, who, f"cut:{v4(body.id)}")
     with pool.connection() as conn, conn.transaction():
         t = target(conn, body, who, not_self=False)
         n = cut_sessions(conn, t["id"])
@@ -3906,11 +3945,13 @@ GENERATED_BYTES = 18  # 24 urlsafe characters, as the accounts CLI draws them
 
 
 @app.post("/api/review/account/reset")
-def review_account_reset(body: AccountIn, who: Annotated[Account, Depends(reauthed)]):
+def review_account_reset(body: AccountIn, request: Request,
+                         who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """« Réinitialiser le mot de passe »: a password drawn here and answered once
     ({"password"}, never stored but hashed, never logged); OSM unlinked and its write
     token revoked at OSM (whoever took the account over may have attached theirs), its
     sessions cut. Not one's own (/api/me/password), not a placeholder."""
+    proved(request, who, f"reset:{v4(body.id)}")
     password = secrets.token_urlsafe(GENERATED_BYTES)
     hashed = auth.hash_password(password)
     with pool.connection() as conn, conn.transaction():
@@ -3958,10 +3999,12 @@ def remove_self(account_id: str) -> None:
 
 
 @app.post("/api/review/account/delete")
-def review_account_delete(body: DeleteAccountIn, who: Annotated[Account, Depends(reauthed)]):
+def review_account_delete(body: DeleteAccountIn, request: Request,
+                          who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """« Supprimer… »: the pseudonym retyped exactly (400 confirmation); as « Supprimer mon
     compte » does; not a test account (409 test_account, as there: the CLI deletes it with
     its contributions), not one's own, never the last administrator. 204."""
+    proved(request, who, f"delete:{v4(body.id)}")
     with pool.connection() as conn:
         t = target(conn, body, who)
         if body.pseudonym != t["pseudonym"]:
@@ -3978,10 +4021,12 @@ def review_account_delete(body: DeleteAccountIn, who: Annotated[Account, Depends
 
 @app.get("/api/review/account/export")
 def review_account_export(id: Annotated[str, Query(max_length=36)],  # noqa: A002 — the contract's
-                          who: Annotated[Account, Depends(reauthed)]):  # fmt: skip
+                          request: Request,
+                          who: Annotated[Account, Depends(admin)]):  # fmt: skip
     """« Exporter ses données »: exactly what the person's own « Télécharger mes données »
     gives (/api/me/export), as an attachment named after the pseudonym; logged."""
     account_id = v4(id)
+    proved(request, who, f"export:account:{account_id}")
     with pool.connection() as conn, conn.transaction():
         row = conn.execute(f"SELECT {auth.ACCOUNT_COLUMNS} FROM accounts a WHERE a.id = %s",
                            (account_id,)).fetchone()  # fmt: skip
@@ -4128,5 +4173,6 @@ suivi.install(sys.modules[__name__])
 changes.install(sys.modules[__name__])
 tranche.install(sys.modules[__name__])
 areas.install(sys.modules[__name__])
+exports.install(sys.modules[__name__])
 # The team's access keys (migration 032).
 team_keys.install(sys.modules[__name__])

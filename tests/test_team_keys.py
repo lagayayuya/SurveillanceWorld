@@ -533,8 +533,11 @@ def test_an_administrator_no_more_has_no_key_any_more(keyed, client, pg_dsn, rol
     tab, _, t = keyed
     kob = Tab(client, pg_dsn, "kob")
     kob.password()
-    kob.confirm()
-    r = kob.post("/api/review/account/role", {"id": tab.id, "role": role})
+    gesture = {"id": tab.id, "role": role}
+    asked = kob.post("/api/review/account/role", gesture).json()["for"]
+    proof = auth.proofs.draw(auth.digest(kob.jar["session"]), kob.id, asked)
+    r = client.post("/api/review/account/role", json=gesture, headers=JSON | {
+        "Cookie": f"session={kob.jar['session']}", "X-Proof": proof})  # fmt: skip
     assert r.status_code == 200, r.text
     assert run(pg_dsn, "SELECT count(*) FROM account_keys") == [(0,)]
     assert run(pg_dsn, "SELECT count(*) FROM sessions WHERE account_id = %s", tab.id) == [(0,)]

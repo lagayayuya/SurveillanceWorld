@@ -170,7 +170,7 @@ def test_review_marks_them_test(client, pg_dsn, near_wall):
     assert sorted((r["author"], r["test"]) for r in rows["contributions"]) == [
         ("ivo", True), ("joe", False)]  # fmt: skip
     lines = list(csv.DictReader(io.StringIO(
-        client.get("/api/review/export.csv", headers=headers("rev")).text)))  # fmt: skip
+        sessions.proved(client, "GET", "/api/review/export.csv").text)))  # fmt: skip
     assert sorted((r["author"], r["test"]) for r in lines) == [("ivo", "True"), ("joe", "False")]
     subprocess.run([SCRIPT, "", pg_dsn], check=True, capture_output=True)
     with psycopg.connect(pg_dsn, autocommit=True) as conn:

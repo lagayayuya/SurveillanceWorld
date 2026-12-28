@@ -241,15 +241,60 @@ class Marks:
             self.entries.clear()
 
 
+PROOF_S = 60  # the gesture follows its password at once: the page sends it again by itself
+
+
+class Proofs:
+    """The password (or the key) given for one gesture: a token drawn here, that serves once,
+    for that gesture, from that session, of that account. In memory, as Marks:
+    token -> (the session's digest, account id, gesture, until)."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic, size: int = 1000) -> None:
+        self.clock, self.size = clock, size
+        self.entries: OrderedDict[str, tuple[bytes, str, str, float]] = OrderedDict()
+        self.lock = threading.Lock()
+
+    def draw(self, token_digest: bytes, account_id: str, gesture: str) -> str:
+        proof = secrets.token_urlsafe(32)
+        with self.lock:
+            now = self.clock()
+            for k in [k for k, e in self.entries.items() if e[3] <= now]:
+                del self.entries[k]
+            self.entries[proof] = (token_digest, account_id, gesture, now + PROOF_S)
+            while len(self.entries) > self.size:
+                self.entries.popitem(last=False)
+        return proof
+
+    def take(self, proof: str, token_digest: bytes, account_id: str, gesture: str) -> bool:
+        """Whether it proves this gesture; gone, whatever the answer."""
+        with self.lock:
+            entry = self.entries.pop(proof, None)
+            return entry is not None and entry[:3] == (token_digest, account_id, gesture) and (
+                entry[3] > self.clock())  # fmt: skip
+
+    def drop(self, token_digest: bytes) -> None:
+        with self.lock:
+            for k in [k for k, e in self.entries.items() if e[0] == token_digest]:
+                del self.entries[k]
+
+    def drop_account(self, account_id: str) -> None:
+        with self.lock:
+            for k in [k for k, e in self.entries.items() if e[1] == account_id]:
+                del self.entries[k]
+
+
 # A session opened by the privileged entry (POST /api/review/session): /revue's routes.
 privileged = Marks()
-# The password given again (POST /api/review/reauth): the destructive administrator routes.
+# The password given again (POST /api/review/reauth): the site's settings and the access keys,
+# for review.reauth_minutes.
 reauthed = Marks()
+# The password given for one grave gesture (the same route, `for`): this gesture, once.
+proofs = Proofs()
 
 
 def forget_marks(token_digest: bytes | None = None, account_id: str | None = None) -> None:
-    """A session's marks, or every session's of an account, gone from both."""
-    for marks in (privileged, reauthed):
+    """A session's marks and proofs, or every session's of an account, gone."""
+    for marks in (privileged, reauthed, proofs):
         if token_digest is not None:
             marks.drop(token_digest)
         if account_id is not None:

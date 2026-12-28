@@ -110,6 +110,8 @@ async function signedIn(context, user) {
 /** rev's password given again (POST /api/review/reauth, 10 minutes): the CSV is an
  * administrator's destructive route (lot 2). */
 const reauthed = () => reauthOf(APP, ORIGIN, "rev", { Authorization: basic("rev") });
+/** The proof of one grave gesture, which its route takes once. */
+const proofOf = (gesture) => reauthOf(APP, ORIGIN, "rev", { Authorization: basic("rev") }, gesture);
 /** The whole review list: an administrator's, within the reauthentication, as the CSV. */
 const reviewList = async (query = "") => {
   await reauthed();
@@ -1828,8 +1830,8 @@ try {
     tabsShown.join() === `watch,changes,accounts,settings${INDEX ? ",registre" : ""}`,
     tabsShown.join(),
   );
-  await reauthed();
-  const csv = await (await asUser("rev", "/api/review/export.csv")).text();
+  const proof = { "X-Proof": await proofOf("export:contributions") };
+  const csv = await (await asUser("rev", "/api/review/export.csv", { headers: proof })).text();
   const csvRows = csv.split("\n").filter((l) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(l)).length;
   // One list per status the CSV itself carries (the review's default leaves some out), together.
   const header = csv.split("\n", 1)[0].split(",");
@@ -1892,10 +1894,12 @@ try {
     gate.url().includes("vue=comptes"),
     gate.url(),
   );
-  const accountId = async (name) =>
-    (
-      await (await asUser("rev", `/api/review/suivi/accounts?scope=all&q=${name}`)).json()
-    ).accounts.find((a) => a.pseudonym === name)?.id;
+  const accountId = async (name) => {
+    const { active, others } = await (
+      await asUser("rev", `/api/review/suivi/accounts?q=${name}`)
+    ).json();
+    return [...active.accounts, ...others.accounts].find((a) => a.pseudonym === name)?.id;
+  };
   const accountOf = async (id) =>
     (await asUser("rev", `/api/review/suivi/account?id=${id}`)).json();
   /** An account's sheet, found by the search. */
@@ -1924,16 +1928,20 @@ try {
     ownActs.join(),
   );
   const gil = await openSheet("gil");
+  /** The password, asked for every grave gesture: what the window says of it, then given. */
+  const prove = async () => {
+    await gate.waitForSelector(`${go("suivi.reauth")}[open]`, { timeout: 20000 });
+    const focus = await gate.evaluate(() => document.activeElement?.id);
+    await gate.fill("#review-reauth-password", BENCH_PASSWORD);
+    await gate.keyboard.press("Enter");
+    await gate.waitForSelector(go("suivi.reauth"), { state: "hidden" });
+    return focus;
+  };
   await inside("role", "role:reviewer");
-  await gate.click(go("suivi.confirm.yes"));
-  await gate.waitForSelector(`${go("suivi.reauth")}[open]`, { timeout: 20000 });
-  const dialogFocus = await gate.evaluate(() => document.activeElement?.id);
-  await gate.fill(`${go("suivi.reauth")} input[type="password"]`, BENCH_PASSWORD);
-  await gate.keyboard.press("Enter");
+  const dialogFocus = await prove();
   await waitFor("gil a reviewer", async () => (await accountOf(gil))?.role === "reviewer");
-  await gate.waitForSelector(go("suivi.confirm"), { state: "detached" });
   await inside("role", "role:contributor");
-  await gate.click(go("suivi.confirm.yes"));
+  await prove();
   await waitFor(
     "gil a contributor again",
     async () => (await accountOf(gil))?.role === "contributor",
@@ -1943,18 +1951,17 @@ try {
     dialogFocus === "review-reauth-password",
     String(dialogFocus),
   );
-  await gate.waitForSelector(go("suivi.confirm"), { state: "detached" });
   await inside("access", "block");
-  await gate.click(go("suivi.confirm.yes"));
+  await prove();
   await waitFor("gil blocked", async () => (await accountOf(gil))?.disabled === true);
-  await gate.waitForSelector(go("suivi.confirm"), { state: "detached" });
   await inside("access", "block");
+  await prove();
   await waitFor("gil unblocked", async () => (await accountOf(gil))?.disabled === false);
   check("review: « bloquer » then « débloquer »", true);
   await gate.click(act("delete"));
-  await gate.click(go("suivi.confirm.yes"));
+  await prove();
   await waitFor("gil deleted", async () => !(await accountId("gil")));
-  check("review: « supprimer le compte » in two taps, the account gone", true);
+  check("review: « supprimer le compte » after the password, the account gone", true);
   // « changements », the team's: the gestures above, the account named, never a uuid.
   await gate.click(go("suivi.tab.changes"));
   await gate.selectOption(go("suivi.filter.quoi"), "team");
@@ -1965,10 +1972,11 @@ try {
     /gil/.test(journal) && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(journal),
     journal.replace(/\n/g, " | ").slice(0, 200),
   );
-  // « réglages »: sign-ups closed and open again, at once (the password given above).
+  // « réglages »: sign-ups closed and open again, at once: this password holds ten minutes.
   await gate.click(go("suivi.tab.settings"));
   await gate.click(act("no:signups_open"));
   await gate.click(go("suivi.confirm.yes"));
+  await prove();
   await gate.waitForSelector(`${act("no:signups_open")}[aria-pressed="true"]`);
   const closedConfig = await (
     await fetch(new URL("/api/config", APP), { headers: { Authorization: basic("ana") } })

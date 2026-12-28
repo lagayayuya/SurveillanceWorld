@@ -92,8 +92,8 @@ class Go:
         self.c, self.dsn, self.cams, self.build = world
 
     def team(self, path, body, who="rvw", status=200):
-        r = self.c.post(f"/api/review/suivi/{path}", json=shown_now(path, body),
-                        headers=headers(who))  # fmt: skip
+        r = sessions.proved(self.c, "POST", f"/api/review/suivi/{path}", who,
+                            json=shown_now(path, body))  # fmt: skip
         assert r.status_code == status, (path, r.text)
         return r.json()
 
@@ -582,8 +582,12 @@ def test_the_name_of_a_deleted_accounts_add_does_not_come_back(go):
     uid, cam = go.add(NAME, who="parti")
     other, kept = go.add(OTHER, who="parti", i=1)
     go.rename(cam, "Méduse Patiente", who="pixel")
-    r = go.c.post("/api/review/account/delete", headers=headers("rev"),
-                  json={"id": sessions.account_id("parti"), "pseudonym": "parti"})  # fmt: skip
+    r = sessions.proved(
+        go.c,
+        "POST",
+        "/api/review/account/delete",
+        json={"id": sessions.account_id("parti"), "pseudonym": "parti"},
+    )
     assert r.status_code == 204, r.text
     sessions.forget()
     go.team("undo", {"uuids": [uid]})
@@ -723,8 +727,12 @@ def test_a_deleted_accounts_refused_name_is_refused_to_others(go):
     """R35: the name an add was sent with, its author's account gone, refused: sent again by
     anyone it waits, and « laisser » gives it back."""
     uid, cam = go.add(NAME, who="parti")
-    r = go.c.post("/api/review/account/delete", headers=headers("rev"),
-                  json={"id": sessions.account_id("parti"), "pseudonym": "parti"})  # fmt: skip
+    r = sessions.proved(
+        go.c,
+        "POST",
+        "/api/review/account/delete",
+        json={"id": sessions.account_id("parti"), "pseudonym": "parti"},
+    )
     assert r.status_code == 204, r.text
     sessions.forget()
     go.team("name", {"uuid": uid, "decision": "refuse"})

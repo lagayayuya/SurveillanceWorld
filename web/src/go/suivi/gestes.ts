@@ -6,6 +6,16 @@ import { has, t } from "../../i18n";
 import type { Account, Entry } from "./api.ts";
 import type { Act, Sheet } from "./sheets.ts";
 
+/** After a gesture, the buttons of the row it leaves on screen (its own, or the next one, opened by
+ * itself in its place) do nothing this long, ms: a press that was a double one, a finger's or the
+ * mouse's, falls on what has just taken the place of what it meant. */
+export const REST = 700;
+export type Rest = { key: string | null; until: number } | null;
+/** Whether a press does nothing: too soon after the gesture (`now`, performance.now()), or the
+ * second click of a double one (`clicks`, the event's count; the keyboard's is 0). */
+export const resting = (rest: Rest, key: string | null, now: number, clicks = 0): boolean =>
+  clicks > 1 || (!!rest && rest.key === key && now < rest.until);
+
 /** The API's refusal (participate/api.ts ApiError), by its shape: this module asks no server. */
 const refusal = (e: unknown): { status: number; code: string } | null =>
   e instanceof Error && "status" in e && "code" in e ? (e as never) : null;
@@ -51,6 +61,7 @@ const SAME: Record<
 > = {
   "suivi/merge": (b, e) => e.camera === b.keep,
   "suivi/removal": (b, e) => e.camera === b.camera,
+  "suivi/delete": (b, e) => (b.cameras as string[]).includes(e.camera ?? ""),
   "suivi/settle": (b, e) => e.camera === b.camera,
   "suivi/sweep": (b, e) => e.account === b.account,
   "suivi/limit": (b, e) => e.account === b.account,
@@ -64,13 +75,17 @@ export function gestureLine(a: Act, entries: Entry[]): string | null {
   const same = SAME[a.path ?? ""];
   if (!same) return null;
   const body = (a.body ?? {}) as Record<string, unknown>;
-  const action = a.path?.split("/")[1];
+  const route = a.path?.split("/")[1];
+  const action = route === "delete" ? "hide" : route; // the journal's word (migration 020)
   const found = entries.find(
     (e) => e.type === "team" && e.you && !e.reversed && e.action === action && same(body, e),
   );
   return found?.key ?? null;
 }
 
+/** Where the lines of one press are undone: its own, or the team's when it made several. */
+export const linesHref = (gestures: string[]): string =>
+  gestures.length === 1 ? lineHref(gestures[0]) : "/revue?vue=changements&quoi=team";
 /** The address of a gesture's own line, where it is undone (`t26`). */
 export const lineHref = (gesture: string): string =>
   `/revue?vue=changements&ligne=${encodeURIComponent(gesture)}`;
