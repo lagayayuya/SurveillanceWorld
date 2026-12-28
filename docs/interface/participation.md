@@ -141,9 +141,7 @@ the answers about the camera it creates naming it by its id.
   as « modifier »'s are; the foot « n infos », « +points », « abandonner », « envoyer ». The
   name shown is the one that goes, with no window at « envoyer »: drawn and never touched, it
   follows the shape (the API draws the same, nothing is sent of it); kept or written from its
-  pencil's window, it no longer changes (`chosen`, the add's `name`). On a phone whose keyboard takes
-  its height from the page, the camera goes to the middle of the strip left, and the map is as it was
-  once the keyboard has gone. « envoyer » queues the add and
+  pencil's window, it no longer changes (`chosen`, the add's `name`). « envoyer » queues the add and
   its answers in one transaction and opens the new camera's sheet once the API answers
   (`aftersend.ts`); the camera stays drawn as she has put it until the map has it (`keepDrawn`), and
   the sheet reads the API once, when all of it has left (`fiche.ts unread`; the queue's `taken` says
