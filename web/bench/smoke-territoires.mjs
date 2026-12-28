@@ -438,7 +438,13 @@ const framedOn = async (page) => {
 const overs = (page) =>
   page.evaluate(() => {
     const m = window.__map;
-    const ids = ["communes-hover", "near-hover", "france-hover", "around-hover"];
+    const ids = [
+      "communes-hover",
+      "near-hover",
+      "france-hover",
+      "around-hover",
+      "departements-hover",
+    ];
     const shown = ids.filter((id) => m.getLayoutProperty(id, "visibility") !== "none");
     return [
       ...new Set(
@@ -1203,6 +1209,17 @@ async function camerasAlone() {
     return { x, y, under };
   }, alone.at);
   if (p.under !== "map") wrong.push(`over ${alone.id}: ${p.under}`);
+  // The mouse on it says what its click opens: the camera, no commune named nor outlined.
+  if (device === "wide") {
+    await page.mouse.move(p.x + 40, p.y + 40);
+    await page.mouse.move(p.x, p.y, { steps: 3 });
+    const over = await page
+      .waitForSelector(hook("map.legend-over"), { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    if (!/^caméra sans rue$/i.test(over.trim())) wrong.push(`the mouse on it: « ${over} »`);
+    if ((await overs(page)).length) wrong.push(`outlined under it: ${await overs(page)}`);
+  }
   if (device === "phone") await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
   const opens = await page
@@ -1219,6 +1236,185 @@ async function camerasAlone() {
     "sombre: a camera that colours no street is a dot from z11.5 to z15, in the estimate chosen, over everything; one removed has none, one moved or added its own; a click opens it",
     wrong.length === 0,
     wrong.join("; ") || `${all.length} in the file, ${file.always} in both`,
+  );
+}
+
+/** The small files the map draws from (go/data.ts), missing, cut or without their fields: the map keeps
+ * what it had, says that some of it does not come, asks again by itself, and « réessayer » asks at
+ * once. Never a class nor a « 0 » in the legend for what is not drawn, nor « Chargement » for ever. */
+async function filesLost() {
+  const wrong = [];
+  const BAD = {
+    404: (r) => r.fulfill({ status: 404, body: "" }),
+    503: (r) => r.fulfill({ status: 503, body: "" }),
+    cut: (r) => r.abort(),
+    half: (r) => r.fulfill({ contentType: "application/json", body: '{"bits":20,"arcs":"ab' }),
+    empty: (r) => r.fulfill({ contentType: "application/json", body: "{}" }),
+  };
+  const states = (page) =>
+    page.evaluate(() => {
+      const m = window.__map;
+      const one = (q) => document.querySelector(q);
+      const drawn = (ids) => {
+        const layers = ids.filter((id) => m.getLayer(id));
+        return layers.length ? m.queryRenderedFeatures({ layers }).length : 0;
+      };
+      return {
+        said: !!one("[data-go='shell.map-reload']")?.checkVisibility(),
+        classes: document.querySelectorAll(".go-area-legend .sw").length,
+        alone: !!one("[data-go='map.legend-alone']"),
+        loading: /Chargement/.test(document.body.innerText),
+        country: drawn(["france-land"]),
+        coloured: drawn(["france"]),
+        deps: drawn(["departements-line"]),
+        ground: drawn(["earth"]),
+        dots: drawn(["streetless"]),
+        kept: drawn(["kept-cameras"]),
+      };
+    });
+  const until = (page, name, js, ms = 8000) =>
+    page
+      .waitForFunction(js, null, { timeout: ms })
+      .then(() => true)
+      .catch(() => {
+        wrong.push(`${name}: not in ${ms} ms`);
+        return false;
+      });
+  const said = `!!document.querySelector("[data-go='shell.map-reload']")?.checkVisibility()`;
+  const cases = [
+    ...Object.keys(BAD).map((how) => ["france.json", how, `#6.4/${AT[1]}/${AT[0]}`]),
+    ["france-public.json", "cut", `?qui=pub#6.4/${AT[1]}/${AT[0]}`],
+    ["streetless.json", "404", `#13/${AT[1]}/${AT[0]}`],
+    ["positions.json", "cut", `?forme=dome#10/${AT[1]}/${AT[0]}`],
+  ];
+  for (const [file, how, where] of cases) {
+    const name = `${file} ${how}`;
+    let [down, asked] = [true, 0];
+    const { context, page, errors } = await visit(where, "clair", async (p) => {
+      await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+      await p.route(`**/places/${file}*`, (r) => {
+        asked++;
+        return down ? BAD[how](r) : r.continue();
+      });
+    });
+    await until(page, `${name}: said`, said, 30000);
+    await page.waitForTimeout(700);
+    const lost = await states(page);
+    if (lost.loading) wrong.push(`${name}: « Chargement » stays`);
+    if (/^france/.test(file) && lost.classes) wrong.push(`${name}: ${lost.classes} classes said`);
+    if (file === "france.json" && !(lost.deps && lost.ground && !lost.country))
+      wrong.push(`${name}: ${JSON.stringify(lost)}`);
+    if (file === "streetless.json" && (lost.dots || lost.alone)) wrong.push(`${name}: dots`);
+    // The map untouched: asked again by itself.
+    const before = asked;
+    if (how === "503") {
+      down = false;
+      await until(page, `${name}: back by itself`, `!(${said})`, 12000);
+    } else {
+      down = false;
+      await press(page.locator(hook("shell.map-reload")));
+      await until(page, `${name}: « réessayer »`, `!(${said})`, 5000);
+    }
+    if (asked <= before) wrong.push(`${name}: not asked again`);
+    await atRest(page);
+    await page.waitForTimeout(400);
+    const back = await states(page);
+    if (file === "france.json" && (back.deps || back.ground || !back.country))
+      wrong.push(`${name}, back: ${JSON.stringify(back)}`);
+    if (/^france/.test(file) && (back.classes !== 6 || !back.coloured))
+      wrong.push(`${name}, back: ${back.classes} classes, ${back.coloured} drawn`);
+    if (file === "streetless.json" && !back.dots) wrong.push(`${name}, back: no dot`);
+    if (file === "positions.json" && !back.kept) wrong.push(`${name}, back: no dot kept`);
+    if (errors.length) wrong.push(`${name}: ${errors.join(" | ")}`);
+    await context.close();
+  }
+  // Late: « Chargement », no class before the colours.
+  let go = () => {};
+  const held = new Promise((r) => {
+    go = r;
+  });
+  const { context, page } = await visit(`?qui=pub#6.4/${AT[1]}/${AT[0]}`, "clair", async (p) => {
+    await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+    await p.route("**/places/france-public.json*", async (r) => {
+      await held;
+      return r.continue();
+    });
+  });
+  await until(page, "late", `!!document.querySelector("[data-go='map.legend-coming']")`, 30000);
+  if ((await states(page)).classes) wrong.push("late: the classes said before their colours");
+  go();
+  await until(page, "late, come", `document.querySelectorAll(".go-area-legend .sw").length === 6`);
+  await context.close();
+  check(
+    "clair: a file of the map missing, cut or wrong: what was there stays, it is said, asked again, « réessayer » brings it",
+    wrong.length === 0,
+    wrong.join("; ") || `${cases.length} cases`,
+  );
+}
+
+/** From afar, what the board of the country says: « 0 » in the legend as the map draws it, hatched
+ * from z8; on a phone the département a tap aims at with « n caméras », the longest name whole on two
+ * lines, three at 320 px. */
+async function countrySaid() {
+  const wrong = [];
+  const { context, page } = await visit(`#6.4/${AT[1]}/${AT[0]}`, "clair", async (p) =>
+    p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1")),
+  );
+  await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 60000 });
+  await atRest(page);
+  const zero = () =>
+    page.evaluate(() => {
+      const css = getComputedStyle(document.querySelector(".go-area-legend .q0"));
+      const probe = document.createElement("i");
+      probe.style.color = window.__map.getPaintProperty("france-land", "fill-color");
+      document.body.append(probe);
+      const land = getComputedStyle(probe).color;
+      probe.remove();
+      return css.backgroundImage !== "none" ? "hatched" : css.backgroundColor === land;
+    });
+  if ((await zero()) !== true) wrong.push(`z6.4: « 0 » is ${await zero()}`);
+  if (device === "phone") {
+    const at = await page.evaluate((ll) => {
+      const p = window.__map.project(ll);
+      return { x: p.x, y: p.y + window.__map.getCanvas().getBoundingClientRect().top };
+    }, AT);
+    await page.touchscreen.tap(at.x, at.y);
+    const bar = await page
+      .waitForSelector(hook("map.aimed"), { timeout: 5000 })
+      .then((e) => e.innerText())
+      .catch(() => "");
+    if (!/^hauts-de-seine · [\d\s]+ caméras? ?ouvrir →$/i.test(bar.replace(/\s+/g, " ")))
+      wrong.push(`the bar says « ${bar} »`);
+    for (const [width, lines] of [
+      [390, 2],
+      [320, 3],
+    ]) {
+      await page.setViewportSize({ width, height: 844 });
+      const r = await page.evaluate(() => {
+        const bar = document.querySelector("[data-go='map.aimed']");
+        const range = document.createRange();
+        // The longest there is.
+        bar.querySelector("b").textContent = "Alpes-de-Haute-Provence";
+        range.selectNodeContents(bar.querySelector("p"));
+        const right = Math.max(...[...range.getClientRects()].map((q) => q.right));
+        return {
+          high: bar.querySelector("p").clientHeight,
+          gap: bar.querySelector("button").getBoundingClientRect().left - right,
+          over: bar.scrollWidth - bar.clientWidth,
+        };
+      });
+      if (r.high > 8 + 22 * lines + 2 || r.gap < 0 || r.over > 0)
+        wrong.push(`${width} px: ${JSON.stringify(r)}`);
+    }
+  }
+  await page.evaluate(() => window.__map.jumpTo({ zoom: 9 }));
+  await atRest(page);
+  if ((await zero()) !== "hatched") wrong.push("z9: « 0 » is not hatched");
+  await context.close();
+  check(
+    "clair: from afar « 0 » is said as it is drawn, plain; hatched closer; a phone's bar says « n caméras »",
+    wrong.length === 0,
+    wrong.join("; "),
   );
 }
 
@@ -2150,6 +2346,8 @@ try {
       await outAndBack();
       await groundOpens();
       await camerasAlone();
+      await filesLost();
+      await countrySaid();
       await addressTrue();
     }
     // The bare map's legend (V-Accueil's box, go/filtres/legende.ts): below the communes' zoom

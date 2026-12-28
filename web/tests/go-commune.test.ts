@@ -276,6 +276,9 @@ test("the map's class and its words", () => {
     classLabels(BREAKS).map((c) => c.label),
     ["< 5 %", "5–15", "15–30", "30–50", "50 %+", "0"],
   );
+  // From afar « 0 » is plain on the map, hatched closer: so in the legend.
+  assert.equal(classLabels(BREAKS).at(-1)?.cls, "sw q0");
+  assert.equal(classLabelsT(BREAKS, t, true).at(-1)?.cls, "sw q0 far");
 });
 
 test("the build's figures against the cameras counted now: held, none left, all added since", () => {

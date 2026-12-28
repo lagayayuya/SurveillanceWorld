@@ -164,7 +164,8 @@ export class Ground {
   }
 }
 
-/** « DÉCINES-CHARPIEU · 124   ouvrir → » (the board's .t9n): the number alone, on the name's line. */
+/** « DÉCINES-CHARPIEU · 124   ouvrir → » (the board's .t9n): the number alone, on the name's line;
+ * « RHÔNE · 5 069 caméras   ouvrir → ». */
 function bar(tile: AreaTile, open: () => void): HTMLElement {
   const { name: called, count } = areaCount(tile);
   const el = document.createElement("div");
@@ -175,7 +176,9 @@ function bar(tile: AreaTile, open: () => void): HTMLElement {
   name.id = "go-aimed";
   name.textContent = called;
   const range = document.createElement("span");
-  range.textContent = `· ${int(count)}`;
+  // A département's as the board of the country has it (2.26), a commune's as the closer one's.
+  const cameras = t("go.commune.legend.cameras", { n: count });
+  range.textContent = `· ${isDep(tile) ? cameras : int(count)}`;
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.go = "map.aimed-open";
@@ -184,7 +187,7 @@ function bar(tile: AreaTile, open: () => void): HTMLElement {
   button.addEventListener("click", open);
   // Read alone, « 124 » says nothing: its unit is there for who hears it.
   range.setAttribute("role", "img");
-  range.setAttribute("aria-label", t("go.commune.legend.cameras", { n: count }));
+  range.setAttribute("aria-label", cameras);
   // A long name goes on to a second line rather than be cut, its last word there with the number.
   const words = document.createElement("p");
   words.append(name, "\u00a0", range);
