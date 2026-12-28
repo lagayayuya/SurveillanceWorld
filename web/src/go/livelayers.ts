@@ -282,7 +282,7 @@ export class LiveLayers implements LiveApi {
         n: -1,
         at: c.at,
         area: null,
-        prudent: false,
+        in: "both",
         live: c.props,
       })),
     );

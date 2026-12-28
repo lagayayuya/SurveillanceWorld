@@ -3,17 +3,23 @@ zoom to the cameras' own the map draws them as dots, else nothing says they are 
 no street in it, a car park, a footpath beside a road).
 
 A camera colours a street when a filmed portion of a street's axis (`street_portions`, what the
-tiles draw from z11 to z14: tiles.merged_portions) names it, in the estimate chosen. France is
-built in parts that overlap: a camera's own part answers for it (merge.camera_owners).
+tiles draw from z11 to z14: tiles.merged_portions) names it, in the estimate chosen, and when the
+tiles really hold it at each of those zooms: from z11.5 the map draws z11's tile, whose grid is
+13 m, and a street that falls on one of its points is not there. No length says which: one of 2 m
+may be drawn, one of 28 m was not (its pieces are cut where the level changes). So the tiles are
+read. France is built in parts that overlap: a camera's own part answers for it
+(merge.camera_owners).
 
-    {version, build_id, scale, always, n: […], id: […], x: […], y: […], areas: […], a: […]}
+    {version, build_id, scale, always, last, n: […], id: […], x: […], y: […], areas: […], a: […]}
 
-Those no estimate gives a street first (`always` of them), then those « Prudent » alone gives one:
-within each, by compact number (`n`, the tiles'). `n`, `x`, `y` (1/scale of a degree, as
-places/positions.json) are each less the one before, and so is `id` for an OSM node (« n123 »: a
-whole number), the others written whole. `a`: the rank in `areas` of its commune (or municipal
-arrondissement), -1 for none: an open commune shows its own dots, its neighbours keep their
-colours. France: 4,242 cameras of 76,987, about 42 KB compressed."""
+Those no estimate gives a street first (`always` of them), then those « Prudent » alone gives one,
+then the `last` ones, that « Standard » alone gives one: within each, by compact number (`n`, the
+tiles'). `n`, `x`, `y` (1/scale of a degree, as places/positions.json) are each less the one
+before, and so is `id` for an OSM node (« n123 »: a whole number), the others written whole. `a`:
+the rank in `areas` of its commune (or municipal arrondissement), -1 for none: an open commune
+shows its own dots, its neighbours keep their colours. France: 4,507 cameras
+of 76,987 (265 of them for a street the tiles do not hold), 2,770 in « Prudent »; 45 KB
+compressed."""
 
 from __future__ import annotations
 
@@ -21,26 +27,104 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pandas as pd
+import shapely
+
 from lacarte_jeu.positions import SCALE, id_steps, steps
 
 VERSION = 1
 FILE = "streetless.json"
 
 
-def colouring(part: Path, bands: list[int]) -> dict[int, set[str]]:
-    """Per estimate, the cameras that colour an axis in this part's build."""
+STREETS = "tiles/streets.pmtiles"
+# Half the width of the world in web mercator (EPSG:3857), m.
+HALF = 20_037_508.342789244
+# A piece of more steps of a tile's grid than this is always in it.
+SURE_STEPS = 8
+
+
+def colouring(part: Path, bands: list[int]) -> pd.DataFrame:
+    """The axes' portions in this part's build: `band`, `camera` (a row each), `line` (3857)."""
+    import geopandas as gpd
     import pyarrow.parquet as pq
 
     axis = pq.read_table(part / "edges.parquet", columns=["axis"])["axis"].to_numpy(
         zero_copy_only=False
     )
-    table = pq.read_table(part / "street_portions.parquet", columns=["e", "band", "cameras"])
-    portions = table.to_pandas()
-    portions = portions[axis[portions.e.to_numpy()].astype(bool)]
-    return {
-        b: {c.rsplit(":", 1)[0] for some in portions.cameras[portions.band == b] for c in some}
-        for b in bands
-    }
+    portions = gpd.read_parquet(
+        part / "street_portions.parquet", columns=["e", "band", "cameras", "geometry"]
+    )
+    portions = portions[axis[portions.e.to_numpy()].astype(bool) & portions.band.isin(bands)]
+    rows = pd.DataFrame(
+        {
+            "band": portions.band.to_numpy(),
+            "camera": portions.cameras.to_numpy(),
+            "line": np.asarray(portions.geometry.to_crs("EPSG:3857").values, dtype=object),
+        }
+    ).explode("camera")
+    rows = rows[rows.camera.notna()]
+    rows["camera"] = rows.camera.str.rsplit(":", n=1).str[0]
+    return rows.reset_index(drop=True)
+
+
+def drawn(streets: Path, rows: pd.DataFrame, bands: list[int]) -> dict[int, set[str]]:
+    """Per estimate, the cameras with a piece of theirs in the tiles at every zoom the map draws
+    them merged: a line of that estimate less than a step of the grid from it."""
+    from pmtiles.reader import MmapSource, Reader
+
+    from lacarte import streetaudit, tiles
+
+    length = shapely.length(rows.line.to_numpy())
+    middle = shapely.line_interpolate_point(rows.line.to_numpy(), 0.5, normalized=True)
+    x, y = shapely.get_x(middle), shapely.get_y(middle)
+    band = rows.band.to_numpy()
+    seen = np.ones((len(tiles.MERGED_ZOOMS), len(rows)), dtype=bool)
+    with streets.open("rb") as f:
+        get = Reader(MmapSource(f)).get
+        for k, z in enumerate(tiles.MERGED_ZOOMS):
+            across = 2 * HALF / 2**z
+            units = 1 << (tiles.LOW_DETAIL if z in tiles.LOW_ZOOMS else 12)
+            step = across / units
+            doubt = np.flatnonzero(length <= SURE_STEPS * step)
+            seen[k, doubt] = False
+            where = pd.DataFrame(
+                {
+                    "x": ((x[doubt] + HALF) // across).astype(int),
+                    "y": ((HALF - y[doubt]) // across).astype(int),
+                }
+            )
+            for (tx, ty), some in where.groupby(["x", "y"]).indices.items():
+                data = get(z, int(tx), int(ty))
+                layer = streetaudit.decode(data).get("portions") if data else None
+                if not layer:
+                    continue
+                some = doubt[some]
+                lines: dict[int, list] = {b: [] for b in bands}
+                for _, props, _, commands in layer["features"]:
+                    if props.get("b") not in lines:
+                        continue
+                    for at in streetaudit.lines_of(commands):
+                        if np.ptp(at, axis=0).any():
+                            at = at / layer["extent"]
+                            lines[props["b"]].append(
+                                shapely.linestrings(
+                                    (tx + at[:, 0]) * across - HALF, HALF - (ty + at[:, 1]) * across
+                                )
+                            )
+                for b in bands:
+                    mine = some[band[some] == b]
+                    if not len(mine) or not lines[b]:
+                        continue
+                    found, _ = shapely.STRtree(lines[b]).query(
+                        rows.line.to_numpy()[mine], predicate="dwithin", distance=step
+                    )
+                    seen[k, mine[found]] = True
+    out = {}
+    for b in bands:
+        each = [set(rows.camera[seen[k] & (band == b)]) for k in range(len(seen))]
+        out[b] = set.intersection(*each)
+    return out
 
 
 def streetless(
@@ -48,7 +132,6 @@ def streetless(
 ) -> dict[str, Any]:
     """`communes`: each commune's cameras, by id (tables.camera_index)."""
     import geopandas as gpd
-    import pandas as pd
 
     from lacarte import apply, merge, optics, tiles
 
@@ -58,15 +141,17 @@ def streetless(
     owners = build_dir / merge.CAMERA_OWNERS
     rank = pd.read_parquet(owners).set_index("camera_id")["rank"] if owners.exists() else None
     bands = optics.shown_estimates()
-    coloured: dict[int, set[str]] = {b: set() for b in bands}
+    rows = []
     for i, part in enumerate(parts):
-        for b, some in colouring(part, bands).items():
-            coloured[b] |= some if rank is None else {c for c in some if rank.get(c) == i}
-    # The first estimate shown is the narrower one: what it colours, the wider one does too.
-    first, last = coloured[bands[0]], coloured[bands[-1]]
-    none = cams[~cams.camera_id.isin(first)].to_crs("EPSG:4326")
-    none = none.assign(n=[compact[c] for c in none.camera_id], some=none.camera_id.isin(last))
-    none = none.sort_values(["some", "n"])
+        own = colouring(part, bands)
+        rows.append(own if rank is None else own[own.camera.map(rank).eq(i)])
+    coloured = drawn(build_dir / STREETS, pd.concat(rows, ignore_index=True), bands)
+    # The first estimate shown is the narrower one: what it colours, the wider one does too, but
+    # for a few whose street the tiles hold in the first alone.
+    first, last = (cams.camera_id.isin(coloured[b]) for b in (bands[0], bands[-1]))
+    without = np.select([~first & ~last, ~first, ~last], [0, 1, 2], 3)
+    none = cams.assign(without=without)[without < 3].to_crs("EPSG:4326")
+    none = none.assign(n=[compact[c] for c in none.camera_id]).sort_values(["without", "n"])
     commune = {c: code for code, some in communes.items() for c in some}
     areas = sorted({commune[c] for c in none.camera_id if c in commune})
     rank_of = {code: i for i, code in enumerate(areas)}
@@ -74,7 +159,8 @@ def streetless(
         "version": VERSION,
         "build_id": build_id,
         "scale": SCALE,
-        "always": int((~none.some).sum()),
+        "always": int((none.without == 0).sum()),
+        "last": int((none.without == 2).sum()),
         "n": steps([int(n) for n in none.n]),
         "id": id_steps(list(none.camera_id)),
         "x": steps([round(v * SCALE) for v in none.geometry.x]),
@@ -92,10 +178,10 @@ def write_streetless(
     communes: dict[str, list[str]],
 ) -> int | None:
     """places/streetless.json; its size in bytes. None, and no file, when a part has no filmed
-    portions to read."""
+    portions to read, or the build no tiles."""
     path = out_dir / "places" / FILE
-    needed = ("street_portions.parquet", "edges.parquet")
-    if not all((p / name).exists() for p in parts for name in needed):
+    needed = [p / name for p in parts for name in ("street_portions.parquet", "edges.parquet")]
+    if not all(f.exists() for f in [*needed, build_dir / STREETS]):
         path.unlink(missing_ok=True)
         return None
     path.parent.mkdir(parents=True, exist_ok=True)

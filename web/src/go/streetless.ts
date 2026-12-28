@@ -1,7 +1,8 @@
-// The cameras that colour no street of the map (board 2.25, « caméra sans rue »): a dot each, from
+// The cameras that colour no street of the map (board 2.25, « caméra sans rue »), or one too short
+// for the tiles to hold it (265): a dot each, from
 // the zoom the streets take over from the communes' colours to the cameras' own pictograms. Without
-// them nothing said that a camera is there: 4,242 of France's, all of them in 132 communes. From one
-// file made with the build (/data/jeu/places/streetless.json, lacarte_jeu.streetless: 42 KB),
+// them nothing said that a camera is there: 4,507 of France's, all of them in 145 communes. From one
+// file made with the build (/data/jeu/places/streetless.json, lacarte_jeu.streetless: 45 KB),
 // asked for from just below that zoom, never by an opening farther out.
 //
 // Drawn over everything, the names too, and clicked before the ground. Where the streets are: in
@@ -23,8 +24,10 @@ import { streetless } from "./data.ts";
 export type StreetlessFile = {
   build_id: string;
   scale: number;
-  /** The first ones, that no estimate gives a street; the others have one in « Prudent ». */
+  /** The first ones, that no estimate gives a street; then those « Prudent » gives one; then the
+   * last ones, that « Standard » alone gives one (none in a file made before 2026-12-28). */
   always: number;
+  last?: number;
   n: number[];
   id: (number | string)[];
   x: number[];
@@ -39,8 +42,8 @@ export type Dot = {
   at: [number, number];
   /** Its commune's (or municipal arrondissement's) code. */
   area: string | null;
-  /** « Prudent » gives it a street. */
-  prudent: boolean;
+  /** The estimates it has no street in. */
+  in: "standard" | "prudent" | "both";
   /** Not of the build: added or moved since, what the filters test of it. */
   live?: CameraProps;
 };
@@ -56,7 +59,7 @@ export function dotsOf(f: StreetlessFile): Dot[] {
       n,
       at: [x / f.scale, y / f.scale],
       area: f.areas[f.a[i]] ?? null,
-      prudent: i >= f.always,
+      in: i < f.always ? "both" : i < f.id.length - (f.last ?? 0) ? "standard" : "prudent",
     };
   });
 }
@@ -75,7 +78,7 @@ export function dotsShown(
 ): Dot[] {
   return dots.filter(
     (d) =>
-      !(d.prudent && asked.est > 1) &&
+      d.in !== (asked.est > 1 ? "standard" : "prudent") &&
       !gone.has(d.id) &&
       (!units.length || (d.area !== null && units.includes(d.area))) &&
       (!asked.keeps || asked.keeps(d)),

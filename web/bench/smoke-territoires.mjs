@@ -1076,7 +1076,12 @@ async function camerasAlone() {
     x += file.x[i];
     y += file.y[i];
     const at = [x / file.scale, y / file.scale];
-    return { id: typeof code === "number" ? `n${id}` : code, at, always: i < file.always };
+    return {
+      id: typeof code === "number" ? `n${id}` : code,
+      at,
+      standard: i < file.id.length - file.last,
+      prudent: i < file.always || i >= file.id.length - file.last,
+    };
   });
   const [gone, moved] = [all[0], all[1]];
   const to = [moved.at[0], moved.at[1] + 0.0015];
@@ -1135,7 +1140,7 @@ async function camerasAlone() {
   const jump = (zoom) => page.evaluate((z) => window.__map.jumpTo({ zoom: z }), zoom);
   const without = (l) => l.filter((d) => d !== gone && d !== moved).map((d) => d.id);
   const own = [moved.id, added];
-  const standard = [...without(all), ...own];
+  const standard = [...without(all.filter((d) => d.standard)), ...own];
   await says("Standard", standard);
   await jump(12);
   await says("z12", standard);
@@ -1149,7 +1154,7 @@ async function camerasAlone() {
       .locator(hook("shell.estimate"))
       .filter({ hasText: /prudent/i })
       .click();
-    await says("Prudent", [...without(all.filter((d) => d.always)), ...own]);
+    await says("Prudent", [...without(all.filter((d) => d.prudent)), ...own]);
     await page
       .locator(hook("shell.estimate"))
       .filter({ hasText: /standard/i })
@@ -1170,35 +1175,30 @@ async function camerasAlone() {
     );
   });
   if (above.length) wrong.push(`over them: ${above.join(", ")}`);
-  // The one farthest from the others, where the map is bare (a phone's buttons cover its foot):
-  // its sheet, not the ground's.
+  // The one farthest from the others: its sheet, not the ground's.
   const far = (d) =>
     Math.min(
       ...all.filter((o) => o !== d).map((o) => Math.hypot(o.at[0] - d.at[0], o.at[1] - d.at[1])),
     );
-  const spots = await page.evaluate(
-    (list) => {
-      const m = window.__map;
-      const box = m.getCanvas().getBoundingClientRect();
-      return list.map((ll) => {
-        const q = m.project(ll);
-        const [x, y] = [box.left + q.x, box.top + q.y];
-        return { x, y, under: document.elementFromPoint(x, y)?.className ?? "off the screen" };
-      });
-    },
-    all.map((d) => d.at),
-  );
-  const bare = all
-    .map((d, i) => ({ ...d, ...spots[i] }))
+  const alone = all
     .slice(2)
-    .filter((d) => /maplibregl-canvas/.test(d.under));
-  if (!bare.length) wrong.push("no dot where the map is bare");
-  const p = bare.sort(
-    (a, b) => far(all.find((d) => d.id === b.id)) - far(all.find((d) => d.id === a.id)),
-  )[0];
-  const alone = p ?? all[2];
-  if (p && device === "phone") await page.touchscreen.tap(p.x, p.y);
-  else if (p) await page.mouse.click(p.x, p.y);
+    .filter((d) => d.standard)
+    .sort((a, b) => far(b) - far(a))[0];
+  const p = await page.evaluate((ll) => {
+    const m = window.__map;
+    const box = m.getCanvas().getBoundingClientRect();
+    const q = m.project(ll);
+    const [x, y] = [box.left + q.x, box.top + q.y];
+    const over = document.elementFromPoint(x, y);
+    // What the finger meets there: the map, or what stands over it (a dialog, a button).
+    const under = over?.matches(".maplibregl-canvas")
+      ? "map"
+      : (over?.closest("[data-go]")?.dataset.go ?? over?.className ?? "nothing");
+    return { x, y, under };
+  }, alone.at);
+  if (p.under !== "map") wrong.push(`over ${alone.id}: ${p.under}`);
+  if (device === "phone") await page.touchscreen.tap(p.x, p.y);
+  else await page.mouse.click(p.x, p.y);
   const opens = await page
     .waitForFunction((c) => new URLSearchParams(location.search).get("cam") === c, alone.id, {
       timeout: 5000,

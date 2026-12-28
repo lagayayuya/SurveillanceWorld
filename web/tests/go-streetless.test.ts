@@ -15,7 +15,8 @@ const { sinceBuild } = await import("../src/go/live.ts");
 const FILE: StreetlessFile = {
   build_id: "b",
   scale: 20_000,
-  always: 3,
+  always: 2,
+  last: 1,
   n: [2, 1, 3, -5],
   id: [30, 10, "c0123456789ab", -20],
   x: [40_000, 20, -20, 5],
@@ -26,10 +27,10 @@ const FILE: StreetlessFile = {
 
 test("each camera's id, number, place and commune, from the differences", () => {
   assert.deepEqual(dotsOf(FILE), [
-    { id: "n30", n: 2, at: [2, 49], area: null, prudent: false },
-    { id: "n40", n: 3, at: [2.001, 48.998], area: "14001", prudent: false },
-    { id: "c0123456789ab", n: 6, at: [2, 48.998], area: "27067", prudent: false },
-    { id: "n20", n: 1, at: [2.00025, 48.998], area: "27067", prudent: true },
+    { id: "n30", n: 2, at: [2, 49], area: null, in: "both" },
+    { id: "n40", n: 3, at: [2.001, 48.998], area: "14001", in: "both" },
+    { id: "c0123456789ab", n: 6, at: [2, 48.998], area: "27067", in: "standard" },
+    { id: "n20", n: 1, at: [2.00025, 48.998], area: "27067", in: "prudent" },
   ]);
 });
 
@@ -39,10 +40,10 @@ test("a dot follows the estimate, the open commune, the filters, and leaves with
   const ids = (...a: Parameters<typeof dotsShown> extends [unknown, ...infer R] ? R : never) =>
     dotsShown(dots, ...a).map((d) => d.id);
   const none = new Set<string>();
-  assert.deepEqual(ids(all, none, []), ["n30", "n40", "c0123456789ab", "n20"]);
-  // « Prudent » colours a street for n20.
-  assert.deepEqual(ids({ est: 2, keeps: null }, none, []), ["n30", "n40", "c0123456789ab"]);
-  assert.deepEqual(ids(all, none, ["27067"]), ["c0123456789ab", "n20"]);
+  assert.deepEqual(ids(all, none, []), ["n30", "n40", "c0123456789ab"]);
+  // « Prudent » colours a street for the added one, and loses the one « Standard » colours for n20.
+  assert.deepEqual(ids({ est: 2, keeps: null }, none, []), ["n30", "n40", "n20"]);
+  assert.deepEqual(ids(all, none, ["27067"]), ["c0123456789ab"]);
   assert.deepEqual(ids(all, new Set(["n40", "n20"]), []), ["n30", "c0123456789ab"]);
   assert.deepEqual(ids({ est: 1, keeps: (d) => d.n === 3 }, none, []), ["n40"]);
 });
