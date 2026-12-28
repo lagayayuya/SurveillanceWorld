@@ -203,10 +203,12 @@ function want(map: MlMap, still = false): Promise<void> | undefined {
         knowCountry(land);
         // With the veil, the names beyond it (a change of mode has them from layers.ts).
         put(map, ABROAD, veil, () => {
-          for (const l of map.getStyle().layers) {
-            const [beyond, own] = atBorder(l);
+          const { layers } = map.getStyle();
+          for (const [i, l] of layers.entries()) {
+            const [beyond, own, great] = atBorder(l);
             if (!own || map.getLayer(beyond.id)) continue;
             map.addLayer(beyond, l.id);
+            if (great) map.addLayer(great, layers[i + 1]?.id);
             map.setFilter(l.id, "filter" in own ? own.filter : null);
           }
         });

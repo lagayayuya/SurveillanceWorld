@@ -102,6 +102,25 @@ test("a name at the border is drawn whole: clear where it stands in France, pale
       assert.ok(some > 0);
     }
   }
+  // The great towns beyond are named before a French one, the others after: Geneva had left its
+  // place to a village. MapLibre places the highest layer first.
+  const layer = (id: string) => now.find((l) => l.id === id) as never as Names | undefined;
+  const says = (id: string, properties: object) =>
+    featureFilter(layer(id)?.filter as never, {} as never).filter(
+      { zoom: 9 } as never,
+      { type: 1, properties: { kind: "locality", kind_detail: "city", ...properties }, geometry: [[{ x: 7000, y: 4096 }]] } as never,
+      { z: 0, x: 0, y: 0 } as never,
+    );
+  for (const [name, properties, great] of [
+    ["Genève", { population_rank: 12, capital: "4" }, true],
+    ["Monaco", { population_rank: 7, capital: "yes" }, true],
+    ["Meyrin", { population_rank: 7 }, false],
+    ["of no known size", {}, false],
+  ] as const) {
+    assert.equal(says("places_locality_beyond_great", properties), great, name);
+    assert.equal(says("places_locality_beyond", properties), !great, `${name}, once`);
+  }
+  assert.equal(now.findIndex((l) => l.id === "places_locality_beyond_great"), now.findIndex((l) => l.id === "places_locality") + 1);
   // The open commune's own names take over from both halves.
   assert.deepEqual(
     BASE_NAMES.filter((id) => !now.some((l) => l.id === id)),

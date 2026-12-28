@@ -568,10 +568,10 @@ export function basemapFor(lost: boolean): [id: string, from: number][] {
   lostFrance = lost;
   return [...basemapFrom].flatMap(([id, from]) => {
     const at = lost ? from : Math.max(from, BASEMAP_MIN);
-    return [
-      [id, at],
-      [id + BEYOND, at],
-    ] as [string, number][];
+    return [[id, at], [id + BEYOND, at], ...(id === GREAT_TOWNS ? [[id + GREAT, at]] : [])] as [
+      string,
+      number,
+    ][];
   });
 }
 /** The départements where the country's file has not come, from their tiles: their borders, and what
@@ -1176,6 +1176,14 @@ export function knowCountry(land: GeoJSON.Position[][][] | null): void {
 }
 /** The half of a layer of names that stands beyond the border: `<id>_beyond`, under the other. */
 const BEYOND = "_beyond";
+/** Its great towns, over the country's names, which leave them their place: Geneva, Basel, Monaco. */
+const GREAT = `${BEYOND}_great`;
+const GREAT_TOWNS = "places_locality";
+const IS_GREAT: ExpressionSpecification = [
+  "any",
+  [">=", ["coalesce", ["get", "population_rank"], 0], 11],
+  ["==", ["get", "capital"], "yes"],
+];
 /** The basemap's own filters are of the older kind (["in", "kind", "sea", "bay"]), which no expression
  * goes with: the same, as one. */
 function asExpression(filter: unknown): unknown {
@@ -1186,26 +1194,35 @@ function asExpression(filter: unknown): unknown {
   const got = ["get", key];
   return op === "in" ? [op, got, ["literal", values]] : [op, got, ...values];
 }
-/** A layer of the basemap's names in two, the border known: those that stand in the country, and
- * those beyond, in what the veil leaves of their colour. By colour and not by opacity, which
+/** A layer of the basemap's names cut at the border, once known: under it those beyond, in what the
+ * veil leaves of their colour, then itself, those that stand in the country, then the great towns
+ * beyond. By colour and not by opacity, which
  * go/commune/names.ts sets on the same names; not their halo's, the veiled ground's own. And by a
  * filter, never by a colour that asks where the name stands: MapLibre sends a colour's expression,
  * the whole border in it, back with each tile, which stopped the zoom (2026-12-28). */
 export function atBorder(l: LayerSpecification): LayerSpecification[] {
   const colour = l.type === "symbol" && l.paint?.["text-color"];
-  if (!country || !PLACE_NAMES.test(l.id) || l.id.endsWith(BEYOND)) return [l];
+  if (!country || !PLACE_NAMES.test(l.id) || l.id.includes(BEYOND)) return [l];
   if (l.type !== "symbol" || typeof colour !== "string" || !/^#[0-9a-f]{6}$/i.test(colour))
     return [l];
   const alpha = Math.round((1 - VEIL) * 255).toString(16);
-  const all = (where: unknown) => (l.filter ? ["all", asExpression(l.filter), where] : where);
+  const all = (...where: unknown[]) => [
+    "all",
+    ...(l.filter ? [asExpression(l.filter)] : []),
+    ...where,
+  ];
+  const out = ["!", ["within", country]];
+  const pale = { ...l.paint, "text-color": `${colour}${alpha}` };
+  const towns = l.id === GREAT_TOWNS;
   return [
     {
       ...l,
       id: l.id + BEYOND,
-      filter: all(["!", ["within", country]]),
-      paint: { ...l.paint, "text-color": `${colour}${alpha}` },
+      filter: towns ? all(["!", IS_GREAT], out) : all(out),
+      paint: pale,
     },
     { ...l, filter: all(["within", country]) },
+    ...(towns ? [{ ...l, id: l.id + GREAT, filter: all(IS_GREAT, out), paint: pale }] : []),
   ] as LayerSpecification[];
 }
 
@@ -1224,7 +1241,7 @@ function placeNames(l: LayerSpecification): LayerSpecification[] {
 
 /** The names of places the open commune's own take over from (go/commune/names.ts). */
 const BASE = Object.keys(OWN_NAMES).flatMap((id) => [`${id}${WITHIN}`, id]);
-export const BASE_NAMES = BASE.flatMap((id) => [id, id + BEYOND]);
+export const BASE_NAMES = [...BASE.flatMap((id) => [id, id + BEYOND]), GREAT_TOWNS + GREAT];
 /** The same names again, those inside the open commune alone, over its neighbours' colours: whole
  * where they cross its edge. */
 function insideNames(l: LayerSpecification): LayerSpecification[] {
