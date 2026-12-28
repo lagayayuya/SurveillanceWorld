@@ -6,7 +6,7 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 register("./index-flag-hooks.mjs", import.meta.url);
-const { areaAt } = await import("../src/go/commune/hover.ts");
+const { areaAt, hovered, watchHover } = await import("../src/go/commune/hover.ts");
 const { betweenTwo, isOpen, openUnits, outline } = await import("../src/go/commune/mapside.ts");
 
 type Hit = { layer: string; c: string; source: string };
@@ -173,4 +173,38 @@ test("from one commune to the next the map is not drawn with none open in betwee
   next();
   assert.equal(betweenTwo(), false, "closed for good: it says how to open one at once");
   assert.equal(isOpen("75117"), false);
+});
+
+test("the mouse there before the areas are drawn: named once they are, unless the map moved", () => {
+  const w = globalThis as { window?: unknown };
+  const before = w.window;
+  w.window = { matchMedia: () => ({ matches: true }) };
+  try {
+    const hits: Hit[] = [];
+    const on = new Map<string, (e?: unknown) => void>();
+    const map = Object.assign(mapOf(hits) as object, {
+      on: (e: string, f: () => void) => on.set(e, f),
+      isMoving: () => false,
+      setFeatureState: () => {},
+      removeFeatureState: () => {},
+    }) as never;
+    const tell = (e: string) => on.get(e)?.({ point: P });
+    watchHover(map);
+    tell("mousemove");
+    tell("idle");
+    assert.equal(hovered(), null);
+    hits.push(commune("93066"));
+    tell("idle");
+    assert.equal(hovered()?.c, "93066");
+    // The map gone elsewhere under a still mouse: nothing until it moves, as before.
+    tell("movestart");
+    tell("idle");
+    assert.equal(hovered(), null);
+    tell("mousemove");
+    tell("mouseout");
+    tell("idle");
+    assert.equal(hovered(), null, "nor once it has left the map");
+  } finally {
+    w.window = before;
+  }
 });

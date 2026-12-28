@@ -82,12 +82,24 @@ export function aim(map: MlMap, next: Aimed | null): void {
 
 export function watchHover(map: MlMap): void {
   if (!window.matchMedia("(hover: hover)").matches) return;
-  const set = (next: Aimed | null) => aim(map, next);
-  map.on("mousemove", (e) => {
-    const next = map.isMoving() ? null : areaAt(map, e.point);
+  let still: { x: number; y: number } | null = null;
+  const look = () => {
+    const next = still && areaAt(map, still);
     // The open commune itself: outlined and named already.
-    set(next && isOpen(next.code) ? null : next);
+    aim(map, next && isOpen(next.code) ? null : next);
+  };
+  const leave = () => {
+    still = null;
+    look();
+  };
+  map.on("mousemove", (e) => {
+    still = map.isMoving() ? null : e.point;
+    look();
   });
-  map.on("mouseout", () => set(null));
-  map.on("movestart", () => set(null));
+  // The mouse was there before the areas were drawn, and has not moved since, nor the map.
+  map.on("idle", () => {
+    if (still) look();
+  });
+  map.on("mouseout", leave);
+  map.on("movestart", leave);
 }

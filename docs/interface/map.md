@@ -96,8 +96,8 @@ MapLibre's expressions at build).
   names the commune or the département aimed at, as the map draws it: « Bron · 20 % » among the
   colours, « Bron · 314 caméras » among the streets, « Rhône · 5 069 caméras · 8 % des rues »
   (`model.ts` areaNote). The map outlines it, it and nothing else (`go/commune/hover.ts`, by feature
-  state: no tile is read again). What is named, outlined, and opened by a click or a tap is one
-  reading of the map (`areaAt`), at every zoom below the cameras' (z15), whatever is drawn there: the
+  state: no tile is read again), once drawn if the mouse was there first. What is named, outlined,
+  and opened by a click or a tap is one reading of the map (`areaAt`), at every zoom below the cameras' (z15), whatever is drawn there: the
   commune, or the département where those are drawn; around an open département, whose communes answer
   inside it, a whole département, never one of its communes. A camera goes before the ground.
   From one territory to the next the last line is blank.
