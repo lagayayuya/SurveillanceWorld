@@ -57,8 +57,9 @@ export type Keeper<T> = {
   /** The scroll of the screen left, once what it showed is drawn again. */
   scroll(): void;
   /** What it shows goes away for a while: the scroll that follows is not the reader's, none is
-   * noted until scroll() puts it back. */
-  hold(): void;
+   * noted until scroll() puts it back. What has the focus is noted for refocus(), by what it
+   * leads to and not by its place; null when the focus is not in the screen. */
+  hold(): { hook: string; cam: string | null } | null;
   /** The focus on the control last used on this face (a tap gives none in Safari, so the
    * focused element does not tell); false when there is none. `wait`: it may be drawn later
    * (the plan's pins are): `again()` looks for it, until a key or a finger does something. */
@@ -91,8 +92,7 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
     const el = e.target;
     if (el instanceof Element) own().set(scroller(host, el), el.scrollTop);
   };
-  const chosen = (e: Event) => {
-    const el = (e.target as Element | null)?.closest?.<HTMLElement>(CONTROLS);
+  const note = (el: HTMLElement | null | undefined) => {
     // A list that opens from a control and is gone at the return: the control (data-from).
     const hook = el?.dataset.from ?? el?.dataset.go;
     if (!el || !hook) return;
@@ -104,6 +104,10 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
       cam,
       at: same.indexOf(same.find((x) => x === el || (cam && x.dataset.cam === cam)) ?? el),
     });
+    return kept.used.get(shown);
+  };
+  const chosen = (e: Event) => {
+    note((e.target as Element | null)?.closest?.<HTMLElement>(CONTROLS));
   };
   let waited = false;
   const over = () => {
@@ -149,6 +153,12 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
     scroll: put,
     hold() {
       settled = false;
+      const on = document.activeElement as HTMLElement | null;
+      if (!on || !host.contains(on)) return null;
+      const f = note(on.closest<HTMLElement>(CONTROLS) ?? on);
+      // Gone when it is looked for, a row or a pin is not its neighbour.
+      if (f && (f.href !== null || f.cam !== null)) f.at = -1;
+      return f ?? null;
     },
     refocus(wait = false) {
       const done = find();

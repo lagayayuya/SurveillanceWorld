@@ -48,7 +48,8 @@ export type Profile = {
   communes: Place[];
   inventory?: Inventory;
   /** Its cameras say where they stand (`inventory.cameras[].at`): its account chose « public »
-   * having been told. Else the plan says how many, never where. */
+   * having been told. Else the plan says how many per town; the list opens each at its place
+   * either way. */
   places?: true;
 };
 
@@ -267,6 +268,19 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
   // Where it was read, to be put back once it is drawn again: its scroll, and for a return by
   // Back the control used.
   let restore: "back" | "tab" | null = kept.back ? "back" : null;
+  // What had the keyboard when the tab was left.
+  let left: ReturnType<typeof kept.hold> = null;
+  const giveBack = () => {
+    if (!left) return;
+    const { hook, cam } = left;
+    const gone = cam !== null && !m.view.state.d?.inventory?.cameras.some((c) => c.camera === cam);
+    // The plan's pins are drawn later: waited for.
+    const later = hook.startsWith("compte.plan") && !gone;
+    if (kept.refocus(later) || later) return;
+    // No longer there: the list's head.
+    const head = (hook: string) => host.querySelector<HTMLElement>(`[data-go='${hook}']`);
+    (head("profil.cameras-title") ?? head("profil.title"))?.focus();
+  };
   const drawn = (root: Element) => {
     fillShapes(root);
     kept.again();
@@ -289,6 +303,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
         requestAnimationFrame(() => {
           kept.scroll();
           if (how === "back") kept.refocus(true);
+          else giveBack();
         });
       }
       const box = root.querySelector<HTMLElement>("[data-go='profil.plan']");
@@ -315,7 +330,7 @@ export async function mount(host: HTMLElement, params: Params, ctx: Ctx): Promis
     }
     if (m.view.state.d) {
       restore = "tab";
-      kept.hold();
+      left = kept.hold();
     }
     place = plan ? plan.kept() : place;
     plan?.unmount();

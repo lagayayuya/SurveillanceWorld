@@ -802,12 +802,13 @@ def test_a_profile_shows_no_camera_taken_off_nor_undone(client, domes, build_id,
             conn.execute("DELETE FROM hidden_cameras")
 
 
-def test_a_profile_says_where_only_of_who_chose_public_having_been_told(
+def test_a_profile_has_the_points_only_of_who_chose_public_having_been_told(
     client, domes, build_id, pg_dsn
 ):
     """An account public before the sentence, or made public by a page that did not say it,
-    keeps the profile of before: how many cameras, never where. Private then public, said:
-    the places (migration 037: the day is kept, and leaves with « public »)."""
+    keeps the profile of before: how many cameras, no point of them (its list opens each at its
+    place, as it did). Private then public, said: the points (migration 037: the day is kept, and
+    leaves with « public »)."""
     uid, r = send(client, domes[0], build_id, "height", answer="first")
     ok(r)
     age(pg_dsn, uid, 8)
@@ -864,7 +865,7 @@ def test_a_profile_says_where_only_of_who_chose_public_having_been_told(
 def test_an_account_public_from_before_shows_its_places_by_saying_so_and_stays_listed(
     client, domes, build_id, pg_dsn
 ):
-    """« les montrer » beside the sentence: the day kept without going private, so without
+    """« montrer le plan » beside the sentence: the day kept without going private, so without
     leaving the leaderboard; a gesture of its own, which nothing else sends."""
     uid, r = send(client, domes[0], build_id, "height", answer="first")
     ok(r)

@@ -154,7 +154,10 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
   in the order of the sheet's lines, each with its icon and filled to the share of the area's
   cameras that have it (surveyed or offered, the API's `surveyed.lines`; 1 % is seen, only all of
   them fill it; from 20 % to 85 % the piece is to scale; under, 1 to 5 % are each a px longer,
-  and over, 96 % is still told from 98 %: an arc of 52 px would draw each of those alike), said in one sentence to a screen reader; under it « N % des infos relevées », the
+  and over, 96 % is still told from 98 %: an arc of 52 px would draw each of those alike; the
+  price, accepted because the sentence says the true numbers, is that from 5 to 20 % the piece
+  grows little, 4.9 % drawn 6.9 px and 15 % 9.3 px, three times more for a third longer to the eye,
+  in the right order still), said in one sentence to a screen reader; under it « N % des infos relevées », the
   share of all the lines, then the name, then « N caméras répertoriées ». No camera: the arcs empty
   and no share; the answer on its way, « … »; lost, or an API without the lines, the arcs empty,
   no share, the sentence says it is unknown.

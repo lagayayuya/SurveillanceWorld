@@ -150,11 +150,15 @@ test("« Confidentialité » says what a public profile shows of the cameras, an
   for (const words of [
     "Le profil public, visible de tous",
     "les caméras que vous avez ajoutées ou modifiées",
-    "où elles sont",
+    // Every public profile: its list opens each at its place. The plan of them is what is agreed to.
+    "chacune s'ouvre à sa place",
     "même si vous ne signez pas vos caméras",
+    "il les place aussi sur un plan",
     `« ${FR["go.reglages.public"]} »`,
+    `« ${FR["go.reglages.show_places"]} »`,
   ])
     assert.ok(shown.includes(words), words);
+  assert.ok(!shown.includes("il montre aussi où elles sont"));
   assert.match(plain("legal.privacy.account.2"), /profil public ou non/);
   assert.match(plain("legal.privacy.account.2"), /le jour où vous l'avez accepté/);
 });
