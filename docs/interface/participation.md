@@ -860,3 +860,4 @@ Boards: V-Suivi-{sombre,clair,tel-sombre,tel-clair} (« à trancher », « chang
 | statistiques: « les plus ouverts », four names | only from 10 openings over the period, said under its title | a département opened a few times may be one person's |
 | statistiques: « en tableau » alone | it becomes « en graphique »; the table itself is not drawn | the way back; WCAG 1.1.1 |
 | statistiques: four sources | every source counted, « autres sites » last | data: the list of rules/stats.yaml |
+| statistiques: a list’s name on one line, ended by « … » when too long | on a second line | WCAG 1.4.10: nothing cut (320 px, 1100 px) |

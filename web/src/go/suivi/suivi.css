@@ -1342,9 +1342,6 @@ dialog.su-dlg .acs {
   }
 }
 @media (max-width: 1099px) {
-  .su .gg9 {
-    display: block;
-  }
   .su .two {
     grid-template-columns: 340px minmax(0, 1fr);
   }
@@ -1419,9 +1416,15 @@ dialog.su-dlg .acs {
 }
 .su .gg9 {
   display: grid;
-  grid-template-columns: minmax(0, 858px) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, 858px) minmax(360px, 1fr);
   gap: 0 56px;
   align-items: start;
+}
+/* Too narrow for the lists beside: under the charts. */
+@media (max-width: 1099px) {
+  .su .gg9 {
+    display: block;
+  }
 }
 .su .sx9 h3 {
   margin: 0 0 10px;
@@ -1528,10 +1531,9 @@ dialog.su-dlg .acs {
   min-height: 34px;
   border-bottom: 1px solid var(--line);
 }
+/* A long name takes a second line: never an ellipsis over what a row counts. */
 .su .hb .k {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
 }
 .su .hb .br {
   height: 8px;
