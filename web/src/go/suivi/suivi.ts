@@ -782,6 +782,7 @@ class Suivi extends View<SuiviProps, S> {
   onDown = (e: MouseEvent): void => {
     const at = e.target instanceof Element ? e.target : null;
     if (!at || at.closest("dialog")) return;
+    if (this.state.tip && !at.closest(".pl9")) this.setState({ tip: null });
     const still = at.closest(".su [data-arm]")
       ? this.idle(e.detail)
       : at.closest(".su .to9")
@@ -1187,7 +1188,11 @@ class Suivi extends View<SuiviProps, S> {
     const { tip } = this.state;
     if (tip?.chart !== chart || tip.i !== i) this.setState({ tip: { chart, i } });
   }
-  unpoint = (): void => this.setState({ tip: null });
+  unpoint = (e?: DcEvent): void => {
+    // A finger lifted leaves its bar said: a press elsewhere puts it away (onDown).
+    if ((e?.nativeEvent as PointerEvent | undefined)?.pointerType === "touch") return;
+    this.setState({ tip: null });
+  };
   /** The arrows go from bar to bar, Escape puts the bubble away. */
   stepBar = (e: DcEvent): void => {
     const n = this.state.stats?.points.length;
