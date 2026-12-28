@@ -1478,16 +1478,12 @@ class Suivi extends View<SuiviProps, S> {
           };
         if (it.type === "name")
           return { ...base, sub: W.dots(t("go.suivi.quoted", { name: String(f.name) }), place) };
-        const adds = Number(f.adds ?? 0);
-        const here = Number(f.on_site ?? 0);
         const towns = (it.detail?.communes ?? []) as { commune: string | null }[];
         return {
           ...base,
           title: t("go.suivi.title.burst", { of: W.ofWord(W.whoWord(it.account)) }),
           sub: W.dots(
-            `${t(`go.suivi.burst.${it.only ?? (adds === n ? "add" : "changes")}`, { n })}, ${
-              here ? t("go.suivi.on_site_n", { n: here }) : t("go.suivi.none_on_site")
-            }`,
+            W.burstWord(f, it.only),
             towns.length === 1
               ? W.communeWord(towns[0].commune)
               : t("go.suivi.communes_n", { n: towns.length }),

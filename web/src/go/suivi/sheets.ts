@@ -620,7 +620,9 @@ function burst(it: OpenItem, s: BurstSheet, c: Context): Sheet {
       })),
     },
     facts: [
-      { dt: t("go.suivi.fact.on_site"), dd: onSite ? int(onSite) : t("go.suivi.fact.none") },
+      ...(it.only && !onSite
+        ? []
+        : [{ dt: t("go.suivi.fact.on_site"), dd: onSite ? int(onSite) : t("go.suivi.fact.none") }]),
       { dt: t("go.suivi.fact.confirmed", { n: s.confirmed }), dd: int(s.confirmed) },
       { dt: t("go.suivi.fact.already_undone", { n: s.undone }), dd: int(s.undone) },
     ],

@@ -127,6 +127,14 @@ export function removalWord(f: Record<string, unknown>): Rich {
   const where = here && far ? t("go.suivi.where.both", { a: here, b: far }) : siteWord(!!here);
   return dots(says(here + far, where), wrong);
 }
+/** A burst, in « à trancher »: how many changes, and from where; of deletion requests alone, from
+ * where only when some were made on site (who says it wrong is not asked). */
+export function burstWord(f: Record<string, unknown>, only?: "removal" | null): string {
+  const [n, adds, here] = [f.changes, f.adds, f.on_site].map((x) => Number(x ?? 0));
+  const what = t(`go.suivi.burst.${only ?? (adds === n ? "add" : "changes")}`, { n });
+  if (only && !here) return what;
+  return `${what}, ${here ? t("go.suivi.on_site_n", { n: here }) : t("go.suivi.none_on_site")}`;
+}
 export const saidWord = (s: Said): string => `${whoWord(s.account)}, ${siteWord(s.on_site)}`;
 
 /** The role's own word, inclusive (« administrateur·rice »). */

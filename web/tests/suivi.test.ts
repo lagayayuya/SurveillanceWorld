@@ -581,7 +581,7 @@ test("a burst: how many, where, the streets' bars, and how many the button takes
 });
 
 test("a burst of deletion requests: set aside in one gesture, only them for an account no longer new", () => {
-  const sheet = (n: number, asked: number, only: "removal" | null) =>
+  const whole = (n: number, asked: number, only: "removal" | null) =>
     itemSheet(
       item(
         "burst",
@@ -589,10 +589,14 @@ test("a burst of deletion requests: set aside in one gesture, only them for an a
         { only, facts: { changes: n, on_site: 0 }, detail: { by_what: { removal: asked }, asked }, account: bob as never },
       ),
       C,
-    ).acts[0];
+    );
+  const sheet = (...a: Parameters<typeof whole>) => whole(...a).acts[0];
+  const facts = (...a: Parameters<typeof whole>) => whole(...a).facts.map((f) => f.dt);
   const only = sheet(12, 12, "removal");
   assert.match(only.grave?.what ?? "", /^12 demandes de suppression de bob seront écartées\./);
   assert.equal((only.body as { only?: string }).only, "removal");
+  assert.ok(!facts(12, 12, "removal").includes("sur place"), "nobody was asked where");
+  assert.ok(facts(15, 3, null).includes("sur place"));
   const both = sheet(15, 3, null);
   assert.match(both.grave?.what ?? "", /^12 changements de bob .* 3 demandes de suppression de bob/);
   assert.ok(!("only" in (both.body as object)));
@@ -600,6 +604,8 @@ test("a burst of deletion requests: set aside in one gesture, only them for an a
     W.teamWords({ ...DELETED, action: "sweep", account: "bob", n, detail } as never);
   assert.equal(swept({ undone: 0, refused: 2 }, 2), "vous avez écarté 2 demandes de suppression de bob");
   assert.equal(swept({ undone: 1 }, 1), "vous avez annulé un changement de bob");
+  assert.equal(W.burstWord({ changes: 12, adds: 0, on_site: 0 }, "removal"), "12 suppressions demandées");
+  assert.match(W.burstWord({ changes: 41, adds: 41, on_site: 0 }), /^41 ajouts, /);
   assert.equal(W.doneWords({ refused: 12 }), "12 demandes de suppression écartées");
   assert.equal(W.doneWords({ undone: 2, refused: 1 }), "2 changements annulés ; 1 demande de suppression écartée");
 });
