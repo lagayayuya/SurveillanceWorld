@@ -35,9 +35,13 @@ import { onOpen, openUnits } from "./mapside.ts";
 const TOWNS = ["city", "town", "village"];
 const ARRONDISSEMENT = /rrondissement/;
 
-/** The basemap's names are ours now: painted so again once the style is another (main.ts restyle). */
+/** The basemap's names are ours now. */
 let ours = false;
+/** The style is another (main.ts restyle): painted so again if they are ours, else as it says. */
 export function paintNames(map: MlMap): void {
+  if (ours) paint(map);
+}
+function paint(map: MlMap): void {
   for (const id of BASE_NAMES) {
     if (!map.getLayer(id)) continue;
     // Unseen and not hidden: MapLibre reads the tiles of a hidden layer's source again.
@@ -48,7 +52,7 @@ export function paintNames(map: MlMap): void {
 function setOurs(map: MlMap, on: boolean): void {
   if (on === ours) return;
   ours = on;
-  paintNames(map);
+  paint(map);
 }
 
 const mercator = (lat: number): number =>
