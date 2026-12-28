@@ -78,7 +78,13 @@ const COMMUNE_OF = {
   n5: place("92004", "Asnières-sur-Seine"),
   n6: place("92051", "Neuilly-sur-Seine"),
 };
-/** Where they stand (the account's page alone is told): two of Courbevoie's a few metres apart. */
+/** The same six cameras by town, as a profile counts them. */
+const PROFILE_TOWNS = [
+  { code: "92026", name: "Courbevoie", cameras: 3 },
+  { code: "92004", name: "Asnières-sur-Seine", cameras: 2 },
+  { code: "92051", name: "Neuilly-sur-Seine", cameras: 1 },
+];
+/** Where they stand (her own page, and her profile once public): two of Courbevoie's a few metres apart. */
 const AT = {
   n1: [2.262, 48.899],
   n2: [2.2621, 48.8991],
@@ -430,9 +436,10 @@ async function visit(path, opts = {}) {
         rank: { month: 3, all: 11, period: "2026-09" },
         badges: { voyeur: 1, fact_checker: 3 },
         cameras: 6,
-        towns: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
-        communes: [{ code: "92026", name: "Courbevoie", cameras: 6 }],
+        towns: PROFILE_TOWNS,
+        communes: PROFILE_TOWNS,
         inventory: api.profileInventory ?? dashOf("all").inventory,
+        ...api.profileOver,
       });
     }
     return json(r, 404, { error: "not_here" });
@@ -1705,6 +1712,46 @@ try {
     await context.close();
   }
   for (const width of [320, 390, 1440]) {
+    // A profile's four figures: two rows of two, all at 40 px, up to 128 400.
+    const touch = width < 600;
+    const { context, page } = await visit("?profil=ana", {
+      touch,
+      view: { width, height: touch ? 700 : 900 },
+      profileOver: {
+        points: { total: 128400, month: 90 },
+        rank: { month: 128400, all: 11, period: "2026-09" },
+        cameras: 128400,
+      },
+    });
+    await page.waitForSelector(hook("profil.summary"), { timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    await settle(page, 300);
+    const cells = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-go='profil.summary'] dd")].map((dd) => {
+        const cell = dd.parentElement.getBoundingClientRect();
+        const ink = document.createRange();
+        ink.selectNodeContents(dd);
+        const r = ink.getBoundingClientRect();
+        return {
+          size: getComputedStyle(dd).fontSize,
+          x: Math.round(cell.left),
+          y: Math.round(cell.top),
+          holds: r.left >= cell.left - 0.5 && r.right <= cell.right + 0.5,
+          text: dd.textContent.trim(),
+        };
+      }),
+    );
+    check(
+      `${width} px: a profile's four figures on two rows of two, at 40 px, up to 128 400`,
+      cells.length === 4 &&
+        cells.every((c) => c.size === "40px" && c.holds) &&
+        new Set(cells.map((c) => c.x)).size === 2 &&
+        new Set(cells.map((c) => c.y)).size === 2,
+      JSON.stringify(cells),
+    );
+    await context.close();
+  }
+  for (const width of [320, 390, 1440]) {
     // The longest names there are, in the tiles of one's cameras and of a profile's: no word cut,
     // none over its neighbour, each to be read.
     const names = [
@@ -2489,29 +2536,66 @@ try {
     check(
       "?profil=: its figures, the badges earned only, its towns with their counts, its cameras",
       p.title === "ana" &&
-        JSON.stringify(p.figures) === JSON.stringify(["3e", "160", "6", "1"]) &&
+        JSON.stringify(p.figures) === JSON.stringify(["3e", "160", "6", "3"]) &&
         p.badges.length === 2 &&
-        JSON.stringify(p.towns) === JSON.stringify(["Courbevoie6 caméras"]) &&
+        JSON.stringify(p.towns) ===
+          JSON.stringify([
+            "Courbevoie3 caméras",
+            "Asnières-sur-Seine2 caméras",
+            "Neuilly-sur-Seine1 caméra",
+          ]) &&
         p.cams === 6,
       JSON.stringify(p),
     );
-    // Its plan (the board's middle column): how many cameras in the commune, never where.
+    // Its plan is the account's: her cameras where they stand, each pin leading to its camera.
     await toPlan(page);
-    const its = await page.evaluate(() => ({
-      sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent,
-      pins: document.querySelectorAll(".mp .icb").length,
-      map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
-      add: document.querySelectorAll("[data-go='compte.add'], .mp .zo9").length,
-      name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
-    }));
+    const its = await page.evaluate(() => {
+      const pins = [...document.querySelectorAll(".mp .pin .icb")];
+      return {
+        pins: pins.map((e) => e.getAttribute("aria-label") ?? e.textContent),
+        counted: pins.reduce((n, e) => n + Number(e.dataset.count || 1), 0),
+        todo: document.querySelectorAll(".mp .pin.t").length,
+        map: document.querySelector("[data-go='compte.plan-map']")?.getAttribute("href"),
+        add: document.querySelectorAll("[data-go='compte.add']").length,
+        zoom: document.querySelectorAll("[data-go='compte.plan-in'], [data-go='compte.plan-out']")
+          .length,
+        name: document.querySelector("[data-go='compte.plan-name']")?.textContent,
+        said: document.querySelector("[data-go='compte.plan-view']")?.getAttribute("aria-label"),
+      };
+    });
     check(
-      "a profile's plan: her commune, its number of cameras on a sign, no pin nor zoom, its way to the map",
-      its.sign === "6 caméras" &&
-        its.pins === 0 &&
-        /insee=92026/.test(its.map ?? "") &&
+      "a profile's plan: her commune's three cameras on their pins (« sa caméra »), the zoom, its way to the map, nothing to add nor to do",
+      its.counted === 3 &&
+        its.pins.every((l) => !/votre/.test(l)) &&
+        its.pins.some((l) => /sa caméra|2/.test(l)) &&
+        its.todo === 0 &&
         its.add === 0 &&
-        its.name === "Courbevoie",
+        its.zoom === 2 &&
+        /insee=92026/.test(its.map ?? "") &&
+        its.name === "Courbevoie" &&
+        /Courbevoie.*ses caméras/.test(its.said ?? ""),
       JSON.stringify(its),
+    );
+    await press(page.locator(hook("compte.plan-pin")).first());
+    await settle(page, 600);
+    check(
+      "a profile's pin opens its camera's sheet",
+      /[?&]cam=n[123]/.test(await search(page)),
+      await search(page),
+    );
+    await page.goBack();
+    await page.waitForSelector(hook("profil.cameras"));
+    await toPlan(page);
+    for (let i = 0; i < 4; i++) {
+      await press(page.locator(hook("compte.plan-in")));
+      await page.waitForTimeout(500);
+    }
+    await settle(page, 800);
+    const street = await page.evaluate(() => window.__plan.map.getZoom());
+    check(
+      "a profile's plan: « + » goes down to the street",
+      Math.abs(street - (device === "phone" ? 17.5 : 18.5)) < 0.01,
+      String(street),
     );
     // A camera of its list, then Back: where it was read, its lists still answering.
     {
@@ -2546,6 +2630,28 @@ try {
     }
     await axe(page, "a profile", "[data-go='profil.page']");
     await sizes(page, "a profile", "[data-go='profil.page']");
+    // Made private meanwhile: coming back to it, no profile, no pin.
+    {
+      await press(page.locator(hook("profil.camera")).first());
+      await page.waitForFunction(() => window.__go.current() === "camera");
+      const gonePrivate = (r) =>
+        r.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: '{"error":"unknown_profile"}',
+        });
+      await page.route("**/api/profile*", gonePrivate);
+      await page.goBack();
+      await page.waitForSelector(hook("missing"), { timeout: 20000 });
+      await settle(page, 600);
+      const left = await page.locator(".mp .pin, [data-go='profil.camera']").count();
+      check(
+        "a profile made private meanwhile: gone on return, no pin nor camera left",
+        !left,
+        left,
+      );
+      await page.unroute("**/api/profile*", gonePrivate);
+    }
     await leaveFor(page, `${APP}?profil=nobody`);
     await page.waitForSelector(hook("missing"), { timeout: 20000 });
     const gone = await page.evaluate(() => ({
@@ -2599,11 +2705,30 @@ try {
         (await pressed("reglages.history_pseudonym")) === "true,false",
       await pressed("reglages.public"),
     );
+    const told = () =>
+      page.evaluate(() => {
+        const choice = document.querySelector("[data-go='reglages.public']");
+        const note = document.getElementById(choice.parentElement.getAttribute("aria-describedby"));
+        return {
+          said: note?.textContent,
+          beside: note?.closest("li") === choice.closest("li").nextElementSibling,
+          seen: note?.checkVisibility(),
+        };
+      });
+    const warns = (t) =>
+      t.said === "votre profil montrera où sont vos caméras" && t.beside && t.seen;
+    const before = await told();
     await press(page.locator(hook("reglages.public")).nth(1));
     await page.waitForFunction(
       () =>
         document.querySelector("[data-go='reglages.public']")?.getAttribute("aria-pressed") ===
         "false",
+    );
+    const private_ = await told();
+    check(
+      "beside « compte », public or private: « votre profil montrera où sont vos caméras », read with its buttons",
+      warns(before) && warns(private_),
+      JSON.stringify([before, private_]),
     );
     check(
       "« privé » sends public: false alone",
@@ -3581,7 +3706,7 @@ try {
   }
   // At every angle of the turn the controls stand over the ground, and a name on it shows whole
   // or not at all: none under a pin, a button or the plan's edge.
-  // A profile's too, under its sign, as wide as its words (R5).
+  // A profile's too, with its own pins.
   for (const url of ["?compte", "?profil=ana"]) {
     const { context, page, errors } = await visit(url, { outlines: VAST });
     await toPlan(page);
@@ -3601,7 +3726,7 @@ try {
           const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
           return !e?.closest(".mb, .sw3, .zo9");
         }).length;
-        const pins = [...document.querySelectorAll(".mp .pin :is(.icb, .sg)")].map((e) =>
+        const pins = [...document.querySelectorAll(".mp .pin .icb")].map((e) =>
           e.getBoundingClientRect(),
         );
         const inside = (x, y, r) => x > r.left && x < r.right && y > r.top && y < r.bottom;
@@ -3612,8 +3737,6 @@ try {
           names++;
           const { label, width } = p.names.find((n) => n.id === f.id);
           const at = p.map.project(f.geometry.coordinates);
-          // A profile's names stand before their sign's foot (planmap.ts, NAME.own).
-          if (!p.o.own) at.y += 24 * Math.cos((58 * Math.PI) / 180);
           for (const dx of [-0.48, 0, 0.48]) {
             const [x, y] = [box.x + at.x + dx * width * 0.85, box.y + at.y];
             if (!inside(x, y, box) || [...fixed, ...pins].some((r) => inside(x, y, r)))
@@ -3632,7 +3755,7 @@ try {
       covered.join(", "),
     );
     check(
-      `${url}: the names on the ground: shown, whole, none under a pin, a sign, a button or the edge`,
+      `${url}: the names on the ground: shown, whole, none under a pin, a button or the edge`,
       named >= (device === "phone" ? 1 : 6) && wrong.length === 0,
       `${named} ${wrong.slice(0, 6).join(", ")}`,
     );
