@@ -245,6 +245,23 @@ class Reglages extends View<Props, State> {
     }
   }
 
+  /** « les montrer »: the places shown without going private. */
+  private async showPlaces(): Promise<void> {
+    if (this.state.busy) return;
+    this.setState({ busy: "public", failed: null });
+    try {
+      const s = await this.props.ctx.call<Settings>("POST", "/api/me/settings", {
+        show_places: true,
+      });
+      if (!this.live) return;
+      // Its button goes: the focus on the choice it was beside.
+      this.focus = "reglages.public";
+      this.setState({ s, busy: null });
+    } catch (e) {
+      if (this.live && !this.expired(e)) this.setState({ busy: null, failed: "public" });
+    }
+  }
+
   private async saveName(): Promise<void> {
     const s = this.state.s;
     const name = this.state.name.trim();
@@ -497,14 +514,19 @@ class Reglages extends View<Props, State> {
     // leaderboard asks both), so it cannot be made, and the row says why.
     const off = s.s?.public === false;
     const value = (f: Flag) => (f === "leaderboard" && off ? false : s.s?.[f]);
-    // What the choice shows is said beside it, before it is made.
+    // What the choice shows is said beside it, before it is made: what « public » would do, what
+    // it does, or that it does not yet (public from before the sentence), with « les montrer ».
+    // An older API says nothing of the places: no word of a public profile's.
+    const unshown = s.s?.public === true && s.s.places === false;
+    const where = !s.s?.public
+      ? "go.reglages.public_would"
+      : unshown
+        ? "go.reglages.public_unshown"
+        : s.s.places
+          ? "go.reglages.public_where"
+          : null;
     const notes: Partial<Record<Flag, string>> = {
-      // Public from before the sentence: what its profile does, and how to show the places.
-      public: t(
-        s.s?.public && s.s.places === false
-          ? "go.reglages.public_unshown"
-          : "go.reglages.public_where",
-      ),
+      ...(where && { public: t(where) }),
       ...(off && { leaderboard: t("go.reglages.board_private") }),
     };
     const flag = (
@@ -528,6 +550,14 @@ class Reglages extends View<Props, State> {
       })),
       note: notes[f] ?? null,
       noteId: notes[f] ? `go-rg-note-${f}` : null,
+      show:
+        f === "public" && unshown
+          ? {
+              text: t("go.reglages.show_places"),
+              busy: s.busy === f,
+              run: () => void this.showPlaces(),
+            }
+          : null,
       error: s.failed === f ? t("go.reglages.failed") : null,
     });
     const modes: ModeChoice[] = ["sombre", "clair", "auto"];
@@ -610,6 +640,7 @@ class Reglages extends View<Props, State> {
           group: t("go.reglages.theme_group"),
           note: null,
           noteId: null,
+          show: null,
           error: null,
           choices: modes.map((m) => ({
             text: t(`go.reglages.mode.${m}`),

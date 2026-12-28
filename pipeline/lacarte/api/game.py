@@ -628,6 +628,9 @@ class SettingsIn(BaseModel):
     # The page had beside « public » the sentence that says a public profile shows where the
     # cameras stand (go/compte/reglages.ts, go/connexion): without it, no place is shown.
     places_said: bool = False
+    # « les montrer », of an account public since before that sentence: the places shown without
+    # going private, so without leaving the leaderboard. Sent by that button alone.
+    show_places: bool = False
 
 
 def settings_of(conn, account_id: str) -> dict:
@@ -799,7 +802,8 @@ def install(api: ModuleType) -> None:
         whatever its case, and none of the team's (409 pseudonym_taken); the history reads
         the account, so every signed camera shows the new one at once. A private account made
         public is out of the leaderboard unless `leaderboard` comes with it, and its profile
-        shows where its cameras stand only if `places_said` does. Signed in."""
+        shows where its cameras stand only if `places_said` does; `show_places` says so later, of
+        a public account that was not told. Signed in."""
         with pool().connection() as conn, conn.transaction():
             if body.pseudonym is not None and body.pseudonym != who.pseudonym:
                 if not auth.PSEUDONYM_RE.fullmatch(body.pseudonym):
@@ -827,4 +831,7 @@ def install(api: ModuleType) -> None:
                 value = getattr(body, key)
                 if value is not None:
                     conn.execute(f"UPDATE accounts SET {key} = %s WHERE id = %s", (value, who.id))
+            if body.show_places:  # after `public`: a private account sets no day
+                conn.execute("UPDATE accounts SET places_public_on = current_date WHERE id = %s"
+                             " AND public AND places_public_on IS NULL", (who.id,))  # fmt: skip
             return settings_of(conn, who.id)

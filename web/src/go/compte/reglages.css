@@ -110,6 +110,11 @@
   font: 400 13px / 1.4 var(--font-text);
   color: var(--text);
 }
+/* « les montrer », under the sentence it answers. */
+:where(.go) .go-compte .rgl > li.ln p + .bk {
+  min-height: 44px;
+  margin-top: 8px;
+}
 /* A refusal is told from an answer by its mark, not by a colour. */
 :where(.go) .go-compte .rgl .er::before {
   content: "! ";

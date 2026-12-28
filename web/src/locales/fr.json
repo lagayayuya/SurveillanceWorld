@@ -6773,6 +6773,8 @@
   "go.profil.places.label_still": "Vue 3D de {name} : ses caméras. La liste dit la même chose.",
   "go.profil.places.none": "Ses communes s’afficheront ici dès sa première caméra.",
   "go.profil.places.cam": "{name}, sa caméra",
-  "go.reglages.public_where": "votre profil montrera où sont vos caméras",
-  "go.reglages.public_unshown": "votre profil ne montre pas où sont vos caméras : repassez en privé puis en public pour les montrer"
+  "go.reglages.public_where": "votre profil montre où sont vos caméras",
+  "go.reglages.public_would": "en public, votre profil montrerait où sont vos caméras",
+  "go.reglages.show_places": "les montrer",
+  "go.reglages.public_unshown": "votre profil ne montre pas où sont vos caméras"
 }

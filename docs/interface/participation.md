@@ -677,7 +677,9 @@ The API only (`lacarte.api.game`, `score`, `gametables`); the rules are `lacarte
   « public » having been told that they show (`accounts.places_public_on`, migration 037).
   `GET/POST /api/me/settings`: {pseudonym, public, history_pseudonym, leaderboard, places};
   `places_said` sent with `public`: true says the sentence was beside the choice, and passing to
-  public then keeps the day; the database drops it with « public ». `GET /api/classement?period=month|all&area=` (a département, a commune or an
+  public then keeps the day; `show_places`: true (the button « les montrer ») keeps it for an
+  account already public without one, and does nothing for a private one; the database drops it
+  with « public ». `GET /api/classement?period=month|all&area=` (a département, a commune or an
   arrondissement code): public accounts that chose it, the caller's own row aside. Days only.
 - Game tables: `lacarte-jeu tables` writes `tables.json`, `cameras.json` (each camera's
   unit) and `units.wkb` (outlines, to place an add) in the build's `jeu/`; deploy copies

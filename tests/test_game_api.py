@@ -861,6 +861,38 @@ def test_a_profile_says_where_only_of_who_chose_public_having_been_told(
     never_where()
 
 
+def test_an_account_public_from_before_shows_its_places_by_saying_so_and_stays_listed(
+    client, domes, build_id, pg_dsn
+):
+    """« les montrer » beside the sentence: the day kept without going private, so without
+    leaving the leaderboard; a gesture of its own, which nothing else sends."""
+    uid, r = send(client, domes[0], build_id, "height", answer="first")
+    ok(r)
+    age(pg_dsn, uid, 8)
+    settings = lambda **new: ok(  # noqa: E731
+        client.post("/api/me/settings", json=new, headers=headers()))  # fmt: skip
+    profile = lambda: ok(client.get("/api/profile", params={"pseudonym": "ana"}))  # noqa: E731
+    # A private account has nothing to show: the gesture makes none public.
+    assert settings(show_places=True)["places"] is False
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute(
+            "UPDATE accounts SET public = true, leaderboard = true WHERE pseudonym = 'ana'"
+        )
+    for old in ({"public": True}, SAID, {"history_pseudonym": True}):
+        assert settings(**old)["places"] is False
+    s = settings(show_places=True)
+    assert (s["public"], s["leaderboard"], s["places"]) == (True, True, True)
+    assert profile()["places"] is True and "at" in profile()["inventory"]["cameras"][0]
+    # Said again, the day stays the first.
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET places_public_on = '2026-12-01' WHERE pseudonym = 'ana'")
+        settings(show_places=True)
+        day = conn.execute("SELECT places_public_on FROM accounts WHERE pseudonym = 'ana'")
+        assert day.fetchone()[0] == date(2026, 12, 1)
+    # With « private » in the same send, private wins.
+    assert settings(public=False, show_places=True)["places"] is False
+
+
 def every_public_answer(client, cam, code, names_):
     """What anyone reads where a pseudonym may be written, by route."""
     asked = [("/api/camera", {"camera": cam}), ("/api/camera/history", {"camera": cam}),
