@@ -73,10 +73,10 @@ test("the transfer: sign-in through OpenStreetMap in the United Kingdom, nothing
   }
 });
 
-test("the export: everything the site keeps of the account, its secrets only signalled", () => {
+test("the export: the account, its contributions, points and sessions, its secrets only signalled", () => {
   const all = text({ open: true, publisher: false, publish: false, index: false, armorial: false });
   const said =
-    "tout ce que le site garde de votre compte\u00a0; les secrets techniques (empreintes, jetons) y sont seulement signalés";
+    "votre compte, de vos contributions, de vos points et de vos sessions\u00a0; les secrets techniques (empreintes, jetons) y sont seulement signalés";
   assert.ok(all.includes(said));
 });
 
@@ -180,7 +180,7 @@ test("the site's counters said in every state (lot 4): what, where, nothing writ
       "jamais une commune",
       "sans identifiant ni adresse",
       "les robots qui se déclarent",
-      "ceux du jour, 13\u00a0mois, puis ajoutés à ceux du mois",
+      "ceux du jour, 13\u00a0mois entiers, puis ajoutés à ceux du mois",
       // The first review of the screen (2026-12-28): what is kept by the day, which
       // département, how often at most, and what the floor does and does not promise.
       "Jour par jour, sans l'heure",
@@ -245,10 +245,13 @@ test("Armorial de France is spoken of only while its drawings are on the site", 
 // (accounts.created_on, osm_write.consent_day); only the public profile says a month.
 test("the day where the day is kept; the month only on the public profile", () => {
   const plain = (k: string) => FR[k].replaceAll("\u00a0", " ");
-  assert.match(plain("legal.privacy.account.2"), /le jour de son ouverture/);
+  assert.match(plain("legal.privacy.account.2"), /le jour de son ouverture \(le mois pour les plus anciens\)/);
+  assert.match(plain("legal.privacy.recipients.1"), /de votre compte \(le mois pour les plus anciens\)/);
+  // A deletion asked for and a name held wait for the team.
+  assert.match(plain("legal.privacy.account.3"), /sauf si l'équipe doit d'abord la relire/);
   assert.match(plain("legal.privacy.account.4"), /le jour de votre choix/);
   assert.match(plain("legal.privacy.recipients.1"), /relecteurs[^.]*le jour d'ouverture de votre compte/);
-  assert.match(plain("legal.privacy.recipients.1"), /Les administrateurs[^.]*le jour de son ouverture/);
+  assert.match(plain("legal.privacy.recipients.1"), /Les administrateurs[^.]*s'il est public/);
   assert.match(plain("legal.privacy.recipients.1"), /limite de contributions par jour/);
   for (const k of ["account.2", "account.4", "recipients.1"])
     assert.doesNotMatch(plain(`legal.privacy.${k}`), /le mois de/, k);
