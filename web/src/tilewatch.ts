@@ -13,8 +13,12 @@ type Loader = AddProtocolAction;
 
 /** Before a first failure is asked for again, in ms: nothing is said of a mere hiccup. */
 export const FIRST_RETRY_MS = 1200;
-/** Then as long as something misses. */
+/** Then, as long as something misses, after this long, twice as long each time, a minute at most: ten
+ * minutes without an answer asked 76 times for each file, of a server that may be the one in need. */
 export const RETRY_MS = 8000;
+const LONGEST_MS = 60_000;
+const after = (tries: number): number =>
+  tries ? Math.min(RETRY_MS * 2 ** (tries - 1), LONGEST_MS) : FIRST_RETRY_MS;
 
 const TILE = /^(pmtiles:\/\/.+\.pmtiles)(?:\/(\d+)\/(\d+)\/(\d+))?$/;
 
@@ -47,7 +51,12 @@ export type Needed = {
 /** Those that did not come, and those being asked. */
 const lacking = new Map<string, Needed>();
 const asking = new Set<string>();
-const clocks = new Set<() => void>();
+/** Each watch's settle; `first`: a file has just failed for the first time. */
+const clocks = new Set<(first?: boolean) => void>();
+/** What is needed changed without the map moving (a filter): said, or no longer, at once. */
+export function needsChanged(): void {
+  for (const settle of clocks) settle();
+}
 
 /** Asks for the file `name`; resolves with its first answer, come or not. One that did not come is
  * asked again by the clock and « réessayer », never by the map's next movement; `now`: at once all
@@ -57,56 +66,74 @@ export async function need(name: string, file: Needed, now = false): Promise<voi
   asking.add(name);
   const came = await (async () => file.ask())().catch(() => false);
   asking.delete(name);
+  const first = !came && !lacking.has(name);
   if (came) lacking.delete(name);
   else lacking.set(name, file);
-  for (const settle of clocks) settle();
+  for (const settle of clocks) settle(first);
 }
 
 export function tileWatch(load: Loader) {
   const failed = new Set<string>();
   let flying = 0;
-  /** Asked again since the last time everything was there. */
-  let retried = false;
+  /** Times asked again since everything was there, or since the last sign of life. */
+  let tries = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let map: MlMap | null = null;
   let tell: (lost: boolean) => void = () => {};
 
   const files = () => [...lacking].filter(([, f]) => f.wanted());
 
-  const settle = () => {
+  const settle = (first = false) => {
     // A file asked for the first time is waited for by nobody here; one asked again is.
     if (flying || [...asking].some((name) => lacking.has(name))) return;
     const wanted = files();
     if (!failed.size && !wanted.length) {
-      retried = false;
+      tries = 0;
       clearTimeout(timer);
       timer = undefined;
       tell(false);
       return;
     }
-    if (retried) tell(failed.size > 0 || wanted.some(([, f]) => (f.shown ?? f.wanted)()));
-    if (map) timer ??= setTimeout(retry, retried ? RETRY_MS : FIRST_RETRY_MS);
+    if (tries) tell(failed.size > 0 || wanted.some(([, f]) => (f.shown ?? f.wanted)()));
+    if (!map) return;
+    // It has not had its own quick second chance: not a minute to wait for it.
+    if (first && tries > 1) {
+      clearTimeout(timer);
+      timer = setTimeout(again, FIRST_RETRY_MS);
+    }
+    timer ??= setTimeout(again, after(tries));
   };
 
   /** Everything that misses, asked again: the files, the tiles in view (MapLibre drops the others). */
-  function retry(): void {
+  function again(): void {
     clearTimeout(timer);
     timer = undefined;
     const wanted = files();
-    if (!map || (!failed.size && !wanted.length)) return;
-    retried = true;
+    if (!map) return;
+    // Nothing misses any more: the notice may still say so.
+    if (!failed.size && !wanted.length) {
+      settle();
+      return;
+    }
+    tries++;
     for (const [name, file] of wanted) void need(name, file, true);
-    const again = missing(failed);
+    const lost = missing(failed);
     failed.clear();
     for (const [id, source] of Object.entries(map.getStyle().sources)) {
       const url = "url" in source ? source.url : undefined;
-      const what = url ? again.get(url) : undefined;
+      const what = url ? lost.get(url) : undefined;
       if (!what) continue;
       if (what === "all") (map.getSource(id) as { setUrl?(u: string): void })?.setUrl?.(url ?? "");
       else map.refreshTiles(id, what);
     }
     // Nothing in view was missing after all.
     setTimeout(settle, 300);
+  }
+
+  /** At once, and often again: « réessayer », the network back, the tab looked at again. */
+  function retry(): void {
+    tries = 0;
+    again();
   }
 
   const loader: Loader = async (params, abortController) => {
@@ -137,8 +164,11 @@ export function tileWatch(load: Loader) {
       map = m;
       tell = lost;
       clocks.add(settle);
-      m.on("moveend", settle);
+      m.on("moveend", () => settle());
       addEventListener("online", retry);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") retry();
+      });
       settle();
     },
   };

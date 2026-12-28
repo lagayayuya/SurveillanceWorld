@@ -1322,6 +1322,27 @@ async function filesLost() {
     if (errors.length) wrong.push(`${name}: ${errors.join(" | ")}`);
     await context.close();
   }
+  // The filter that needed it taken off, the map untouched: the notice goes, nothing more is asked.
+  for (const [file, where] of [
+    ["france-public.json", `?filtres&qui=pub#6.4/${AT[1]}/${AT[0]}`],
+    ["positions.json", `?filtres&forme=dome#12/${AT[1]}/${AT[0]}`],
+  ]) {
+    let asked = 0;
+    const { context, page } = await visit(where, "clair", async (p) => {
+      await p.addInitScript(() => localStorage.setItem("lacarte.welcome", "1"));
+      await p.route(`**/places/${file}*`, (r) => {
+        asked++;
+        return BAD[503](r);
+      });
+    });
+    await until(page, `${file}, filtered: said`, said, 30000);
+    await press(page.locator(hook("filters.clear")));
+    await until(page, `${file}, filter off: unsaid`, `!(${said})`, 1500);
+    const before = asked;
+    await page.waitForTimeout(9000);
+    if (asked !== before) wrong.push(`${file}, filter off: asked ${asked - before} times more`);
+    await context.close();
+  }
   // Late: « Chargement », no class before the colours.
   let go = () => {};
   const held = new Promise((r) => {

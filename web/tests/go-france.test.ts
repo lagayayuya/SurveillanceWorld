@@ -12,6 +12,7 @@ const CANVAS = {
 register("./index-flag-hooks.mjs", import.meta.url);
 Object.assign(globalThis, {
   document: {
+    addEventListener: () => {},
     documentElement: { dataset: { ui: "go" } },
     elementFromPoint: (x: number) => (x < 600 ? CANVAS : null),
   },

@@ -27,8 +27,10 @@ The zoom bands are the constants of `web/src/layers.ts` (`OUTLINES_FADE`, `AREA_
 The small files the map draws from (`go/data.ts`: the country, its public classes, the cameras without
 a street, those a filter keeps) go by the tiles' own rule (`tilewatch.ts` `need`): one that does not
 come, or comes cut or without its fields, is never taken for an answer; it is asked again after
-1.2 s, then every 8 s while the map is where it serves, when the network is back and by « réessayer »,
-and said by the same notice where the screen lacks it. Without the country's, the map keeps what it
+1.2 s, then 8 s, then twice as long each time, a minute at most, while the map is where it serves
+and a filter that needs it is on; at once, and from the start of that scale, when the network is back,
+when the tab is looked at again and by « réessayer ». The same notice says it where the screen lacks
+it, and goes with the filter that needed it. Without the country's, the map keeps what it
 had before it, below z8 too: the basemap and the départements' outlines, named and opened as usual
 (`layers.ts` `basemapFor`, `LOST_LAYERS`). The border's is asked again without a word: nothing on
 the screen misses it. `positions.json` has its form in its address (`&f=2`): the server gives these
