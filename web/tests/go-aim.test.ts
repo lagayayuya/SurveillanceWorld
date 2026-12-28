@@ -48,7 +48,7 @@ const around = (c: string): Hit => ({ layer: "around", c, source: "admin-deps" }
 test("no département open: the colour drawn there", () => {
   assert.equal(areaAt(mapOf([commune("93066")]), P)?.code, "93066");
   assert.equal(
-    areaAt(mapOf([{ layer: "deps", c: "93", source: "admin-deps" }]), P)?.code,
+    areaAt(mapOf([{ layer: "france-land", c: "93", source: "france" }]), P)?.code,
     "93",
   );
   assert.equal(areaAt(mapOf([]), P), null);
@@ -69,7 +69,7 @@ test("a département open: inside, its communes; outside, a whole département",
     // A hair inside the département's simpler limit: its own all the same.
     assert.equal(areaAt(mapOf([around("75"), commune("93066")]), P)?.code, "93");
     // Its own colour, its communes not there yet: nothing, and not itself opened again.
-    assert.equal(areaAt(mapOf([{ layer: "deps", c: "75", source: "admin" }]), P), null);
+    assert.equal(areaAt(mapOf([{ layer: "france-land", c: "75", source: "france" }]), P), null);
   } finally {
     close();
   }

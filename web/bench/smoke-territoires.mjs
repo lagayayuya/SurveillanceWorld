@@ -432,7 +432,7 @@ const framedOn = async (page) => {
 const overs = (page) =>
   page.evaluate(() => {
     const m = window.__map;
-    const ids = ["communes-hover", "near-hover", "deps-hover", "around-hover"];
+    const ids = ["communes-hover", "near-hover", "france-hover", "around-hover"];
     const shown = ids.filter((id) => m.getLayoutProperty(id, "visibility") !== "none");
     return [
       ...new Set(
@@ -1906,21 +1906,23 @@ try {
             classes: body.querySelectorAll(".leg li").length,
             swatches: body.querySelectorAll(".leg li .sw").length,
             hint: body.querySelector("[data-go='map.legend-note'] > span")?.textContent.trim(),
+            beyond: body.querySelector("[data-go='map.legend-beyond']")?.textContent.trim(),
             info: body.querySelector("details.i > div")?.textContent.trim(),
             shown: document.querySelector("[data-go='shell.legend']").checkVisibility(),
             finger: matchMedia("(hover: none), (pointer: coarse)").matches,
           };
         });
         check(
-          `${mode}: the bare map's legend at z6: « couleur d’un département », its classes, its sentence`,
+          `${mode}: the bare map's legend at z6: « couleur d’une commune », its classes, what is not there yet, its sentence`,
           d.shown &&
-            d.title === "couleur d’un département" &&
+            d.title === "couleur d’une commune" &&
             d.classes === 6 &&
             d.swatches === 6 &&
-            d.hint ===
-              `la part de ses rues dans le champ d’une caméra · ${d.finger ? "touchez-le" : "cliquez dessus"} pour l’ouvrir` &&
-            d.info ===
-              "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France." &&
+            d.hint === `${d.finger ? "touchez" : "cliquez sur"} un département pour l’ouvrir` &&
+            d.beyond === "outre-mer et pays voisins\u00a0: pas encore" &&
+            d.info.startsWith(
+              "La part des rues d’une commune dans le champ d’au moins une caméra",
+            ) &&
             !/maquette/i.test(d.info),
           JSON.stringify(d),
         );

@@ -1174,9 +1174,9 @@ try {
   const depHit = await page.evaluate((at) => {
     const m = window.__map;
     const p = m.project(at);
-    const f = m.queryRenderedFeatures([p.x, p.y], { layers: ["deps", "deps-none"] })[0];
+    const f = m.queryRenderedFeatures([p.x, p.y], { layers: ["france-land"] })[0];
     return {
-      drawn: m.queryRenderedFeatures({ layers: ["deps", "deps-none"] }).length,
+      drawn: m.queryRenderedFeatures({ layers: ["france-land"] }).length,
       code: f?.properties.c ?? null,
       point: [p.x, p.y],
     };

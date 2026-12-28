@@ -12,6 +12,7 @@ import { parentCommune } from "../arrondissements.ts";
 import type { PositionsFile } from "../cameratable.ts";
 import type { Outlines } from "./compte/outlines.ts";
 import type { Tables } from "./game/rarity.ts";
+import type { Topology } from "./topology.ts";
 
 /** <build>/jeu/tables.json (lacarte_jeu.tables), whole. */
 export type GoTables = Tables & {
@@ -67,6 +68,12 @@ export type PlacesFile = {
   communes: Record<string, PlaceCommune>;
   sources: PlaceSource[] | null;
 };
+/** The country from afar and its land border (lacarte_jeu.france; go/france.ts). */
+export type FranceFile = Topology & {
+  breaks: number[];
+  departements: Record<string, Record<string, string | number>>;
+  towns: [name: string, x: number, y: number][];
+};
 /** data/blasons/site/index.json (lacarte_blasons.site): the places that have a coat of arms. */
 export type BlasonIndex = { v: number; c: string[]; d: string[] };
 /** data/blasons/site/attributions.json: per place, its Commons file, page and licence. */
@@ -110,6 +117,10 @@ export type GoData = {
   outlines(dep: string): Promise<Outlines | null>;
   /** Where each camera stands, for the filters (cameratable.ts). */
   positions(): Promise<PositionsFile | null>;
+  /** The country from afar, its public cameras' classes, its border (go/france.ts). */
+  france(): Promise<FranceFile | null>;
+  francePublic(): Promise<Topology | null>;
+  border(): Promise<Topology | null>;
   /** The coat of arms' image address for a commune (5 characters; an arrondissement is its
    * city's) or a département, or null when it has none (or the index cannot be read). */
   blason(code: string): Promise<string | null>;
@@ -211,6 +222,9 @@ export function goData(opts: GoDataOptions = {}): GoData {
     place: (dep) => read<PlacesFile>(`jeu/places/${encodeURIComponent(dep)}.json`),
     outlines: (dep) => read<Outlines>(`jeu/places/${encodeURIComponent(dep)}-outlines.json`),
     positions: () => read<PositionsFile>("jeu/places/positions.json"),
+    france: () => read<FranceFile>("jeu/places/france.json"),
+    francePublic: () => read<Topology>("jeu/places/france-public.json"),
+    border: () => read<Topology>("jeu/places/border.json"),
     blason: async (code) => {
       const i = await blasons();
       if (!i) return null;
@@ -237,5 +251,8 @@ export const tables = (): Promise<GoTables | null> => reader().tables();
 export const place = (dep: string): Promise<PlacesFile | null> => reader().place(dep);
 export const outlines = (dep: string): Promise<Outlines | null> => reader().outlines(dep);
 export const positions = (): Promise<PositionsFile | null> => reader().positions();
+export const france = (): Promise<FranceFile | null> => reader().france();
+export const francePublic = (): Promise<Topology | null> => reader().francePublic();
+export const border = (): Promise<Topology | null> => reader().border();
 export const blason = (code: string): Promise<string | null> => reader().blason(code);
 export const credits = (): Promise<BlasonCredits | null> => reader().credits();

@@ -12,7 +12,9 @@
   arrondissements' population of data/src/admin-express-* (« non lu » when absent), and the
   communes' outlines the account's page draws as DIR/places/<département>-outlines.json
   (lacarte_jeu.outlines), and where each camera stands, for the filters, as
-  DIR/places/positions.json (lacarte_jeu.positions).
+  DIR/places/positions.json (lacarte_jeu.positions), and the country as the map draws it from
+  afar, its communes' classes, its départements and its towns, as DIR/places/france.json and
+  france-public.json, its land border as border.json (lacarte_jeu.france).
 - `rules-json [--check]`: web/src/go/game/rules.json, the browser's copy of rules/game.yaml
   and rules/names.yaml; `--check` fails when it differs.
 """
@@ -44,7 +46,7 @@ def tables(
     region: str, build: Path | None, out: Path | None, places_source: Path | None = None
 ) -> int:
     from lacarte import regions
-    from lacarte_jeu import outlines, positions, postcodes
+    from lacarte_jeu import france, outlines, positions, postcodes
     from lacarte_jeu import tables as t
 
     build_dir = build or regions.load(region).build_dir
@@ -71,6 +73,8 @@ def tables(
     size = positions.write_positions(build_dir, result["build_id"], out or build_dir / "jeu")
     print(f"positions: {size:,} bytes")
     source = places_source or regions.ROOT / t.PLACES_SOURCE
+    sizes = france.write_france(build_dir, result["build_id"], out or build_dir / "jeu", source)
+    print("france: " + ", ".join(f"{name} {n:,} bytes" for name, n in sizes.items()))
     if not source.exists():
         print(f"places: no {source}, the panels' files are not written")
         return 0

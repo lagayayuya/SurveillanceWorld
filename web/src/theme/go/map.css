@@ -26,6 +26,10 @@
   /* the open area: fuchsia (.selc, 3.5 px) on the page's ground (.selb, 7 px) */
   --map-area-selected: var(--action);
   --map-area-selected-edge: var(--bg);
+  /* the country from afar (below the communes' zoom): its ground, a commune without a camera
+     (the hatching's, plain: its lines would close up there), and its coast and land border */
+  --map-france-land: #efebe4;
+  --map-france-edge: var(--text-2);
   /* « 0 »: the hatching's lines (.hl0) on its ground (.hb0) */
   --map-hatch-none: var(--line);
   --map-hatch-ground: var(--sunken);
@@ -197,6 +201,7 @@
 }
 
 :root[data-ui="go"][data-mode="dark"] {
+  --map-france-land: #0b0a0e;
   --map-field-1: #0b1e12;
   --map-field-2: #154b26;
   --map-field-3: #248f46;

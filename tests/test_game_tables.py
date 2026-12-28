@@ -43,7 +43,8 @@ CAMERAS = [
 
 def area(code, geom, counts, parent=None, name="Commune"):
     return {"level": "commune", "code": code, "name": name, "dep": "69", "parent": parent,
-            "camera_count": sum(counts),
+            "camera_count": sum(counts), "n_public": 0,
+            "filmed_ratio_cautious": 0.1, "filmed_ratio_cautious_pub": 0.0,
             **{f"n_kind_{k}": n for k, n in zip(KINDS, counts, strict=True)},
             "geometry": geom}  # fmt: skip
 
@@ -66,7 +67,8 @@ def make_build(root, a_counts=(3, 0, 1, 0, 0, 0, 0, 1)):
     (root / "tiles" / "cameras.json").write_text(json.dumps(filter_table(cams)))
     areas = [area("69381", A, a_counts, parent="69123"), area("69266", B, (0, 0, 0, 0, 0, 1, 0, 3))]
     dep = {"level": "departement", "code": "69", "name": "Rhône", "dep": "69", "parent": None,
-           "camera_count": 9,
+           "camera_count": 9, "n_public": 0,
+           "filmed_ratio_cautious": 0.1, "filmed_ratio_cautious_pub": 0.0,
            **{f"n_kind_{k}": 0 for k in KINDS}, "geometry": A.union(B)}  # fmt: skip
     g = gpd.GeoDataFrame([*areas, dep], crs="EPSG:2154").to_crs("EPSG:4326")
     g.to_parquet(root / "areas.parquet")
@@ -217,6 +219,8 @@ def test_the_command(tmp_path, capsys):
     assert "1 little surveyed" in out and "places: 1 départements" in out
     assert (build / "jeu" / "cameras.json").exists() and (build / "jeu" / "units.wkb").exists()
     assert len(json.loads((build / "jeu/places/positions.json").read_text())["x"]) == len(CAMERAS)
+    whole = json.loads((build / "jeu/places/france.json").read_text())
+    assert list(whole["departements"]) == ["69"] and whole["build_id"] == "ci-test-1"
     assert cli.main(["rules-json", "--check"]) == 0
 
 

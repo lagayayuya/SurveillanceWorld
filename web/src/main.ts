@@ -33,10 +33,12 @@ import { hovered as areaHovered, onHover, watchHover } from "./go/commune/hover"
 import { areaFrame } from "./go/commune/mapside";
 import { paintNames, watchNames } from "./go/commune/names";
 import { land, landingNow, takeLanding } from "./go/connexion/land";
+import { configureGoData } from "./go/data";
 import type { CameraMap } from "./go/fiche/hooks";
 import { MapLegend } from "./go/filtres/legende";
 import { pressedCount } from "./go/filtres/model";
 import { handTurns } from "./go/flat";
+import { watchFrance } from "./go/france";
 import type { LegacyCtx, LegacyHooks } from "./go/legacy/hooks";
 import { scopeLegacy } from "./go/legacy/scope";
 import { attachLive } from "./go/livelayers";
@@ -54,6 +56,7 @@ import { installKeyboard } from "./keyboard";
 import { type Box, keepLabelsClear } from "./labelroom";
 import {
   areaFillOpacities,
+  BASEMAP_MIN,
   CAMERA_HIT_RADIUS,
   COMMUNES_PROBE,
   DEFAULT_LEVEL,
@@ -240,11 +243,8 @@ const map = new MlMap({
         // The fixed classes from the first frame (filters.ts breaks); a build without them,
         // the quantiles.
         meta.area_classes
-          ? { communes: meta.area_classes, departements: meta.area_classes }
-          : {
-              communes: meta.communes.hi?.breaks ?? [],
-              departements: meta.departements.hi?.breaks ?? [],
-            },
+          ? { communes: meta.area_classes }
+          : { communes: meta.communes.hi?.breaks ?? [] },
         { publicOnly: false, est: initialEstimate(meta) },
       ).flatMap((l) => (l.id === "camera-selected" ? [...focusMarkerLayers(), l] : [l])),
     ),
@@ -253,13 +253,16 @@ const map = new MlMap({
 handTurns(map, false);
 // The first load's « Chargement » (index.html, loading.ts) gone at the map's first
 // complete display (MapLibre's "load": every resource of the first view in and drawn).
-map.once("load", endFirstLoad);
+// Opened on the whole country: once that is drawn (go/france.ts).
+configureGoData({ buildId: async () => meta.build_id ?? null });
+const far = watchFrance(map);
+map.once("load", () => void far.then(endFirstLoad));
 // The search's code beside the map at rest: what is typed as soon as its button is pressed is
 // typed in its field (the first letters were lost while it came).
 map.once("idle", () => void import("./go/recherche/recherche.ts").catch(() => {}));
 map.once("style.load", () => {
   const { layers } = map.getStyle();
-  meltEdge(map, firstPlace(layers), groundOf(layers));
+  meltEdge(map, firstPlace(layers), groundOf(layers), BASEMAP_MIN);
   const basemapUrl = `pmtiles://${base}/basemap/basemap.pmtiles`;
   sea.install(map, basemapUrl, waterOf(layers), layers.find((l) => l.type !== "background")?.id);
 });
@@ -346,7 +349,7 @@ function restyle(): void {
   const next = basemap();
   // The basemap as the theme draws it, punk's lifted roads included (layers.ts drawnBasemap).
   const fresh = new Map(drawnBasemap(basemapLayers(next)).map((l) => [l.id, l]));
-  // Communes and départements have the mode's own opacity, where a theme sets one per mode.
+  // The communes have the mode's own opacity, where a theme sets one per mode.
   const fills: Record<string, unknown> = areaFillOpacities();
   const style = map.getStyle();
   style.sprite = sprite(next.sprite);
@@ -354,7 +357,7 @@ function restyle(): void {
     const base = fresh.get(l.id);
     if (base) return base;
     const drawn = [...fresh.values()];
-    if (l.id.startsWith(MAP_EDGE) || l.id === SEA) {
+    if (l.id === MAP_EDGE || l.id === SEA) {
       const colour = l.id === SEA ? waterOf(drawn) : groundOf(drawn);
       return { ...l, paint: { ...l.paint, "fill-color": colour } } as typeof l;
     }

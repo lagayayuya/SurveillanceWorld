@@ -217,7 +217,6 @@ reads its tile (Paris, Lyon and Marseille: their arrondissements folded, `model.
 | G-Commune-tel: the open commune over nearly the whole strip of map | seven tenths of it at most, as on a wide screen | its neighbours are to be touched (DECISIONS 2026-12-27) |
 | G-Commune, G-Departement, G-Loin: « caméra sans rue » in the legend, a dot per camera that films no street | neither | not drawn yet |
 | G-Loin-tel: the bar 16 px from the sides, « · 124 » | 12 px, as the shell's buttons under it; « · 124 caméras » | one edge; a number alone says nothing to who hears it |
-| G-Departement: around the département, its neighbours' communes in their colours at every zoom | below z8.5 the whole départements' colours | theirs is the map's figure at that zoom |
 | Example coats of arms | the place's initial in an empty shield when the build has none for the code | data that does not fit; board G-Icones |
 | « 21 % des rues filmées » changing with Standard / Prudent (the rules: Standard the default estimate, Prudent the cautious one) | Y alone (the tile's `hi`, every camera, direction ignored) under both, the same value the map colours and the legend's line names | DECISIONS 2026-10-06 (area sheets show only Y; X, the tile's `lo`, counts only the cameras with a surveyed direction and is not shown) |
 | « + ajouter une caméra » at the panel's foot (the rules) | none outside the register's block | no board draws it; the boards win |

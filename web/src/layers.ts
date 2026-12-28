@@ -1,6 +1,7 @@
 // Surveillance layers, one hue. Reading levels with 0.5-zoom cross-fades:
-//   city     z5–12.5   départements (z5–8.5), then communes or municipal arrondissements
-//                      (z8–12.5), quantile colour scales
+//   country  z<8       France alone, from a file of its own (go/france.ts): the communes'
+//                      colours, the départements' outlines, its towns, on the page's ground
+//   city     z8–12.5   communes or municipal arrondissements
 //   streets  z12+      what is filmed, in the colour of the level reached (merged at
 //                      z12-14, portions from z15); segments grey from z14; sidewalks,
 //                      crossings and paths beside a road from z16
@@ -41,7 +42,7 @@ export const HELD_MAX = 15.5;
  * dense city's class is the darkest in light, the brightest in dark, over the whole screen; at 200 it
  * was a flash, at 350 still one on a phone in dark. */
 export const HANDOVER_MS = 700;
-/** Départements fade into communes over this range (both are in the z8 tiles). */
+/** The country seen from afar (go/france.ts) gives way to the communes' tiles over this range. */
 export const AREA_FADE: [number, number] = [8, 8.5];
 /** Communes from here (tiles.DEPS_MAX + 1); the legend and counts switch here. */
 export const COMMUNES_MIN = AREA_FADE[0];
@@ -90,6 +91,11 @@ export const NAMES_BESIDE = "names-beside";
 export const CITY_EDGE = "city-edge";
 /** Its arrondissements, in thin lines. */
 export const CITY_UNITS = "communes-units";
+/** The country from afar: its départements, and the communes' classes (go/france.ts fills them). */
+export const FRANCE = "france";
+export const FRANCE_CLASSES = "france-classes";
+/** What is not France, veiled from the communes' zoom (go/france.ts fills it near a border). */
+export const ABROAD = "abroad";
 const NOTHING: SourceSpecification = {
   type: "geojson",
   data: { type: "FeatureCollection", features: [] },
@@ -133,6 +139,15 @@ export function sources(base: string): Record<string, SourceSpecification> {
       attribution: t("attribution.ign"),
     } as SourceSpecification,
     admin7: src("admin7"),
+    // Its shapes are drawn to a pixel of zoom 8 already: little left to simplify on the way.
+    [FRANCE]: {
+      ...NOTHING,
+      promoteId: "c",
+      tolerance: 0.2,
+      attribution: t("attribution.ign"),
+    } as SourceSpecification,
+    [FRANCE_CLASSES]: { ...NOTHING, tolerance: 0.2 } as SourceSpecification,
+    [ABROAD]: NOTHING,
     streets: src("streets"),
     detail: src("detail"),
     "focus-points": NOTHING,
@@ -450,12 +465,8 @@ export function goReachLabel(): ExpressionSpecification {
   return ["concat", level, "|", ...metres] as unknown as ExpressionSpecification;
 }
 
-/** Opacity of one level of areas: départements fade out over AREA_FADE, communes fade in there. */
-function areaOpacity(deps: boolean, max: number): ExpressionSpecification {
-  const [a, b] = AREA_FADE;
-  if (deps) return ["interpolate", ["linear"], ["zoom"], a, max, b, 0];
-  return ["interpolate", ["linear"], ["zoom"], a, 0, b, max];
-}
+/** The communes' opacity: they come over AREA_FADE. */
+const areaOpacity = (max: number): ExpressionSpecification => fadeIn(AREA_FADE, max);
 
 /** Under the communes, whole colours only (two tints would add up): what a zoom out uncovers. */
 export const FAR_LAYER = "communes-far";
@@ -487,74 +498,169 @@ export function communesOpacity(
   part = STAGE_PART[stage],
 ): [string, "fill-opacity" | "line-opacity", ExpressionSpecification | number][] {
   return [
-    ["communes-none", "fill-opacity", areaOpacity(false, part * (go() ? 1 : 0.6))],
-    ["communes", "fill-opacity", areaOpacity(false, part * areaAlpha())],
-    [FAR_LAYER, "fill-opacity", stage === "whole" ? areaOpacity(false, part * areaAlpha()) : 0],
-    ["communes-line", "line-opacity", areaOpacity(false, stage === "gone" ? 0 : 1)],
+    ["communes-none", "fill-opacity", areaOpacity(part * (go() ? 1 : 0.6))],
+    ["communes", "fill-opacity", areaOpacity(part * areaAlpha())],
+    [FAR_LAYER, "fill-opacity", stage === "whole" ? areaOpacity(part * areaAlpha()) : 0],
+    ["communes-line", "line-opacity", areaOpacity(stage === "gone" ? 0 : 1)],
     ["around-line", "line-opacity", stage === "gone" ? 0 : 1],
   ];
 }
-/** The communes' and départements' fill opacity for the theme in force, by layer id: a
- * change of mode may change it (main.ts restyle, which otherwise swaps colours only). */
+/** The communes' fill opacity for the theme in force, by layer id: a change of mode may change it
+ * (main.ts restyle, which otherwise swaps colours only). */
 export function areaFillOpacities(): Record<string, ExpressionSpecification> {
-  const alpha = areaAlpha();
-  return { deps: areaOpacity(true, alpha), communes: areaOpacity(false, alpha) };
+  return { communes: areaOpacity(areaAlpha()) };
 }
 
-const areaBase = (layer: "departements" | "communes") => ({
+const communesBase = () => ({
   source: "admin",
-  "source-layer": layer,
-  ...(layer === "departements"
-    ? { maxzoom: AREA_FADE[1] }
-    : { minzoom: AREA_FADE[0], maxzoom: HELD_MAX }),
+  "source-layer": "communes",
+  minzoom: AREA_FADE[0],
+  maxzoom: HELD_MAX,
 });
 
-/** The fill, "no camera" hatching and border of one level of areas (source-layer
- * `departements` or `communes`). */
-function areaLayers(
-  layer: "departements" | "communes",
-  breaks: number[],
-  mode: Mode,
-): LayerSpecification[] {
-  const deps = layer === "departements";
-  const id = deps ? "deps" : "communes";
-  const base = areaBase(layer);
+/** The communes' fill, « no camera » hatching and border. */
+function communesLayers(breaks: number[], mode: Mode): LayerSpecification[] {
+  const base = communesBase();
   return [
     {
       ...base,
-      id: `${id}-none`,
+      id: "communes-none",
       type: "fill",
       filter: areasEmpty(areaCountKey(mode)),
-      paint: {
-        "fill-pattern": "hatch-none",
-        "fill-opacity": areaOpacity(deps, go() ? 1 : 0.6),
-      },
+      paint: { "fill-pattern": "hatch-none", "fill-opacity": areaOpacity(go() ? 1 : 0.6) },
     },
     {
       ...base,
-      id,
+      id: "communes",
       type: "fill",
       filter: areasMapped(areaCountKey(mode)),
       paint: {
         "fill-color": areaColour(areaKey(mode), breaks),
-        "fill-opacity": areaOpacity(deps, areaAlpha()),
+        "fill-opacity": areaOpacity(areaAlpha()),
       },
     },
     {
       ...base,
-      id: `${id}-line`,
+      id: "communes-line",
       type: "line",
       // A thin light-blue border, opaque, so that two neighbours of one class read apart
       // (DECISIONS 2026-10-08, « The more vivid… »), about 0.75 px at every zoom
       // (DECISIONS 2026-10-09, « Punk map after the iPhone test »: 1.5 px read heavy).
       paint: {
         "line-color": palette().areaBorder,
-        "line-opacity": areaOpacity(deps, 1),
+        "line-opacity": areaOpacity(1),
         "line-width": AREA_BORDER,
       },
     },
   ] as LayerSpecification[];
 }
+
+// --- the country from afar (go/france.ts) ------------------------------------------------------
+/** The basemap is drawn, and asked for, from here: below it the country alone is (2026-12-27). */
+export const BASEMAP_MIN = AREA_FADE[0];
+/** Its towns' names, in the boards' size, stay until the basemap's own are in. */
+const TOWN_SIZE = 12;
+/** How many of them at zooms 4, 5 and 6 (as many as there is room for); all from 7. */
+const TOWNS = [24, 36, 110];
+/** What is not France, past BASEMAP_MIN: seen through the page's ground. */
+const VEIL = 0.75;
+const FRANCE_MAX = CITY_FADE[0];
+/** Its part of the way to the communes' tiles: it leaves as they come; `held`, they are not all in
+ * and it stays whole under them. */
+export const franceOpacity = (held: boolean): ExpressionSpecification | number =>
+  held ? 1 : ["interpolate", ["linear"], ["zoom"], AREA_FADE[0], 1, AREA_FADE[1], 0];
+/** The layers it holds so (go/france.ts). */
+export const FRANCE_GROUND = ["france-land", FRANCE];
+const of = (k: string): FilterSpecification => ["==", ["get", "k"], k];
+function franceLayers(breaks: number[], mode: Mode): LayerSpecification[] {
+  const p = palette();
+  const [gone, ground] = [franceOpacity(false), palette().areaSelectedEdge];
+  const base = { source: FRANCE, maxzoom: AREA_FADE[1] };
+  const line = (id: string, k: string, colour: string, width: number) => ({
+    ...base,
+    id,
+    type: "line",
+    filter: of(k),
+    layout: { "line-join": "round" },
+    paint: { "line-color": colour, "line-width": width, "line-opacity": gone },
+  });
+  return [
+    {
+      ...base,
+      id: "france-out",
+      type: "fill",
+      filter: of("out"),
+      paint: { "fill-color": ground, "fill-opacity": gone, "fill-antialias": false },
+    },
+    {
+      // A commune without a camera: the hatching's ground, plain (its lines would close up here).
+      // Its départements answer the mouse (hover.ts).
+      ...base,
+      id: "france-land",
+      type: "fill",
+      maxzoom: FRANCE_MAX,
+      filter: of("dep"),
+      paint: {
+        "fill-color": p.franceLand,
+        "fill-opacity": gone,
+        "fill-opacity-transition": AT_ONCE,
+        "fill-antialias": false,
+      },
+    },
+    {
+      id: FRANCE,
+      type: "fill",
+      source: FRANCE_CLASSES,
+      maxzoom: FRANCE_MAX,
+      filter: areasMapped(areaCountKey(mode)),
+      paint: {
+        "fill-color": areaColour(areaKey(mode), breaks),
+        "fill-opacity": gone,
+        "fill-opacity-transition": AT_ONCE,
+        "fill-antialias": false,
+      },
+    },
+    line("france-line", "dep", p.areaPlain, 1),
+    line("france-edge", "land", p.franceEdge, 1.2),
+  ] as LayerSpecification[];
+}
+const franceTowns = (): LayerSpecification =>
+  ({
+    id: "france-towns",
+    type: "symbol",
+    source: FRANCE,
+    maxzoom: AREA_FADE[1],
+    // The most populous of the whole country first: a small town alone in its corner said nothing.
+    filter: [
+      "all",
+      of("town"),
+      ["<", ["get", "i"], ["step", ["zoom"], TOWNS[0], 5, TOWNS[1], 6, TOWNS[2], 7, 1000]],
+    ],
+    layout: {
+      "text-field": ["get", "nm"],
+      "text-font": ["Noto Sans Medium"],
+      "text-size": TOWN_SIZE,
+      // Over its town, whose colour stays seen; about twenty on the whole country, more as it nears.
+      "text-offset": [0, -0.75],
+      "text-padding": ["interpolate", ["linear"], ["zoom"], 5, 18, 8, 10],
+      "text-max-width": 100,
+      "symbol-sort-key": ["get", "i"],
+    },
+    paint: { ...onColours(), "text-halo-width": 1.5 },
+  }) as LayerSpecification;
+/** Over the names there too: one under it would be a neighbour's as clear as ours. */
+const abroadVeil = (): LayerSpecification =>
+  ({
+    id: ABROAD,
+    type: "fill",
+    source: ABROAD,
+    minzoom: BASEMAP_MIN,
+    paint: {
+      "fill-color": palette().areaSelectedEdge,
+      "fill-opacity": VEIL,
+      "fill-antialias": false,
+    },
+  }) as LayerSpecification;
 
 /** The last zoom of admin.pmtiles holding the départements (tiles.DEPS_MAX + 1). */
 export const DEPS_TILES_MAX = 8;
@@ -579,11 +685,11 @@ export const AREA_SELECTED_LAYERS = [
  * many times too large (« hatch-near »; lines too, their soft edge with them: the borders are
  * admin7's). */
 export const NEAR_SCALE = 4;
-/** The communes below their zoom, over the départements' flat colours, on « admin-near »; and
+/** The communes below their zoom, over the country's own drawing, on « admin-near »; and
  * past it under the communes' own, until those have come. */
 export const NEAR_LAYERS = ["near-none", "near", "near-line", "near-hover"];
 /** The areas' borders (filters.ts apply: another line under a filter). */
-export const AREA_BORDERS = ["deps-line", "communes-line", "near-line", "communes-early"];
+export const AREA_BORDERS = ["communes-line", "near-line", "communes-early"];
 /** The départements around it, whole: their borders, and what a hover and a click aim at there
  * (hover.ts areaAt), unseen. From « admin-deps »: MapLibre reads no tile of the communes again. */
 export const AROUND_LAYER = "around";
@@ -664,7 +770,7 @@ function aroundLayers(): LayerSpecification[] {
  * colour. A state and not a filter: a filter's change has MapLibre read every tile of the source
  * again, for each area crossed; a sweep then a click waited 7 to 26 s for its outline (2026-12-22).
  * Every area's line is thus in the tiles, clear: these layers have their borders' own source, zooms
- * and layout (areaLayers), which makes MapLibre build one line for the two. An open département's
+ * and layout (communesLayers), which makes MapLibre build one line for the two. An open département's
  * communes and its neighbours are drawn from sources of their own: a line for each there too
  * (2026-12-26), « near-hover » thinner by what its tiles are said to be smaller. */
 export const AREA_OVER = "over";
@@ -675,14 +781,16 @@ function hoverLayers(): LayerSpecification[] {
     id,
     type: "line",
     paint: {
-      "line-color": palette().areaSelected,
+      "line-color": id.endsWith("-edge") ? palette().areaSelectedEdge : palette().areaSelected,
       "line-width": width,
       "line-opacity": ["case", ["boolean", ["feature-state", AREA_OVER], false], 1, 0],
     },
   });
   return [
-    line("deps-hover", areaBase("departements")),
-    line("communes-hover", areaBase("communes")),
+    // A whole département, as the open one: on twice its width and more of ground.
+    line("france-hover-edge", { source: FRANCE, maxzoom: AREA_FADE[1], filter: of("dep") }, 5),
+    line("france-hover", { source: FRANCE, maxzoom: AREA_FADE[1], filter: of("dep") }),
+    line("communes-hover", communesBase()),
     line("near-hover", nearBase(), HOVER_WIDTH / NEAR_SCALE),
     line("around-hover", aroundBase()),
   ] as LayerSpecification[];
@@ -758,7 +866,7 @@ function reachTags(): LayerSpecification {
 }
 
 /** The lowest layer of the areas' colours. */
-const AREAS_FIRST = "deps-none";
+const AREAS_FIRST = "france-out";
 /** The first name of a place on the map, over the areas' colours: what is drawn over those and under
  * the names goes before it. */
 export const firstPlace = (order: { id: string; type?: string }[]): string | undefined =>
@@ -957,10 +1065,15 @@ export function drawnBasemap(basemap: LayerSpecification[]): LayerSpecification[
       ...(opacity ? { paint: { ...paint, "line-opacity": opacity } } : {}),
     } as LayerSpecification;
   });
+  // Nothing of it below the communes' zoom but its ground (franceLayers).
+  const near = (l: LayerSpecification): LayerSpecification =>
+    l.type === "background" ? l : { ...l, minzoom: Math.max(l.minzoom ?? 0, BASEMAP_MIN) };
   return [
     ...basemap
+      .filter((l) => (l.maxzoom ?? Number.POSITIVE_INFINITY) > BASEMAP_MIN)
       .flatMap(placeNames)
-      .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l))),
+      .map((l) => (lifts(l) ? { ...l, maxzoom: liftedFrom(l) } : basemapLayer(l)))
+      .map(near),
     ...basemap.flatMap(placeNames).flatMap(insideNames),
     ...waterOver(basemap),
     ...copies,
@@ -1071,13 +1184,15 @@ export function stacked(
     ...below.slice(streets, areas),
     ...labels.filter((l) => !PLACE_LABELS.test(l.id)),
     ...below.slice(areas),
+    franceTowns(),
     ...labels.filter((l) => PLACE_LABELS.test(l.id)),
+    abroadVeil(),
     besideNames(),
     ...ours.filter((l) => ABOVE_LABELS.has(l.id)),
   ];
 }
 
-export type Breaks = { communes: number[]; departements: number[] };
+export type Breaks = { communes: number[] };
 
 export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecification[] {
   const p = palette();
@@ -1088,7 +1203,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
     ...streetLayers(mode),
     ...focusStreets(mode),
     // --- areas, over the streets --------------------------------------------------------
-    ...areaLayers("departements", breaks.departements, mode),
+    ...franceLayers(breaks.communes, mode),
     ...nearLayers(breaks.communes, mode),
     farLayer(breaks.communes, mode),
     {
@@ -1117,7 +1232,7 @@ export function surveillanceLayers(breaks: Breaks, mode: Mode): LayerSpecificati
         ],
       },
     } as LayerSpecification,
-    ...areaLayers("communes", breaks.communes, mode),
+    ...communesLayers(breaks.communes, mode),
     {
       // Invisible: keeps the communes loaded down to the street level for the panel's
       // camera counts.

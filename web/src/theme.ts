@@ -175,6 +175,9 @@ export type Palette = {
   areaSelected: string;
   /** The dark edge under that outline. */
   areaSelectedEdge: string;
+  /** The country from afar: its ground, its coast and land border (go/france.ts). */
+  franceLand: string;
+  franceEdge: string;
   /** Filmed streets by the highest level reached: [detection, recognition, identification]. */
   level: [string, string, string];
   /** Portions kept by the active filters. */
@@ -243,6 +246,8 @@ export function paletteFrom(v: (name: string) => string): Palette {
     areaPlain: v("map-area-plain"),
     areaSelected: v("map-area-selected"),
     areaSelectedEdge: v("map-area-selected-edge"),
+    franceLand: v("map-france-land"),
+    franceEdge: v("map-france-edge"),
     level: [v("map-level-1"), v("map-level-2"), v("map-level-3")],
     kept: v("map-kept"),
     focusStreet: v("map-focus-street"),

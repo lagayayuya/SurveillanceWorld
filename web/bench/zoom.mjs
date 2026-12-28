@@ -25,6 +25,7 @@ const STREET = [2.3485, 48.8597]; // Châtelet
 const SURVEILLANCE = [
   "deps",
   "deps-none",
+  "france-land",
   "communes",
   "communes-none",
   "streets",

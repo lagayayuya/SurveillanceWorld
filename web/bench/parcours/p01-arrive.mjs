@@ -11,7 +11,7 @@ export const fault = {
   },
 };
 
-const AREAS = ["deps", "deps-none", "communes", "communes-none"];
+const AREAS = ["france-land", "communes", "communes-none"];
 /** Below this share of contrasting pixels, the screen is empty. */
 const INK = 0.001;
 

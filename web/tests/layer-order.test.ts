@@ -16,20 +16,41 @@ Object.assign(globalThis, {
 });
 const { firstPlace, stacked, surveillanceLayers } = await import("../src/layers.ts");
 
-test("a commune's colour hides its streets, whatever is drawn there, and not its name", () => {
-  const breaks = { communes: [5, 15, 30, 50], departements: [5, 15, 30, 50] };
-  const all = stacked(
-    basemapLayers("protomaps", namedFlavor("light"), { lang: "fr" }) as never,
-    surveillanceLayers(breaks, { publicOnly: false, est: 1 }),
+const breaks = { communes: [5, 15, 30, 50] };
+const all = stacked(
+  basemapLayers("protomaps", namedFlavor("light"), { lang: "fr" }) as never,
+  surveillanceLayers(breaks, { publicOnly: false, est: 1 }),
+);
+const order = all.map((l) => l.id);
+const at = (id: string) => {
+  const i = order.indexOf(id);
+  assert.ok(i >= 0, `${id} is there`);
+  return i;
+};
+
+test("below the communes' zoom, the country alone: no layer of the basemap, none of the areas'", () => {
+  const shown = all.filter(
+    (l) =>
+      (l.minzoom ?? 0) < 7.5 &&
+      l.type !== "background" &&
+      l.layout?.visibility !== "none" &&
+      "source" in l,
   );
-  const order = all.map((l) => l.id);
-  const at = (id: string) => {
-    const i = order.indexOf(id);
-    assert.ok(i >= 0, `${id} is there`);
-    return i;
-  };
+  const sources = new Set(shown.map((l) => ("source" in l ? String(l.source) : "")));
+  for (const tiles of ["protomaps", "admin", "admin7", "admin-far"])
+    assert.ok(!sources.has(tiles), `${tiles} is not asked for: ${shown.map((l) => l.id)}`);
+  assert.ok(sources.has("france") && sources.has("france-classes"));
+  // What is not the country is hidden there, under its colours; its neighbours are veiled closer,
+  // their names with them.
+  assert.ok(at("france-out") < at("france-land") && at("france-land") < at("france"));
+  assert.ok(at("france") < at("communes") && at("france") < at("near"));
+  assert.ok(at("france-hover") > at("communes") && at("france-towns") < at("places_locality"));
+  assert.ok(at("abroad") > at("places_country") && at("abroad") < at("cameras"));
+});
+
+test("a commune's colour hides its streets, whatever is drawn there, and not its name", () => {
   assert.equal(new Set(order).size, order.length, "no layer twice");
-  const colours = ["deps", "near", "communes-far", "communes", "communes-none", "communes-line"];
+  const colours = ["france", "near", "communes-far", "communes", "communes-none", "communes-line"];
   const [low, high] = [Math.min(...colours.map(at)), Math.max(...colours.map(at))];
   for (const id of [
     ...["portions", "streets", "field-3", "focus-zone-3", "focus-streets", "buildings"],

@@ -29,6 +29,10 @@
   font-size: 12px;
   color: var(--text-soft);
 }
+/* What the map does not have yet (board 2.26). */
+:where(.go) .go-area-legend .win.out {
+  color: var(--text-2);
+}
 :where(.go) .go-area-legend .win:first-child {
   margin-top: 0;
 }

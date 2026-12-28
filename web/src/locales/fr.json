@@ -6154,9 +6154,6 @@
   "go.modifier.foot.send": "envoyer",
   "go.departement.row_unit.cameras": " caméras relevées",
   "go.departement.row_unit.per_1000": " caméras pour 1 000 habitants",
-  "go.legende.title_dep": "couleur d’un département",
-  "go.legende.info_dep": "La part des rues d’un département dans le champ d’au moins une caméra relevée. Classes fixes, les mêmes partout en France.",
-  "go.legende.hint_dep": "la part de ses rues dans le champ d’une caméra · cliquez dessus pour l’ouvrir",
   "go.modifier.map.deg": "{deg}°",
   "go.modifier.map.tag": "{deg}° · {dir}",
   "go.modifier.map.value": "{deg}° {dir}",
@@ -6290,7 +6287,6 @@
   "go.compte.inv.error": "Pas de réponse : la liste reste celle d’avant, réessayez dans un moment.",
   "go.departement.legend_hint_communes_touch": "touchez une commune pour l’ouvrir",
   "go.departement.legend_hint_arrondissements_touch": "touchez un arrondissement pour l’ouvrir",
-  "go.legende.hint_dep_touch": "la part de ses rues dans le champ d’une caméra · touchez-le pour l’ouvrir",
   "go.shell.map_lost_why": " : le réseau manque, ou le site est occupé",
   "go.shell.map_lost_still": "Toujours pas de réponse",
   "go.commune.unnamed_commune": "commune {code}",
@@ -6765,5 +6761,9 @@
   "go.suivi.done.next_data": "{n, plural, one {la caméra reviendra avec les prochaines données} other {# caméras reviendront avec les prochaines données}}",
   "go.suivi.done.add_undone": "{n, plural, one {la caméra n’est pas revenue : son ajout avait été annulé} other {# caméras ne sont pas revenues : leurs ajouts avaient été annulés}}",
   "go.suivi.team.title.hide": "caméra supprimée",
-  "go.suivi.team.title.unhide": "caméra remise"
+  "go.suivi.team.title.unhide": "caméra remise",
+  "go.legende.title_france": "couleur d’une commune",
+  "go.legende.beyond": "outre-mer et pays voisins : pas encore",
+  "go.legende.hint_france": "cliquez sur un département pour l’ouvrir",
+  "go.legende.hint_france_touch": "touchez un département pour l’ouvrir"
 }

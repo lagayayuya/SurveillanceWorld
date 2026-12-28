@@ -26,6 +26,7 @@ import { type CameraProps, type Cameras, inside, mercator, readCameras } from ".
 import { type Focus, type LabelRoom, NO_POINTS, reachLabelPoints } from "./focus";
 import { FilmedStreets, piecesOf } from "./go/filmedstreets";
 import { drawKept, paintKept } from "./go/filtres/points";
+import { franceUnder } from "./go/france";
 import { numericId } from "./go/live";
 import { cameraBands, cameraNumber, cameraPlace, isLive, LIVE_CAMERAS } from "./go/livelayers";
 import { t } from "./i18n";
@@ -48,6 +49,7 @@ import {
   FOCUS_CAMERA,
   FOCUS_FIELD,
   FOCUS_ZONE,
+  FRANCE,
   fieldPaint,
   filteredPortionColour,
   focusedPortionColour,
@@ -91,12 +93,9 @@ export type Meta = FilterMeta &
     /** The region's extent [west, south, east, north] (bounds.ts); older builds lack it. */
     bounds?: [number, number, number, number];
     communes: Record<string, { breaks: number[]; max: number }>;
-    departements: Record<string, { breaks: number[]; max: number }>;
     /** The punk map's fixed classes, in % (rules/admin.yaml area_class_breaks_pct). */
     area_classes?: number[];
   };
-
-type AreaKind = "communes" | "departements";
 
 // Names in links: none for "Standard" (the map opens on it), ?est=prudent for "Prudent"
 // (the pipeline's `cautious`). Older links open the estimate that took their place:
@@ -435,32 +434,20 @@ export class FilterPanel {
     const m = this.map;
     const mode = this.mode;
     const ck = areaCountKey(mode);
-    const areas: [string, AreaKind][] = [
-      ["communes", "communes"],
-      ["near", "communes"],
-      ["deps", "departements"],
-    ];
     // A filter the areas do not know: no colour and no hatching, still there to be opened.
     const known = this.areasKnow;
-    for (const [id, kind] of areas) {
+    const colour = known ? areaColour(areaKey(mode), this.breaks()) : noAreaColour(areaKey(mode));
+    for (const id of ["communes", "near", FRANCE, FAR_LAYER]) {
       setAreaFilter(m, id, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
-      setAreaFilter(m, `${id}-none`, known ? areasEmpty(ck) : ["<", ["get", ck], 0]);
-      m.setPaintProperty(
-        id,
-        "fill-color",
-        known ? areaColour(areaKey(mode), this.breaks(kind)) : noAreaColour(areaKey(mode)),
-      );
+      m.setPaintProperty(id, "fill-color", colour);
     }
+    for (const id of ["communes-none", "near-none"])
+      setAreaFilter(m, id, known ? areasEmpty(ck) : ["<", ["get", ck], 0]);
     // Their borders in the ground's own line then: green, they read as the streets filmed, and the
     // dots were lost among them.
     const border = known ? palette().areaBorder : palette().areaPlain;
     for (const id of AREA_BORDERS) m.setPaintProperty(id, "line-color", border);
-    setAreaFilter(m, FAR_LAYER, known ? areasMapped(ck) : [">=", ["get", ck], 0]);
-    m.setPaintProperty(
-      FAR_LAYER,
-      "fill-color",
-      known ? areaColour(areaKey(mode), this.breaks("communes")) : noAreaColour(areaKey(mode)),
-    );
+    franceUnder(m, { publicOnly: mode.publicOnly && known, coloured: known });
     this.applyKept();
     // Filmed portions follow every filter, "public only" included: from their filter bits at
     // z12-14, from the exact marks from z15 once cameras.json is in (streetfilter.ts).
@@ -717,9 +704,9 @@ export class FilterPanel {
    * whatever the estimate chosen: fixed classes, the same for both kinds of area and for
    * « Publiques » (DECISIONS 2026-10-09, « Fixed classes… »); a build without them, its
    * quantiles (tiles.share_breaks). */
-  breaks(kind: AreaKind): number[] {
+  breaks(): number[] {
     if (this.meta.area_classes) return this.meta.area_classes;
-    return this.meta[kind]?.[this.mode.publicOnly ? "hi_pub" : "hi"]?.breaks ?? [];
+    return this.meta.communes?.[this.mode.publicOnly ? "hi_pub" : "hi"]?.breaks ?? [];
   }
 
   /** The part of the map the bar, the credit and the open panel leave free (a phone's sheet closes

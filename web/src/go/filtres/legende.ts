@@ -1,6 +1,7 @@
 // The bare map's legend (the shell's legend box, while no screen draws its own): « rues
-// filmées », the six fixed classes of the communes' and départements' colours (G-Commune's
-// box without a chosen commune); from the streets' zoom, what is filmed and the commune aimed at
+// filmées », the six fixed classes of the communes' colours (G-Commune's box without a chosen
+// commune; « couleur d'une commune » over the whole country, G-France-A), and that what is beyond
+// the country is not there yet (go/france.ts); from the streets' zoom, what is filmed and the commune aimed at
 // (G-Loin); from the cameras' level, the streets' colours by what a camera can do there
 // (« identifie », « reconnaît », « détecte », the map's own colours). Under a
 // filter those colours are gone: what is drawn instead (a dot per camera kept, the streets they
@@ -19,6 +20,7 @@ import { hovered, onHover } from "../commune/hover.ts";
 import { betweenTwo, communesOnly, onOpen } from "../commune/mapside.ts";
 import { type AreaTile, areaNote, classLabels, isDep } from "../commune/model.ts";
 import { mount as mountDc, View } from "../dc.ts";
+import { isBeyond, onBeyond } from "../france.ts";
 import "./legende.css";
 import template from "./legende.html?raw";
 
@@ -54,7 +56,8 @@ type State = {
   streets: boolean;
   /** From the cameras' level: the streets by what a camera can do there. */
   detail: boolean;
-  deps: boolean;
+  /** Below the communes' zoom: the whole country, its départements to be opened. */
+  france: boolean;
   mode: string;
   kept: Kept | null;
   /** The colours count the public cameras alone. */
@@ -84,12 +87,13 @@ class LegendView extends View<Props, State> {
       areas: !streets && !kept,
       streets: streets && !detail && !kept,
       detail: detail && !kept,
+      beyond: isBeyond(),
       kept,
       keptNote: !!kept && (kept.closer || !!over),
       keptCls: over || !kept?.closer ? "off" : "",
       dot: `background: ${palette().kept}`,
       hint: t(
-        `${this.state.deps ? "go.legende.hint_dep" : `go.departement.legend_hint_${opened?.arrondissements ? "arrondissements" : "communes"}`}${isTouch() ? "_touch" : ""}`,
+        `${this.state.france ? "go.legende.hint_france" : `go.departement.legend_hint_${opened?.arrondissements ? "arrondissements" : "communes"}`}${isTouch() ? "_touch" : ""}`,
       ),
       hintCls: over || open || betweenTwo() ? "off" : "",
       open,
@@ -101,9 +105,10 @@ class LegendView extends View<Props, State> {
         camera: t("go.filtres.legend.camera"),
         street: t("go.filtres.legend.street"),
         closer: t("go.filtres.legend.closer"),
+        beyond: t("go.legende.beyond"),
         inside: t("go.commune.legend.street"),
         infoLabel: t("go.commune.legend.info_label"),
-        info: t(this.state.deps ? "go.legende.info_dep" : "go.commune.legend.info"),
+        info: t("go.commune.legend.info"),
       },
     };
   }
@@ -124,6 +129,7 @@ export class MapLegend implements Skin {
   ) {
     onHover(() => this.update());
     onOpen(() => this.update());
+    onBeyond(() => this.update());
     bare = this;
   }
 
@@ -152,9 +158,9 @@ export class MapLegend implements Skin {
     const streets = !communesDrawn();
     const detail = streets && (this.view?.zoom ?? 0) >= DETAIL_MIN;
     const kept = keptLegend(this.view, !streets);
-    // The départements' colours are the ones drawn; an open one shows its communes at any zoom.
-    const deps = this.below && !communesOnly();
-    const title = deps && !streets ? "go.legende.title_dep" : "go.commune.legend.title";
+    // An open département has its own communes to be opened, at any zoom.
+    const france = this.below && !communesOnly();
+    const title = france && !streets ? "go.legende.title_france" : "go.commune.legend.title";
     const filtered = kept ? "go.filtres.legend.title" : "go.filtres.legend.title_public";
     this.show(t(this.view?.active ? filtered : title));
     if (!own?.isConnected) {
@@ -165,7 +171,7 @@ export class MapLegend implements Skin {
     }
     const mode = document.documentElement.dataset.mode ?? "";
     const publicOnly = this.view?.publicOnly ?? false;
-    this.drawn?.m.view.setState({ streets, detail, deps, mode, kept, publicOnly });
+    this.drawn?.m.view.setState({ streets, detail, france, mode, kept, publicOnly });
   }
 }
 

@@ -627,7 +627,7 @@ try {
         m.queryRenderedFeatures({ layers: [id] }).map((f) => f.properties.c),
       ),
       over: ["communes-selected-edge", "deps-selected-edge"].every((id) =>
-        ["communes", "communes-none", "deps", "streets"].every(
+        ["communes", "communes-none", "france", "streets"].every(
           (under) => order.indexOf(id) > order.indexOf(under),
         ),
       ),

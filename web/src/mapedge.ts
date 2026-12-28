@@ -1,7 +1,7 @@
 // The basemap stops around the country (its file holds the tiles that touch its bounds, whole): on a
-// wide screen, at the lowest zooms, the last tiles' sides showed as a straight line between two
-// greys. From those bounds to those sides, the map melts into the page's ground: rings of that
-// colour, one around the other, more and more opaque.
+// wide screen the last tiles' sides showed as a straight line between two greys. From those bounds to
+// those sides, the map melts into the page's ground: rings of that colour, one around the other, more
+// and more opaque.
 //
 // Inside those bounds too, beside the country (Corsica's sea, the Channel, Italy), the file has no tile
 // from zoom 7 on: the sea stopped on the side of the last one. Where the loader finds none, the water
@@ -10,19 +10,16 @@
 import type { AddProtocolAction, GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import type { Bounds } from "./bounds.ts";
 
-/** The layers' ids: this, then the tiles' zoom. */
-export const MAP_EDGE = "map-edge-";
+export const MAP_EDGE = "map-edge";
 const RINGS = 24;
-/** The tiles' zooms at which the sides are on a screen that shows the country. */
-const LEVELS = [3, 4, 5, 6];
 /** The last zoom with every tile inside the bounds; its sides are the map's at every closer one. */
-const WHOLE = LEVELS[LEVELS.length - 1];
+const WHOLE = 6;
 /** The water beside the country, layer and source. */
 export const SEA = "map-sea";
 
 type Ring = {
   type: "Feature";
-  properties: { z: number; o: number };
+  properties: { o: number };
   geometry: { type: "Polygon"; coordinates: [number, number][][] };
 };
 
@@ -63,36 +60,38 @@ export function rings(b: Bounds, z: number, n = RINGS): Ring[] {
     const outer = i === n - 1 ? past : at((i + 1) / n);
     return {
       type: "Feature",
-      properties: { z, o: Number((t * t * (3 - 2 * t)).toFixed(3)) },
+      properties: { o: Number((t * t * (3 - 2 * t)).toFixed(3)) },
       geometry: { type: "Polygon", coordinates: [loop(outer), loop(at(i / n)).reverse()] },
     };
   });
 }
 
-/** Under the names (`before`), over all the rest, once the basemap's file has said its bounds. */
-export function meltEdge(map: MlMap, before: string | undefined, ground: string): void {
-  const source = "map-edge";
-  map.addSource(source, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  for (const z of LEVELS)
-    map.addLayer(
-      {
-        id: `${MAP_EDGE}${z}`,
-        type: "fill",
-        source,
-        ...(z === LEVELS[0] ? {} : { minzoom: z }),
-        ...(z === WHOLE ? {} : { maxzoom: z + 1 }),
-        filter: ["==", ["get", "z"], z],
-        paint: { "fill-color": ground, "fill-opacity": ["get", "o"], "fill-antialias": false },
-      },
-      before,
-    );
+/** Under the names (`before`), over all the rest, once the basemap's file has said its bounds;
+ * `from`: the zoom the basemap is drawn from. */
+export function meltEdge(
+  map: MlMap,
+  before: string | undefined,
+  ground: string,
+  from: number,
+): void {
+  map.addSource(MAP_EDGE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer(
+    {
+      id: MAP_EDGE,
+      type: "fill",
+      source: MAP_EDGE,
+      minzoom: from,
+      paint: { "fill-color": ground, "fill-opacity": ["get", "o"], "fill-antialias": false },
+    },
+    before,
+  );
   const known = () => {
     const b = (map.getSource("protomaps") as { bounds?: Bounds } | undefined)?.bounds;
     if (!b) return;
     map.off("sourcedata", known);
-    (map.getSource(source) as GeoJSONSource).setData({
+    (map.getSource(MAP_EDGE) as GeoJSONSource).setData({
       type: "FeatureCollection",
-      features: LEVELS.flatMap((z) => rings(b, z)),
+      features: rings(b, WHOLE),
     });
   };
   map.on("sourcedata", known);
@@ -139,7 +138,7 @@ export function seaAround(load: AddProtocolAction) {
           type: "fill",
           source: SEA,
           "source-layer": "water",
-          // Not one more: the worker leaves out of a tile the layers hidden at the tile's own zoom.
+          // Not one more in its tile: the worker leaves out the layers hidden at the tile's own zoom.
           minzoom: WHOLE,
           filter: ["==", "$type", "Polygon"],
           paint: { "fill-color": water },

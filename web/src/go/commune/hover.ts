@@ -10,7 +10,7 @@ import { type AreaTile, depOf } from "./model.ts";
 /** What answers for a commune: a layer that no filter nor open territory changes, then, below the
  * communes' own zoom, an open département's. */
 const COMMUNES = ["communes-count", "near", "near-none"];
-const DEPS = ["deps", "deps-none"];
+const DEPS = ["france-land"];
 
 /** An area and the tiles that draw it (its outline's state is set there). */
 export type Aimed = { code: string; tile: AreaTile; source: string; sourceLayer?: string };

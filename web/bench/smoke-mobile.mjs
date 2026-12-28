@@ -1672,7 +1672,7 @@ try {
       const m = window.__map;
       const p = m.project(at);
       const r = m.getCanvas().getBoundingClientRect();
-      const f = m.queryRenderedFeatures([p.x, p.y], { layers: ["deps", "deps-none"] })[0];
+      const f = m.queryRenderedFeatures([p.x, p.y], { layers: ["france-land"] })[0];
       return f ? { x: p.x + r.left, y: p.y + r.top, code: f.properties.c } : null;
     }, STREET);
     if (dep) await page.touchscreen.tap(dep.x, dep.y);

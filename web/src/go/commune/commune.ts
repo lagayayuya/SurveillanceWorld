@@ -24,6 +24,7 @@ import { stickerSvg } from "../stickers.ts";
 import type { Ctx, Mounted } from "../views.ts";
 import { fillRegistre } from "./registre.ts";
 import "./commune.css";
+import { isBeyond, onBeyond } from "../france.ts";
 import template from "./commune.html?raw";
 import { firstLoading, framing } from "./framing.ts";
 import { hovered, onHover } from "./hover.ts";
@@ -813,6 +814,7 @@ class LegendView extends View<LegendProps, { n: number }> {
       streets: v.streets,
       communes: !v.streets,
       inside: !v.streets && !v.props.dep,
+      beyond: isBeyond(),
       levels: streetLevels(),
       classes: classLabels(breaks, t),
       chosen: !v.props.dep,
@@ -823,6 +825,7 @@ class LegendView extends View<LegendProps, { n: number }> {
       range: note(tile)?.range ?? blank(!v.state.tileLate),
       t: {
         street: t("go.commune.legend.street"),
+        beyond: t("go.legende.beyond"),
         added: t("go.commune.legend.added"),
         changed: t("go.commune.legend.changed"),
         info: t("go.commune.legend.info_label"),
@@ -935,6 +938,7 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
     ctx.legend(null).replaceChildren();
   });
   offs.push(onHover(() => legends.get(view)?.m.update()));
+  offs.push(onBeyond(() => legends.get(view)?.m.update()));
   offs.push(ctx.onEstimate(() => view.setState({ est: ctx.estimate() })));
 
   // The panel's frame: its name, its breadcrumb.
