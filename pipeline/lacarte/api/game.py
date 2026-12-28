@@ -508,13 +508,14 @@ ORDER BY 3 DESC, 1
 
 
 def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
-              where: dict | None = None) -> dict:  # fmt: skip
+              where: dict | None = None, *, with_at: bool = False) -> dict:  # fmt: skip
     """The account's cameras, newest first: those it created (its add stands) and those it
     modified (a published or accepted change of a line, not its own add) — disjoint —, how
     many of each, and a page of `which` (all, created, modified): name, kind, rarity step,
-    commune, n / 6, and the camera's point as the map draws it, `at` [lon, lat] (the plan of
-    the account's page and of a public profile). Never an address nor a day. A camera taken
-    off the map is not listed; an add undone leaves none."""
+    commune, n / 6. Never an address nor a day. `with_at` (the plan of the account's page, and
+    of the public profile of an account that chose so): each camera's point as the map draws
+    it, `at` [lon, lat]. A camera taken off the map is not listed; an add undone leaves
+    none."""
     rows = conn.execute(INVENTORY_SQL, (account_id,)).fetchall()
     created = [c for c, add, _ in rows if add]
     chosen = [c for c, add, _ in rows if which == "all" or add == (which == "created")]
@@ -532,8 +533,9 @@ def inventory(conn, tabs, account_id: str, which: str, offset: int, limit: int,
             "rarity": step_of(tabs, st, code), "commune": place_answer(tabs, code),
             "surveyed": {"n": st["surveyed"], "of": len(state.LINES)},
             "created": cam in created,
-            "at": list(live.to_lonlat(*st["lines"]["position"]["value"])),
         })  # fmt: skip
+        if with_at:
+            items[-1]["at"] = list(live.to_lonlat(*st["lines"]["position"]["value"]))
     return {
         "counts": {"all": len(rows), "created": len(created), "modified": len(rows) - len(created)},
         "which": which, "offset": offset, "limit": limit, "cameras": items,
@@ -623,15 +625,19 @@ class SettingsIn(BaseModel):
     public: bool | None = None
     history_pseudonym: bool | None = None
     leaderboard: bool | None = None
+    # The page had beside « public » the sentence that says a public profile shows where the
+    # cameras stand (go/compte/reglages.ts, go/connexion): without it, no place is shown.
+    places_said: bool = False
 
 
 def settings_of(conn, account_id: str) -> dict:
-    pseudonym, public, signs, board = conn.execute(
-        "SELECT pseudonym, public, history_pseudonym, leaderboard FROM accounts WHERE id = %s",
+    pseudonym, public, signs, board, places = conn.execute(
+        "SELECT pseudonym, public, history_pseudonym, leaderboard, places_public_on IS NOT NULL"
+        " FROM accounts WHERE id = %s",
         (account_id,),
     ).fetchone()
     return {"pseudonym": pseudonym, "public": public, "history_pseudonym": signs,
-            "leaderboard": board}  # fmt: skip
+            "leaderboard": board, "places": places}  # fmt: skip
 
 
 def install(api: ModuleType) -> None:
@@ -658,7 +664,7 @@ def install(api: ModuleType) -> None:
             tabs = gametables.get(conn)
             items = scoring.earned(conn, today)
             b = board_of(conn, tabs, who.id, today, items, scoring.ranked_accounts(conn))
-            inv = inventory(conn, tabs, who.id, which, *page(offset, limit))
+            inv = inventory(conn, tabs, who.id, which, *page(offset, limit), with_at=True)
             where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
             pending = pending_rows(conn, tabs, b["mine"])
@@ -700,25 +706,27 @@ def install(api: ModuleType) -> None:
     ):
         """A public account's profile (accounts.public: its owner's choice, off by default):
         since when, its points and rank this month, its badges earned, its towns and
-        communes with their counts, its cameras (name, kind, rarity, commune and where they
-        stand, which the choice says first; never an address nor a day). 404 for an unknown,
-        private, test, disabled or unclaimed account alike. Anyone."""
+        communes with their counts, its cameras (name, kind, rarity, commune; never an
+        address nor a day). Where they stand (`at`, and `places`: true) only when the account
+        chose « public » having been told (accounts.places_public_on, migration 037). 404 for
+        an unknown, private, test, disabled or unclaimed account alike. Anyone."""
         if not auth.PSEUDONYM_RE.fullmatch(pseudonym):
             api.fail(404, "unknown_profile")
         today = date.today()
         with pool().connection() as conn:
             row = conn.execute(
-                "SELECT a.id::text, a.pseudonym, to_char(a.created_month, 'YYYY-MM')"
+                "SELECT a.id::text, a.pseudonym, to_char(a.created_month, 'YYYY-MM'),"
+                " a.places_public_on IS NOT NULL"
                 f" FROM accounts a WHERE lower(a.pseudonym) = lower(%s) AND {scoring.PUBLIC}",
                 (pseudonym,),
             ).fetchone()
             if row is None:
                 api.fail(404, "unknown_profile")
-            account, name, since = row
+            account, name, since, places = row
             tabs = gametables.get(conn)
             items = scoring.earned(conn, today)
             b = board_of(conn, tabs, account, today, items, scoring.ranked_accounts(conn))
-            inv = inventory(conn, tabs, account, which, *page(offset, limit))
+            inv = inventory(conn, tabs, account, which, *page(offset, limit), with_at=places)
             where = scoring.communes(conn, tabs, inv["ids"])
             units, towns = places_of(tabs, where, inv["ids"])
         inv.pop("ids")
@@ -730,6 +738,7 @@ def install(api: ModuleType) -> None:
             if b["rank"]["listed"] else None,
             "badges": earned_badges, "cameras": inv["counts"]["all"],
             "towns": towns, "communes": units, "inventory": inv,
+            **({"places": True} if places else {}),
         }, headers={"Cache-Control": "no-store"})  # fmt: skip
 
     @r.get("/api/classement")
@@ -789,7 +798,8 @@ def install(api: ModuleType) -> None:
         sign-up's rule (2 to 32 of A-Z a-z 0-9 . _ -; 422 pseudonym_invalid) and is free
         whatever its case, and none of the team's (409 pseudonym_taken); the history reads
         the account, so every signed camera shows the new one at once. A private account made
-        public is out of the leaderboard unless `leaderboard` comes with it. Signed in."""
+        public is out of the leaderboard unless `leaderboard` comes with it, and its profile
+        shows where its cameras stand only if `places_said` does. Signed in."""
         with pool().connection() as conn, conn.transaction():
             if body.pseudonym is not None and body.pseudonym != who.pseudonym:
                 if not auth.PSEUDONYM_RE.fullmatch(body.pseudonym):
@@ -807,6 +817,11 @@ def install(api: ModuleType) -> None:
             # before: made public, it stays out unless the same request says otherwise.
             if body.public and body.leaderboard is None:
                 conn.execute("UPDATE accounts SET leaderboard = false"
+                             " WHERE id = %s AND NOT public", (who.id,))  # fmt: skip
+            # Told, and passing to public: the day is kept, with « public » in one write (the
+            # database drops a day without it, migration 037).
+            if body.public and body.places_said:
+                conn.execute("UPDATE accounts SET public = true, places_public_on = current_date"
                              " WHERE id = %s AND NOT public", (who.id,))  # fmt: skip
             for key in ("public", "history_pseudonym", "leaderboard"):
                 value = getattr(body, key)

@@ -747,6 +747,12 @@ def test_the_dashboard_s_inventory_ranks_and_communes(client, domes, build_id, p
     assert dashboard(client, which="created")["inventory"]["cameras"] == []
 
 
+# « public » chosen on a page that says beside it what a profile shows of the cameras' places.
+SAID = {"public": True, "places_said": True}
+PROFILE_KEYS = {"pseudonym", "since", "points", "rank", "badges", "cameras", "towns",
+                "communes", "inventory"}  # fmt: skip
+
+
 def test_a_private_profile_is_the_same_404_as_an_unknown_one(client, domes, build_id, pg_dsn):
     u, _ = send(client, domes[0], build_id, "height", answer="first")
     age(pg_dsn, u, 8)
@@ -754,7 +760,7 @@ def test_a_private_profile_is_the_same_404_as_an_unknown_one(client, domes, buil
     unknown = client.get("/api/profile", params={"pseudonym": "nobody-here"})
     assert private.status_code == unknown.status_code == 404
     assert private.json() == unknown.json() == {"error": "unknown_profile"}
-    ok(client.post("/api/me/settings", json={"public": True}, headers=headers()))
+    ok(client.post("/api/me/settings", json=SAID, headers=headers()))
     p = ok(client.get("/api/profile", params={"pseudonym": "ANA"}))
     assert p["pseudonym"] == "ana" and p["points"]["total"] == 20 and p["cameras"] == 1
     assert p["rank"] is None  # public, but not in the leaderboard
@@ -766,8 +772,7 @@ def test_a_private_profile_is_the_same_404_as_an_unknown_one(client, domes, buil
     assert set(shown) == {"camera", "name", "kind", "rarity", "commune", "surveyed", "created",
                           "at"}  # fmt: skip
     assert shown["at"] == sheet(client, shown["camera"])["lines"]["position"]["value"]
-    assert set(p) == {"pseudonym", "since", "points", "rank", "badges", "cameras", "towns",
-                      "communes", "inventory"}  # fmt: skip
+    assert set(p) == {*PROFILE_KEYS, "places"} and p["places"] is True
     # Private again: the positions leave at once, with the whole profile, as nobody's.
     ok(client.post("/api/me/settings", json={"public": False}, headers=headers()))
     again = client.get("/api/profile", params={"pseudonym": "ana"})
@@ -785,7 +790,7 @@ def test_a_profile_shows_no_camera_taken_off_nor_undone(client, domes, build_id,
         age(pg_dsn, uid, 8)
         if i == 2:
             ok(client.post("/api/contributions/undo", json={"uuid": uid}, headers=headers()))
-    ok(client.post("/api/me/settings", json={"public": True}, headers=headers()))
+    ok(client.post("/api/me/settings", json=SAID, headers=headers()))
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)", (domes[0].camera_id,))
     try:
@@ -795,6 +800,65 @@ def test_a_profile_shows_no_camera_taken_off_nor_undone(client, domes, build_id,
     finally:
         with psycopg.connect(pg_dsn, autocommit=True) as conn:
             conn.execute("DELETE FROM hidden_cameras")
+
+
+def test_a_profile_says_where_only_of_who_chose_public_having_been_told(
+    client, domes, build_id, pg_dsn
+):
+    """An account public before the sentence, or made public by a page that did not say it,
+    keeps the profile of before: how many cameras, never where. Private then public, said:
+    the places (migration 037: the day is kept, and leaves with « public »)."""
+    uid, r = send(client, domes[0], build_id, "height", answer="first")
+    ok(r)
+    age(pg_dsn, uid, 8)
+    lon, lat = sheet(client, domes[0].camera_id)["lines"]["position"]["value"]
+    settings = lambda **new: ok(  # noqa: E731
+        client.post("/api/me/settings", json=new, headers=headers()))  # fmt: skip
+
+    def day():
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            return conn.execute(
+                "SELECT places_public_on FROM accounts WHERE pseudonym = 'ana'"
+            ).fetchone()[0]
+
+    def never_where():
+        r = client.get("/api/profile", params={"pseudonym": "ana"})
+        p = ok(r)
+        [cam] = p["inventory"]["cameras"]
+        assert set(p) == PROFILE_KEYS
+        assert set(cam) == {"camera", "name", "kind", "rarity", "commune", "surveyed", "created"}
+        assert str(lon)[:6] not in r.text and str(lat)[:7] not in r.text
+        assert ok(client.get("/api/me/settings", headers=headers()))["places"] is False
+
+    def where():
+        p = ok(client.get("/api/profile", params={"pseudonym": "ana"}))
+        assert p["places"] is True and p["inventory"]["cameras"][0]["at"] == [lon, lat]
+        assert ok(client.get("/api/me/settings", headers=headers()))["places"] is True
+
+    # Every account public today: made so before the column.
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("UPDATE accounts SET public = true WHERE pseudonym = 'ana'")
+    never_where()
+    settings(**SAID)  # already public: no choice made
+    never_where()
+    settings(public=False)
+    settings(public=True)  # a page from before, which says nothing
+    never_where()
+    settings(public=False)
+    assert settings(**SAID)["places"] is True
+    where()
+    assert day() == date.today()
+    settings(history_pseudonym=True)  # another choice keeps it
+    where()
+    assert settings(public=False)["places"] is False and day() is None
+    # The API before this migration writes `public` alone, as its role, after a rollback: the
+    # day left when it made the account private, and it sets none.
+    settings(**SAID)
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        for public in (False, True):
+            conn.execute("UPDATE accounts SET public = %s WHERE pseudonym = 'ana'", (public,))
+    assert day() is None
+    never_where()
 
 
 def every_public_answer(client, cam, code, names_):
@@ -943,6 +1007,7 @@ def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
         "public": False,
         "history_pseudonym": False,
         "leaderboard": False,
+        "places": False,
     }
     r = client.post("/api/me/settings", json={"pseudonym": "x y"}, headers=headers("dan"))
     assert (r.status_code, r.json()) == (422, {"error": "pseudonym_invalid"})
@@ -957,7 +1022,7 @@ def test_settings_change_what_others_see(client, domes, build_id, pg_dsn):
     new = {"pseudonym": "dan_2", "history_pseudonym": True, "public": True}
     s = ok(client.post("/api/me/settings", json=new, headers=headers("dan")))
     assert s == {"pseudonym": "dan_2", "public": True, "history_pseudonym": True,
-                 "leaderboard": False}  # fmt: skip
+                 "leaderboard": False, "places": False}  # fmt: skip
     assert "dan_2" in sheet(client, domes[0].camera_id)["participants"]["signed"]
     ok(client.post("/api/me/settings", json={"pseudonym": "dan"}, headers=headers("dan")))
 

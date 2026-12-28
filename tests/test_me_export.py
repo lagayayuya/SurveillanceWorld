@@ -80,7 +80,8 @@ def test_the_account_its_contributions_points_and_sessions(client, people, pg_ds
     waiting = contribution(pg_dsn, exa, kind="verify", answer="not_found", on_site=None)
     theirs = contribution(pg_dsn, exb)
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
-        conn.execute("UPDATE accounts SET leaderboard = true, osm_id = 98765, osm_server = 'live'"
+        conn.execute("UPDATE accounts SET leaderboard = true, osm_id = 98765, osm_server = 'live',"
+                     " public = true, places_public_on = current_date"
                      " WHERE id = %s", (exa,))  # fmt: skip
         conn.execute("INSERT INTO osm_write VALUES (%s, 'dev', 555, '\\x00', '2026-10-01')", (exa,))
         conn.execute("INSERT INTO osm_publications VALUES (%s, 'dev', 'published', NULL, 77,"
@@ -93,6 +94,8 @@ def test_the_account_its_contributions_points_and_sessions(client, people, pg_ds
         "pseudonym": "exa", "since": account["since"], "role": "contributor",
         "password": True, "osm": {"linked": True, "id": 98765, "server": "live"},
         "leaderboard": True, "history_pseudonym": False, "test": False,
+        # A public profile, and since when it says where the cameras stand (migration 037).
+        "public": True, "places_public_on": date.today().isoformat(),
         "publish": {"on": True, "server": "dev", "osm_id": 555, "since": "2026-10",
                     "consent_day": date.today().isoformat(), "last_error": None},
     }  # fmt: skip
