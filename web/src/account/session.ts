@@ -27,6 +27,8 @@ export type Me = {
   /** Publishing to OpenStreetMap in one's name is on, on the write server (OSM lot 2);
    * absent from an older API. */
   publish?: boolean;
+  /** The team's or a test account: the site's counters leave its visits out. */
+  uncounted?: boolean;
 };
 
 export type Session = { state: "unknown" } | { state: "visitor" } | { state: "signed"; me: Me };
@@ -66,6 +68,12 @@ function set(s: Session): void {
 /** The session once the API has answered the request in flight (the one asked at start),
  * or the one known. */
 export const settled = (): Promise<Session> => asking ?? Promise.resolve(current);
+
+/** Whether the visit is one the counters leave out (hit.ts), once who is signed in is known. */
+export const uncounted = async (): Promise<boolean> => {
+  const s = await settled();
+  return s.state === "signed" && s.me.uncounted === true;
+};
 
 /** Ask the API who is signed in (one request at a time; concurrent callers share it). */
 export function loadSession(): Promise<Session> {

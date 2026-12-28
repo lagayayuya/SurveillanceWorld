@@ -14,7 +14,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point } from "geojson";
 import { findTile, Protocol, zxyToTileId } from "pmtiles";
 import { forgetSync } from "./account/osm";
-import { loadSession, onSession, session } from "./account/session";
+import { loadSession, onSession, session, uncounted } from "./account/session";
 import type { AreaProps } from "./area";
 import { BottomSheet } from "./bottomsheet";
 import { lowestZoom, recentre } from "./bounds";
@@ -46,7 +46,7 @@ import { type Arrival, browserEnv, type Mounted, type RouteMatch, Router } from 
 import { Shell } from "./go/shell";
 import { ROUTES, resolve, resolver, route } from "./go/views";
 import { onHandover, paintHandover, watchHandover } from "./handover";
-import { hitWhenShown } from "./hit";
+import { hitWhenShown, skipHitsIf } from "./hit";
 import { locale, t, tp } from "./i18n";
 import { addImages, GO_TAG_PREFIX, loadStickers, TAG_PREFIX } from "./icons";
 import { loadCameraGap, SITE_INDEX } from "./index-flag";
@@ -116,11 +116,12 @@ import {
 } from "./url";
 
 const base = window.location.origin;
-// The site's counter of map loads (hit.ts): this page, once it is shown;
-// sent before anything is awaited, waiting for nothing.
-hitWhenShown("map");
 // Who is signed in (lot « comptes »), asked at once: the sheets and the ticket read it.
 void loadSession();
+// The site's counter of map loads (hit.ts): this page, once it is shown. It waits for who is
+// signed in only, the team's visits left out; nothing waits for it.
+skipHitsIf(uncounted);
+hitWhenShown("map");
 setWorkerUrl(workerUrl);
 // A tile request can fail with a transient network error while the tile is still needed
 // (measured in the bench: tile still wanted, reloaded fine afterwards). Retry once on such

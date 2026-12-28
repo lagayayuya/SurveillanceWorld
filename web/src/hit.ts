@@ -1,14 +1,68 @@
-// The site's two counters (lot 4 of /revue, plan-revue §6 bis): POST /api/hit
-// {"event": "map"} once per load of the map page once it is shown, {"event": "welcome"}
-// each time the welcome panel shows. The server adds one to that day's number and keeps
-// nothing else; the page sends nothing more (no cookie: `credentials: "omit"`, nothing read
-// or written on the device). A browser driven by a script (navigator.webdriver: the
-// benches, a crawler that says so) sends nothing. Fire and forget: `keepalive`, no answer
-// awaited, every error swallowed — a count lost is better than a page held up.
+// The site's counters (migrations 021 and 036): POST /api/hit, one anonymous event at a time.
+// `map` once per load of the map page once it is shown, with what loaded it (`phone` or
+// `computer`, the layout's own test) and one word for where it comes from; `welcome` each
+// time the welcome panel shows; a camera's sheet, a département's panel, « + ajouter », an
+// add sent: once per page load each. The server adds one to each counter named and keeps
+// nothing else; the page sends nothing more (no cookie: `credentials: "omit"`, nothing
+// written on the device). A browser driven by a script (navigator.webdriver: the benches, a
+// crawler that says so) sends nothing, nor does the team or a test account (skipHitsIf).
+// Fire and forget: `keepalive`, no answer awaited, every error swallowed — a count lost is
+// better than a page held up.
 // Written without the page (no DOM at module scope, the environment passed in), so that
 // web/tests/hit.test.ts runs it in Node.
+import { PHONE_QUERY } from "./layout.ts";
 
-export type HitEvent = "map" | "welcome";
+export type HitEvent = "map" | "welcome" | "sheet" | "add" | "sent" | "dep";
+
+// Where a visit comes from: rules/stats.yaml's two lists (tests/test_stats.py checks that
+// they agree). A host of SOURCES (its subdomains with it) is said by its name, one of
+// SEARCH_ENGINES as `search`, any other as `other`: its name never leaves the device.
+export const SOURCES = [
+  "mastodon.social",
+  "piaille.fr",
+  "bsky.app",
+  "reddit.com",
+  "facebook.com",
+  "linkedin.com",
+  "openstreetmap.org",
+  "github.com",
+];
+export const SEARCH_ENGINES = [
+  "google.*",
+  "bing.com",
+  "duckduckgo.com",
+  "qwant.com",
+  "ecosia.org",
+  "search.brave.com",
+  "startpage.com",
+  "lilo.org",
+  "search.yahoo.com",
+];
+
+/** `google.*`: google and a country's or `.com` ending, with or without `www` (not the other
+ * services under it: a link in a mail is no search). */
+function searches(host: string, engine: string): boolean {
+  if (!engine.endsWith(".*")) return host === engine || host.endsWith(`.${engine}`);
+  const name = engine.slice(0, -2);
+  return new RegExp(`^(www\\.)?${name}\\.((com?\\.)?[a-z]{2}|com)$`).test(host);
+}
+
+/** One word for the address the visit comes from: `direct` (none), `search`, a listed site,
+ * `other`; null within the site itself. */
+export function sourceOf(referrer: string, origin: string): string | null {
+  if (!referrer) return "direct";
+  let url: URL;
+  try {
+    url = new URL(referrer);
+  } catch {
+    return "other";
+  }
+  if (url.origin === origin) return null;
+  const host = url.hostname.toLowerCase();
+  const site = SOURCES.find((d) => host === d || host.endsWith(`.${d}`));
+  if (site) return site;
+  return SEARCH_ENGINES.some((e) => searches(host, e)) ? "search" : "other";
+}
 
 /** What the beacons read of the browser (the real one by default). */
 export type HitEnv = {
@@ -23,6 +77,12 @@ export type HitEnv = {
   unlisten: (type: string, fn: () => void) => void;
   /** The request itself. */
   send: (url: string, init: RequestInit) => Promise<unknown>;
+  /** The phone's layout (layout.ts). */
+  phone: () => boolean;
+  /** document.referrer: read here, never sent. */
+  referrer: string;
+  /** location.origin. */
+  origin: string;
 };
 
 function browserEnv(): HitEnv {
@@ -34,24 +94,60 @@ function browserEnv(): HitEnv {
     listen: (type, fn) => doc.addEventListener(type, fn),
     unlisten: (type, fn) => doc.removeEventListener(type, fn),
     send: (url, init) => fetch(url, init),
+    phone: () => window.matchMedia(PHONE_QUERY).matches,
+    referrer: doc.referrer,
+    origin: location.origin,
   };
 }
 
+let skip: (() => Promise<boolean>) | null = null;
+
+/** Nothing is sent when `ask` answers true (the team's and test accounts' visits); asked at
+ * each hit. An `ask` that fails counts the visit. */
+export function skipHitsIf(ask: (() => Promise<boolean>) | null): void {
+  skip = ask;
+}
+
 /** POST /api/hit {event}, now; nothing under webdriver; never throws. */
-export function hit(event: HitEvent, env?: HitEnv): void {
+export function hit(event: HitEvent, env?: HitEnv, dep?: string): void {
   try {
     const e = env ?? browserEnv();
     if (e.webdriver) return;
-    e.send("/api/hit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event }),
-      keepalive: true,
-      credentials: "omit",
-    }).catch(() => {});
+    const body =
+      event === "map"
+        ? {
+            event,
+            device: e.phone() ? "phone" : "computer",
+            source: sourceOf(e.referrer, e.origin) ?? undefined,
+          }
+        : { event, dep };
+    const post = () => {
+      e.send("/api/hit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: true,
+        credentials: "omit",
+      }).catch(() => {});
+    };
+    if (!skip) post();
+    else
+      skip()
+        .then((s) => !s && post(), post)
+        .catch(() => {});
   } catch {
     // No fetch, a refused request: nothing to say, nothing to retry.
   }
+}
+
+const said = new Set<string>();
+
+/** A hit the first time only of this page load (kept in memory, nothing on the device). */
+export function hitOnce(event: "sheet" | "add" | "sent" | "dep", dep?: string, env?: HitEnv): void {
+  const key = dep ? `${event}:${dep}` : event;
+  if (said.has(key)) return;
+  said.add(key);
+  hit(event, env, dep);
 }
 
 /** A hit, once, when the page is shown (the map's once per load, the welcome's once per

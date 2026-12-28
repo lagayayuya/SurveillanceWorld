@@ -7,6 +7,7 @@ import { loadSession, type Me, onSession, pseudonym } from "../account/session";
 import { debugEvent } from "../debug";
 import { refreshLive } from "../go/livelayers";
 import { addUnderWay, takeUpAdd } from "../go/modifier/takeup.ts";
+import { hitOnce } from "../hit";
 import { formatMonth, t, tp } from "../i18n";
 import { DETAIL_MIN } from "../layers";
 import { ApiError, takeBack } from "./api";
@@ -164,6 +165,8 @@ export class Participation {
     const offered = meta.participation.add !== undefined;
     this.addButton.addEventListener("click", () => {
       if (!offered) return;
+      // Counted when it says « + ajouter » (zoomed out, it says to zoom).
+      if (map.getZoom() >= activeFrom) hitOnce("add");
       // Signed out: the login, then this same tap once signed in.
       if (this.visitor && hooks.login) {
         hooks.login(() => this.addButton.click());

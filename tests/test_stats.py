@@ -3,9 +3,12 @@ behind the Origin and JSON guard; an hour, a name, a number; robots and the hour
 nothing; a session opened adds a `signin`, a refused sign-in nothing. Fictitious counts in
 the throwaway database."""
 
+import json
 import logging
+import re
 import time
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -23,6 +26,7 @@ FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.
 SAFARI = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
           " (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")  # fmt: skip
 DAY = date(2026, 10, 16)
+ROOT = Path(__file__).parent.parent
 
 
 @pytest.fixture(scope="module")
@@ -270,6 +274,20 @@ def test_signins_are_capped_but_the_session_still_opens(client, pg_dsn, cheap, m
         assert r.status_code == 204 and "session=" in r.headers["set-cookie"]
     client.cookies.clear()
     assert signins(pg_dsn) == {(NOON, "signin"): 1}
+
+
+def test_the_page_s_two_lists_are_the_rules_s_and_the_privacy_page_names_the_sites():
+    conf = stats.rules()
+    src = (ROOT / "web/src/hit.ts").read_text()
+    for name, want in (("SOURCES", conf["sources"]), ("SEARCH_ENGINES", conf["search_engines"])):
+        listed = re.search(rf"export const {name} = \[(.*?)\];", src, re.S)[1]
+        assert re.findall(r'"([^"]+)"', listed) == want, name
+    said = json.loads((ROOT / "web/src/locales/fr.json").read_text())["legal.privacy.reading.3"]
+    # By their names (the legal texts write no domain), in the list's order.
+    names = {"mastodon.social": "mastodon.social", "piaille.fr": "Piaille", "bsky.app": "Bluesky",
+             "reddit.com": "Reddit", "facebook.com": "Facebook", "linkedin.com": "LinkedIn",
+             "openstreetmap.org": "OpenStreetMap", "github.com": "GitHub"}  # fmt: skip
+    assert f"({', '.join(names[s] for s in conf['sources'])})" in said
 
 
 def test_every_bot_pattern_is_lower_case_and_no_browser_matches():

@@ -4,12 +4,20 @@
 // never shown), nothing under navigator.webdriver, and never an error out of it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type HitEnv, hit, hitWhenShown } from "../src/hit.ts";
+import { type HitEnv, hit, hitOnce, hitWhenShown, skipHitsIf, sourceOf } from "../src/hit.ts";
 
 type Sent = { url: string; init: RequestInit };
 
 /** A browser: `visible`, `prerendering`, `webdriver` as given; `fire(type)` dispatches. */
-function fake(opts: { webdriver?: boolean; prerendering?: boolean; visible?: boolean } = {}) {
+function fake(
+  opts: {
+    webdriver?: boolean;
+    prerendering?: boolean;
+    visible?: boolean;
+    phone?: boolean;
+    referrer?: string;
+  } = {},
+) {
   const sent: Sent[] = [];
   const listeners = new Map<string, Set<() => void>>();
   const state = { visible: opts.visible ?? true };
@@ -25,6 +33,9 @@ function fake(opts: { webdriver?: boolean; prerendering?: boolean; visible?: boo
     send: async (url, init) => {
       sent.push({ url, init });
     },
+    phone: () => opts.phone ?? false,
+    referrer: opts.referrer ?? "",
+    origin: "https://here.example",
   };
   const fire = (type: string) => {
     for (const fn of [...(listeners.get(type) ?? [])]) fn();
@@ -61,7 +72,7 @@ test("the map's hit: at once on a visible page, once", () => {
   f.fire("visibilitychange");
   assert.deepEqual(
     f.sent.map((s) => s.init.body),
-    ['{"event":"map"}'],
+    ['{"event":"map","device":"computer","source":"direct"}'],
   );
 });
 
@@ -108,4 +119,77 @@ test("a failing network or a throwing fetch never reaches the page", async () =>
   assert.doesNotThrow(() => hitWhenShown("map", throwing.env));
   // The rejection is swallowed (an unhandled one would fail this test run).
   await new Promise((r) => setTimeout(r, 10));
+});
+
+test("the map's hit says what loaded it and one word for where from, nothing more", () => {
+  const body = (opts: Parameters<typeof fake>[0]) => {
+    const f = fake(opts);
+    hit("map", f.env);
+    return JSON.parse(String(f.sent[0].init.body));
+  };
+  assert.deepEqual(body({ phone: true, referrer: "https://forum.example/thread/12?u=someone" }), {
+    event: "map",
+    device: "phone",
+    source: "other",
+  });
+  assert.deepEqual(body({ referrer: "https://old.reddit.com/r/x" }), {
+    event: "map",
+    device: "computer",
+    source: "reddit.com",
+  });
+  // Within the site: no source.
+  assert.deepEqual(body({ referrer: "https://here.example/a" }), {
+    event: "map",
+    device: "computer",
+  });
+});
+
+test("a source is direct, search, a listed site or other", () => {
+  const of = (r: string) => sourceOf(r, "https://here.example");
+  assert.equal(of(""), "direct");
+  for (const r of ["https://www.google.fr/", "https://google.com/", "https://www.google.co.uk/",
+    "https://duckduckgo.com/", "https://www.bing.com/", "https://search.brave.com/"]) {
+    assert.equal(of(r), "search", r);
+  }
+  assert.equal(of("https://mastodon.social/"), "mastodon.social");
+  assert.equal(of("https://github.com/"), "github.com");
+  // Look-alikes and other services are others: a suffix is not a subdomain, mail no search.
+  for (const r of ["https://notreddit.com/", "https://reddit.com.example/",
+    "https://mail.google.com/", "https://google.evil.example/", "android-app://a.b/", "nonsense"]) {
+    assert.equal(of(r), "other", r);
+  }
+});
+
+test("a sheet, a département, « + ajouter » and a send are said once a page load", () => {
+  const f = fake();
+  hitOnce("sheet", undefined, f.env);
+  hitOnce("sheet", undefined, f.env);
+  hitOnce("dep", "75", f.env);
+  hitOnce("dep", "69", f.env);
+  hitOnce("dep", "75", f.env);
+  assert.deepEqual(
+    f.sent.map((s) => s.init.body),
+    ['{"event":"sheet"}', '{"event":"dep","dep":"75"}', '{"event":"dep","dep":"69"}'],
+  );
+});
+
+test("the team's visits are not sent; a failing question counts the visit", async () => {
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const f = fake();
+  try {
+    skipHitsIf(async () => true);
+    hit("welcome", f.env);
+    await later();
+    assert.equal(f.sent.length, 0);
+    skipHitsIf(async () => false);
+    hit("welcome", f.env);
+    await later();
+    assert.equal(f.sent.length, 1);
+    skipHitsIf(() => Promise.reject(new TypeError("offline")));
+    hit("welcome", f.env);
+    await later();
+    assert.equal(f.sent.length, 2);
+  } finally {
+    skipHitsIf(null);
+  }
 });
