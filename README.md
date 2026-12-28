@@ -146,8 +146,9 @@ géocodage (`pipeline/lacarte_registre/lieux.py`).
 - Des totaux seulement, sans identifiant et jamais croisés entre eux : les ouvertures de la
   carte et de l'accueil par heure ; tout le reste (téléphone ou ordinateur, provenance dans
   une liste courte, fiches et départements ouverts, ajouts, connexions) par jour, jamais à
-  l'heure ; puis par mois. Aucun détail n'est affiché sous 10 ouvertures, et seul un appareil
-  de l'équipe garde de quoi ne pas être compté.
+  l'heure ; puis par mois. Aucun détail n'est affiché sous 10 ouvertures ; au-delà, un détail
+  est arrondi à la dizaine, ou dit « moins de 10 ». Seul un appareil de l'équipe garde de quoi
+  ne pas être compté.
 - « Me localiser » : la position reste sur l'appareil, elle n'est ni envoyée ni gardée.
 - Les contributions ne gardent que le jour (jamais l'heure) et, sur la carte, le mois.
 

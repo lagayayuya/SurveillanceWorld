@@ -32,6 +32,7 @@ function screen(over: Partial<Screen> = {}): Screen {
     start: at[0],
     since: { map: "2026-10-17", added: "2026-10-30", signups: null },
     points,
+    hours_few: false,
     totals: { map: 4366, changes: 230, signups: 12 },
     few: false,
     parts: { opened: 4366, phone: 2969, computer: 1397, sheet: 1730, add: 214, received: 96 },
@@ -224,6 +225,50 @@ test("a line under ten says so, with no bar; a device under ten gives no share",
   assert.deepEqual(funnel.rows.map((r) => r.cls), ["", "", "few", "few"]);
   const phone = statsVals(screen({ parts: { ...s.parts, phone: "few", computer: 37 } }), UI);
   assert.equal(phone.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
+});
+
+test("under ten openings no hour is drawn, as a chart or a table: the block says why", () => {
+  const s = screen({
+    period: "24h",
+    points: [],
+    hours_few: true,
+    start: "2026-12-27",
+    totals: { map: 1, changes: 1, signups: 0 },
+  });
+  for (const table of [false, true]) {
+    const v = statsVals(s, { ...UI, table });
+    assert.deepEqual(
+      v.charts.map((c) => [c.chart, c.none.replaceAll(NB, " "), c.svg, c.since]),
+      [["map", "à partir de 10 ouvertures", null, ""]],
+    );
+    assert.deepEqual([v.table, v.toggle], [null, ""]);
+    assert.equal(v.kpis[0].n, "1");
+  }
+});
+
+test("the splits are said to be rounded, once, and no bar passes its row", () => {
+  // 15 openings, 15 sheets: the total stays, the line is said to the ten.
+  const parts = { opened: 15, phone: 10, computer: 10, sheet: 20, add: "few", received: 1 } as const;
+  const v = statsVals(screen({ parts, month_before: null }), UI);
+  assert.equal(v.rounded, "arrondi à la dizaine");
+  assert.equal(text(v).split("arrondi").length, 2);
+  assert.equal(v.kpis[3].n.replaceAll(NB, " "), "50 %");
+  const [funnel] = v.lists;
+  assert.deepEqual(
+    funnel.rows.map((r) => [r.n.replaceAll(NB, " "), r.width]),
+    [
+      ["15", "width:100%"],
+      ["20", "width:100%"],
+      ["moins de 10", "width:0%"],
+      ["1", "width:7%"],
+    ],
+  );
+  // Nothing split, nothing rounded to speak of.
+  const few = { opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few" } as const;
+  assert.equal(statsVals(screen({ few: true, parts: few, sources: [], departements: [] }), UI).rounded, "");
+  const unsaid = { opened: null, phone: null, computer: null, sheet: null, add: null, received: null };
+  const before = screen({ since: { map: null, added: null, signups: null }, parts: unsaid, sources: [], departements: [] });
+  assert.equal(statsVals(before, UI).rounded, "");
 });
 
 test("the table holds the charts' numbers, the latest first", () => {

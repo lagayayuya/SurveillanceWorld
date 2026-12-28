@@ -1738,6 +1738,22 @@ try {
         step === opened(period),
         `${step} for ${opened(period)}`,
       );
+      // Every figure of a split is a ten or « moins de 10 »; « carte ouverte » and « ajouts
+      // reçus » are totals.
+      const split = await page.$$eval(".su .sl9 section", (all) =>
+        all.flatMap((s, k) =>
+          [...s.querySelectorAll("li b")]
+            .filter((_, i) => k > 0 || i === 1 || i === 2)
+            .map((b) => b.textContent),
+        ),
+      );
+      const odd = split.filter((n) => !/moins de/.test(n) && digits(n) % 10 !== 0);
+      const told = (await text(page, hook("suivi.stats"))).split("arrondi à la dizaine").length;
+      done(
+        `${device} statistics ${period}: every split to the ten, said once`,
+        split.length > 0 && odd.length === 0 && told === 2,
+        `${odd.join()} of ${split.length}, said ${told - 1}`,
+      );
       const why = [await overflow(page), ...(await axe(page)).slice(0, 3)].filter(Boolean);
       done(
         `${device} statistics ${period}: no sideways scroll, axe`,
@@ -1902,7 +1918,7 @@ try {
           ` INSERT INTO site_counters SELECT ${PARIS_TODAY}, c, n FROM (VALUES ('phone', 34),` +
           ` ('computer', 6), ('from:direct', 31), ('from:mastodon.social', 4)) v(c, n)`,
         "40",
-        /moins de 10/,
+        /(?=[\s\S]*moins de 10)(?=[\s\S]*arrondi à la dizaine)/,
       ],
     ]) {
       h.sql(`${NO_COUNTS}${insert}`);
@@ -1921,6 +1937,23 @@ try {
       const w = await axe(page);
       done(`${device} statistics, ${name}: axe`, w.length === 0, w.slice(0, 3).join("; "));
       await page.screenshot({ path: join(OUT, `stats-${name}-${device}.png`) });
+      if (name !== "une-visite") continue;
+      // Under ten openings no hour is drawn, nor listed.
+      await page.click(hook("suivi.period.24h"));
+      await settled();
+      const day = await text(page, hook("suivi.stats"));
+      const [bars, turn] = [
+        await page.$$eval(".su .pl9 rect", (all) => all.length),
+        await page.$(hook("suivi.stats.table")),
+      ];
+      done(
+        `${device} statistics, one visit over 24 h: no hour drawn, the day's total`,
+        /à partir de 10\s+ouvertures/.test(day) && bars === 0 && !turn && (await kpi()) === "1",
+        `${bars} bars, ${await kpi()} ${day.slice(0, 160)}`,
+      );
+      await page.screenshot({ path: join(OUT, `stats-${name}-24h-${device}.png`) });
+      await page.click(hook("suivi.period.30d"));
+      await settled();
     }
     await context.close();
   }
