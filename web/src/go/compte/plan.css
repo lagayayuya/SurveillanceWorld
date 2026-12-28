@@ -171,11 +171,12 @@
 }
 
 /* --- the switcher, a group's cameras, the buttons under the plan --- */
-/* « 3 sur 41 caméras », under the town's name: the pins are not all of them. */
+/* « 3 sur 41 caméras », under the switcher however tall its name makes it: the pins are not all
+   of them. */
 :where(.go) .go-compte .mp .of9 {
   position: absolute;
   left: 50%;
-  top: 70px;
+  top: calc(100% + 4px);
   transform: translateX(-50%);
   margin: 0;
   padding: 2px 8px;
@@ -483,9 +484,5 @@
     height: 44px;
     pointer-events: auto;
     cursor: pointer;
-  }
-  .go .go-compte .mp .of9 {
-    left: 16px;
-    transform: none;
   }
 }

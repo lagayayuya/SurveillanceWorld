@@ -1772,7 +1772,7 @@ try {
   for (const url of ["?profil=ana", "?compte"]) {
     // A town whose cameras are not all among the newest listed says what it has.
     const towns = [
-      { code: "92026", name: "Courbevoie", cameras: 41 },
+      { code: "92026", name: "Courbevoie-sur-Seine-et-Bécon", cameras: 41 },
       { code: "92004", name: "Asnières-sur-Seine", cameras: 2 },
       { code: "92051", name: "Neuilly-sur-Seine", cameras: 1 },
     ];
@@ -1796,6 +1796,10 @@ try {
         ),
         sign: document.querySelector("[data-go='compte.plan-sign']")?.textContent ?? null,
         of: document.querySelector("[data-go='compte.plan-of']")?.textContent ?? null,
+        // Under the switcher, however many lines the town's name takes.
+        under:
+          document.querySelector("[data-go='compte.plan-of']")?.getBoundingClientRect().top >=
+          document.querySelector("[data-go='compte.plan-switch']").getBoundingClientRect().bottom,
         said: document.querySelector("[data-go='compte.plan-view']")?.getAttribute("aria-label"),
       }));
     };
@@ -1809,6 +1813,7 @@ try {
       `${url}: a town pinned in part says « 3 sur 41 caméras », one with no pin among the newest « 2 caméras » as before, one pinned whole nothing`,
       some.pins === 3 &&
         some.of === "3 sur 41 caméras" &&
+        some.under &&
         some.sign === null &&
         none.town === "Asnières-sur-Seine" &&
         none.pins === 0 &&
