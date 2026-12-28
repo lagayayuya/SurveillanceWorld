@@ -8,6 +8,7 @@ import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import {
   ABROAD,
   AREA_FADE,
+  atBorder,
   BASEMAP_MIN,
   CITY_FADE,
   FRANCE,
@@ -15,8 +16,6 @@ import {
   FRANCE_GROUND,
   franceOpacity,
   knowCountry,
-  PLACE_NAMES,
-  paled,
 } from "../layers.ts";
 import { onOpen, openUnits } from "./commune/mapside.ts";
 import { border, type FranceFile, france, francePublic } from "./data.ts";
@@ -131,13 +130,12 @@ function want(map: MlMap, still = false): Promise<void> | undefined {
       knowCountry(country);
       // With the veil, the names beyond it (a change of mode has them from layers.ts).
       put(map, ABROAD, collection([feature(outside(country), {})]), () => {
-        for (const id of map.getLayersOrder())
-          if (PLACE_NAMES.test(id))
-            map.setPaintProperty(
-              id,
-              "text-color",
-              paled(map.getPaintProperty(id, "text-color")) as never,
-            );
+        for (const l of map.getStyle().layers) {
+          const [beyond, own] = atBorder(l);
+          if (!own || map.getLayer(beyond.id)) continue;
+          map.addLayer(beyond, l.id);
+          map.setFilter(l.id, "filter" in own ? own.filter : null);
+        }
       });
       look(map);
     });

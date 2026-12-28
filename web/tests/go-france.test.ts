@@ -89,9 +89,25 @@ function mapAt(zoom: number, box: number[]) {
         map.data[id] = d;
       },
     }),
-    getLayer: () => ({}),
-    getLayersOrder: () => ["places_locality", "roads_labels_minor", "inside-places_locality"],
-    getPaintProperty: () => "#102030",
+    getLayer: (id: string) =>
+      /^(places|roads|inside)/.test(id) ? map.layers.find((l) => l.id === id) : {},
+    layers: ["places_locality", "roads_labels_minor", "inside-places_locality"].map((id) => ({
+      id,
+      type: "symbol",
+      filter: ["has", id] as unknown,
+      paint: { "text-color": "#102030" },
+    })),
+    getStyle: () => ({ layers: map.layers, sources: {} }),
+    addLayer: (l: (typeof map.layers)[0], before: string) => {
+      map.layers.splice(
+        map.layers.findIndex((x) => x.id === before),
+        0,
+        l,
+      );
+    },
+    setFilter: (id: string, filter: unknown) => {
+      for (const l of map.layers) if (l.id === id) l.filter = filter;
+    },
     getCanvas: () => CANVAS,
     unproject: () => ({ lng: 170, lat: -80 }),
     queryRenderedFeatures: (_: number[]): object[] => [{}],
@@ -102,6 +118,14 @@ function mapAt(zoom: number, box: number[]) {
     on: (e: string, f: () => void) => on.set(e, [...(on.get(e) ?? []), f]),
     once: (e: string, f: () => void) => {
       on.set(e, [...(on.get(e) ?? []), f]);
+    },
+    shown: {} as Record<string, unknown>,
+    from: {} as Record<string, number>,
+    setLayoutProperty: (id: string, _: string, value: unknown) => {
+      map.shown[id] = value;
+    },
+    setLayerZoomRange: (id: string, min: number) => {
+      map.from[id] = min;
     },
     tell: (e: string) => {
       for (const f of on.get(e) ?? []) f();
@@ -167,9 +191,16 @@ test("past the communes' zoom, a neighbour on the screen is told", async () => {
   await watchFrance(map as never);
   await settled();
   assert.ok(map.data.abroad, "its border read there");
-  const pale = Object.keys(map.paint).filter((k) => /text-/.test(k));
-  assert.deepEqual(pale, ["places_locality text-color"]);
-  assert.equal((map.paint[pale[0]] as unknown[])[3], "#10203040", "with it, the names beyond");
+  assert.deepEqual(
+    map.layers.map((l) => [l.id, l.paint["text-color"], JSON.stringify(l.filter).includes("within")]),
+    [
+      ["places_locality_beyond", "#10203040", true],
+      ["places_locality", "#102030", true],
+      ["roads_labels_minor", "#102030", false],
+      ["inside-places_locality", "#102030", false],
+    ],
+    "with it, the names beyond",
+  );
   assert.ok(isBeyond() && told === 1);
   map.queryRenderedFeatures = ([x]) => (x > 600 ? [{}] : []);
   map.tell("idle");
@@ -185,14 +216,14 @@ test("a border read before the map's style is in: the names beyond it wait for t
     `../src/go/france.ts?${"early"}`
   )) as typeof import("../src/go/france.ts");
   const map = mapAt(9, [6.9, 48.3, 8.3, 48.9]);
-  const { getSource, getLayersOrder } = map;
-  Object.assign(map, { getSource: () => undefined, getLayersOrder: () => [] });
+  const { getSource, getStyle } = map;
+  Object.assign(map, { getSource: () => undefined, getStyle: () => ({ layers: [] }) });
   await early.watchFrance(map as never);
   await settled();
-  Object.assign(map, { getSource, getLayersOrder });
+  Object.assign(map, { getSource, getStyle });
   map.tell("style.load");
   assert.ok(map.data.abroad, "the veil");
-  assert.ok(map.paint["places_locality text-color"], "and the names under it");
+  assert.ok(map.getLayer("places_locality_beyond"), "and the names under it");
 });
 
 test("the border is read while the country is seen whole and still, not during the way in", async () => {
@@ -207,5 +238,5 @@ test("the border is read while the country is seen whole and still, not during t
   map.tell("idle");
   await settled();
   assert.ok(map.data.abroad);
-  assert.ok(map.paint["places_locality text-color"]);
+  assert.ok(map.getLayer("places_locality_beyond"));
 });
