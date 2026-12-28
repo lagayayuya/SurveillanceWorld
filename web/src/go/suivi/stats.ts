@@ -10,6 +10,8 @@ export type Period = "24h" | "7d" | "30d" | "13m";
 export const PERIODS: Period[] = ["24h", "7d", "30d", "13m"];
 export type Counted = number | null;
 export type Point = { at: string; map: Counted; changes: Counted; signups: Counted };
+/** A figure of a split: under the floor, no number. */
+export type Part = number | "few" | null;
 export type Screen = {
   period: Period;
   /** Paris days. */
@@ -17,12 +19,14 @@ export type Screen = {
   start: string;
   since: { map: string | null; added: string | null; signups: string | null };
   points: Point[];
-  totals: Record<"map" | "signups" | "phone" | "computer" | "sheet" | "add" | "sent", Counted> & {
-    changes: number;
-  };
+  totals: { map: Counted; changes: number; signups: Counted };
+  /** The period has fewer openings than the floor: nothing of it is split. */
+  few: boolean;
+  /** Over the period; over 24 h, today's (only the openings have an hour). */
+  parts: Record<"opened" | "phone" | "computer" | "sheet" | "add" | "received", Part>;
   before: { map: Counted; signups: Counted };
   month_before: { month: string; phone: number; computer: number } | null;
-  sources: { source: string; n: number }[];
+  sources: { source: string; n: number | "few" }[];
   departements: { code: string; n: number }[];
   min_openings: number;
 };
@@ -112,6 +116,12 @@ function share(phone: number, computer: number): string {
 }
 
 function phoneSub(s: Screen): string {
+  const { phone, computer } = s.parts;
+  const n = s.min_openings;
+  if (s.few) return word("few_openings", { n });
+  if (phone === "few") return word("few_phone", { n });
+  if (computer === "few") return word("few_computer", { n });
+  if (s.period === "24h" && phone !== null) return word("today");
   const b = s.month_before;
   if (!b) return sinceIn(s, s.since.added);
   const month = dated(b.month, { month: "long" });
@@ -119,12 +129,13 @@ function phoneSub(s: Screen): string {
 }
 
 function kpis(s: Screen) {
-  const { phone, computer } = s.totals;
+  const { phone, computer } = s.parts;
+  const both = typeof phone === "number" && typeof computer === "number";
   return [
     { n: figure(s.totals.map), word: word("openings_card"), sub: mapSub(s) },
     { n: figure(s.totals.changes), word: word("changes_card"), sub: changesSub(s) },
     { n: figure(s.totals.signups), word: word("signups_card"), sub: signupsSub(s) },
-    { n: share(phone ?? 0, computer ?? 0), word: word("phone_card"), sub: phoneSub(s) },
+    { n: both ? share(phone, computer) : "—", word: word("phone_card"), sub: phoneSub(s) },
   ];
 }
 
@@ -250,17 +261,22 @@ function tableVals(s: Screen) {
 
 // --- the lists beside --------------------------------------------------------------------------
 
-type Row = { name: string; n: Counted };
+type Row = { name: string; n: Part };
 
-function list(title: string, rows: Row[], base: number, none: string, note = "") {
+const percent = (n: Part, base: number): number =>
+  base && typeof n === "number" ? Math.min(100, Math.round((100 * n) / base)) : 0;
+
+type Said = { floor: number; notes: string[] };
+
+function list(title: string, rows: Row[], base: number, none: string, { floor, notes }: Said) {
   return {
     title,
-    note,
+    note: notes.filter(Boolean).join(", "),
     none: rows.length ? "" : none,
     rows: rows.map((r) => ({
       name: r.name,
-      n: figure(r.n),
-      width: `width:${base && r.n ? Math.min(100, Math.round((100 * r.n) / base)) : 0}%`,
+      n: r.n === "few" ? word("few", { n: floor }) : figure(r.n),
+      width: `width:${percent(r.n, base)}%`,
     })),
   };
 }
@@ -272,36 +288,39 @@ export const departementName = (code: string): string =>
 const SOURCE_WORDS = ["direct", "search", "other"];
 
 function lists(s: Screen) {
-  const { phone, computer, sheet, add, sent } = s.totals;
+  const { opened, sheet, add, received } = s.parts;
   const counted = s.since.added !== null;
-  // The loads counted with the other steps, so that each is of the same days.
-  const opened = phone === null ? null : phone + (computer ?? 0);
-  const none = counted ? word("nothing") : word("not_yet");
+  const floor = s.min_openings;
+  const few = s.few ? word("few_openings", { n: floor }) : "";
+  const none = !counted ? word("not_yet") : few || word("nothing");
+  // What splits the openings has no hour: over 24 h, today's.
+  const today = s.period === "24h" && counted ? word("today") : "";
   const partial = counted ? sinceIn(s, s.since.added) : "";
-  const funnel: Row[] = counted
-    ? [
-        { name: word("step.map"), n: opened },
-        { name: word("step.sheet"), n: sheet },
-        { name: word("step.add"), n: add },
-        { name: word("step.sent"), n: sent },
-      ]
-    : [];
+  const funnel: Row[] =
+    counted && !s.few
+      ? [
+          { name: word("step.map"), n: opened },
+          { name: word("step.sheet"), n: sheet },
+          { name: word("step.add"), n: add },
+          { name: word("step.received"), n: received },
+        ]
+      : [];
   const sources = s.sources.map((r) => ({
     name: SOURCE_WORDS.includes(r.source) ? word(`source.${r.source}`) : r.source,
     n: r.n,
   }));
-  const deps = s.departements.map((d) => ({ name: departementName(d.code), n: d.n }));
-  const most = (rows: Row[]) => Math.max(0, ...rows.map((r) => r.n ?? 0));
+  const deps = s.departements.map((d) => ({ name: departementName(d.code), n: d.n as Part }));
+  const most = (rows: Row[]) =>
+    Math.max(0, ...rows.map((r) => (typeof r.n === "number" ? r.n : 0)));
+  const from = deps.length ? word("floor", { n: floor }) : "";
+  const noDep = counted && !s.few ? word("no_departement", { n: floor }) : none;
   return [
-    list(word("funnel"), funnel, opened ?? 0, none, partial),
-    list(word("sources"), sources, most(sources), none),
-    list(
-      word("departements"),
-      deps,
-      most(deps),
-      counted ? word("no_departement", { n: s.min_openings }) : none,
-      deps.length ? word("floor", { n: s.min_openings }) : "",
-    ),
+    list(word("funnel"), funnel, typeof opened === "number" ? opened : 0, none, {
+      floor,
+      notes: [today, partial],
+    }),
+    list(word("sources"), sources, most(sources), none, { floor, notes: [today] }),
+    list(word("departements"), deps, most(deps), noDep, { floor, notes: [today, from] }),
   ];
 }
 

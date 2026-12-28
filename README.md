@@ -143,9 +143,11 @@ géocodage (`pipeline/lacarte_registre/lieux.py`).
 - La recherche du registre n'est donc pas limitée par lecteur (rien ne les distingue), mais
   pour tous à la fois : deux recherches en même temps, quelques autres attendent un instant,
   au-delà « 503 » ; ses réponses sont gardées une minute en mémoire, par leur question seule.
-- Des totaux seulement (cartes, fiches et départements ouverts, téléphone ou ordinateur,
-  provenance dans une liste courte, ajouts, connexions), par heure, puis par jour, puis par
-  mois : sans identifiant ni rien d'écrit sur l'appareil, et jamais croisés entre eux.
+- Des totaux seulement, sans identifiant et jamais croisés entre eux : les ouvertures de la
+  carte et de l'accueil par heure ; tout le reste (téléphone ou ordinateur, provenance dans
+  une liste courte, fiches et départements ouverts, ajouts, connexions) par jour, jamais à
+  l'heure ; puis par mois. Aucun détail n'est affiché sous 10 ouvertures, et seul un appareil
+  de l'équipe garde de quoi ne pas être compté.
 - « Me localiser » : la position reste sur l'appareil, elle n'est ni envoyée ni gardée.
 - Les contributions ne gardent que le jour (jamais l'heure) et, sur la carte, le mois.
 

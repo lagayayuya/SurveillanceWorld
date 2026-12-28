@@ -208,26 +208,29 @@ def contributions_csv(conn) -> Iterator[str]:
 
 
 def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list[tuple]]:
-    """The columns, then the days and the months of « statistiques », oldest first: the
-    counters, the sends received and decided, by month the sign-ups (the only date every
-    account keeps) and the départements opened often enough to be named
-    (rules/stats.yaml). A counter is blank before its counting began, never 0."""
+    """The columns, then the days and the months of « statistiques », oldest first. A day
+    says its openings, its changes and its sign-ins; what splits the openings (device,
+    source, step, département) is by the month only, under the screen's floor
+    (rules/stats.yaml min_openings): « <10 » for a month under it, and for a line under it;
+    where one device is under it the other is « withheld », the openings giving it back. A
+    counter is blank before its counting began, never 0."""
     conf = stats.rules()
+    floor = conf["min_openings"]
+    under = f"<{floor}"
     window = stats.months_back(today, conf["blocks"]["months"]["months"])
     first = window[0]
     daily = stats.every_day(conn, first, today)
     kept = stats.folded_months(conn, first)
     since = {g: day for g, (day, _) in stats.counting_since(conn).items()}
-    old = [(c, c, stats.MAP) for c in stats.COUNTERS]
+    old = [(c, c) for c in stats.COUNTERS]
     new = [
         ("phone", "phone"),
         ("computer", "computer"),
         ("sheet_opened", "sheet"),
         ("add_pressed", "add"),
-        ("add_sent", "sent"),
+        ("add_received", None),  # read in the contributions (stats.adds_received)
     ]
     new += [(f"from_{s}", f"from:{s}") for s in ("direct", "search", *conf["sources"], "other")]
-    new = [(name, counter, stats.ADDED_GROUP) for name, counter in new]
     received, decided = stats.activity(conn, first, today, decidable)
     signups = {r["month"]: r["signups"] for r in stats.months(
         conn, today, conf["blocks"]["months"])["rows"]}  # fmt: skip
@@ -238,36 +241,49 @@ def statistics(conn, today: date, decidable: str) -> tuple[tuple[str, ...], list
             month = by_month[d.replace(day=1)]
             month[counter] = month.get(counter, 0) + n
 
-    def day_figures(d: date, which: list) -> list:
-        counts = daily.get(d, {})
-        return [None if since[g] is None or d < since[g] else counts.get(c, 0)
-                for _, c, g in which]  # fmt: skip
+    def figures(counts: dict, start: date, began: date | None) -> list:
+        return [None if began is None or start < began else counts.get(c, 0) for _, c in old]
 
-    of = {d: (day_figures(d, old), received.get(d, 0), decided.get(d, 0), day_figures(d, new))
+    of = {d: (figures(daily.get(d, {}), d, since[stats.MAP]), received.get(d, 0),
+              decided.get(d, 0))
           for d in stats.days_back(today, today.toordinal() - first.toordinal() + 1)}  # fmt: skip
     # A day before the first figure says nothing.
-    known = [d for d, (a, r, c, b) in of.items() if any(a) or r or c or any(b)]
-    days = [("day", d.isoformat(), *a, r, c, None, *b)
-            for d, (a, r, c, b) in of.items() if known and d >= known[0]]  # fmt: skip
+    known = [d for d, (a, r, c) in of.items() if any(a) or r or c]
 
-    def month_figures(m: date, which: list) -> list:
-        return [None if since[g] is None or m < since[g].replace(day=1) else by_month[m].get(c, 0)
-                for _, c, g in which]  # fmt: skip
+    added = since[stats.ADDED_GROUP]
+    # A département has its column once a month names it.
+    deps = sorted({c for counts in by_month.values()
+                   if counts.get("phone", 0) + counts.get("computer", 0) >= floor
+                   for c, n in counts.items() if c.startswith("dep:") and n >= floor})  # fmt: skip
+    split = [*new, *((f"dep_{c[4:]}", c) for c in deps)]
 
-    floor = conf["departement_min_openings"]
-    deps = sorted({c for counts in by_month.values() for c, n in counts.items()
-                   if c.startswith("dep:") and n >= floor})  # fmt: skip
+    def parts(m: date) -> list:
+        if added is None or m < added.replace(day=1):
+            return [None] * len(split)
+        counts = dict(by_month[m])
+        phone, computer = counts.get("phone", 0), counts.get("computer", 0)
+        if phone + computer < floor:
+            return [under] * len(split)
+        last = date.fromordinal(stats.months_back(date.fromordinal(m.toordinal() + 31), 1)[0]
+                                .toordinal() - 1)  # fmt: skip
+        counts[None] = stats.adds_received(conn, max(m, added), last)
+        out = [n if (n := counts.get(c, 0)) >= floor else under for _, c in split]
+        if (phone < floor) != (computer < floor):
+            out[0], out[1] = (under, "withheld") if phone < floor else ("withheld", under)
+        return out
+
+    days = [("day", d.isoformat(), *a, r, c, None, *[None] * len(split))
+            for d, (a, r, c) in of.items() if known and d >= known[0]]  # fmt: skip
     months = []
     for m in window:
         inside = [v for d, v in of.items() if (d.year, d.month) == (m.year, m.month)]
-        months.append(("month", stats.month_of(m), *month_figures(m, old),
+        began = since[stats.MAP] and since[stats.MAP].replace(day=1)
+        months.append(("month", stats.month_of(m), *figures(by_month[m], m, began),
                        sum(v[1] for v in inside), sum(v[2] for v in inside),
-                       signups[stats.month_of(m)], *month_figures(m, new),
-                       *(n if (n := by_month[m].get(c, 0)) >= floor else None
-                         for c in deps)))  # fmt: skip
-    columns = ("period", "date", *(n for n, _, _ in old), "contributions", "decisions",
-               "signups", *(n for n, _, _ in new), *(f"dep_{c[4:]}" for c in deps))  # fmt: skip
-    return columns, [(*row, *[None] * len(deps)) for row in days] + months
+                       signups[stats.month_of(m)], *parts(m)))  # fmt: skip
+    columns = ("period", "date", *(n for n, _ in old), "contributions", "decisions",
+               "signups", *(n for n, _ in split))  # fmt: skip
+    return columns, days + months
 
 
 # --- written, then sent --------------------------------------------------------------------

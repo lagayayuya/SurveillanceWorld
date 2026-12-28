@@ -32,9 +32,9 @@ function screen(over: Partial<Screen> = {}): Screen {
     start: at[0],
     since: { map: "2026-10-17", added: "2026-10-30", signups: null },
     points,
-    totals: {
-      map: 4366, changes: 230, signups: 12, phone: 2969, computer: 1397, sheet: 1730, add: 214, sent: 96,
-    },
+    totals: { map: 4366, changes: 230, signups: 12 },
+    few: false,
+    parts: { opened: 4366, phone: 2969, computer: 1397, sheet: 1730, add: 214, received: 96 },
     before: { map: 3164, signups: 8 },
     month_before: { month: "2026-11", phone: 61, computer: 39 },
     sources: [
@@ -130,11 +130,12 @@ test("a day not counted yet has no bar, says — and since when, never 0", () =>
 });
 
 test("nothing counted at all: no chart, no figure, each list says so", () => {
-  const nothing = { map: null, signups: 0, phone: null, computer: null, sheet: null, add: null, sent: null };
+  const nothing = { opened: null, phone: null, computer: null, sheet: null, add: null, received: null };
   const s = screen({
     since: { map: null, added: null, signups: null },
     points: screen().points.map((p) => ({ ...p, map: null, changes: 0, signups: 0 })),
-    totals: { ...nothing, changes: 0 },
+    totals: { map: null, signups: 0, changes: 0 },
+    parts: nothing,
     before: { map: null, signups: 0 },
     month_before: null,
     sources: [],
@@ -154,7 +155,11 @@ test("nothing counted at all: no chart, no figure, each list says so", () => {
 test("a month with nothing keeps its axes and says 0", () => {
   const s = screen({
     points: screen().points.map((p) => ({ ...p, map: 0, changes: 0 })),
-    totals: { map: 0, changes: 0, signups: 0, phone: 0, computer: 0, sheet: 0, add: 0, sent: 0 },
+    totals: { map: 0, changes: 0, signups: 0 },
+    few: true,
+    parts: {
+      opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few",
+    },
     before: { map: 0, signups: 0 },
     sources: [],
     departements: [],
@@ -163,8 +168,60 @@ test("a month with nothing keeps its axes and says 0", () => {
   const v = statsVals(s, UI);
   assert.deepEqual(v.charts.map((c) => [c.svg?.bars.length, c.svg?.grid[0].word]), [[0, "2"], [0, "2"]]);
   assert.deepEqual(v.kpis.map((k) => k.n), ["0", "0", "0", "—"]);
-  assert.equal(v.lists[0].rows[0].width, "width:0%");
-  assert.equal(v.lists[2].none.replaceAll(NB, " "), "aucun département ouvert 10 fois");
+});
+
+test("under ten openings nothing is split: the figure and the three lists say so", () => {
+  const few = {
+    opened: "few", phone: "few", computer: "few", sheet: "few", add: "few", received: "few",
+  } as const;
+  const v = statsVals(
+    screen({ few: true, parts: few, sources: [], departements: [], month_before: null }),
+    UI,
+  );
+  assert.equal(v.kpis[3].n, "—");
+  assert.equal(v.kpis[3].sub.replaceAll(NB, " "), "moins de 10 ouvertures");
+  assert.deepEqual(
+    v.lists.map((l) => [l.none.replaceAll(NB, " "), l.rows.length, l.note]),
+    [
+      ["moins de 10 ouvertures", 0, ""],
+      ["moins de 10 ouvertures", 0, ""],
+      ["moins de 10 ouvertures", 0, ""],
+    ],
+  );
+});
+
+test("a line under ten says so, with no bar; a device under ten gives no share", () => {
+  const s = screen({
+    parts: { opened: 40, phone: 37, computer: "few", sheet: 12, add: "few", received: "few" },
+    sources: [
+      { source: "direct", n: 30 },
+      { source: "mastodon.social", n: "few" },
+    ],
+    departements: [],
+  });
+  const v = statsVals(s, UI);
+  assert.equal(v.kpis[3].n, "—");
+  assert.equal(v.kpis[3].sub.replaceAll(NB, " "), "moins de 10 à l’ordinateur");
+  const [funnel, sources, deps] = v.lists;
+  assert.deepEqual(
+    funnel.rows.map((r) => [r.name.replaceAll(NB, " "), r.n.replaceAll(NB, " "), r.width]),
+    [
+      ["carte ouverte", "40", "width:100%"],
+      ["fiche ouverte", "12", "width:30%"],
+      ["« + ajouter »", "moins de 10", "width:0%"],
+      ["ajouts reçus", "moins de 10", "width:0%"],
+    ],
+  );
+  assert.deepEqual(
+    sources.rows.map((r) => [r.n.replaceAll(NB, " "), r.width]),
+    [
+      ["30", "width:100%"],
+      ["moins de 10", "width:0%"],
+    ],
+  );
+  assert.equal(deps.none.replaceAll(NB, " "), "aucun département ouvert 10 fois");
+  const phone = statsVals(screen({ parts: { ...s.parts, phone: "few", computer: 37 } }), UI);
+  assert.equal(phone.kpis[3].sub.replaceAll(NB, " "), "moins de 10 au téléphone");
 });
 
 test("the table holds the charts' numbers, the latest first", () => {
@@ -189,6 +246,12 @@ test("24 h by the hour (no hourly changes), 13 months by the month", () => {
     "0 h", "7 h", "15 h", "23 h",
   ]);
   assert.equal(h.kpis[1].sub, "aujourd’hui");
+  // What splits the openings has no hour: today's, and each block says so.
+  assert.equal(h.kpis[3].sub, "aujourd’hui");
+  assert.deepEqual(
+    h.lists.map((l) => l.note.replaceAll(NB, " ")),
+    ["aujourd’hui", "aujourd’hui", "aujourd’hui, à partir de 10 ouvertures"],
+  );
   const t = statsVals(screen({ period: "24h", points: hours }), { ...UI, table: true }).table;
   assert.deepEqual(t?.head, ["heure", "ouvertures"]);
 

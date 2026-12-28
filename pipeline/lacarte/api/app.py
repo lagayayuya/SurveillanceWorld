@@ -514,22 +514,23 @@ class HitIn(BaseModel):
 def site_hit(body: HitIn, request: Request) -> Response:
     """The site's counters (migrations 021 and 036): the page says the map was loaded once
     visible (`map`, with what loaded it and where from), the welcome shown (`welcome`), a
-    camera's sheet or a département's panel opened (`sheet`, `dep`), « + ajouter » pressed
-    or an add sent (`add`, `sent`); `signin` is the API's own (open_session), refused here.
-    Anonymous (no session read), never closed, behind the Origin and JSON guard as every
-    write. One more on the current hour for each counter, unless the User-Agent names a
-    robot (rules/stats.yaml bots: read here, never kept nor logged) or the hour's counter
-    reached hourly_cap. Always 204, soon: the page learns nothing and waits for nothing."""
+    camera's sheet or a département's panel opened (`sheet`, `dep`), or « + ajouter »
+    pressed (`add`); `signin` is the API's own (open_session), refused here. Anonymous (no
+    session read), never closed, behind the Origin and JSON guard as every write. One more
+    on each counter, by the hour for `map` and `welcome`, by the Paris day for the others,
+    unless the User-Agent names a robot (rules/stats.yaml bots: read here, never kept nor
+    logged) or the counter reached its cap. Always 204, soon: the page learns nothing and
+    waits for nothing."""
     conf = stats.rules()
     if not stats.is_bot(request.headers.get("user-agent"), conf):
         counters = stats.page_counters(body.event, body.device, body.source, body.dep, conf)
         if counters:
-            stats.count(pool, counters, conf["hourly_cap"])
+            stats.count(pool, counters, conf)
     return Response(status_code=204)
 
 
 def open_session(conn, account_id: str) -> str:
-    """A session opened (auth.open_session) and counted (`signin`, migration 021: the hour,
+    """A session opened (auth.open_session) and counted (`signin`, migration 021: the day,
     a number, nothing of whom; the team's and test accounts' are not), in the caller's
     transaction: a sign-in that fails after
     this rolls both back. Every place the API opens a session goes through here, once the
@@ -539,7 +540,7 @@ def open_session(conn, account_id: str) -> str:
     (counted,) = conn.execute("SELECT role = 'contributor' AND NOT test FROM accounts"
                               " WHERE id = %s", (account_id,)).fetchone()  # fmt: skip
     if counted:
-        stats.hit(conn, "signin", stats.rules()["hourly_cap"])
+        stats.hit_day(conn, "signin", stats.rules()["daily_cap"])
     return token
 
 

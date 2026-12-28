@@ -75,9 +75,11 @@ search_engines:
   - "lilo.org"
   - "search.yahoo.com"
 
-# A département is named on « statistiques » and in its export only from this many openings
-# over the period shown: one opened a handful of times may be one person's. [TO ADJUST]
-departement_min_openings: 10
+# Nothing is split (device, source, département, step) over a period of fewer openings than
+# this, and no line of a split is written under it (« moins de 10 »), on « statistiques » and
+# in its export. It counts openings, not people: one person loading the map ten times passes
+# it. [TO ADJUST]
+min_openings: 10
 
 # A request without a User-Agent: not counted. Every browser sends one; only a tool
 # leaves it out.
@@ -90,6 +92,8 @@ count_without_user_agent: false
 # design), and stays far above what a site of a region's cameras can expect in its busiest
 # hour (a press article, a link on a front page). [TO ADJUST]
 hourly_cap: 10000
+# The same for a day, of the counters kept by the day alone (all but `map` and `welcome`).
+daily_cap: 240000
 
 # How long each thing is kept (lacarte_retention(), migration 023, which writes the same
 # numbers: tests/test_retention.py checks they agree). The API runs it once shortly after

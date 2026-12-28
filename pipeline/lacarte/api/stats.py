@@ -1,12 +1,14 @@
 """The site's counters (migration 021) and /revue's « Statistiques » (lot 4, plan-revue
 §6 bis, and the « go » of 17/10): rules/stats.yaml.
 
-A counter is the start of an hour, a name and a number, nothing else: POST /api/hit adds
-one to each counter the page's event names (`map` or `welcome`; with a map load `phone` or
-`computer` and `from:…`; `sheet`, `add`, `sent`, `dep:…`: migration 036) unless the
-request's User-Agent names a robot (read for that test, never kept nor logged) or the
-hour's cap is reached; the API adds one to `signin` when it opens a session of someone
-outside the team (app.open_session). No counter is crossed with another. Older hours are
+A counter is a time, a name and a number, nothing else: POST /api/hit adds one to each
+counter the page's event names (`map` or `welcome`; with a map load `phone` or `computer`
+and `from:…`; `sheet`, `add`, `dep:…`: migration 036) unless the request's User-Agent names
+a robot (read for that test, never kept nor logged) or the cap is reached; the API adds one
+to `signin` when it opens a session of someone outside the team (app.open_session). Only
+`map` and `welcome` are kept by the hour: every other counter by the Paris day alone, never
+the hour (« le jour, jamais l'heure », DECISIONS 2026-10-16), for an hour's would give back
+that of its author's contribution. No counter is crossed with another. Older hours are
 folded into Paris days, older days into months (lacarte_retention(), migration 023)."""
 
 from __future__ import annotations
@@ -26,10 +28,11 @@ log = logging.getLogger("lacarte.api")
 
 PARIS = ZoneInfo("Europe/Paris")
 COUNTERS = ("map", "welcome", "signin")  # migration 021's three, the blocks of 17/10
+HOURLY = ("map", "welcome")  # the only two kept by the hour
 # Migration 036's, plus the two families `from:…` and `dep:…`.
-ADDED = ("phone", "computer", "sheet", "add", "sent")
+ADDED = ("phone", "computer", "sheet", "add")
 # What POST /api/hit accepts: never `signin`.
-PAGE_EVENTS = ("map", "welcome", "sheet", "add", "sent", "dep")
+PAGE_EVENTS = ("map", "welcome", "sheet", "add", "dep")
 # The départements' codes (INSEE): 01 to 19, 2A, 2B, 21 to 95, and overseas.
 DEPARTEMENT = re.compile(r"0[1-9]|1[0-9]|2[AB1-9]|[3-8][0-9]|9[0-5]|97[12346]")
 # A hit waits no longer than this for a connection or a row: a count lost is better than
@@ -71,10 +74,21 @@ ON CONFLICT (at, counter) DO UPDATE SET n = s.n + 1 WHERE s.n < %s
 """
 
 
+DAY_SQL = """
+INSERT INTO site_counters AS s (day, counter, n) VALUES (%s, %s, 1)
+ON CONFLICT (day, counter) DO UPDATE SET n = s.n + 1 WHERE s.n < %s
+"""
+
+
 def hit(conn, counter: str, cap: int, at: datetime | None = None) -> bool:
-    """One more on `counter` for the hour (`at`, the current one by default), unless it
-    reached `cap`; whether it was counted."""
+    """One more on `counter` (of HOURLY) for the hour (`at`, the current one by default),
+    unless it reached `cap`; whether it was counted."""
     return conn.execute(HIT_SQL, (at or this_hour(), counter, cap)).rowcount == 1
+
+
+def hit_day(conn, counter: str, cap: int) -> bool:
+    """One more on `counter` for today in Paris, no hour, unless it reached `cap`."""
+    return conn.execute(DAY_SQL, (paris_day(), counter, cap)).rowcount == 1
 
 
 def page_counters(
@@ -95,14 +109,18 @@ def page_counters(
     return out
 
 
-def count(pool, counters: list[str], cap: int) -> None:
-    """One more on each of `counters`, in one statement; nothing, said in the log by the
-    error's kind alone, when the database is busy or away."""
+def count(pool, counters: list[str], conf: dict) -> None:
+    """One more on each of `counters`, in one transaction, by the hour (HOURLY) or by the
+    day; nothing, said in the log by the error's kind alone, when the database is busy or
+    away."""
     try:
         with pool.connection(timeout=HIT_WAIT_S) as conn:
             conn.execute(f"SET LOCAL lock_timeout = {round(HIT_WAIT_S * 1000)}")
-            at = this_hour()
-            conn.cursor().executemany(HIT_SQL, [(at, c, cap) for c in counters])
+            for counter in counters:
+                if counter in HOURLY:
+                    hit(conn, counter, conf["hourly_cap"])
+                else:
+                    hit_day(conn, counter, conf["daily_cap"])
     except (psycopg_pool.PoolTimeout, psycopg.OperationalError) as e:
         log.warning("a count was not kept: %s", type(e).__name__)
 
@@ -154,8 +172,8 @@ def month_of(d: date) -> str:
 # a decision). Test accounts left out of both.
 
 
-def zero() -> dict[str, int]:
-    return dict.fromkeys(COUNTERS, 0)
+def zero(counters: tuple[str, ...] = COUNTERS) -> dict[str, int]:
+    return dict.fromkeys(counters, 0)
 
 
 # The readers ask for the counters they know by name: a later migration may add others, and
@@ -197,11 +215,13 @@ def activity(conn, first: date, last: date, decidable: str) -> tuple[dict, dict]
 
 
 def hours(conn, now: datetime, today: date, keep_days: int) -> dict:
-    """The last 24 hours (the current one included), each with `ref`: the mean of the same
-    Paris hour over the 7 days before, counted over the days whose hour was counted (since
-    the first hour counted, not yet folded: today and the `keep_days` before are kept);
-    null with none. On the night summer time ends, Paris's 02:00 holds two hours (both
-    summed into it); on the night it starts there is no 02:00 (that day is left out)."""
+    """The last 24 hours (the current one included) of the counters kept by the hour
+    (HOURLY: a `signin` of an hour before 2026-12-28 is not said), each with `ref`: the
+    mean of the same Paris hour over the 7 days before, counted over the days whose hour
+    was counted (since the first hour counted, not yet folded: today and the `keep_days`
+    before are kept); null with none. On the night summer time ends, Paris's 02:00 holds
+    two hours (both summed into it); on the night it starts there is no 02:00 (that day is
+    left out)."""
     hour = timedelta(hours=1)
     shown = [now - hour * i for i in range(23, -1, -1)]
     since = now - timedelta(days=8, hours=2)
@@ -209,9 +229,9 @@ def hours(conn, now: datetime, today: date, keep_days: int) -> dict:
     for at, counter, n in conn.execute(
         "SELECT at, counter, n FROM site_counters_hour WHERE at >= %s AND at <= %s"
         " AND counter = ANY(%s)",
-        (since, now, list(COUNTERS)),
+        (since, now, list(HOURLY)),
     ):
-        by_at.setdefault(at.astimezone(UTC), zero())[counter] = n
+        by_at.setdefault(at.astimezone(UTC), zero(HOURLY))[counter] = n
     first = conn.execute("SELECT min(at) FROM site_counters_hour").fetchone()[0]
     cut = date.fromordinal(today.toordinal() - keep_days)
     slots: dict[tuple[date, int], list[datetime]] = {}
@@ -229,14 +249,14 @@ def hours(conn, now: datetime, today: date, keep_days: int) -> dict:
             ts = slots.get(slot)
             if not ts or first is None or min(ts) < first or slot[0] < cut:
                 continue
-            day = zero()
+            day = zero(HOURLY)
             for t in ts:
                 for c, n in by_at.get(t, {}).items():
                     day[c] += n
             seen.append(day)
-        ref = ({c: round(sum(d[c] for d in seen) / len(seen), 2) for c in COUNTERS}
+        ref = ({c: round(sum(d[c] for d in seen) / len(seen), 2) for c in HOURLY}
                if seen else None)  # fmt: skip
-        rows.append({"at": local.isoformat(), **by_at.get(at, zero()), "ref": ref})
+        rows.append({"at": local.isoformat(), **by_at.get(at, zero(HOURLY)), "ref": ref})
     return block({"n": sum(r["map"] for r in rows)}, {}, rows=rows)
 
 
@@ -427,14 +447,18 @@ def hidden(conn) -> dict:
 # --- the suivi's « statistiques » (board 4.4, 2026-12-28) -----------------------------------
 #
 # One period at a time: its points (hours, days or months), its totals, the period before
-# it, and the lists beside the charts. A number from before its counter was counted is
-# None, never 0: `since` says from which day. A département is named only from
-# `departement_min_openings` openings over the period: fewer may be one person's.
+# it, and the splits beside the charts. A number from before its counter was counted is
+# None, never 0: `since` says from which day. Only the openings have an hour, so over 24 h
+# the splits are today's (Paris). Nothing is split over fewer than `min_openings` openings,
+# and a line under that many is "few", never its number (rules/stats.yaml).
 
 PERIODS = {"24h": 24, "7d": 7, "30d": 30, "13m": 13}
 MAP, ADDED_GROUP = "map", "added"  # the two starts of counting: 021's, 036's
 KNOWN = "(counter = ANY(%(known)s) OR counter LIKE 'from:%%' OR counter LIKE 'dep:%%')"
 CLAIMED = "(password_hash IS NOT NULL OR osm_id IS NOT NULL)"
+# A visitor's or a contributor's: not the team's, not a test account's.
+OUTSIDE_TEAM = f"coalesce(a.role, 'contributor') = 'contributor' AND {NOT_TEST}"
+SPLIT = ("opened", "phone", "computer", "sheet", "add", "received")
 
 
 def every_day(conn, first: date, last: date) -> dict[date, dict[str, int]]:
@@ -480,10 +504,65 @@ def counting_since(conn) -> dict[str, tuple[date | None, datetime | None]]:
     return out
 
 
-def total(rows: list[dict | None], counter: str) -> int | None:
-    """The sum of `counter` over the rows counted; None when none was."""
-    known = [r for r in rows if r is not None]
-    return sum(r.get(counter, 0) for r in known) if known else None
+def total(values: list[int | None]) -> int | None:
+    """The sum of the values counted; None when none was."""
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
+
+
+def adds_received(conn, first: date, last: date) -> int:
+    """The new cameras the API received from `first` to `last`, read in the contributions
+    themselves: nothing of them is counted apart. The team's and test accounts' are left
+    out, as their visits are, and those cancelled since (withdrawn, refused, undone)."""
+    (n,) = conn.execute(
+        f"SELECT count(*) {FROM} WHERE c.kind = 'add' AND c.merged_from IS NULL"
+        " AND c.status NOT IN ('withdrawn', 'rejected', 'undone')"
+        f" AND {OUTSIDE_TEAM} AND coalesce(c.received_on, c.day) BETWEEN %s AND %s",
+        (first, last)).fetchone()  # fmt: skip
+    return n
+
+
+def splits(counts: dict[str, int] | None, received: int, floor: int) -> dict:
+    """What is split, of the period's `counts` (None: not counted yet) and of the adds
+    received: nothing under `floor` openings (`few`), no line under it ("few"), a
+    département named from it."""
+    none = {"few": False, "sources": [], "departements": []}
+    if counts is None:
+        return {**none, "parts": dict.fromkeys(SPLIT)}
+    opened = counts.get("phone", 0) + counts.get("computer", 0)
+    if opened < floor:
+        return {**none, "few": True, "parts": dict.fromkeys(SPLIT, "few")}
+    got = {**{c: counts.get(c, 0) for c in ADDED}, "opened": opened, "received": received}
+
+    def said(n: int):
+        return n if n >= floor else "few"
+
+    sources = [(c.removeprefix("from:"), v) for c, v in counts.items()
+               if c.startswith("from:") and v]  # fmt: skip
+    # « autres sites » last; the small lines after the others, by name: no order says a size.
+    sources.sort(key=lambda t: (t[0] == "other", t[1] < floor,
+                                -t[1] if t[1] >= floor else 0, t[0]))  # fmt: skip
+    deps = sorted(
+        ((c.removeprefix("dep:"), v) for c, v in counts.items()
+         if c.startswith("dep:") and v >= floor),
+        key=lambda t: (-t[1], t[0]),
+    )  # fmt: skip
+    return {
+        "few": False,
+        "parts": {name: said(got[name]) for name in SPLIT},
+        "sources": [{"source": k, "n": said(v)} for k, v in sources],
+        "departements": [{"code": k, "n": v} for k, v in deps[:4]],
+    }
+
+
+def period_counts(conn, first: date, last: date) -> dict[str, int]:
+    """Each counter's sum from `first` (the start of a day, or of a folded month) to
+    `last`."""
+    sums: dict[str, int] = {}
+    for row in (*every_day(conn, first, last).values(), *folded_months(conn, first).values()):
+        for counter, n in row.items():
+            sums[counter] = sums.get(counter, 0) + n
+    return sums
 
 
 def signups_by_day(conn, first: date, last: date) -> tuple[dict[date, int], date | None]:
@@ -499,32 +578,24 @@ def signups_by_day(conn, first: date, last: date) -> tuple[dict[date, int], date
     return days_, (dated_from or last) if undated else None
 
 
-def hour_points(conn, now: datetime, since: dict) -> tuple[list, list, list]:
-    """The last 24 hours, the 24 before, and the current ones' starts (Paris time): each
-    hour's counters, None where not counted yet."""
+def hour_points(conn, now: datetime, since: tuple) -> tuple[list, list, list]:
+    """The map's loads of the last 24 hours and of the 24 before, hour by hour, None where
+    not counted yet; and the starts of the last 24 (Paris time)."""
     hour = timedelta(hours=1)
     slots = [now - hour * i for i in range(47, -1, -1)]
-    got: dict[datetime, dict[str, int]] = {}
-    for at, counter, n in conn.execute(
-        "SELECT at, counter, n FROM site_counters_hour WHERE at >= %(first)s AND at <= %(last)s"
-        f" AND {KNOWN}", {"first": slots[0], "last": now, "known": [*COUNTERS, *ADDED]},
-    ):  # fmt: skip
-        got.setdefault(at.astimezone(UTC), {})[counter] = n
+    got = {at.astimezone(UTC): n for at, n in conn.execute(
+        "SELECT at, n FROM site_counters_hour WHERE counter = 'map' AND at BETWEEN %s AND %s",
+        (slots[0], now))}  # fmt: skip
+    day, first_hour = since
 
-    def rows(group: str, ats: list[datetime]) -> list[dict | None]:
-        day, first_hour = since[group]
-        out = []
-        for at in ats:
-            d = at.astimezone(PARIS).date()
-            unknown = day is None or d < day or (first_hour is not None and at < first_hour)
-            out.append(None if unknown else got.get(at, {}))
-        return out
+    def loads(at: datetime) -> int | None:
+        before = first_hour is not None and at < first_hour
+        if day is None or at.astimezone(PARIS).date() < day or before:
+            return None
+        return got.get(at, 0)
 
-    def both(ats: list[datetime]) -> list[dict]:
-        pairs = zip(rows(MAP, ats), rows(ADDED_GROUP, ats), strict=True)
-        return [dict(zip((MAP, ADDED_GROUP), pair, strict=True)) for pair in pairs]
-
-    return both(slots[24:]), both(slots[:24]), [at.astimezone(PARIS) for at in slots[24:]]
+    values = [loads(at) for at in slots]
+    return values[24:], values[:24], [at.astimezone(PARIS) for at in slots[24:]]
 
 
 def screen(conn, period: str, conf: dict, decidable: str) -> dict:
@@ -532,24 +603,18 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
     now = this_hour()
     today = now.astimezone(PARIS).date()
     since = counting_since(conn)
+    map_from, added_from = since[MAP][0], since[ADDED_GROUP][0]
     n = PERIODS[period]
     signups_since = None
 
-    def day_rows(days_: list[date], got: dict) -> list[dict]:
-        return [
-            {g: None if (s := since[g][0]) is None or d < s else got.get(d, {})
-             for g in (MAP, ADDED_GROUP)}
-            for d in days_
-        ]  # fmt: skip
-
-    def covered(first: date) -> bool:
-        """The map's loads are counted from `first` on."""
-        return since[MAP][0] is not None and since[MAP][0] <= first
+    def loads(days_: list[date], got: dict) -> list[int | None]:
+        return [None if map_from is None or d < map_from else got.get(d, {}).get("map", 0)
+                for d in days_]  # fmt: skip
 
     if period == "24h":
-        rows, before_rows, ats = hour_points(conn, now, since)
+        maps, before, ats = hour_points(conn, now, since[MAP])
         keys = [at.isoformat() for at in ats]
-        start = ats[0].date()
+        start, split_from = ats[0].date(), today
         received, _ = activity(conn, today, today, decidable)
         changes = [None] * len(keys)
         changes_total = received.get(today, 0)
@@ -557,22 +622,16 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         signups = [None] * len(keys)
         signups_total = made.get(today, 0)
         signups_before = None
-        counted_before = before_rows[0][MAP] is not None
+        counted_before = before[0] is not None
     elif period == "13m":
         months_ = months_back(today, n)
-        start = months_[0]
-        daily = every_day(conn, start, today)
+        start = split_from = months_[0]
         kept = folded_months(conn, start)
-        by_month: dict[date, dict[str, int]] = {m: dict(kept.get(m, {})) for m in months_}
-        for d, counts in daily.items():
-            for counter, v in counts.items():
-                m = by_month[d.replace(day=1)]
-                m[counter] = m.get(counter, 0) + v
-        rows = [
-            {g: None if (s := since[g][0]) is None or m < s.replace(day=1) else by_month[m]
-             for g in (MAP, ADDED_GROUP)}
-            for m in months_
-        ]  # fmt: skip
+        by_month = {m: kept.get(m, {}).get("map", 0) for m in months_}
+        for d, counts in every_day(conn, start, today).items():
+            by_month[d.replace(day=1)] += counts.get("map", 0)
+        maps = [None if map_from is None or m < map_from.replace(day=1) else by_month[m]
+                for m in months_]  # fmt: skip
         keys = [month_of(m) for m in months_]
         received, _ = activity(conn, start, today, decidable)
         changes = [sum(v for d, v in received.items() if month_of(d) == k) for k in keys]
@@ -580,13 +639,13 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         made = {r["month"]: r["signups"] for r in months(conn, today, {"months": n})["rows"]}
         signups = [made[k] for k in keys]
         signups_total = sum(signups)
-        before_rows, signups_before, counted_before = [], None, False
+        before, signups_before, counted_before = [], None, False
     else:
         window = days_back(today, n)
-        start = window[0]
+        start = split_from = window[0]
         previous = days_back(date.fromordinal(start.toordinal() - 1), n)
         got = every_day(conn, previous[0], today)
-        rows, before_rows = day_rows(window, got), day_rows(previous, got)
+        maps, before = loads(window, got), loads(previous, got)
         keys = [d.isoformat() for d in window]
         received, _ = activity(conn, start, today, decidable)
         changes = [received.get(d, 0) for d in window]
@@ -597,64 +656,45 @@ def screen(conn, period: str, conf: dict, decidable: str) -> dict:
         signups_total = sum(n for n in signups if n is not None)
         signups_before = (None if signups_since and signups_since > previous[0]
                           else sum(made.get(d, 0) for d in previous))  # fmt: skip
-        counted_before = covered(previous[0])
+        counted_before = map_from is not None and map_from <= previous[0]
 
-    maps = [r[MAP] for r in rows]
-    added = [r[ADDED_GROUP] for r in rows]
-    sums: dict[str, int] = {}
-    for r in added:
-        for counter, v in (r or {}).items():
-            sums[counter] = sums.get(counter, 0) + v
-    points = [
-        {"at": k, "map": None if m is None else m.get("map", 0), "changes": c, "signups": s}
-        for k, m, c, s in zip(keys, maps, changes, signups, strict=True)
-    ]
-    sources = sorted(
-        ((c.removeprefix("from:"), v) for c, v in sums.items() if c.startswith("from:")),
-        key=lambda t: (t[0] == "other", -t[1], t[0]),
+    floor = conf["min_openings"]
+    counted = added_from is not None and added_from <= today
+    split = splits(
+        period_counts(conn, split_from, today) if counted else None,
+        adds_received(conn, max(split_from, added_from), today) if counted else 0,
+        floor,
     )
-    floor = conf["departement_min_openings"]
-    deps = sorted(
-        ((c.removeprefix("dep:"), v) for c, v in sums.items()
-         if c.startswith("dep:") and v >= floor),
-        key=lambda t: (-t[1], t[0]),
-    )  # fmt: skip
+    points = [{"at": k, "map": m, "changes": c, "signups": s}
+              for k, m, c, s in zip(keys, maps, changes, signups, strict=True)]  # fmt: skip
     last_month = months_back(today, 2)[0]
     devices = None
-    # The month before as a whole, or not at all.
-    counted = since[ADDED_GROUP][0]
-    if period != "13m" and counted and counted <= last_month:
+    # The month before as a whole, or not at all, and neither side under the floor.
+    if period != "13m" and added_from and added_from <= last_month:
         after = months_back(today, 1)[0]
         got = every_day(conn, last_month, date.fromordinal(after.toordinal() - 1))
         kept = folded_months(conn, last_month).get(last_month, {})
         seen = {c: kept.get(c, 0) + sum(d.get(c, 0) for d in got.values())
                 for c in ("phone", "computer")}  # fmt: skip
-        if any(seen.values()):
+        if min(seen.values()) >= floor:
             devices = {"month": month_of(last_month), **seen}
-    before = [r[MAP] for r in before_rows]
     return {
         "period": period,
         "today": today.isoformat(),
         "start": start.isoformat(),
         "since": {
-            "map": since[MAP][0] and since[MAP][0].isoformat(),
-            "added": since[ADDED_GROUP][0] and since[ADDED_GROUP][0].isoformat(),
+            "map": map_from and map_from.isoformat(),
+            "added": added_from and added_from.isoformat(),
             "signups": signups_since and signups_since.isoformat(),
         },
         "points": points,
-        "totals": {
-            "map": total(maps, "map"),
-            "changes": changes_total,
-            "signups": signups_total,
-            **{c: total(added, c) for c in ADDED},
-        },
+        "totals": {"map": total(maps), "changes": changes_total, "signups": signups_total},
         "before": {
-            "map": total(before, "map") if counted_before else None,
+            "map": total(before) if counted_before else None,
             "signups": signups_before,
         },
         "month_before": devices,
-        "sources": [{"source": k, "n": v} for k, v in sources],
-        "departements": [{"code": k, "n": v} for k, v in deps[:4]],
+        **split,
         "min_openings": floor,
     }
 
