@@ -245,7 +245,7 @@ class Reglages extends View<Props, State> {
     }
   }
 
-  /** « les montrer »: the places shown without going private. */
+  /** « montrer le plan »: the plan shown without going private. */
   private async showPlaces(): Promise<void> {
     if (this.state.busy) return;
     this.setState({ busy: "public", failed: null });
@@ -515,7 +515,7 @@ class Reglages extends View<Props, State> {
     const off = s.s?.public === false;
     const value = (f: Flag) => (f === "leaderboard" && off ? false : s.s?.[f]);
     // What the choice shows is said beside it, before it is made: what « public » would do, what
-    // it does, or that it does not yet (public from before the sentence), with « les montrer ».
+    // it does, or that it does not yet (public from before the sentence), with « montrer le plan ».
     // An older API says nothing of the places: no word of a public profile's.
     const unshown = s.s?.public === true && s.s.places === false;
     const where = !s.s?.public

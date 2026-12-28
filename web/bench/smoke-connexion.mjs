@@ -479,6 +479,15 @@ try {
     await page.locator(hook("connexion.another")).click();
     const next = await page.locator(hook("connexion.pseudonym")).inputValue();
     check("« ↻ un autre »: the next number, as the API numbers one", next === "ivo_osm_2", next);
+    const said = await page
+      .locator(`label:has(${hook("connexion.public")}) span`)
+      .evaluate((e) => e.textContent.trim());
+    check(
+      "under « public », before it is chosen: the list, each camera at its place, and the plan",
+      said ===
+        "votre profil montrera vos badges et vos caméras, chacune à sa place, avec leur plan",
+      said,
+    );
     await page.locator(hook("connexion.public")).check();
     await page.locator(hook("connexion.go")).click();
     await page

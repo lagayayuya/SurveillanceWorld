@@ -625,10 +625,10 @@ class SettingsIn(BaseModel):
     public: bool | None = None
     history_pseudonym: bool | None = None
     leaderboard: bool | None = None
-    # The page had beside « public » the sentence that says a public profile shows where the
-    # cameras stand (go/compte/reglages.ts, go/connexion): without it, no place is shown.
+    # The page had beside « public » the sentence that says a public profile has the plan of the
+    # cameras (go/compte/reglages.ts, go/connexion): without it, no point for that plan.
     places_said: bool = False
-    # « les montrer », of an account public since before that sentence: the places shown without
+    # « montrer le plan », of an account public since before that sentence: the places shown without
     # going private, so without leaving the leaderboard. Sent by that button alone.
     show_places: bool = False
 
@@ -802,7 +802,7 @@ def install(api: ModuleType) -> None:
         whatever its case, and none of the team's (409 pseudonym_taken); the history reads
         the account, so every signed camera shows the new one at once. A private account made
         public is out of the leaderboard unless `leaderboard` comes with it, and its profile
-        shows where its cameras stand only if `places_said` does; `show_places` says so later, of
+        has the plan of its cameras only if `places_said` does; `show_places` says so later, of
         a public account that was not told. Signed in."""
         with pool().connection() as conn, conn.transaction():
             if body.pseudonym is not None and body.pseudonym != who.pseudonym:
