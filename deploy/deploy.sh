@@ -87,6 +87,8 @@ NEEDED=("data/build/$REGION/tiles/meta.json" "data/basemap/$REGION.pmtiles")
 for f in "${NEEDED[@]}"; do
   [ -e "$f" ] || { echo "missing $f" >&2; exit 1; }
 done
+# Every file of the map there and whole: a release holds what these folders hold.
+uv run python deploy/whole.py "data/build/$REGION/tiles" "data/basemap/$REGION.pmtiles"
 # The register built by `lacarte-registre construire` with the corrections /revue accepted,
 # exported from the database at that build (not --sans-corrections), and not changed since.
 if [ "$SITE_INDEX" = on ]; then
