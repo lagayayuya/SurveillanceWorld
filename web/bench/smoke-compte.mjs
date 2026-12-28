@@ -1967,6 +1967,35 @@ try {
       JSON.stringify(gone),
     );
     delete api.profileInventory;
+    // A gathered pin has the keyboard and is not there at the return: its cameras stand apart
+    // (the list still holds them), or the profile says no place any more (a sign, no pin).
+    const all = dashOf("all").inventory;
+    const stacked = {
+      ...all,
+      cameras: all.cameras.map((c, i) => (i === 1 ? { ...c, at: all.cameras[0].at } : c)),
+    };
+    // The first camera listed alone: its pin stands by itself, at any screen's zoom.
+    const apart = { ...all, cameras: all.cameras.slice(0, 1) };
+    for (const [why, then] of [
+      ["its cameras apart", () => (api.profileInventory = apart)],
+      ["the places no longer said", () => (api.profileOver = { places: false })],
+    ]) {
+      api.profileInventory = stacked;
+      await away(page, true);
+      await away(page, false);
+      await page.waitForSelector(hook("compte.plan-group"), { timeout: 20000 });
+      await settle(page, 900);
+      const group = await leftAndBack(page.locator(hook("compte.plan-group")).first(), then);
+      await settle(page, 1200);
+      group[1] = await focused();
+      check(
+        `a profile's tab come back to, the gathered pin left gone (${why}): the keyboard is on the list's head`,
+        group[0].startsWith("compte.plan-group ") && group[1].startsWith("profil.cameras-title"),
+        JSON.stringify(group),
+      );
+      delete api.profileOver;
+    }
+    delete api.profileInventory;
     await away(page, true);
     await away(page, false);
     await page.waitForSelector(hook("profil.camera"), { timeout: 20000 });
@@ -3127,10 +3156,13 @@ try {
         (await pressed("reglages.history_pseudonym")) === "true,false",
       await pressed("reglages.public"),
     );
-    const WHERE = "votre profil liste vos caméras, chacune à sa place, avec leur plan";
+    // The third review of 2026-12-28: « à sa place, sans leur plan » read badly beside a plan
+    // that says how many stand in each town.
+    const WHERE = "chaque caméra de votre profil s'ouvre à son endroit, et le plan les situe";
     const WOULD =
-      "en public, votre profil listerait vos caméras, chacune à sa place, avec leur plan";
-    const UNSHOWN = "votre profil liste vos caméras, chacune à sa place, sans leur plan";
+      "en public, chaque caméra de votre profil s'ouvrirait à son endroit, et le plan les situerait";
+    const UNSHOWN =
+      "chaque caméra de votre profil s'ouvre à son endroit\u00a0; le plan n'en dit que le nombre";
     const told = () =>
       page.evaluate(() => {
         const choice = document.querySelector("[data-go='reglages.public']");
@@ -3151,7 +3183,7 @@ try {
     );
     const private_ = await told();
     check(
-      "beside « compte », read with its buttons: public, « votre profil liste… avec leur plan » ; private, what « public » would do",
+      "beside « compte », read with its buttons: public, « chaque caméra… et le plan les situe » ; private, what « public » would do",
       warns(before, WHERE) && warns(private_, WOULD),
       JSON.stringify([before, private_]),
     );
@@ -3255,10 +3287,10 @@ try {
         .catch(() => {});
       const after = await read();
       check(
-        "public from before the sentence: « …liste vos caméras… sans leur plan » and « montrer le plan » (44 px), which shows it without leaving the leaderboard",
+        "public from before the sentence: « … le plan n'en dit que le nombre » and « les montrer sur le plan » (44 px), which shows it without leaving the leaderboard",
         was.said === UNSHOWN &&
           was.seen &&
-          was.show === "montrer le plan" &&
+          was.show === "les montrer sur le plan" &&
           was.tall >= 44 &&
           was.same &&
           after.said === WHERE &&

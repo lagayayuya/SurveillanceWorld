@@ -467,7 +467,9 @@ pg_dump -Fc -d preview -t contributions -t accounts -t schema_migrations -t meta
 mv "$out.tmp" "$out"
 find /var/backups/preview -name 'contributions-*.dump' -mtime +13 -delete
 BACKUP
-put /etc/systemd/system/preview-backup.service 644 root:root <<'UNIT'
+# Then, as the deploy user, the dumps each deploy takes first (deploy.sh, `backups`, its own
+# folder): only the next deploy erased them, and the privacy page promises 14 days of all.
+put /etc/systemd/system/preview-backup.service 644 root:root <<UNIT
 [Unit]
 Description=Backup of the site's contributions
 
@@ -475,6 +477,7 @@ Description=Backup of the site's contributions
 Type=oneshot
 User=postgres
 ExecStart=/usr/local/sbin/preview-backup
+ExecStartPost=-+/usr/sbin/runuser -u $DEPLOY_USER -- /usr/bin/find $DEPLOY_PATH/api/backups -maxdepth 1 -name contributions-*.dump -mtime +13 -delete
 UNIT
 put /etc/systemd/system/preview-backup.timer 644 root:root <<'UNIT'
 [Unit]

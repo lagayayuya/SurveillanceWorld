@@ -138,10 +138,10 @@ fi
 # No test account's contribution in what the build read or applied (TEST_AUTHORS: their
 # contributions never leave the database; the file has no author, the database is asked).
 uv run lacarte contrib check-test --region "$REGION"
-# The build read the database's current validated contributions and hidden cameras: an
-# older export would drop from the map a contribution applied since (refused; export,
-# then build).
-uv run lacarte contrib check-fresh --region "$REGION"
+# The build read the database's current validated contributions: an older export would drop
+# from the map one applied since (refused; export, then build). Cameras deleted since it was
+# made stop only another build than the one online (deploy/fresh.py).
+uv run python deploy/fresh.py --region "$REGION" --build "$BUILD_ID"
 TEST_LIST="$(uv run python -c 'from lacarte import contrib; print(",".join(contrib.test_authors()))')"
 
 # The game's tables of this build (rarity, each camera's commune, the communes' outlines, the

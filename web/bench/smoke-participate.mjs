@@ -1027,6 +1027,22 @@ try {
       [ADD.offline[1], ADD.offline[0]],
     );
     await idle(page6);
+    // With adds made since the build in view, their streets are worked out on the page: once
+    // drawn, the map is at rest. (A paint set again at each rest draws it again, without end.)
+    await page6.waitForTimeout(1500);
+    const redrawn = await page6.evaluate(async () => {
+      let n = 0;
+      const on = () => n++;
+      window.__map.on("render", on);
+      await new Promise((done) => setTimeout(done, 1500));
+      window.__map.off("render", on);
+      return n;
+    });
+    check(
+      "add: the map at rest draws nothing more, the adds' streets on it",
+      redrawn < 5,
+      `${redrawn}`,
+    );
     offline = true;
     await context.setOffline(true);
     await startAdd(page6, ADD.offline, { online: false, reuse: true });
@@ -1826,8 +1842,8 @@ try {
     bs.map((b) => b.dataset.go.slice(10)),
   );
   check(
-    `review: /revue is the suivi, an administrator's four tabs${INDEX ? " and the register's" : ""}`,
-    tabsShown.join() === `watch,changes,accounts,settings${INDEX ? ",registre" : ""}`,
+    `review: /revue is the suivi, an administrator's five tabs${INDEX ? " and the register's" : ""}`,
+    tabsShown.join() === `watch,changes,accounts,stats,settings${INDEX ? ",registre" : ""}`,
     tabsShown.join(),
   );
   const proof = { "X-Proof": await proofOf("export:contributions") };

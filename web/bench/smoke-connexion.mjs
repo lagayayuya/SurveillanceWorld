@@ -485,7 +485,7 @@ try {
     check(
       "under « public », before it is chosen: the list, each camera at its place, and the plan",
       said ===
-        "votre profil montrera vos badges et vos caméras, chacune à sa place, avec leur plan",
+        "votre profil montrera vos badges\u00a0; chaque caméra s'y ouvrira à son endroit, et un plan les situera",
       said,
     );
     await page.locator(hook("connexion.public")).check();

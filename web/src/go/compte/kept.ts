@@ -66,6 +66,8 @@ export type Keeper<T> = {
   refocus(wait?: boolean): boolean;
   /** Something more is drawn: the control waited for, if it is there now. */
   again(): void;
+  /** The wait ends; whether something was still waited for. */
+  giveUp(): boolean;
   /** The screen is left: what it shows, for its return. */
   leave(data: T): void;
 };
@@ -171,6 +173,11 @@ export function keeper<T>(host: HTMLElement, name: string, face = ""): Keeper<T>
     },
     again() {
       if (waited && find()) over();
+    },
+    giveUp() {
+      const was = waited;
+      over();
+      return was;
     },
     leave(data) {
       over();
