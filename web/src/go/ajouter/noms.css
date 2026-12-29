@@ -139,6 +139,22 @@
 :where(.go) .go-noms .mrule.bad {
   color: var(--text);
 }
+/* A name that waits for the team (G-Noms c): the name, then what happens to it. */
+:where(.go) .go-noms .rv9 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+:where(.go) .go-noms .rv9 b {
+  display: block;
+  margin-bottom: 8px;
+  font: 400 26px / 1.05 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
 :where(.go) .go-noms .mact {
   display: grid;
   grid-template-columns: 1fr 1fr;

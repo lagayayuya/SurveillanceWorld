@@ -10,10 +10,10 @@ import { today } from "../../participate/queue.ts";
 import { type FicheSheet, setNameEditor } from "../fiche/fiche.ts";
 import { cameraName } from "../game/names.ts";
 import { openNames } from "./noms.ts";
-import { whyNameCode } from "./refus.ts";
+import { taken, whyNameCode } from "./refus.ts";
 
 /** The words for what the API answered: the rule a name it refuses does not follow,
- * the rights' refusals, a name held for a look, the network. */
+ * the rights' refusals, the network. */
 export function verdict(e: unknown): string {
   if (isNetworkError(e)) return t("go.ajouter.name.verdict.offline");
   if (e instanceof ApiError) {
@@ -25,14 +25,6 @@ export function verdict(e: unknown): string {
   return t("go.ajouter.name.verdict.error");
 }
 
-/** The answer of a send that went through: null (the name is in), else the words for a name the
- * team holds or has refused. */
-export function taken(answer: { status?: string } | null): string | null {
-  if (answer?.status === "held") return t("go.ajouter.name.verdict.held");
-  if (answer?.status === "refused") return t("go.ajouter.name.verdict.refused");
-  return null;
-}
-
 function rename(sheet: FicheSheet): void {
   const ctx = sheet.ctx;
   openNames({
@@ -40,7 +32,8 @@ function rename(sheet: FicheSheet): void {
     drawn: (n) => cameraName(sheet.id, sheet.kind(), n).text,
     submit: async (name) => {
       // The name it has already: nothing to send.
-      if (name === sheet.name()) return null;
+      const now = sheet.name();
+      if (name === now) return null;
       try {
         const answer = await ctx.call<{ status?: string } | null>("POST", "/api/contributions", {
           uuid: crypto.randomUUID(),
@@ -51,7 +44,7 @@ function rename(sheet: FicheSheet): void {
           day: today(),
           on_site: await onSite(sheet.at() ?? [0, 0], ctx.meta.participation),
         });
-        const said = taken(answer);
+        const said = taken(answer, name, now);
         // Held too: the sheet says that it waits, and takes it back.
         void sheet.reload();
         return said;

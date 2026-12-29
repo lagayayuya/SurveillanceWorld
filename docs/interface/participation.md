@@ -185,7 +185,13 @@ the answers about the camera it creates naming it by its id.
   3 to 24 signs (`rules/names.yaml`). A written name is checked as the API
   checks it (`go/game/names.ts checkName`), the rule in the way said under the field as it is typed
   (`refus.ts`), and that a name that looks like a person's waits for the team; a rename is posted at once, not queued, so that the
-  verdict comes back to the dialog: held for the team's look, refused, rights, offline, failed.
+  verdict comes back to the dialog: refused, rights, offline and failed keep the field, the reason
+  under it. A name the team has to look at has been taken: the field gives way to « nom envoyé »,
+  the name, « L'équipe le regarde avant qu'il s'affiche. D'ici là, la caméra garde son nom : … »
+  and « compris » (`noms.sent`, `noms.ok`: it has the focus, the sentence read with it; ✕ and Escape
+  close too, the pencil takes the focus back). On a new camera nothing has been sent: a name that
+  may be a person's is kept in the draft and the window says « nom à vérifier », « Il sera envoyé
+  avec la caméra… d'ici là, la caméra portera un nom tiré au sort. », then « compris ».
 - **« Me localiser »** (`web/src/locate.ts`): off; « Localisation… » from the tap to the first
   position (`aria-busy`); « Suivi » (the map follows the dot); « Recentrer » after any gesture on the
   map or any framing by the app; « Position indisponible » or « Pas de position : réessayez » (no

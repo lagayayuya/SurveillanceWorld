@@ -2,15 +2,16 @@
 // and of one on the map. The name displayed is in the field, selected: typed over, emptied
 // (« effacer »), or drawn again (« ↻ un autre »); « garder » keeps what the field says. A name is
 // checked here as the API checks it (go/game/names.ts checkName); what the API says of it comes
-// back through `submit` and is said in the dialog. One dialog over the page: focus trapped and
-// given back, Escape closes. Test hooks: data-go="noms.*".
+// back through `submit` and is said in the dialog. A name the team has to look at has been taken:
+// the field gives way to what happens to it, and « compris ». One dialog over the page: focus
+// trapped and given back, Escape closes. Test hooks: data-go="noms.*".
 import { t } from "../../i18n.ts";
 import { KINDS, type Kind } from "../../icons.ts";
 import { type Mounted, mount, View } from "../dc.ts";
 import { checkName, normalised } from "../game/names.ts";
 import { RULES } from "../game/rules.ts";
 import template from "./noms.html?raw";
-import { whyName } from "./refus.ts";
+import { type Waiting, whyName } from "./refus.ts";
 import "./noms.css";
 
 /** A camera's kind as a sticker's (« inconnue » for what the stickers do not draw). */
@@ -22,18 +23,22 @@ export type NamesOptions = {
   name: string;
   /** The n-th name drawn for this camera (« ↻ un autre »). */
   drawn(n: number): string;
-  /** `null`: done, the dialog goes; else what the API said, in words, kept open. */
-  submit(name: string): Promise<string | null>;
+  /** `null`: done, the dialog goes; words: why the name does not pass, the field kept; else what
+   * waits for the team, in the field's place. */
+  submit(name: string): Promise<string | Waiting | null>;
   /** The dialog is gone (kept or not). */
   closed(): void;
 };
 
-type State = { text: string; n: number; said: string; busy: boolean };
+type State = { text: string; n: number; said: string; busy: boolean; waits: Waiting | null };
 
-class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
+export class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
+  /** « compris » has had the focus, once. */
+  private told = false;
+
   constructor(props: { o: NamesOptions; dlg: Dialog }) {
     super(props);
-    this.state = { text: props.o.name, n: 0, said: "", busy: false };
+    this.state = { text: props.o.name, n: 0, said: "", busy: false, waits: null };
   }
 
   /** The next one drawn, never the one already in the field. */
@@ -57,7 +62,18 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
     this.setState({ busy: true, said: "" });
     const said = await this.props.o.submit(name);
     if (said === null) this.props.dlg.close();
-    else this.setState({ busy: false, said });
+    else if (typeof said === "string") this.setState({ busy: false, said });
+    else {
+      // Nothing left to type: the field left first, a phone's keyboard going with it.
+      this.props.dlg.leaveField();
+      this.setState({ busy: false, waits: said });
+    }
+  }
+
+  componentDidUpdate(): void {
+    if (!this.state.waits || this.told) return;
+    this.told = true;
+    this.props.dlg.toOk();
   }
 
   renderVals() {
@@ -74,6 +90,10 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       void this.send(check.name);
     };
     return {
+      typing: s.waits === null,
+      waits: s.waits,
+      title: s.waits?.title ?? t("go.ajouter.name.rename_title"),
+      dialog: s.waits?.title ?? t("go.ajouter.name.rename_label"),
       text: s.text,
       count: t("go.ajouter.name.count", { n: len, max: RULES.names.max_signs }),
       // Too short while it is being typed is no fault yet.
@@ -103,8 +123,7 @@ class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       },
       submit: stop(submit),
       t: {
-        title: t("go.ajouter.name.rename_title"),
-        dialog: t("go.ajouter.name.rename_label"),
+        ok: t("go.ajouter.name.sent.ok"),
         close: t("go.ajouter.name.close"),
         label: t("go.ajouter.name.field"),
         clear: t("go.ajouter.name.clear"),
@@ -125,7 +144,10 @@ export class Dialog {
   private opener = document.activeElement as HTMLElement | null;
   private gone = false;
 
-  constructor(private o: NamesOptions) {
+  private o: NamesOptions;
+
+  constructor(o: NamesOptions) {
+    this.o = o;
     this.host.className = "go go-noms";
     this.host.dataset.go = "noms";
     // Inside the shell's root: the kit's buttons (.bk) are scoped there.
@@ -148,6 +170,15 @@ export class Dialog {
 
   toField(): void {
     this.field()?.focus();
+  }
+
+  leaveField(): void {
+    this.field()?.blur();
+  }
+
+  /** Its description read with it: what a screen reader hears of the name that waits. */
+  toOk(): void {
+    this.host.querySelector<HTMLElement>("[data-go='noms.ok']")?.focus();
   }
 
   /** Tab stays inside the dialog; Escape closes it. */
