@@ -119,20 +119,29 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
     the frame of the town's bounds.
   - Closer, down to the street: the streets and their names, the houses' numbers, each camera at its
     place with its field, over the buildings and under the names, « © OpenStreetMap ». « + » and « − » (« + » goes to the camera nearest the
-    middle), the wheel, two fingers, the keyboard on the ground (arrows, `+`, `-`), up to 17.5
-    on a phone and 18.5 on a wide screen: closer, the street often had no name in sight (19 cameras of
-    24 on a phone at 19.5: the ground's tiles end at zoom 15). A turn of the wheel belongs to what it began over (`plan.ts` Wheel): begun over the page it scrolls it, even when the
+    middle), the wheel, two fingers, the keyboard on the ground (arrows, `+`, `-`), up to 18.5
+    on every screen: closer, the street often had no name in sight (19 cameras of 24 on a phone at
+    19.5: the ground's tiles end at zoom 15). The streets are the map's own line (`--map-road`). A turn of the wheel belongs to what it began over (`plan.ts` Wheel): begun over the page it scrolls it, even when the
     plan comes under the pointer; over the plan it zooms, and scrolls the page only when the whole town
-    already shows. One finger scrolls the page, two move the plan; the mouse drags it.
+    already shows. Two fingers zoom it, the mouse drags it. One finger
+    scrolls the page while the whole town shows, and moves the plan as soon as it is approached (the
+    same step as « − » at rest); the browser is told which by `touch-action`, changed with the zoom,
+    so before the next touch (`planmap.ts` approach). A gesture begun over the whole town and ended
+    closer goes on: the finger left moves the plan. The page is scrolled beside the plan: under and
+    over it, and on a phone lying down in the 48 px left on each side of it.
   - The account's cameras are links to their sheets, « <nom>, votre caméra », and what is to do nearby
-    is lettered as the list (a row and its pin answer each other under the pointer). Pins that would
-    cover one another at a moment of the turn are one, with their number: a button that lists them;
-    they part and gather once a gesture has ended and the fingers have left, so that a finger on one
-    keeps what it holds. On a phone they may overlap, as long as a good part of the one behind
-    stays in sight all the turn, 18 px of its 44 at least behind a single one (`planview.ts`
-    SEEN_PHONE). A pin takes a finger by its frame alone; on a phone, one drawn under 44 px has a
-    ring of 44 px under all the pins, so that it never takes a neighbour's. A group stands at one of its cameras and takes those near it, not those near them
-    (`plan.ts` gather). A name on the ground is shown whole, or not while a pin, a profile's sign, a
+    is lettered as the list (a row and its pin answer each other under the pointer). A pin is
+    30 px. Two are one, with their number, when less than 14 px would be seen of the one behind in the
+    view of the moment (`plan.ts` gather, measured on the screen: side by side they stand closer than
+    one behind the other): a button that lists them, in the order of « mes caméras ». Set turning, it
+    is 14 px at the worst of the turn, for all of the turn: none parts nor gathers while it turns, and
+    nothing is computed at each image. At the closest zoom only cameras at the same spot are one. They part
+    and gather once a gesture has ended and the fingers have left, so that a finger on one keeps what
+    it holds. A group stands at one of its cameras and takes those near it, not those near them, the
+    camera with the fewest around it first. A count that a pin in front would hide is
+    at its frame's other corner. Each pin keeps 44 px under a finger (a ring under all the pins); where two meet, the pin nearest the finger is the one opened. 41 cameras around Paris 12e on
+    a phone (tests/fixtures/plan-paris12.json): 26 pins or more at zoom 14, 33 or more at zoom 15,
+    whatever the turn, and 40 at the closest, two being at the same spot. A name on the ground is shown whole, or not while a pin, a profile's sign, a
     button or the plan's edge would cut it.
   - It turns by itself, also under the mouse; « tourne seule » (`aria-pressed`) stops it, as does moving
     or zooming it oneself, from the gesture's first sign (two fingers down, the wheel, a key), before
@@ -177,12 +186,13 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   and its bar, « encore N pour <famille> <niveau suivant> », the three levels with their
   thresholds; caméraphile also the seven shapes (each camera's sticker, ticked once met; « ??? »
   until then).
-- « mes caméras · N » (the dashboard's `inventory`, newest first, 100 at most — the API's
-  largest page): « toutes · N », « créées · N », « modifiées · N » (the API's counts; a choice
+- « mes caméras · N » (the dashboard's `inventory`, the last added first, always: `added` is the day
+  she first touched the camera, by its add or her first change that counts, and a later change moves
+  nothing; 100 at most — the API's largest page): « toutes · N », « créées · N », « modifiées · N » (the API's counts; a choice
   asks the dashboard again with `which=`, an older answer arriving late dropped), each camera
   its sticker, « + » when created, its rarity bars (one lit per step: courante, peu courante,
-  rare, très rare, unique), its name (« caméra sans nom » when none), a link to its sheet named
-  « <nom>, créée|modifiée, <rareté> »; none: « aucune caméra ici pour l'instant »; a choice that
+  rare, très rare, unique), its name (« caméra sans nom » when none), the day under it (« 29 déc. », its year past
+  eleven months), a link to its sheet named « <nom> <jour>, créée|modifiée, <rareté> »; none: « aucune caméra ici pour l'instant »; a choice that
   gets no answer: the list and its filter as they were, « Hors ligne : la liste reste celle
   d'avant. » or « Pas de réponse… » under the filter (role alert; a profile's too).
 - « à faire tout près » (go/compte/lists.ts, tests/go-compte.test.ts): computed in the page
@@ -244,7 +254,8 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   « profil public · depuis <mois> », the pseudonym drawn big, its rank this month, its points in all,
   cameras, towns; « ses badges » (earned only); « ses villes » (each town's coat of arms,
   go/data.ts `blason`, in its frame, the town's initial in the empty shield until its image arrives, or without one; its count; a link to its
-  commune); her towns on the account's plan; « ses caméras » (the account's inventory and filter).
+  commune); her towns on the account's plan; « ses caméras » (the account's inventory and filter, the last changed first as before; no day of
+  hers is on the page nor in the API's answer, and their order says no more than it did).
   On the plan, when her account chose « public » under the sentence: her cameras where they stand
   (a pin each, « sa caméra », that leads to the camera; a group's list; the zoom down to the
   street; « ouvrir sur la carte → »), no « + ajouter » nor anything to do, the pins those of the
@@ -318,6 +329,9 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 |---|---|---|
 | « mes caméras » shows every camera | the 100 newest, « les N plus récentes, sur M » under them beyond | data: the dashboard pages its inventory (game.py PAGE_MAX 100); the boards draw no « more » |
 | A filter's choice redraws the list | the dashboard asked again with `which=` (the list dimmed meanwhile) | data: no inventory-only route |
+| A day under each camera's name, « 29 déc. » | the same; its year past eleven months, and the day in the link's name | the same day of another year read as this one's; WCAG 2.5.3 |
+| The plan's pins, 38 px | 30 px, their ring 44 px | asked for: pins stand apart sooner (2026-12-29) |
+| The plan on a phone: 420 px high, edge to edge | lower on a screen under 628 px high (360 px of 568); lying down, 48 px left on each side | a finger on the plan moves it once approached: the page keeps a place to be scrolled by |
 | « à faire tout près »'s ⓘ: « … ou une caméra presque vide. Positions et distances d'exemple. » | the first sentence only | the second is the board's note on its sample data, false on real rows |
 | « à faire tout près » always filled | « me localiser » (a `.bk`) and a line until a position is known; refused, lost or outside the map's view: a line | privacy (no prompt at mount; the position never leaves the device); the rows come from the map's loaded tiles only |
 | « à faire tout près »: how near, how empty | 500 m, five rows, « presque vide » = at most 2 of 6 lines | not drawn (the boards' rows are 120 and 260 m, 1 / 6): the page's constants (go/compte/lists.ts) |
@@ -336,7 +350,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
 | A pending row waits for a confirmation only | the team's decision (a deletion signal) and a contest said too | data: the API's `waits` (confirmation, contest, team) |
 | Each column fixed at the board's 900 px (overflow hidden) | each column scrolls | real lists are longer than the board's |
 | The level III sparkles are drawn for the diamond only (fact-checker) | the same four sparkles at the box's corners for every family | no board draws another family at III |
-| The town's plan: each camera its numbered pin | the pins that would cover one another are one, with their number, a button that lists them; a pin apart is a link named by its camera | a real commune's cameras stand in the same streets (17 in one centre): covered, they are neither seen nor reached |
+| The town's plan: each camera its numbered pin | the pins of which less than 14 px would be seen behind another are one with it, with their number, a button that lists them; a pin apart is a link named by its camera | a real commune's cameras stand in the same streets (17 in one centre): covered, they are neither seen nor reached |
 | The town's plan on a phone: its controls on one line | « ouvrir sur la carte → » on a second line under « tourne seule »; « + » and « − » under the switcher | all at 44 px do not hold in 358 px |
 | The town's plan: names lying on the ground, some upside down as it turns | the names upright, facing the reader; hidden while the plan's edge, a button or a pin cuts them | they are read at every moment of the turn |
 | The town's plan: neighbours up to the plan's edges | around Paris the ground stops with its nearest neighbours | data: the outlines come one département a file (`places/<département>-outlines.json`), with the neighbouring communes that touch it |
