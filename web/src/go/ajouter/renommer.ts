@@ -8,7 +8,6 @@ import { ApiError, isNetworkError } from "../../participate/api.ts";
 import { onSite } from "../../participate/onsite.ts";
 import { today } from "../../participate/queue.ts";
 import { type FicheSheet, setNameEditor } from "../fiche/fiche.ts";
-import { cameraName } from "../game/names.ts";
 import { openNames } from "./noms.ts";
 import { taken, whyNameCode } from "./refus.ts";
 
@@ -29,7 +28,6 @@ function rename(sheet: FicheSheet): void {
   const ctx = sheet.ctx;
   openNames({
     name: sheet.name(),
-    drawn: (n) => cameraName(sheet.id, sheet.kind(), n).text,
     submit: async (name) => {
       // The name it has already: nothing to send.
       const now = sheet.name();

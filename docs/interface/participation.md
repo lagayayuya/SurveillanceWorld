@@ -181,7 +181,9 @@ the answers about the camera it creates naming it by its id.
 - **The names** (`go/ajouter/noms.ts`, `renommer.ts`; boards G-Noms; hooks `data-go="noms.*"`): one
   dialog (focus trapped and given back, Escape closes it and nothing under it) for a new camera's
   name and for « renommer » from the sheet's name (when the API's rights allow it): the name shown
-  in the field, selected, « effacer », « garder », « ↻ un autre », the rule's sentence, the count.
+  in the field, selected, « effacer », one button « renommer » as wide as the window (✕ to leave the
+  name as it was; no other draw: that button is the pseudonym window's alone), the rule's sentence,
+  the count.
   3 to 24 signs (`rules/names.yaml`). A written name is checked as the API
   checks it (`go/game/names.ts checkName`), the rule in the way said under the field as it is typed
   (`refus.ts`), and that a name that looks like a person's waits for the team; a rename is posted at once, not queued, so that the
@@ -942,7 +944,7 @@ a time of day, nor an author who does not sign.
 | « ajouter » : a place refused, said on the foot (no board) | a line over the foot of the lines, the whole width, with « replacer la caméra » | the refusal can come once she is past the place, and the foot is what is always seen; a toast would go before being read |
 | « vos contributions » : a refused add (no board) | a row of the window, its reason under it, « reprendre » and « effacer » as the window's other buttons | a refused add is kept on the device until she says what becomes of it |
 | « ajouter », breadcrumb | the département and the commune once the place is put; on a phone « carte › nouvelle caméra » | the camera has no commune until it is placed; the phone's board has none, and its line cut them to « Rh… › Ly… » |
-| « ajouter », the name's window on a phone held sideways | the margins reduced | otherwise « garder » and « ↻ un autre » leave the screen (the formats bench, five landscape formats) |
+| « ajouter », the name's window on a phone held sideways | the margins reduced | otherwise « renommer » leaves the screen (the formats bench, five landscape formats) |
 | « ajouter », verdicts | words added to the catalogue for cases the boards lack: waiting, refused, rights too low, offline, add refused, the rule a name does not follow | to reread (tone) |
 | « Vos contributions » (the device's queue of sends): no board draws it | kept, as a Surveillance Go dialog in the names' window's vocabulary; it follows the queue while open, lines in the sheet's words (« forme · demi-boule », « hauteur · vers 4 m », « nom · <the name written> »; participate/words.ts, every kind, answer and status of the database gone through by tests/mine-words.test.ts), days in French; its counter stands in the map's column of buttons, and in the top bar while a sheet covers them on a phone or a page (the account's) covers the map; without network, in the « hors ligne » bar alone (map.md 1.11) | the only place to withdraw a send still waiting on the device (offline, held); no new component |
 

@@ -36,7 +36,7 @@ function drawn(state: object) {
       Object.assign(this.state, state);
     }
   }
-  const o = { name, drawn: () => name, submit: async () => null, closed() {} };
+  const o = { name, submit: async () => null, closed() {} };
   const { nodes } = rendre(At, { o, dlg: {} as never }, template);
   const hooks: string[] = [];
   const words: string[] = [];
@@ -48,6 +48,15 @@ function drawn(state: object) {
   nodes.forEach(walk);
   return { hooks, words: words.join(" ") };
 }
+
+test("while it is typed: the field, one button « renommer », no « un autre »", () => {
+  const w = drawn({});
+  assert.ok(w.hooks.includes("noms.input") && w.hooks.includes("noms.keep"));
+  assert.ok(!w.hooks.includes("noms.another"));
+  assert.ok(!w.hooks.includes("noms.sent"));
+  assert.match(w.words, /renommer/);
+  assert.doesNotMatch(w.words, /un autre|\bgarder\b/);
+});
 
 test("a new camera's name that may be a person's: not said sent, the camera has not left", () => {
   assert.equal(waitingWithAdd("Périscope Bavard"), null);

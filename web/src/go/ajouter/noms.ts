@@ -1,6 +1,6 @@
 // A camera's name, the one window that writes it (board « Noms »): from the pencil of a new camera
-// and of one on the map. The name displayed is in the field, selected: typed over, emptied
-// (« effacer »), or drawn again (« ↻ un autre »); « garder » keeps what the field says. A name is
+// and of one on the map. The name displayed is in the field, selected: typed over or emptied
+// (« effacer »); « renommer » takes what the field says, ✕ leaves the name as it was. A name is
 // checked here as the API checks it (go/game/names.ts checkName); what the API says of it comes
 // back through `submit` and is said in the dialog. A name the team has to look at has been taken:
 // the field gives way to what happens to it, and « compris ». One dialog over the page: focus
@@ -21,8 +21,6 @@ export const kindOf = (k: unknown): Kind =>
 export type NamesOptions = {
   /** The name displayed: what the field starts with. */
   name: string;
-  /** The n-th name drawn for this camera (« ↻ un autre »). */
-  drawn(n: number): string;
   /** `null`: done, the dialog goes; words: why the name does not pass, the field kept; else what
    * waits for the team, in the field's place. */
   submit(name: string): Promise<string | Waiting | null>;
@@ -30,7 +28,7 @@ export type NamesOptions = {
   closed(): void;
 };
 
-type State = { text: string; n: number; said: string; busy: boolean; waits: Waiting | null };
+type State = { text: string; said: string; busy: boolean; waits: Waiting | null };
 
 export class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
   /** « compris » has had the focus, once. */
@@ -38,23 +36,7 @@ export class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
 
   constructor(props: { o: NamesOptions; dlg: Dialog }) {
     super(props);
-    this.state = { text: props.o.name, n: 0, said: "", busy: false, waits: null };
-  }
-
-  /** The next one drawn, never the one already in the field. */
-  private another(): void {
-    const { o } = this.props;
-    let n = this.state.n + 1;
-    if (o.drawn(n) === normalised(this.state.text)) n += 1;
-    this.setState({ n });
-    this.put(o.drawn(n));
-  }
-
-  /** The field given another text by a button: written in it too, which the drawing leaves as it is
-   * while one types (dc.ts setValue). */
-  private put(text: string): void {
-    this.props.dlg.write(text);
-    this.setState({ text, said: "" });
+    this.state = { text: props.o.name, said: "", busy: false, waits: null };
   }
 
   async send(name: string): Promise<void> {
@@ -109,9 +91,11 @@ export class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
       off: !check.ok || s.busy,
       busy: s.busy,
       said: s.said,
-      another: stop(() => this.another()),
       clear: stop(() => {
-        this.put("");
+        // Written in the field too, which the drawing leaves as it is while one types (dc.ts
+        // setValue).
+        dlg.write("");
+        this.setState({ text: "", said: "" });
         dlg.toField();
       }),
       close: stop(() => dlg.close()),
@@ -128,8 +112,7 @@ export class NamesView extends View<{ o: NamesOptions; dlg: Dialog }, State> {
         label: t("go.ajouter.name.field"),
         clear: t("go.ajouter.name.clear"),
         rule: t("go.ajouter.name.rule", { min: RULES.names.min_signs, max: RULES.names.max_signs }),
-        keep: t("go.ajouter.name.keep"),
-        another: t("go.ajouter.name.another"),
+        rename: t("go.ajouter.name.rename_title"),
       },
     };
   }

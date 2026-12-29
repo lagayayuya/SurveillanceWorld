@@ -6209,8 +6209,6 @@
   "go.ajouter.near.cancel": "annuler",
   "go.ajouter.near.other": "non, une autre →",
   "go.ajouter.name.rename_aria": "Renommer {name}",
-  "go.ajouter.name.keep": "garder",
-  "go.ajouter.name.another": "↻ un autre",
   "go.ajouter.name.field": "nouveau nom",
   "go.ajouter.name.rename_label": "Renommer",
   "go.ajouter.name.rename_title": "renommer",
