@@ -763,6 +763,99 @@ const NOTICE = hook("shell.map-lost");
   await c.close();
 }
 
+// --- taken away, then kept again on the same page --------------------------------------------------
+
+{
+  const program = (page) =>
+    page.evaluate(async () => {
+      const r = await navigator.serviceWorker.getRegistration("/sw.js");
+      return r?.active?.state ?? "none";
+    });
+  /** The browser closed, then opened without network. */
+  const reopened = async () => {
+    await site.cut();
+    const c = await browser("again");
+    const opens = await visit(c).then(
+      ({ page }) => fromDevice(page),
+      () => false,
+    );
+    await c.close();
+    await site.back();
+    return opens;
+  };
+  let c;
+  let page;
+  for (const [where, leaves] of [
+    ["from the page opened again", true],
+    ["without leaving the page", false],
+  ]) {
+    c = await browser("again");
+    ({ page } = await visit(c, `/?insee=${CITY}`));
+    await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+    // The second time, what the first one left is there.
+    if ((await text(page, BUTTON)) !== "retirer") await keepCity(page);
+    await reads(page, BUTTON, /^retirer$/);
+    await press(page, BUTTON);
+    const left = await until(() => nothing(page));
+    if (leaves) {
+      await page.close();
+      ({ page } = await visit(c, `/?insee=${CITY}`));
+    }
+    await reads(page, BUTTON, /^garder/);
+    await keepCity(page);
+    const said = await reads(page, BUTTON, /^retirer$/);
+    await c.close();
+    const opens = await reopened();
+    check(
+      `kept, taken away, kept again ${where}: the site opens without network`,
+      left === true && said === true && opens,
+      JSON.stringify([left, said, opens]),
+    );
+  }
+
+  // A device whose browser lost the program, what is kept still there.
+  const lose = async () => {
+    c = await browser("again");
+    ({ page } = await visit(c, "/sw-off.js"));
+    await page.evaluate(async () =>
+      (await navigator.serviceWorker.getRegistration("/sw.js"))?.unregister(),
+    );
+    await c.close();
+  };
+  /** Its next visit: the program, the communes. */
+  const next = async () => {
+    c = await browser("again");
+    ({ page } = await visit(c));
+    return [await program(page), Object.values(await packs(page)).length];
+  };
+  await lose();
+  const lost = await next();
+  const back = await until(async () => (await program(page)) === "activated");
+  await c.close();
+  const mended = await reopened();
+  check(
+    "the program lost, the commune still there: put back by one visit with network",
+    lost.join() === "none,1" && back === true && mended,
+    JSON.stringify([lost, back, mended]),
+  );
+
+  // Stopped by the site meanwhile: nothing comes back.
+  await lose();
+  site.stop = join(TMP, "stop-again");
+  mkdirSync(site.stop);
+  writeFileSync(join(site.stop, "sw.js"), readFileSync(join(WEB, "sw/off.js")));
+  const without = await next();
+  const gone = await until(() => nothing(page));
+  await sleep(4000);
+  check(
+    "while the site has it stopped, it is not put back, and what is kept goes",
+    without.join() === "none,1" && gone === true && (await nothing(page)),
+    JSON.stringify([without, gone, await nothing(page)]),
+  );
+  site.stop = null;
+  await c.close();
+}
+
 // --- a camera taken off the map since ------------------------------------------------------------
 
 {

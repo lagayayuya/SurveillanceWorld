@@ -177,7 +177,10 @@ when nothing answers. It is a program that **stays installed in people's browser
 little as it can, without a library:
 
 - **who has it**: a browser that keeps a commune (map.md 1.11), and no other; the last « retirer »
-  takes it away (`offline/program.ts`);
+  takes it away (`offline/program.ts`); a commune is said kept only once it is registered and
+  active; a visit with network puts it back where it is gone and a commune is still kept, never while
+  it is stopped. Put back under the page that took it away, it is written to the disk twice: Safari
+  erases the second with the first;
 - **what it holds**: the shell alone (the map's page, its code, styles, fonts, icons), each file
   checked against its SHA-256 before it is kept, the page last. Never an error, a part, a redirect,
   a cut answer, a page of another build or of a network that asks to sign in;

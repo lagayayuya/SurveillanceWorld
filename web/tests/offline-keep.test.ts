@@ -54,6 +54,8 @@ const site = {
   registered: 0,
   /** The shell comes whole. */
   shell: true,
+  /** The program begins once it is in. */
+  begins: true,
   /** What the browser says this site may use. */
   quota: 1e9,
   /** GET /api/area/shown's answer, when it is not that there is no camera. */
@@ -133,6 +135,9 @@ const store = new Map<string, string>();
 const shell = "habillage-0a1b";
 let caches_ = new Caches();
 const registration = {
+  get active() {
+    return site.begins ? {} : null;
+  },
   unregister: async () => {
     site.registered = 0;
     return true;
@@ -163,7 +168,9 @@ Object.defineProperty(globalThis, "navigator", {
         site.registered++;
         const c = await caches_.open(shell);
         if (site.shell) await c.put("/index.html", new Response("<html>"));
-        return registration;
+        let looked = 0;
+        // Just put in: it begins a little later.
+        return { installing: null, get active() { return looked++ && site.begins ? {} : null; } };
       },
       getRegistration: async () => (site.registered ? registration : undefined),
     },
@@ -216,10 +223,42 @@ beforeEach(async () => {
     then: () => {},
     registered: 0,
     shell: true,
+    begins: true,
     shown: null,
     quota: 1e9,
   });
   await readShelf();
+});
+
+test("the shell come, the program not there: not said to be in this device, and nothing left", async () => {
+  site.begins = false;
+  const real = Date.now;
+  let at = real();
+  Date.now = () => (at += 200);
+  try {
+    await keep(city);
+  } finally {
+    Date.now = real;
+  }
+  assert.deepEqual([kept().failed?.why, kept().kept.length, await caches_.keys()], ["failed", 0, []]);
+});
+
+test("at a visit, a program gone from the browser is put back, the shell there or not; never while stopped", async () => {
+  await keep(city);
+  for (const program of ["page", "down"] as const) {
+    Object.assign(site, { registered: 0, program });
+    await refresh(true);
+    assert.equal(site.registered, 0, program);
+  }
+  Object.assign(site, { registered: 0, program: "on" });
+  assert.ok(caches_.all.has(shell), "its shell is there");
+  await refresh(true);
+  assert.equal(site.registered, 1);
+  await refresh(true);
+  assert.equal(site.registered, 1, "there already: left as it is");
+  Object.assign(site, { registered: 0, program: "off" });
+  await refresh(true);
+  assert.deepEqual([site.registered, await caches_.keys()], [0, []]);
 });
 
 test("a commune kept is read back tile by tile as the archives have it", async () => {
