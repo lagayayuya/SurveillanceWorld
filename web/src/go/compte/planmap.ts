@@ -135,16 +135,16 @@ function write(g: CanvasRenderingContext2D, text: string, size: number, draw?: P
   return x;
 }
 
-/** The map's theme in the board's colours: seen this close, streets and buildings are what one
- * finds one's way by, not the ground of a map of cameras. */
+/** The map's theme in the board's colours: seen this close, the buildings are what one finds one's
+ * way by, not the ground of a map of cameras. The streets are the map's own line. */
 function nearer(theme: Basemap, css: CSSStyleDeclaration): Basemap {
-  const [ground, edge] = ["map-street", "map-street-edge"].map((n) => token(css, n));
+  const [ground, road] = ["map-street", "map-road"].map((n) => token(css, n));
   const flavor = { ...theme.flavor } as unknown as Record<string, unknown>;
   for (const k of Object.keys(flavor))
-    if (/_casing/.test(k)) flavor[k] = edge;
-    else if (/^(buildings|(bridges_)?(highway|major|minor(_\w+)?|link|other))$/.test(k))
-      flavor[k] = ground;
-  return { ...theme, flavor: flavor as unknown as Basemap["flavor"], roadEdge: edge };
+    if (k === "buildings") flavor[k] = ground;
+    else if (/_casing/.test(k) || /^(bridges_)?(highway|major|minor(_\w+)?|link|other)$/.test(k))
+      flavor[k] = road;
+  return { ...theme, flavor: flavor as unknown as Basemap["flavor"], roadEdge: road };
 }
 
 /** The maps made, one that is hers and one that is another's at most, kept when their screen is
