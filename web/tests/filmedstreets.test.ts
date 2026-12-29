@@ -252,6 +252,12 @@ test("no way in a field is said once every way could be met, then remembered far
   Object.assign(m.world, { loaded: false, zoom: 12 });
   s.drawAll([aside("c1")]);
   assert.equal(s.missed("c1"), true, "remembered");
+  // Half out of the screen: the ways it meets there may not have come.
+  Object.assign(m.world, { loaded: true, zoom: 15 });
+  m.go(0.001);
+  m.rest();
+  s.drawAll([{ ...aside("c3"), id: "c3" }]);
+  assert.equal(s.missed("c3"), false);
   // Moved: nothing is known of where it is now.
   s.drawAll([{ ...aside("c1"), pieces: field(0.005, 0.00002) }]);
   assert.equal(s.missed("c1"), false);

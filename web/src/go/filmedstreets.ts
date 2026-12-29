@@ -243,6 +243,8 @@ export class FilmedStreets {
   }
 
   private inside(fields: Field[]): GeoJSON.Feature[] {
+    const b = this.map.getBounds();
+    const view: Box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
     this.near(boxOf(fields.flatMap(outer)));
     const out = new Map<Field, GeoJSON.Feature[]>();
     for (const field of fields)
@@ -256,19 +258,22 @@ export class FilmedStreets {
       if (f.id !== undefined) cameras.set(f.id, [...(cameras.get(f.id) ?? []), f]);
     for (const [id, own] of cameras) {
       const some = () => own.some((f) => out.get(f)?.length);
-      if (!some() && !this.unsure)
+      const box = boxOf(own.flatMap(outer));
+      // The tiles in view alone are there: of a field that leaves the screen, part is not known.
+      const sure = !this.unsure && within(box, view);
+      if (!some() && sure)
         for (const f of own) {
-          const box = boxOf(outer(f));
+          const around = boxOf(outer(f));
           const features = cut(
             f,
-            this.sides.filter((s) => meets(s.box, box)),
+            this.sides.filter((s) => meets(s.box, around)),
           );
           out.set(f, features);
           this.kept.set(keyOf(f), { of: this.reading, whole: true, features });
         }
       if (some()) this.verdicts.delete(id);
-      else if (!this.unsure && this.map.getZoom() >= ROADS_WHOLE)
-        this.verdicts.set(id, { box: boxOf(own.flatMap(outer)), none: true });
+      else if (sure && this.map.getZoom() >= ROADS_WHOLE)
+        this.verdicts.set(id, { box, none: true });
     }
     // Those out of view are kept, for when they come back; not every place a camera was dragged to.
     const now = new Set(fields.map(keyOf));

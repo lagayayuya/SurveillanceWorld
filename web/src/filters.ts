@@ -806,10 +806,13 @@ export class FilterPanel {
     );
   }
 
-  /** The living layer's cameras whose field, or whose place, is in view. */
+  /** The living layer's cameras whose field, or whose place, is in view or about to be: its streets
+   * are drawn a frame or two after they are asked for. */
   private sinceSeen(): ReturnType<typeof liveFields> {
     const b = this.map.getBounds();
-    const view: Box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    const [w, s, e, n] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    const [dx, dy] = [(e - w) / 4, (n - s) / 4];
+    const view: Box = [w - dx, s - dy, e + dx, n + dy];
     return liveFields().filter((f) => (f.bands.length || f.empty) && meets(f.box, view));
   }
   private sinceKey = "";

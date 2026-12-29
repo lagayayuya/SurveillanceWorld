@@ -432,6 +432,22 @@ const NOTICE = hook("shell.map-lost");
     there.streets > 3 && there.protomaps > 20 && there["streetless-lanes"] > 0,
     JSON.stringify(there),
   );
+  // The extract's cameras that film no way are at its western edge, out of a phone's first view.
+  const dots = await page.evaluate(async () => {
+    const map = window.__map;
+    const { features } = await map.getSource("streetless").getData();
+    const dot = features.find((f) => f.geometry.type === "Point");
+    if (!dot) return "none in the file";
+    const was = { center: map.getCenter(), zoom: map.getZoom() };
+    const rests = () => new Promise((then) => map.once("idle", then));
+    map.jumpTo({ center: dot.geometry.coordinates, zoom: 14 });
+    await rests();
+    const n = map.queryRenderedFeatures({ layers: ["streetless-alone"] }).length;
+    map.jumpTo(was);
+    await rests();
+    return n;
+  });
+  check("and its cameras that film none, a dot each", dots > 0, String(dots));
   check(
     "« hors ligne » said in a bar",
     /^hors ligne/.test((await text(page, hook("shell.offline-bar"))) ?? ""),
