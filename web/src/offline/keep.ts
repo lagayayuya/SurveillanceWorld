@@ -10,7 +10,7 @@
 import { Compression, findTile, type PMTiles, zxyToTileId } from "pmtiles";
 import { parentCommune } from "../arrondissements.ts";
 import { ARCHIVES, type Archive, cover, type Frame, ZOOMS } from "./cover.ts";
-import { hint } from "./hint.ts";
+import { hint, hinted } from "./hint.ts";
 import { offline, suspect } from "./net.ts";
 import {
   cacheOf,
@@ -334,12 +334,45 @@ async function roomForShell(cache: Cache): Promise<void> {
   await cache.delete(path);
 }
 
-/** One copy made at a time on this device, whatever the tabs open. */
-async function alone(f: () => Promise<void>): Promise<void> {
-  if (!navigator.locks) return f();
-  await navigator.locks.request("lacarte.garder", { ifAvailable: true }, async (lock) => {
-    if (lock) await f();
-  });
+const LOCK = "lacarte.garder";
+/** How long a person's press waits for a tidying to end: a few hundredths of a second. Past it,
+ * another tab is making a copy. */
+const TURN_MS = 5000;
+/** In a browser without locks: this tab's own. */
+let taken = false;
+/** What is kept is made, and tidied, by one at a time on this device, whatever the tabs open: a copy
+ * begun has a mark and nothing else yet, and a visit's tidying took it for nothing kept. The browser
+ * takes it back from a tab that closes. False: it was taken, `f` was not run. */
+async function alone(f: () => Promise<void>, patience = 0): Promise<boolean> {
+  if (!navigator.locks) {
+    for (const until = Date.now() + patience; taken; await new Promise((ok) => setTimeout(ok, 50)))
+      if (Date.now() >= until) return false;
+    taken = true;
+    try {
+      await f();
+    } finally {
+      taken = false;
+    }
+    return true;
+  }
+  const late = new AbortController();
+  const timer = patience ? setTimeout(() => late.abort(), patience) : undefined;
+  let had = false;
+  try {
+    await navigator.locks.request(
+      LOCK,
+      patience ? { signal: late.signal } : { ifAvailable: true },
+      async (lock) => {
+        clearTimeout(timer);
+        if (!lock) return;
+        had = true;
+        await f();
+      },
+    );
+  } catch (e) {
+    if (had || !late.signal.aborted) throw e;
+  }
+  return had;
 }
 
 let stopping: AbortController | null = null;
@@ -354,8 +387,9 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
   stopping = stop;
   const { signal } = stop;
   const job: Job = { insee: w.insee, name: w.name, read: 0, of: w.bytes };
-  say({ job, failed: null });
+  // The mark before it is told: the account's name is kept with it (session.ts).
   hint(true);
+  say({ job, failed: null });
   let name = half?.cache ?? cacheOf(w.insee);
   try {
     const served = await programServed();
@@ -381,6 +415,8 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
         signal.throwIfAborted();
         // The archives' sizes, read on the way.
         await writePlan(cache, plan);
+        // The mark again: another tab, or the browser, may have taken it since.
+        hint(true);
         await writeDone(cache, { day: today(), bytes: plan.bytes + told + extra });
         break;
       } catch (e) {
@@ -422,10 +458,11 @@ async function make(w: Wanted, half: Half | null, asked: boolean): Promise<void>
 export async function keep(w: Wanted): Promise<void> {
   if (shelf.job) return;
   say({ job: { insee: w.insee, name: w.name, read: 0, of: w.bytes }, failed: null });
-  await alone(async () => {
+  const mine = await alone(async () => {
     const { half } = await shelves();
     await make(w, half.find((h) => h.plan.insee === w.insee) ?? null, true);
-  });
+  }, TURN_MS);
+  if (!mine) say({ failed: { insee: w.insee, name: w.name, why: "failed" } });
   say({ job: null });
 }
 
@@ -439,11 +476,18 @@ export async function remove(insee: string): Promise<void> {
   if (shelf.job?.insee === insee) stopKeeping();
   for (const name of await names()) if (inseeOf(name) === insee) await erase(name);
   await readShelf();
-  await tidy();
+  await alone(tidy, TURN_MS);
 }
 
+/** A program left with no mark that anything is kept (index.ts tendKept) goes too. */
+export const leave = (): Promise<boolean> =>
+  alone(async () => {
+    if (!hinted()) await removeProgram();
+  });
+
 /** With nothing kept any more, the program and the shell leave too: at once with the network, else
- * at the next visit that has it (the page open needs it until then). */
+ * at the next visit that has it (the page open needs it until then). Under `alone`: with a copy
+ * being made, there is something. */
 async function tidy(): Promise<void> {
   if (shelf.kept.length || (await names()).length) return;
   if (offline()) return;
@@ -489,24 +533,37 @@ const asWanted = ({ insee, name, dep, frame, bytes }: Plan): Wanted => ({
   bytes,
 });
 
-/** At a visit with network: what the stopping version left, what was cut short, what is old. */
+/** At a visit with network: what the stopping version left, what was cut short, what is old.
+ * Nothing of it while a copy is being made, here or in another tab: its end tidies too. */
 export async function refresh(good: boolean): Promise<void> {
   const served = await programServed();
   if (served === "stop") {
     // Stopped by the site (deploy/offline.sh): nothing stays, whatever the program could erase.
-    for (const name of await names()) await erase(name);
-    await readShelf();
-    await tidy();
+    await alone(async () => {
+      for (const name of await names()) await erase(name);
+      await readShelf();
+      await tidy();
+    });
     return;
   }
   // Neither the program nor its stop is no word of the site's: what is kept stays.
   if (served !== "program") return;
-  const { whole: all, half, stale } = await shelves();
-  for (const name of stale) await erase(name);
+  let all: Kept[] = [];
+  let half: Half[] = [];
+  await alone(async () => {
+    const found = await shelves();
+    for (const name of found.stale) await erase(name);
+    ({ whole: all, half } = found);
+    if (!all.length && !half.length) await tidy();
+  });
   if (all.length && !(await shellKept())) await installProgram();
-  if (!all.length && !half.length) return tidy();
   if (!good) return;
-  for (const h of half) await alone(() => make(asWanted(h.plan), h, false));
+  for (const h of half)
+    await alone(async () => {
+      // Another tab may have finished it meanwhile.
+      const still = (await shelves()).half.find((now) => now.cache === h.cache);
+      if (still) await make(asWanted(h.plan), still, false);
+    });
   for (const k of all) {
     if (k.plan.build === host?.build() && days(k.done.day) <= OLD_DAYS) continue;
     if (half.some((h) => h.plan.insee === k.plan.insee)) continue;

@@ -698,6 +698,54 @@ const NOTICE = hook("shell.map-lost");
   await d.close();
 }
 
+// --- « garder » pressed as the visit tidies -------------------------------------------------------
+
+{
+  // On a slow network the visit's tidying, 3 s after the map, comes while the commune kept has a mark
+  // and nothing else yet. Held there until the tidying is over, here then in another tab.
+  const c = await browser("early");
+  await c.addCookies([{ name: "essai", value: "1", url: site.url, httpOnly: true }]);
+  const marks = (page) =>
+    page.evaluate(() => ["lacarte.gardees", "lacarte.compte"].map((k) => localStorage.getItem(k)));
+  const { page } = await visit(c, `/?insee=${CITY}`);
+  await page.locator(BUTTON).waitFor({ timeout: 30_000 });
+  let goOn = () => {};
+  site.held["/tiles/meta.json"] = new Promise((done) => {
+    goOn = done;
+  });
+  site.asked.length = 0;
+  const asks = () => site.asked.filter((a) => a.path === "/sw.js").length;
+  await press(page, BUTTON);
+  await until(() => asks() >= 2, 20_000);
+  await sleep(700);
+  const here = await marks(page);
+  delete site.held["/tiles/meta.json"];
+  const { page: other } = await visit(c);
+  const before = asks();
+  await until(() => asks() > before, 20_000);
+  await sleep(700);
+  const there = await marks(page);
+  goOn();
+  const done = await until(() => whole(page), 60_000);
+  check(
+    "« garder » pressed as the visit tidies, or as another tab does: the marks stay",
+    [here, there, await marks(page)].every((m) => m[0] === "1" && m[1] === NAME) && done === true,
+    JSON.stringify([here, there, await marks(page), done]),
+  );
+  await other.close();
+  await page.close();
+  await site.cut();
+  const { page: without } = await visit(c, `/#17/${CAM_AT[1]}/${CAM_AT[0]}`);
+  await drawn(without);
+  const adds = await until(
+    () => without.evaluate(() => document.querySelector("#fab-add")?.hidden === false),
+    10_000,
+  );
+  check("and without network one may add", adds === true, JSON.stringify(await marks(without)));
+  await site.back();
+  await c.close();
+}
+
 // --- a camera taken off the map since ------------------------------------------------------------
 
 {

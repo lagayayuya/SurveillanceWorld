@@ -11,7 +11,7 @@ import { LENT } from "../go/data.ts";
 import { liteWithout, spares } from "../lite.ts";
 import { ARCHIVES, type Archive, inside, ZOOMS } from "./cover.ts";
 import { hint, hinted } from "./hint.ts";
-import { agree, kept, onKept, readShelf, refresh } from "./keep.ts";
+import { agree, kept, leave, onKept, readShelf, refresh } from "./keep.ts";
 import { offline, onNet, PROBE_MS, probe, suspect } from "./net.ts";
 import {
   type Kept,
@@ -26,7 +26,7 @@ import {
   SITE,
   type Unpack,
 } from "./pack.ts";
-import { canInstall, removeProgram, takeOver } from "./program.ts";
+import { canInstall, takeOver } from "./program.ts";
 import { gone, known, type Row, type Sheets, type Shown, without } from "./shown.ts";
 
 export {
@@ -458,7 +458,7 @@ const AGREE_MS = 60_000;
 export function tendKept(): void {
   // Nothing kept, and a program all the same: one stopped or taken away as its browser closed
   // (Safari brings its registration back, empty).
-  if (!hinted() && canInstall() && navigator.serviceWorker.controller) void removeProgram();
+  if (!hinted() && canInstall() && navigator.serviceWorker.controller) void leave();
   let agreed = 0;
   const agrees = () => {
     if (offline() || !hinted() || Date.now() - agreed < AGREE_MS) return;

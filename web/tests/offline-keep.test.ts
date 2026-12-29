@@ -49,6 +49,8 @@ const site = {
   program: "on" as "on" | "off" | "absent" | "page" | "down",
   /** Answers in place of the site's. */
   wrong: ((_: string, _n: number) => null) as (url: string, n: number) => Response | null | "cut",
+  /** Told of each request as it leaves. */
+  then: (_n: number) => {},
   registered: 0,
   /** The shell comes whole. */
   shell: true,
@@ -75,6 +77,7 @@ const fetched = async (input: string | URL | Request, init: RequestInit = {}) =>
   site.asked.push({ url, range, credentials: init.credentials });
   const n = site.asked.length;
   if (site.program === "down") throw new TypeError("fetch failed");
+  site.then(n);
   const wrong = site.wrong(url, n);
   if (wrong === "cut") throw new TypeError("fetch failed");
   if (wrong) return basic(wrong);
@@ -101,6 +104,31 @@ const fetched = async (input: string | URL | Request, init: RequestInit = {}) =>
   return path in FILES ? json(FILES[path]) : basic(new Response("", { status: 404 }));
 };
 
+/** The browser's locks, as long as one is held: those asked for meanwhile wait, or go without. */
+class Locks {
+  held: Promise<unknown> | null = null;
+  async request(
+    _: string,
+    how: { ifAvailable?: boolean; signal?: AbortSignal },
+    f: (lock: object | null) => Promise<unknown>,
+  ): Promise<unknown> {
+    while (this.held) {
+      if (how.ifAvailable) return f(null);
+      if (how.signal?.aborted) throw new DOMException("too long", "AbortError");
+      const left = new Promise((done) => how.signal?.addEventListener("abort", done));
+      await Promise.race([this.held, left]);
+    }
+    const mine = f({});
+    this.held = mine.catch(() => {});
+    try {
+      return await mine;
+    } finally {
+      this.held = null;
+    }
+  }
+}
+let locks: Locks | undefined;
+
 const store = new Map<string, string>();
 const shell = "habillage-0a1b";
 let caches_ = new Caches();
@@ -119,13 +147,17 @@ Object.assign(globalThis, {
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
   },
-  // What is waited for before another try is not waited for here; the longest patience is.
-  setTimeout: (f: () => void, ms = 0) => soon(f, ms < 60_000 ? 0 : ms),
+  // What is waited for before another try is not waited for here; one's turn is, a little, and the
+  // longest patience whole.
+  setTimeout: (f: () => void, ms = 0) => soon(f, ms === 5000 ? 200 : ms < 60_000 ? 0 : ms),
 });
 Object.defineProperty(globalThis, "caches", { get: () => caches_, configurable: true });
 Object.defineProperty(globalThis, "navigator", {
   value: {
     onLine: true,
+    get locks() {
+      return locks;
+    },
     serviceWorker: {
       register: async () => {
         site.registered++;
@@ -170,6 +202,7 @@ const saved = () => names();
 const mark = (name: string) => caches_.all.get(name)?.has("/fini");
 
 beforeEach(async () => {
+  locks = new Locks();
   caches_ = new Caches();
   store.clear();
   archives = {};
@@ -180,6 +213,7 @@ beforeEach(async () => {
     etag: '"a"',
     program: "on",
     wrong: () => null,
+    then: () => {},
     registered: 0,
     shell: true,
     shown: null,
@@ -437,6 +471,80 @@ test("the site stops the program: the page erases what is kept; a network that f
   await keep(city);
   assert.equal(kept().failed?.why, "off");
   assert.deepEqual(await saved(), []);
+});
+
+for (const old of [false, true])
+  test(`« garder » as a visit tidies${old ? ", in a browser without locks" : ""}: the mark, the name and the program stay`, async () => {
+    if (old) locks = undefined;
+    let last = 0;
+    for (let at = 1; at === 1 || at <= last; at++) {
+      caches_ = new Caches();
+      store.clear();
+      Object.assign(site, { asked: [], registered: 0, then: () => {} });
+      await readShelf();
+      let tidied: Promise<void> | null = null;
+      const first = site.asked.length;
+      site.then = (n) => {
+        if (n === first + at) tidied ??= refresh(true);
+      };
+      // What the account's name is kept by (account/session.ts): told once the mark is there.
+      let named = false;
+      const off = onKept(() => {
+        named = store.has("lacarte.gardees");
+      });
+      await keep({ ...city, insee: "92026" });
+      last = Math.max(last, Math.min(site.asked.length, 14));
+      await tidied;
+      off();
+      assert.ok(tidied, `at request ${at}`);
+      assert.deepEqual(
+        [store.get("lacarte.gardees"), named, kept().kept.length, (await saved()).length],
+        ["1", true, 1, 1],
+        `tidied at request ${at}`,
+      );
+      assert.ok(site.registered && caches_.all.has(shell), `the program, at request ${at}`);
+    }
+    assert.ok(last > 8);
+  });
+
+test("another tab is keeping one: nothing of its is tidied; closed halfway, its rest is", async () => {
+  store.set("lacarte.gardees", "1");
+  site.registered = 1;
+  let closed = () => {};
+  const other = (locks as Locks).request("lacarte.garder", {}, async () => {
+    await caches_.open("horsligne-92026-other"); // Its plan not written yet.
+    await new Promise<void>((done) => {
+      closed = done;
+    });
+  });
+  await refresh(true);
+  assert.deepEqual(await caches_.keys(), ["horsligne-92026-other"]);
+  assert.ok(store.has("lacarte.gardees") && site.registered);
+  // Pressed here meanwhile: not done, and said.
+  await keep(city);
+  assert.equal(kept().failed?.why, "failed");
+  assert.equal(kept().job, null);
+  // The browser gives a closed tab's lock back.
+  closed();
+  await other;
+  await refresh(true);
+  assert.deepEqual([await caches_.keys(), site.registered], [[], 0]);
+  assert.ok(!store.has("lacarte.gardees"));
+});
+
+test("« garder » pressed while a visit tidies: it waits its turn, a moment", async () => {
+  const tidying = (locks as Locks).request("lacarte.garder", {}, () => new Promise((d) => soon(d, 60)));
+  await keep(city);
+  await tidying;
+  assert.equal(kept().failed, null);
+  assert.equal(kept().kept.length, 1);
+});
+
+test("the mark lost while a commune is kept: there at the end, whatever took it", async () => {
+  site.then = () => store.delete("lacarte.gardees");
+  await keep(city);
+  site.then = () => {};
+  assert.equal(store.get("lacarte.gardees"), "1");
 });
 
 test("at each visit, what the site still shows is written beside the copy, by its changed parts", async () => {

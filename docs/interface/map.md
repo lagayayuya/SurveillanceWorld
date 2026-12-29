@@ -336,8 +336,13 @@ communes, 1.8 MB for 99 % of them; Bernay 0.6 MB, Montreuil 4.5, Lyon 10, Paris 
 - Kept for more than 30 days, or made from another build of the map: made again at the first visit
   whose network is neither slow nor to be spared, without asking; the old one serves until then.
 - « retirer » erases the commune's cache; the last one takes the program, the shell and the marks
-  away (`lacarte.gardees`, `lacarte.compte`). The first mark lost alone (seen once, WebKit): the
+  away (`lacarte.gardees`, `lacarte.compte`). The first mark lost alone: the
   program in charge of the page has what is kept looked for, and it is written again.
+- One at a time on a device, copies made and tidying alike, whatever the tabs open (a lock of the
+  browser's, given back by a tab that closes; `offline/keep.ts` alone): a visit tidies 3 s after the
+  map, when a copy just asked for has its mark and nothing else yet, and took it for nothing kept.
+  The mark is written again as the copy ends. « garder » pressed while another tab makes one:
+  « réessayez », after 5 s.
 
 **Read.** With a network, the device gives the map's tiles alone, when they are of the build of the
 map online (`offline/index.ts` keptFirst). All that a deploy makes again under the same build (the

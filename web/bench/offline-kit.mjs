@@ -144,6 +144,7 @@ const FRESH =
  *   mute         ms before anything is answered (0: at once);
  *   slow         ms before a stretch of an archive is (0: at once);
  *   broken       path -> how: a status, « cut » (half the file), « portal » (another page), « mute »;
+ *   held         path -> a promise: its answers wait for it;
  *   instead      path -> the JSON served in place of the file, as after a deploy;
  *   api          (request, response, url) => true when it answered /api/*;
  *   asked        every request received: { path, query, method, range, cookie }. */
@@ -154,6 +155,7 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     mute: 0,
     slow: 0,
     broken: {},
+    held: {},
     instead: {},
     api,
     asked: [],
@@ -201,6 +203,7 @@ export async function offlineServer({ root, port, csp = null, api = null }) {
     if (csp) r.setHeader("Content-Security-Policy", csp);
     if (s.mute) await new Promise((done) => setTimeout(done, s.mute));
     if (s.slow && q.headers.range) await new Promise((done) => setTimeout(done, s.slow));
+    await s.held[path];
     if (r.destroyed) return;
     const how = s.broken[path];
     if (typeof how === "number") return r.writeHead(how).end();
