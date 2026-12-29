@@ -27,7 +27,7 @@
     {
       "tier": "passant",
       "points": 0,
-      "rights": ["add", "correct", "confirm"]
+      "rights": ["add", "correct", "confirm", "request_deletion"]
     },
     {
       "tier": "repereur",
@@ -42,7 +42,7 @@
     {
       "tier": "vigie",
       "points": 1000,
-      "rights": ["request_deletion"]
+      "rights": []
     }
   ],
   "rarity": {

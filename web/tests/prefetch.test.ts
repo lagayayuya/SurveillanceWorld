@@ -117,7 +117,10 @@ test("a tile asked again is given from memory, a copy each time; the least recen
   assert.equal(loads, 4);
 });
 
-test("a zoom in: the streets of the level it is going to asked for on the way, those it passes not", async () => {
+test("a zoom in: the streets of the level it is going to asked for on the way, those it passes not", async (ctx) => {
+  // Its own clock: a busy machine's pauses are not the zoom's.
+  let now = 1000;
+  ctx.mock.method(performance, "now", () => now);
   const asked: string[] = [];
   const cut: string[] = [];
   const load = (params: { url: string }, c: AbortController) => {
@@ -151,7 +154,7 @@ test("a zoom in: the streets of the level it is going to asked for on the way, t
   for (let i = 0; i < 5; i++) {
     handlers.zoom();
     zoom += 0.16;
-    await new Promise((r) => setTimeout(r, 40));
+    now += 40;
   }
   const levels = asked.map((u) => Number(/pmtiles\/(\d+)\//.exec(u)?.[1]));
   assert.ok(asked.length > 0 && asked.every((u) => u.startsWith(`${base}/streets.pmtiles`)));

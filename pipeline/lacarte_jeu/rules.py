@@ -45,6 +45,8 @@ def check_game(g: dict) -> dict:
     _check(g["points"]["rounding"]["value"] == "half_up", "points.rounding")
     _check(g["pending"]["days"] > 0 and g["pending"]["confirmations"] > 0, "pending")
     _check(g["asked_again"]["days"] > g["pending"]["days"], "asked_again")
+    asks = g["removal_requests"]
+    _check(0 < asks["alert_over"] < asks["per_day"], "removal_requests")
     tiers = g["tiers"]
     _check(tiers[0]["points"] == 0, "the first tier starts at 0")
     _increasing([t["points"] for t in tiers], "tiers")

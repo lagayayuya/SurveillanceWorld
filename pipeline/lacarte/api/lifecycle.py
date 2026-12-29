@@ -29,7 +29,8 @@ from psycopg import Rollback
 from pydantic import BaseModel, Field
 
 from lacarte import participation
-from lacarte.api import game, merging, state, written
+from lacarte.api import game, hidden, merging, state, written
+from lacarte_jeu import rules as jeu
 
 # The team's thresholds (site_thresholds, migration 028) and what a key without its row
 # counts as.
@@ -78,11 +79,21 @@ def gate(conn, account_id: str, asked: str, camera_id: str) -> None:
         refuse(403, "tier_request_removal")
 
 
-def brake(conn, account_id: str) -> None:
+def brake(conn, account_id: str, removal: bool = False) -> None:
     """« Frein »: an account younger than YOUNG_DAYS days sends at most brake_per_day
     contributions a day (site_thresholds), an account the team limited its own daily_limit;
     over it, 429 `brake` or `daily_limit`. Counted: today's received rows but opinions. An
-    account from before 028 (created_on NULL) is old."""
+    account from before 028 (created_on NULL) is old. A deletion request (`removal`: « toujours
+    là ? non » or the explicit one), of any account, over rules/game.yaml `removal_requests`:
+    429 `removals`; counted: the day's requests, taken back or not, those of one account one
+    after the other (its row locked: sent together, each would not see the others)."""
+    if removal:
+        conn.execute("SELECT FROM accounts WHERE id = %s FOR NO KEY UPDATE", (account_id,))
+    if removal and conn.execute(
+        "SELECT count(*) FROM contributions WHERE author_id = %s AND received_on = current_date"
+        " AND kind = 'verify' AND answer = 'not_found'", (account_id,)
+    ).fetchone()[0] >= jeu.game()["removal_requests"]["per_day"]:  # fmt: skip
+        refuse(429, "removals")
     created, cap = conn.execute(
         "SELECT created_on, daily_limit FROM accounts WHERE id = %s", (account_id,)
     ).fetchone()
@@ -106,12 +117,12 @@ def lock(conn, cameras) -> None:
                  (sorted(set(cameras)),))  # fmt: skip
 
 
-def lock_family(conn, uuids) -> None:
+def lock_family(conn, uuids, cameras=()) -> None:
     """The cameras of these rows and of the copies a merge made of them (lacarte.api.merging),
-    all at once: one more locked after the others would break the common order (two gestures,
-    each waiting for the other's). A merge meanwhile may have made one more: they are let go
-    of (the savepoint undone) and asked for again."""
-    held: set[str] = set()
+    and these `cameras`, all at once: one more locked after the others would break the common
+    order (two gestures, each waiting for the other's). A merge meanwhile may have made one
+    more: they are let go of (the savepoint undone) and asked for again."""
+    held = set(cameras)
     while True:
         with conn.transaction() as savepoint:
             lock(conn, held)
@@ -150,6 +161,7 @@ OWN_WORD = (
     " contribution_events e WHERE e.uuid = c.uuid ORDER BY e.seq DESC LIMIT 1),"
     " c.undone_why = 'author')"
 )
+REQUEST = "(c.kind = 'verify' AND c.answer = 'not_found')"
 # The last word on it a merge's: nobody took back what it says.
 MERGED = (
     "c.status = 'undone' AND (SELECT e.action = 'undo' AND e.why = 'merge' FROM"
@@ -180,6 +192,17 @@ def waits(conn, author_id: str, uid: str) -> bool:
                         (uid,)).fetchone()[0]  # fmt: skip
 
 
+def settled(conn, uuids: list[str]) -> set[str]:
+    """Those of these rows that ask to delete a camera no longer on the map: the team's from then
+    on, granted or not, so that what who asked is answered does not say how it left
+    (lacarte.api.hidden)."""
+    asked = dict(conn.execute(
+        f"SELECT c.uuid::text, c.camera_id FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+        f" AND {REQUEST}", (sorted(uuids),)).fetchall())  # fmt: skip
+    there = hidden.told(conn, asked.values()) if asked else set()
+    return {u for u, cam in asked.items() if cam not in there}
+
+
 def undone_by_author(conn, author_id: str, uid: str) -> bool:
     """Whether this row of the author's, of no send, was last undone by her own gesture."""
     row = conn.execute(
@@ -194,13 +217,15 @@ def undo(conn, actor_id: str, uuids: list[str], why: str) -> dict[str, str]:
     """Published changes undone: by their author (`why` author: her own rows only) or by the
     team (UNDO_WHY: any row). uuid -> camera of those undone (others are left). What waits
     for the team (a held name, a request put back) its author may take back too: it is
-    undone already, her event takes it out of « à trancher ». So with what a merge took to
+    undone already, her event takes it out of « à trancher ». Not a deletion request granted, nor
+    any of a camera off the map (settled): that one is the team's. So with what a merge took to
     another camera, or left behind: hers to take back by the number she sent, there and for
     good (the merge undone does not publish it again)."""
-    own = " AND c.author_id = %s" if why == "author" else ""
+    own = f" AND c.author_id = %s AND NOT {REQUEST}" if why == "author" else ""
     asked = sorted(uuids)
     if own:
         lock_family(conn, asked)
+        asked = sorted({*asked} - settled(conn, asked))
         uuids = {*asked, *merging.families(conn, asked)}
     rows = conn.execute(
         "SELECT c.uuid::text, c.camera_id, c.kind FROM contributions c"
@@ -237,8 +262,9 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool, decided: bool 
             why: str | None = None) -> dict[str, str]:  # fmt: skip
     """Undone changes published again (their day and number unchanged): by the team, any but
     a written name (`decided`: « laisser », game.decide_held, or a text in force already
-    through another line, lacarte.api.moves); by their author, only what she undid herself,
-    and no name the team refused or has to decide on (written.holds). uuid -> camera of
+    through another line, lacarte.api.moves); by their author, only what she undid herself, no
+    deletion request (granted by the team alone: she may ask again) and no name the team
+    refused or has to decide on (written.holds). uuid -> camera of
     those restored. An add the team puts back comes without the name written with it: held
     beside it, waiting (hold_names) — but `why` merge: a merge undone, as it was before it.
     The one door from undone to published."""
@@ -254,7 +280,8 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool, decided: bool 
     lock(conn, (r[1] for r in rows))
     if not by_team:
         texts = written.of_many(conn, [c for _, c, k, _ in rows if k == "name"])
-        rows = [r for r in rows if r[2] != "name" or not texts[r[1]].holds(r[3])]
+        rows = [r for r in rows if not state.removal(r[2], r[3])
+                and (r[2] != "name" or not texts[r[1]].holds(r[3]))]  # fmt: skip
     rows = [r[:3] for r in rows]
     if not by_team:
         rows = where_it_belongs(conn, rows)
@@ -266,6 +293,8 @@ def restore(conn, actor_id: str, uuids: list[str], by_team: bool, decided: bool 
         " WHERE uuid = ANY(%s::uuid[]) AND status = 'undone' RETURNING uuid::text",
         ([r[0] for r in rows],))]  # fmt: skip
     events(conn, done, "restore", by_team, why)
+    if not by_team:
+        hidden.hold(conn, [c for u, c, k in rows if k == "add" and u in done])
     refresh(conn, [r for r in rows if r[0] in done])
     return {u: c for u, c, _ in rows if u in done}
 
@@ -418,6 +447,13 @@ def install(api: ModuleType) -> None:
             api.fail(404, "unknown_contribution")
         return [u for u, _ in rows]
 
+    def by_her_number(conn, uuids: list[str], done) -> list[str]:
+        """Those she named that were done, or a copy a merge made of them: never the copy's own
+        number, which would say her camera was merged into another."""
+        families = merging.families(conn, uuids)
+        return sorted(u for u in uuids
+                      if {u, *(m.uuid for m in families.get(u, ()))} & set(done))  # fmt: skip
+
     def author_rate(who) -> None:
         lim = participation.rules()["limits"]["writes_per_minute"]
         if not api.limits.allow(who.id, "withdraw", lim):
@@ -434,11 +470,12 @@ def install(api: ModuleType) -> None:
             uuids = sent(conn, uid, who.id)
             done = undo(conn, who.id, uuids, "author")
             undone = [u for (u,) in conn.execute(
-                "SELECT uuid::text FROM contributions WHERE uuid = ANY(%s::uuid[])"
-                " AND status = 'undone'", (uuids,))]  # fmt: skip
+                "SELECT c.uuid::text FROM contributions c WHERE c.uuid = ANY(%s::uuid[])"
+                f" AND c.status = 'undone' AND NOT ({WAITS})", (uuids,))]  # fmt: skip
             if not undone:
                 api.fail(409, "not_published")
-        return {"uuid": uid, "undone": sorted(done), "status": "undone"}
+            told = by_her_number(conn, uuids, done)
+        return {"uuid": uid, "undone": told, "status": "undone"}
 
     @r.post("/api/contributions/restore")
     def author_restore(body: UuidIn, who: Annotated[object, Depends(api.author)]):
@@ -451,7 +488,8 @@ def install(api: ModuleType) -> None:
             done = restore(conn, who.id, uuids, by_team=False)
             if not done:
                 api.fail(409, "not_undone_by_you")
-        return {"uuid": uid, "restored": sorted(done), "status": "published"}
+            told = by_her_number(conn, uuids, done)
+        return {"uuid": uid, "restored": told, "status": "published"}
 
     @r.post("/api/review/suivi/removal")
     def team_removal(body: RemovalIn, who: Annotated[object, Depends(api.staff)]):
@@ -465,8 +503,14 @@ def install(api: ModuleType) -> None:
             done = decide_removal(conn, who.id, body.camera, remove)
             if not done:
                 api.fail(409, "no_request")
+            # All asked for as wrong or a duplicate, none said gone: the line says so.
+            wrong = conn.execute(
+                "SELECT bool_and(coalesce(payload->>'request' = 'remove', false))"
+                " FROM contributions WHERE uuid = ANY(%s::uuid[])",
+                (done,)).fetchone()[0]  # fmt: skip
             line = api.journal(conn, who, "removal", detail={
-                "camera": body.camera, "decision": body.decision, "lines": done})  # fmt: skip
+                "camera": body.camera, "decision": body.decision, "lines": done,
+                **({"why": "wrong"} if wrong else {})})  # fmt: skip
         return {"camera": body.camera, "decision": body.decision, "decided": done,
                 "gesture": f"t{line}"}  # fmt: skip
 

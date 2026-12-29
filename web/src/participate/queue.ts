@@ -18,6 +18,8 @@ import { KEY as REFUSALS, type Refusal, Refusals } from "./refusals";
 export type Contribution = {
   kind:
     | "verify"
+    // « fausse ou en double »: the team is asked to take the camera off
+    | "remove"
     | "move"
     | "agree"
     | "disagree"
@@ -545,7 +547,9 @@ export class Queue {
           debugEvent(`queue keeps ${this.items.length} until a login (401 ${e.code})`);
           break;
         }
-        if (e instanceof ApiError && !e.transient) {
+        // Too many deletions asked for today: refused and said, never sent again by itself the day
+        // after, nor holding back what waits behind it.
+        if (e instanceof ApiError && (!e.transient || e.code === "removals")) {
           debugEvent(`queue drop ${e.status} ${e.code}`);
           if (batch) {
             // A piece of a « Modifier » send: the whole send goes, never part of it.
@@ -564,7 +568,7 @@ export class Queue {
             closed.add(i.uuid);
             await tx("readwrite", (s) => s.delete(i.uuid));
           }
-          if (["add", "verify", "agree", "disagree"].includes(item.body.kind))
+          if (["add", "verify", "remove", "agree", "disagree"].includes(item.body.kind))
             this.sayRefused(gone, e.code);
           continue;
         }

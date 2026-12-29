@@ -75,6 +75,7 @@ from lacarte.api import (
     leaderboard,
     lifecycle,
     live,
+    moves,
     osm,
     places,
     publish,
@@ -88,6 +89,7 @@ from lacarte.api import (
     tranche,
     written,
 )
+from lacarte.api import hidden as offlist
 from lacarte.api.auth import Account
 from lacarte.regions import CAMERA_ID
 from lacarte_jeu.names import reserved
@@ -630,7 +632,7 @@ def get_camera(conn, camera_id: str) -> live.Camera:
     changes; an added camera once its add is published), 410 removed once the team removed
     or deleted it."""
     st = state.effective(conn, camera_id)
-    if st is None and state.is_deleted(conn, camera_id):
+    if st is None and offlist.gone(conn, camera_id):
         fail(410, "removed")
     if st is not None:
         if st["removed"]:
@@ -1398,7 +1400,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
     when it will leave for OSM in her name once accepted, or `osm: "kept"` with
     `osm_reason` when a rule keeps it on Surveillance World (osm_outlook). Published at
     once (lifecycle, migration 028) but a deletion signal (pending), behind the tier's
-    rights (403 tier_*) and the brake (429 brake, daily_limit), with what it replaces
+    rights (403 tier_*) and the brake (429 brake, daily_limit, removals), with what it replaces
     (`prior`) and its worth (`points`); a published change of the field stores the living
     layer's (state.store_field)."""
     uid = v4(body.uuid)
@@ -1546,7 +1548,7 @@ def post_contribution(body: ContributionIn, who: Annotated[Account, Depends(auth
                     payload[legacy] = getattr(body, legacy)
         held_name = None
         lifecycle.gate(conn, who.id, body.kind, camera_id)
-        lifecycle.brake(conn, who.id)
+        lifecycle.brake(conn, who.id, state.removal(kind, answer))
         status = lifecycle.receipt(kind, answer)
         # A name that may be a person's waits for the team when its « noms » switch is
         # on (migration 029), and one the team refused on this camera whatever the switch
@@ -1684,12 +1686,13 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
     An add takes with it the author's own pending answers on it; other accounts' answers
     stay (they leave only with their add). Another author's contribution is unknown here.
     A piece of a « Modifier » send, or the send's own id, withdraws the whole send: its
-    pieces still pending (`withdrawn` lists the others). What waits for the team though it
+    pieces still pending (`withdrawn` lists the others). Not a deletion request whose camera
+    is off the map (lifecycle.settled). What waits for the team though it
     is undone (a name held, a request put back) is taken out of its hands, alone. Never what
     the team has decided (409 not_pending)."""
     uid = v4(body.uuid)
     with pool.connection() as conn, conn.transaction():
-        if lifecycle.waits(conn, who.id, uid):
+        if lifecycle.waits(conn, who.id, uid) and not lifecycle.settled(conn, [uid]):
             if not limits.allow(who.id, "withdraw",
                                 participation.rules()["limits"]["writes_per_minute"]):  # fmt: skip
                 fail(429, "rate")
@@ -1710,7 +1713,7 @@ def withdraw(body: WithdrawIn, who: Annotated[Account, Depends(author)]):
         camera_id, _, status, kind = row
         if status == "withdrawn":
             return {"uuid": uid, "status": status, "withdrawn": []}
-        if status != "pending":
+        if status != "pending" or lifecycle.settled(conn, [uid]):
             fail(409, "not_pending")
         # Its own bucket: having just sent many contributions (an add and its answers) must
         # not stop their author from taking one back (seen in the smoke test: 429).
@@ -1858,9 +1861,9 @@ def proposals(
     (`ans`, add_answers: its sheet lists them). For one camera, a privileged session (a
     reviewer's or an administrator's, opened by /api/review/session) also gets an add in
     conflict (status `conflict`, reason duplicate: an OSM camera mapped beside it since),
-    which no other session sees. Never a hidden camera's
-    (migration 018): the build leaves it out, and so do its proposals. In `live` mode no one
-    votes on a deletion: asked for, it is its author's and the team's alone until granted."""
+    which no other session sees. Never those of a camera
+    taken off the map, whichever way (offlist.told). In `live` mode no one votes on a
+    deletion: asked for, it is its author's and the team's alone."""
     if (bbox is None) == (camera is None):
         fail(422, "bbox_or_camera")
     if bbox is not None:
@@ -1882,6 +1885,8 @@ def proposals(
             PROPOSALS_SQL.format(where=where, bands=bands, conflicts=str(conflicts).lower()),
             (who.id if who else None, *args, BBOX_MAX_FEATURES),
         ).fetchall()
+        told = offlist.told(conn, {r[1] for r in rows})
+        rows = [r for r in rows if r[1] in told]
         # One camera: an add's field is the one its open answers give, not the default
         # camera's stored at receipt; a move of « Modifier » draws its whole send's field.
         # A pending add's answers too, as they make its field: its sheet lists them and
@@ -1978,7 +1983,6 @@ WHERE c.camera_id = %s
   AND NOT (c.kind = 'verify' AND coalesce(c.answer, '') NOT IN ('present', 'not_found'))
   AND coalesce(c.answer, '') NOT IN ('unknown', 'not_visible')
   AND NOT coalesce(a.test, false)
-  AND c.camera_id NOT IN (SELECT camera_id FROM hidden_cameras)
 ORDER BY c.day DESC, c.decision_seq DESC NULLS LAST, c.uuid
 LIMIT %s
 """
@@ -1997,14 +2001,15 @@ def camera_history(camera: Annotated[str, Query(max_length=32)]):
     site, who (`by`: her pseudonym only when she chose to show it, migration 024; else
     null, « par un contributeur »), and for one published on OpenStreetMap's live server
     the node's history there (`osm`, already public at OSM; never a test server's). Never
-    a test account's contribution (accounts.test), never a hidden camera's (018: an empty
-    list, as for a camera nobody contributed to), never a uuid, a day or a reviewer. The
-    choice is read at each request: `no-store`, so that showing or hiding one's pseudonym
-    takes effect at the next opening of a sheet."""
+    a test account's contribution (accounts.test), nor a camera's that is not on the map
+    (offlist.told: an empty list, as for one nobody contributed to), never a uuid, a day or a
+    reviewer. The choice is read at each request: `no-store`, so that showing or hiding
+    one's pseudonym takes effect at the next opening of a sheet."""
     if not CAMERA_ID.fullmatch(camera):
         fail(422, "camera")
     with pool.connection() as conn:
-        rows = conn.execute(HISTORY_SQL, (camera, HISTORY_MAX)).fetchall()
+        rows = (conn.execute(HISTORY_SQL, (camera, HISTORY_MAX)).fetchall()
+                if offlist.told(conn, [camera]) else [])  # fmt: skip
     entries: list[dict] = []
     for what, month, on_site, by, node in rows:
         entry = {"what": what, "month": month, "on_site": on_site, "by": by,
@@ -2389,6 +2394,10 @@ def my_export(who: Annotated[Account, Depends(author)]):
         return export_response(export_data(conn, who), EXPORT_FILE)
 
 
+# The journal's lines about a camera taken off the map, or put back.
+OFF_MAP = ("hide", "unhide", "why", "removal")
+
+
 def export_data(conn, who: Account) -> dict:
     """An account's own data: the account (pseudonym, month and day created, its daily limit,
     role, linked to OSM
@@ -2400,7 +2409,8 @@ def export_data(conn, who: Account) -> dict:
     (how many, until when), a team member's access keys and last entries (migration 032),
     and since lot 2 its lines of the journal: where the person
     acted (a reviewer's or an administrator's own gestures), whole but the pseudonym of the
-    account it was about (its target, an id, stays), the day and the action
+    account it was about (its target, an id, stays) and, of a camera taken off the map, which one
+    and why (OFF_MAP: hers to read in the team, not to keep), the day and the action
     only where the journal is about her (never who acted). Nothing else about anyone else:
     no reviewer, no other account."""
     osm_id, osm_on, public, places_on, created_on, daily_limit = conn.execute(
@@ -2426,8 +2436,9 @@ def export_data(conn, who: Account) -> dict:
     ).fetchall()
     # Her own gestures without the pseudonym of whom they were about (another account's).
     keys = ("seq", "day", "actor", "action", "target", "detail")
-    lines = [dict(zip(keys, r[:6], strict=True)) if r[6] else {"day": r[1], "action": r[3]}
-             for r in journal_rows]  # fmt: skip
+    lines = [{"day": r[1], "action": r[3]} if not r[6]
+             else dict(zip(keys[:4], r[:4], strict=True)) if r[3] in OFF_MAP
+             else dict(zip(keys, r[:6], strict=True)) for r in journal_rows]  # fmt: skip
     # Where each contribution stands, the word « Mes caméras » shows (collection_state), from
     # its publications on the servers that section counts.
     servers = counted_servers()
@@ -4086,15 +4097,17 @@ def hidden_labels(conn, camera_ids: list[str]) -> dict[str, dict | None]:
 
 @app.get("/api/review/hidden", dependencies=[Depends(admin)])
 def review_hidden():
-    """« Retraits »: the hidden cameras, the latest first — the id, the day it was hidden,
-    the build that left it out (null: still on the served map, until the next build is
-    deployed), and its label while the database knows the camera."""
+    """« Retraits »: the hidden cameras, the latest first — the id, the day it was hidden, why
+    (`wrong`, deleted by the team; `asked`, at someone's request: migration 038), the build
+    that left it out (null: still on the served map, until the next build is deployed), and
+    its label while the database knows the camera."""
     with pool.connection() as conn:
-        rows = conn.execute("SELECT camera_id, added_on::text, applied_build FROM hidden_cameras"
+        rows = conn.execute("SELECT camera_id, added_on::text, applied_build, why"
+                            " FROM hidden_cameras"
                             " ORDER BY added_on DESC, camera_id").fetchall()  # fmt: skip
         names = hidden_labels(conn, [r[0] for r in rows])
-    return [{"camera": c, "added_on": d, "applied_build": b, "label": names[c]}
-            for c, d, b in rows]  # fmt: skip
+    return [{"camera": c, "added_on": d, "applied_build": b, "why": w, "label": names[c]}
+            for c, d, b, w in rows]  # fmt: skip
 
 
 class HiddenIn(BaseModel):
@@ -4104,30 +4117,35 @@ class HiddenIn(BaseModel):
 
 @app.post("/api/review/hidden")
 def review_hide(body: HiddenIn, request: Request, who: Annotated[Account, Depends(admin)]):
-    """Hide a camera (`hide` true): from the next build on, it leaves the map, its field,
-    its streets and the counts (the build's first stage; the proposals at once); only its
-    id and the day are kept. `known`: whether the database knows that id (a typo
-    otherwise). Show it again (`hide` false): after the password again (403 reauth), back
-    at the next build; 404 not_hidden. Journalled (hide, unhide), not when nothing
-    changes. {camera, hidden, known, changed}."""
+    """Hide a camera at someone's request (`hide` true; one the team had deleted is `asked` from
+    then on): it leaves the map at once, and the next build's first stage with its field, its
+    streets and the counts; only its id, the day and the reason are kept. `known`: whether the
+    database knows that id (a typo otherwise). Show it again (`hide` false): after the password
+    again (403 reauth), back at the next build; 404 not_hidden. Journalled (hide, unhide), not
+    when nothing changes. {camera, hidden, known, changed}."""
     camera = body.camera.strip()
     if not CAMERA_ID.fullmatch(camera):
         fail(422, "camera_id")
     if not body.hide:
         reauthed(request, who)
     with pool.connection() as conn, conn.transaction():
+        # Before anything is written: « défaire » of the same line locks it first too.
+        lifecycle.lock(conn, [camera, *offlist.merged_into(conn, [camera])])
         known = hidden_labels(conn, [camera])[camera] is not None
         if body.hide:
-            changed = conn.execute("INSERT INTO hidden_cameras (camera_id) VALUES (%s)"
-                                   " ON CONFLICT DO NOTHING", (camera,)).rowcount == 1  # fmt: skip
-        else:
-            changed = conn.execute("DELETE FROM hidden_cameras WHERE camera_id = %s",
-                                   (camera,)).rowcount == 1  # fmt: skip
+            asked = offlist.ask(conn, [camera])
+            for merged in asked:
+                if merged != camera:
+                    journal(conn, who, "why", target=merged, detail={"to": "asked"})
+            changed = camera in asked
+        else:  # the password was the question
+            changed = bool(offlist.put_back(conn, [camera], read=True))
             if not changed:
                 fail(404, "not_hidden")
+            moves.do(conn, who.id, [suivi.requests_back(conn, [camera])])
         if changed:
             journal(conn, who, "hide" if body.hide else "unhide", target=camera,
-                    detail={"known": known})  # fmt: skip
+                    detail={"known": known, **({"why": "asked"} if body.hide else {})})  # fmt: skip
     return {"camera": camera, "hidden": body.hide, "known": known, "changed": changed}
 
 

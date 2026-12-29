@@ -351,6 +351,74 @@ test("a deleted camera: what it bore, where it came from, and one gesture, « re
   assert.deepEqual(two.table?.rows.map((r) => r.act), [null, null], "nor line by line");
 });
 
+test("why a camera is off the map: said, changed both ways, and asked before one someone asked for comes back", () => {
+  const wrong = gestureSheet({ ...DELETED, why: "wrong", may_say: true } as never, C);
+  const asked = gestureSheet({ ...DELETED, why: "asked", may_say: true } as never, C);
+  const why = (s: typeof wrong) => flat(s.notes.find((n) => n.b === "raison")?.text ?? "");
+  assert.deepEqual([why(wrong), why(asked)], ["fausse ou en double", "à la demande de quelqu’un"]);
+  assert.deepEqual(wrong.acts.map((a) => [a.word, a.cls, a.path, a.body, a.ask]), [
+    ["remettre la caméra", "pri", "suivi/reverse", { seqs: [30] }, undefined],
+    ["plutôt à la demande de quelqu’un", "q end", "suivi/why", { cameras: ["c1"], why: "asked" }, undefined],
+  ]);
+  assert.deepEqual(asked.acts.map((a) => [a.word, a.body]), [
+    ["remettre la caméra", { seqs: [30], asked: true }],
+    ["plutôt fausse ou en double", { cameras: ["c1"], why: "wrong" }],
+  ]);
+  assert.match(asked.acts[0].ask ?? "", /^Quelqu’un a demandé/);
+  // from a change of hers too, which says it
+  const before = changeSheet(change([info({})], { deleted: { gesture: "t30", seq: 30, why: "asked" } }), C);
+  assert.deepEqual(before.acts[0].body, { seqs: [30], asked: true });
+  assert.ok(before.acts[0].ask);
+  assert.equal(flat(before.notes.find((n) => n.b === "depuis")?.text ?? ""), "la caméra a été supprimée · à la demande de quelqu’un");
+  // what is said once it is done offers the other, whichever stands, for both of a duplicate
+  const [gone] = gestureSheet({ ...DELETED, undoable: false, reversed: true, why: "wrong" } as never, C).acts;
+  assert.deepEqual([gone.offers?.word, gone.offers?.body], ["à la demande de quelqu’un", { cameras: ["c1"], why: "asked" }]);
+  assert.equal(gone.offers?.offers?.word, "fausse ou en double");
+  assert.equal(gone.offers?.done, `raison${NB}: à la demande de quelqu’un`);
+  // whichever way it left the map: a request granted, said gone or wrong; the API says when
+  const granted = gestureSheet(
+    { ...DELETED, action: "removal", detail: { decision: "remove" }, may_say: true } as never, C);
+  assert.deepEqual(granted.acts.map((a) => a.word), ["remettre la caméra", "plutôt à la demande de quelqu’un"]);
+  assert.deepEqual(gestureSheet({ ...DELETED, why: "wrong" } as never, C).acts.map((a) => a.id), ["put-back"]);
+  // off by the older way: an administrator's to put back, anyone's to say why
+  const older = { why: "asked", may_say: true, admin: true };
+  assert.deepEqual(gestureSheet({ ...DELETED, ...older, undoable: false } as never, { ...C, admin: false }).acts.map((a) => a.body), [
+    { cameras: ["c1"], why: "wrong" },
+  ]);
+  const since = (admin: boolean) =>
+    changeSheet(change([info({})], { deleted: { gesture: "t30", seq: 30, why: "asked", admin: true } }), { ...C, admin })
+      .acts.some((a) => a.id === "put-back");
+  assert.deepEqual([since(true), since(false)], [true, false]);
+  // a request about to be granted: once done, its reason may be the other
+  const [remove] = itemSheet(
+    item("removal", { view: camera("c1", "X"), gone: [], saw: [], osm: null, named_by: null }), C).acts;
+  assert.deepEqual(remove.offers?.body, { cameras: ["c1"], why: "asked" });
+  // two cameras told apart again, when someone asked for one: the question first
+  const merge = { ...DELETED, action: "merge", detail: { kept: "c1", dropped: "c2" }, effect: X({ on: { add: 1, change: 2 } }) };
+  const apart = (why?: string) =>
+    gestureSheet({ ...merge, why } as never, C).acts.find((a) => a.path === "suivi/reverse");
+  assert.deepEqual(apart("asked")?.body, { seqs: [30], asked: true });
+  const [back, rest] = ["Une caméra retirée à la demande de quelqu’un reviendra sur la carte.", "2 modifications seront publiées de nouveau."];
+  assert.equal(apart("asked")?.ask, `${back} ${rest}`); // said once
+  assert.equal(gestureSheet({ ...merge, why: "asked", effect: X({ on: { add: 1 } }) } as never, C).acts[0].ask, back);
+  assert.deepEqual(apart()?.body, { seqs: [30] });
+  // the team's words of it, and of what a contributor asked for as wrong: not « disparue »
+  const say = (over: object) => W.teamWords({ ...DELETED, ...over } as never);
+  assert.equal(say({ why: "asked" }), "vous avez supprimé une caméra, à la demande de quelqu’un");
+  assert.equal(say({ action: "removal", detail: { decision: "remove" }, why: "wrong" }), "vous avez supprimé une caméra, fausse ou en double");
+  assert.equal(say({ action: "removal", detail: { decision: "remove" } }), "vous avez supprimé une caméra signalée disparue");
+  assert.equal(say({ action: "removal", detail: { decision: "keep" }, why: "wrong" }), "vous avez gardé une caméra dite fausse ou en double");
+  // the contributor's own line: what he asked, never « introuvable », nor where he stood
+  const his = { line: null, what: "removed", value: "not_found", on_site: false } as const;
+  const line = (over: object) =>
+    changeSheet(change([info({ ...his, ...over })], { what: "removal", on_site: false }), C);
+  assert.match(flat(line({ request: true }).sub), /^dite fausse ou en double par ana, aujourd’hui ·/);
+  assert.match(flat(line({}).sub), /^dite introuvable par ana, aujourd’hui, à distance ·/);
+  assert.equal(W.infoWord({ ...info(his), request: true }), "fausse ou en double");
+  // another page had changed it meanwhile
+  assert.match(errorWord(refused(409, "asked")), /appuyez encore/);
+});
+
 test("limiting to nothing, and lifting it, ask the password; any other cap a word, or nothing", () => {
   const asks = (was: number | null, n: number | null) =>
     limitAsks({ pseudonym: "nox", daily_limit: was } as never, n);
@@ -418,7 +486,7 @@ test("a removal: who says it left, who saw it, then what it bears; one filled bu
     s.votes.map((x) => `${x.who} ${x.what}`),
     [
       "ana ne l’a plus vue, sur place",
-      "bob demande à la supprimer, à distance",
+      "bob la dit fausse ou en double",
       "bob l’a vue, sur place",
       "OpenStreetMap relevée",
     ],
@@ -428,6 +496,16 @@ test("a removal: who says it left, who saw it, then what it bears; one filled bu
     ["supprimer la caméra", "pri", false],
     ["garder", "", false],
   ]);
+});
+
+test("« à trancher »: who no longer saw it, from where; who says it wrong, without a place", () => {
+  const row = (f: object) => flat(W.removalWord(f as never));
+  assert.equal(row({ people: 1, on_site: 0, remote: 0, requests: 1 }), "1 personne, fausse ou en double");
+  assert.equal(row({ people: 1, on_site: 0, remote: 1, requests: 0 }), "1 personne, à distance");
+  assert.equal(
+    row({ people: 3, on_site: 1, remote: 1, requests: 1 }),
+    "2 personnes, 1 sur place, 1 à distance · fausse ou en double",
+  );
 });
 
 test("a disagreement: a value said twice keeps one number, one button and one field", () => {
@@ -502,6 +580,55 @@ test("a burst: how many, where, the streets' bars, and how many the button takes
   assert.equal(s.acts[0].grave?.verb, "annuler les 39");
   // an account already limited is not offered it twice
   assert.deepEqual(s.acts.map((a) => a.id), ["sweep", "limit", "dismiss"]);
+});
+
+test("a burst of deletion requests: set aside in one gesture, only them for an account no longer new", () => {
+  const whole = (n: number, asked: number, only: "removal" | null) =>
+    itemSheet(
+      item(
+        "burst",
+        { points: [], left: 0, cameras: n, undone: 0, confirmed: 0, streets: { first: [], others: 0, none: 0 }, communes: [], daily_limit: null },
+        { only, facts: { changes: n, on_site: 0 }, detail: { by_what: { removal: asked }, asked }, account: bob as never },
+      ),
+      C,
+    );
+  const sheet = (...a: Parameters<typeof whole>) => whole(...a).acts[0];
+  const facts = (...a: Parameters<typeof whole>) => whole(...a).facts.map((f) => f.dt);
+  const only = sheet(12, 12, "removal");
+  assert.match(only.grave?.what ?? "", /^12 demandes de suppression de bob seront écartées\./);
+  assert.equal((only.body as { only?: string }).only, "removal");
+  assert.ok(!facts(12, 12, "removal").includes("sur place"), "nobody was asked where");
+  assert.ok(facts(15, 3, null).includes("sur place"));
+  const both = sheet(15, 3, null);
+  assert.match(both.grave?.what ?? "", /^12 changements de bob .* 3 demandes de suppression de bob/);
+  assert.ok(!("only" in (both.body as object)));
+  const swept = (detail: object, n: number) =>
+    W.teamWords({ ...DELETED, action: "sweep", account: "bob", n, detail } as never);
+  assert.equal(swept({ undone: 0, refused: 2 }, 2), "vous avez écarté 2 demandes de suppression de bob");
+  assert.equal(swept({ undone: 1 }, 1), "vous avez annulé un changement de bob");
+  assert.equal(W.burstWord({ changes: 12, adds: 0, on_site: 0 }, "removal"), "12 suppressions demandées");
+  assert.match(W.burstWord({ changes: 41, adds: 41, on_site: 0 }), /^41 ajouts, /);
+  assert.equal(W.doneWords({ refused: 12 }), "12 demandes de suppression écartées");
+  assert.equal(W.doneWords({ undone: 2, refused: 1 }), "2 changements annulés ; 1 demande de suppression écartée");
+});
+
+test("whoever added or changed a camera, on its removal's sheet: every word the API may say of them", () => {
+  // the API's own list (lacarte/api/moves.py WHAT), less the request the sheet is about
+  const api = readFileSync(new URL("../../pipeline/lacarte/api/moves.py", import.meta.url), "utf8");
+  const words = [...(api.match(/^WHAT = \([\s\S]*?^\)/m)?.[0] ?? "").matchAll(/(?:THEN|ELSE) '(\w+)'/g)];
+  const saw = words.map((m) => m[1]).filter((w) => w !== "removal");
+  assert.deepEqual(saw, ["add", "seen", "change"]);
+  const s = itemSheet(
+    item("removal", {
+      view: camera("c1", "X"),
+      gone: [{ ...said(ana), explicit: false }],
+      saw: saw.map((what) => ({ ...said(bob), what })),
+      osm: { month: "2022-03", edited: true },
+      named_by: null,
+    }),
+    C,
+  );
+  for (const v of s.votes) assert.doesNotMatch(v.what, /go\./);
 });
 
 // --- « changements » -------------------------------------------------------------------------
@@ -964,7 +1091,7 @@ test("every key the suivi names is in the catalogue", () => {
     tab: ["watch", "changes", "accounts", "settings", "registre"],
     empty: ["watch", "changes", "filtered", "accounts"],
     by: ["add", "edit", "seen", "removal"],
-    vote: ["gone", "asked", "seen", "added", "change", "osm", "osm_edited"],
+    vote: ["gone", "asked", "seen", "add", "change", "osm", "osm_edited"],
     why: ["person", "refused", "again", "in_force"],
     burst: ["add", "change", "seen", "removal", "changes"],
     "title.disagreement": ["position", "shape", "owner", "height", "direction", "tilt", "name"],

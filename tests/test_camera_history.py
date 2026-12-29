@@ -22,6 +22,11 @@ COLS = ("uuid, kind, camera_id, osm_type, osm_id, osm_version, build_id, author_
         " geom, payload, body_sha256, osm_tags, answer, status, on_site, direction_deg,"
         " target")  # fmt: skip
 CAM = "n4310"
+STAND = (  # CAM and the hidden one in the served build, as copies of one of its cameras
+    "INSERT INTO cameras SELECT (jsonb_populate_record(k, jsonb_build_object("
+    "'camera_id', 'n' || n, 'osm_id', n))).* FROM cameras k, unnest(ARRAY[4310, 4311]) n"
+    " WHERE k.camera_id = (SELECT min(camera_id) FROM cameras WHERE osm_type IS NOT NULL)"
+)
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +48,10 @@ def people(pg_dsn):
     ids = {n: sessions.account_id(n) for n in ("hia", "hib", "hit")}
     with psycopg.connect(pg_dsn, autocommit=True) as conn:
         conn.execute("UPDATE accounts SET test = true WHERE id = %s", (ids["hit"],))
-    return ids
+        conn.execute(STAND)
+    yield ids
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        conn.execute("DELETE FROM cameras WHERE camera_id IN ('n4310', 'n4311')")
 
 
 def contribution(dsn, author_id, *, kind="verify", answer="present", status="applied",

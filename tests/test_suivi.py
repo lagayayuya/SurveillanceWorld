@@ -6,6 +6,7 @@ settings, the roles; days only. Rows are seeded by SQL as the owner, with their 
 import json
 import re
 import uuid
+from collections import namedtuple
 from datetime import date, timedelta
 
 import psycopg
@@ -168,6 +169,9 @@ def around(cam, dx=0.0, dy=0.0):
 # --- « à regarder »: each alert at its threshold, not under it --------------------------------
 
 
+Spot = namedtuple("Spot", "camera_id x y")
+
+
 def test_a_burst_shows_over_its_threshold_with_the_boards_figures(client, cams, pg_dsn):
     threshold(pg_dsn, "burst_per_day", 5)
     nox = acc("nox", TODAY)
@@ -205,7 +209,7 @@ def test_deletion_requests_are_grouped_per_camera(client, cams, pg_dsn):
     assert rs[cam.camera_id]["facts"] | {"first_day": None} == {
         "people": 2,
         "on_site": 1,
-        "remote": 1,
+        "remote": 0,  # nobody asks where one stands who says it wrong
         "requests": 1,
         "signals": 2,
         "first_day": None,
@@ -461,6 +465,106 @@ def test_cest_normal_dismisses_an_alert_until_a_newer_day(client, cams, pg_dsn):
 
 
 # --- gestures on an account -------------------------------------------------------------------
+
+
+def test_a_day_of_deletion_requests_is_a_burst_too(client, cams, pg_dsn):
+    """Open to every account since 2026-12-28: many at once from a young one shows."""
+    threshold(pg_dsn, "burst_per_day", 3)
+    nox = acc("nox", TODAY)
+    for cam in cams:
+        seed(pg_dsn, "verify", cam, who="nox", answer="not_found", status="pending",
+             payload={"request": "remove"})  # fmt: skip
+    [b] = items(client, "burst")
+    assert b["account"]["id"] == nox and b["facts"]["changes"] == 4
+    assert all(i["facts"]["requests"] == 1 for i in items(client, "removal"))
+
+
+def test_deletion_requests_are_an_alert_at_any_age_swept_and_put_back(client, cams, pg_dsn):
+    """An old account's day: its requests alone, over the rules' number; « tout annuler » sets
+    them aside in one gesture, and « défaire » puts them back to decide."""
+    over = suivi.asks_over()
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        old = sessions.account_id("bob", conn=conn)
+        conn.execute("UPDATE accounts SET created_on = current_date - 400 WHERE id = %s", (old,))
+        every = [Spot(*r) for r in conn.execute(
+            "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras ORDER BY 1 LIMIT %s",
+            (over + 1,))]  # fmt: skip
+    good = seed(pg_dsn, "shape", cams[0], who="bob", answer="dome")
+    asks = [seed(pg_dsn, "verify", c, who="bob", answer="not_found", status="pending",
+                 on_site=False, payload={"request": "remove"} if n % 2 else {})
+            for n, c in enumerate(every[:-1])]  # fmt: skip
+    assert items(client, "burst") == []  # not over it yet
+    asks.append(seed(pg_dsn, "verify", every[-1], who="bob", answer="not_found",
+                     status="pending", on_site=False))  # fmt: skip
+    [b] = items(client, "burst")
+    assert (b["account"]["id"], b["only"], b["facts"]["changes"]) == (old, "removal", over + 1)
+    assert b["detail"]["by_what"] == {"removal": over + 1}
+    key = ok(client.get("/api/review/suivi/item", params={"key": b["key"]},
+                        headers=headers("rvw")))  # fmt: skip
+    assert key["sheet"]["cameras"] == over + 1
+    r = ok(post(client, "sweep", {"account": old, "day": b["day"], "keep_confirmed": True,
+                                  "only": "removal", "seen": b["seen"]}))  # fmt: skip
+    assert (r["undone"], r["refused"]) == (0, over + 1)
+    assert set(statuses(pg_dsn, asks).values()) == {"rejected"}
+    assert statuses(pg_dsn, [good]) == {good: "published"}
+    assert items(client, "burst") == items(client, "removal") == []
+    [line] = [e for e in journal(client, "team")["entries"] if e["action"] == "sweep"]
+    assert (line["n"], line["undoable"]) == (over + 1, True)
+    ok(post(client, "reverse", {"seqs": line["seqs"]}))
+    assert set(statuses(pg_dsn, asks).values()) == {"pending"}
+
+
+def test_the_alert_counts_the_requests_that_wait_whichever_day(client, cams, pg_dsn):
+    """A few a day for weeks: one alert, on the latest one's day, and one gesture for them all."""
+    over = suivi.asks_over()
+    with psycopg.connect(pg_dsn, autocommit=True) as conn:
+        old = sessions.account_id("bob", conn=conn)
+        every = [Spot(*r) for r in conn.execute(
+            "SELECT camera_id, ST_X(geom), ST_Y(geom) FROM cameras ORDER BY 1 LIMIT %s",
+            (over + 2,))]  # fmt: skip
+    days = [TODAY - timedelta(days=2 * n + 1) for n in range(over + 1)]
+    asks = [seed(pg_dsn, "verify", c, who="bob", answer="not_found", status="pending", day=d)
+            for c, d in zip(every, days, strict=False)]  # fmt: skip
+    good = seed(pg_dsn, "shape", cams[0], who="bob", answer="dome", day=days[0])
+    [b] = items(client, "burst")
+    assert (b["account"]["id"], b["only"], b["day"]) == (old, "removal", days[0].isoformat())
+    assert b["facts"]["changes"] == b["detail"]["asked"] == over + 1
+    it = ok(client.get("/api/review/suivi/item", params={"key": b["key"]}, headers=headers("rvw")))
+    assert it["sheet"]["cameras"] == over + 1
+    # Seen and left: not again until one more is asked.
+    ok(post(client, "dismiss", b["dismiss"]))
+    assert items(client, "burst") == []
+    asks.append(seed(pg_dsn, "verify", every[-1], who="bob", answer="not_found", status="pending"))
+    [b] = items(client, "burst")
+    r = ok(post(client, "sweep", {"account": old, "day": b["day"], "only": "removal",
+                                  "keep_confirmed": True, "seen": b["seen"]}))  # fmt: skip
+    assert (r["undone"], r["refused"], r["arrived"]) == (0, over + 2, 0)
+    assert set(statuses(pg_dsn, asks).values()) == {"rejected"}
+    assert statuses(pg_dsn, [good]) == {good: "published"}
+
+
+def test_all_of_an_account_s_changes_undone_takes_its_requests_too(client, cams, pg_dsn):
+    mine = seed(pg_dsn, "shape", cams[0], who="bob", answer="dome")
+    asks = [seed(pg_dsn, "verify", c, who="bob", answer="not_found", status="pending", day=d)
+            for c, d in ((cams[1], TODAY), (cams[2], TODAY - timedelta(days=40)))]  # fmt: skip
+    theirs = seed(pg_dsn, "verify", cams[1], who="ana", answer="not_found", status="pending")
+    bob = sessions.account_id("bob")
+    seen_ = ok(client.get("/api/review/suivi/account", params={"id": bob},
+                          headers=headers("rev")))  # fmt: skip
+    assert (seen_["published"], seen_["asked"]) == (1, 2)
+    # One more since the page was read: said, and nothing done.
+    late = seed(pg_dsn, "verify", cams[3], who="bob", answer="not_found", status="pending")
+    body = {"account": bob, "seen": seen_["seen"]}
+    assert post(client, "sweep", body, "rev").json() == {"error": "changed"}
+    done = ok(post(client, "sweep", {"account": bob}, "rev"))
+    assert (done["undone"], done["refused"]) == (1, 3)
+    now = statuses(pg_dsn, [mine, *asks, late, theirs])
+    assert [now[u] for u in (mine, *asks, late, theirs)] == [
+        "undone", "rejected", "rejected", "rejected", "pending"]  # fmt: skip
+    [line] = [e for e in journal(client, "team", who="rev")["entries"] if e["action"] == "sweep"]
+    ok(post(client, "reverse", {"seqs": line["seqs"]}, "rev"))
+    now = statuses(pg_dsn, [mine, *asks, late])
+    assert [now[u] for u in (mine, *asks, late)] == ["published"] + ["pending"] * 3
 
 
 def test_sweeping_a_burst_keeps_the_confirmed_ones_and_reverses(client, cams, pg_dsn):

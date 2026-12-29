@@ -225,7 +225,7 @@ def test_the_journal_whole_where_one_acted_day_and_action_where_it_is_about_one(
     acted = export(client, "exr").json()["journal"]
     assert [(e["action"], e.get("actor"), e.get("target")) for e in acted] == [
         ("decide", "exr", "u1"),
-        ("hide", "exr", "n42"),
+        ("hide", "exr", None),  # which camera is the team's to read, not hers to keep
         ("signin_refused", None, None),  # about exr: who tried is nobody's to say
     ]
     assert acted[0]["detail"] == {"from": "pending", "to": "validated"}

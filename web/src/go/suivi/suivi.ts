@@ -63,6 +63,13 @@ type Part = {
 type Filters = { quoi: string; ou: string; qui: string };
 /** What a sheet's request gave: its data, or why not. */
 type Loaded = { key: string; sheet: Sheet | null; why: string; stale: boolean };
+/** `other`: a second press beside it (a deletion's reason, the one not said). */
+type Way = {
+  word: string;
+  href?: string;
+  run?: () => void;
+  other?: { word: string; run: () => void };
+};
 type S = {
   tab: W.Tab;
   summary: A.Summary | null;
@@ -98,7 +105,7 @@ type S = {
   said: string;
   sayErr: boolean;
   /** Beside what is said: where the gesture is undone, or the line read again. */
-  way: { word: string; href?: string; run?: () => void } | null;
+  way: Way | null;
   /** Said of a gesture: it stays until another row, another tab or the next one. */
   stays: boolean;
   live: string;
@@ -191,6 +198,9 @@ class Suivi extends View<SuiviProps, S> {
   rest: Rest = null;
   /** The way back beside what is said (SAY): it opens under the finger too. */
   wayRest: Rest = null;
+  /** A gesture was answered, and what it touched is being read again. */
+  acting = false;
+  quietTimer = 0;
   /** Until when a press beside the buttons is taken for the second of a double one. */
   calm = 0;
   /** The sheet last shown from its top. */
@@ -260,6 +270,7 @@ class Suivi extends View<SuiviProps, S> {
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.sayTimer);
     window.clearTimeout(this.restTimer);
+    window.clearTimeout(this.quietTimer);
   }
 
   /** « comptes », « statistiques » or « réglages » asked by a reviewer: said, and taken off the address. */
@@ -753,6 +764,7 @@ class Suivi extends View<SuiviProps, S> {
     this.setState({ said: "", way: null, stays });
     queueMicrotask(() => this.setState({ said: text, sayErr: error, way }));
     if (way) this.wayRest = { key: SAY, until: performance.now() + REST };
+    this.quiet();
     if (!error && !stays)
       this.sayTimer = window.setTimeout(() => this.setState({ said: "", way: null }), 9000);
   }
@@ -803,14 +815,26 @@ class Suivi extends View<SuiviProps, S> {
     const at = document.activeElement;
     return !at || at === document.body || !at.checkVisibility({ visibilityProperty: true });
   }
+  /** From a gesture's answer until all it shows answers a press again, the page bears `data-rests`: what
+   * presses its buttons for a test waits for that, not for a time (bench/smoke-suivi.mjs). */
+  quiet(): void {
+    const until = Math.max(this.rest?.until ?? 0, this.wayRest?.until ?? 0);
+    const left = this.acting ? Number.POSITIVE_INFINITY : until - performance.now();
+    this.root?.toggleAttribute("data-rests", left > 0);
+    window.clearTimeout(this.quietTimer);
+    if (left > 0 && left < Number.POSITIVE_INFINITY)
+      this.quietTimer = window.setTimeout(() => this.quiet(), left + 1);
+  }
   /** A row shown by a gesture, not by her: its buttons rest until she can have seen them. */
   async rested(key: string | null, show: () => Promise<void>): Promise<void> {
     const mine: Rest = { key, until: Number.POSITIVE_INFINITY };
     this.rest = mine;
+    this.quiet();
     try {
       await show();
     } finally {
       if (this.rest === mine) this.rest = { key, until: performance.now() + REST };
+      this.quiet();
       // Whatever happened meanwhile, the focus ends on the title of what opened.
       window.clearTimeout(this.restTimer);
       this.restTimer = window.setTimeout(() => {
@@ -848,16 +872,24 @@ class Suivi extends View<SuiviProps, S> {
       return;
     }
     if (this.waiting() || this.state.decided === this.state.sel) return;
-    const run = () => void this.run(a);
+    const run = () => void this.act(a);
     if (a.ask) this.arm(a.id, a.ask, run);
     else run();
   }
 
+  async act(a: Act): Promise<void> {
+    if (this.waiting()) return;
+    try {
+      await this.run(a);
+    } finally {
+      this.acting = false;
+      this.quiet();
+    }
+  }
   /** A gesture: the API's call (the password asked again when it answers 403 reauth), said at
    * once to be on its way; what it did said, then what it touched read again. Without an answer
    * the line is read before anything is said of it. */
   async run(a: Act): Promise<void> {
-    if (this.waiting()) return;
     this.pressed();
     const { tab, sel } = this.state;
     const at = sel ? this.keys().indexOf(sel) : -1;
@@ -886,10 +918,17 @@ class Suivi extends View<SuiviProps, S> {
       const back = answer?.gesture
         ? { word: t("go.suivi.to_undo"), href: linesHref(answer.gestures ?? [answer.gesture]) }
         : this.sameLine(a.path, tab, sel);
-      this.say(typeof a.done === "function" ? a.done(answer) : (a.done ?? ""), false, back, true);
+      const { offers } = a;
+      const way =
+        back && offers
+          ? { ...back, other: { word: offers.word, run: this.offer(offers, back) } }
+          : back;
+      this.say(typeof a.done === "function" ? a.done(answer) : (a.done ?? ""), false, way, true);
     } catch (e) {
       error = e;
     }
+    this.acting = true;
+    this.quiet();
     this.setState({ going: null, decided: !error && tab === "watch" ? sel : null });
     if (error instanceof Cancelled) return this.say(error.word, false, null, true);
     if (ended(error)) return this.props.signedOut(true);
@@ -921,6 +960,40 @@ class Suivi extends View<SuiviProps, S> {
     }
   }
 
+  /** What a gesture done offers beside its way back (`back`): another word of the same line, so
+   * the row on screen, which may be the next one by now, stays as it is. Said again with the
+   * other to offer, or, refused or unanswered, the same: pressed twice, it is made once. */
+  offer(a: Act, back: Way): () => void {
+    return () => {
+      if (this.waiting()) return;
+      this.pressed();
+      const what = `«\u00a0${a.word}\u00a0»`;
+      const { tab, sel } = this.state;
+      this.setState({ going: { id: a.id, sel: null, what } });
+      this.focusNext = SAY;
+      this.say(t("go.suivi.going", { what }), false, null, true);
+      const say = (next: Act | undefined, text: string, error: boolean) => {
+        this.setState({ going: null });
+        this.focusNext = SAY;
+        const other = next && { word: next.word, run: this.offer(next, back) };
+        this.say(text, error, { ...back, other }, true);
+      };
+      call("POST", `/api/review/${a.path}`, a.body, patience()).then(
+        () => {
+          this.cache.clear();
+          const next = a.offers && { ...a.offers, offers: { ...a, offers: undefined } };
+          say(next, String(a.done), false);
+          // Its own line, open: it says the reason.
+          if (tab === "changes" && sel && sel === this.state.sel) void this.reread(sel);
+        },
+        (e) => {
+          this.setState({ going: null });
+          if (ended(e)) return this.props.signedOut(true);
+          say(a, errorWord(e), true);
+        },
+      );
+    };
+  }
   /** « annuler » and « rétablir » are undone from their own line. */
   sameLine(path: string | undefined, tab: W.Tab, sel: string | null): S["way"] {
     if (tab !== "changes" || !sel || !/^suivi\/(undo|restore)$/.test(path ?? "")) return null;
@@ -1247,10 +1320,10 @@ class Suivi extends View<SuiviProps, S> {
     if (width) this.setState({ width });
   }
 
-  wayVals({ run, ...way }: NonNullable<S["way"]>) {
-    const press = (e: DcEvent) =>
-      this.wayIdle((e.nativeEvent as MouseEvent).detail) ? undefined : run?.();
-    return { ...way, run: run && press };
+  wayVals({ run, other, ...way }: Way) {
+    const press = (run: () => void) => (e: DcEvent) =>
+      this.wayIdle((e.nativeEvent as MouseEvent).detail) ? undefined : run();
+    return { ...way, run: run && press(run), other: other && { ...other, run: press(other.run) } };
   }
   /** The open tab's list came. */
   arrived(): boolean {
@@ -1423,15 +1496,7 @@ class Suivi extends View<SuiviProps, S> {
         };
         if (it.type === "duplicate")
           return { ...base, title: `${base.title} · ${W.metres(Number(f.m ?? 0))}` };
-        if (it.type === "removal") {
-          const [here, far] = [Number(f.on_site ?? 0), Number(f.remote ?? 0)];
-          const where =
-            here && far ? t("go.suivi.where.both", { a: here, b: far }) : W.siteWord(!!here);
-          return {
-            ...base,
-            sub: W.dots(`${t("go.suivi.people", { n: Number(f.people ?? 0) })}, ${where}`, place),
-          };
-        }
+        if (it.type === "removal") return { ...base, sub: W.dots(W.removalWord(f), place) };
         if (it.type === "disagreement")
           return {
             ...base,
@@ -1440,16 +1505,12 @@ class Suivi extends View<SuiviProps, S> {
           };
         if (it.type === "name")
           return { ...base, sub: W.dots(t("go.suivi.quoted", { name: String(f.name) }), place) };
-        const adds = Number(f.adds ?? 0);
-        const here = Number(f.on_site ?? 0);
         const towns = (it.detail?.communes ?? []) as { commune: string | null }[];
         return {
           ...base,
           title: t("go.suivi.title.burst", { of: W.ofWord(W.whoWord(it.account)) }),
           sub: W.dots(
-            `${t(`go.suivi.burst.${adds === n ? "add" : "changes"}`, { n })}, ${
-              here ? t("go.suivi.on_site_n", { n: here }) : t("go.suivi.none_on_site")
-            }`,
+            W.burstWord(f, it.only),
             towns.length === 1
               ? W.communeWord(towns[0].commune)
               : t("go.suivi.communes_n", { n: towns.length }),
@@ -1474,7 +1535,7 @@ class Suivi extends View<SuiviProps, S> {
         ...(W.deletes(e) && e.name
           ? {
               title: e.name,
-              infos: [{ sign: "−", says: "", cls: "", word: W.teamTitle(e) }],
+              infos: [{ sign: "−", says: "", cls: "", word: W.deletedTitle(e) }],
             }
           : { title: W.teamTitle(e), infos: [] }),
         sub: W.dots(

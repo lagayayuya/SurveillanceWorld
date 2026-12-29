@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import Query, Request
 from fastapi.responses import JSONResponse
 
-from lacarte.api import asked, game, gametables, live, state, written
+from lacarte.api import asked, game, gametables, hidden, live, state, written
 from lacarte.api import score as scoring
 from lacarte_jeu import points, rarity
 
@@ -300,7 +300,7 @@ def history_entries(conn, cams: list[str]) -> list[tuple]:
     names = {cam: state.Names(cam, said) for cam, said in texts.items()}
     for (cam, uid, kind, answer, deg, op_name, _domes, status, prior_, day, pub_seq, dec_seq,
          decided_on, on_site, who, public, _author, _given, _named, was_held, _x, _y,
-         recent) in rows:  # fmt: skip
+         recent, _request) in rows:  # fmt: skip
         if status == "rejected":
             if recent and decided_on is not None:
                 out.append(((decided_on, 0, dec_seq or 0), cam,
@@ -373,10 +373,7 @@ def grouped(entries: list[tuple]) -> list[tuple]:
 
 def history_answer(conn, tabs, area: Area, before: date | None) -> dict:
     where = area_cameras(conn, tabs, area.units, ("published", "undone"))
-    hidden = {r[0] for r in conn.execute(
-        "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)",
-        (list(where),))}  # fmt: skip
-    cams = sorted(set(where) - hidden)
+    cams = sorted(hidden.told(conn, where))
     entries = [e for e in history_entries(conn, cams) if before is None or e[0][0] < before]
     entries = grouped(entries)
     entries.sort(key=lambda e: e[0], reverse=True)

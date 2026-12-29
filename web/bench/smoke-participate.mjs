@@ -725,7 +725,7 @@ try {
     camAnswer.rights.move.allowed === false &&
       camAnswer.rights.move.missing === 300 &&
       camAnswer.rights.move.own === false &&
-      camAnswer.rights.request_removal.allowed === false &&
+      camAnswer.rights.request_removal.allowed === true &&
       (await page.getAttribute(pencil("position"), "href")) === null &&
       (await page.getAttribute(pencil("height"), "href")) === "#" &&
       forced.status === 403,

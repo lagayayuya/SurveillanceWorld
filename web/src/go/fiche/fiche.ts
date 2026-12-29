@@ -14,6 +14,7 @@ import { sheetOpened } from "../../hit.ts";
 import { t } from "../../i18n.ts";
 import { SITE_INDEX } from "../../index-flag.ts";
 import { DETAIL_MIN } from "../../layers.ts";
+import { CONTACT } from "../../legal/contact.ts";
 import { ApiError, onTakenBack, takeBack, takeBackAsked } from "../../participate/api.ts";
 import { metresBetween, onSite } from "../../participate/onsite.ts";
 import { type Contribution, type Item, type Queue, today } from "../../participate/queue.ts";
@@ -55,6 +56,7 @@ import {
   askedOf,
   type CameraAnswer,
   dayText,
+  deletionMail,
   depOf,
   type Facts,
   factsFromApi,
@@ -73,6 +75,7 @@ import {
   publicPoints,
   rarityLook,
   reachTexts,
+  removalsOf,
   renamedBy,
   surveyedOf,
   unknownRarity,
@@ -196,6 +199,10 @@ type State = {
   held: "late" | "stuck" | null;
   /** Those whose « annuler » did not go through. */
   kept: string[];
+  /** « demander la suppression »: its two choices, or what « elle me concerne » leaves to read. */
+  deletion: "choose" | "mail" | "copied" | null;
+  /** « annuler » of a deletion asked for came after the team's decision, or did not go through. */
+  deletionHeld: "late" | "stuck" | null;
   /** « Modifier » under way: the kind its draft makes the camera, the rarity it leaves it. */
   editing: { kind: string; step: Step | null } | null;
   /** The basemap has been read around the camera: no street then means none is near. */
@@ -219,9 +226,12 @@ const REFUSED = new Set([
   "operator_proposed",
   "removed",
   "tier_move_other",
+  "removals",
 ]);
 /** A refused send that only answered « toujours là ? »: the foot's to say. */
 const onlyStill = (items: Item[]): boolean => items.every((i) => i.body.kind === "verify");
+/** Those the « annuler » of the lines leaves: each has its own beside what it says. */
+const APART = ["verify", "remove"];
 const whyRefused = (code: string): string =>
   // The camera no longer answers to its id: gone, as one the team removed.
   t(
@@ -260,6 +270,8 @@ class FicheView extends View<Props, State> {
       undoing: false,
       held: null,
       kept: [],
+      deletion: null,
+      deletionHeld: null,
       editing: null,
       looked: false,
       failed: false,
@@ -581,6 +593,8 @@ class FicheView extends View<Props, State> {
     // là ? » is not drawn: the box says it.
     const gone =
       this.state.gone !== null || ["removed", "unknown_camera"].includes(refused?.code ?? "");
+    // Nor is a deletion asked for taken up in the lines.
+    const wrong = refused?.items.every((i) => i.body.kind === "remove");
     const undrawn = this.state.gone !== null && !this.facts();
     if (queue && refused && (undrawn || !onlyStill(refused.items))) {
       return {
@@ -589,7 +603,7 @@ class FicheView extends View<Props, State> {
         title: t("go.fiche.refused.title", { why: whyRefused(refused.code) }),
         why: "",
         actions: [
-          ...(gone
+          ...(gone || wrong
             ? []
             : [
                 act("go.fiche.refused.resume", "refused-resume", () => {
@@ -703,6 +717,131 @@ class FicheView extends View<Props, State> {
     if (got) this.setState({ held: got === "done" ? null : got });
   }
 
+  /** The node to focus once drawn: what a press has replaced takes the focus with it. */
+  focusNext = "";
+
+  /** « demander la suppression », under the lines: the link, its two choices, or what she asked
+   * and « annuler ». « elle me concerne » is a message of hers to the site's address, of which the
+   * site keeps nothing; « fausse ou en double » a request the team decides on, for any account the
+   * API allows it (rights.request_removal). None while modified, nor of an add still on its way. */
+  deletionVals() {
+    const { ctx, cmap, id } = this.props;
+    const s = this.state;
+    const none = { link: false, open: null, said: "", box: null, acts: [], label: "" };
+    if (s.editing || s.gone || this.addWaits()) return none;
+    const label = t("go.fiche.delete.ask");
+    const act = (key: string, hook: string, f: (e: Event) => void, href = "#") => ({
+      label: t(key),
+      href,
+      hook: `fiche.delete-${hook}`,
+      run: (e: Event) => {
+        if (href === "#") e.preventDefault();
+        f(e);
+      },
+    });
+    const turn = (deletion: State["deletion"], focus: string) => {
+      this.focusNext = `fiche.delete${focus}`;
+      this.setState({ deletion, deletionHeld: null });
+    };
+    const undo = act("go.fiche.pending.undo", "undo", () => void this.undelete());
+    const say = (said: string, acts: (typeof undo)[]) => ({ ...none, said, acts });
+    if (s.deletionHeld === "stuck") return say(t("go.fiche.still.undo_failed"), [undo]);
+    if (this.rest().some((i) => i.body.kind === "remove")) {
+      const why = this.stuck();
+      return why
+        ? say(t(`go.fiche.still.kept.${why}`), [undo])
+        : say(t("go.fiche.still.going"), []);
+    }
+    if (this.deletions().length) return say(t("go.fiche.delete.asked"), [undo]);
+    const close = act("go.fiche.refused.close", "close", () => turn(null, ""));
+    if (s.deletionHeld === "late") return say(t("go.fiche.still.late"), [close]);
+    if (s.deletion === "choose") {
+      const link = new URL(ctx.href({ cam: id }), location.origin);
+      // The camera's place, not the view she has on the map.
+      link.hash = s.at ? `18/${s.at[1].toFixed(6)}/${s.at[0].toFixed(6)}` : "";
+      const closed = !ctx.site.contributions || !ctx.meta.participation?.questions;
+      const allowed = s.answer?.rights?.request_removal?.allowed !== false;
+      return {
+        ...none,
+        label,
+        box: { before: label, mail: "", after: "" },
+        acts: [
+          act(
+            "go.fiche.delete.mine",
+            "mine",
+            // Once the browser has followed the link: the node goes with what replaces it.
+            () => window.setTimeout(() => turn("mail", "-mail")),
+            deletionMail(CONTACT, link.href, t),
+          ),
+          ...(closed || !allowed
+            ? []
+            : [act("go.fiche.delete.wrong", "wrong", () => void this.askDeletion(cmap.queue()))]),
+          close,
+        ],
+      };
+    }
+    if (s.deletion) {
+      const [before, after] = t("go.fiche.delete.mail", { mail: SLOT }).split(SLOT);
+      const word = s.deletion === "copied" ? "go.fiche.delete.copied" : "go.fiche.delete.copy";
+      return {
+        ...none,
+        label,
+        // A build without an address says where one is, as the legal pages do.
+        box: { before, mail: CONTACT || t("legal.contact.fallback"), after },
+        acts: [...(CONTACT ? [act(word, "copy", (e) => void this.copyMail(e))] : []), close],
+      };
+    }
+    return {
+      ...none,
+      link: true,
+      label,
+      open: act("go.fiche.delete.ask", "", () => turn("choose", "-mine")).run,
+    };
+  }
+  /** The address copied; refused by the browser, it is selected, for her to copy. */
+  private async copyMail(e: Event): Promise<void> {
+    const at = (e.currentTarget as Element | null)
+      ?.closest(".gpd")
+      ?.querySelector("[data-go='fiche.delete-mail'] b");
+    try {
+      await navigator.clipboard.writeText(CONTACT);
+      this.setState({ deletion: "copied" });
+    } catch {
+      if (at) getSelection()?.selectAllChildren(at);
+    }
+  }
+  /** Her « fausse ou en double » the API holds: read in its answer, or taken since. */
+  private deletions(): string[] {
+    const sent = [...this.left].filter((u) => this.going.get(u)?.kind === "remove");
+    return [...new Set([...sent, ...removalsOf(this.state.answer, true).map((r) => r.uuid)])];
+  }
+  private async askDeletion(queue: Queue | null): Promise<void> {
+    const { ctx, id } = this.props;
+    if (!queue || this.loginFirst()) return;
+    this.focusNext = "fiche.delete-said";
+    this.setState({ deletion: null });
+    // Where she stands is not asked: the team decides on the camera, not on her word.
+    await queue.add({
+      kind: "remove",
+      camera: id,
+      build_id: ctx.meta.build_id,
+      day: today(),
+      on_site: null,
+    });
+  }
+  private async undelete(): Promise<void> {
+    const queue = this.props.cmap.queue();
+    const here = this.rest().filter((i) => i.body.kind === "remove");
+    this.focusNext = "fiche.delete";
+    let out = 0;
+    for (const i of here) if ((await queue?.remove(i.uuid))?.length) out++;
+    if (here.length && out === here.length) return;
+    const got = await this.unask([...here.map((i) => i.uuid), ...this.deletions()]);
+    if (!got) return;
+    if (got !== "done") this.focusNext = "fiche.delete-said";
+    this.setState({ deletionHeld: got === "done" ? null : got });
+  }
+
   /** The « toujours là ? » the foot thanks for (mount), or null. */
   thanked: () => string | null = () => null;
 
@@ -712,7 +851,7 @@ class FicheView extends View<Props, State> {
     const items = queue.waiting(this.props.id);
     const add = items.find((i) => i.body.kind === "add");
     if (!add) {
-      for (const i of items.filter((i) => i.body.kind !== "verify")) await queue.remove(i.uuid);
+      for (const i of items.filter((i) => !APART.includes(i.body.kind))) await queue.remove(i.uuid);
       return;
     }
     // The camera itself: its answers go with it (Queue.remove), nothing is left to show.
@@ -899,6 +1038,7 @@ class FicheView extends View<Props, State> {
         undo: null,
       },
       held: held ? { hook: "fiche.held", ...held, none: false } : noBox,
+      del: this.deletionVals(),
       fig: {
         address,
         addressCls: address.length > LONG_ADDRESS ? "lg9" : "",
@@ -1106,7 +1246,7 @@ class FootView extends View<FootProps, FootState> {
     if (this.state.late) return { text: t("go.fiche.still.late"), act: "close" };
     const took = this.state.took;
     // What she asked of the team waits whenever she comes back: said, and not asked again.
-    if (askedOf(v.state.answer, "removal").length || took?.answer === "not_found")
+    if (removalsOf(v.state.answer, false).length || took?.answer === "not_found")
       return { text: t("go.fiche.still.asked"), act: "undo" };
     return took ? { text: t("go.fiche.still.thanks"), act: "undo" } : null;
   }
@@ -1192,7 +1332,7 @@ class FootView extends View<FootProps, FootState> {
     const { took } = this.state;
     const here = this.waits()?.uuid;
     // « Non » is a request the team decides on: every one of hers that waits.
-    const asked = new Set(askedOf(v.state.answer, "removal").map((r) => r.uuid));
+    const asked = new Set(removalsOf(v.state.answer, false).map((r) => r.uuid));
     if (took?.answer === "not_found") asked.add(took.uuid);
     const uuid = here ?? [...asked][0] ?? took?.uuid;
     if (!uuid) return;
@@ -1280,7 +1420,16 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const id = params.cam;
   if (id) sheetOpened(id);
   const offs: (() => void)[] = [];
-  offs.push(keepPresses(host));
+  // The panel whole: the foot, drawn once the camera's place is known, rises under a finger already
+  // down on the last thing of the sheet, « annuler » of a deletion, and would take it for « non ».
+  // And the deletion's lines, each opening where the last one was pressed, rest a moment.
+  let offers = "";
+  let offered = 0;
+  offs.push(
+    keepPresses(host.closest<HTMLElement>("[data-go='shell.panel']") ?? host, (control) =>
+      control.closest(".dl9") ? offered : null,
+    ),
+  );
   endSentBut(id);
   let gapDrawn = false;
   let drawn: FicheView | null = null;
@@ -1288,6 +1437,21 @@ export function mount(host: HTMLElement, params: Params, ctx: Ctx): Mounted {
   const m = mountDc(host, FicheView, { ctx, id, cmap, tab }, template, {
     afterRender: (root: Element) => {
       drawStickers(root);
+      const now = [...root.querySelectorAll<HTMLElement>(".dl9 a")].map((a) => a.dataset.go).join();
+      if (now !== offers) offered = performance.now();
+      offers = now;
+      const next =
+        drawn?.focusNext && root.querySelector<HTMLElement>(`[data-go='${drawn.focusNext}']`);
+      if (drawn && next) {
+        drawn.focusNext = "";
+        // Still in what the press replaced, or fallen from it on what holds the sheet; else hers.
+        const on = document.activeElement;
+        if (!on || on.contains(root) || on.closest(".dl9")) {
+          next.focus();
+          // Whole: the box is taller than the link it replaces.
+          next.closest(".dl9")?.scrollIntoView({ block: "nearest" });
+        }
+      }
       const at = drawn?.state.at;
       const slot = root.querySelector<HTMLElement>("[data-go='fiche.registre']");
       if (SITE_INDEX && slot && at && !gapDrawn) {

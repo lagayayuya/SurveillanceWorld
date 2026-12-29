@@ -420,7 +420,7 @@ export class Add {
     this.view = mountDc(this.root, AddView, { add: this as Add }, template, {
       afterRender: (r) => this.rendered(r),
     });
-    this.unpress = [this.root, this.footBox].map(keepPresses);
+    this.unpress = [this.root, this.footBox].map((el) => keepPresses(el));
     this.ctx.host.label(t("go.ajouter.panel_label"));
     this.crumbs();
     window.addEventListener("keydown", this.onKey, true);

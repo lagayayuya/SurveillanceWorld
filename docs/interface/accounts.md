@@ -157,7 +157,7 @@ session gone meanwhile: 401) the address is the sign-in window's. The settings
   relecture de l'équipe » (the dashboard's `reviewing`: they earn nothing until then); the tier: its
   name, the points in all, said here only, a bar from this tier's threshold to the next one's (the
   share done plain, the pending share hatched after it; at the top tier, of all her points), « à
-  <seuil> : <le droit suivant> → » (the top tier: « tous les droits → ») and « +N en attente ». The
+  <seuil> : <le droit suivant> → » (the next tier's name when it opens nothing, « vigie »; the top tier: « tous les droits → ») and « +N en attente ». The
   whole tier is a link to « mes droits ». Numbers are written by `go/numbers.ts`: French, the
   thousands' space one the display font holds.
 - « badges · N sur 7 » and « tous les niveaux → » (the badges' table): the seven families in the

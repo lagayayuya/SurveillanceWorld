@@ -526,7 +526,11 @@ def test_an_undo_zeroes_and_a_restore_gives_back(client, domes, build_id, pg_dsn
 def test_each_right_waits_for_its_tier(client, domes, build_id, pg_dsn, near_wall):
     cam, to = near_wall
     send(client, domes[0], build_id, "height", answer="first")
-    # 0 points: no rename, no move of another's camera, no deletion request.
+    # 0 points: no rename, no move of another's camera; asking the team for a deletion is
+    # everyone's (2026-12-28; before, from 1000 points).
+    assert sheet(client, domes[1].camera_id, "ana")["rights"]["request_removal"] == {
+        "allowed": True, "missing": 0}  # fmt: skip
+    assert ok(send(client, domes[1], build_id, "remove")[1])["status"] == "pending"
     _, r = send(client, domes[0], build_id, "name", answer="Gertrude")
     assert (r.status_code, r.json()) == (403, {"error": "tier_rename"})
     rights = sheet(client, domes[0].camera_id, "ana")["rights"]
@@ -542,13 +546,7 @@ def test_each_right_waits_for_its_tier(client, domes, build_id, pg_dsn, near_wal
     assert send(client, cam, build_id, "move", **body)[1].json() == {"error": "tier_move_other"}
     give(pg_dsn, "ana", 200)  # 300: arpenteur·se
     assert ok(send(client, cam, build_id, "move", **body)[1])["status"] == "published"
-    assert send(client, domes[1], build_id, "remove")[1].json() == {"error": "tier_request_removal"}
-    assert sheet(client, domes[1].camera_id, "ana")["rights"]["request_removal"] == {
-        "allowed": False,
-        "missing": 700,
-    }
-    give(pg_dsn, "ana", 700)  # 1000: vigie
-    assert ok(send(client, domes[1], build_id, "remove")[1])["status"] == "pending"
+    give(pg_dsn, "ana", 700)  # 1000: vigie, a name and no right of its own
     # Pending points never open a right; staff are not exempt.
     give(pg_dsn, "rev", 0)
     uid = give(pg_dsn, "rvw", 500)

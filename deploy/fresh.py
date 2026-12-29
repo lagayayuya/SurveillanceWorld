@@ -6,7 +6,8 @@ What the database would export now is what the build read (lacarte.contrib.check
 A validated contribution the build does not hold: refused, the map would lose it. Cameras
 deleted, or put back, since the build read their list (user decision, 2026-12-28): sent when
 it is the build online already, whose map does not change, the API masking each of them as it
-does now (lacarte.api.state) until a build leaves them out; refused for another build, which
+does now (lacarte.api.state) until a build leaves them out — how many of them someone asked to
+take off (migration 038) is said, to rebuild, and stops nothing; refused for another build, which
 would show them again. The database: --dsn, else DB_DSN on DEPLOY_TARGET.
 """
 
@@ -18,6 +19,10 @@ import os
 from lacarte import contrib, regions
 
 REBUILD = "lacarte contrib export, then build"
+# Those of the hidden list someone asked for that the build online still holds. A deploy asks
+# before it migrates: a database without the reason yet (038) counts none.
+ASKED_SQL = ("SELECT count(*) FROM hidden_cameras h JOIN cameras USING (camera_id)"
+             " WHERE to_jsonb(h)->>'why' = 'asked';")  # fmt: skip
 
 
 def verdict(region: regions.Region, build: str, dsn: str | None, ssh: str | None = None) -> str:
@@ -34,10 +39,13 @@ def verdict(region: regions.Region, build: str, dsn: str | None, ssh: str | None
                          f" it is not the one online: {REBUILD}")  # fmt: skip
     now = set(contrib._psql_lines(dsn, ssh, contrib.HIDDEN_SQL))
     read = regions.hidden(region)
+    [asked] = contrib._psql_lines(dsn, ssh, ASKED_SQL)
     return (
         f"same build as online: {len(now - read)} camera(s) deleted since it was made,"
         f" masked by the API as now, {len(read - now)} put back, there with the next build"
-    )
+        + (f"\n  {asked} taken off at someone's request still in the served data: to rebuild"
+           f" ({REBUILD})" if asked != "0" else "")
+    )  # fmt: skip
 
 
 def main() -> None:

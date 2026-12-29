@@ -166,13 +166,16 @@ def disagreement(conn, i: dict) -> dict:
 
 def burst(conn, i: dict) -> dict:
     """The account's day: every change that counts in it and those undone already, by camera;
-    `streets`: the first ones and the others together."""
+    `streets`: the first ones and the others together. Its deletion requests alone, whichever
+    day, when they are what the alert is about (`only`)."""
     aid, day = i["account"]["id"], date.fromisoformat(i["day"])
     rows = conn.execute(
         f"SELECT c.uuid::text, c.camera_id, {suivi.WHAT}, c.on_site IS TRUE, c.status,"
-        f" ({suivi.UNDONE}) FROM contributions c WHERE c.author_id = %s AND {suivi.SEEN} = %s"
-        f" AND {suivi.CHANGE} AND {merging.SAID} ORDER BY c.published_seq NULLS LAST, c.uuid",
-        (aid, day)).fetchall()  # fmt: skip
+        f" ({suivi.UNDONE}) FROM contributions c WHERE c.author_id = %(who)s"
+        f" AND {suivi.CHANGE} AND {merging.SAID}"
+        f" AND {suivi.ASKS if i['only'] else suivi.SEEN + ' = %(day)s'}"
+        " ORDER BY c.published_seq NULLS LAST, c.uuid",
+        {"who": aid, "day": day}).fetchall()  # fmt: skip
     yes = suivi.confirmed(conn, [r[0] for r in rows if r[4] == "published"])
     at = {}
     for cam, x, y in conn.execute(

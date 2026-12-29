@@ -58,7 +58,7 @@ def test_add_list_remove(dsn, capsys):
     assert [r[0] for r in listed(dsn)] == ["c0123456789ab", cam]
     run(dsn, "list")
     out = capsys.readouterr().out
-    assert cam in out and "2 hidden camera(s)" in out
+    assert f"{cam}  " in out and out.count("  asked\n") == 2 and "2 hidden camera(s)" in out
     run(dsn, "remove", cam)
     assert f"{cam} no longer hidden" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="is not hidden"):
@@ -73,16 +73,19 @@ def test_anything_but_a_camera_id_is_refused(dsn, bad):
     assert listed(dsn) == []
 
 
-def test_the_table_keeps_the_id_and_the_day_only(dsn):
+def test_the_table_keeps_the_id_the_day_and_the_reason_only(dsn):
     with psycopg.connect(dsn) as conn:
         cols = conn.execute(
             "SELECT column_name FROM information_schema.columns"
             " WHERE table_name = 'hidden_cameras' ORDER BY ordinal_position"
         )
-        # 020: the build that left it out (a build id, set by the deploy's settle).
-        assert [c for (c,) in cols] == ["camera_id", "added_on", "applied_build"]
+        # 020: the build that left it out (a build id, set by the deploy's settle). 038: why,
+        # one of two words: nothing of who asked has a place here.
+        assert [c for (c,) in cols] == ["camera_id", "added_on", "applied_build", "why"]
     with pytest.raises(psycopg.errors.CheckViolation), psycopg.connect(dsn) as conn:
         conn.execute("INSERT INTO hidden_cameras VALUES ('not an id')")
+    with pytest.raises(psycopg.errors.CheckViolation), psycopg.connect(dsn) as conn:
+        conn.execute("INSERT INTO hidden_cameras (camera_id, why) VALUES ('n1', 'a neighbour')")
 
 
 def test_lacarte_hidden_runs_the_same_commands(dsn, capsys):
@@ -166,8 +169,8 @@ def test_the_proposals_leave_a_hidden_camera_out(client, dsn):
         conn.execute(
             "INSERT INTO contributions (uuid, kind, camera_id, osm_type, osm_id, osm_version,"
             " build_id, author_id, day, geom, payload, body_sha256, osm_tags,"
-            " answer, status) VALUES (%s, 'verify', %s, 'n', %s, 1, %s, %s, current_date,"
-            " ST_SetSRID(ST_MakePoint(%s, %s), 2154), '{}', 'x', '{}', 'not_found',"
+            " answer, status) VALUES (%s, 'move', %s, 'n', %s, 1, %s, %s, current_date,"
+            " ST_SetSRID(ST_MakePoint(%s, %s), 2154), '{}', 'x', '{}', NULL,"
             " 'published')",
             (uid, cam, int(cam[1:]), build, sessions.account_id("ana"), x, y),
         )  # fmt: skip

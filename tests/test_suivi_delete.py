@@ -365,8 +365,16 @@ def test_who_may(client, cams, pg_dsn):
     ok(client.post("/api/review/hidden", json={"camera": cams[0].camera_id, "hide": True},
                    headers=headers("rev")))  # fmt: skip
     [last] = log(pg_dsn, "hide")[-1:]
+    # Hers: her password, then the question.
     assert opened(client, f"t{last[0]}")["undoable"] is False
-    assert post(client, "reverse", {"seqs": [last[0]]}).status_code == 409
+    assert opened(client, f"t{last[0]}", "rev")["undoable"] is True
+    back = {"seqs": [last[0]], "asked": True}
+    sessions.mark("rev", reauth=False)
+    for who, error in (("rvw", "admin"), ("rev", "reauth")):
+        r = post(client, "reverse", back, who)
+        assert (r.status_code, r.json()["error"]) == (403, error)
+    sessions.mark("rev", reauth=True)
+    assert post(client, "reverse", {"seqs": [last[0]]}, "rev").json()["error"] == "asked"
     # Nor through an older deletion of the same camera, shown again meanwhile.
     ok(client.post("/api/review/hidden", json={"camera": cams[0].camera_id, "hide": False},
                    headers=headers("rev")))  # fmt: skip
@@ -385,7 +393,8 @@ def test_a_change_of_a_deleted_camera_says_so(client, cams, pg_dsn):
     assert opened(client, e["key"])["deleted"] is None
     done = ok(delete(client, cams[0]))
     got = opened(client, e["key"])
-    assert got["deleted"] == {"gesture": done["gestures"][0], "seq": int(done["gestures"][0][1:])}
+    assert got["deleted"] == {"gesture": done["gestures"][0], "why": "wrong",
+                              "seq": int(done["gestures"][0][1:])}  # fmt: skip
     assert got["after"] and got["gone"] is False
 
 

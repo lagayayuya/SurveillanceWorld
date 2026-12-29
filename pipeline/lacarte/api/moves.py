@@ -24,6 +24,7 @@ A change published again goes where it belongs (merging.place): of a change and 
 is published — the last place asked for, of several —, the other that was is undone with it
 (`moved`)."""
 
+import copy
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -95,6 +96,12 @@ class Facts:
             "SELECT camera_id FROM cameras WHERE camera_id = ANY(%s)", (cams,))}  # fmt: skip
         self.hidden = {c for (c,) in conn.execute(
             "SELECT camera_id FROM hidden_cameras WHERE camera_id = ANY(%s)", (cams,))}  # fmt: skip
+
+    def without(self, cameras) -> "Facts":
+        """The same, these cameras off the hidden list (« remettre la caméra »)."""
+        there = copy.copy(self)
+        there.hidden = self.hidden - set(cameras)
+        return there
 
     def asked(self, steps, *names: str) -> list[Row]:
         uuids = dict.fromkeys(u for step, us in steps if step in names for u in us)

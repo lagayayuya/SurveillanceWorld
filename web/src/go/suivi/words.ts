@@ -18,6 +18,7 @@ import type {
   Role,
   Said,
   TeamEntry,
+  Why,
 } from "./api.ts";
 
 export type Tab = "watch" | "changes" | "accounts" | "stats" | "settings" | "registre";
@@ -116,6 +117,24 @@ export const whoWord = (account: { pseudonym: string } | null | undefined): stri
   account?.pseudonym ?? t("go.suivi.anonymous");
 export const siteWord = (onSite: boolean): string =>
   t(onSite ? "go.suivi.where.on_site" : "go.suivi.where.remote");
+/** Who asks for a deletion, in « à trancher »: how many no longer saw it, from where; or who says
+ * it is wrong or a duplicate, never asked where they stood. */
+export function removalWord(f: Record<string, unknown>): Rich {
+  const [here, far, people] = [f.on_site, f.remote, f.people].map((n) => Number(n ?? 0));
+  const says = (n: number, how: string) => `${t("go.suivi.people", { n })}, ${how}`;
+  const wrong = f.requests ? whyWord("wrong") : "";
+  if (!here && !far) return says(people, wrong || siteWord(false));
+  const where = here && far ? t("go.suivi.where.both", { a: here, b: far }) : siteWord(!!here);
+  return dots(says(here + far, where), wrong);
+}
+/** A burst, in « à trancher »: how many changes, and from where; of deletion requests alone, from
+ * where only when some were made on site (who says it wrong is not asked). */
+export function burstWord(f: Record<string, unknown>, only?: "removal" | null): string {
+  const [n, adds, here] = [f.changes, f.adds, f.on_site].map((x) => Number(x ?? 0));
+  const what = t(`go.suivi.burst.${only ?? (adds === n ? "add" : "changes")}`, { n });
+  if (only && !here) return what;
+  return `${what}, ${here ? t("go.suivi.on_site_n", { n: here }) : t("go.suivi.none_on_site")}`;
+}
 export const saidWord = (s: Said): string => `${whoWord(s.account)}, ${siteWord(s.on_site)}`;
 
 /** The role's own word, inclusive (« administrateur·rice »). */
@@ -253,7 +272,7 @@ export function signOf(what: Info["what"]): Sign {
 export function infoWord(i: Info): string {
   if (i.what === "added") return t("go.suivi.info.camera");
   if (i.what === "seen") return t("go.suivi.info.seen");
-  if (i.what === "removed") return t("go.suivi.info.gone");
+  if (i.what === "removed") return i.request ? whyWord("wrong") : t("go.suivi.info.gone");
   return i.what !== "confirm" && i.line === "position" && i.m != null
     ? `${lineWord(i.line)}, ${metres(i.m)}`
     : lineWord(i.line);
@@ -310,6 +329,8 @@ export type Did = {
   next_data?: number;
   add_undone?: number;
   still_removed?: { cameras: number; requests: number };
+  /** Deletion requests set aside with an account's changes. */
+  refused?: number;
 };
 const count = (v: number | string[] | undefined) => (Array.isArray(v) ? v.length : (v ?? 0));
 export const arrivedWords = (n?: number): string => (n ? t("go.suivi.done.arrived", { n }) : "");
@@ -321,6 +342,7 @@ export function doneWords(d: Did, effect?: Effect): string {
   const added = Math.min(effect?.on.add ?? 0, count(d.restored));
   const said = [
     back ? say("returned", back) : say("undone", count(d.undone)),
+    say("set_aside", d.refused ?? 0),
     say("returned", added + (d.cameras ?? 0)),
     say("next_data", d.next_data ?? 0),
     say("add_undone", d.add_undone ?? 0),
@@ -404,6 +426,11 @@ export const teamTitle = (e: Gesture): string =>
 /** A gesture that took its camera off the map: « supprimer », asked for by someone or not. */
 export const deletes = (e: Gesture): boolean =>
   e.action === "hide" || (e.action === "removal" && e.detail?.decision === "remove");
+/** « fausse ou en double », « à la demande de quelqu’un ». */
+export const whyWord = (why: Why): string => t(`go.suivi.why.${why}`);
+/** « caméra supprimée, à la demande de quelqu’un »: a deletion in the list. */
+export const deletedTitle = (e: Gesture): string =>
+  e.why ? t("go.suivi.team.title.hide_why", { why: whyWord(e.why) }) : teamTitle(e);
 /** Who made it: « vous », or her pseudonym. */
 export const actorWord = (e: Gesture): string =>
   e.you ? t("go.suivi.team.you") : (e.actor ?? t("go.suivi.anonymous"));
@@ -438,7 +465,12 @@ export function teamWords(e: Gesture): string {
     if (to == null) action = "limit_off";
     else params.to = t("go.suivi.per_day", { n: Number(to) });
   } else if (action === "role") params.role = roleWord(String(to));
-  else if (action === "removal") action = d.decision === "remove" ? action : "removal_kept";
+  else if (e.why && deletes(e)) {
+    action = "hide_why";
+    params.why = whyWord(e.why);
+  } else if (action === "removal")
+    action = d.decision === "remove" ? action : e.why ? "removal_kept_wrong" : "removal_kept";
+  else if (action === "sweep" && d.refused && !d.undone) action = "sweep_asks";
   else if (action === "name" && (d.decision === "refuse" || d.decision === "keep")) {
     action = `name_${d.decision}`;
     params.name = e.name ? t("go.suivi.the_name", { name: e.name }) : t("go.suivi.a_name");
