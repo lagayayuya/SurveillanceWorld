@@ -510,6 +510,44 @@ const NOTICE = hook("shell.map-lost");
   await c.close();
 }
 
+// --- the mark that something is kept, lost --------------------------------------------------------
+
+{
+  // Seen in WebKit on a loaded machine: the mark that something is kept was lost, what is kept was
+  // not. Lost here on purpose.
+  const c = await browser("keep");
+  const lose = (page) => page.evaluate(() => localStorage.removeItem("lacarte.gardees"));
+  const first = await visit(c);
+  await drawn(first.page);
+  await lose(first.page);
+  await first.page.close();
+  await site.cut();
+  const cut = await visit(c);
+  check(
+    "the mark lost, the server cut: the commune is there",
+    (await drawn(cut.page)) &&
+      (await loaded(cut.page)) &&
+      ((await seen(cut.page)).streets ?? 0) > 3,
+  );
+  await lose(cut.page);
+  await cut.page.close();
+  await site.back();
+  const again = await visit(c);
+  await drawn(again.page);
+  await sleep(6000);
+  check(
+    "the mark lost, with the network: the program and the commune stay, the mark is back",
+    Object.values(await packs(again.page)).some((p) => p.whole) &&
+      (await again.page.evaluate(
+        async () =>
+          localStorage.getItem("lacarte.gardees") !== null &&
+          (await navigator.serviceWorker.getRegistration()) !== undefined &&
+          (await caches.keys()).some((k) => k.startsWith("habillage-")),
+      )),
+  );
+  await c.close();
+}
+
 // --- kept too long, another build of the map, no room, « retirer » ------------------------------
 
 {

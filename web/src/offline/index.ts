@@ -2,16 +2,26 @@
 // network where it is the same build of the map, alone without it. The program that opens the page
 // itself is sw/sw.js (program.ts); keeping and removing are keep.ts; the screens go/horsligne/.
 //
-// Who keeps nothing pays nothing: no cache is opened without the mark keep.ts leaves.
+// Who keeps nothing pays nothing: no cache is opened without the mark keep.ts leaves, or a program.
 import type { AddProtocolAction } from "maplibre-gl";
 import { Compression, PMTiles } from "pmtiles";
 import { configFrom, type SiteConfig } from "../config.ts";
 import { liteWithout, spares } from "../lite.ts";
 import { ARCHIVES, type Archive, inside, ZOOMS } from "./cover.ts";
-import { hinted } from "./hint.ts";
+import { hint, hinted } from "./hint.ts";
 import { kept, onKept, readShelf, refresh } from "./keep.ts";
 import { offline, onNet, PROBE_MS, probe, suspect } from "./net.ts";
-import { type Kept, LIVING, Pack, type Plan, pathOf, SHEETS, SITE, type Unpack } from "./pack.ts";
+import {
+  type Kept,
+  LIVING,
+  names,
+  Pack,
+  type Plan,
+  pathOf,
+  SHEETS,
+  SITE,
+  type Unpack,
+} from "./pack.ts";
 import { canInstall, removeProgram, takeOver } from "./program.ts";
 
 export {
@@ -45,7 +55,13 @@ const relight = () => liteWithout(offline() && packs.length > 0);
 export async function startKept(): Promise<void> {
   onKept(refit);
   onNet(relight);
-  if (!hinted()) return;
+  if (!hinted()) {
+    // The mark can be lost where what it marks is not (seen in WebKit, closed as soon as a commune
+    // was kept, on a loaded machine): the program in charge of the page has it looked for.
+    if (!canInstall() || !navigator.serviceWorker.controller) return;
+    if (!(await names().catch(() => [])).length) return;
+    hint(true);
+  }
   await readShelf();
 }
 
